@@ -115,7 +115,7 @@ async function serve(args: ParsedArgs): Promise<number> {
     },
   });
   log.ok(
-    `serving ${relative(process.cwd(), root) || root} at http://localhost:${server.port} ${dim(`(Android emulator: http://10.0.2.2:${server.port})`)}`,
+    `serving ${relative(process.cwd(), root) || root} at http://localhost:${server.port} ${dim(`(Android: \`adb reverse tcp:${server.port} tcp:${server.port}\`, then http://127.0.0.1:${server.port}; Android 17 blocks 10.0.2.2 for an app that targets API 37)`)}`,
   );
   await new Promise(() => {});
   return 0;

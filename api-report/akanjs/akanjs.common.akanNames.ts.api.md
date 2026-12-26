@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare const databaseStateNames: (refName: string) => {
     model: string;
     modelLoading: string;
@@ -17,11 +18,13 @@ export declare const databaseStateNames: (refName: string) => {
     defaultModel: string;
 };
 
+/** @internal */
 export declare const endpointNames: (key: string) => {
     subscribe: string;
     listen: string;
 };
 
+/** @internal */
 export declare const formSetterNames: (className: string, key: string) => {
     field: string;
     Field: string;
@@ -41,6 +44,7 @@ export declare const modelNames: (refName: string) => {
     createModel: string;
     createModelMany: string;
     updateModel: string;
+    changeModel: string;
     removeModel: string;
     modelModel: string;
     modelLoader: string;
@@ -56,7 +60,6 @@ export declare const modelNames: (refName: string) => {
     modelObj: string;
     modelObjList: string;
     modelObjInsight: string;
-    addModelFiles: string;
     mergeModel: string;
     createModelInForm: string;
     updateModelInForm: string;
@@ -86,6 +89,7 @@ export declare const modelNames: (refName: string) => {
     defaultModel: string;
 };
 
+/** @internal */
 export declare const moduleNames: (refName: string) => {
     service: string;
     ServiceClass: string;
@@ -97,6 +101,7 @@ export declare const moduleNames: (refName: string) => {
     EndpointClass: string;
 };
 
+/** @internal */
 export declare const queryNames: (queryKey: string) => {
     list: string;
     listIds: string;
@@ -159,5 +164,6 @@ export declare const sliceNames: (refName: string, suffix?: string) => {
     };
 };
 
+/** @internal */
 export declare const stateSetterName: (key: string) => string;
 ```

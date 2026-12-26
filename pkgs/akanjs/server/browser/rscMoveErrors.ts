@@ -60,6 +60,12 @@ export class RscRouteNotFound extends AkanError<"routeNotFound"> {
   }
 }
 
+/** Whether a page itself is what failed: another build's answer (409), or one that does not decode, says it is newer. */
+export const isPageFailure = (error: unknown): boolean =>
+  error instanceof RscFetchFailed
+    ? error.status !== 409
+    : AkanError.is(error, "routeNotFound", "redirectCircle") || RscFetchFailed.leavesPage(error);
+
 export const redirectCircleAt = (href: string) =>
   new AkanError(
     "redirectCircle",

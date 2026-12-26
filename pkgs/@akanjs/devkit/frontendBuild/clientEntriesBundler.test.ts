@@ -361,4 +361,46 @@ describe("ClientEntriesBundler cut by route", () => {
       `apps/demo/ui/Banner.tsx needs apps/demo/lib/__client/memo.st.ts loaded first, but its chunk ${path.basename(holding)} does not import the chunk holding that piece`,
     ]);
   }, 30_000);
+
+  test("a component new on one page renames no file of the pages without it", async () => {
+    const root = await realTempRoot();
+    const at = (name: string) => path.join(root, `apps/demo/ui/${name}.tsx`);
+    const helpers = (name: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `const ${name}${index} = (value) => [value, ${index}];`);
+    const sourceOf = (name: string, count: number) =>
+      `${helpers(name, count).join("\n")}\nexport const ${name} = (value) => [${helpers(name, count)
+        .map((_, index) => `${name}${index}(value)`)
+        .join(", ")}];\n`;
+    const counts = { Table: 40, Chart: 25, Fresh: 90 };
+    await Promise.all(Object.entries(counts).map(([name, count]) => writeText(at(name), sourceOf(name, count))));
+    const filesOf = async (name: string, routes: Record<string, string[]>) => {
+      const app = {
+        name: "demo",
+        cwdPath: path.join(root, "apps/demo"),
+        dist: { cwdPath: path.join(root, "dist", Object.values(routes).flat().join("-")) },
+        workspace: { workspaceRoot: root },
+        getConfig: async () => ({ optimizeImports: [] }),
+        getPublicEnv: () => ({}),
+      } as never;
+      const parts = [...new Set(Object.values(routes).flat())].map((part) => ({
+        entry: at(part),
+        file: at(part),
+        names: [part],
+      }));
+      const { manifest } = await new ClientEntriesBundler({
+        app,
+        entries: parts.map(({ entry }) => entry),
+        buildTarget: BuildTarget.production(app),
+        roots: ClientRouteRoots.plan(parts, {
+          first: new Map(Object.entries(routes).map(([route, held]) => [route, held.map(at)])),
+        }),
+      }).bundle();
+      return Object.entries(manifest).flatMap(([key, { chunks }]) => (key.endsWith(`#${name}`) ? chunks : []));
+    };
+    const [other, more] = [["Table"], ["Table", "Chart"]];
+    const before = await filesOf("Table", { "/other": other, "/more": more });
+
+    expect(before).not.toBeEmpty();
+    expect(await filesOf("Table", { "/other": other, "/more": [...more, "Fresh"] })).toEqual(before);
+  }, 30_000);
 });

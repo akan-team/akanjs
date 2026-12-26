@@ -6,7 +6,7 @@
 // A binary node-gyp compiled at install is only a warning: it runs here, and may run elsewhere.
 // The headers are read here rather than with otool or readelf, so every OS checks every format.
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { DesktopOs } from "../../../core/src/boot.ts";
 
@@ -15,10 +15,14 @@ export type AddonArch = "arm64" | "x64";
 
 export interface BinaryInfo {
   format: "mach-o" | "elf" | "pe";
+  /** ELF: the newest glibc version it asks for, "2.35". */
+  glibc?: string;
   /** Every architecture the file holds (a fat Mach-O holds several). */
   archs: (AddonArch | "other")[];
   /** Libraries it loads by an absolute path, and the absolute search paths it names (rpath, runpath). */
   absoluteLinks: string[];
+  /** Mach-O: the first macOS it is built for, "15.4". */
+  minimumOs?: string;
 }
 
 export interface AddonReport {
@@ -137,10 +141,14 @@ const LC_LOAD_DYLIB = 0xc;
 const LC_LOAD_WEAK_DYLIB = 0x80000018;
 const LC_REEXPORT_DYLIB = 0x8000001f;
 const LC_RPATH = 0x8000001c;
+const LC_VERSION_MIN_MACOSX = 0x24;
+const LC_BUILD_VERSION = 0x32;
+const PLATFORM_MACOS = 1;
 
 interface MachoSlice {
   arch: AddonArch | "other";
   links: string[];
+  minimumOs?: string;
 }
 
 function machoSlice(bytes: Buffer, at: number): MachoSlice {
@@ -149,6 +157,7 @@ function machoSlice(bytes: Buffer, at: number): MachoSlice {
   const count = bytes.readUInt32LE(at + 16);
   let offset = at + (is64 ? 32 : 28);
   const links: string[] = [];
+  let minimumOs: string | undefined;
   for (let i = 0; i < count && offset + 8 <= bytes.length; i++) {
     const cmd = bytes.readUInt32LE(offset);
     const size = bytes.readUInt32LE(offset + 4);
@@ -157,16 +166,23 @@ function machoSlice(bytes: Buffer, at: number): MachoSlice {
       const name = cString(bytes, offset + bytes.readUInt32LE(offset + 8), offset + size);
       if (name.startsWith("/")) links.push(name);
     }
+    if (cmd === LC_VERSION_MIN_MACOSX) minimumOs = packedVersion(bytes.readUInt32LE(offset + 8));
+    if (cmd === LC_BUILD_VERSION && bytes.readUInt32LE(offset + 8) === PLATFORM_MACOS)
+      minimumOs = packedVersion(bytes.readUInt32LE(offset + 12));
     offset += size;
   }
-  return { arch, links };
+  return { arch, links, ...(minimumOs ? { minimumOs } : {}) };
 }
 
+const packedVersion = (packed: number) => `${packed >>> 16}.${(packed >>> 8) & 0xff}`;
+
 function machoInfo(slices: MachoSlice[]): BinaryInfo {
+  const minimumOs = (slices.find((s) => s.arch === "arm64") ?? slices[0])?.minimumOs;
   return {
     format: "mach-o",
     archs: slices.map((s) => s.arch),
     absoluteLinks: [...new Set(slices.flatMap((s) => s.links))],
+    ...(minimumOs ? { minimumOs } : {}),
   };
 }
 
@@ -176,6 +192,7 @@ const PT_DYNAMIC = 2;
 const DT_STRTAB = 5;
 const DT_RPATH = 15;
 const DT_RUNPATH = 29;
+const DT_VERNEED = 0x6ffffffe;
 
 function elfInfo(bytes: Buffer): BinaryInfo {
   const arch = ELF_MACHINE[bytes.readUInt16LE(18)] ?? "other";
@@ -203,15 +220,60 @@ function elfInfo(bytes: Buffer): BinaryInfo {
     if (tag === 0) break;
     entries.push({ tag, value: Number(bytes.readBigUInt64LE(at + 8)) });
   }
-  const strtab = entries.find((e) => e.tag === DT_STRTAB)?.value;
-  const load = strtab === undefined ? undefined : loads.find((l) => strtab >= l.vaddr && strtab < l.vaddr + l.size);
-  if (strtab === undefined || !load) return { format: "elf", archs: [arch], absoluteLinks: [] };
-  const base = strtab - load.vaddr + load.offset;
+  const fileOffsets = (tag: number) =>
+    entries.flatMap((e) => {
+      const load = e.tag === tag ? loads.find((l) => e.value >= l.vaddr && e.value < l.vaddr + l.size) : undefined;
+      return load ? [e.value - load.vaddr + load.offset] : [];
+    });
+  const [base] = fileOffsets(DT_STRTAB);
+  if (base === undefined) return { format: "elf", archs: [arch], absoluteLinks: [] };
+  const glibc = newestGlibc(fileOffsets(DT_VERNEED).flatMap((at) => versionNames(bytes, base, at)));
   const paths = entries
     .filter((e) => e.tag === DT_RPATH || e.tag === DT_RUNPATH)
     .flatMap((e) => cString(bytes, base + e.value, bytes.length).split(":"))
     .filter((p) => p.startsWith("/"));
-  return { format: "elf", archs: [arch], absoluteLinks: [...new Set(paths)] };
+  return { format: "elf", archs: [arch], absoluteLinks: [...new Set(paths)], ...(glibc ? { glibc } : {}) };
+}
+
+/** The symbol versions an ELF file needs of its libraries ("GLIBC_2.35"), from its Verneed records at `table`. */
+function versionNames(bytes: Buffer, strings: number, table: number): string[] {
+  const names: string[] = [];
+  for (let library = table, next = 1; next && library + 16 <= bytes.length; library += next) {
+    let version = library + bytes.readUInt32LE(library + 8);
+    for (let left = bytes.readUInt16LE(library + 2); left > 0 && version + 16 <= bytes.length; left--) {
+      names.push(cString(bytes, strings + bytes.readUInt32LE(version + 8), bytes.length));
+      version += bytes.readUInt32LE(version + 12);
+    }
+    next = bytes.readUInt32LE(library + 12);
+  }
+  return names;
+}
+
+//? glibc 2.36 is the first that reads packed relative relocations (DT_RELR), which a linker asks for by this name.
+const newestGlibc = (versions: string[]): string | undefined =>
+  versions
+    .flatMap((version) => (version === "GLIBC_ABI_DT_RELR" ? ["2.36"] : (/^GLIBC_(\d+\.\d+)/.exec(version)?.[1] ?? [])))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    .at(-1);
+
+/** The newest glibc an ELF file under `dir` asks for on `arch`: a computer with an older one starts none of it. */
+export function requiredGlibc(dir: string, arch: AddonArch): string | undefined {
+  return newestGlibc(
+    listFiles(dir).flatMap((file) => {
+      const info = isElf(file) ? binaryInfo(readFileSync(file)) : null;
+      return info?.glibc && info.archs.includes(arch) ? [`GLIBC_${info.glibc}`] : [];
+    }),
+  );
+}
+
+function isElf(file: string): boolean {
+  const magic = Buffer.alloc(4);
+  const fd = openSync(file, "r");
+  try {
+    return readSync(fd, magic, 0, 4, 0) === 4 && magic.readUInt32BE(0) === 0x7f454c46;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 const PE_MACHINE: Record<number, AddonArch> = { 34404: "x64", 43620: "arm64" };

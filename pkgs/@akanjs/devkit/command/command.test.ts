@@ -938,14 +938,16 @@ describe("the exit code of a command that failed", () => {
 
   test("is 2 for a flag commander refuses, a value outside the choices and an unknown command", async () => {
     const choice = ' }).option("mode", String, { enum: ["a", "b"]';
-    const [flag, outside, unknownCommand] = await Promise.all([
+    const [flag, outside, nearMiss, unknownCommand] = await Promise.all([
       run('new Error("broke")', { args: ["--nope"] }),
       run('new Error("broke")', { option: choice, args: ["--mode", "c"] }),
       run('new Error("broke")', { argv: ["verdikt"] }),
+      run('new Error("broke")', { argv: ["foo"] }),
     ]);
-    expect([flag.code, outside.code, unknownCommand.code]).toEqual([2, 2, 2]);
+    expect([flag.code, outside.code, nearMiss.code, unknownCommand.code]).toEqual([2, 2, 2, 2]);
     expect(outside.stdout).toContain("option '--mode' argument 'c' is invalid");
-    expect(unknownCommand.stderr).toContain("unknown command 'verdikt'");
+    expect(nearMiss.stderr).toBe("error: unknown command 'verdikt'\n(Did you mean verdict?)\n");
+    expect(unknownCommand.stderr).toBe("error: unknown command 'foo'\n`akan --help` lists the commands.\n");
   }, 30_000);
 
   test("is usageExitCode for a flag commander refuses before the command runs, failureExitCode after", async () => {

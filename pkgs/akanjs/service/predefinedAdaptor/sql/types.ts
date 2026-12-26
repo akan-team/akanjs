@@ -2,6 +2,7 @@ import type { Cls, PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type {
   DatabaseModel,
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentQuery,
   DocumentQueryNode,
@@ -14,6 +15,7 @@ import type {
   GroupOptions,
   LatestPerOptions,
 } from "akanjs/document";
+import type { ModelPathRef } from "../../../document/modelPath";
 import type { SearchIndex } from "../searchIndex";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 
@@ -81,6 +83,8 @@ export interface DocumentStore {
   clone(data: DocumentRecord & { id: string }): Promise<any>;
   upsertById(data: DocumentRecord & { id: string }, options?: UpsertByIdOptions): Promise<any>;
   update(id: string, patch: DocumentRecord): Promise<any>;
+  /** Saves what `change` changes on the stored document and returns, with no other write to it in between. */
+  change?(id: string, change: (doc: any) => unknown): Promise<any>;
   remove(id: string): Promise<any>;
   updateOneByQuery(
     query: DocumentQuery,
@@ -90,10 +94,11 @@ export interface DocumentStore {
   updateManyByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options?: DocumentScopeOptions & DocumentTouchOptions,
+    options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeManyByQuery(
     query: DocumentQuery,
+    options?: DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeOneByQuery(
     query: DocumentQuery,
@@ -137,6 +142,8 @@ export interface SqlResultRows<Row = Record<string, unknown>> {
 }
 
 export interface AkanSqlStatement {
+  /** How long the last call held the event loop, without its wait for other writers, where the driver tells it. */
+  readonly heldMs?: number;
   run(...params: unknown[]): Promise<unknown>;
   get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
   all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
@@ -169,6 +176,11 @@ export interface DatabaseAdaptor {
   afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
   /** The open transaction the caller runs in, as an identity: work batched across callers must not cross it. */
   transactionKey?(): object | undefined;
+  /**
+   * Has `write` wait inside the open transaction, for a caller that sends many at once: it is done before anything else
+   * is asked there, or when the function returned is called. Left out where a statement costs no way there and back.
+   */
+  holdWrite?(write: () => Promise<void>): () => Promise<void>;
   // `null` without text search; declared so a service can `suspend`/`resume` around a bulk import without casting.
   getSearchIndex(): SearchIndex | null;
   openInsight?(): Promise<InsightSession>;
@@ -191,7 +203,7 @@ export interface SqliteEnv {
 export type { TransactionContext } from "./TransactionScope";
 
 export const RESERVED_RE =
-  /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts$/i;
+  /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts(?:_next)?$/i;
 export const REF_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const toSafeRefName = (value: string) => value.replace(/[^A-Za-z0-9_]+/g, "_").replace(/_+/g, "_");
 export type DocumentRecord = Record<string, unknown>;
@@ -237,6 +249,11 @@ export interface ConcurrentIndexBuild {
   create: (name: string) => string;
   /** The index exists under a different descriptor and is rebuilt; otherwise it is built only if missing. */
   replace: boolean;
+  table?: string;
+  /** Every index declared on `table`: whichever process builds one of them, the others wait for it. */
+  declared?: string[];
+  /** Where the index is recorded once it is built. A process that waited for the same build finds it there. */
+  record?: { key: string; hash: string };
 }
 
 export interface UndeclaredIndex {
@@ -278,8 +295,11 @@ export interface DocumentDatabaseOwner {
   schemaName?(): string;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;
-  /** Whether `sql` reads one table, through an index that narrows it by more than whether a row is live. */
-  narrowsByIndex?(sql: string): Promise<boolean>;
+  /**
+   * Whether `sql` reads one table, through an index that narrows it by more than whether a row is live, and answers at
+   * least `terms` of its comparisons.
+   */
+  narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
@@ -287,8 +307,10 @@ export interface DocumentDatabaseOwner {
   grantInsight?(table: string): Promise<void>;
   /** Builds an index on a table that already holds rows without blocking its writes; never inside a transaction. */
   buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
-  /** Drops an index without blocking its table's reads and writes; never inside a transaction. */
-  dropIndexConcurrently?(name: string): Promise<void>;
+  /** Drops an index without blocking its table's reads and writes; never inside a transaction. `declared`: its table's. */
+  dropIndexConcurrently?(name: string, table?: string, declared?: string[]): Promise<void>;
+  /** Drops what a start that ended early left beside a declared index, unless a server works on the table's indexes. */
+  dropIndexLeftAside?(name: string, table: string, declared: string[]): Promise<void>;
 }
 
 /** A page far down a list, read from the time its first row was written instead of past every row above it. */
@@ -312,7 +334,38 @@ export interface DuplicateKey {
   columns?: string[];
 }
 
-export interface SearchJoin extends SqlFrag {
+/** What Postgres tells of a value too long for an index: the index, unless it did not get as far as asking which. */
+export interface LongValue {
+  table?: string;
+  index?: string;
+}
+
+/** The matches of a search as a set, for rows read in another order than the search finds them in. */
+export interface SearchHits {
+  /** Counts them as `hits`, from the index alone. */
+  count: SqlFrag;
+  /** Whether a row of the model's table is one, without its score. */
+  holds: SqlFrag;
+  /** The live rows of the model among them, for a count alone; absent while the index may lack some or hold others. */
+  live?: SqlFrag;
+  /** Pages by relevance that score the newest of them alone; absent where the filter asks for more than they tell. */
+  newest?: NewestHits;
+}
+
+export interface NewestHits {
+  /** Returns a row where there are more matches than are scored. */
+  beyond: SqlFrag;
+  /** The rows of one page among those `filter` holds for: the newest by score, then the rest from the newest back. */
+  page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
+}
+
+/** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
+export interface SearchFound extends SqlFrag {
+  /** Absent where the database chooses the order it reads in by itself. */
+  hits?: SearchHits;
+}
+
+export interface SearchJoin extends SearchFound {
   alias: string;
 }
 
@@ -329,6 +382,20 @@ export interface CompiledQuery {
 export interface AggregateSql extends SqlFrag {
   /** Whether it answers the same until something is written. */
   isSteady: boolean;
+  /** The same numbers from an index that holds the added field; its row says in `exact` whether they are. */
+  indexed?: IndexedAggregate;
+}
+
+export interface IndexedAggregate extends SqlFrag {
+  /** Each read of the statement by itself, beside the one it stands for. */
+  reads: { sql: string; plain: string }[];
+}
+
+/** A sum of what an index holds of a field, where a stored `true` is a 1 like any other. */
+export interface IndexedSum {
+  sql: string;
+  isOne: string;
+  isTrue: string;
 }
 
 export interface CompileContext {
@@ -354,6 +421,7 @@ export interface IndexColumn {
   path: string;
   expr: string;
   isArray: boolean;
+  descending?: boolean;
 }
 
 export interface CreateIndexProps {
@@ -374,28 +442,30 @@ export interface SqlDialect {
   docColumnType(): string;
   docColumn(): string;
   docValuePlaceholder(): string;
-  extract(path: string, kind?: PathKind): string;
+  extract(path: ModelPathRef, kind?: PathKind): string;
   /** The aggregate summing a stored number at `path`; a value that is not a number counts as nothing. */
-  sumOf(path: string): string;
+  sumOf(path: ModelPathRef): string;
+  /** Absent where a sum opens the documents even with the field in an index. */
+  indexedSum?(path: ModelPathRef): IndexedSum;
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
-  numberOf?(path: string): string;
-  projectExpr(path: string): string;
+  numberOf?(path: ModelPathRef): string;
+  projectExpr(path: ModelPathRef): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
   packExpr?(paths: readonly string[]): string;
-  eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-  ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-  compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-  between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-  inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-  notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-  exists(path: string): SqlFrag;
-  missing(path: string): SqlFrag;
-  empty(path: string, kind?: PathKind): SqlFrag;
-  arrayHas(path: string, value: unknown): SqlFrag;
+  eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+  ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+  compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+  between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+  inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+  notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+  exists(path: ModelPathRef): SqlFrag;
+  missing(path: ModelPathRef): SqlFrag;
+  empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+  arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
   /** `arrayHas` of any of `values`, all plain or all objects, in one test; null where each is a test of its own. */
-  arrayHasAny?(path: string, values: unknown[]): SqlFrag | null;
-  contains(path: string, value: unknown): SqlFrag;
+  arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+  contains(path: ModelPathRef, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;
   indexName(name: string): string;
   createIndex(props: CreateIndexProps): string;
@@ -406,12 +476,12 @@ export interface SqlDialect {
   indexesOf(table: string): SqlFrag;
   /** The `definition` `indexesOf` reads back for `createIndex(props)`; absent where only the database can tell. */
   indexDefinition?(props: CreateIndexProps): string;
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
   /**
    * The stored document with an empty object for each `null` at `parents`, outermost first; it binds nothing. Absent
    * where `applyUpdate` writes below a `null` itself.
    */
-  openParents?(parents: string[]): string;
+  openParents?(parents: ModelPathRef[]): string;
   /**
    * One row's `INSERT … ON CONFLICT("id") <conflict>`, binding the id, `createdAt`, `updatedAt`, `removedAt` and
    * `_doc` before the conflict clause's own values. Each row it wrote returns `"inserted"`, true when no row held the id.

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Any, Binary, type Dayjs, dayjs, ID, Int } from "akanjs/base";
-import { deserialize } from "akanjs/constant";
+import { ConstantRegistry, deserialize, via } from "akanjs/constant";
 import {
   type AkanJob,
   getDefaultInjectRegistry,
@@ -18,6 +18,17 @@ import { JobArgs } from "./jobArgs";
 import { ServerResolverTestEndpoint, serverResolverTestServiceModel, validId } from "./resolver.contract.fixture";
 import { ScheduleResolver } from "./scheduleResolver";
 import { SignalResolver } from "./signal.resolver";
+
+class GrownOrder extends via((f) => ({
+  name: f(String),
+  express: f(Boolean, { default: false }),
+  note: f(String, { default: "" }),
+  tags: f([String]),
+  late: f(String).optional(),
+})) {}
+class RequiredOrder extends via((f) => ({ name: f(String), late: f(String) })) {}
+ConstantRegistry.buildScalar("jobArgsGrownOrder", GrownOrder, { GrownOrder });
+ConstantRegistry.buildScalar("jobArgsRequiredOrder", RequiredOrder, { RequiredOrder });
 
 type Queues = Record<string, (...args: unknown[]) => Promise<AkanJob>>;
 
@@ -42,6 +53,15 @@ class ArgsInternal extends internal(serverResolverTestServiceModel, (builder) =>
     .msg("amount", Int)
     .msg("at", Date)
     .msg("note", Any)
+    .exec(keep as never),
+  ship: builder
+    .process(Boolean, { onFailed })
+    .msg("order", GrownOrder)
+    .msg("others", [GrownOrder])
+    .exec(keep as never),
+  send: builder
+    .process(Boolean, { onFailed })
+    .msg("order", RequiredOrder)
     .exec(keep as never),
 })) {}
 class ArgsSignal extends serverSignal(ServerResolverTestEndpoint, ArgsInternal) {}
@@ -97,6 +117,23 @@ describe("the arguments of a job", () => {
     expect([[...file], pages.map((page) => [...page]), preview]).toEqual([[104, 105], [[97], []], null]);
     const [orderId, amount, at, note] = got.find((args) => args.length === 4) as [string, number, Dayjs, object];
     expect([orderId, amount, at.toISOString(), note]).toEqual([validId, 3, "2026-01-02T03:04:05.000Z", { left: 1 }]);
+  });
+
+  test("of a job queued before its scalar gained a field take the field's default", async () => {
+    await queue.registerProcessQueue("ship", [{ name: "a" }, [{ name: "b" }]]);
+    await until(() => got.length + failed.length > 0);
+    expect(failed).toEqual([]);
+    const filled = { express: false, note: "", tags: [], late: null };
+    expect(got).toEqual([[{ name: "a", ...filled }, [{ name: "b", ...filled }]]]);
+
+    await queue.registerProcessQueue("send", [{ name: "a" }], { attempts: 1 });
+    await until(() => failed.length > 0);
+    expect(failed).toEqual([expect.stringContaining('Missing value for "late" (String)')]);
+  });
+
+  test("lacking a field are refused where the job is queued now, a default or not", async () => {
+    await expect(signal.ship({ name: "a" }, [])).rejects.toThrow('Missing value for "express" (Boolean)');
+    await expect(signal.ship(new GrownOrder(), [{ name: "b" }])).rejects.toThrow('Missing value for "express"');
   });
 
   test("are kept in a form that a worker of the version before reads", () => {

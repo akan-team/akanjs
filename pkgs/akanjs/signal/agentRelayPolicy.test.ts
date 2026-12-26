@@ -42,6 +42,7 @@ const relay = (
 ) => {
   const turns: LlmTurnRequest[] = [];
   const agentService = {
+    llm: {},
     runTurn: async (turn: LlmTurnRequest, options: { signal?: AbortSignal }) => {
       turns.push(turn);
       return runTurn ? await runTurn(turn, options) : { text: "ok", stop: "end" as const };

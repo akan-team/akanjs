@@ -1,12 +1,22 @@
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { EndpointCacheControl, serve, ServiceModel } from "akanjs/service";
+import {
+  EndpointCacheControl,
+  PageCacheControl,
+  type PageCacheDrop,
+  serve,
+  ServiceModel,
+  WebsocketAdaptorRole,
+} from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
+import type { Guard, GuardScope } from "../signal/guard";
 import { Public } from "../signal/guards";
 import { HostContext } from "../signal/hostContext";
 import { internal } from "../signal/internal";
+import { Ip } from "../signal/internalArg";
 import { serverSignal } from "../signal/serverSignal";
+import type { SignalContext } from "../signal/signalContext";
 import { DatabaseSignal } from "../signal/signalRegistry";
 import { slice } from "../signal/slice";
 import { AkanLib } from "./akanLib";
@@ -50,8 +60,23 @@ const crossItemDatabase = DatabaseRegistry.buildModel(
 
 export class CrossItemService extends serve(crossItemDatabase, ({ plug }) => ({
   endpointCache: plug(EndpointCacheControl),
-})) {}
+  pageCache: plug(PageCacheControl),
+  websocket: plug(WebsocketAdaptorRole),
+})) {
+  readonly droppedPages: PageCacheDrop[] = [];
+  override async onInit() {
+    this.websocket.onPageDrop?.((drop) => this.droppedPages.push(drop));
+  }
+}
 export const crossItemServiceModel = ServiceModel.fromModel(CrossItemService, crossItemConstant, crossItemDatabase);
+
+class HostNamed implements Guard {
+  static name = "HostNamed";
+  static scope: GuardScope = "account";
+  canPass(context: SignalContext): boolean {
+    return HostContext.of(context) !== null;
+  }
+}
 
 class CrossItemInternal extends internal(crossItemServiceModel, () => ({})) {}
 export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
@@ -77,6 +102,17 @@ export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder)
       const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
       return crossItemService.endpointCache.invalidate("crossSlowAnswer", args ?? undefined);
     }),
+  dropCrossPages: builder
+    .mutation(Boolean, { guards: [Public] })
+    .body("tag", String)
+    .exec(function (tag) {
+      const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
+      return crossItemService.pageCache.invalidate({ tags: [tag] });
+    }),
+  droppedCrossPages: builder.query([String], { guards: [Public] }).exec(function () {
+    const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
+    return crossItemService.droppedPages.map((drop) => JSON.stringify(drop));
+  }),
   crossHostRole: builder
     .query(String, { guards: [Public] })
     .with(HostContext)
@@ -85,6 +121,11 @@ export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder)
     .query(String, { guards: [Public] })
     .with(HostContext, { nullable: true })
     .exec((host) => (host as { role: string } | null)?.role ?? "none"),
+  crossForNamed: builder.query(String, { guards: [HostNamed] }).exec(() => "for the named"),
+  crossCallerAddress: builder
+    .message(String, { guards: [Public] })
+    .with(Ip, { nullable: true })
+    .exec((address) => address ?? "unknown"),
 })) {}
 export class CrossItemSlice extends slice(
   crossItemServiceModel,

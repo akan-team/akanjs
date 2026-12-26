@@ -109,7 +109,9 @@ class PlacesPlugin(private val context: AkanNativePluginContext) : PlacesPluginS
         if (context.hasWindow) context.activity.unregisterActivityLifecycleCallbacks(lifecycle)
     }
 
-    private companion object {
-        const val MOST = 20
+    companion object {
+        private const val MOST = 20
+
+        fun launched(app: Application) = PlaceCenter.launched(app)
     }
 }

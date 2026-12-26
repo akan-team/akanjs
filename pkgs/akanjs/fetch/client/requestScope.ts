@@ -1,5 +1,7 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
 import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { HomeRedirects } from "../../common/homeRedirects";
+import { TraceContext } from "../../common/TraceContext";
 import { SessionCookie } from "../sessionCookie";
 import { LiveReads } from "./liveReads";
 
@@ -36,8 +38,9 @@ export const normalizeOrigin = (origin: string) => {
 export const sameOrigin = (a: string, b: string) => {
   return normalizeOrigin(a) === normalizeOrigin(b);
 };
-//? Whether the server can keep an Idempotency-Key for this call, which it does only for a caller it can name. A page
-//? whose session is an HttpOnly cookie sends no token, and holds the cookie's readable twin.
+//? Whether every server runs this call once under its Idempotency-Key. For a caller it cannot name, 4.0.0 runs each
+//? repeat, and a page may reach one during a deploy. A page whose session is an HttpOnly cookie sends no token, and
+//? holds the cookie's readable twin.
 export const namesCaller = ({ Authorization }: Record<string, string>, toOwnOrigin: boolean): boolean => {
   if (Authorization) return true;
   if (!toOwnOrigin || typeof document === "undefined") return false;
@@ -59,9 +62,39 @@ export const originFromEnv = () => {
   }
 };
 
-//? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.
+//? Whether a call there reaches this very server over loopback, and passes no proxy or other machine on its way.
+const isSelfOrigin = (origin: string) =>
+  /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(origin) && sameOrigin(origin, originFromEnv());
+export const ownCallHeaders = (origin: string | undefined): Record<string, string> => {
+  const mark = origin && isSelfOrigin(origin) ? TraceContext.ownCall() : undefined;
+  return mark ? { [TraceContext.ownCallHeader]: mark } : {};
+};
+
+//? The headers of `HostContext` and `CallerHops`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.
 const HOST_TOKEN_HEADER = "x-akan-host-token";
 const HOST_CONTEXT_HEADER = "x-akan-host-context";
+const CALLER_HOPS_HEADER = "x-akan-caller-hops";
+/** What tells this app's own server for whom a call is made; no other server a redirect leads to is sent it. */
+const ownServerHeaders: readonly string[] = [
+  "x-real-ip",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  HOST_TOKEN_HEADER,
+  HOST_CONTEXT_HEADER,
+  TraceContext.ownCallHeader,
+  CALLER_HOPS_HEADER,
+];
+/** Those of them that name the visitor, for the way back there: without one the call would name this machine instead. */
+const visitorHeaders: readonly string[] = ["x-real-ip", CALLER_HOPS_HEADER];
+//? Where an answer redirects to another server, `fetch` leaves only the credential behind. No browser sends these.
+export const sendCall = (url: string, init: RequestInit): Promise<Response> => {
+  if (typeof window !== "undefined") return fetch(url, init);
+  const outside = new Headers(init.headers);
+  const sent = ownServerHeaders.filter((name) => outside.has(name));
+  if (!sent.length) return fetch(url, init);
+  for (const name of sent) outside.delete(name);
+  return HomeRedirects.fetch(url, init, { home: url, outside, returning: visitorHeaders });
+};
 
 // Security: a call made while rendering arrives over loopback, a trusted hop, so all it sends is believed. The page's
 // forwarded host and scheme may pass because the router drops them unless a trusted hop sent them; `host` is the person's.
@@ -73,10 +106,12 @@ export const forwardedVisitorHeaders = (page: Pick<Map<string, string>, "get">):
   const proto = first("x-forwarded-proto");
   const hostToken = page.get(HOST_TOKEN_HEADER);
   const hostContext = page.get(HOST_CONTEXT_HEADER);
+  const callerHops = page.get(CALLER_HOPS_HEADER);
   return {
     ...(clientIp ? { "x-real-ip": clientIp } : {}),
     ...(host ? { "x-forwarded-host": host } : {}),
     ...(proto ? { "x-forwarded-proto": proto } : {}),
     ...(hostToken && hostContext ? { [HOST_TOKEN_HEADER]: hostToken, [HOST_CONTEXT_HEADER]: hostContext } : {}),
+    ...(callerHops ? { [CALLER_HOPS_HEADER]: callerHops } : {}),
   };
 };

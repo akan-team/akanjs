@@ -4,6 +4,7 @@ export type SshOptions = { host: string; port: number; username: string; passwor
 
 export type Cls<T = unknown, Statics = unknown> = (new (...args: never[]) => T) & Statics;
 
+/** @internal */
 export type BufferLike =
   | string
   | Buffer
@@ -16,9 +17,11 @@ export type BufferLike =
   | readonly unknown[]
   | readonly number[];
 
+/** @internal */
 export type GetObject<T> = {
   [K in keyof T as K extends "prototype" ? never : K]: T[K];
 };
+/** @internal */
 export type OptionOf<Obj> = Partial<{
   [K in keyof Obj]: Obj[K] | null;
 }>;
@@ -61,6 +64,7 @@ export type ObjectAssignKeyOfObjects<
     : ObjectAssignKeyOfObjects<Rest, Key, Acc>
   : Acc;
 
+/** @internal */
 export type MergeAll<T extends object[], Acc = unknown> = T extends [
   infer First extends object,
   ...infer Rest extends object[],
@@ -141,10 +145,12 @@ export type NestedKeysWithAllowed<T, Allowed = Primitive> = T extends Primitive
 
 export type SingleValue<Value> = Value extends (infer V)[] ? SingleValue<V> : Value;
 
+/** @internal */
 export type StrArrToObject<Arr, Value> = Arr extends [infer First, ...infer Rest]
   ? { [K in First & string]: Value } & StrArrToObject<Rest, Value>
   : unknown;
 
+/** @internal */
 export type GetValueOfKey<Model, Key extends string, Fallback = never> = Model extends { [key in Key]: unknown }
   ? Model[Key]
   : Fallback;

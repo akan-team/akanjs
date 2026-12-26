@@ -4,6 +4,7 @@ import type {
   DatabaseModel,
   DataInputOf,
   Doc,
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentTouchOptions,
   DocumentUpdateInput,
@@ -43,8 +44,8 @@ export class ServiceResolver {
       async __remove(this: DatabaseService, id: string): Promise<Doc> {
         return await cascade.remove(refName, this, id);
       },
-      async __removeMany(this: DatabaseService, query: QueryOf<any>) {
-        return await this.__databaseModel.__removeMany(query);
+      async __removeMany(this: DatabaseService, query: QueryOf<any>, ...options: [DocumentBatchOptions?]) {
+        return await this.__databaseModel.__removeMany(query, ...options);
       },
       async __removeOne(this: DatabaseService, query: QueryOf<any>) {
         return await this.__databaseModel.__removeOne(query);
@@ -55,7 +56,7 @@ export class ServiceResolver {
       async __updateMany(
         this: DatabaseService,
         query: QueryOf<any>,
-        ...set: [DocumentUpdateInput, DocumentTouchOptions?]
+        ...set: [DocumentUpdateInput, (DocumentTouchOptions & DocumentBatchOptions)?]
       ) {
         return await this.__databaseModel.__updateMany(query, ...set);
       },
@@ -70,13 +71,11 @@ export class ServiceResolver {
   }
   static resolveDatabaseService(database: DatabaseModel, srvRef: ServiceCls, cascade: CascadeRunner): ServiceCls {
     const className = capitalize(database.refName);
-    //? `create<Model>Many` came after services had written their own under that name; assigning would replace theirs.
-    const createMany = modelNames(database.refName).createModelMany;
+    //? These two came after services had written their own under the name; assigning would replace theirs.
+    const { createModelMany, changeModel } = modelNames(database.refName);
+    const isKept = (key: string) => [createModelMany, changeModel].includes(key) && key in srvRef.prototype;
     const methods = Object.entries(ServiceResolver.#getDefaultDbServiceMethods(database.refName, className, cascade));
-    Object.assign(
-      srvRef.prototype,
-      Object.fromEntries(methods.filter(([key]) => key !== createMany || !(key in srvRef.prototype))),
-    );
+    Object.assign(srvRef.prototype, Object.fromEntries(methods.filter(([key]) => !isKept(key))));
     DatabaseResolver.applyFilterMethods(srvRef.prototype, database, className);
     return srvRef;
   }

@@ -61,6 +61,8 @@ export interface CsrDevRuntimeApi {
   /** Loads every patch after the newest generation handed to `hot` up to `generation`, from `<prefix>patch-<n>.js`. */
   catchUp(generation: number, prefix: string): void;
   toESM(mod: unknown, isNodeMode?: number): unknown;
+  /** Marks what Bun compiled from an ES module, given back as it is. */
+  compiledFromEsm<Exports extends object>(exports: Exports): Exports;
   reExport(target: object, mod: unknown, secondTarget?: object): object | undefined;
   /** `target` is the newest generation handed to `hot`, applied or still loading. */
   inspect(): {

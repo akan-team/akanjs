@@ -413,6 +413,7 @@ export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
   ) => EndpointInfo<"message", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
 };
 
+/** @internal */
 export const buildEndpoint = {
   query: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
@@ -481,13 +482,16 @@ export type EndpointInfoParts<E> =
       }
     : EndpointInfoEmptyParts;
 export type EndpInfoReqType<E> = EndpointInfoParts<E>["reqType"];
+/** @internal */
 export type EndpInfoSrvs<E> = EndpointInfoParts<E>["srvs"];
 export type EndpInfoArgNames<E> = EndpointInfoParts<E>["argNames"];
 export type EndpInfoArgs<E> = EndpointInfoParts<E>["args"];
+/** @internal */
 export type EndpInfoInternalArgs<E> = EndpointInfoParts<E>["internalArgs"];
 export type EndpInfoServerArgs<E> = EndpointInfoParts<E>["serverArgs"];
 export type EndpInfoReturnRef<E> = EndpointInfoParts<E>["returnRef"];
 export type EndpInfoClientReturns<E> = EndpointInfoParts<E>["clientReturns"];
+/** @internal */
 export type EndpInfoServerReturns<E> = EndpointInfoParts<E>["serverReturns"];
 export type EndpInfoNullable<E> = EndpointInfoParts<E>["nullable"];
 

@@ -21,6 +21,8 @@ export interface Manifest {
     ingressClassName?: string;
     tls?: { hosts: string[]; secretName: string }[];
     rules?: { host: string; http: { paths: { path: string; pathType: string }[] } }[];
+    parentRefs?: Record<string, unknown>[];
+    hostnames?: string[];
     template?: {
       metadata?: { annotations?: Record<string, string> };
       spec: {

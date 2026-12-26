@@ -11,6 +11,7 @@ const size = (routeId: string, brotliKB: number): RouteJsSize => ({
   files: 1,
   rawBytes: brotliKB * 3 * 1024,
   brotliBytes: brotliKB * 1024,
+  opened: { files: 0, brotliBytes: 0 },
 });
 
 describe("RouteJsBudget", () => {
@@ -28,8 +29,8 @@ describe("RouteJsBudget", () => {
     });
 
     expect(sizes).toEqual([
-      { routeId: "/:lang/memo", files: 3, rawBytes: 8200, brotliBytes: 2300 },
-      { routeId: "/:lang", files: 2, rawBytes: 3200, brotliBytes: 1100 },
+      { routeId: "/:lang/memo", files: 3, rawBytes: 8200, brotliBytes: 2300, opened: { files: 0, brotliBytes: 0 } },
+      { routeId: "/:lang", files: 2, rawBytes: 3200, brotliBytes: 1100, opened: { files: 0, brotliBytes: 0 } },
     ]);
   });
 
@@ -60,7 +61,13 @@ describe("RouteJsBudget", () => {
 
     expect(RouteJsBudget.limitOf(500)).toBe(500 * 1024 + 5120);
     expect(budget.overages(sizes)).toEqual([
-      { routeId: "/:lang/memo", brotliBytes: 120 * 1024 + 4097, budgetKB: 120, limitBytes: 120 * 1024 + 4096 },
+      {
+        routeId: "/:lang/memo",
+        of: "loads",
+        brotliBytes: 120 * 1024 + 4097,
+        budgetKB: 120,
+        limitBytes: 120 * 1024 + 4096,
+      },
     ]);
     expect(budget.unbudgeted(sizes)).toEqual(["/x"]);
   });
@@ -86,8 +93,67 @@ describe("RouteJsBudget", () => {
       "/:lang/Zeta": 10,
     });
     expect(updated.stringify()).toBe(
-      `{\n  "env": "local",\n  "routeJsBrotliKB": {\n    "/:lang": 90,\n    "/:lang/Zeta": 10,\n    "/:lang/memo": 120,\n    "/:lang/new": 70\n  }\n}\n`,
+      `{\n  "env": "local",\n  "routeJsBrotliKB": {\n    "/:lang": 90,\n    "/:lang/Zeta": 10,\n    "/:lang/memo": 120,\n    "/:lang/new": 70\n  },\n  "routeOpenedJsBrotliKB": {}\n}\n`,
     );
+  });
+
+  describe("what a route opens by itself", () => {
+    const opening = (routeId: string, openedKB: number): RouteJsSize => ({
+      ...size(routeId, 100),
+      opened: { files: openedKB ? 1 : 0, brotliBytes: openedKB * 1024 },
+    });
+    const text = (opened?: object) =>
+      JSON.stringify({
+        routeJsBrotliKB: { "/:lang": 100, "/:lang/docs": 100 },
+        ...(opened ? { routeOpenedJsBrotliKB: opened } : {}),
+      });
+
+    test("is measured apart from what it loads first", async () => {
+      const artifactDir = await makeTempRoot();
+      await write(path.join(artifactDir, "client/page.js"), "p".repeat(300));
+      await write(path.join(artifactDir, "client/chat.js"), "c".repeat(200));
+      const loads = { "/:lang": ["/_akan/client/page.js"] };
+      const opens = { "/:lang": ["/_akan/client/chat.js"] };
+      const sizeByUrl = await RouteJsBudget.fileSizes(artifactDir, {
+        all: [...loads["/:lang"], ...opens["/:lang"]],
+      });
+
+      expect(RouteJsBudget.sizesOf(loads, sizeByUrl, opens)).toEqual([
+        { routeId: "/:lang", files: 1, rawBytes: 300, brotliBytes: 300, opened: { files: 1, brotliBytes: 200 } },
+      ]);
+    });
+
+    test("fails past its own entry, and past nothing for a route the section leaves out", () => {
+      const budget = RouteJsBudget.parse(text({ "/:lang/docs": 27 }));
+      expect(budget.overages([opening("/:lang", 4), opening("/:lang/docs", 31)])).toEqual([]);
+      expect(budget.overages([opening("/:lang", 5), opening("/:lang/docs", 32)])).toEqual([
+        { routeId: "/:lang", of: "opens", brotliBytes: 5 * 1024, budgetKB: 0, limitBytes: 4096 },
+        { routeId: "/:lang/docs", of: "opens", brotliBytes: 32 * 1024, budgetKB: 27, limitBytes: 31 * 1024 },
+      ]);
+    });
+
+    test("is not checked against a file recorded before the section, and an update adds it", async () => {
+      const before = RouteJsBudget.parse(text());
+      expect(before.overages([opening("/:lang/docs", 500)])).toEqual([]);
+      expect(before.stringify()).not.toContain(RouteJsBudget.openedSection);
+
+      const updated = before.tightenedBy([opening("/:lang", 0), opening("/:lang/docs", 27)]);
+      expect(Object.fromEntries(updated.openedKbByRoute ?? [])).toEqual({ "/:lang/docs": 27 });
+      expect(updated.stringify()).toContain('"routeOpenedJsBrotliKB": {\n    "/:lang/docs": 27\n  }');
+    });
+
+    test("is never raised by an update, which still adds what a new route opens", () => {
+      const updated = RouteJsBudget.parse(text({ "/:lang/docs": 27 })).tightenedBy([
+        opening("/:lang", 9),
+        opening("/:lang/docs", 40),
+        opening("/:lang/new", 12),
+      ]);
+      expect(Object.fromEntries(updated.openedKbByRoute ?? [])).toEqual({ "/:lang/docs": 27, "/:lang/new": 12 });
+    });
+
+    test("refuses a section that is not a map of route ids to whole KB", () => {
+      expect(() => RouteJsBudget.parse(text([]))).toThrow('"routeOpenedJsBrotliKB" maps each route id');
+    });
   });
 
   test("names the environment a budget was recorded for when the build is for another", () => {
@@ -144,7 +210,9 @@ describe("RouteJsBudget", () => {
         message: "/:lang/new has no entry; akan build --check-budget fails on it",
         fix: "record it with akan build shop --update-budget",
       };
-      const over = await setup(JSON.stringify({ env: "main", routeJsBrotliKB: { "/:lang/memo": 120 } }));
+      const over = await setup(
+        JSON.stringify({ env: "main", routeJsBrotliKB: { "/:lang/memo": 120 }, routeOpenedJsBrotliKB: {} }),
+      );
       expect(await RouteJsBudget.check(sizes, { ...over, mode: "report" })).toEqual({
         summary:
           "1 route(s) over apps/shop/akan.budget.json (recorded for main, built for local), reported only: /:lang/memo; 1 route(s) without an entry",
@@ -174,7 +242,8 @@ describe("RouteJsBudget", () => {
       });
       const within = await setup(JSON.stringify({ routeJsBrotliKB: { "/:lang/memo": 130 } }));
       expect(await RouteJsBudget.check(sizes, { ...within, mode: "report" })).toEqual({
-        summary: "within apps/shop/akan.budget.json; 1 route(s) without an entry",
+        summary:
+          'within apps/shop/akan.budget.json; 1 route(s) without an entry; no "routeOpenedJsBrotliKB", which --update-budget adds',
         warnings: [unbudgetedWarning],
       });
     });
@@ -214,7 +283,10 @@ describe("RouteJsBudget", () => {
   test("names each route over budget, its limit, and how to resolve it", () => {
     expect(
       RouteJsBudget.formatOverages(
-        [{ routeId: "/:lang/memo", brotliBytes: 128_000, budgetKB: 120, limitBytes: 126_976 }],
+        [
+          { routeId: "/:lang/memo", of: "loads", brotliBytes: 128_000, budgetKB: 120, limitBytes: 126_976 },
+          { routeId: "/:lang/memo", of: "opens", brotliBytes: 9_000, budgetKB: 4, limitBytes: 8_192 },
+        ],
         { app: "shop", source: "apps/shop/akan.budget.json" },
         " (recorded for main, built for local)",
       ),
@@ -222,7 +294,8 @@ describe("RouteJsBudget", () => {
       [
         "1 route over the JS budget in apps/shop/akan.budget.json (recorded for main, built for local):",
         "  /:lang/memo: 128,000 bytes brotli, over its limit of 126,976 (120KB + the larger of 1% and 4KB)",
-        'Shrink what the route loads. If the growth is intended, record it in the same change: `akan build shop --raise-budget` re-records every route at its measured size, or raise the route\'s entry under "routeJsBrotliKB" in apps/shop/akan.budget.json by hand.',
+        "  /:lang/memo: 9,000 bytes brotli opened by itself as it starts, over its limit of 8,192 (4KB + the larger of 1% and 4KB)",
+        "Shrink what the route loads. If the growth is intended, record it in the same change: `akan build shop --raise-budget` re-records every route at its measured size, or raise the route's entry in apps/shop/akan.budget.json by hand.",
       ].join("\n"),
     );
   });

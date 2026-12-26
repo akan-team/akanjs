@@ -1,8 +1,10 @@
 import { HMR_WS_PATH } from "../hmrProtocol";
 import { OperatorRoutes } from "./operatorRoutes";
 
+/** @internal */
 export type DevSurfaceGate = "devtools" | "devBuild";
 
+/** @internal */
 export interface DevSurface {
   readonly path: string;
   readonly gate: DevSurfaceGate;
@@ -48,6 +50,7 @@ const operatorPaths = OperatorRoutes.prefixes;
 const devBuildPaths = ["/__csr"];
 const devBuildQuery = "csr";
 
+/** @internal */
 export class DevSurfaces {
   static readonly all: readonly DevSurface[] = surfaces;
   static readonly reservedPrefixes: readonly string[] = reservedPrefixes;

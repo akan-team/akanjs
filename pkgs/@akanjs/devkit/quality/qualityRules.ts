@@ -1,7 +1,7 @@
 import { moduleKinds, moduleRoles, moduleUiRolesOf } from "akanjs/common";
 import { libFacetRootAllowedFiles, rootAllowedDirs, type SysType } from "../workspace/workspaceLayout";
 
-export type QualityScope = "global" | "file" | "convention" | "layout" | "ssr" | "agent" | "comment";
+export type QualityScope = "global" | "file" | "convention" | "layout" | "ssr" | "agent" | "save" | "comment";
 
 export interface QualityRule {
   rule: string;
@@ -186,6 +186,7 @@ export class QualityRules {
       scope: "agent",
       fix: "Pass the setter by reference where the wrapper only forwards (onChange={st.do.setTitleOnTask}); move normalization into the control's own transform prop; move a multi-write into a _postSet<Field> hook on the store, keeping the generated setter on the control.",
     },
+    { rule: "akan.save.lost-write", scope: "save" },
     {
       rule: "akan.comment.density",
       scope: "comment",

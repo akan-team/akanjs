@@ -39,8 +39,8 @@ const writeIconPackage = async (root: string) => {
 const importOf = (names: string[], name: string) =>
   `import { ${names.join(", ")} } from "react-icons/bi";\nexport const ${name} = [${names.join(", ")}];\n`;
 
-const setUp = async () => {
-  const root = await makeTempRoot();
+const setUp = async (dir = "") => {
+  const root = path.join(await makeTempRoot(), dir);
   await writeIconPackage(root);
   const app = path.join(root, "app");
   const files = {
@@ -51,7 +51,8 @@ const setUp = async () => {
   await writeText(files.page, importOf(["BiAlpha", "BiBeta"], "page"));
   await writeText(files.other, importOf(["BiAlpha"], "other"));
   await writeText(files.lib, importOf(["BiBeta", "BiGamma"], "card"));
-  return { icons: new ReactIconImports(path.join(root, "out"), app, [path.join(root, "libs")]), ...files };
+  const out = path.join(root, "out");
+  return { icons: new ReactIconImports(out, app, [path.join(root, "libs")]), out, ...files };
 };
 
 const drawnBy = async (file: string | null) => {
@@ -88,6 +89,19 @@ describe("ReactIconImports", () => {
     const delta = await icons.moduleOf("react-icons/bi", "BiDelta", unread);
     expect(await drawnBy(delta)).toEqual(["delta"]);
     expect(await icons.moduleOf("react-icons/bi", "BiDelta", page)).toBe(delta);
+  });
+
+  test("gives an icon's module the same name in whatever folder the workspace is", async () => {
+    const namesIn = async (dir: string) => {
+      const { icons, out, page, lib } = await setUp(dir);
+      const files = [
+        await icons.moduleOf("react-icons/bi", "BiAlpha", page),
+        await icons.moduleOf("react-icons/bi", "BiBeta", page),
+        await icons.moduleOf("react-icons/bi", "BiGamma", lib),
+      ];
+      return files.map((file) => path.relative(out, file ?? ""));
+    };
+    expect(await namesIn("one")).toEqual(await namesIn("two/much/deeper"));
   });
 
   test("keeps every line where it was, and names it cannot cut on the set", async () => {

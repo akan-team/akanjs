@@ -6,10 +6,11 @@ import { PostgresAkanClient } from "./sql/driver/postgres";
 export interface InsightQueryOptions {
   /** Clamped to `InsightQuery.maxRows`, which no caller can raise. */
   limit?: number;
-  /** In ms. Both databases stop the query. */
+  /** In ms. Both databases stop the query; SQLite without WAL after four fifths of `busyTimeoutMs` at the latest. */
   timeoutMs?: number;
 }
 
+/** @internal */
 export interface InsightQueryResult {
   columns: string[];
   rows: Record<string, unknown>[];

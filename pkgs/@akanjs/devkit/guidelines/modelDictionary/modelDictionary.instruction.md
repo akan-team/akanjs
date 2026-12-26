@@ -13,12 +13,12 @@ Generate user-facing language for a model. Dictionary entries should make fields
 
 ## Current Akan Patterns
 - Use `ModelDictionary`, `SignalDictionary`, base translations, and base signal translations where available in nearby examples.
-- Keep language order consistent with the app convention.
+- Keep the language order of the app. One more language is the app's `lib/__locale/<lang>.json`, by dotted key.
 - Prefer short labels and useful descriptions over repeating the field name.
 - Group entries by model, insight, query, endpoint, enum, error, and UI sections.
 
 ## Codegen Rules
 - Dictionary keys must match generated field, enum, query, slice, endpoint, and argument names.
-- Do not add orphan translations that are not used by the model or UI.
+- Do not add translations the model and UI do not use.
 - Do not omit descriptions for public fields or externally visible arguments.
-- Preserve generated base translations instead of rewriting common keys.
+- Keep the base translations; never rewrite common keys.

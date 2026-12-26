@@ -11,6 +11,8 @@ const defaultTexts = { pageLoadFailed: "This page could not be loaded.", retry: 
 /** React takes the whole page away on an error no boundary caught, and draws nothing in that document again. */
 export class RscEmptiedPage {
   static readonly onEmptied = (error: unknown): void => {
+    //? What somebody typed went with the page, and so did the toast that would ask about it.
+    globalThis.__AKAN_ASK_RELOAD__ = undefined;
     setTimeout(RscEmptiedPage.#showNotice, 0);
     //? A failed fetch that can pass is left alone on a page that still shows something; an emptied one loads itself
     //? again once the server is back.

@@ -1,5 +1,6 @@
 package com.akanjs.plugins.schedule
 
+import android.app.Application
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 
@@ -12,4 +13,8 @@ class SchedulePlugin(@Suppress("UNUSED_PARAMETER") context: AkanNativePluginCont
             },
         ),
     )
+
+    companion object {
+        fun launched(app: Application) = ScheduleCenter.launched(app)
+    }
 }

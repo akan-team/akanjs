@@ -1,4 +1,4 @@
-import { Compaction } from "./Compaction";
+import { TokenEstimate } from "./TokenEstimate";
 import type { MessageAttachment, ToolCallResult, WireToolResult } from "./types";
 
 /**
@@ -25,7 +25,7 @@ export class ToolOutput {
 
   /** The estimate `Compaction` places: four characters per token over the JSON, and a flat rate per picture. */
   static tokensOf(result: WireToolResult): number {
-    return Compaction.resultTokensOf(result);
+    return TokenEstimate.ofResult(result);
   }
 
   static clipped(result: ToolCallResult): ToolCallResult;
