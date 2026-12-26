@@ -338,13 +338,6 @@ export default page()
 
     const libraryRows = [
       {
-        name: "firebase-admin",
-        desc: l.trans({
-          en: "Not used by the library. Remove the package, or call `initializeApp` yourself where your code imports it.",
-          ko: "라이브러리가 더 이상 쓰지 않습니다. 패키지를 지우고, 직접 import하는 앱은 `initializeApp`도 직접 부릅니다.",
-        }),
-      },
-      {
         name: ["User.addBadgeCount()", "User.subBadgeCount()"],
         desc: l.trans({
           en: "`userService.addBadgeCount(userId)` or `userModel.addBadgeCount(userId)`, and `subBadgeCount` the same way.",
@@ -478,13 +471,6 @@ export default page()
         desc: l.trans({
           en: "Stored without the place they were taken. `upload: { keepPhotoPlace: true }` keeps it.",
           ko: "찍은 장소를 지우고 저장합니다. `upload: { keepPhotoPlace: true }`면 그대로 둡니다.",
-        }),
-      },
-      {
-        name: l.trans({ en: "A sign-in address", ko: "로그인 주소" }),
-        desc: l.trans({
-          en: "New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.",
-          ko: "새 주소는 소문자로 저장하고, 예전 주소는 어떻게 쳐도 찾습니다. 직접 정확히 비교하는 코드에는 `spellAccountId`를 씁니다.",
         }),
       },
       {
@@ -654,13 +640,6 @@ export default page()
     ];
 
     const refusedRows = [
-      {
-        name: l.trans({ en: "Your own change<Model> on a service", ko: "service에 직접 만든 change<Model>" }),
-        desc: l.trans({
-          en: "Other arguments fail the typecheck: `change<Model>(id, change)` is generated now. Rename yours; it runs until then.",
-          ko: "`change<Model>(id, change)`가 생성되므로, 인자가 다르면 typecheck가 실패합니다. 이름을 바꾸세요. 그때까지는 그대로 동작합니다.",
-        }),
-      },
       {
         name: l.trans({ en: "NaN, infinity or an invalid date", ko: "NaN, 무한대, 잘못된 날짜" }),
         desc: l.trans({
@@ -963,12 +942,221 @@ export default page()
       },
     ];
 
-    const importRows = [
+    const handRows = [
+      {
+        name: ".gitignore",
+        desc: l.trans({
+          en: "Replace `**/akan.*.json` by `**/akan.app.json` and `**/akan.lib.json`. Commit `akan.baseline.json`, `akan.budget.json`.",
+          ko: "`**/akan.*.json`을 `**/akan.app.json`과 `**/akan.lib.json`으로 바꾸고, `akan.baseline.json`과 `akan.budget.json`을 커밋합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Packages of the libraries", ko: "라이브러리가 쓰는 패키지" }),
+        desc: l.trans({
+          en: "Run the `bun add` and `bun remove` lines `update-library` prints. Keep a package that your own code imports.",
+          ko: "`update-library`가 알려 주는 `bun add`, `bun remove`를 실행합니다. 내 코드가 import하는 패키지는 지우지 않습니다.",
+        }),
+      },
+    ];
+
+    const codeRows = [
+      {
+        name: l.trans({ en: "Your own change<Model> on a service", ko: "service에 직접 만든 change<Model>" }),
+        desc: l.trans({
+          en: "Other arguments fail the typecheck: `change<Model>(id, change)` is generated now. Rename yours; it runs until then.",
+          ko: "`change<Model>(id, change)`가 생성되므로, 인자가 다르면 typecheck가 실패합니다. 이름을 바꾸세요. 그때까지는 그대로 동작합니다.",
+        }),
+      },
       {
         name: 'import X from "package"',
         desc: l.trans({
           en: "`X` is a CommonJS package's `default` in a build too. Read `X`, not `X.default`, and import its other exports by name.",
           ko: "빌드에서도 `X`는 CommonJS 패키지의 `default`입니다. `X.default` 대신 `X`를 쓰고, 다른 export는 이름으로 import합니다.",
+        }),
+      },
+      {
+        name: "firebase-admin",
+        desc: l.trans({
+          en: "Code of yours that imports it calls `initializeApp` itself: `libs/util` no longer does.",
+          ko: "직접 import하는 코드는 `initializeApp`도 직접 부릅니다. `libs/util`은 더 이상 부르지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A sign-in email address", ko: "로그인 이메일 주소" }),
+        desc: l.trans({
+          en: "New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.",
+          ko: "새 주소는 소문자로 저장하고, 예전 주소는 어떻게 쳐도 찾습니다. 직접 정확히 비교하는 코드에는 `spellAccountId`를 씁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A signed-out call with an idempotencyKey", ko: "로그아웃 상태의 idempotencyKey" }),
+        desc: l.trans({
+          en: "A second try under the same UUID gets 409 `base.error.alreadyDone`. Look up what the first did; do not send it again.",
+          ko: "같은 UUID로 다시 보내면 409 `base.error.alreadyDone`을 받습니다. 다시 보내지 말고, 첫 호출의 결과를 조회합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A mutation with retry", ko: "retry가 있는 mutation" }),
+        desc: l.trans({
+          en: "Sent once without a signed-in caller. A server that calls another one passes a `jwt` or a `token` to have it retried.",
+          ko: "로그아웃 상태에서는 한 번만 보냅니다. 서버가 다른 서버를 부를 때는 `jwt`나 `token`을 넘겨야 재시도합니다.",
+        }),
+      },
+      {
+        name: ".sort({ … })",
+        desc: l.trans({
+          en: "`{ pinned: 1, order: 1 }`, if undeclared, no longer finds an index by chance. Declare it in the filter's `sort`.",
+          ko: "`{ pinned: 1, order: 1 }`처럼 선언하지 않은 정렬은 이제 우연히라도 인덱스를 타지 않습니다. filter의 `sort`에 선언합니다.",
+        }),
+      },
+      {
+        name: "{ isHidden: false }",
+        desc: l.trans({
+          en: 'Without a `default`, it finds only rows given the value. Take in the others with `q.empty("isHidden")`, or fill them.',
+          ko: '`default`가 없는 필드라면 값을 넣은 행만 찾습니다. 나머지는 `q.empty("isHidden")`로 함께 찾거나 값을 채웁니다.',
+        }),
+      },
+      {
+        name: '{ "prices.a.b": 3 }',
+        desc: l.trans({
+          en: 'Refused where `prices` is a `Map` of objects and the key is `a.b`. Use `set("a.b", 3)` on the `Map`, then `save()`.',
+          ko: '객체를 담은 `Map`에서 키가 `a.b`면 거절합니다. `set("a.b", 3)`으로 넣고 `save()`합니다.',
+        }),
+      },
+      {
+        name: "Memo.Zone = Mine",
+        desc: l.trans({
+          en: "A native or CSR app misses a member that another file writes in. Declare it in the object's own file.",
+          ko: "네이티브와 CSR 앱은 다른 파일에서 붙인 멤버를 찾지 못합니다. 객체를 만드는 파일 안에서 선언합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A file that sets up a global", ko: "전역을 설정하는 파일" }),
+        desc: l.trans({
+          en: "A dayjs plugin, for one: import it where it is used. Try a native app once from a build, which shows a miss.",
+          ko: "예를 들면 dayjs 플러그인입니다. 쓰는 파일마다 import합니다. 빠뜨린 곳은 네이티브 앱을 빌드해 한 번 열어 보면 드러납니다.",
+        }),
+      },
+      {
+        name: "*.ui.test.tsx",
+        desc: l.trans({
+          en: "A test of this name is drawn on a page now. Rename it, or run `bun add -d @happy-dom/global-registrator`.",
+          ko: "이제 이 이름의 테스트는 DOM에 그립니다. 이름을 바꾸거나 `bun add -d @happy-dom/global-registrator`를 실행합니다.",
+        }),
+      },
+      {
+        name: 'cn("overflow-auto", "truncate")',
+        desc: l.trans({
+          en: "Both used to stay, and now only the later one does. Put the class you want at the end.",
+          ko: "전에는 둘 다 남았지만 이제 뒤의 것만 남습니다. 적용할 class를 뒤에 씁니다.",
+        }),
+      },
+      {
+        name: ["rounded-sm/[5]", "shadow-sm/foo"],
+        desc: l.trans({
+          en: "A class whose modifier did nothing gets no CSS any more. Take the modifier off.",
+          ko: "효과가 없던 modifier를 붙인 class는 이제 CSS가 생기지 않습니다. modifier를 뗍니다.",
+        }),
+      },
+      {
+        name: ["--destructive", "--info"],
+        desc: l.trans({
+          en: "Set alone for the dark theme, each needs its `-foreground` beside it: the default text on it is dark now.",
+          ko: "다크 테마에 이것만 정했다면 `-foreground`도 함께 정합니다. 그 위의 기본 글자색이 어두워졌습니다.",
+        }),
+      },
+      {
+        name: "Tab.Menus",
+        desc: l.trans({
+          en: 'They wrap when they are too wide. In a scrolling box of your own, give them `className="flex-nowrap"`.',
+          ko: '폭이 모자라면 줄을 바꿉니다. 직접 만든 스크롤 상자 안에서는 `className="flex-nowrap"`을 줍니다.',
+        }),
+      },
+      {
+        name: "a[href]",
+        desc: l.trans({
+          en: "This CSS, and `:any-link`, reach the links of a CSR app in a browser now. Narrow a rule that is not meant for them.",
+          ko: "이 선택자와 `:any-link`가 이제 브라우저에서 연 CSR 앱의 링크에도 적용됩니다. 그 링크에 쓸 규칙이 아니면 선택자를 좁힙니다.",
+        }),
+      },
+      {
+        name: "renderInsight",
+        desc: l.trans({
+          en: "`Data.ListContainer` calls it and no longer mounts it. Move a hook in it into a component it returns.",
+          ko: "`Data.ListContainer`가 컴포넌트로 마운트하지 않고 함수로 부릅니다. 안에서 쓰던 hook은 반환하는 컴포넌트로 옮깁니다.",
+        }),
+      },
+      {
+        name: "renderOption",
+        desc: l.trans({
+          en: "`Select` cuts off what hangs over an option's own row. Keep it inside.",
+          ko: "`Select`는 옵션 행 밖으로 나온 부분을 잘라 냅니다. 행 안에 그립니다.",
+        }),
+      },
+      {
+        name: "@internal",
+        desc: l.trans({
+          en: "Your editor marks names only the framework needs, and a patch may change one. If you import one, open an issue.",
+          ko: "프레임워크 내부용 이름이라고 에디터에 표시됩니다. 패치에서도 바뀔 수 있으니, import하고 있다면 이슈로 알려 주세요.",
+        }),
+      },
+    ];
+
+    const deployRows = [
+      {
+        name: l.trans({ en: "Open tabs", ko: "열려 있는 탭" }),
+        desc: l.trans({
+          en: "Those of 4.0.1 still reload over what somebody typed. Deploy at a quiet hour; from the next deploy on, a tab asks first.",
+          ko: "4.0.1에서 연 탭은 이번 배포까지는 입력 중이어도 새로고침됩니다. 한가할 때 배포합니다. 다음 배포부터는 먼저 묻습니다.",
+        }),
+      },
+      {
+        name: "ingress.enabled: false",
+        desc: l.trans({
+          en: "Did nothing in your Helm values, and takes the Ingress away now. Remove the line if that Ingress serves your app.",
+          ko: "Helm values에 넣어도 효과가 없었지만, 이제는 Ingress를 지웁니다. 그 Ingress로 서비스한다면 이 줄을 뺍니다.",
+        }),
+      },
+      {
+        name: "{ pinned: -1, order: 1 }",
+        desc: l.trans({
+          en: "The first start builds the index of such a sort anew, and SQLite waits. Start no 4.0.1 server after it: that undoes it.",
+          ko: "처음 시작할 때 이런 정렬의 인덱스를 다시 만듭니다. SQLite는 끝날 때까지 기다립니다. 그 뒤에 4.0.1 서버를 띄우면 인덱스가 되돌아갑니다.",
+        }),
+      },
+      {
+        name: "prune-indexes",
+        desc: l.trans({
+          en: "Once no 4.0.1 server is left, run `akan migrate <app> prune-indexes`. It drops your own old index over such a sort.",
+          ko: "4.0.1 서버를 모두 내린 뒤 `akan migrate <app> prune-indexes`를 실행합니다. 이런 정렬에 직접 선언했던 옛 인덱스를 지웁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A required field that came late", ko: "나중에 생긴 필수 필드" }),
+        desc: l.trans({
+          en: 'If a release ran before its migration, look for rows with `""`, `0`, `false` or `-1`: a save of 4.0.1 wrote them.',
+          ko: '마이그레이션보다 릴리스가 먼저 실행됐다면 `""`, `0`, `false`, `-1`인 행을 찾습니다. 4.0.1이 저장하면서 채운 값입니다.',
+        }),
+      },
+      {
+        name: "akan migrate <app> rollback",
+        desc: l.trans({
+          en: "Prints words below the JSON. A script that reads the answer adds `--json`.",
+          ko: "이제 JSON 아래에 설명도 출력합니다. 출력을 읽는 스크립트에는 `--json`을 붙입니다.",
+        }),
+      },
+      {
+        name: "ops.bundle.js",
+        desc: l.trans({
+          en: "If you copy single files out of `dist/apps/<app>`, take this one too: `main.js ops` needs it.",
+          ko: "`dist/apps/<app>`에서 파일을 골라 복사한다면 이것도 복사합니다. `main.js ops`에 필요합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A Windows app with file names like 안내.txt", ko: "안내.txt 같은 파일이 든 Windows 앱" }),
+        desc: l.trans({
+          en: "Publish one release without such names first. On a PC of another language, the update to them fails until then.",
+          ko: "그런 이름이 없는 릴리스를 먼저 한 번 배포합니다. 그 전에는 시스템 언어가 다른 PC에서 업데이트가 실패합니다.",
         }),
       },
     ];
@@ -1404,9 +1592,10 @@ akan verify <app>`}
                 en: (
                   <span>
                     A workspace with <code>libs/util</code> or <code>libs/shared</code> holds its own copy of them,
-                    which <code>akan update</code> leaves as it is. Bring that copy to 4.0.1 before you verify, with the{" "}
+                    which <code>akan update</code> leaves as it is. Commit, then bring that copy to 4.0.1 before you
+                    verify, <code>util</code> first and then <code>shared</code>, with{" "}
                     <Link href="/references/cli/library" className="text-primary">
-                      library commands
+                      <code>akan update-library</code>
                     </Link>
                     . A copy of 4.0.0 fails the typecheck at <code>Try</code>. Name each app in <code>akan verify</code>
                     : without a name it checks only what is not committed yet.
@@ -1415,9 +1604,10 @@ akan verify <app>`}
                 ko: (
                   <span>
                     <code>libs/util</code>이나 <code>libs/shared</code>가 있는 워크스페이스는 라이브러리 사본을 직접
-                    가지고 있고, <code>akan update</code>는 그 사본을 바꾸지 않습니다. verify 전에{" "}
+                    가지고 있고, <code>akan update</code>는 그 사본을 바꾸지 않습니다. 커밋한 뒤 verify 전에,{" "}
+                    <code>util</code> 다음 <code>shared</code> 순으로,{" "}
                     <Link href="/references/cli/library" className="text-primary">
-                      라이브러리 명령
+                      <code>akan update-library</code> 명령
                     </Link>
                     으로 사본도 4.0.1로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다.{" "}
                     <code>akan verify</code>에는 앱 이름을 적습니다. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다.
@@ -1527,38 +1717,81 @@ await to.deposit(amount).save({ refuseOverwrite: true });`}
         <Scroll.Slide id="from-4-0-1" title={l.trans({ en: "From 4.0.1 To 4.0.2", ko: "4.0.1에서 4.0.2로" })}>
           <Docs.Title>{l.trans({ en: "From 4.0.1 To 4.0.2", ko: "4.0.1에서 4.0.2로" })}</Docs.Title>
           <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.2"
+
+akan update-library util
+akan update-library shared
+akan verify <app>`}
+            />
             <div>
               {l.trans({
-                en: "No check finds this one. Look at every default import of a CommonJS package that you read other exports from.",
-                ko: "어떤 검사도 찾아 주지 않습니다. CommonJS 패키지를 기본 import로 받아 다른 export까지 읽는 곳을 모두 살펴봅니다.",
+                en: "Leave the library lines out if you have no `libs/util` and `libs/shared`. With them, commit first: `update-library` merges the release into your copy and keeps your edits. A line both changed is listed as a conflict, to settle as in any merge. Commit again once `akan verify` prints `verify ok`.",
+                ko: "`libs/util`과 `libs/shared`가 없으면 라이브러리 줄은 건너뜁니다. 있으면 먼저 커밋합니다. `update-library`는 릴리스를 내 사본에 병합하고, 직접 고친 내용은 그대로 둡니다. 양쪽이 같은 줄을 고쳤으면 충돌로 알려 주니 여느 병합처럼 해결합니다. `akan verify`가 `verify ok`를 출력하면 다시 커밋합니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "By hand, in every workspace", ko: "모든 워크스페이스에서 직접 할 것" })}
+            </Docs.SubSubTitle>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What to do", ko: "할 일" })}
+              items={handRows}
+            />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Look for these in your code", ko: "코드에서 찾아볼 것" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "`akan verify` finds only the first one. Search your code for the others.",
+                ko: "`akan verify`는 첫 줄만 찾아 줍니다. 나머지는 코드에서 직접 검색합니다.",
               })}
             </div>
             <Docs.IntroTable
               type={l.trans({ en: "What", ko: "대상" })}
-              descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
-              items={importRows}
+              descLabel={l.trans({ en: "What to do", ko: "할 일" })}
+              items={codeRows}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "As you deploy", ko: "배포할 때" })}</Docs.SubSubTitle>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What to do", ko: "할 일" })}
+              items={deployRows}
             />
             <Docs.SubSubTitle>
-              {l.trans({ en: "Names marked @internal", ko: "@internal로 표시한 이름" })}
+              {l.trans({ en: "Keys that people choose in a Map", ko: "사용자가 정하는 Map의 키" })}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: (
-                  <span>
-                    <code>akanjs</code> also exports names only the framework itself needs. Your editor now shows{" "}
-                    <code>@internal</code> when you point at one. They still work, but a patch may change one and a
-                    major may drop it. If your app needs one, open an issue, so that it gets a page instead.
-                  </span>
-                ),
-                ko: (
-                  <span>
-                    <code>akanjs</code>는 프레임워크 자신만 쓰는 이름도 export합니다. 이제 에디터에서 그런 이름에
-                    마우스를 올리면 <code>@internal</code>이 보입니다. 지금도 동작하지만, 패치에서 바뀌거나 메이저에서
-                    없어질 수 있습니다. 앱에 꼭 필요하다면 이슈로 알려 주세요. 문서를 갖춘 이름으로 만들겠습니다.
-                  </span>
-                ),
+                en: "Only if your app writes such a key by its path, as `votes.<option>`: 4.0.1 stored the key `a.b` as `b` inside `a`, and 4.0.2 no longer looks there. Move the values once no server of 4.0.1 is left. This is for a `Map` of numbers; it adds up both places and can run twice:",
+                ko: "앱이 이런 키를 `votes.<option>` 같은 경로로 쓰는 경우에만 필요합니다. 4.0.1은 키 `a.b`를 `a` 안의 `b`로 저장했고, 4.0.2는 거기서 찾지 않습니다. 4.0.1 서버를 모두 내린 뒤에 값을 옮깁니다. 아래는 값이 숫자인 `Map`용입니다. 양쪽에 저장된 값을 더하고, 두 번 실행해도 결과가 같습니다.",
               })}
             </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/script/migration/202612261000_countVotes.ts"
+              code={`import { migration } from "akanjs/server";
+
+const votesOf = (held: object, at?: string): [string, number][] =>
+  Object.entries(held).flatMap(([key, value]) => {
+    const name = Array.isArray(held) ? \`\${at}[\${key}]\` : at === undefined ? key : \`\${at}.\${key}\`;
+    return typeof value === "number" ? [[name, value]] : votesOf(value ?? {}, name);
+  });
+
+export default migration("Count each vote under its whole key").apply(async ({ table }) => {
+  await table("poll").rewrite(({ _doc }) => {
+    if (!_doc.votes) return null;
+    const votes = new Map<string, number>();
+    for (const [key, count] of votesOf(_doc.votes)) votes.set(key, (votes.get(key) ?? 0) + count);
+    return { votes: Object.fromEntries(votes) };
+  });
+});`}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
