@@ -1,5 +1,6 @@
 import { forEachChild, ts } from "../util/typescript";
 import { Expressions } from "./expressions";
+import { LocalNames } from "./localNames";
 import { type RefusalTerm, RefusalTerms } from "./refusalTerms";
 import { RunOrder } from "./runOrder";
 
@@ -95,13 +96,6 @@ interface Condition {
   branch: ts.Statement;
 }
 
-/** Where a name of the code got its value, `null` for one that has more than one. */
-interface Origin {
-  from: ts.Expression | null;
-  /** Whether it is all of it, not a key taken out of it. */
-  isWhole: boolean;
-}
-
 /** A `copy` holds the field's value as it was, a `made` one a value built out of it. */
 type FieldAlias = FieldPlace & { is: "field" | "copy" | "made" };
 
@@ -110,47 +104,31 @@ export class DocumentChanges {
   static readonly #inPlace = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill"]);
   static readonly #picks = new Set(["find", "findLast", "at"]);
   static readonly #perElement = new Set(["forEach", "map", "flatMap"]);
-  static readonly #asks = new Set(["some", "every", "includes", "isSame"]);
   static readonly #keeps = new Set([
     ts.SyntaxKind.QuestionQuestionEqualsToken,
     ts.SyntaxKind.BarBarEqualsToken,
     ts.SyntaxKind.AmpersandAmpersandEqualsToken,
   ]);
-  static readonly #either = new Set([
-    ts.SyntaxKind.QuestionQuestionToken,
-    ts.SyntaxKind.BarBarToken,
-    ts.SyntaxKind.AmpersandAmpersandToken,
-  ]);
   readonly #scope: ts.Node;
   readonly #path: readonly ts.Node[];
   readonly #isDocument: (node: ts.Expression) => boolean;
   readonly #aliases = new Map<string, FieldAlias>();
-  readonly #values = new Map<string, ValuePath>();
-  readonly #origins = new Map<string, Origin>();
   readonly #writes: FieldWrite[] = [];
   readonly #calls: { node: ts.CallExpression; name: ts.MemberName }[] = [];
   readonly #checks: Condition[] = [];
   readonly #gates: Condition[] = [];
   readonly #returns: ts.ReturnStatement[] = [];
-  readonly #terms = new RefusalTerms((name) => this.#conditionNamed(name));
+  readonly #names: LocalNames;
+  readonly #terms = new RefusalTerms((name) => this.#names.conditionOf(name));
 
   /** `path` holds the code that asks for this one, so that helpers which call each other end. */
   constructor(scope: ts.Node, isDocument: (node: ts.Expression) => boolean, path: readonly ts.Node[] = []) {
     this.#scope = scope;
     this.#isDocument = isDocument;
     this.#path = [...path, scope];
+    this.#names = new LocalNames(scope);
     this.#collectAliases(scope);
     this.#collectChanges(scope);
-  }
-
-  static isAssignment(node: ts.Node): node is ts.BinaryExpression {
-    if (!ts.isBinaryExpression(node)) return false;
-    const { kind } = node.operatorToken;
-    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
-  }
-
-  static isEither({ operatorToken }: ts.BinaryExpression) {
-    return DocumentChanges.#either.has(operatorToken.kind);
   }
 
   static isInPlace(method: string) {
@@ -220,7 +198,7 @@ export class DocumentChanges {
       writes: new Set(writes.map(({ field }) => field)),
       remakes: writes.flatMap(({ field, from }) => (from ? this.#useOf(field, from) : [])),
       given: writes.flatMap(({ field, value: written }) => {
-        const value = written && this.#callersValue(written);
+        const value = written && this.#names.callersValue(written);
         return value ? { field, value } : [];
       }),
       sets: writes.map(({ field, value }) => ({ field, value: value ? this.#writtenAs(value) : { is: "made" } })),
@@ -282,19 +260,6 @@ export class DocumentChanges {
     });
   }
 
-  #conditionNamed(name: string) {
-    const origin = this.#origins.get(name);
-    if (!origin?.from || !origin.isWhole) return undefined;
-    const node = Expressions.unwrap(origin.from);
-    const isCondition =
-      (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) ||
-      (ts.isBinaryExpression(node) && !DocumentChanges.isAssignment(node)) ||
-      (ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        DocumentChanges.#asks.has(node.expression.name.text));
-    return isCondition ? node : undefined;
-  }
-
   //* `order.image?.id !== image.id` and `order.at.isSame(at)` ask whether the new value differs, as `!==` does.
   #comparedWith(read: ts.Expression) {
     const keys: string[] = [];
@@ -303,31 +268,12 @@ export class DocumentChanges {
       keys.push(node.parent.name.text);
     const { parent } = node;
     if (keys.length === 1 && keys[0] === "isSame" && ts.isCallExpression(parent) && parent.arguments[0])
-      return this.#callersValue(parent.arguments[0]);
+      return this.#names.callersValue(parent.arguments[0]);
     if (Expressions.equalityOf(parent) === null || !ts.isBinaryExpression(parent)) return null;
-    const value = this.#callersValue(parent.left === node ? parent.right : parent.left);
+    const value = this.#names.callersValue(parent.left === node ? parent.right : parent.left);
     const isOfKey = keys.length > 0 && value?.endsWith(`.${keys.join(".")}`);
     if (isOfKey) return value?.slice(0, -keys.join(".").length - 1) ?? null;
     return keys.length === 0 || (keys.length === 1 && keys[0] === "id") ? value : null;
-  }
-
-  //* `image ?? undefined` writes the value the caller gave, or that there is none, which is what it said.
-  #callersValue(expression: ts.Expression) {
-    const node = Expressions.unwrap(expression);
-    const isOrNothing =
-      ts.isBinaryExpression(node) &&
-      DocumentChanges.isEither(node) &&
-      node.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
-      Expressions.literalOf(node.right) === Expressions.empty;
-    return this.#valueOf(isOrNothing ? node.left : node);
-  }
-
-  //* A literal is no value here: `status === "paid"` before `status = "paid"` keeps a step from being taken twice.
-  #valueOf(expression: ts.Expression): ValuePath | null {
-    const node = Expressions.unwrap(expression);
-    if (ts.isIdentifier(node)) return this.#values.get(node.text) ?? null;
-    const holder = ts.isPropertyAccessExpression(node) ? this.#valueOf(node.expression) : null;
-    return holder && ts.isPropertyAccessExpression(node) ? `${holder}.${node.name.text}` : null;
   }
 
   #argumentAt(call: ts.CallExpression, value: ValuePath) {
@@ -345,7 +291,7 @@ export class DocumentChanges {
 
   #valueGiven(call: ts.CallExpression, value: ValuePath) {
     const { given, keys } = this.#argumentAt(call, value);
-    const found = given && this.#callersValue(given);
+    const found = given && this.#names.callersValue(given);
     return found ? [found, ...keys].join(".") : null;
   }
 
@@ -365,10 +311,10 @@ export class DocumentChanges {
     const literal = Expressions.literalOf(expression);
     if (literal !== null) return { is: "literal", text: literal };
     if (Expressions.isTimeNow(expression)) return { is: "time" };
-    const path = this.#valueOf(expression);
+    const path = this.#names.valueOf(expression);
     if (path && DocumentChanges.#isOfParameter(path)) return { is: "given", path };
     const node = Expressions.unwrap(expression);
-    const origin = ts.isIdentifier(node) ? this.#origins.get(node.text) : undefined;
+    const origin = ts.isIdentifier(node) ? this.#names.originOf(node.text) : undefined;
     if (origin?.from && origin.isWhole && !seen.includes(node)) return this.#writtenAs(origin.from, [...seen, node]);
     return this.#isGiven(expression) ? { is: "given", path: null } : { is: "made" };
   }
@@ -383,8 +329,8 @@ export class DocumentChanges {
     const visit = (node: ts.Node) => {
       if (ts.isAwaitExpression(node) || node.kind === ts.SyntaxKind.ThisKeyword) isMade = true;
       else if (ts.isIdentifier(node) && !DocumentChanges.#isName(node)) {
-        const path = this.#values.get(node.text);
-        const origin = this.#origins.get(node.text);
+        const path = this.#names.valueOf(node);
+        const origin = this.#names.originOf(node.text);
         if (this.#isDocument(node) || this.#aliases.has(node.text)) isMade = true;
         else if (path && DocumentChanges.#isOfParameter(path)) isGiven = true;
         else if (origin?.from && !seen.includes(origin.from) && this.#isGiven(origin.from, [...seen, origin.from]))
@@ -408,7 +354,7 @@ export class DocumentChanges {
         const isStep = [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator);
         const place = isStep ? this.#placeOf(node.operand) : null;
         if (place) this.#remade(node, place);
-      } else if (DocumentChanges.isAssignment(node)) this.#collectAssignment(node);
+      } else if (Expressions.isAssignment(node)) this.#collectAssignment(node);
       else if (ts.isCallExpression(node)) this.#collectCall(node);
       else if (ts.isIfStatement(node)) {
         for (const branch of [node.thenStatement, node.elseStatement])
@@ -525,13 +471,6 @@ export class DocumentChanges {
 
   #collectAliases(scope: ts.Node) {
     const visit = (node: ts.Node) => {
-      if (ts.isParameter(node) && node.parent === scope && ts.isFunctionLike(scope))
-        this.#nameValues(node.name, `${scope.parameters.indexOf(node)}`);
-      else if (ts.isVariableDeclaration(node) || ts.isParameter(node)) this.#nameValues(node.name, null);
-      if (ts.isVariableDeclaration(node)) {
-        const isKept = !!(node.parent.flags & ts.NodeFlags.Const) && !!node.initializer;
-        this.#nameOrigins(node.name, { from: isKept ? (node.initializer ?? null) : null, isWhole: true });
-      }
       if (ts.isVariableDeclaration(node) && node.initializer) this.#aliasDeclared(node.name, node.initializer);
       else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer))
         this.#aliasElement(node.initializer.declarations[0]?.name, node.expression);
@@ -547,26 +486,6 @@ export class DocumentChanges {
       forEachChild(node, visit);
     };
     visit(scope);
-  }
-
-  #nameValues(name: ts.BindingName, value: ValuePath | null) {
-    if (ts.isIdentifier(name)) {
-      if (!this.#values.has(name.text)) this.#values.set(name.text, value ?? name.text);
-      return;
-    }
-    for (const element of name.elements) {
-      if (!ts.isBindingElement(element)) continue;
-      const key = element.propertyName ?? element.name;
-      const isKeyed = ts.isObjectBindingPattern(name) && !element.dotDotDotToken && ts.isIdentifier(key);
-      this.#nameValues(element.name, value !== null && isKeyed ? `${value}.${key.text}` : null);
-    }
-  }
-
-  #nameOrigins(name: ts.BindingName, origin: Origin) {
-    if (!ts.isIdentifier(name)) {
-      for (const element of name.elements)
-        if (ts.isBindingElement(element)) this.#nameOrigins(element.name, { ...origin, isWhole: false });
-    } else if (!this.#origins.has(name.text)) this.#origins.set(name.text, origin);
   }
 
   #aliasElement(name: ts.BindingName | undefined, list: ts.Expression) {
@@ -674,7 +593,7 @@ export class DocumentChanges {
         ts.isAsExpression(parent) ||
         ts.isNonNullExpression(parent) ||
         ts.isConditionalExpression(parent) ||
-        (ts.isBinaryExpression(parent) && DocumentChanges.#either.has(parent.operatorToken.kind));
+        (ts.isBinaryExpression(parent) && Expressions.isEither(parent));
       if (!isEither) isWhole = false;
     }
     return isWhole;

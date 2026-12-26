@@ -154,7 +154,7 @@ export class FieldWriters {
         if (!place || (place.holder.kind === ts.SyntaxKind.ThisKeyword && !isOfDocument)) return;
         write(place.field, place.isWhole ? values : [RefusalTerms.filled], modelOf(place.holder));
       };
-      if (DocumentChanges.isAssignment(node)) {
+      if (Expressions.isAssignment(node)) {
         const isGiven = [ts.SyntaxKind.EqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken].includes(
           node.operatorToken.kind,
         );

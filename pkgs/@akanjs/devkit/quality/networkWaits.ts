@@ -1,5 +1,4 @@
 import { forEachChild, ts } from "../util/typescript";
-import { DocumentChanges } from "./documentChanges";
 import { Expressions } from "./expressions";
 import { LoadedDocuments, type PropertyCall } from "./loadedDocuments";
 import { type CallSite, type Method, type MethodSite, SavingClasses } from "./savingClasses";
@@ -151,7 +150,7 @@ export class NetworkWaits {
     if (ts.isExpression(parent) && Expressions.unwrap(parent) === Expressions.unwrap(node as ts.Expression))
       return { node: parent, isPromise };
     if (ts.isConditionalExpression(parent)) return parent.condition === node ? null : { node: parent, isPromise };
-    if (ts.isBinaryExpression(parent)) return DocumentChanges.isEither(parent) ? { node: parent, isPromise } : null;
+    if (ts.isBinaryExpression(parent)) return Expressions.isEither(parent) ? { node: parent, isPromise } : null;
     if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent)) return { node: parent, isPromise: false };
     if (ts.isPropertyAccessExpression(parent) && ts.isCallExpression(parent.parent)) {
       const { text } = parent.name;

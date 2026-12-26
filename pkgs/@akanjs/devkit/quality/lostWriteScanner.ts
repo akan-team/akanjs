@@ -157,7 +157,7 @@ export class LostWriteScanner {
         if (document && !document.isList && LostWriteScanner.#isStep(node, name.text, documents.modelOf(document)))
           steps.push({ document, node, name: name.text, text: LostWriteScanner.#callText(node) });
         else if (DocumentChanges.isInPlace(name.text)) changeInPlace(node, receiver);
-      } else if (DocumentChanges.isAssignment(node)) changeInPlace(node, node.left);
+      } else if (Expressions.isAssignment(node)) changeInPlace(node, node.left);
       else if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) changeInPlace(node, node.operand);
     };
     visit(method);

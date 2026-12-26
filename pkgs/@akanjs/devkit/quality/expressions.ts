@@ -9,6 +9,11 @@ export class Expressions {
     [ts.SyntaxKind.ExclamationEqualsToken, false],
     [ts.SyntaxKind.ExclamationEqualsEqualsToken, false],
   ]);
+  static readonly #either = new Set([
+    ts.SyntaxKind.QuestionQuestionToken,
+    ts.SyntaxKind.BarBarToken,
+    ts.SyntaxKind.AmpersandAmpersandToken,
+  ]);
 
   static unwrap(node: ts.Expression): ts.Expression {
     return ts.isParenthesizedExpression(node) ||
@@ -23,6 +28,16 @@ export class Expressions {
   /** `true` for `===`, `false` for `!==` and `null` for anything else. */
   static equalityOf(node: ts.Node) {
     return ts.isBinaryExpression(node) ? (Expressions.#isEqual.get(node.operatorToken.kind) ?? null) : null;
+  }
+
+  static isAssignment(node: ts.Node): node is ts.BinaryExpression {
+    if (!ts.isBinaryExpression(node)) return false;
+    const { kind } = node.operatorToken;
+    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+  }
+
+  static isEither({ operatorToken }: ts.BinaryExpression) {
+    return Expressions.#either.has(operatorToken.kind);
   }
 
   static literalOf(expression: ts.Expression) {
