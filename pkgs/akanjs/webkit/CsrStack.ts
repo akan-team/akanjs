@@ -288,8 +288,9 @@ export class CsrStack {
       if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
     claim(location, "current", history.idx);
-    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
+    //? Before the page under: a page its route keeps may be both, and stands for the entry it is drawn ahead for.
     if (pendingLocation && phase === "preparing") claim(pendingLocation, "pending", history.idx + 1);
+    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
     const dormant = (kept: Location) => !!kept.entryId && !!history.dormant?.has(kept.entryId);
     let retained = 0;
     for (let idx = history.idx - 1; idx >= 0 && retained < CsrStack.retainLimit; idx -= 1) {

@@ -466,4 +466,18 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     moves: [{ after: 0, does: "link", to: "/a" }],
   },
+  "a kept tab opened on another server while a page slides down over it": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "bottomUp" },
+      { name: "b", transition: "none" },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "push", to: "/a" },
+      { after: "rest", does: "browserBack" },
+      { after: 16, does: "switch", to: "/e" },
+    ],
+  },
 };
