@@ -19,6 +19,7 @@ import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from ".
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 import { kotlinBluetooth, swiftBluetooth } from "./bluetooth-vectors.ts";
 import { kotlinNfc, swiftNfc } from "./nfc-vectors.ts";
+import { kotlinSecrets } from "./secret-vectors.ts";
 
 const REPO = resolve(import.meta.dir, "..");
 const work = join(tmpdir(), `akan-native-native-vectors-${process.pid}`);
@@ -769,6 +770,7 @@ try {
       (await kotlinTraces()) &&
       (await kotlinBluetooth(run, work)) &&
       (await kotlinNfc(run, work)) &&
+      (await kotlinSecrets(run, work)) &&
       (await kotlinLookups()) &&
       ok;
 } finally {
