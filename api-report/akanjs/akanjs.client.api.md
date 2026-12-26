@@ -1444,6 +1444,9 @@ export declare const insetsByBreakpoint: (inset: PageConfig["topInset"]) => {
 export declare const isClientRuntimeRegistered: () => boolean;
 
 /** @internal */
+export declare const isClosingTransition: (transition?: TransitionType) => boolean;
+
+/** @internal */
 export declare const isFontOptimizationEnabled: (font: ReactFont) => boolean;
 
 /** @internal */
