@@ -23,7 +23,7 @@ const startOn = async (taken: number, { solo, port = "process.env.PORT" }: { sol
   try {
     await Bun.write(path.join(dir, "server.ts"), serverOf(port));
     await Bun.write(path.join(dir, "main.ts"), mainOf({ solo, runtimeDir: path.join(dir, "runtime") }));
-    const env = { ...process.env, NODE_ENV: "production", PORT: String(port === "process.env.PORT" ? taken : 0) };
+    const env = { ...process.env, NODE_ENV: "production", PORT: String(port === "process.env.PORT" ? taken : 8282) };
     const proc = Bun.spawn(["bun", "main.ts"], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
     const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
     return { code: await proc.exited, said: Bun.stripANSI(stdout + stderr) };
