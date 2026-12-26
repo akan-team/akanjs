@@ -17,7 +17,7 @@ test("one prompt is open for the whole app: another plugin sees a prompt and get
     status = await answered.promise;
     return { status };
   };
-  const contextOf = () => ({ app, shell }) as unknown as DesktopContext;
+  const contextOf = () => ({ app, shell, appDataDir: "/data" }) as unknown as DesktopContext;
   const [push, local] = [contextOf(), contextOf()];
   const pushPermission = createNotificationPermission("push");
   const localPermission = createNotificationPermission("local-notifications");
