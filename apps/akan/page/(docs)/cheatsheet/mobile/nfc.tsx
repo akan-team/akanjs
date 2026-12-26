@@ -281,18 +281,19 @@ export const useShelfTag = () => ({
               title="apps/myapp/webkit/useTagText.tsx"
               code={`"use client";
 import { isAkanNativeError } from "akanjs/client/native";
-import { nfc } from "akanjs/client/native/nfc";
+import { nfc, type NfcReason } from "akanjs/client/native/nfc";
 import { useState } from "react";
 
 export const useTagText = () => {
-  const [reason, setReason] = useState<unknown>(null);
+  const [reason, setReason] = useState<string | null>(null);
   const write = async (text: string) => {
     try {
       await nfc.writeTag({ message: "Hold the phone to the tag", records: [{ type: "text", text }] });
       setReason(null);
     } catch (error) {
       if (!isAkanNativeError(error)) throw error;
-      setReason(error.data?.reason ?? error.code);
+      const { reason } = (error.data ?? {}) as { reason?: NfcReason };
+      setReason(reason ?? error.code);
     }
   };
   return { reason, write };

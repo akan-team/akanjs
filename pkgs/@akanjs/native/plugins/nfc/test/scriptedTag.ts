@@ -162,6 +162,19 @@ const rawOf = ({ recordType, mediaType = "", lang = "", data }: WebNfcWrite): Ra
 const aborted = (signal: AbortSignal) =>
   new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
 
+const readerOf = (browser: ScriptedBrowser) =>
+  class extends EventTarget implements WebNfcReader {
+    async scan({ signal }: { signal: AbortSignal }) {
+      if (browser.isDenied) throw new DOMException("NFC permission request denied.", "NotAllowedError");
+      if (browser.isOff) throw new DOMException("NFC setting is disabled.", "NotReadableError");
+      browser.readers.add(this);
+      signal.addEventListener("abort", () => browser.readers.delete(this));
+    }
+    async write({ records }: { records: WebNfcWrite[] }, { signal }: { signal: AbortSignal }) {
+      await Promise.race([browser.write(records.map(rawOf)), aborted(signal)]);
+    }
+  };
+
 /** The same tags behind Chrome's `NDEFReader`. */
 export class ScriptedBrowser {
   readers = new Set<EventTarget>();
@@ -182,7 +195,7 @@ export class ScriptedBrowser {
     return reader.dispatchEvent(Object.assign(new Event("reading"), { message }));
   }
 
-  async #write(records: RawRecord[]) {
+  async write(records: RawRecord[]) {
     const tag = this.#tag ?? (await this.#arrived.promise);
     if (tag.form === "none") throw new DOMException("Tag is not supported.", "NotSupportedError");
     const fits = tag.form !== "readOnly" && sizeOf(records) <= tag.capacity;
@@ -194,20 +207,7 @@ export class ScriptedBrowser {
     if (does !== "takes") throw new DOMException("Failed to write due to an IO error", "NetworkError");
   }
 
-  get NDEFReader() {
-    const browser = this;
-    return class extends EventTarget implements WebNfcReader {
-      async scan({ signal }: { signal: AbortSignal }) {
-        if (browser.isDenied) throw new DOMException("NFC permission request denied.", "NotAllowedError");
-        if (browser.isOff) throw new DOMException("NFC setting is disabled.", "NotReadableError");
-        browser.readers.add(this);
-        signal.addEventListener("abort", () => browser.readers.delete(this));
-      }
-      async write({ records }: { records: WebNfcWrite[] }, { signal }: { signal: AbortSignal }) {
-        await Promise.race([browser.#write(records.map(rawOf)), aborted(signal)]);
-      }
-    };
-  }
+  readonly NDEFReader = readerOf(this);
 }
 
 export const reasonOf = (error: unknown): NfcReason | undefined =>
