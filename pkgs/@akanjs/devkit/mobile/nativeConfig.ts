@@ -70,6 +70,8 @@ export class NativeConfig {
     ["places", "location"],
     ["recording", "microphone"],
   ];
+  //? Requests from outside the page, which no browser rule holds back: they get the servers the page itself may fetch from.
+  static readonly #serverCallers: readonly string[] = ["http", "transfers"];
   static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
@@ -305,14 +307,35 @@ export class NativeConfig {
     { openUrls, csp }: { openUrls: readonly string[]; csp: Parameters<typeof connectUrls>[0] },
     warnings: string[],
   ) {
+    const servers = connectUrls(csp).map((url) => ({ url }));
+    const callers = pluginIds.filter((id) => NativeConfig.#serverCallers.includes(id));
+    if (callers.length && !servers.length)
+      warnings.push(
+        `Native target '${target.name}': connect-src of native.csp names no server, so every request of ${callers.join(" and ")} is refused (NOT_ALLOWED).`,
+      );
+    const documents = NativeConfig.#documents(target);
+    if (documents.length && !pluginIds.includes("filesystem"))
+      warnings.push(
+        `Native target '${target.name}': native.documentPaths is for filesystem, which the app does not have: add it to native.plugins.`,
+      );
     return pluginIds.flatMap((id): (string | CapabilityPermission)[] => {
       if (id === "opener" && !openUrls.includes("*"))
         return [{ identifier: "opener:default", allow: openUrls.map((url) => ({ url })) }];
-      if (id === "transfers")
-        return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
+      if (callers.includes(id)) return [{ identifier: `${id}:default`, allow: servers }];
+      if (id === "filesystem" && documents.length)
+        return ["filesystem:default", { identifier: "filesystem:default", allow: documents }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
       return [`${id}:default`];
     });
+  }
+
+  static #documents({ name, documentPaths = [] }: AkanNativeTarget) {
+    const wrong = documentPaths.find((glob) => /^$|^~?\/|\\|(^|\/)\.{1,2}(\/|$)/.test(glob));
+    if (wrong !== undefined)
+      throw new Error(
+        `Native target '${name}': native.documentPaths holds "${wrong}"; it takes globs below the documents folder with "/" between folders, such as "My App/**".`,
+      );
+    return documentPaths.map((glob) => ({ base: "documents", path: glob }));
   }
 
   //? `external-view:default` alone opens no origin and leaves out evaluate and sendKey (the plugin's manifest).
