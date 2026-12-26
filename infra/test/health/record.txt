@@ -501,9 +501,10 @@ pkgs/akanjs/client/route/PageDefinition.ts
   casts 6
 pkgs/akanjs/client/route/RouteDefinition.ts
   casts 5
+pkgs/akanjs/client/routePath.ts
+  suppressions 1
 pkgs/akanjs/client/router.ts
   casts 14
-  suppressions 1
 pkgs/akanjs/common/IpLiteral.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/common/Logger.ts
@@ -556,7 +557,7 @@ pkgs/akanjs/constant/refNameClashes.ts
   casts 1 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/requestValue.ts
 pkgs/akanjs/constant/serialize.ts
-  casts 18
+  casts 17
   cycles 2
 pkgs/akanjs/constant/textFieldChecks.ts
   casts 2 -- came with rc.13, held when the record came in

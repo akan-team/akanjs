@@ -1,0 +1,100 @@
+import { getEnv } from "akanjs/base";
+import { Logger } from "akanjs/common";
+import { ClientRuntimeError } from "./clientRuntimeError";
+import { csrLocation } from "./csrLocation";
+import { type NavigationAttempt, NavigationGuards, NavigationRefused } from "./navigationGuards";
+import { joinHref } from "./routePath";
+import type { RouterAddress } from "./routerAddress";
+
+interface RouterMovesOwner {
+  address: RouterAddress;
+  isInitialized: () => boolean;
+}
+
+/** What stands between a move asked for and the move made: the router's init, the origin and the navigation guards. */
+export class RouterMoves {
+  readonly guards = new NavigationGuards();
+  made = 0;
+  redirected = 0;
+  #last: Promise<void> = Promise.resolve();
+  //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
+  #beforeInit: (() => void)[] = [];
+
+  constructor(private readonly owner: RouterMovesOwner) {}
+
+  get last() {
+    return this.#last;
+  }
+
+  track(result: void | Promise<void>) {
+    this.#last = Promise.resolve(result);
+    // Observed here so a refusal nobody awaited is not an unhandled rejection; `navigation()` still rejects.
+    void this.#last.catch(() => undefined);
+  }
+
+  deferredUntilInit(call: () => void) {
+    if (this.owner.isInitialized() || getEnv().side === "server") return false;
+    this.track(
+      new Promise<void>((resolve, reject) => {
+        this.#beforeInit.push(() => {
+          const pending = this.#last;
+          try {
+            call();
+          } catch (error) {
+            Logger.error(`A navigation made before the router was initialized failed: ${String(error)}`);
+            reject(error);
+            return;
+          }
+          //? A call that moved nothing left `#last` as it found it, which can be this very promise.
+          if (this.#last === pending) resolve();
+          else this.#last.then(resolve, reject);
+        });
+      }),
+    );
+    return true;
+  }
+
+  runDeferred() {
+    for (const call of this.#beforeInit.splice(0)) call();
+  }
+
+  refusesOffsite(method: "push" | "replace", href: string, external?: boolean) {
+    if (external || !this.owner.address.leavesOrigin(href)) return false;
+    const message = `router.${method}(${href}) leaves this origin and was refused; pass { external: true } to leave on purpose`;
+    Logger.warn(message);
+    this.track(Promise.reject(new ClientRuntimeError("offsiteRefused", message)));
+    return true;
+  }
+
+  guarded(
+    kind: "push" | "replace" | "back",
+    href: string | null,
+    move: () => void | Promise<void>,
+    isBack = kind === "back",
+  ) {
+    if (!this.asks(href)) return this.track(move());
+    const { address } = this.owner;
+    const navigation: NavigationAttempt = {
+      kind,
+      isBack,
+      from: address.routeShown(csrLocation.href),
+      to: href === null ? null : joinHref(address.pathInfo(href)),
+    };
+    const verdict = this.guards.decide(navigation);
+    if (verdict === true) return this.track(move());
+    const moved: Promise<void> = Promise.resolve(verdict).then((isAllowed) => {
+      if (isAllowed === false) throw new NavigationRefused(navigation);
+      if (isAllowed) return move();
+      //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
+      if (this.#last !== moved) return this.#last;
+    });
+    this.track(moved);
+  }
+
+  //? A dev screen replaying a sibling's move was asked over there, and a move off the origin unloads the document,
+  //? which only `beforeunload` can hold.
+  asks(href: string | null) {
+    if (this.guards.size === 0 || globalThis.__AKAN_DEV_SYNC_NAVIGATION_APPLYING__) return false;
+    return href === null || !this.owner.address.leavesOrigin(href);
+  }
+}
