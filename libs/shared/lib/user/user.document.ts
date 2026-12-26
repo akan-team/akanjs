@@ -159,6 +159,11 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (user.status !== "prepare") throw new Err("user.error.userNotPrepare");
     return user;
   }
+  //? Postgres keeps other writers off a row only once this transaction wrote it: read alone, it can still change.
+  async holdUser(userId: string) {
+    await this.User.updateOne({ id: userId }, {}, { touch: false });
+    return await this.getUser(userId);
+  }
   // A draft that was activated or removed since is not resumed, so a new sign-up starts instead.
   async findPrepareUser(userId: string) {
     const user = await this.User.findById(userId);
