@@ -30,6 +30,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import Menu from "./Menu";
 import Queued from "./Queued";
 import Steps from "./Steps";
+import { TurnCode } from "./TurnCode";
 import { useAccountBoundSession } from "./useAccountBoundSession";
 import { useChatAttachments } from "./useChatAttachments";
 import { type QueuedMessage, useChatQueue } from "./useChatQueue";
@@ -105,6 +106,9 @@ const useChatSession = (
     });
   const session = held.current;
   useAccountBoundSession(session === provided ? null : session);
+  useEffect(() => {
+    if (!runner) void TurnCode.preload();
+  }, []);
   const version = useSyncExternalStore(
     session.subscribe,
     () => session.version,
