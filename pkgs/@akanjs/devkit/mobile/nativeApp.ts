@@ -4,6 +4,7 @@ import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../command";
 import { Executor } from "../executors";
+import { type AndroidSigning, AndroidUploadKey } from "./androidUploadKey";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";
 import type { DesktopServerBundle } from "./desktopServerStage";
@@ -27,8 +28,6 @@ import { WebOnlyFiles } from "./webOnlyFiles";
 
 type TaskOptions = Parameters<NativeBuildApiModule["build"]>[0];
 type DeviceSelector = NonNullable<Parameters<NativeBuildApiModule["run"]>[0]["device"]>;
-type ReleaseOptions = Parameters<NativeBuildApiModule["release"]>[0];
-type AndroidSigning = Extract<ReleaseOptions, { platform: "android" }>["signing"];
 type ReleaseRevocation = Pick<Parameters<NativeBuildApiModule["checkPublishUpdate"]>[0], "revoke" | "resetSequence">;
 
 export interface NativeRunOptions {
@@ -397,7 +396,7 @@ export class NativeApp {
     const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
     const calls = await this.server(server);
     const published = await api.publishUpdate({
-      ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+      ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
       platform,
       out: this.updatesDir,
       ...(channel ? { channel } : {}),
@@ -665,7 +664,7 @@ export class NativeApp {
       publicEnv,
       calls,
       api.packUpdate({
-        ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+        ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
         platform,
         out: dir,
       }),
@@ -689,6 +688,12 @@ export class NativeApp {
       out: packed.out,
     };
     return { ...packed, channel, pack };
+  }
+
+  //? An installed binary keeps its own version, so the page it downloads carries the one its calls are to name.
+  #updateEnv(calls: NativeServer) {
+    const { version, buildNum } = this.target.config;
+    return { ...NativeServerUrl.runtimeEnv(calls), PUBLIC_AKAN_APP_BUILD: `${version}+${buildNum}` };
   }
 
   //* Checked before anything is built or signed: a target with updates would ship a binary Akan Cloud cannot update.
@@ -727,23 +732,8 @@ export class NativeApp {
     return { ...api.iosSigningFromEnv(), ...(teamId ? { teamId } : {}) };
   }
 
-  //* The names the Gradle build read, so a CI that already holds these secrets keeps working.
   static androidSigning(env: Record<string, string | undefined> = process.env): AndroidSigning {
-    const keystore = env.MYAPP_RELEASE_STORE_FILE;
-    const storePassword = env.MYAPP_RELEASE_STORE_PASSWORD;
-    const alias = env.MYAPP_RELEASE_KEY_ALIAS;
-    const keyPassword = env.MYAPP_RELEASE_KEY_PASSWORD;
-    if (!keystore || !storePassword || !alias) {
-      const missing = Object.entries({
-        MYAPP_RELEASE_STORE_FILE: keystore,
-        MYAPP_RELEASE_STORE_PASSWORD: storePassword,
-        MYAPP_RELEASE_KEY_ALIAS: alias,
-      }).flatMap(([key, value]) => (value ? [] : [key]));
-      throw new Error(
-        `An Android release is signed with the upload key; set ${missing.join(", ")} in the environment.`,
-      );
-    }
-    return { keystore, storePassword, alias, ...(keyPassword ? { keyPassword } : {}) };
+    return AndroidUploadKey.of(env);
   }
 
   /** The first page of a dev build, the target's home as a release bundle opens it; the dev server answers the CSR

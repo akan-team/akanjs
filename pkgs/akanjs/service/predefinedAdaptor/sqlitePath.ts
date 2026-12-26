@@ -1,5 +1,5 @@
 import path from "node:path";
-import { getEnv } from "akanjs/base";
+import { getEnv } from "../../base/baseEnv";
 
 interface ResolveDefaultSqliteFileOptions {
   appName: string;

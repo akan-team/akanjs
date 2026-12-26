@@ -1342,8 +1342,8 @@ export class UserStore extends store(
             </div>
             <div>
               {l.trans({
-                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedMeanwhile`, which names the field.",
-                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedMeanwhile`로 한 번 거절합니다.",
+                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedWhileEditing`, which names the field.",
+                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedWhileEditing`으로 한 번 거절합니다.",
               })}
             </div>
             <div>
