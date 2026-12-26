@@ -127,6 +127,7 @@ export interface PushNativeApi {
   /**
    * Desktop: opens the connection the messages arrive on, once the server has stored the token, and keeps it from then
    * on, across restarts of the app and with no window open. Ends at unregister() and when the server lets the token go.
+   * NOT_ALLOWED for a server that is neither the one the app is made for nor in `native.allowedServerOrigins`.
    */
   connect(args: PushConnect): Promise<void>;
 }

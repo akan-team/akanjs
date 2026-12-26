@@ -9,7 +9,7 @@ import { rewriteDevHtml } from "../../native/packages/cli/src/lib/hmr";
 import { aclCheck } from "../../native/packages/core/src/acl";
 import externalViewManifest from "../../native/plugins/external-view/native-plugin.json";
 import printManifest from "../../native/plugins/print/native-plugin.json";
-import type { AkanNativeTarget } from "../akanConfig";
+import type { AkanNativeTarget, NativeEnv } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
 import { NativeApi } from "./nativeApi";
 import { NativeConfig } from "./nativeConfig";
@@ -130,6 +130,29 @@ describe("NativeConfig.build", () => {
       publisher: "Leading Flight",
       msix,
     });
+  });
+
+  test("names the servers of the app: the one its page calls and those the environment allows beside it", () => {
+    const desktopServer = { dir: "/srv", entry: "main.js", env: {} };
+    const originsOf = (env: NativeEnv | undefined, carries = false) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: {
+          ...minimalTarget,
+          allowedServerOrigins: { main: ["https://*.Acme.example"], debug: ["https://acme-debug.example"] },
+        },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "macos",
+        publicEnv: { ...cloudEnv, AKAN_PUBLIC_SERVER_URL: "https://minimal.example.com" },
+        ...(env ? { env } : {}),
+        ...(carries ? { desktopServer } : {}),
+      }).config.desktop?.serverOrigins;
+    expect(originsOf(undefined)).toEqual(["https://minimal.example.com", "https://*.acme.example"]);
+    expect(originsOf("debug")).toEqual(["https://minimal.example.com", "https://acme-debug.example"]);
+    expect(originsOf("local")).toEqual(["https://minimal.example.com"]);
+    expect(originsOf("main", true)).toEqual(["https://*.acme.example"]);
   });
 
   test("turns the minimal app's push target into the runtime's config, single-instance carrying its link scheme", () => {

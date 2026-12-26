@@ -101,6 +101,8 @@ export interface HostServices {
   shortcuts?: readonly ListedShortcut[];
   /** security.shell.externalSchemes from shell.json (L0). */
   externalSchemes?: readonly string[];
+  /** desktop.serverOrigins from shell.json. */
+  serverOrigins?: readonly string[];
   openLinks?(args: readonly string[], cwd?: string): void;
   openPage?(path: string | null): void;
   openedUrls?(): Promise<string[]>;
@@ -242,6 +244,7 @@ function pluginContexts(
         fileTypes: services.fileTypes ?? [],
         shortcuts: services.shortcuts ?? [],
         externalSchemes: externalSchemes(services.externalSchemes ?? []),
+        serverOrigins: services.serverOrigins ?? [],
         openLinks: (args, cwd) => services.openLinks?.(args, cwd),
         openPage: (path) => services.openPage?.(path),
         quit: (code = 0) => quit(code),

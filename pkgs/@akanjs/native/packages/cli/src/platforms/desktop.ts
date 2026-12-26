@@ -279,6 +279,7 @@ export function writeDesktopResources(
       ...(shortcuts.length ? { shortcuts: desktopShortcuts(shortcuts, config.app.locales) } : {}),
       // L0: schemes the app adds to what links and the opener may hand to the OS.
       externalSchemes: config.security?.shell?.externalSchemes ?? [],
+      serverOrigins: config.desktop.serverOrigins,
       // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.
       ...(ctx.dev && ctx.devServer ? { devServer: ctx.devServer } : {}),
       ...(ctx.dev && ctx.devServer && ctx.startPath ? { startPath: ctx.startPath } : {}),

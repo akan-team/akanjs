@@ -44,6 +44,7 @@ const done = (what: string): never => {
 };
 const gaveUp: DesktopServerStatus = {
   state: "gaveUp",
+  url: null,
   ready: Promise.resolve(false),
   onState: () => () => {},
   session: "this start",

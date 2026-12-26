@@ -162,8 +162,8 @@ const nativeFields = [
   {
     key: "allowedServerOrigins",
     type: "{ debug?, develop?, main? }",
-    en: "https origins, exact or https://*.<domain>, that setServerOrigin may switch a build for that env to. Written into the page, so an update changes them.",
-    ko: "그 env 빌드가 setServerOrigin으로 옮겨 갈 수 있는 https origin이며, 정확한 주소나 https://*.<domain>으로 적습니다. 페이지에 기록되므로 업데이트로 바뀝니다.",
+    en: "https origins, exact or https://*.<domain>, that setServerOrigin may switch a build for that env to, and that push on a desktop connects to. An update changes them.",
+    ko: "그 env 빌드가 setServerOrigin으로 옮겨 갈 수 있는 https origin이며, 정확한 주소나 https://*.<domain>으로 적습니다. 데스크톱 푸시도 이 서버에 연결합니다. 업데이트로 바뀝니다.",
   },
   {
     key: "indexPath",

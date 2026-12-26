@@ -1,6 +1,7 @@
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { SecretStore } from "../../../packages/desktop/src/secretStore.ts";
+import { mayStay } from "./appServer.ts";
 import { type PushAddress, PushConnection, type PushConnectionOptions } from "./connection.ts";
 import type { PushToken } from "./index.ts";
 import { type Arrived, arrivedOf } from "./message.ts";
@@ -59,15 +60,14 @@ export class PushDevice {
     await this.#inTurn(async () => await this.#connect(ctx, address));
   }
 
-  /** Whether the app can connect again by itself. A server of this computer may answer on another port by now. */
+  /** Whether an earlier run was connected, which `reconnect` goes on from. */
   knowsServer(ctx: DesktopContext) {
     const registration = this.#registrationOf(ctx);
-    const address = registration.exists ? registration.address : null;
-    return address !== null && !isLocalServer(address.url);
+    return registration.exists && registration.address !== null;
   }
 
   async reconnect(ctx: DesktopContext) {
-    await this.#inTurn(async () => await this.#open(ctx)).catch(warn("the kept key cannot be read"));
+    await this.#inTurn(async () => await this.#goOn(ctx)).catch(warn("the kept key cannot be read"));
   }
 
   async quit() {
@@ -122,6 +122,17 @@ export class PushDevice {
     registration.forget();
     this.#unheardToken = null;
     if (hadShown) await this.#screen.clear(ctx).catch(() => undefined);
+  }
+
+  async #goOn(ctx: DesktopContext) {
+    const { address } = this.#registrationOf(ctx);
+    if (!address) return;
+    if (!mayStay(address.url, ctx)) {
+      console.info("[akan-native] push: the kept server is none of this app's; the next page registers again");
+      return await this.#forget(ctx);
+    }
+    //? It may answer on another port by now, so a page has to name it.
+    if (!isLocalServer(address.url)) await this.#open(ctx);
   }
 
   async #open(ctx: DesktopContext) {

@@ -268,8 +268,8 @@ export interface AkanNativeSettings {
   serverUrl?: { [env in Exclude<NativeEnv, "local">]?: string };
   /**
    * The other servers a build for each environment may switch to with `setServerOrigin`: https origins, exact or
-   * `https://*.<domain>` for any one label under it. Written into the page, so an update can change them; the server
-   * the build calls is always allowed.
+   * `https://*.<domain>` for any one label under it. Push on a desktop connects to these too. Written into the page,
+   * so an update can change them; the server the build calls is always allowed.
    */
   allowedServerOrigins?: { [env in Exclude<NativeEnv, "local">]?: string[] };
   /**

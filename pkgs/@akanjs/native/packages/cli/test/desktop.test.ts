@@ -79,6 +79,14 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("the host is told the servers of the app", async () => {
+    const serverOrigins = ["https://acme.test", "https://*.acme.test"];
+    expect((await resources("servers", "release", { desktop: { serverOrigins } })).shell).toMatchObject({
+      serverOrigins,
+    });
+    expect((await resources("no-servers", "release")).shell).not.toHaveProperty("serverOrigins");
+  });
+
   test("the shell is told of the location when the app lists it, as a permission or as the plugin", async () => {
     expect((await resources("no-location", "release")).shell).toMatchObject({ location: false });
     const listed = {

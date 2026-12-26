@@ -63,6 +63,7 @@ const KNOWN: Shape = {
     publisher: true,
     msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
+    serverOrigins: true,
     bin: true,
     provisioningProfile: true,
     dmg: {

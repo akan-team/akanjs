@@ -253,6 +253,7 @@ export interface AkanNativeConfig {
                 failures: number;
             };
         };
+        serverOrigins?: string[];
         bin?: string;
         provisioningProfile?: string;
         dmg?: DmgConfig;
