@@ -898,7 +898,11 @@ pkgs/akanjs/store/storeRegistry.ts
   casts 2
 pkgs/akanjs/ui/Agent/Chat.test.tsx
   waits 1 -- held when the count came in
+pkgs/akanjs/ui/Agent/ChatBody.tsx
+  suppressions 1 -- a rule against physical directions: the launcher's corner, its hint and a turned square stay physical
 pkgs/akanjs/ui/Agent/ChatCommands.test.ts
+pkgs/akanjs/ui/Agent/Launcher.tsx
+  suppressions 1 -- a rule against physical directions: the launcher's corner, its hint and a turned square stay physical
 pkgs/akanjs/ui/Agent/RichInput.tsx
   casts 1
 pkgs/akanjs/ui/BottomSheet.test.tsx
@@ -956,6 +960,8 @@ pkgs/akanjs/ui/Model/ViewWrapper.tsx
 pkgs/akanjs/ui/Model/useEditSeed.ts
 pkgs/akanjs/ui/Model/useModalReset.ts
 pkgs/akanjs/ui/Model/useSubmitButton.tsx
+pkgs/akanjs/ui/Popconfirm.tsx
+  suppressions 1 -- a rule against physical directions: the launcher's corner, its hint and a turned square stay physical
 pkgs/akanjs/ui/ScreenNavigator.test.tsx
 pkgs/akanjs/ui/ScreenNavigator.tsx
   casts 2

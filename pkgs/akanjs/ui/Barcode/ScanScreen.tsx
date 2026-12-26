@@ -44,7 +44,7 @@ export const ScanScreen = ({ formats, onDone }: ScanScreenProps) => {
         aria-label={l("base.close")}
         className={buttonRecipe(
           { variant: "secondary", size: "icon" },
-          "absolute top-[calc(max(var(--akan-top-safe-area,0px),env(safe-area-inset-top,0px))+1rem)] right-4 rounded-full",
+          "absolute top-[calc(max(var(--akan-top-safe-area,0px),env(safe-area-inset-top,0px))+1rem)] inset-e-4 rounded-full",
         )}
         onClick={() => onDone(null)}
       >

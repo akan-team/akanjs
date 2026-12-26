@@ -119,7 +119,7 @@ export const Scanner = ({ className, formats = barcodeFormats, onScan, onDenied,
           aria-pressed={torch === "on"}
           className={buttonRecipe(
             { variant: torch === "on" ? "primary" : "secondary", size: "icon" },
-            "absolute right-4 bottom-4 rounded-full",
+            "absolute inset-e-4 bottom-4 rounded-full",
           )}
           onClick={() => {
             const isLit = torch === "off";
