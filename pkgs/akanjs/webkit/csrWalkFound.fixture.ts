@@ -11,4 +11,17 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     moves: [{ after: 0, does: "link", to: "/b" }],
   },
+  "a back from a page that fades, opened in place of a tab": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "c", transition: "fade" },
+      { name: "d", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/a" },
+      { after: "rest", does: "replace", to: "/c" },
+      { after: "rest", does: "back" },
+    ],
+  },
 };
