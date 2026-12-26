@@ -238,6 +238,7 @@ Akan Native Sample.app/Contents/
     - 콜드 스타트는 host가 `process.argv`를 보고 `opened` 이벤트로 넘긴다.
     - 실행 중일 때는 single-instance가 넘겨받은 인자를 `ctx.openLinks`로 넘긴다.
     - 인자가 하나이고 앱 스킴의 URL일 때만 링크로 본다(Tauri deep-link와 같은 규칙).
+    - host는 링크나 파일이 오면 창을 보이고 최소화를 풀고 앞으로 가져온다(`bringToFront`). 첫 페이지가 뜨기 전이면 뜬 뒤에 한다.
   - single-instance 없이 딥 링크를 쓰면 빌드가 경고한다. 링크마다 앱이 하나 더 뜨기 때문이다.
 - 패키지:
   ```

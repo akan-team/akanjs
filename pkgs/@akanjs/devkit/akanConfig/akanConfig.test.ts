@@ -1255,6 +1255,12 @@ describe("AkanAppConfig", () => {
     expect(make({ page: "/incoming", share: { images: true } })).toThrow(
       "native.incoming.share.images in apps/portal/akan.config.ts is not a native setting. Known: text, links, files, maxFiles.",
     );
+    expect(make({ page: "/incoming" })).toThrow("native.incoming in apps/portal/akan.config.ts takes nothing");
+    const board = { name: "Board", mime: "application/vnd.acme.board", extensions: ["board"], role: "owner" };
+    expect(make({ page: "/incoming", documents: [{ ...board, icon: "x.png" }] })).toThrow(
+      "native.incoming.documents[0].icon in apps/portal/akan.config.ts is not a native setting. Known: name, mime, extensions, role, uti.",
+    );
+    expect(make({ page: "/incoming", documents: [board] })).not.toThrow();
     expect(make({ page: "/incoming", share: { text: true } })).not.toThrow();
   });
 
@@ -1270,10 +1276,14 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["incoming"]>, typeof nativeKeys.incoming>,
-      Unlisted<NonNullable<AkanNativeSettings["incoming"]>["share"], typeof nativeKeys.incomingShare>,
+      Unlisted<NonNullable<NonNullable<AkanNativeSettings["incoming"]>["share"]>, typeof nativeKeys.incomingShare>,
+      Unlisted<
+        NonNullable<NonNullable<AkanNativeSettings["incoming"]>["documents"]>[number],
+        typeof nativeKeys.incomingDocument
+      >,
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
-    ] extends [never, never, never, never, never, never, never, never, never, never, never, never, never]
+    ] extends [never, never, never, never, never, never, never, never, never, never, never, never, never, never]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");

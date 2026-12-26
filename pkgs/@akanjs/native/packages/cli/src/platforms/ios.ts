@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
+import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
@@ -397,6 +398,7 @@ export async function iosAppInfo(
       : {}),
     ...appExtensionEntries(config, iosAppId(ctx)),
     ...senderEntries(config),
+    ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.

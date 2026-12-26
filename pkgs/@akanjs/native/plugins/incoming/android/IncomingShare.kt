@@ -6,7 +6,28 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import com.akanjs.runtime.AkanNativeCompat
+import org.json.JSONArray
 import org.json.JSONObject
+
+@Suppress("DEPRECATION") // getApplicationInfo(String, ApplicationInfoFlags) is API 33+
+private fun <T> setting(context: Context, name: String, read: (String) -> T): T? = try {
+    context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
+        ?.getString("com.akanjs.incoming.$name")?.let(read)
+} catch (e: Exception) {
+    Log.e("AkanNative", "incoming: the $name settings are unreadable", e)
+    null
+}
+
+/** native.incoming.documents, as the build put it into the manifest's meta-data: MIME types with their endings. */
+internal object OpenedTypes {
+    fun of(context: Context): List<Pair<String, List<String>>>? = setting(context, "documents") { text ->
+        val types = JSONArray(text)
+        (0 until types.length()).map { types.getJSONObject(it) }.map { type ->
+            val endings = type.getJSONArray("extensions")
+            type.getString("mime") to (0 until endings.length()).map { endings.getString(it) }
+        }
+    }
+}
 
 /** native.incoming.share, as the build put it into the manifest's meta-data. */
 internal class ShareRules(json: JSONObject) {
@@ -16,29 +37,42 @@ internal class ShareRules(json: JSONObject) {
     val maxFiles = json.optInt("maxFiles", 1)
 
     companion object {
-        @Suppress("DEPRECATION") // getApplicationInfo(String, ApplicationInfoFlags) is API 33+
-        fun of(context: Context): ShareRules? = try {
-            context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
-                ?.getString("com.akanjs.incoming.share")?.let { ShareRules(JSONObject(it)) }
-        } catch (e: Exception) {
-            Log.e("AkanNative", "incoming: the share settings are unreadable", e)
-            null
-        }
+        fun of(context: Context): ShareRules? = setting(context, "share") { ShareRules(JSONObject(it)) }
     }
 }
 
 internal class Skipped(val name: String, val reason: String)
 
-/** What a SEND intent carries, before its files are copied. */
+/** What a SEND or VIEW intent carries, before its files are copied. */
 internal class IncomingShare(
+    val kind: String,
     val title: String?,
     val text: String?,
     val url: String?,
     val uris: List<Uri>,
     val type: String?,
     val skipped: List<Skipped>,
+    val maxFiles: Int,
+    /** The type the app takes a file as, by its name and what its provider reports; null: it does not take it. */
+    val typeOf: (name: String, reported: String) -> String?,
 ) {
     companion object {
+        /** A file another app opens with this one. null for any other intent, a link included. */
+        fun opened(intent: Intent, types: List<Pair<String, List<String>>>): IncomingShare? {
+            val uri = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "content" } ?: return null
+            return IncomingShare(
+                kind = "open",
+                title = null,
+                text = null,
+                url = null,
+                uris = listOf(uri),
+                type = intent.type,
+                skipped = emptyList(),
+                maxFiles = 1,
+                typeOf = { name, reported -> SharedText.openedType(types, name, reported) },
+            )
+        }
+
         /** null for any other intent. The launcher activity is exported, so every app can send one, past the manifest's filters. */
         fun of(intent: Intent, rules: ShareRules): IncomingShare? {
             val several = intent.action == Intent.ACTION_SEND_MULTIPLE
@@ -53,12 +87,15 @@ internal class IncomingShare(
             val refused = words != null && link == null && uris.isEmpty() && !rules.text
             if (words == null && link == null && uris.isEmpty()) return null
             return IncomingShare(
+                kind = "share",
                 title = title,
                 text = if (refused) null else words,
                 url = link,
                 uris = uris,
                 type = intent.type,
                 skipped = if (refused) listOf(Skipped("text", "type")) else emptyList(),
+                maxFiles = rules.maxFiles,
+                typeOf = { _, reported -> reported.takeIf { SharedText.takesType(rules.files, it) } },
             )
         }
 

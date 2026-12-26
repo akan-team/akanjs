@@ -53,9 +53,12 @@ async function kotlinSharedText(): Promise<boolean> {
   if (!jdk) return false;
   const env = javaEnv(jdk);
   const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
-  const { texts, types } = (await Bun.file(join(REPO, "plugins/incoming/test/vectors/shared-text.json")).json()) as {
+  const { texts, types, opened } = (await Bun.file(
+    join(REPO, "plugins/incoming/test/vectors/shared-text.json"),
+  ).json()) as {
     texts: { in: string; text: string | null; url: string | null }[];
     types: { accepts: string[]; mime: string; taken: boolean }[];
+    opened: { name: string; reported: string; type: string | null }[];
   };
   const k = (v: string | null) => (v === null ? "null" : JSON.stringify(v).replace(/\$/g, "\\$"));
   const main = join(work, "incoming", "SharedTextMain.kt");
@@ -72,10 +75,15 @@ ${texts.map((c) => `        ${k(c.in)} to (${k(c.text)} to ${k(c.url)}),`).join(
     val types = listOf<Triple<List<String>, String, Boolean>>(
 ${types.map((c) => `        Triple(listOf(${c.accepts.map(k).join(", ")}), ${k(c.mime)}, ${c.taken}),`).join("\n")}
     )
+    val kinds = listOf("application/vnd.example.board" to listOf("board"), "image/*" to listOf("png", "jpg"))
+    val opened = listOf<Triple<String, String, String?>>(
+${opened.map((c) => `        Triple(${k(c.name)}, ${k(c.reported)}, ${k(c.type)}),`).join("\n")}
+    )
     val wrong = texts.filter { (shared, parts) -> SharedText.split(shared) != parts }.map { "$it, not \${SharedText.split(it.first)}" } +
-        types.filter { (accepts, mime, taken) -> SharedText.takesType(accepts, mime) != taken }.map { it.toString() }
+        types.filter { (accepts, mime, taken) -> SharedText.takesType(accepts, mime) != taken }.map { it.toString() } +
+        opened.filter { (name, reported, type) -> SharedText.openedType(kinds, name, reported) != type }.map { it.toString() }
     wrong.forEach { println("FAIL shared text $it") }
-    println("kotlin shared text: \${texts.size + types.size - wrong.size}/\${texts.size + types.size}")
+    println("kotlin shared text: \${texts.size + types.size + opened.size - wrong.size}/\${texts.size + types.size + opened.size}")
     exitProcess(if (wrong.isEmpty()) 0 else 1)
 }
 `,

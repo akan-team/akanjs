@@ -29,6 +29,18 @@ enum SharedText {
         }
     }
 
+    /// openedType of packages/core/src/fileTypes.ts: the type the app takes an opened file as, nil when it takes none like it.
+    static func openedType(_ types: [(mime: String, extensions: [String])], name: String, reported: String) -> String? {
+        let mime = reported.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+        let ending = parts.count > 1 && !(parts.count == 2 && parts[0].isEmpty) ? parts[parts.count - 1].lowercased() : ""
+        guard !ending.isEmpty, let named = types.first(where: { $0.extensions.contains(ending) }) else {
+            return takesType(types.map(\.mime), mime) ? mime : nil
+        }
+        guard named.mime.hasSuffix("/*") else { return named.mime }
+        return takesType([named.mime], mime) ? mime : "application/octet-stream"
+    }
+
     private static func startsALink(_ word: some StringProtocol) -> Bool {
         let start = word.prefix(8).lowercased()
         return start.hasPrefix("http://") || start == "https://"

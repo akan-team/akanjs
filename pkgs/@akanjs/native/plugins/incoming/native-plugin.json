@@ -5,11 +5,12 @@
   "events": ["changed"],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": null,
+  "desktop": "./src/desktop.ts",
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "IncomingPlugin",
     "privacyApis": {
+      "DiskSpace": ["E174.1"],
       "FileTimestamp": ["C617.1"]
     }
   },

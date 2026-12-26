@@ -53,6 +53,13 @@ test("a manifest's share target names the page and the fields the server knows",
   });
 });
 
+test("the files an installed app opens keep their MIME types in the web manifest", () => {
+  const accept = { "application/vnd.my-app.board": [".board"], "image/*": [".png"] };
+  expect(toManifestJson({ fileHandlers: [{ action: "/incoming", accept }] })).toEqual({
+    file_handlers: [{ action: "/incoming", accept }],
+  });
+});
+
 test("a share is answered by a page of its own that nothing keeps, frames or adds to", async () => {
   const response = get(sharedHref({ text: "</script><b>x" }));
   expect(response?.status).toBe(200);

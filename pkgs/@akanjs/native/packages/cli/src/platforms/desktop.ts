@@ -22,6 +22,7 @@ import { type AkanNativeBoot, type AppInfo, type DesktopOs, NOT_IN_A_PACKAGE } f
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
 import { desktopEntry } from "../lib/desktopentry.ts";
+import { documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
@@ -229,11 +230,13 @@ export function writeDesktopResources(
   const unmet = ctx.project.plugins.some((p) => p.manifest.id === SINGLE_INSTANCE)
     ? []
     : singleInstanceNeeds({
-        // Windows and Linux open a deep link by starting the app again; macOS hands it to the running app (D6).
+        // Windows and Linux open a deep link or a file by starting the app again; macOS hands it to the running app (D6).
         deepLinkSchemes: os !== "macos" && config.deepLinks.schemes.length > 0,
+        documents: os !== "macos" && !!config.incoming?.documents?.length,
         desktopServer: !!server,
       });
   if (unmet.includes("deepLinks")) log.warn(SINGLE_INSTANCE_WARNINGS.deepLinks(LABEL[os]));
+  if (unmet.includes("documents")) log.warn(SINGLE_INSTANCE_WARNINGS.documents(LABEL[os]));
   writeAppPayload(ctx, os, { root: resources, data: resources });
   if (server) {
     if (unmet.includes("desktopServer")) log.warn(SINGLE_INSTANCE_WARNINGS.desktopServer());
@@ -267,6 +270,7 @@ export function writeDesktopResources(
       frameless: config.desktop.window.frameless,
       // Windows and Linux register them at startup (packages/desktop/src/deeplinks.ts); macOS has Info.plist.
       deepLinks: config.deepLinks.schemes,
+      ...(config.incoming?.documents ? { fileTypes: documentTypes(config.incoming.documents) } : {}),
       // L0: schemes the app adds to what links and the opener may hand to the OS.
       externalSchemes: config.security?.shell?.externalSchemes ?? [],
       // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.
