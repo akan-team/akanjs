@@ -1,5 +1,5 @@
 import { Any, type BackendEnv } from "akanjs/base";
-import { type AppBuild, clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
+import { type AppBuild, clientPortFromHeaders, normalizeIpAddress } from "akanjs/common";
 import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
 import { appBuildContract } from "../common/appBuild";
 import { websocketRoomContract } from "../common/websocketContract";
@@ -37,6 +37,12 @@ export type SignalTransportType = "http" | "websocket";
 export type HttpPeerResolver = (req: Request) => { address: string; port: number } | null | undefined;
 
 const httpEndpointTypes = new Set<EndpointType>(["query", "mutation"]);
+
+/** What `AppWsData` keeps of a socket's handshake. */
+interface SocketHandshake {
+  headers?: Headers;
+  peer?: ReturnType<HttpPeerResolver>;
+}
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
   endpointInfo: EndpointInfo;
@@ -411,9 +417,9 @@ export class SignalContext<
    */
   getClientIp(): string | null {
     if (this.transport === "http") return SignalContext.clientIpOf(this.getHttpContext().req);
-    const { ws } = this.getWebSocketContext<{ headers?: Headers }>();
+    const { ws } = this.getWebSocketContext<SocketHandshake>();
     if (!ws.data.headers) return ws.remoteAddress ? normalizeIpAddress(ws.remoteAddress) : null;
-    return TrustedProxy.clientAddress(ws.data.headers, ws.remoteAddress);
+    return HttpPeer.callerBy(ws.data.headers, ws.data.peer);
   }
   /** A request a proxy rebuilt has no socket behind it, so it keeps the address and the hop trust its original had. */
   static carryClientIp(target: Request, source: Request) {
@@ -425,17 +431,13 @@ export class SignalContext<
   static clientIpOf(req: Request): string | null {
     const carried = carriedClientIps.get(req);
     if (carried) return carried.ip;
-    // A resolver answering `null` is an addressless unix socket (a local hop); no resolver is an unknown peer.
-    const peer = HttpPeer.of(req);
-    return TrustedProxy.clientAddress(req.headers, peer === undefined ? undefined : (peer?.address ?? null));
+    return HttpPeer.callerBy(req.headers, HttpPeer.of(req));
   }
   /** Whether `req`'s forwarded headers count: it came over a unix socket or from a trusted proxy's address. */
   static isTrustedHop(req: Request): boolean {
     const carried = carriedClientIps.get(req);
     if (carried) return carried.trustedHop;
-    const peer = HttpPeer.of(req);
-    if (peer === undefined) return false;
-    return peer === null || TrustedProxy.isTrusted(peer.address);
+    return HttpPeer.isTrusted(HttpPeer.of(req));
   }
   /** The caller's source port as a trusted proxy recorded it, else this socket's own. */
   getClientPort(): number | null {
@@ -444,9 +446,8 @@ export class SignalContext<
       const recorded = SignalContext.isTrustedHop(req) ? clientPortFromHeaders(req.headers) : null;
       return recorded ?? HttpPeer.of(req)?.port ?? null;
     }
-    const { ws } = this.getWebSocketContext<{ headers?: Headers }>();
-    if (!ws.data.headers || !TrustedProxy.isTrusted(ws.remoteAddress)) return null;
-    return clientPortFromHeaders(ws.data.headers);
+    const { headers, peer } = this.getWebSocketContext<SocketHandshake>().ws.data;
+    return headers && HttpPeer.isTrusted(peer) ? clientPortFromHeaders(headers) : null;
   }
   getRoomId(key: string) {
     this.#assertPubsub();

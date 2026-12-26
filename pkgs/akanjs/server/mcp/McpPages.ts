@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import { type Logger, MCP_FAILURE_META, type McpFailure } from "akanjs/common";
+import { unknownAddress } from "../../common/clientAddress";
 import {
   MCP_APP_META,
   MCP_META_CLIENT_CAPABILITIES,
@@ -17,6 +18,7 @@ import type {
   PagePromptRunInput,
   PagePromptSource,
 } from "../../signal/mcp/pagePrompt";
+import { SignalContext } from "../../signal/signalContext";
 import { McpApps } from "./McpApps";
 import { McpAuthRequiredError, type McpDispatcher } from "./McpDispatcher";
 import type { McpUiSession } from "./McpUiSession";
@@ -251,10 +253,13 @@ export class McpPages {
     return { name, description, ...(args.length ? { arguments: args } : {}) };
   }
 
-  // Only the credential travels into the page run: the page decides with it exactly as a browser tab would.
+  // Only the credential and the caller's address travel into the page run: the page decides with them exactly as a
+  // browser tab would.
   static #forwardedHeaders(req: Request): [string, string][] {
     const authorization = req.headers.get("authorization");
-    return authorization ? [["authorization", authorization]] : [];
+    const headers: [string, string][] = authorization ? [["authorization", authorization]] : [];
+    headers.push(["x-real-ip", SignalContext.clientIpOf(req) ?? unknownAddress]);
+    return headers;
   }
 
   // A model fills a tool's optional field with `null`, which `String` would hand the page as the word "null". A list is
@@ -298,7 +303,7 @@ export class McpPages {
   }
 
   //? A client listing in a loop would run every guard chain, queries and all, on each listing; a verdict stands a few
-  //? seconds per credential, and a call runs the guards again whatever the listing said.
+  //? seconds per credential and address, and a call runs the guards again whatever the listing said.
   #verdictOf(req: Request, entries: PagePromptEntry[]): Promise<string[] | null> {
     const headers = McpPages.#forwardedHeaders(req);
     const names = entries.map((entry) => entry.name);

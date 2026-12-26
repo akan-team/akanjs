@@ -3429,6 +3429,21 @@ describe("SignalContext caller address", () => {
     expect(context.getClientPort()).toBe(44_100);
   });
 
+  test("keeps the peer a request came in with after its caller has left", () => {
+    let peer: { address: string; port: number } | null = { address: "198.51.100.4", port: 44_100 };
+    SignalContext.setHttpPeerResolver(() => peer ?? undefined);
+    const original = new Request("http://localhost/original", { headers: { "x-real-ip": "203.0.113.66" } });
+    expect(SignalContext.clientIpOf(original)).toBe("198.51.100.4");
+    peer = null;
+    const context = makeSignalContext({ request: makeHttpRequest() });
+
+    expect(context.getClientIp()).toBeNull();
+    expect(SignalContext.clientIpOf(original)).toBe("198.51.100.4");
+    const rebuilt = new Request("http://localhost/rebuilt", { headers: original.headers });
+    SignalContext.carryClientIp(rebuilt, original);
+    expect(SignalContext.clientIpOf(rebuilt)).toBe("198.51.100.4");
+  });
+
   test("is null rather than a placeholder when there is no header and no peer", () => {
     const context = makeSignalContext({ request: makeHttpRequest() });
     expect(context.getClientIp()).toBeNull();

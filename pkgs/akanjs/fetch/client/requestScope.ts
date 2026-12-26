@@ -1,5 +1,6 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
 import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { HomeRedirects } from "../../common/homeRedirects";
 import { TraceContext } from "../../common/TraceContext";
 import { SessionCookie } from "../sessionCookie";
 import { LiveReads } from "./liveReads";
@@ -72,6 +73,26 @@ export const ownCallHeaders = (origin: string | undefined): Record<string, strin
 //? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.
 const HOST_TOKEN_HEADER = "x-akan-host-token";
 const HOST_CONTEXT_HEADER = "x-akan-host-context";
+/** What tells this app's own server for whom a call is made; no other server a redirect leads to is sent it. */
+const ownServerHeaders: readonly string[] = [
+  "x-real-ip",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  HOST_TOKEN_HEADER,
+  HOST_CONTEXT_HEADER,
+  TraceContext.ownCallHeader,
+];
+/** Those of them that name the visitor, for the way back there: without one the call would name this machine instead. */
+const visitorHeaders: readonly string[] = ["x-real-ip"];
+//? Where an answer redirects to another server, `fetch` leaves only the credential behind. No browser sends these.
+export const sendCall = (url: string, init: RequestInit): Promise<Response> => {
+  if (typeof window !== "undefined") return fetch(url, init);
+  const outside = new Headers(init.headers);
+  const sent = ownServerHeaders.filter((name) => outside.has(name));
+  if (!sent.length) return fetch(url, init);
+  for (const name of sent) outside.delete(name);
+  return HomeRedirects.fetch(url, init, { home: url, outside, returning: visitorHeaders });
+};
 
 // Security: a call made while rendering arrives over loopback, a trusted hop, so all it sends is believed. The page's
 // forwarded host and scheme may pass because the router drops them unless a trusted hop sent them; `host` is the person's.

@@ -14,6 +14,7 @@ import type { Guard, GuardScope } from "../signal/guard";
 import { Public } from "../signal/guards";
 import { HostContext } from "../signal/hostContext";
 import { internal } from "../signal/internal";
+import { Ip } from "../signal/internalArg";
 import { serverSignal } from "../signal/serverSignal";
 import type { SignalContext } from "../signal/signalContext";
 import { DatabaseSignal } from "../signal/signalRegistry";
@@ -121,6 +122,10 @@ export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder)
     .with(HostContext, { nullable: true })
     .exec((host) => (host as { role: string } | null)?.role ?? "none"),
   crossForNamed: builder.query(String, { guards: [HostNamed] }).exec(() => "for the named"),
+  crossCallerAddress: builder
+    .message(String, { guards: [Public] })
+    .with(Ip, { nullable: true })
+    .exec((address) => address ?? "unknown"),
 })) {}
 export class CrossItemSlice extends slice(
   crossItemServiceModel,

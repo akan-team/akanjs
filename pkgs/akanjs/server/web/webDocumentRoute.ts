@@ -11,7 +11,7 @@ import { isCrawlerUserAgent } from "./crawler";
 import type { HtmlResultCache } from "./htmlResultCache";
 import { PageFailure } from "./pageFailure";
 import { PageRedraw } from "./pageRedraw";
-import type { RscRedirectStatus, RscRenderResult, RscWorker } from "./rscWorkerHost";
+import { type RscRedirectStatus, type RscRenderResult, RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import { WebRouteContext } from "./webRouteContext";
 
@@ -190,8 +190,10 @@ export class WebDocumentRoute {
 
   //? The worker reads only the request's line and headers, and a page's head reads the nonce as one of them
   //? (`scriptNonce()`); set, never appended, so a header of that name off the wire is not what a page gets.
+  //? A client component's fetch in this process reads who the caller is here, as a page's reads the worker's copy, so
+  //? both get the address the host resolved.
   static #withScriptNonce(req: Request, nonce: string): Request {
-    const headers = new Headers(req.headers);
+    const headers = new Headers(RscWorker.workerHeaders(req, SignalContext.clientIpOf(req)));
     headers.set(SCRIPT_NONCE_HEADER, nonce);
     return new Request(req.url, { method: req.method, headers });
   }

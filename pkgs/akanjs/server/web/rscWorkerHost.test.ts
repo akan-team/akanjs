@@ -129,7 +129,8 @@ describe("RscWorker worker headers", () => {
     const req = new Request("http://localhost/en", { headers: { "x-real-ip": "203.0.113.66", cookie: "a=1" } });
 
     expect(RscWorker.workerHeaders(req, "198.51.100.7")).toMatchObject({ "x-real-ip": "198.51.100.7", cookie: "a=1" });
-    expect(RscWorker.workerHeaders(req, null)["x-real-ip"]).toBeUndefined();
+    expect(RscWorker.workerHeaders(req, null)["x-real-ip"]).toBe("unknown");
+    expect(RscWorker.workerHeaders(req, undefined)["x-real-ip"]).toBeUndefined();
   });
 });
 

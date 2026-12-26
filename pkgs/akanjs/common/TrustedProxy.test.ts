@@ -29,6 +29,18 @@ describe("TrustedProxy.clientAddress", () => {
     expect(TrustedProxy.clientAddress(headers({ "x-real-ip": "203.0.113.9" }), undefined)).toBeNull();
   });
 
+  test("takes a trusted hop at its word that it cannot name the caller, and an untrusted one never", () => {
+    const unnamed = headers({ "x-real-ip": "unknown" });
+    for (const list of [null, "none"]) {
+      TrustedProxy.configure(list);
+      expect(TrustedProxy.clientAddress(unnamed, "127.0.0.1")).toBeNull();
+      expect(TrustedProxy.clientAddress(unnamed, null)).toBeNull();
+      expect(TrustedProxy.clientAddress(unnamed, "198.51.100.7")).toBe("198.51.100.7");
+      const chained = headers({ "x-real-ip": "unknown", "x-forwarded-for": "203.0.113.9" });
+      expect(TrustedProxy.clientAddress(chained, "127.0.0.1")).toBe("203.0.113.9");
+    }
+  });
+
   test("unwraps a mapped IPv4 peer", () => {
     expect(TrustedProxy.clientAddress(headers({}), "::ffff:198.51.100.7")).toBe("198.51.100.7");
   });

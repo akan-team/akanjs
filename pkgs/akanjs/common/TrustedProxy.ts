@@ -1,4 +1,4 @@
-import { clientAddressFromHeaders, normalizeIpAddress } from "./clientAddress";
+import { clientAddressFromHeaders, normalizeIpAddress, unknownAddress } from "./clientAddress";
 import { IpBytes } from "./IpBytes";
 import { IpLiteral } from "./IpLiteral";
 import { Logger } from "./Logger";
@@ -125,6 +125,7 @@ export class TrustedProxy {
       const recorded = clientAddressFromHeaders(headers, judge);
       if (peerAddress) TrustedProxy.#noteUnlistedChain(headers, peerAddress);
       if (recorded) return { address: recorded, forwarded: true };
+      if (headers.get("x-real-ip") === unknownAddress) return { address: null, forwarded: true };
     } else if (peerAddress) TrustedProxy.#noteIgnoredPeer(headers, peerAddress);
     return {
       address: peerAddress ? (IpLiteral.parse(peerAddress) ?? normalizeIpAddress(peerAddress)) : null,
