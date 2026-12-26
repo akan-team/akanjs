@@ -409,8 +409,8 @@ export const useVault = () => ({
             />
             <div>
               {l.trans({
-                en: "Without a profile, `isSupported` is false and both calls reject with `UNSUPPORTED`, as they do in a build without `--sign` and, for now, on Windows, Linux and phones. Plain secrets work the same in every build.",
-                ko: "프로파일이 없으면 `isSupported`는 false이고 두 호출은 `UNSUPPORTED`로 거부됩니다. `--sign` 없는 빌드와, 아직은 Windows, Linux, 휴대폰에서도 같습니다. 일반 비밀 값은 어느 빌드에서나 똑같이 동작합니다.",
+                en: "Without a profile, `isSupported` is false and both calls reject with `UNSUPPORTED`, as they do in a build without `--sign` and, for now, on Windows and Linux. A phone needs the `biometric` plugin instead of a profile. Plain secrets work the same in every build.",
+                ko: "프로파일이 없으면 `isSupported`는 false이고 두 호출은 `UNSUPPORTED`로 거부됩니다. `--sign` 없는 빌드와, 아직은 Windows와 Linux에서도 같습니다. 휴대폰에서는 프로파일 대신 `biometric` 플러그인이 필요합니다. 일반 비밀 값은 어느 빌드에서나 똑같이 동작합니다.",
               })}
             </div>
             <div>

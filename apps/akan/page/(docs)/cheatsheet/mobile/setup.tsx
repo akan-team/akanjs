@@ -664,8 +664,9 @@ export default page()
             <strong>
               <code>biometric</code> guards no value.
             </strong>{" "}
-            It only answers whether the person is there. A Mac app with a provisioning profile can keep a secret the
-            system itself guards: see{" "}
+            It only answers whether the person is there. With it, <code>secureStorage.setLocked</code> and{" "}
+            <code>getLocked</code> keep a secret that the phone hands out only after a face, a finger or the passcode.
+            On a Mac they need a provisioning profile instead: see{" "}
             <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
               Desktop Release
             </Link>
@@ -677,11 +678,31 @@ export default page()
             <strong>
               <code>biometric</code>은 값을 지켜 주지 않습니다.
             </strong>{" "}
-            본인이 있는지만 답합니다. 프로비저닝 프로파일이 있는 Mac 앱은 시스템이 직접 지키는 비밀 값을 둘 수 있습니다.{" "}
+            본인이 있는지만 답합니다. 이 플러그인이 있으면 <code>secureStorage.setLocked</code>와 <code>getLocked</code>
+            로, 휴대폰이 얼굴, 지문, 암호를 확인한 뒤에만 내주는 비밀 값을 둘 수 있습니다. Mac에서는 대신 프로비저닝
+            프로파일이 필요합니다.{" "}
             <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
               데스크톱 배포
             </Link>
             를 보세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A guarded secret stays on its phone.</strong> No backup carries it, and removing the passcode or
+            screen lock deletes it: <code>getLocked</code> then gives <code>null</code> without asking. Look at{" "}
+            <code>{`secureStorage.isSupported("setLocked")`}</code> first. It is false on Android 10 and in an app from
+            an older store build.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>잠근 비밀 값은 그 휴대폰에만 있습니다.</strong> 백업에 들어가지 않고, 암호나 화면 잠금을 없애면
+            지워져 <code>getLocked</code>가 묻지 않고 <code>null</code>을 줍니다. 먼저{" "}
+            <code>{`secureStorage.isSupported("setLocked")`}</code>를 보세요. Android 10과 이전 스토어 빌드의 앱에서는
+            false입니다.
           </>
         ),
       }),
