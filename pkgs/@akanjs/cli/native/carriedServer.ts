@@ -1,3 +1,4 @@
+import type { AkanNativeDesktopServerConfig } from "@akanjs/devkit/akanConfig";
 import type { ResolvedMobileTarget } from "@akanjs/devkit/mobile";
 import type { ServerPolicy } from "@akanjs/native/api";
 
@@ -6,6 +7,7 @@ export interface CarriedServer extends ServerPolicy {
   profile?: string;
   modules: string[];
   env?: Record<string, string>;
+  migrate?: AkanNativeDesktopServerConfig["migrate"];
 }
 
 //? One build stages one server, so the targets that carry it must agree on how: its packages, env profile and modules.
@@ -13,7 +15,7 @@ export const carriedServerOf = (carrying: ResolvedMobileTarget[]): CarriedServer
   const servers = carrying.map(({ config }): CarriedServer => {
     const server = config.desktop?.server;
     if (typeof server !== "object") return { omit: [], modules: [] };
-    const { omit = [], modules = [], profile, env, restart, watchdog } = server;
+    const { omit = [], modules = [], profile, env, restart, watchdog, migrate } = server;
     const { intervalMs, failures } = typeof watchdog === "object" ? watchdog : {};
     return {
       omit,
@@ -22,6 +24,7 @@ export const carriedServerOf = (carrying: ResolvedMobileTarget[]): CarriedServer
       ...(env ? { env } : {}),
       ...(restart !== undefined ? { restart } : {}),
       ...(intervalMs && failures ? { watchdog: { intervalMs, failures } } : {}),
+      ...(migrate ? { migrate } : {}),
     };
   });
   const [first = { omit: [], modules: [] }, ...rest] = servers;
@@ -44,5 +47,6 @@ export const carriedServerOf = (carrying: ResolvedMobileTarget[]): CarriedServer
   );
   agree("restart differently", ({ restart }) => String(restart ?? ""));
   agree("watch it differently", ({ watchdog }) => (watchdog ? JSON.stringify(watchdog) : ""));
+  agree("migrate differently", ({ migrate }) => (migrate ? JSON.stringify(migrate) : ""));
   return first;
 };

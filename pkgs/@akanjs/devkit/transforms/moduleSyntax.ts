@@ -74,7 +74,7 @@ export const directivesOf = (source: string): string[] => {
 
 export const isUseClient = (source: string): boolean => directivesOf(source).includes("use client");
 
-const macroImport = /\b(?:with|assert)\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
+const macroImport = /["']\s*(?:with|assert)\s*\{\s*type\s*:\s*["']macro["']\s*\}/;
 
 export const hasMacroImport = (source: string): boolean => macroImport.test(source);
 

@@ -1,5 +1,6 @@
 import { MentionGrammar } from "./mentionGrammar";
 import { RichNode } from "./richNode";
+import { RichUrl } from "./richUrl";
 
 interface InlineNode {
   type: string;
@@ -11,14 +12,24 @@ interface InlineNode {
 }
 
 interface InlineRule {
-  kind: "escape" | "code" | "mention" | "autolink" | "link" | "bold" | "strike" | "highlight" | "italic";
+  kind: "escape" | "code" | "mention" | "autolink" | "link" | "url" | "bold" | "strike" | "highlight" | "italic";
   opens: string;
   pattern: RegExp;
   labelled?: boolean;
 }
 
+interface InlinePass {
+  plainFrom: number;
+  refusedUntil: Map<string, number>;
+  isLinking: boolean;
+}
+
 export class RichInlineReader {
   static readonly formatBits = { bold: 1, italic: 2, strike: 4, code: 16, highlight: 128 } as const;
+
+  // ASCII only, unlike GFM: Korean writes its particle straight onto an address ("https://a.com에서").
+  static readonly address =
+    /https?:\/\/(?:[^\s<>()"'`\u0080-\uffff]|\([^\s<>()\u0080-\uffff]*\))*(?:[^\s<>()"'`\u0080-\uffff.,:;!?*_~\]]|\([^\s<>()\u0080-\uffff]*\))/;
 
   /*
    * Precedence order: the text is read once, left to right, and the first rule that matches where it stands wins, so
@@ -39,18 +50,19 @@ export class RichInlineReader {
       pattern: /\[((?:\\.|[^\]\\])*)\]\((?:<([^<>\s]+)>|([^()\s]+))(?:\s+"((?:\\.|[^"\\])*)")?\)/y,
       labelled: true,
     },
+    { kind: "url", opens: "http", pattern: new RegExp(RichInlineReader.address, "y") },
     { kind: "bold", opens: "**", pattern: /\*\*((?:\\[\s\S]|[^\\])+?)\*\*/y },
     { kind: "strike", opens: "~~", pattern: /~~((?:\\[\s\S]|[^\\])+?)~~/y },
     { kind: "highlight", opens: "==", pattern: /==((?:\\[\s\S]|[^\\])+?)==/y },
     { kind: "italic", opens: "*", pattern: /\*((?:\\.|[^\\*\n])+)\*/uy },
     { kind: "italic", opens: "_", pattern: /_((?:\\.|[^\\_\n])+)_(?![\p{L}\p{N}_])/uy },
   ];
-  static readonly #opener = /[\\`@<[*~=_]/g;
+  static readonly #opener = /[\\`@<[*~=_]|https?:\/\//g;
   static readonly #label = /(?:\\.|[^\]\\])*/y;
   static readonly #wordEnd = /[\p{L}\p{N}_\\]$/u;
 
   static read(text: string, format = 0): object[] {
-    return RichInlineReader.#merge(RichInlineReader.#read(text, format));
+    return RichInlineReader.#merge(RichInlineReader.#read(text, format, true));
   }
 
   /**
@@ -64,19 +76,19 @@ export class RichInlineReader {
     });
   }
 
-  static #read(text: string, format: number): InlineNode[] {
+  static #read(text: string, format: number, isLinking: boolean): InlineNode[] {
     const nodes: InlineNode[] = [];
     const refusedUntil = new Map<string, number>();
     let plainFrom = 0;
     let at = RichInlineReader.#openerFrom(text, 0);
     while (at >= 0) {
-      const found = RichInlineReader.#tokenAt(text, at, plainFrom, refusedUntil);
+      const found = RichInlineReader.#tokenAt(text, at, { plainFrom, refusedUntil, isLinking });
       if (!found) {
         at = RichInlineReader.#openerFrom(text, at + 1);
         continue;
       }
       if (at > plainFrom) nodes.push(RichNode.text(text.slice(plainFrom, at), format));
-      for (const node of RichInlineReader.#node(found.kind, found.match, format)) nodes.push(node);
+      for (const node of RichInlineReader.#node(found.kind, found.match, format, isLinking)) nodes.push(node);
       plainFrom = at + found.match[0].length;
       at = RichInlineReader.#openerFrom(text, plainFrom);
     }
@@ -89,9 +101,9 @@ export class RichInlineReader {
     return RichInlineReader.#opener.exec(text)?.index ?? -1;
   }
 
-  static #tokenAt(text: string, at: number, plainFrom: number, refusedUntil: Map<string, number>) {
+  static #tokenAt(text: string, at: number, { plainFrom, refusedUntil, isLinking }: InlinePass) {
     for (const { kind, opens, pattern, labelled } of RichInlineReader.#rules) {
-      if (!text.startsWith(opens, at)) continue;
+      if (!text.startsWith(opens, at) || (kind === "url" && !isLinking)) continue;
       if (at < (refusedUntil.get(kind) ?? 0)) continue;
       if (opens === "_" && RichInlineReader.#insideWord(text, at, plainFrom)) continue;
       pattern.lastIndex = at;
@@ -114,7 +126,7 @@ export class RichInlineReader {
     return RichInlineReader.#wordEnd.test(text.slice(Math.max(plainFrom, at - 2), at));
   }
 
-  static #node(kind: string, match: RegExpExecArray, format: number): InlineNode[] {
+  static #node(kind: string, match: RegExpExecArray, format: number, isLinking: boolean): InlineNode[] {
     const bits = RichInlineReader.formatBits;
     switch (kind) {
       case "escape":
@@ -135,23 +147,33 @@ export class RichInlineReader {
             url: match[1],
           }),
         ];
+      case "url":
+        return [
+          RichNode.block("autolink", [RichNode.text(RichUrl.readable(match[0]), format)], {
+            isUnlinked: false,
+            rel: null,
+            target: null,
+            title: null,
+            url: match[0],
+          }),
+        ];
       case "link":
         return [RichInlineReader.#link(match, format)];
       case "bold":
-        return RichInlineReader.#read(match[1], format | bits.bold);
+        return RichInlineReader.#read(match[1], format | bits.bold, isLinking);
       case "strike":
-        return RichInlineReader.#read(match[1], format | bits.strike);
+        return RichInlineReader.#read(match[1], format | bits.strike, isLinking);
       case "highlight":
-        return RichInlineReader.#read(match[1], format | bits.highlight);
+        return RichInlineReader.#read(match[1], format | bits.highlight, isLinking);
       default:
-        return RichInlineReader.#read(match[1] ?? match[2], format | bits.italic);
+        return RichInlineReader.#read(match[1], format | bits.italic, isLinking);
     }
   }
 
   // `[text](<url>)` is an autolink whose text is not its url — the editor detected it, so it is no ordinary link.
   static #link(match: RegExpExecArray, format: number) {
     const [, label, autolink, url, title] = match;
-    const children = RichInlineReader.read(label, format);
+    const children = RichInlineReader.#merge(RichInlineReader.#read(label, format, false));
     if (autolink)
       return RichNode.block("autolink", children, {
         isUnlinked: false,

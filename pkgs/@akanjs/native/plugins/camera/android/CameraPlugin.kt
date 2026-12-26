@@ -22,8 +22,10 @@ import android.util.Log
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
+import com.akanjs.runtime.AkanNativeRestored
 import com.akanjs.runtime.AkanNativeVoidReply
 import java.io.File
+import org.json.JSONObject
 
 /**
  * Photo capture without androidx FileProvider (docs/research/android.md §2.8):
@@ -37,6 +39,7 @@ import java.io.File
  */
 class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginSpec {
     private var busy = false
+    private val restored = AkanNativeRestored<CameraRestoredPhotos>()
 
     /** How photos are handed over (index.ts): quality 1-100, size limits in pixels. */
     private class Output(val quality: Int?, val maxWidth: Int?, val maxHeight: Int?)
@@ -81,12 +84,19 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
         val front = args.direction == CameraTakePhotoOptionsDirection.FRONT
         busy = true
         val done: (AkanNativeReply<CameraPhoto>.() -> Unit) -> Unit = { finish -> busy = false; reply.finish() }
+        val answer: (Result<List<CameraPhoto>>) -> Unit = { photos ->
+            photos.fold(
+                { done { it.firstOrNull()?.let(::resolve) ?: reject(AkanNativeErrorCode.CANCELLED, if (library) "no photo was picked" else "photo capture was cancelled") } },
+                { done { reject(AkanNativeErrorCode.INTERNAL, it.toString()) } },
+            )
+        }
         try {
-            if (library) pick(out, done)
+            if (library) open(Call(CameraRestoredPhotosMethod.TAKE_PHOTO, out, args.restoreKey), pickIntent(1), answer)
             else withCameraPermission { granted ->
                 if (!granted) return@withCameraPermission done { reject(AkanNativeErrorCode.PERMISSION_DENIED, "camera access was denied") }
                 try {
-                    capture(front, out, done)
+                    val name = "IMG_${System.currentTimeMillis()}.jpg"
+                    open(Call(CameraRestoredPhotosMethod.TAKE_PHOTO, out, args.restoreKey, captured = name), captureIntent(name, front), answer)
                 } catch (e: ActivityNotFoundException) {
                     done { reject(AkanNativeErrorCode.UNSUPPORTED, "no camera app") }
                 } catch (e: SecurityException) {
@@ -100,9 +110,59 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
         }
     }
 
-    private fun capture(front: Boolean, out: Output, done: (AkanNativeReply<CameraPhoto>.() -> Unit) -> Unit) {
-        val name = "IMG_${System.currentTimeMillis()}.jpg"
-        val (file, uri) = context.captureTarget(name)
+    /**
+     * What a call leaves with the system dialog as its key, so that a new process can finish it (onRestoredActivityResult).
+     * [mark]: takeRestored's; null when the caller named none.
+     */
+    private class Call(val method: CameraRestoredPhotosMethod, val out: Output, val mark: String?, val captured: String? = null, val limit: Int = 1) {
+        fun key(): String = JSONObject().put("method", method.json).put("mark", mark).put("captured", captured).put("limit", limit)
+            .put("quality", out.quality).put("maxWidth", out.maxWidth).put("maxHeight", out.maxHeight).toString()
+
+        companion object {
+            /** null for a key of another version of the app. */
+            fun of(key: String): Call? = runCatching {
+                val o = JSONObject(key)
+                fun int(name: String) = if (o.has(name)) o.getInt(name) else null
+                val method = CameraRestoredPhotosMethod.entries.first { it.json == o.getString("method") }
+                Call(method, Output(int("quality"), int("maxWidth"), int("maxHeight")), o.optString("mark").ifEmpty { null }, o.optString("captured").ifEmpty { null }, o.getInt("limit"))
+            }.getOrNull()
+        }
+    }
+
+    private fun open(call: Call, intent: Intent, then: (Result<List<CameraPhoto>>) -> Unit) =
+        context.startActivityForResult(call.key(), intent) { code, data -> photosOf(call, code, data, then) }
+
+    /** The photos a dialog answered, on the main thread; empty when the user chose none. */
+    private fun photosOf(call: Call, code: Int, data: Intent?, then: (Result<List<CameraPhoto>>) -> Unit) {
+        val file = call.captured?.let { context.captureTarget(it).first }
+        val uris = if (file == null && code == Activity.RESULT_OK) picked(data).take(call.limit) else emptyList()
+        if (if (file != null) code != Activity.RESULT_OK || file.length() == 0L else uris.isEmpty()) {
+            file?.delete()
+            return then(Result.success(emptyList()))
+        }
+        // Off the main thread: photos are megabytes, and camera apps write EXIF orientation instead of turning the picture.
+        Thread {
+            val photos = try {
+                Result.success(
+                    if (file != null) listOf(photo(normalized(file, "image/jpeg", call.out), "image/jpeg"))
+                    else uris.mapIndexed { i, uri -> copyToCache(uri, "PICK_${System.currentTimeMillis()}_$i", call.out) },
+                )
+            } catch (e: Throwable) { // OutOfMemoryError too: it would end the app
+                Log.e("AkanNative", "reading the photo failed", e)
+                Result.failure(e)
+            }
+            context.runOnMain { then(photos) }
+        }.start()
+    }
+
+    private fun picked(data: Intent?): List<Uri> {
+        val clip = data?.clipData
+        val uris = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else emptyList()
+        return uris.ifEmpty { listOfNotNull(data?.data) }.filter(::foreign)
+    }
+
+    private fun captureIntent(name: String, front: Boolean): Intent {
+        val uri = context.captureTarget(name).second
         val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
             .putExtra(MediaStore.EXTRA_OUTPUT, uri)
             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -113,23 +173,7 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
                 .putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
                 .putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
         }
-        context.startActivityForResult("capture:$name", intent) { code, _ ->
-            if (code == Activity.RESULT_OK && file.length() > 0) {
-                // Camera apps write EXIF orientation instead of turning the picture: encode off the main thread.
-                Thread {
-                    try {
-                        val result = photo(normalized(file, "image/jpeg", out), "image/jpeg")
-                        context.runOnMain { done { resolve(result) } }
-                    } catch (e: Throwable) { // OutOfMemoryError too, here and below: it would end the app
-                        Log.e("AkanNative", "encoding the photo failed", e)
-                        context.runOnMain { done { reject(AkanNativeErrorCode.INTERNAL, e.toString()) } }
-                    }
-                }.start()
-            } else {
-                file.delete()
-                done { reject(AkanNativeErrorCode.CANCELLED, "photo capture was cancelled") }
-            }
-        }
+        return intent
     }
 
     /**
@@ -172,62 +216,44 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
         fun maxLimit(): Int = MediaStore.getPickImagesMaxLimit()
     }
 
-    private fun pick(out: Output, done: (AkanNativeReply<CameraPhoto>.() -> Unit) -> Unit) {
-        context.startActivityForResult("pick", pickIntent(1)) { code, data ->
-            val src: Uri? = data?.data?.takeIf(::foreign)
-            if (code != Activity.RESULT_OK || src == null) return@startActivityForResult done { reject(AkanNativeErrorCode.CANCELLED, "no photo was picked") }
-            val resolver = context.activity.contentResolver
-            val mime = resolver.getType(src) ?: "image/jpeg"
-            val ext = when (mime) { "image/png" -> "png"; "image/gif" -> "gif"; "image/webp" -> "webp"; "image/heic" -> "heic"; else -> "jpg" }
-            // Copy off the main thread: photos are megabytes.
-            Thread {
-                try {
-                    val (file, _) = context.captureTarget("PICK_${System.currentTimeMillis()}.$ext")
-                    resolver.openInputStream(src)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-                    val jpeg = normalized(file, mime, out)
-                    val result = photo(jpeg, if (jpeg == file) mime else "image/jpeg")
-                    context.runOnMain { done { resolve(result) } }
-                } catch (e: Throwable) {
-                    Log.e("AkanNative", "copying the picked photo failed", e)
-                    context.runOnMain { done { reject(AkanNativeErrorCode.INTERNAL, e.toString()) } }
-                }
-            }.start()
-        }
-    }
-
     /** Photo Picker with a limit (EXTRA_PICK_IMAGES_MAX); results come as ClipData. No permission needed. */
     override fun pickImages(args: CameraPickImagesOptions, reply: AkanNativeReply<CameraPickImagesResult>) {
         if (busy) return reply.reject(AkanNativeErrorCode.CANCELLED, "another photo request is in progress")
         val out = output(args.quality, args.maxWidth, args.maxHeight) ?: return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "maxWidth and maxHeight must be at least 1")
         val limit = (args.limit?.toInt() ?: 10).coerceIn(1, 20)
-        val intent = pickIntent(limit)
         busy = true
         try {
-            context.startActivityForResult("pickMany", intent) { code, data ->
-                val uris = ArrayList<Uri>()
-                data?.clipData?.let { clip -> for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let(uris::add) }
-                if (uris.isEmpty()) data?.data?.let(uris::add)
-                uris.retainAll(::foreign)
-                if (code != Activity.RESULT_OK || uris.isEmpty()) {
-                    busy = false
-                    return@startActivityForResult reply.reject(AkanNativeErrorCode.CANCELLED, "no photo was picked")
-                }
-                Thread {
-                    val photos = ArrayList<CameraPhoto>()
-                    try {
-                        for ((i, uri) in uris.take(limit).withIndex()) photos.add(copyToCache(uri, "PICK_${System.currentTimeMillis()}_$i", out))
-                        context.runOnMain { busy = false; reply.resolve(CameraPickImagesResult(photos = photos)) }
-                    } catch (e: Throwable) {
-                        Log.e("AkanNative", "copying the picked photos failed", e)
-                        context.runOnMain { busy = false; reply.reject(AkanNativeErrorCode.INTERNAL, e.toString()) }
-                    }
-                }.start()
+            open(Call(CameraRestoredPhotosMethod.PICK_IMAGES, out, args.restoreKey, limit = limit), pickIntent(limit)) { photos ->
+                busy = false
+                photos.fold(
+                    { if (it.isEmpty()) reply.reject(AkanNativeErrorCode.CANCELLED, "no photo was picked") else reply.resolve(CameraPickImagesResult(photos = it)) },
+                    { reply.reject(AkanNativeErrorCode.INTERNAL, it.toString()) },
+                )
             }
         } catch (e: ActivityNotFoundException) {
             busy = false
             reply.reject(AkanNativeErrorCode.UNSUPPORTED, "no photo picker")
         }
     }
+
+    /** The app was ended behind the dialog: finish the call, for the page that comes to take it (takeRestored). */
+    override fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {
+        val call = Call.of(key)
+        val mark = call?.mark
+        if (mark == null) {
+            call?.captured?.let { context.captureTarget(it).first.delete() }
+            Log.w("AkanNative", "a photo chosen while the app was ended is dropped: its call had no restoreKey")
+            return
+        }
+        restored.expect(mark)
+        photosOf(call, resultCode, data) { photos ->
+            val taken = photos.getOrDefault(emptyList())
+            restored.arrived(if (taken.isEmpty()) null else CameraRestoredPhotos(method = call.method, photos = taken))
+        }
+    }
+
+    override fun takeRestored(args: CameraTakeRestoredArgs, reply: AkanNativeReply<CameraRestoredPhotos>) =
+        restored.take(args.restoreKey) { reply.resolve(it ?: CameraRestoredPhotos(photos = emptyList())) }
 
     private fun copyToCache(src: Uri, stem: String, out: Output): CameraPhoto {
         val resolver = context.activity.contentResolver
@@ -339,12 +365,6 @@ class CameraPlugin(private val context: AkanNativePluginContext) : CameraPluginS
             width = (if (rotated) bounds.outHeight else bounds.outWidth).toDouble(),
             height = (if (rotated) bounds.outWidth else bounds.outHeight).toDouble(),
         )
-    }
-
-    override fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {
-        // The app process died while the camera was open; the page that asked is gone (plugins.md C6).
-        // Keep the file so a later restore API can hand it out; for now only log it.
-        Log.w("AkanNative", "camera result after process restart: key=$key result=$resultCode (kept in the capture cache)")
     }
 
     private companion object {
