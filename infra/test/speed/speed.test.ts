@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { PacedClock } from "./PacedClock";
 import { ProcessCpu } from "./ProcessCpu";
+import { SpeedRatio } from "./SpeedRatio";
 import { SpeedReport, type SpeedRound } from "./SpeedReport";
 
 describe("ProcessCpu", () => {
@@ -55,5 +56,42 @@ describe("SpeedReport", () => {
       "|---|---|---|---|---|---|---|---|",
       "| json | direct | 1.50 (1.00–3.00) | 2.00 (2.00–2.00) | 0.100 (0.100–0.100) | 0.020 (0.020–0.020) | 0.120 (0.120–0.120) | 3 |",
     ]);
+  });
+});
+
+describe("SpeedRatio", () => {
+  const pairs = [{ server: "direct", before: "v4.0.0: direct", after: "now: direct" }];
+  const round = (side: string, round: number, p50: number, cpu: number): SpeedRound => ({
+    suite: "find",
+    side,
+    round,
+    p50,
+    p99: 100 * round,
+    failed: 0,
+    front: cpu * 0.75,
+    behind: cpu * 0.25,
+  });
+
+  test("compares the two builds within each round, so a round the whole machine was slow in counts like any other", () => {
+    const rounds = [1, 5, 1].flatMap((slowness, at) => [
+      round("v4.0.0: direct", at + 1, slowness, 2 * slowness),
+      round("now: direct", at + 1, 1.25 * slowness, 2 * slowness),
+    ]);
+    const rows = SpeedRatio.of(rounds, pairs);
+    const same = (median: number) => ({ median, low: median, high: median });
+    expect(rows).toEqual([{ suite: "find", server: "direct", p50: same(1.25), cpu: same(1) }]);
+    expect(SpeedRatio.beyond(rows, 1.15)).toEqual(["find, direct: p50 is 1.25 times"]);
+    expect(SpeedRatio.beyond(rows, 1.3)).toEqual([]);
+    expect(SpeedRatio.table(rows, 1.15).split("\n").at(-1)).toBe(
+      "| find | direct | **1.25** (1.25–1.25) | 1.00 (1.00–1.00) |",
+    );
+  });
+
+  test("goes by the middle round, so one bad round is no regression", () => {
+    const rounds = [1, 1, 9].flatMap((cost, at) => [
+      round("v4.0.0: direct", at + 1, 1, 1),
+      round("now: direct", at + 1, cost, cost),
+    ]);
+    expect(SpeedRatio.beyond(SpeedRatio.of(rounds, pairs), 1.15)).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ export class SpeedServer {
   static readonly #fileBytes = 1024 * 1024;
   static readonly #bootMs = 90_000;
   static readonly #stopMs = 40_000;
+  static readonly #memos = 100;
 
   //? It is told how many replicas are ready, where anybody else is told only that one is.
   static readonly #statusToken = crypto.randomUUID();
@@ -62,6 +63,21 @@ export class SpeedServer {
       await server.stop();
       throw error;
     }
+  }
+
+  /** Stores more memos than a list shows, and answers the id of one. */
+  async fill(): Promise<string> {
+    let id = "";
+    for (let stored = 0; stored < SpeedServer.#memos; stored += 1) {
+      const answer = await fetch(`${this.origin}/api/memo/createMemo`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ data: { name: `Memo ${stored}` } }),
+      });
+      if (!answer.ok) throw new Error(`a memo was answered with ${answer.status}: ${await answer.text()}`);
+      ({ id } = (await answer.json()) as { id: string });
+    }
+    return id;
   }
 
   async cpu(): Promise<CpuReading> {

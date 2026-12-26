@@ -39,7 +39,7 @@ const browser = {
 const json = { ...browser, accept: "application/json" };
 const html = { ...browser, accept: "text/html" };
 
-type CaseOf = (origin: string, time: Pick<LoadShape, "warmupMs" | "measureMs">) => LoadPlan;
+type CaseOf = (origin: string, time: Pick<LoadShape, "warmupMs" | "measureMs">, memoId: string) => LoadPlan;
 
 /** What `apps/minimal` answers. The process on the port answers the first itself, so it is what the load alone costs. */
 export const speedCases = new Map<string, CaseOf>([
@@ -48,6 +48,26 @@ export const speedCases = new Map<string, CaseOf>([
     (origin, time) => ({ ...time, kind: "request", url: `${origin}/_akan/bench/ping`, rate: 1000, headers: json }),
   ],
   ["json", (origin, time) => ({ ...time, kind: "request", url: `${origin}/api/benchPing`, rate: 1000, headers: json })],
+  [
+    "find",
+    (origin, time, memoId) => ({
+      ...time,
+      kind: "request",
+      url: `${origin}/api/memo/memo/${memoId}`,
+      rate: 1000,
+      headers: json,
+    }),
+  ],
+  [
+    "list",
+    (origin, time) => ({
+      ...time,
+      kind: "request",
+      url: `${origin}/api/memo/memoListInPublic?skip=0&limit=20`,
+      rate: 300,
+      headers: json,
+    }),
+  ],
   ["page", (origin, time) => ({ ...time, kind: "request", url: `${origin}/en/explore`, rate: 20, headers: html })],
   [
     "file",
@@ -61,3 +81,6 @@ export const speedCases = new Map<string, CaseOf>([
   ],
   ["room", (origin, time) => ({ ...time, kind: "room", url: `${origin}/api/ws`, rate: 50, members: 40 })],
 ]);
+
+/** The cases that read memos, which a server has to be given first. */
+export const storedCases = new Set(["find", "list"]);
