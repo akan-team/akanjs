@@ -28,7 +28,8 @@ import {
   AiOutlineInsertRowRight,
 } from "react-icons/ai";
 import { RiDeleteColumn, RiDeleteRow, RiLayoutColumnLine, RiLayoutRowLine } from "react-icons/ri";
-import { editorOverlayLayer, useSelectionAnchor } from "../selectionAnchor";
+import { editorOverlayLayer } from "../overlayLayer";
+import { useSelectionAnchor } from "../selectionAnchor";
 import type { CellAnchor } from "./tableActionsPlugin.type";
 
 /**

@@ -1,5 +1,6 @@
 import { msg } from "@libs/shared/client";
-import { refreshSession, saveRefreshToken } from "@libs/shared/webkit";
+import { dropRefreshTokens, loadRefreshToken, refreshSession, saveRefreshToken } from "@libs/shared/webkit";
+import { loadPushDeviceId } from "@libs/util/webkit";
 import { getApiPrefix } from "akanjs/base";
 import { router, setAuth, setCookie } from "akanjs/client";
 import { store } from "akanjs/store";
@@ -55,9 +56,17 @@ export class AdminStore extends store(sig.admin, () => ({
     location.assign(`${getApiPrefix()}/user/${ssoType}`);
   }
   async signoutAdmin() {
-    const { jwt } = await fetch.signoutAdmin();
+    const { jwt } = await fetch.signoutAdmin(
+      await loadPushDeviceId(),
+      await loadRefreshToken("admin"),
+      await loadRefreshToken("user"),
+    );
     setAuth({ jwt });
-    await saveRefreshToken("admin", null);
-    this.set({ me: new cnst.Admin(), adminForm: new cnst.Admin() });
+    await dropRefreshTokens();
+    (this as unknown as RootStore).set({
+      me: new cnst.Admin(),
+      self: new cnst.User(),
+      adminForm: new cnst.Admin(),
+    });
   }
 }

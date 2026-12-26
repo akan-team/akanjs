@@ -73,6 +73,7 @@ export default function Dashboard<T extends string, State>({
         );
         return setting && onSelect ? (
           <button
+            aria-pressed={activeColumn === column}
             className={cn(
               tileClassName,
               "bg-card transition hover:border-primary/50",

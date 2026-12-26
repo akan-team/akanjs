@@ -227,3 +227,16 @@ export function assembleBundleModule({ base, dex, assetsDir, extra = [] }: ApkIn
   }
   return writeZip(onlyOnce(entries));
 }
+
+/**
+ * `bundletool build-bundle` for one base module. A release's R8 `mapping` goes into the bundle's metadata, which Play
+ * reads to show a crash's own class and method names and which no APK it serves carries
+ * (com.android.tools.build.bundletool BundleMetadata: OBFUSCATION_NAMESPACE, PROGUARD_MAP_FILE_NAME).
+ */
+export const buildBundleArguments = (module: string, bundle: string, mapping: string | null): string[] => [
+  "build-bundle",
+  `--modules=${module}`,
+  `--output=${bundle}`,
+  ...(mapping ? [`--metadata-file=com.android.tools.build.obfuscation/proguard.map:${mapping}`] : []),
+  "--overwrite",
+];

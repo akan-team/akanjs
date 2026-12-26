@@ -1,6 +1,7 @@
 import { AbortSignals } from "akanjs/common";
 import type { BaseFilterSortKey } from "akanjs/document";
 import { HttpClient } from "akanjs/fetch";
+import { ReadOrder } from "./ReadOrder";
 
 export interface SliceWindow {
   queryArgs: object[];
@@ -17,9 +18,9 @@ export class SliceRequest {
   /** The window the request in flight asks for, and the arguments the store held when it was asked. */
   asked: { window: SliceWindow; over: object[] } | null = null;
   readonly #httpOf: () => HttpClient | undefined;
+  readonly rows = new ReadOrder();
+  readonly counters = new ReadOrder();
   #open = 0;
-  #begun = 0;
-  #landed = 0;
 
   constructor(httpOf: () => HttpClient | undefined = () => undefined) {
     this.#httpOf = httpOf;
@@ -48,26 +49,6 @@ export class SliceRequest {
 
   get isOpen() {
     return this.#open !== 0;
-  }
-
-  //? Counted, not timed: a page's rows carry the server's clock, and a device's own is wrong or set right meanwhile.
-  /** How many reads of the list have begun; a later one holds what was written up to now. */
-  get begun() {
-    return this.#begun;
-  }
-
-  begin() {
-    this.#begun += 1;
-    return this.#begun;
-  }
-
-  landed(read: number) {
-    this.#landed = read;
-  }
-
-  /** Whether the rows of a read that began after the first `begun` ones have reached the list. */
-  hasReadSince(begun: number) {
-    return this.#landed > begun;
   }
 
   isCurrent(ticket: number): boolean {

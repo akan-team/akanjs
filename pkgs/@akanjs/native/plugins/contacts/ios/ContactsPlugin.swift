@@ -39,11 +39,12 @@ final class ContactsPlugin: ContactsPluginSpec {
     func getContacts(_ args: ContactsGetContactsOptions, _ reply: AkanNativeReply<ContactsGetContactsResult>) {
         let withName = args.projection?.name ?? true
         let withPhones = args.projection?.phones ?? true
+        let withEmails = args.projection?.emails ?? false
         withPermission(reply) { state in
             guard state == .granted else { return reply.reject(.permissionDenied, "contacts access was denied") }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    reply.resolve(ContactsGetContactsResult(contacts: try Self.read(name: withName, phones: withPhones)))
+                    reply.resolve(ContactsGetContactsResult(contacts: try Self.read(name: withName, phones: withPhones, emails: withEmails)))
                 } catch {
                     reply.reject(.internalError, "could not read contacts: \(error.localizedDescription)")
                 }
@@ -62,10 +63,11 @@ final class ContactsPlugin: ContactsPluginSpec {
         }
     }
 
-    nonisolated private static func read(name: Bool, phones: Bool) throws -> [ContactsContact] {
+    nonisolated private static func read(name: Bool, phones: Bool, emails: Bool) throws -> [ContactsContact] {
         var keys: [CNKeyDescriptor] = []
         if name { keys.append(CNContactFormatter.descriptorForRequiredKeys(for: .fullName)) }
         if phones { keys.append(CNContactPhoneNumbersKey as CNKeyDescriptor) }
+        if emails { keys.append(CNContactEmailAddressesKey as CNKeyDescriptor) }
         let request = CNContactFetchRequest(keysToFetch: keys)
         request.sortOrder = .userDefault
         var result: [ContactsContact] = []
@@ -79,7 +81,15 @@ final class ContactsPlugin: ContactsPluginSpec {
                     )
                 }
                 : []
-            result.append(ContactsContact(id: contact.identifier, name: display?.isEmpty == false ? display : nil, phones: numbers))
+            let addresses = emails
+                ? contact.emailAddresses.map { labeled in
+                    ContactsContactEmail(
+                        address: labeled.value as String,
+                        label: labeled.label.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) }
+                    )
+                }
+                : nil
+            result.append(ContactsContact(id: contact.identifier, name: display?.isEmpty == false ? display : nil, phones: numbers, emails: addresses))
         }
         return result
     }

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -73,6 +74,12 @@ describe("sqlite routing", () => {
   });
 });
 
+describe("sqlite on Android", () => {
+  test("it is created on every Android the framework runs on", () => {
+    expect(manifest.android).not.toHaveProperty("minSdk");
+  });
+});
+
 describe("sqlite argument rules", () => {
   test("names are file names, never paths", () => {
     for (const ok of ["notes.db", "a", "My_Data-2.sqlite", "x".repeat(128)]) expect(checkName(ok)).toBe(ok);
@@ -127,43 +134,44 @@ describe("sqlite argument rules", () => {
     }
   });
 
-  // ATTACH and VACUUM INTO reach files outside the app's databases, past the filesystem scopes.
-  test("ATTACH and VACUUM INTO are refused", () => {
-    for (const sql of [
-      "ATTACH '/etc/x.db' AS x",
-      "  attach database 'a.db' as a",
-      "/* c */ ATTACH 'a' AS a",
-      "EXPLAIN ATTACH 'a' AS a",
-      "explain query plan attach 'a' as a",
-      "VACUUM INTO '/tmp/copy.db'",
-      "vacuum main into 'x.db'",
-    ]) {
-      expect(refusedStatement(sql), sql).not.toBeNull();
-      expect(
-        isAkanNativeError(
-          (() => {
-            try {
-              checkSql(sql);
-            } catch (e) {
-              return e;
-            }
-          })(),
-          "NOT_ALLOWED",
-        ),
-        sql,
-      ).toBe(true);
+  // ATTACH and VACUUM INTO reach files outside the app's databases, past the filesystem scopes. The same cases run
+  // against SqlStatements.swift and SqlStatements.kt (scripts/native-vectors.ts).
+  test("ATTACH, VACUUM INTO and what does not begin with a word are refused", async () => {
+    const { cases } = (await Bun.file(join(import.meta.dir, "vectors/refused.json")).json()) as {
+      cases: [string, string | null][];
+    };
+    for (const [sql, why] of cases) {
+      const refused = refusedStatement(sql);
+      if (why === null) expect([sql, refused]).toEqual([sql, null]);
+      else expect([sql, refused?.slice(0, why.length)]).toEqual([sql, why]);
     }
-    for (const sql of [
-      "VACUUM",
-      "vacuum main",
-      "SELECT 'ATTACH' AS a",
-      'SELECT "attach" FROM t',
-      "INSERT INTO t VALUES ('vacuum into')",
-      "-- ATTACH\nSELECT 1",
-      "DETACH x",
-    ]) {
-      expect(refusedStatement(sql), sql).toBeNull();
+    for (const sql of ["ATTACH 'a' AS a", "\uFEFFATTACH 'a' AS a", "\u00a0SELECT 1"]) {
+      let thrown: unknown;
+      try {
+        checkSql(sql);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(isAkanNativeError(thrown, "NOT_ALLOWED"), sql).toBe(true);
     }
+    for (const sql of ["SELECT 1; ATTACH 'a' AS a", "SELECT 1;\uFEFFATTACH 'a' AS a", "VACUUM; VACUUM INTO 'a'"])
+      expect(() => checkSql(sql), sql).toThrow("one statement");
+  });
+
+  test("no character in front of the word gets a statement past the refusal", () => {
+    const folder = mkdtempSync(join(tmpdir(), "akan-native-sqlite-refused-"));
+    const other = join(folder, "other.db");
+    const db = new Database(join(folder, "own.db"));
+    const passed: string[] = [];
+    for (let unit = 0; unit <= 0xffff; unit++) {
+      const c = String.fromCharCode(unit);
+      for (const sql of [`${c}ATTACH '${other}' AS o`, `${c}VACUUM INTO '${other}'`, `VACUUM ${c}INTO '${other}'`])
+        if (refusedStatement(sql) === null) passed.push(sql);
+    }
+    expect(passed.length).toBeLessThan(200);
+    for (const sql of passed) expect(() => db.prepare(sql).run(), sql).toThrow();
+    expect(existsSync(other)).toBe(false);
+    db.close();
   });
 
   test("statement count follows sqlite3_complete()", () => {
