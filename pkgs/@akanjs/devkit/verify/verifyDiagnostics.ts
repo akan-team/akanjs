@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { RouteJsBudgetWarning } from "../app/routeJsBudget";
-import type { LintDiagnostic } from "../lint/linter";
+import { type LintDiagnostic, Linter } from "../lint/linter";
 import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
@@ -104,9 +104,14 @@ export class VerifyDiagnostics {
           ...(WithheldEnvFile.isEnvFile(file ?? undefined)
             ? { message: WithheldEnvFile.note }
             : (VerifyDiagnostics.#adapterErrorOf(file, diagnostic.message) ??
-              VerifyDiagnostics.#deepImportOf(root, file, diagnostic) ?? { message: diagnostic.message })),
+              VerifyDiagnostics.#deepImportOf(root, file, diagnostic) ??
+              VerifyDiagnostics.#tsconfigErrorOf(diagnostic) ?? { message: diagnostic.message })),
         };
       });
+  }
+
+  static #tsconfigErrorOf({ category, message, help }: LintDiagnostic) {
+    return category === Linter.tsconfigError && help ? { message, fix: help } : null;
   }
 
   static readonly #deepImport = /^Module files should not import from two or more parent directories/;
