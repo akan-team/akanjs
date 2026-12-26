@@ -1179,8 +1179,8 @@ export default page()
       {
         name: "bun check",
         desc: l.trans({
-          en: "Typechecks first now, in about a second. What it refuses and `tsc` lets pass is a warning until 4.1, which fails on it.",
-          ko: "이제 1초쯤 걸리는 `bun check`가 먼저 검사합니다. `tsc`는 통과하고 여기서만 걸리는 것은 4.1 전까지 경고이고, 4.1부터는 실패입니다.",
+          en: "Typechecks first now, in about a second. What it refuses and `tsc` lets pass is a warning.",
+          ko: "이제 1초쯤 걸리는 `bun check`가 먼저 검사합니다. `tsc`는 통과하고 여기서만 걸리는 것은 경고로 나옵니다.",
         }),
       },
       {

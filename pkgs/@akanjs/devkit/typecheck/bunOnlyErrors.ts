@@ -3,7 +3,6 @@ import { BunCheckOutput } from "./bunCheckOutput";
 import type { TypecheckRecord } from "./typeChecker";
 
 export class BunOnlyErrors {
-  static readonly refusedFrom = "4.1";
   static readonly wayBack = 'or keep TypeScript 6 with "akan": { "typechecker": "tsc" } in the root package.json';
 
   static of(records: TypecheckRecord[]): TypecheckRecord[] {
@@ -25,7 +24,7 @@ export class BunOnlyErrors {
 
   static notice(records: TypecheckRecord[]) {
     return [
-      `tsc passes here, and \`bun check\`, which follows TypeScript 7, does not. From ${BunOnlyErrors.refusedFrom} on these fail the check:`,
+      `tsc passes here, and \`bun check\`, which follows TypeScript 7, does not. These are warnings for now:`,
       BunCheckOutput.print(records),
       `Mend them, ${BunOnlyErrors.wayBack}.`,
     ].join("\n");

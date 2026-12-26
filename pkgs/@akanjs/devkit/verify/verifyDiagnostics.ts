@@ -53,7 +53,7 @@ export class VerifyDiagnostics {
       col: 0,
       code: "akan.typechecker",
       severity: "warning",
-      message: `tsc passes and \`bun check\` (TypeScript 7) does not: the typecheck warnings here fail from ${BunOnlyErrors.refusedFrom} on.`,
+      message: `tsc passes and \`bun check\` (TypeScript 7) does not: the typecheck warnings here are its errors.`,
       fix: `mend them, ${BunOnlyErrors.wayBack}`,
     };
     return [said, ...VerifyDiagnostics.fromTypecheck(records)];
