@@ -39,6 +39,18 @@ export class FtsTable {
     return rows.map(({ name }) => name);
   }
 
+  /** `isIndexed` where a search asks for the scope as a word of the index: on a column without any it finds no row. */
+  async holdsScope(isIndexed = false) {
+    const held = await this.columns();
+    if (!FTS_COLUMNS.every((column) => held.includes(column))) return false;
+    if (!isIndexed) return true;
+    const table = await this.#owner
+      .getConnection()
+      .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'table' AND "name" = ?`)
+      .get<{ sql: string }>(this.name);
+    return !!table && !new RegExp(`\\b${SCOPE_COLUMN}"?\\s+UNINDEXED\\b`, "i").test(table.sql);
+  }
+
   async create(columns: readonly string[], tokenizer: string) {
     try {
       await this.#execute(

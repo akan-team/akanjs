@@ -125,13 +125,12 @@ export class Fts5SearchEngine implements SearchEngine {
     } catch (error) {
       //? Another process gave the new index its place meanwhile, or an earlier release put its own there: both whole,
       //? and with triggers that keep them so.
-      if (isReplaced ? await this.replacement.isOpen() : await this.holdsScope()) throw error;
+      if (isReplaced ? await this.replacement.isOpen() : await this.#table.holdsScope()) throw error;
     }
   }
 
   async holdsScope() {
-    const held = await this.#table.columns();
-    return FTS_COLUMNS.every((column) => held.includes(column)) && !(await this.replacement.isOpen());
+    return (await this.#table.holdsScope(this.#indexesScope)) && !(await this.replacement.isOpen());
   }
 
   columns(

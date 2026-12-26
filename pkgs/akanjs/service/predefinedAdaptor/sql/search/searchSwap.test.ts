@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { Int } from "akanjs/base";
+import { ID, Int } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -12,10 +12,13 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver } from "../../../../test/conformance";
-import type { SqliteDatabase } from "../../database.adaptor";
+import { SqliteDatabase } from "../../database.adaptor";
 import { SqlDocumentStore } from "../SqlDocumentStore";
 
-class SwapInput extends via((f) => ({ headline: f(String, { text: "title" }) })) {}
+class SwapInput extends via((f) => ({
+  headline: f(String, { text: "title" }),
+  team: f(ID, { default: "0".repeat(24) }),
+})) {}
 class SwapObject extends via(SwapInput, () => ({})) {}
 class SwapLight extends via(SwapObject, ["headline"] as const, () => ({})) {}
 class SwapFull extends via(SwapObject, SwapLight, () => ({})) {}
@@ -44,6 +47,7 @@ const TOKENIZER = { next: "unicode61 remove_diacritics 0", other: "unicode61 rem
 //* So long that no start writes a new index of them by itself.
 const text = Array.from({ length: 2000 }, (_, idx) => `word${idx}`).join(" ");
 const ROWS = 40;
+const TEAMS = ["a".repeat(24), "b".repeat(24)];
 
 describe("a new search index beside the one in place", () => {
   let driver: SqlDriver;
@@ -52,7 +56,8 @@ describe("a new search index beside the one in place", () => {
   let warn: ReturnType<typeof spyOn<Logger, "warn">>;
 
   const storeOf = async (server: SqlDriver) => {
-    const store = new SqlDocumentStore(server.database, constant, model, new DocumentSchema(), server.dialect);
+    const schema = new DocumentSchema().index({ team: 1, createdAt: -1 });
+    const store = new SqlDocumentStore(server.database, constant, model, schema, server.dialect);
     await store.ensure();
     return store;
   };
@@ -72,17 +77,24 @@ describe("a new search index beside the one in place", () => {
         `SELECT "name", "sql" FROM "sqlite_master" WHERE "name" IN ('search_fts', 'search_fts_next') ORDER BY "name"`,
       )
       .all<{ name: string; sql: string }>();
-    return rows.map(({ name, sql }) => `${name}: ${/tokenize='([^']+)'/.exec(sql)?.[1]}`);
+    return rows.map(({ name, sql }) => `${name}: ${/tokenize='(.+)'\)$/.exec(sql)?.[1].replaceAll("''", "'")}`);
   };
   const found = async (store: SqlDocumentStore) => (await store.findIds(q.search("kenny"), { limit: 1000 })).length;
 
-  beforeEach(async () => {
+  const foundOf = async (store: SqlDocumentStore, team: string) =>
+    (await store.findIds(q.all({ team }, q.search("kenny")), { limit: 1000 })).length;
+  const open = async (tokenizer: string) => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite", { search: { tokenizer } });
+    const store = await storeOf(driver);
+    for (let idx = 0; idx < ROWS; idx++)
+      await store.create({ headline: `Kenny ${idx} ${text}`, team: TEAMS[idx % TEAMS.length] });
+    return store;
+  };
+
+  beforeEach(() => {
     warned = [];
     warn = spyOn(Logger.prototype, "warn").mockImplementation((line: string) => void warned.push(line));
     servers = [];
-    driver = await ConformanceEnv.openSqlDriver("sqlite", { search: { tokenizer: "unicode61" } });
-    const store = await storeOf(driver);
-    for (let idx = 0; idx < ROWS; idx++) await store.create({ headline: `Kenny ${idx} ${text}` });
   });
   afterEach(async () => {
     for (const server of servers) await server.close();
@@ -102,6 +114,7 @@ describe("a new search index beside the one in place", () => {
       ],
     ],
   ])("takes its place where the app has %s", async (_, own) => {
+    await open("unicode61");
     for (const sql of own) await driver.database.getConnection().execute(sql);
     const next = await start(TOKENIZER.next);
     expect(await inPlace()).toEqual(["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`]);
@@ -118,6 +131,7 @@ describe("a new search index beside the one in place", () => {
   });
 
   test("is given up where SQLite refuses it again and again, with the one in place whole", async () => {
+    await open("unicode61");
     const next = await start(TOKENIZER.next);
     const refused = spyOn(next.database, "renameTable").mockRejectedValue(
       Object.assign(new Error("no such column: x"), { code: "SQLITE_ERROR" }),
@@ -143,6 +157,7 @@ describe("a new search index beside the one in place", () => {
     ["another setting", [TOKENIZER.other]],
     ["another setting, and then with this one", [TOKENIZER.other, TOKENIZER.next]],
   ])("is not put in place half filled where a start with %s begins it anew meanwhile", async (_, tokenizers) => {
+    await open("unicode61");
     const first = await start(TOKENIZER.next);
     const later: Awaited<ReturnType<typeof start>>[] = [];
     const connection = first.database.getConnection();
@@ -166,5 +181,53 @@ describe("a new search index beside the one in place", () => {
     await last?.look();
     expect(await inPlace()).toEqual([`search_fts: ${tokenizers.at(-1)}`]);
     expect([await found(first.store), await last?.store.count(q.search("kenny"))]).toEqual([ROWS, ROWS]);
+  });
+
+  describe.each([
+    ["trigram", "unicode61"],
+    ["unicode61 categories 'L* N* Co'", "unicode61"],
+    ["unicode61", "trigram"],
+  ])("from %s to %s", (earlier, next) => {
+    const wholeFor = async (store: SqlDocumentStore) => {
+      expect([await found(store), await foundOf(store, TEAMS[0]), await foundOf(store, TEAMS[1])]).toEqual([
+        ROWS,
+        ROWS / 2,
+        ROWS / 2,
+      ]);
+      expect(await store.count(q.all({ team: TEAMS[0] }, q.search("kenny")))).toBe(ROWS / 2);
+    };
+
+    test("is searched whole by a value of a field where the disk has no room for the new one", async () => {
+      await open(earlier);
+      const disk = spyOn(SqliteDatabase.prototype, "disk").mockResolvedValue({ free: 0, held: 0, spare: 0 });
+      try {
+        const { store } = await start(next);
+        expect(await inPlace()).toEqual([`search_fts: ${earlier}`]);
+        await wholeFor(store);
+      } finally {
+        disk.mockRestore();
+      }
+    });
+
+    test("is searched whole after the new one is given up", async () => {
+      await open(earlier);
+      const { database, store, look } = await start(next);
+      await wholeFor(store);
+      spyOn(database, "disk").mockResolvedValue({ free: 0, held: 0, spare: 0 });
+      await look();
+      expect(await inPlace()).toEqual([`search_fts: ${earlier}`]);
+      expect(await database.getSearchIndex()?.ensureRef(constant, model)).toBe(true);
+      await wholeFor(store);
+    });
+
+    test("is searched whole by a server that runs on while another swaps the new one in", async () => {
+      const earlierStore = await open(earlier);
+      const { store, look } = await start(next);
+      await wholeFor(earlierStore);
+      await look();
+      expect(await inPlace()).toEqual([`search_fts: ${next}`]);
+      await wholeFor(store);
+      await wholeFor(earlierStore);
+    });
   });
 });
