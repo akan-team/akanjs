@@ -5,8 +5,9 @@ import { SourceComments } from "@akanjs/devkit/quality/sourceComments";
 import type { WorkspaceSourceFiles } from "@akanjs/devkit/quality/workspaceSourceFiles";
 import { loadTypescript } from "@akanjs/devkit/util/loadTypescript";
 import { ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
+import { TestTimes } from "./TestTimes";
 
-export const healthKinds = ["casts", "suppressions", "skips", "cycles"] as const;
+export const healthKinds = ["casts", "suppressions", "skips", "cycles", "waits", "clocks"] as const;
 export type HealthKind = (typeof healthKinds)[number];
 
 export interface HealthPlace {
@@ -30,7 +31,7 @@ export class HealthScan {
   static readonly #suppression =
     /^(?:eslint-disable|oxlint-disable|biome-ignore|@ts-ignore|@ts-nocheck|@ts-expect-error)[\w-]*/;
   static readonly #anySuppression = /-disable|@ts-|biome-ignore/;
-  static readonly #anyInTest = /-disable|@ts-|biome-ignore|\b(?:skip|todo|failing|xtest|xit|xdescribe)\b/;
+  static readonly #anyInTest = /-disable|@ts-|biome-ignore|\b(?:skip|todo|failing|xtest|xit|xdescribe|while|for|now)\b/;
   readonly #sources: WorkspaceSourceFiles;
 
   constructor(sources: WorkspaceSourceFiles) {
@@ -49,7 +50,7 @@ export class HealthScan {
       const isSource = MaintainabilityLimits.isPackageSource(file);
       if (!isSource && !HealthScan.#anyInTest.test(await this.#sources.text(file))) continue;
       const source = await this.#sources.read(file);
-      places.push(...(isSource ? HealthScan.#castsIn(source) : HealthScan.#skipsIn(source)));
+      places.push(...(isSource ? HealthScan.#castsIn(source) : HealthScan.#testPlacesIn(source)));
       if (HealthScan.#anySuppression.test(source.content))
         for (const comment of SourceComments.of(typescript, source.sourceFile)) {
           const what = HealthScan.#suppression.exec(comment.body.find((text) => text !== "") ?? "")?.[0];
@@ -76,6 +77,16 @@ export class HealthScan {
         inner.type.kind === ts.SyntaxKind.UnknownKeyword;
       return throughUnknown ? "as unknown as" : null;
     });
+  }
+
+  static #testPlacesIn(source: SourceFileInfo): HealthPlace[] {
+    const skips = HealthScan.#skipsIn(source);
+    if (/\.bench\.tsx?$/.test(source.file)) return skips;
+    return [
+      ...skips,
+      ...HealthScan.#placesIn(source, "waits", TestTimes.waitOf),
+      ...HealthScan.#placesIn(source, "clocks", TestTimes.claimOf),
+    ];
   }
 
   static #skipsIn(source: SourceFileInfo): HealthPlace[] {

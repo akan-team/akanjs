@@ -4,10 +4,12 @@ import { crudEndpointsOf, type CrudVerb } from "./crudEndpoints";
 /** `"agent"` lists it to the in-process agent (`AgentToolsRole`, `agentService.loop`) and keeps it off `/mcp`. */
 export type McpShelf = boolean | "agent";
 
+/** @internal */
 export const narrowestMcpShelf = (shelves: readonly McpShelf[]): McpShelf =>
   shelves.includes(false) ? false : shelves.includes("agent") ? "agent" : true;
 
 // Shared by the server's MCP catalogue and the browser API explorer, so the two cannot disagree.
+/** @internal */
 export interface McpExposureEndpoint {
   type: string;
   returns: { refName: string };
@@ -20,6 +22,7 @@ export interface McpExposureEndpoint {
   destructive?: boolean;
 }
 
+/** @internal */
 export interface McpExposureOption {
   refName: string;
   key: string;
@@ -31,13 +34,14 @@ export interface McpExposureOption {
   agent?: boolean;
 }
 
-/** `Any` publishes as the empty schema, which tells a model nothing, so it is left out. */
+/** @internal `Any` publishes as the empty schema, which tells a model nothing, so it is left out. */
 export const isMcpDescribableArg = (arg: { refName: string }) => arg.refName !== "Any";
 
+/** @internal */
 export const mcpBaseVerbOf = (refName: string, key: string): CrudVerb | null =>
   crudEndpointsOf(refName).find((endpoint) => endpoint.key === key)?.verb ?? null;
 
-/** Hints never stand in for a guard; `openWorldHint` is false: every endpoint reaches this app's own database. */
+/** @internal Hints never stand in for a guard; `openWorldHint` is false: every endpoint reaches this app's own database. */
 export const mcpHintsOf = (key: string, endpoint: { type: string; destructive?: boolean }) => {
   const readOnly = endpoint.type === "query";
   const destructive =
@@ -51,6 +55,7 @@ export const mcpHintsOf = (key: string, endpoint: { type: string; destructive?: 
   };
 };
 
+/** @internal */
 export const mcpRefusalOf = (
   endpoint: McpExposureEndpoint,
   { refName, key, readOnly, view, agent }: McpExposureOption,

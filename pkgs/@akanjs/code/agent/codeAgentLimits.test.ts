@@ -167,7 +167,36 @@ describe("CodeAgentGate unattended fail-closed", () => {
     expect(gate.unattendedRefusal("bash", network)).toContain("outside the profile's list");
   });
 
-  test("a headless local CodeAgent blocks rm -rf fail-closed and inherits allowedCommands", async () => {
+  test("a refusal says what the command does and names the option that lets it run", () => {
+    const local = codeAgentPresets.local("/tmp/akan-m0");
+    const refusal = (tool: string, args: object, profile: CodeAgentProfile = local) => {
+      const gate = new CodeAgentGate(profile);
+      return gate.unattendedRefusal(tool, gate.verdict(tool, args));
+    };
+    for (const [command, says] of [
+      ["python3 -c 'x'", "runs code that is not the project's own"],
+      ["perl -e 'x'", "runs code that is not the project's own"],
+      ["node -e 'x'", "runs code that is not the project's own"],
+      ["git reset --hard", "throws work away"],
+      ["find . -delete", "throws work away"],
+      ["git fetch", "reaches the network"],
+      ["unknown-tool x", "does something this gate does not know"],
+      ["for f in a; do ls; done", "cannot be read with confidence"],
+    ] as const) {
+      expect(refusal("bash", { command })).toContain(says);
+      expect(refusal("bash", { command })).toContain("--no-ask-commands lets it run");
+    }
+    expect(refusal("bash", {})).toContain("cannot run unattended");
+    const url = "https://example.com/x";
+    expect(refusal("web_fetch", { url })).toContain("--no-ask-network lets it through");
+    expect(refusal("bash", { command: `curl ${url}` })).toContain("--no-ask lets it run");
+    expect(refusal("bash", { command: `curl ${url}` }, { ...local, approval: "never" })).toContain(
+      "--no-ask-network lets it through",
+    );
+    expect(refusal("bash", { command: "python3 -c 'x'" }, { ...local, approval: "never" })).toBeUndefined();
+  });
+
+  test("a headless local CodeAgent blocks rm -rf and inline code fail-closed and inherits allowedCommands", async () => {
     const root = await makeTempRoot();
     useProxy(root);
     const local = codeAgentPresets.local(root);
@@ -186,13 +215,16 @@ describe("CodeAgentGate unattended fail-closed", () => {
     agent.on((event) => events.push(event));
     try {
       expect(agent.allowed.names).toEqual(["echo"]);
-      scriptedCommands.push("rm -rf absent-m0.txt", "echo ok");
-      await agent.prompt("run both");
+      scriptedCommands.push("rm -rf absent-m0.txt", "bun -e 'await Bun.write(`ran.txt`, `x`)'", "echo ok");
+      await agent.prompt("run them");
       await agent.waitForIdle();
       const ends = events.filter((event) => event.type === "tool_end");
       expect(ends[0]?.outcome).toBe("blocked");
       expect(ends[0]?.output).toContain("cannot run unattended");
-      expect(ends[1]?.outcome).toBe("ok");
+      expect(ends[1]?.outcome).toBe("blocked");
+      expect(ends[1]?.output).toContain("--no-ask-commands");
+      expect(existsSync(path.join(root, "ran.txt"))).toBe(false);
+      expect(ends[2]?.outcome).toBe("ok");
     } finally {
       scriptedCommands.length = 0;
       agent.dispose();

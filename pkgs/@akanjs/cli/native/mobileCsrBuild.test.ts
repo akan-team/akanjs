@@ -28,16 +28,20 @@ mock.module("@akanjs/devkit/app/applicationBuildRunner", () => ({
 }));
 const { NativeRunner } = await import("./native.runner");
 const { UpdateRunner } = await import("../update/update.runner");
-const { NativeApp, NativePublicEnv } = await import("@akanjs/devkit/mobile");
+const { NativeApi, NativeApp, NativePublicEnv } = await import("@akanjs/devkit/mobile");
 const { CsrArtifactBuilder } = await import("@akanjs/devkit/frontendBuild/csrArtifactBuilder");
 const { DevEnv } = await import("@akanjs/devkit/workspace/devEnv");
 const { AppPublicEnv } = await import("@akanjs/devkit/frontendBuild/appPublicEnv");
 //? What publish-update refuses before building is application.test.ts's; here the build itself is the point.
 NativeApp.prototype.assertPublishable = async () => undefined;
+const toolchain = spyOn(NativeApi, "assertToolchain").mockResolvedValue(undefined);
 
 const target = { name: "default", appName: "Demo", appId: "com.demo.app", version: "1.0.0", buildNum: 1 };
 const repo = mkdtempSync(path.join(tmpdir(), "akan-mobile-build-"));
-afterAll(() => rmSync(repo, { recursive: true, force: true }));
+afterAll(() => {
+  toolchain.mockRestore();
+  rmSync(repo, { recursive: true, force: true });
+});
 const app = {
   name: "demo",
   cwdPath: "/repo/apps/demo",
@@ -69,6 +73,30 @@ describe("NativeRunner mobile builds", () => {
     //? A carried server runs on a user's computer, where nothing sets a variable: its env file is bundled as written.
     expect(built.filter((each) => "secretEnv" in each)).toEqual([]);
     expect(process.env.AKAN_PUBLIC_ENV).toBe(shellEnv);
+  });
+
+  test("a phone build asks for the SDK of its platform before the web build, and stops where there is none", async () => {
+    const runner = new NativeRunner();
+    const before = built.length;
+    const signing = spyOn(NativeApp, "androidSigning").mockReturnValue({} as never);
+    toolchain.mockClear();
+    toolchain.mockRejectedValue(new Error("no SDK"));
+    try {
+      await expect(runner.buildMobile(app, "android")).rejects.toThrow("no SDK");
+      await expect(runner.startMobile(app, "ios", { operation: "release" })).rejects.toThrow("no SDK");
+      await expect(runner.releaseIos(app)).rejects.toThrow("no SDK");
+      await expect(runner.releaseAndroid(app, "aab")).rejects.toThrow("no SDK");
+      expect(toolchain.mock.calls).toEqual([
+        [app, "android"],
+        [app, "ios"],
+        [app, "ios", { device: true }],
+        [app, "android"],
+      ]);
+      expect(built).toHaveLength(before);
+    } finally {
+      toolchain.mockResolvedValue(undefined);
+      signing.mockRestore();
+    }
   });
 
   test("pack-update drops the previous pack's record before it builds, so a failed build leaves none behind", async () => {

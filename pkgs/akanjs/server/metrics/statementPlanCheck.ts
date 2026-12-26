@@ -28,7 +28,8 @@ const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq 
 const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
 //? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, `MemberReads`
 //? those the index of a list found.
-const FOUND_ROWS = / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )/;
+const FOUND_ROWS =
+  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \(\(SELECT 1 FROM /;
 const sortsFoundRows = (sql: string) => {
   const at = sql.search(FOUND_ROWS);
   return at >= 0 && sql.includes(" ORDER BY ", at);
@@ -81,11 +82,14 @@ export class StatementPlanCheck {
     site: StatementSite | undefined,
     series: SiteSeries,
     trace: SignalTrace | undefined,
+    isSlow = false,
   ) {
     const { planner, sql } = statement;
     const variant = createHash("sha256").update(sql).digest("hex").slice(0, 12);
     const state = stat.planOf(variant);
-    if (state.pending || state.epoch === StatementProbe.schemaEpoch || stat.count < state.dueAt) return;
+    const isDue = state.epoch !== StatementProbe.schemaEpoch && stat.count >= state.dueAt;
+    if (state.pending || (!isDue && (!isSlow || state.slowEpoch === StatementProbe.schemaEpoch))) return;
+    if (isSlow) state.slowEpoch = StatementProbe.schemaEpoch;
     if (!planner || !this.#checks(stat, planner, site)) {
       state.epoch = StatementProbe.schemaEpoch;
       return;
@@ -93,7 +97,7 @@ export class StatementPlanCheck {
     state.pending = true;
     const sentBy = trace ? trace.endpoint : "none";
     const checked = { stat, variant, series, sentBy };
-    const pending = this.#check(checked, state, planner, sql, [...params]).finally(() => {
+    const pending = this.#check(checked, state, planner, sql, [...params], isSlow).finally(() => {
       state.pending = false;
       this.#pending.delete(pending);
     });
@@ -114,6 +118,7 @@ export class StatementPlanCheck {
     planner: StatementPlanner,
     sql: string,
     params: readonly unknown[],
+    isSlow: boolean,
   ) {
     const { stat, series } = checked;
     const epoch = StatementProbe.schemaEpoch;
@@ -121,15 +126,19 @@ export class StatementPlanCheck {
     try {
       const plan = await planner.explain(sql, params);
       //? Loaded here to stay out of `server.js`: production never runs this check.
-      const { FilterWalk } = await import("./filterWalk");
-      const advice = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table))
+      const [{ FilterWalk }, { sumIndexOf }] = await Promise.all([import("./filterWalk"), import("./sumIndex")]);
+      const declares = (path: string) => planner.declaresPath?.(table, path) ?? !path.includes(".");
+      const isHeld = (paths: readonly string[]) => planner.holdsFields?.(table, paths) ?? false;
+      const summed = isSlow ? sumIndexOf(sql, declares, isHeld) : null;
+      const walked = FilterWalk.walks(plan, table, await planner.partialIndexes?.(table))
         ? new FilterWalk(
             sql,
-            (path) => planner.declaresPath?.(table, path) ?? !path.includes("."),
+            declares,
             (path) => planner.leadsIndex?.(table, path) ?? false,
             (path) => planner.listsValues?.(table, path) ?? false,
           ).advice()
         : null;
+      const advice = summed ?? walked;
       //? An unfiltered count binds nothing (its filter compiles to `1 = 1`), and a count must read every row to answer.
       const answersByReading = !params.length && AGGREGATE_OPS.has(series.op);
       const large =
@@ -142,6 +151,12 @@ export class StatementPlanCheck {
     } catch {
       state.epoch = epoch;
     }
+  }
+
+  static #readBy(table: string, { fields, isSum }: IndexAdvice) {
+    return isSum
+      ? `opens the documents of "${table}" to add up ${fields.join(", ")}`
+      : `reads every live row of "${table}" to filter on ${fields.join(", ")}`;
   }
 
   static findingOf(plan: readonly string[], table: string): PlanFinding {
@@ -172,7 +187,7 @@ export class StatementPlanCheck {
     if (this.#warned.has(key) || this.#warned.has(looked) || this.#warned.size >= MAX_WARNINGS) return;
     this.#warned.add(key);
     const found = [
-      advice ? `reads every live row of "${table}" to filter on ${advice.fields.join(", ")}` : null,
+      advice ? StatementPlanCheck.#readBy(table ?? "", advice) : null,
       finding.scans ? `reads every row of "${finding.scans}"` : null,
       finding.sorts ? "sorts its result in a temporary table" : null,
     ]

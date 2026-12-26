@@ -28,14 +28,15 @@ plugins/<id>/
   "events": [],
   "codegen": true,                         // (선택) 스펙에서 Swift·Kotlin 타입과 프로토콜 생성 (§5)
   "web": "./src/web.ts",                   // 없으면 null
-  "desktop": "web",                        // "web" | "./src/desktop.ts" | null
+  "desktop": "web",                        // "web" | "./src/desktop.ts" | null | OS별 { "windows": "web", "linux": "web" }
   "macos": { "infoPlist": {} },            // (선택) desktop "web" 구현이 필요로 하는 Info.plist 문구
   "ios": { "sources": ["ios/*.swift"], "class": "ClipboardPlugin", "frameworks": ["UIKit"], "infoPlist": {} },   // 또는 "web" | null
   "android": { "sources": ["android/*.kt"], "class": "com.akanjs.plugins.clipboard.ClipboardPlugin", "permissions": [], "applicationXml": "" }  // 또는 "web" | null
 }
 ```
 - 플랫폼 값이 `null`이거나 없으면 그 플랫폼에서 `UNSUPPORTED`다. `"web"`이면 WebView 안에서 web 구현을 쓴다.
-- 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
+- 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. OS마다 구현이 다르면 `desktop`에 OS별 항목을 적고, 적지 않은 OS는 미지원이다(`plugins/geolocation`: Windows·Linux는 web, macOS는 없음). 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
+- 이미 스토어에 나간 플러그인에 메서드를 더하면 `"optional": ["changePlan"]`에도 적는다. 지문에서 빠지므로 전 바이너리가 새 웹 번들을 계속 받고, 그 메서드가 없는 바이너리에서는 `isSupported()`가 false이고 호출은 `UNSUPPORTED`다. 페이지는 부르기 전에 `isSupported()`로 묻는다. 인자만 더하면 전 바이너리가 조용히 무시하므로, 무시되면 안 되는 인자는 새 메서드로 보낸다(iap의 `replaces`).
 - 일부만 네이티브이고 나머지는 web 구현으로 충분하면 `"web": true`를 더한다. 예: macOS camera는 `"desktop": { "module": "./src/desktop.ts", "methods": ["checkPermission", "requestPermission"], "events": [], "web": true }` — 권한 상태는 셸(AVFoundation), 촬영은 getUserMedia. manifest에 `web` 항목이 있어야 한다.
 - macOS에서 셸이 실행 직후 `UNUserNotificationCenter`의 delegate가 되어야 하는 플러그인(알림 클릭으로 앱이 켜져도 받으려면)은 `"macos": { "infoPlist": { "AkanNativeUserNotifications": true } }`를 둔다(`plugins/local-notifications`).
 - 빌드가 거절하는 것(아키텍처 검토 6단계, 2026-09-27)
@@ -106,7 +107,7 @@ export default defineDesktopPlugin<ClipboardApi>({ id: "clipboard", methods: { a
 ```
 - Bun API와 macOS 명령(`Bun.spawn(["open", url])` 등)을 쓸 수 있다. Finder에서 띄운 앱은 PATH와 LANG이 최소라서 OS의 명령은 절대 경로로 부르고 로캘을 지정한다(clipboard, device 참고).
 - 사용자가 설치한 도구(`git`, `node`, CLI)는 `ctx.spawn([name, …], { cwd?, env?, stdin?, onLine?, document? })`로 띄운다. 이름은 앱의 bin 폴더, 그다음 사용자의 로그인 셸 PATH(`ctx.userPath()`, 첫 호출은 셸 프로파일만큼 걸리고 10초까지, 답이 없으면 앱의 PATH와 흔한 도구 폴더)에서 찾고(`ctx.resolveCommand(name)`, 없으면 null · `spawn`은 `NOT_FOUND`), 자식은 앱이 어떻게 끝나든(크래시·kill 포함) 자식이 띄운 것까지 같이 끝난다(편집기처럼 앱 뒤에도 남을 프로그램은 `Bun.spawn(cmd, { detached: true })`로 띄운다). `document: ctx.document`를 주면 부른 페이지가 닫힐 때도 끝난다. Windows는 PATHEXT를 따르고 `.cmd`·`.bat`는 `cmd.exe`로 돌린다.
-- `ctx.appDataDir`, `ctx.emit(event, data)`, `ctx.registerFile(path, mime)`(MIME은 `@akanjs/native/core`의 `mimeFor(name)`), `ctx.quit(code)`.
+- `ctx.appDataDir`, `ctx.emit(event, data)`, `ctx.registerFile(path, mime, { temporary? })`(MIME은 `@akanjs/native/core`의 `mimeFor(name)`. `temporary`는 플러그인이 만든 사본이라는 뜻으로, 페이지의 `releaseFile`이 지운다), `ctx.quit(code)`.
 - `ctx.binDir`: 앱이 싣는 실행 파일 폴더(설정 `desktop.bin`, akanjs `bin`), 없으면 null. 호스트가 이 폴더를 `process.env.PATH` 맨 앞에 붙이지만, Bun의 `spawn`·`which`는 `env` 없이 부르면 앱이 시작할 때의 환경을 읽는다(Bun 1.4.2). 이름으로 실행하려면 `Bun.spawn(["svcl", …], { env: process.env })`처럼 환경을 넘기거나 `join(ctx.binDir, "svcl.exe")`로 부른다. `node:child_process`는 바뀐 `process.env`를 쓴다.
 - `ctx.server`: 앱이 싣는 서버(`desktop.server`), 없으면 null. `ready`는 세션에 한 번 정해진다. 서버가 처음 ready를 보내면 true, 띄우지 못했거나 그 전에 포기했으면 false다. 그 뒤의 일은 `state`와 `onState(listener)`로 안다.
   - `"starting"`: ready 전(ready 전에 죽어 다시 띄우는 중도 포함)
@@ -115,6 +116,7 @@ export default defineDesktopPlugin<ClipboardApi>({ id: "clipboard", methods: { a
   - `"gaveUp"`: 이 세션에는 다시 띄우지 않는다
   - `"stopped"`: 앱이 끝나는 중
   - 페이지는 `app` 플러그인의 `serverState` 이벤트로 같은 값을 받는다(첫 페이지가 들을 때 지금 값, 그 뒤 바뀔 때마다).
+  - `session`: 앱의 이번 실행. setup에서 부르는 `resume(session)`은 앞선 그 실행을 이어 간다(updates의 trial). `takeBack(session)`은 서버를 끝내고, 그 실행이 마이그레이션하기 전의 DB를 되돌린다(architecture.md의 "마이그레이션"). updates가 롤백에 쓴다.
 - 네이티브 셸: `ctx.shell("window.setTitle", { title })`(main 스레드에서 실행, 결과는 Promise), `ctx.onNativeEvent("window" | "opened" | "pageLoad", cb)`. 새 창 op가 필요하면 `native/desktop/src/lib.rs`의 `window_op`에 추가한다. 나중에 답하는 op(시트, 권한 요청)는 모듈 파일에 두고 요청 id로 `reply`한다(`panels.rs`: `panel.open`·`panel.save`·`alert.show`, 부른 창의 시트). macOS UI는 새 crate 없이 objc2·objc2-app-kit·block2, 그 밖의 Apple 프레임워크는 objc2 런타임(`msg_send!`)으로 부른다(plugins.md Q-P6).
 - 다중 창(SH-6): 앱에는 창이 여러 개일 수 있다(창 id, 1은 앱이 연 창).
   - 메서드 호출의 `ctx.window`는 부른 페이지의 창이다(setup·이벤트 소스에서는 undefined). 그 호출 안의 `ctx.shell`은 `args.window`가 없으면 그 창에 적용되므로, 창 op를 부르는 기존 플러그인은 부른 창을 대상으로 한다. 다른 창은 `ctx.shell(op, { window: 2 })`.
@@ -223,13 +225,16 @@ final class ClipboardPlugin: AkanNativePlugin {
 - 화면 표시는 `context.present(controller) { 못 띄웠을 때 }`, WebView는 `context.webView`, 이벤트는 `context.emit(event, data)`.
 - 화면 전체를 덮는 컨트롤러(카메라, 스캐너)는 `.overFullScreen`으로 띄운다. `.fullScreen`은 WebView를 창에서 떼어 iOS가 페이지 프로세스를 멈추고(jetsam 유휴 대역), 카메라가 메모리를 쓰면 종료시켜 페이지가 다시 로드되고 호출 결과를 잃는다. `context.present`가 `.fullScreen`을 바꿔 주지만 `presentationController`를 먼저 읽었다면 스타일이 이미 굳으므로, 읽기 전에 정한다.
 - 파일: `context.temporaryFile("jpg")`(세션 임시 폴더), `context.registerFile(url, mime)` → FileRef, `context.file("/__akan_native/file/<id>")` → 등록된 파일.
-- 딥링크: `AkanNativeLinks.shared`(App 범위, plugins.md C11). `launchURL`은 프로세스 동안 바뀌지 않는다. `listen { url in … return true }`의 리스너는 전달했으면 true, 사라졌으면 false를 돌려준다(false면 셸이 다음 리스너까지 보관).
+- 딥링크: `AkanNativeLinks.shared`(App 범위, plugins.md C11). `launchURL`(Android `launchUrl`)은 플러그인들에게 링크를 물은 뒤 정해지고 그 뒤로 바뀌지 않으므로, `init`이 아니라 호출 안에서 읽는다. `listen { url in … return true }`의 리스너는 전달했으면 true, 사라졌으면 false를 돌려준다(false면 셸이 다음 리스너까지 보관).
+- 라이브러리의 링크 응답(GIDSignIn의 `handle`, Kakao의 `handleOpenUrl`): `func claimsLink(_ url: URL) -> Bool`에서 넘기고, 자기 것이면 true를 돌려준다. 그 링크는 `app.urlOpen`과 `getLaunchUrl`에 가지 않는다. 앱의 모든 링크가 오므로 자기 것만 받는다. 앱을 새로 띄운 링크도 묻는데, 그때는 기다리는 호출이 없다.
+- 프로세스 시작: `static func launched()`. `didFinishLaunching`이 끝나기 전에, 화면 없이 뒤에서 시작된 때에도 불린다.
 - 알림 delegate: 셸의 `AkanNativeNotifications.shared.register(id, Handler(claims:willPresent:didReceive:))`(C5). `UNUserNotificationCenter.delegate`를 직접 바꾸지 않는다. 페이지가 듣지 않을 때 `didReceive`가 false를 돌려주면 셸이 보관하고, 들을 때 `replay(id)`로 다시 받는다.
 - 스플래시: `context.hideSplash(fadeOutDuration:)`(초). 셸의 launch screen 덮개를 걷는다. 이미 걷혔으면 아무 일도 없다.
 - 권한 문구가 필요한 API는 호출 전에 `Bundle.main.object(forInfoDictionaryKey:)`로 확인한다(없으면 TCC가 앱을 죽인다).
 - 최소 iOS는 16.0이다. 그보다 새 API는 `if #available(iOS 17, *)`로 나누고, 저장 프로퍼티 타입이 새 API면 `Any?`로 두고 캐스트한다(appearance 플러그인).
 - `ios.infoPlist`와 `ios.entitlements`는 다른 플러그인과 앱의 것과 합쳐진다: 배열은 합집합, dict는 깊은 병합, 다른 플러그인과 값이 다르면 빌드 오류, 앱 설정이 마지막(architecture.md "선언형 네이티브 설정").
 - Required Reason API(UserDefaults, 파일 타임스탬프 `stat`·`modificationDate`, 디스크 용량, 부팅 시각, 활성 키보드)를 부르면 manifest의 `ios.privacyApis`에 범주와 이유 코드를 적는다. 예: `"privacyApis": { "UserDefaults": ["CA92.1"] }`. 빌드가 앱의 PrivacyInfo.xcprivacy에 합친다.
+- 다른 회사의 프레임워크: `"swiftPackages": [{ "url": "https://…", "version": "3.2.0", "products": ["Maps"] }]`나 `"xcframeworks": [{ "url": "https://….zip", "sha256": "…" }]`를 `ios`에 적고, Swift 파일에서 `import Maps`로 쓴다. 정확한 버전 하나만 받으며, 앱 전체에 한 버전이다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 적는 일까지 한다. 내장 플러그인은 쓰지 않는다. 자세히는 architecture.md "고정 iOS 라이브러리".
 - 검사: `akan-native plugin compile ios`(셸과 함께 iOS 16 대상으로 타입 검사), 직접이라면 `xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 6 -parse-as-library -target arm64-apple-ios16.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" native/ios/Sources/*.swift plugins/*/ios/*.swift <registry stub>`
 
 ## 7. Android (Kotlin, 프레임워크 API만)
@@ -247,10 +252,12 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 ```
 - 모든 진입점은 main 스레드에서 불린다. 오래 걸리는 일은 스레드로 옮기고 `call.resolve`는 아무 스레드에서나 부른다.
 - 결과는 `JSONObject`/`JSONArray`/기본 값. `context.activity`, `context.webView`, `context.startActivityForResult(key, intent, cb)`, `context.requestPermissions(perms, cb)`, `context.permissionState(perm)`, `context.captureTarget(name)`(다른 앱에 넘길 content:// URI), `context.registerFile(file, mime)`, `context.file(ref)`(FileRef → 파일), `context.insets`/`onInsetsChanged`, `context.setBackInterceptor(cb)`, `context.hideSplash(fadeOutMs)`(시스템 스플래시를 놓는다, 이미 걷혔으면 아무 일도 없음).
-- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
+- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과. 페이지가 가져갈 때까지 `AkanNativeRestored`에 둔다), `onActivityResult`(라이브러리가 `context.activity`에서 직접 연 화면의 결과. 모든 플러그인이 받으므로 아는 요청 코드만 넘긴다), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
+- 앱을 연 링크: `claimsLink(intent)`가 true면 그 플러그인의 응답(로그인 콜백)이고 `app.urlOpen`과 `getLaunchUrl`에 가지 않는다. 앱을 새로 띄운 링크도 묻는다.
+- 프로세스 시작(충돌 보고, 분석 라이브러리): manifest에 `"launched": true`를 적고 클래스의 companion에 `fun launched(app: Application)`을 둔다. 페이지보다 먼저, 알림이나 작업이 프로세스만 깨운 때에도 불린다. 던진 예외는 기록하고 앱은 계속 뜬다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
 - WebView에 없는 웹 API를 채우는 플러그인은 `"android": { "pageScript": "./src/page.ts" }`를 둔다. 빌드가 한 파일로 묶어 앱에 넣고, 셸이 init.js 끝에서 페이지의 어떤 스크립트보다 먼저 실행한다(페이지가 뜨면서 `"mediaSession" in navigator`를 볼 수 있다). 페이지 런타임은 전역 하나를 함께 쓰므로 그 안에서 `definePlugin`을 그대로 부른다. 예: `plugins/media-session`.
-- manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로 바뀐다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
+- manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로, 다른 `${이름}`은 앱 설정의 `native.values`로 바뀐다(`ios.infoPlist`·`entitlements`와 라이브러리 manifest도 같다). 값이 없으면 빌드가 멈춘다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).
 - 최소 Android는 API 29다. 그보다 새 프레임워크 API는 이름이 `ApiN`으로 끝나는 중첩 object에 두고 `Build.VERSION.SDK_INT >= N`일 때만 부른다. 빌드가 컴파일된 클래스를 검사해 어기면 실패한다(architecture.md "최소 OS").
   ```kotlin
@@ -260,7 +267,8 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
   - `ApiN` object 안에는 `inline` 함수를 두지 않는다(호출한 쪽으로 복사되어 검사를 벗어난다). 새 API 인터페이스를 구현하는 람다·클래스를 필드 초기화에서 만들지 않는다(생성할 때 클래스 로드가 실패한다).
   - 검사가 보지 못하는 것은 직접 확인한다: 인라인 상수(`RECEIVER_*`, 새 권한 이름, `FLAG_MUTABLE`), 나중에 붙은 인터페이스(`TypedArray.use {}`는 31), 문자열로 고르는 알고리즘과 인텐트 액션.
   - 공용 분기는 `AkanNativeCompat`(`display`, `parcelableExtra`)에 있다.
-  - Google의 Maven 라이브러리가 꼭 필요하면(FCM, Play Billing, ML Kit 문서 스캐너) manifest의 `"android": { "maven": ["group:artifact:version"] }`에 루트를 적는다. 폐포는 `native/android/maven.lock.json`에 고정되어 있어야 하고(루트 조합마다 하나, SHA-256), 그 플러그인을 쓰는 앱에만 들어간다. AndroidX·kotlinx 금지의 예외는 이 고정 폐포뿐이다(architecture.md "고정 Maven 라이브러리").
+  - Google의 Maven 라이브러리가 꼭 필요하면(FCM, Play Billing, ML Kit 문서 스캐너) manifest의 `"android": { "maven": ["group:artifact:version"] }`에 루트를 적는다. 내장 플러그인의 폐포는 `native/android/maven.lock.json`에 고정되어 있어야 하고(루트 조합마다 하나, SHA-256), 그 플러그인을 쓰는 앱에만 들어간다. AndroidX·kotlinx 금지의 예외는 이 고정 폐포뿐이다(architecture.md "고정 Maven 라이브러리").
+  - 앱의 플러그인은 다른 라이브러리도 적을 수 있다. 정확한 버전 하나만 받고, Google 저장소와 Maven Central에 없는 것은 `"mavenRepositories": [{ "url": "https://…/", "groups": ["com.example"] }]`로 받을 곳을 적는다. 로그인이 필요한 저장소의 로그인은 manifest가 아니라 환경 변수 `AKAN_NATIVE_LOGIN_<HOST>`에 둔다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 좌표를 적는 일까지 한다.
   - 플러그인 전체가 더 새 Android를 요구하면 manifest에 `"android": { "minSdk": 35 }`. 그 아래에서는 플러그인이 만들어지지 않고, 페이지의 `isSupported()`가 false이며, 모든 호출이 `UNSUPPORTED`다.
 - 검사: `akan-native plugin compile android`(셸과 함께 컴파일하고 API 수준까지 검사), 직접이라면 `kotlinc native/android/src plugins/*/android <registry stub> -d /tmp/x.jar -classpath $ANDROID_HOME/platforms/android-36/android.jar:<kotlin-stdlib.jar> -jvm-target 17 -no-jdk -no-stdlib -no-reflect`
 

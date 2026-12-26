@@ -1,11 +1,8 @@
 import type { App } from "../command";
-import {
-  type BarrelImportsPluginOptions,
-  createBarrelImportsPlugin,
-  workspaceBarrels,
-} from "../transforms/barrelImportsPlugin";
+import { type BarrelImportsPluginOptions, createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
 import { DateLocales } from "../transforms/dateLocales";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
 import type { BuildTarget } from "./buildTarget";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -24,6 +21,7 @@ export class CsrBundle {
       // A raw `.css` in the route graph is Tailwind source; the base artifact's compiled sheet is the only stylesheet.
       plugins: [
         DateLocales.plugin(),
+        RuntimeImports.plugin(target),
         PagesBundleBuilder.createCssStubPlugin(),
         createBrowserDirnamePlugin(),
         SideEffectImportOrder.plugin(),
@@ -31,10 +29,9 @@ export class CsrBundle {
     };
   }
 
-  //? Whole, the akanjs/ui barrel bundles every component and the optional peers (react-icons) they import, and an app or
-  //? lib client barrel every module's UI.
-  static async barrelImportsPlugin(app: App, pipeAfter?: BarrelImportsPluginOptions["pipeAfter"]) {
-    const barrels = ["akanjs/ui", ...workspaceBarrels((await app.getConfig()).barrelImports)];
-    return await createBarrelImportsPlugin(app, { barrels, pipeAfter });
+  //? Whole, the akanjs/ui barrel bundles every component and the optional peers (react-icons) they import, an app or lib
+  //? client barrel every module's UI, and a module's object (`Memo`) every screen of it for the one a page names.
+  static async barrelImportsPlugin(app: App, target: BuildTarget, pipeAfter?: BarrelImportsPluginOptions["pipeAfter"]) {
+    return await createBarrelImportsPlugin(app, { pipeAfter, inParts: target.production });
   }
 }

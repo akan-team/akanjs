@@ -1,3 +1,4 @@
+import { migrationChangeTable, migrationRunTable } from "./migrationTableNames";
 import { RowImport } from "./RowImport";
 import type { AkanSqlClient, SqlDialect } from "./types";
 import { quoteIdent } from "./values";
@@ -33,10 +34,10 @@ const ledgerTable = <Column extends string>(
   indexes,
 });
 
-/** The data-migration ledger, kept beside the rows it describes so each environment records what was applied to it. */
+/** @internal The data-migration ledger, kept beside the rows it describes so each environment records what was applied to it. */
 export class MigrationTables {
-  static readonly run = "_akan_migration_run";
-  static readonly change = "_akan_migration_change";
+  static readonly run = migrationRunTable;
+  static readonly change = migrationChangeTable;
   static readonly runTable = ledgerTable(
     MigrationTables.run,
     ["id"],

@@ -1,4 +1,5 @@
 import { SelfExec } from "../selfExec";
+import { FetchCap } from "./fetchCap";
 import { hasPosixSignals, treeKillCommand } from "./hostPlatform";
 
 interface ReadyWait {
@@ -14,7 +15,20 @@ interface StopOptions {
 }
 
 export class ChildProcess {
-  static readonly startEnv = ["PATH", "Path", "HOME", "USERPROFILE", "SystemRoot", "TMPDIR", "TEMP", "TMP", "TZ"];
+  static readonly startEnv = [
+    "PATH",
+    "Path",
+    "HOME",
+    "USERPROFILE",
+    "SystemRoot",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "TZ",
+    FetchCap.key,
+    //? Whether a crashed Bun sends a report to Bun's service: a child is a Bun of its own.
+    "BUN_ENABLE_CRASH_REPORTING",
+  ];
 
   //? A source run starts in a folder whose `.env` Bun would load into a child that was handed none of it.
   static selfCommand(script: string, ...args: string[]): string[] {

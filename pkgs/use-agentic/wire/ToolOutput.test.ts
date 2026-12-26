@@ -102,3 +102,10 @@ describe("ToolOutput.deduped", () => {
     expect(ToolOutput.deduped(results)).toEqual(results);
   });
 });
+
+test("a page that bounds a tool's answer does not load what writes a summary", async () => {
+  const built = await Bun.build({ entrypoints: [`${import.meta.dir}/ToolOutput.ts`], target: "browser" });
+  const code = await built.outputs[0]?.text();
+  expect(code).toContain("class ToolOutput");
+  for (const absent of ["class Compaction", "class Transcript"]) expect(code).not.toContain(absent);
+});

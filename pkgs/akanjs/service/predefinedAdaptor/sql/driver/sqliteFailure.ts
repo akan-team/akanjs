@@ -22,6 +22,11 @@ export class SqliteFailure {
     };
   }
 
+  static isFull(error: unknown): boolean {
+    const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+    return code === "SQLITE_FULL" || (!!cause && SqliteFailure.isFull(cause));
+  }
+
   /** `error` as the refusal it stands for, or itself. */
   static of(error: unknown): unknown {
     const code = String((error as { code?: unknown } | null)?.code ?? "");

@@ -49,3 +49,11 @@ describe("the Kubernetes page's table of values", () => {
     expect(new Set(documented).size).toBe(documented.length);
   });
 });
+
+it("the Kubernetes page shows a Gateway that serves the app on its HTTPS listener alone and sends plain HTTP there", () => {
+  const example = /code=\{`(httpRoute:[^`]*)`\}/.exec(page)?.[1] ?? "";
+  const listener = (sectionName: string) => [{ name: "public", namespace: "gateway", sectionName }];
+  expect(Bun.YAML.parse(example)).toEqual({
+    httpRoute: { parentRefs: listener("https"), redirectRefs: listener("http") },
+  });
+});

@@ -1,4 +1,6 @@
 import { type AkanRequestStore, createRequestStore, SCRIPT_NONCE_HEADER } from "akanjs/fetch";
+import { CallerHops } from "../../signal/callerHops";
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import type { MergedManifest, ModulePreloadPlan } from "../artifact";
 import { encodedBodyResponse } from "../contentEncoding";
@@ -6,11 +8,12 @@ import { PageCall } from "../metrics/requestMetrics";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
 import { SessionRefresh } from "../sessionRefresh";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
+import { UnreadyAnswer } from "../shared/unready";
 import { isCrawlerUserAgent } from "./crawler";
 import type { HtmlResultCache } from "./htmlResultCache";
 import { PageFailure } from "./pageFailure";
 import { PageRedraw } from "./pageRedraw";
-import type { RscRedirectStatus, RscRenderResult, RscWorker } from "./rscWorkerHost";
+import { type RscRedirectStatus, type RscRenderResult, RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import { WebRouteContext } from "./webRouteContext";
 
@@ -121,7 +124,10 @@ export class WebDocumentRoute {
       return createDocumentRedirectResponse(lateControl.location, url, lateControl.status);
     }
     const responseStatus = lateControl?.type === "not-found" ? 404 : (rscResult.status ?? 200);
-    const responseHeaders = this.#pageHeaders(responseStatus, req, url, scripts);
+    const responseHeaders = UnreadyAnswer.name(
+      this.#pageHeaders(responseStatus, req, url, scripts),
+      responseStatus === UnreadyAnswer.status ? rscResult.unready : null,
+    );
     if (req.method === "HEAD") {
       const headers = new Headers(responseHeaders);
       if (htmlCacheEntry && responseStatus === 200) headers.set("X-Akan-Cache", "MISS");
@@ -186,10 +192,15 @@ export class WebDocumentRoute {
 
   //? The worker reads only the request's line and headers, and a page's head reads the nonce as one of them
   //? (`scriptNonce()`); set, never appended, so a header of that name off the wire is not what a page gets.
+  //? A client component's fetch in this process reads who the caller is here, as a page's reads the worker's copy, so
+  //? both get the address the host resolved.
   static #withScriptNonce(req: Request, nonce: string): Request {
-    const headers = new Headers(req.headers);
+    const headers = new Headers(RscWorker.workerHeaders(req, SignalContext.clientIpOf(req)));
     headers.set(SCRIPT_NONCE_HEADER, nonce);
-    return new Request(req.url, { method: req.method, headers });
+    headers.set(CallerHops.header, CallerHops.sealed(CallerHops.of(req)));
+    const drawn = new Request(req.url, { method: req.method, headers });
+    HttpPeer.carry(drawn, req);
+    return drawn;
   }
 
   #scriptSources(nonce: string, route: string, declared: string[] = []): ScriptPolicySources {

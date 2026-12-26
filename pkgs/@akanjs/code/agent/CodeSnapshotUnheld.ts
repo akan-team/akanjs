@@ -4,7 +4,7 @@ import path from "node:path";
 /** What was in the workspace at a checkpoint and is not in its tree, so an undo can neither restore it nor call it new. */
 export class CodeSnapshotUnheld {
   readonly #workTree: string;
-  readonly #files = new Map<string, { stamp: string; ignored: boolean }>();
+  readonly #files = new Map<string, { stamp: string; size: number; ignored: boolean }>();
 
   constructor(workTree: string) {
     this.#workTree = workTree;
@@ -21,7 +21,8 @@ export class CodeSnapshotUnheld {
   //? git names a folder it does not look into, an ignored one or another repository, with a slash at its end.
   add(listed: string, ignored = false) {
     const file = listed.replace(/\/$/, "");
-    this.#files.set(file, { stamp: this.#stampOf(file), ignored });
+    const stat = CodeSnapshotUnheld.statOf(this.#workTree, file);
+    this.#files.set(file, { stamp: this.#stampOf(file), size: stat?.isFile() ? stat.size : 0, ignored });
   }
 
   get names(): string[] {
@@ -35,6 +36,13 @@ export class CodeSnapshotUnheld {
 
   isUnchanged(file: string): boolean {
     return this.#files.get(file)?.stamp === this.#stampOf(file);
+  }
+
+  /** The sizes of the files that are no longer there; a copy of one has the same. */
+  sizesGone(): Set<number> {
+    return new Set(
+      [...this.#files].filter(([file, { size }]) => size && !this.#stampOf(file)).map(([, { size }]) => size),
+    );
   }
 
   //? Builds and logs change all the time, so what git ignores is not named here.

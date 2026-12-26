@@ -1,6 +1,7 @@
 import type { PromptContent, PromptMessage, PromptResult } from "akanjs/signal";
 import type { ChatMessage } from "use-agentic";
 
+/** @internal */
 export class AgentPrompts {
   /** `/name arg1 "an arg with spaces"` — positional because a prompt's arguments are flat strings by protocol. */
   static parseCommand(draft: string): { name: string; args: string[] } | null {

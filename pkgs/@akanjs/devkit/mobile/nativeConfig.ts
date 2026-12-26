@@ -114,8 +114,8 @@ export class NativeConfig {
     ];
     const { entitlements, infoPlist } = target.desktop ?? {};
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
-    const native = NativeConfig.#compact({ ios, macos, android, resources });
-    const pushAndroid = target.android?.push;
+    const native = NativeConfig.#compact({ values: target.values, ios, macos, android, resources });
+    const push = NativeConfig.#push(target, abs);
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
     const color = target.backgroundColor;
     const shell = NativeConfig.#compact<NonNullable<AkanNativeConfig["shell"]>>({
@@ -154,13 +154,7 @@ export class NativeConfig {
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(updates ? { updates } : {}),
-      ...(pushAndroid
-        ? {
-            push: {
-              android: { ...pushAndroid, ...(pushAndroid.smallIcon ? { smallIcon: abs(pushAndroid.smallIcon) } : {}) },
-            },
-          }
-        : {}),
+      ...(push ? { push } : {}),
       ...(target.ios?.privacy ? { privacy: target.ios.privacy } : {}),
       ...NativeConfig.#phoneSections(target, abs),
       keyboard: { resize: "none" },
@@ -195,6 +189,15 @@ export class NativeConfig {
     return { ...infoPlist, UIBackgroundModes: [...new Set([...own, ...modes])] };
   }
 
+  static #push({ ios, android }: AkanNativeTarget, abs: (relative: string) => string): AkanNativeConfig["push"] {
+    if (!ios?.push && !android?.push) return undefined;
+    const icon = android?.push?.smallIcon;
+    return {
+      ...(ios?.push ? { ios: ios.push } : {}),
+      ...(android?.push ? { android: { ...android.push, ...(icon ? { smallIcon: abs(icon) } : {}) } } : {}),
+    };
+  }
+
   static #phoneSections(target: AkanNativeTarget, abs: (relative: string) => string) {
     const googleServices = target.android?.googleServices;
     const autoplay = target.android?.autoplay ?? target.background?.includes("audio");
@@ -208,6 +211,7 @@ export class NativeConfig {
         ...DEBUG_SUFFIXES,
         ...(googleServices ? { googleServices: abs(googleServices) } : {}),
         ...(autoplay ? { autoplay: true } : {}),
+        ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
     } satisfies Pick<AkanNativeConfig, "ios" | "android">;
   }
@@ -298,6 +302,7 @@ export class NativeConfig {
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
       publisher: desktop?.publisher,
+      msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
       server,
       bin,

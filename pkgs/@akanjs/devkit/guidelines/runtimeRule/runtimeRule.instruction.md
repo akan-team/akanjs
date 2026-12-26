@@ -117,7 +117,8 @@ worker per web-serving replica.
   page call is counted and timed with tracing off — `akan_endpoint_requests_total{endpoint, status_class}`,
   `akan_page_requests_total{route, status_class}` and their `_duration_seconds` histograms (12 buckets, 1 ms to
   10 s) — labelled `<type>:<key>` or the route id and the process `role`, never a URL, user or query; a path no
-  route matches is `unmatched`, and a label past 2,000 values is `other`. Behind a gateway each replica reports its
+  route matches is `unmatched`, and a label past 2,000 values is `other`. `outsideCall(name, fn)` counts a call to
+  another service: `akan_outside_calls_total{service, outcome}`. Behind a gateway each replica reports its
   own and the gateway adds them, as fresh as `AKAN_MEMORY_LOG_INTERVAL_MS`. A new series is one line,
   `metricRegistry.counter|gauge|histogram(name, help, labels)` from `server/metrics/metricRegistry`, in the server
   or in its RSC worker, whose series reach the same scrape as fresh as that interval and survive a worker restart. The
@@ -244,8 +245,8 @@ refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of t
   30 to 60 minutes, which the page's `Server-Timing` gives, and one with an older id is answered with the next. Its text
   is cleaned of query strings, email addresses and credentials. A native app's bundled page, from another origin, gets
   its id by a `GET` from a shell origin (`app://localhost`, `https://app.localhost`), counted per address and sampled
-  like a page view, and its reports carry `shell`. With more than one gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a
-  secret, 32+ characters, the same on each) so each takes the others' ids.
+  like a page view, and its reports carry `shell`; kind `crash` is an earlier run that ended badly. With more than one
+  gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a secret, 32+ characters, the same on each) so each takes the others' ids.
 - **Not everything carries context, by design.** The primitive query fast path (an unauthenticated GET of a
   primitive with no args, guards or middlewares) skips it; the schedule adaptor's own `started/finished/error`
   lines wrap the traced handler from outside; gateway lines written outside a request have none. `akan logs
@@ -358,6 +359,10 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   them, passes every signal on to the server and exits with its code, and `-s` keeps that true under
   `docker run --init` or a shared process namespace. `docker run <image> bun main.js ops …` runs under it as well.
   A Dockerfile written whole brings its own init.
+- **It lifts Bun's cap of 256 fetches at a time** (`BUN_CONFIG_MAX_HTTP_REQUESTS`, read at start only; `bun main.js`
+  restarts itself with it, on Windows set it). A gateway takes half as many requests as the memory has MiB, 4096 at
+  most (`AKAN_MAX_OPEN_REQUESTS`, `…_PER_IP`), then answers 503 or 429 (`akan_gateway_failures_total{reason}`). Of
+  answers over 256 KB fewer go out at a time; others wait.
 - **A device node needs its group beside `--device`.** The server is uid 1000 with no other group, and a node such
   as `/dev/video0` is `root:video 660` on the host: `docker run --device /dev/video0 --group-add "$(stat -c %g
   /dev/video0)"`, the host's numeric gid, since the number behind `video` or `render` differs between systems. In a
@@ -572,6 +577,8 @@ const config: AppConfig = {
   itself; `native: { desktop: { server: true } }` alone is a whole desktop app that carries its server. Defaults:
   the app's folder name for `appName` and `fileName`, an id made from the repository's and the app's names for
   `appId`, `0.0.1` and `1`.
+- **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
+  adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or
@@ -852,9 +859,9 @@ each name, so name what the app is for. `"audio"`: a sound the user started play
 (title, picture, handlers) on the lock screen; Android's web view has none without it.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
-(`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)
-and launch at login (`autostart`) are native runtime plugins, each added to `native.plugins`. Every builtin plugin's
-page API is
+(`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
+printing one element with or without a dialog (`print`), Touch ID and Windows Hello (`biometric`) and launch at login
+(`autostart`) are native runtime plugins, each added to `native.plugins`. Every builtin plugin's page API is
 `akanjs/client/native/<id>` (`akanjs/client/native/window`, `…/screen`, `…/global-shortcut`), imported in a `webkit/`
 hook; `volume` and `filePicker` also come from `akanjs/client/native` itself. A capability the shell
 lacks is added there: an app's own plugin runs as Bun code in the plugin host and cannot add a native shell op.
@@ -866,10 +873,13 @@ use behind the check: `if (isNativeApp()) await (await import("akanjs/client/nat
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,
 `defineDesktopPlugin` from `akanjs/native/desktop`), Kotlin and Swift. Every mobile and desktop target ships it; a
-lib's reach only the apps that depend on it, and the app's own wins an id. Its page API is imported by a `webkit/`
-hook (`../native/<id>/src`) and nothing else; pages and components call the hook, the same way they reach
-`akanjs/client/native`. A plugin throws `AkanNativeError`, the error its bridge carries back to the page, which is
-why `no-throw-raw-error` exempts a root `native/` folder.
+lib's reach only the apps that depend on it, and the app's own wins an id. An outside library is added with
+`akan add-native-library <group:artifact:version> <app|lib> --plugin <id>` (iOS: `https://<repo>@<version>` with
+`--product`) and pinned in the app's `native/native.lock.json` (`akan lock-native`), a repository's login in
+`AKAN_NATIVE_LOGIN_<HOST>`; on its platform a lib's plugin with one ships only where `native.plugins` names it.
+A `webkit/` hook alone imports its page API (`../native/<id>/src`); pages and components call the hook. A plugin
+throws `AkanNativeError`, which its bridge carries back to the page, so `no-throw-raw-error` exempts a root `native/`
+folder.
 
 **A page's storage and browser APIs follow the shell, not the browser.** A native shell serves the page from
 `app://localhost` on iOS, macOS and Linux, which keeps no cookies: `document.cookie` reads `""` and a write is
@@ -925,61 +935,66 @@ since a plugin's web part is where those APIs belong.
 
 ## Operations — Snapshots, Restore And The `/_akan/ops` Channel
 
-`GET /_akan/app/info` answers `{ appName, repoName, environment, operationMode }` on every deployment — the same
-`AKAN_PUBLIC_*` values the client bundle already carries — so a control plane can check which app a host is
-serving without a key. Everything else is behind the ops channel.
+`GET /_akan/app/info` answers `{ appName, repoName, environment, operationMode }` on every deployment, values
+the client bundle carries too, so a control plane can tell which app a host serves without a key. The rest is behind the
+ops channel.
 
 | surface | what it does |
 |---|---|
-| `bun main.js ops snapshot [--id] [--out] [--include-solid] [--allow-plaintext] [--json]` | `VACUUM INTO` a consistent copy, `integrity_check`, sha256, gzip, age encryption, `manifest.json` |
-| `bun main.js ops restore <manifest.json> [--identity <file>] [--allow-plaintext]` | offline only: verify, stage, keep the old file as `<db>.pre-restore-<ts>`, its log folded in or beside it, swap in one rename |
+| `bun main.js ops snapshot [--id] [--out] [--include-solid] [--uploads] [--allow-plaintext] [--json]` | `VACUUM INTO` a consistent copy, `integrity_check`, sha256, gzip, age encryption, `manifest.json`; `--uploads` lists the uploaded files with hashes |
+| `bun main.js ops restore <manifest.json> [--identity <file>] [--allow-plaintext] [--allow-newer]` | offline only: verify, refuse migrations run after this build was made, keep the old file as `<db>.pre-restore-<ts>`, its log folded in or beside it, swap in one rename, count the listed uploads that are missing |
+| `bun main.js ops uploads <manifest.json>` | read every listed upload, name the missing and changed; 1 if any |
+| `bun main.js ops jobs list [<name>] [--args]`, `… rerun\|drop <name> <id>…` | the queue's jobs that failed for good; `rerun` gives one all its attempts again |
 | `GET /_akan/ops/info` | the public info plus `akanVersion`, `buildId`, `serverMode`, `databaseMode`, `solo`, `startedAt`, `replicaIdx` |
 | `POST /_akan/ops/snapshot` `{ id, includeSolid?, uploadUrls: { main, solid?, manifest } }` | 202; a child process snapshots, then PUTs each file and the manifest **last** |
 | `GET /_akan/ops/snapshot/:id` | `running` → `uploading` → `done` \| `failed`; kept in memory, so a restart answers 404 |
 | `POST /_akan/ops/migrate` `{ id, action, target?, params?, expect?, items? }` | 202; a child runs `ops migrate <action> … --json` for the token's `sub` |
 | `GET /_akan/ops/migrate/:id` | `running` → `done` (`exitCode`, and `result`: the line `--json` printed last) \| `failed` (it printed none) |
 
-- **The entry is the image's own `main.js`** — a production image carries no `akan` CLI. `AkanApp.start()` hands
-  `argv[2] === "ops"` to the command before it boots anything. It reads the container's env — the `AKAN_PUBLIC_*`
-  identity and the database paths — so run it with that env (`docker compose exec`), never a bare shell's.
-- **Restore refuses while an app answers `/_akan/app/health` on `PORT`** and names it by its `/_akan/app/info`;
-  `--force` is for a port some other app holds.
+- **The entry is the image's own `main.js`** — a production image carries no `akan` CLI. It reads
+  the container's env — the `AKAN_PUBLIC_*` identity and the database paths — so run it with that env
+  (`docker compose exec`), never a bare shell's.
+- **Restore refuses while an app answers on `PORT`** and names it; `--force` is for a port another app holds.
 - **The channel exists only when `AKAN_OPS_PUBLIC_KEY` is set** (Ed25519: PEM, JWK, base64 SPKI or raw 32 bytes).
   The control plane signs a short EdDSA JWS — `typ` `akan-ops+jwt` (`JWT` or none from an older control plane; any
   other `typ` is refused), `aud`, `iat`, `exp` at most 300s after `iat`, a `jti` the process refuses twice, and
-  optionally `sub`, whom it acts for — and the host holds only the public half, so a machine someone carries off
-  mints nothing.
+  optionally `sub`, whom it acts for — and the host holds only the public half.
   `aud` is `<appName>/<environment>`, or `<appName>/<environment>/<AKAN_OPS_INSTANCE>` when that is set, and then
-  only that: a token minted for the app as a whole would replay across every host sharing the name. Verified calls
-  get 30 a minute per process; every refusal is the same 401 and spends none of them, and an address refused 10
-  times in a minute gets 429 until it passes. A malformed key, or the machine token's own key
+  only that, so none works on every host of the app. Verified calls get 30 a
+  minute per process; every refusal is the same 401 and spends none of them, and an address refused 10 times in a
+  minute gets 429 until it passes. A malformed key, or the machine token's own key
   (`AKAN_MACHINE_PUBLIC_KEY`), logs an error and leaves the app serving with the channel off.
 - **A migrate job runs for the token's `sub`**, which the run records as its actor: apply, rollback and prune-indexes
   refuse a token without one, and a body naming `actor` is refused. Each option reaches the command as
   `--name=value`. One job runs at a time per process (409 meanwhile); the run's own lease keeps two hosts on one
   database apart. Jobs live in memory, so after a restart read the outcome from `list`. Polls count toward the 30 a
   minute.
-- **The app holds no storage credential.** It PUTs to the presigned URLs it was handed (`application/octet-stream`,
+- **The channel takes no storage credential.** It PUTs to the presigned URLs it was handed (`application/octet-stream`,
   the manifest `application/json`), plain http only to loopback. The manifest landing is the commit marker.
 - **Snapshots cover the SQLite modes only.** `single` copies the main file and, with `includeSolid`, the Solid file;
   `multiple` copies the main file; `cluster` is refused. Paths follow the adaptors' env precedence
   (`SQLITE_DATABASE_PATH`, `AKAN_SOLID_DB_PATH`, `AKAN_SQLITE_DIR`); a solo process uses the path its adaptor
   actually opened, so a gateway deployment that moved the file in `env.server.ts` names it in the env too.
 - **`AKAN_BACKUP_RECIPIENT=age1…[,age1…]` encrypts before upload** — age v1, by either key `age-keygen` makes
-  (`age1…`, `age1pq1…`; not both in one list), so `age -d -i key.txt` opens it. Outside local operation a snapshot
+  (`age1…`, `age1pq1…`; not both in one list), which `age -d -i key.txt` opens. Outside local operation a snapshot
   refuses to run without it, the ops channel's job included, unless `--allow-plaintext` or `AKAN_BACKUP_PLAINTEXT=1`
   allows an unencrypted one. Restore takes `--identity` / `AKAN_BACKUP_IDENTITY_FILE`, or a file an operator already
   decrypted with `age -d -o <name without .age>`; given an identity, it refuses a manifest recording no encryption
   without `--allow-plaintext`.
 - **The host keeps the newest `AKAN_OPS_SNAPSHOT_KEEP` (default 2) snapshots** under `AKAN_OPS_SNAPSHOT_DIR`
-  (default `<db dir>/snapshots/<id>/`) — the copy an edge still has while its uplink or the bucket is down. Files are
-  0600 and each `<id>/` 0700; `AKAN_OPS_SNAPSHOT_FILE_MODE` (octal, e.g. `640`) sets another mode.
+  (default `<db dir>/snapshots/<id>/`). Files are 0600 and each `<id>/` 0700; `AKAN_OPS_SNAPSHOT_FILE_MODE` (octal)
+  sets another.
+- **`AKAN_BACKUP_SCHEDULE="0 3 * * *"` has the server back itself up**, one replica per tick, to `AKAN_BACKUP_TARGET`:
+  a folder that exists, or `s3://<bucket>/<prefix>` with
+  `AKAN_BACKUP_S3_{ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}`.
+  Each server has its own folder there and keeps its newest `AKAN_BACKUP_KEEP` (7; `0` is all). Uploads are listed, not
+  copied. A failure is reported as `internal:akan:backup`. `ops backup` takes one now; `AKAN_PREVIEW=1` schedules none.
 - **`buildId` is `AKAN_BUILD_ID` when the deployment sets it**, else the git sha `akan build` wrote into
   `akan.build.json` beside `main.js` (`-dirty` when the tree was).
 - **`operationMode` does not gate any of this** — the key does. `edge` means a production host outside the
   cluster: the console refuses it like `cloud`, `/mcp` starts off unless `AKAN_MCP=true` or `setMcp(true)`, and
-  `operationMode: ["edge"]` on a `serve()` (the whole module, endpoints included) or an `init` / `interval` / `cron`
-  runs it only there; `local` is a developer machine.
+  `operationMode: ["edge"]` on a `serve()` (the whole module) or an `init` / `interval` / `cron`
+  runs it only there.
 
 ## Shipped Assets — `assets` In `akan.config.ts`
 
@@ -1000,8 +1015,9 @@ const config: AppConfig = { assets: { pruneFonts: false } }; // emergency valve,
   artifact — so the source in `public/` is never opened again. That is the bulk of what this drops, and it
   applies to the fonts the app *does* use, not only the ones it does not.
 - **A face whose `weight` is a range (`"400 700"`) has its variable font's `wght` axis cut to that range**, and
-  `split: "auto"` serves Latin and the letters of the app's own source in a first, preloaded file and the rest of
-  `subsets` (`["latin", "ks-x-1001"]` for Korean) in a second one a browser fetches when a page shows one of its letters. Never write `unicode-range` in
+  `split: "auto"` serves Latin and the 1,200 most common Hangul letters in a first, preloaded file and the rest of
+  `subsets` (`["latin", "ks-x-1001"]` for Korean) in files a browser fetches when a page shows one of their letters.
+  The app's own text moves no letter, so the file names outlive a deploy. Never write `unicode-range` in
   `declarations` for either.
 - **The keep-set is derived per app, per build; there is no list of fonts to drop.** An exclude list would rot
   the moment another app or repo started using one of them, and nobody would know to update it. A font survives

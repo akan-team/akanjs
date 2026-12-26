@@ -285,6 +285,7 @@ describe("AkanAppConfig", () => {
       AKAN_LOG_TO_FILE: "0",
       AKAN_SSR: "false",
       AKAN_CSR: "false",
+      BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
     });
     const envBlock = Object.entries(config.getProductionEnv())
       .map(([key, value]) => `ENV ${key}=${value}`)
@@ -333,6 +334,7 @@ describe("AkanAppConfig", () => {
       "ENV AKAN_PUBLIC_OPERATION_MODE=cloud",
       "ENV AKAN_DATABASE_MODES=single",
       "ENV AKAN_LOG_TO_FILE=0",
+      "ENV BUN_CONFIG_MAX_HTTP_REQUESTS=65535",
       "",
       "USER 1000:1000",
       'ENTRYPOINT ["tini","-s","--"]',
@@ -747,6 +749,8 @@ describe("AkanAppConfig", () => {
       ...akanPackageJson.dependencies,
       ...akanPackageJson.peerDependencies,
     };
+    //? Of the majors a driver works in, the first: `akan start` prints it in a command, which `||` would split.
+    const ioredis = runtimeDependencies.ioredis.split(" || ")[0];
     const configOf = (database: { modes: ("single" | "multiple" | "cluster")[] }) =>
       new AkanAppConfig(app, [], packageJson, { database }, baseDevEnv);
     const dependenciesOf = (config: AkanAppConfig) => config.getProductionPackageJson().dependencies ?? {};
@@ -759,11 +763,11 @@ describe("AkanAppConfig", () => {
       expect(dependenciesOf(singleConfig)).not.toHaveProperty(driver);
     expect(dependenciesOf(multipleConfig)).toMatchObject({
       bullmq: runtimeDependencies.bullmq,
-      ioredis: runtimeDependencies.ioredis,
+      ioredis,
     });
     expect(dependenciesOf(clusterConfig)).toMatchObject({
       bullmq: runtimeDependencies.bullmq,
-      ioredis: runtimeDependencies.ioredis,
+      ioredis,
       postgres: runtimeDependencies.postgres,
     });
     // Redis replaced protobuf on the wire, so it ships with no mode.
@@ -931,7 +935,7 @@ describe("AkanAppConfig", () => {
       watchdog: { intervalMs: 10_000, failures: 5 },
     });
     expect(() => resolve({ env: { SLACK_WEBHOOK_URL: "https://hooks" } })).toThrow("SLACK_WEBHOOK_URL");
-    for (const key of ["AKAN_MODULES", "AKAN_MCP", "AKAN_SHUTDOWN_TIMEOUT_MS"])
+    for (const key of ["AKAN_MODULES", "AKAN_MCP", "AKAN_SHUTDOWN_TIMEOUT_MS", "AKAN_MIGRATE_AT_START"])
       expect(() => resolve({ env: { [key]: "1" } })).toThrow(`sets ${key}, which the carried server's stage owns`);
     expect(() => resolve({ env: { PORT: 1 } })).toThrow("must be an object of strings");
     expect(() => resolve({ restart: 0 })).toThrow('must be "forever" or a count');
@@ -939,6 +943,22 @@ describe("AkanAppConfig", () => {
       expect(() => resolve({ watchdog })).toThrow(
         "native.desktop.server.watchdog in apps/portal/akan.config.ts must be",
       );
+  });
+
+  test("a desktop server migrates nothing until it is asked to: all, or from one migration on", () => {
+    const resolve = (migrate: unknown) =>
+      new AkanAppConfig(app, [], packageJson, { native: { desktop: { server: { migrate } } } } as never, baseDevEnv)
+        .native.targets.default.desktop?.server;
+
+    expect(resolve(undefined)).toEqual({ omit: [] });
+    expect(resolve(false)).toEqual({ omit: [] });
+    expect(resolve(true)).toEqual({ omit: [], migrate: true });
+    expect(resolve({ from: " 202610211000_orderToppings " })).toEqual({
+      omit: [],
+      migrate: { from: "202610211000_orderToppings" },
+    });
+    for (const migrate of ["202610211000_orderToppings", null, {}, { from: "" }, { from: "202610211000_a", to: "b" }])
+      expect(() => resolve(migrate)).toThrow("native.desktop.server.migrate in apps/portal/akan.config.ts must be");
   });
 
   test("an app without basePaths has one target, default, with no basePath and the section's settings", () => {
@@ -1204,6 +1224,9 @@ describe("AkanAppConfig", () => {
     expect(make({ native: { desktop: { dmg: { backgroundImage: "bg.png" } } } })).toThrow(
       "native.desktop.dmg.backgroundImage in apps/portal/akan.config.ts is not a native setting",
     );
+    expect(make({ native: { desktop: { msix: { name: "Acme.Board" } } } })).toThrow(
+      "native.desktop.msix.name in apps/portal/akan.config.ts is not a native setting. Known: identity, publisher.",
+    );
     expect(make({ native: { targets: { kiosk: { serverUrl: { local: "http://localhost:8282" } } } } })).toThrow(
       "native.targets.kiosk.serverUrl.local in apps/portal/akan.config.ts is not a native setting. Known: debug, develop, main.",
     );
@@ -1232,11 +1255,12 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDesktopConfig, typeof nativeKeys.desktop>,
       Unlisted<AkanNativeDesktopServerConfig, typeof nativeKeys.desktopServer>,
       Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
+      Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
-    ] extends [never, never, never, never, never, never, never, never, never, never]
+    ] extends [never, never, never, never, never, never, never, never, never, never, never]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");
@@ -1250,6 +1274,14 @@ describe("AkanAppConfig", () => {
       baseDevEnv,
     );
     expect(config.native.targets.desk?.desktop?.infoPlist).toEqual(infoPlist);
+  });
+
+  test("native.audit is the app's, not a target's", () => {
+    const nativeOf = (native: object) =>
+      new AkanAppConfig(app, [], packageJson, { native } as never, baseDevEnv).native;
+    expect(nativeOf({ audit: false }).audit).toBe(false);
+    expect(nativeOf({}).audit).toBeUndefined();
+    expect(() => nativeOf({ targets: { desk: { audit: false } } })).toThrow("native.targets.desk.audit");
   });
 
   test("derives a repo-scoped default appId and records an explicit native section", () => {

@@ -107,7 +107,11 @@ describe("NativeConfig.build", () => {
       backgroundColor: "#000000",
       devtools: true,
     });
-    expect(build({ desktop: { publisher: "Leading Flight" } }).desktop?.publisher).toBe("Leading Flight");
+    const msix = { identity: "LeadingFlight.Board", publisher: "CN=Leading Flight" };
+    expect(build({ desktop: { publisher: "Leading Flight", msix } }).desktop).toMatchObject({
+      publisher: "Leading Flight",
+      msix,
+    });
   });
 
   test("turns the minimal app's push target into the runtime's config, single-instance carrying its link scheme", () => {
@@ -422,7 +426,10 @@ describe("NativeConfig.build", () => {
         icon: { image: "assets/icon.png", backgroundColor: "#ffffff" },
         splash: { backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false },
         android: { push: { smallIcon: "assets/noti.png", color: "#ff5a5f", channel: { id: "chat", name: "Chat" } } },
-        ios: { privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } } },
+        ios: {
+          push: { senderPhoto: true },
+          privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } },
+        },
       },
       webDir: "/web",
       contributions: [],
@@ -433,6 +440,7 @@ describe("NativeConfig.build", () => {
     expect(config.icon).toEqual({ image: abs("assets/icon.png"), backgroundColor: "#ffffff" });
     expect(config.splash).toEqual({ backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false });
     expect(config.push).toEqual({
+      ios: { senderPhoto: true },
       android: { smallIcon: abs("assets/noti.png"), color: "#ff5a5f", channel: { id: "chat", name: "Chat" } },
     });
     expect(config.privacy).toEqual({ tracking: false, accessedApis: { DiskSpace: ["E174.1"] } });
@@ -533,7 +541,7 @@ describe("NativeConfig.build", () => {
     expect(config.plugins).toEqual([...BASE_PLUGINS, kiosk]);
   });
 
-  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture and Android autoplay", async () => {
+  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture, Android autoplay and its target", async () => {
     const root = await makeTempRoot();
     const { config } = NativeConfig.build({
       appPath: root,
@@ -541,7 +549,7 @@ describe("NativeConfig.build", () => {
         ...minimalTarget,
         permissions: [],
         deepLinks: undefined,
-        android: { autoplay: true },
+        android: { autoplay: true, targetSdk: 37 },
         desktop: {
           recovery: "reload",
           window: { fullscreen: true, skipTaskbar: true },
@@ -563,7 +571,12 @@ describe("NativeConfig.build", () => {
       webview2: "standalone",
       bin: root,
     });
-    expect(config.android).toEqual({ debugAppIdSuffix: ".debug", debugAppNameSuffix: " Dev", autoplay: true });
+    expect(config.android).toEqual({
+      debugAppIdSuffix: ".debug",
+      debugAppNameSuffix: " Dev",
+      autoplay: true,
+      targetSdk: 37,
+    });
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);

@@ -59,4 +59,31 @@ export class RuntimeFamilies {
       scalar("gauge", "akan_rsc_workers_ready", "RSC workers ready to render.", ready),
     ];
   }
+
+  static replicas(wanted: number, ready: number): AkanMetricFamily[] {
+    return [
+      scalar("gauge", "akan_replicas", "Replicas this gateway is set to run.", wanted),
+      scalar("gauge", "akan_replicas_ready", "Replicas that have started and can serve.", ready),
+    ];
+  }
+
+  static openRequests(open: number, limit: number): AkanMetricFamily[] {
+    return [
+      scalar("gauge", "akan_gateway_open_requests", "Requests the gateway has under way over its replicas.", open),
+      scalar("gauge", "akan_gateway_open_requests_limit", "How many it takes before it refuses the next.", limit),
+    ];
+  }
+
+  static answerPlaces({ count, waiting, limit }: Record<"count" | "waiting" | "limit", number>): AkanMetricFamily[] {
+    return [
+      scalar(
+        "gauge",
+        "akan_gateway_answer_places",
+        "Places the answers over 256 KB take, one each from 2 MB up.",
+        count,
+      ),
+      scalar("gauge", "akan_gateway_answer_places_limit", "How many there are before the next one waits.", limit),
+      scalar("gauge", "akan_gateway_waiting_answers", "Answers over 256 KB that wait for a place.", waiting),
+    ];
+  }
 }

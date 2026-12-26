@@ -1,4 +1,5 @@
 import { isNoValue } from "akanjs/document";
+import type { ModelPathRef } from "../../../document/modelPath";
 import type { PathKind, QueryLeafOps, SqlFrag } from "./types";
 import { isUnstorable } from "./values";
 
@@ -14,7 +15,7 @@ interface ListConditionOptions {
 /** A list without the nulls in it: bound, SQL has them unsettle a `NOT IN` on SQLite and pass on Postgres. */
 export const listCondition = (
   leaf: QueryLeafOps,
-  path: string,
+  path: ModelPathRef,
   listed: unknown[],
   { kind, negated, isList = false, holds }: ListConditionOptions,
 ): SqlFrag => {

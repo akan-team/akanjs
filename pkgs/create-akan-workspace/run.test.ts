@@ -11,7 +11,7 @@ interface SpawnCall {
   options: SpawnOptions;
 }
 
-const createSpawnMock = (outcomes: (number | Error)[] = []) => {
+const createSpawnMock = (outcomes: (number | NodeJS.Signals | Error)[] = []) => {
   const calls: SpawnCall[] = [];
   const spawnCommand = (command: string, args: readonly string[], options: SpawnOptions) => {
     calls.push({ command, args: [...args], options });
@@ -20,7 +20,8 @@ const createSpawnMock = (outcomes: (number | Error)[] = []) => {
       on(event: string, callback: (...args: unknown[]) => void) {
         if (outcome instanceof Error) {
           if (event === "error") queueMicrotask(() => callback(outcome));
-        } else if (event === "exit") queueMicrotask(() => callback(outcome, null));
+        } else if (event === "exit")
+          queueMicrotask(() => (typeof outcome === "string" ? callback(null, outcome) : callback(outcome, null)));
         return this;
       },
     };
@@ -237,16 +238,24 @@ describe("create-akan-workspace", () => {
     }
   });
 
-  test("rejects and skips workspace creation when CLI install fails", async () => {
-    const { calls, spawnCommand } = createSpawnMock([1]);
-
-    await expect(
-      run({
-        argv: ["bun", "create-akan-workspace", "my-org"],
-        spawnCommand: spawnCommand as never,
-      }),
-    ).rejects.toEqual({ code: 1, signal: null });
-    expect(calls.map((call) => call.command)).toEqual(["bun"]);
+  test("ends with the code of the command that failed, which has said why, and runs none after it", async () => {
+    const printed = spyOn(console, "error").mockImplementation(() => undefined);
+    const exitCode = process.exitCode;
+    const endOf = async (...outcomes: (number | NodeJS.Signals)[]) => {
+      const { calls, spawnCommand } = createSpawnMock(outcomes);
+      await run({ argv: ["bun", "create-akan-workspace", "my-org"], spawnCommand: spawnCommand as never });
+      return { ran: calls.map((call) => call.command), exitCode: process.exitCode };
+    };
+    try {
+      expect(await endOf(1)).toEqual({ ran: ["bun"], exitCode: 1 });
+      expect(await endOf(0, 2)).toEqual({ ran: ["bun", "akan"], exitCode: 2 });
+      expect(printed).not.toHaveBeenCalled();
+      expect(await endOf(0, "SIGKILL")).toEqual({ ran: ["bun", "akan"], exitCode: 137 });
+      expect(printed.mock.calls).toEqual([["akan was stopped by SIGKILL."]]);
+    } finally {
+      printed.mockRestore();
+      process.exitCode = exitCode ?? 0;
+    }
   });
 
   test("runs akan with Bun's global bin on PATH and says when the shell cannot reach it", async () => {

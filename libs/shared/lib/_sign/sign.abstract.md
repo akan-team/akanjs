@@ -18,6 +18,14 @@ The user module owns an account's status and storage; the rules for codes, token
   number goes onto the draft the signup token resumes, or onto a new one.
 - A number of `MASTER_PHONES` takes `MASTER_PHONECODE` without a text in a local run or a testing environment only. Anywhere
   else it is texted a fresh code like any other, and a value that is set there leaves one warning at boot.
+- One number, `STORE_REVIEW_PHONE`, takes `STORE_REVIEW_PHONECODE` without a text in every environment, for a store's review;
+  both have to be set. It signs in, and signs up while no account holds the number; changing a phone or resetting a password
+  never takes it. It must be a number no SIM holds. The limits on texts and wrong codes stay, and boot says that it is on.
+- The addresses of `STORE_REVIEW_EMAILS` (comma separated) take `STORE_REVIEW_EMAILCODE` without a mail in the same way, for a
+  sign-up by email only: a password reset and an added address are always mailed a fresh code. They must be mailboxes we hold.
+- A native app's SSO comes back to the host the app called. The providers named in `nativeSso.primaryHostFor` come back to the
+  app's first hostname instead, whose callback address must be registered with each of them. A web SSO always comes back to the
+  host it was asked on, since its state cookie is bound to that host.
 - A local start warns when the policy asks for a proven email and neither `mailer` nor `MASTER_EMAILCODE` is set: a sign-up by
   email would be refused at its last step.
 - SignService is only ever the one that injects user, setting and admin services. A user service injecting it would close a

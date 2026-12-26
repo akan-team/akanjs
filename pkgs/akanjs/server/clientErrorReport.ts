@@ -49,6 +49,7 @@ export class ClientErrorReport {
     "recoverable",
     "error",
     "rejection",
+    "crash",
   ]);
   static readonly #shells: ReadonlySet<string> = new Set<BrowserErrorShell>([
     "ios",
@@ -105,21 +106,23 @@ export class ClientErrorReport {
       "cache-control": "no-store",
       ...(origin ? { "access-control-allow-origin": origin, vary: "origin" } : {}),
     };
-    const requestId =
+    const answer =
       req.method === "GET" ? ClientErrorReport.#issue(req) : await ClientErrorReport.#take(req).catch(() => null);
-    if (requestId)
-      return new Response(requestId, {
+    if (typeof answer === "string")
+      return new Response(answer, {
         status: 200,
         headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
       });
-    return new Response(null, { status: 204, headers });
+    //? A shell keeps the crash of an earlier run until it is told, so it has to know that a limit turned this one away.
+    return new Response(null, { status: origin && answer ? answer : 204, headers });
   }
 
   //? Security: a shell's bundled page had no page view to carry an id: it asks, counted per address, and only it reads.
-  static #issue(req: Request): string | null {
+  static #issue(req: Request): string | 429 | null {
     if (!ClientErrorReport.#setting || !ClientErrorReport.#shellOrigin(req)) return null;
     const traceId = RequestTrace.current()?.traceId;
-    if (!ClientErrorReport.#admitAddress(req) || !traceId || !ClientErrorReport.#sampled(traceId)) return null;
+    if (!ClientErrorReport.#admitAddress(req)) return 429;
+    if (!traceId || !ClientErrorReport.#sampled(traceId)) return null;
     return ClientReportId.sign(traceId);
   }
 
@@ -133,22 +136,22 @@ export class ClientErrorReport {
 
   //? Security: cheapest check first, and nothing is counted against the server, cleaned or handed on for a body
   //? whose id this deployment did not sign; the per-address count is the only cost an unsigned body has.
-  static async #take(req: Request): Promise<string | null> {
+  static async #take(req: Request): Promise<string | 429 | null> {
     if (!ClientErrorReport.#setting || req.method !== "POST") return null;
     if (!ClientErrorReport.#sameOrigin(req) && !ClientErrorReport.#shellOrigin(req)) return null;
     if (req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/plain") return null;
-    if (!ClientErrorReport.#admitAddress(req)) return null;
+    if (!ClientErrorReport.#admitAddress(req)) return 429;
     const text = await ClientErrorReport.readText(req, ClientErrorReport.maxBodyBytes);
     const body = text === null ? null : ClientErrorReport.#parse(text);
     if (!body) return null;
     const traceId = ClientReportId.verify(body.requestId);
     if (!traceId) return ClientErrorReport.#renew();
     if (typeof body.kind !== "string" || !ClientErrorReport.#kinds.has(body.kind)) return null;
-    if (ClientErrorReport.#perPageView.blocked(traceId) || ClientErrorReport.#perServer.blocked("server")) return null;
+    if (ClientErrorReport.#perPageView.blocked(traceId) || ClientErrorReport.#perServer.blocked("server")) return 429;
     ClientErrorReport.#perPageView.fail(traceId);
     ClientErrorReport.#perServer.fail("server");
     const data = ClientErrorReport.#dataOf(body, body.kind as BrowserErrorKind, req);
-    const from = data.shell ? `Native ${data.shell} page error` : "Browser error";
+    const from = data.shell ? `Native ${data.shell} ${data.kind === "crash" ? "app" : "page"} error` : "Browser error";
     Logger.emit({
       level: "error",
       name: "ClientErrorReport",

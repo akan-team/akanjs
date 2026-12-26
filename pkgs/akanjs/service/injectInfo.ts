@@ -3,6 +3,8 @@ import { modelNames } from "akanjs/common";
 import {
   type ConstantFieldTypeInput,
   ConstantRegistry,
+  ConstantValueError,
+  deserializeKept,
   type FieldToValue,
   type PlainTypeToFieldType,
 } from "akanjs/constant";
@@ -55,6 +57,7 @@ export interface InjectRegistry {
   endpointCls: Map<string, EndpointCls>;
   endpoint: Map<EndpointCls, Endpoint>;
 }
+/** @internal */
 export const getDefaultInjectRegistry = (): InjectRegistry => ({
   uses: new Map<string, unknown>(),
   adaptorCls: new Map<string, AdaptorCls>(),
@@ -82,6 +85,7 @@ export interface LiveRegistry {
   endpointCls: Map<string, EndpointCls>;
   syncHub: LiveSyncHub;
 }
+/** @internal */
 export const getDefaultLiveRegistry = (): LiveRegistry => ({
   adaptor: new Map<string, Adaptor>(),
   service: new Map<string, Service>(),
@@ -290,7 +294,18 @@ export class InjectInfo<
     }
     // Scoped by the owner's refName, so two services that each name a memory `token` hold two values.
     const topic = `akan:memory:${injectInfo.parentRefName}`;
-    const getter = injectInfo.get as (value: unknown) => unknown;
+    const read = injectInfo.get as (value: unknown) => unknown;
+    const getter = (value: unknown) => {
+      try {
+        return read(value);
+      } catch (error) {
+        if (!ConstantValueError.is(error)) throw error;
+        const name = `memory "${propKey}" of "${injectInfo.parentRefName}"`;
+        throw new ConstantValueError(error.code, `A value in ${name} cannot be read. ${error.message}`, {
+          cause: error,
+        });
+      }
+    };
     const setter = injectInfo.set as (value: unknown) => CacheValue;
     const optionOf = (option?: CacheSetOptions): CacheSetOptions | undefined =>
       option ?? (injectInfo.ttl ? { expireAt: dayjs().add(injectInfo.ttl, "millisecond") } : undefined);
@@ -489,7 +504,7 @@ export const injectionBuilder = (parentRefName: string) => ({
         }
         // A row written before this encoding, and the sqlite cache's own `json` type, both arrive already parsed.
         const rawValue = isStructured && typeof stored === "string" ? JSON.parse(stored) : stored;
-        const value = hydrate(ConstantRegistry.deserialize(valueRef, rawValue as object, true) ?? null);
+        const value = hydrate(deserializeKept(valueRef, rawValue as object, true) ?? null);
         return read && value !== null ? read(value) : value;
       },
       set: (value: never) => {

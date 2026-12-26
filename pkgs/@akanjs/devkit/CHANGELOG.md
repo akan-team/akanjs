@@ -1,5 +1,280 @@
 # @akanjs/devkit
 
+## 4.0.2
+
+### Patch Changes
+
+- e9f477a: Akan.js 4.0.2. A SQLite app backs itself up, a deploy leaves what somebody is writing, and large tables answer sooner. Phone and desktop apps get the most that is new. The number is a patch, and a few things need your hand: read **Upgrade notes** first.
+
+  **Upgrade notes**
+
+  Commit your work, then run `akan update`, `akan update-library util`, `akan update-library shared`, `akan agent install` and `akan verify <app>`. `akan update-library` is new: it merges the release into your copy of a library and keeps your edits, and a line both changed is listed as a conflict. The upgrade guide has every step: `/docs/intro/upgrade`, "From 4.0.1 To 4.0.2".
+
+  _By hand_
+  - **`.gitignore`.** Replace the line `**/akan.*.json` with `**/akan.app.json` and `**/akan.lib.json`, and commit `akan.baseline.json` and `akan.budget.json`. The old line hid both, so `akan lint` failed in a colleague's clone and in CI.
+  - **Packages nobody uses any more.** Once you have the new `libs/util`, run `bun remove firebase firebase-admin @aws-sdk/client-cloudfront`, leaving out each one your own code imports.
+  - **A Helm deployment.** Look for `ingress.enabled: false` in your values files. It had no effect before and now removes the Ingress.
+
+  _Check in your own code_
+  - **`X.default` of a CommonJS package.** `import X from "package"` means in a built app what it means in a test. Where a package marks itself `__esModule`, a build gave the whole `module.exports`, so a component could stop its page with React's error 130. Read `X` where your code reads `X.default`, and import another export by its name.
+  - **`firebase-admin` in your own code** calls `initializeApp` itself now.
+  - **A service method of your own named `change<Model>`** that takes other arguments no longer typechecks. Give it another name.
+  - **An address list or a guard that let a page's own calls through as `127.0.0.1`.** Such a call names the visitor now, or `null` for one who left before the server could read the address.
+  - **Paths into a `Map` with keys that people choose.** `votes.a.b` is the key `a.b` now. Values written before stay two levels deep, and the upgrade guide has the migration that moves them.
+  - **A phone or desktop app.** Its build leaves out what no page names, and what only that imports does not run. A file that needs a dayjs plugin or a global imports it itself. `akan start` still loads whole files on the phone, so open the app once from a build.
+  - **CSS for `a[href]` or `:any-link`** also meets the links of a CSR app in a browser.
+  - **Colors of your own for the dark theme.** With only `--destructive` or `--info` set, add its `-foreground`: the default text on them is dark now.
+  - **`Tab.Menus` in a scrolling box** need `className="flex-nowrap"` to stay in one row.
+  - **A test already named `*.ui.test.tsx`** is drawn in a page from now on.
+
+  _At the first start_
+  - **SQLite writes its search index anew,** beside the old one, so searches find every row meanwhile. The file needs room for a second index until then. Without it the server keeps the old one and logs how much is missing.
+  - **The index of a sort in mixed directions is built again,** about 0.8 seconds for 300,000 rows on SQLite, and beside the old one on Postgres.
+  - **A required field that nobody set stays empty in its row.** The next save of another field stored `""`, `0`, `false` or `-1` there. A filter such as `{ isHidden: false }` finds a row once the value was assigned, and `q.empty("isHidden")` finds the others.
+  - **A search by `relevance` that finds more than 20,000 rows on SQLite** ranks the newest 20,000, and the rest follow from the newest back.
+
+  **Saving**
+  - **`this.change<Model>(id, (doc) => doc.addStock(count))`** loads a document, changes it and saves it with no other write in between, so two requests at once both count.
+  - **`save({ refuseOverwrite: ["status"] })`** also refuses when a field the change only read has changed.
+  - **`{ batches: true }`** on `updateMany`, `removeMany` and their generated forms writes at most 1,000 rows at a time and lets other requests in between. An update of 134,201 rows held a SQLite server for 0.6 s at most, where it was 53.8 s.
+  - **A text too long for an index of Postgres** answers a 400 that names the field, where it was a 500. `akan verify` warns of such fields in an app that declares `cluster`.
+  - **A signed-out visitor's mutation** sent again under one `crypto.randomUUID()` as its `Idempotency-Key` runs once. The repeat gets 409 `base.error.alreadyDone`: look the order up instead of placing it again.
+  - **`process(Boolean, { concurrency: 5 })`** runs several jobs of a name at once on each server. A job no longer fails or runs twice because its machine slept.
+
+  **Reading**
+
+  At a million rows, unless another number is given:
+
+  | Query                                                                          | Before   | Now     |
+  | ------------------------------------------------------------------------------ | -------- | ------- |
+  | "Not done" and other conditions that leave few rows, SQLite                    | 1,200 ms | 0.3 ms  |
+  | The same on Postgres                                                           | 110 ms   | 1.1 ms  |
+  | A list by a condition without an index, Postgres                               | 100 ms   | 1 ms    |
+  | A text search listed by date, SQLite                                           | 570 ms   | 55 ms   |
+  | A search by relevance for a common word, SQLite                                | 810 ms   | 90 ms   |
+  | A sort such as `{ pinned: -1, order: 1 }`, 300,000 rows, SQLite                | 4.3 ms   | 0.04 ms |
+  | An insight with a sum over an index that holds the field, 900,000 rows, SQLite | 1,231 ms | 128 ms  |
+  - **Every counter of a live list follows its events,** such as "1 of 4 done", which stood still until the list was read again.
+  - **Days in a time zone.** `TimeZone.of("America/New_York").range("month", "2026-03")` answers the moments a month begins and ends there, and a `group` takes `timeZone` for its days.
+  - **`<Time>`** shows a moment in the visitor's time zone, without a hydration error.
+
+  **Backups and migrations**
+  - **A SQLite app backs itself up** with `AKAN_BACKUP_SCHEDULE="0 3 * * *"`, into the folder or bucket of `AKAN_BACKUP_TARGET`. It keeps the newest seven, or `AKAN_BACKUP_KEEP`. Name the key they are sealed for in `AKAN_BACKUP_RECIPIENT`, or set `AKAN_BACKUP_PLAINTEXT=1`; with neither, none is taken. A failure reaches `option.setErrorReporter`. Uploaded files are listed and checked, not copied.
+  - **`ops restore`** says which app, release and time a backup is from, refuses one of a newer release unless you add `--allow-newer`, says how much room it needs, and clears what an interrupted restore left.
+  - **`akan build` leaves the data beside a built app.** It deleted the database of a server started in `dist/apps/<app>`.
+  - **A changed stored field is named.** `akan verify` warns when a field was renamed, got another type or became required without a migration, `ops migrate check` counts the rows without a required value, and a built server says at its start which migrations are not applied.
+  - **A migration on Postgres** is about six times as fast, and a rollback names the rows added since.
+  - **`ops jobs`** lists the jobs that failed for good, runs one again or drops it.
+
+  **Pages**
+  - **A page open over a deploy no longer reloads over what somebody typed.** It shows a toast with a button instead. With nothing typed, or with what the server already took, it reloads by itself. `rootLayout().notices({ newVersion, lineLost })` changes these toasts.
+  - **A part whose file was lost with the line** shows its loading view and appears once the line is back. The page used to go with it. The error your own `import()` catches has the code `scriptNotLoaded`.
+  - **An app opened as CSR keeps its page** when reading it again fails, with what was typed and the scroll.
+  - **A page answers 503 with `Retry-After`** while its data is away, where it was 500.
+  - **A move inside an app reaches a screen reader and a keyboard:** the new page's title is said, and the focus goes to its heading. The links of a CSR app are links to the browser too, and its pages have the title their `.head()` names.
+  - **`PageCacheControl.invalidate({ tags, paths })`** drops pages from the page cache on every server. A page names its tags and its own time in `.config({ pageCache: { ttl, tags } })`.
+  - **Less to load.** A page leaves the texts of late parts to those parts, a closed `Agent.Chat` loads 34 KB less, and a release that changes one page lets a visitor keep more of the other pages' files.
+  - **The same commit builds the same files in any folder,** so a deploy that changes nothing reloads no open tab.
+
+  **Phone and desktop apps**
+  - **They start with less.** The build takes the parts a page names and the exports in use, not whole modules, and `Image` loads an uploaded picture at the size of its box: a photo of 12 megapixels behind a small avatar took 48 MB of memory.
+  - **A photo taken while Android had ended the app** comes back to a field with a `restoreKey`.
+  - **Crashes reach `setClientReport`,** from Android, iOS, macOS, Windows and Linux, at the next start.
+  - **An app people already installed is looked after.** `akan verify` warns when a change breaks an endpoint an older build calls (`akan.endpoint.old-build`), each call names its build, and `.with(CallerApp, { nullable: true })` hands it to an endpoint.
+  - **New plugins and hooks:** `print`, `calendar`, `contact-picker` and `store-review` with `useStoreReview`, barcodes with `akanjs/ui/Barcode`, `biometric` on macOS and Windows, and `geolocation` on Windows and Linux.
+  - **A push can show its sender's photo,** with `senderPhoto` under `native.ios.push` and `native.android.push`. Call `push.unregister()` when a person signs out.
+  - **`iap.purchase({ productId, replaces })`** moves a subscriber to another plan on Android.
+  - **Packages for stores and companies.** `akan build-desktop --package` makes a `.deb`, a `.pkg` or an `.msix`. Such an app is updated by its store or package manager, not by the `updates` plugin.
+  - **Mac apps open on macOS 15.4 and later,** where they needed macOS 26.
+  - **A desktop app with its own server** migrates the data on its user's computer with `native.desktop.server.migrate: true`, and takes the copy back when the update is rolled back.
+  - **Outside libraries for your own plugins.** `akan add-native-library` brings an Android library, a Swift package or an XCFramework, and `akan lock-native` pins every file of it in `native/native.lock.json`.
+  - **`native.android.targetSdk: 37`** tries Android 17's rules. The default stays 36.
+
+  **Components and texts**
+  - **The default colors can be read:** a contrast of 4.5 for text and 3 for the edge of a field, in both themes. `akan create-application` writes the new values, and an app that sets its own tokens keeps them.
+  - **An app adds a language of its own** in `lib/__locale/<lang>.json`, without touching the framework or a library. `akan locale-status` counts the texts each language has, and `akan export-locale` prints the ones it lacks.
+  - **Texts follow a number:** `{count, plural, one {# item} other {# items}}` and `{price, number}`.
+  - **Lists, pagers and tabs keep the reader's place,** and a list that could not be loaded says so and offers "Try again". A row's own buttons no longer open the row.
+  - **A long list stays quick.** Twenty more rows on a list of 2,000 cost 10 ms where they cost 145 ms.
+  - **The components use logical classes,** such as `ms-auto`. This is not yet support for right-to-left languages.
+
+  **`libs/util` and `libs/shared`**
+  - **In-app purchases are checked on the server.** `StorePurchaseApi` verifies a sale of the App Store or of Google Play. A later refund does not reach the server yet. The recipe _In-App Purchase_ sells in both stores.
+  - **One mailbox is one account,** however its capitals are typed. Two accounts a mailbox already has stay as they are, and `mailboxReport()` lists them.
+  - **`leave: { purgeAfterDays: 30 }`** empties and then deletes the row of a member who left. Read the docs first: a picture your app points at by an `ID` field or in a text is deleted with it.
+  - **Upload fields lose no file** when two are picked in a row, and say why an upload failed.
+  - **Fewer packages.** A new workspace installs 868 with both libraries where it installed 939, and 204 without. The script of `/signin` went from 324 to 260 KB.
+
+  **Running it**
+  - **`outsideCall("payment", fn)`** shows the calls to a provider in metrics and traces. Mail, texts, storage, push and the sign-in providers of the libraries are measured already.
+  - **`akan_queue_jobs` and `akan_queue_oldest_waiting_seconds`** tell how the queue is doing.
+  - **The Helm chart** also serves an app through the Gateway API, with `httpRoute`.
+  - **`context.getClientIp({ proxies })`** answers the caller's address by another list than `AKAN_TRUSTED_PROXIES`, for one guard.
+
+  **Agents**
+  - **`remotes` reach a server that speaks only the `2026-07-28` revision of MCP.**
+  - **A long `agentService.loop` run** is summarized from what it read, not from the first 400 characters of each result.
+  - **The chat takes a photo from a phone** and makes it smaller first. It refused a file over 4 MB.
+  - **`retries`** of `option.setLlm` says how often a busy provider is asked again.
+  - **`/undo` in `akan code`** takes back what the session did and leaves what you saved meanwhile. `/undo all` takes back both.
+
+  **Tools and tests**
+  - **`akan start`** no longer misses a save on macOS, names a module that came with a checkout, and leaves a running app alone when it is started a second time. The second start emptied the files of the first.
+  - **A global `akan` runs the CLI of the workspace,** so one install serves every workspace.
+  - **Tests that draw.** Name a file `*.ui.test.tsx` and draw a component with `mount()` of `akanjs/test/ui`, with your app's store and texts.
+  - **`akan build --check-budget`** also holds what a page opens by itself after its first load.
+  - **Four more reference pages:** `akanjs/document`, `akanjs/service`, `akanjs/store` and `akanjs/dictionary`.
+
+  API-breaking: read `X` where a default import of a CommonJS package read `X.default`, call `initializeApp` yourself where your own code imports `firebase-admin`, and give a service method of your own named `change<Model>` another name when it takes other arguments.
+
+  API-compatible: every other declaration that changed gained an optional parameter, option or member, or is new, so existing code keeps compiling. Names that only the framework itself uses are marked `@internal` and still there.
+- Updated dependencies [e9f477a]
+  - akanjs@4.0.2
+  - @akanjs/language@4.0.2
+
+## 4.0.1
+
+### Patch Changes
+
+- b9eba2b: Akan.js 4.0.1. Read **Upgrade notes** before you update a workspace that runs 4.0.0: the number is a patch, and the release still changes what an app does. It corrects places where something failed and nobody was told. Apps work in older browsers again, a form saves what its person changed, a server goes on after its database was away, a deploy cuts fewer requests, and pages and lists are faster.
+
+  **Upgrade notes**
+
+  Run `akan update`, take the new `libs/util` and `libs/shared`, then run `akan agent install` and `akan verify <app>`. The upgrade guide lists every change with what to write instead: `/docs/intro/upgrade`, "From 4.0.0 To 4.0.1".
+
+  _Check in your own code_
+  - **A save made from a value read before it,** such as points, stock, a list or a status that is checked. On Postgres (`cluster` mode) two requests at once can both read 100, and the later save undoes the earlier one, also inside `this.transaction()`. Code that `add-mutation` or the task sample of a new workspace made before, and code after the docs' earlier samples, saves like that. After the update write `save({ refuseOverwrite: true })`, which 4.0.0 does not have: the later save then throws 409 `base.error.changedMeanwhile`, and the transaction rolls back. On SQLite a transaction is enough, but outside one another request's write can now come between there too. `AKAN_TEST_INTERLEAVE=1 akan test <app>` shows that last kind in a test that makes two calls at once; on SQLite it cannot show the one inside a transaction.
+
+  _Removed_
+  - **Switches for older behaviour.** Give every endpoint `guards` (`[Public]` to open one) and set `JWT_SECRET` outside `local`: `AKAN_UNGUARDED_ENDPOINTS` and `AKAN_ALLOW_DERIVED_JWT_SECRET` are no longer read, and `SignalContext.unguardedOpen()` is gone. Write `AKAN_PUBLIC_SYNC_NAVIGATION` for `SYNC_DOMAIN`.
+  - **The log level `log`.** Write `info`, and `LogLevel` for `LogLevelInput`. `Logger.normalizeLevel` is gone.
+  - **Route files that export a function.** Write each as one `page()`, `layout()` or `rootLayout()` chain; `akan build` fails on any other, and names all of them in one run. Drop calls to `assertGuardOnChain`.
+  - **`@Try()` and `MethodWrapDecorator`.** Catch the error in the method, log it and return `null`.
+  - **Driver errors in a `catch`.** Ask `AkanError.is(error, "duplicateKey")` for `SQLITE_CONSTRAINT_UNIQUE` and `23505`, `DatabaseUnavailableError.is(error, "databaseLocked")` for `SQLITE_BUSY`, and the same with `"databaseUnreachable"` for `CONNECTION_CLOSED` and `ECONNREFUSED`. No type error shows an old check, so search your code for these words.
+  - **`PostgresDatabase.getConnection().client`.** Use the connection's `execute` and `prepare`. Also `await` `SolidQueue.claimJob` and `SqliteDatabase.vacuum`, which answer a promise now.
+
+  _Refused now_
+  - **NaN, an infinity or an invalid date** in a write: 400 `base.error.invalidField`, where `null` was stored. Write `count ? total / count : 0`.
+  - **A range from nothing.** `q.gt`, `q.gte`, `q.lt`, `q.lte` and `q.between` throw for `null`, `undefined` and NaN. Write `q.when(cursor != null, { score: q.gt(cursor) })`.
+  - **A path through a list.** The filter `{ "parts.file": id }` found nothing, and the update `{ "tags.0": "new" }` stored nothing. Keep the values in a list field of their own and ask with `q.has()`, and write the whole field.
+  - **An index `where` with a whole object.** Name its fields one by one.
+  - **A list argument of over 10,000 items.** Give it its own `{ maxItems }`.
+  - **A `Binary` argument that is not base64, and a missing `Upload`.** Of a data URL, send what follows the comma.
+  - **A misspelled setting in `akan.config.ts`,** a font list the build cannot read, a hook in a component without `"use client"`, and an edited `env/env.server.type.ts`. Each message names the file and what to write. `AppConfig` and `LibConfig` come from `akanjs`.
+  - **`akan create-*` over files that are there,** and a flag followed by `yes`, `no`, `on`, `off`, `1` or `0`: write `true` or `false`.
+
+  _Works differently_
+  - **`Modal` and `Dialog` with `open` and `onCancel`** stay until you pass `open={false}`. A working `Button` is `aria-disabled` and `aria-busy`, no longer `disabled`.
+  - **`persist(...)`** is one value for every tab and is still there at the next visit. Clear what belongs to a person at sign-out, and use `session(...)` for a value of one tab.
+  - **A `Map` in an argument** is a real `Map`: `byDay.get("mon")` for `byDay["mon"]`. An `[Any]` argument of a query arrives as sent: `items` for `items[0]`. `.param()` of a CSR page arrives decoded.
+  - **`getDataList(prefix)`** answers full addresses, so a clean-up that deleted nothing until now will delete. Check which prefix it asks for.
+  - **Dates and numbers.** `format("dddd")` follows the page's language on the server too; add `.locale("en")` where code compares the text. `isPhoneNumber` takes other countries' numbers and Korean landlines.
+  - **Jobs.** On Redis, `attempts` counts every run, also one whose process was killed, so write `attempts: 2` for a job that should run again after a crash; `job.attemptsMade` is `1` during the first run. The `timeout` of a cron, an interval and a job is kept.
+  - **A query with `retry`** gets 15 seconds a try. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one. An outside service's refusal that nothing caught answers 502; what your code catches from `RestClient` is the same.
+  - **`<Image width>`** is never offered wider than the screen. One that scrolls sideways names its `sizes`.
+  - **A service method called `onServe`** runs whenever a server starts. Rename one of your own.
+  - **`RestClient`** sends the headers it was made with to the server of its `baseUrl` only. Make a client for each host, or name the header in the call.
+  - **Files in a chat.** A model on a private address gets only the addresses of stored files. Name other places in `option.setLlm({ fileOrigins: ["https://cdn.example.com"] })`; with an older copy of `libs/util`, your bucket too.
+  - **`akan code "<prompt>"`** refuses more commands when nobody can answer, such as `bun install`, `git checkout main` or a script given on the line, and says why. The run goes on without them, so a CI job can end green with that step not done. Add `--no-ask-commands`, or a rule in `~/.akan/code/policy.jsonc`.
+  - **Agent runs.** `rateLimit` counts the runs of each account apart. An adaptor of your own on `OpenaiDialect` hands its `host` to `requestBody`, `turnAnswer` and `consumeStream`.
+
+  _As you deploy_
+  - **Stop 4.0.0 while no queue job is running.** A job that its stop cuts off has failed for good. Waiting jobs are safe.
+  - **Give a stop of 4.0.1 its time.** Requests and jobs under way get up to 15 seconds to finish, and an idle server takes about a second to stop. `docker stop` allows 10 seconds; `AKAN_SHUTDOWN_TIMEOUT_MS` and `AKAN_STOP_NOTICE_MS` change ours. Under systemd, set `KillMode=mixed`.
+  - **A server with replicas refuses what its memory does not fit,** where requests used to wait: 503, or 429 for an address that holds too many, both with `Retry-After`. It takes 256 requests at once on 512 MB, 512 on 1 GB and 2,048 on 4 GB; `AKAN_MAX_OPEN_REQUESTS` sets another number. Name a proxy that adds to `x-forwarded-for` in `AKAN_TRUSTED_PROXIES`. Build your images again, and on Windows, with `main.ts` in production or under pm2 in fork mode set `BUN_CONFIG_MAX_HTTP_REQUESTS=65535`.
+  - **Videos and large files that replicas send.** 16 people can watch at once on 512 MB and 64 on 1 GB, where 256 could. Serve them from your storage or a CDN, or set `AKAN_MAX_OPEN_REQUESTS` to eight times the viewers.
+  - **`AKAN_MAX_WEBSOCKETS` and `AKAN_MAX_WEBSOCKETS_PER_IP`** now hold on a server of one process too.
+  - **The first start builds some indexes once,** about a second for a million rows on SQLite. On SQLite it also writes the search index of a 4.0.0 database anew, behind a server that is ready after about three seconds: a search finds less until the log says `The search indexes written behind the start are whole`, which can take minutes where there is much text. So does a search on a server of 4.0.0 that still runs beside it; nothing else waits. If you take the update back before that, restart the server of 4.0.0, or its searches miss rows. Behind a pooler, a starting server needs five connections or more, or others wait meanwhile; the 20 of PgBouncer (`default_pool_size`) are enough. Once no server of 4.0.0 is left, run `akan migrate <app> prune-indexes`.
+  - **Search on Postgres, in one case only:** while the app was still on 4.0.0, one version of it took away a model's only text fields and a later one gave it the same fields back. Run `DELETE FROM "_akan_meta" WHERE "key" LIKE 'search:ref:%'` once in the app's schema, and in each one if several apps share the database, then start a server again. Rows stay findable meanwhile, and SQLite needs nothing.
+  - **Set no restriction without an end while a server of 4.0.0 still runs:** that server lifts it when the person signs in, and `restrictUser` without an end now lasts until an administrator lifts it, where it lasted a year ([upgrade page](https://akanjs.com/docs/intro/upgrade#from-4-0-0)).
+  - **Whoever is both a member and an administrator signs in and out once after the deploy.** A sign-out that a server of 4.0.0 answered may have left the other sign-in in that browser for up to 30 days.
+  - **`ops restore`** refuses in `cluster` mode without `--db`, and needs `AKAN_DATABASE_MODE` in a build with several database modes.
+  - **The Helm chart in single mode** has a short outage at each deploy, since two pods no longer write one SQLite file. Run one `helm upgrade` with this chart before you uninstall a release, so that its data stays.
+  - **What 4.0.0 stored.** `ProtobufCompressor` cannot read what it wrote for a type with a `Float`: clear that cache. New uploads to MinIO go under `<app>/backend/`. `copyData` needs `s3:GetObjectAcl` to keep a public file public.
+  - **Clients made from `/openapi.json`** are generated anew.
+  - **Phone and desktop apps** get the corrections in their shell with the next store build or installer. Bun's own crash report is then off on macOS and in the carried server. A Windows app still sends it, unless `BUN_ENABLE_CRASH_REPORTING=0` was set before it started.
+
+  _`libs/util` and `libs/shared`_
+  - **Take both together with this `akanjs`.** `akan update` leaves a workspace's copies as they are, and a copy of 4.0.0 fails the typecheck at `Try`. Commit, run `akan install-library util` and `akan install-library shared`, then bring your own edits back from git. The install removes the files 4.0.1 no longer has, and names the ones it kept because you edited them.
+  - **Names to change** in your own code, and in a library file you keep your own version of:
+    - `User.addBadgeCount()` is `userService.addBadgeCount(userId)`, and `subBadgeCount` the same way. `LexicalDemo` is gone.
+    - `SignCode.maxCodeFails` is `maxCodeTries` for one code and `maxDailyCodeMisses` for an account and day. An app that sends codes itself calls `countEmailSend(address)` before `registerEmailCode`.
+    - `SignChallenge.isSigninLocked` is `takeSigninTry(accountId, ip)`, whose answer goes to `failSignin` or `clearSigninFailures`.
+    - `st.do.verifyPhoneInPrepareUser(userId, phone, { redirect })` takes the phone, or `null` for the draft's own. `User.Util.VerifyPhoneInPrepareUser` takes it as the prop `phone`.
+    - `RestrictInfo.until` may be empty. Ask `RestrictInfo.isOver(info)` instead of comparing the date.
+    - `PageSession.use(renew)` is `SessionRenewal.use(kind, renew)`, once for `user` and once for `admin`. `userService.renewPageSession` is gone.
+    - `EmailApi.getHtmlContent` and `getVerificationCodeHtml` are `AccountMail.passwordReset` and `AccountMail.code`. Code that reads `auth` or `address` of `EmailApiOptions` takes `SmtpMailerOptions`.
+    - `signoutUser` and `signoutAdmin` each end both sign-ins. An app that sends its refresh tokens itself passes `pushDeviceId`, the token of that role, then the other's.
+    - `SsoMainButton` and `SsoSubButton` submit the form they stand in, so give each a form of its own.
+    - `useYjsRelay().providerFactory` is `null` until the document is joined, and `refreshBeforeMs` comes from `@libs/shared/common`.
+  - **Stored shape.** `user.foldedAccountId`, the model `pushLog` and an index on who uploaded a file are new, and `restrictInfo.until`, `privFile.purpose` and `privFile.group` are optional. No stored row is rewritten.
+  - **What members notice.** The device a password is changed on stays signed in; every other session and connected app ends, as before. A sign-in error stands beside the button instead of in a toast. Signing out ends both sign-ins a browser holds, the member's and the administrator's, also after the access token ran out; before, one of the two went on. The next sign-in does not lead back to the page they left.
+  - **Mail.** An app with SMTP mail goes on as it is, and Amazon SES is an option: `mailer: { region, accessKeyId, secretAccessKey, from }`. Only a `mailer.port`, which was ignored, is used now. The two built-in mails look different, and take their language, name and logo from the same option.
+  - **Push.** Each push leaves a row in `pushLog` for 30 days, also for somebody who muted pushes; `isRecorded: false` leaves none. A device whose pushes were turned off stays off until they are turned on again.
+  - **Uploads and texts.** An uploaded picture no longer says where it was taken (`upload: { keepPhotoPlace: true }` keeps it). `solapi` is no longer needed.
+  - **New.** The editor takes files and Notion pages, and an agent can propose an edit in it, which is refused if the person changed that block meanwhile. `eraseGroup` deletes a group of private files with their stored objects. `SignStep`, `SignButton` and `SignProblemNote` are for sign-in screens of your own, and `signup.oneAccountPerMailbox` is one of several new options. `libs/util` gains calendars, color themes, a record of page faults (`FaultWatch`, `FaultIntake`) and hooks such as `useShareSheet`.
+
+  **Pages and forms**
+  - **Older browsers.** A page works from Safari 16.4, Chrome 111 and Firefox 128 on. No call to the server worked before Safari 18.4, Chrome 122 and Firefox 131.
+  - **A form writes the fields its person changed,** so two people who edit different fields of one record keep both edits. `submit<Model>({ refuseOverwrite: true })` also refuses to replace another person's value once, with `base.error.changedWhileEditing`, which names the field.
+  - **Number and date fields** save what was typed: `-5`, `1,000` and the year 2027 were stored as 5, 1 and 1907. An emptied one gives `null`.
+  - **What a person did is kept.** A draft outlives a session that ended by itself, a press or a letter before the page was live counts, and the Enter that ends a Korean, Japanese or Chinese composition submits nothing and closes no dialog.
+  - **A lost line is a pause.** A page keeps what it shows and reads again by itself, and a move that failed can be pressed again. `{ untilAnswered: true }` does so for a poll of your own, `{ keepalive: true }` sends a last call as the page closes, and a page that went blank because a script did not arrive loads itself again.
+  - **Live lists** show a new row whatever they are sorted by, move a changed row to its place, end on the newest of two quick writes, and catch up after a lost connection.
+  - **Layouts.** One directly under `page/`, or in a group there, is drawn again when a value it declares changes.
+  - **Tabs.** Signing in or out in one tab reaches the others.
+  - **Keyboards and screen readers.** Every form and list control of `akanjs/ui` can be found, named and used with either.
+  - **Lighter pages.** `akan build` cuts the client code by the routes that load it: the heaviest page of a large app went from 525 files of its own code to 118, and from 1,148 KB to 855 KB. A phone gets a wide picture at its own width.
+  - **New options.** `.config({ ssr: "static" })` for a page without JavaScript, `split: "auto"` for fonts, whose first file holds the common Hangul letters, those of menus, dates, shops and settings among them, `router.getDestination()`, and `fetch.uploadFiles(fileList, "<model>")`.
+
+  **Data and queries**
+  - **Lists read the index that fits them.** The first 20 of 100,000 rows on Postgres take 0.2 ms instead of 9.5. On SQLite, one project's tasks by score, out of a million rows with a fifth removed, take 10 ms instead of 8.8 s. An index on a list field finds the rows that hold one value.
+  - **A filter finds the same rows** on SQLite, on Postgres and in a live list, also where a field has no value.
+  - **Writes that were lost are made or refused:** an update below an empty object, an upsert whose filter holds a date or a list, and two writes that meet. A row that lacks a required value can be saved for another field.
+  - **Long work lets others in.** A long run of statements on SQLite gives way to other requests, `find().batches(500)` reads a long list in parts, and an `InsightQuery` runs in a process of its own and ends at its `timeoutMs`.
+  - **Totals.** `group()` answers totals for each group, and `latestPer()` the newest row of each.
+  - **A removal that failed halfway** goes on when `remove<Model>(id)` is called again.
+  - **Search** finds a Korean word with its particle, a search inside one tenant no longer reads the others, and rows stay findable while an index is written anew for a changed field.
+
+  **Running a server**
+  - **Outages.** While Postgres, Redis or the disk is away, a call that needs it answers 503, with `Retry-After` where it is safe to ask again. The server goes on when it is back. A transaction is stored whole or not at all.
+  - **Deploys.** A server that is told to stop tells the proxy first, finishes the requests it has taken and waits for the running job; a job that needs longer goes back to the queue. On one core shared with six busy processes, 139 of 400 stops under load cut some request, and now 3 do.
+  - **A page that never ends** no longer holds every page: its worker is replaced after 60 seconds (`AKAN_RSC_WORKER_HUNG_SECONDS`).
+  - **An address nobody has** is a 404, also `/llms.txt` and other names with an extension. `sitemap.xml` lists the pages a signed-out visitor can open.
+  - **The page cache** serves a visitor with only analytics cookies. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off` undoes that.
+  - **An `interval()` of less than five seconds** runs on one server at a time, also when a server stands still for a moment.
+  - **A restore ends in the restored data,** also after one that was cut short, and `akan migrate`'s `list` shows a migration that was cut off as `partial`.
+  - **New options.** `cron(…, { timeZone })`, `onServe()`, `AKAN_IMAGE_CACHE_DIR` for a picture cache that replicas share, `AKAN_RSC_WORKER_IDLE_SECONDS`, `docker: { libs: "used" }`, `query(ByteStream, …)` for downloads, `onJoined` for a pubsub, and `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`, which checks a person's open rooms at once.
+
+  **Agents and MCP**
+  - **Conversations go on.** DeepSeek and Gemini 3 get their own thinking back with the next request, which failed with 400. An answer may take longer than two minutes, and a busy provider is asked again, up to twice.
+  - **`claim`** in `agentService.loop` runs a tool once when its approval is pressed twice.
+  - **A run ends when it is told to,** and keeps the text it had: `onMessage` gets it with `cut: true`.
+  - **MCP connections** stay up in both directions, and a picture goes to the model under the type its bytes have.
+  - **A client made from `/openapi.json`** reaches the server and sends what it takes. `crossSite: true` lets one mutation take a form from another site's page; check a signature in the form.
+
+  **Files, mail and push** (`akanjs` and `libs/util`)
+  - **A file is stored whole or not at all,** an upload that fails says so at once, and reading 300 MB from object storage takes 19 MB of memory instead of 630.
+  - **Calls to outside services end.** Mail, texts, storage and pushes each have a limit, and an answer that never came is told apart from a refusal, by `deliverMail(mail)` for a mail and by `util.error.textUnanswered` for a text.
+  - **Uploaded images** are decoded within one budget of 120 million pixels a process. Decode a visitor's image of your own inside `ImageDecodes.run(pixels, decode)`.
+  - **With `HTTP_PROXY` or `HTTPS_PROXY` set,** the server fetches outside pictures and client documents by name, so let the proxy refuse private addresses.
+
+  **Tools and tests**
+  - **`akan verify`** asks whether each app's server can start, and names the file to change when it cannot.
+  - **`akan start`** shows a module added while it runs and a service you saved in the open page, which a saved service no longer reloads, says "Build failed" only while it is so, and ends with an exit code when its port is held. In a large app, the typecheck after it takes 21 s instead of 103.
+  - **New workspaces typecheck with `bun check`.** An existing one adds `"akan": { "typechecker": "bun" }` to its root `package.json`, and `**/*.tsbuildinfo` to its `.gitignore`. An app that has `ioredis` and `postgres` installed can check with `skipLibCheck: false`.
+  - **`akan code`** exits 1 when the model failed, and an undo deletes only what is new since its checkpoint.
+  - **`akan subspace push`** is refused while it would undo a customer's commits; `--replace <commit>` puts the workspace's version in their place.
+  - **Tests** get 20 seconds each (`--timeout`), a data folder for each file, `holdJobs`, `joined()`, `--shard`, and one set-up file in `srvkit/signalTest.spec.ts`.
+
+  API-breaking: give every endpoint `guards` (`[Public]` to open one), set `JWT_SECRET` outside local, write `info` and `LogLevel` where `log` and `LogLevelInput` were, write each route file as one chain, replace `@Try()` with a `try`/`catch`, drop calls to `Logger.normalizeLevel`, `SignalContext.unguardedOpen` and `assertGuardOnChain`, give an argument of more than 10,000 items its own `maxItems`, ask `AkanError.is(error, "duplicateKey")` where a `catch` looked for `SQLITE_CONSTRAINT_UNIQUE` or `23505`, `await` `SolidQueue.claimJob`, use `execute` and `prepare` of a Postgres connection where its `client` was, add `"prompt-with-rationale"` and `invalidArgOption` where a `switch` covers every camera permission or every `SignalDeclarationErrorCode`, and in `libs/shared` and `libs/util` call `userService.addBadgeCount(userId)` for `User.addBadgeCount()`, read `maxCodeTries` for `SignCode.maxCodeFails`, call `countEmailSend` before `registerEmailCode` and `takeSigninTry` for `isSigninLocked`, hand `verifyPhoneInPrepareUser` and its component the phone, import `refreshBeforeMs` from `@libs/shared/common`, give each `SsoMainButton` and `SsoSubButton` a form of its own, wait for `useYjsRelay().providerFactory`, read `auth` and `address` from `SmtpMailerOptions`, ask `RestrictInfo.isOver` where `until` was compared, and use `SessionRenewal` for `PageSession` and `AccountMail` for `EmailApi.getHtmlContent` and `getVerificationCodeHtml`.
+
+  API-compatible: every other declaration that changed gained an optional parameter, option or member, or is new, so existing code keeps compiling. `SqliteDatabase` and `PostgresDatabase` have their base type now, where it was `any`: only a call to a member they never had is refused.
+
+- Updated dependencies [b9eba2b]
+  - akanjs@4.0.1
+  - @akanjs/language@4.0.1
+
 ## 4.0.0
 
 ### Major Changes
@@ -7,7 +282,6 @@
 - 07596d5: Akan.js 4.0.0. Read **Upgrade notes** before upgrading a workspace that runs 3.5: Bun 1.5 is the lowest Bun Akan.js runs on; lint runs on `bun lint` and formatting on `bun fmt`, so Biome leaves the workspace; signal tests run in a sandbox that reaches no outside host; and the names deprecated in 3.2.0 or earlier are removed from `akanjs`, with those deprecated in 3.3.0 from `@akanjs/devkit`. The steps in order are at `/docs/intro/upgrade`.
 
   **Highlights**
-
   - **Bun 1.5 is the floor.** `akan` and `create-akan-workspace` refuse to start on Bun 1.4 and say to run `bun upgrade`. The default Docker image is `oven/bun:1.5.0-slim`, pinned by digest.
   - **Lint runs on `bun lint`,** with the rules `oxlint.config.ts` names. `@akanjs/devkit/lint` exports the preset: `akan.base` holds the built-in and akan rules with their path scoping, `akan.typeAware` the rules that need types, and `akan.compose(akan.base, akan.typeAware, { rules })` adds a workspace's own. The akan rules are a `bun lint` plugin, `@akanjs/devkit/lint/plugin`.
   - **Formatting runs on `bun fmt`.** The `[fmt]` table in the root `bunfig.toml` holds the settings (120 columns, Bun's import order, Tailwind class order), and `akan lint`, `akan verify`, the commit hook and the editor all format through it.
@@ -16,7 +290,6 @@
   - **Coded errors in the server's ops, migration, log tail and tunnel code,** as the rest of `akanjs/server` already had. Messages are unchanged; branch on `error.code` or `<Class>.is(error)`.
 
   **Upgrade notes**
-
   - **Bun.** Run `bun upgrade` to 1.5.0 or newer on every machine, CI included, then `bun install` in the workspace. An app that sets `docker.image` keeps its own image, which must hold Bun 1.5.
   - **Lint and formatting, in one run.** Run `akan update`, then `akan repair lint` once. It writes `oxlint.config.ts` and the `[fmt]` table, deletes `biome.json` after carrying the formatter settings that differ (line width, indentation, quotes, semicolons, the files left out) into the table, takes `@biomejs/biome` out of `package.json` unless source still uses it, rewrites `.husky/pre-commit` to `bun fmt --no-script --staged` and `bun lint`, points `.vscode/settings.json` and `.devcontainer/devcontainer.json` at the Akan.js extension, and rewrites each `biome-ignore` comment. Running it again changes nothing. Commit what it changed, then:
     1. `bun install`, which takes Biome out of `node_modules`.
@@ -48,7 +321,6 @@
   - **`akan deploy-akan --registry npm` no longer publishes.** For maintainers of the framework: a stable release is published by the `npm-publish` workflow dispatched on `main`, and `akan check-release` says whether the current commit can be one.
 
   **Features**
-
   - **Tests.** `stubOutbound(host, reply)` from `akanjs/test` answers an outside host's `fetch`, and `outboundCalls()` lists what the server tried. `configureSignalTest({ env })` lays server options over the testing env, merged key by key over several calls and kept as written by the sandbox. `configureTestEnv()` gives a test with no test server the target's `testing` env, so code that reads `getEnv()` runs under `akan test`, and restores it after the file. `getScheduledJobs()` lists the test server's internal jobs, each with whether this server schedules it and why not.
   - **Typecheck.** `AKAN_TYPECHECKER=tsc` names the default checker. Under either one a diagnostic has the same file, line, column, code and message, and one in an env file is reported by position and code alone. Each keeps its own incremental state under `.akan/typecheck`, which `--clean` clears. A check that does not run (an older Bun, a crash, no summary) fails and never passes. `akan typecheck` and `akan build` print each error as one `file:line:col - error TSxxxx: message` line.
   - **Focus.** `st.focus(name)` focuses a field inside the tap that calls it, so iOS opens the keyboard, in Safari and in the native app. The name is the field's `data-akan-focus` or a model field's setter (`setTitleOnPost`). A store action calls `focusField(name)` from `akanjs/client`, before its first `await`. A field the tap has yet to draw gets the focus through a hidden stand-in that raises the keys during the tap and hands them over once the field appears, within `within` ms.
@@ -63,7 +335,6 @@
   - **Smaller packages and agent documents.** `@akanjs/devkit` ships without its own tests: 1,101 files and 14.1 MB unpacked become 732 and 11.2 MB. `akan build-package` leaves out tests, fixtures, `bunfig.toml` and a top-level `test/` folder no `exports` entry names, and `akan verify-dist-package` fails on a tarball that holds one. The `akanjs` README, the `akan-page` skill and `pageRule` are shorter: run `akan agent install` to refresh a workspace's copies.
 
   **Fixes**
-
   - A Postgres URL's `max` sizes the connection pool. The driver kept the URL's value a string and counted it as a single slot, so every query waited behind the one before it. A URL without `max` was not affected and keeps the driver's default of 10.
   - An app running behind a host (`option.hostApps`) gets the host's caller on the `fetch.*` calls its pages make while rendering on the server, where a guard reading `HostContext.of(context)` answered 403 to a page that worked in the browser. The host's headers go only to the app's own API: not to another origin, a client cloned for one, or a call made with `forwardVisitor: false`.
   - `@libs/shared` refuses an MCP client's OAuth token at every `pubsub` and `message` with 403 `shared.error.agentTokenNotAllowed`. `/mcp` publishes neither, yet over the websocket the token could subscribe to any room its account's guards admit. A token an app mints for its own client is left to the app's policy, as before.
@@ -100,7 +371,6 @@
 - 2eccc94: Akan.js 3.5.0. Read **Upgrade notes** before deploying an app that runs 3.4.0: the field options `min`, `max`, `minlength`, `maxlength` and `type: "email"` are enforced on the server, so a request that passed can now answer 400; partial RSC commit is the only navigation mode and its env flag is gone; on/off env flags all read `1`/`true` and `0`/`false`; one breakpoint vocabulary replaces `Responsive`; and exports that nothing in the framework read are removed from `akanjs/ui`, `akanjs/webkit`, `akanjs/store`, `akanjs/common`, `akanjs/service`, `akanjs/server` and `@akanjs/devkit`.
 
   **Highlights**
-
   - **Field limits are enforced.** `field(Int, { min: 1, max: 5 })`, `minlength`, `maxlength` and `type: "email"` are checked by `InputParser` on every endpoint, slice and MCP argument typed as a model input or a scalar, by `purify` in the browser before a form is sent, and are written into the request schemas (MCP tool inputs, OpenAPI `<Model>Input`). Until now they only fed the schema docs and `sampleOf()`.
   - **Partial commit without a flag.** A page that sets `.config({ rscPatchHeadSafe: true })` receives the page alone on a move from a sibling page or from another param or query of itself, and the layouts above it stay on screen as drawn. Every other page is fetched and committed whole, as before.
   - **Every failure carries a code.** Errors thrown by `akanjs/client`, `ui`, `webkit`, `store`, `common`, `base`, `constant`, `document` and `fetch` are `AkanError` subclasses with a `code`, as those of server, service and signal already were. Messages are unchanged; branch on `error.code` or `<Class>.is(error)`.
@@ -112,7 +382,6 @@
   - **`akan code`.** An OS sandbox (`--sandbox`) with a policy engine, a read-only plan mode, checkpoints (`/diff`, `/undo`, `/redo`, `/rewind`), a `--coordinator` front session and a sub-agent model of their own.
 
   **Upgrade notes**
-
   - **Field limits.** A body carrying `satisfaction: 9` for `field(Int, { min: 1, max: 5 })` used to be stored and now answers 400 `invalidInput` (`Invalid input at data.satisfaction: expected at most 5`). `min`/`max` bound an `Int` or `Float`, bounds included; `minlength`/`maxlength` count the characters of a `String` and, on a list field, the items of the list; `type: "email"` refuses a string without exactly one `@` and a dotted domain. A `null` on an optional field skips the limits, an update is checked only on the fields it carries, and values server code writes itself, plain endpoint arguments (`.body("password", String)`) and fields outside the input model are not checked. Look for fields that set these options and for callers, seeds and fixtures that send values outside them; a limit meant only as documentation belongs in `meta`. A client that validates against the published schema now refuses such values itself.
   - **Admin password.** The shared admin module's `setAdminPassword` refuses a password shorter than 8 characters with `admin.error.passwordTooShort`. The root admin password read from env at boot is not checked.
   - **Partial commit.** Delete `AKAN_PUBLIC_RSC_PARTIAL_COMMIT` from your env files; it does nothing now. A page with `rscPatchHeadSafe: true` was committed whole unless the app was built with the flag and now receives a patch when the kept layouts are the same ones, none of them declares the param or query that changed, the locale and frame settings are unchanged and the page's head fits the 2048-byte patch header; any other move to it is a whole-page commit. For every page, a `.head()` made only of `title`, `meta` and `link` tags is drawn by the `AkanRouteHead` client component, every `/__rsc` request names the page on screen, and a `Link` prefetch is held for the page it was requested under.
@@ -138,7 +407,6 @@
   - **Code built on `@akanjs/devkit`.** The entry `@akanjs/devkit/commandDecorators` is `@akanjs/devkit/command`, and templates are imported from `@akanjs/devkit/templates/...`, not `@akanjs/cli/templates/...`. Builders take a `BuildTarget` (`BuildTarget.production(app)`, `BuildTarget.dev(app)`) where they took `"build" | "start"`. `hasUseClientDirective` is `isUseClient` in `@akanjs/devkit/transforms`, `prepareCssAsset` is `StyleAssets.prepare`, `parseEnvFile` and `DevEnv` come from `@akanjs/devkit/workspace/devEnv`, and `CsrArtifactBuilder.bundleOptions` is `CsrBundle.options`. Removed, with no caller in the repository: `Executor.exec`, `fork`, `spawnSync`, `typeCheck`, `lint` and `getLocalFile` (use `Executor.spawn`); the per-file methods of `TypeChecker` (use `TypeChecker.checkProject`) and of `Linter` (use `Linter.check`); the component and file listers of `SysExecutor` and `WorkspaceExecutor`; `increaseBuildNum` and `decreaseBuildNum`; `LibInfo.libInfos` and `AppInfo.appInfos` (use `LibInfo.infosOf(workspaceRoot)`); the workflow step registry (a step carries its own `run`); and `toIosInfoPlistUsageDescriptions` (use `usagePlistKeys` from `akanjs/native/config`).
 
   **Features**
-
   - **Validation and schemas.** `fieldValueExpectation` and `fieldListExpectation` (`akanjs/constant`) are the one check the server and `purify` share; `JsonSchemaModelOptions` takes `constraints: true | false`; `sampleOf()` samples inside `minlength`/`maxlength`. A primitive scalar can declare `static isWireValue(value)` beside `static jsonSchema`, and `st.tool` accepts any scalar that declares the two.
   - **Data model.** `crudEndpointsOf(refName)` and `slicePageArgs` (`akanjs/common`) name a model's generated endpoints for the server mount, the client and the MCP verb lookup; `serializeValue`, `deserializeValue`, `FieldPlan.find(model)` and `plan.entryOf(key)` (`akanjs/constant`); `operatorShorthandOf(value)` (`akanjs/document`); `replicaIdxOf(value)` (`akanjs/common`).
   - **Coded errors.** `ClientRouteError`, `ClientRuntimeError`, `WebkitError`, `UiError`, `ConfigValueError`, `EnumLookupError`, `ScalarError`, `CommonValueError`, `RouteConventionError`, `RestRequestError`, `EventStreamError`, `StoreDeclarationError`, `StoreStateError`, `AgentToolError`, `AgentSurfaceError`, `ConstantDeclarationError`, `ConstantValueError`, `DocumentDeclarationError`, `DocumentQueryError` and `FetchClientError`. The `errorCodes` guideline lists every code.
@@ -155,7 +423,6 @@
   - **Subpaths.** `akanjs/server/lifecycle/hostPlatform` (`system32Path`, `tarCommand`, `treeKillCommand`, `shellWord` and the rest), `akanjs/server/buildContract`, `akanjs/server/artifact/devBuildRecovery`, `akanjs/common/moduleConvention`, `akanjs/native/config` (`APP_PERMISSIONS`, `usagePlistKeys`, `BASE_PLUGINS`, `APP_CSP`), `@akanjs/devkit/pipeline/plan`, `@akanjs/devkit/verify/*` and `@akanjs/devkit/workflow/specs`.
 
   **Fixes**
-
   - An SSR page no longer goes blank for a moment after it loads: the location sync wrote the same query again as a new object, and a layout's client component that redrew for it threw away the server HTML of the page below. `ShellState.set` compares values, not references.
   - `usePageLocation()` on an SSR page keeps the query the page was drawn with while a navigation loads, and a shallow change's query too; a shallow change made while a navigation loads ends that navigation's pending state at once.
   - A phone app's page opened straight from a push or a deep link no longer slides out under a swipe back and stays out.
@@ -194,7 +461,6 @@
 - Akan.js 3.4.0. Read **Upgrade notes** before releasing an app that runs 3.3.0: a native app's floor is iOS 18.4 and Android System WebView 122, a built CSR page is script chunks under `csr/_akan/`, `AKAN_SSR=false AKAN_CSR=true` serves the CSR document where it served the API alone, a native build calls the domain its `routes` name, and a desktop app posts update reports.
 
   **Highlights**
-
   - **Hosted apps.** `option.hostApps({ path, apps, admit })` lets one server serve other built apps under a path. Each is a process of its own with its own env and database, started on the first request under `<path>/<name>` (0.1 to 0.2 s for a small app) and stopped once idle. `admit` names the caller to the app (`HostContext`) and can name a tenant, which gets a process and data of its own. A stopped app is started again for its cron jobs, and its API, websocket, `/mcp` and CSR pages all run under the mount.
   - **A CSR page starts faster.** `akan build` writes the page as content-hashed script chunks, and a route's chunk is read at its first visit; each locale's dictionary is a file the page reads only for the locale it is in; and a first script of about 20 kB sends the start's reads while the bundle is still loading. On a Galaxy S23 an app of 196 routes went from 17.5 MB tokenized at every start to 7.6 MB, first paint from 1.55 s to 1.17 s and the JS heap after start from 125 MB to 48 MB; the per-locale dictionary then took a two-locale production app's first paint from about 1.2 s to 1.03 s.
   - **A server without SSR.** `AKAN_SSR=false AKAN_CSR=true` answers every page path with the built CSR document and starts no RSC worker (the minimal app runs in one 64 MB process), and `option.setCsrHead(fn)` names that document's title, meta tags and canonical link per request.
@@ -205,7 +471,6 @@
   - **`akan code`.** `--profile office` runs the agent in any folder, lean and headless; a `task` sub-agent can run in the background of a warm `--rpc` process; and the engine continues a cut reply, repairs a broken tool call and checks its compaction summary.
 
   **Upgrade notes**
-
   - **Native floors.** `akan build-ios`, `start-ios` and `release-ios` build for iOS 18.4 and later (it was 16.0), and `android.minWebViewVersion` defaults to 122 (it was 94) and takes no lower value. akanjs's page code uses iterator helpers, which WebKit has from 18.4 and Chromium from 122: below them every query and mutation threw before it was sent. Rebuild the app. A store build made after this is offered to iOS 18.4 and later only, so iPhone 8, 8 Plus and X are no longer served; an older Android WebView sees the shell's "update Android System WebView" screen. A config that sets `android.minWebViewVersion` below 122 is refused: remove the key or raise it. A page opened in Safari before 18.4 still fails the same way.
   - **CSR build output.** A built CSR page loads script chunks and its locale's dictionary from `csr/_akan/csr/`: a deployment that copied only `csr/*.html` out of the build copies `csr/_akan/` with it. Run `akan sync` (a build does) so `lib/usePage.ts` is regenerated. A query endpoint a page calls at start is sent early at the next start from a record of the last one, so it is called once more when the page stops asking for it between the two: a read that is not safe to repeat should be a mutation. The dev CSR artifact (`AKAN_DEV_CSR=artifact`) and MCP App views stay one file.
   - **`AKAN_SSR=false AKAN_CSR=true`.** A deployment that set both used to serve the API alone and now serves the CSR document; drop `AKAN_CSR` to keep it api-only. `AKAN_SSR=false` alone is still an api-only server.
@@ -219,7 +484,6 @@
   - **Types that gained a member.** A `switch` TypeScript checks for exhaustiveness, or a value built by hand such as a test fake, needs the new case or field: `CodeAgentEventBody` (`task_start`, `task_end`, `tasks`), `CodeAgentErrorKind` (`malformed_output`), `CodeAgentState.tasks`, `CodeAgentProfile.paths.dirs`, `NativePermission` (`"microphone"`), `RouteArgInfo.kind` (`"breakpoint"`), `PipelineActionName`, `AppPipelineStageInput` and `PipelinePlanActionStep` (`desktop-ota`), `WindowInfo.auxiliary`, `WindowApi` and `WindowHandle` (`setLevel`, `setContentProtection`), a `DesktopContext` (`devServer: null` and `launch.openedUrls`), and `MigrationListItem` and `MigrationPlanResult` (`irreversible: string | null`). `FetchClient.paginationArgs` is a function, `FetchClient.paginationArgs(sortKeys?)`; `FetchClient`'s `origin`, `http` and `ws` are getters and `WsClient.url` can change; a `RouterInstance` an app passes in receives `refresh(options?)`; and `bootCsr` takes a second argument the generated entry passes.
 
   **Features**
-
   - **Hosted apps.** `apps` is a record or a function `(name, tenant)` to a spec whose `env` is all the app gets beside the few variables a process needs; `admit(req, name)` runs before every request and socket, ahead of the lookup, and answers with a `Response` or `{ headers, context, tenant }`. An app reads the caller with `.with(HostContext)` (`{ nullable: true }` for `null`) or `HostContext.of(context)`; the host drops every `x-akan-host-*` header a caller sends and the app believes the value only with its host's token. A redirect or cookie the app sends is moved under the mount, a `__Host-` cookie included. `ServerHold.acquire(reason)` and `ServerHold.during(reason, work)` in `akanjs/service` keep an app up for work no open request shows (`{ stopWaits: false }` for work its owner ends itself), and a queue or scheduled job holds while it runs. Every `cron` wakes its stopped app for its next tick: `cron(expr, { wake: false })` opts out, `wake()` names the next due time, and `ServerWake.watch` names one from other code. An app that fails to start answers 503 and is retried after a wait that doubles from 1 s to 30 s. An app's `/mcp` names its resource under the mount. A host with hosted apps runs one traffic replica. An app name is lowercase letters, digits, `-` and `_`; a tenant name up to 64 letters, digits, `-` and `_`.
   - **Hosted pages and prefixes.** An app started with `AKAN_SSR=false AKAN_CSR=true` serves its CSR document under the mount, in a tab or an iframe: the server writes the mount into `<base>`, the client reads it (`getMountPath()` in `akanjs/base`), the router sees `/en/list` while the browser shows `/apps/ticket/en/list`, and API calls, sockets, `resolveServerUrl`, dictionary files and fonts go below the mount. `x-forwarded-prefix` counts only over a unix socket or from a proxy `AKAN_TRUSTED_PROXIES` lists once `AKAN_PREFIX_ADOPT=trusted-proxies` is set. A root URL written by hand is not moved, and server-rendered pages are not served under a mount.
   - **CSR.** `<Link prefetch>` and `router.prefetch` read a CSR route's chunks, and a CSR `Link` prefetches on hover and focus; a native build packs the chunks and dictionary files its page can reach, so an over-the-air update fetches only what changed; `akan-native` warns about a `<script src>` of another origin; `router.setLang` turns the page once the other locale's file is in; early reads go only to the page's own origin and the server the app calls, are replayed only for the account that recorded them and are dropped by a write or `resetAuth`. `setCsrHead` may return a `Response`, writes `og:*` names as `property`, and gives up after 3 seconds. `AKAN_SSR` and `AKAN_CSR` read `True`, `FALSE` and surrounding spaces.
@@ -234,7 +498,6 @@
   - **CLI.** The `add-field` and `add-enum-field` workflows reach a library (`--app shared`) and take `--optional` (`-O`); a dictionary chain out of the conventional order is a warning on apply. `akan preview` says whether to declare `preview.signIn`, that `--anonymous` was passed, or that the session did not reach the page. A dev server suspended for idleness also compares source modification times every 2 seconds, so a save wakes it when macOS reports the change late.
 
   **Fixes**
-
   - A model whose slice declares no list gets its `sig` entry: `store(sig.<model>)` threw at module load and every page answered 500 while `akan verify` and `akan test` passed.
   - A workspace that installed akanjs from npm builds the framework's own client components (`.loading(…, { atPress })`'s press fallback, the partial-commit outlet) under the id the server refers to them by.
   - A CSR page whose top or bottom inset is 0 no longer paints its collapsed bar, which showed under `navbarMotion: "page"`.
@@ -262,7 +525,6 @@
 - 0c6dc44: Akan.js 3.3.0. Read **Upgrade notes** before deploying an app that runs 3.2.0: secret env values leave the build, every page enforces a script policy, a browser session moves to cookies with a one-hour token, the image runs as uid 1000, pages load their client runtime per route, and the surface 3.2.0 deprecated is removed.
 
   **Highlights**
-
   - **Pages load what they use.** A server-rendered page loads the stores, endpoint descriptors, constants and dictionary texts of the modules its client code names, the exports and object members it writes out (`Memo.Zone.View`, `Field.Text`), the icons it names, and no store, immer or agent library unless it uses one. In the sample apps the median route of `apps/akan` went from 535 KB to 304 KB of JS (brotli) and an empty page from 202 KB to 171 KB; the lightest route of a 236-route app went from 466 KB to 290 KB. `akan quality runtime` names the file and line that keep a route on the whole runtime.
   - **Secrets stay out of the build.** `akan build` leaves the secret values of `env/env.server.<env>.ts` out of the server it builds. The server reads each from an environment variable and does not start while one is unset; `akan secret-env <app>` lists them and writes a Kubernetes Secret or a dotenv file.
   - **Script policy.** Every HTML response enforces a `script-src` that names each script the framework writes, so the browser refuses any other inline script. `scriptHashes()` and `scriptNonce()` name a page's own, and `/_akan/csp-report` receives the browser's reports.
@@ -274,7 +536,6 @@
   - **CLI.** `akan code` ships as `@akanjs/code` and asks before a shell command; `akan preview` opens pages signed in and `[param]` routes at declared examples; `akan start` boots the backend beside the first build; a whole-app lint runs about four times faster.
 
   **Upgrade notes**
-
   - **Secret env.** `akan build` no longer writes a secret value of `env/env.server.<env>.ts` into the server: a string under a secret-sounding key (password, secret, token, apiKey, privateKey, accessKey, webhook, aesKey, …) at any depth, or a URL with a password in it. The server reads each from a variable named after its place in the env file (`security.sso.google.clientSecret` from `SECURITY__SSO__GOOGLE__CLIENT_SECRET`; `security.jwtSecret` is `JWT_SECRET`, and `database.postgres.url`, `.password` and `.insightUrl` are `POSTGRES_URL`, `POSTGRES_PASSWORD` and `POSTGRES_INSIGHT_URL`) and exits with `secretEnvMissing`, naming each one, while one is unset. Before deploying an image built with 3.3.0, run `akan secret-env <app> --env <env>` and give the server those variables: `--format k8s --out <file>` writes a Secret to reference with `envFrom`, `--format dotenv` a file for `bun --env-file`. Rotate the values that images built before 3.3.0 still hold. A secret-named key whose value the env file computes or imports stops the build: write the string at the key, or `process.env.<NAME>`, which the build leaves as your own read. A key the rule does not recognise (`stripeKey`, a `salt`) stays in the build. `akan start`, `akan test`, `--profile` builds and desktop and mobile builds are unchanged. `SecretEnv.read` and `SecretEnv.json` take no fallback, and `SecretEnv.check()` throws instead of returning a report.
   - **Script policy.** Every HTML response sends `script-src 'self' 'nonce-…' 'sha256-…' 'strict-dynamic' 'wasm-unsafe-eval'` with `report-uri /_akan/csp-report`. An inline script of your own needs `scriptHashes("sha256-…")` in its page's or layout's `.head()`, or `nonce={scriptNonce()}`; a `<script src>` written in JSX needs the nonce; an `onclick="…"` attribute or a `javascript:` URL moves into a handler. Deploy once with `AKAN_CONTENT_SECURITY_POLICY_REPORT_ONLY=on` and read the `[ScriptPolicy]` warnings to find them. The bootstrap script adds the client entry, so `load` and `DOMContentLoaded` can fire before any client code runs: check `document.readyState` before listening, and have a browser test wait for something the hydrated page does. Route state and Flight chunks are `<script type="application/json">` blocks, and the markup has no `<script type="module">` tag for the entry. A proxy or CDN that sets its own `Content-Security-Policy` must allow the app's scripts or leave the header to the app. A frame of your own that draws another server's HTML through `srcdoc` uses `McpAppHost.framePath`. `AKAN_CONTENT_SECURITY_POLICY_SCRIPT_SRC` replaces `'wasm-unsafe-eval'`, and `AKAN_CONTENT_SECURITY_POLICY` still replaces the whole policy.
   - **Sessions (`@libs/shared`).** A browser's access token lives one hour. An app that mounts `Auth.User` or `Auth.Admin` renews it; one that mounts neither calls `refreshSession`, or its open tabs go anonymous an hour after sign-in until the next navigation. `session.cookieOnly` is on: a server-rendered page's sign-in, SSO and refresh answers carry `jwt: ""` and no `refreshToken`, and the page authenticates by cookie; hand the answer to `setAuth` and read the account with `getAccount()` / `getSelf()`. Set `session: { cookieOnly: false }` in `env/env.server.<env>.ts` to opt out, for a page that needs the token itself or is served as the client-rendered view on the server's own host. A native shell, a client-rendered app on another origin, a server and a test keep a seven-day token in the body, asked for with `x-akan-session-tokens: body`: an edge that answers CORS preflights from its own list adds that header. Your own endpoint answering with `makeAccessTokenResponse` passes the request, `makeAccessTokenResponse(token, { req })`. `RevokedSessions.accessTokenDays` is gone; `deniedSeconds` is how long a revoked session stays refused. A Redis ACL that lists channels allows `<key prefix>ws:revoke`. A verification code requested minutes before the deploy answers as wrong once.
@@ -292,7 +553,6 @@
   - **CLI and tooling.** A failed `akan lint` exits 3, and a problem in an env file is reported by position alone. `ssh2` is an optional peer: a workspace that tunnels to a cluster environment runs `bun add -d ssh2` and sets `SSH_TUNNEL_PRIVATE_KEY_PATH` or `SSH_TUNNEL_PASSWORD`, since the built-in default credential is gone. `akan start` binds the port `PORT` names (`AKAN_DEV_PORT` still wins). `akan dbup` publishes Redis and Postgres on loopback in a new `local/docker-compose.yaml`; change the `ports` of an existing one by hand. The base Biome config turns `noUnnecessaryConditions` off (set it to `warn` in your own `biome.json` to keep it), a new workspace pins Biome 2.5.15, and `useArraySortCompare` warns on a `.sort()` with no compare function. The first `akan sync` after upgrading reorders the lib imports of generated files once. Code that builds an `AppConfigResult`, `LibConfigResult` or `DockerImageConfig` by hand adds `workers: {}`, `installRuns: []`, `crossBuild: false` and `env: {}`. Run `akan agent install` to pick up the shorter agent guide and skills.
 
   **Features**
-
   - **Client runtime.** `akan sync` writes one piece per module under `lib/__client/` and the page runtime `lib/usePage.ts`; a slice, init, view or edit object carries its model's reference (`_runtime`), so `Load`, `Model` and `Data` load that model alone; a route's dictionary is packed by module with the API descriptions in a file of their own (`Translator.ready(lang, key)`); an object's members and a file's exports are modules of their own, a workspace's own `Field` wrapper included; client entries the same routes load are one file; each `react-icons` icon ships once; a page runs one copy of `akanjs/client`; the form-field agent tools, `Dialog.LegacyModal` and the gesture library load on first use; `ShellState` in `akanjs/client` reads the path, theme and toasts without the store; client files under 1 KB are served compressed; a build writes `route-files.json`; and the development server loads what a production page loads.
   - **Rendering and navigation.** `usePendingNavigation()` and `pendingClassName` on SSR and CSR alike; `.loading(…, { atPress: true })`; a query-only move keeps the page drawn instead of remounting it behind its `.loading()`; `router.backOrReplace(href)`, and `router.backOrFallback()` closes a tab the app opened; server route levels and CSR layers start their renders together, sharing a query two levels ask; a tab is drawn before it shows; a partial commit renders the page alone when only a param or query no layout declares moves; `.config({ overlay })`, `navbarMotion: "page"` and `stackOn`; `Dialog.Modal` plays a leave animation (`data-leaving`); `isNotFoundView()` and `isRedirectMove()`; the HTML cache answers `X-Akan-Cache: BYPASS` with `X-Akan-Cache-Reason` for a page it does not keep, holds a not-found URL out for 60 seconds at most and stores a page as the bytes it streamed; a page asks for its stylesheet before its chunks.
   - **Server and data.** `workers`, `AppWorker.spawn` and `AppWorker.pathOf`; `option.setErrorReporter` and `option.setClientReport`; `akan_endpoint_*`, `akan_page_*`, `akan_route_cache_lookups_total`, `akan_db_statement*`, `akan_live_rooms`, `akan_room_replay_bytes` and `akan_pubsub_buffered_messages`; `AKAN_RSC_WORKER_MAX_CONCURRENCY` and `AKAN_RSC_WORKER_MAX_QUEUE`; `rscFirstRenderMemory` under `AKAN_MEMORY_LOG=1`; `WsCredentialRevocation.revoke`; `SignalSerializer.httpRoutesOf`; `configureSignalTest({ enableModules })`, and a signal test's fetch opens its socket on first use; a handler may return a constant with an `.optional()` field unset (`ServerReturnModel`); a loader sends at most 500 keys a query and asks for each key once; every page of a list is one SQL text and an insight one statement; under `akan start` the API answers while the first build runs.
@@ -304,7 +564,6 @@
   - **Agent guide.** The generated `AGENTS.md` gains a Read First section and is about 9% smaller, the path rules a fifth shorter, and the skills no longer repeat a rule the agent already loaded. The published packages leave `CHANGELOG.md`, `ARCHITECTURE.md` and `CONTRIBUTING.md` in the repository.
 
   **Fixes**
-
   - A page no longer shows a broken character where React's 4 KB output buffer ended inside a multi-byte character (Korean, Japanese, an emoji).
   - A built `main.js` sets its build's env before React loads: `bun main.js` on a host with no `NODE_ENV` loaded React's development build and failed every server render.
   - A query or mutation called with an empty path argument fails with `base.error.requiredArgument` before it is sent, and an API path that names no endpoint answers a JSON 404 `routeNotFound` instead of the page.
@@ -336,7 +595,6 @@
 - 038d918: Akan.js 3.2.0. Read **Upgrade notes** before deploying an app that runs 3.1.1: unguarded endpoints, log levels, the `Err` class, loaders, SQLite transactions, exit codes and a CLI version check change behaviour.
 
   **Highlights**
-
   - **`agentService.loop`.** A server-side agent run over the `/mcp` tool catalogue, in-process, with `toolkits`, `remotes` (other MCP servers), `clientTools` (a screen the member has open), `ask` (a question parked between runs), `answer`, overflow retry, and a read rule that counts what a run reads as untrusted. `plug(AgentToolsRole)` runs the catalogue as a given account; `mcp: "agent"` keeps an entry off `/mcp` for the in-process agent only.
   - **Akan Graph and Akan Studio.** `get_graph` (MCP) returns the Akan Graph, read from source with no dev server: models, scalars, slices, endpoints with guards, services, jobs, adaptors, routes, layouts, the framework itself, and the Change Map for `since: <revision>`. `akan start` serves Studio at `/_akan/studio`, and it opens from the CLI and the editor.
   - **Editor support.** `@akanjs/language` resolves names Akan.js derives (`fetch.initMemoInPublic`, `st.do.setNameOnMemo`, `this.memoService.listByName`) and ships `akan-language-server`. The VS Code / Cursor extension opens a module side by side, runs `akan verify` and workflows, and publishes from CI to the VS Marketplace and Open VSX.
@@ -346,7 +604,6 @@
   - **Native.** `external-view` on Linux (Wayland and X11) with `sendKey`; Android 12 launch crash fixed; AppImage relaunch; tighter CSP, external-link, temp-folder and update defaults.
 
   **Upgrade notes**
-
   - **Guards.** An endpoint, slice query or pubsub room that declares no guards is refused with 403; open it with `[Public]`. Outside local operation a server whose signals declare a guardless endpoint stops at boot and names each one. `AKAN_UNGUARDED_ENDPOINTS=open` answers them as before. A slice whose `guards` leaves out `root` mounts no root list or insight. `guard(name)` refuses until `canPass` is overridden.
   - **`Err`.** Every `Err` is one class, `Err` from `akanjs/common`, and an `AkanError`. `err.code` is always set (a generalized failure's code, else its status's code), so `{ ...err }` now holds it. `Err.NotFound.is(error)` also requires status 404. Check across a page bundle and the framework with `Err.is`, not `instanceof`. `setErrorConstructor`, `HttpClientOptions.ErrorCls` and `FetchClient.build`'s `Err` option are deprecated.
   - **Coded failures.** The signal, service, server, route-tree, RSC and client facets throw coded `AkanError`s instead of a bare `Error`; messages and statuses are unchanged. A production 500 shows the status reason and code only. `bun run error:codes` lists the codes. A failed tool call and a failed agent turn carry a `code`.
@@ -376,7 +633,6 @@
   - **Other.** `LLM` stream endings are read more completely: a cut tool call ends as `length`, and unparseable arguments in a finished answer get `argsError` and the code `invalidArgument`. `ConformanceEnv.has` fails instead of skipping when `AKAN_TEST_REQUIRE_BACKENDS=1`. A new workspace has no `patches/` folder, no `agent:sample:*` scripts and one `setup:agent` script; `create-akan-workspace` no longer hangs when `akan` is not on PATH.
 
   **Features**
-
   - **Agent.** `Agent.Chat` modals and toasts stack above the panel and its header takes a node; the tool row is the `AgentToolRow` override slot; a restored transcript that ends on an unanswered `askUser` reopens on it; a turn its caller stops is billed at what the provider plausibly charged, and every turn the quota passes is billed.
   - **Rendering and navigation.** `{ static: true }` page apps answer a host that asks for script-less HTML; `i18n.localePrefix: "as-needed"` serves the default locale unprefixed; a route guard receives `{ path }` and `signedIn({ path })` adds `?redirect=`; a failed route level or `Load.Stream` draws a notice with "Try again" in its own place; `router.refresh()` in CSR no longer reloads the document; a lazy chunk the server no longer serves reloads the page once; `forwardVisitor: false` keeps a render cacheable; a query takes `signal` and identical in-flight queries share one request.
   - **Data.** `create<Model>Many(rows)` runs every row through `_preCreate`, `_postCreate` and the document hooks; `bulkWrite` runs in one transaction; a cascade removes a long array's documents 200 ids at a time; `Binary` arguments are typed `Uint8Array<ArrayBuffer>`; a hidden `.optional()` field is optional in create inputs; store form setters and writes cost about one copy of the state; `onError` on store writes receives the failed request's dictionary error.
@@ -386,7 +642,6 @@
   - **Types and styling.** A new app's default style is Pretendard with -3% letter spacing, even sizes from 12px, 150% line height for wrapping text and `leading-auto` for one line.
 
   **Fixes**
-
   - A dev page keeps its styles after a stylesheet change arrives with a pages rebuild; idle-suspended dev servers apply every save, stay awake when work arrives, and stop cleanly; `[BarrelAnalyzer] ERROR scan failed` is gone; a backend replica's builder answer no longer reaches its replacement.
   - A page that renders a string of 1024 characters or more renders and hydrates whatever its lines say; a page cut off by a disconnected client, or one that streamed an error, is no longer cached; partial RSC commit (`AKAN_PUBLIC_RSC_PARTIAL_COMMIT=1`) patches real pages, replays patches from cache and cancels overtaken navigations.
   - In production, a render error no longer reaches the browser as its message; reading the client address from a crafted forwarded header no longer stalls the server; `happy-dom` peers ask for `^21.0.4`; the pi agent packages move to 1.5.2, dropping undici and minimatch advisories.
@@ -405,7 +660,6 @@
 - 39d5902: Akan.js 3.1.1. Read **Upgrade notes** before deploying an app that runs 3.1.0: sessions, proxies, the status routes and a few boot checks change, and `akan lint` gains gates a workspace adopts with a baseline.
 
   **Security**
-
   - **Build files.** In 3.1.0, `/_akan/styles/` and `/_akan/fonts/` resolved an encoded `..` against the whole build folder, so a request such as `/_akan/fonts/..%2fserver%2fpages-<hash>.js` could read any file in it, the server bundle and `base-artifact.json` included, through the gateway too. They now serve only from the build's `styles/` and `fonts/` folders. Upgrade any internet-facing 3.1.0 deployment.
   - **Session cookie.** Outside local the session cookie is `__Host-jwt:<appName>`, a name a browser accepts only from the app's own host over HTTPS at `Path=/`, so a sibling subdomain or a parent domain can no longer plant one. A request that carries the session cookie more than once reads as signed out — on the server, in SSR fetches, on websockets and in the browser — and an `Authorization: Bearer` header still wins. The server expires the duplicated copies of an unprefixed session cookie it can name (a local server's `jwt:<appName>`, or a name a library adds with `SessionCookies.watch(name)` from `akanjs/common`) and logs the name, the count and the host, never a value. A cookie name is trimmed of space and tab only, as RFC 6265 does, so a name padded with other whitespace never reads as a `__Host-` cookie. Outside local, `libs/shared` moves its SSO state, sign-up token and refresh cookies to `__Host-` names too, and reads a refresh cookie sent twice as absent.
   - **SSO origin.** `libs/shared` no longer builds the provider's `redirect_uri` from a cookie the sign-in page set. The server takes the origin from the request, trusting `x-forwarded-host` and `x-forwarded-proto` only from a trusted hop, and outside local refuses a host that is not the app's own with `shared.error.invalidSsoOrigin`. The native SSO start uses the same origin and check.
@@ -415,7 +669,6 @@
   - **CLI sign-in.** `akan login` prints a code such as `BCDF-GHJK` beside the sign-in URL: type it on the sign-in page to approve, and never type a code that did not come from your own terminal. The URL and its QR code carry only a login id, `RemoteAuthCode.loginIdOf(deviceCode)` from `akanjs/common`; the device code the CLI polls with is never in the link, so neither the code nor the session can be taken from it. A cloud serving `/remoteAuth` itself asks for the code: it accepts a poll only by a device code in the UUID form the CLI mints, registers a short-lived pending login under `loginIdOf` it, rate-limits that anonymous poll, approves only when `RemoteAuthCode.matches(deviceCode, typed)` holds, expires the login after three wrong codes, and hands the session out once. A cloud that does not still signs the CLI in, without the code.
 
   **Upgrade notes**
-
   - **Sessions.** Every visitor of a server-rendered page signs in once more; a CSR bundle keeps the token it stored until its `libs/shared` refresh fails. Native apps keep `jwt:<appName>` in secure storage and stay signed in. The `jwt:<appName>` and bare `jwt` cookies and the bare `jwt` secret-storage key are no longer read, and sign-in, sign-out and `initAuth` delete them; code that reads the cookie by a hard-coded name calls `authTokenKey()`. The app shell no longer signs a visitor in from a `?jwt=` query parameter, and `initAuth` no longer writes back a cookie it only read. `cookies()` from `akanjs/fetch` and `getCookie` / `cookies()` from `akanjs/client` read a name sent more than once as unset, percent-decode values, and no longer unwrap `j:` JSON values; the new `cookieJar()` in both returns every occurrence, with `read(name)`, `all(name)` and `readJson(name)`. `setCookie` escapes whitespace, control characters, `;`, `,`, `"`, `\` and a lone `%`, so `getCookie` reads the value back; a `%XX` its caller encoded is written unchanged. `removeCookie` writes `Secure` when it deletes a `__Host-` or `__Secure-` cookie. Deprecated: `parseCookieHeader`, `readAuthToken` (use `readSessionToken(CookieJar.parse(header))`), `cookieHeaderHasAuthToken` and `AppWsData.cookies` (use `jar`).
   - **SSO hosts.** Outside local, SSO accepts only the app's own hosts: the `routes` domains in `akan.config.ts`, `AKAN_SUB_ROUTE_HOSTS`, `<app>-<environment>.<serveDomain>`, the `hostname` option or `HOST_NAME` (`BackendEnv.hostname` now also takes a list, such as the apex and `www`, whose first name is the one links, the issuer and mail use), `AKAN_ALLOWED_HOSTS` (which, once set, also refuses every host it leaves out) and `AppHosts.declare(hosts)` from `akanjs/common`. Declare every host users sign in on before upgrading. A build with `web: false` records no `routes` domains, so list its hosts in `AKAN_ALLOWED_HOSTS`. A sign-in or sign-up left unfinished across the upgrade starts again, and a web session cannot be refreshed past it. `getSsoOrigin`, `NativeSso.publicOrigin` and `shared.error.invalidSsoCallbackMissingOrigin` are removed, and `readRefreshTokenCookie` takes the request.
   - **Proxies.** A proxy at a public address that terminates TLS or rewrites `Host`, such as a CDN, must be in `AKAN_TRUSTED_PROXIES` even where you never set it: otherwise the app reads `http` and the inner host, so MCP OAuth metadata, the SSO `redirect_uri` and absolute URLs come out wrong and browser mutations are refused as cross-site. If you already set the list, a private-range ingress it does not name is no longer trusted (add it), and the caller now comes from the right-hand walk of `X-Forwarded-For`, not `X-Real-IP`, so your proxy must set or append `X-Forwarded-For`.
@@ -440,7 +693,6 @@
   - **Agent guide.** Run `akan agent install` and commit what it writes: `AGENTS.md`, the scoped `AGENTS.md` files, `.claude/rules/akan/`, `.claude/skills/akan-*`, `.agents/skills/akan-*` and `.cursor/rules/akan-*.mdc`. Your `CLAUDE.md` and `.cursor/rules/akan.mdc` pointers are kept. Nothing reads `docs/AI-DEVELOPMENT.md` or `docs/GENERATED.md` anymore, so a workspace created before this release can delete them; `akan doctor` reports them.
 
   **New**
-
   - **Navigation guards.** `router.addNavigationGuard(guard)` keeps a page with unsaved work. `guard({ kind, from, to })` is asked before every in-app move — `push`, `replace`, `back`, a `Link`, a deep link, the browser's back and forward, a native back button or swipe, and the in-page agent's `navigate` and `goBack` — and returns the function that removes it. `useNavigationGuard(guard)` from `akanjs/webkit` registers one for the page that is on screen. Answering `false`, throwing or rejecting keeps the page, and `router.navigation()`, which now also follows `back()`, rejects with `NavigationRefused`. A refused browser back or forward is undone before the page redraws, and an async guard that later allows it replays the move. Guards answer one at a time, and a move started while one decides is refused. Redirects, `notFound()`, `setLang` and moves off the origin are not asked; a closing tab is `beforeunload`'s.
   - **Transactions.** Every service has `this.transaction(fn)` and `this.afterCommit(fn)`. `transaction` runs `fn` as one database transaction over every model and returns its value, typed; when `fn` throws it rolls back and rethrows that error. A transaction opened inside another joins it with no savepoint, so what the inner one wrote before throwing still commits if the outer catches the error. On Postgres a failed statement aborts the whole transaction even when caught, so `transaction` rolls back and rethrows it. On SQLite it holds the database's only write lock, so keep `fn` short and never wait on the network inside it. `afterCommit(fn)` runs `fn` after the commit and before `transaction` resolves, never after a rollback, and at once outside a transaction; a callback that throws is logged, not thrown. Cache, `memory`, outside calls and `listenPost` listeners, live sync included, are not part of the transaction: the listeners run after the commit. A task the transaction started without awaiting never joins it once it has ended. `@Transaction()` from `akanjs/server` is deprecated in favour of `this.transaction`.
   - **Writes that keep `updatedAt`.** `{ touch: false }` leaves `updatedAt` as stored, so bookkeeping such as a lease heartbeat or a mirrored snapshot no longer reads as an edit in `updatedAt` periods and sorts. Query-level writes take it in their options (`updateOne`, `updateMany`, `updateById`) or as `.set(update, { touch: false })` on the generated `update<Filter>` / `updateOne<Filter>`, and run no hooks, as before. The document path takes it as `doc.save({ touch: false })`, `pickAndWrite(id, data, { touch: false })` and `pickOneAndWrite(query, data, { touch: false })`, with save hooks and live sync running as usual.
@@ -478,7 +730,6 @@
   - **`akan quality scan`** also warns about a `lib/` module or `ui/` entry whose comments pass 1 % of its lines once it holds five (`akan.comment.density`), a `// deprecated` comment that should be a `/** @deprecated */` tag (`akan.comment.deprecated-marker`), an export in an app's `common/`, `webkit/`, `srvkit/` or `ui/` that only tests use (`akan.global.test-only-export`), and a `*Kind` / `*Type` / `*Mode` enum value compared in three or more files outside its module (`akan.global.kind-branch`).
 
   **Fixes**
-
   - `save()` on a document of a model with a `field.secret` field, or one read with a `select`, writes only the fields it changed, as for any other document, and after `refresh()` too. It wrote back every field the document held, undoing what another write changed in between, such as a counter's increment or a status move. A field the read left out is written only when you set it. Outside production, saving a document that was never read, which still writes every field it holds, logs a warning once per model.
   - A pubsub publishes `0`, `false` and `""`, which it dropped with `Failed to serialize data`; a `{ nullable: true }` pubsub (or one returning `Any`) delivers `null`, and publishing `undefined` to it delivers `null`.
   - An endpoint's answer keeps the `""` a nullable `String` field holds, so a field declared `field(String, { default: "" })`, in a model or an embedded scalar, reaches the client as `""` rather than `null`. An argument or input left `""` is still sent as not given.
@@ -526,7 +777,6 @@
 
 - ce817b6: The `external-view` native plugin (`akanjs/client/native/external-view`) shows a third-party page first-party over a desktop window: a browser profile of its own, navigation held to the origins it was opened for, an init script for the top document, `evaluate`, a trusted `sendKey`, `capture` of its content, `setMuted`, `clearData`, autoplay with sound by default, and `load` / `loadFailed` / `gone` (it reloads, and is rebuilt when its browser process ends, counting `restarts`) / `consoleMessage` (warn and up by default, with source and line, rate-capped) events — every method on Windows, most on macOS 14+. The `window` plugin adds `placeOnDisplay({ display | index, bounds, unit: "logical" | "physical", fullscreen })`, `setDecorations`, `setCursorVisible`, `setMinSize` and `create({ frameless })`, and `native.desktop.window.frameless` opens the main window without a frame. `AkanServer.start({ schedules: false })` runs no internal.
 - 17aa243: `akan build` writes one single-file view per `.app()` to `mcp-apps/<name>.html`, beside `csr/`. The server reads it for that app's `ui://<app>/apps/<name>` resource. `akan start` writes the views to `.akan/artifact/mcp-apps/` when a host first reads one, and again after a save, without rebuilding the CSR bundle.
-
   - **What a view bundles.** The view bundles the app's page with its `.render()`, `.head()`, `.loading()` and `.guard()` replaced by functions that draw nothing. It therefore carries only the modules the page's `.app()` loads reach.
   - **Its root layout.** The view sits under the root layout that renders `System.Provider`. That layout's `McpAppRoot` gives it the theme, fonts and providers, and the `_overrides.tsx` over the page re-skin it as they do the page: one on the root layout's folder, or on a folder above it that holds no layout of its own, wraps that layout as it does on the web, so it also reaches the toasts and approvals the layout draws. A synced lib page, linked under `page/(libs)`, is trimmed like any other.
   - **Size.** A host loads one file, so a view inlines every module its loads reach, a `lazy(() => import(…))` included. The view build marks each `const X = lazy(…)` pure, so one that nothing renders — a barrel's, the page's own that only its `.render()` drew, or one an `_overrides.tsx` manifest's import brings in — is dropped with the module it imports. A `lazy()` called anywhere else stays.
@@ -537,7 +787,6 @@
 - ce817b6: `akan sync` now refuses a test at the `lib/` root and a module test that is not named after the one module file it covers. A module keeps one suite per role (`chatMessage.signal.test.ts`, `ChatMessage.Zone.test.tsx`), so `chatMessage.trim.signal.test.ts` is refused just like `chatMessage.trim.signal.ts`. `akan quality scan` reports a test at the `lib/` root under `akan.layout.lib-facet-file`. Upgrade note: move a `lib/<model>.signal.test.ts` into `lib/<model>/`, fold every `<model>.<topic>.signal.test.ts` into `<model>.signal.test.ts` as a `describe` block, and move a suite that drives several modules into `srvkit/`, like `libs/shared/srvkit/guards.signal.test.ts`.
 - ce817b6: A module's `*.signal.test.ts` / `*.service.test.ts` may import the runtime's `node:*` and `bun:*` modules (`no-import-external-library-in-test.grit`); third-party packages stay refused there.
 - ce817b6: Phone web bundle updates move to protocol v2.
-
   - **Path:** a binary reads only its own native API's manifest, `<url>/<platform>/<channel>/<nativeApi>.json`, so two store generations on one channel each take their own fixes.
   - **Envelope:** that file is one envelope holding the manifest's bytes, the signer's `keyId` and the signature, so a CDN can never pair a new manifest with an old signature.
   - **Keys:** `native.updates.publicKeys` lists 1 to 3 trusted keys, the online signing key first. `publicKey` stays as the one-key form.
@@ -551,7 +800,6 @@
   Upgrade note: no phone binary that shipped with `updates` reads the new layout. Rebuild the binary before publishing, and point a signer at the new path. `akan pack-update` writes a schema 2 template.
 
 - ce817b6: CLI fixes for the OTA and Akan Cloud commands:
-
   - **One exit-code rule for the OTA commands.** `akan pack-update --against`, `akan push-update` and `akan register-binary` exit 2 when the pack needs a new store build. `push-update` also exits 2 when the project rejects the release. Any other failure exits 1. Each command's `--help` lists these codes.
   - **Akan Cloud refusals are read from the status and the whole response body**, so a server `Err` key is found wherever it sits in the body. When the server asks a pack commit or binary registration to retry, the CLI waits at least its `Retry-After`, and stops at once if that wait would pass the deadline. A storage PUT that gets a 429 or 503 also waits its `Retry-After`, up to a minute.
   - **Runner prompts fail fast when stdin is not a terminal.** This covers picking a script for `akan script`, installing a database mode's packages, choosing the scp env server, entering a Windows test target, going on past a platform test that did not pass, and confirming a `deploy-akan` publish. Each one used to read the piped input as its answer. Each now fails with what to pass or set instead.
@@ -564,7 +812,6 @@
   Upgrade note: a CI step that answered one of the runner prompts above through stdin now fails. Pass the argument or set the value the error names.
 
 - ce817b6: A phone web bundle release can start revoking an update signing key, and the config keeps the revocation.
-
   - **Start one:** `akan publish-update --platform ios|android --revoke <keyId,...>` (`akan-native update publish ios|android --revoke <keyId>`, repeatable) revokes keys of `updates.publicKeys`; `--reset-sequence` adds `resetSequence` to that release. `akan update-keygen` prints each key's keyId.
   - **Keep it:** `native.updates.revokedKeys` lists the keyIds every phone release revokes, so a release published from a fresh checkout still revokes them. A release carries `revokedKeys`, the channel's published revocations and `--revoke` together, and warns about a revocation the list does not hold.
   - **New binaries:** a phone build trusts none of the keys `revokedKeys` lists, though `updates.publicKeys` still holds them, so a fresh install never takes a release a revoked key signs. A config whose `revokedKeys` covers every key is refused. A desktop release signed with a revoked first key warns that installed desktop apps keep trusting it until a binary with another first key replaces them.
@@ -574,7 +821,6 @@
   Upgrade note: the akan CLI needs native build API 0.12.0, so install matching versions of akanjs and @akanjs/cli; an older one is refused.
 
 - ce817b6: Fixes for over-the-air updates on a phone, plus the upload commands they were missing.
-
   - **Hung releases:** a release on trial whose page hangs in a script now rolls back while the app runs.
     - The ready timer starts with the page, not when it finishes loading.
     - A page that does not answer gets a fresh renderer: a new web view window on iOS, an ended renderer process on Android.
@@ -588,7 +834,6 @@
   - **`akan register-binary <app> --platform --distribution`:** registers the store build `release-*` made, with a pack of the same commit, which goes up and stops the same way. It refuses when the two provide different native APIs.
 
 - ce817b6: `updates.report: { url }` has a phone post what became of each web bundle release, so whoever publishes sees rollback rates.
-
   - **Events:** downloaded, applied, confirmed, rolled back (timeout, relaunch, hang, failed check at start) and failed (download, file hash, disk, signature, manifest).
   - **When:** at the next launch or return to the foreground, 20 to a request. Events wait until the server takes them, at most 100.
   - **Identity:** a random install id that lasts as long as the install, not a device identifier, and nothing about the user.
@@ -602,7 +847,6 @@
 
 - ce817b6: An app's pipeline can ship its native web bundle over the air: `{ use: "ota", targets?, platforms? }` runs after `deploy` in its own `ota` phase, followed by an `after-ota` slot. It is opt-in, so an app without it runs build → docker → deploy as before. By default it packs every native target that declares `native.updates` for both iOS and Android, and a named target without `updates` is a plan error. The plan's step carries `with: { app, targets, platforms }`, and `akanjs/common` exports `pipelineOtaPlatforms` and the `PipelinePlanOtaStep` type. An executor parsing plans with an older `akanjs/common` refuses a plan that holds `ota`.
 - 8ba25ec: Data migrations: a change that reshapes stored documents ships a script in `apps/<app>/script/migration/`, which every environment runs the same way.
-
   - **`akan create-migration <name> <app>`** writes `script/migration/<yyyyMMddHHmm>_<name>.ts`, a default-exported `migration(title)` from `akanjs/server` with empty `.plan()`, `.apply()` and `.verify()` stages, which also takes `.param()`, `.rollback()` and `.config()`. A migration writes only through `table(refName)`, which records every value it changes.
   - **`akan migrate <app> [list|plan|apply|verify|rollback] [id]`** runs them locally, and `bun main.js ops migrate` takes the same arguments in a built image. `plan` prints a `planHash`, and `apply --expect <planHash>` refuses when the data changed since that plan was reviewed. `--json` prints the result as the last line, even when the command line itself is refused; the exit code is 0 on success, 2 when the command, a parameter or the id is wrong, 3 when verify finds problems (an apply's changes stay committed), and 1 otherwise.
   - **Runs are recorded in the app's own database** (`_akan_migration_run`, `_akan_migration_change`) under a lease, so one runs at a time; `db-export` and `db-import` carry them along, and no insight query can read them. `rollback` restores what an apply changed, deletes the rows it inserted or copied, skips a row edited since, and still works once the script is deleted, then with the default undo. `.config({ transaction: false })` commits as it goes, and a failed run is left `partial` to resume.
@@ -619,7 +863,6 @@
 - ce817b6: `@akanjs/devkit/subspace` keeps the push and pull flow; its report text moved to `SubspaceReport` (`@akanjs/devkit/subspaceReport`) and its work on a subspace's clone to `SubspaceClone` (`@akanjs/devkit/subspaceClone`).
 
   Upgrade note: code that imported these from `@akanjs/devkit/subspace` reads them from the new modules:
-
   - `formatSubspaceStatuses`, `formatSubspacePushResults`, `formatSubspacePullResult`, `formatSubspaceEnvUpload` and `formatSubspaceDiff` are `SubspaceReport.statuses`, `.pushResults`, `.pullResult`, `.envUpload` and `.diff`.
   - `Subspace.anchorFile`, `memberDirs`, `subspaceOwnedDirs`, `secretsMarkers` and `holdDir` are static fields of `SubspaceClone`.
   - `Subspace.workspaceOnlyEntries` is gone; `Subspace.retiredConfigFile` names the file a subspace never receives.
@@ -639,7 +882,6 @@
 
 - 8ba25ec: A failed `akan typecheck` or `akan build` prints its diagnostics once, on stderr. The CLI's error handler printed them a second time on stdout, so anything reading both streams got every diagnostic twice.
 - ce817b6: CLI fixes:
-
   - **No prompt on a piped or closed stdin.** A missing argument, option, app, library, package or module fails at once with an error that names it. Before, the prompt read the piped input as its answer and printed it: `echo "$TOKEN" | akan upload-secret` without a NAME echoed the token into the log.
   - **`akan build`** bakes the build's own environment into the route and CSR bundles. That is the root `.env`'s `AKAN_PUBLIC_ENV` (`--env` on a desktop or mobile build): the same environment the server env plugin and the Dockerfile use. A shell `AKAN_PUBLIC_ENV` that named another one used to make SSR throw "env/env.server.<env>.ts is not in this build".
   - **A workspace on an older akanjs.** A workspace whose native API is older than 0.12.0 is refused with "install matching versions of akanjs and @akanjs/cli", instead of crashing on a missing function.
@@ -649,7 +891,6 @@
 - ce817b6: Security: a server-side call to another server no longer carries the visitor's session. Server code answering a visitor's request used to send the visitor's `Authorization` header or auth cookie, and their `x-real-ip`, with every call it made, so a `fetch.clone({ origin })` toward another origin handed that server the visitor's token for this one. Now only a call to this server forwards them; a clone toward another origin, any clone of one, and a call given another `{ origin }` send only the client's own `jwt`, the one `fetch.clone({ jwt })` was given. Upgrade note: a server that relied on the forwarded session now receives a signed-out call; give the clone the token it should send (`fetch.clone({ origin, jwt })`).
 - ce817b6: `akan` cloud commands read `--host` and the root `cloud.host` the same way: as the URL's origin and path, with a trailing slash removed, so a trailing slash, an uppercase host or a default port no longer names a separate sign-in. Upgrade note: a login saved under a host spelled with a trailing slash, in uppercase or with `:443` is not found under the normalized spelling; run `akan login` once more.
 - 18f0bd8: Fixes from a CodeQL code-scanning and code-quality pass:
-
   - The `"use client"` check that the build runs on every module no longer backtracks exponentially on leading block comments (about 30 one-line comments hung the build), and it no longer reads `/* a */ x /* b */ "use client"` as a directive.
   - A package `exports` wildcard target with more than one `*` has every `*` replaced, as Node does, in the build's resolver and the barrel-imports plugin.
   - A tunnel agent ignores a gateway heartbeat outside 1 s to 5 min and keeps the 30 s default; Bun runs a NaN, negative or over-2^31 interval every millisecond.
@@ -667,7 +908,6 @@
 
 - 50afb48: A Tailwind class with a bracket nested inside its arbitrary part, such as `[[data-theme=light]_&]:block`, `has-[[aria-expanded=true]]:opacity-100`, `[&_[data-slot=x]]:p-2` or `[&:has([data-state=open])]:p-1`, now compiles. The source scanner cut each one at the inner `]`, so Tailwind never saw the class and its rule was left out of the built CSS without a warning. The candidate cache's version is bumped, so the scanner reads every file again on the next build instead of reusing the cut classes.
 - bd6f9e6: Dependency refresh for the published packages:
-
   - **React 19.3.1** (`react`, `react-dom`, `react-server-dom-webpack`), together with the 19.0.9 / 19.1.10 / 19.2.9 backports of the same day.
   - **Majors**: `chalk` 6, `commander` 15, `fontaine` 1, `firebase` 13 (optional peer), `happy-dom` / `@happy-dom/global-registrator` 21 (optional peers; CSS and iframe loading are now off by default).
   - **Minors and patches**: `lexical` and every `@lexical/*` 0.52, `typebox` 1.3.37, `@biomejs/biome` 2.5.14, `@inquirer/prompts`, `@tailwindcss/node` / `tailwindcss` 4.3.3, `dayjs`, `immer`, `ignore`, `ora`, `string-width`, `subset-font`, `tailwind-merge`, `tailwind-variants`, `protobufjs`, `react-icons`, `@react-spring/web`, `@playwright/test`, `@types/bun`, and `bullmq` / `ioredis` to their latest 5.x.
@@ -684,7 +924,6 @@
 
 - ce817b6: An external view shows `native.backgroundColor` until its page's first frame, and a Windows app's executable names the app as its company when `desktop.publisher` is unset instead of keeping Bun's own ("Oven"), which Explorer and Windows Firewall's prompt showed.
 - 9ee3a60: Guideline text (`akan guideline show <name>`, MCP `get_guideline`) catches up with 3.1.0:
-
   - `workspaceOnboarding`, `conventions` and `ssrRule` gate a signed-in layout with `.guard(() => signedIn())` from `@libs/shared/webkit`, which a new workspace has only with `create-workspace --libs true`. `ssrRule` says a crawler gets a late redirect as a real 3xx.
   - `queryRule` and `workspaceRecipes` count `purge<Filter>` among a filter's methods, and `queryRule` says which queries a purge refuses.
   - `workspaceRecipes` and the `akan-store` skill list `invalidate<Model>()`, and the `workspaceRecipes` page sample no longer awaits its view.
@@ -710,7 +949,6 @@
   `--public-env <file>` on `release-ios`, `release-android`, `pack-update`, `push-update` and `register-binary` builds the web bundle with exactly those values, taken from a JSON map or a store build's `bundle.json`; the shell's and `.env`'s other `AKAN_PUBLIC_*` are dropped. `pack-update --against` repeats what that store build recorded, and a pack whose values differ needs a new store build (exit 2). `register-binary` repeats what the store build recorded.
 
 - ce817b6: Native app fixes:
-
   - **Desktop updates keep the installed app's signer.**
     - On macOS, an app signed with a Developer ID team refuses a downloaded release that the same team did not sign.
     - On Windows, an app whose exe has a valid Authenticode signature refuses a release whose exe isn't signed by the same subject. The check runs in PowerShell, Constrained Language Mode included. Where AppLocker, SRP or WDAC keeps PowerShell from running, a signed app refuses every release, since none can be checked; update such PCs with the installer.
@@ -726,7 +964,6 @@
 
 - ce817b6: `router.push` / `router.replace` take `{ shallow: true }`: on an SSR page a query-only change writes the URL and the store without asking the server for the page, and back/forward between such entries stays shallow. `Tooltip` draws on the overlay layer and flips to the side with room, so it no longer clips inside a scrolling list or widens it. An SSR document links `rootLayout().manifest()` at `/manifest.webmanifest` (the basePath's own when it is visible), which the server answers, instead of a `data:` URL. An input smaller than 16px is drawn at 16px on a touch screen, where iOS would zoom into it, and a caller's own `text-*` still sets its size. `BottomSheet` reports a dismissal once and never on mount, locks the page while open, pads for the safe area, and opens on the overlay layer above the frame. Upgrade note: `Tooltip`'s bubble is no longer in the DOM until it opens; a test that read it beside its trigger reads the trigger's own text instead.
 - 07b8248: A new lint rule, `no-conditional-st-hook`, runs on every `.tsx` under `apps/` and `libs/`. It reports an `st` hook that does not run on every render:
-
   - The hooks it checks are `st.use.*`, `st.slice.<name>.use.*`, `st.sel`, `st.ref`, and the last step of `st.tool(…)` (`.exec` / `.card`), `st.useState(…)` (`.init`) and `st.expose(…)` (`.value`).
   - It reports them on the right of `||`, `&&` or `??`, in a ternary branch, an `if` / `else` body, a `switch` case, a loop or a `catch` block, and in a callback that a component hands to a call or a JSX prop.
 
@@ -751,7 +988,6 @@
 - ee190b9: On Windows, a generated root layout named its layout files with backslashes, as in `page\_layout.tsx`. The names appear in the route-convention errors that `resolveRouteModule` and `assertGuardOnChain` throw. They now use `/` on every OS (`page/_layout.tsx`), so the generated file reads the same everywhere.
 - ce817b6: `rootLayout().viewport({ fitCover, interactiveWidget, themeColor })` writes the document's `viewport` and `theme-color` meta, on the server and in the CSR shell; a native app draws under the notch by default, and a per-theme `themeColor` follows a theme switch. Route heads now merge root first: a deeper `.head()` replaces the `<title>`, a `<meta>` with the same `name` or `property`, and a canonical, manifest or icon link, and keeps the rest. Upgrade note: a page that restated its root's manifest, icon or theme tags can drop them, and an ancestor's head now renders under every page that writes its own.
 - 17aa243: A route can check who may open it before anything on it renders. `rootLayout()`, `layout()` and `page()` take a `.guard(fn)` stage, declared at most once per route. It receives the route's typed arguments and `lang` (a layout's guard gets no `children`). It refuses with `router.redirect()` or `router.notFound()`, or with `getSelf({ unauthorize })` from a guard. The new `signedIn()` helper in `libs/shared/webkit` does the last of these.
-
   - **Server render.** Every guard in the chain runs in order before any layout body starts, root layout first, and before the route's arguments are checked. A redirect after an awaited query is now a real 307, and a not-found is a 404. Before this, a refusal raised inside a layout body after I/O arrived as a late, in-stream redirect. A query inside a guard that the server refuses with 403 or 404 (an owner check, for example) answers not-found, so the page does not tell anyone the record exists.
   - **Client navigation.** A page's layers wait for its guards. Their verdict is kept by what the guards read, so a move that changes only a query no guard reads keeps it. It lasts while a layer of that location is on screen. Only the page in front asks: a parked page, or the one under the current page during a swipe back, asks nothing. Back in front, a cached page included, it asks again in the background while what it drew stays; a refusal moves the router and blanks it, and a failure shows as a failed render. A legacy page keeps the props it was let in with while a new location is checked. A guard that moves the router ends the chain, and the page draws nothing. A refused or failed check runs again when its layer is retried. Root layouts are drawn once for every page and are not gated themselves, but their guards still run in each page's chain, and a legacy page under them waits for them too.
   - **A refusal shows nothing of what it refused.** The not-found page that a guard's `router.notFound()` answers is drawn under the layouts above the refusing guard only, with no route head; a guard that throws a string is cut the same way. A path no page matches asks the guards of the layouts its not-found would be drawn under first: a redirect answers as one, and a refusal keeps only the layouts above it.
@@ -764,7 +1000,7 @@
 - ce817b6: The refusal a desktop build gives when its server bundle holds an env secret names the bundle file and the env file with `/` on every OS, as the rest of akan's messages do, instead of `apps\demo\env\…` on Windows.
 - 576df96: An MCP App view or CSR shell that draws `@lexical/code-prism` under a `lazy()` component no longer fails with `ReferenceError: Prism is not defined` (a host shows "The page failed to load."). These single-file bundles don't split, and Bun (1.4.4 included) runs a module that only an `import()` reaches with its ESM imports ahead of its CommonJS ones, whatever their order, so the Prism language files ran before the `prismjs` they extend. A vendor module's bare import of a module that may run late now goes through a shim that imports the same specifier, so it runs where it is written. ES module targets and packages that declare `sideEffects` are left to the bundler, so a bundle changes by the shims alone.
 - b56d305: The generated barrels (`cnst`, `db`, `dict`, `sig`, `st`, and the facet indexes) list modules in name order instead of the order the filesystem returns them, so two machines building the same commit produce the same CSR bundle. A store action or state key that two stores both define was decided by that order; it is now decided by module name.
-- ce817b6: `akan subspace push` and `akan subspace plan` name the setting behind a refused branch: `` Branch "x" is not pushable. `subspace.pushableBranches` in the workspace root akan.config.ts allows: main, develop, debug ``. The message used to say only where the subspace settings live.
+- ce817b6: `akan subspace push` and `akan subspace plan` name the setting behind a refused branch: ``Branch "x" is not pushable. `subspace.pushableBranches` in the workspace root akan.config.ts allows: main, develop, debug``. The message used to say only where the subspace settings live.
 - ce817b6: `fetch.clone({ retry })` and a call's `{ retry, idempotencyKey }` retry an unreachable server, a 502/503/504 and a 429 after its Retry-After on a jittered backoff, within the call's one deadline; a mutation retries under one `Idempotency-Key`, and the server runs a mutation once per key, caller and arguments, answering a repeat with the first result (409 `base.error.idempotencyInFlight` while it runs) — a signed-out call, or one whose handler returns a `Response`, runs every time. The websocket client reconnects on a jittered exponential backoff (`ws: { reconnect, headers, tls, onStateChange, onRevoked, onError }`), sends a server-side client's token with the upgrade, numbers each room's frames, drops a repeat and calls `onResync` at a hole, and a resubscribe gets the frames it missed since its own subscribe replayed by a solo server on the built-in pub/sub (a Redis-backed or custom adaptor, and a `pubsub(Binary)` room, resync instead). `Model.upsertById(data, { preserveTimestamps })` writes a record under its own id with no hook. An insight field sums with `accumulate: { $sum: "<field>", ...condition }`. A `process` job's backoff takes `maxDelay` and its internal an `onFailed` dead-letter hook. Fixes: a live slice's `.live({ payload: "id" })` reaches its rooms; Tailwind v4's `top-(--x)` shorthand compiles; the root layout's manifest link is in the document head, where Chromium reads it.
 - Updated dependencies [4fc3902]
 - Updated dependencies [ce817b6]
@@ -954,7 +1190,6 @@
 ### Minor Changes
 
 - ccf2ae2: A CSR dev page — `?csr=true`, `/__csr`, and every native dev build — updates in place on save instead of reloading.
-
   - `akan start` serves the CSR page as a module registry: each module is its own factory, and a save sends only the
     modules it changed. A component edit keeps hook and DOM state (React Fast Refresh), a store edit keeps the store,
     and a build error shows the overlay and recovers without a reload.
@@ -981,7 +1216,6 @@
   for the current user under `%LOCALAPPDATA%\Programs\<app name>`, where the updates plugin swaps the app without an
   administrator, with a Start menu shortcut and an uninstall entry. `/S` installs silently and `/RUN` starts the app
   afterwards, and a PC without the WebView2 Runtime gets it. The program is not code-signed yet.
-
   - What can fail without touching the installed app comes first: WebView2, then the new files, unpacked beside the
     folder. Only then is a copy of the app running from the folder stopped, found by its path, and the folder swapped by
     two renames. A swap that fails puts the old folder back, and with `/RUN` the app left in place starts again.
@@ -1022,7 +1256,6 @@
   `ctx.launch.exit(code)` after its setup ran past the launch phase's 3 s quits the app, since its window exists by then.
 
 - ccf2ae2: An installed app updates itself: a phone its web bundle over the air, a desktop app the whole app.
-
   - `native.updates: { url, publicKey, channel?, readyTimeout? }` in `akan.config.ts`, per target too, the target's
     fields winning. It brings the runtime's `updates` plugin. A channel left unnamed is the backend env the binary is
     built for (`main`, `develop`, `debug`, …), so a `build-desktop` app (`debug` unless `--env` names another) takes
@@ -1081,7 +1314,6 @@
     releases wait to be uploaded, and the `bin` downloads in `.akan/cache/bin`.
 
 - ccf2ae2: An app image carries the server env of the environment it runs and no other.
-
   - `env/env.server.ts` imports every environment's file, so `akan build` used to bundle all of them into `server.js`:
     anyone holding the image of one environment could read the keys of every other. The backend build now keeps only
     `env.server.<AKAN_PUBLIC_ENV>.ts`, the environment the generated Dockerfile fixes, and swaps each other
@@ -1120,7 +1352,6 @@
 - ccf2ae2: A desktop app can carry the app's own server: with `native: { desktop: { server: true } }` in `akan.config.ts`, or
   `desktop.server` on one target, `akan build-desktop`, `akan start-desktop --release` and `akan publish-update` put the
   backend `akan build` made into the app, so it works on one computer with no backend elsewhere.
-
   - The build stages what the backend build wrote into `apps/<app>/.akan/desktop/server` — `main.js`, `server.js`, the
     chunks, `akan.build.json`, `private/`, and any `.node`, `.wasm` or file asset a bundled package brought — without the
     Dockerfile, the RSC worker, the console, `csr/` and `public/`. Its packages install there first
@@ -1262,7 +1493,6 @@
   The runtime ships inside `akanjs` (vendored, not published on its own), so an app installs nothing extra for it.
   It generates each target's native projects under `.akan/native/<target>/build/<platform>` and loads the web
   root it assembles in `.akan/native/<target>/web` from the production CSR build — nothing native is committed.
-
   - **Configuration (`akan.config.ts`).** A `native` section, and each of its `targets`, takes `appName`, `appId`,
     `fileName`, `version`, `buildNum`, `basePath`, `indexPath`, `icon`, `splash`, `permissions`, `plugins` (builtin
     ids such as `iap`), `deepLinks`, `ios.{infoPlist, entitlements, files}` and
@@ -1289,7 +1519,6 @@
     `/` starts on its target's home, and a target opened in a browser is a web device.
 
   **Breaking, with a migration path.**
-
   - Delete the app's `ios/`, `android/`, `mobile/` folders and `capacitor.config.*`: `akan sync`, `akan doctor` and
     `akan quality scan` now refuse them in an app root and say why.
   - Move Capacitor settings to the keys above; `google-services.json` goes to `native.android.googleServices`, and
@@ -1370,7 +1599,6 @@
 
 - ccf2ae2: Three grit rules keep app and lib code off the browser APIs that behave differently inside a native app, and each
   message names what to use instead.
-
   - `no-document-cookie` (error): an `app://localhost` page on iOS, macOS and Linux keeps no cookies, so
     `document.cookie` reads empty and drops writes in the app. Use `getCookie` / `setCookie` / `removeCookie` from
     `akanjs/client`.
@@ -1413,7 +1641,6 @@
   Both now read the status first and throw with it, matching `getFile`, which has always done so.
 
   Three failures were being swallowed the same way and now surface:
-
   - `uploadEnv` returned the parsed error body, which is a truthy object, so **a failed env upload reported success**
     and the project went on to build against env that never arrived.
   - `getRemoteSelf` and `getRemoteAuthToken` are written to catch and answer `null`; with nothing thrown they
@@ -1429,7 +1656,6 @@
 
 - ccf2ae2: A CSR page or layout whose async render throws says so, a cached page whose layout redirected renders again, and a
   dev client module that imports a macro builds.
-
   - An async render that rejected used to leave its layer blank with nothing in the console, since the promise's
     failure was dropped. It is now logged with the stack and the layer it belongs to (`render of page 2 of
 /:lang/home failed: …`).
@@ -1451,7 +1677,6 @@
 
 - ccf2ae2: A native dev build's API calls and sockets go through the dev gateway, so a phone on the same network — or the
   simulator, the emulator and a desktop app — reaches `akan start` without a reversed port.
-
   - A page the gateway served calls its own origin: `getEnv().serverHttpUri` is `<page origin><api prefix>` and the
     websocket follows it, unless `AKAN_PUBLIC_SERVER_URL` names a server. A release build is unchanged.
   - The iOS, Android and desktop hosts carry the method, the body and the request headers, `authorization`
@@ -1463,7 +1688,6 @@
   - `NativeWebDir` lists the web root in `/`-separated paths on Windows too.
 
 - ccf2ae2: A native app can sign in through the system browser and hear the callback on every desktop OS.
-
   - `akanjs/client/native` exports `authSession` and its `AuthSessionApi` type, the runtime's system-browser sign-in,
     and `isNativeShell()`, true in any native shell; `isNativeApp()` stays iOS and Android only.
   - `getServerOrigin()` in `akanjs/base` is the server's origin as a browser outside the page opens it. For a page the
@@ -1496,10 +1720,10 @@
   `./node_modules/@akanjs/devkit/lint/*.grit`form the template already used is correct. Rule changes now reach a
 workspace on`bun update`with no command to run. Two merge behaviours decided the split:`overrides`concatenate,
 so the generated-file opt-out moved there from`files.includes`, which \_replaces* and would silently drop the base
-list the moment a workspace added one exclusion of its own. Because Biome moves rules between groups across minors
-(`noUnnecessaryConditions`is`nursery`at 2.4 and`suspicious`at 2.5, and the old position is a hard error), the
-base config and the Biome version travel together:`biomeBase.ts`pins the version`createWorkspace`installs
-instead of resolving`latest`.
+  list the moment a workspace added one exclusion of its own. Because Biome moves rules between groups across minors
+  (`noUnnecessaryConditions`is`nursery`at 2.4 and`suspicious`at 2.5, and the old position is a hard error), the
+  base config and the Biome version travel together:`biomeBase.ts`pins the version`createWorkspace`installs
+  instead of resolving`latest`.
 
   **The conventions body moved into the managed block.** It now ships as the `conventions` guideline and renders
   between the `akan:agent` markers, so `akan agent install` refreshes it. `AGENTS.md.template` carried a _second_,
@@ -1542,7 +1766,6 @@ instead of resolving`latest`.
   needs a human decision.
 
 - ccf2ae2: `akan.config.ts` reaches the native settings a store release needs, and an app keeps a different id on each store.
-
   - `native.android.push` (channel, `smallIcon` relative to the app folder, `color`) and `native.ios.privacy` (the iOS
     privacy manifest) pass through, per target too.
   - `native.icon` takes `{ image, backgroundColor }` and `native.splash` the runtime's `{ image, backgroundColor,
@@ -1608,7 +1831,6 @@ autoHide, timeout }`, besides a path.
   error a plugin raised while loading a file names that file without a line, unless its message already names it.
 
 - ccf2ae2: fix(dev): the incremental builder's default memory ceiling is 2GB, up from 1.2GB
-
   - With no `AKAN_BUILDER_MAX_RSS_MB` set and no memory limit to take a share of, `akan start` now recycles its
     builder past 2GB instead of 1.2GB. apps/akan's builder peaks near 950MB holding the SSR registry's patcher through
     a route build, and arming CSR adds a second patcher, which left 1.2GB little room above ordinary work.
@@ -1618,7 +1840,6 @@ autoHide, timeout }`, besides a path.
 - 5f53462: fix(cli): scaffolds name their guards, and the mobile and package commands do what they say
 
   Guards and templates:
-
   - The module scaffold's slice is `{ root: Admin, get: Public, cru: Admin }` when the workspace mounts libs/shared,
     and `{ root: None, get: Public, cru: None }` — closed until you name a guard — when it does not; its sample slice
     and the sample app's `inPublic` take `init({ guards: [Public] })`. `cru: Public` is gone.
@@ -1638,7 +1859,6 @@ autoHide, timeout }`, besides a path.
   - `akan add-field --default now` (and every Date default) writes a thunk, `() => dayjs()`.
 
   CLI and mobile:
-
   - iOS usage-description keys map to Apple's real Info.plist keys (`NSPhotoLibraryAddUsageDescription`,
     `NSPhotoLibraryUsageDescription`, both location-always keys) instead of `NS` + the option name.
   - A non-main server's `assetlinks.json` also lists `<appId>.debug`, so a debug build's App Links can verify.
@@ -1660,7 +1880,6 @@ autoHide, timeout }`, besides a path.
   transitive module, never the import that caused it.
 
   Two rules now hold the line, symmetric by design:
-
   - `no-import-server-in-client.grit` runs on client files (`ui/`, `webkit/`, `page/`, `*.store.ts`, every `.tsx`) and
     bans `*.document` / `*.dictionary` / `*.service` / `*.signal` modules, `srvkit/`, package `server` entrypoints
     including `akanjs/server`, and the `db` / `srv` / `sig` / `dict` / `option` / `useServer` barrels.
@@ -1695,7 +1914,6 @@ autoHide, timeout }`, besides a path.
 
   The refresh is written for a cloud that rotates the refresh token on every use and treats a second use as theft,
   revoking every session of the account, browser included:
-
   - It runs under a lock beside `~/.akan/config.json`, held across CLI processes, and re-reads the file once it has
     the lock, so of two commands started together only one refreshes and the other uses its result. A lock whose
     holder has exited is taken over; one whose holder is still running is waited for, and a refresh is never made
@@ -1757,7 +1975,6 @@ autoHide, timeout }`, besides a path.
   builder picks it up, down from about 200ms.
 
 - ccf2ae2: perf(dev): a CSR dev save is patched by the resident builder, without spawning a build worker
-
   - The dev builder keeps the CSR registry's graph, manifest and module factories in memory and compiles a save itself.
     A save no longer pays for a build worker's spawn and imports (about 130ms on minimal) or a pass over every module
     file, and `app.js` is rebuilt from memory after the patch is announced.
@@ -1835,7 +2052,6 @@ autoHide, timeout }`, besides a path.
   bumped so extractions cached under the old pattern are re-read.
 
 - 5f53462: `akan start` sizes its boot wave against the machine instead of always booting one app at a time.
-
   - With no `--concurrency`, the wave is `min(apps, half the memory budget / ~1.8GB per app, cores / 4)` and never
     below one, so a laptop boots its apps together while a small container still staggers them — which is the case
     the old default of 1 existed for. 1.8GB is a cold boot's peak: the SSR registry's boot build adds a build worker
@@ -1850,14 +2066,12 @@ autoHide, timeout }`, besides a path.
   - `--concurrency <n>` is unchanged as an override and is clamped to the number of apps selected.
 
 - ccf2ae2: feat(dev): a dev save now says where its HMR latency went
-
   - Each save carries epoch-ms marks from the file watcher to the page: the first fs event and the watcher's flush,
     the builder picking the batch up, the build worker's spawn, start and imports, the update on disk, the send, the
     backend's broadcast, and the page receiving and applying it. The page keeps the last 64 in `__AKAN_HMR_TRACES__`.
   - `AKAN_DEV_WATCH_DEBOUNCE_MS` sets how long the watcher collects changes before it hands a batch over.
 
 - ccf2ae2: The dev module registries load packages that used to take the whole vendor file down with them
-
   - A module that reads `import.meta` (jotai's and zustand's ESM builds) no longer makes the vendor file a SyntaxError:
     `import.meta` is the module's own `{ url }`, as in a browser module, with no `env`, so an `import.meta.env` check
     branches as it does in the ESM bundle. `import.meta.url` is an http URL instead of this machine's `file://` path.
@@ -1943,7 +2157,6 @@ autoHide, timeout }`, besides a path.
   `AKAN_DEV_WATCH_DEBOUNCE_MS=80` restores the old window.
 
 - 2d8de1c: fix(devkit): executor, doctor, barrel and code-agent fixes from the devkit/cli bug sweep
-
   - **Workspace apps, libs and packages are listed in name order**, not in the order the file system answered. It
     shows in pickers, `akan context` / `akan doctor` listings, the `## Workspace` lines `akan agent install` writes,
     and the order a lib's `docker.preRuns` / `postRuns` land in a generated Dockerfile, which is now the same on every
@@ -2071,7 +2284,6 @@ agentTurn`. The scalar now lives in `akanjs/fetch` and `FetchClient` itself forc
   `public/` and `private/` stay, because `syncAssets` symlinks them into each consuming app.
 
   Three more places the same gate was one-sided:
-
   - `akan doctor` walked `context.apps` only. It now walks libraries too and reports `lib-root-unknown-entry` beside
     the existing `app-root-unknown-entry`.
   - `akan quality scan` warned on an unexpected app root _file_ and nothing else — not a library root file, and not a
@@ -2126,7 +2338,6 @@ agentTurn`. The scalar now lives in `akanjs/fetch` and `FetchClient` itself forc
 
 - 5f53462: A server-side loopback fetch follows the port the process was actually run with, so a container started with
   `PORT=80` renders instead of failing every page with `base.error.serverUnreachable`.
-
   - `getEnv().serverPort` fell back to a literal `8282` on the server side, and only `akan start` ever set
     `AKAN_PUBLIC_SERVER_PORT`. A production image overriding the Dockerfile's `ENV PORT=8282` therefore bound one
     port and pointed the RSC worker's `fetch.*` at another; the SSR render failed on every route, with no other
@@ -2210,7 +2421,6 @@ signing in — /mcp login <name>`, and later calls to that server answer the sam
 
 - ccf2ae2: `akan start-desktop`, `start-ios` and `start-android` print a page's log once, at the level it was logged, and say a
   boot came up in one line
-
   - A boot that comes up prints `cmdc ios ready · iPhone 16 · http://localhost:8283 · 12.4s` and nothing else; its steps
     (prepare, build, install, launch) are debug. A boot that fails prints every step it took ahead of the error. A native
     config warning still prints as it happens.
@@ -2270,7 +2480,6 @@ signing in — /mcp login <name>`, and later calls to that server answer the sam
   for the directive. `*.store.ts` is added by name, being client-only by role while carrying no directive.
 
   The name is matched by shape, a lint rule having no way to know which slices exist. The generated one is `init`
-
   - `Capitalize<refName>` + `Capitalize<suffix>`, so it always carries two capital-led segments; requiring the
     second is what keeps a hand-written `initPayment` / `initSession` endpoint out, and `initializeSomething` was
     never at risk since `init` is followed by a lowercase letter there. A custom endpoint spelling the generated
@@ -2321,7 +2530,6 @@ signing in — /mcp login <name>`, and later calls to that server answer the sam
 
 - ccf2ae2: `akan start` replaces its backend one restart at a time, so saves in quick succession can no longer leave a second
   gateway holding the port.
-
   - A save whose restart came due while the previous one still waited for the old backend to exit used to signal the
     same process again and then spawn a second backend beside the first. The host kept the one that lost the port,
     restarted it on every save, and the untracked one went on answering. A restart that comes due now runs after the
@@ -2400,7 +2608,6 @@ signing in — /mcp login <name>`, and later calls to that server answer the sam
   `akan build` compiled `main.ts`, `server.ts`, the RSC worker and the console runtime with `minify: true`, which
   includes `identifiers`. Renaming every class in a server bundle is renaming the only identity several parts of
   the framework read back at runtime:
-
   - `serve()` gives each service `new Logger(this.constructor.name)`, so a production log line read
     `[P6e] ... Updating 0 Floors' Awairs Latest Air Data` — the class the message came from is exactly what a log
     filter (`akan logs --child`, `--grep`) needs and the one thing the record no longer carried.
@@ -2440,7 +2647,6 @@ the server rendering errored: document is not defined`) and a ~1KB server body h
   conditions to the target's defaults, so `browser` still wins. The target itself has to say server.
 
 - ccf2ae2: feat(dev): SSR pages load their client code from a dev module registry
-
   - Under `akan start`, an SSR page's `"use client"` code now comes from a module registry under
     `.akan/artifact/ssr-dev`, the same machinery the dev CSR registry uses, instead of the route chunks. React and the
     akanjs vendor facets stay the import map's, so the page keeps one React and one store registry. The route chunks and
@@ -2818,7 +3024,6 @@ create-module` and `akan create-scalar`. The scaffolding halves of those two com
 ### Minor Changes
 
 - 23d43b3: Harden dev host recovery during failed builds:
-
   - Defer builder/backend recycle while a generation's build is still failing
   - Merge deferred invalidate batches so restarts cover every skipped change
   - Recover the builder with exponential backoff instead of giving up
@@ -2828,7 +3033,6 @@ create-module` and `akan create-scalar`. The scaffolding halves of those two com
   - Announce recovered pages/css state after a degraded boot succeeds
 
 - 18abf71: Improve dev server stability:
-
   - Add `isPortInUseError` utility for detecting EADDRINUSE across Bun versions
   - Stop crash-looping replicas after max boot failures in dev mode (`akan start`)
   - Handle parent IPC disconnect to prevent orphaned gateway/child processes
@@ -2840,7 +3044,6 @@ create-module` and `akan create-scalar`. The scaffolding halves of those two com
   - Add integration tests for config-edit restart and boot-failure recovery
 
 - 23d43b3: Improve the mobile Capacitor workflow:
-
   - Auto-declare default Capacitor plugins in the app package.json before iOS/Android launch
   - Expand mobile runtime peer dependencies and workspace-root preflight installs
   - Derive repo-scoped default bundle ids to avoid Apple portal collisions
@@ -2856,7 +3059,6 @@ create-module` and `akan create-scalar`. The scaffolding halves of those two com
 ### Patch Changes
 
 - d56a8f0: Ship Pretendard as the default font for newly created apps:
-
   - Bundle Pretendard woff2 files under the app template `public/fonts`
   - Declare `fonts` with `default: true` in the generated root `_layout.tsx`
 
@@ -2871,7 +3073,6 @@ create-module` and `akan create-scalar`. The scaffolding halves of those two com
 ### Minor Changes
 
 - 595390a: feat: UiOverride 시스템 및 \_overrides.tsx 지원 추가
-
   - `akanjs/ui/UiOverride` 추가: `Provider`, `createOverridable`, `useUiOverride`, `override` API로 UI 컴포넌트 커스터마이징 지원
   - 모든 akanjs UI 컴포넌트(Button, Modal, Select, Table 등)에 `useUiOverride()` 통합
   - 라우트 시스템에 `_overrides.tsx` 지원 추가 (routeConvention, routeTreeBuilder)
@@ -2958,7 +3159,6 @@ create-module` and `akan create-scalar`. The scaffolding halves of those two com
 - 8af7a9d: Add agent-oriented workspace context tooling, generated agent rule templates, and LLM documentation surfaces for Akan workspaces.
 - 8190632: Add Akan server console support with CLI/build integration and documentation for console-oriented workflows.
 - 4bce7f9: Add initial LLM discovery docs and stabilize Akan client/runtime behavior.
-
   - Add `/llms.txt` documentation discovery for Akan docs.
   - Add `wsConnect` support for automatic WebSocket connections.
   - Delay client bootstrap module execution until the SSR fizz stream is ready.

@@ -197,7 +197,7 @@ const Mic = ({ className, listening, label, onToggle }: MicProps) => (
     aria-pressed={listening}
     className={cn(
       "shrink-0 hover:text-foreground",
-      listening ? "animate-pulse text-primary" : "text-foreground/50",
+      listening ? "animate-pulse text-primary" : "text-foreground/60",
       className,
     )}
     onClick={onToggle}

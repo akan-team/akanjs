@@ -64,6 +64,7 @@ export { makePurify, type PurifiedModel, type PurifyFunc, type UploadableClientA
 export { RequestValue } from "./requestValue";
 export {
   deserialize,
+  deserializeKept,
   deserializeValue,
   type Serialized,
   serialize,

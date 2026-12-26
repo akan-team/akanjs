@@ -3,13 +3,26 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.18.0";
+export declare const API_VERSION = "0.20.0";
 
+/** @internal */
 export declare const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>>;
 
+/** @internal */
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
+/** @internal */
 export declare const APP_PERMISSIONS: {
+    readonly barcode: {
+        readonly plugins: readonly [
+        ];
+        readonly usage: {
+            readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes.";
+        };
+        readonly web: readonly [
+            "camera"
+        ];
+    };
     readonly camera: {
         readonly plugins: readonly [
             "camera"
@@ -137,6 +150,7 @@ export interface AkanNativeConfig {
         })[];
     };
     native?: {
+        values?: Record<string, string>;
         ios?: {
             infoPlist?: Record<string, NativeValue>;
             entitlements?: Record<string, NativeValue>;
@@ -163,6 +177,7 @@ export interface AkanNativeConfig {
     };
     android?: {
         minWebViewVersion?: number;
+        targetSdk?: 36 | 37;
         autoplay?: boolean;
         debugAppIdSuffix?: string;
         debugAppNameSuffix?: string;
@@ -178,6 +193,10 @@ export interface AkanNativeConfig {
             };
             smallIcon?: string;
             color?: string;
+            senderPhoto?: boolean;
+        };
+        ios?: {
+            senderPhoto?: boolean;
         };
     };
     keyboard?: {
@@ -199,6 +218,10 @@ export interface AkanNativeConfig {
         screenCapture?: "auto" | "picker";
         webview2?: "bootstrapper" | "standalone";
         publisher?: string;
+        msix?: {
+            identity: string;
+            publisher: string;
+        };
         server?: {
             dir: string;
             entry: string;
@@ -228,19 +251,23 @@ export interface AkanNativeConfig {
     };
 }
 
+/** @internal */
 export interface AppBackground {
     plugins: readonly string[];
     backgroundModes: readonly string[];
     duties: Readonly<Record<"android" | "ios", string>>;
 }
 
+/** @internal */
 export type AppBackgroundName = "audio";
 
+/** @internal */
 export interface AppBackgroundSettings {
     plugins: string[];
     backgroundModes: string[];
 }
 
+/** @internal */
 export interface AppFeatures {
     deepLinkSchemes: boolean;
     desktopServer: boolean;
@@ -249,8 +276,10 @@ export interface AppFeatures {
     liveActivities: boolean;
 }
 
+/** @internal */
 export type AppPermissionName = keyof typeof APP_PERMISSIONS;
 
+/** @internal */
 export interface AppPermissionSettings {
     plugins: string[];
     usageDescriptions: Record<string, string>;
@@ -261,6 +290,7 @@ export interface AppPermissionSettings {
     warnings: string[];
 }
 
+/** @internal */
 export declare const BASE_PLUGINS: readonly [
     "app",
     "app-state",
@@ -320,6 +350,7 @@ export type NativeValue = NativeValue[] | boolean | number | string | {
     [key: string]: NativeValue;
 };
 
+/** @internal */
 export interface PermissionContribution {
     permission: AppPermissionName;
     plugins?: string[];
@@ -332,6 +363,7 @@ export interface PermissionContribution {
 
 export type ScopeEntry = Record<string, string>;
 
+/** @internal */
 export declare const WATCHDOG_DEFAULTS: {
     readonly intervalMs: 10000;
     readonly failures: 3;
@@ -360,27 +392,34 @@ export interface WidgetsConfig {
     images?: Record<string, string>;
 }
 
+/** @internal */
 export declare function appBackgroundSettings(names: readonly AppBackgroundName[]): AppBackgroundSettings;
 
+/** @internal */
 export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;
 
+/** @internal */
 export declare function appPermissionSettings(input: {
     permissions: readonly AppPermissionName[];
     contributions: readonly PermissionContribution[];
     appName: string;
 }): AppPermissionSettings;
 
+/** @internal */
 export declare function appPlugins(features: AppFeatures, permissionPlugins: readonly string[], listed: readonly string[]): string[];
 
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
 
+/** @internal */
 export declare function folderFileName(folder: string): string;
 
+/** @internal */
 export declare function serverPolicyOfSetting(raw: {
     restart?: unknown;
     watchdog?: unknown;
 }): ServerPolicyResult;
 
+/** @internal */
 export declare function usagePlistKeys(descriptions: Record<string, string>): Record<string, string>;
 ```
 

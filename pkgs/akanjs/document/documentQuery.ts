@@ -45,7 +45,7 @@ export type DocumentQueryNode =
   | { kind: "raw"; sql: string; params: unknown[] }
   | ({ kind: "search"; text: string } & DocumentSearchOptions);
 
-/** The four real SQL columns. Everything else lives inside `_doc`, which is what makes the two compile differently. */
+/** @internal The four real SQL columns. Everything else lives inside `_doc`, which is what makes the two compile differently. */
 export const baseDocumentColumns = new Set(["id", "createdAt", "updatedAt", "removedAt"]);
 
 const documentQueryOperators = [
@@ -66,7 +66,7 @@ const documentQueryOperators = [
 ] as const;
 export type DocumentQueryOperator = (typeof documentQueryOperators)[number];
 
-/** The operator-object shorthand's keys: `{ status: { oneOf: [...] } }` reaches the same operators as `q.oneOf`. */
+/** @internal The operator-object shorthand's keys: `{ status: { oneOf: [...] } }` reaches the same operators as `q.oneOf`. */
 export const queryOperatorKeys = new Set<string>(documentQueryOperators);
 
 export type DocumentQueryValue =
@@ -117,16 +117,26 @@ export interface DocumentTouchOptions {
   touch?: boolean;
 }
 
-export interface DocumentSaveOptions extends DocumentTouchOptions {
+export interface DocumentSaveOptions<Field extends string = never> extends DocumentTouchOptions {
   /**
    * Refused with a 409 `base.error.changedMeanwhile` when a field this save changes is stored no longer as the document
-   * read it. Nothing is written: `refresh()` the document, make the change on what it holds now and save again.
+   * read it. Nothing is written: `refresh()` the document, make the change on what it holds now and save again. Field
+   * names compare those too, for a change that was only right while they held what was read.
    */
-  refuseOverwrite?: boolean;
+  refuseOverwrite?: boolean | readonly Field[];
 }
 
 export interface DocumentPurgeOptions {
   limit?: number;
+}
+
+export interface DocumentBatchOptions {
+  /**
+   * Writes at most 1,000 rows at a time and lets other requests in between, where one statement for very many rows
+   * would hold them all up. Each batch is stored by itself, so an error midway leaves the rows before it written and
+   * tells their number as `writtenRows`: run it again for those that still match. Refused inside a transaction.
+   */
+  batches?: boolean;
 }
 
 export interface DocumentUpdateOptions extends DocumentScopeOptions, DocumentTouchOptions {
@@ -150,14 +160,17 @@ export const createDocumentUpdateHelper = () => ({
 
 export type DocumentUpdateHelper = ReturnType<typeof createDocumentUpdateHelper>;
 
+/** @internal */
 export const documentUpdateHelper = createDocumentUpdateHelper();
 
 export type DocumentUpdateBuilder<T = any> = (helper: DocumentUpdateHelper) => DocumentUpdate<T>;
 export type DocumentUpdateInput<T = any> = DocumentUpdate<T> | DocumentUpdateBuilder<T>;
 
+/** @internal */
 export const resolveDocumentUpdate = <T>(update: DocumentUpdateInput<T>): DocumentUpdate<T> =>
   typeof update === "function" ? update(documentUpdateHelper) : update;
 
+/** @internal */
 export const isDocumentUpdateNode = (value: unknown): value is DocumentUpdateNode =>
   !!value && typeof value === "object" && (value as { kind?: unknown }).kind === "update";
 
@@ -169,6 +182,7 @@ export type DocumentQuery<T = any> =
 
 // A model may declare its own `kind` field, so `{ kind: "image" }` is a field query; only a node's whole shape is a
 // node. The shape alone is enough for the combinators and operators, which framework code and callers build as literals.
+/** @internal */
 export const isDocumentQueryNode = (value: unknown): value is DocumentQueryNode => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const node = value as Record<string, unknown>;
@@ -200,8 +214,10 @@ const built = <Node extends DocumentQueryNode>(node: Node): Node => {
   builtNodes.add(node);
   return node;
 };
+/** @internal */
 export const isBuiltQueryNode = (node: object) => builtNodes.has(node);
 
+/** @internal */
 export const queryNodeProblem = (node: DocumentQueryNode): string | null => {
   if (RequestValue.isFrom(node))
     return `A q.${node.kind}() condition arrived as a request value; build query conditions with q in code`;
@@ -219,6 +235,7 @@ const isMissingOperand = (value: unknown): boolean => {
 /**
  * Whether no stored value equals it. A list leaves it out, on both databases and in `DocumentQueryEvaluator`: a list built
  * from optional values must not let in the rows without one, which `q.empty()` asks for.
+ * @internal
  */
 export const isNoValue = (value: unknown): boolean => value === null || isMissingOperand(value);
 
@@ -237,6 +254,7 @@ const refusalOf = (path: string, op: DocumentQueryOperator, operands: unknown[])
 /**
  * Why nothing can be compared with the operand, or null: a null has no place in an order, and for a missing operand
  * SQLite would find no row where Postgres finds every one that has a value.
+ * @internal
  */
 export const operandProblem = (path: string, op: DocumentQueryOperator, value: unknown): string | null => {
   if (op === "between") return refusalOf(path, op, Array.isArray(value) ? [value[0], value[1]] : [value]);
@@ -244,6 +262,7 @@ export const operandProblem = (path: string, op: DocumentQueryOperator, value: u
   return op === "eq" || op === "ne" || rangeOperators.has(op) ? refusalOf(path, op, [value]) : null;
 };
 
+/** @internal */
 export const fieldValueProblem = (path: string, value: unknown): string | null => {
   // From code, `{ gte: 1 }` is a condition; from a caller it would replace the condition the code put on the field.
   if (
@@ -260,6 +279,7 @@ export const fieldValueProblem = (path: string, value: unknown): string | null =
   return operandProblem(path, "eq", value);
 };
 
+/** @internal */
 export interface SqlFragment {
   sql: string;
   params: unknown[];
@@ -267,12 +287,14 @@ export interface SqlFragment {
 
 const op = (op: DocumentQueryOperator, value?: unknown): DocumentQueryNode => ({ kind: "op", op, value });
 
+/** @internal */
 export type DocumentOperatorNode = Extract<DocumentQueryNode, { kind: "op" }>;
 const flagOperators: Record<string, [DocumentQueryOperator, DocumentQueryOperator]> = {
   exists: ["exists", "missing"],
   missing: ["missing", "exists"],
   empty: ["empty", "exists"],
 };
+/** @internal */
 export const operatorShorthandOf = (value: unknown): DocumentOperatorNode[] | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const operators = value as Record<string, unknown>;
@@ -327,6 +349,7 @@ export type DocumentQueryHelper = ReturnType<typeof createDocumentQueryHelper>;
 
 export const documentQueryHelper = createDocumentQueryHelper();
 
+/** @internal */
 export const encodeDocumentValue = (value: unknown): unknown => {
   if (value === undefined || value === null) return value;
   if (dayjs.isDayjs(value)) return value.valueOf();
@@ -336,6 +359,7 @@ export const encodeDocumentValue = (value: unknown): unknown => {
   return value;
 };
 
+/** @internal */
 export const sanitizeJson = (value: unknown): unknown => {
   if (value === undefined || value === null) return value;
   if (dayjs.isDayjs(value)) return value.valueOf();
@@ -363,6 +387,7 @@ const convertOperatorValue = (value: unknown): unknown => {
     Object.entries(value as Record<string, unknown>).map(([key, value]) => [key, convertOperatorValue(value)]),
   );
 };
+/** @internal */
 export const convertAggregateMatch = (query: unknown) =>
   Object.fromEntries(
     Object.entries(query as Record<string, unknown>).map(([key, value]) => [key, convertOperatorValue(value)]),

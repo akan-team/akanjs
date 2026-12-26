@@ -16,6 +16,8 @@ export interface ExecOptions {
   tool?: string;
   /** Windows: the arguments reach the program as written, unquoted (a cmd.exe command line). */
   verbatim?: boolean;
+  /** For execOrThrow: a better message for a failure this tool is known for, from its whole output. */
+  explain?: (output: string) => string | null;
 }
 
 export interface ExecResult {
@@ -110,6 +112,8 @@ export async function exec(cmd: string[], options: ExecOptions = {}): Promise<Ex
 export async function execOrThrow(cmd: string[], options: ExecOptions = {}): Promise<ExecResult> {
   const result = await exec(cmd, options);
   if (result.code !== 0) {
+    const known = options.explain?.(result.stderr || result.stdout);
+    if (known) throw new CliError(known);
     const tail = (result.stderr || result.stdout).trim().split("\n").slice(-30);
     const output = tail.join("\n");
     throw new ToolError(

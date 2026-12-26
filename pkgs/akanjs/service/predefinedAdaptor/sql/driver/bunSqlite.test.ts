@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { BunSqliteClient } from "./bunSqlite";
 import { SqliteWriteLine } from "./sqliteWriteLine";
 
@@ -60,5 +60,39 @@ describe("BunSqliteClient write turn", () => {
       held.release();
       expect(await settles(pending)).toBe(true);
     }
+  });
+});
+
+describe("BunSqliteClient beside a process that changes the schema", () => {
+  const refused = () => {
+    throw Object.assign(new Error("vtable constructor failed: search_fts"), { code: "SQLITE_SCHEMA" });
+  };
+  const open = () => {
+    const db = new Database(":memory:", { strict: true });
+    db.run(`CREATE TABLE "person" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL)`);
+    return { db, client: new BunSqliteClient(db) };
+  };
+  const insert = `INSERT INTO "person" ("name") VALUES (?)`;
+  const list = `SELECT "name" FROM "person"`;
+
+  test("sends a write and a read once more when SQLite refused it for that", async () => {
+    const { db, client } = open();
+    spyOn(db.query(insert), "run").mockImplementationOnce(refused);
+    await client.prepare(insert).run("Kenny");
+    spyOn(db.query(list), "all").mockImplementationOnce(refused);
+    expect(await client.prepare(list).all()).toEqual([{ name: "Kenny" }]);
+  });
+
+  test("tells a refusal that lasts, and repeats no other", async () => {
+    const { db, client } = open();
+    const run = spyOn(db.query(insert), "run").mockImplementation(refused);
+    await expect(client.prepare(insert).run("Kenny")).rejects.toThrow("vtable constructor failed");
+    expect(run).toHaveBeenCalledTimes(2);
+    run.mockClear();
+    run.mockImplementation(() => {
+      throw Object.assign(new Error("no such table"), { code: "SQLITE_ERROR" });
+    });
+    await expect(client.prepare(insert).run("Kenny")).rejects.toThrow("no such table");
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
