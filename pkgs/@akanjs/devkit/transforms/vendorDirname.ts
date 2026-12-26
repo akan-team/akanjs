@@ -36,7 +36,10 @@ export class VendorDirname {
       const code = transpiler.transformSync(`${source}\n;${PROBE}(require);`);
       const [dirname, filename] = [code.includes(DIRNAME), code.includes(FILENAME)];
       if (!dirname && !filename) return null;
-      return { source, dirname, filename, declaresRequire: !code.includes(`${PROBE}(${REQUIRE})`) };
+      const declaresRequire = !code.includes(`${PROBE}(${REQUIRE})`);
+      //? Only an `import` reaches past its own `require`, and would take the top-level `this` away from a CommonJS module.
+      if (declaresRequire && /\bthis\b/.test(code) && !/^(?:import|export)\b(?!\()/m.test(code)) return null;
+      return { source, dirname, filename, declaresRequire };
     } catch {
       //? The bundler names the place of the fault.
       return null;
