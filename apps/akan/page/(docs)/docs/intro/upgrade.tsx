@@ -1183,6 +1183,13 @@ export default page()
           ko: "경고만 하던 서버가 이제 시작하지 않습니다. `akan verify`가 이름을 알려 줍니다. `pubsub`에는 없어도 됩니다.",
         }),
       },
+      {
+        name: l.trans({ en: "Your own copy of the push code", ko: "직접 고친 푸시 코드" }),
+        desc: l.trans({
+          en: "A `PushToken` can be of a desktop now, its provider `akan`. Take both libs of this version, or add that to your types.",
+          ko: "`PushToken`이 이제 데스크톱의 것일 수 있고 provider는 `akan`입니다. 두 lib을 이 버전으로 받거나 타입에 더합니다.",
+        }),
+      },
     ];
 
     const verifyRows = [

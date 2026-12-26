@@ -677,6 +677,9 @@ const config: AppConfig = {
   on a desktop, `updates.setChannel({ channel })` moves the installed app to another manifest until set back with
   `null` — a server putting a device on a pilot channel — and never to a release older than the one running. A
   release that does not come up is rolled back to the one before.
+- **Push on a desktop comes from the app's own server**: `permissions: ["push"]` brings it, the app holds one
+  connection while it runs, and nothing arrives while it is closed. `desktop.quitOnLastWindowClosed: false` (default
+  `true`) keeps it running with its windows closed.
 - **An unattended screen** — signage, a kiosk — takes `desktop.recovery: "reload"` (a crashed page loads again,
   and the app relaunches when the webview ends), `desktop.window: { fullscreen, skipTaskbar, frameless }`,
   `desktop.screenCapture: "auto"` (Windows answers `getDisplayMedia()` with the first screen, no picker) and
