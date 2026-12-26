@@ -1992,6 +1992,7 @@ describe("AkanServer stop that has nothing to stop, or fails", () => {
   });
 
   test("a stop whose cleanup fails says so while its log is still open, ends stopped, and the server starts again", async () => {
+    const { DiLifecycle } = await import("./di/diLifecycle");
     const { ServerLogging } = await import("./logging/serverLogging");
     const { replica, destroyAll, served, restore } = await listeningServer();
     const error = spyOn(replica.logger, "error");
@@ -1999,7 +2000,9 @@ describe("AkanServer stop that has nothing to stop, or fails", () => {
 
     try {
       await replica.start({ listen: true, web: false });
-      destroyAll.mockImplementationOnce(async () => {
+      //? Windows removes no folder whose database file is open, so what the start opened is closed before the failure.
+      destroyAll.mockImplementationOnce(async function (this: InstanceType<typeof DiLifecycle>) {
+        await this.destroyAll();
         throw new Error("the database is locked");
       });
       await expect(replica.stop()).rejects.toThrow("the database is locked");
