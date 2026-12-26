@@ -31,13 +31,23 @@ const run = async (handlers: BackgroundHandlers, task: BackgroundTask): Promise<
   }
 };
 
-/** Runs an app's `background.ts` in the page without a window: one event after the other, until the shell has none. */
-export const bootBackground = async (handlers: BackgroundHandlers) => {
+/** Signs the page in as who is signed in now, unless it is `signedIn` with that token, and returns the token. */
+const signIn = async (signedIn?: string): Promise<string | undefined> => {
   //? A phone that was not unlocked since it started keeps its key chain shut; a handler may well do without a sign-in.
   const jwt = await getStoredAuthToken().catch((error: unknown) => reportError(error));
+  if (!jwt || jwt === signedIn || !isOwnAuthToken(jwt)) return signedIn;
   //? Not `initAuth`, which stores the token again: that would undo a sign-out in the app meanwhile. Handlers that use
   //? plugins alone bring no client to sign in.
-  if (jwt && isOwnAuthToken(jwt)) signInClientRuntime(jwt);
-  for (let { task } = await shell.task(); task; { task } = await shell.task())
+  signInClientRuntime(jwt);
+  return jwt;
+};
+
+/** Runs an app's `background.ts` in the page without a window: one event after the other, until the shell has none. */
+export const bootBackground = async (handlers: BackgroundHandlers) => {
+  let signedIn: string | undefined;
+  for (let { task } = await shell.task(); task; { task } = await shell.task()) {
+    //? Before each: somebody may have signed in on the screen while the one before was handled.
+    signedIn = await signIn(signedIn);
     await shell.done({ id: task.id, outcome: await run(handlers, task) });
+  }
 };

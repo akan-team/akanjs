@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { App } from "../command";
+import { BackgroundPage } from "./backgroundPage";
 import { BackgroundSource } from "./backgroundSource";
 import type { BuildTarget } from "./buildTarget";
 import { CsrBundle } from "./csrBundle";
@@ -12,9 +13,6 @@ type MetafileInputs = NonNullable<Bun.BuildOutput["metafile"]>["inputs"];
 //* The page a native shell opens without a window: `background.ts` in one HTML file, with the names of its handlers
 //* beside it. Built beside `csr/`, never inside it: a web server serves `csr/`, and no browser opens this page.
 export class BackgroundPageBuilder {
-  static readonly dirName = "background";
-  static readonly page = "background.html";
-  static readonly handlers = "background.json";
   /** What a page without a window has no use for, and what makes it slow to start. */
   static readonly #refused = /(?:^|\/)(?:apps|libs)\/.*(?:\.store\.ts|\.tsx)$|(?:^|\/)node_modules\/react-dom\//;
 
@@ -26,19 +24,15 @@ export class BackgroundPageBuilder {
     this.#target = target;
   }
 
-  static outputDirOf(outDir: string) {
-    return path.join(outDir, BackgroundPageBuilder.dirName);
-  }
-
   get outputDir(): string {
-    return BackgroundPageBuilder.outputDirOf(this.#target.outDir);
+    return BackgroundPage.outputDirOf(this.#target.outDir);
   }
 
   async build(options: ReturnType<typeof CsrBundle.options>): Promise<BackgroundSource | null> {
     await rm(this.outputDir, { recursive: true, force: true });
     const source = await BackgroundSource.of(this.#app);
     if (!source) return null;
-    const generatedDir = path.join(this.#app.cwdPath, ".akan", "generated", BackgroundPageBuilder.dirName);
+    const generatedDir = path.join(this.#app.cwdPath, ".akan", "generated", BackgroundPage.dirName);
     await mkdir(generatedDir, { recursive: true });
     const entry = path.join(generatedDir, "background.entry.ts");
     const result = await Bun.build({
@@ -56,8 +50,8 @@ export class BackgroundPageBuilder {
     }
     if (result.metafile) BackgroundPageBuilder.assertWindowless(result.metafile.inputs);
     const script = await output.text();
-    await Bun.write(path.join(this.outputDir, BackgroundPageBuilder.page), this.#htmlOf(script));
-    await Bun.write(path.join(this.outputDir, BackgroundPageBuilder.handlers), `${JSON.stringify(source.listed)}\n`);
+    await Bun.write(path.join(this.outputDir, BackgroundPage.page), this.#htmlOf(script));
+    await Bun.write(path.join(this.outputDir, BackgroundPage.handlers), `${JSON.stringify(source.listed)}\n`);
     const kb = Math.round(Buffer.byteLength(script) / 1024);
     this.#app.log(`${BackgroundSource.fileName}: ${source.handlers.join(", ")} in a page of ${kb} KB`);
     return source;

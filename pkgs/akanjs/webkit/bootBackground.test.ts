@@ -116,10 +116,24 @@ describe("bootBackground", () => {
     expect(done).toEqual([{ id: "a", outcome: "new" }]);
   });
 
+  test("handles what comes after a sign-in on the screen as that person", async () => {
+    readToken = async () => "";
+    tasks.push(push("a"), push("b"));
+    const seen: unknown[] = [];
+    await boot({
+      push: () => {
+        seen.push([...auth]);
+        readToken = async () => token;
+      },
+    });
+    expect(seen).toEqual([[], [token]]);
+  });
+
   test("leaves out the token of another app", async () => {
     readToken = async () => tokenOf("neighbour");
-    await boot({});
-    expect(auth).toEqual([]);
+    tasks.push(push("a"));
+    await boot({ push: () => undefined });
+    expect([auth, done]).toEqual([[], [{ id: "a", outcome: "new" }]]);
   });
 
   test("works signed out when the key chain cannot be read", async () => {

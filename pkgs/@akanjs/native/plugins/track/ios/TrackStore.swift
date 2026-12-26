@@ -18,6 +18,8 @@ final class TrackStore {
         file = folder.appendingPathComponent("points.csv")
         count = 0
         count = lines().count
+        // A phone set up from a backup has this number, and not the points: new ones would count as handed over.
+        if handed > count { handed = count }
     }
 
     var since: Date? {
@@ -25,9 +27,9 @@ final class TrackStore {
         return time > 0 ? Date(timeIntervalSince1970: time) : nil
     }
 
-    /// How many the background page has had. A phone set up from a backup has this number, and not the points.
+    /// How many the background page has had.
     var handed: Int {
-        get { min(UserDefaults.standard.integer(forKey: "akan-native.track.handed"), count) }
+        get { UserDefaults.standard.integer(forKey: "akan-native.track.handed") }
         set { UserDefaults.standard.set(newValue, forKey: "akan-native.track.handed") }
     }
 

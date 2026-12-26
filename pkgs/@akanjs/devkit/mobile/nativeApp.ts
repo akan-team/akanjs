@@ -4,7 +4,6 @@ import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../command";
 import { Executor } from "../executors";
-import { BackgroundSource } from "../frontendBuild/backgroundSource";
 import { type AndroidSigning, AndroidUploadKey } from "./androidUploadKey";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";
@@ -149,7 +148,7 @@ export class NativeApp {
       this.app.collectPlugins(),
       given ?? NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
-      BackgroundSource.of(this.app),
+      import("../frontendBuild/backgroundSource").then(({ BackgroundSource }) => BackgroundSource.of(this.app)),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
