@@ -9,7 +9,7 @@ import { SignalDescriptors } from "../transforms/signalDescriptors";
 //* modules for the life of the process: once one of their sources is saved, a process of its own reads them instead.
 //* Made before the first route build, whose macro may read a save made while it runs or miss it.
 export class RouteSignals {
-  static readonly #sources = new Bun.Glob("**/*.{signal,document,constant}.ts");
+  static readonly #sources = [new Bun.Glob("**/*.{signal,document,constant}.ts")];
   readonly #app: App;
   readonly #atStart: Promise<string>;
   #saved: { stamp: string; descriptors: SignalDescriptors } | null = null;

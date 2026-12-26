@@ -80,8 +80,9 @@ export const MediaFrame = ({
   });
 
   const handleClassName = cn(
-    "absolute top-1/2 z-40 h-12 w-1.5 -translate-y-1/2 cursor-ew-resize rounded-full border border-foreground/30 bg-background/90 shadow-lg",
+    "absolute top-1/2 z-40 h-12 w-1.5 -translate-y-1/2 cursor-ew-resize touch-none rounded-full border border-foreground/30 bg-background/90 shadow-lg pointer-coarse:w-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-5 pointer-coarse:after:inset-y-0 pointer-coarse:after:content-['']",
     "opacity-0 transition-opacity group-hover/media:opacity-70 hover:opacity-100",
+    isSelected && "opacity-70",
   );
 
   return (

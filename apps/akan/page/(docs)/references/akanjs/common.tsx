@@ -203,10 +203,10 @@ export default page()
       {
         name: "interpolateTranslation",
         desc: l.trans({
-          en: "Fills `{name}` placeholders and leaves one whose value is missing as written.",
-          ko: "`{name}` 자리표시자를 채우고, 값이 없는 자리표시자는 그대로 둡니다.",
+          en: "Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is.",
+          ko: "`{name}`, `{n, number}`, `{n, plural, …}`을 `lang`의 규칙으로 채우고, 값이 없으면 그대로 둡니다.",
         }),
-        example: 'interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"',
+        example: 'interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"',
       },
     ];
 
@@ -323,8 +323,8 @@ export default page()
         key: "headers",
         type: "HeadersInit",
         desc: l.trans({
-          en: "Sent with every request, and a call's own `headers` win on a clash.",
-          ko: "모든 요청에 실리며, 호출에서 준 `headers`와 겹치면 호출 쪽을 씁니다.",
+          en: "Sent to the server of `baseUrl` only; a call's own `headers` go to any address and win on a clash.",
+          ko: "`baseUrl`의 서버에만 보냅니다. 호출에서 준 `headers`는 어느 주소로든 가고, 겹치면 호출 쪽을 씁니다.",
         }),
       },
       {

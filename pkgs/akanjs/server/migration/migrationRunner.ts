@@ -1,14 +1,17 @@
+import { FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { createDocumentId, sanitizeJson } from "akanjs/document";
+import { createDocumentId, DatabaseRegistry, sanitizeJson } from "akanjs/document";
 import {
   type DatabaseAdaptor,
   descriptorHash,
   type PrunedIndex,
+  RawDocumentTable,
   type SqlDocumentStore,
   stableJson,
   StatementProbe,
   type UndeclaredIndex,
 } from "akanjs/service";
+import { requiredFieldsOf } from "../../constant/getDefault";
 import { MigrationChangeLog } from "./migrationChangeLog";
 import { MigrationChanges, type MigrationSkip } from "./migrationChanges";
 import { MigrationContext, type MigrationGet } from "./migrationContext";
@@ -20,6 +23,7 @@ import type { MigrationParamSpec } from "./migrationParams";
 import { MigrationPulse } from "./migrationPulse";
 import { MigrationScope } from "./migrationScope";
 import { MigrationScriptError } from "./migrationScriptError";
+import { UncarriedRuns } from "./uncarriedRuns";
 
 export interface MigrationEntry {
   id: string;
@@ -50,6 +54,16 @@ export interface MigrationListItem {
   params: MigrationParamSpec[];
   irreversible: string | null;
   error?: string;
+}
+
+/** Written to this database, and in no `script/migration/` of this build: a newer build ran it, or its file was deleted. */
+export interface UncarriedMigration {
+  id: string;
+  /** `partial` when its apply was cut off, or has been in one batch for longer than the lock lasts. */
+  status: "applied" | "partial";
+  runId: string;
+  startedAt: number;
+  buildId: string | null;
 }
 
 export interface MigrationPlanResult {
@@ -95,6 +109,14 @@ export interface MigrationPruneResult {
   failed: PrunedIndex[];
 }
 
+export interface MigrationMissingField {
+  table: string;
+  field: string;
+  /** Rows without the field or with `null` in it, removed ones too, of the `rows` the table holds. */
+  missing: number;
+  rows: number;
+}
+
 export class MigrationRunner {
   static readonly defaultItemNum = 100;
   readonly #entries: MigrationEntry[];
@@ -121,10 +143,14 @@ export class MigrationRunner {
   }
 
   async list(): Promise<MigrationListItem[]> {
+    const isHeld = (await this.#lock().heldFor()) > 0;
     const runs = await this.#ledger.runsOf();
     return await Promise.all(
       this.#entries.map(async (entry) => {
-        const state = await this.#ledger.state(runs.filter((run) => run.migrationId === entry.id));
+        const state = await this.#ledger.state(
+          runs.filter((run) => run.migrationId === entry.id),
+          { isHeld },
+        );
         const status: MigrationStatus = state.applied ? "applied" : state.partial.length ? "partial" : "pending";
         const item: MigrationListItem = {
           id: entry.id,
@@ -150,6 +176,47 @@ export class MigrationRunner {
     );
   }
 
+  /** What is left to apply, oldest first, from migration `from` on. One without `.apply()` only reports, so it never is. */
+  async pending(from: string | null = null): Promise<string[]> {
+    const pending: string[] = [];
+    for (const entry of await this.#unapplied()) {
+      if (from !== null && entry.id < from) continue;
+      const definition = await MigrationRunner.#definition(entry).catch(() => null);
+      if (!definition || definition.applyStage) pending.push(entry.id);
+    }
+    return pending;
+  }
+
+  /** Records migrations as applied without running them, all or those before `before`: no row has the older shape. */
+  async baseline({ actor = null, before = null }: { actor?: string | null; before?: string | null } = {}) {
+    const unapplied = (await this.#unapplied()).filter(({ id }) => before === null || id < before);
+    if (!unapplied.length) return;
+    await this.#database.transaction(async () => {
+      for (const entry of unapplied) {
+        const run = await this.#begin("apply", entry, { params: {}, actor });
+        await this.#ledger.complete(run.id, { summary: { changes: 0, baseline: true } });
+      }
+    });
+  }
+
+  async #unapplied() {
+    const runs = await this.#ledger.runsOf();
+    const unapplied: MigrationEntry[] = [];
+    for (const entry of this.#entries)
+      if (!(await this.#ledger.state(runs.filter((run) => run.migrationId === entry.id))).applied)
+        unapplied.push(entry);
+    return unapplied;
+  }
+
+  /** What an older build cannot tell from its own files, newest first; `rollback` undoes one without its script. */
+  async uncarried(): Promise<UncarriedMigration[]> {
+    const carried = new Set(this.#entries.map(({ id }) => id));
+    return await UncarriedRuns.of(await this.#ledger.runsOf(), carried, {
+      isHeld: (await this.#lock().heldFor()) > 0,
+      changesOf: async (runId) => await MigrationChangeLog.count(this.#database.getConnection(), runId),
+    });
+  }
+
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
     const indexes: UndeclaredIndex[] = [];
     for (const store of this.#stores()) indexes.push(...(await store.undeclaredIndexes()));
@@ -165,6 +232,23 @@ export class MigrationRunner {
       `prune-indexes${actor ? ` for ${actor}` : ""}: ${dropped.length} dropped, ${failed.length} failed to drop`,
     );
     return { dropped, failed };
+  }
+
+  /**
+   * The fields this release requires and names no value for, where a stored row has none. Reads each table once, and
+   * opens no store, which would build this release's indexes beside the server that serves the app.
+   */
+  async missingFields(): Promise<MigrationMissingField[]> {
+    const { dialect } = this.#database;
+    if (!dialect) throw new MigrationError("failed", "This database adaptor names no SQL dialect to read rows with");
+    const found: MigrationMissingField[] = [];
+    for (const { refName: table, doc } of DatabaseRegistry.getDatabases()) {
+      const fields = requiredFieldsOf(doc[FIELD_META]);
+      const raw = new RawDocumentTable(table, () => this.#database.getConnection(), dialect);
+      const { rows, missing } = await raw.countMissing(fields);
+      for (const [field, num] of Object.entries(missing)) if (num) found.push({ table, field, missing: num, rows });
+    }
+    return found;
   }
 
   #stores(): SqlDocumentStore[] {
@@ -210,7 +294,16 @@ export class MigrationRunner {
   async apply(
     id: string,
     raw: Record<string, string> = {},
-    { expect = null, actor = null }: { expect?: string | null; actor?: string | null } = {},
+    {
+      expect = null,
+      actor = null,
+      strict = false,
+    }: {
+      expect?: string | null;
+      actor?: string | null;
+      /** Nobody reads the result: a verify that finds problems fails the run, which takes its transaction back. */
+      strict?: boolean;
+    } = {},
   ): Promise<MigrationApplyResult> {
     const { entry, definition } = await this.#load(id);
     const applyStage = definition.applyStage;
@@ -260,6 +353,7 @@ export class MigrationRunner {
           if (expect && expect !== planned.hash)
             throw new MigrationError("planChanged", `${id}'s plan changed since it was approved; plan it again`);
           await applyStage(this.#context(id, params, scope), plan);
+          if (strict) MigrationRunner.#assertVerified(id, await this.#verify(definition, id, params, pulse));
           planned.changes = await MigrationChangeLog.count(this.#database.getConnection(), run.id);
           await pulse.beat({ strict: true, force: true });
           //* Recorded done in the writing transaction, so committed writes are never taken for a run to repeat.
@@ -279,7 +373,7 @@ export class MigrationRunner {
         }
         this.#committedThenFailed(id, error);
       }
-      const problems = await this.#verify(definition, id, params, pulse);
+      const problems = strict ? [] : await this.#verify(definition, id, params, pulse);
       await this.#ledger.finish(run.id, {
         status: "done",
         planHash: planned.hash,
@@ -460,6 +554,12 @@ export class MigrationRunner {
     }
   }
 
+  static #assertVerified(id: string, problems: string[]) {
+    if (!problems.length) return;
+    const found = problems.slice(0, 3).join("; ");
+    throw new MigrationError("verifyFailed", `${id}: ${MigrationError.remaining(problems.length)}: ${found}`);
+  }
+
   #context(id: string, params: Record<string, unknown>, scope: MigrationScope) {
     return new MigrationContext({ id, params, logger: new Logger(`Migration:${id}`), get: this.#get, scope });
   }
@@ -491,14 +591,25 @@ export class MigrationRunner {
     this.#logger.warn(`${id} committed, but what ran after the commit failed: ${MigrationError.messageOf(error)}`);
   }
 
+  #lock() {
+    return new MigrationLock(() => this.#database.getConnection(), {
+      inBand: this.#database.dialect?.name === "sqlite",
+    });
+  }
+
+  static async #lockedBy(lock: MigrationLock) {
+    const left = Math.ceil((await lock.heldFor()) / 1000);
+    return new MigrationError(
+      "locked",
+      `Another migration run holds the lock; try again once it finishes${left ? `. Or, if none is at work, one was killed: try again in ${left}s` : ""}`,
+    );
+  }
+
   //? A migration reads every row on purpose, so the dev query-plan check leaves what it sends alone.
   async #locked<T>(fn: (lock: MigrationLock) => Promise<T>) {
     return await StatementProbe.unplanned(async () => {
-      const lock = new MigrationLock(() => this.#database.getConnection(), {
-        inBand: this.#database.dialect?.name === "sqlite",
-      });
-      if (!(await lock.acquire()))
-        throw new MigrationError("locked", "Another migration run holds the lock; try again once it finishes");
+      const lock = this.#lock();
+      if (!(await lock.acquire())) throw await MigrationRunner.#lockedBy(lock);
       try {
         await this.#ledger.interruptRunning();
         return await fn(lock);
