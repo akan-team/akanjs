@@ -273,6 +273,7 @@ export type DefaultAction<
   FormSetter<_Full, _RefName, _CapitalizedRefName, _Default> &
   DefaultSliceActionFields<SlceCls, _CapitalizedRefName, _FetchInitFormWithFetchPolicy, _Light, _Sort>;
 
+/** @internal */
 export const makeFormSetter = (refName: string, fetch: FetchProxy<any>) => {
   const ctx = formSetterContextOf(refName, fetch);
   const { names, formPatchOf } = ctx;
@@ -291,6 +292,7 @@ export const makeFormSetter = (refName: string, fetch: FetchProxy<any>) => {
   );
   return Object.assign(fieldSetAction, baseSetAction);
 };
+/** @internal */
 export const makeActions = (refName: string, slice: { [key: string]: SerializedSlice }, fetch: FetchProxy<any>) => {
   const model = modelActionContextOf(refName, slice, fetch);
   const baseAction = {

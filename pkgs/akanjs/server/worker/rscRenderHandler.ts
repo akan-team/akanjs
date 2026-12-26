@@ -56,6 +56,8 @@ interface RscRenderTarget {
   url: URL;
   match: { pathRoute: PathRoute; params: Record<string, string> } | null;
   routeId: string;
+  /** The count of `RouteCacheDrops` when the render began. */
+  since: number;
 }
 
 interface RscRenderPlan {
@@ -138,6 +140,7 @@ export class RscRenderHandler {
   async handleRender(msg: RscRenderRequest): Promise<void> {
     const { requestId, url, method = "GET", headers = {} } = msg;
     const startedAt = Date.now();
+    const since = this.#caches.drops.count;
     this.#stats.renderCount += 1;
     this.#flights.begin(requestId);
     const activeRoute: RscActiveRoute = { url: null, match: null, request: null };
@@ -163,7 +166,7 @@ export class RscRenderHandler {
         else this.#logger.verbose(`render[${requestId}] no route matched pathname=${urlObj.pathname} — rendering 404`);
         const beforeLoadedKeys = RouteTreeBuilder.getCacheStats().loadedModuleKeys;
         const firstRender = this.#stats.firstRenderMemory.begin(routeId);
-        const target: RscRenderTarget = { msg, requestId, startedAt, request, url: urlObj, match, routeId };
+        const target: RscRenderTarget = { msg, requestId, startedAt, request, url: urlObj, match, routeId, since };
         const planned = await this.#plan(target);
         if (!planned) return;
         if (this.#replayFromCache(target, planned)) return;
@@ -294,6 +297,7 @@ export class RscRenderHandler {
     }
     const admitted = verdict === "admitted";
     const queryForm = match ? await RouteElementComposer.routeCacheQueryForm(match.pathRoute) : "exact";
+    if (match) updateRequestPolicy(await RouteElementComposer.pageCacheOf(match.pathRoute));
     const renderUrl = queryForm === "canonical" ? canonicalRouteCacheUrl(urlObj) : urlObj;
     if (queryForm === "canonical") setRequestRenderSearch(renderUrl.search);
     const cacheDecision = match ? this.#caches.getResultCacheEntry(request, renderUrl) : this.#caches.unmatchedEntry();
@@ -410,7 +414,7 @@ export class RscRenderHandler {
   }
 
   #storeResult(
-    { url: urlObj, routeId }: RscRenderTarget,
+    { url: urlObj, routeId, since }: RscRenderTarget,
     { cacheEntry, targetRouterState, patchCacheEntry, queryForm }: RscRenderPlan,
     { effectivePatchDecision, routeHeadKey, ssrBlocking, ssrStatic, scriptHashes }: RscRenderedRoute,
     { chunks, chunksCount, control, lateControlSent }: Omit<FlightRenderResult, "cancelled">,
@@ -425,6 +429,9 @@ export class RscRenderHandler {
       queryForm,
     };
     const storeTtl = cacheEntry ? resolveRouteCacheStoreTtl(cacheEntry.ttl, cacheState) : null;
+    if (storeTtl === null) return cacheState;
+    if (this.#caches.drops.dropped({ pathname: urlObj.pathname, routeId, tags: cacheState.tags }, since))
+      return cacheState;
     const stored = (): CachedRscResult => ({
       body: joinRscChunks(chunks),
       chunksCount,
@@ -436,6 +443,7 @@ export class RscRenderHandler {
       ssrStatic,
       scriptHashes,
       cacheState,
+      expiresAt: performance.now() + storeTtl * 1000,
       routeHeadKey,
     });
     if (
@@ -447,12 +455,11 @@ export class RscRenderHandler {
       }) &&
       patchCacheEntry &&
       targetRouterState &&
-      effectivePatchDecision.patch &&
-      storeTtl !== null
+      effectivePatchDecision.patch
     ) {
       const patch = createCachedRscPatchMetadata({ targetRouterState, patch: effectivePatchDecision.patch });
       this.#caches.store("patch", this.#caches.patchResultCache, patchCacheEntry.key, { ...stored(), patch }, storeTtl);
-    } else if (cacheEntry && storeTtl !== null && effectivePatchDecision.status !== "patch") {
+    } else if (cacheEntry && effectivePatchDecision.status !== "patch") {
       this.#caches.store("full", this.#caches.resultCache, cacheEntry.key, stored(), storeTtl);
     }
     return cacheState;
@@ -475,7 +482,7 @@ export class RscRenderHandler {
       requestId,
       body: cached.body,
       theme: cached.theme,
-      cacheState: cached.cacheState,
+      cacheState: { ...cached.cacheState, revalidate: (cached.expiresAt - performance.now()) / 1000 },
       trace,
       send: (message) => this.#send(message),
       isCancelled: () => this.#flights.isCancelled(requestId),

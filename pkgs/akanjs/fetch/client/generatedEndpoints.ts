@@ -1,6 +1,7 @@
 import { crudEndpointsOf, type CrudVerb, sliceNames, slicePageArgs } from "akanjs/common";
 import type { SerializedArg, SerializedEndpoint, SerializedSignal, SerializedSlice } from "akanjs/signal";
 
+/** @internal */
 export class GeneratedEndpoints {
   static mountedGuards(signal: SerializedSignal, verb: CrudVerb) {
     if (signal.crud?.[verb] === false) return undefined;

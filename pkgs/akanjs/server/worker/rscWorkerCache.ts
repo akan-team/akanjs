@@ -1,12 +1,5 @@
 import type { PageConfig } from "akanjs/client";
-import {
-  hasRouteCacheInvalidationScope,
-  type LruTtlCache,
-  type RouteCacheEntry,
-  type RouteCacheInvalidation,
-  type RouteCacheRenderState,
-  shouldInvalidateRouteCacheEntry,
-} from "../shared/cachePolicy";
+import type { RouteCacheEntry, RouteCacheRenderState } from "../shared/cachePolicy";
 import {
   type AkanHeadSnapshotV1,
   type AkanRouterStateV1,
@@ -33,6 +26,8 @@ export interface CachedRscResult {
   /** The hash sources the route's heads declared, which a replay's response still has to name. */
   scriptHashes?: string[];
   cacheState: RouteCacheRenderState;
+  /** On `performance.now()`'s clock: what a replay is made into is kept no longer than the result itself. */
+  expiresAt: number;
   patch?: CachedRscPatchMetadata;
   /** Key of the layouts' head the page renders in its route head, named in the router state a replay sends. */
   routeHeadKey?: string;
@@ -193,26 +188,6 @@ export function shouldUseRscWorkerFullResultCache(input: {
   patchCacheEntry: RouteCacheEntry | null;
 }): boolean {
   return input.cacheEntry !== null && input.patchCacheEntry === null;
-}
-
-export function invalidateCachedRscResults(
-  cache: LruTtlCache<CachedRscResult>,
-  invalidation: RouteCacheInvalidation,
-): void {
-  if (!hasRouteCacheInvalidationScope(invalidation)) {
-    cache.clear();
-    return;
-  }
-  cache.invalidate((_key, result) =>
-    shouldInvalidateRouteCacheEntry(
-      {
-        pathname: result.pathname,
-        routeId: result.routeId,
-        tags: result.tags,
-      },
-      invalidation,
-    ),
-  );
 }
 
 export type CachedRscReplayMessage =

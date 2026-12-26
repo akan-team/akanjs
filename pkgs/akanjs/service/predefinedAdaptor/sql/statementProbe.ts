@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { StatementFingerprint, type StatementShape } from "./statementFingerprint";
 
+/** @internal */
 export interface StatementSite {
   /** Empty outside a model call: the statement is then named by its table and verb. */
   readonly model: string;
@@ -27,12 +28,14 @@ export interface StatementPlanner {
   partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
+/** @internal */
 export interface SentStatement {
   readonly shape: StatementShape;
   readonly sql: string;
   readonly planner: StatementPlanner | null;
 }
 
+/** @internal */
 export interface StatementSink {
   sent(
     statement: SentStatement,
@@ -55,6 +58,7 @@ const probeStore = process as { __akanStatementProbe?: ProbeSlot };
 probeStore.__akanStatementProbe ??= { sink: null, calls: new AsyncLocalStorage<StatementCall>(), schemaEpoch: 0 };
 const probe = probeStore.__akanStatementProbe;
 
+/** @internal */
 export class StatementProbe {
   static readonly #sites = [
     new Map<string, Map<string, StatementSite>>(),

@@ -81,7 +81,7 @@ const serializeField = (
       ? serialize(ID, field.arrDepth, getRelationId(value), serializeType, serializeOption)
       : serialize(field.modelRef, field.arrDepth, value, serializeType, serializeOption);
 
-/** `serialize` for an input that carries some of its model's fields: one it lacks is left out, not sent as `null`. */
+/** @internal `serialize` for an input that carries some of its model's fields: one it lacks is left out, not sent as `null`. */
 export const serializeCarried = (inputRef: ConstantCls, value: Record<string, unknown>) =>
   Object.fromEntries(
     FieldPlan.of(inputRef)
@@ -214,6 +214,7 @@ export const deserialize = (
   return result;
 };
 
+/** @internal */
 export const serializeValue = <Value>(
   modelRef: Cls | Cls[],
   value: Value,
@@ -236,6 +237,7 @@ export const serializeValue = <Value>(
   } else throw new ConstantValueError("unserializableValue", `No serialize function for ${typeNameOf(modelRef)}`);
 };
 
+/** @internal */
 export const deserializeValue = <Value>(
   modelRef: Cls | Cls[],
   value: Value,

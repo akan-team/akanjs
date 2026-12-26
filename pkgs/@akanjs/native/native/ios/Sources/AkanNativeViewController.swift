@@ -115,6 +115,12 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
         view = root
     }
 
+    /// The first plugin that takes the link has it, in the order the app lists them.
+    func claimsLink(_ url: URL) -> Bool {
+        loadViewIfNeeded() // the plugins are made with the view
+        return AkanNativeGeneratedPlugins.all.contains { bridge.plugin($0.id)?.claimsLink(url) ?? false }
+    }
+
     private var webViewBottom: NSLayoutConstraint?
     private var keyboardObservers: [NSObjectProtocol] = []
     private var keyboardOverlap: CGFloat = 0
@@ -166,6 +172,7 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        followFront()
         if let devServer = config.devServer { AkanNativeLog.info("pages from \(devServer.absoluteString) (akan-native dev --hmr)") }
         webView.load(URLRequest(url: URL(string: config.startPath, relativeTo: Self.origin)?.absoluteURL ?? Self.origin))
         DispatchQueue.main.asyncAfter(deadline: .now() + config.splashTimeout) { [weak self] in
@@ -212,17 +219,37 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
     private var rendererProbe: DispatchWorkItem?
     private static let rendererProbeTimeout: TimeInterval = 2
 
-    /// A bundle on trial must call notifyReady() within updates.readyTimeout of loading.
-    private func startReadyTimer() {
+    private var pageStarted = false
+
+    /// A bundle on trial must call notifyReady() within updates.readyTimeout, counted while the app is in front
+    /// (AkanNativeTrialClock).
+    @objc private func startReadyTimer() {
         readyTimer?.invalidate()
         #if AKAN_NATIVE_UPDATES
-        guard AkanNativeUpdates.onTrial, let timeout = AkanNativeUpdates.config?.readyTimeout else { return }
-        readyTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
+        guard pageStarted, UIApplication.shared.applicationState != .background, let left = AkanNativeUpdates.runTrial() else { return }
+        readyTimer = Timer.scheduledTimer(withTimeInterval: left, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, AkanNativeUpdates.onTrial else { return }
                 self.rollBackTrial()
             }
         }
+        #endif
+    }
+
+    /// A suspended app's timer is due the moment it comes back, before its page had a turn.
+    @objc private func stopReadyTimer() {
+        readyTimer?.invalidate()
+        #if AKAN_NATIVE_UPDATES
+        AkanNativeUpdates.pauseTrial()
+        #endif
+    }
+
+    private func followFront() {
+        #if AKAN_NATIVE_UPDATES
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(stopReadyTimer), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        // Not willEnterForeground, during which applicationState still says .background.
+        center.addObserver(self, selector: #selector(startReadyTimer), name: UIApplication.didBecomeActiveNotification, object: nil)
         #endif
     }
 
@@ -256,6 +283,9 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
         readyTimer?.invalidate()
         rendererProbe?.cancel()
         schemeHandler.root = root ?? AkanNativeResources.url("app")
+        #if AKAN_NATIVE_UPDATES
+        AkanNativeEnds.shared.running(AkanNativeUpdates.active?.bundle)
+        #endif
         webView.load(URLRequest(url: Self.origin))
     }
 
@@ -351,12 +381,14 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         bridge.endDocument()
         // Armed at commit, not at didFinish: a bundle stuck in a script never finishes loading.
+        pageStarted = true
         startReadyTimer()
     }
 
     /// The window is going away (the scene disconnected, or $host.recreate): its page's document ends.
     func windowEnded() {
-        readyTimer?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+        stopReadyTimer()
         rendererProbe?.cancel()
         bridge.windowEnded()
     }
@@ -372,6 +404,7 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
         // the dead one (architecture review stage 3: a renderer that ends ends the document). iOS ends
         // background apps' web content processes under memory pressure.
         bridge.endDocument()
+        if UIApplication.shared.applicationState == .active { AkanNativeEnds.shared.pageEnded() }
         webView.reload()
     }
 

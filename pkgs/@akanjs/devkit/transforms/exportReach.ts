@@ -1,4 +1,5 @@
 import { getModifiers, parseSource, ts } from "../util/typescript";
+import { type ImportedName, ModuleNames } from "./moduleNames";
 import { ObjectModule } from "./objectModule";
 
 export interface ReachedImport {
@@ -11,12 +12,6 @@ export type ExportReached =
   | { known: true; imports: ReachedImport[] }
   /** The file neither declares nor names it: one of its `export *` targets may. */
   | { known: false; stars: string[] };
-
-interface ImportedName {
-  specifier: string;
-  /** `*` for a namespace import, `default` for a default import. */
-  imported: string;
-}
 
 //? null: the name is read as a value of its own. A set: only these members of it are read (`View.General`).
 type Reads = Map<string, Set<string> | null>;
@@ -33,14 +28,13 @@ const CJS_EXPORT_RE = /\b(?:module\.exports|exports\.[A-Za-z_$])/;
 //* every importer, so what it reads is reached always. Names are matched by text, so a shadowed name counts as read:
 //* the answer can hold more than the export uses, never less.
 export class ExportReach {
-  readonly stars: string[] = [];
-  readonly #imports = new Map<string, ImportedName>();
-  readonly #bare: string[] = [];
+  readonly #names = new ModuleNames();
   readonly #units = new Map<string, Unit[]>();
   readonly #effects: Unit[] = [];
-  readonly #exported = new Map<string, string>();
-  readonly #reexports = new Map<string, ImportedName>();
-  readonly #types = new Set<string>();
+
+  get stars(): readonly string[] {
+    return this.#names.stars;
+  }
 
   //? null for a CommonJS module: what it exports is assigned at run time.
   static read(source: string, file: string): ExportReach | null {
@@ -59,22 +53,25 @@ export class ExportReach {
   }
 
   of(name: string): ExportReached {
-    const reexport = this.#reexports.get(name);
+    const reexport = this.#names.reexports.get(name);
     if (reexport) return { known: true, imports: [ExportReach.#whole(reexport)] };
-    const local = this.#exported.get(name);
+    const local = this.#names.exported.get(name);
     if (local !== undefined) return { known: true, imports: this.#reached([ExportReach.#reading(local)], []) };
-    if (this.#types.has(name)) return { known: true, imports: [] };
-    return { known: false, stars: this.stars };
+    if (this.#names.types.has(name)) return { known: true, imports: [] };
+    return { known: false, stars: this.#names.stars };
   }
 
   always(): ReachedImport[] {
-    return this.#reached(this.#effects, this.#bare);
+    return this.#reached(this.#effects, this.#names.bare);
   }
 
   whole(): ReachedImport[] {
-    const reexports = [...this.#reexports.values(), ...this.stars.map((specifier) => ({ specifier, imported: "*" }))];
+    const reexports = [
+      ...this.#names.reexports.values(),
+      ...this.#names.stars.map((specifier) => ({ specifier, imported: "*" })),
+    ];
     return ExportReach.#merged([
-      ...this.#reached([...this.#effects, ...[...this.#units.values()].flat()], this.#bare),
+      ...this.#reached([...this.#effects, ...[...this.#units.values()].flat()], this.#names.bare),
       ...reexports.map(ExportReach.#whole),
     ]);
   }
@@ -97,7 +94,7 @@ export class ExportReach {
       seen.add(unit);
       for (const specifier of unit.dynamic) dynamic.add(specifier);
       for (const [name, members] of unit.reads) {
-        if (this.#imports.has(name)) {
+        if (this.#names.imports.has(name)) {
           const known = used.get(name);
           if (members === null || known === null) used.set(name, null);
           else used.set(name, new Set([...(known ?? []), ...members]));
@@ -107,7 +104,7 @@ export class ExportReach {
     }
     const reached: ReachedImport[] = [...dynamic].map((specifier) => ({ specifier, names: null }));
     for (const [local, members] of used) {
-      const { specifier, imported } = this.#imports.get(local) as ImportedName;
+      const { specifier, imported } = this.#names.imports.get(local) as ImportedName;
       if (imported !== "*") reached.push({ specifier, names: [imported] });
       else reached.push({ specifier, names: members ? [...members] : null });
     }
@@ -125,17 +122,17 @@ export class ExportReach {
   }
 
   #collect(statement: ts.Statement) {
-    if (ts.isImportDeclaration(statement)) return this.#collectImport(statement);
-    if (ts.isExportDeclaration(statement)) return this.#collectExportList(statement);
+    if (ts.isImportDeclaration(statement)) return this.#names.readImport(statement);
+    if (ts.isExportDeclaration(statement)) return this.#names.readExportList(statement);
     if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) {
-      if (ExportReach.#has(statement, ts.SyntaxKind.ExportKeyword)) this.#types.add(statement.name.text);
+      if (ExportReach.#has(statement, ts.SyntaxKind.ExportKeyword)) this.#names.types.add(statement.name.text);
       return;
     }
     if (ExportReach.#has(statement, ts.SyntaxKind.DeclareKeyword) || ts.isEmptyStatement(statement)) return;
     if (ts.isImportEqualsDeclaration(statement)) return this.#collectImportEquals(statement);
     if (ts.isExportAssignment(statement)) {
       if (statement.isExportEquals) return this.#effects.push(ExportReach.#unitOf(statement));
-      this.#exported.set("default", "default");
+      this.#names.exported.set("default", "default");
       return this.#declare("default", ExportReach.#unitOf(statement.expression));
     }
     if (ts.isVariableStatement(statement)) return this.#collectVariables(statement);
@@ -148,8 +145,8 @@ export class ExportReach {
       if (ts.isFunctionDeclaration(statement) && !statement.body) return;
       const name = statement.name && !ts.isStringLiteral(statement.name) ? statement.name.getText() : "default";
       this.#declare(name, ExportReach.#unitOf(statement));
-      if (ExportReach.#has(statement, ts.SyntaxKind.DefaultKeyword)) this.#exported.set("default", name);
-      else if (ExportReach.#has(statement, ts.SyntaxKind.ExportKeyword)) this.#exported.set(name, name);
+      if (ExportReach.#has(statement, ts.SyntaxKind.DefaultKeyword)) this.#names.exported.set("default", name);
+      else if (ExportReach.#has(statement, ts.SyntaxKind.ExportKeyword)) this.#names.exported.set(name, name);
       return;
     }
     const unit = ExportReach.#unitOf(statement);
@@ -180,51 +177,14 @@ export class ExportReach {
     this.#units.set(name, [...(this.#units.get(name) ?? []), unit]);
   }
 
-  #collectImport(statement: ts.ImportDeclaration) {
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) return;
-    const specifier = statement.moduleSpecifier.text;
-    const clause = statement.importClause;
-    if (!clause) return this.#bare.push(specifier);
-    if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return;
-    if (clause.name) this.#imports.set(clause.name.text, { specifier, imported: "default" });
-    const bindings = clause.namedBindings;
-    if (!bindings) return;
-    if (ts.isNamespaceImport(bindings)) return this.#imports.set(bindings.name.text, { specifier, imported: "*" });
-    for (const element of bindings.elements)
-      if (!element.isTypeOnly)
-        this.#imports.set(element.name.text, { specifier, imported: (element.propertyName ?? element.name).text });
-  }
-
   #collectImportEquals(statement: ts.ImportEqualsDeclaration) {
     if (statement.isTypeOnly) return;
     const reference = statement.moduleReference;
     if (ts.isExternalModuleReference(reference) && ts.isStringLiteral(reference.expression))
-      this.#imports.set(statement.name.text, { specifier: reference.expression.text, imported: "*" });
+      this.#names.imports.set(statement.name.text, { specifier: reference.expression.text, imported: "*" });
     else this.#declare(statement.name.text, ExportReach.#unitOf(statement));
     if (ExportReach.#has(statement, ts.SyntaxKind.ExportKeyword))
-      this.#exported.set(statement.name.text, statement.name.text);
-  }
-
-  #collectExportList(statement: ts.ExportDeclaration) {
-    const from = statement.moduleSpecifier;
-    const specifier = from && ts.isStringLiteral(from) ? from.text : null;
-    const clause = statement.exportClause;
-    if (!clause) {
-      if (specifier && !statement.isTypeOnly) this.stars.push(specifier);
-      return;
-    }
-    if (ts.isNamespaceExport(clause)) {
-      if (statement.isTypeOnly) this.#types.add(clause.name.text);
-      else if (specifier) this.#reexports.set(clause.name.text, { specifier, imported: "*" });
-      return;
-    }
-    for (const element of clause.elements) {
-      const exported = element.name.text;
-      const local = (element.propertyName ?? element.name).text;
-      if (statement.isTypeOnly || element.isTypeOnly) this.#types.add(exported);
-      else if (specifier) this.#reexports.set(exported, { specifier, imported: local });
-      else this.#exported.set(exported, local);
-    }
+      this.#names.exported.set(statement.name.text, statement.name.text);
   }
 
   #collectVariables(statement: ts.VariableStatement) {
@@ -233,7 +193,7 @@ export class ExportReach {
       const unit = ExportReach.#unitOf(declaration);
       for (const name of ExportReach.#boundNames(declaration.name)) {
         this.#declare(name, unit);
-        if (exported) this.#exported.set(name, name);
+        if (exported) this.#names.exported.set(name, name);
       }
     }
   }

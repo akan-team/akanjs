@@ -13,10 +13,12 @@ beforeAll(async () => {
 const VIEWPORT = 300;
 
 const springTo = async (done: () => boolean) => {
-  for (let elapsed = 0; elapsed < 3000 && !done(); elapsed += 16)
+  for (let elapsed = 0; !done(); elapsed += 16) {
+    if (elapsed >= 3000) throw new Error(`the spring never came there: ${done}`);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 16));
     });
+  }
 };
 
 const percentOf = (track: HTMLElement) => Number(/translate3d\((-?[\d.]+)%/.exec(track.style.transform)?.[1] ?? 0);

@@ -1,4 +1,4 @@
-import { AkanError } from "akanjs/base";
+import { AkanError } from "../../base/akanError";
 
 export type OpsCommandErrorCode =
   | "manifestRequired"
@@ -9,6 +9,9 @@ export type OpsCommandErrorCode =
   | "noMigrations"
   | "plaintextRefused"
   | "noIdentity"
-  | "noMigrateResult";
+  | "noMigrateResult"
+  | "usage"
+  | "unknownJob"
+  | "jobsUnsupported";
 
 export class OpsCommandError extends AkanError<OpsCommandErrorCode> {}

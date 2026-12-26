@@ -1,4 +1,5 @@
 import { SelfExec } from "../selfExec";
+import { FetchCap } from "./fetchCap";
 import { hasPosixSignals, treeKillCommand } from "./hostPlatform";
 
 interface ReadyWait {
@@ -24,6 +25,7 @@ export class ChildProcess {
     "TEMP",
     "TMP",
     "TZ",
+    FetchCap.key,
     //? Whether a crashed Bun sends a report to Bun's service: a child is a Bun of its own.
     "BUN_ENABLE_CRASH_REPORTING",
   ];

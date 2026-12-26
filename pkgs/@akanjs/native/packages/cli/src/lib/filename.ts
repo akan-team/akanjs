@@ -9,6 +9,7 @@ export function defaultFileName(id: string): string {
 }
 
 // An akan app's default is its folder's name, not defaultFileName: installed apps and their update archives carry it.
+/** @internal */
 export function folderFileName(folder: string): string {
   return /[^-.](?:.*[^-.])?/.exec(folder.replace(/[^A-Za-z0-9._-]/g, "-"))?.[0] ?? "app";
 }

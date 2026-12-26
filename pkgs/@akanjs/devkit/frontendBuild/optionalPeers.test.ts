@@ -137,6 +137,21 @@ describe("optional peers of akanjs", () => {
     }
   });
 
+  test("only akanjs/ui/Barcode imports the barcode decoder, so an app that does not scan builds without it", async () => {
+    const decoderImports = async (entry: string) => {
+      const reached: string[] = [];
+      await Bun.build({
+        entrypoints: [path.join(akanjsRoot, entry)],
+        target: "browser",
+        plugins: [recordOptionalPeers(reached)],
+      });
+      return reached.filter((line) => line.includes("zxing-wasm"));
+    };
+
+    expect(await decoderImports("ui/index.ts")).toEqual([]);
+    expect(await decoderImports("ui/Barcode/index.ts")).toHaveLength(2);
+  });
+
   test("the CSR shell build of a page drawing akanjs/ui components imports none", async () => {
     const { reached } = await buildCsr(
       'import { page } from "akanjs/client";\nimport { Link, System } from "akanjs/ui";\n\nexport default page().render(() => (\n  <Link href="/">\n    <System.ThemeToggle />\n  </Link>\n));\n',

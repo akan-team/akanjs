@@ -1,7 +1,7 @@
 import type { MailBrand } from "@libs/util/common";
 import { adapt } from "akanjs/service";
 import type { ModulesOptions } from "../lib/option";
-import { AccountMail } from "./accountMail";
+import { AccountMail, type MailNotice } from "./accountMail";
 import type { MailCarrier, MailDelivery, SendMailOptions } from "./emailApi.helper";
 import { MailRecipient } from "./mailRecipient";
 import { PreviewMode } from "./previewMode";
@@ -115,6 +115,10 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
       lang: this.options?.lang,
     });
     return await this.sendMail({ to, ...mail, ...(from ? { from } : {}) });
+  }
+  async sendNotice(to: string, notice: MailNotice, host: string) {
+    const mail = AccountMail.notice(notice, { brand: this.brandOf(host), lang: this.options?.lang });
+    return await this.sendMail({ to, ...mail });
   }
   async sendVerificationCodeMail(to: string, code: string, host: string, from?: string) {
     const mail = AccountMail.code(code, { brand: this.brandOf(host), lang: this.options?.lang });

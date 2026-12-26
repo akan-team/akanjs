@@ -7,17 +7,22 @@ let Pagination: typeof import("./Pagination").Pagination;
 let Tab: typeof import("./Tab").Tab;
 let DraggableList: typeof import("./DraggableList").DraggableList;
 let Table: typeof import("./Table").Table;
+let Dashboard: typeof import("./Data/Dashboard").default;
 
 beforeAll(async () => {
   setTestEnv("listkeystest");
   const { registerClientRuntime } = await import("akanjs/client");
-  const l = (key: string, param: Record<string, unknown> = {}) => [key, ...Object.values(param)].join(" ");
+  const l = Object.assign(
+    (key: string, param: Record<string, unknown> = {}) => [key, ...Object.values(param)].join(" "),
+    { _: (key: string) => key },
+  );
   registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), msg: {}, fetch: {} } as never);
   await import("akanjs/store");
   ({ Pagination } = await import("./Pagination"));
   ({ Tab } = await import("./Tab"));
   ({ DraggableList } = await import("./DraggableList"));
   ({ Table } = await import("./Table"));
+  ({ default: Dashboard } = await import("./Data/Dashboard"));
 });
 
 const shown = async (node: ReactNode, check: () => void | Promise<void>) => {
@@ -45,6 +50,61 @@ test("a pager is a named part of the page, and its steps are named in the reader
       byRole("button", "base.previousPage", pager);
       byRole("button", "base.nextPage", pager);
       expect(byRole("button", "2", pager).getAttribute("aria-current")).toBe("page");
+    },
+  );
+});
+
+test("the tile a list is narrowed by is told, not only drawn", async () => {
+  const slice = { refName: "order", sliceName: "order", argLength: 2 };
+  const Tiles = () => {
+    const [queryKey, setQueryKey] = useState("any");
+    return (
+      <Dashboard
+        slice={slice}
+        summary={{ paid: 3, late: 1 }}
+        columns={["paid", "late"]}
+        queryMap={{ paid: { queryKey: "byPaid" }, late: { queryKey: "byLate" } }}
+        queryKey={queryKey}
+        onSelect={(setting) => setQueryKey(setting.queryKey)}
+      />
+    );
+  };
+  await shown(<Tiles />, () => {
+    const pressed = () => allByRole("button").map((tile) => tile.getAttribute("aria-pressed"));
+    expect(pressed()).toEqual(["false", "false"]);
+    pressKey(allByRole("button")[1] as HTMLElement, "Enter");
+    expect(pressed()).toEqual(["false", "true"]);
+  });
+});
+
+test("a page picked by keyboard keeps the focus on its own number", async () => {
+  const Pager = () => {
+    const [page, setPage] = useState(6);
+    return <Pagination currentPage={page} total={300} itemsPerPage={10} onPageSelect={setPage} />;
+  };
+  await shown(<Pager />, () => {
+    pressKey(byRole("button", "8"), "Enter");
+    expect(allByRole("button").map(nameOf)).toContain("10");
+    expect(document.activeElement).toBe(byRole("button", "8"));
+    expect(document.activeElement?.getAttribute("aria-current")).toBe("page");
+  });
+});
+
+test("a tab that starts on a menu that is off shows the first one that is on", async () => {
+  await shown(
+    <Tab defaultMenu="one">
+      <Tab.Menus>
+        <Tab.Menu menu="one" disabled>
+          One
+        </Tab.Menu>
+        <Tab.Menu menu="two">Two</Tab.Menu>
+      </Tab.Menus>
+      <Tab.Panel menu="one">First</Tab.Panel>
+      <Tab.Panel menu="two">Second</Tab.Panel>
+    </Tab>,
+    () => {
+      expect(byRole("tab", "Two").getAttribute("aria-selected")).toBe("true");
+      expect(byRole("tabpanel", "Two").classList.contains("hidden")).toBe(false);
     },
   );
 });

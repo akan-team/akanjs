@@ -629,6 +629,11 @@ describe("makeAkanChildProxyHeaders", () => {
     expect(unlisted.get("x-forwarded-proto")).toBe("https");
   });
 
+  test("keeps what shows a call to be this server's own from the replica that answers it", () => {
+    const req = new Request("https://app.example/api/x", { headers: { "x-akan-own-call": "any" } });
+    expect(makeAkanChildProxyHeaders(req, 0, null).has("x-akan-own-call")).toBe(false);
+  });
+
   test("hands the child one id for the request: its own, with a caller's as a link unless the operator lets a listed proxy choose", () => {
     const inbound = "0af7651916cd43dd8448eb211c80319c";
     const traceparent = `00-${inbound}-b7ad6b7169203331-01`;
@@ -698,7 +703,38 @@ describe("makeAkanChildProxyHeaders", () => {
   });
 });
 
+//* A stand-in for the generated `migrations`, which notes the replica it was asked in and whether it got the server.
+const writeMigrationsOf = async (serverPath: string, toldPath: string) =>
+  await Bun.write(
+    serverPath,
+    `${await Bun.file(serverPath).text()}
+      import { appendFileSync } from "node:fs";
+      export const migrations = {
+        async tellPending(of) {
+          appendFileSync(${JSON.stringify(toldPath)}, \`\${process.env.AKAN_REPLICA_IDX} \${of === server}\\n\`);
+        },
+      };
+    `,
+  );
+
+const toldBy = (toldPath: string, num: number) =>
+  waitFor(async () => {
+    const file = Bun.file(toldPath);
+    const lines = (await file.exists()) ? (await file.text()).trim().split("\n") : [];
+    return lines.length >= num ? lines.sort() : null;
+  });
+
 describe("AkanApp", () => {
+  test("every replica that has started is asked which migrations it lacks", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("akan-app-told-");
+    const toldPath = path.join(root, "told.txt");
+    await writeOkChild(serverPath, "ok");
+    await writeMigrationsOf(serverPath, toldPath);
+    await withApp(serverPath, { replica: 2, runtimeDir }, async () => {
+      expect(await toldBy(toldPath, 2)).toEqual(["0 true", "1 true"]);
+    });
+  });
+
   test("restarts only the crashed replica", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-restart-");
     const counterPath = path.join(root, "counter.txt");
@@ -1250,6 +1286,7 @@ describe("AkanApp", () => {
     const source = 'export const lang = "en";\n';
     await Bun.write(path.join(root, ".akan/artifact/dict/en-abc.js"), source);
     await Bun.write(path.join(root, ".akan/artifact/dict/en-abc.js.br"), brotliCompressSync(source));
+    await Bun.write(path.join(root, ".akan/artifact/dict/en.json"), "{}");
     await Bun.write(path.join(root, ".akan/artifact/base-artifact.json"), "{}");
     await writeOkChild(serverPath, "from-child");
 
@@ -1263,6 +1300,8 @@ describe("AkanApp", () => {
       expect(res.headers.get("content-encoding")).toBe("br");
       expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect(brotliDecompressSync(new Uint8Array(await res.arrayBuffer())).toString()).toBe(source);
+      const current = await fetch(`http://127.0.0.1:${port}/_akan/dict/en.json`);
+      expect([current.status, current.headers.get("cache-control")]).toEqual([200, "no-cache"]);
       const escaped = await fetch(`http://127.0.0.1:${port}/_akan/dict/..%2Fbase-artifact.json`);
       expect(escaped.status).toBe(404);
     });
@@ -2733,6 +2772,17 @@ describe("AkanApp solo", () => {
       expect(report.listen).toBe(true);
       expect(report.childSocket).toBeNull();
       expect(await readdir(runtimeDir).catch(() => [])).toEqual([]);
+    });
+  }, 10_000);
+
+  test("a server that has started is asked which migrations it lacks", async () => {
+    const { root, serverPath, reportPath, runtimeDir } = await makeSoloRoot("akan-app-solo-told-");
+    const toldPath = path.join(root, "told.txt");
+    await writeMigrationsOf(serverPath, toldPath);
+    await withSoloEnv({ AKAN_SOLO: undefined, AKAN_REPLICA: undefined }, async () => {
+      await new AkanApp(serverPath, { runtimeDir, port: 0 }).start();
+      expect(await toldBy(toldPath, 1)).toEqual(["0 true"]);
+      expect(await Bun.file(reportPath).exists()).toBe(true);
     });
   }, 10_000);
 

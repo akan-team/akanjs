@@ -50,6 +50,7 @@ export const sliceNames = (refName: string, suffix = "") => {
   };
 };
 
+/** @internal */
 export const queryNames = (queryKey: string) => {
   const Key = capitalize(queryKey);
   return {
@@ -71,6 +72,7 @@ export const queryNames = (queryKey: string) => {
   };
 };
 
+/** @internal */
 export const databaseStateNames = (refName: string) => {
   const className = capitalize(refName);
   return {
@@ -98,6 +100,7 @@ export const modelNames = (refName: string) => {
     createModel: `create${Model}`,
     createModelMany: `create${Model}Many`,
     updateModel: `update${Model}`,
+    changeModel: `change${Model}`,
     removeModel: `remove${Model}`,
     modelModel: `${refName}Model`,
     modelLoader: `${refName}Loader`,
@@ -133,6 +136,7 @@ export const modelNames = (refName: string) => {
   };
 };
 
+/** @internal */
 export const moduleNames = (refName: string) => {
   const Model = capitalize(refName);
   return {
@@ -148,6 +152,7 @@ export const moduleNames = (refName: string) => {
 };
 
 // Built forward from the field: `set(.+)On(.+)` has several readings when a field or model name contains `On`.
+/** @internal */
 export const formSetterNames = (className: string, key: string) => {
   const classKeyName = capitalize(key);
   return {
@@ -165,8 +170,10 @@ export const formSetterNames = (className: string, key: string) => {
   };
 };
 
+/** @internal */
 export const stateSetterName = (key: string) => `set${capitalize(key)}`;
 
+/** @internal */
 export const endpointNames = (key: string) => {
   const Key = capitalize(key);
   return { subscribe: `subscribe${Key}`, listen: `listen${Key}` };

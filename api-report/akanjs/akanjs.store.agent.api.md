@@ -31,6 +31,7 @@ export declare class AgentContext {
     blocks(surface: SurfaceView, view?: string[]): ContextBlock[];
 }
 
+/** @internal */
 export declare class AgentCursor {
     static readonly className = "akan-agent-cursor";
     static readonly travelMs = 320;
@@ -47,6 +48,7 @@ export declare class AgentCursor {
     static hide(): void;
 }
 
+/** @internal */
 export declare class AgentPrompts {
     static parseCommand(draft: string): null | {
         name: string;
@@ -61,6 +63,7 @@ export declare class AgentSurfaceError extends AkanError<AgentSurfaceErrorCode> 
 
 export type AgentSurfaceErrorCode = "imageAbsent" | "imageTooLarge" | "imageUnviewable" | "navigationKept" | "noRoute" | "noSection" | "nothingNamed" | "resourceFailed" | "stateKeyNotRead" | "targetRequired" | "unknownStateKey" | "unmaskedState";
 
+/** @internal */
 export declare class AgentVisual {
     static readonly revealCap = 4;
     static readonly fieldCap = 5;
@@ -78,6 +81,7 @@ export interface AgentVisualOption {
     cursor?: boolean;
 }
 
+/** @internal */
 export declare class ScreenFlash {
     static readonly ringClass = "akan-agent-highlight";
     static readonly ringMs = 2400;
@@ -94,6 +98,7 @@ export declare class ScreenFlash {
     static whenStill(target: HTMLElement, done: () => void): void;
 }
 
+/** @internal */
 export declare class ScreenImage {
     static readonly maxEdge = 1568;
     static readonly quality = 0.85;
@@ -103,15 +108,18 @@ export declare class ScreenImage {
     static publiclyFetchable(url: string): boolean;
 }
 
+/** @internal */
 export interface ScreenImageView {
     attachment: MessageAttachment;
     size: string;
 }
 
+/** @internal */
 export interface ScreenReadOptions {
     images?: boolean;
 }
 
+/** @internal */
 export declare class ScreenReader {
     static readonly limit = 8000;
     static readonly links = "a[href], a[data-href]";
@@ -158,6 +166,7 @@ export interface SerializedStoreState {
     role?: SliceStateKey;
 }
 
+/** @internal */
 export declare class StoreCatalogue {
     readonly state: {
         [key: string]: SerializedStoreState;
@@ -166,6 +175,7 @@ export declare class StoreCatalogue {
     constructor(instance: StoreInstance);
 }
 
+/** @internal */
 export interface StoreSurface {
     bridge: AgentBridge;
     source: StoreSurfaceSource;
@@ -185,12 +195,14 @@ export declare class StoreSurfaceSource implements SurfaceSource {
     tools: (view?: string[]) => ToolEntry[];
 }
 
+/** @internal */
 export declare const databaseStateModelTypes: {
     readonly model: "full";
     readonly modelForm: "input";
     readonly defaultModel: "full";
 };
 
+/** @internal */
 export declare const ensureStoreSurface: () => StoreSurface;
 ```
 

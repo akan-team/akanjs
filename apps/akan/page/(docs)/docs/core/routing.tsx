@@ -247,6 +247,16 @@ const chainStages = [
         ko: "true면 로드 후 WebSocket을 연결하고, false면 fetch.instance.connect()를 기다립니다. 선언하지 않으면 첫 구독이나 메시지에서 엽니다.",
       },
       {
+        name: ".notices",
+        args: "({ … })",
+        page: false,
+        layout: false,
+        rootLayout: true,
+        required: false,
+        en: "What an open page says after a deploy and on a lost line; unset, it asks before a reload would clear typed text.",
+        ko: "배포 뒤나 연결이 끊겼을 때 열려 있던 페이지가 띄우는 알림입니다. 선언하지 않으면 새로고침으로 입력한 내용이 사라질 때만 먼저 묻습니다.",
+      },
+      {
         name: ".layoutStyle",
         args: "(style)",
         page: false,
@@ -472,6 +482,18 @@ export default page()
               ko: ".head()가 하나도 없으면 제목은 AKAN_PUBLIC_APP_NAME이고 링크 미리보기에는 설명도 그림도 없습니다. root 레이아웃의 .head()에 한 번 적으면 모든 페이지에 들어갑니다. og:image, og:url, twitter:image에 경로만 적어도 전체 주소로 나갑니다. 일부 언어에만 있는 페이지는 자기 .head()에 그 언어의 hreflang link를 직접 적습니다.",
             })}
           </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "A CSR app takes only the <title> of a .head(). It writes it once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.",
+              ko: "CSR 앱은 .head()에서 <title>만 읽습니다. 페이지가 그려진 뒤에 바꾸며, 데이터를 기다리는 .head()가 답할 때까지는 앞 페이지의 제목을 둡니다. 앱이 document.title에 직접 적은 제목이 있으면 그 제목을 그대로 둡니다.",
+            })}
+          </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "Give every page a <title> and one <h1>. After a move inside the app a screen reader says the title, and where the pressed link is gone the keyboard goes on from the <h1>, or from <main>. Going back returns the focus to that link. A field the page focuses itself, and an open dialog, keep it.",
+              ko: "모든 페이지에 <title>과 <h1> 하나를 두세요. 앱 안에서 페이지를 옮기면 스크린 리더가 제목을 읽고, 누른 링크가 사라졌으면 키보드 포커스는 <h1>이나 <main>에서 이어집니다. 뒤로 가면 누른 링크로 돌아옵니다. 페이지가 직접 포커스를 준 입력란이나 열린 대화 상자가 있으면 그대로 둡니다.",
+            })}
+          </Docs.Alert>
         </Scroll.Slide>
         <Divider />
 
@@ -661,8 +683,8 @@ export default rootLayout()
           />
           <div>
             {l.trans({
-              en: "Each of these is one row of the Chain Stages table above, and only .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .layoutStyle() and .viewport() are exclusive to this file. Everything else here — .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render() — is the ordinary layout surface.",
-              ko: "여기 쓰인 단계는 모두 위의 Chain Stages 표에 한 행씩 있으며, 이 파일에만 있는 것은 .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .layoutStyle(), .viewport() 일곱 개뿐입니다. 나머지 .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render()는 일반 layout에도 있는 단계입니다.",
+              en: "Each of these is one row of the Chain Stages table above, and only .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .notices(), .layoutStyle() and .viewport() are exclusive to this file. Everything else here — .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render() — is the ordinary layout surface.",
+              ko: "여기 쓰인 단계는 모두 위의 Chain Stages 표에 한 행씩 있으며, 이 파일에만 있는 것은 .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .notices(), .layoutStyle(), .viewport() 여덟 개뿐입니다. 나머지 .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render()는 일반 layout에도 있는 단계입니다.",
             })}
           </div>
         </Scroll.Slide>
