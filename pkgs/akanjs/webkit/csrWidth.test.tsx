@@ -214,6 +214,20 @@ describe("under a layout that keeps", () => {
     expect([frame.text(), play.mock.calls.length]).toEqual(["home", 0]);
   });
 
+  test("a tab that takes the place of a page drawn beside the others is drawn there too", async () => {
+    const tab: Screen = { segment: "tab", config: plain, isKept: true };
+    const frame = await openedAt(WIDE, [...screens, tab]);
+    await goTo(frame, "/detail");
+    expect(nodes(frame)).toHaveLength(1);
+    frame.turnTo(PHONE);
+    await press(() => client.router.replace("/tab"));
+    await drawnWithin(700);
+    expect(nodes(frame)).toEqual([["/en/home", "/en/tab"]]);
+    expect(motion(frame)).toEqual({ moves: "none", swipesBack: false });
+    await goBack(frame);
+    expect([frame.text(), play.mock.calls.length]).toEqual(["home", 0]);
+  });
+
   test("a page that slid in keeps its own chain on a wide window", async () => {
     const frame = await openedAt(PHONE, screens);
     await goTo(frame, "/detail");
