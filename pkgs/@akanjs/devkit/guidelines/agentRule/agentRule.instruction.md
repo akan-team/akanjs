@@ -206,6 +206,11 @@ pages declaring one name never clash, and a registry kept outside the surface re
   default storage backend serves a path only the app can resolve, the adaptor would hand it over as written, and
   the model answers about a picture it never saw. Send a provider-reachable URL **alone** — paired with bytes it
   costs the provider hop whatever the bytes weigh, for a fetch the provider would have done itself.
+  The relay hands on an address on a public host, or one this app or its storage serves stored files under; any other
+  file is noted as not read. A model whose `host` is on the server's own network gets only the stored files' and what
+  `option.setLlm({ fileOrigins: ["https://cdn.example.com"] })` lists (on the app's own host, with a path). A turn
+  server code builds for `agentService.loop` or `runTurn` is not checked: store a person's file there as bytes, never
+  as an address they sent.
 - **An image type the provider has no block for is refused at the adaptor, not upstream.** `accepts.image` is one
   boolean, so `AgentService.readable` passes every `image/*` through, and the built-in composer reader base64s
   every `image/*` as well — an `AttachReader` answering `null` means "not mine" and falls through to it, so an app

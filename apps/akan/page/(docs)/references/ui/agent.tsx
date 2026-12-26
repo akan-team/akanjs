@@ -511,7 +511,9 @@ export default page()
               Answer <code>data</code> when the provider cannot reach a <code>url</code>.
             </strong>{" "}
             The provider fetches an <code>attach</code> result's <code>url</code> itself. Answering both sends the bytes
-            to the model and keeps the address for the thumbnail.
+            to the model and keeps the address for the thumbnail. A model hosted on your own network gets only the
+            addresses of files your app or its storage keeps, and those in{" "}
+            <code>{"option.setLlm({ fileOrigins })"}</code>.
           </>
         ),
         ko: (
@@ -520,7 +522,8 @@ export default page()
               프로바이더가 닿지 못하는 <code>url</code>이면 <code>data</code>를 돌려주세요.
             </strong>{" "}
             <code>attach</code> 결과의 <code>url</code>은 프로바이더가 직접 가져갑니다. 둘 다 돌려주면 모델에는 바이트가
-            가고, 주소는 썸네일에 쓰입니다.
+            가고, 주소는 썸네일에 쓰입니다. 직접 운영하는 내부망의 모델에는 앱이나 스토리지에 저장된 파일의 주소와{" "}
+            <code>{"option.setLlm({ fileOrigins })"}</code>에 적은 주소만 전달됩니다.
           </>
         ),
       }),
