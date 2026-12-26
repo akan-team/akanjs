@@ -307,7 +307,7 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
     /// INIT_PREFIX + boot.json + "," + env.runtime.json + ");" (architecture §3.1). Dev builds take
     /// AKAN_NATIVE_PUBLIC_* from the process environment (`SIMCTL_CHILD_AKAN_NATIVE_PUBLIC_*` with simctl launch).
     private func initScript() -> Data {
-        let boot = AkanNativeResources.text("boot.json").trimmingCharacters(in: .whitespacesAndNewlines)
+        let boot = bridge.pageBoot(AkanNativeResources.text("boot.json").trimmingCharacters(in: .whitespacesAndNewlines))
         // A downloaded bundle brings the env it was published with (UP-2).
         #if AKAN_NATIVE_UPDATES
         let envFile = AkanNativeUpdates.active.map { AkanNativeUpdates.bundleDirectory($0.bundle).appendingPathComponent("env.runtime.json") } ?? AkanNativeResources.url("env.runtime.json")

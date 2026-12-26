@@ -231,6 +231,7 @@ final class ClipboardPlugin: AkanNativePlugin {
 - 알림 delegate: 셸의 `AkanNativeNotifications.shared.register(id, Handler(claims:willPresent:didReceive:))`(C5). `UNUserNotificationCenter.delegate`를 직접 바꾸지 않는다. 페이지가 듣지 않을 때 `didReceive`가 false를 돌려주면 셸이 보관하고, 들을 때 `replay(id)`로 다시 받는다.
 - 스플래시: `context.hideSplash(fadeOutDuration:)`(초). 셸의 launch screen 덮개를 걷는다. 이미 걷혔으면 아무 일도 없다.
 - 권한 문구가 필요한 API는 호출 전에 `Bundle.main.object(forInfoDictionaryKey:)`로 확인한다(없으면 TCC가 앱을 죽인다).
+- 이 앱이나 이 기기에서 못 하는 메서드: `var unsupported: Set<String>`에 담는다(Android는 `override val unsupported`). 페이지의 `isSupported()`가 false가 되고, 호출은 플러그인에 닿기 전에 `UNSUPPORTED`로 끝난다. 앱이 켜져 있는 동안 바뀌는 것(암호 유무)은 담지 말고 호출에서 거절한다.
 - 최소 iOS는 16.0이다. 그보다 새 API는 `if #available(iOS 17, *)`로 나누고, 저장 프로퍼티 타입이 새 API면 `Any?`로 두고 캐스트한다(appearance 플러그인).
 - `ios.infoPlist`와 `ios.entitlements`는 다른 플러그인과 앱의 것과 합쳐진다: 배열은 합집합, dict는 깊은 병합, 다른 플러그인과 값이 다르면 빌드 오류, 앱 설정이 마지막(architecture.md "선언형 네이티브 설정").
 - Required Reason API(UserDefaults, 파일 타임스탬프 `stat`·`modificationDate`, 디스크 용량, 부팅 시각, 활성 키보드)를 부르면 manifest의 `ios.privacyApis`에 범주와 이유 코드를 적는다. 예: `"privacyApis": { "UserDefaults": ["CA92.1"] }`. 빌드가 앱의 PrivacyInfo.xcprivacy에 합친다.
@@ -257,6 +258,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 - 프로세스 시작(충돌 보고, 분석 라이브러리): manifest에 `"launched": true`를 적고 클래스의 companion에 `fun launched(app: Application)`을 둔다. 페이지보다 먼저, 알림이나 작업이 프로세스만 깨운 때에도 불린다. 던진 예외는 기록하고 앱은 계속 뜬다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로, 다른 `${이름}`은 앱 설정의 `native.values`로 바뀐다(`ios.infoPlist`·`entitlements`와 라이브러리 manifest도 같다). 값이 없으면 빌드가 멈춘다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
+- 이 앱이나 이 기기에서 못 하는 메서드는 `override val unsupported: Set<String>`에 담는다(위 iOS 항목과 같다). 플러그인 전체가 새 Android를 요구하면 manifest의 `minSdk`다.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).
 - 최소 Android는 API 29다. 그보다 새 프레임워크 API는 이름이 `ApiN`으로 끝나는 중첩 object에 두고 `Build.VERSION.SDK_INT >= N`일 때만 부른다. 빌드가 컴파일된 클래스를 검사해 어기면 실패한다(architecture.md "최소 OS").
   ```kotlin

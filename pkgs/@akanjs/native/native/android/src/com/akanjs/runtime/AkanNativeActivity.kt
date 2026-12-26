@@ -46,6 +46,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.akanjs.generated.AkanNativeGeneratedPlugins
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val TAG = "AkanNative"
@@ -344,11 +345,21 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private val bootJson by lazy { readAsset("akan-native/boot.json").trim() }
 
-    /** boot.json for the page: without the plugins that need a newer Android, so `isSupported()` is false for them. */
+    /** boot.json for the page: without the plugins and methods this device or app cannot do, so `isSupported()` is false for them. */
     private val pageBoot by lazy {
-        val missing = AkanNativeGeneratedPlugins.all.map { it.first }.filter { bridge.plugin(it) is AkanNativeUnsupportedPlugin }
-        if (missing.isEmpty()) bootJson
-        else JSONObject(bootJson).apply { for (id in missing) optJSONObject("plugins")?.remove(id) }.toString()
+        val plugins = AkanNativeGeneratedPlugins.all.associate { (id) -> id to bridge.plugin(id) }
+        val missing = plugins.filterValues { it is AkanNativeUnsupportedPlugin }.keys
+        val refused = plugins.mapValues { it.value?.unsupported.orEmpty() }.filterValues { it.isNotEmpty() }
+        if (missing.isEmpty() && refused.isEmpty()) return@lazy bootJson
+        val boot = JSONObject(bootJson)
+        val told = boot.optJSONObject("plugins") ?: return@lazy bootJson
+        for (id in missing) told.remove(id)
+        for ((id, methods) in refused) {
+            val decl = told.optJSONObject(id) ?: continue
+            val declared = decl.optJSONArray("methods") ?: continue
+            decl.put("methods", JSONArray((0 until declared.length()).map(declared::getString).filter { it !in methods }))
+        }
+        boot.toString()
     }
 
     /** INIT_PREFIX + boot.json + "," + env + ");" (architecture §3.1). Dev builds accept env overrides. */
