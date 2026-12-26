@@ -58,6 +58,7 @@ export class NativeConfig {
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
     transfer: ["transfers", '`native.background: ["transfers"]`'],
+    positions: ["track", '`native.background: ["location"]`'],
     schedule: ["schedule", '`native.background: ["schedule"]`'],
   };
   static build({
@@ -195,12 +196,14 @@ export class NativeConfig {
     });
   }
 
-  static #background({ name, background = [] }: AkanNativeTarget) {
+  static #background({ name, background = [], permissions = [] }: AkanNativeTarget) {
     const unknown = background.filter((part) => !Object.hasOwn(APP_BACKGROUND, part));
     if (unknown.length)
       throw new Error(
         `Native target '${name}': native.background holds ${unknown.map((part) => `"${part}"`).join(", ")}; it takes ${Object.keys(APP_BACKGROUND).join(", ")}.`,
       );
+    if (background.includes("location") && !permissions.includes("location"))
+      throw new Error(`Native target '${name}': native.background "location" needs native.permissions: ["location"].`);
     return background;
   }
 

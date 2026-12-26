@@ -629,6 +629,119 @@ export default background({
             </ul>
           </Docs.Description>
         </Scroll.Slide>
+        <Scroll.Slide id="background-track" title={l.trans({ en: "Record the Way", ko: "이동 경로 기록" })}>
+          <Docs.Title>{l.trans({ en: "Record the Way", ko: "이동 경로 기록" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A run or a delivery goes on in the pocket. Write <code>permissions: ["location"]</code> and{" "}
+                    <code>background: ["location"]</code>, and start a track where the user can see it:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    달리기나 배달은 휴대폰을 주머니에 넣어도 이어집니다. <code>permissions: ["location"]</code>과{" "}
+                    <code>background: ["location"]</code>을 적고, 사용자가 보는 화면에서 기록을 시작합니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useRun.tsx"
+              code={`import { track } from "akanjs/client/native/track";
+
+await track.start({ title: "Recording your run", distance: 20 });
+const stopDrawing = track.listen("point", (point) => drawPoint(point));
+
+const { points } = await track.points({ after: lastDrawnAt });
+await track.stop();`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/background.ts"
+              code={`export default background({
+  positions: async ({ points }) => await fetch.addRunPoints(points),
+});`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The points are in a file</strong> until the next track starts or the user signs out.{" "}
+                      <code>point</code> draws the way on the screen, and <code>points()</code> brings what came while
+                      the page slept. <code>append: true</code> goes on with the last track.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>지점은 파일에 남습니다.</strong> 다음 기록을 시작하거나 로그아웃할 때까지 있습니다.
+                      화면에서는 <code>point</code>로 그리고, 페이지가 잠든 동안의 지점은 <code>points()</code>로
+                      읽습니다. <code>append: true</code>는 지난 기록에 이어서 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>positions</code> gets the new points
+                      </strong>{" "}
+                      about once a minute while the phone moves, 500 at most, and the rest at <code>stop()</code>. What
+                      it fails to send comes again with the next ones.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>positions</code>가 새 지점을 받습니다.
+                      </strong>{" "}
+                      움직이는 동안 1분에 한 번쯤, 한 번에 500개까지이며 나머지는 <code>stop()</code> 때 옵니다. 보내지
+                      못한 지점은 다음 것과 함께 다시 옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The user sees it all the time:</strong> the location mark on an iPhone, a notification
+                      with your title on Android. "While in use" is permission enough.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>기록 중임이 늘 보입니다.</strong> iPhone은 위치 표시, Android는 적은 제목의 알림을
+                      띄웁니다. 권한은 "앱을 사용하는 동안"이면 충분합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Swiping the app away ends the track on an iPhone</strong> and not on Android. When the app
+                      starts again, <code>getState()</code> tells whether it still records.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>앱을 밀어서 끄면 iPhone에서는 기록이 끝나고</strong> Android에서는 이어집니다. 앱을 다시
+                      켜면 <code>getState()</code>로 아직 기록 중인지 확인합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
         <Scroll.Slide id="background-sign-out" title={l.trans({ en: "Signing Out", ko: "로그아웃" })}>
           <Docs.Title>{l.trans({ en: "Signing Out", ko: "로그아웃" })}</Docs.Title>
           <Docs.Description>
@@ -670,6 +783,15 @@ export default background({
                   app: l.trans({ en: "Asks whether to wait for it.", ko: "끝날 때까지 기다릴지 묻습니다." }),
                 },
                 {
+                  what: l.trans({ en: "A track and its points", ko: "경로 기록과 그 지점" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Ends and goes", ko: "기록이 끝나고 지워집니다" }),
+                  app: l.trans({
+                    en: "Calls stop(), then background.left(), which hands over the rest.",
+                    ko: "stop()을 부르고, 남은 지점을 넘기는 background.left()를 부릅니다.",
+                  }),
+                },
+                {
                   what: l.trans({ en: "A schedule", ko: "정해진 간격으로 하는 일" }),
                   whose: l.trans({ en: "The app's", ko: "앱" }),
                   goes: l.trans({ en: "Stays", ko: "남습니다" }),
@@ -702,8 +824,8 @@ export default background({
             <Code.Snippet
               className="w-full"
               title="apps/myapp/ui/SignOut.tsx"
-              code={`const left = await background.left(); // { transfer: 2 }
-if (left.transfer) return setIsAsking(true); // "2 files are not sent yet"
+              code={`const left = await background.left(); // { positions: 140, transfer: 2 }
+if (left.positions || left.transfer) return setIsAsking(true); // "2 files are not sent yet"
 await st.do.signoutUser();`}
             />
             <ul className={bulletList}>

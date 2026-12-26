@@ -169,8 +169,8 @@ export default page()
         key: "background",
         type: "NativeBackground[]",
         desc: l.trans({
-          en: "What goes on while the app is not on the screen: `audio` keeps a sound playing.",
-          ko: "앱이 화면에 없을 때도 이어질 일입니다. `audio`는 소리를 계속 재생합니다.",
+          en: "What goes on while the app is not on the screen, such as `audio` or `transfers`. The background page lists them.",
+          ko: "앱이 화면에 없을 때도 이어질 일입니다. `audio`, `transfers` 같은 이름을 적으며, 백그라운드 문서에 모두 있습니다.",
         }),
       },
       {

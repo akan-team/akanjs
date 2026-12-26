@@ -180,7 +180,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, schedule, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, location, schedule, transfers.`,
     );
   });
 
@@ -260,6 +260,20 @@ describe("NativeConfig.build", () => {
     expect(config.plugins).toEqual([...BASE_PLUGINS, "account", "background", "schedule"]);
     expect(config.desktop?.quitOnLastWindowClosed).toBe(false);
     expect(warnings).toEqual([]);
+  });
+
+  test('background "location" stands on the permission the page asks for', () => {
+    const build = (permissions: AkanNativeTarget["permissions"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background: ["location"] },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
+    expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
   });
 
   test("a release names what the stores ask of its background work, on the phones alone", () => {

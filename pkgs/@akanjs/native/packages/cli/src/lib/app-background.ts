@@ -7,7 +7,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "schedule" | "transfers";
+export type AppBackgroundName = "audio" | "location" | "schedule" | "transfers";
 
 /** @internal */
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
@@ -19,6 +19,15 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
       ios: "App Review (2.5.4) lets an app keep the audio background mode only for sound its user hears: show in the review notes where it plays on with the app closed.",
       android:
         "Play Console > App content > Foreground service permissions asks for the media playback service: what it plays, and a video of a user who starts it.",
+    },
+  },
+  location: {
+    plugins: ["account", "geolocation", "track"],
+    backgroundModes: [],
+    duties: {
+      ios: "App Review (2.5.4) asks why the app needs the location background mode: say in the review notes what its user starts, and where.",
+      android:
+        "Play Console > App content > Foreground service permissions asks for the location service: what the user starts, and a video of it.",
     },
   },
   schedule: { plugins: ["account", "background", "schedule"], backgroundModes: [], duties: {} },
