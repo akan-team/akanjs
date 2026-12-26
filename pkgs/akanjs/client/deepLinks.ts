@@ -1,11 +1,14 @@
 import { Logger, parseAkanI18nEnv } from "akanjs/common";
 import { csrLocation } from "./csrLocation";
+import { CsrRuntimeParams } from "./csrRuntimeParams";
 import { DeepLinkStack } from "./deepLinkStack";
+import { LaidUnder } from "./laidUnder";
 import { joinHref, normalizeDeepLinkHref, normalizeRouteManifestPath, splitHref } from "./routePath";
 import type { DeepLinkOptions, RouteManifest, RouteOptions } from "./router";
 import type { RouterAddress } from "./routerAddress";
 import type { RouterMoves } from "./routerMoves";
 import { TranslatorState } from "./translatorState";
+import { VisitorMove } from "./visitorMove";
 
 const DEEP_LINK_STACK_STEP_DELAY = 450;
 
@@ -13,6 +16,7 @@ interface DeepLinksOwner {
   address: RouterAddress;
   moves: RouterMoves;
   move: (kind: "push" | "replace", href: string, routeOptions: RouteOptions) => void | Promise<void>;
+  laysUnder: () => boolean;
 }
 
 /** Opens the app's page a link from outside names, over the pages the route manifest lays under it. */
@@ -60,7 +64,7 @@ export class DeepLinks {
   }
 
   enter(href: string, { resetStack, ...routeOptions }: DeepLinkOptions) {
-    const { address, moves, move } = this.owner;
+    const { address, moves } = this.owner;
     const linkHref = normalizeDeepLinkHref(href);
     const { locales } = parseAkanI18nEnv();
     const [linkPath, currentPath] = [splitHref(linkHref).path, csrLocation.pathname].map((path) =>
@@ -76,14 +80,31 @@ export class DeepLinks {
       moves.guarded(kind, linkHref, () => {
         //? A link naming a locale opens in it, as an address does on the web; the language setLang kept stays as it was.
         if (linkLang) address.lang = linkLang;
-        const moved = move(kind, stack[0], routeOptions);
-        stack.slice(1).forEach((target, index) => {
-          setTimeout(() => moves.track(move("push", target, routeOptions)), DEEP_LINK_STACK_STEP_DELAY * (index + 1));
-        });
-        return moved;
+        return this.#open(kind, stack, routeOptions);
       });
     const texts = linkLang && linkLang !== address.lang ? TranslatorState.get().locales?.pending(linkLang) : null;
-    void (texts ? texts.then(enter) : enter());
+    void (texts ? texts.then(() => VisitorMove.make(enter)) : VisitorMove.make(enter));
     return true;
+  }
+
+  #open(kind: "push" | "replace", stack: string[], routeOptions: RouteOptions) {
+    const { address, moves, move } = this.owner;
+    if (stack.length > 1 && this.owner.laysUnder()) {
+      const under = stack.slice(0, -1).map((page) => CsrRuntimeParams.carry(address.pathInfo(page).href));
+      return move(kind, stack[stack.length - 1], LaidUnder.carry(routeOptions, under));
+    }
+    const { pressed } = moves;
+    const moved = move(kind, stack[0], routeOptions);
+    stack.slice(1).forEach((target, index) => {
+      setTimeout(
+        () => {
+          //? What the visitor pressed meanwhile is the newer wish; a page opened on the way that leaves by itself is not.
+          if (moves.pressed !== pressed) return;
+          moves.track(VisitorMove.make(() => move("push", target, routeOptions)));
+        },
+        DEEP_LINK_STACK_STEP_DELAY * (index + 1),
+      );
+    });
+    return moved;
   }
 }

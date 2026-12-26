@@ -2,6 +2,7 @@
 import { getAuthToken, router as clientRouter, type UseCsrTransition } from "akanjs/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PendingNavigation } from "../client/pendingNavigation";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
@@ -17,7 +18,7 @@ import type { ResolvedFrame } from "./useResolvedFrame";
 
 export const useCsrStackLifecycle = ({
   refs: { pageContentRef, prevPageContentRef },
-  nav: { location, prevLocation, history, getScrollTop, getCurrentLocation, setIsBackgrounded, phase },
+  nav: { location, prevLocation, history, getScrollTop, getCurrentLocation, getPrevLocation, setIsBackgrounded, phase },
   frame: { resolvedLocation, stackEntries },
   keyboard: { keyboardFrame },
   csrTransition,
@@ -43,6 +44,7 @@ export const useCsrStackLifecycle = ({
   }, [location.href]);
 
   useEffect(() => {
+    CsrLaidPages.reveal(history.current, location);
     for (const shown of [location, prevLocation]) if (shown?.entryId) history.current.dormant?.delete(shown.entryId);
     CsrStack.save(history.current);
   }, [location, prevLocation]);
@@ -77,6 +79,7 @@ export const useCsrStackLifecycle = ({
     const { transUnit, transUnitRange } = backFollow.current;
     const transition = CsrSlide.motionOf(getCurrentLocation());
     if (transition === "none" || history.current.idx === 0 || nativeBackStateRef.current.keyboardVisible) return;
+    CsrLaidPages.reveal(history.current, getPrevLocation());
     const [hidden, shown] = transUnitRange;
     if (phase === "cancelled") {
       void transUnit.start(shown);

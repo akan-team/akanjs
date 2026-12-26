@@ -26,6 +26,11 @@ export const isOverLoadingMove = (options: MoveOptions, renderedHref: string): b
   return pathnameOf(target) === pathnameOf(renderedHref);
 };
 
+//? Like `history.replaceState`, a shallow replace leaves the page pressed before it on its way: that one is written only
+//? as it commits, over the address written here. A Back has moved the address already.
+export const keepsMoveOnItsWay = (options: MoveOptions, isLeavingPage: boolean): boolean =>
+  !!options.replace && isLeavingPage && !PendingNavigation.entry()?.traversal;
+
 export const entryWritten = () => {
   if (begun) begun.drop = undefined;
 };
