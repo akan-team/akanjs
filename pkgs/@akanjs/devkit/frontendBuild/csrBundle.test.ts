@@ -218,51 +218,94 @@ console.info(await result.outputs[0].text());
 });
 
 describe("CsrBundle.barrelImportsPlugin", () => {
-  test("narrows an app's client barrel to the runtime, the store and the modules a page names", async () => {
+  const demoApp = async (files: Record<string, string>) => {
     const root = await makeTempRoot();
     const appDir = path.join(root, "apps/demo");
     const paths = { "@apps/*": ["./apps/*"] };
     await writeText(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { baseUrl: ".", paths } }));
-    await writeText(
-      path.join(appDir, "client.ts"),
-      [
-        'export { usePage } from "./lib/useClient";',
-        'export { st } from "./lib/st";',
-        'export { Memo } from "./lib/memo";',
-        'export { Other } from "./lib/other";',
-        "",
-      ].join("\n"),
-    );
-    await writeText(path.join(appDir, "lib/useClient.ts"), 'console.info("runtime");\nexport const usePage = 1;\n');
-    await writeText(path.join(appDir, "lib/st.ts"), 'console.info("store");\nexport const st = 2;\n');
-    await writeText(path.join(appDir, "lib/memo/index.ts"), 'console.info("memo-ui");\nexport const Memo = 3;\n');
-    await writeText(path.join(appDir, "lib/other/index.ts"), 'console.info("other-ui");\nexport const Other = 4;\n');
-    await writeText(path.join(appDir, "page.ts"), 'import { Memo } from "@apps/demo/client";\nconsole.info(Memo);\n');
+    for (const [name, lines] of Object.entries(files)) await writeText(path.join(appDir, name), lines);
     const app = {
+      cwdPath: appDir,
       workspace: { workspaceRoot: root },
       getConfig: async () => ({ barrelImports: ["akanjs/ui", "@apps/demo/client"] }),
       getTsConfig: async () => ({ compilerOptions: { paths } }),
       dist: { cwdPath: path.join(root, "dist") },
       getPublicEnv: () => ({}),
     };
+    const run = async (command: "production" | "dev") => {
+      const target = BuildTarget[command](app as never);
+      const options = CsrBundle.options(target);
+      const result = await Bun.build({
+        ...options,
+        plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(app as never, target)],
+        entrypoints: [path.join(appDir, "page.ts")],
+      });
+      expect(result.success).toBe(true);
+      await Bun.write(path.join(root, "out.js"), (await result.outputs[0]?.text()) ?? "");
+      const proc = Bun.spawn([process.execPath, "out.js"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+      const [stdout, stderr] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      expect(stderr).toBe("");
+      return stdout.trim().split("\n");
+    };
+    return { run };
+  };
 
-    const options = CsrBundle.options(BuildTarget.production(app as never));
-    const result = await Bun.build({
-      ...options,
-      plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(app as never)],
-      entrypoints: [path.join(appDir, "page.ts")],
+  test("narrows an app's client barrel to the runtime, the store and the modules a page names", async () => {
+    const { run } = await demoApp({
+      "client.ts": [
+        'export { usePage } from "./lib/useClient";',
+        'export { st } from "./lib/st";',
+        'export { Memo } from "./lib/memo";',
+        'export { Other } from "./lib/other";',
+        "",
+      ].join("\n"),
+      "lib/useClient.ts": 'console.info("runtime");\nexport const usePage = 1;\n',
+      "lib/st.ts": 'console.info("store");\nexport const st = 2;\n',
+      "lib/memo/index.ts": 'console.info("memo-ui");\nexport const Memo = 3;\n',
+      "lib/other/index.ts": 'console.info("other-ui");\nexport const Other = 4;\n',
+      "page.ts": 'import { Memo } from "@apps/demo/client";\nconsole.info(Memo);\n',
     });
-    expect(result.success).toBe(true);
-    await Bun.write(path.join(root, "out.js"), (await result.outputs[0]?.text()) ?? "");
-    const proc = Bun.spawn([process.execPath, "out.js"], { cwd: root, stdout: "pipe", stderr: "pipe" });
-    const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
 
-    expect(stderr).toBe("");
-    expect(stdout.trim().split("\n")).toEqual(["runtime", "store", "memo-ui", "3"]);
+    expect(await run("production")).toEqual(["runtime", "store", "memo-ui", "3"]);
+  });
+
+  test("bundles the file of a module's object a page names, and in a build only the export it names", async () => {
+    const mark = (name: string) => `console.info("${name}");\nexport const ${name} = "${name}";\n`;
+    const { run } = await demoApp({
+      "client.ts": [
+        'export { usePage } from "./lib/useClient";',
+        'export { st } from "./lib/st";',
+        'export { Memo } from "./lib/memo";',
+        "",
+      ].join("\n"),
+      "lib/useClient.ts": 'console.info("runtime");\nexport const usePage = 1;\n',
+      "lib/st.ts": 'console.info("store");\nexport const st = 2;\n',
+      "lib/memo/index.ts": [
+        'import * as View from "./Memo.View";',
+        'import * as Zone from "./Memo.Zone";',
+        "export const Memo = { View, Zone };",
+        "",
+      ].join("\n"),
+      "lib/memo/Memo.View.tsx": 'import { editor } from "../../ui/editor";\nexport const General = () => editor;\n',
+      "lib/memo/Memo.Zone.tsx": [
+        'import { card } from "../../ui/card";',
+        'import { chart } from "../../ui/chart";',
+        "export const Card = () => card;",
+        "export const Insight = () => chart;",
+        "",
+      ].join("\n"),
+      "ui/editor.ts": mark("editor"),
+      "ui/card.ts": mark("card"),
+      "ui/chart.ts": mark("chart"),
+      "page.ts": 'import { Memo } from "@apps/demo/client";\nconsole.info("drawn", Memo.Zone.Card());\n',
+    });
+
+    expect(await run("production")).toEqual(["runtime", "store", "card", "drawn card"]);
+    expect(await run("dev")).toEqual(["runtime", "store", "card", "chart", "drawn card"]);
   });
 
   test("a page with a text field alone carries no other field, also through an object an app copies Field into", async () => {
@@ -291,8 +334,9 @@ describe("CsrBundle.barrelImportsPlugin", () => {
     const fieldsOf = async (page: string) => {
       const entry = path.join(root, "page.ts");
       await writeText(entry, page);
-      const options = CsrBundle.options(BuildTarget.production(app as never));
-      const plugins = [...options.plugins, await CsrBundle.barrelImportsPlugin(app as never)];
+      const target = BuildTarget.production(app as never);
+      const options = CsrBundle.options(target);
+      const plugins = [...options.plugins, await CsrBundle.barrelImportsPlugin(app as never, target)];
       const result = await Bun.build({ ...options, plugins, entrypoints: [entry], metafile: true });
       const held = Object.values(result.metafile?.outputs ?? {}).flatMap(({ inputs }) =>
         Object.entries(inputs).flatMap(([file, { bytesInOutput }]) => (bytesInOutput > 0 ? [file] : [])),
