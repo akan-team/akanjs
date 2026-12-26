@@ -19,23 +19,24 @@ Generated from the akanjs sources of this release: every code a framework error 
 |---|---|---|---|---|---|
 | `acceptBeforeLoad`, `entryMissing`, `helpersMissing`, `moduleMissing` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `alreadyApplied`, `failed`, `invalidParam`, `irreversible`, `locked`, `notApplied`, `notFound`, `planChanged`, `usage`, `verifyFailed` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
-| `alreadyExists`, `captureFailed`, `databaseMissing`, `invalidId`, `noUploadUrl`, `unsupportedDatabaseMode`, `uploadFailed` | 500 | `SnapshotCaptureError` | no | yes | `server/ops/snapshotCaptureError.ts` |
+| `alreadyExists`, `captureFailed`, `databaseMissing`, `invalidId`, `noRoom`, `noUploadUrl`, `unsupportedDatabaseMode`, `uploadFailed` | 500 | `SnapshotCaptureError` | no | yes | `server/ops/snapshotCaptureError.ts` |
 | `alreadyInitialized`, `artifactMissing`, `buildFailed`, `cacheValueNotNumber`, `circularDependency`, `clientComponentOnServer`, `compressorNotInitialized`, `consoleDisabled`, `desktopAppRequired`, `duplicateRegistration`, `envProfileUnbuilt`, `invalidArtifact`, `invalidCascade`, `invalidConfig`, `invalidIdentity`, `invalidKey`, `invalidMetric`, `invalidRoute`, `invalidRscResponse`, `invalidSignal`, `ipcRequired`, `jobStalled`, `jobTimeout`, `listFailed`, `liveRoomTaken`, `missingFilterQuery`, `nonErrorThrown`, `notInitialized`, `notRegistered`, `redirectCircle`, `redisUriMissing`, `routeConflict`, `routerNotReady`, `rpcDisposed`, `rscQueueOverflow`, `rscWorkerFailed`, `rscWorkerStopped`, `secretEnvInvalid`, `secretEnvMissing`, `secretRefused`, `shutdownTimeout`, `storageNotShared`, `transferUnsupported`, `unencodableValue`, `unguardedEndpoint`, `unroutableLiveQuery` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `appNotStarted`, `downloadUnsupported`, `guardNotBuilt`, `hostDeclined`, `hostFailed`, `hostTimeout`, `invalidAppModule`, `invalidPath`, `invalidRouteModule`, `invalidToolCall`, `noRootElement`, `noRootLayout`, `noRootRoute`, `purchaseNotConfigured`, `redirectCircle`, `routeNotFound`, `toolFailed` | 500 | `WebkitError` | no | yes | `webkit/webkitError.ts` |
-| `appRunning`, `manifestRequired`, `noIdentity`, `noMigrateResult`, `noMigrations`, `notInMainJs`, `plaintextRefused`, `serverNotExported`, `unsupportedDatabaseMode` | 500 | `OpsCommandError` | no | yes | `server/ops/opsCommandError.ts` |
+| `appRunning`, `jobsUnsupported`, `manifestRequired`, `noIdentity`, `noMigrateResult`, `noMigrations`, `notInMainJs`, `plaintextRefused`, `serverNotExported`, `unknownJob`, `unsupportedDatabaseMode`, `usage` | 500 | `OpsCommandError` | no | yes | `server/ops/opsCommandError.ts` |
 | `authRequired` | 401 | `McpAuthRequiredError` | no | yes | `server/mcp/McpDispatcher.ts` |
 | `badGateway` | 502 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `badRequest` | 400 | `Exception.BadRequest` | yes | no | `signal/exception.ts` |
 | `badRequest` | 400 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `baseColumn`, `duplicateParam`, `finalDelete`, `invalidBatchSize`, `invalidParamName`, `noSqlDialect`, `notDocField`, `readOnly`, `rowNotFound`, `serverNotBooted` | 500 | `MigrationScriptError` | no | yes | `server/migration/migrationScriptError.ts` |
-| `baseMismatch`, `handlerAlreadySet`, `invalidArgOption`, `invalidArgType`, `invalidErrors`, `invalidStream`, `liveAlreadySet`, `missingModel`, `missingSlice`, `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
+| `baseMismatch`, `handlerAlreadySet`, `invalidArgOption`, `invalidArgType`, `invalidConcurrency`, `invalidErrors`, `invalidStream`, `liveAlreadySet`, `missingModel`, `missingSlice`, `nullableLastArg` | 500 | `SignalDeclarationError` | no | yes | `signal/signalDeclarationError.ts` |
 | `browserError` | 500 | `BrowserError` | no | yes | `signal/browserError.ts` |
 | `browserScriptBuildFailed` | 500 | `BrowserScriptError` | no | yes | `server/hmr/browserScriptError.ts` |
 | `builderUnavailable`, `fileGrantUnavailable`, `postgresLost`, `postgresSilent`, `postgresStalled`, `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
 | `bytesThroughAny`, `invalidStream`, `noHandler`, `notRegistered`, `undefinedReturn`, `wrongTransport` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
-| `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `noRestoreTarget`, `plaintextManifest` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
-| `clientOnly`, `deviceNotLoaded`, `dictionaryLate`, `dictionaryNotFound`, `nonErrorRefusal`, `offsiteRefused`, `routerNotInitialized`, `runtimeNotRegistered` | 500 | `ClientRuntimeError` | no | yes | `client/clientRuntimeError.ts` |
+| `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `newerRelease`, `noRestoreTarget`, `noRoom`, `plaintextManifest`, `wrongKey` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
+| `clientOnly`, `deviceNotLoaded`, `dictionaryLate`, `dictionaryNotFound`, `nonErrorRefusal`, `offsiteRefused`, `routerNotInitialized`, `runtimeNotRegistered`, `scriptNotLoaded` | 500 | `ClientRuntimeError` | no | yes | `client/clientRuntimeError.ts` |
 | `conflict` | 409 | `Exception.Conflict` | yes | no | `signal/exception.ts` |
+| `databaseDamaged`, `invalidConfig`, `noSpace`, `notProven`, `runFailed`, `targetFailed`, `targetRefused`, `unsupportedDatabaseMode` | 500 | `BackupError` | no | yes | `server/ops/backupError.ts` |
 | `databaseLocked`, `databaseUnanswered`, `databaseUnreachable`, `databaseUnwritable` | 503 | `DatabaseUnavailableError` | no | yes | `service/databaseUnavailableError.ts` |
 | `databaseModeNotBuilt`, `databaseModeUnset`, `invalidDatabaseMode`, `invalidUrl`, `missingPublicEnv`, `noDatabaseMode` | 500 | `ConfigValueError` | no | yes | `base/configValueError.ts` |
 | `derivedKeyConflict`, `duplicateStateKey`, `invalidComputedDeps`, `invalidDerivedState`, `invalidSilent`, `invalidStateType`, `notDerivedState`, `notRegistered`, `notWritableState`, `stateFactoryRequired` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
@@ -59,6 +60,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidArgument` | 400 | `McpArgumentError` | no | yes | `server/mcp/McpExecutionContext.ts` |
 | `invalidArgument`, `missingArgument`, `nullNotAllowed`, `unknownField`, `unsupportedType` | 500 | `AgentToolError` | no | yes | `store/agentic/agentToolError.ts` |
 | `invalidCascade`, `invalidModelArgs`, `invalidModelType`, `invalidTextField`, `mapWithoutOf`, `notRegistered`, `refNameClash`, `unstorableField` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
+| `invalidDate`, `unknownTimeZone` | 500 | `TimeZoneError` | no | yes | `base/timeZoneError.ts` |
 | `invalidDocument`, `invalidQuery`, `invalidSchema`, `searchMisconfigured`, `searchUnavailable`, `tableMissing` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidFileGrant`, `invalidMessage`, `invalidStorageKey`, `serverOriginRefused` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidFilter` | 400 | `FilterQueryError` | no | yes | `document/filterMeta.ts` |
@@ -71,7 +73,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidPath`, `notAnIndex`, `notAnObject`, `pathOverlap`, `unsetInArray` | 500 | `DocPathError` | no | yes | `server/migration/docPathError.ts` |
 | `invalidPrompt`, `unmaskedResource` | 500 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
 | `invalidQuery`, `loaderBatchMismatch`, `unevaluableQuery` | 500 | `DocumentQueryError` | no | yes | `document/documentQueryError.ts` |
-| `invalidSignalArg`, `missingRenderItem`, `noAgentSession`, `sliceMismatch`, `toolRefused`, `unknownTool` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
+| `invalidSignalArg`, `missingRenderItem`, `noAgentSession`, `pictureNotRead`, `sliceMismatch`, `toolRefused`, `unknownTool` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
 | `invalidValue`, `missingValue`, `unserializableValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
 | `invalidValue`, `missingValue`, `scalarNotFound` | 500 | `ScalarError` | no | yes | `base/scalarError.ts` |
 | `livePaused` | 409 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -94,6 +96,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `renderAborted` | 499 | `AkanError` | no | yes | `base/akanError.ts` |
 | `requestFailed` | set when thrown | `RestRequestError` | no | yes | `common/restRequestError.ts` |
 | `requestFailed`, `socketClosed`, `socketInUse`, `unexpectedReply` | 500 | `LogControlError` | no | yes | `server/logging/logControlError.ts` |
+| `requestFailed` | 500 | `RestRequestError` | no | yes | `common/restRequestError.ts` |
 | `requestFailed` | 502 | `AkanError` | no | yes | `base/akanError.ts` |
 | `requiredArgument`, `streamNotReplayable` | 400 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `routeArgInvalid` | 500 | `RouteArgError` | no | yes | `client/route/routeArgs.ts` |
@@ -101,6 +104,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscFetchFailed` | 502 | `RscFetchFailed` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/browser/rscMoveErrors.ts` |
+| `rscWorkerFailed`, `rscWorkerStopped` | set when thrown | `AkanError` | no | yes | `base/akanError.ts` |
 | `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `ssrDevRegistryMissing`, `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
@@ -109,6 +113,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `unixSocketPathTooLong` | 500 | `UnixSocketPathTooLongError` | no | yes | `server/lifecycle/unixSocketPath.ts` |
 | `unstorableValue` | 400 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `unsupportedMediaType` | 415 | `Exception.UnsupportedMediaType` | yes | no | `signal/exception.ts` |
+| `valueTooLong` | 400 | `ValueTooLongError` | yes | yes | `service/valueTooLongError.ts` |
 | `workerNotConnected`, `workerNotDeclared` | 500 | `AppWorkerError` | no | yes | `server/appWorkerError.ts` |
 | set when thrown | set when thrown | `Err` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.BadRequest` | yes | yes | `common/err.ts` |

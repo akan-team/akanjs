@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -36,6 +37,7 @@ import {
   verifyManifest,
 } from "../src/lib/updates.ts";
 import { packAppUpdate, publishAppUpdate, publishedApp, readAppArchive } from "../src/platforms/desktop-update.ts";
+import { MACOS_MIN } from "../src/platforms/macos.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -96,6 +98,51 @@ describe("publishing a desktop release", () => {
     expect(names).toContain("Sample/sample");
     expect(names.filter((name) => !name.startsWith("Sample/") && name !== "Sample")).toEqual([]);
     expect(names.filter((name) => name.split("/").some((part) => part.startsWith("._")))).toEqual([]);
+  });
+
+  //? Only the tar of macOS can leave a Mac's own metadata out of the archive.
+  test.if(process.platform === "darwin")("a macOS release names the first macOS it opens on", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    const resources = join(root, "Sample.app", "Contents", "Resources");
+    mkdirSync(resources, { recursive: true });
+    writeFileSync(join(resources, "updates.json"), JSON.stringify({ embeddedSequence: 100 }));
+    const { manifest } = await publishAppUpdate(
+      ctx,
+      "macos",
+      join(root, "Sample.app"),
+      join(root, "out"),
+      "production",
+      1000,
+    );
+    expect(manifest.minimumOs).toBe(MACOS_MIN);
+  });
+
+  test("a release for another system names no first version of it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    expect((await publish(root, join(root, "out"), {}, 1000)).manifest.minimumOs).toBeUndefined();
+  });
+
+  test("names the app folder of a Windows release in plain letters, which an older app's tar.exe reads", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    const named = {
+      project: { config: { app: { id: "dev.test.publish", version: "1.0.0", name: "내 앱", fileName: "my-app" } } },
+    } as unknown as BuildContext;
+    const app = join(root, "build", "내 앱");
+    for (const [os, top] of [
+      ["windows", "my-app"],
+      ["linux", "내 앱"],
+    ] as const) {
+      renameSync(builtApp(root), app);
+      const out = join(root, os);
+      const { manifest } = await publishAppUpdate(named, os, app, out, "production", 1000);
+      expect(manifest.files[0]?.path).toBe(top);
+      const names = tarEntryNames(Bun.gunzipSync(readFileSync(join(out, manifest.archive?.url as string))));
+      expect(names).toContain(`${top}/resources/boot.json`);
+      rmSync(app, { recursive: true });
+    }
   });
 
   test("says whether the release carries a server, and leaves only what is uploaded", async () => {

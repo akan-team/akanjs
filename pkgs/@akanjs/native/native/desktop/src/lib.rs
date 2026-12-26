@@ -22,7 +22,9 @@ mod launch_urls;
 mod navigation;
 mod overlay;
 mod page_menu;
+mod panic_file;
 mod placement;
+mod print_args;
 mod routes;
 #[cfg(test)]
 mod vectors;
@@ -41,6 +43,8 @@ mod kiosk;
 mod page_cursor;
 #[cfg(target_os = "macos")]
 mod panels;
+#[cfg(target_os = "macos")]
+mod print;
 mod dialog_args;
 mod accelerator;
 // Menu trees, roles and dock arguments of the Windows and Linux shells (unit tested everywhere).
@@ -61,6 +65,8 @@ mod volume;
 mod activity;
 #[cfg(target_os = "macos")]
 mod autostart;
+#[cfg(target_os = "macos")]
+mod biometric;
 #[cfg(target_os = "macos")]
 mod keychain;
 #[cfg(target_os = "windows")]
@@ -583,6 +589,11 @@ static UNATTENDED: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "windows")]
 static SCREEN_CAPTURE_AUTO: AtomicBool = AtomicBool::new(false);
 
+/// The app lists `location` or the geolocation plugin. Linux may have no location prompt of its own (a desktop without a
+/// GeoClue agent), so a page of an app that never said it needs the place gets none.
+#[cfg(target_os = "linux")]
+static LOCATION: AtomicBool = AtomicBool::new(false);
+
 fn unattended() -> bool {
   UNATTENDED.load(Ordering::Acquire)
 }
@@ -859,8 +870,15 @@ struct Config {
   data_dir: Option<PathBuf>,
   /// Window icon (Windows, Linux): [u32 width LE][u32 height LE][RGBA], written by the CLI.
   icon: Option<PathBuf>,
-  /// app.id (Linux: the window's program name, so the dock matches it to <app id>.desktop).
+  /// Where a panic of this run is noted (panic_file.rs); release builds.
+  panic_file: Option<PathBuf>,
+  /// app.id (Linux: the window's program name, so the dock matches it to the launcher entry's StartupWMClass).
   app_id: String,
+  /// Installed from an .msix, where the process's AppUserModelID is the package's and cannot be another.
+  #[cfg(target_os = "windows")]
+  packaged: bool,
+  /// The launcher entry's file name (Linux, linux/dock.rs): <app id>.desktop, or a package's own (deeplinks.ts).
+  launcher_entry: String,
   /// security.shell.externalSchemes (L0): schemes links may also hand to the OS (navigation.rs).
   external_schemes: Vec<String>,
   /// boot.json's ACL (main.ts): a link leaves only where opener.openUrl may open it.
@@ -876,6 +894,9 @@ struct Config {
   frameless: bool,
   /// desktop.screenCapture "auto" (Windows): the page captures the first screen without the picker.
   screen_capture_auto: bool,
+  /// permissions.location, or the geolocation plugin (Linux: LOCATION).
+  #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+  location: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -934,7 +955,11 @@ fn parse_config(s: &str) -> Result<Config, String> {
     },
     data_dir: get_s("dataDir").map(PathBuf::from),
     icon: get_s("icon").map(PathBuf::from),
+    panic_file: get_s("panicFile").map(PathBuf::from),
     app_id: get_s("appId").unwrap_or_default(),
+    #[cfg(target_os = "windows")]
+    packaged: get_b("packaged", false),
+    launcher_entry: get_s("launcherEntry").or_else(|| get_s("appId").map(|id| format!("{id}.desktop"))).unwrap_or_default(),
     external_schemes: match j.get("externalSchemes") {
       Some(json::V::Arr(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
       _ => Vec::new(),
@@ -953,6 +978,7 @@ fn parse_config(s: &str) -> Result<Config, String> {
       Some("auto") => true,
       Some(other) => return Err(format!("screenCapture must be \"picker\" or \"auto\", not {other:?}")),
     },
+    location: get_b("location", false),
   })
 }
 
@@ -1223,7 +1249,7 @@ struct Shell {
   activate: bool,
   icon: Option<tao::window::Icon>,
   #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-  app_id: String,
+  launcher_entry: String,
   recovery_reload: bool,
   #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
   screen_capture_auto: bool,
@@ -1404,6 +1430,12 @@ fn recovery_wait(streak: u32) -> Option<std::time::Duration> {
 #[cfg(target_os = "linux")]
 static TOP_URLS: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
 
+#[cfg(target_os = "linux")]
+fn for_app_page(id: u32) -> PermissionResponse {
+  let top = TOP_URLS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).cloned()).unwrap_or_default();
+  if on_origin(&top) { PermissionResponse::Allow } else { PermissionResponse::Deny }
+}
+
 /// The web content's permission requests (L0: the app origin's main frame only).
 fn permission_for(id: u32, kind: PermissionKind) -> PermissionResponse {
   let _ = id;
@@ -1415,14 +1447,21 @@ fn permission_for(id: u32, kind: PermissionKind) -> PermissionResponse {
       if navigation::mac::media_trusted() { PermissionResponse::Allow } else { PermissionResponse::Deny }
     }
     // WebKitGTK does not say which frame asks: allow only while the window's page is the app's
-    // (navigation.rs keeps it there); WebKit's Permissions Policy keeps camera and microphone
-    // from cross-origin frames unless the page grants them with allow=. Linux has no OS prompt.
+    // (navigation.rs keeps it there); WebKit's Permissions Policy keeps camera, microphone, screen and
+    // location from cross-origin frames unless the page grants them with allow=. Linux has no OS prompt.
     #[cfg(target_os = "linux")]
-    PermissionKind::Camera | PermissionKind::Microphone => {
-      let top = TOP_URLS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).cloned()).unwrap_or_default();
-      if on_origin(&top) { PermissionResponse::Allow } else { PermissionResponse::Deny }
+    PermissionKind::Camera | PermissionKind::Microphone => for_app_page(id),
+    // WebKitGTK then asks the desktop's ScreenCast portal, whose dialog the person answers. Nobody does in an
+    // unattended app.
+    #[cfg(target_os = "linux")]
+    PermissionKind::DisplayCapture if !unattended() => for_app_page(id),
+    #[cfg(target_os = "linux")]
+    PermissionKind::Geolocation if LOCATION.load(Ordering::Acquire) => for_app_page(id),
+    #[cfg(target_os = "linux")]
+    PermissionKind::Geolocation => {
+      log!("refused a page the location: list `location` in the app's permissions, or the geolocation plugin");
+      PermissionResponse::Deny
     }
-    // Screen sharing is never given on its own, nor anything this code does not know.
     #[cfg(target_os = "linux")]
     PermissionKind::DisplayCapture | PermissionKind::Other => PermissionResponse::Deny,
     #[cfg(target_os = "windows")]
@@ -1445,8 +1484,8 @@ fn engine_info() -> &'static str {
   })
 }
 
-/// The engine's version: WebView2's runtime, WebKitGTK's, or on macOS the system WebKit's (which
-/// Safari updates bring: its bundle version names it, as the device plugin reports).
+/// The engine's version: WebView2's runtime, WebKitGTK's, or on macOS the system WebKit's, as the device plugin
+/// reports it.
 fn engine_version() -> Option<String> {
   #[cfg(target_os = "windows")]
   return win::device::webview_version();
@@ -1454,11 +1493,19 @@ fn engine_version() -> Option<String> {
   return wry::webview_version().ok();
   #[cfg(target_os = "macos")]
   {
-    let plist = std::fs::read_to_string("/Applications/Safari.app/Contents/Info.plist").ok()?;
-    let after = plist.split("<key>CFBundleShortVersionString</key>").nth(1)?;
-    let value = after.split("<string>").nth(1)?.split("</string>").next()?;
-    Some(value.trim().to_string())
+    let plist = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").ok()?;
+    let after = plist.split("<key>ProductVersion</key>").nth(1)?;
+    webkit_of_macos(after.split("<string>").nth(1)?.split("</string>").next()?.trim())
   }
+}
+
+/// The WebKit a WKWebView runs, by Safari's numbers: macOS's own, whatever Safari is installed. Until 26, when the
+/// numbers became one, macOS was three behind.
+#[cfg(target_os = "macos")]
+fn webkit_of_macos(version: &str) -> Option<String> {
+  let mut parts = version.split('.');
+  let major: u32 = parts.next()?.parse().ok()?;
+  Some(format!("{}.{}", if major < 26 { major + 3 } else { major }, parts.next().unwrap_or("0")))
 }
 
 /// What a window shows when its page's process ended twice within a minute (N2).
@@ -1762,6 +1809,8 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[cfg(not(target_os = "linux"))]
   let webview = builder.build(&window);
   let webview = webview.map_err(|e| format!("webview: {e}"))?;
+  #[cfg(target_os = "linux")]
+  linux::enable_media(&webview);
   navigation::install(&webview, id);
   watch_web_process(&webview, id);
   if unattended() {
@@ -2055,8 +2104,11 @@ impl Windows {
         }
         let has_pid: bool = msg_send![wk, respondsToSelector: sel!(_webProcessIdentifier)];
         let pid: i32 = if has_pid { msg_send![wk, _webProcessIdentifier] } else { 0 };
-        if pid > 0 && kill(pid, 9) == 0 {
-          return Ok("null".into());
+        if pid > 0 {
+          return match kill(pid, 9) {
+            0 => Ok("null".into()),
+            _ => Err("UNSUPPORTED: the App Sandbox does not let the app end its page's process".into()),
+          };
         }
         let can: bool = msg_send![wk, respondsToSelector: sel!(_killWebContentProcess)];
         if !can {
@@ -2207,8 +2259,13 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
   navigation::set_extra_schemes(cfg.external_schemes.clone());
   navigation::set_acl(cfg.acl.take());
   UNATTENDED.store(cfg.recovery_reload, Ordering::Release);
+  if let Some(file) = &cfg.panic_file {
+    panic_file::install(file.clone());
+  }
   #[cfg(target_os = "windows")]
   SCREEN_CAPTURE_AUTO.store(cfg.screen_capture_auto, Ordering::Release);
+  #[cfg(target_os = "linux")]
+  LOCATION.store(cfg.location, Ordering::Release);
   // Linux: GTK names the window after the program (X11 WM_CLASS, Wayland app_id), and a dock shows the <name>.desktop
   // that matches it, so the name is the app id the deep links and the dock plugin write their entry under. Not tao's
   // with_app_id: a second launch would then hand itself to the first over D-Bus and exit before single-instance runs.
@@ -2253,7 +2310,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
     log!("sign-out and shutdown are not watched: {e}");
   }
   #[cfg(target_os = "windows")]
-  if !cfg.app_id.is_empty() {
+  if !cfg.app_id.is_empty() && !cfg.packaged {
     win::notify::claim_app_id(&cfg.app_id);
   }
 
@@ -2268,7 +2325,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       size: (cfg.width, cfg.height),
       activate: cfg.activation != "prohibited",
       icon: cfg.icon.as_deref().and_then(read_icon),
-      app_id: cfg.app_id.clone(),
+      launcher_entry: cfg.launcher_entry.clone(),
       recovery_reload: cfg.recovery_reload,
       screen_capture_auto: cfg.screen_capture_auto,
     },
@@ -2380,10 +2437,10 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.* and autostart.* answer later, from completion
-        // handlers or a thread (notify.rs, camera.rs, panels.rs, autostart.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.* and biometric.* answer later, from completion
+        // handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs, biometric.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || keychain::shell_op(id, &json) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || keychain::shell_op(id, &json) {
           return;
         }
         #[cfg(target_os = "windows")]
@@ -2806,6 +2863,8 @@ mod recovery_tests {
     assert!(super::parse_config(&format!(r#"{{{base},"recovery":"always"}}"#)).is_err());
     assert!(super::parse_config(&format!(r#"{{{base},"screenCapture":"auto"}}"#)).unwrap().screen_capture_auto);
     assert!(super::parse_config(&format!(r#"{{{base},"screenCapture":"any"}}"#)).is_err());
+    assert!(!super::parse_config(&format!("{{{base}}}")).unwrap().location);
+    assert!(super::parse_config(&format!(r#"{{{base},"location":true}}"#)).unwrap().location);
   }
 }
 

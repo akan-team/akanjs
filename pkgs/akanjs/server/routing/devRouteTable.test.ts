@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { resetEnvCache } from "../../base/baseEnv";
@@ -6,6 +7,7 @@ import { AkanApp } from "../akanApp";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { ClientErrorReport } from "../clientErrorReport";
 import type { DiLifecycle } from "../di/diLifecycle";
+import { Ed25519Key } from "../ed25519Key";
 import { DevWebSurface } from "../hmr/devWebSurface";
 import { defaultAkanImageConfig } from "../imageConfig";
 import { OpsRoute } from "../ops/opsRoute";
@@ -30,6 +32,7 @@ const managed = [
   "AKAN_DEVTOOLS",
   "AKAN_LOG_DEBUG_HEADER",
   "AKAN_EXPOSE_RSC_MANIFEST",
+  "AKAN_OPS_PUBLIC_KEY",
 ];
 const saved = Object.fromEntries(managed.map((key) => [key, process.env[key]]));
 const savedSend = process.send;
@@ -96,6 +99,7 @@ const serverTable = async (
     AKAN_DEVTOOLS: undefined,
     AKAN_LOG_DEBUG_HEADER: undefined,
     AKAN_EXPOSE_RSC_MANIFEST: undefined,
+    AKAN_OPS_PUBLIC_KEY: undefined,
     ...env,
   });
   //? A dev router opens the builder IPC channel, which exists only in a process the CLI spawned.
@@ -114,7 +118,7 @@ const serverTable = async (
   });
   try {
     const { renderEnvRoutes } = await webRouter.initializeRoute();
-    const builtinRoutes = new BuiltinRoutes({
+    const builtinRoutes = await new BuiltinRoutes({
       owner: {
         name: "AkanServer",
         logger: new Logger("devRouteTable"),
@@ -214,6 +218,14 @@ describe("the route table a server registers", () => {
       expect([key, await answer(route, key, "localhost")]).toEqual([key, [401]]);
       expect([key, await answer(route, key, "rebound.example")]).toEqual([key, [403]]);
     }
+  });
+
+  test("answers the ops channel only with its key set, and a call without a token is refused", async () => {
+    const key = `${OpsRoute.prefix}*`;
+    expect(Object.keys(await serverTable({ NODE_ENV: "production" }))).not.toContain(key);
+    const AKAN_OPS_PUBLIC_KEY = Ed25519Key.rawPublic(generateKeyPairSync("ed25519").publicKey);
+    const { [key]: route } = await serverTable({ NODE_ENV: "production", AKAN_OPS_PUBLIC_KEY });
+    expect(route && (await answer(route, key, "localhost"))).toEqual([401]);
   });
 
   test("refuses at registration a route under a reserved prefix that neither the registry nor the production list names", () => {

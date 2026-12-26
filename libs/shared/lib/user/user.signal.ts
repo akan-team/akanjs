@@ -36,6 +36,9 @@ export class UserInternal extends internal(srv.user, ({ cron }) => ({
   purgeEndedSignups: cron("20 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.purgeEndedSignups();
   }),
+  purgeDepartures: cron("35 * * * *", { serverMode: "batch" }).exec(async function () {
+    await this.userService.purgeDepartures();
+  }),
 })) {}
 
 export class UserSlice extends slice(
@@ -175,8 +178,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   userExistsHasAccountId: query(Boolean, { guards: [Public], mcp: false, rateLimit: { calls: 20 } })
     .param("accountId", String)
     .exec(async function (accountId) {
-      const exists = await this.userService.existsByAccountId(accountId, ["active", "restricted", "dormant"]);
-      return !!exists;
+      return await this.userService.isAccountIdTaken(accountId);
     }),
   setAccountIdInPrepareUser: mutation(Boolean, {
     guards: [SignupHolder],

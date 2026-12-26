@@ -33,7 +33,7 @@ export const idLoaderOf = (host: StoreHost, name: string, copy: DocumentCopy) =>
     { name, cache: false, copy, scopeFn: () => host.__database.transactionKey?.() },
   );
 
-export const declaredLoaderOf = (host: StoreHost, key: string, loaderInfo: LoaderInfo, copy: DocumentCopy) =>
+const declaredLoaderOf = (host: StoreHost, key: string, loaderInfo: LoaderInfo, copy: DocumentCopy) =>
   new DataLoader<any, any, string>(
     async (keys) => {
       traceDataLoaderBatch(keys.length);
@@ -90,3 +90,10 @@ export const forgetWritten =
           for (const answered of answeredKeysOf(loaderInfo, doc)) loader.clear(answered);
     }
   };
+
+export const addDeclaredLoaders = (host: StoreHost, loaders: Record<string, LoaderInfo>, copy: DocumentCopy) =>
+  Object.entries(loaders).map(([key, loaderInfo]) => {
+    const loader = declaredLoaderOf(host, key, loaderInfo, copy);
+    Object.assign(host, { [key]: loader });
+    return { loaderInfo, loader };
+  });

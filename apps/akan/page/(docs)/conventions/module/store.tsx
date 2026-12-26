@@ -675,8 +675,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "refresh<Model><Suffix>(initForm?)",
         desc: l.trans({
-          en: "Refetches the current list from the server.",
-          ko: "현재 목록을 서버에서 다시 불러옵니다.",
+          en: "Refetches the list and its insight. Without `.live()`, call it after a write that changes a counter besides `count`.",
+          ko: "현재 목록과 insight를 서버에서 다시 불러옵니다. `.live()`가 없으면 `count` 외의 집계를 바꾸는 쓰기 뒤에 부릅니다.",
         }),
       },
       {

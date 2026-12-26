@@ -17,6 +17,7 @@ export interface CameraApi {
     requestPermission(): Promise<{
         camera: PermissionState;
     }>;
+    takeRestored(args: TakeRestoredArgs): Promise<RestoredPhotos>;
 }
 
 export type PermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
@@ -31,6 +32,12 @@ export interface PickImagesOptions {
     quality?: number;
     maxWidth?: number;
     maxHeight?: number;
+    restoreKey?: string;
+}
+
+export interface RestoredPhotos {
+    method?: "pickImages" | "takePhoto";
+    photos: Photo[];
 }
 
 export interface TakePhotoOptions {
@@ -39,6 +46,11 @@ export interface TakePhotoOptions {
     quality?: number;
     maxWidth?: number;
     maxHeight?: number;
+    restoreKey?: string;
+}
+
+export interface TakeRestoredArgs {
+    restoreKey: string;
 }
 
 export interface UseCamera {
@@ -49,9 +61,11 @@ export interface UseCamera {
     takePhoto(options?: TakePhotoOptions): Promise<Photo | null>;
 }
 
-export declare const camera: import("akanjs/client/native.ts").Plugin<CameraApi, Record<never, never>>;
+export declare const camera: Plugin<CameraApi>;
 
-export declare function useCamera(): UseCamera;
+export declare function useCamera({ restoreKey }?: {
+    restoreKey?: string;
+}): UseCamera;
 ```
 
 ## Referenced, not exported

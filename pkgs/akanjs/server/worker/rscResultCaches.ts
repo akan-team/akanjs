@@ -7,7 +7,9 @@ import {
   parsePositiveInt,
   resolvePublicRouteCacheEntryDecision,
   type RouteCacheEntry,
+  type RouteCacheInvalidation,
 } from "../shared/cachePolicy";
+import { RouteCacheDrops, type RouteCacheSite } from "../shared/routeCacheDrops";
 import { type RouteCacheLookupReason, RouteCacheTally } from "../shared/routeCacheTally";
 import type { CachedRscResult } from "./rscWorkerCache";
 
@@ -27,12 +29,18 @@ export class RscResultCaches {
     parsePositiveInt(process.env.AKAN_RSC_RESULT_CACHE_MAX_ENTRIES) ?? DEFAULT_RSC_RESULT_CACHE_MAX_ENTRIES,
     RscResultCaches.#resultCacheOptions(),
   );
+  readonly drops: RouteCacheDrops;
   resultCacheHits = 0;
   resultCacheMisses = 0;
   resultCacheBypass = 0;
 
-  constructor(logger: Logger) {
+  constructor(logger: Logger, siteOf?: () => RouteCacheSite) {
     this.#logger = logger;
+    this.drops = new RouteCacheDrops(siteOf);
+  }
+
+  invalidate(invalidation: RouteCacheInvalidation) {
+    this.drops.drop(invalidation, this.resultCache, this.patchResultCache);
   }
 
   getResultCacheEntry(request: Request, url: URL): { entry: RouteCacheEntry | null; reason?: string } {

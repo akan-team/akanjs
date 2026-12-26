@@ -313,6 +313,17 @@ describe("native plugin inputs", async () => {
     expect(np.kotlinRegistry(np.androidPlugins([sqlite]), 35, 36)).toContain(
       '"sqlite" to { ctx -> com.akanjs.plugins.sqlite.SqlitePlugin(ctx) },',
     );
+    expect(kotlin).not.toContain(".launched(app)");
+    const early = {
+      ...sqlite,
+      manifest: { ...sqlite.manifest, android: { ...sqlite.manifest.android, launched: true } },
+    };
+    expect(np.kotlinRegistry(np.androidPlugins([early]), 35, 36)).toContain(
+      '"sqlite" to { app -> com.akanjs.plugins.sqlite.SqlitePlugin.launched(app) },',
+    );
+    expect(np.kotlinRegistry(np.androidPlugins([early]), 29, 36)).toContain(
+      '"sqlite" to { app -> if (android.os.Build.VERSION.SDK_INT >= 35) com.akanjs.plugins.sqlite.SqlitePlugin.launched(app) },',
+    );
     const tooNew = { ...sqlite, manifest: { ...sqlite.manifest, android: { ...sqlite.manifest.android, minSdk: 40 } } };
     expect(() => np.kotlinRegistry(np.androidPlugins([tooNew]), 29, 36)).toThrow(
       /minSdk must be an API level up to 36/,
@@ -353,6 +364,21 @@ describe("desktop manifest subsets", async () => {
     const plugins = [{ spec: "x", dir: "/tmp", manifest }];
     expect(np.pluginDecls(plugins, "linux")).toEqual({ x: { methods: ["open"], events: [] } });
     expect(np.pluginDecls(plugins, "windows")).toEqual({ x: { methods: ["open", "press"], events: [] } });
+  });
+
+  test("a desktop entry for each system: its own form there, nothing on a system left out", () => {
+    const manifest = {
+      id: "x",
+      apiVersion: 1 as const,
+      methods: ["open"],
+      events: [],
+      web: "./w.ts",
+      desktop: { macos: "./d.ts", windows: "web" as const },
+    };
+    const plugins = [{ spec: "x", dir: "/tmp", manifest }];
+    expect(np.pluginDecls(plugins, "macos")).toEqual({ x: { methods: ["open"], events: [] } });
+    expect(np.pluginDecls(plugins, "windows")).toEqual({ x: "web" });
+    expect(np.pluginDecls(plugins, "linux")).toEqual({});
   });
 
   test("web: true lets the unlisted methods fall back to the web implementation (only with a web entry)", () => {
@@ -427,6 +453,8 @@ describe("desktop plugin modules", () => {
       desktop: { module: "./desktop.ts", methods: ["ping", "extra"], events: ["tick"] },
     } as never;
     expect(await desktopModuleProblems({ spec: "demo", dir, manifest: subset })).toEqual([]);
+    const perOs = { ...(manifest as object), desktop: { linux: "web", macos: "./desktop.ts" } } as never;
+    expect(await desktopModuleProblems({ spec: "demo", dir, manifest: perOs })).toHaveLength(3);
   });
 
   test("of the first-party plugins match", async () => {

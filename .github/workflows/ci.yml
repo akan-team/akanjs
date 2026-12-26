@@ -349,6 +349,13 @@ jobs:
           SHARD: ${{ matrix.shard }}
       - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
         run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --junit local/junit/code.xml
+      # The one part of @akanjs/native whose outcome is Windows' own: which names an update can write.
+      - name: Unpack a desktop update whose files have names in other alphabets
+        if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
+        run: |
+          bun test --isolate ./packages/desktop/test/tar.test.ts
+          bun test --isolate -t "in another alphabet|in plain letters" ./plugins/updates/test/desktop.test.ts ./packages/cli/test/desktop-update.test.ts
+        working-directory: pkgs/@akanjs/native
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}
@@ -426,6 +433,9 @@ jobs:
         run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: Every name a built script uses is there, in both apps
+        if: ${{ !cancelled() }}
+        run: bun run testGates --only=names
       - name: Browser floor
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor

@@ -1,13 +1,22 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
-import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import path from "node:path";
+import type { AkanAppConfig, AkanNativeDesktopServerConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
+import { type App, CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
-import { NativeApp } from "@akanjs/devkit/mobile";
-import { createCallRecorder, createFakeExecutor, createTempApp, tempRoots } from "@akanjs/devkit/test/testHelpers";
+import { NativeApp, NativeLibraries, type NativeLockReport } from "@akanjs/devkit/mobile";
+import {
+  createCallRecorder,
+  createFakeExecutor,
+  createTempApp,
+  tempRoots,
+  writeText,
+} from "@akanjs/devkit/test/testHelpers";
 import { ApplicationRunner } from "../application/application.runner";
+import { InterruptTeardown } from "../application/interruptTeardown";
 import { NativeCommand } from "./native.command";
 import { NativeRunner } from "./native.runner";
 import { NativeScript } from "./native.script";
+import { addedLibraryLines, nativeLockLines, plannedLibraryLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 
 afterEach(() => {
@@ -15,6 +24,175 @@ afterEach(() => {
   mock.restore();
 });
 const track = tempRoots();
+
+describe("akan lock-native", () => {
+  const report: NativeLockReport = {
+    path: "/w/apps/shop/native/native.lock.json",
+    state: "written",
+    libraries: 3,
+    bytes: 11_400_000,
+    hosts: [{ host: "maven.example.com", libraries: 2 }],
+    added: ["org.example:login:1.0"],
+    removed: [],
+    changed: [],
+    permissions: [{ name: "android.permission.INTERNET", libraries: ["org.example:login:1.0", "org.example:net:1.0"] }],
+    exposes: [{ name: "activity org.example.Link", libraries: ["org.example:login:1.0"] }],
+    features: [{ name: "android.hardware.nfc", libraries: ["org.example:net:1.0"] }],
+    raised: [{ library: "androidx.core:core", from: "1.10.0", to: "1.15.0" }],
+    licenses: [{ name: "Apache-2.0", libraries: 2 }],
+    unlicensed: ["org.example:login:1.0"],
+    vulnerabilities: [
+      { library: "org.example:net:1.0", id: "GHSA-1", summary: "Reads too much", fixedIn: "1.1" },
+      { library: "org.example:net:1.0", id: "GHSA-2", summary: "Writes too much" },
+    ],
+    ios: null,
+  };
+
+  test("says what the app takes on", () => {
+    const { summary, details } = nativeLockLines(report, "shop");
+    expect(summary).toBe(
+      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com",
+    );
+    expect(details).toEqual([
+      "  added: org.example:login:1.0",
+      "  new permissions: android.permission.INTERNET (org.example:login:1.0 and 1 more)",
+      "  other apps can now reach: activity org.example.Link (org.example:login:1.0)",
+      "  a phone must now have: android.hardware.nfc (org.example:net:1.0)",
+      "  newer than akanjs's own: androidx.core:core 1.10.0 -> 1.15.0",
+      "  licences: Apache-2.0 (2)",
+      "  no licence named: org.example:login:1.0",
+      "  known vulnerability: org.example:net:1.0 GHSA-1 Reads too much (fixed in 1.1)",
+      "  known vulnerability: org.example:net:1.0 GHSA-2 Writes too much",
+    ]);
+    const said = (vulnerabilities: NativeLockReport["vulnerabilities"]) =>
+      nativeLockLines({ ...report, vulnerabilities }, "shop").details.slice(details.length - 2);
+    expect(said([{ library: "org.example:net:1.0", id: "GHSA-3", summary: "" }])).toEqual([
+      "  known vulnerability: org.example:net:1.0 GHSA-3",
+    ]);
+    expect(said(null)).toEqual(["  known vulnerabilities: osv.dev did not answer"]);
+    expect(said([])).toEqual(["  known vulnerabilities: none listed by osv.dev"]);
+    expect(said(undefined)).toEqual([]);
+    expect(nativeLockLines({ ...report, state: "unneeded" }, "shop").summary).toContain("needs no lock");
+  });
+
+  test("says what comes with an iOS app, and what only a Mac can lock", () => {
+    const url = "https://maps.example.com/Maps.zip";
+    const ios: NativeLockReport["ios"] = {
+      packages: [
+        { url: "https://github.com/example/maps", version: "3.1.0", isSource: false },
+        { url: "https://github.com/example/login-ios.git", version: "2.0.0", isSource: true },
+      ],
+      binaries: [
+        {
+          url,
+          size: 9_000_000,
+          frameworks: [
+            { name: "Maps", linkage: "dynamic", signedBy: "Example (ABCDE12345)" },
+            { name: "Ads", linkage: "static", simulator: false },
+          ],
+        },
+      ],
+      added: [url],
+      removed: [],
+      open: [],
+    };
+    const { summary, details } = nativeLockLines({ ...report, ios }, "shop");
+    expect(summary).toBe(
+      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com for Android; 2 Swift packages and 2 frameworks, 9.0 MB, for iOS",
+    );
+    expect(details).toContain(
+      "  iOS frameworks: Maps (dynamic, signed by Example (ABCDE12345)), Ads (static, not signed)",
+    );
+    expect(details).toContain("  left out in the simulator: Ads");
+    expect(details).toContain("  built from source by Xcode, once for each lock: login-ios");
+    const open = { ...ios, open: ["https://github.com/example/login 1.0.0 Login"] };
+    expect(nativeLockLines({ ...report, ios: open }, "shop").details).toContain(
+      "  iOS not locked, which needs a Mac with Xcode: https://github.com/example/login 1.0.0 Login",
+    );
+  });
+
+  test("--check on a lock that does not fit fails with the status of a check and names the command", async () => {
+    const script = new NativeScript();
+    script.nativeRunner.lockNative = async (_app, { check }) => ({ ...report, state: check ? "outdated" : "current" });
+    const app = { name: "shop" } as never;
+    const failure = await script.lockNative(app, { check: true }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(CliError);
+    expect(failure).toMatchObject({ exitCode: 3, message: expect.stringContaining("Run `akan lock-native shop`.") });
+    await expect(script.lockNative(app)).resolves.toBeUndefined();
+  });
+});
+
+describe("akan add-native-library", () => {
+  const added = async () => {
+    const { root } = track(await createTempApp("shop"));
+    const file = (app: string) => path.join(root, `apps/${app}/native/native.lock.json`);
+    const plugin = path.join(root, "libs/account/native/login/native-plugin.json");
+    await writeText(plugin, "names 1.0");
+    await writeText(file("shop"), "locks 1.0");
+    const [shop, board] = ["shop", "board"].map((name) => ({ name }) as unknown as App);
+    const plan = {
+      paths: [plugin, file("shop"), file("board")],
+      apps: [shop, board] as App[],
+      write: async () => await writeText(plugin, "names 2.0"),
+    };
+    const lockThen = (second: () => Promise<never>) =>
+      spyOn(NativeLibraries, "lock").mockImplementation(async (app) => {
+        if (app !== shop) return await second();
+        await writeText(file("shop"), "locks 2.0");
+        return { state: "written" } as NativeLockReport;
+      });
+    const now = async () => [
+      await Bun.file(plugin).text(),
+      await Bun.file(file("shop")).text(),
+      await Bun.file(file("board")).exists(),
+    ];
+    return { plan, lockThen, now };
+  };
+
+  test("an app that cannot be locked leaves the plugin and every other app as they were", async () => {
+    const { plan, lockThen, now } = await added();
+    lockThen(() => Promise.reject(new Error("org.example:login:2.0 is in no repository")));
+    await expect(new NativeRunner().addNativeLibrary(plan)).rejects.toThrow("is in no repository");
+    expect(await now()).toEqual(["names 1.0", "locks 1.0", false]);
+  });
+
+  test("so does a Ctrl+C on the way", async () => {
+    const { plan, lockThen, now } = await added();
+    let press = () => {};
+    const exited = Promise.withResolvers<number>();
+    const interrupt = new InterruptTeardown({ exit: exited.resolve, listen: (onSignal) => (press = onSignal) });
+    lockThen(() => {
+      press();
+      return new Promise<never>(() => {});
+    });
+    void new NativeRunner().addNativeLibrary(plan, { interrupt });
+    expect(await exited.promise).toBe(130);
+    expect(await now()).toEqual(["names 1.0", "locks 1.0", false]);
+  });
+
+  test("in a lib it says which apps get the library before it writes, and then what each took on", async () => {
+    const plan = {
+      library: "org.example:login:1.0",
+      plugin: "login",
+      folder: "libs/account/native/login",
+      created: ["src" as const, "android" as const],
+    };
+    const [apps, waiting] = [[{ name: "shop" }], [{ name: "board" }]];
+    expect(plannedLibraryLines({ ...plan, apps, waiting })).toEqual([
+      "org.example:login:1.0 goes into libs/account/native/login",
+      "  shop ships the plugin and gets the library",
+      '  board leaves it out until its native.plugins names "login"; then run `akan lock-native board`',
+    ]);
+    expect(plannedLibraryLines({ ...plan, apps: [], waiting: [] })).toEqual([
+      "org.example:login:1.0 goes into libs/account/native/login",
+      "  no app with a native section uses this lib yet",
+    ]);
+    expect(addedLibraryLines({ ...plan, apps, waiting }, [])).toEqual([
+      "libs/account/native/login/native-plugin.json names org.example:login:1.0",
+      '  new in the plugin "login": write its calls in libs/account/native/login/src/index.ts and libs/account/native/login/android',
+    ]);
+  });
+});
 
 describe("NativeCommand", () => {
   test("uses the same native target selector metadata across native commands", async () => {
@@ -89,6 +267,31 @@ describe("NativeScript", () => {
       name: "runner.startMobile",
       args: [app, "ios", { target: "default", device: "iPhone 17", teamId: "TEAM1" }],
     });
+  });
+});
+
+describe("NativeScript store releases", () => {
+  const released = async (adHoc: boolean) => {
+    const script = CommandContainer.get(NativeScript);
+    const recorder = createCallRecorder();
+    const app = createFakeExecutor(
+      "demo",
+      { logger: { info: (...args: unknown[]) => recorder.record("info", ...args) } },
+      recorder,
+    );
+    script.nativeRunner.releaseIos = async () => recorder.record("built");
+    script.nativeRunner.releaseAndroid = async () => recorder.record("built");
+    script.nativeRunner.storePrivacyNote = async (_, platform) => `declare for ${platform}`;
+    await script.releaseIos(app as never, { adHoc });
+    await script.releaseAndroid(app as never, "aab");
+    return recorder.calls.filter(({ name }) => name === "info" || name === "built");
+  };
+
+  test("the privacy form is named once, after the build that goes to the store", async () => {
+    const built = { name: "built", args: [] };
+    const told = (platform: string) => ({ name: "info", args: [`declare for ${platform}`] });
+    expect(await released(false)).toEqual([built, told("ios"), built, told("android")]);
+    expect(await released(true)).toEqual([built, built, told("android")]);
   });
 });
 
@@ -369,8 +572,22 @@ describe("NativeScript desktop", () => {
     const handler = getTargetMetas(NativeCommand).find((meta) => meta.key === "buildDesktop")?.handler;
     try {
       await script.buildDesktop(app as never, { target: "default", env: "develop", profile: "debug", write: false });
-      await handler?.call(command, app, "default", "main", false, true, false);
-      await handler?.call(command, app, "default", "main", false, false, null, false, false, false, "bundle.json");
+      await handler?.call(command, app, "default", "main", false, true, null);
+      await handler?.call(
+        command,
+        app,
+        "default",
+        "main",
+        false,
+        false,
+        null,
+        null,
+        false,
+        false,
+        false,
+        "bundle.json",
+      );
+      await handler?.call(command, app, "default", "main", false, false, "deb", null, false, false, false);
     } finally {
       script.nativeRunner.buildMobile = buildMobile;
     }
@@ -392,12 +609,21 @@ describe("NativeScript desktop", () => {
         { target: "default", env: "main", profile: "release", installer: false, publicEnv: "bundle.json" },
       ],
     });
+    expect(recorder.calls).toContainEqual({
+      name: "runner.buildMobile",
+      args: [
+        app,
+        NativeApp.desktopPlatform(),
+        { target: "default", env: "main", profile: "release", installer: false, packageAs: "deb" },
+      ],
+    });
     const optionNames = getArgMetas(NativeCommand, "buildDesktop")[1].map((meta) => meta.name);
     expect(optionNames).toEqual([
       "target",
       "env",
       "debug",
       "installer",
+      "package",
       "arch",
       "sign",
       "notarize",
@@ -507,7 +733,7 @@ describe("NativeRunner mobile", () => {
   });
 
   test("the targets that carry one build's server agree on its packages, env profile and modules", () => {
-    const carrying = (name: string, server: boolean | { omit?: string[]; profile?: string; modules?: string[] }) => ({
+    const carrying = (name: string, server: boolean | AkanNativeDesktopServerConfig) => ({
       name,
       config: { ...target(name), desktop: { server } },
     });
@@ -530,6 +756,10 @@ describe("NativeRunner mobile", () => {
     expect(() =>
       NativeStage.carriedServer([carrying("a", { modules: ["@edge"] }), carrying("b", true)], "macos"),
     ).toThrow("mount different modules (a: @edge; b: none)");
+    expect(NativeStage.carriedServer([carrying("a", { migrate: true })], "macos").migrate).toBe(true);
+    expect(() => NativeStage.carriedServer([carrying("a", { migrate: true }), carrying("b", true)], "macos")).toThrow(
+      "migrate differently (a: true; b: none)",
+    );
   });
 
   test("the targets that carry one build's server agree on an env whatever order its keys are written in", () => {

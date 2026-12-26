@@ -18,7 +18,7 @@ description: "Guard and tune endpoints on the wire: writing a Can<Verb><Model> g
 
 - `{ timeout: <ms> }` is the deadline on both ends.
 - `{ cache }` only on a `query` with no internal argument, capped at one day; `invalidate(endpoint, args?)` drops
-  it early through a plugged `EndpointCacheControl`.
+  it early through a plugged `EndpointCacheControl`; pages: `PageCacheControl`.
 - `{ rateLimit: { calls, windowMs?, by? } }` per endpoint, `option.setRateLimit` per app, `plug(RateLimit)` for a
   business key.
 - A signed-in caller's mutation repeated under one `Idempotency-Key` header runs once and replays its first answer.
