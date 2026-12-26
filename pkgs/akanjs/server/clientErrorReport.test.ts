@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { ClientErrorSession } from "../client/clientErrorSession";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
 import { RequestTrace } from "../signal/requestTrace";
@@ -375,7 +376,7 @@ describe("ClientErrorReport from a native shell's page", () => {
     expect(answers.map(({ status, body }) => [status, body === "" ? "" : ClientReportId.verify(body)])).toEqual([
       [204, ""],
       [200, inSample.traceId],
-      [204, ""],
+      [429, ""],
     ]);
     expect(answers.map(({ headers }) => headers["access-control-allow-origin"])).toEqual(
       answers.map(() => shellOrigin),
@@ -400,19 +401,63 @@ describe("ClientErrorReport from a native shell's page", () => {
       expect(await answerOf(fromShell(sent))).toEqual(emptyShellAnswer);
       await answerOf(fromShell({ ...sent, message: "a shell it cannot be", shell: "playstation" }));
       await answerOf(post({ ...sent, message: "a browser page that claims a shell" }));
+      await answerOf(fromShell({ ...sent, kind: "crash", name: "SIGSEGV", message: "The app's native code crashed" }));
       await ErrorReporting.flush();
 
       expect(reported.map(([error, context]) => [(error as BrowserError).data.shell, context])).toEqual([
         ["android", { source: "client", traceId, endpoint: null, routeId: null, accountId: null, digest: null }],
         [null, expect.objectContaining({ traceId })],
         [null, expect.objectContaining({ traceId })],
+        ["android", expect.objectContaining({ traceId })],
       ]);
+      expect(String(emitted.mock.calls[3]?.[0].message)).toBe(
+        "Native android app error (crash) on an unknown route: SIGSEGV: The app's native code crashed",
+      );
       expect(String(emitted.mock.calls[0]?.[0].message)).toBe(
         "Native android page error (rejection) on an unknown route: AkanNativeError: price was undefined",
       );
     } finally {
       emitted.mockRestore();
     }
+  });
+
+  test("lets no phone take a crash for told that a limit turned away", async () => {
+    const crash = {
+      name: "SIGSEGV",
+      message: "The app's native code crashed in 1.4.0 (57)",
+      stack: "at libshop.so 0x10",
+    };
+    const url = `http://shop.test${ClientErrorReport.path}`;
+    let address = "";
+    const fetched = spyOn(globalThis, "fetch").mockImplementation((async (_url: string, init: RequestInit = {}) => {
+      const req = new Request(url, {
+        ...init,
+        headers: { origin: shellOrigin, ...(init.body ? { "content-type": "text/plain;charset=UTF-8" } : {}) },
+      });
+      addresses.set(req, address);
+      return await RequestTrace.run(RequestTrace.fresh(), () => ClientErrorReport.handle(req));
+    }) as unknown as typeof fetch);
+    try {
+      for (const phones of [Array(8).fill("203.0.113.7"), Array.from({ length: 150 }, (_, i) => `198.51.100.${i}`)]) {
+        ClientErrorReport.configure(true);
+        reported = [];
+        const told: boolean[] = [];
+        for (address of phones as string[])
+          told.push(await new ClientErrorSession({ url, shell: "android" }).send(crash, "crash", null));
+        await ErrorReporting.flush();
+        expect(told.filter(Boolean)).toHaveLength(reported.length);
+        expect(told).toContain(false);
+      }
+    } finally {
+      fetched.mockRestore();
+    }
+  });
+
+  test("tells a browser page over a limit nothing", async () => {
+    ClientErrorReport.configure({ perAddress: 1 });
+    await answerOf(post());
+    expect(await answerOf(post())).toEqual(constantAnswer);
+    await ErrorReporting.flush();
   });
 
   test("spends only the address's minute on a shell's body that names no id this server signed", async () => {

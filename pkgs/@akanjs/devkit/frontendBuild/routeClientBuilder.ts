@@ -72,6 +72,8 @@ export interface RouteClientBuildResult extends BuildRouteClientResult {
   externalsByChunkUrl?: Record<string, string[]>;
   /** The imports of every module the browser loads, or in registry mode of the SSR bundle standing in for it. */
   clientGraph?: ReadonlyMap<string, readonly ClientModuleImport[]>;
+  /** The files opened by `import()` that ask for texts of their own, by the id they ask by. */
+  lateTexts?: ReadonlyMap<string, string>;
   /** Chunks mode, where the build narrowed any route: what `RouteRuntimeReport.file` now holds. */
   runtimeReport?: RouteRuntimeBuildReport;
 }
@@ -212,6 +214,7 @@ export class RouteClientBuilder {
       ...(registry ? { registryEntries: [...acceptedEntries].sort() } : {}),
       ...(browserBundle ? { externalsByChunkUrl: Object.fromEntries(browserBundle.externalsByChunkUrl) } : {}),
       clientGraph: referenceBundle.graph.shownByModule ?? referenceBundle.graph.importsByModule,
+      ...(referenceBundle.graph.lateTexts?.size ? { lateTexts: referenceBundle.graph.lateTexts } : {}),
       ...(trusted?.report ? { runtimeReport: trusted.report } : {}),
     };
   }
@@ -437,7 +440,9 @@ export class RouteClientBuilder {
 
   #wrap(absEntry: string, scope: ClientRuntimeScope, outdir: string): WrappedPart[] {
     const exportNames = this.#exportNamesOf(absEntry);
-    const hash = Bun.hash(`${this.#app.name}\n${absEntry}`).toString(36);
+    const hash = Bun.hash(
+      `${this.#app.name}\n${toClientReferencePath(absEntry, this.#app.workspace.workspaceRoot)}`,
+    ).toString(36);
     const base = path.basename(absEntry).replace(/[^A-Za-z0-9._-]/g, "_");
     const groups =
       this.#isByExport(scope) && PartModules.splits(this.#app.workspace.workspaceRoot, absEntry)

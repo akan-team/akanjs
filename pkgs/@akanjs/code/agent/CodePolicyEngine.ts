@@ -532,6 +532,10 @@ export class CodePolicyEngine {
     this.#restricted = folders.map((folder) => path.resolve(this.#workspaceRoot, folder));
   }
 
+  get workspaceRoot() {
+    return this.#workspaceRoot;
+  }
+
   static parseFile(file: string): CodePolicyConfig | undefined {
     if (!existsSync(file)) return undefined;
     try {

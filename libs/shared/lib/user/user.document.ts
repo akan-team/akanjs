@@ -1,7 +1,9 @@
-import { isDialable, phoneSpellingsOf, spellPhone } from "@libs/shared/common";
+import { foldAccountId, isDialable, phoneSpellingsOf, spellAccountId, spellPhone } from "@libs/shared/common";
 import {
+  AccountIdHolders,
   CacheLock,
   createRefreshSession,
+  getRefreshSession,
   hashPassword,
   listRefreshSessions,
   type RefreshSession,
@@ -44,6 +46,12 @@ export class UserFilter extends from(cnst.User, (filter) => ({
           ...(statuses?.length ? { status: q.oneOf(statuses) } : {}),
         };
       }),
+    byMailbox: filter()
+      .arg("accountId", String)
+      .opt("statuses", [cnst.UserStatus])
+      .query((accountId, statuses, q) =>
+        q.all(AccountIdHolders.ofMailbox(accountId), statuses?.length ? { status: q.oneOf(statuses) } : null),
+      ),
     byPhone: filter()
       .arg("phone", String)
       .opt("statuses", [cnst.UserStatus])
@@ -93,12 +101,12 @@ export class User extends by(cnst.User) {
     this.roles = this.roles.filter((r) => r !== role);
     return this;
   }
-  // active or dormant → restricted until `until`; restricting a restricted account moves its end.
-  restrict(reason: string, until: Dayjs) {
+  // active or dormant → restricted until `until`, or until released without one; restricting again moves the end.
+  restrict(reason: string, until: Dayjs | null) {
     if (this.status === "prepare") throw new Err("user.error.userNotActive");
     this.status = "restricted";
     //? A plain object: the document copies own properties, and a scalar instance keeps its Date in a prototype accessor.
-    this.restrictInfo = { reason, until } as unknown as cnst.RestrictInfo;
+    this.restrictInfo = { reason, until } as unknown as User["restrictInfo"];
     return this;
   }
   // restricted → active.
@@ -116,6 +124,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     //? `createdAt` follows the field because the finders sort by it; without it SQLite walks every member instead.
     schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
     schema.index({ removedAt: 1, accountId: 1, createdAt: 1 }, { name: "user_accountId_createdAt" });
+    schema.index({ createdAt: 1 }, { name: "user_accountId_capitals", where: AccountIdHolders.capitalInside });
     schema.index({ removedAt: 1, nickname: 1, status: 1, createdAt: 1 }, { name: "user_nickname_createdAt" });
     schema.index({ removedAt: 1, status: 1, createdAt: 1 }, { name: "user_status_createdAt" });
     schema.index({ removedAt: 1, lastLoginAt: -1 }, { name: "user_lastLoginAt" });
@@ -128,6 +137,10 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     const [now, quietSince] = [dayjs(), dayjs().subtract(SelfSeen.quietMs)];
     const isDue = { id: userId, lastLoginAt: documentQueryHelper.lt(quietSince.toDate()) };
     await this.User.updateOne(isDue, { lastLoginAt: now }, { touch: false });
+  }
+  //? A save writes the roles whole, so a role taken away would come back with one given at the same moment.
+  async holdRoles<T>(userId: string, change: () => Promise<T>) {
+    return await new CacheLock(this.userCache, "userRolesLock").hold([userId], change);
   }
   async addBadgeCount(userId: string) {
     await this.User.updateOne({ id: userId }, ({ inc }) => ({ badgeCount: inc(1) }));
@@ -173,6 +186,9 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     const liveNum = await this.User.count(ended);
     await this.User.purgeMany(ended);
     return liveNum;
+  }
+  get accountIdHolders() {
+    return new AccountIdHolders(this.User);
   }
   get signChallenge() {
     return new SignChallenge(this.userCache);
@@ -220,7 +236,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     expiresAt: Date,
     userAgent?: string,
     clientId?: string,
-    { kind, network }: Pick<SigninDevice, "kind" | "network"> = {},
+    { kind, network, resource }: Pick<SigninDevice, "kind" | "network"> & { resource?: string } = {},
   ) {
     return await createRefreshSession(this.userCache, {
       subject: "user",
@@ -231,6 +247,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       clientId,
       kind,
       network,
+      resource,
     });
   }
   async listRefreshSessions(userId: string) {
@@ -240,9 +257,12 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     refreshTokenHash: string,
     nextRefreshTokenHash: string,
     nextExpiresAt: Date,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device" | "caller"> = {},
   ) {
     return await rotateRefreshSession(this.userCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
+  }
+  async findRefreshSession(refreshTokenHash: string) {
+    return await getRefreshSession(this.userCache, refreshTokenHash);
   }
   async revokeRefreshSession(userId: string, sessionId?: string) {
     await revokeRefreshSessionBySid(this.userCache, "user", userId, sessionId);
@@ -262,14 +282,19 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     return accountId as Throw extends true ? string : string | null;
   }
   //? No unique index: a draft may hold what an account has, and rows stored before could refuse to be indexed.
-  private async holdSignKeys<T>(keys: (string | null | undefined)[], fn: () => Promise<T>) {
+  private async holdSignKeys<T>(
+    accountId: string | null | undefined,
+    phone: string | null | undefined,
+    fn: () => Promise<T>,
+  ) {
+    const keys = [accountId, accountId && `mailbox:${foldAccountId(accountId)}`, phone && spellPhone(phone)];
     const held = keys.filter((key): key is string => !!key);
     return await new CacheLock(this.userCache, "signKeyLock").hold(held, fn);
   }
   /** Runs `activate` with the draft's id and number held, so of two drafts with one of them a single one activates. */
   async holdSignKeysOf<T>(userId: string, activate: () => Promise<T>) {
     const { accountId, phone } = await this.signKeysOf(userId);
-    return await this.holdSignKeys([accountId, phone && spellPhone(phone)], activate);
+    return await this.holdSignKeys(accountId, phone, activate);
   }
   private async signKeysOf(userId: string) {
     return (await this.User.pickById(userId, { accountId: true, phone: true })) as {
@@ -279,14 +304,32 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   }
   async assertSignKeysFree(userId: string) {
     const { accountId, phone } = await this.signKeysOf(userId);
-    if (accountId && (await this.existsByAccountId(accountId, ["active", "dormant", "restricted"])))
+    if (accountId && (await this.accountIdHolders.exists(accountId)))
       throw new Err("user.error.accountIdAlreadyExists");
     if (phone && (await this.existsByPhone(phone, ["active", "dormant", "restricted"])))
       throw new Err("user.error.phoneAlreadyExists");
   }
-  async setAccountIdInPrepareUser(userId: string, accountId: string, resignupDays = 0) {
-    const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.accountIdAlreadyExists");
+  // Drafts and removed rows are left out, as in the accountId check: a stale draft must not hold a mailbox forever.
+  async hasOtherSpellingOf(accountId: string) {
+    const q = documentQueryHelper;
+    return !!(await this.User.exists({
+      foldedAccountId: foldAccountId(accountId),
+      accountId: q.ne(spellAccountId(accountId)),
+      status: q.oneOf(["active", "dormant", "restricted"]),
+    }));
+  }
+  // The write names the accountId it read: a row whose id moved or was erased meanwhile must not get the old one back.
+  async fillFoldedAccountId(userId: string) {
+    const { accountId, foldedAccountId } = (await this.User.pickById(userId, {
+      accountId: true,
+      foldedAccountId: true,
+    })) as { accountId?: string | null; foldedAccountId?: string | null };
+    if (!accountId || foldedAccountId) return;
+    await this.User.updateOne({ id: userId, accountId }, { foldedAccountId: foldAccountId(accountId) });
+  }
+  async setAccountIdInPrepareUser(userId: string, typedId: string, resignupDays = 0) {
+    const accountId = spellAccountId(typedId);
+    if (await this.accountIdHolders.exists(accountId)) throw new Err("user.error.accountIdAlreadyExists");
     await this.signChallenge.assertResignable(accountId, resignupDays);
     return await this.claimAccountId(userId, accountId, await this.verifiesKeptOnAccountId(userId, accountId));
   }
@@ -298,18 +341,22 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     if (user.accountId === accountId) return user.verifies;
     return user.verifies.filter((verify) => verify === "phone" || verify === "wallet");
   }
-  // An email proof vouches for the address it was earned under, so the new address starts without one.
-  async setAccountIdInActiveUser(userId: string, accountId: string) {
-    return await this.holdSignKeys([accountId], async () => await this.moveAccountId(userId, accountId));
+  // An email proof vouches for the address it was earned under, so another address starts without one.
+  async setAccountIdInActiveUser(userId: string, typedId: string) {
+    const accountId = spellAccountId(typedId);
+    return await this.holdSignKeys(accountId, null, async () => await this.moveAccountId(userId, accountId));
   }
   private async moveAccountId(userId: string, accountId: string) {
-    const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.accountIdAlreadyExists");
-    const { verifies } = (await this.User.pickById(userId, { verifies: true })) as Pick<User, "verifies">;
+    if (await this.accountIdHolders.isTakenFor(userId, accountId)) throw new Err("user.error.accountIdAlreadyExists");
+    const { accountId: storedId, verifies } = (await this.User.pickById(userId, {
+      accountId: true,
+      verifies: true,
+    })) as Pick<User, "verifies"> & { accountId?: string | null };
+    const isSameMailbox = !!storedId && spellAccountId(storedId) === accountId;
     return await this.claimAccountId(
       userId,
       accountId,
-      verifies.filter((verify) => !cnst.Verify.isEmailProof(verify)),
+      isSameMailbox ? verifies : verifies.filter((verify) => !cnst.Verify.isEmailProof(verify)),
     );
   }
   // The id leaves every draft that typed it, taking a verify earned under it along when one is named.
@@ -321,10 +368,15 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     dropsPassword = false,
   ) {
     await this.User.updateMany({ accountId, status: "prepare" }, ({ unset, pull }) =>
-      droppedVerify ? { accountId: unset(), verifies: pull(droppedVerify) } : { accountId: unset() },
+      droppedVerify
+        ? { accountId: unset(), foldedAccountId: unset(), verifies: pull(droppedVerify) }
+        : { accountId: unset(), foldedAccountId: unset() },
     );
+    const foldedAccountId = foldAccountId(accountId);
     const { modifiedCount } = await this.User.updateOne({ id: userId }, ({ unset }) =>
-      dropsPassword ? { accountId, verifies, password: unset() } : { accountId, verifies },
+      dropsPassword
+        ? { accountId, foldedAccountId, verifies, password: unset() }
+        : { accountId, foldedAccountId, verifies },
     );
     return !!modifiedCount;
   }
@@ -332,7 +384,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     SignChallenge.assertPassword(password);
     const { accountId: existingAccountId } = await this.User.pickById(userId, { accountId: true });
     if (!existingAccountId) throw new Err("user.error.noAccountIdInUser");
-    if (existingAccountId !== accountId) throw new Err("user.error.invalidAccountId");
+    if (spellAccountId(existingAccountId) !== spellAccountId(accountId)) throw new Err("user.error.invalidAccountId");
     return await this.setPasswordInActiveUser(userId, password);
   }
   async setPasswordInActiveUser(userId: string, password: string) {
@@ -396,7 +448,7 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     UserModel.assertDialable(phone);
     const auth = (await this.User.pickById(userId, { phone: true })) as { phone?: string };
     if (spellPhone(auth.phone ?? "") === spellPhone(phone)) throw new Err("user.error.phoneNumberUnchanged");
-    return await this.holdSignKeys([spellPhone(phone)], async () => {
+    return await this.holdSignKeys(null, phone, async () => {
       const userExists = await this.existsByPhone(phone, ["active", "dormant", "restricted"]);
       if (userExists) throw new Err("user.error.phoneAlreadyExists");
       return await this.claimVerifiedPhone(userId, phone);
@@ -416,9 +468,9 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     return !!modifiedCount;
   }
 
-  async setSsoInPrepareUser(userId: string, accountId: string, ssoType: cnst.SsoType["value"], resignupDays = 0) {
-    const userExists = await this.existsByAccountId(accountId, ["active", "dormant", "restricted"]);
-    if (userExists) throw new Err("user.error.accountIdAlreadyExists");
+  async setSsoInPrepareUser(userId: string, givenId: string, ssoType: cnst.SsoType["value"], resignupDays = 0) {
+    const accountId = spellAccountId(givenId);
+    if (await this.accountIdHolders.exists(accountId)) throw new Err("user.error.accountIdAlreadyExists");
     await this.signChallenge.assertResignable(accountId, resignupDays);
     const verifies = await this.verifiesKeptOnAccountId(userId, accountId);
     //? Whoever opened the draft may have typed its password; the provider vouches for the person signing in, not for that.
@@ -448,9 +500,12 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       return { renamed: false, unprovenUserId: legacy.id };
     // The provider that renamed the id still vouches for it; an email proof earned under the old id does not.
     const verifies = legacy.verifies.filter((verify) => verify === ssoType || !cnst.Verify.isEmailProof(verify));
-    return await this.holdSignKeys([accountId], async () => {
+    return await this.holdSignKeys(accountId, null, async () => {
       if (await this.existsByAccountId(accountId)) return { renamed: false };
-      const { modifiedCount } = await this.User.updateOne({ id: legacy.id }, { accountId, verifies });
+      const { modifiedCount } = await this.User.updateOne(
+        { id: legacy.id },
+        { accountId, foldedAccountId: foldAccountId(accountId), verifies },
+      );
       return { renamed: !!modifiedCount };
     });
   }

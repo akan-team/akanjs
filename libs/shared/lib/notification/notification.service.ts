@@ -20,6 +20,7 @@ interface PushTokenOwner {
 export class NotificationService extends serve(db.notification, ({ service, plug }) => ({
   fileService: service<srv.FileService>(),
   userService: service<srv.UserService>(),
+  pushLogService: service<srv.PushLogService>(),
   pushNotificationServer: plug(PushNotificationServer),
 })) {
   // `fewer` keeps only what the person has to act on. Every other level is silenced for that setting.
@@ -56,16 +57,22 @@ export class NotificationService extends serve(db.notification, ({ service, plug
 
   /**
    * The one place a recipient's own preference is read, so every caller — a chat message, a ticket transition,
-   * a wiki mention — is spared knowing about it. No Notification document is written: a push per recipient per
-   * chat message would be a row per recipient per message, and what the person has not read is already on
-   * `channelMember.unreadNum`.
+   * a wiki mention — is spared knowing about it. No Notification document is written; each addressed member gets a
+   * `pushLog` row instead, before the gate, so what a muted or deviceless person was told is still theirs to read.
    */
   async push(userIds: (string | null | undefined)[], payload: PushPayload): Promise<PushOutcome> {
-    const uniqueIds = [...new Set(userIds)].filter((id): id is string => !!id);
+    const addressedIds = [...new Set(userIds)].filter((id): id is string => !!id);
+    const uniqueIds =
+      payload.level === "advertise" ? await this.userService.pickAdvertisable(addressedIds) : addressedIds;
     const outcome: PushOutcome = { targetUserIds: [], tokenNum: 0, successCount: 0, prunedTokens: [] };
     if (!uniqueIds.length) return outcome;
-
     const notiInfos = await this.userService.listNotiInfosOfUsers(uniqueIds);
+    if (payload.isRecorded !== false) {
+      const memberIds = notiInfos.map(({ id }) => id);
+      await this.pushLogService
+        .logPushes(memberIds, payload, this.resolveContent(payload))
+        .catch((error: unknown) => this.logger.warn(`Push log write failed: ${String(error)}`));
+    }
     const now = dayjs();
     const tokenOwners = new Map<string, PushTokenOwner>();
     for (const { id, notiInfo } of notiInfos) {
@@ -81,8 +88,10 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       subtitle: payload.subtitle,
       body: this.resolveContent(payload),
       url: payload.url,
+      webUrl: payload.webUrl,
       tag: payload.tag,
       imageUrl: payload.imageUrl,
+      conversationTitle: payload.conversationTitle,
       expireAt: payload.expireAt,
       sender: payload.sender,
     };

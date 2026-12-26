@@ -6,7 +6,7 @@ export interface CodeSnapshotGitRun {
   workspace?: boolean;
   /** The workspace's object folder, for a command that reads: one that writes would touch the files in it. */
   objects?: string;
-  stdin?: string;
+  stdin?: string | Uint8Array<ArrayBuffer>;
 }
 
 export type CodeSnapshotGit = (args: string[], run?: CodeSnapshotGitRun) => Promise<{ ok: boolean; stdout: string }>;
@@ -82,9 +82,11 @@ export class CodeSnapshotSeed {
       return !!stat?.isFile() && stat.size <= maxBytes && String(stat.size) === size;
     };
     const unsure = entries.filter((entry, idx) => !isOwnBytes(entry, sizeOf[idx]));
-    if (!unsure.length) return objects;
     const stdin = unsure.map(({ file }) => `${file}\0`).join("");
-    return (await git(["update-index", "-z", "--force-remove", "--stdin"], { stdin })).ok ? objects : undefined;
+    if (unsure.length && !(await git(["update-index", "-z", "--force-remove", "--stdin"], { stdin })).ok)
+      return undefined;
+    //? The index names the folders' trees as written. git 2.52 to 2.54 takes that for true where the store has none of them.
+    return (await git(["write-tree", "--missing-ok", "--ignore-cache-tree"])).ok ? objects : undefined;
   }
 
   //? git trusts a file's times only when they are older than the index, so the copy must not look newer than the original.

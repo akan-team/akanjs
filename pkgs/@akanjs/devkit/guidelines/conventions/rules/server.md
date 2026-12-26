@@ -14,14 +14,15 @@ are the `auth` rule, queries and cascades the `module` rule. How-to and detail: 
 
 - **External APIs and infrastructure go through a `srvkit/` adapter**, never a vendor client in domain logic: an
   `adapt()` singleton injected with `plug(TheClass)`. It registers itself, so it never goes in `lib/option.ts`.
-- **An injected field is named `<refName>Service` / `<refName>Signal`** — the suffix is required
-  (`pkgs/akanjs/service/injectInfo.ts`).
+- **An injected field is named `<refName>Service` / `<refName>Signal`** — the suffix is required.
 - **`fetch.*` is one namespace across modules and a pubsub or message is routed by its bare name**, so the server
   refuses to boot on two claims of one name (`[DI:fetch]`, `[DI:socket]`), naming both.
 - **On the wire**: `.body()` / `.param()` take `Int` / `Float`, never `Number`; bytes are `Binary`, never `Any`;
   a large download returns `ByteStream`; `Upload` only in a `fileUpload: true` mutation. Without `{ timeout }` the
   client quits at 30 s and the handler runs on. A remote `Err` from `fetch.clone({ origin })` is rethrown as is, never
   wrapped or re-keyed.
+- **An app with `native` still serves its installed builds**: never rename or reshape an endpoint they call
+  (`akan.endpoint.old-build`); add the new one beside it and mark the old `@deprecated`.
 - **MCP**: `/mcp` publishes every guarded endpoint by default; `mcp: false` is curation, not authorization. Never
   make a refusal message more helpful.
 - **Errors**: a state-machine precondition throws in `document.ts`, a cross-document rule in `service.ts`, request

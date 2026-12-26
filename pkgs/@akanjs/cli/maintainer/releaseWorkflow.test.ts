@@ -24,7 +24,10 @@ interface WorkflowJob {
   "timeout-minutes"?: number;
 }
 interface Workflow {
-  on: { workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> } };
+  on: {
+    push?: { branches?: string[] };
+    workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> };
+  };
   concurrency?: { group?: string; "cancel-in-progress"?: boolean };
   permissions?: Record<string, string>;
   jobs: Record<string, WorkflowJob>;
@@ -35,6 +38,7 @@ const workflowsDir = path.join(repoRoot, ".github/workflows");
 const readYaml = async <Shape>(file: string) => Bun.YAML.parse(await Bun.file(file).text()) as Shape;
 const publishWorkflow = await readYaml<Workflow>(path.join(workflowsDir, "npm-publish.yml"));
 const jobs = publishWorkflow.jobs;
+const ciWorkflow = await readYaml<Workflow>(path.join(workflowsDir, "ci.yml"));
 const nightlyJobs = (await readYaml<Workflow>(path.join(workflowsDir, "nightly-e2e.yml"))).jobs;
 const canaryJobs = (await readYaml<Workflow>(path.join(workflowsDir, "bun-canary.yml"))).jobs;
 const expression = (body: string) => `$\{{ ${body} }}`;
@@ -134,7 +138,7 @@ describe("npm-publish workflow", () => {
     expect(jobs.served?.if).toBe("needs.plan.outputs.dry_run != 'true'");
     expect(jobs.tag?.if).toBeUndefined();
     expect(jobs.release?.if).toBe("needs.plan.outputs.channel == 'stable'");
-    expect(jobs.extension?.if).toBe("needs.plan.outputs.channel == 'stable'");
+    expect(jobs.extension?.if).toBe("needs.plan.outputs.channel == 'stable' && github.ref == 'refs/heads/main'");
     const publish = jobs.publish?.steps?.at(-1);
     expect(publish?.env).toEqual({ DRY_RUN: expression("needs.plan.outputs.dry_run == 'true' && '--dry-run' || ''") });
     expect(publish?.run?.match(/npm publish [^\n]*/g)).toEqual([
@@ -165,7 +169,7 @@ describe("npm-publish workflow", () => {
   });
 
   test.skipIf(!hasShellTools)(
-    "the plan names rc for the rc branch and stable for a dispatch on main, and fails any other run",
+    "the plan names rc for the rc branch and stable for a dispatch on main or an earlier line, and fails any other run",
     async () => {
       const script = stepRun("plan", (step) => step.id === "channel");
       const plan = async (ref: string, event: string, dryRun = "") => {
@@ -191,13 +195,76 @@ describe("npm-publish workflow", () => {
         exitCode: 0,
         output: ["channel=stable", "dry_run=false"],
       });
+      expect(await plan("refs/heads/release/3.x", "workflow_dispatch", "false")).toEqual({
+        exitCode: 0,
+        output: ["channel=stable", "dry_run=false"],
+      });
       for (const [ref, event] of [
         ["refs/heads/main", "push"],
+        ["refs/heads/release/3.x", "push"],
         ["refs/heads/release/4.0.0", "workflow_dispatch"],
+        ["refs/heads/release/4.0.x", "workflow_dispatch"],
+        ["refs/heads/fix/release/3.x", "workflow_dispatch"],
+        ["refs/tags/release/3.x", "workflow_dispatch"],
         ["refs/tags/rc", "workflow_dispatch"],
         ["refs/tags/main", "workflow_dispatch"],
       ])
         expect(await plan(ref ?? "", event ?? "", "false")).toEqual({ exitCode: 1, output: [] });
+    },
+  );
+
+  test("CI runs the merge commit of an earlier line, as a release needs", () => {
+    expect(ciWorkflow.on.push?.branches).toEqual(["main", "release/[0-9]+.x"]);
+  });
+
+  test.skipIf(!hasShellTools)(
+    "only a release npm tags latest is GitHub's latest, and a job done by hand passes when it is run again",
+    async () => {
+      const sha = "a".repeat(40);
+      const github = async (job: string, { tag = "latest", taggedAt = "", released = false, refused = false } = {}) => {
+        const dir = await tempDir();
+        await writeFile(path.join(dir, "publish.json"), JSON.stringify({ tag }));
+        const gh = [
+          "#!/bin/bash",
+          `case "$1 $2" in`,
+          `  "api repos/akan-team/akanjs/git/ref/"*) echo "${taggedAt}"; [ -n "${taggedAt}" ];;`,
+          `  "release view") ${released};;`,
+          `  *) echo "$*" >> "${dir}/gh.log"; ${!refused};;`,
+          "esac",
+        ];
+        await writeFile(path.join(dir, "gh"), gh.join("\n"));
+        await chmod(path.join(dir, "gh"), 0o755);
+        const { exitCode, stdout } = await runStep(
+          stepRun(job, (step) => !!step.run),
+          dir,
+          {
+            PATH: `${dir}:${process.env.PATH}`,
+            GITHUB_REPOSITORY: "akan-team/akanjs",
+            GITHUB_SHA: sha,
+            VERSION: "3.5.3",
+          },
+        );
+        const asked = await readFile(path.join(dir, "gh.log"), "utf8").catch(() => "");
+        return { exitCode, stdout: stdout.trim(), asked: asked.trim() };
+      };
+
+      const newTag = `api repos/akan-team/akanjs/git/refs -f ref=refs/tags/v3.5.3 -f sha=${sha}`;
+      expect(await github("tag")).toEqual({ exitCode: 0, stdout: "", asked: newTag });
+      expect(await github("tag", { taggedAt: sha })).toEqual({ exitCode: 0, stdout: "", asked: "" });
+      expect(await github("tag", { taggedAt: "b".repeat(40), refused: true })).toMatchObject({
+        exitCode: 1,
+        asked: newTag,
+      });
+      const { exitCode, stdout } = await github("tag", { refused: true });
+      expect(exitCode).toBe(1);
+      expect(stdout).toContain(`git push <remote> ${sha}:refs/tags/v3.5.3`);
+
+      const newRelease = (latest: boolean) =>
+        `release create v3.5.3 --repo akan-team/akanjs --verify-tag --title 3.5.3 --notes-file release-notes.md --latest=${latest}`;
+      expect(await github("release")).toMatchObject({ exitCode: 0, asked: newRelease(true) });
+      expect(await github("release", { tag: "latest-3" })).toMatchObject({ exitCode: 0, asked: newRelease(false) });
+      expect(await github("release", { tag: "latest-3", released: true })).toMatchObject({ exitCode: 0, asked: "" });
+      expect(await github("release", { tag: "latest-3", refused: true })).toMatchObject({ exitCode: 1 });
     },
   );
 

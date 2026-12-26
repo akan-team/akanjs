@@ -107,6 +107,8 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
    * starts. Neither stops the handler, which runs to completion, beside that next run if need be.
    */
   timeout?: number;
+  /** Jobs of a `process` one server runs at once, 1 unless named. Only 1 keeps their order. */
+  concurrency?: number;
   /**
    * A `process` job that failed its last attempt, with `this` the internal: the dead letter, called once per job on
    * whichever queue ran it. Throwing from it is logged and changes nothing.
@@ -127,12 +129,12 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   middlewares?: MiddlewareCls[];
   prefix?: false | string;
   globalPrefix?: false;
-  /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
+  /** HTTP verb of a `mutation`, `POST` unless named. */
   method?: HttpMutationMethod;
   /**
-   * Lets another site's page post a form to a `mutation`, also one whose browser names no origin, as a payment page's
-   * return is. No cookie reaches it, from any caller, so there is no session to ride: what it does must rest on a
-   * signature in the call, not on who the browser belongs to or where it calls from. Other endpoint types ignore it.
+   * Lets another site's page post a form to a `mutation`, also with no origin named, as a payment page's return is. No
+   * cookie reaches it, from any caller, so there is no session to ride: what it does must rest on a signature in the
+   * call, not on who the browser belongs to or where it calls from. Other endpoint types ignore it.
    */
   crossSite?: true;
   fileUpload?: boolean;
@@ -142,9 +144,8 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
    */
   mcp?: McpShelf;
   /**
-   * Overrides what the key implies for a `mutation`'s MCP `destructiveHint`: `true` for one no verb gives away, such as
-   * `archiveOrder`, `false` for a `drop…` that loses nothing. `agentService.loop` refuses a destructive tool unless
-   * `approve` allows it.
+   * A `mutation`'s MCP `destructiveHint` where its key misleads: `true` for `archiveOrder`, `false` for a `drop…` that
+   * loses nothing. `agentService.loop` refuses a destructive tool unless `approve` allows it.
    */
   destructive?: boolean;
   /**

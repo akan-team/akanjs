@@ -21,6 +21,7 @@ export {
   sliceNames,
   stateSetterName,
 } from "./akanNames";
+export type { AppBuild } from "./appBuild";
 export { AppHosts } from "./appHosts";
 export { applyMixins, getAllPropertyDescriptors } from "./applyMixins";
 export { isAuthTokenKey, legacyAuthTokenKey } from "./authCookie";
@@ -149,6 +150,8 @@ export {
   internalLibDirs,
   isGeneratedFile,
   isInternalLibDir,
+  localeLibDir,
+  localeOfFile,
   type ModuleKind,
   type ModulePath,
   type ModuleRole,
@@ -215,6 +218,7 @@ export { RouteConventionError, type RouteConventionErrorCode } from "./routeConv
 export { type SessionCookieDuplicate, SessionCookies } from "./sessionCookies";
 export { sessionTokenContract } from "./sessionTokenContract";
 export { sleep } from "./sleep";
+export { StoreAccountId } from "./storeAccountId";
 export { StoredFileUrl } from "./storedFileUrl";
 export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSubRouteHosts } from "./subRoute";
 export { TrustedProxy } from "./TrustedProxy";
