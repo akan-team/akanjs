@@ -31,6 +31,7 @@ import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { RuntimeImports } from "../transforms/runtimeImports";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
+import { createServerDirnamePlugin } from "../transforms/serverDirnamePlugin";
 import { ServerEnvEvaluationError } from "../transforms/serverEnvEvaluationError";
 import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
@@ -585,7 +586,12 @@ export class ApplicationBuildRunner {
     const backendConfig = {
       ...sharedConfig,
       metafile: true,
-      plugins: [...sharedConfig.plugins, this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
+      plugins: [
+        ...sharedConfig.plugins,
+        this.#createExternalSpecifiersPlugin(externalLibs),
+        serverEnvPlugin,
+        createServerDirnamePlugin(),
+      ],
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
       ...sharedConfig,
@@ -728,6 +734,7 @@ void run().catch((error) => {
       vendorsByRoute: routes.vendorsByRoute(),
       dictionaryRoutes: allRoutes.dictionaryRoutes,
       dictionaryLate: allRoutes.dictionaryLate,
+      clientManifest: allRoutes.manifest.clientManifest,
     }).build();
     const preloads = await routes.writeModulePreloads(base.runtimeChunks);
     this.#modulesByRoute = preloads.modulesByRoute();

@@ -1090,6 +1090,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A bundled package that reads its own files", ko: "자기 파일을 읽는 번들된 패키지" }),
+        desc: l.trans({
+          en: "If you run a copy of `dist/apps/<app>` on the machine that built it, name it in `externalLibs` and install the copy.",
+          ko: "빌드한 컴퓨터에서 `dist/apps/<app>`의 복사본을 실행한다면 `externalLibs`에 넣고 복사본에서 설치합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A Windows app with file names like 안내.txt", ko: "안내.txt 같은 파일이 든 Windows 앱" }),
         desc: l.trans({
           en: "Publish one release without such names first. On a PC of another language, the update to them fails until then.",
