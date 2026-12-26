@@ -14,10 +14,10 @@ import {
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
 import { sqliteSince } from "../../../test/sqliteSince";
 import { Scheduler } from "../schedule.adaptor";
-import { RETRY_INTERVAL_KEY } from "../searchIndex";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
+import { SqliteStatistics } from "./SqliteStatistics";
 
 const q = createDocumentQueryHelper();
 
@@ -221,7 +221,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
   test("a table that fills after the boot is told what it holds within a minute, and one of few rows is left", async () => {
     const registered = spyOn(Scheduler.prototype, "registerInterval");
     driver = await ConformanceEnv.openSqlDriver("sqlite");
-    const everyMinute = registered.mock.calls.find(([key]) => key === RETRY_INTERVAL_KEY)?.[2];
+    const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
     registered.mockRestore();
     const store = await bootOn(driver);
     const openPage = () => store.find({ phase: "open" }, byScore);

@@ -5,6 +5,7 @@ import { router } from "../../client/router";
 import { untrackedCookies, untrackedHeaders } from "../../fetch";
 import { restoreRemoteError } from "../../fetch/client/remoteError";
 import type { PagesContext } from "./routeTreeBuilder";
+import { firstByteArrived, firstBytePages } from "./rscWorkerFirstByte.fixture";
 
 const requestTag = () =>
   `theme=${untrackedCookies().get("theme")?.value ?? "-"} base=${untrackedHeaders().get("x-base-path") ?? "-"}`;
@@ -15,6 +16,7 @@ const StreamedTag = async () => {
 };
 
 export const pages: PagesContext = {
+  ...firstBytePages,
   "./__root_layout.tsx": async () => ({
     default: ({ children }: { children: ReactNode }) => <main>root:{children}</main>,
     NotFound: ({ pathname }: { pathname: string }) => <p>{`root missing ${pathname} ${requestTag()}`}</p>,
@@ -54,10 +56,12 @@ export const pages: PagesContext = {
     }),
   }),
   "./rdio/_index.tsx": async () => ({
-    default: page().render(async () => {
-      await Bun.sleep(20);
-      return router.redirect("/target");
-    }),
+    default: page()
+      .loading(() => <i>waiting</i>)
+      .render(async () => {
+        await firstByteArrived("rdio");
+        return router.redirect("/target");
+      }),
   }),
   "./gate/_layout.tsx": async () => ({
     default: layout().render(({ children }) => {

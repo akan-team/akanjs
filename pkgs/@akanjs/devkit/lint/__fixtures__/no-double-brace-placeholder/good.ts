@@ -11,5 +11,6 @@ export const dictionary = modelDictionary(["en", "ko"])
   })
   .translate({
     greeting: [`Hello {name}`, `안녕하세요 {name}`], // @ok
+    guestsLeft: ["{n, plural, one {{name} left} other {{name} and # more left}}", "{name} 외 {n}명 퇴장"], // @ok
     bracesExplained: ["Wrap a name in { and }", "이름을 { 와 }로 감쌉니다"], // @ok
   });

@@ -97,6 +97,7 @@ describe("hasMacroImport", () => {
     expect(hasMacroImport("import { a } from './a' with {type:'macro'};")).toBe(true);
     expect(hasMacroImport('import { a } from "./a" assert { type: "macro" };')).toBe(true);
     expect(hasMacroImport('import a from "./a.json" with { type: "json" };')).toBe(false);
+    expect(hasMacroImport("const text = 'your own `with { type: \"macro\" }` imports cannot load';")).toBe(false);
   });
 });
 

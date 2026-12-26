@@ -17,6 +17,7 @@ import type { RouteCacheInvalidation, RouteCacheRenderState } from "../shared/ca
 import { ForwardedError, type SerializedError } from "../shared/forwardedError";
 import { PackedChunk } from "../shared/packedChunk";
 import type { RscRenderOptions, RscTraceMetadata } from "../shared/ssrTypes";
+import type { Unready } from "../shared/unready";
 import type { RscPagePromptDrawn } from "../worker/rscStaticApp";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
 import type { RscRedirectMethod, RscRedirectStatus, RscRenderResult } from "./rscHostRenderStream";
@@ -122,6 +123,7 @@ type RscInMsg =
       requestId: string;
       theme?: AkanTheme;
       status?: number;
+      unready?: Unready | null;
       trace?: RscTraceMetadata;
       encoding?: ContentEncoding;
     }
@@ -158,6 +160,7 @@ type RscInMsg =
       type: "error";
       requestId: string;
       message: string;
+      unready?: Unready | null;
       buildId?: number;
       reloadId?: number;
       running?: RscAdoptedBundle;
@@ -386,6 +389,7 @@ export class RscWorker {
         this.#requests.pending.get(message.requestId)?.onMeta?.({
           theme: message.theme,
           status: message.status,
+          unready: message.unready,
           trace: message.trace,
           encoding: message.encoding,
         });
@@ -458,7 +462,9 @@ export class RscWorker {
         )
           return;
         if (message.manifestRevision !== undefined) this.#requests.forgetManifest();
-        this.#requests.resolvePending(message.requestId, (p) => p.onError(String(message.message)));
+        this.#requests.resolvePending(message.requestId, (p) =>
+          p.onError(String(message.message), undefined, message.unready),
+        );
         return;
     }
   }

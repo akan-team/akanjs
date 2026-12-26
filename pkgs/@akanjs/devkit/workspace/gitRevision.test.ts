@@ -123,6 +123,34 @@ describe("GitRevision", () => {
     });
   });
 
+  it("takes the pull request's target in a CI checkout, which names no default branch", async () => {
+    const origin = await repoOf();
+    origin.git("checkout", "-q", "-b", "develop");
+    await origin.write("apps/demo/a.ts", "a\n");
+    origin.git("add", "-A");
+    origin.git("commit", "-q", "--no-verify", "-m", "one");
+    const forkPoint = origin.git("rev-parse", "HEAD");
+    origin.git("checkout", "-q", "-b", "work");
+    await origin.write("apps/demo/a.ts", "b\n");
+    origin.git("commit", "-q", "--no-verify", "-am", "two");
+    const checkout = await repoOf();
+    checkout.git("remote", "add", "origin", `file://${origin.root}`);
+    checkout.git("fetch", "-q", "origin", "+refs/heads/*:refs/remotes/origin/*");
+    checkout.git("checkout", "-q", "--detach", "refs/remotes/origin/work");
+    const revision = new GitRevision(checkout.root);
+    const target = process.env.GITHUB_BASE_REF;
+    try {
+      process.env.GITHUB_BASE_REF = "develop";
+      expect(await revision.forkPointOf(null, { strict: true })).toEqual({ sha: forkPoint });
+      //? A push has no target, and GitHub sets the variable to an empty text then.
+      process.env.GITHUB_BASE_REF = "";
+      expect(await revision.forkPointOf(null, { strict: true })).toEqual({ sha: checkout.git("rev-parse", "HEAD") });
+    } finally {
+      if (target === undefined) delete process.env.GITHUB_BASE_REF;
+      else process.env.GITHUB_BASE_REF = target;
+    }
+  });
+
   it("marks a workspace with no history at all as absent, apart from history that is only missing", async () => {
     const { root } = await repoOf();
     expect(await new GitRevision(root).forkPointOf(null, { strict: true })).toEqual({
