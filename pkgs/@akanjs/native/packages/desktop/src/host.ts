@@ -548,6 +548,17 @@ function reloadOnDevChange(appDir: string, windows: Set<number>, emitJs: (window
   });
 }
 
+// D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
+const argumentOpener =
+  (schemes: readonly string[], fileTypes: readonly FileType[], onEvent: (event: NativeEvent) => void) =>
+  (args: readonly string[], cwd = process.cwd()) => {
+    const shortcut = shortcutArgument(args);
+    if (shortcut !== null) return onEvent({ type: "shortcut", shortcut });
+    const links = linkArguments(args, schemes);
+    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
+    if (urls.length) onEvent({ type: "opened", urls });
+  };
+
 export function startHost(plugins: DesktopPlugin[]): void {
   const paths = resolvePaths();
   const binDir = appBinFirst(paths.resources);
@@ -571,16 +582,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
   // Quit and close sequence (plugins.md D4). shell.json carries desktop.quitOnLastWindowClosed.
   const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
   const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
-  // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
-  const fileTypes = shellConfig.fileTypes ?? [];
-  const { shortcuts = [] } = shellConfig;
-  const openLinks = (args: readonly string[], cwd = process.cwd()) => {
-    const shortcut = shortcutArgument(args);
-    if (shortcut !== null) return onEvent({ type: "shortcut", shortcut });
-    const links = linkArguments(args, deepLinkSchemes);
-    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
-    if (urls.length) onEvent({ type: "opened", urls });
-  };
+  const { fileTypes = [], shortcuts = [] } = shellConfig;
+  const openLinks = argumentOpener(deepLinkSchemes, fileTypes, (event) => onEvent(event));
   const onNativeEvent = onNativeEventOf(nativeListeners);
   const forward = forwardWhenOpened(() => bringToFront(shell));
   onNativeEvent("pageLoad", forward);
