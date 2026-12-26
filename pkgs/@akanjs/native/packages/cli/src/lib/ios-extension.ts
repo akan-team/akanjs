@@ -16,6 +16,8 @@ export interface IosExtension {
   sources: string[];
   /** The Swift the build writes for this app, by file name. */
   generated: Record<string, string>;
+  /** Linked beside those its Swift imports. */
+  frameworks?: string[];
   /** `NSExtension` and what its own code reads; the build sets the rest. */
   infoPlist: Record<string, PlistValue>;
   /** What it asks for beside its identifier. */

@@ -77,9 +77,9 @@ describe("iOS: one Swift module", () => {
       module: "UIKit",
       shellSources: [shell],
       plugins: [
-        { id: "a", className: "APlugin", sources: [a], frameworks: [] },
-        { id: "b", className: "BPlugin", sources: [b, file("AkanNativeBridge.swift", "", "b")], frameworks: [] },
-        { id: "A", className: "X", sources: [], frameworks: [] },
+        { id: "a", sources: [a], frameworks: [] },
+        { id: "b", sources: [b, file("AkanNativeBridge.swift", "", "b")], frameworks: [] },
+        { id: "A", sources: [], frameworks: [] },
       ],
       generated: [bindings],
     });
