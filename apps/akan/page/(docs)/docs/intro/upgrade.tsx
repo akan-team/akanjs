@@ -838,15 +838,15 @@ export default page()
       {
         name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
         desc: l.trans({
-          en: "The new search index is built beside the old one, so a search finds everything meanwhile. The log says `The new search index is whole and in place` at the end.",
-          ko: "새 검색 인덱스를 옛것 옆에 만들기 때문에 그동안에도 검색 결과는 그대로입니다. 끝나면 로그에 `The new search index is whole and in place`가 나옵니다.",
+          en: "Searches find everything meanwhile. The log says `The new search index is whole and in place` once it has taken over.",
+          ko: "그동안에도 검색 결과는 그대로입니다. 새 인덱스로 바뀌면 로그에 `The new search index is whole and in place`가 나옵니다.",
         }),
       },
       {
         name: l.trans({ en: "A 4.0.0 server on the same file", ko: "같은 파일을 쓰는 4.0.0 서버" }),
         desc: l.trans({
-          en: "After that line, a search on it for a model's own name, such as `note`, finds every row. Stop it then: nothing else on it changes.",
-          ko: "그 로그가 나온 뒤에는 이 서버에서 `note`처럼 모델 이름을 그대로 검색하면 모든 행이 나옵니다. 이때 내립니다. 다른 동작은 그대로입니다.",
+          en: "After that line, a search on it for a model's own name, such as `note`, finds every row. Stop it then.",
+          ko: "그 로그가 나온 뒤에는 이 서버에서 `note`처럼 모델 이름을 그대로 검색하면 모든 행이 나옵니다. 이때 내립니다.",
         }),
       },
       {
@@ -1113,7 +1113,7 @@ export default page()
       {
         name: "dist/apps/<app>/sqlite",
         desc: l.trans({
-          en: "`akan build` no longer deletes what a server run in that folder wrote: `sqlite`, `local`, `data`. To start empty, delete them.",
+          en: "`akan build` now keeps `sqlite`, `local` and `data`, which a server run there wrote. Delete them to start empty.",
           ko: "`akan build`가 그 폴더에서 띄운 서버의 데이터(`sqlite`, `local`, `data`)를 더는 지우지 않습니다. 빈 상태로 시작하려면 직접 지웁니다.",
         }),
       },
