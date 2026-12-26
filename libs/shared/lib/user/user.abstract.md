@@ -6,6 +6,23 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - A phone number is one number however it is typed. Storage, send limits and departure records use the `spellPhone`
   spelling (010-1234-5678, or +country for a foreign one), and a lookup also finds a row stored as typed before this rule
   (`phoneSpellingsOf`). A text nobody can dial is refused.
+- An address is one mailbox however its capitals were typed. A new accountId is stored trimmed and in lower case
+  (`spellAccountId`), the part before the `@` too: the mail standard lets a host tell capitals apart there, and none in wide
+  use does. Only A to Z are folded. Sign-in, reset, SSO, the lock after misses and the check that an id is free also find a
+  row stored as typed before this rule (`accountIdHolders`), and so does the console's `byMailbox`; the generated `byAccountId`
+  finders compare exactly. An administrator who only respells an id leaves the proofs earned under it.
+- Two accounts made in two spellings before that both keep signing in, each by its own; any other spelling reaches the
+  lower-case one. Which of them stays is the app's decision, for which `mailboxReport` lists them. A reset is mailed to the
+  address as the account holds it, never as the caller typed it.
+- One accountId and one phone belong to one live account. An activation (an administrator's too) and a change on an active
+  account look the value up again while holding it by `CacheLock`, and the later one is refused with `accountIdAlreadyExists`
+  or `phoneAlreadyExists`.
+- A `+tag` or a dot makes a different accountId. `foldedAccountId` is the accountId without them (`foldAccountId`: lowercase,
+  no `+tag`, for Gmail no dots). Every write of the accountId writes it too. A row from before this field has none until its
+  owner comes back in an app that turned `signup.oneAccountPerMailbox` on. No sign-in reads it.
+- With `signup.oneAccountPerMailbox` on, an email sign-up whose address folds to a live account's under another spelling is
+  refused with `accountIdInOtherSpelling`, where the address is typed and again at the activation. An SSO sign-up, an
+  administrator's change of accountId and an administrator's activation are not refused. Off by default.
 - A prepare user's id alone allows nothing. Every sign-up step and the activation come with the signup token bound to that
   draft (`typ: "signup"`, 24 hours), and `generatePrepareUser` resumes only a live draft by its token. An administrator's
   activation (`activateUserByAdmin`) skips the sign-up policy and issues no session.
@@ -37,8 +54,8 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   is apart from the ones of sign-up and password reset (one per account and purpose, holding the address, 10 minutes, one
   use), so a code of one is worth nothing in the other, and a public reset request cannot wipe a code in use. Wrong codes (5
   per code, 50 a day) are counted per purpose too, so misses on the public reset do not block this path, nor the other way
-  round. The limit of 5 mails an hour per address is shared with sign-up and reset; requests are limited to 5 an hour per
-  account. An address equal to the accountId adds the `email` verify, as sign-up does; any other one, or the one an accountId
+  round. The limit of 5 mails an hour per mailbox (`foldAccountId`) is shared with sign-up; the reset has one of its own;
+  requests are limited to 5 an hour per account. An address equal to the accountId adds the `email` verify, as sign-up does; any other one, or the one an accountId
   just moved off, goes to `verifiedEmails`. A write that did not stick is refused with `emailVerifyNotSaved`. The accountId
   never changes here, and `verifiedEmails` stay when it changes elsewhere.
 - A person sees the addresses invitations trust (the proven accountId and `verifiedEmails`) through `verifiedEmailsOfSelf`
@@ -46,9 +63,10 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   The address equal to the current accountId is the sign-in address and cannot be dropped, proven or not
   (`signinEmailNotRemovable`). An invitation mailed to a dropped address leaves the list and can no longer be accepted; one
   already linked to the account (by id) is untouched.
-- This path reads no other account. But it shares the per-address mail limit with the reset, so the limit's answer
-  (`tooManyEmailCodes`) can tell that an address is somebody's accountId, which the public `userExistsHasAccountId` tells
-  already.
+- This path reads no other account. It shares the mail limit with sign-up, so the limit's answer (`tooManyEmailCodes`) can tell
+  that somebody was signing up with the address within the hour. A reset is counted before the account is looked for, and an
+  address without one gets a code that is sent to nobody, so neither the limit, nor the count of wrong codes, nor the answer to
+  a wrong sign token tells whether an account exists.
 - The mail server and the text message service get 20 seconds. After that nobody knows whether the message went out, so it
   is not sent again and the code stays valid. A sign-up code is answered with `user.error.emailCodeMailFailed` by mail and
   `util.error.textUnanswered` by text message (`textNotSent` when the service refused it).
@@ -63,12 +81,13 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   (`renameSsoAccountId`) keeps that provider's verify and drops the other email proofs. A new address becomes a verified
   email only once it is proven itself.
 - Every way to sign in (password, phone, SSO, refresh) passes one gate. A restricted account is kept out until the restriction
-  ends; one that ended is lifted at the sign-in and by a cron every ten minutes, where an account that could not be released
+  ends, or without an `until` until an administrator lifts it; one that ended is lifted at the sign-in and by a cron every ten minutes, where an account that could not be released
   is logged and the next one goes on. A dormant one may sign in and reset its password. A reset asked for a restricted one is
   answered like an unknown account's. A restriction and a role taken away (`subUserRole`) end the account's sessions.
 - A change of status (sign-up, activation, restriction and release, dormancy and return, removal) moves the summary counters
   only when the status really changed.
-- One phone code is alive per account and use, with 5 misses per code and 50 a day, and 10 texts a day per number. A cache
+- One code, by phone or email, is alive per account and use, with 5 misses per code and 50 a day, and 10 texts a day per number.
+  A check without a live code is not counted, so nobody locks somebody out without having codes sent. A cache
   copy would give a six-digit code away behind a plain hash, so codes are cached only as an HMAC (over the use's slot, the
   number or address, and the code) keyed by HKDF from the server's JWT secret (`SignCode`). A value left by a build from
   before the HMAC answers as a wrong code but is not counted, and changing the JWT secret turns codes sent earlier into
@@ -76,9 +95,16 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   the other way round. Signing in by phone never gives the userId away.
 - A password sign-in locks after 10 misses in 15 minutes per account and caller address, and after 50 per account from
   anywhere. So misses from someone else's address leave the owner's open while they stay under the account's limit, and a
-  locked account can still sign in by code, sign token or SSO. An unknown account and one without a password also pay for one
+  locked account can still sign in by code, sign token or SSO. A reset proven by mail clears the count per account, not the one
+  per address, and a temporary password works on an account locked by the former. An unknown account and one without a password also pay for one
   bcrypt comparison and get the error of a wrong password. An old password stored without a hash is hashed at the sign-in it
   matches, without the length rule and with the password verify added; sessions stay.
+- The device that changed the password stays signed in; every other session and connected app (OAuth) ends. An app that opens
+  several sessions on one device names them all by overriding `sessionIdsHereOf`. A reset without a session and an
+  administrator's change end every session.
+- `lastLoginAt` is when the person last opened a screen, not when a token was issued: refresh tokens rotate, so people seldom
+  sign in again. `getSelf` writes it at most every ten minutes, without touching `updatedAt`, and so does any request of the
+  person's own session (`SelfSeen`), but not one by an agent's token. The summary's daily count of users reads it.
 - A nickname cannot be spaces alone: `setNicknameOfSelf` and the general edit (`updateUser`) both pass `User.assertNickname`.
 - Changing a password (`changePassword`, `setPasswordWithSignToken`), and an administrator changing somebody's credentials or
   taking a token for them (`setPasswordByAdmin`, `setPhoneByAdmin`, `setAccountIdByAdmin`, `getAccessTokenByAdmin`), need
@@ -104,22 +130,45 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   around it. A record is deleted after `signup.leaveRecordDays`, a year by default.
 - `signup.codeLimits` changes the limits on codes (misses a day per account, mails an hour per mailbox, texts a day per
   number). Misses a day per caller address are counted only when an app sets that limit: one office's or carrier's address is
-  shared by many people.
+  shared by many people. So are the sign-up codes sent to one mail domain in an hour (`hourlyDomainSignups`); a reset is not
+  counted there.
 - The leave survey comes with the removal (`leaveSelf`, `Person`) and is written onto the removed row once it is done. When
   another lib's pre-remove hook refuses the removal, neither the survey nor a departure is kept. Writing the survey is best
   effort: a failure is logged and the departure still answers as done. `leaveAndSignoutSelf` takes the device's push token off
-  before the removal (no write reaches a removed row) and answers with the session cookies cleared.
+  before the removal (no write reaches a removed row) and answers with the session cookies cleared. What another lib must
+  finish first (`useLeavePreparer`) runs once ahead of the removal, outside its transaction, so both endpoints get ten
+  minutes. Both go through `leave`, so an app that overrides it is asked on every way out.
+- A removed user's row and pictures stay, unless the app sets `leave.purgeAfterDays`. Then an hourly cron (`purgeDepartures`)
+  empties the row of whoever is removed, by themselves or by an administrator, before the option was set or after: the
+  nickname, every secret field, an app's own too, and the pictures in `image` and `images`. The survey, the restriction, the
+  agreed policies and an Apple token Apple did not revoke (it is asked once more) stay until the row is purged, which happens
+  the given number of days after the removal, and so is what `pushLog` still holds of the pushes to them. The keyed departure
+  record stays for `signup.leaveRecordDays`.
+- Only a picture the member uploaded (`file.uploader`) is deleted, and only while no other record names it in a `File` field:
+  a banner or a notification made with it keeps it. A removed record does not count, and an id or address kept as plain text
+  is not seen. What an administrator set, the server fetched, or was uploaded before uploaders were recorded stays too. The
+  log names each picture that stays, and nothing deletes it later.
+- Each step of that cron may be run again. A row whose picture the storage did not delete is not marked (`emptiedAt`), so the
+  next run goes on with it, and it is not purged before: it is the only trace of the picture. One run takes 1,000 rows, the
+  least recently tried first, so rows it can never finish hold back no other.
+- A sign-in step that failed (`SignStep`) is told by the `SignProblemNote` that stands for it, and in a toast on a screen
+  that has none.
+- A draft that takes a provider's identity (`setSsoInPrepareUser`) loses the password written on it before, whether its
+  accountId changes or not, so whoever opened the draft holds no password to the account.
 - One JWT may carry `self` and `me` together, and each identity follows its own session id (`selfSid`/`meSid`). An access token
   of a revoked session is refused for the 7 days the refusal is kept (`RevokedSessions.deniedSeconds`, longer than a token's
   hour), and a refresh carries the other identity along only while that one is still valid. A user's sign-in does not carry an
   administrator's `me` when its revocation cannot be checked.
+- Signing out (`signoutUser`, `signoutAdmin`, `leaveAndSignoutSelf`) ends both identities a browser or an app holds: both
+  sessions are revoked, and both refresh cookies expire with the access cookie. Were one refresh cookie left, the next page
+  load would renew it. A browser hands both over in its cookies; an app sends both refresh tokens in the body.
 - A refresh token rotates. A browser refreshes one at a time, across its tabs too, and the server takes a reuse within 10
   seconds as a sibling's rotation. Any other reuse ends every browser session of the account. Only a caller whose processes
   share one token (the cloud CLI) asks with `{ graceMs, reuseRevokes: "lineage" }` to end that lineage alone. A refresh token
   issued to an OAuth client is refused here as an unknown one, and rotates and ends nothing.
 - A browser's access token lives one hour. The page refreshes two minutes before the end, and looks again every minute and
   whenever the tab shows, the window takes focus or the network returns. A page load or RSC navigation that arrives expired is
-  renewed by the server from the request's refresh cookies before the render (`PageSession`, `option.setSessionRefresh`).
+  renewed by the server from the request's refresh cookies before the render (`SessionRenewal`, `option.setSessionRefresh`).
   `self` and `me` each come back on their own refresh cookie only; the expired access token vouches for neither. An app's own
   `setSessionRefresh` wins.
 - A page counts a token's life by the server's clock, not the device's (`SessionClock`). Each refresh answer measures how far

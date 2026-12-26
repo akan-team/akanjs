@@ -22,13 +22,15 @@ process.on("message", (message) => {
     line.on("error", () => undefined);
     line.on("close", () => process.exit());
     line.write(String(spawn));
-    const crashes = path.basename(message.pagesBundlePath) === "crashes.js";
-    if (crashes && spawn === 2) {
-      process.send?.({ type: "error", requestId: "__init__", message: "pages bundle failed to import" });
-      return;
-    }
-    process.send?.({ type: "ready" });
-    if (crashes && spawn === 1) setTimeout(() => process.exit(1), 20);
+    line.once("data", () => {
+      const crashes = path.basename(message.pagesBundlePath) === "crashes.js";
+      if (crashes && spawn === 2) {
+        process.send?.({ type: "error", requestId: "__init__", message: "pages bundle failed to import" });
+        return;
+      }
+      process.send?.({ type: "ready" });
+      if (crashes && spawn === 1) setTimeout(() => process.exit(1), 20);
+    });
     return;
   }
   if (message.type === "render") process.send?.({ type: "not-found", requestId: message.requestId });
@@ -60,6 +62,7 @@ interface Stubs {
 }
 
 //? A worker is known by the connection it holds until it ends: Windows gives its pid to the next process at once.
+//? It is answered before it says how its init went, since the host kills one that failed as soon as it hears of it.
 const withStub = async (
   run: (rsc: RscWorker, stubs: Stubs) => Promise<void>,
   bundle: "pages.js" | "crashes.js" = "pages.js",
@@ -77,6 +80,7 @@ const withStub = async (
         socket.data = { spawn };
         started.add(spawn);
         running.add(spawn);
+        socket.write("known");
       },
       close: (socket) => void running.delete(socket.data.spawn),
     },
@@ -88,7 +92,6 @@ const withStub = async (
   } as BaseBuildArtifact);
   try {
     await rsc.ready;
-    expect(await eventually(() => started.has(1))).toBe(true);
     await run(rsc, { hasStarted: (spawn) => started.has(spawn), isRunning: (spawn) => running.has(spawn) });
   } finally {
     rsc.kill();

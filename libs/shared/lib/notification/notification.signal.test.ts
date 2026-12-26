@@ -83,6 +83,15 @@ describe("Notification Signal", () => {
       expect(await userAgent.fetch.hasNotiDeviceTokenOfSelf("dummy")).toBe(false);
     });
 
+    it("moves a device's token to the account that registers it next", async () => {
+      const nextAgent = await userSpec.getUserAgentWithPassword();
+      expect(await nextAgent.fetch.addNotiDeviceTokenOfSelf({ ...dummyDevice, token: "rotated" })).toBeTruthy();
+      expect(await nextAgent.fetch.hasNotiDeviceTokenOfSelf("rotated")).toBe(true);
+      expect(await userAgent.fetch.hasNotiDeviceTokenOfSelf("rotated")).toBe(false);
+      expect(await userAgent.fetch.addNotiDeviceTokenOfSelf({ ...dummyDevice, token: "rotated" })).toBeTruthy();
+      expect(await nextAgent.fetch.hasNotiDeviceTokenOfSelf("rotated")).toBe(false);
+    });
+
     it("answers the caller's own noti setting, and reflects a change to it", async () => {
       expect(await userAgent.fetch.notiSettingOfSelf()).toBe("normal");
       expect(await userAgent.fetch.setNotiSettingOfUser(userAgent.user.id, "fewer")).toBeTruthy();

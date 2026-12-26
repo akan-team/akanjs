@@ -8,6 +8,8 @@ export interface MergeCandidate extends LoadedRoutes {
   bytes: number;
   /** False for a file that has to stay one of its own, such as an entry. */
   joins: boolean;
+  /** The names it imports that are files of another bundle, such as a package's own entries. */
+  outside?: readonly string[];
 }
 
 interface MergeGroup {
@@ -45,6 +47,8 @@ export class ChunkMergePlan {
   readonly #candidates: readonly MergeCandidate[];
   readonly #routes: readonly string[];
   readonly #imports: readonly number[][];
+  /** The places standing for files of another bundle. */
+  readonly #outside: BitSet;
   readonly #groups = new Set<MergeGroup>();
   readonly #groupOf = new Map<number, MergeGroup>();
   /** What each chunk loads, itself included, with the chunks it was joined with so far. */
@@ -59,7 +63,9 @@ export class ChunkMergePlan {
   readonly #unusedOf = new Map<number, number>();
   readonly #unusedLimitOf = new Map<number, number>();
 
-  private constructor(candidates: readonly MergeCandidate[], importsOf: (chunk: string) => Iterable<string>) {
+  private constructor(written: readonly MergeCandidate[], importsOf: (chunk: string) => Iterable<string>) {
+    const outside = ChunkMergePlan.#outsideOf(written);
+    const candidates = [...written, ...outside];
     //? A chunk's name changes with its content, so the plan never depends on it: a deploy would regroup other files.
     this.#candidates = candidates.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const openedOn = new Map(candidates.flatMap(({ later }) => [...later]));
@@ -78,7 +84,13 @@ export class ChunkMergePlan {
         this.#routes.length,
         [...routes].flatMap((route) => routeOf.get(route) ?? []),
       );
-    this.#imports = this.#candidates.map(({ chunk }) => [...importsOf(chunk)].flatMap((to) => placeOf.get(to) ?? []));
+    this.#imports = this.#candidates.map(({ chunk, outside: names = [] }) =>
+      [...importsOf(chunk), ...names.map(ChunkMergePlan.#outsideName)].flatMap((to) => placeOf.get(to) ?? []),
+    );
+    this.#outside = new BitSet(
+      this.#candidates.length,
+      outside.flatMap(({ chunk }) => placeOf.get(chunk) ?? []),
+    );
     this.#first = this.#candidates.map(({ first }) => routesIn(first));
     this.#late = this.#candidates.map(
       ({ later }) =>
@@ -102,7 +114,31 @@ export class ChunkMergePlan {
     plan.#joinNear();
     return [...plan.#groups]
       .filter(({ members }) => members.length > 1)
-      .map(({ members }) => members.flatMap((place) => plan.#candidates[place]?.chunk ?? []));
+      .map(({ members }) => members.toSorted((a, b) => a - b).flatMap((place) => plan.#candidates[place]?.chunk ?? []));
+  }
+
+  static #outsideName(this: void, name: string): string {
+    return `outside ${name}`;
+  }
+
+  static #outsideOf(candidates: readonly MergeCandidate[]): MergeCandidate[] {
+    const askers = new Map<string, MergeCandidate[]>();
+    for (const candidate of candidates)
+      for (const name of candidate.outside ?? []) askers.getOrInsert(name, []).push(candidate);
+    return [...askers].map(([name, asking]) => {
+      const later = new Map<string, Set<string>>();
+      for (const [opening, routes] of asking.flatMap((candidate) => [...candidate.later]))
+        for (const route of routes) later.getOrInsertComputed(opening, () => new Set()).add(route);
+      const chunk = ChunkMergePlan.#outsideName(name);
+      return {
+        chunk,
+        key: chunk,
+        bytes: 0,
+        joins: false,
+        first: new Set(asking.flatMap(({ first }) => [...first])),
+        later,
+      };
+    });
   }
 
   //? In powers of two: a small change to one module would otherwise tip the plan and rename files it is not in.
@@ -199,7 +235,8 @@ export class ChunkMergePlan {
   }
 
   //? What a file imports comes along with it, and can be far larger than the file. A page opening a part that loads one
-  //? of them is brought the other then, unless it holds that from its start or the part loads it too.
+  //? of them is brought the other then, unless it holds that from its start or the part loads it too. A file of another
+  //? bundle is never brought: that bundle is made after this one, of the names asked for here, so its size is unknown.
   #broughtTo(a: MergeGroup, b: MergeGroup, most: number): number {
     let bytes = 0;
     for (const [to, group] of [
@@ -215,11 +252,13 @@ export class ChunkMergePlan {
       if (bytes + pages * group.size >= most) return most;
       for (const place of group.loads) {
         const [loadedFirst, loadedLate, size] = [this.#first[place], this.#late[place], this.#sizeAt(place)];
-        if (!loadedFirst || !loadedLate || size === 0) continue;
+        const isOutside = this.#outside.has(place);
+        if (!loadedFirst || !loadedLate || (size === 0 && !isOutside)) continue;
         const isLater = opening > 0 && late.sizeWithout(loadedLate) > 0;
         const later = isLater ? this.#pagesOpening(late.without(loadedLate), to.first, loadedFirst) : 0;
-        bytes += (first.sizeWithout(loadedFirst) + later * ChunkMergePlan.laterWeight) * size;
-        if (bytes >= most) return most;
+        const brought = first.sizeWithout(loadedFirst) + later * ChunkMergePlan.laterWeight;
+        bytes += brought * size;
+        if (bytes >= most || (isOutside && brought > 0)) return most;
       }
     }
     return bytes;

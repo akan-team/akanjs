@@ -133,6 +133,12 @@ await signWindowsFiles(JSON.parse(process.env.${SIGNING_ENV} ?? "{}"), [process.
   return `"${process.execPath}" "${script}" "%1"`;
 }
 
+/** A signed setup program is one to give out: what it lacks without a publisher. */
+export const publisherWarning = (signed: boolean, publisher: string | undefined): string | null =>
+  signed && !publisher
+    ? "desktop.publisher is not set: Settings > Apps shows no publisher for the app, and the Microsoft Store refuses a setup program without one"
+    : null;
+
 /** Writes the setup program next to the app folder and answers its path. */
 export async function buildWindowsInstaller(ctx: BuildContext, folder: string): Promise<string> {
   const makensis = findMakensis();
@@ -141,6 +147,8 @@ export async function buildWindowsInstaller(ctx: BuildContext, folder: string): 
       "NSIS (makensis) builds the installer: winget install NSIS.NSIS on Windows (or set AKAN_NATIVE_MAKENSIS)",
     );
   const { config } = ctx.project;
+  const publisher = publisherWarning(!!ctx.windows?.signing, config.desktop.publisher);
+  if (publisher) log.warn(publisher);
   const gen = join(ctx.outDir, "gen");
   mkdirSync(gen, { recursive: true });
   const stopScript = join(gen, "stop-app.ps1");

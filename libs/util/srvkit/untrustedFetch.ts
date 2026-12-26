@@ -9,6 +9,19 @@ export interface UntrustedFetchOptions {
   maxRedirects?: number; //? 0 turns any redirect into an error
 }
 
+export interface UntrustedPostOptions {
+  body: string;
+  headers?: { [key: string]: string };
+  timeoutMs?: number; //? ms for the whole exchange: DNS, connect, the response headers and the capped body read
+  maxResponseBytes?: number; //? the response body is read this far and the rest dropped, never an error
+}
+
+export interface UntrustedPostResponse {
+  status: number;
+  headers: Headers;
+  body: string;
+}
+
 export interface UntrustedResponse {
   url: string;
   status: number;
@@ -24,6 +37,8 @@ export class UntrustedFetch {
   static readonly defaultDeadline = 30 * 60_000;
   static readonly defaultMaxBytes = 200 * 1024 * 1024;
   static readonly defaultJsonMaxBytes = 1024 * 1024;
+  static readonly defaultPostTimeout = 5_000;
+  static readonly defaultPostMaxResponseBytes = 4 * 1024;
   static readonly #redirectStatuses = new Set([301, 302, 303, 307, 308]);
   //? What fetch itself drops when a redirect leaves the origin; other caller headers still follow.
   static readonly #crossOriginDroppedHeaders = ["authorization", "cookie", "proxy-authorization"] as const;
@@ -113,7 +128,41 @@ export class UntrustedFetch {
     return JSON.parse(await new Response(body).text()) as T;
   }
 
-  static async #send(target: URL, headers: Headers, signal: AbortSignal) {
+  //? A redirect is never followed: it would replay the body, or turn the POST into a GET, at a URL nobody checked.
+  static async post(
+    url: string,
+    {
+      body,
+      headers = {},
+      timeoutMs = UntrustedFetch.defaultPostTimeout,
+      maxResponseBytes = UntrustedFetch.defaultPostMaxResponseBytes,
+    }: UntrustedPostOptions,
+  ): Promise<UntrustedPostResponse> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Err("util.error.untrustedFetchTimedOut")), timeoutMs);
+    try {
+      const target = UntrustedFetch.parseUrl(url);
+      const response = await UntrustedFetch.#send(target, new Headers(headers), controller.signal, {
+        method: "POST",
+        body,
+      });
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel();
+        throw new Err("util.error.untrustedUrlRejected", { reason: `a redirect (${response.status})` });
+      }
+      const text = await UntrustedFetch.#readCapped(response, maxResponseBytes);
+      return { status: response.status, headers: response.headers, body: text };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  static async #send(
+    target: URL,
+    headers: Headers,
+    signal: AbortSignal,
+    init: { method?: string; body?: string } = {},
+  ) {
     const literal = UntrustedFetch.#addressLiteralOf(target.hostname);
     if (literal && !UntrustedFetch.isPublicAddress(literal))
       throw new Err("util.error.untrustedUrlRejected", { reason: "a private network address" });
@@ -123,6 +172,8 @@ export class UntrustedFetch {
     const pinnedHeaders = new Headers(headers);
     pinnedHeaders.set("host", target.host);
     return await fetch(pinned, {
+      method: init.method,
+      body: init.body,
       headers: pinnedHeaders,
       redirect: "manual",
       signal,
@@ -198,6 +249,22 @@ export class UntrustedFetch {
       },
       { highWaterMark: 0 },
     );
+  }
+
+  static async #readCapped(response: Response, maxBytes: number) {
+    if (!response.body) return "";
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let loadedBytes = 0;
+    while (loadedBytes < maxBytes) {
+      const next = await reader.read();
+      if (next.done) return Buffer.concat(chunks).toString("utf8");
+      const kept = next.value.subarray(0, maxBytes - loadedBytes);
+      chunks.push(kept);
+      loadedBytes += kept.byteLength;
+    }
+    await reader.cancel();
+    return Buffer.concat(chunks).toString("utf8");
   }
 
   static #withoutCredentials(headers: Headers) {

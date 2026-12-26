@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { compiledFromEsm, toESM } from "akanjs/server/hmr/browser/csrInterop";
 import type { App } from "../command";
 import { printedInOwnProcess, tempDirs } from "../test/testHelpers";
 import { CsrDevModuleCompiler } from "./csrDevModuleCompiler";
@@ -78,11 +79,13 @@ describe("CsrDevModuleCompiler", () => {
     return { resolver, ...(await compiler.compile(files, new Set())) };
   };
   //? As the page runs a factory: a classic script whose only globals are the runtime and the window.
-  const run = (module: CsrDevCompiledModule | undefined) => {
+  const run = (module: CsrDevCompiledModule | undefined, imported: Record<string, unknown> = {}) => {
     const helpers = new Map<string, Record<string, unknown>>();
     const akan = {
       defineHelpers: (hash: string, define: () => Record<string, unknown>) => helpers.set(hash, define()),
       helpers: (hash: string) => helpers.get(hash),
+      compiledFromEsm,
+      toESM,
     };
     if (module?.helpers) new Function("__akan", module.helpers.definition)(akan);
     const factory = new Function("__akan", "self", `return (${module?.factory});`)(akan, {
@@ -91,7 +94,7 @@ describe("CsrDevModuleCompiler", () => {
     const record = { exports: {} as Record<string, unknown> };
     factory.call(
       record.exports,
-      () => ({}),
+      (id: string) => imported[id] ?? {},
       record,
       record.exports,
       () => undefined,
@@ -223,6 +226,25 @@ describe("CsrDevModuleCompiler", () => {
     expect(factory).not.toContain("__akan.toESM");
     expect(factory).not.toContain("__akanMeta");
     expect(run(module)).toMatchObject({ parts: { a: 1 }, wrapped: { b: 2 } });
+  });
+
+  test("a package marked __esModule by its own hand is its default without one, and a module compiled here is not", async () => {
+    const compiledBy =
+      'var __toCommonJS = (from) => Object.defineProperty({ ...from }, "__esModule", { value: true });\n';
+    await Promise.all([
+      Bun.write(file("node_modules/marked/index.js"), `${compiledBy}module.exports = __toCommonJS({ a: 1 });\n`),
+      Bun.write(file("apps/demo/ui/plain.ts"), "export const a = 1;\n"),
+      Bun.write(
+        file("apps/demo/ui/takes.ts"),
+        'import marked from "marked";\nimport * as plain from "./plain";\nexport const taken = [marked, Object.keys(plain)];\n',
+      ),
+    ]);
+    const { modules } = await compile("apps/demo/ui/takes.ts");
+    const moduleOf = (id: string) => modules.find((module) => module.id === id);
+    const ids = ["node_modules/marked/index.js", "apps/demo/ui/plain.ts"];
+    const imported = Object.fromEntries(ids.map((id) => [`akan-module:${id}`, run(moduleOf(id))]));
+
+    expect(run(moduleOf("apps/demo/ui/takes.ts"), imported).taken).toEqual([{ a: 1 }, ["a"]]);
   });
 
   test.each([

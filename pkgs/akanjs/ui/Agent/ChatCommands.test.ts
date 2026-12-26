@@ -1,8 +1,9 @@
 import "../../test/registerDom";
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { AgenticSurface, type AgentRunner, AgentSession } from "use-agentic";
 import { until } from "../../test/until";
 import { ChatCommands } from "./ChatCommands";
+import { TurnCode } from "./TurnCode";
 
 const l = (key: string) => key;
 const idle: AgentRunner = {
@@ -173,5 +174,18 @@ describe("ChatCommands", () => {
       { session, l },
     );
     expect(session.messages[0].error).toBe("no clipboard, no nothing");
+  });
+
+  test("a command whose code could not be fetched says so, and tells the page, which knows what a deploy took", async () => {
+    const tell = spyOn(TurnCode, "tell").mockImplementation(() => undefined);
+    const session = sessionOf();
+    const lost = new TypeError("Importing a module script failed.");
+    const failing = (error: Error) => ({ name: "compact", description: "", run: () => Promise.reject(error) });
+    await ChatCommands.run(failing(new Error("refused")), { session, l });
+    expect(tell).not.toHaveBeenCalled();
+    await ChatCommands.run(failing(lost), { session, l });
+    expect(session.messages.map(({ error }) => error)).toEqual(["refused", "base.error.serverUnreachable"]);
+    expect(tell.mock.calls).toEqual([[lost]]);
+    tell.mockRestore();
   });
 });

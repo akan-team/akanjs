@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { afterAll, afterEach, jest } from "bun:test";
-import type { CsrContextType, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
+import type { CsrContextType, Head, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
 import { act, Activity, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setTestEnv } from "../ui/testHelpers.fixture";
@@ -14,6 +14,9 @@ export interface Screen {
   /** The page's own render, in place of its name. */
   draw?: () => ReactNode | Promise<ReactNode>;
   layout?: () => Promise<void>;
+  head?: Head | ((args: never) => Head | Promise<Head>);
+  /** A query name the page declares, which its head and its render read. */
+  search?: string;
   cache?: boolean;
   gesture?: boolean;
   sync?: boolean;
@@ -87,6 +90,8 @@ export const loadCsrFrame = async () => {
     body,
     draw,
     layout,
+    head,
+    search,
     cache,
     gesture,
     sync,
@@ -105,12 +110,21 @@ export const loadCsrFrame = async () => {
       return view();
     };
     const drawn = draw ?? (drawsAfterMs || body ? slowView : view);
-    const mod = (
-      guard ? client.page().guard(guard).render(drawn).toRouteModule() : client.page().render(drawn).toRouteModule()
-    ) as { default: unknown; guard?: unknown };
+    const chain = (search ? client.page().search(search, String) : client.page()) as ReturnType<typeof client.page>;
+    const mod = (guard ? chain.guard(guard) : chain)
+      .head(head as never)
+      .render(drawn)
+      .toRouteModule();
     return {
       ...pathRouteOf(segment, transition, cache, gesture),
-      renderPage: { kind: "page", isAsync: true, render: mod.default, guard: mod.guard, Loading: loading },
+      renderPage: {
+        kind: "page",
+        isAsync: true,
+        render: mod.default,
+        guard: mod.guard,
+        Loading: loading,
+        resolveHead: mod.generateHead ?? (() => mod.head),
+      },
       ...(layout ? { renderLayouts: [layoutRenderOf(layout)] } : {}),
     } as unknown as PathRoute;
   };
@@ -163,7 +177,7 @@ export const loadCsrFrame = async () => {
         const activity = pageType === "cached" ? "hidden" : pageType;
         return (
           <Activity key={key} mode={activity === "hidden" ? "hidden" : "visible"}>
-            <div data-page-type={pageType}>
+            <div data-page-type={pageType} inert={pageType !== "current"}>
               <client.pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
                 <client.pathContext.Provider value={{ location } as never}>
                   <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>

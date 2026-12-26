@@ -15,6 +15,7 @@ export declare class AkanNativeError extends Error {
 
 export interface DesktopContext {
     app: AppInfo;
+    replacedBy(): ReplacedBy | null;
     readonly dev: boolean;
     readonly devServer: null | {
         url: string;
@@ -32,7 +33,7 @@ export interface DesktopContext {
     spawn(cmd: string[], options?: DesktopSpawnOptions): Promise<DesktopProcess>;
     readonly server: DesktopServerStatus | null;
     emit(event: string, data?: unknown, target?: EmitTarget): number[];
-    registerFile(path: string, mime: string): FileRef;
+    registerFile(path: string, mime: string, options?: RegisterFileOptions): FileRef;
     shell(op: string, args?: Record<string, unknown>): Promise<unknown>;
     onNativeEvent(type: string, listener: (event: NativeEvent) => void): () => void;
     readonly deepLinkSchemes: readonly string[];
@@ -99,6 +100,8 @@ interface AppInfo {
     name: string;
     version: string;
     build?: number;
+    packagedAs?: "deb" | "msix" | "pkg";
+    sandboxed?: true;
 }
 
 interface BridgeErrorBody {
@@ -133,6 +136,9 @@ interface DesktopServerStatus {
     readonly ready: Promise<boolean>;
     readonly state: DesktopServerState;
     onState(listener: (state: DesktopServerState) => void): () => void;
+    readonly session: string;
+    resume(session: string | undefined): void;
+    takeBack(session: string | undefined): Promise<boolean>;
 }
 
 interface DesktopSpawnOptions {
@@ -199,6 +205,12 @@ interface PageVeto<D> {
 }
 
 type QuitReason = "lastWindowClosed" | "session" | "user";
+
+interface RegisterFileOptions {
+    temporary?: boolean;
+}
+
+type ReplacedBy = Required<Pick<AppInfo, "build" | "version">>;
 
 interface ResolvedCommand {
     path: string;

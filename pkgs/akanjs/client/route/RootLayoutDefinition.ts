@@ -1,4 +1,5 @@
 import type { LayoutModule, PageModule, RouteViewport, WebAppManifest } from "../csrTypes";
+import type { PageNotices } from "../pageNotices";
 import type { ReactFont } from "../types";
 import { LayoutDefinition } from "./LayoutDefinition";
 import type { RouteArgsShape, RouteKind } from "./RouteDefinition";
@@ -11,6 +12,7 @@ export class RootLayoutDefinition<Args extends RouteArgsShape = Record<never, ne
   #theme?: string;
   #reconnect?: boolean;
   #wsConnect?: boolean;
+  #notices?: PageNotices;
   #layoutStyle?: "mobile" | "web";
   #viewport?: RouteViewport;
 
@@ -34,6 +36,11 @@ export class RootLayoutDefinition<Args extends RouteArgsShape = Record<never, ne
     this.#wsConnect = on;
     return this;
   }
+  /** What a page says of a newer version of the app and of a lost line. */
+  notices(notices: PageNotices) {
+    this.#notices = notices;
+    return this;
+  }
   layoutStyle(style: "mobile" | "web") {
     this.#layoutStyle = style;
     return this;
@@ -51,6 +58,7 @@ export class RootLayoutDefinition<Args extends RouteArgsShape = Record<never, ne
       ...(this.#theme !== undefined ? { theme: this.#theme } : {}),
       ...(this.#reconnect !== undefined ? { reconnect: this.#reconnect } : {}),
       ...(this.#wsConnect !== undefined ? { wsConnect: this.#wsConnect } : {}),
+      ...(this.#notices ? { notices: this.#notices } : {}),
       ...(this.#layoutStyle ? { layoutStyle: this.#layoutStyle } : {}),
       ...(this.#viewport ? { viewport: this.#viewport } : {}),
     };

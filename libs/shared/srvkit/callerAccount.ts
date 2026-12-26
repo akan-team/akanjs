@@ -3,7 +3,7 @@ import type { SignalContext } from "akanjs/signal";
 import type { SerAccount } from "./account";
 import { PlatformAdminList } from "./platformAdminList";
 
-export type CallerAccount = SerAccount<{ self?: Self; me?: Me }>;
+export type CallerAccount = SerAccount<{ self?: Self; me?: Me; pinnedOrg?: string }>;
 export type CallerRole = "user" | "viewer" | "manager" | "admin" | "superAdmin";
 
 export const staffRoles = ["viewer", "manager", "admin", "superAdmin"] as const;
@@ -23,6 +23,10 @@ export const isPlatformAdmin = (account: CallerAccount | null) =>
 
 /** Any admin role, `viewer` included, not removed. */
 export const isStaff = (account: CallerAccount | null) => staffRoles.some((role) => hasRole(account, role));
+
+//? Only a ticket run's in-process account carries it, so it narrows that run to its own org and widens nothing.
+export const isOutsidePinnedOrg = (account: CallerAccount | null, orgId: string) =>
+  !!account?.pinnedOrg && account.pinnedOrg !== orgId;
 
 /** The signed-in end user, or null when the caller is anonymous, removed, or not a `user`. */
 export const activeUserId = (account: CallerAccount | null) =>

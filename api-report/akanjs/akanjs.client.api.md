@@ -59,7 +59,7 @@ export interface ClientRuntime {
 export declare class ClientRuntimeError extends AkanError<ClientRuntimeErrorCode> {
 }
 
-export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered";
+export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered" | "scriptNotLoaded";
 
 export interface ContainerTransition {
     containerStyle: TransitionStyle;
@@ -428,6 +428,7 @@ export interface LayoutModule {
     theme?: string;
     reconnect?: boolean;
     wsConnect?: boolean;
+    notices?: PageNotices;
     layoutStyle?: "mobile" | "web";
     viewport?: RouteViewport;
     Loading?: LayoutLoadingRender;
@@ -566,6 +567,11 @@ export interface PageActivityState {
     focused: boolean;
 }
 
+export interface PageCacheConfig {
+    ttl?: number;
+    tags?: readonly string[];
+}
+
 export interface PageConfig {
     transition?: TransitionType;
     safeArea?: PageSafeAreaConfig;
@@ -580,6 +586,7 @@ export interface PageConfig {
     rscPatchHeadSafe?: boolean;
     prefetch?: boolean;
     canonicalQuery?: boolean;
+    pageCache?: PageCacheConfig;
     stackOn?: string;
     topSafeAreaColor?: string;
     bottomSafeAreaColor?: string;
@@ -628,6 +635,11 @@ export interface PageModule {
     generateHead?: GenerateHead;
     Loading?: PageLoadingRender;
     guard?: RouteGuard;
+}
+
+export interface PageNotices {
+    newVersion?: "always" | "never" | "whenTyped";
+    lineLost?: boolean;
 }
 
 export type PageOverlayConfig = "bottom" | "top" | boolean;
@@ -804,6 +816,7 @@ export declare class RootLayoutDefinition<Args extends RouteArgsShape = Record<n
     theme(theme: string): this;
     reconnect(on?: boolean): this;
     wsConnect(on?: boolean): this;
+    notices(notices: PageNotices): this;
     layoutStyle(style: "mobile" | "web"): this;
     viewport(viewport: RouteViewport): this;
     protected extendModule(module: PageModule & LayoutModule): PageModule & LayoutModule;

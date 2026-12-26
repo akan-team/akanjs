@@ -2,6 +2,7 @@ import { Logger, type LoggerSinkEntry } from "akanjs/common";
 import { RequestTrace } from "../../signal/requestTrace";
 import { type ExportSpan, SpanExport, type SpanExportSink } from "../../signal/spanExport";
 import { getCurrentTrace } from "../../signal/trace";
+import { ProcessExit } from "../lifecycle/processExit";
 import { type Fetch, OtlpBatcher } from "./otlpBatcher";
 import { type OtlpConfig, OtlpConfigReader } from "./otlpConfig";
 import { OtlpEncode, type OtlpLogItem } from "./otlpEncode";
@@ -78,8 +79,8 @@ export class OtlpExporter {
 
   static exitAfterFlush(code: number): void {
     const exporter = slot.__akanOtlpExporter;
-    if (!exporter) process.exit(code);
-    void exporter.stop().finally(() => process.exit(code));
+    if (!exporter) return ProcessExit.with(code);
+    void exporter.stop().finally(() => ProcessExit.with(code));
   }
 
   stop(budgetMs = OtlpExporter.shutdownBudgetMs): Promise<void> {

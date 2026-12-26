@@ -16,7 +16,7 @@ import { slice } from "../signal/slice";
 import { WsCleanups } from "../signal/wsCleanups";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
-import { until } from "../test/until";
+import { TestPort } from "../test/testPort";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 
@@ -122,13 +122,9 @@ type Written = DatabaseService & {
 };
 type Frame = { type: string; key?: string; data?: Record<string, unknown> & { light?: Partial<Job> } };
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
+const settled = async (done: () => boolean) => {
+  for (let waited = 0; waited < 300 && !done(); waited += 1) await Bun.sleep(10);
 };
-const settled = async (done: () => boolean) => await until(done, 3_000, 10);
 
 let dir: string;
 let port = 0;
@@ -138,7 +134,7 @@ let signal: { jobSaid: (roomId: string, job: unknown) => Promise<void> };
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-live-order-"));
-  port = freePort();
+  port = TestPort.next();
   process.env.PORT = String(port);
   const env = {
     workspaceRoot: dir,

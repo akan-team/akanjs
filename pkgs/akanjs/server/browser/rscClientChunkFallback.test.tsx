@@ -2,6 +2,7 @@ import "../../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
+import { csrLocation } from "../../client/csrLocation";
 
 const origin = "http://localhost";
 const encoder = new TextEncoder();
@@ -166,6 +167,68 @@ const startNavigation = (href: string, options?: { replace?: boolean }) => {
     },
   };
 };
+
+describe("rscClient chunk that fails to load on a page with something typed on it", () => {
+  const asked: (() => void)[] = [];
+  beforeEach(() => {
+    globalThis.__AKAN_ASK_RELOAD__ = (reload) => !!reload && !!asked.push(reload);
+    restorers.push(() => {
+      globalThis.__AKAN_ASK_RELOAD__ = undefined;
+      asked.splice(0);
+    });
+  });
+  const shown = () => [document.querySelector("main")?.textContent, window.location.pathname];
+
+  test("a move to it is given up, and the page with its address stays until the person presses", async () => {
+    await navigate("/writing");
+    const chunk = "/_akan/client/typed-push-a1.js";
+    const held = servePendingPage("/typed-push", chunk);
+    const push = startNavigation("/typed-push#reviews");
+    await push.started;
+    await fail(chunk, linkError());
+    await push.settled(held);
+    expect([shown(), asked.length, reloadedChunks()]).toEqual([["/writing", "/writing"], 1, []]);
+    expect(documentLoads()).toEqual({ assigned: [], replaced: [], reloaded: [] });
+
+    await navigate("/elsewhere");
+    expect(shown()).toEqual(["/elsewhere", "/elsewhere"]);
+    act(() => asked[0]?.());
+    expect(documentLoads().assigned).toEqual([`${origin}/typed-push#reviews`]);
+    expect(reloadedChunks()).toEqual([chunk]);
+  });
+
+  test("a step in the history to it goes back to the entry of the page that stays", async () => {
+    const chunk = "/_akan/client/typed-history-a1.js";
+    const go = spyOn(csrLocation, "go").mockImplementation(() => undefined);
+    restorers.push(() => go.mockRestore());
+    await navigate("/writing");
+    const held = servePendingPage("/typed-history", chunk);
+    await act(async () => {
+      window.history.pushState(null, "", "/typed-history");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await sleep(5);
+    });
+    await fail(chunk, linkError());
+    await act(async () => {
+      held.release();
+      await sleep(5);
+    });
+
+    expect([document.querySelector("main")?.textContent, asked.length, go.mock.calls]).toEqual(["/writing", 1, [[-1]]]);
+    expect(documentLoads()).toEqual({ assigned: [], replaced: [], reloaded: [] });
+  });
+
+  test("a page whose own chunk fails to link stays as it is", async () => {
+    const chunk = "/_akan/client/typed-own-a1.js";
+    serveCommittedPage("/typed-own", [chunk]);
+    await navigate("/typed-own");
+    await fail(chunk, linkError());
+    expect([shown(), asked.length, documentLoads().reloaded]).toEqual([["/typed-own", "/typed-own"], 1, []]);
+
+    act(() => asked[0]?.());
+    expect(documentLoads().reloaded).toEqual([`${origin}/typed-own`]);
+  });
+});
 
 describe("rscClient chunk that fails to load", () => {
   test("a pending navigation loads its target as a document, keeping its fragment, and replacing for a replace", async () => {

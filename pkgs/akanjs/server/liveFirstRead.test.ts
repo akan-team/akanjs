@@ -8,7 +8,7 @@ import type { DatabaseService } from "akanjs/service";
 import { liveReadHeader } from "../common/websocketContract";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
-import { until } from "../test/until";
+import { TestPort } from "../test/testPort";
 
 setTestEnv("crossTest");
 const { FetchClient } = await import("akanjs/fetch");
@@ -28,13 +28,6 @@ type CrossItemService = DatabaseService & {
   __list: (...args: unknown[]) => Promise<unknown[]>;
 };
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
-
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
 
 let dir: string;
 beforeAll(async () => {
@@ -92,14 +85,16 @@ const openPage = () => {
   };
 };
 
-const settled = async (done: () => boolean) => await until(done, 1_000, 10);
+const settled = async (done: () => boolean) => {
+  for (let waited = 0; waited < 100 && !done(); waited += 1) await Bun.sleep(10);
+};
 
 describe("a write between a live list's first read and its subscription", () => {
   let page: ReturnType<typeof openPage>;
   let kept: CrossItem;
 
   beforeEach(async () => {
-    port = freePort();
+    port = TestPort.next();
     await boot();
     kept = await service.createCrossItem({ title: "kept", category: "a" });
     lists = 0;
@@ -201,7 +196,7 @@ describe("a write between a live list's first read and its subscription", () => 
 });
 
 test("a page of a server that stamps no read asks nothing, and is as current as it was before", async () => {
-  port = freePort();
+  port = TestPort.next();
   await boot();
   await service.createCrossItem({ title: "kept", category: "a" });
   lists = 0;

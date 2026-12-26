@@ -1,3 +1,4 @@
+import { type ModuleStatement, statementsIn } from "../transforms/moduleRecord";
 import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import { RenderMutationScanner } from "./renderMutationScanner";
@@ -70,9 +71,10 @@ export class SsrScanner {
 
   #scanFile(sourceFile: SourceFileInfo, mutations: SignalMutationIndex): QualityWarning[] {
     if (!this.#hasUseClient(sourceFile.sourceFile)) return [];
-    const vendorNames = this.#getVendorNames(sourceFile.sourceFile);
-    const hasVendorImport = this.#hasVendorImport(sourceFile.sourceFile);
-    const importsClientRuntime = this.#importsClientRuntime(sourceFile.sourceFile);
+    const imports = statementsIn(sourceFile.sourceFile).filter(({ kind }) => kind === "import");
+    const vendorNames = this.#getVendorNames(imports);
+    const hasVendorImport = this.#hasVendorImport(imports);
+    const importsClientRuntime = this.#importsClientRuntime(imports);
     const components = this.#getComponents(sourceFile, vendorNames);
     const warnings: QualityWarning[] = [];
 
@@ -335,34 +337,21 @@ export class SsrScanner {
   }
 
   // A third-party package may be client-only, a legitimate reason for the directive no AST reading can rule out.
-  #hasVendorImport(sourceFile: ts.SourceFile) {
-    return sourceFile.statements.some(
-      (statement) => ts.isImportDeclaration(statement) && isVendorSpecifier(getSpecifier(statement)),
+  #hasVendorImport(imports: readonly ModuleStatement[]) {
+    return imports.some(({ specifier }) => isVendorSpecifier(specifier));
+  }
+
+  #getVendorNames(imports: readonly ModuleStatement[]) {
+    const vendors = imports.filter(({ specifier }) => isVendorSpecifier(specifier));
+    return new Set(
+      vendors.flatMap(({ default: name, namespace, names }) =>
+        [name, namespace, ...(names ?? []).map(({ local }) => local)].filter((local) => local !== null),
+      ),
     );
   }
 
-  #getVendorNames(sourceFile: ts.SourceFile) {
-    const names = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || !isVendorSpecifier(getSpecifier(statement))) continue;
-      const clause = statement.importClause;
-      if (clause?.name) names.add(clause.name.text);
-      if (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings))
-        names.add(clause.namedBindings.name.text);
-      if (clause?.namedBindings && ts.isNamedImports(clause.namedBindings))
-        for (const element of clause.namedBindings.elements) names.add(element.name.text);
-    }
-    return names;
-  }
-
-  #importsClientRuntime(sourceFile: ts.SourceFile) {
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement)) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      if (bindings.elements.some((element) => SsrScanner.#clientRuntimeImports.has(element.name.text))) return true;
-    }
-    return false;
+  #importsClientRuntime(imports: readonly ModuleStatement[]) {
+    return imports.some(({ names }) => names?.some(({ local }) => SsrScanner.#clientRuntimeImports.has(local)));
   }
 
   // Zone/Template/Util carry the directive by file role, and `index_.tsx` is the declared lazy() boundary.
@@ -412,10 +401,6 @@ export function formatSsrBalance(balance: SsrBalanceEntry[]) {
 function getShare(serverMass: number, clientMass: number) {
   const total = serverMass + clientMass;
   return total === 0 ? 1 : serverMass / total;
-}
-
-function getSpecifier(statement: ts.ImportDeclaration) {
-  return ts.isStringLiteral(statement.moduleSpecifier) ? statement.moduleSpecifier.text : "";
 }
 
 function isVendorSpecifier(specifier: string) {
