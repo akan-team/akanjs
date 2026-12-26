@@ -88,6 +88,7 @@ export interface ScreenScopeItem {
 
 export interface StoreReviewOptions {
     appStoreId?: string;
+    microsoftStoreId?: string;
     ask?: () => Promise<unknown>;
 }
 
@@ -205,7 +206,7 @@ export declare const usePageTool: ({ name, model, page, lastPage, total, onSelec
 
 export declare const useScreenScope: ({ id, kind, label, items }: ScreenScopeOptions) => string;
 
-export declare const useStoreReview: ({ appStoreId, ask }?: StoreReviewOptions) => {
+export declare const useStoreReview: ({ appStoreId, microsoftStoreId, ask }?: StoreReviewOptions) => {
     askForReview: ({ minDays }?: AskForReviewOptions) => Promise<{
         asked: boolean;
     }>;

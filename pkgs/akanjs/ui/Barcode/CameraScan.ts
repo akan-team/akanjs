@@ -108,8 +108,8 @@ export class CameraScan {
       const startedAt = performance.now();
       if (this.#draw()) for (const code of await this.#reader.read(this.#canvas)) this.#report(code);
       const took = performance.now() - startedAt;
-      //? The decoder runs on the page's own thread: two thirds of the time stay the page's, however slow the device.
-      const rest = Math.min(2 * took, CameraScan.#longestRestMs);
+      //? The page's decoder runs on the page's own thread: two thirds of the time stay the page's, however slow the device.
+      const rest = this.#reader.isByVision ? 0 : Math.min(2 * took, CameraScan.#longestRestMs);
       await new Promise((resolve) => setTimeout(resolve, Math.max(CameraScan.#frameMs - took, rest)));
     }
   }

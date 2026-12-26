@@ -1,14 +1,19 @@
 {
   "id": "store-review",
   "apiVersion": 1,
-  "methods": ["request"],
+  "methods": ["request", "openPage"],
+  "optional": ["openPage"],
   "events": [],
   "codegen": true,
   "web": null,
-  "desktop": null,
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "macos": ["openPage"], "linux": ["request", "openPage"] }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "StoreReviewPlugin",
+    "methods": ["request"],
     "frameworks": ["StoreKit"]
   },
   "android": null
