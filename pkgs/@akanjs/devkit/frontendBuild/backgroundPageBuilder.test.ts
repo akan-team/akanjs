@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
+import { BackgroundPage } from "./backgroundPage";
 import { BackgroundPageBuilder } from "./backgroundPageBuilder";
 import { BackgroundSource } from "./backgroundSource";
 import { BuildTarget } from "./buildTarget";
@@ -97,10 +98,10 @@ describe("BackgroundPageBuilder", () => {
       ),
     });
     await build();
-    const html = await Bun.file(path.join(dir, BackgroundPageBuilder.page)).text();
+    const html = await Bun.file(path.join(dir, BackgroundPage.page)).text();
     expect(html).toContain("handled-in-the-page");
     expect(html.match(/<script/g)).toHaveLength(1);
-    expect(await Bun.file(path.join(dir, BackgroundPageBuilder.handlers)).json()).toEqual({ handlers: ["push"] });
+    expect(await Bun.file(path.join(dir, BackgroundPage.handlers)).json()).toEqual({ handlers: ["push"] });
     expect(logs).toEqual([expect.stringMatching(/^background\.ts: push in a page of \d+ KB$/)]);
   });
 
@@ -132,13 +133,13 @@ describe("BackgroundPageBuilder", () => {
       ["@apps/demo/client"],
     );
     await build();
-    expect(await Bun.file(path.join(dir, BackgroundPageBuilder.page)).text()).toContain("asked-the-server");
+    expect(await Bun.file(path.join(dir, BackgroundPage.page)).text()).toContain("asked-the-server");
   });
 
   test("an app without background.ts has no page, also after it had one", async () => {
     const { build, dir } = await appWith({});
-    await write(path.join(dir, BackgroundPageBuilder.page), "old");
+    await write(path.join(dir, BackgroundPage.page), "old");
     expect(await build()).toBeNull();
-    expect(await Bun.file(path.join(dir, BackgroundPageBuilder.page)).exists()).toBe(false);
+    expect(await Bun.file(path.join(dir, BackgroundPage.page)).exists()).toBe(false);
   });
 });

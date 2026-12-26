@@ -6,6 +6,10 @@ import { heldToken } from "./cookie";
 const volatileClaims = ["iat", "exp", "nbf", "jti"] as const;
 //? Another at every sign-in: `sid` is OpenID Connect's name for it, the other two are `libs/shared`'s.
 const sessionClaims = ["sid", "selfSid", "meSid"] as const;
+//? What tokens call the person beside a record of them: `sub` is the standard's name.
+const subjectClaims = ["sub", "id", "uid", "userId", "user_id", "accountId", "account_id"];
+//? `lastLoginAt`, and OpenID Connect's `auth_time` and `updated_at`: another at every sign-in, for the same person.
+const timeClaims = /^auth_time$|_at$|At$/;
 
 /**
  * A mark of the signed-in account that a token refresh leaves alone, `anon` when signed out. It hashes the whole JWT
@@ -19,7 +23,10 @@ export const sessionAccount = (): string => accountOf(pageToken());
 /** The same mark whichever session the person is signed in with. */
 export const sessionPerson = (): string => personOf(pageToken());
 
-/** Whose the things are that wait on the phone: a user's, also while an admin is signed in beside them. */
+/**
+ * Whose the things are that wait on the phone: a user's, also while an admin is signed in beside them. Another mark has
+ * them deleted, so a plan or a role beside the claims that name the person does not count.
+ */
 export const sessionOwner = (): string => ownerOf(pageToken());
 
 const pageToken = () => (typeof window === "undefined" ? undefined : heldToken());
@@ -34,7 +41,10 @@ export const personOf = (jwt: string | undefined): string => markOf(jwt, idsOfPe
 export const ownerOf = (jwt: string | undefined): string =>
   markOf(jwt, (payload) => {
     const ids = idsOfPerson(payload);
-    return isRecord(payload.self) && "id" in payload.self ? { self: ids.self } : ids;
+    if (hasId(payload.self)) return { self: ids.self };
+    const claims = Object.entries(ids);
+    const naming = claims.filter(([claim]) => hasId(payload[claim]) || subjectClaims.includes(claim));
+    return Object.fromEntries(naming.length ? naming : claims.filter(([claim]) => !timeClaims.test(claim)));
   });
 
 const idsOfPerson = (payload: Record<string, unknown>) => {
@@ -42,10 +52,10 @@ const idsOfPerson = (payload: Record<string, unknown>) => {
   return idsOf(payload);
 };
 
+const hasId = (value: unknown): value is { id: unknown } => isRecord(value) && "id" in value;
+
 const idsOf = (payload: Record<string, unknown>) =>
-  Object.fromEntries(
-    Object.entries(payload).map(([claim, value]) => [claim, isRecord(value) && "id" in value ? value.id : value]),
-  );
+  Object.fromEntries(Object.entries(payload).map(([claim, value]) => [claim, hasId(value) ? value.id : value]));
 
 const markOf = (
   jwt: string | undefined,

@@ -24,6 +24,8 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate, AccountKeeper {
     override private init() {
         super.init()
         AccountOwner.keeps(self)
+        // Told by a backup of another phone: this one has not asked anything yet.
+        if askedAlways, status == .notDetermined { askedAlways = false }
         manager.delegate = self // the events of a start in the background come to it
     }
 
@@ -69,11 +71,20 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate, AccountKeeper {
         }
         watched = next
         for region in manager.monitoredRegions where next[region.identifier] == nil { manager.stopMonitoring(for: region) }
-        for (id, place) in next {
-            let center = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-            // Takes the place of the one with the same name.
-            manager.startMonitoring(for: CLCircularRegion(center: center, radius: min(place.radius, manager.maximumRegionMonitoringDistance), identifier: id))
-        }
+        for (id, place) in next { watch(id, place) }
+    }
+
+    /// Takes the place of the one with the same name.
+    private func watch(_ id: String, _ place: Watched) {
+        let center = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+        manager.startMonitoring(for: CLCircularRegion(center: center, radius: min(place.radius, manager.maximumRegionMonitoringDistance), identifier: id))
+    }
+
+    /// A backup brings the places to a new phone, and not the regions of the system.
+    private func watchLost() {
+        guard status == .authorizedAlways else { return }
+        let regions = Set(manager.monitoredRegions.map(\.identifier))
+        for (id, place) in watched where !regions.contains(id) { watch(id, place) }
     }
 
     /// Nothing: what no handler took of them waits with the hidden page.
@@ -112,6 +123,7 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate, AccountKeeper {
             let asked = asked
             self.asked = []
             for then in asked { then() }
+            watchLost()
         }
     }
 

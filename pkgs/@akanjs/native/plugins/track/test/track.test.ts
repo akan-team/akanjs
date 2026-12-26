@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
@@ -60,5 +62,16 @@ describe("track", () => {
     expect(manifest.ios.infoPlist.UIBackgroundModes).toEqual(["location"]);
     expect(manifest.android.applicationXml).toContain('android:foregroundServiceType="location"');
     expect(manifest.android.permissions).not.toContain("android.permission.ACCESS_BACKGROUND_LOCATION");
+  });
+
+  //? A backup carries the settings and not the points, and no build here runs the shells' own code.
+  test("a store that opens without its points counts none of them as handed over", () => {
+    const sourceOf = (file: string) => readFileSync(join(import.meta.dir, "..", file), "utf8");
+    expect(sourceOf("android/TrackStore.kt")).toMatch(
+      /var count = [\s\S]*\n {4}init \{[^}]*\n {8}if \(handed > count\) handed = count\n {4}\}/,
+    );
+    expect(sourceOf("ios/TrackStore.swift")).toMatch(
+      /\n {8}count = lines\(\)\.count\n[^}]*if handed > count \{ handed = count \}\n {4}\}/,
+    );
   });
 });
