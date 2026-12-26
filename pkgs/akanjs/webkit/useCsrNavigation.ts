@@ -150,6 +150,7 @@ const commitWhenFrameReady = ({
     window.setTimeout(
       () => {
         setTransitionPageStateSnapshot(null);
+        CsrSlide.follow(latestPageStateByPath.current);
         setLocationState((current) => ({
           ...current,
           //? A replace slid out the entry it replaced; settled, the page under is the entry before, as after a push.
@@ -357,12 +358,9 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
       const toLocation = isOwnRewrite ? { ...target, entryId: replaced.to?.entryId } : landing;
       const scrollTop = pageContentRef.current?.scrollTop ?? 0;
-      const isStill = CsrSlide.settleMove(kind, fromLocation, toLocation);
-      const slides =
-        !isStill &&
-        CsrStack.keyOf(toLocation) !== CsrStack.keyOf(fromLocation) &&
-        shouldPrepareFrameTransition(href) &&
-        toLocation.pathRoute.pageState.transition !== "none";
+      //? By the route as it is now: a page a `cache` route keeps still has the one it was first opened with.
+      const isStill = CsrSlide.settleMove(kind, fromLocation, { ...toLocation, pathRoute: target.pathRoute });
+      const slides = !isStill && CsrStack.keyOf(toLocation) !== CsrStack.keyOf(fromLocation);
       const entry = { kind, href, toLocation, under, scrollTop, scrollToTop: options?.scrollToTop };
       const commitInPlace = () => {
         CsrStack.shown(toLocation);
@@ -446,7 +444,6 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       getPrevLocation,
       prevLocation,
       promotePendingSlots,
-      shouldPrepareFrameTransition,
       viewport,
     ],
   );

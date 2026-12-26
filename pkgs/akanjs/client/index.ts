@@ -105,6 +105,7 @@ export {
   type ResolveHead,
   type ResolveHeadResult,
   type ResponsiveInset,
+  type ResponsiveValue,
   type Route,
   type RouteGuard,
   type RouteGuardProps,
@@ -150,7 +151,6 @@ export {
   type InsetBreakpoint,
   insetAt,
   insetBreakpoints,
-  insetsByBreakpoint,
   mergePageConfigs,
   type ResolvePageStateOptions,
   readCssSafeAreaInsets,
@@ -158,6 +158,7 @@ export {
   type SafeAreaInsets,
   type TailwindBreakpoint,
   validatePageConfig,
+  valuesByBreakpoint,
 } from "./frameConfig";
 export { Href } from "./href";
 export { type ErrPayload, makePageProto, type TransMessageOption } from "./makePageProto";

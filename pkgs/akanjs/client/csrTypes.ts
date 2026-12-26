@@ -31,10 +31,12 @@ export type NavbarMotion = "crossfade" | "page";
  * and no hook, event handler or store runs. For a page that is only read, such as terms or an article. */
 export type SsrRenderMode = "stream" | "block" | "static";
 
-/** Px per breakpoint of `insetBreakpoints`, each from its own width up, and `base` below the first. */
-export interface ResponsiveInset extends Partial<{ [name in TailwindBreakpoint]: number }> {
-  base: number;
+/** A value per breakpoint of `insetBreakpoints`, each from its own width up, and `base` below the first. */
+export interface ResponsiveValue<Value> extends Partial<{ [name in TailwindBreakpoint]: Value }> {
+  base: Value;
 }
+/** Px per breakpoint. */
+export type ResponsiveInset = ResponsiveValue<number>;
 export interface PageCacheConfig {
   /** Milliseconds the page is kept, in place of the server's own time (30 seconds by default). */
   ttl?: number;
@@ -42,7 +44,11 @@ export interface PageCacheConfig {
   tags?: readonly string[];
 }
 export interface PageConfig {
-  transition?: TransitionType;
+  /**
+   * How the page comes in and leaves in the app (CSR), or one way per breakpoint: `{ base: "stack", lg: "none" }`. The
+   * width as the page moves decides, so one that slid in leaves in place once the window is wide.
+   */
+  transition?: TransitionType | ResponsiveValue<TransitionType>;
   safeArea?: PageSafeAreaConfig;
   /** Top chrome reservation in px, or px per breakpoint. Use true for the default 48px reservation. */
   topInset?: number | boolean | ResponsiveInset;
@@ -69,7 +75,8 @@ export interface PageConfig {
    * pages. Its render runs once for them, and again in place when the page in front differs in a query it declares
    * with `.search()`, keeping what it drew until the new render settles; a param it declares keeps an instance per value.
    * What it draws by the path belongs in a client component reading `usePage()`. A page that moves in keeps a chain of
-   * its own. Not inherited by the layouts and pages under it.
+   * its own, and one whose transition follows the width stays as it came: under the instance, it leaves in place.
+   * Not inherited by the layouts and pages under it.
    */
   keep?: boolean;
   /** Initial full-document SSR strategy. Defaults to `"stream"`. */
@@ -110,6 +117,8 @@ export interface PageConfig {
 
 export interface CsrState {
   transition: TransitionType;
+  /** The declared per-breakpoint transition; `transition` and `gesture` hold their value at the width they resolved at. */
+  responsiveTransition?: ResponsiveValue<TransitionType>;
   topSafeArea: number;
   bottomSafeArea: number;
   topInset: number;
