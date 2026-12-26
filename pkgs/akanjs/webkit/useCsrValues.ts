@@ -252,10 +252,11 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   }, [location, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
   const liveRouter = getRouter();
   latestRouter.current = liveRouter;
+  //? At every render: a link given up in the step it was pressed in leaves no trace in the state React holds.
   useEffect(() => {
     const owed = pendingNavigation.current ? undefined : CsrLinkOpening.returnTo(getCurrentLocation());
     if (owed) void currentRouter(latestRouter).replace(owed.href, owed.options);
-  }, [location, nav.pendingLocation]);
+  });
   //? CSR.Wrapper hands this to `router.init` once, at mount, so each call has to run the latest render's closures.
   const [router] = useState<RouterInstance>(() => ({
     push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),

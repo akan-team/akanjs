@@ -126,4 +126,15 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "push", to: "/d?q=1" },
     ],
   },
+  "a link given up in the step it was pressed in": {
+    opensOn: "/e",
+    pages: [
+      { name: "c", transition: "none" },
+      { name: "e", transition: "none", drawMs: 0 },
+    ],
+    moves: [
+      { after: 0, does: "launch", to: "/c" },
+      { after: 0, does: "back" },
+    ],
+  },
 };
