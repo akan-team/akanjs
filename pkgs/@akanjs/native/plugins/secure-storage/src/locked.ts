@@ -27,13 +27,15 @@ const succeeded = ({ code }: { code: number }) => {
 export class LockedSecrets {
   readonly #service: (ctx: DesktopContext) => string;
   #asking = false;
+  /** The write under way. The shell runs each op on a thread of its own, so the order is kept here. */
+  #writing: Promise<unknown> | null = null;
 
   constructor(service: (ctx: DesktopContext) => string) {
     this.#service = service;
   }
 
   async set(ctx: DesktopContext, account: string, value: string): Promise<void> {
-    const answer = await this.#ask(ctx, "locked.set", { account, value });
+    const answer = await this.#write(ctx, "locked.set", { account, value });
     if (answer.code !== 0 && answer.code !== NO_PROFILE) {
       const { credential } = (await ctx.shell("biometric.status")) as { credential: boolean };
       if (!credential)
@@ -51,6 +53,8 @@ export class LockedSecrets {
     this.#asking = true;
     ctx.signal?.addEventListener("abort", cancel, { once: true });
     try {
+      if (this.#writing) await this.#writing;
+      if (ctx.signal?.aborted) throw new AkanNativeError("CANCELLED", "the call was given up");
       const answer = await this.#ask(ctx, "locked.get", { account, reason });
       succeeded(answer);
       return answer.value ?? null;
@@ -62,8 +66,20 @@ export class LockedSecrets {
 
   /** One guarded secret, or all of the app's. An app without a profile has none. */
   async remove(ctx: DesktopContext, account?: string): Promise<void> {
-    const answer = await this.#ask(ctx, "locked.remove", account === undefined ? {} : { account });
+    const answer = await this.#write(ctx, "locked.remove", account === undefined ? {} : { account });
     if (answer.code !== NO_PROFILE) succeeded(answer);
+  }
+
+  async #write(ctx: DesktopContext, op: string, args: Record<string, string>) {
+    const before = this.#writing;
+    const answer = before ? before.then(() => this.#ask(ctx, op, args)) : this.#ask(ctx, op, args);
+    const ended = answer.catch(() => undefined);
+    this.#writing = ended;
+    try {
+      return await answer;
+    } finally {
+      if (this.#writing === ended) this.#writing = null;
+    }
   }
 
   async #ask(ctx: DesktopContext, op: string, args: Record<string, string>) {

@@ -6,6 +6,7 @@ import { baseDocumentColumns } from "akanjs/document";
 import type { Sql, TransactionSql } from "postgres";
 import { adapt } from "../../adapt";
 import { InsightQueryError } from "../../insightQueryError";
+import { DatabaseAway } from "../databaseAway";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { PostgresSearchEngine, SearchIndex } from "../searchIndex";
 import { PostgresDialect } from "./dialect/postgres";
@@ -85,6 +86,7 @@ export class PostgresDatabase
   #insightRole: string | null = null;
   #arrays: Awaited<ReturnType<typeof PostgresReach.of>>["arrays"] = {};
   #searchIndex!: SearchIndex;
+  #unwatch: (() => void) | null = null;
 
   override async onInit() {
     this.#pool = await this.#openPool();
@@ -108,6 +110,7 @@ export class PostgresDatabase
       new PostgresSearchEngine(this, { tokenizer: this.config.search.tokenizer, schema: this.#schema }),
     );
     await this.#searchIndex.ensureSchema();
+    this.#unwatch = DatabaseAway.watch(this.#pool);
   }
 
   async #reopenPooled() {
@@ -233,6 +236,7 @@ export class PostgresDatabase
   }
 
   override async onDestroy() {
+    this.#unwatch?.();
     await this.#searchIndex?.close();
     await this.#stores.settle();
     await this.#client?.close();

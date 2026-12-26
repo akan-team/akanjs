@@ -38,6 +38,7 @@ export class SharedDevice {
   readonly #users = new Set<DeviceUser>();
   readonly #subscriptions = new Map<string, Subscription>();
   #up: Promise<unknown> | null = null;
+  #pairing: Promise<unknown> | null = null;
   #offer: Promise<DeviceOffer> | null = null;
   #writing: Promise<unknown> = Promise.resolve();
 
@@ -60,6 +61,17 @@ export class SharedDevice {
       });
     }
     return this.#up;
+  }
+
+  /** Settles once the device is paired, at once where it is; the person is asked once for every page that waits. */
+  pair(): Promise<unknown> {
+    if (!this.#pairing) {
+      const pairing = this.#call("pair").finally(() => {
+        if (this.#pairing === pairing) this.#pairing = null;
+      });
+      this.#pairing = pairing;
+    }
+    return this.#pairing;
   }
 
   /** Without its services the connection is of no use to any page, so the next `open` makes a new one. */
@@ -147,6 +159,7 @@ export class SharedDevice {
 
   #forget() {
     this.#up = null;
+    this.#pairing = null;
     this.#offer = null;
     this.#subscriptions.clear();
   }

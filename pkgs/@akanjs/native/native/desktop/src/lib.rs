@@ -80,6 +80,8 @@ mod barcode;
 mod biometric;
 #[cfg(target_os = "macos")]
 mod bluetooth;
+#[cfg(not(target_os = "macos"))]
+mod bluetooth_calls;
 #[cfg(target_os = "macos")]
 mod contacts;
 #[cfg(target_os = "macos")]
@@ -2570,6 +2572,8 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       Event::UserEvent(UserEvent::Quit(code)) => {
         // Drop pending responders on the main thread before the webviews go away.
         PENDING.lock().unwrap().clear();
+        #[cfg(target_os = "linux")]
+        linux::bluetooth::quit();
         #[cfg(target_os = "macos")]
         if TERMINATE_LATER.swap(false, Ordering::AcqRel) {
           // AppKit's pending terminate: finishes (applicationWillTerminate, exit) and the logout goes on.

@@ -231,6 +231,12 @@ describe("SignalFailure", () => {
     expect(isExceptionLike(new InsightQueryError("insightUnavailable", "no insight connection"))).toBe(false);
   });
 
+  test("logs a database that is away without a stack, which says nothing of why, and any other error with it", () => {
+    const away = new DatabaseUnavailableError("databaseUnreachable", "The database cannot be reached: ECONNREFUSED");
+    expect(SignalFailure.logAttrs(away)).toEqual({ type: "DatabaseUnavailableError", code: "databaseUnreachable" });
+    expect(String(SignalFailure.logAttrs(new Error("boom")).stack)).toContain("boom");
+  });
+
   test("a thrown non-Error carries no stack field either way", () => {
     withEnv({ NODE_ENV: "development", AKAN_COMMAND_TYPE: undefined, AKAN_ERROR_DETAIL: undefined }, () => {
       const body = SignalFailure.body("just a string");

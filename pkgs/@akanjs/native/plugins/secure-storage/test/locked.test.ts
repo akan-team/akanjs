@@ -17,7 +17,10 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const service = "com.example.app.akan-native.secure-storage.locked";
 
-const setup = (answer: (op: string) => unknown, platform: NodeJS.Platform = "darwin") => {
+const setup = (
+  answer: (op: string, args?: Record<string, unknown>) => unknown,
+  platform: NodeJS.Platform = "darwin",
+) => {
   const calls: Call[] = [];
   const { methods } = createDesktopSecureStorage({ platform });
   const call = async (method: string, args?: unknown, signal?: AbortSignal): Promise<unknown> => {
@@ -27,7 +30,7 @@ const setup = (answer: (op: string) => unknown, platform: NodeJS.Platform = "dar
       signal,
       shell: async (op: string, args?: Record<string, unknown>) => {
         calls.push({ op, args });
-        return answer(op);
+        return answer(op, args);
       },
     } as unknown as DesktopContext;
     return (methods as Record<string, (args: unknown, ctx: DesktopContext) => unknown>)[method]?.(args, ctx);
@@ -114,6 +117,71 @@ describe("guarded secrets on a Mac", () => {
     const next = mac.call("getLocked", { key: "a", reason: "r" });
     end({ code: 0, value: "v" });
     expect(await next).toEqual({ value: "v" });
+  });
+});
+
+describe("a Mac keeps the order the page wrote in", () => {
+  /** The shell answers from threads of its own: here the first write takes the longest. */
+  const keychain = () => {
+    const kept = new Map<string, string>();
+    let wait = 40;
+    const prompts: (() => void)[] = [];
+    const mac = setup(async (op, args) => {
+      if (op === "locked.cancel") return null;
+      const { account, value } = args as { account?: string; value?: string };
+      if (op === "locked.get") {
+        const found = kept.get(account ?? "") ?? null;
+        await new Promise<void>((resolve) => prompts.push(resolve));
+        return { code: 0, value: found };
+      }
+      await Bun.sleep((wait -= 15));
+      if (op === "locked.set") kept.set(account ?? "", value ?? "");
+      else if (account === undefined) kept.clear();
+      else kept.delete(account);
+      return { code: 0 };
+    });
+    return { ...mac, kept, prompts };
+  };
+
+  test("the last value of a key stays, and a removal takes what was written before it", async () => {
+    const mac = keychain();
+    await Promise.all([
+      mac.call("setLocked", { key: "vault", value: "old" }),
+      mac.call("setLocked", { key: "vault", value: "new" }),
+    ]);
+    expect(mac.kept.get("vault")).toBe("new");
+    const other = keychain();
+    await Promise.all([other.call("setLocked", { key: "vault", value: "old" }), other.call("clear")]);
+    expect([...other.kept]).toEqual([]);
+  });
+
+  test("a value is read after the writes before it, and no write waits for a prompt", async () => {
+    const mac = keychain();
+    const written = mac.call("setLocked", { key: "vault", value: "new" });
+    const read = mac.call("getLocked", { key: "vault", reason: "open your vault" });
+    await written;
+    while (mac.prompts.length === 0) await Bun.sleep(1);
+    await mac.call("setLocked", { key: "vault", value: "newer" });
+    mac.prompts[0]?.();
+    expect(await read).toEqual({ value: "new" });
+  });
+
+  test("a read that is given up while it waits for a write asks nobody", async () => {
+    const mac = keychain();
+    const controller = new AbortController();
+    const written = mac.call("setLocked", { key: "vault", value: "new" });
+    const read = mac.code("getLocked", { key: "vault", reason: "open your vault" }, controller.signal);
+    controller.abort();
+    await written;
+    expect(await read).toBe("CANCELLED");
+    expect(mac.calls.map(({ op }) => op)).toEqual(["locked.set", "locked.cancel"]);
+  });
+
+  test("a write that failed holds up none after it", async () => {
+    const codes = [-50, 0];
+    const mac = setup((op) => (op === "biometric.status" ? { credential: true } : { code: codes.shift() }));
+    const written = [1, 2].map((n) => mac.code("setLocked", { key: "vault", value: `v${n}` }));
+    expect(await Promise.all(written)).toEqual(["INTERNAL", "resolved"]);
   });
 });
 
