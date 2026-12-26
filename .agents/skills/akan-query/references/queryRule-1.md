@@ -250,8 +250,8 @@ this is the full contract behind them.
   re-enabling reconciles every ref. **Give every process the same value** — a process cannot drop triggers for models
   it does not mount, so a mixed fleet leaves stale triggers behind.
 - The tokenizer is `AKAN_SEARCH_TOKENIZER` (or `database.search.tokenizer`, which wins), defaulting to
-  `unicode61 remove_diacritics 2`. Changing it rebuilds the index from the mirror on the next boot — the model
-  tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. The schema
-  is ensured in one write turn — a SQLite write transaction, a Postgres schema lock — so of a fleet restarted at
-  once the first rebuilds and the rest find it current. A SQLite process waits up to five minutes for that turn, so
-  stagger the restart when the mirror takes longer.
+  `unicode61 remove_diacritics 2`. Changing it writes a new index from the mirror on the next boot — the model
+  tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. A fleet
+  restarted at once writes it once. On SQLite it is written beside the old one, in steps behind the start: searches
+  read the old one until the new one is whole, and the file needs room for both. On a disk with too little the old
+  one stays, with a warning at each start.

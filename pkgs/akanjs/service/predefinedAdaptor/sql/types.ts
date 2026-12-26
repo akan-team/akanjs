@@ -203,7 +203,7 @@ export interface SqliteEnv {
 export type { TransactionContext } from "./TransactionScope";
 
 export const RESERVED_RE =
-  /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts$/i;
+  /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts(?:_next)?$/i;
 export const REF_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const toSafeRefName = (value: string) => value.replace(/[^A-Za-z0-9_]+/g, "_").replace(/_+/g, "_");
 export type DocumentRecord = Record<string, unknown>;

@@ -1,6 +1,7 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
   by,
@@ -590,42 +591,82 @@ describe("SearchIndex reconcile", () => {
         `CREATE VIRTUAL TABLE "search_fts" USING fts5("title", "desc", "tag", "filter",
           content='search_doc', content_rowid='fid', tokenize='${DEFAULT_TOKENIZER}')`,
       );
-      for (const id of ids) {
-        insert(id, { headline: `Kenny ${id}` });
-        db.query(`INSERT INTO "search_doc"("ref", "refId", "title") VALUES (?, ?, ?)`).run(TABLE, id, `Kenny ${id}`);
-      }
-      db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+      const put = `INSERT INTO "search_fts"(rowid, "title", "desc", "tag", "filter") VALUES(new."fid", new."title", new."desc", new."tag", new."filter")`;
+      const take = `INSERT INTO "search_fts"("search_fts", rowid, "title", "desc", "tag", "filter") VALUES('delete', old."fid", old."title", old."desc", old."tag", old."filter")`;
+      db.run(`CREATE TRIGGER "search_doc_ai" AFTER INSERT ON "search_doc" BEGIN ${put}; END`);
+      db.run(`CREATE TRIGGER "search_doc_ad" AFTER DELETE ON "search_doc" BEGIN ${take}; END`);
+      db.run(`CREATE TRIGGER "search_doc_au" AFTER UPDATE ON "search_doc" BEGIN ${take}; ${put}; END`);
+      for (const id of ids) hold(TABLE, id, `Kenny ${id}`);
       await owner.setMeta("search:schema", "hash-from-an-older-build");
       await owner.setMeta(`search:ref:${TABLE}`, "hash-from-an-older-build");
     });
+    //* So long that the new index is not written within the start.
+    const summary = Array.from({ length: 12_000 }, (_, idx) => `word${idx}`).join(" ");
+    const hold = (ref: string, id: string, headline: string) => {
+      if (ref === TABLE) insert(id, { headline, summary });
+      db.query(`INSERT INTO "search_doc"("ref", "refId", "title", "desc") VALUES (?, ?, ?, ?)`).run(
+        ref,
+        id,
+        headline,
+        summary,
+      );
+    };
+    const tables = () =>
+      (
+        db.query(`SELECT "name" FROM "sqlite_master" WHERE "name" IN ('search_fts', 'search_fts_next')`).all() as {
+          name: string;
+        }[]
+      )
+        .map(({ name }) => name)
+        .sort();
+    const columnsOf = (table: string) =>
+      (db.query(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(({ name }) => name);
     const checked = () => {
       db.run(`INSERT INTO "search_fts"("search_fts", rank) VALUES('integrity-check', 1)`);
       return matchIds('"kenny"').sort();
     };
 
-    test("fills the new index with its rows and never in one statement", async () => {
+    test("keeps that index whole until the new one is, and never writes one in one statement", async () => {
       const statements = sent();
-      await build();
-
-      expect(statements.filter((sql) => sql.includes("'rebuild'"))).toEqual([]);
+      const index = await build();
+      expect(tables()).toEqual(["search_fts", "search_fts_next"]);
+      expect(columnsOf("search_fts")).not.toContain("scope");
       expect(checked()).toEqual(ids);
+
       insert("a5", { headline: "Kenny a5" });
       db.query(`UPDATE "${TABLE}" SET "_doc" = json_set("_doc", '$.headline', 'Changed') WHERE "id" = 'a1'`).run();
       db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a2'`);
-      expect(checked()).toEqual(["a3", "a4", "a5"]);
-      expect(matchIds('"changed"')).toEqual(["a1"]);
+      const now = ["a3", "a4", "a5"];
+      expect([checked(), matchIds('"changed"')]).toEqual([now, ["a1"]]);
+
+      await index.retryPending();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(columnsOf("search_fts")).toContain("scope");
+      expect([checked(), matchIds('"changed"')]).toEqual([now, ["a1"]]);
+      expect(statements.filter((sql) => sql.includes("'rebuild'"))).toEqual([]);
+
+      insert("a6", { headline: "Kenny a6" });
+      db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a3'`);
+      expect(checked()).toEqual(["a4", "a5", "a6"]);
+    });
+
+    test("goes on beside it by itself once no ref was asked for in a while", async () => {
+      const index = await build();
+      expect(tables()).toHaveLength(2);
+      while (tables().length > 1) await Bun.sleep(20);
+      expect(checked()).toEqual(ids);
+      await index.close();
     });
 
     test("takes what is written before a row is in the new index", async () => {
       const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
       await index.ensureSchema();
-      expect(matchIds('"kenny"')).toEqual([]);
-
       db.run(`UPDATE "search_doc" SET "title" = 'Kenny again' WHERE "refId" = 'a1'`);
       db.run(`DELETE FROM "search_doc" WHERE "refId" = 'a2'`);
-      expect(matchIds('"again"')).toEqual(["a1"]);
+      expect([checked(), matchIds('"again"')]).toEqual([["a1", "a3", "a4"], ["a1"]]);
 
       await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+      await index.retryPending();
       expect(checked()).toEqual(ids);
       expect(matchIds('"again"')).toEqual([]);
     });
@@ -635,12 +676,168 @@ describe("SearchIndex reconcile", () => {
       await index.ensureSchema();
       db.run(`UPDATE "search_doc" SET "scope" = '${TABLE}x' WHERE "refId" IN ('a1', 'a3')`);
       await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+      await index.retryPending();
       expect(checked()).toEqual(ids);
 
       const statements = sent();
       await build();
-      expect(statements.filter((sql) => /rebuild|^INSERT INTO "search_|^DROP/.test(sql))).toEqual([]);
+      expect(statements.filter((sql) => /rebuild|^INSERT INTO "search_|^DROP|^DELETE/.test(sql))).toEqual([]);
       expect(checked()).toEqual(ids);
+    });
+
+    test("holds the rows of a model the app no longer has", async () => {
+      hold("gone", "g1", "Kenny of old");
+      hold("gone", "g2", "Kenny of old");
+      const index = await build();
+      await index.retryPending();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(checked()).toEqual(ids);
+      const found = db.query(`SELECT count(*) AS "count" FROM "search_fts" WHERE "search_fts" MATCH 'old'`).get();
+      expect(found).toEqual({ count: 2 });
+    });
+
+    test("leaves that index whole where the update is taken back, and goes on when it comes again", async () => {
+      const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+      await index.ensureSchema();
+      db.run(`UPDATE "search_doc" SET "scope" = '${TABLE}x' WHERE "refId" = 'a1'`);
+      await index.close();
+      const held = () =>
+        (db.query(`SELECT count(*) AS "count" FROM "search_fts_next_docsize"`).get() as { count: number }).count;
+      expect([checked(), held()]).toEqual([ids, 1]);
+      expect(owner.getMeta("search:schema")).toBe("hash-from-an-older-build");
+
+      hold(TABLE, "a5", "Kenny a5");
+      db.run(`DELETE FROM "search_doc" WHERE "refId" = 'a2'`);
+      expect(checked()).toEqual(["a1", "a3", "a4", "a5"]);
+
+      const statements = sent();
+      const next = await build();
+      expect(statements.filter((sql) => sql.startsWith("DROP TABLE") || sql.startsWith("CREATE VIRTUAL"))).toEqual([]);
+      await next.retryPending();
+      expect([tables(), checked()]).toEqual([["search_fts"], [...ids, "a5"]]);
+    });
+
+    describe("on a disk with little room", () => {
+      const mb = 1024 ** 2;
+      let warned: string[];
+      let warn: ReturnType<typeof spyOn<Logger, "warn">>;
+      const roomFor = (free: number, held = 0, spare = 0) =>
+        Object.assign(owner, { disk: () => ({ free, held, spare }) });
+      beforeEach(() => {
+        warned = [];
+        warn = spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text));
+      });
+      afterEach(() => {
+        warn.mockRestore();
+      });
+      const scopeOf = (id: string) =>
+        (db.query(`SELECT "scope" FROM "search_doc" WHERE "refId" = ?`).get(id) as { scope: string }).scope;
+
+      test("goes on with the index in place and says why, until a start finds room", async () => {
+        roomFor(32 * mb);
+        const index = await build();
+        expect(warned).toEqual([
+          expect.stringMatching(/needs up to 1 MB .+ leaves 32 MB for everything else, .+ has 32 MB free/),
+        ]);
+        expect([tables(), scopeOf("a1")]).toEqual([["search_fts"], `${TABLE}x`]);
+        insert("a5", { headline: "Kenny a5" });
+        db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a1'`);
+        expect(checked()).toEqual(["a2", "a3", "a4", "a5"]);
+        await index.close();
+        expect(owner.getMeta("search:schema")).toBe("hash-from-an-older-build");
+
+        roomFor(1000 * mb, 40_000 * mb);
+        await (await build()).close();
+        expect(warned.at(-1)).toMatch(/leaves 2000 MB for everything else, .+ has 1000 MB free/);
+        expect(tables()).toEqual(["search_fts"]);
+
+        roomFor(34 * mb);
+        const next = await build();
+        expect(tables()).toHaveLength(2);
+        await next.retryPending();
+        expect([tables(), checked()]).toEqual([["search_fts"], ["a2", "a3", "a4", "a5"]]);
+        expect(columnsOf("search_fts")).toContain("scope");
+        expect(warned).toHaveLength(2);
+      });
+
+      test("takes the room inside the file for the new index, and never for what else the disk needs", async () => {
+        roomFor(31 * mb, 0, 1000 * mb);
+        await (await build()).close();
+        expect(warned).toEqual([expect.stringMatching(/has 31 MB free and the file 1000 MB of its own/)]);
+        expect(tables()).toEqual(["search_fts"]);
+
+        roomFor(32 * mb, 0, 1 * mb);
+        const index = await build();
+        expect(tables()).toHaveLength(2);
+        await index.close();
+      });
+
+      test("gives the new index up when the disk runs short on the way", async () => {
+        roomFor(1000 * mb);
+        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+        await index.ensureSchema();
+        expect(tables()).toHaveLength(2);
+        roomFor(15 * mb);
+        await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+        expect(warned).toEqual([expect.stringContaining("The disk is nearly full")]);
+        await index.retryPending();
+        expect([tables(), checked()]).toEqual([["search_fts"], ids]);
+        insert("a5", { headline: "Kenny a5" });
+        expect(checked()).toEqual([...ids, "a5"]);
+        await index.close();
+      });
+
+      test.each([
+        ["the start", '"ref" = ?'],
+        ["the last step", "BETWEEN"],
+      ])("gives the new index up when %s finds a disk full that does not tell", async (_, refused) => {
+        hold("gone", "g1", "Kenny of old");
+        Object.assign(owner, { disk: () => null });
+        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+        await index.ensureSchema();
+        const client = owner.getConnection();
+        const execute = client.execute.bind(client);
+        client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+          if (sql.startsWith(`INSERT INTO "search_fts_next"`) && sql.includes(refused))
+            throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
+          return await execute(sql, params);
+        };
+        expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(true);
+        await index.retryPending();
+        expect(tables()).toEqual(["search_fts"]);
+        expect(warned.at(-1)).toContain("The disk is nearly full");
+        expect(checked()).toEqual(ids);
+        await index.close();
+      });
+    });
+
+    test("is written by the start itself where it is short", async () => {
+      db.run(`UPDATE "search_doc" SET "desc" = ''`);
+      db.run(`UPDATE "${TABLE}" SET "_doc" = json_remove("_doc", '$.summary')`);
+      await build();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(columnsOf("search_fts")).toContain("scope");
+      expect(checked()).toEqual(ids);
+    });
+
+    test("gives up its new index where another release put the same one in place", async () => {
+      const index = await build();
+      await index.close();
+      const statements = db.query(`SELECT "sql" FROM "sqlite_master" WHERE "name" = 'search_fts_next'`).get() as {
+        sql: string;
+      };
+      for (const name of ["search_doc_ai", "search_doc_ad", "search_doc_au"]) db.run(`DROP TRIGGER "${name}"`);
+      db.run(`DROP TABLE "search_fts"`);
+      db.run(statements.sql.replace("search_fts_next", "search_fts"));
+      db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+      await owner.setMeta("search:schema", owner.getMeta("search:next")?.split(":")[0] ?? "");
+
+      const next = await build();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(owner.getMeta("search:next")).toBeUndefined();
+      insert("a5", { headline: "Kenny a5" });
+      expect(checked()).toEqual([...ids, "a5"]);
+      await next.close();
     });
   });
 
@@ -772,6 +969,16 @@ describe("SearchIndex reconcile", () => {
       await index.close();
     });
 
+    test("ends with the server at a lock too, and leaves its claim to run out", async () => {
+      fill(40);
+      const index = await starting();
+      const lock = lockable();
+      expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(false);
+      lock.isLocked = true;
+      await index.close();
+      expect([isWhole(), isHeld()]).toEqual([false, true]);
+    });
+
     describe("and beside a server of 4.0.0 that starts and puts its own index there", () => {
       const earlierIndex = () => {
         for (const name of ["search_doc_ai", "search_doc_ad", "search_doc_au"]) db.run(`DROP TRIGGER "${name}"`);
@@ -803,6 +1010,8 @@ describe("SearchIndex reconcile", () => {
         await index.close();
 
         const next = await build();
+        expect([checked(), isScoped(next)]).toEqual([40, false]);
+        await next.retryPending();
         expect([checked(), isScoped(next)]).toEqual([40, true]);
       });
 

@@ -1,11 +1,13 @@
 import { Database } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { Logger } from "akanjs/common";
 import { LoopTurn } from "../loopTurn";
 import { DirectoryNotWritableError } from "./directoryNotWritableError";
 import type { SolidConfig } from "./solidSqlite";
 import { SqliteFailure } from "./sql/driver/sqliteFailure";
 import { SqliteWriteLine } from "./sql/driver/sqliteWriteLine";
+import { closeFile } from "./sql/sqliteMain";
 
 /** Runs on the file's connection; `now` is when this try of it began. */
 export type SolidAttempt<T> = (db: Database, now: number) => T;
@@ -15,6 +17,7 @@ export class SolidDatabase {
   //? In `busyTimeoutMs`: replicas that start together prepare the file one after another.
   static readonly #openPatience = 8;
   static readonly #closeWaitMs = 1000;
+  static readonly #logger = new Logger("SolidDatabase");
   readonly #db: Database;
   readonly #line: SqliteWriteLine;
 
@@ -84,7 +87,6 @@ export class SolidDatabase {
 
   async close() {
     await LoopTurn.quiet(SolidDatabase.#closeWaitMs);
-    this.#db.run("PRAGMA wal_checkpoint(TRUNCATE)");
-    this.#db.close();
+    closeFile(this.#db, SolidDatabase.#logger);
   }
 }
