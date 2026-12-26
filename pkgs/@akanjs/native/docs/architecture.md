@@ -126,7 +126,7 @@ env.runtime.json = { PUBLIC_...: "..." }                                        
 패키지 구조
 ```
 Akan Native Sample.app/Contents/
-├─ Info.plist                       CFBundle*, LSMinimumSystemVersion 26.0, 플러그인 macos.infoPlist (카메라 설명 등)
+├─ Info.plist                       CFBundle*, LSMinimumSystemVersion 15.4, 플러그인 macos.infoPlist (카메라 설명 등)
 ├─ MacOS/akan-native-sample                bun build --compile gen/main-entry.ts gen/host-entry.ts (Worker 엔트리도 넘겨야 한다, Q2)
 ├─ Frameworks/libakan_native_desktop.dylib install_name @rpath/…, 절대 경로로 dlopen
 └─ Resources/ app/ · boot.json · env.runtime.json · shell.json
@@ -208,8 +208,9 @@ Akan Native Sample.app/Contents/
   - 확인(릴리스 빌드): Windows VM과 Linux 컨테이너에서 빈 곳을 오른쪽 클릭하면 메뉴가 없고, 선택한 글자 위에서는 "Copy"만 나왔다(화면 캡처, Linux는 xdotool). macOS는 사용자가 릴리스 빌드에서 직접 오른쪽 클릭해 확인했다(2026-09-26, 문제 없음).
   - WebView2의 브라우저 단축키는 모든 빌드에서 끈다(`with_browser_accelerator_keys(false)`). F12도 꺼지므로 dev 빌드의 DevTools는 메뉴의 "검사"로 연다.
 - 창 아이콘: CLI가 `resources/icon.rgba`([u32 w][u32 h][RGBA])를 쓰고, 셸이 `tao::window::Icon`으로 읽는다. 셸에 이미지 디코더를 넣지 않기 위해서다.
-- 카메라·마이크 권한 요청: WebView2는 자기 확인 창을 띄우고 답을 오리진별로 기억한다(Default). WebKitGTK는 답하지 않은 요청을 거부하고 Linux에는 OS 권한 창이 없어서, 셸이 허용한다.
-- 화면 공유(`getDisplayMedia`): WebView2는 Chromium의 선택 창을 띄운다. `desktop.screenCapture: "auto"`(2026-09-30, 전광판 원격 지원)는 브라우저 인자 `--use-fake-ui-for-media-stream`을 더해 선택 창과 사용자 동작 없이 첫 화면으로 답한다.
+- 카메라·마이크 권한 요청: WebView2는 자기 확인 창을 띄우고 답을 오리진별로 기억한다(Default). WebKitGTK는 답하지 않은 요청을 거부하고 Linux에는 OS 권한 창이 없어서, 셸이 허용한다. `navigator.mediaDevices`는 WebKitGTK 2.46 전에는 기본으로 꺼져 있어 셸이 켠다. WebRTC는 엔진에 들어 있을 때만 켜지며, Ubuntu·Debian·Fedora의 엔진에는 없다.
+- 위치 요청: WebView2는 카메라처럼 스스로 묻는다. Linux에서는 앱이 `permissions.location`이나 geolocation 플러그인을 적었을 때만 셸이 앱 페이지에 허용하고, 위치는 GeoClue가 준다.
+- 화면 공유(`getDisplayMedia`): WebKitGTK는 ScreenCast 포털의 대화상자로 묻고, 지키는 사람이 없는 앱(`recovery: "reload"`)에서는 셸이 거부한다. WebView2는 Chromium의 선택 창을 띄운다. `desktop.screenCapture: "auto"`(2026-09-30, 전광판 원격 지원)는 브라우저 인자 `--use-fake-ui-for-media-stream`을 더해 선택 창과 사용자 동작 없이 첫 화면으로 답한다.
   - VM에서 확인: `displaySurface: "monitor"` 트랙이 바로 오고, `--lang=ko`에서도 같다.
   - `--auto-select-desktop-capture-source=<제목>`은 쓰지 않는다. 선택 창의 "Entire screen" 같은 제목이 UI 언어를 따라, `--lang=ko`에서는 맞지 않아 실패했다(확인).
   - 이 스위치는 Chromium이 미디어 요청 전체에 쓰는 자동화 테스트용이다. 카메라·마이크 요청에서의 동작은 확인하지 않았으므로, 그런 요청을 하는 앱에는 켜지 않는다.
@@ -244,7 +245,7 @@ Akan Native Sample.app/Contents/
   ```
   - Windows exe는 `bun build --compile --windows-hide-console`로 만들고, 아이콘(.ico)과 버전 정보를 넣는다.
   - DLL은 C 런타임을 정적으로 링크한다(`+crt-static`). 그래서 VC++ 재배포 패키지가 필요 없다.
-  - Windows 설치 프로그램은 `--installer`의 NSIS다(2026-09-30, `platforms/windows-installer.ts`). 사용자 단위로 설치해 업데이터가 관리자 권한 없이 폴더를 바꿀 수 있고, 제거 항목은 app id 키, 시작 메뉴 바로가기는 앱 이름이다. Linux는 `--installer`의 AppImage(2026-10-02, `platforms/linux-appimage.ts`)와 사용자 단위 설치용 tar.gz(2026-11-28, `platforms/linux-install.ts`. 업데이터가 바꿀 수 있는 설치는 이쪽이다), 서명은 CLI-9다(macOS `lib/macossigning.ts`, Windows `lib/windowssigning.ts`). deb는 아직 없다.
+  - Windows 설치 프로그램은 `--installer`의 NSIS다(2026-09-30, `platforms/windows-installer.ts`). 사용자 단위로 설치해 업데이터가 관리자 권한 없이 폴더를 바꿀 수 있고, 제거 항목은 app id 키, 시작 메뉴 바로가기는 앱 이름이다. Linux는 `--installer`의 AppImage(2026-10-02, `platforms/linux-appimage.ts`)와 사용자 단위 설치용 tar.gz(2026-11-28, `platforms/linux-install.ts`. 업데이터가 바꿀 수 있는 설치는 이쪽이다), 서명은 CLI-9다(macOS `lib/macossigning.ts`, Windows `lib/windowssigning.ts`). `--package deb`는 Debian 패키지다(2026-12-25, `platforms/linux-deb.ts`, api.md). 야간 CI의 `deb-package`가 깨끗한 Debian 12와 Ubuntu 24.04에 설치해 셀프 테스트를 돌린다.
     - 설치 폴더는 앱의 것이다. 업데이트가 폴더를 통째로 바꾸므로 제거 프로그램은 폴더 밖, 옆에 둔다(`<폴더>.uninstall.exe`). 제거 프로그램은 제거 항목의 `InstallLocation`으로 폴더를 찾는다(비었거나 드라이브 루트면 제거하지 않는다). 다시 설치할 때와 제거할 때 앱 실행 파일이 있는 폴더는 통째로 지우고, 없으면 이 빌드가 만든 항목만 지운다. 그래서 `/D=`로 고른 폴더는 비어 있거나 이미 앱이 설치된 곳이어야 한다(아니면 거부). 기본 폴더(`%LOCALAPPDATA%\Programs\<name>`)만은 예외로 받는다. 같은 이름의 이전 앱(예: Electron으로 만든 전광판)이 그 폴더에 있으면, 처음 설치할 때는 이 빌드의 항목만 바꾸므로 이전 앱의 나머지 파일이 남는다. 앱 실행 파일이 생긴 뒤의 재설치·제거가 폴더를 통째로 지운다. 제거 프로그램을 쓸 수 없는 곳(드라이브 바로 아래의 `/D=` 등)이면 설치를 실패로 끝낸다.
     - 설치 위치: `/D=`가 없으면 제거 항목의 `InstallLocation`, 곧 이미 설치된 곳에 다시 설치한다(`InstallDirRegKey`). 항목이 없을 때만 기본 폴더다. 원격 업데이트는 `/S /RUN`만 넘기므로, 전에는 `/D=D:\Board`로 설치한 PC에 기본 폴더 사본이 하나 더 생기고 옛 앱이 계속 돌았다. `app.name`이 버전 사이에 바뀌어도 같은 폴더에 설치된다(2026-09-30 10 리뷰).
     - 한 번에 하나: 설치와 제거는 app id로 이름 지은 세션 뮤텍스(`Local\akan-native-setup-<id>`)를 잡고, 이미 잡혀 있으면 아무것도 건드리지 않고 2로 끝난다. 전에는 겹쳐 돈 두 설치가 서로 푼 파일을 지워, 실행 파일이 빠진 폴더를 0으로 설치할 수 있었다(2026-09-30 10 리뷰). 다른 사용자의 설치는 그 사용자의 폴더에 설치하므로 `Global\`을 쓰지 않는다.
@@ -836,7 +837,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 빌드: `desktop.server.dir`를 `resources/server/`로 복사하고 `server.json`(entry, env)과 빈 `server.bunfig.toml`을 쓴다. macOS는 그 안의 Mach-O 파일을 이름과 상관없이(파일 머리로 판별) dylib보다 먼저 서명한다. single-instance가 없으면 경고한다.
 - 시작(`packages/desktop/src/server.ts`): 플러그인 호스트가 launch 단계(`dispatcher.launched`) 뒤에 띄운다. `exit`이면(다른 인스턴스로 넘겼으면) 띄우지 않는다. 두 번째 인스턴스가 서버를 잠깐이라도 띄우면 같은 DB와 cron을 건드린다.
   - 포트: 지난 세션의 서버가 ready였던 포트(`<서버 데이터>/port`)가 비어 있으면 그것을, 아니면 127.0.0.1에서 0번 포트로 listen해 받은 번호를 쓴다. 등록해 둔 URL이 포트가 비어 있는 동안은 계속 맞는다(보장은 아니다). 첫 ready 전에 서버가 끝나고 페이지가 아직 URL을 받지 않았으면 새 포트로 다시 띄운다(고른 뒤 다른 프로그램이 먼저 잡은 경우). init.js가 포트를 담아 `akan_native_run`에 한 번 넘어간 뒤로는 세션 동안 바꾸지 않고, 재시작도 같은 포트로 한다.
-  - env: 셸의 환경은 넘기지 않는다(`akan start-desktop`이 띄운 셸에는 CLI의 `AKAN_PUBLIC_*`·`PORT`가 있다). PATH·HOME 같은 시스템 변수 몇 개(프록시 `HTTP(S)_PROXY`·`NO_PROXY`, CA `NODE_EXTRA_CA_CERTS`·`NODE_USE_SYSTEM_CA`·`SSL_CERT_FILE`, 서버가 띄우는 도구가 화면·오디오·세션 버스에 닿는 데스크톱 세션 변수 `DISPLAY`·`XAUTHORITY`(GDM 세션의 X 서버는 쿠키 없는 클라이언트를 거부한다)·`WAYLAND_DISPLAY`·`DBUS_SESSION_BUS_ADDRESS`·`PULSE_SERVER`·`PULSE_COOKIE`·`PULSE_RUNTIME_PATH`·`XDG_*`, Windows의 `ProgramFiles`·`ComSpec`·`PATHEXT` 등 포함) + `server.json` env + launcher 값(`PORT`, `AKAN_LISTEN_HOST=127.0.0.1`, `AKAN_ALLOWED_HOSTS`, `JWT_SECRET`, `AKAN_SQLITE_DIR`, `AKAN_WORKSPACE_ROOT`, `AKAN_RUNTIME_DIR`, `BUN_BE_BUN`, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=<서버 데이터>/runtime/transpiler-cache`). launcher 값이 이긴다. akanjs는 부팅 때 `BUN_BE_BUN`을 `process.env`에서 빼고, 자기 실행 파일을 다시 띄울 때만(ops snapshot) 돌려준다.
+  - env: 셸의 환경은 넘기지 않는다(`akan start-desktop`이 띄운 셸에는 CLI의 `AKAN_PUBLIC_*`·`PORT`가 있다). PATH·HOME 같은 시스템 변수 몇 개(프록시 `HTTP(S)_PROXY`·`NO_PROXY`, CA `NODE_EXTRA_CA_CERTS`·`NODE_USE_SYSTEM_CA`·`SSL_CERT_FILE`, 서버가 띄우는 도구가 화면·오디오·세션 버스에 닿는 데스크톱 세션 변수 `DISPLAY`·`XAUTHORITY`(GDM 세션의 X 서버는 쿠키 없는 클라이언트를 거부한다)·`WAYLAND_DISPLAY`·`DBUS_SESSION_BUS_ADDRESS`·`PULSE_SERVER`·`PULSE_COOKIE`·`PULSE_RUNTIME_PATH`·`XDG_*`, Windows의 `ProgramFiles`·`ComSpec`·`PATHEXT` 등 포함) + `server.json` env + launcher 값(`PORT`, `AKAN_LISTEN_HOST=127.0.0.1`, `AKAN_ALLOWED_HOSTS`, `JWT_SECRET`, `AKAN_SQLITE_DIR`, `AKAN_WORKSPACE_ROOT`, `AKAN_RUNTIME_DIR`, `AKAN_SHELL_SESSION`, `BUN_BE_BUN`, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=<서버 데이터>/runtime/transpiler-cache`). launcher 값이 이긴다. akanjs는 부팅 때 `BUN_BE_BUN`을 `process.env`에서 빼고, 자기 실행 파일을 다시 띄울 때만(ops snapshot) 돌려준다.
   - 인자: `--no-env-file --no-install --config=<빈 bunfig> --use-system-ca`. Bun은 기본으로 자기에게 든 CA 목록만 믿는다. 회사가 OS에 넣은 루트 CA(TLS 검사 프록시, 사설 CA)를 WebView는 믿고 서버는 믿지 않는 일이 없게 OS 저장소를 쓴다.
   - PATH: 플러그인 호스트가 시작할 때 `resources/bin`(설정 `desktop.bin`, akanjs `bin`)을 자기 `process.env.PATH` 맨 앞에 붙이고(`host.ts`, 이미 맨 앞이면 다시 붙이지 않는다: 재실행한 앱은 붙인 PATH를 물려받는다), 서버는 그 PATH를 시스템 변수로 받는다. `server.json` env가 PATH를 정해도 bin을 다시 맨 앞에 둔다. 그래서 서버 코드의 `spawn("ffmpeg")`가 앱이 싣고 온 파일을 쓴다.
     - Windows: 컴파일된 앱의 플러그인 호스트 Worker가 가진 `process.env` 사본은 이름을 Windows가 준 대소문자(`Path`, `windir`)로만 찾는다. 프로세스 자신의 env는 대소문자를 가리지 않는다. 그래서 예전에는 host가 `process.env.PATH`를 찾지 못해 PATH를 bin 폴더 하나로 새로 만들었고, 실린 서버는 `cmd.exe`조차 이름으로 띄우지 못했다(2026-10-01, 11의 E2E가 찾음). 지금 host는 PATH를 대소문자와 상관없이 읽어 `PATH` 한 이름으로 맞추고, launcher는 시스템 변수를 대소문자와 상관없이 읽는다(`envValue`).
@@ -845,6 +846,11 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 서버를 띄우지 못해도 페이지에는 loopback URL을 넘긴다(`server.json`을 읽지 못하면 `http://127.0.0.1:0`). URL이 없으면 페이지가 빌드 때의 서버(cloud 주소)를 불러 다른 데이터를 읽고 쓰기 때문이다. 이때도 `alert.show`로 알린다. 셸은 `akan_native_run` 전에는 op를 받지 않으므로, launch 단계에서 난 알림은 `drain`이 셸의 첫 프레임을 받을 때까지 호스트가 들고 있다. 호스트가 스스로 만드는 이벤트(콜드 스타트 딥 링크의 `openLinks`)는 `akan_native_run` 전에 올 수 있어 세지 않는다(예전에는 이것이 알림을 먼저 풀어 대화상자 없이 사라졌다. 2026-09-30 08 리뷰).
   - 플러그인은 `ctx.server`(서버를 싣지 않으면 null)의 `ready`로 서버가 떴는지, `state`·`onState`로 지금 어떤지 안다(`starting`, `up`, `restarting`, `gaveUp`, `stopped`). 페이지는 `app` 플러그인의 `serverState` 이벤트로 받는다. file-picker는 서버를 실은 debug 빌드에도 IPC grant를 준다(실린 서버는 edge라 dev grant를 받지 않는다). updates는 서버가 ready 뒤 `SERVER_SETTLE`(5초) 동안 살아 있었고 지금 `up`일 때만 확정한다. 부팅 중에 멈춘 서버는 `SERVER_BOOT_ALLOWANCE`(120초) 뒤 실패로 본다.
   - 서버의 표준 오류, 그리고 ready 전의 표준 출력은 `<서버 데이터>/runtime/logs/server-output.log`에도 남는다(1 MiB를 넘으면 `.1`로 옮긴다). 서버 자신의 로그 파일은 listen에서야 시작해서, 그 전에 실패한 이유(solo 거부, 없는 env 파일, DI init 실패)가 포기 알림이 가리키는 폴더에 남지 않았다(2026-09-30 10 리뷰).
+- 마이그레이션(akanjs `native.desktop.server.migrate`, `server.json` env의 `AKAN_MIGRATE_AT_START`): 서버가 응답하기 전에 남은 데이터 마이그레이션을 적용한다. 그 전에 DB를 `<db>.pre-migration`으로 복사하고 `<서버 데이터>/migration.json`에 사본, DB, 앱의 이번 실행(`AKAN_SHELL_SESSION`, `ctx.server.session`)을 적는다(akanjs `databaseCopy.ts`).
+  - 같은 실행 안에서 서버가 다시 뜨면 사본을 그대로 두고 남은 마이그레이션을 이어서 적용한다. 릴리스의 trial은 몇 번 시작하든 한 실행이다: updates가 setup에서 `ctx.server.resume(<첫 시작의 session>)`을 부르므로 사본은 첫 시작 전의 DB이고, 롤백은 거기로 돌아간다. 다음 실행에 남은 것이 있으면 새로 뜨고, 없으면 지운다. 그래서 확정된 릴리스의 사본은 다음 실행까지 남는다. 끝내지 못한 실행의 사본은 다음 실행이 새로 뜰 때 `<db>.pre-failed-migration`으로 옮겨 처음 것 하나만 남기고(그 뒤 사본은 반쯤 바뀐 DB다), 남은 것을 모두 적용한 실행의 다음 실행이 지운다. 실패한 뒤 손으로 되돌린 이전 버전도 남은 것이 없지만, 끝내지 못한 실행의 사본은 지우지 않는다. 그 사이에 쓴 행이 있을 수 있어 자동으로 되돌리지는 않는다.
+  - 사본과 적용은 한 번에 한 서버만 한다. 지난 실행이 남긴 서버가 아직 적용 중이면 `<서버 데이터>/migration.lock`에서 기다린다(akanjs `serverTurn.ts`). 두 서버가 겹치면 뒤의 것이 반쯤 바뀐 DB로 앞의 사본을 덮었다. OS가 잡는 잠금이라 죽은 서버의 것은 남지 않는다.
+  - 롤백: updates가 옮기기 **전에** `ctx.server.takeBack(session)`을 부른다. 서버를 끝낸 뒤 지금 DB를 `<db>.pre-rollback`으로 남기고 사본을 제자리에 둔다(`serverData.ts`). 어디서 끊겨도 실패한 릴리스가 다시 떠 `rollback` 표시를 보고 이어서 한다. 옮긴 뒤에 하면 그 사이의 정전이 이전 앱에 새 데이터를 남긴다.
+  - 다른 프로세스가 DB를 열고 있으면 `RELEASE_TIMEOUT`(2.5초)까지 기다리고, 그래도 열려 있으면 되돌리지 않고 다음 시작에 다시 한다. 남은 서버가 끝나면서 새 DB의 WAL을 이름으로 지우는 일을 막는다.
 - 크래시: 같은 포트로 다시 띄운다. 1초에서 두 배씩 30초까지. 연속 5회면 멈추고 `alert.show`로 알린다. 한 번도 ready가 되지 않은 서버는 250ms 간격(`BOOT_RESTART_DELAY`)으로 다시 띄운다. 부팅 때 죽는 서버의 포기가 창이 기다리는 8초 안에 정해져 창이 알림과 함께 뜬다(1·2·4·8초였을 때는 포기가 약 15초에 와서, 창은 8초 뒤 아무도 답하지 않는 URL로 떴다). 60초 이상 떠 있던 실행의 크래시는 횟수를 처음부터 센다. 다시 띄우다 예외가 나면(실행 중에 데이터 폴더가 지워짐, 프로세스 한도) 실패 한 번으로 센다. 플러그인 호스트 Worker는 끝나지 않는다.
 - 종료: `onQuit`에서 IPC `shutdown` → 1.5초 안에 안 끝나면 SIGKILL(서버의 `AKAN_SHUTDOWN_TIMEOUT_MS`는 1초라 그 안에 끝난다. SIGTERM은 핸들러가 있는 서버를 끝내지 못한다). 셸이 먼저 죽으면 macOS·Linux에서는 서버가 IPC 끊김을 보고 스스로 내려간다(akanjs `AkanServer`). Windows에서는 Bun이 자식을 넣는 job object가 셸과 함께 서버를 바로 끝낸다(서버 로그에 종료 줄이 없다). 서버가 띄운 것은 아래의 서버 job object가 끝낸다. SQLite WAL이 있어 데이터는 남는다.
   - macOS·Linux: 서버는 자기 프로세스 그룹의 리더로 뜬다(`detached`). 서버가 끝나면(정상 종료든 크래시든) 그룹에 남은 프로세스(서버가 띄운 bin 도구 등)를 끝낸다. 크래시면 SIGTERM, 유예 뒤 SIGKILL. 유예 안에 앱이 끝나면 `stop()`이 그 SIGKILL을 바로 보낸다(SIGTERM을 무시하는 도구가 남지 않게). 서버가 터미널의 SIGINT를 직접 받지 않으므로 IPC `shutdown`으로 멈춘다. 셸이 강제로 끝나면 `ctx.spawn`과 같은 도우미(`processGroup.ts`)가 그룹에 SIGTERM, 2초 뒤 SIGKILL을 보낸다. Windows는 서버를 띄울 때마다 따로 만드는 job object(`processJob.ts`)가 이 일을 한다. 서버가 끝나면 남은 프로세스를 유예 없이 끝내고, 셸이 강제로 끝나도 끝낸다. Bun의 job object는 자식이 띄운 것을 조용히 빼 주어 이 일을 하지 못한다.
@@ -930,6 +936,22 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 이 AVD는 하드웨어 키보드 설정이라 소프트 키보드를 보려면 `adb shell settings put secure show_ime_with_hard_keyboard 1`이 필요했다.
 - 남은 확인: minSdk 35(Android 15) 실기기·AVD, WebView 140 미만의 CSS 변수 폴백 화면, Photo Picker에서 실제 사진 선택.
 
+### 최소 OS 변경: macOS 15.4 (2026-12-25)
+- `MACOS_MIN`을 26.0에서 15.4로 내렸다. 앱의 WKWebView는 설치된 Safari가 아니라 macOS의 WebKit을 쓰고, 15.4가 iOS 18.4와 같은
+  WebKit(Safari 18.4)을 가진 첫 macOS다. 그래서 네이티브 페이지의 바닥은 하나다.
+- 셸만 보면 더 낮아도 된다. Bun 1.5는 macOS 13부터이고, 셸과 tao·wry가 부르는 가장 늦은 API는 macOS 14다(wry가 버전을 보고 부르는
+  `WKWebsiteDataStore dataStoreForIdentifier:`와 `nw_proxy_config_*`, 셸의 `SMAppService`는 13). 그 아래의 WebKit은 페이지가 약속한 것보다 오래됐다.
+- 바닥보다 늦은 API는 셀렉터는 `respondsToSelector`로, 클래스는 `AnyClass::get`으로 물어본 뒤에만 부르고, 함수와 상수는 링크하지 않는다(하나라도
+  없으면 셸 전체가 로드되지 않는다). `scripts/test/macos-api.test.ts`가 어느 OS에서나 셸 소스를 `scripts/macos-newer-api.json`과 비교한다.
+  - 목록은 Mac에서 `bun scripts/macos-api.ts`가 SDK 헤더를 clang으로 읽어 만들고, 그때 tao와 wry의 소스도 본다. 바닥, 링크하는 프레임워크,
+    tao·wry 버전이 바뀌면 테스트가 새 목록을 요구한다. `bun scripts/macos-api.ts 14.0`은 다른 바닥을 물어보기만 한다.
+  - 보지 못하는 것: enum 값, KVC 키, 문자열로 만든 이름, 같은 이름의 달라진 동작.
+- 업데이트: macOS 릴리스의 매니페스트에 `minimumOs`가 있고, 그보다 오래된 Mac의 업데이터는 그 릴리스를 내밀지 않는다. LaunchServices가 열지
+  않는 앱이 잘 돌던 앱을 대신하는 일을 막는다. macOS를 올리면 같은 릴리스가 나온다. 풀어 본 앱의 `LSMinimumSystemVersion`도 비교한다.
+- 서버 애드온과 `bin`이 바닥보다 늦은 macOS용으로 빌드됐으면 빌드가 경고한다. clang은 말하지 않으면 빌드한 Mac의 버전을 적는다.
+- 밤마다 `nightly-e2e.yml`의 `macos-15-app`이 GitHub의 `macos-15` 러너(arm64)에서 샘플 앱을 빌드하고 셀프 테스트를 돌린다. 러너는 15의
+  최신 패치라서, 15.4 바로 그 버전에서 여는 것은 아무도 확인하지 않는다.
+
 ### 최소 OS 변경: iOS 18.4 (2026-12-05)
 - `IOS_MIN`을 16.0에서 18.4로 올렸다. 사용자 결정.
 - 계기: iOS 17.0 시뮬레이터에서 릴리스 빌드를 돌려 보니 akanjs의 fetch 클라이언트가 `map.entries().map(...)`(이터레이터 헬퍼,
@@ -943,7 +965,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - Android는 같은 날 `android.minWebViewVersion` 기본과 하한을 94에서 122로 올렸다(`MIN_WEBVIEW`). 이터레이터 헬퍼가 WebView 122부터라, 그 아래 기기는 깨진 로그인 화면 대신 셸의 "Android System WebView 업데이트" 화면을 본다. `MIN_SDK` 29는 그대로다.
 
 ### 최소 OS: iOS 16, Android 10 (akanjs 준비 O1-1, 2026-09-26)
-- 바닥: iOS 16.0(`IOS_MIN`), Android API 29(`MIN_SDK`). macOS는 26 그대로다. 사용자 결정(akanjs의 iOS 15·Android 8 사용자 일부는 전환한 버전을 받지 못한다).
+- 바닥: iOS 16.0(`IOS_MIN`), Android API 29(`MIN_SDK`). 사용자 결정(akanjs의 iOS 15·Android 8 사용자 일부는 전환한 버전을 받지 못한다).
 - iOS: `#available` 분기 5곳 묶음.
   - 셸 `isInspectable`(16.4). 16.4 전에는 debug 빌드가 원래 검사 가능하다.
   - appearance 트레잇 등록(17). iOS 16은 `AkanNativeWebView.traitCollectionDidChange`가 알림을 보낸다.
@@ -952,7 +974,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - Android: API N이 필요한 코드는 이름이 `ApiN`으로 끝나는 클래스나 중첩 object에 두고 `Build.VERSION.SDK_INT >= N`에서만 부른다(AndroidX `Api33Impl` 방식). ART가 부르는 쪽 클래스를 검증하다 실패하는 일도 막는다.
   - 빌드 검사 `packages/cli/src/lib/apilevel.ts`: kotlinc 결과의 상수 풀을 읽고 SDK의 `data/api-versions.xml`(lint가 쓰는 파일)과 비교한다. 참조하는 클래스·멤버(앱의 상위 타입을 거쳐 찾는다), 상위 타입, invokedynamic이 만드는 람다 인터페이스를 본다. 허용 수준보다 높으면 빌드가 실패하고 클래스·API·고칠 방법을 적는다. 약 40ms.
   - 보지 못하는 것: 인라인 상수(`Build.VERSION_CODES`, `RECEIVER_*`, 권한 이름), 나중에 붙은 인터페이스(`TypedArray`의 `AutoCloseable`은 31), 문자열로 고르는 기능(`"Ed25519"`, 인텐트 액션), SDK 확장(R-ext). 소스 검토와 API 29 에뮬레이터 셀프 테스트로 막는다.
-  - 플러그인 `android.minSdk`: 앱보다 높은 수준이 필요한 플러그인은 그 수준부터만 만들고, 아래에서는 모든 호출이 `UNSUPPORTED`다(`AkanNativeUnsupportedPlugin`). 그 패키지는 그 수준까지 검사에서 허용된다. sqlite 35(`SQLiteRawStatement`). updates는 전에 33(플랫폼 Ed25519)이었는데, 2026-09-27부터 33 미만에서 순수 Kotlin Ed25519(`AkanNativeEd25519.kt`, RFC 8032 §5.1.7)를 써서 29부터 동작한다. 공통 벡터 ed25519.json(RFC 8032 TEST 1과 node:crypto로 만든 유효·무효 23건)을 Bun crypto·CryptoKit·AkanNativeEd25519가 모두 통과한다.
+  - 플러그인 `android.minSdk`: 앱보다 높은 수준이 필요한 플러그인은 그 수준부터만 만들고, 아래에서는 모든 호출이 `UNSUPPORTED`다(`AkanNativeUnsupportedPlugin`). 그 패키지는 그 수준까지 검사에서 허용된다. 지금 이것을 쓰는 내장 플러그인은 없다. sqlite는 전에 35(`SQLiteRawStatement`)였는데, 15 미만에서 `SQLiteCursor`를 써서 29부터 동작한다(plugins.md 4.3). updates는 전에 33(플랫폼 Ed25519)이었는데, 2026-09-27부터 33 미만에서 순수 Kotlin Ed25519(`AkanNativeEd25519.kt`, RFC 8032 §5.1.7)를 써서 29부터 동작한다. 공통 벡터 ed25519.json(RFC 8032 TEST 1과 node:crypto로 만든 유효·무효 23건)을 Bun crypto·CryptoKit·AkanNativeEd25519가 모두 통과한다.
   - 플러그인 생성·호출·알림에서 `LinkageError`도 잡는다. 놓친 분기가 앱 종료 대신 거절된 호출이 된다.
   - 공용 분기 `AkanNativeCompat`: 디스플레이(30), 형식 있는 Parcelable(34, 13의 버그 때문), 야간 모드 덮어쓰기(31 미만).
   - 셸: 29~34는 edge-to-edge가 자동이 아니라 셸이 켠다(29는 `SYSTEM_UI_FLAG_LAYOUT_*`, 30+ `setDecorFitsSystemWindows(false)`, 투명 바, cutout `shortEdges`/`always`). 29의 inset은 `systemWindowInsets`·`stableInsets`·`displayCutout`에서 계산하고, 키보드는 `systemWindow.bottom > stable.bottom`일 때다(androidx 규칙). 바 아이콘 색은 30 이하에서 옛 플래그, 전체 화면은 30 미만에서 immersive 플래그(포커스를 되찾으면 다시 건다), 뒤로 가기는 33 미만에서 `onBackPressed`(루트에서 29·30은 `moveTaskToBack`, 페이지 유지), 다크닝 끄기는 33 미만에서 `forceDark`, 스플래시는 31 미만에서 테마 창 배경(layer-list: 스플래시 색 + 가운데 이미지).
@@ -1013,7 +1035,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 옵트인 Android 모듈(push의 FCM, iap의 Play Billing)과 앱 플러그인의 ML Kit 문서 스캐너만 Maven AAR을 쓴다. 플러그인 manifest의 `android.maven`에 루트 좌표를 적고, 그 플러그인을 쓰는 앱에만 들어간다. 사용자 결정으로 이들의 전이 의존성(kotlinx-coroutines, Okio, DataStore와 그 `.so`, datatransport, 스캐너의 appcompat·ML Kit common)은 그대로 허용한다.
 - 잠금 `native/android/maven.lock.json`: 루트 조합(FCM, Billing, 둘 다, FCM과 문서 스캐너)마다 폐포 하나와 파일마다 URL·SHA-256·크기. 빌드 때 해석기는 없다. 폐포는 Android 앱의 Gradle 빌드처럼 푼다(Gradle로 풀면 `java-base`를 켜야 kotlinx-coroutines-bom 같은 플랫폼 BOM이 적용된다). Kotlin 표준 라이브러리 계열은 빼고 akan-native의 2.4.20을 쓴다(Billing만의 폐포는 1.8.22와 1.6.21 jdk7·jdk8이 겹쳐 d8이 거절한다). 조사: research/android-aar-closure.md.
 - 빌드(`lib/maven.ts`, `lib/manifestmerge.ts`, android.ts)
-  - 받은 파일은 SHA-256을 확인하고 `~/.akan/native/maven`에 두며, AAR은 한 번 풀어 둔다(classes.jar와 `libs/*.jar`, manifest, res, R.txt, proguard.txt, jni, jar의 `META-INF/services`).
+  - 받은 파일은 SHA-256 이름으로 `~/.akan/native/maven`에 두고(`lib/pinned-files.ts`), 쓸 때마다 다시 확인한다. 달라진 파일은 그 이름을 대며 빌드를 멈춘다. AAR을 풀어 둔 것도 매번 원본과 맞춘다(classes.jar와 `libs/*.jar`, manifest, res, R.txt, proguard.txt, jni, jar의 `META-INF/services`).
   - manifest: 자체 병합기. `${applicationId}`(debug 접미사 포함) 치환, `tools:` 제거, 권한과 `<queries>`는 한 번씩, 같은 이름의 컴포넌트는 하나로(meta-data는 이름마다 한 번, intent-filter는 하나씩). Firebase의 `ComponentDiscoveryService`처럼 여러 AAR이 나눠 선언한 것을 합친다. `<application>` 속성은 `appComponentFactory`만 가져온다(Gradle과 같게).
   - 리소스: 각 AAR의 res를 aapt2로 한 번 컴파일해 두고 앱 패키지에 overlay로 링크한다(`-R`, `--auto-add-overlay`). R.txt가 있는 라이브러리 패키지마다 R 클래스를 만들고(`--java --extra-packages`) JDK javac로 컴파일한다. 그래서 링크를 Kotlin·dex보다 먼저 한다.
   - dex: kotlinc·d8의 classpath에 라이브러리 jar. debug는 라이브러리 dex를 폐포마다 한 번 만들어 캐시하고 R 클래스만 매번 dex한다. release R8은 라이브러리 jar, R 클래스, 각 AAR의 `proguard.txt`, aapt2 `--proguard`가 만든 manifest keep 규칙(컴포넌트와 `appComponentFactory`)을 받는다. dex가 여러 개면 모두 담는다.
@@ -1091,8 +1113,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 브리지 프로토콜 버전
   - `@akanjs/native/core` 버전의 caret 범위. 0.x는 minor(`0.1`), 1.0부터는 major
   - 플랫폼
-  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전
-  - 해석된 capabilities
+  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전. manifest `optional`에 적은, 나중에 더한 메서드는 뺀다
+  - 해석된 capabilities(`optional` 메서드는 뺀다)
   - 앱 권한(C8), 딥링크 스킴
 
   모두 바이너리에 구워지는 것(boot.json, Info.plist, AndroidManifest)이라, 하나라도 바뀌면 스토어에 새 바이너리를 내야 한다. 웹 코드와 env만 바뀌면 지문은 그대로다.
@@ -1114,6 +1136,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 웹 번들은 `files/<sha256>`에 내용 주소로 저장한다.
   - 앱은 `app/<tar sha>.tar.gz`와 직전 릴리스로부터의 `app/<from>-<to>.delta.gz`를 저장한다. 다음 delta는 직전 릴리스의 `.tar.gz`를 풀어 만든다. 예전에는 비압축 `<tar sha>.tar`를 같은 폴더에 두었는데, 폴더를 그대로 올리면 같이 올라가서 다음 게시가 지운다(2026-09-30 10 리뷰).
   - 매니페스트의 `server`는 앱이 서버를 싣는지다. 같은 채널의 직전 릴리스와 다르면 게시하지 않는다. 설치된 앱이 모두 그 릴리스와 그 뒤의 릴리스를 거부하기 때문이다. 다른 채널(`updates.channel`)로 게시하거나, `<channel>/`과 `<channel>.json`을 지워 채널을 새로 시작한다.
+  - 매니페스트의 `minimumOs`(macOS)는 앱이 열리는 첫 macOS다. 업데이터는 그보다 오래된 Mac에 그 릴리스를 내밀지 않는다.
   - 게시 폴더는 받을 수 있는 누구나 읽는다. 데스크톱 릴리스는 앱 전체이므로 실린 서버의 `private/`와 env 파일도 들어 있다. 업데이터는 인증 헤더를 보내지 않는다.
 
   `akan-native update serve`는 이 폴더를 `0.0.0.0:8790`에서 서빙한다. Android 에뮬레이터는 `adb reverse`를 거쳐 `127.0.0.1`로 들어온다.
@@ -1181,7 +1204,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 앱(UP-1, macOS·Windows·Linux): 데스크톱 플러그인(Bun Worker)이 앱 전체를 바꾼다. macOS는 `.app`, Windows·Linux는 앱 폴더다.
   - 상태(`state.json`)와 다음 delta의 기준 tar는 `<app local data>/akan-native-updates`에 둔다(`ctx.appLocalDataDir`, Windows `%LOCALAPPDATA%\<id>`). 기준 tar는 앱 전체이고 trial은 이 PC의 설치에 속하므로, 사용자를 따라 옮겨 다니는 Roaming에 두지 않는다(2026-09-30 08 리뷰, 배포한 적 없는 위치라 옮기지 않았다). debug 빌드(`--debug`, dev 빌드 포함. boot.json `dev`)는 배포본과 같은 id라 `akan-native-updates-debug`를 따로 쓴다. 서버 데이터의 `server-debug`와 같은 규칙이다. 예전에는 같은 폴더를 써서, 새로 빌드한 debug 앱이 배포본이 받아 둔 릴리스를 자기보다 오래된 것으로 보고 지웠다(2026-09-30 10 리뷰).
   - `state.json`은 임시 파일에 쓰고 fsync한 뒤, 이전 파일을 `state.json.bak`으로 옮기고 rename한다(macOS·Linux는 폴더도 fsync). 읽지 못하면 `.bak`을 읽는다. 정전 뒤 trial·`failed`를 잃으면 망가진 릴리스가 되돌려지지 않거나 되돌린 릴리스를 다시 받는다(2026-09-30 10 리뷰).
-  - 릴리스는 tar다. macOS는 `/usr/bin/tar --no-mac-metadata`, Windows는 Windows 10부터 들어 있는 bsdtar(`tar.exe`)로 만든다. 받은 뒤의 tar sha256이 매니페스트와 맞아야 한다.
+  - 릴리스는 tar다. CLI가 만들고 앱이 푸는 일 모두 `packages/desktop/src/tar.ts`가 프로세스 안에서 한다(4.0.2부터, 그 전에는 시스템의 tar). 시스템 tar는 이름을 바꾼다. Windows의 `tar.exe`는 이름을 PC의 코드 페이지로 읽고 거기에 없는 글자가 있으면 그 파일을 건너뛴 뒤 실패로 끝나고, macOS의 tar는 "한"·"é"를 자모로 풀어 코드 서명이 맞지 않게 된다. 받은 뒤의 tar sha256이 매니페스트와 맞아야 한다.
   - macOS: `download()`가 도는 동안 셸 op `activity.begin`·`activity.end`(`native/desktop/src/activity.rs`, NSProcessInfo 활동: 사용자가 시작한 일, 유휴 잠자기는 허용)로 App Nap을 막는다. 숨거나 가려진 앱은 30~50초 뒤 App Nap에 들어가 스레드 우선순위가 4(darwinbg)로 내려가고 I/O가 제한된다. 모든 코어가 바쁜 Mac에서 80 MB 릴리스를 받고 풀고 검사하는 데 106초가 걸렸고, 활동을 잡으면 3.4초였다(2026-11-01 측정). 활동을 잡지 못해도 느릴 뿐 그대로 받는다.
   - 자기 릴리스의 tar를 가진 앱(업데이트로 설치된 앱)은 delta만 받는다(`packages/desktop/src/delta.ts`). 처음 설치된 앱은 전체를 받는다. 직전 릴리스로부터의 패치만 게시하는 방식은 Electrobun과 같다(`electrobun-v1/package/src/cli/index.ts:3788-3927`).
   - delta 방식: bsdiff 대신 rsync식 블록 매칭(8 KiB 블록, 롤링 체크섬 + 강한 해시)을 쓴다.
@@ -1207,7 +1230,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
       - 도우미와 새 앱의 작업 폴더는 임시 폴더다(`cmd.exe`의 `cwd`, `Start-Process -WorkingDirectory`). Windows는 어떤 프로세스의 작업 폴더인 폴더의 이름을 바꾸지 못한다. 설치 폴더에서 뜬 앱(설치 프로그램, 시작 메뉴, 탐색기)의 도우미가 그 폴더를 물려받으면 교체가 10초 재시도 끝에 실패한다(2026-09-30 리뷰 50번. 그때는 옛 앱이 받은 릴리스를 버리고 다음에 또 받았고, 지금은 그 릴리스를 `failed`에 넣는다). 셸도 창을 만들기 전에 작업 폴더를 `%LOCALAPPDATA%\<id>`로 옮긴다.
       - 설치 프로그램으로 설치한 앱(폴더 옆에 `<폴더>.uninstall.exe`가 있음)은 확정할 때 제거 항목의 `DisplayVersion`을 새 버전으로 고친다. `reg.exe` 출력은 OEM 코드 페이지라 경로를 비교하지 않고 종료 코드만 본다.
       - 도우미는 옮기기 직전에 `HKCU\…\RunOnce`에 복구 명령을 걸고, 옮기기(또는 되돌리기)를 마치면 지운다. 옮기는 도중 정전이나 종료로 도우미가 끊기면 다음 로그온에 복구 스크립트(`akan-native-updates\recover.ps1`)가 돈다. 앱 실행 파일이 없을 때만, 옮긴 것을 거꾸로 되돌리고 앱을 띄운다. 스크립트는 `-File`이 아니라 텍스트로 읽어 실행하므로 .ps1을 막는 실행 정책에 걸리지 않는다. RunOnce 명령은 260자까지라 경로가 더 길면 걸지 않는다(2026-09-30 10 리뷰).
-    - 적용 도구: 앱은 tar를 macOS·Linux는 `/usr/bin/tar`(없으면 `/bin/tar`), Windows는 `%SystemRoot%\System32\tar.exe`(bsdtar)로 푼다. PATH의 `tar.exe`는 쓰지 않는다. Git for Windows의 GNU tar가 앞에 있으면 `C:`를 원격 호스트로 읽는다.
+    - 4.0.2 이전에 설치된 앱은 새 릴리스도 자기 시스템의 tar로 푼다(PATH의 것이 아니라 `/usr/bin/tar`, `%SystemRoot%\System32\tar.exe`). 그래서 macOS 릴리스의 pax 헤더에는 `hdrcharset=BINARY`를 넣어 이름을 그대로 풀게 하고, Windows 릴리스의 최상위 폴더는 `app.name`이 아니라 ASCII인 `app.fileName`이다. Windows에서 파일 이름에 그 PC의 코드 페이지에 없는 글자가 있으면 옛 앱은 이 릴리스를 풀지 못한다: 설치 프로그램으로 한 번 올리거나, ASCII 이름만 있는 릴리스를 먼저 낸다.
   - 자동 업데이트(기본값, `updates.automatic`): 데스크톱 앱이 시작 30초 뒤, 그 뒤로는 1시간마다 스스로 확인하고 받는다(`AUTO_CHECK_DELAY`, `AUTO_CHECK_INTERVAL`). 받아 둔 릴리스는 앱이 종료할 때(`onQuit`) trial로 기록하고 제자리로 옮기되, 재실행하지 않는다. 다음 실행이 그 릴리스를 시험한다. 폰이 받은 번들을 다음 콜드 스타트부터 쓰는 것과 같고, electron-updater의 기본값(`autoDownload`, `autoInstallOnAppQuit`)과도 같다.
     - trial 중에는 확인하지 않는다(그 첫 실행이 릴리스의 성패를 정한다). 종료해도 설치하지 않는다(`.previous`가 trial이 돌아갈 앱이다). 롤백 중과 debug 빌드도 하지 않는다.
     - Windows는 도우미가 옮기기만 하고 실행하지 않는다(`relaunchAfterExit`의 `start: false`, 복구 스크립트도 띄우지 않는다). `app.relaunch()`가 이미 도우미를 띄웠으면 그 도우미는 이 이동을 하지 않으므로, 이동을 거부하고 pending을 되돌린다.
@@ -1215,7 +1238,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - `download()`는 한 번에 하나다. 도는 중에 부르면(자동 다운로드 포함) 그 다운로드의 결과로 답한다. 예전에는 `CANCELLED`로 거부했다.
     - `updates.automatic: false`면 둘 다 하지 않고, 앱이 `check`·`download`·`apply`를 부른다. 폰은 이 설정과 상관없이 스스로 받는다.
 - 시험 실행과 롤백(두 종류 공통):
-  - 새 릴리스는 처음에 trial로 실행한다. 페이지가 `updates.readyTimeout`(기본 10초) 안에 `notifyReady()`를 부르면 확정한다. akanjs는 사용자가 도착한 페이지가 그려지고, 거기까지 거친 페이지와 그 레이아웃의 모듈이 모두 로드된 뒤에 부른다. 리다이렉트하거나 가드가 다른 곳으로 보내는 첫 페이지는 도착한 페이지로 판단한다. 모듈이 로드된 뒤 50ms 간격으로 열 번(약 0.5초, 타이머가 느린 숨은 창에서도 2초) 봐도 그려지지 않으면(요청을 기다리는 중) 모듈만 보고 부른다. 확정 전에 앱을 닫고 다시 켜면 실패(`relaunch`)로 적혀 그 릴리스를 다시 받지 않으므로 오래 기다리지 않는다. 모듈 하나라도 로드하지 못하면 부르지 않아 되돌아간다. 요청 실패와 가드의 거부는 릴리스 탓이 아니므로 확정을 막지 않는다.
+  - 새 릴리스는 처음에 trial로 실행한다. 페이지가 `updates.readyTimeout`(기본 10초) 안에 `notifyReady()`를 부르면 확정한다. akanjs는 사용자가 도착한 페이지가 그려지고, 거기까지 거친 페이지와 그 레이아웃의 모듈이 모두 로드된 뒤에 부른다. 리다이렉트하거나 가드가 다른 곳으로 보내는 첫 페이지는 도착한 페이지로 판단한다. 모듈이 로드된 뒤 50ms 간격으로 열 번(약 0.5초, 타이머가 느린 숨은 창에서도 2초) 봐도 그려지지 않으면(요청을 기다리는 중) 모듈만 보고 부른다. 확정 전에 앱을 닫으면 시도 한 번을 잃으므로 오래 기다리지 않는다. 모듈 하나라도 로드하지 못하면 부르지 않아 되돌아간다. 요청 실패와 가드의 거부는 릴리스 탓이 아니므로 확정을 막지 않는다.
   - trial 중에는 그 릴리스가 실행 중인 릴리스다. `check()`는 그 릴리스를 새것으로 보지 않고, `apply()`는 `NOT_ALLOWED`로 거부한다. 예전에는 trial을 보지 않고 빌드 시각과 비교해, 앱이 시작할 때 확인·적용하면 trial 중인 자기 릴리스를 다시 받아 `.previous`(마지막으로 확정된 앱)를 지웠다(2026-09-30 10 리뷰 P1).
   - 서버를 싣는 데스크톱 앱(2026-09-30 08 리뷰 P1, 10 리뷰):
     - 서버가 ready를 보낸 뒤 `SERVER_SETTLE`(5초) 동안 죽지 않아야 확정할 수 있다. ready 뒤에 init이 throw하는 서버는 ready를 먼저 보낸다.
@@ -1223,7 +1246,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - `notifyReady()`는 서버가 지금 `up`일 때 확정한다. 재시작 중이면 다시 `up`이 될 때까지 기다린다.
     - 서버가 포기하거나, 앱이 시작한 뒤 `SERVER_BOOT_ALLOWANCE`(120초) 안에 자리 잡지 못하면 곧바로 되돌린다. 원인이 그 PC의 순간적인 상태(다른 프로그램의 잠금, 백신)일 수 있으므로 `failed`에는 넣지 않고 횟수(`strikes`)만 센다. 되돌린 릴리스는 `<앱>.update-<id>/`에 pending으로 남아 다음 `apply()`가 받지 않고 다시 적용한다. `MAX_STRIKES`(3)번째에 `failed`에 넣는다. 더 새 릴리스를 이미 받아 두었으면 되돌린 것은 남기지 않는다.
     - 로그와 `state.json`의 `reasons`에 실제 이유를 남긴다("its server gave up", "its server was not up within 120 s").
-  - 부르지 않거나, 확정 전에 한 번 더 실행되면(크래시·멈춤) 실패로 표시하고 이전 번들이나 `.previous` 앱으로 되돌린다.
+  - 시간 안에 부르지 않으면 그 자리에서 실패로 표시하고 이전 번들이나 `.previous` 앱으로 되돌린다. 확정 전에 끝난 실행(닫음·크래시·전화)은 좋은 릴리스에서도 생기므로 다음 시작에서 다시 trial로 실행하고, 세 번(`MAX_TRIAL_STARTS`) 모두 확정하지 못하면 네 번째 시작에서 실패(`relaunch`)로 적는다. 폰은 그사이 더 새 번들을 받았으면 실패로 적지 않고 그것을 trial로 실행한다. 규칙(`trialVerdict`)과 시계(`TrialClock`)는 커널에 있고 `vectors/updates.json`이 세 언어를 맞춘다.
+    - 폰의 시계는 앱이 앞에 있는 시간만 센다. 페이지를 다시 불러와도 처음부터 세지 않고, 다음 시작에서는 새로 센다. 데스크톱의 시계는 페이지가 로드된 때부터 흐른 시간이다.
   - 이전 것은 새 것이 확정될 때까지 지우지 않는다. Electrobun은 새 앱이 실행되자마자 `.previous`를 지우고(`extractor/main.zig:7811-7818`), Tauri는 마지막 rename이 실패하면 백업을 잃는다(`updater.rs:1429-1476`).
   - 데스크톱 보완(2026-09-26 검토 반영):
     - trial에 실행 중인 PID를 기록한다. trial 도중 두 번째 인스턴스가 뜨면(Windows·Linux는 딥 링크가 새 프로세스를 띄운다) 예전에는 그 인스턴스가 시도 횟수를 올리고 실행 중인 정상 앱을 `.failed-*`로 옮겼다. 지금은 기록된 PID가 살아 있으면 trial을 건드리지 않는다.

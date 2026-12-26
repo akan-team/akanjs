@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { crc32 } from "node:zlib";
+import { cpuClock } from "../common/cpuClock.spec";
 
 import { blankPhotoPlace, withoutPhotoPlace } from "./photoPlace";
 import { photoTakenAt } from "./photoPlace.spec";
@@ -70,9 +71,9 @@ describe("blankPhotoPlace", () => {
       longValues: Buffer.concat([tableOf(60_000, 1_000_000), Buffer.alloc(8_000_000, 1)]),
     };
     for (const bytes of Object.values(shapes)) {
-      const startedAt = performance.now();
+      const cpuMs = cpuClock();
       blankPhotoPlace(bytes);
-      expect(performance.now() - startedAt).toBeLessThan(1_000);
+      expect(cpuMs()).toBeLessThan(1_000);
     }
   });
 

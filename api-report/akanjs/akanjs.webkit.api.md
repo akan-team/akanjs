@@ -132,12 +132,11 @@ export declare const replacePages: (context: CsrRouteContext) => Promise<boolean
 
 export declare const useBodyScrollLock: (active: boolean) => void;
 
-export declare const useCamera: ({ promptLabels }?: {
-    promptLabels?: CameraPromptLabels;
-}) => {
+export declare const useCamera: ({ promptLabels, restoreKey }?: UseCameraOptions) => {
     permissions: {
         camera: PermissionState;
     };
+    restored: RestoredCall | null;
     getPhoto: (src?: "camera" | "photos" | "prompt") => Promise<undefined | {
         dataUrl: string;
     }>;
@@ -283,10 +282,22 @@ interface PageToolOptions {
 
 type PermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
 
+interface RestoredCall {
+    call: "getPhoto" | "pickImage";
+    photos: {
+        dataUrl: string;
+    }[];
+}
+
 interface ScreenScopeOptions {
     id: string;
     kind: string;
     label?: string;
     items?: () => ScreenScopeItem[];
+}
+
+interface UseCameraOptions {
+    promptLabels?: CameraPromptLabels;
+    restoreKey?: string;
 }
 ```

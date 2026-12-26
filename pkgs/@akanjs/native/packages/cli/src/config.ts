@@ -346,8 +346,18 @@ export interface AkanNativeConfig {
      * behind a proxy at install. Either runs only where no runtime is installed.
      */
     webview2?: "bootstrapper" | "standalone";
-    /** Windows: the installed app's Publisher (Apps & features) and its executable's company name (default: the app name). */
+    /**
+     * Who gives the app out. Windows: the installed app's Publisher (Apps & features), and its executable's company name
+     * (default: the app name). Linux: the Maintainer of a `--package deb` (default: the app name).
+     */
     publisher?: string;
+    /**
+     * Windows, `--package msix`: the app's names in Partner Center (Product identity). `identity` is
+     * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+     * certificate that signs, e.g. "CN=Acme Ltd, C=KR". Windows knows an installed app by both, so a changed one is
+     * another app.
+     */
+    msix?: { identity: string; publisher: string };
     /**
      * A server the app starts beside its window (akanjs `native.desktop.server`). `dir` is copied to
      * the app's resources (`server/`), and `entry` there runs on the app's own Bun with `env`, bound to

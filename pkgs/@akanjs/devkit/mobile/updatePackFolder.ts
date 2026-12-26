@@ -7,6 +7,10 @@ import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { ExitCodeError } from "../util/exitCodeError";
 import type { DesktopArch } from "./desktopBin";
 import type { DesktopPlatform, MobilePlatform } from "./mobileTarget";
+import type { NativeBuildApiModule } from "./nativeApi";
+
+type PackedApp = Awaited<ReturnType<NativeBuildApiModule["packAppUpdate"]>>;
+type PackedPhone = Awaited<ReturnType<NativeBuildApiModule["packUpdate"]>>;
 
 export interface NativeUpdatePackCompat {
   /** The store build's bundle.json the pack was compared with. */
@@ -123,6 +127,71 @@ export class UpdatePackFolder {
     if (!(await file.exists()))
       throw new Error(`${dir} holds no ${UpdatePackFolder.packFile}: give the folder \`akan pack-update\` wrote.`);
     return (await file.json()) as { schema?: unknown; kind?: unknown };
+  }
+
+  /** The record of a desktop app the native build API has just packed. */
+  static async appPack(
+    { manifest, signer, out }: PackedApp,
+    of: Pick<DesktopUpdatePack, "app" | "target" | "platform" | "env" | "channel">,
+  ): Promise<DesktopUpdatePack> {
+    const { archive } = manifest;
+    const [file] = manifest.files;
+    if (!archive || !file || !manifest.arch || manifest.build === undefined)
+      throw new Error(`The native build API packed no app archive for '${of.target}'.`);
+    const [patch] = manifest.patches ?? [];
+    const tool = (await Bun.file(path.join(import.meta.dir, "..", "package.json"))
+      .json()
+      .catch(() => null)) as { version?: string } | null;
+    return {
+      schema: 2,
+      kind: "app",
+      ...(tool?.version ? { cli: tool.version } : {}),
+      builtAt: new Date().toISOString(),
+      app: of.app,
+      target: of.target,
+      platform: of.platform,
+      arch: manifest.arch,
+      env: of.env,
+      channel: of.channel,
+      appId: manifest.app,
+      appVersion: manifest.version,
+      build: manifest.build,
+      server: manifest.server === true,
+      signer,
+      archive: {
+        url: archive.url,
+        tarSha256: archive.sha256,
+        tarSize: file.size,
+        gzSha256: archive.gzSha256,
+        gzSize: archive.size,
+      },
+      ...(patch ? { patch } : {}),
+      out,
+    };
+  }
+
+  /** The record of a phone's web bundle the native build API has just packed. */
+  static async phonePack(
+    { manifest, out }: PackedPhone,
+    of: Pick<NativeUpdatePack, "app" | "target" | "platform" | "env" | "channel">,
+  ): Promise<NativeUpdatePack> {
+    const { web } = await UpdatePackFolder.readBundle(path.join(out, UpdatePackFolder.bundleFile));
+    return {
+      schema: 1,
+      app: of.app,
+      target: of.target,
+      platform: of.platform,
+      env: of.env,
+      channel: of.channel,
+      appId: manifest.app,
+      appVersion: manifest.version,
+      nativeApi: manifest.nativeApi ?? "",
+      webHash: web.hash,
+      ...(web.publicEnvHash ? { publicEnvHash: web.publicEnvHash } : {}),
+      files: manifest.files.length,
+      size: manifest.files.reduce((sum, file) => sum + file.size, 0),
+      out,
+    };
   }
 
   //? Without `out`: the record travels in the pack's archive, and the folder is wherever it is read from.

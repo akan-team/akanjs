@@ -255,8 +255,8 @@ export default page()
           {
             name: "akan --version",
             desc: l.trans({
-              en: "A separate flag that prints the CLI's own version instead.",
-              ko: "CLI 자신의 버전을 출력하는 별개의 플래그입니다.",
+              en: "A separate flag for the CLI's version: the workspace's own, and a differing global one on stderr.",
+              ko: "CLI 버전을 출력하는 별개의 플래그입니다. 워크스페이스의 CLI 버전이며, 전역이 다르면 stderr로 함께 알려 줍니다.",
             }),
           },
           {

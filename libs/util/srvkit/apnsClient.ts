@@ -1,6 +1,8 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { type ClientHttp2Session, connect, constants } from "node:http2";
 
+import { outsideCall } from "akanjs/server";
+
 import { hashToken } from "./authToken";
 import type { PushNotificationMessage } from "./pushNotificationServer.type";
 
@@ -12,6 +14,7 @@ export interface ApnsCredentials {
   // The app's bundle id, sent as `apns-topic`.
   bundleId: string;
   // Unset: production first, and the sandbox for a token production calls bad (a development build's token).
+  // On a server that holds a copy of production's data, name "sandbox", or its pushes reach real phones.
   environment?: "production" | "sandbox";
 }
 
@@ -134,9 +137,25 @@ export class ApnsClient {
     return /^[\x20-\x7e]{1,64}$/.test(tag) ? tag : hashToken(tag);
   }
 
-  //? The deep link sits at the top level beside `aps`: the native push plugin hands the app every key but `aps`.
-  static payloadOf({ title, subtitle, body, imageUrl, url, tag, badge, sender, data }: PushNotificationMessage) {
-    const secondLine = subtitle ?? sender?.name;
+  /** The sender's name stands in for a missing `subtitle`, unless the title already says it. */
+  static secondLineOf({ title, subtitle, sender }: Pick<PushNotificationMessage, "title" | "subtitle" | "sender">) {
+    return subtitle ?? (sender?.name === title ? undefined : sender?.name);
+  }
+
+  //? The deep link and sender metadata sit beside `aps`: the native push plugin and iOS NSE read every key outside `aps`.
+  static payloadOf({
+    title,
+    subtitle,
+    body,
+    imageUrl,
+    url,
+    tag,
+    badge,
+    conversationTitle,
+    sender,
+    data,
+  }: PushNotificationMessage) {
+    const secondLine = ApnsClient.secondLineOf({ title, subtitle, sender });
     return {
       aps: {
         alert: { title, ...(secondLine ? { subtitle: secondLine } : {}), body },
@@ -148,6 +167,7 @@ export class ApnsClient {
       ...(data ?? {}),
       ...(url ? { url } : {}),
       ...(imageUrl ? { imageUrl } : {}),
+      ...(conversationTitle ? { conversationTitle } : {}),
       ...(sender ? { sender } : {}),
     };
   }
@@ -235,8 +255,9 @@ export class ApnsClient {
   }
 
   // The token will never be delivered to again, so its owner should stop storing it.
-  static isGone({ status, reason }: { status: number; reason: string }) {
-    return status === 410 || reason === "BadDeviceToken";
+  //? One environment alone calls the token of a build for the other one bad as well, so there only a 410 tells.
+  static isGone({ status, reason }: { status: number; reason: string }, asked?: ApnsEnvironment) {
+    return status === 410 || (!asked && reason === "BadDeviceToken");
   }
 
   close() {
@@ -312,9 +333,15 @@ export class ApnsClient {
     if (this.#streamNum < ApnsClient.streamMaxNum) this.#streamNum += 1;
     else await new Promise<void>((resolve) => this.#waiters.push(resolve));
     try {
-      const response = await this.#ask(environment, deviceToken, payload, headers);
-      if (!this.#renewRefusedToken(response)) return response;
-      return await this.#ask(environment, deviceToken, payload, headers);
+      const ask = async () =>
+        await outsideCall("apns", async () => await this.#ask(environment, deviceToken, payload, headers), {
+          outcomeOfAnswer: (response) => {
+            if (response.status === 200 || ApnsClient.isGone(response)) return "ok";
+            return response.reason === "Timeout" ? "timeout" : "failed";
+          },
+        });
+      const response = await ask();
+      return this.#renewRefusedToken(response) ? await ask() : response;
     } finally {
       const next = this.#waiters.shift();
       if (next) next();

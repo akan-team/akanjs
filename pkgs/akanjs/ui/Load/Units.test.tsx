@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { DataList } from "akanjs/base";
 import type { PageActivity } from "akanjs/client";
 import type { ServerInit, ServerView } from "akanjs/fetch";
-import { act, Activity, type ReactNode, Suspense } from "react";
+import { act, Activity, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AgenticSurface, AgentProvider } from "use-agentic";
 import { LiveReads } from "../../fetch/client/liveReads";
@@ -705,6 +705,95 @@ describe("Load.Units sharing a slice with another list", () => {
     await flush();
     expect(listedProjects()).toEqual([]);
     expect(textOf(container, "first")).toBe("Two");
+    await unmount();
+  });
+});
+
+//? A tab left open over a release draws the next page with that release's chunks, which bring their own copy of the
+//? module; a query string makes the loader read it again.
+describe("Load.Units sharing a slice with a list of another release", () => {
+  let NextSliceClaim: typeof import("./sliceClaim").SliceClaim;
+  beforeAll(async () => {
+    const nextRelease: string = "./sliceClaim?release=next";
+    ({ SliceClaim: NextSliceClaim } = (await import(nextRelease)) as typeof import("./sliceClaim"));
+  });
+  beforeEach(() => {
+    makeProjectStore();
+  });
+
+  const initOf = (project: Project) => serverInit({ args: [project], ...projectRows[project] });
+  const OwnList = ({ project }: { project: Project }) => (
+    <Units<"loadTestItem", Item> init={initOf(project)} renderItem={(item: Item) => <span>{item.title}</span>} />
+  );
+  const NextList = ({ project }: { project: Project }) => {
+    const [claim] = useState(() => new NextSliceClaim(initOf(project), undefined));
+    const [title, setTitle] = useState("");
+    useEffect(() => {
+      sliceState.set({ loadTestItemList: new DataList([projectRows[project]]), queryArgsOfLoadTestItem: [project] });
+      claim.seeded([project] as unknown as object[]);
+      claim.sync("current");
+      const leave = claim.show();
+      const poll = () => {
+        const rows = sliceState.get().loadTestItemList as DataList<Item>;
+        setTitle(rows.map((item) => item.title).join());
+      };
+      poll();
+      const timer = setInterval(poll, 1);
+      return () => {
+        clearInterval(timer);
+        leave();
+      };
+    }, []);
+    return <span>{title}</span>;
+  };
+  const textOf = (container: HTMLElement, id: string) => container.querySelector(`#${id}`)?.textContent;
+  const listedProjects = () => projectCalls.loadTestItemList.mock.calls.map(([project]) => project);
+  const screenOf = (first: ReactNode, second: ReactNode) => (
+    <>
+      <div id="first">{first}</div>
+      <div id="second">{second}</div>
+    </>
+  );
+
+  test("the two copies of the module are two classes", async () => {
+    expect(NextSliceClaim).not.toBe((await import("./sliceClaim")).SliceClaim);
+  });
+
+  test("a list takes the slice back once the next release's list, which replaced it, unmounts", async () => {
+    const { container, rerender, unmount } = mount(screenOf(<OwnList project="p1" />, null));
+    await rerender(screenOf(<OwnList project="p1" />, <NextList project="p2" />));
+    expect(textOf(container, "first")).toBe("Two");
+
+    await rerender(screenOf(<OwnList project="p1" />, null));
+    await waitFor(() => textOf(container, "first") === "One");
+    expect(textOf(container, "first")).toBe("One");
+    expect(listedProjects()).toEqual(["p1"]);
+    await unmount();
+  });
+
+  test("the next release's list takes the slice back once a list of the release before it unmounts", async () => {
+    const { container, rerender, unmount } = mount(screenOf(<NextList project="p1" />, null));
+    await rerender(screenOf(<NextList project="p1" />, <OwnList project="p2" />));
+    await waitFor(() => textOf(container, "first") === "Two");
+
+    await rerender(screenOf(<NextList project="p1" />, null));
+    await waitFor(() => textOf(container, "first") === "One");
+    expect(textOf(container, "first")).toBe("One");
+    expect(listedProjects()).toEqual(["p1"]);
+    await unmount();
+  });
+
+  test("an older release's registry, whose lists no other copy can read, stops nobody", async () => {
+    const registry = globalThis.__AKAN_SLICE_CLAIMS__;
+    if (!registry) throw new Error("no list has claimed a slice yet");
+    registry.shown.set("loadTestItem", new Set([{}]));
+    const { container, rerender, unmount } = mount(screenOf(<OwnList project="p1" />, null));
+    await rerender(screenOf(<OwnList project="p1" />, <OwnList project="p2" />));
+    await rerender(screenOf(<OwnList project="p1" />, null));
+    await waitFor(() => textOf(container, "first") === "One");
+    expect(listedProjects()).toEqual(["p1"]);
+    expect(registry.shown.get("loadTestItem")?.size).toBe(2);
+    registry.shown.clear();
     await unmount();
   });
 });

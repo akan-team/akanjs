@@ -121,6 +121,7 @@ final class SqliteStore: @unchecked Sendable {
             throw SqliteFailure(.internalError, "cannot open \(name): \(message)")
         }
         sqlite3_busy_timeout(db, 5000)
+        SqlStatements.keepToItsFile(db)
         guard sqlite3_exec(db, "PRAGMA journal_mode = WAL", nil, nil, nil) == SQLITE_OK,
               sqlite3_exec(db, "PRAGMA foreign_keys = ON", nil, nil, nil) == SQLITE_OK else {
             let message = String(cString: sqlite3_errmsg(db))
@@ -163,7 +164,7 @@ final class SqliteStore: @unchecked Sendable {
             throw SqliteFailure(.notFound, "database \(args.db) is not open in this page (call open first; a page load opens its own)")
         }
         let values = try Self.values(args.params ?? [])
-        if let refused = Self.refused(args.sql) { throw SqliteFailure(.notAllowed, refused) }
+        if let refused = SqlStatements.refused(args.sql) { throw SqliteFailure(.notAllowed, refused) }
         let statement = try prepare(db, args.sql)
         defer { sqlite3_finalize(statement) }
 
@@ -193,45 +194,6 @@ final class SqliteStore: @unchecked Sendable {
         outcome.changes = sqlite3_total_changes64(db) - before
         outcome.lastInsertId = sqlite3_last_insert_rowid(db)
         return outcome
-    }
-
-    /// The bare words of `sql` (keywords and unquoted names), lowercase, skipping quotes and comments.
-    private static func words(_ sql: String) -> [String] {
-        let b = Array(sql.utf8)
-        let n = b.count
-        func idChar(_ c: UInt8) -> Bool { (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c == 0x5f || c == 0x24 || c >= 0x80 }
-        func find(_ needle: [UInt8], from: Int) -> Int? {
-            guard from <= n - needle.count else { return nil }
-            return (from...(n - needle.count)).first { Array(b[$0..<$0 + needle.count]) == needle }
-        }
-        var out: [String] = []
-        var i = 0
-        while i < n {
-            let c = b[i]
-            if c == 0x2f, i + 1 < n, b[i + 1] == 0x2a { i = find([0x2a, 0x2f], from: i + 2).map { $0 + 1 } ?? n }
-            else if c == 0x2d, i + 1 < n, b[i + 1] == 0x2d { i = find([0x0a], from: i + 2) ?? n }
-            else if c == 0x5b || c == 0x60 || c == 0x22 || c == 0x27 { i = find([c == 0x5b ? 0x5d : c], from: i + 1) ?? n }
-            else if idChar(c) {
-                var j = i + 1
-                while j < n && idChar(b[j]) { j += 1 }
-                out.append(String(decoding: b[i..<j], as: UTF8.self).lowercased())
-                i = j - 1
-            }
-            i += 1
-        }
-        return out
-    }
-
-    /// Why `sql` is refused, or nil: ATTACH opens any SQLite file the app can reach and VACUUM INTO
-    /// writes one anywhere, past the filesystem plugin's scopes (src/common.ts refusedStatement).
-    static func refused(_ sql: String) -> String? {
-        let w = words(sql)
-        var i = 0
-        if w.first == "explain" { i += w.count > 2 && w[1] == "query" && w[2] == "plan" ? 3 : 1 }
-        guard i < w.count else { return nil }
-        if w[i] == "attach" { return "ATTACH is not allowed: open every database with open()" }
-        if w[i] == "vacuum" && w[(i + 1)...].contains("into") { return "VACUUM INTO is not allowed: it writes a file outside the database" }
-        return nil
     }
 
     /// The first statement of `sql`; rejects the call if the tail holds another one.

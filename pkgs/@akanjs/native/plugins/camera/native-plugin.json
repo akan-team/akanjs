@@ -1,7 +1,8 @@
 {
   "id": "camera",
   "apiVersion": 1,
-  "methods": ["takePhoto", "pickImages", "saveToGallery", "checkPermission", "requestPermission"],
+  "methods": ["takePhoto", "pickImages", "saveToGallery", "checkPermission", "requestPermission", "takeRestored"],
+  "optional": ["takeRestored"],
   "events": [],
   "codegen": true,
   "web": "./src/web.ts",
@@ -19,6 +20,7 @@
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "CameraPlugin",
+    "unsupported": ["takeRestored"],
     "frameworks": ["AVFoundation", "Photos", "PhotosUI"],
     "infoPlist": {
       "NSCameraUsageDescription": "Take photos with the camera.",

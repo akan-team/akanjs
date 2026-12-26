@@ -41,6 +41,8 @@ describe("useScreenActions", () => {
       await actions[0]?.run();
     });
     expect(archive).toHaveBeenCalledTimes(1);
+    act(() => void surface.addSource({ tools: () => [{ name: "goBack", run: () => undefined }] }));
+    expect(actions.map((action) => action.name)).toEqual(["archiveTicket", "closeSprint"]);
     await expect(actions[1]?.run()).rejects.toThrow("The sprint has open tickets.");
     act(() => root.unmount());
   });

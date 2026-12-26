@@ -1,4 +1,5 @@
 "use client";
+import { codeDigitsOf } from "@libs/util/common";
 import { cn } from "akanjs/client";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -10,11 +11,7 @@ interface CodeBoxProps {
 const CodeBox = ({ className, isActive, children }: CodeBoxProps) => {
   return (
     <div
-      className={cn(
-        "flex h-16 w-full justify-center text-2xl duration-150",
-        className,
-        isActive ? "border-primary" : "border-border",
-      )}
+      className={cn("flex h-16 w-full justify-center text-2xl duration-150", className, isActive && "border-primary")}
     >
       {children}
     </div>
@@ -23,6 +20,8 @@ const CodeBox = ({ className, isActive, children }: CodeBoxProps) => {
 
 interface CodeInputProps {
   className?: string;
+  name?: string;
+  label?: string;
   unitStyle?: "box" | "underline";
   unitClassName?: string;
   maxNum: number;
@@ -33,6 +32,8 @@ interface CodeInputProps {
 }
 export const CodeInput = ({
   className,
+  name,
+  label,
   unitStyle = "box",
   unitClassName,
   maxNum,
@@ -65,16 +66,20 @@ export const CodeInput = ({
         })}
 
       <input
+        name={name}
         type="tel"
         inputMode="numeric"
         autoComplete="one-time-code"
         autoFocus
+        aria-label={label}
         ref={inputRef}
         value={value}
-        maxLength={maxNum}
-        onChange={(e) => {
-          if (e.target.value.length > maxNum) return;
-          onChange(e.target.value);
+        onChange={(e) => onChange(codeDigitsOf(e.target.value, maxNum))}
+        onPaste={(e) => {
+          const pasted = codeDigitsOf(e.clipboardData.getData("text"), maxNum);
+          if (pasted.length < maxNum) return;
+          e.preventDefault();
+          onChange(pasted);
         }}
         className="absolute size-full border-none text-transparent caret-transparent outline-hidden focus:outline-hidden"
       />

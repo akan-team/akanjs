@@ -14,7 +14,7 @@ export const env: option.ModulesOptions = {
   mailer: undefined,
   message: undefined,
   discord: undefined,
-  iapVerify: undefined,
+  storePurchase: undefined,
   //? { firebase?: <service account>, apns?: { teamId, keyId, privateKey: <AuthKey_<keyId>.p8 contents>, bundleId } }
   pushNoti: undefined,
 };
