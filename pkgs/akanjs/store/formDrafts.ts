@@ -1,6 +1,10 @@
-import { Logger } from "akanjs/common";
+import { type ChangedFields, Err, isRecord, Logger } from "akanjs/common";
+import { ConstantRegistry, immerify } from "akanjs/constant";
+import { namesOfChanged } from "../common/changedFields";
+import { actionErrorKey } from "./actionErrorKey";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { DraftStore } from "./draftStore";
+import { OpenedForm, type OpenedFormsHolder, openedFormsKey } from "./openedForm";
 import type { DraftState } from "./state";
 import type { SetGet } from "./types";
 
@@ -8,12 +12,21 @@ interface DraftSave {
   restore: boolean;
 }
 
+//? A draft kept by a release before 4.0.1 names no field, so it still stands for the whole form.
+const draftedOf = <Form extends object>(form: Form, { changed }: { changed?: string[] }): Partial<Form> =>
+  changed
+    ? (Object.fromEntries(Object.entries(form).filter(([field]) => changed.includes(field))) as Partial<Form>)
+    : form;
+
 export const makeFormDrafts = (refName: string, names: { modelDraft: string; modelForm: string }) => {
-  // Deliberately not store state: a secret field in the opened form must not reach a subscribed component.
-  let openFormBase: object | null = null;
+  const modelRef = ConstantRegistry.getDatabase(refName).full;
   const draftSaves = new WeakMap<SetGet, Map<string, Set<DraftSave>>>();
+  // Deliberately not store state: a secret field in the opened form must not reach a subscribed component.
+  const openedFormsOf = (ctx: SetGet) => (ctx as SetGet & Partial<OpenedFormsHolder>)[openedFormsKey];
+  const openedForm = (ctx: SetGet) => openedFormsOf(ctx)?.get(names.modelForm);
+  /** Called as a form opens, before the `set` that shows it. */
   function armDraft(this: SetGet, draftScope: string | undefined, form: object, baseUpdatedAt: string | null) {
-    openFormBase = draftScope ? form : null;
+    openedFormsOf(this)?.set(names.modelForm, new OpenedForm(form, modelRef));
     if (!draftScope) return null;
     // Catches a sign-out and sign-in that happened without a reload.
     void DraftStore.reconcileIdentity();
@@ -35,14 +48,15 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     const current = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
     if (current?.key !== draft.key) return;
     // Same content is not offered back: an autosaving form moves `updatedAt`, so its draft always reads as stale.
-    const openedForm = (this.get() as { [key: string]: any })[names.modelForm] as object;
-    if (DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, openedForm))) {
+    const shownForm = (this.get() as { [key: string]: any })[names.modelForm] as object;
+    const shown = DraftStore.encodeForm(refName, shownForm);
+    if (DraftStore.contentHash({ ...shown, ...draftedOf(record.form, record) }) === DraftStore.contentHash(shown)) {
       await DraftStore.remove(draft.key);
       return;
     }
     // Earlier releases could save another record's form under this key, which must never fill this one's.
     const draftedId = record.form.id;
-    if (typeof draftedId === "string" && draftedId && draftedId !== (openedForm as { id?: unknown }).id) {
+    if (typeof draftedId === "string" && draftedId && draftedId !== (shownForm as { id?: unknown }).id) {
       await DraftStore.remove(draft.key);
       return;
     }
@@ -55,25 +69,34 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       return;
     }
     const savedAt = new Date(record.savedAt);
-    if (auto || record.baseUpdatedAt === draft.baseUpdatedAt) {
-      this.set({ [names.modelForm]: form, [names.modelDraft]: { ...draft, appliedAt: savedAt } });
-      return;
-    }
-    this.set({ [names.modelDraft]: { ...draft, pending: { savedAt, form } } });
+    const pending = { savedAt, form, ...(record.changed ? { changed: record.changed } : {}) };
+    if (auto || record.baseUpdatedAt === draft.baseUpdatedAt) restoreDraft(this, { ...draft, pending });
+    else this.set({ [names.modelDraft]: { ...draft, pending } });
   }
+  const restoreDraft = (ctx: SetGet, draft: DraftState) => {
+    if (!draft.pending) return;
+    const { savedAt, form } = draft.pending;
+    const shownForm = (ctx.get() as { [key: string]: any })[names.modelForm] as object;
+    ctx.set({
+      [names.modelForm]: draft.pending.changed
+        ? immerify(modelRef, { ...shownForm, ...draftedOf(form, draft.pending) })
+        : form,
+      [names.modelDraft]: { ...draft, pending: null, appliedAt: savedAt },
+    });
+  };
   // A discard or reset during a save wins over that save's restore when it fails.
   const forgetDraft = (ctx: SetGet, key: string) => {
     for (const save of draftSaves.get(ctx)?.get(key) ?? []) save.restore = false;
     void DraftStore.remove(key);
   };
   const clearDraft = (ctx: SetGet, draft: DraftState | null) => {
-    openFormBase = null;
+    openedFormsOf(ctx)?.delete(names.modelForm);
     if (draft) forgetDraft(ctx, draft.key);
     return null;
   };
   const holdsSavedForm = (record: { form: Record<string, unknown> }, form: object) =>
     DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, form));
-  const restoreSavedDraft = async (draft: DraftState, form: object) => {
+  const restoreSavedDraft = async (draft: DraftState, form: object, opened: OpenedForm | undefined) => {
     // A record still there is the saved form's or one a form opened meanwhile wrote; an unchanged form never had one.
     if ((await DraftStore.read(draft.key)) || DraftStore.formHash(refName, form) === draft.baseHash) return;
     await DraftStore.write(draft.key, {
@@ -81,6 +104,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       savedAt: new Date().toISOString(),
       baseUpdatedAt: draft.baseUpdatedAt,
       form: DraftStore.encodeForm(refName, form),
+      ...OpenedForm.draftedIn(opened, form),
     });
   };
   // The record stays in storage until the request succeeds, so a reload mid-save that never reached the server keeps it.
@@ -94,6 +118,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     saves.set(draft.key, keySaves);
     const thisSave: DraftSave = { restore: true };
     keySaves.add(thisSave);
+    const opened = openedForm(ctx);
     try {
       const answer = await save();
       // A form opened under the key during the save may have written its own record since.
@@ -102,7 +127,7 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       return answer;
     } catch (error) {
       if (thisSave.restore)
-        await restoreSavedDraft(draft, form).catch((restoreError: unknown) => {
+        await restoreSavedDraft(draft, form, opened).catch((restoreError: unknown) => {
           Logger.warn(`Failed to restore the ${refName} form draft: ${String(restoreError)}`);
         });
       throw error;
@@ -111,5 +136,25 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
       if (!keySaves.size) saves.delete(draft.key);
     }
   };
-  return { formBase: () => openFormBase, armDraft, applyDraft, forgetDraft, clearDraft, savingDraft };
+  // A form nobody opened through the store, or that the app set to another record since, is saved whole.
+  const namingChanges = async <T>(
+    ctx: SetGet,
+    form: { id: string },
+    option: { refuseOverwrite?: boolean },
+    save: (named: [policy?: { changed: ChangedFields }]) => Promise<T>,
+  ) => {
+    const opened = openedForm(ctx);
+    if (!opened || (opened.form as { id?: string }).id !== form.id) return await save([]);
+    const changed = opened.namedIn(form, option);
+    try {
+      return await save([{ changed }]);
+    } catch (error) {
+      const isOverwrite = actionErrorKey(error) === "base.error.changedMeanwhile";
+      opened.failed(namesOfChanged(changed), { isOverwrite });
+      if (!isOverwrite || Array.isArray(changed)) throw error;
+      const data = isRecord(error) && isRecord(error.data) ? error.data : undefined;
+      throw new Err.Conflict("base.error.changedWhileEditing", data);
+    }
+  };
+  return { openedForm, namingChanges, armDraft, applyDraft, restoreDraft, forgetDraft, clearDraft, savingDraft };
 };

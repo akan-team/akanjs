@@ -10,16 +10,23 @@ import { TypecheckFailure } from "./typecheckFailure";
 export interface ProjectTypecheckOptions {
   clean?: boolean;
   incremental?: boolean;
-  /** The project's own `*.test.ts` / `*.spec.ts` as well. */
+  /** The project's own `*.test.ts` / `*.spec.ts`, `script/` and `akan.config.ts` as well. */
   tests?: boolean;
   /** `records` fails with a `TypecheckFailure` carrying one record per diagnostic instead of the printed report. */
   report?: "pretty" | "records";
 }
 
-//* tsc checks what the entries import, and nothing imports a test or a `script/` file, so each is checked only when
-//* it is included by name. Each mode keeps a tsconfig and an incremental cache of its own, so one never invalidates the other.
+//* tsc checks what the entries import, and nothing imports a test, a `script/` file or `akan.config.ts`, so each is
+//* checked only when it is included by name. Each mode keeps a tsconfig and an incremental cache of its own, so one never invalidates the other.
 export class ProjectTypecheck {
-  static readonly #testIncludes = ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "script/**/*.ts"];
+  static readonly #testIncludes = [
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx",
+    "script/**/*.ts",
+    "akan.config.ts",
+  ];
   static readonly #excludes = [".akan/**", "node_modules/**", "local/**"];
 
   constructor(

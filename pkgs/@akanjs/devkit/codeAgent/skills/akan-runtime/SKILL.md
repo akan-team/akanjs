@@ -15,7 +15,7 @@ the agent guide's Path Rules table.
 | --- | --- |
 | API only, or no CSR bundle for native apps | `web: false`, `web: { csr: false }` |
 | Move the API or websocket mount | `new AkanApp({ prefix, websocketPrefix })` in `main.ts`, mirrored in `api: { … }`; read with `getApiPrefix()` / `getWsPrefix()` |
-| The production image | `docker: string \| { image, preRuns, installRuns, postRuns, command, crossBuild, baseSetup, env, variants }` |
+| The production image | `docker: string \| { image, preRuns, installRuns, postRuns, command, crossBuild, baseSetup, env, libs, variants }` |
 | iOS, Android, desktop | the `native` section; `desktop: { server: true }` carries the server |
 | SQLite, several databases, a cluster | `database: { modes: [...] }` (`single`, `multiple`, `cluster`), picked by `AKAN_DATABASE_MODE` |
 | A secret of `env/env.server.<env>.ts` in a deployed server | nothing to declare: `akan build` leaves it out and the server reads it from a variable named after its key path; `akan secret-env <app> --env <env>` lists them |
@@ -62,7 +62,8 @@ akan publish-update <app>                  # Build a key-signed release for upda
 ```
 
 A device capability the framework lacks is a plugin the app owns in `native/<id>/`: `native-plugin.json`,
-`src/index.ts` (the page API, used from a `webkit/` hook), `src/desktop.ts`, Kotlin and Swift.
+`src/index.ts` (the page API, used from a `webkit/` hook), `src/desktop.ts`, Kotlin and Swift. `akan
+add-native-library` gives it an outside Android or iOS library.
 
 Full detail: `get_guideline` with `runtimeRule` (keys, `--plain`, boot waves, `--kill`, watch scope, booting a
 server in a test, native targets and updates).

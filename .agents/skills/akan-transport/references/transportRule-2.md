@@ -14,10 +14,13 @@
   own `{ retry }`) tries again on an unreachable server, a 408/502/503/504, a 429 after its Retry-After and a 409
   `idempotencyInFlight`, backing off with jitter until the call's one deadline runs out. A mutation retries under
   one `Idempotency-Key` it mints, or the `idempotencyKey` you name, and the server runs it once per key, caller and
-  arguments (Repeated Mutations above); a signed-out call, one whose handler returns a `Response`, and a call
-  through MCP run every time. No other error is retried, nor a mutation whose handler had begun when the database went
-  away. `retry.tryTimeout` ends a try whose answer has not begun and sends the next: 15 seconds for a query unless
-  named, no limit for a mutation unless named. A query slower than that declares its `timeout`, which a try waits out.
+  arguments (Repeated Mutations above); one whose handler returns a `Response` and a call through MCP run every time. A
+  mutation without a token or a session is sent once. No other error is retried, nor a mutation whose handler had begun
+  when the database went away. `retry.tryTimeout` ends a try whose answer has not begun, or a query's whose body stops that long, and sends the
+  next: 15 seconds for a query unless named, no limit for a mutation unless named. A query slower than that declares its
+  `timeout`, which a try then waits out.
+- **What a screen reads by itself** (a badge, a poll) **passes `{ untilAnswered: true }`** as its policy: the query is
+  sent until the server is reached, and a refusal or the third late answer rejects. Never on what a person pressed.
 - **A failure another process reported travels as itself.** A server-to-server `fetch.<endpoint>(..., { origin })`
   restores the remote `Err` — the same class, key and `data` — so a hop that rethrows it answers its own caller
   with that error and the dictionary translates it. Never wrap the catch in a `new Error`, and never re-key it as a
@@ -74,6 +77,17 @@
   `Binary`.
 - The federation gateway relays a binary frame unchanged, and Bun IPC carries bytes as bytes, so the only hop
   that needed teaching was the socket itself. A cross-server (Redis) fan-out encodes it as protobuf `bytes`.
+
+## Calls From Another Service
+
+- **A webhook's signature covers the raw body**, so its mutation declares no `.body()`, which would have read it:
+  `.with(Req)`, `await req.text()`, then a `srvkit/` adapter checks the signature (`timingSafeEqual`), the time and that
+  the secret is set before anything is parsed.
+- **It is delivered twice, at once and out of order**: one row whose id derives from the event's id
+  (`upsertById(row, { where: { status: "received" } })`), then a queued job closes the row and does the work in one
+  `this.transaction`.
+- **`{ crossSite: true }` lets another site's page post a form to one mutation**, a payment page's return. No cookie
+  reaches it from any caller, so what it changes rests on a signature. `option.setCrossSite` trusts an origin app-wide.
 
 ## Mutation HTTP Verb
 

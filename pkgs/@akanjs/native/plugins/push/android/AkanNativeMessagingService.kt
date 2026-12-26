@@ -11,7 +11,7 @@ import com.google.firebase.messaging.RemoteMessage
  */
 class AkanNativeMessagingService : FirebaseMessagingService() {
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun onNewToken(token: String) = PushPlugin.Router.token(token)
+    override fun onNewToken(token: String) = PushPlugin.Router.token(this, token)
 
     override fun handleIntent(intent: Intent) {
         SenderNotification.claim(this, intent)

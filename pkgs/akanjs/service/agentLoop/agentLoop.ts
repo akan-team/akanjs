@@ -26,6 +26,8 @@ import type {
 import { DeltaStream } from "./deltaStream";
 import { LoopAnswer, type LoopPark } from "./loopAnswer";
 import { LoopAsk } from "./loopAsk";
+import { LoopBudget } from "./loopBudget";
+import { LoopClaim } from "./loopClaim";
 import { LoopCompaction } from "./loopCompaction";
 import { LoopContext } from "./loopContext";
 import { LoopLent } from "./loopLent";
@@ -40,6 +42,8 @@ export interface AgentLoopAnswer {
   toolCalls: AgentWireToolCall[];
   stop: "end" | "toolUse" | "length";
   usage?: LlmUsage;
+  /** Stands in for `usage` where the provider sent no counts. */
+  estimate?: LlmUsage;
   model?: string;
   providerContent?: AgentWireProviderContent;
 }
@@ -84,10 +88,11 @@ export class AgentLoop {
   readonly #toolkits: LoopToolkits;
   readonly #askUser: LoopAsk;
   readonly #lent = new LoopLent();
+  readonly #budget: LoopBudget;
   #account: unknown = null;
   #round = 0;
-  #tokens = 0;
-  #toolCalls = 0;
+  #said = "";
+  #silent: boolean = false;
   #tainted: boolean = false;
   #storedJudged: boolean = false;
   #compactFloor = 0;
@@ -101,6 +106,7 @@ export class AgentLoop {
     this.#remotes = new LoopRemotes(request.remotes);
     this.#toolkits = new LoopToolkits(request, this.#remotes.kits);
     this.#askUser = new LoopAsk(request.ask);
+    this.#budget = new LoopBudget(request.budget);
   }
 
   async *run(): Events<void> {
@@ -124,7 +130,7 @@ export class AgentLoop {
       //? Also reached when the consumer stops iterating: a model call still streaming is then billed as aborted.
       this.#halt.abort();
     }
-    yield { type: "done", stop, rounds: this.#round };
+    yield { type: "done", stop, rounds: this.#round, ...(this.#silent ? { noAnswer: true } : {}) };
   }
 
   async *#drive(): Events<AgentLoopStop> {
@@ -140,7 +146,7 @@ export class AgentLoop {
       if (stop) return stop;
     }
     for (;;) {
-      const stop = this.#haltStop() ?? this.#idleStop() ?? this.#budgetStop();
+      const stop = this.#haltStop() ?? this.#idleStop() ?? this.#budget.roundStop();
       if (stop) return stop;
       if (this.#round >= (this.#request.maxRounds ?? AgentLoop.maxRounds)) return "maxRounds";
       if (!(await this.#authorize())) return "unauthorized";
@@ -154,38 +160,71 @@ export class AgentLoop {
     const listed = await this.#listTools();
     await this.#pinContext();
     const compacted = yield* this.#compact(listed);
-    const { answer, tools } = yield* this.#ask(compacted ?? listed);
-    //? Security: what the model wrote after reading untrusted text is stored with the mark, which a resume reads back.
-    const mark = this.#tainted ? { tainted: true } : {};
-    const tracks = this.#toolkits.tracksListing || this.#lent.tracks(this.#messages);
-    const shown = tracks ? this.#lent.listingOf(tools, this.#messages) : {};
+    this.#said = "";
+    let asked: { answer: AgentLoopAnswer; tools: AgentTool[] } | null = null;
+    try {
+      asked = yield* this.#ask(compacted ?? listed);
+    } finally {
+      //? Also reached when the consumer stops iterating: it was shown this text, and the account paid for it.
+      if (!asked) await this.#keepSaid(compacted ?? listed);
+    }
+    const { answer: said, tools } = asked;
+    const answer = this.#request.claim
+      ? { ...said, toolCalls: LoopClaim.distinct(said.toolCalls, this.#messages) }
+      : said;
+    const marks = this.#marksOf(tools);
     if (answer.stop === "length") {
       //? Calls in an answer the provider cut off may be cut mid-argument, so only its text is kept.
-      if (answer.text) await this.#append({ role: "assistant", text: answer.text, ...shown, ...mark });
+      if (answer.text) await this.#append({ role: "assistant", text: answer.text, ...marks });
       return "length";
+    }
+    if (!answer.toolCalls.length && !answer.text.trim()) {
+      this.#silent = true;
+      return "end";
     }
     const message: AgentWireMessage = {
       role: "assistant",
       ...(answer.text ? { text: answer.text } : {}),
       ...(answer.toolCalls.length ? { toolCalls: answer.toolCalls } : {}),
       ...(answer.providerContent ? { providerContent: answer.providerContent } : {}),
-      ...shown,
-      ...mark,
+      ...marks,
     };
-    if (Transcript.carries(message)) await this.#append(message);
+    await this.#append(message);
     if (!answer.toolCalls.length) return "end";
     return yield* this.#runCalls(answer.toolCalls, tools);
   }
 
+  #marksOf(tools: AgentTool[]): Partial<AgentWireMessage> {
+    const tracks = this.#toolkits.tracksListing || this.#lent.tracks(this.#messages);
+    const shown = tracks ? this.#lent.listingOf(tools, this.#messages) : {};
+    //? Security: what the model wrote after reading untrusted text is stored with the mark, which a resume reads back.
+    return { ...shown, ...(this.#tainted ? { tainted: true } : {}) };
+  }
+
+  //? Its text alone: a call may be cut in the middle of its arguments, and thinking has no signature yet.
+  async #keepSaid(tools: AgentTool[]) {
+    if (!this.#said.trim()) return;
+    try {
+      await this.#append({ role: "assistant", text: this.#said, cut: true, ...this.#marksOf(tools) });
+    } catch (error) {
+      AgentLoop.#logger.error(
+        `agent loop could not store an answer that was cut: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   async #authorize() {
     const { principal, account } = this.#request;
-    this.#account = principal === undefined ? account : principal ? await AgentAccounts.resolve(principal) : null;
+    this.#account =
+      principal === undefined ? account : principal ? await this.#untilHalted(AgentAccounts.resolve(principal)) : null;
     //? Security: a falsy account reaches the catalogue as an anonymous caller, with no key for a per-account quota.
     return !!this.#account;
   }
 
   async #listTools() {
-    const visible = await this.#port.tools.listAs(this.#account, { allow: this.#request.allow });
+    const visible = await this.#untilHalted(
+      this.#port.tools.listAs(this.#account, LoopRequest.callerOf(this.#request)),
+    );
     const remote = await this.#untilHalted(this.#remotes.listed(this.#toolkits.opened));
     for (const kit of remote.lost) this.#toolkits.close(kit);
     const listed = this.#toolkits.listed(visible);
@@ -201,7 +240,7 @@ export class AgentLoop {
     });
     this.#lent.lend(client, this.#messages, free);
     this.#judgeStored(visible);
-    return [...listed, ...remote.tools, ...client.map(AgentLoop.#clientTool), ...this.#askUser.listed()];
+    return [...listed, ...remote.tools, ...client.map(LoopLent.asWrite), ...this.#askUser.listed()];
   }
 
   //? Security: once, at the first listing, which is what says whose result a stored one is. A person's answer is their
@@ -224,17 +263,6 @@ export class AgentLoop {
       if (result) this.#taintBy(result);
       else this.#tainted = true;
     }
-  }
-
-  //? Security: `readOnly` is the page's own claim, and it lifts the write rules, so a client tool always counts as a write.
-  static #clientTool({ name, description, parameters, needsConfirm }: AgentTool): AgentTool {
-    return {
-      name,
-      ...(description ? { description } : {}),
-      ...(parameters ? { parameters } : {}),
-      readOnly: false,
-      needsConfirm: needsConfirm === true,
-    };
   }
 
   //? Stored where it was first sent, and again only once it differs: riding the newest turn, it would edit an earlier
@@ -298,8 +326,9 @@ export class AgentLoop {
 
   async *#metered(request: LlmTurnRequest, preamble: string | false, streamed: boolean): Events<AgentLoopAnswer> {
     const { meta, clientTools, remotes } = this.#request;
+    const { headers, ip } = LoopRequest.callerOf(this.#request);
     const turn: AgentTurnContext = {
-      ...AgentMeter.turnOf(this.#account),
+      ...AgentMeter.turnOf(this.#account, { headers: new Headers(headers), ip }),
       loop: {
         id: this.#id,
         round: this.#round,
@@ -308,11 +337,12 @@ export class AgentLoop {
       },
       ...(meta ? { meta: { ...meta } } : {}),
     };
-    const prepared = await AgentRelayPolicy.apply(request, turn);
+    const prepared = await this.#untilHalted(AgentRelayPolicy.apply(request, turn));
     const round = this.#round;
     let deltas = 0;
     const toText = (delta: string): AgentLoopEvent => {
       deltas += 1;
+      this.#said += delta;
       return { type: "text", delta, round };
     };
     const answer = yield* DeltaStream.of(
@@ -324,10 +354,12 @@ export class AgentLoop {
         ),
       streamed ? toText : null,
     );
-    if (streamed && !deltas && answer.text) yield { type: "text", delta: answer.text, round };
-    if (answer.usage) {
-      this.#tokens += answer.usage.inputTokens + answer.usage.outputTokens;
-      yield { type: "usage", usage: answer.usage, ...(answer.model ? { model: answer.model } : {}), round };
+    if (streamed && !deltas && answer.text) yield toText(answer.text);
+    const usage = answer.estimate ?? answer.usage;
+    if (usage) {
+      this.#budget.spend(usage);
+      const estimated = answer.estimate ? { estimated: true as const } : {};
+      yield { type: "usage", usage, ...estimated, ...(answer.model ? { model: answer.model } : {}), round };
     }
     return answer;
   }
@@ -338,17 +370,18 @@ export class AgentLoop {
     const sizeOf = (listed: AgentTool[]) =>
       LoopCompaction.tokensOf(this.#messages) + LoopCompaction.frameTokensOf(this.#turnOf(listed));
     const threshold = Math.min(compact.at, this.#overflowAt);
-    if (!forced && sizeOf(tools) < Math.max(threshold, this.#compactFloor)) return null;
+    const size = sizeOf(tools);
+    if (!forced && size < Math.max(threshold, this.#compactFloor)) return null;
     const at = LoopCompaction.cutAt(this.#messages, compact.keep ?? Compaction.defaults.keep);
     if (at <= 0) return null;
-    const digest = Compaction.digest(this.#messages.slice(0, at));
+    const digest = LoopCompaction.digest(this.#messages.slice(0, at), Math.min(threshold, size));
     let text = "";
     try {
       const request: LlmTurnRequest = {
         messages: [{ role: "user", text: digest }],
         tools: [],
         context: [],
-        instructions: Compaction.instruction,
+        instructions: LoopCompaction.instruction,
         ...(model ? { model } : {}),
       };
       text = (yield* this.#metered(request, false, false)).text.trim();
@@ -393,7 +426,7 @@ export class AgentLoop {
         }
         const asked = this.#askUser.isMeta(call.name);
         const meta = asked || this.#toolkits.isMeta(call.name);
-        stop = this.#haltStop() ?? (verdict === "allow" && !meta ? this.#callBudgetStop() : null);
+        stop = this.#haltStop() ?? (verdict === "allow" && !meta ? this.#budget.callStop() : null);
         if (stop) break;
         const unasked = asked ? LoopAsk.refusalOf(call) : null;
         //? The calls after it wait too: the model wrote them in order, possibly against what this one changes.
@@ -402,8 +435,16 @@ export class AgentLoop {
           break;
         }
         if (verdict === "allow" && this.#lent.has(call.name)) {
-          this.#toolCalls += 1;
+          this.#budget.call();
           park = { type: "awaiting", call, client: true };
+          break;
+        }
+        if (
+          verdict === "allow" &&
+          !meta &&
+          !(await this.#untilHalted(LoopClaim.isGranted(this.#request.claim, call, byName.get(call.name))))
+        ) {
+          park = { type: "awaiting", call, claimed: true };
           break;
         }
         const kit = this.#toolkits.externalOf(call);
@@ -416,7 +457,9 @@ export class AgentLoop {
         const whole =
           unasked ??
           opened ??
-          (meta && verdict === "allow" ? await this.#toolkits.answer(call) : await this.#execute(call, verdict));
+          (meta && verdict === "allow"
+            ? await this.#untilHalted(this.#toolkits.answer(call))
+            : await this.#execute(call, verdict));
         const result = ToolOutput.clipped(whole);
         results.push(result);
         //? Security: an opened remote's tool names, or the error it answered the open with, are that party's text.
@@ -531,11 +574,13 @@ export class AgentLoop {
     const { id, name } = call;
     if (verdict === "defer") return { id, name, error: AgentLoop.unjudged };
     if (verdict !== "allow") return { id, name, error: verdict.deny, ...(verdict.code ? { code: verdict.code } : {}) };
-    this.#toolCalls += 1;
+    this.#budget.call();
     try {
       const remote = this.#remotes.ownerOf(name);
       if (!remote)
-        return await this.#untilHalted(this.#port.tools.callAs(this.#account, call, { allow: this.#request.allow }));
+        return await this.#untilHalted(
+          this.#port.tools.callAs(this.#account, call, LoopRequest.callerOf(this.#request)),
+        );
       const result = await this.#untilHalted(this.#remotes.call(call));
       if (result.code === LoopRemotes.disconnected) {
         this.#toolkits.close(remote);
@@ -602,17 +647,7 @@ export class AgentLoop {
 
   #idleStop(): AgentLoopStop | null {
     const last = this.#messages.at(-1);
-    return !last || (last.role === "assistant" && !last.toolCalls?.length) ? "end" : null;
-  }
-
-  #budgetStop(): AgentLoopStop | null {
-    const { tokens } = this.#request.budget ?? {};
-    return tokens !== undefined && this.#tokens >= tokens ? "budget" : null;
-  }
-
-  #callBudgetStop(): AgentLoopStop | null {
-    const { toolCalls } = this.#request.budget ?? {};
-    return toolCalls !== undefined && this.#toolCalls >= toolCalls ? "budget" : null;
+    return !last || (last.role === "assistant" && !last.toolCalls?.length && !last.cut) ? "end" : null;
   }
 
   #haltedBy(error: unknown): AgentLoopStop | null {

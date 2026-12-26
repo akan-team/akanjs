@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -15,6 +14,7 @@ import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { resetEnvCache } from "../../base/baseEnv";
+import { TestFolders } from "../../test/testFolders";
 import { AgeEncryption } from "./ageEncryption";
 import { OpsCommand } from "./opsCommand";
 import { SnapshotCaptureError } from "./snapshotCaptureError";
@@ -82,7 +82,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  TestFolders.removeNow(root);
   delete process.env.AKAN_DATABASE_MODE;
   resetEnvCache();
 });
@@ -255,6 +255,24 @@ describe("SqliteSnapshot", () => {
     expect(readdirSync(dir)).toEqual([path.basename(elsewhere)]);
   });
 
+  test("keeps the capture of another live process here, however long it has written nothing", async () => {
+    const dir = path.join(root, "sweep-live");
+    const other = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"]);
+    try {
+      const staging = path.join(dir, `${SqliteSnapshot.stagingOwner(hostname(), other.pid)}-abc`);
+      mkdirSync(staging, { recursive: true });
+      const hours = (count: number) => new Date(Date.now() - count * 60 * 60_000);
+      utimesSync(staging, hours(5), hours(5));
+      await SqliteSnapshot.sweep(dir);
+      expect(readdirSync(dir)).toEqual([path.basename(staging)]);
+      utimesSync(staging, hours(25), hours(25));
+      await SqliteSnapshot.sweep(dir);
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      other.kill();
+    }
+  });
+
   test("restore refuses a manifest naming a file outside its own dir, or a role it does not know", async () => {
     const capture = await SqliteSnapshot.capture({
       id: "r1",
@@ -317,10 +335,14 @@ describe("SqliteSnapshot", () => {
     }
   });
 
-  test("cluster mode is refused", async () => {
+  test("cluster mode is refused, before the command asks for a key", async () => {
     process.env.AKAN_DATABASE_MODE = "cluster";
     resetEnvCache();
     try {
+      const refused = await runCommand(["snapshot", "--id", "s5", "--out", path.join(root, "command"), "--db", main]);
+      expect(refused.code).toBe(1);
+      expect(refused.stderr).toContain("SQLite database modes only");
+      expect(refused.stderr).not.toContain("AKAN_BACKUP_RECIPIENT");
       await expect(
         SqliteSnapshot.capture({ id: "s4", dir: path.join(root, "snapshots"), sources: { main, solid } }),
       ).rejects.toThrow("SQLite database modes only");

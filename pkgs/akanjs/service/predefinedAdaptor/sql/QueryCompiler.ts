@@ -6,15 +6,28 @@ import {
   type DocumentQueryNode,
   fieldValueProblem,
   isDocumentQueryNode,
+  isNoValue,
   operatorShorthandOf,
   queryNodeProblem,
   searchColumns,
 } from "akanjs/document";
+import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
-import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
-import { BASE_COLUMN_LEAF, isJsonRecord, isUnstorable, quoteIdent } from "./values";
+import { listCondition } from "./listCondition";
+import { nestedListOf } from "./nestedList";
+import type {
+  CompileContext,
+  CompiledQuery,
+  PathKind,
+  QueryLeafOps,
+  SearchFound,
+  SearchJoin,
+  SqlDialect,
+  SqlFrag,
+} from "./types";
+import { BASE_COLUMN_LEAF, halvedSql, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
 
@@ -76,22 +89,28 @@ export class QueryCompiler {
   }
 
   fieldExpr(path: string) {
-    this.assertPath(path);
-    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(path, this.pathKind(path));
+    const at = this.placeOf(path);
+    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(at, this.pathKind(path));
   }
 
   /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
   pathKind(path: string): PathKind {
-    const [root, ...rest] = path.split(".");
-    let props: FieldProps | undefined = this.fields[root]?.getProps();
-    for (const segment of rest) {
-      if (!props || props.isArray || !props.isClass || !props.isScalar) return "json";
-      props = props.modelRef[FIELD_META][segment]?.getProps();
-    }
+    const props = this.propsOf(path);
     if (!props || props.isArray || props.isMap) return "json";
     const modelRef: unknown = props.modelRef;
     if (modelRef === String || modelRef === ID) return "text";
     return props.isClass && !props.isScalar ? "text" : "json";
+  }
+
+  /** The declared field a path ends at, or `undefined` for one the model does not type. */
+  propsOf(path: string) {
+    const [root, ...rest] = path.split(".");
+    let props: FieldProps | undefined = this.fields[root]?.getProps();
+    for (const segment of rest) {
+      if (!props || props.isArray || !props.isClass || !props.isScalar) return undefined;
+      props = props.modelRef[FIELD_META][segment]?.getProps();
+    }
+    return props;
   }
 
   /** Whether every segment is a declared single-valued field, so the path names no `Map` key or array element. */
@@ -119,8 +138,8 @@ export class QueryCompiler {
   }
 
   projectExpr(path: string) {
-    this.assertPath(path);
-    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.projectExpr(path);
+    const at = this.placeOf(path);
+    return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.projectExpr(at);
   }
 
   // A search node accumulates into `ctx.joins`; a JOIN cannot express OR/NOT, so one below `any`/`not` (`conjunctive`
@@ -151,11 +170,7 @@ export class QueryCompiler {
         const subCtx = query.kind === "all" ? ctx : { ...ctx, conjunctive: false };
         const parts = query.queries.map((sub) => this.compileNode(sub, subCtx)).filter((part) => part.sql);
         if (!parts.length) return { sql: "1 = 1", params: [] };
-        const joiner = query.kind === "all" ? " AND " : " OR ";
-        return {
-          sql: `(${parts.map((part) => part.sql).join(joiner)})`,
-          params: parts.flatMap((part) => part.params),
-        };
+        return this.#joined(parts, query.kind === "all" ? "AND" : "OR");
       }
       if (query.kind === "not") {
         const part = this.compileNode(query.query, { ...ctx, conjunctive: false });
@@ -175,7 +190,7 @@ export class QueryCompiler {
       const part = this.compileField(path, value, ctx);
       if (!ctx.unindexed?.has(path)) return [part];
       const expr = this.fieldExpr(path);
-      return [{ ...part, sql: part.sql.replaceAll(expr, `+${expr}`) }];
+      return [{ ...part, sql: part.sql.replaceAll(expr, () => `+${expr}`) }];
     });
     if (!parts.length) return { sql: "1 = 1", params: [] };
     return {
@@ -184,7 +199,7 @@ export class QueryCompiler {
     };
   }
 
-  #searchRows(node: Extract<DocumentQueryNode, { kind: "search" }>, within: DocumentQuery): SqlFrag | null {
+  #searchRows(node: Extract<DocumentQueryNode, { kind: "search" }>, within: DocumentQuery): SearchFound | null {
     const search = this.searchIndex();
     if (!search)
       throw new DocumentStoreError(
@@ -214,73 +229,62 @@ export class QueryCompiler {
 
   // Only `rid`/`score` are exposed: `search_doc`'s own `title` would be ambiguous against a model's, and `rid` keeps
   // the outer `"id"` unambiguous so the base table stays un-aliased.
-  #searchJoin({ sql, params }: SqlFrag): SearchJoin {
+  #searchJoin({ sql, params, hits }: SearchFound): SearchJoin {
     const alias = "__s0";
-    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params };
+    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params, hits };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {
-    this.assertPath(path);
+    const at = this.placeOf(path);
     const field = this.fields[path]?.getProps();
     const leaf = this.#leaf(path);
     const kind = this.pathKind(path);
-    const problem = fieldValueProblem(path, value);
+    const problem = fieldValueProblem(path, value) ?? (ctx.writtenLists ? null : this.#nestedListProblem(path, value));
     if (problem) throw new DocumentStoreError("invalidQuery", `${problem} (on "${this.ref}")`);
     if (isDocumentQueryNode(value) && value.kind === "op") {
+      this.#assertNoWholeObject(path, value.value, ctx);
       if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
       switch (value.op) {
         case "eq":
-          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value.value, kind);
+          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(at, value.value, kind);
         case "ne":
-          return leaf.ne(path, isUnstorable(value.value) ? null : value.value, kind);
-        case "oneOf": {
-          //? Dropped, not refused: a loader asks for the keys of many callers in one list.
-          const values = ((value.value as unknown[]) ?? []).filter((item) => !isUnstorable(item));
-          if (!values.length) return { sql: "0 = 1", params: [] };
-          if (field?.isArray) {
-            const parts = values.map((item) => this.#arrayHas(leaf, path, item, ctx));
-            return {
-              sql: `(${parts.map((part) => part.sql).join(" OR ")})`,
-              params: parts.flatMap((part) => part.params),
-            };
-          }
-          return this.#inList(leaf, path, values, kind, ctx, false);
-        }
+          return leaf.ne(at, isUnstorable(value.value) ? null : value.value, kind);
+        case "oneOf":
         case "notOneOf": {
-          const listed = (value.value as unknown[]) ?? [];
-          const values = listed.filter((item) => !isUnstorable(item));
-          if (!values.length)
-            return listed.length && !field?.isArray ? leaf.ne(path, null, kind) : { sql: "1 = 1", params: [] };
-          if (field?.isArray) {
-            const parts = values.map((item) => this.#arrayHas(leaf, path, item, ctx));
-            return {
-              sql: `NOT (${parts.map((part) => part.sql).join(" OR ")})`,
-              params: parts.flatMap((part) => part.params),
-            };
-          }
-          return this.#inList(leaf, path, values, kind, ctx, true);
+          const negated = value.op === "notOneOf";
+          const isList = !!field?.isArray;
+          return listCondition(leaf, at, (value.value as unknown[]) ?? [], {
+            kind,
+            negated,
+            isList,
+            holds: (values) => {
+              if (!isList) return this.#inList(leaf, at, values, kind, ctx, negated);
+              const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
+              return { sql: negated ? `NOT ${sql}` : sql, params };
+            },
+          });
         }
         case "gt":
         case "gte":
         case "lt":
         case "lte":
           this.#assertOrdered(path, value.value);
-          return leaf.compare(path, value.op, value.value, kind);
+          return leaf.compare(at, value.op, value.value, kind);
         case "between": {
           const [from, to] = value.value as [unknown, unknown];
           this.#assertOrdered(path, [from, to]);
-          return leaf.between(path, from, to, kind);
+          return leaf.between(at, from, to, kind);
         }
         case "exists":
-          return leaf.exists(path);
+          return leaf.exists(at);
         case "missing":
-          return this.#missing(leaf, path, kind, ctx);
+          return this.#missing(leaf, at, kind, ctx);
         case "empty":
-          return leaf.empty(path, kind);
+          return leaf.empty(at, kind);
         case "has":
           return this.#arrayHas(leaf, path, value.value, ctx);
         case "contains":
-          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.contains(path, value.value);
+          return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.contains(at, value.value);
       }
     }
     const shorthand = operatorShorthandOf(value);
@@ -297,8 +301,21 @@ export class QueryCompiler {
         `Query value at "${path}" on "${this.ref}" is an object, but the field holds a single value`,
       );
     this.#assertNoList(path, value, field);
+    this.#assertNoWholeObject(path, value, ctx);
     if (field?.isArray && !Array.isArray(value)) return this.#arrayHas(leaf, path, value, ctx);
-    return isUnstorable(value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value, kind);
+    return isUnstorable(value) ? { sql: "0 = 1", params: [] } : leaf.eq(at, value, kind);
+  }
+
+  //? Both read as NULL or as a whole list in SQL, so they match no row, and the opposite condition every row.
+  #nestedListProblem(path: string, value: unknown) {
+    const { through, at } = nestedListOf(this.fields, path);
+    if (through)
+      return `"${path}" goes through the list "${through}", which no filter can look into: keep the values to filter by in a list field of their own and ask it with q.has()`;
+    if (!at || value === null) return null;
+    const isSingle = isDocumentQueryNode(value) ? value.kind === "op" && value.op === "oneOf" : !isJsonRecord(value);
+    return isSingle && !Array.isArray(value)
+      ? `"${at}" is a list inside ${/\.\d+$/.test(at) ? "another" : "an object"}, which a single value never equals: use q.has()`
+      : null;
   }
 
   #assertNoList(path: string, value: unknown, field: FieldProps | undefined) {
@@ -306,6 +323,15 @@ export class QueryCompiler {
       throw new DocumentStoreError(
         "invalidQuery",
         `Query value at "${path}" on "${this.ref}" is a list, but the field holds a single value; q.oneOf() matches any of a list`,
+      );
+  }
+
+  // SQLite compares an object in a subquery, which it takes in no index predicate; one app boots in every mode.
+  #assertNoWholeObject(path: string, value: unknown, ctx: CompileContext) {
+    if (ctx.writtenLists && holdsObject(value))
+      throw new DocumentStoreError(
+        "invalidSchema",
+        `An index on "${this.ref}" compares "${path}" with a whole object, which an index predicate cannot hold: name its fields one by one ("${path}.<field>")`,
       );
   }
 
@@ -322,31 +348,60 @@ export class QueryCompiler {
     return !!field && !field.isArray && !field.isMap && singleValueRefs.has(field.modelRef);
   }
 
-  #inList(leaf: QueryLeafOps, path: string, values: unknown[], kind: PathKind, ctx: CompileContext, negated: boolean) {
-    const bound = ctx.writtenLists ? null : this.#lists.compare(path, values, { kind, negated });
-    return bound ?? (negated ? leaf.notInList(path, values, kind) : leaf.inList(path, values, kind));
+  #inList(
+    leaf: QueryLeafOps,
+    at: ModelPathRef,
+    values: unknown[],
+    kind: PathKind,
+    ctx: CompileContext,
+    negated: boolean,
+  ) {
+    const bound = ctx.writtenLists ? null : this.#lists.compare(at, values, { kind, negated });
+    return bound ?? (negated ? leaf.notInList(at, values, kind) : leaf.inList(at, values, kind));
   }
 
   //? No index holds whether a key is there, but every row without one is among those an index on the field holds as NULL.
-  #missing(leaf: QueryLeafOps, path: string, kind: PathKind, ctx: CompileContext) {
-    const missing = leaf.missing(path);
-    if (ctx.writtenLists || baseDocumentColumns.has(path)) return missing;
-    return { sql: `(${leaf.empty(path, kind).sql} AND ${missing.sql})`, params: [] };
+  #missing(leaf: QueryLeafOps, at: ModelPathRef, kind: PathKind, ctx: CompileContext) {
+    const missing = leaf.missing(at);
+    if (ctx.writtenLists || leaf === BASE_COLUMN_LEAF) return missing;
+    return { sql: `(${leaf.empty(at, kind).sql} AND ${missing.sql})`, params: [] };
+  }
+
+  #joined(parts: SqlFrag[], joiner: "AND" | "OR") {
+    return this.dialect.name === "sqlite" ? halvedSql(parts, joiner) : joinedSql(parts, joiner);
+  }
+
+  #arrayHasAny(leaf: QueryLeafOps, path: string, values: unknown[], ctx: CompileContext): SqlFrag {
+    const alone = (value: unknown) => this.#arrayHas(leaf, path, value, ctx);
+    if (ctx.writtenLists) return this.#joined(values.map(alone), "OR");
+    const single = values.filter((value) => !Array.isArray(value));
+    const parts = [
+      single.filter((value) => !holdsObject(value)),
+      single.filter(holdsObject),
+      ...values.filter(Array.isArray).map((value) => [value]),
+    ].flatMap((asked) => {
+      const together = asked.length > 1 ? this.dialect.arrayHasAny?.(this.placeOf(path), asked) : null;
+      if (together && !ctx.memberTests.includes(path)) ctx.memberTests.push(path);
+      return together ? [together] : asked.map(alone);
+    });
+    return this.#joined(parts, "OR");
   }
 
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {
-    if (isUnstorable(value)) return { sql: "0 = 1", params: [] };
+    //? No element equals a null, which on Postgres a stored one would: `@>` compares it as a value.
+    const items = Array.isArray(value) ? value : [value];
+    if (isUnstorable(value) || items.some(isNoValue)) return { sql: "0 = 1", params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
-    return leaf.arrayHas(path, value);
+    return leaf.arrayHas(this.placeOf(path), value);
   }
 
   /**
-   * The root segment only: a deeper typo reaches only the escaped JSON-path literal and matches nothing, while checking
-   * indices, array leaves and `Map` keys would refuse working queries.
+   * Refuses an unknown root and what no `Map` of objects declares; any other typo reaches only the escaped JSON-path
+   * literal and matches nothing.
    */
-  private assertPath(path: string) {
+  placeOf(path: string): ModelPathRef {
     const root = path.split(".")[0];
-    if (baseDocumentColumns.has(root)) return;
+    if (baseDocumentColumns.has(root)) return path;
     if (!this.fields[root]) {
       // A numeric root means an executed list (a slice `exec` returning `listBy…`) was passed as a query.
       if (/^\d+$/.test(root))
@@ -357,6 +412,9 @@ export class QueryCompiler {
         );
       throw new DocumentStoreError("invalidQuery", `Unknown document field path: ${path}`);
     }
+    const { at, problem } = ModelPath.read(this.fields, path);
+    if (problem) throw new DocumentStoreError("invalidQuery", `${problem} (on "${this.ref}")`);
+    return at;
   }
 }
 

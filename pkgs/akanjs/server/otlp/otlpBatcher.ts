@@ -188,7 +188,7 @@ export class OtlpBatcher<T> {
         reason = error instanceof Error && error.name === "TimeoutError" ? "timed out" : "unreachable";
       }
       if (!retry) return { ok: false, reason };
-      const backoff = waitMs ?? Math.random() * Math.min(backoffCapMs, backoffBaseMs * 2 ** attempt);
+      const backoff = Math.max(waitMs ?? 0, Math.random() * Math.min(backoffCapMs, backoffBaseMs * 2 ** attempt));
       if (performance.now() + backoff >= deadline) return { ok: false, reason };
       await sleep(backoff);
     }

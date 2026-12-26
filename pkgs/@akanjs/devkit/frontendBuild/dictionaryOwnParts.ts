@@ -45,7 +45,7 @@ export class DictionaryOwnParts {
     let best: { p: number; q: number; saved: number } | null = null;
     for (let p = 0; p < clusters.length; p++)
       for (let q = p + 1; q < clusters.length; q++) {
-        const [a, b] = [clusters[p] as OwnCluster, clusters[q] as OwnCluster];
+        const [a, b] = [clusters[p], clusters[q]];
         if (!a.members.length || !b.members.length) continue;
         const both = shared[p]?.[q] ?? 0;
         const [toA, toB] = [b.bytes - both, a.bytes - both];
@@ -62,7 +62,7 @@ export class DictionaryOwnParts {
     { p, q }: { p: number; q: number },
     bytesOf: (group: string) => number,
   ) {
-    const [a, b] = [clusters[p] as OwnCluster, clusters[q] as OwnCluster];
+    const [a, b] = [clusters[p], clusters[q]];
     const both = shared[p]?.[q] ?? 0;
     const [toA, toB] = [b.bytes - both, a.bytes - both];
     for (const member of a.members) member.left -= toA;
@@ -75,8 +75,8 @@ export class DictionaryOwnParts {
     b.bytes = 0;
     clusters.forEach((other, idx) => {
       const bytes = DictionaryOwnParts.#sharedBytes(a, other, bytesOf);
-      (shared[p] as number[])[idx] = bytes;
-      (shared[idx] as number[])[p] = bytes;
+      shared[p][idx] = bytes;
+      shared[idx][p] = bytes;
     });
   }
 

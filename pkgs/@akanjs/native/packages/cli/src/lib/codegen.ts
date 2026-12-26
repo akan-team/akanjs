@@ -10,8 +10,9 @@ import { join, relative } from "node:path";
 import { generateKotlin } from "./codegen-kotlin.ts";
 import { buildModel } from "./codegen-model.ts";
 import { generateSwift } from "./codegen-swift.ts";
+import { desktopEntries } from "./desktopentry.ts";
 import { CliError } from "./log.ts";
-import type { AndroidManifest, PluginManifest, ResolvedPlugin } from "./project.ts";
+import type { PluginManifest, ResolvedPlugin } from "./project.ts";
 import { type Declaration, type PluginSpec, readPluginSpec, type TypeNode } from "./spec.ts";
 
 /** Where the spec and the manifest disagree (method and event names, platform subsets). */
@@ -31,8 +32,12 @@ export function specProblems(manifest: PluginManifest, spec: PluginSpec): string
       );
   for (const e of events)
     if (!manifest.events.includes(e)) problems.push(`event ${e} is in ${spec.events} but not in native-plugin.json`);
-  for (const platform of ["ios", "android", "desktop"] as const) {
-    const entry = manifest[platform];
+  const entries = [
+    ["ios", manifest.ios],
+    ["android", manifest.android],
+    ...desktopEntries(manifest).map((entry) => ["desktop", entry] as const),
+  ] as const;
+  for (const [platform, entry] of entries) {
     if (!entry || typeof entry !== "object") continue;
     for (const m of entry.methods ?? [])
       if (!manifest.methods.includes(m)) problems.push(`${platform}.methods lists ${m}, which is not a method`);
@@ -132,6 +137,6 @@ export function pluginBindings(
     source: relative(appDir, spec.file) || spec.file,
   });
   if (platform === "ios") return { file: `${model.prefix}PluginSpec.swift`, text: generateSwift(model) };
-  const pkg = (native as AndroidManifest).class.replace(/\.[^.]+$/, "");
+  const pkg = native.class.replace(/\.[^.]+$/, "");
   return { file: join(...pkg.split("."), `${model.prefix}PluginSpec.kt`), text: generateKotlin(model, pkg) };
 }

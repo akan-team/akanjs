@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { AkanError, type PromiseOrObject } from "akanjs/base";
-import { addressBlockOf, bearerTokenOf, decodeJwtPayload, Logger } from "akanjs/common";
+import { addressBlockOf, bearerTokenOf, decodeJwtPayload, isRecord, Logger } from "akanjs/common";
 import { SignalContext } from "../../signal/signalContext";
 import type { HttpRoutes } from "../routeTypes";
 import { McpAuthSite } from "./McpAuthSite";
@@ -230,7 +230,7 @@ export class McpAuth {
     if (token.split(".").length !== 3) return null;
     try {
       const claims = decodeJwtPayload(token);
-      return claims && typeof claims === "object" ? (claims as Record<string, unknown>) : null;
+      return isRecord(claims) ? claims : null;
     } catch {
       return null;
     }

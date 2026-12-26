@@ -5,6 +5,7 @@ export interface EarlyReads {
   drop(): void;
   forget(storageKey: string): void;
   record(start: { storageKey: string; jwt: string | null }): void;
+  booted(): void;
 }
 
 const earlyReadsKey = "__AKAN_EARLY_READS__";

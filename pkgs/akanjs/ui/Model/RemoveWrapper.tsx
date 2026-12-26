@@ -2,10 +2,10 @@
 import { cn, usePage } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import type { ReactNode } from "react";
 
 import { agentAttrs } from "../agentAttrs";
+import { namedStore } from "../namedStore";
 import { Popconfirm } from "../Popconfirm";
 import { useRowVerbTool } from "./useRowVerbTool";
 
@@ -22,9 +22,8 @@ export default function RemoveWrapper({ children, slice, name, modelId, classNam
   const { l } = usePage();
   const { refName: modelName } = slice;
   const names = modelNames(modelName);
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const removeModel = useRowVerbTool("remove", modelName, names.removeModel, (id) =>
-    storeDo[names.removeModel](id, { modal }),
+    namedStore.do[names.removeModel](id, { modal }),
   );
   return (
     <Popconfirm

@@ -195,8 +195,8 @@ export default page()
       {
         name: "persist(Type, options?)",
         desc: l.trans({
-          en: "Kept in `localStorage` and the same in every open tab. For values that must survive a reload.",
-          ko: "`localStorage`에 보관하고 열린 모든 탭이 같은 값을 봅니다. 새로고침 후에도 남아야 하는 값에 씁니다.",
+          en: "Kept in `localStorage`: the same in every open tab, and still there at the next visit.",
+          ko: "`localStorage`에 보관합니다. 열린 모든 탭이 같은 값을 보고, 다음에 방문해도 남아 있습니다.",
         }),
       },
       {
@@ -366,8 +366,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "update<Model>InForm(options?)",
         desc: l.trans({
-          en: "Saves `<model>Form` over its record, resets the form and patches loaded lists.",
-          ko: "`<model>Form`을 해당 레코드에 저장하고, 폼을 초기값으로 되돌린 뒤 목록을 갱신합니다.",
+          en: "Saves the fields of `<model>Form` that changed since it opened, resets the form and patches loaded lists.",
+          ko: "`<model>Form`을 연 뒤에 바뀐 필드를 레코드에 저장하고, 폼을 초기값으로 되돌린 뒤 목록을 갱신합니다.",
         }),
       },
       {
@@ -501,6 +501,15 @@ this.set((state) => { state.ticketForm.title = ""; });`,
         desc: l.trans({
           en: "Also writes the saved model into this state key.",
           ko: "저장된 모델을 이 상태 key에도 씁니다.",
+        }),
+      },
+      {
+        key: "refuseOverwrite",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Refuses the save once when someone else changed the same field meanwhile. Saving again replaces their value.",
+          ko: "그 사이 다른 사람이 같은 필드를 바꿨다면 저장을 한 번 거절합니다. 다시 저장하면 덮어씁니다.",
         }),
       },
     ];
@@ -666,8 +675,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "refresh<Model><Suffix>(initForm?)",
         desc: l.trans({
-          en: "Refetches the current list from the server.",
-          ko: "현재 목록을 서버에서 다시 불러옵니다.",
+          en: "Refetches the list and its insight. Without `.live()`, call it after a write that changes a counter besides `count`.",
+          ko: "현재 목록과 insight를 서버에서 다시 불러옵니다. `.live()`가 없으면 `count` 외의 집계를 바꾸는 쓰기 뒤에 부릅니다.",
         }),
       },
       {
@@ -695,8 +704,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "setQueryArgsOf<Model><Suffix>(...args)",
         desc: l.trans({
-          en: "Changes the query args and reloads. Also takes `(prev) => next`.",
-          ko: "쿼리 인자를 바꾸고 다시 불러옵니다. `(prev) => next` 함수도 받습니다.",
+          en: "Changes the query args and reloads. Also takes `(arg1, arg2) => [next1, next2]`.",
+          ko: "쿼리 인자를 바꾸고 다시 불러옵니다. `(arg1, arg2) => [next1, next2]` 함수도 받습니다.",
         }),
       },
       {
@@ -1194,6 +1203,24 @@ export class UserStore extends store(
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Persisted keys are written as the page is left.</strong> For something of your own, use{" "}
+                      <code>PageLeave.on(write)</code> from <code>akanjs/store</code>. Nothing waits for{" "}
+                      <code>write</code>, so it may not await.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>persist한 값은 페이지를 떠날 때 저장됩니다.</strong> 직접 저장할 것이 있으면{" "}
+                      <code>akanjs/store</code>의 <code>PageLeave.on(write)</code>를 씁니다. 아무도 <code>write</code>를
+                      기다리지 않으므로 안에서 await하지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.Alert type="warning">
               {l.trans({
@@ -1304,6 +1331,27 @@ export class UserStore extends store(
               })}
             </div>
             <Docs.OptionTable items={createOptions} />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Two people in one form", ko: "두 사람이 같은 폼을 고칠 때" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A save names the fields that changed since the form opened, and the server writes those alone. Guards and hooks still get the whole form, with every other field as it is stored by then. A list or an embedded value counts as one field.",
+                ko: "저장할 때 폼을 연 뒤에 바뀐 필드를 함께 알리고, 서버는 그 필드만 씁니다. guard와 hook은 여전히 폼 전체를 받으며, 나머지 필드에는 그때 저장되어 있는 값이 들어 있습니다. 배열과 내장 값은 통째로 필드 하나입니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedWhileEditing`, which names the field.",
+                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedWhileEditing`으로 한 번 거절합니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "This holds for a form opened by `new<Model>` or `edit<Model>`, as `Load.Edit` and the `Model` editors do. `update<Model>(id, data)` and a form you `set` yourself are written as given.",
+                ko: "`new<Model>`이나 `edit<Model>`로 연 폼에 적용되며, `Load.Edit`과 `Model` 편집기가 그렇게 엽니다. `update<Model>(id, data)`와 직접 `set`한 폼은 준 그대로 씁니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>{l.trans({ en: "Form setters", ko: "폼 setter" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -1870,24 +1918,17 @@ st.set({ ticketModal: null });`}
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/shared/lib/user/user.store.ts"
-            code={`import { router } from "akanjs/client";
-import { store } from "akanjs/store";
+            title="apps/koyo/lib/icecreamOrder/icecreamOrder.store.ts"
+            code={`import { store } from "akanjs/store";
 
-import * as cnst from "../cnst";
 import type { RootStore } from "../st";
 import { fetch, sig } from "../useClient";
 
-export class UserStore extends store(sig.user, () => ({
-  self: new cnst.User(),
-})) {
-  async removeSelf({ redirect }: { redirect?: string }) {
-    const { self } = this.get();
-    if (!self.id) return;
-    await fetch.removeUser(self.id);
-    await (this as unknown as RootStore).logout();
-    if (redirect) router.push(redirect);
-    else router.refresh();
+export class IcecreamOrderStore extends store(sig.icecreamOrder, () => ({})) {
+  async processIcecreamOrder(icecreamOrderId: string) {
+    const icecreamOrder = await fetch.processIcecreamOrder(icecreamOrderId);
+    this.setIcecreamOrder(icecreamOrder);
+    await (this as unknown as RootStore).refreshInventory();
   }
 }`}
           />

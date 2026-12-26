@@ -96,8 +96,11 @@ export default page()
       },
       {
         type: "usage",
-        carries: "usage, model?, round",
-        means: l.trans({ en: "Token counts of one model call.", ko: "모델 호출 한 번의 토큰 수." }),
+        carries: "usage, estimated?, model?, round",
+        means: l.trans({
+          en: "Token counts of one model call, `estimated` where the provider sent none.",
+          ko: "모델 호출 한 번의 토큰 수입니다. provider가 보내지 않으면 추정값이며 `estimated`가 붙습니다.",
+        }),
       },
       {
         type: "compacted",
@@ -109,18 +112,18 @@ export default page()
       },
       {
         type: "awaiting",
-        carries: "call, client?, question?, connect?",
+        carries: "call, client?, question?, connect?, claimed?",
         means: l.trans({
-          en: "The run parked on this call and waits for a person or a page.",
-          ko: "run이 이 호출에서 멈추고 사람이나 페이지를 기다립니다.",
+          en: "The run parked on this call and waits for a person, a page or another run.",
+          ko: "run이 이 호출에서 멈추고 사람, 페이지, 또는 다른 run을 기다립니다.",
         }),
       },
       {
         type: "done",
-        carries: "stop, rounds",
+        carries: "stop, rounds, noAnswer?",
         means: l.trans({
-          en: "The last event of a run that ended: `stop` says why.",
-          ko: "끝난 run의 마지막 이벤트입니다. `stop`이 이유를 알려 줍니다.",
+          en: "The last event of a run that ended: `stop` says why. With `noAnswer`, tell the person the model said nothing.",
+          ko: "끝난 run의 마지막 이벤트입니다. `stop`이 이유를 알려 줍니다. `noAnswer`가 있으면 모델이 답하지 않았다고 알려 주세요.",
         }),
       },
       {
@@ -140,13 +143,16 @@ export default page()
     const stopRows = [
       {
         stop: "end",
-        why: l.trans({ en: "The model answered with no tool call.", ko: "모델이 툴 호출 없이 답했습니다." }),
+        why: l.trans({
+          en: "The model answered with no tool call, or wrote nothing at all (`noAnswer`).",
+          ko: "모델이 툴 호출 없이 답했거나, 아무것도 쓰지 않았습니다(`noAnswer`).",
+        }),
       },
       {
         stop: "awaiting",
         why: l.trans({
-          en: "A call waits for an approval, a page's result, an answer or a connection.",
-          ko: "호출 하나가 승인, 페이지의 결과, 답변, 연결 중 하나를 기다립니다.",
+          en: "A call waits for an approval, a page's result, an answer, a connection or another run.",
+          ko: "호출 하나가 승인, 페이지의 결과, 답변, 연결, 다른 run 중 하나를 기다립니다.",
         }),
       },
       {
@@ -167,8 +173,8 @@ export default page()
       {
         stop: "length",
         why: l.trans({
-          en: "The provider cut the answer at its ceiling.",
-          ko: "provider가 답변을 상한에서 잘랐습니다.",
+          en: "The provider cut the answer: at its ceiling, in a full context, or by a filter.",
+          ko: "provider가 답변을 잘랐습니다. 상한에 닿았거나, 컨텍스트가 찼거나, 필터에 걸린 경우입니다.",
         }),
       },
       {
@@ -259,8 +265,24 @@ export default page()
         key: "maxRounds, budget, signal",
         type: "number, { tokens?, toolCalls?, wallMs? }, AbortSignal",
         desc: l.trans({
-          en: "The run's limits. `wallMs` and `signal` also end a run stuck in a tool or in `approve`.",
-          ko: "run의 한도입니다. `wallMs`와 `signal`은 툴이나 `approve`에서 멈춰 있는 run도 끝냅니다.",
+          en: "The run's limits. `wallMs` and `signal` also end a run that waits for its turn, a tool or a hook.",
+          ko: "run의 한도입니다. `wallMs`와 `signal`은 차례나 툴, 훅을 기다리는 run도 끝냅니다.",
+        }),
+      },
+      {
+        key: "claim",
+        type: "(call, { tool }) => boolean | Promise<boolean>",
+        desc: l.trans({
+          en: "Awaited right before each call runs, and only `true` runs it. See Resuming Once below.",
+          ko: "호출마다 실행 직전에 await하며, `true`일 때만 실행합니다. 아래의 한 번만 이어 실행하기를 보세요.",
+        }),
+      },
+      {
+        key: "ip, headers",
+        type: "string | null, HeadersInit",
+        desc: l.trans({
+          en: "Of the request that started the run. Without `ip`, a `rateLimit` by address counts the run by its account.",
+          ko: "run을 시작한 요청의 값입니다. `ip`가 없으면 주소별 `rateLimit`은 run을 account로 셉니다.",
         }),
       },
       {
@@ -388,6 +410,13 @@ export default page()
           ko: "run 하나는 원격 서버를 네 개까지 열고, 서버마다 툴 120개까지 받습니다. `name`은 `[a-z][A-Za-z0-9]{0,15}`이며 툴 이름 앞에 `<name>.<tool>`로 붙습니다.",
         }),
       },
+      {
+        lead: l.trans({ en: "A call may take two minutes.", ko: "호출 하나는 2분까지입니다." }),
+        body: l.trans({
+          en: "`remote: { callTimeoutMs }` in the server env changes it. A write that got no answer tells the model that it may have been made.",
+          ko: "서버 env의 `remote: { callTimeoutMs }`로 바꿉니다. 응답을 받지 못한 쓰기는 이미 실행됐을 수 있다고 모델에 알립니다.",
+        }),
+      },
     ];
 
     const clientNotes: Note[] = [
@@ -489,11 +518,19 @@ export default page()
         }),
       },
       {
+        key: "cut",
+        type: "boolean",
+        desc: l.trans({
+          en: "On an assistant message: the run was stopped or broke off there. The next ask tells the model so.",
+          ko: "assistant 메시지에 붙습니다. run이 거기서 멈췄거나 끊겼다는 표시이며, 다음 질문에서 모델도 알게 됩니다.",
+        }),
+      },
+      {
         key: "providerContent",
         type: "{ dialect, content }",
         desc: l.trans({
-          en: "On an assistant message: Anthropic's signed thinking blocks. Edited, the API refuses the turn.",
-          ko: "assistant 메시지에 붙습니다. Anthropic의 서명된 thinking 블록이며, 수정하면 API가 턴을 거절합니다.",
+          en: "On an assistant message: the model's thinking, which Claude, DeepSeek and Gemini want back unchanged.",
+          ko: "assistant 메시지에 붙습니다. 모델의 thinking이며, Claude, DeepSeek, Gemini는 그대로 돌려받기를 요구합니다.",
         }),
       },
       {
@@ -574,6 +611,30 @@ export default page()
       },
     ];
 
+    const claimNotes: Note[] = [
+      {
+        lead: l.trans({ en: "The second run stops there.", ko: "두 번째 run은 거기서 멈춥니다." }),
+        body: l.trans({
+          en: "It ends as `awaiting`, with `claimed: true` on the event. The first run stores the result and carries on.",
+          ko: "`awaiting`으로 끝나고 이벤트에 `claimed: true`가 붙습니다. 첫 번째 run이 결과를 저장하고 이어서 진행합니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "A run that died leaves its row.", ko: "죽은 run은 행을 남깁니다." }),
+        body: l.trans({
+          en: "The call may have run. Once the row is older than any call takes, have `approve` answer `{ deny }` for it, and the conversation goes on.",
+          ko: "그 호출은 실행됐을 수도 있습니다. 행이 어떤 호출보다도 오래됐다면 `approve`가 `{ deny }`로 답하게 하세요. 대화는 이어집니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "An `answer` is not claimed.", ko: "`answer`는 claim하지 않습니다." }),
+        body: l.trans({
+          en: "Sent twice it runs no tool twice, but both runs go on with the conversation. Take it once in your own endpoint.",
+          ko: "두 번 보내도 툴이 두 번 실행되지는 않지만, 두 run이 모두 대화를 이어 갑니다. 여러분의 endpoint에서 한 번만 받으세요.",
+        }),
+      },
+    ];
+
     const adaptorRows = [
       {
         name: "LlmContext.of(context)",
@@ -592,15 +653,15 @@ export default page()
       {
         name: "OpenaiDialect",
         desc: l.trans({
-          en: "The chat-completions mapping: `requestBody`, `turnAnswer`, `consumeStream`. It already does both of the above.",
-          ko: "chat-completions 변환입니다. `requestBody`, `turnAnswer`, `consumeStream`이 있고, 위의 두 가지를 이미 처리합니다.",
+          en: "The chat-completions mapping, both of the above done. Give `requestBody`, `turnAnswer` and `consumeStream` your `host`.",
+          ko: "위의 두 가지를 이미 처리하는 chat-completions 변환입니다. `requestBody`, `turnAnswer`, `consumeStream`에 `host`를 넘깁니다.",
         }),
       },
       {
         name: "AnthropicLlm.of(option)",
         desc: l.trans({
-          en: "An Anthropic adaptor with its own settings. `body` edits each request last; `betas` adds `anthropic-beta` values.",
-          ko: "`setLlm`과 별개의 설정을 가진 Anthropic 어댑터입니다. `body`는 요청을 마지막에 고치고, `betas`는 `anthropic-beta` 값을 더합니다.",
+          en: "An Anthropic adaptor with its own settings. `body` edits each request last; beside it, `cache: true` keeps caching on.",
+          ko: "`setLlm`과 별개의 설정을 가진 Anthropic 어댑터입니다. `body`는 요청을 마지막에 고치며, 이때 캐시를 유지하려면 `cache: true`를 줍니다.",
         }),
       },
       {
@@ -632,8 +693,8 @@ export default page()
           ko: "`providerContent`는 받은 그대로 돌려줍니다.",
         }),
         body: l.trans({
-          en: "Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it.",
-          ko: "provider에 그대로 되돌려 보내야 하는 것은 자신의 `dialect` 이름으로 여기에 담습니다. run이 저장했다가 다시 보냅니다.",
+          en: "Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it; the page's chat does too with `unbound: true`.",
+          ko: "provider에 그대로 되돌려 보내야 하는 것은 자신의 `dialect` 이름으로 여기에 담습니다. run이 저장했다가 다시 보내며, `unbound: true`면 페이지의 채팅도 그렇게 합니다.",
         }),
       },
       {
@@ -883,6 +944,59 @@ export const useLentTools = () => ({
             <Docs.OptionTable items={fieldRows} />
             {notes(storeNotes)}
           </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="claim" title={l.trans({ en: "Resuming Once", ko: "한 번만 이어 실행하기" })}>
+          <Docs.Title>{l.trans({ en: "Resuming Once", ko: "한 번만 이어 실행하기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The loop knows of no other run. Two resumes from the same messages, from a double click or two open tabs, both run the approved call. Start one run at a time, or pass `claim`: write one row per call, and let only the run that wrote it go on. The row, under `schema.index({ chat: 1, callId: 1 }, { unique: true })`:",
+                  ko: "루프는 다른 run을 알지 못합니다. 더블 클릭이나 두 개의 탭에서 같은 메시지로 resume하면 승인된 호출을 두 run이 모두 실행합니다. run을 한 번에 하나만 시작하거나 `claim`을 넘기세요. 호출마다 행을 하나 쓰고, 그 행을 쓴 run만 진행하게 합니다. 먼저 `schema.index({ chat: 1, callId: 1 }, { unique: true })`가 걸린 행입니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/lib/agentCall/agentCall.service.ts"
+            code={`export class AgentCallService extends serve(db.agentCall, () => ({})) {
+  async claim(chat: string, callId: string) {
+    try {
+      await this.createAgentCall({ chat, callId });
+      return true;
+    } catch (error) {
+      if (await this.existsByCall(chat, callId)) return false;
+      throw error;
+    }
+  }
+}`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Then the resume that the approval button calls:",
+                  ko: "그리고 승인 버튼이 부르는 resume입니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/lib/chat/chat.service.ts"
+            code={`const run = this.agentService.loop({
+  account,
+  allow,
+  messages: await this.messagesOf(chat),
+  approve: ({ id }) => (id === approvedCallId ? "allow" : "defer"),
+  claim: ({ id }) => this.agentCallService.claim(chat, id), // [!code highlight]
+  onMessage: (message) => this.storeMessage(chat, message),
+});`}
+          />
+          <Docs.Description>{notes(claimNotes)}</Docs.Description>
         </Scroll.Slide>
         <Divider />
 

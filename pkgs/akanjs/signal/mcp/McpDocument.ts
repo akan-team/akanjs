@@ -1,4 +1,5 @@
-import { isMcpDescribableArg, lowerlize, mcpHintsOf, mcpRefusalOf, sliceNames } from "akanjs/common";
+import { isMcpDescribableArg, lowerlize, mcpBaseVerbOf, mcpHintsOf, mcpRefusalOf, sliceNames } from "akanjs/common";
+import { ConstantRegistry } from "akanjs/constant";
 import { FetchClient } from "akanjs/fetch";
 import { type AgentCandidate, AgentCatalogue, type AgentRefusal, type AgentUndescribed } from "../agent";
 import { type JsonSchema, JsonSchemaBuilder } from "../schema";
@@ -220,6 +221,7 @@ export class McpDocument {
       .filter((arg) => isMcpDescribableArg(arg) && !arg.nullable)
       .map((arg) => arg.name);
     const outputSchema = this.#outputSchema(endpoint);
+    const defs = this.#defs(properties, "input");
     return {
       name: key,
       ...this.#withErrors(this.#catalogue.entryTexts(refName, key), endpoint),
@@ -228,7 +230,7 @@ export class McpDocument {
         properties,
         ...(required.length ? { required } : {}),
         additionalProperties: false,
-        ...this.#defs(properties, "input"),
+        ...(mcpBaseVerbOf(refName, key) === "update" ? this.#changesOf(refName, defs) : defs),
       },
       ...(outputSchema ? { outputSchema } : {}),
       annotations: mcpHintsOf(key, endpoint) satisfies McpToolAnnotations,
@@ -282,7 +284,14 @@ export class McpDocument {
     return target && typeof target === "object" ? { ...(target as Record<string, unknown>), ...rest } : schema;
   }
 
-  #defs(seed: unknown, side: McpSchemaSide) {
+  #changesOf(refName: string, { $defs = {} }: { $defs?: Record<string, JsonSchema> }) {
+    const name = ConstantRegistry.getModelName(ConstantRegistry.getDatabase(refName).input);
+    const { required: _required, ...input } = $defs[name] ?? {};
+    const description = "Send only the fields to change: one left out keeps the value it has.";
+    return { $defs: { ...$defs, [name]: { ...input, description } } };
+  }
+
+  #defs(seed: unknown, side: McpSchemaSide): { $defs?: Record<string, JsonSchema> } {
     const defs = this.#schema.referencedSchemas(seed, this.#modelSchemasOf(side));
     // The spec forbids dereferencing a `$ref` over the network, so every model a tool mentions travels inside it.
     return Object.keys(defs).length ? { $defs: defs } : {};
@@ -294,7 +303,7 @@ export class McpDocument {
     if (cached) return cached;
     const schemas =
       side === "input"
-        ? this.#schema.allModelSchemas({ relations: "id", idPattern: false })
+        ? this.#schema.allModelSchemas({ writable: true, relations: "id", idPattern: false })
         : this.#schema.allModelSchemas({
             // `resolveReturn` strips hidden/secret fields, and on a model like `user` their names alone are the leak.
             readable: true,

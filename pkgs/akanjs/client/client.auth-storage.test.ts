@@ -7,6 +7,7 @@ import { interpolateTranslation } from "../common/interpolateTranslation";
 import { isRecord } from "../common/isRecord";
 import { decodeJwtPayload } from "../common/jwtDecode";
 import { pathGetLoose } from "../common/objectPath";
+import { until } from "../test/until";
 
 type Side = "server" | "client";
 type RenderMode = "ssr" | "csr";
@@ -478,6 +479,24 @@ describe("cookies, headers, and auth", () => {
     expect(getAccount<Record<string, unknown>>()).toEqual({ appName: "test-app", environment: "debug" });
   });
 
+  test("getAccount reads a token it cannot decode as no one's, on the server and in the browser", async () => {
+    const { getAccount } = await import("./cookie");
+    const noOne = { appName: "test-app", environment: "debug" };
+    const encoded = (text: string) => `header.${Buffer.from(text).toString("base64url")}.signature`;
+    for (const token of ["garbage", "a.b.c", "opaque-monitor-token", encoded("not json"), encoded("null")]) {
+      envState.side = "server";
+      requestState.request = new Request("https://example.test", {
+        headers: { cookie: `${authTokenKey()}=${token}` },
+      });
+      expect(getAccount() as unknown).toEqual(noOne);
+      requestState.request = new Request("https://example.test", { headers: { authorization: `Bearer ${token}` } });
+      expect(getAccount() as unknown).toEqual(noOne);
+      envState.side = "client";
+      installBrowserGlobals(`${authTokenKey()}=${token}`);
+      expect(getAccount() as unknown).toEqual(noOne);
+    }
+  });
+
   test("a CSR client is signed in by the token fetch sends, with no cookie anywhere", async () => {
     envState.side = "client";
     envState.renderMode = "csr";
@@ -940,17 +959,20 @@ describe("the account of every tab", () => {
       CookieModule,
       CookieModule,
     ];
+    //? Tabs load it when one first tells: on a busy machine that alone outlasts the wait below.
+    await import("./tabAccount");
     acting.initAuth();
     other.initAuth();
     const moved: number[] = [];
     const heard: boolean[] = [];
     page.addEventListener("akan:auth", (event) => heard.push((event as WindowEventMap["akan:auth"]).detail.fromTab));
     const leave = other.followTabAccount(() => moved.push(moved.length));
-    const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt) => {
+    const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt, isFollowed = true) => {
       run(acting);
       fetchState.jwt = sent;
       socketState.state = "open";
       socketState.handshakes = 0;
+      if (isFollowed) await until(() => moved.length > 0 && socketState.handshakes > 0, 5_000, 1);
       await Bun.sleep(30);
       return { moved: moved.length, jwt: fetchState.jwt as string | null, handshakes: socketState.handshakes };
     };
@@ -990,10 +1012,16 @@ describe("the account of every tab", () => {
 
   test("a token refresh in one tab moves no other tab", async () => {
     const tabs = await openTabs("refresh", account("u1", 1));
-    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }), undefined, false)).toMatchObject({
+      moved: 0,
+      handshakes: 0,
+    });
     expect(tabs.heard).toEqual([false]);
     const renamed = account("u1", 3, { nickname: "new name", roles: ["user", "editor"] });
-    expect(await tabs.act((tab) => tab.setAuth({ jwt: renamed }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: renamed }), undefined, false)).toMatchObject({
+      moved: 0,
+      handshakes: 0,
+    });
     expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u2", 4) }))).toMatchObject({ moved: 1, handshakes: 1 });
     tabs.leave();
   });

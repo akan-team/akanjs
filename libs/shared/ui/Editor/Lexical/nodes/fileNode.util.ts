@@ -1,10 +1,4 @@
-import {
-  $applyNodeReplacement,
-  type LexicalNode,
-  type NodeKey,
-  type SerializedLexicalNode,
-  type Spread,
-} from "lexical";
+import { $applyNodeReplacement, type NodeKey, type SerializedLexicalNode, type Spread } from "lexical";
 import { FileNode } from "./FileNode";
 
 export interface FilePayload {
@@ -37,5 +31,3 @@ export const formatSize = (size?: number): string | null => {
 };
 
 export const $createFileNode = (payload: FilePayload): FileNode => $applyNodeReplacement(new FileNode(payload));
-
-export const $isFileNode = (node: LexicalNode | null | undefined): node is FileNode => node instanceof FileNode;

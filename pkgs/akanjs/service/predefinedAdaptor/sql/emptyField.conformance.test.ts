@@ -13,6 +13,7 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
@@ -109,8 +110,11 @@ const describeDriver = (kind: SqlDriverKind) => {
       (await store.find({ ...query, createdAt: q.lt(dayjs(100)) }, { sort: { createdAt: 1 } })).map(({ label }) =>
         String(label),
       );
-    const planOf = async (run: () => Promise<unknown>) =>
-      await queryPlanOf(driver, (await sentQueries(driver, run))[0], ["sort"]);
+    //? The last of what is sent reads the rows: before it Postgres may be asked whether the newest ones fill the page.
+    const planOf = async (run: () => Promise<unknown>) => {
+      const sent = await sentQueries(driver, run);
+      return await queryPlanOf(driver, sent[sent.length - 1], ["sort"]);
+    };
 
     test("empty is a stored null or no key at all, and missing is no key alone", async () => {
       const present = stored.slice(2).map(([label]) => label);
@@ -155,7 +159,8 @@ const describeDriver = (kind: SqlDriverKind) => {
     test("a page of rows whose field is empty comes out of the index in its order", async () => {
       const plan = await planOf(() => store.find(q.empty("note"), { sort: { createdAt: -1 }, limit: 5 }));
       if (onPostgres) expect(plan).not.toMatch(/(?<!Incremental )Sort {2}\(/);
-      else expect(plan).not.toMatch(/TEMP B-TREE FOR (?:ORDER BY|RIGHT PART)/);
+      else if (sqliteSince("3.46.0")) expect(plan).not.toMatch(/TEMP B-TREE FOR (?:ORDER BY|RIGHT PART)/);
+      else expect(plan).not.toContain("TEMP B-TREE FOR ORDER BY");
       expect(plan).toContain("emptyConf_removedAt_note_createdAt");
     });
 

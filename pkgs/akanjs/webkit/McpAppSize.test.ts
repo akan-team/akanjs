@@ -1,5 +1,6 @@
 import "../test/registerDom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { until } from "../test/until";
 import type { McpAppBridge } from "./McpAppBridge";
 import { McpAppSize } from "./McpAppSize";
 
@@ -14,7 +15,6 @@ let height = 100;
 const size = new McpAppSize(bridge);
 const box = document.createElement("div");
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-const settled = () => new Promise((resolve) => setTimeout(resolve, McpAppSize.styleSettleMs + 20));
 
 beforeAll(async () => {
   Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve() } });
@@ -43,6 +43,8 @@ describe("McpAppSize", () => {
 
   test("waits for inline styles to stop changing, then reports the size they left", async () => {
     sizes.length = 0;
+    //? On a busy machine a frame comes later than the real pause, which then is a pause in the styles.
+    Object.assign(McpAppSize, { styleSettleMs: 1_000 });
     for (const step of [1, 2, 3]) {
       height = 180 + step * 10;
       box.style.height = `${step * 10}px`;
@@ -50,7 +52,7 @@ describe("McpAppSize", () => {
     }
     expect(sizes).toEqual([]);
 
-    await settled();
+    await until(() => sizes.length > 0, 10_000, 5);
     expect(sizes).toEqual([210]);
   });
 });

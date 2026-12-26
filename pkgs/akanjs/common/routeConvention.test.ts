@@ -3,8 +3,11 @@ import { describe, expect, test } from "bun:test";
 import {
   assertUniqueRoutePatterns,
   compareRouteSpecificity,
+  encodeRoutePath,
+  encodeRouteSegment,
   getRouteExports,
   isRouteSourceFile,
+  isSameRouteSegment,
   matchParts,
   matchRoutePattern,
   matchRoutePrefix,
@@ -171,9 +174,60 @@ describe("route convention", () => {
     expect(matchParts([], [])).toEqual({});
   });
 
+  test("a segment whose escapes are no text matches no param, and a pattern that stops short of it still matches", () => {
+    for (const broken of ["%E0%A4%A", "%ED%99", "%C3%28", "%FF"]) {
+      expect(matchParts([":name"], [broken])).toBeNull();
+      expect(matchRoutePattern("/:lang/user/:id", `/ko/user/${broken}`)).toBeNull();
+      expect(matchRoutePrefix("/:lang/user/:id", `/ko/user/${broken}/posts`)).toBeNull();
+      expect(matchRoutePrefix("/:lang/user", `/ko/user/${broken}`)).toEqual({ lang: "ko" });
+    }
+  });
+
+  test("a percent sign that starts no escape is itself, as a query reads it", () => {
+    for (const [written, name] of Object.entries({ "%": "%", "50%": "50%", "50%%20off": "50% off", "%zz": "%zz" })) {
+      expect(matchRoutePattern("/:lang/tag/:name", `/ko/tag/${written}`)).toEqual({ lang: "ko", name });
+      expect(new URLSearchParams(`name=${written}`).get("name")).toBe(name);
+    }
+  });
+
   test("an exact match needs as many parts as the pattern, a prefix match at least as many", () => {
     expect(matchRoutePattern("/:lang/blog", "/ko/blog/post")).toBeNull();
     expect(matchRoutePrefix("/:lang/blog", "/ko/blog/post")).toEqual({ lang: "ko" });
     expect(matchRoutePrefix("/:lang/blog", "/ko")).toBeNull();
+  });
+
+  test("a page named in any script, or with a space, matches the address a browser sends for it", () => {
+    for (const name of ["소개", "about us", "日本", "crème brûlée", "🙂", "100%", "a|b", "what?", "tag#1", "c++"]) {
+      const sent = new URL(`/ko/${name.replace(/[?#]/g, encodeURIComponent)}`, "http://localhost").pathname;
+      expect(matchRoutePattern(`/:lang/${name}`, sent)).toEqual({ lang: "ko" });
+      expect(matchRoutePattern(`/:lang/${name}`, `/ko/${encodeRouteSegment(name)}`)).toEqual({ lang: "ko" });
+      expect(matchRoutePrefix(`/:lang/${name}`, `${sent}/more`)).toEqual({ lang: "ko" });
+    }
+    expect(matchRoutePattern("/:lang/소개", "/ko/%ec%86%8c%ea%b0%9c")).toEqual({ lang: "ko" });
+    expect(matchRoutePattern("/:lang/한글/:id", "/ko/%ED%95%9C%EA%B8%80/a%20b")).toEqual({ lang: "ko", id: "a b" });
+    expect(matchRoutePattern("/:lang/소개", "/ko/%ED%95%9C%EA%B8%80")).toBeNull();
+  });
+
+  test("a file name macOS took apart into letters matches the address that holds it whole", () => {
+    expect(matchRoutePattern(`/:lang/${"소개".normalize("NFD")}`, "/ko/%EC%86%8C%EA%B0%9C")).toEqual({ lang: "ko" });
+  });
+
+  test("a plain page name is compared undecoded, so an escaped address passes no proxy rule into it", () => {
+    for (const requested of ["%61dmin", "%61%64%6d%69%6e", "admin%2F", "Admin"]) {
+      expect(matchRoutePattern("/:lang/admin", `/ko/${requested}`)).toBeNull();
+      expect(isSameRouteSegment("admin", requested)).toBe(false);
+    }
+    expect(matchRoutePattern("/:lang/about us", "/ko/%61bout%20us")).toBeNull();
+  });
+
+  test("a path's text and escapes come out in one spelling, and nothing in it throws", () => {
+    expect(encodeRoutePath("/ko/소개/%ec%86%8c")).toBe("/ko/%EC%86%8C%EA%B0%9C/%EC%86%8C");
+    expect(encodeRoutePath("/ko/50%/a b?c")).toBe("/ko/50%25/a%20b?c");
+    expect(encodeRoutePath("/ko/🙂\ud83d")).toBe("/ko/%F0%9F%99%82\ud83d");
+    expect(encodeRoutePath("/en/plain-page")).toBe("/en/plain-page");
+  });
+
+  test("a file whose name is already percent-encoded keeps its address", () => {
+    expect(matchRoutePattern("/:lang/about%20us", "/ko/about%20us")).toEqual({ lang: "ko" });
   });
 });

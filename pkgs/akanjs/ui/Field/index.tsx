@@ -5,7 +5,7 @@ import { FieldNamingProvider } from "../controlName";
 import { MultiToggleSelect, Switch, ToggleSelect } from "./Choice";
 import { List, Tags, TextList } from "./Collection";
 import { Date, DateRange } from "./DateField";
-import { type FieldNameProps, useFieldLabel } from "./FieldShell";
+import { type FieldNameProps, FieldShell, useFieldLabel } from "./FieldShell";
 import { Label } from "./Label";
 import { DoubleNumber, Number } from "./NumberField";
 import { Children, ChildrenId, Parent, ParentId } from "./Relation";
@@ -45,6 +45,7 @@ const FieldSection = ({
 
 export const Field = Object.assign(FieldSection, {
   Label,
+  Shell: FieldShell,
   List,
   Text,
   TextArea,

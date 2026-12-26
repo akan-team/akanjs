@@ -1,7 +1,8 @@
 import { promisify } from "node:util";
-import { brotliCompress, constants, createBrotliCompress, createGzip, gunzipSync, gzip } from "node:zlib";
+import { brotliCompress, constants, gunzipSync, gzip } from "node:zlib";
 import { JsonAnswer } from "../signal/jsonAnswer";
 import { isDevBuild } from "./routing/devBuild";
+import { BROTLI_QUALITY, GZIP_LEVEL, StreamCompressor } from "./streamCompressor";
 
 const COMPRESSIBLE_TYPES = new Set([
   "application/javascript",
@@ -53,11 +54,8 @@ export const isCompressibleContentType = (contentType: string): boolean => {
   return type.startsWith("text/") || COMPRESSIBLE_TYPES.has(type);
 };
 
-// Not brotli's default 11: q11 spends tens of ms per response to save a few hundred bytes over q4.
-const BROTLI_QUALITY = 4;
 //? Paid once per stored page: on a 400 KB one q9 cuts ~11% off q4 for ~1.5 ms more; q10 cuts ~18% in ~60 ms.
 const STORED_BROTLI_QUALITY = 9;
-const GZIP_LEVEL = 6;
 /** Under a KB the framing bytes and the call cost more than the repetition they remove. */
 const MIN_COMPRESS_BYTES = 1024;
 //? Compressing takes ~6 ms (br) and ~12 ms (gzip) per MiB of JSON on an M-series core, all of it added to the answer.
@@ -100,6 +98,18 @@ const negotiateEncoding = (req: Request, response: Pick<Response, "status" | "he
   if (!isNegotiable(req, response)) return null;
   varyOnEncoding(response.headers);
   return preferredEncoding(req);
+};
+
+/**
+ * The encoding a body made for `req` alone may be written in from its first byte, or `null` for a plain one. Whoever
+ * writes it names it and what it varies on: `nameEncoding`.
+ */
+export const encodingOfStreamFor = (req: Request): ContentEncoding | null =>
+  req.headers.has("range") || isCompressionOff() ? null : preferredEncoding(req);
+
+export const nameEncoding = (headers: Headers, encoding: ContentEncoding) => {
+  headers.set("Content-Encoding", encoding);
+  varyOnEncoding(headers);
 };
 
 type HeldBody = { bytes: Uint8Array<ArrayBuffer> } | { stream: ReadableStream<Uint8Array>; byteLength: number };
@@ -169,71 +179,27 @@ const compressWhole = async (bytes: Uint8Array, encoding: ContentEncoding, respo
   return new Response(compressed, { status: response.status, statusText: response.statusText, headers });
 };
 
-//? A 256 KB window, not the default 4 MB: akanjs.com pages compress to the same bytes, and each open stream holds a
-//? third less native memory until GC.
-const STREAM_BROTLI_LGWIN = 18;
-//? Past this the source waits for the compressor: a source faster than it would otherwise queue its whole body there.
-const MAX_COMPRESS_BACKLOG = 1024 * 1024;
-const STREAM_FLUSH = { br: constants.BROTLI_OPERATION_FLUSH, gzip: constants.Z_SYNC_FLUSH } as const;
-
-//? One flush per burst, not per chunk: React writes a shell as many small chunks in one task, and each flush costs
-//? framing bytes and ratio, while a burst still leaves as soon as it is written.
 const createStreamCompressor = (encoding: ContentEncoding) => {
-  const compressor =
-    encoding === "br"
-      ? createBrotliCompress({
-          params: {
-            [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
-            [constants.BROTLI_PARAM_LGWIN]: STREAM_BROTLI_LGWIN,
-          },
-        })
-      : createGzip({ level: GZIP_LEVEL });
-  let pendingFlush: ReturnType<typeof setImmediate> | null = null;
-  let isCancelled = false;
-  const stop = () => {
-    isCancelled = true;
-    if (pendingFlush) clearImmediate(pendingFlush);
-    compressor.destroy();
-  };
-  const drained = () =>
-    new Promise<void>((resolve) => {
-      const settle = () => {
-        compressor.off("drain", settle).off("close", settle);
-        resolve();
-      };
-      compressor.once("drain", settle).once("close", settle);
-    });
+  let compressor: StreamCompressor;
   // `cancel` is in the Streams spec and Bun calls it on a client disconnect; TypeScript's DOM lib predates it.
   const transformer: Transformer<Uint8Array, Uint8Array> & { cancel: () => void } = {
     start: (controller) => {
-      compressor.on("data", (chunk: Uint8Array) => {
-        if (isCancelled) return;
+      compressor = new StreamCompressor(encoding, {
         //? A disconnect while `flush` runs never reaches `cancel`: the readable closes under the compressor, and a
-        //? throw from this listener is uncaught, which exits the replica.
-        try {
-          controller.enqueue(chunk);
-        } catch {
-          stop();
-        }
-      });
-      compressor.on("error", (error) => {
-        if (!isCancelled) controller.error(error);
+        //? throw from its listener is uncaught, which exits the replica.
+        onData: (chunk) => {
+          try {
+            controller.enqueue(chunk);
+          } catch {
+            compressor.stop();
+          }
+        },
+        onError: (error) => controller.error(error),
       });
     },
-    transform: (chunk) => {
-      compressor.write(chunk);
-      pendingFlush ??= setImmediate(() => {
-        pendingFlush = null;
-        compressor.flush(STREAM_FLUSH[encoding]);
-      });
-      if (compressor.writableLength > MAX_COMPRESS_BACKLOG) return drained();
-    },
-    flush: () =>
-      new Promise<void>((resolve, reject) => {
-        if (pendingFlush) clearImmediate(pendingFlush);
-        compressor.once("end", resolve).once("close", resolve).once("error", reject).end();
-      }),
-    cancel: stop,
+    transform: (chunk) => compressor.write(chunk) ?? undefined,
+    flush: () => compressor.end(),
+    cancel: () => compressor.stop(),
   };
   return new TransformStream<Uint8Array, Uint8Array>(transformer);
 };
@@ -364,7 +330,7 @@ export const encodedFileResponse = async (
   headers.set("Content-Encoding", sidecar.encoding);
   if (req.headers.has("range")) {
     const bytes = await sidecar.file.bytes();
-    const whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     headers.set("Content-Length", String(whole.byteLength));
     return new Response(whole, { headers });
   }

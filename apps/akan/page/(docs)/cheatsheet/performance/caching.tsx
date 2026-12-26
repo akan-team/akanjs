@@ -317,8 +317,8 @@ keys() · entries() · forEach(fn)`,
       {
         name: "…_TTL",
         desc: l.trans({
-          en: "Seconds an entry is kept: 30, or hours if pages change only on a deploy. `revalidate` can only shorten it.",
-          ko: "항목을 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. `revalidate`는 줄이기만 합니다.",
+          en: "Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` (ms) goes first.",
+          ko: "페이지를 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. 페이지의 `pageCache.ttl`(밀리초)이 먼저입니다.",
         }),
       },
       {
@@ -354,6 +354,13 @@ keys() · entries() · forEach(fn)`,
         desc: l.trans({
           en: "The most a cache holds: 1,000 entries, and 64 MB of HTML or 32 MB of RSC payload.",
           ko: "캐시 상한입니다. 항목 1,000개이며, HTML은 64 MB, RSC payload는 32 MB입니다.",
+        }),
+      },
+      {
+        name: "…_MAX_BODY_BYTES",
+        desc: l.trans({
+          en: "The largest page a cache stores: 2 MB of HTML. RSC payload has no limit of its own unless this is set.",
+          ko: "캐시가 저장하는 페이지 하나의 최대 크기입니다. HTML은 2 MB이고, RSC payload는 이 값을 정하지 않으면 따로 제한하지 않습니다.",
         }),
       },
     ];
@@ -658,14 +665,15 @@ keys() · entries() · forEach(fn)`,
                       <strong>Expect an empty read before the first write.</strong> A single value reads its{" "}
                       <code>default</code>, or <code>null</code> without one. A <code>Map</code>'s <code>get(key)</code>{" "}
                       reads <code>undefined</code>, so guard it with <code>??</code>, as in{" "}
-                      <code>(await this.registrations.get(ip)) ?? 0</code>.
+                      <code>{'(await this.articleSummaries.get(id)) ?? ""'}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>첫 쓰기 전에는 빈 값이 나올 수 있습니다.</strong> 단일 값은 <code>default</code>를, 없으면{" "}
                       <code>null</code>을 읽습니다. <code>Map</code>의 <code>get(key)</code>는 <code>undefined</code>를
-                      읽으므로 <code>(await this.registrations.get(ip)) ?? 0</code>처럼 <code>??</code>로 감쌉니다.
+                      읽으므로 <code>{'(await this.articleSummaries.get(id)) ?? ""'}</code>처럼 <code>??</code>로
+                      감쌉니다.
                     </span>
                   ),
                 })}
@@ -733,6 +741,58 @@ keys() · entries() · forEach(fn)`,
               })}
             </div>
             <Docs.Table columns={pageCacheEnvColumns} rows={pageCacheEnvRows} stacked />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Drop a page when its data changes", ko: "데이터가 바뀔 때 페이지 버리기" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in milliseconds; the tags of a page and its layouts add up.",
+                ko: "페이지에 보관 시간을 직접 적으면 한 시간씩 들고 있다가, 내용을 바꾸는 쓰기가 버리게 할 수 있습니다. `ttl`은 밀리초이며 가장 가까운 값을 쓰고, tag는 페이지와 layout의 것을 모두 합칩니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/page/blog/_index.tsx"
+              code={`export default page()
+  .config({ pageCache: { ttl: 60 * 60 * 1000, tags: ["blog"] } })
+  .render(async () => {
+    const articles = await fetch.latestArticles({ forwardVisitor: false });
+    return <Article.Zone.Cards articles={articles} />;
+  });`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/lib/article/article.service.ts"
+              code={`export class ArticleService extends serve(db.article, ({ plug }) => ({
+  endpointCache: plug(EndpointCacheControl),
+  pageCache: plug(PageCacheControl),
+})) {
+  async publishArticle(articleId: string) {
+    const article = await this.articleModel.publishArticle(articleId);
+    await this.endpointCache.invalidate("latestArticles");
+    await this.pageCache.invalidate({ tags: ["blog"], paths: [\`/blog/\${article.slug}\`] });
+    return article;
+  }
+}`}
+            />
+            <div>
+              {l.trans({
+                en: "`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` both wait for the commit, and drop nothing if it rolls back.",
+                ko: "`PageCacheControl.invalidate`는 모든 서버에서 페이지를 버립니다. 먼저 쓰고, endpoint의 답을 버린 다음, 페이지를 버립니다. `this.transaction()` 안에서는 둘 다 커밋을 기다렸다가 버리고, 롤백되면 버리지 않습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "A path is written without language or base path. It covers every language and everything under it, so `/` is every page.",
+                ko: "경로는 언어와 base path 없이 적습니다. 모든 언어와 그 아래 전부에 적용되므로 `/`는 모든 페이지입니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "It answers `false` when a server could not be told at once: Redis is away, or a script runs apart from the app without Redis. The message is sent when Redis is back, over the channel `<key prefix>ws:pages`, which a Redis ACL must allow. A CDN and the visitor's browser keep their own copies.",
+                ko: "Redis가 끊겼거나, Redis 없이 앱 밖에서 도는 스크립트처럼 바로 알리지 못한 서버가 있으면 `false`로 답합니다. Redis가 돌아오면 그때 `<key prefix>ws:pages` 채널로 보내므로, Redis ACL은 이 채널을 허용해야 합니다. CDN과 방문자의 브라우저는 사본을 따로 가집니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>{l.trans({ en: "What the key holds", ko: "key에 들어가는 것" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -834,6 +894,32 @@ keys() · entries() · forEach(fn)`,
                       <strong>Endpoint 캐시는 모두에게 같은 답에만 씁니다.</strong> <code>.with(Self)</code> 같은 내부
                       인자가 없는 <code>query</code>에서만 동작합니다. 캐시 조회는 guard 다음에 일어나므로, 캐시된 답은
                       guard를 통과한 호출자에게만 갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Give a cached public query with free arguments a <code>rateLimit</code>.
+                      </strong>{" "}
+                      Each set of arguments is stored on its own. One endpoint stores up to 1 GiB within its{" "}
+                      <code>cache</code> time and 16 MiB an answer; past that it answers uncached and logs it.{" "}
+                      <code>AKAN_ENDPOINT_CACHE_MAX_BYTES</code> and <code>AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES</code>{" "}
+                      change both.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        인자를 자유롭게 받는 공개 query를 캐시한다면 <code>rateLimit</code>도 선언하세요.
+                      </strong>{" "}
+                      인자 조합마다 답이 따로 저장됩니다. endpoint 하나는 <code>cache</code> 시간 동안 1 GiB까지, 답
+                      하나는 16 MiB까지 저장하며, 넘으면 캐시 없이 답하고 로그를 남깁니다.{" "}
+                      <code>AKAN_ENDPOINT_CACHE_MAX_BYTES</code>와 <code>AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES</code>로
+                      바꿉니다.
                     </span>
                   ),
                 })}

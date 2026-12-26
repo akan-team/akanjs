@@ -469,8 +469,8 @@ export default page()
         key: "renderItem / renderList",
         type: "(item, idx) => ReactNode / (list) => ReactNode",
         desc: l.trans({
-          en: "One of the two is required: draw each row, or the whole list at once.",
-          ko: "둘 중 하나는 꼭 넘깁니다. 행마다 그리거나, 목록 전체를 한 번에 그립니다.",
+          en: "One is required: draw each row, which stays as it is when only other rows change, or the whole list.",
+          ko: "둘 중 하나는 꼭 넘깁니다. 다른 행만 바뀌면 그대로 두는 행이거나, 목록 전체입니다.",
         }),
       },
       {
@@ -957,13 +957,17 @@ export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The CSR bundle</strong> (the mobile app) renders the original URL, because the optimizer
-                      runs on the server.
+                      <strong>In a native app</strong> an uploaded file, and one on a host in{" "}
+                      <code>images.remotePatterns</code>, come from the app&apos;s server with the pixels the screen
+                      shows. A file of the bundle, an address with a query, such as a signed one, and one the server
+                      does not shrink are drawn as they are.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>CSR 번들</strong>(모바일 앱)은 원본 URL을 그립니다. 최적화기는 서버에서 돌기 때문입니다.
+                      <strong>네이티브 앱에서는</strong> 업로드한 파일과 <code>images.remotePatterns</code>에 있는
+                      호스트의 파일을 앱의 서버가 화면에 보이는 픽셀만큼 줄여 줍니다. 번들에 든 파일, 서명된 주소처럼
+                      query가 붙은 주소, 서버가 줄이지 않는 파일은 그대로 그립니다.
                     </span>
                   ),
                 })}
@@ -1389,6 +1393,26 @@ export const View = ({ className, view }: ViewProps) => {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A phone&apos;s list keeps every row it loaded.</strong> For hundreds of tall rows, give
+                      the Unit&apos;s own box <code>[contain-intrinsic-size:auto_6rem] [content-visibility:auto]</code>,
+                      with its usual height, and the browser skips the ones off screen. It also cuts off what hangs over
+                      the box, such as a badge on its corner.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>휴대폰의 목록은 불러온 행을 모두 들고 있습니다.</strong> 키 큰 행이 수백 개라면 Unit의
+                      바깥 상자에 평소 높이를 넣어{" "}
+                      <code>[contain-intrinsic-size:auto_6rem] [content-visibility:auto]</code>
+                      를 주세요. 화면 밖의 행을 브라우저가 건너뜁니다. 모서리의 배지처럼 상자 밖으로 나온 것은 잘립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>The Zone draws no markup of its own.</strong> Rows go to <code>Product.Unit.Card</code>{" "}
                       and the detail to <code>Product.View.General</code>.
                     </span>
@@ -1409,12 +1433,16 @@ export const View = ({ className, view }: ViewProps) => {
                   <span>
                     <code>Load.Edit</code>, <code>Model.EditModal</code>, <code>Model.New</code> and{" "}
                     <code>Model.Edit</code> save the form as the user types and offer it back the next time it opens.
+                    For a stored record only the fields the user changed come back. A session that ends by itself keeps
+                    the drafts for the same person; signing out clears them.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>Load.Edit</code>, <code>Model.EditModal</code>, <code>Model.New</code>,{" "}
                     <code>Model.Edit</code>는 사용자가 입력하는 대로 폼을 저장해 두고, 다음에 열 때 복구를 제안합니다.
+                    저장된 레코드라면 사용자가 바꾼 필드만 돌아옵니다. 세션이 저절로 끝나면 같은 사람을 위해 draft를
+                    남겨 두고, 로그아웃하면 지웁니다.
                   </span>
                 ),
               })}

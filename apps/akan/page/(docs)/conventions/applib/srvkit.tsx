@@ -33,7 +33,7 @@ export default page()
           en: "Pure, isomorphic, zero-dependency; imports only sibling common/* and akanjs/base, not Err.",
           ko: "순수하고 서버·클라이언트 양쪽에서 실행되며 의존성이 없습니다. 형제 common/*과 akanjs/base만 import하고 Err는 못 씁니다.",
         }),
-        example: "libs/util/common/isHttpUri.ts\n// camelCase file, filename equals the single export",
+        example: "libs/util/common/formatBytes.ts\n// camelCase file, filename equals the single export",
       },
       {
         name: "webkit/",
@@ -49,7 +49,7 @@ export default page()
           en: "Touches node:*, Bun, process.env, a secret, or a server SDK.",
           ko: "node:*, Bun, process.env, secret, 서버 SDK 중 하나라도 건드립니다.",
         }),
-        example: "libs/util/srvkit/cloudflareApi.ts\n// camelCase file, PascalCase class",
+        example: "libs/util/srvkit/discordApi.ts\n// camelCase file, PascalCase class",
       },
       {
         name: "ui/",
@@ -104,10 +104,10 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "Server helper", ko: "서버 helper" })}</span>,
         desc: l.trans({
-          en: "A reusable function for hashing, encryption, file handling, image inspection or tokens.",
-          ko: "hash, 암호화, 파일 처리, 이미지 분석, token 처리 같은 재사용 함수입니다.",
+          en: "A reusable function for hashing, file handling, image inspection or tokens.",
+          ko: "hash, 파일 처리, 이미지 분석, token 처리 같은 재사용 함수입니다.",
         }),
-        example: "libs/util/srvkit/aes.ts\nlibs/util/srvkit/getImageSize.ts",
+        example: "libs/util/srvkit/jwt.ts\nlibs/util/srvkit/getImageSize.ts",
       },
       {
         name: "Adaptor",
@@ -123,7 +123,6 @@ export default page()
           en: "Legacy: a server-only class, such as an SDK client, injected through option.ts.",
           ko: "legacy 형태입니다. SDK client 같은 서버 전용 class를 option.ts를 거쳐 주입합니다.",
         }),
-        example: "libs/util/srvkit/cloudflareApi.ts",
       },
     ];
 
@@ -1294,7 +1293,10 @@ export class OrderService extends serve(db.order, ({ use }) => ({
             <Code.Snippet
               className="w-full"
               title="apps/koyo/srvkit/paymentApi.ts"
-              code={`import { adapt } from "akanjs/service";
+              code={`import { outsideCall } from "akanjs/server";
+import { adapt } from "akanjs/service";
+
+import { Err } from "../lib/dict";
 
 export interface PaymentApiOptions {
   endpoint: string;
@@ -1310,9 +1312,12 @@ export class PaymentApi extends adapt("paymentApi" as const, ({ env }) => ({
 
   async #api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
     const url = \`\${this.endpoint}\${path}\`;
-    const signal = AbortSignal.timeout(20_000);
-    const response = await fetch(url, { ...init, signal });
-    return (await response.json()) as T;
+    return await outsideCall("payment", async () => {
+      const signal = AbortSignal.timeout(20_000);
+      const response = await fetch(url, { ...init, signal });
+      if (!response.ok) throw new Err("koyo.error.paymentUnavailable");
+      return (await response.json()) as T;
+    });
   }
 }`}
             />
@@ -1407,7 +1412,10 @@ export class OrderService extends serve(db.order, ({ plug }) => ({
                       <strong>
                         Route remote calls through one <code>#api()</code>
                       </strong>{" "}
-                      with <code>signal: AbortSignal.timeout(20_000)</code>, so no request hangs forever.
+                      with <code>signal: AbortSignal.timeout(20_000)</code>, so no request hangs forever.{" "}
+                      <code>outsideCall(name, fn)</code> puts its time in traces and metrics. Throw inside it for an
+                      answer that is a failure, or name the outcome with <code>outcomeOfAnswer</code> and{" "}
+                      <code>outcomeOfError</code>.
                     </>
                   ),
                   ko: (
@@ -1415,7 +1423,9 @@ export class OrderService extends serve(db.order, ({ plug }) => ({
                       <strong>
                         원격 호출은 <code>#api()</code> 하나로 모읍니다.
                       </strong>{" "}
-                      <code>signal: AbortSignal.timeout(20_000)</code>을 달아 요청이 끝없이 매달리지 않게 합니다.
+                      <code>signal: AbortSignal.timeout(20_000)</code>을 달아 요청이 끝없이 매달리지 않게 합니다.{" "}
+                      <code>outsideCall(name, fn)</code>은 걸린 시간을 trace와 metrics에 남깁니다. 실패한 응답이면 그
+                      안에서 throw하거나, <code>outcomeOfAnswer</code>와 <code>outcomeOfError</code>로 결과를 정합니다.
                     </>
                   ),
                 })}

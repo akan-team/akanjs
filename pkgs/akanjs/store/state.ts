@@ -25,7 +25,7 @@ export interface DraftState {
   /** The edited record's `updatedAt` at open time, or null for a new form. */
   baseUpdatedAt: string | null;
   /** Read from storage, awaiting the user's decision. Drives the restore bar. */
-  pending: { savedAt: Date; form: object } | null;
+  pending: { savedAt: Date; form: object; changed?: string[] } | null;
   /** Set while a draft is the thing in the form. Drives the "continuing, saved n minutes ago" chip. */
   appliedAt: Date | null;
 }
@@ -84,7 +84,7 @@ type _StateDefault<S extends SliceCls> = SlceCnstDefault<S>;
 type _StateFilter<S extends SliceCls> = SlceDbFilter<S>;
 type _StateSort<S extends SliceCls> = SlceDbSort<S>;
 
-type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
+export type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
   [K in RefName]: Full | null;
 } & {
   [K in `${RefName}Loading`]: string | boolean;

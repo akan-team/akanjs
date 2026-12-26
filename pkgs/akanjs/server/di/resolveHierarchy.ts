@@ -152,9 +152,11 @@ export function collectAdaptors(sources: { [INJECT_META]: Record<string, InjectI
   return discovered;
 }
 
+/** `wanted` leaves in the stages only those adaptors and what they stand on. */
 export function resolveAdaptorHierarchy(
   adaptorMap: Map<string, AdaptorCls>,
   adaptorRole: Map<AdaptorCls, AdaptorCls> = new Map(),
+  wanted?: string[],
 ): AdaptorHierarchy {
   const classToKey = new Map<AdaptorCls, string>();
   for (const [key, adaptor] of adaptorMap) {
@@ -206,6 +208,8 @@ export function resolveAdaptorHierarchy(
   }
 
   const stages = topologicalStages(graph);
-
-  return { graph, stages };
+  if (!wanted) return { graph, stages };
+  const kept = new Set(wanted);
+  for (const key of kept) for (const dependency of graph.get(key)?.dependencies ?? []) kept.add(dependency);
+  return { graph, stages: stages.map((stage) => stage.filter((key) => kept.has(key))).filter((stage) => stage.length) };
 }

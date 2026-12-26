@@ -39,7 +39,7 @@ export class LightRefCache {
     const key = LightRefCache.#keyOf(slice.refName, id);
     if (LightRefCache.#rows.has(key) || LightRefCache.#inflight.has(key)) return;
     if (!isClientRuntimeRegistered()) return;
-    const read = (fetch as unknown as { [key: string]: unknown })[modelNames(slice.refName).lightModel];
+    const read = fetch[modelNames(slice.refName).lightModel];
     if (typeof read !== "function") {
       LightRefCache.#write(slice.refName, id, null);
       return;

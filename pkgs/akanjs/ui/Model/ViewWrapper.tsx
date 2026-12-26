@@ -3,9 +3,10 @@ import { cn } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { agentAttrs } from "../agentAttrs";
+import { classOfPressable, usePressable } from "../focusables";
 import { resetModels } from "./resetModels";
 import { useRowVerbTool } from "./useRowVerbTool";
 
@@ -26,9 +27,13 @@ export default function ViewWrapper({ children, slice, modelId, className, modal
     void storeDo[names.viewModel](id, { modal });
     resetModels(resets);
   });
+  const ref = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(ref);
   return (
     <div
-      className={cn("cursor-pointer", className)}
+      {...pressable}
+      ref={ref}
+      className={cn("cursor-pointer", classOfPressable(className, !!pressable))}
       onClick={(e) => {
         e.stopPropagation();
         void viewModel(modelId);

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readdir, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import type { AkanImageConfig } from "../imageConfig";
 import { ImageOptimizer } from "./imageOptimizer";
 
@@ -94,7 +95,7 @@ describe("ImageOptimizer", () => {
     optimizer = optimizerFor("cache");
   });
   afterAll(async () => {
-    await rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
   });
 
   test("re-encodes a png to webp when the client accepts it", async () => {
@@ -102,7 +103,7 @@ describe("ImageOptimizer", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/webp");
-    expect(res.headers.get("Vary")).toBe("Accept");
+    expect(res.headers.get("Vary")).toBe("Accept, Origin");
     expect(await new Bun.Image(Buffer.from(await res.arrayBuffer())).metadata()).toMatchObject({
       width: 32,
       format: "webp",
@@ -195,6 +196,54 @@ describe("ImageOptimizer", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Disposition")).toBe('attachment; filename="my_photo.webp"');
+  });
+
+  test("reads a local source once for all its cached answers, and again once the file is another one", async () => {
+    const source = path.join(root, "public/read-once.png");
+    const [first, second] = await Promise.all(
+      [40, 41].map(async (size) => await new Bun.Image(onePixelPng).resize(size).png().bytes()),
+    );
+    const padded = (bytes: Uint8Array) => Buffer.concat([bytes, Buffer.alloc(4_096 - bytes.byteLength)]);
+    await Bun.write(source, padded(first));
+    const { file } = Bun;
+    const reads: string[] = [];
+    const spy = spyOn(Bun, "file").mockImplementation(((target: string) => {
+      const opened = file(target);
+      const read = opened.arrayBuffer.bind(opened);
+      opened.arrayBuffer = () => {
+        reads.push(target);
+        return read();
+      };
+      return opened;
+    }) as typeof Bun.file);
+    try {
+      const local = optimizerFor("cache-read-once");
+      const widthOf = async () => {
+        const res = await local.handle(request("/read-once.png", 64, "image/webp"));
+        return (await new Bun.Image(Buffer.from(await res.arrayBuffer())).metadata()).width;
+      };
+      expect([await widthOf(), await widthOf(), await widthOf()]).toEqual([40, 40, 40]);
+      expect(reads.filter((target) => target === source)).toHaveLength(1);
+
+      const { atime, mtime } = await stat(source);
+      await Bun.write(source, padded(second));
+      await utimes(source, atime, mtime);
+      expect([await widthOf(), await widthOf()]).toEqual([41, 41]);
+      expect(reads.filter((target) => target === source)).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("encodes a source it knows again when the cached answer is gone", async () => {
+    const local = optimizerFor("cache-emptied");
+    const first = await local.handle(request("/photo.png", 32, "image/webp"));
+    await rm(path.join(root, "cache-emptied"), { recursive: true });
+    const again = await local.handle(request("/photo.png", 32, "image/webp"));
+
+    expect(again.headers.get("Content-Type")).toBe("image/webp");
+    expect(again.headers.get("ETag")).toBe(first.headers.get("ETag"));
+    expect(await cacheEntries("cache-emptied")).toHaveLength(1);
   });
 
   test("answers 304 for a matching if-none-match", async () => {
@@ -402,7 +451,9 @@ describe("ImageOptimizer", () => {
       const remote = optimizerFor("cache-private", {
         remotePatterns: [...remotePatterns, { protocol: "http", hostname: "127.0.0.1" }],
       });
-      expect((await remote.handle(request(url, 32, "image/webp"))).status).toBe(400);
+      const refused = await remote.handle(request(url, 32, "image/webp"));
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).toContain("images.dangerouslyAllowLocalIP");
       expect((await remote.handle(request(`http://127.0.0.1:${port}/photo.png`, 32, "image/webp"))).status).toBe(400);
 
       const parked = optimizerFor("cache-parked", { remotePatterns }, true, async () => [

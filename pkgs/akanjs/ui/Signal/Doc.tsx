@@ -88,7 +88,7 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
             className={buttonRecipe({ variant: "ghost", size: "sm" }, "font-mono text-foreground/80")}
           >
             {origin}
-            <AiOutlineCopy className="text-foreground/40" />
+            <AiOutlineCopy className="text-foreground/60" />
           </button>
         </Copy>
       </ToolbarField>
@@ -101,7 +101,7 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
             value={
               <>
                 <span className="max-w-40 truncate">{selectionLabel}</span>
-                <BiChevronDown className="text-foreground/40" />
+                <BiChevronDown className="text-foreground/60" />
               </>
             }
             content={
@@ -144,7 +144,7 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
       {onSearch ? (
         <Input
           className="ml-auto"
-          icon={<AiOutlineSearch className="text-foreground/40" />}
+          icon={<AiOutlineSearch className="text-foreground/60" />}
           iconClassName="-mr-8 z-10 pl-3"
           inputClassName="w-56 pl-9"
           nullable
@@ -156,6 +156,13 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
     </Toolbar>
   );
 };
+const accountIn = (jwt: string) => {
+  try {
+    return decodeJwtPayload<Account>(jwt);
+  } catch {
+    return null;
+  }
+};
 export interface DocAuthModalProps {
   children: ReactNode;
 }
@@ -164,7 +171,7 @@ export const DocAuthModal = ({ children }: DocAuthModalProps) => {
   const tryJwt = st.use.tryJwt({ agent: false });
   const [jwt, setJwt] = useState(tryJwt);
   const [modalOpen, setModalOpen] = useState(false);
-  const decodedAccount = jwt ? decodeJwtPayload<Account>(jwt) : null;
+  const decodedAccount = jwt ? accountIn(jwt) : null;
   const accountStr = JSON.stringify(decodedAccount ?? getDefaultAccount(), null, 2);
   return (
     <>
@@ -241,7 +248,7 @@ export const DocSignal = ({ refName, fetch = runtimeFetch }: DocSignalProps) => 
             <span className="text-lg font-bold">{refName}</span>
             <span className={docPill("muted")}>{l.trans(signalText.signal)}</span>
           </div>
-          {desc ? <div className="text-sm text-foreground/55">{desc}</div> : null}
+          {desc ? <div className="text-sm text-foreground/60">{desc}</div> : null}
         </div>
       }
     >

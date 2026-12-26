@@ -11,6 +11,7 @@ import {
   getArgumentValue,
   getTargetMetas,
 } from "@akanjs/devkit/command";
+import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,
@@ -105,6 +106,8 @@ afterEach(() => {
   mock.restore();
 });
 const track = tempRoots();
+
+const noLimitNamed = "--timeout=20000";
 
 describe("ApplicationCommand", () => {
   test("exposes command metadata and delegates normalized app creation", async () => {
@@ -240,6 +243,7 @@ describe("ApplicationCommand", () => {
       [5, "Option"],
       [6, "Option"],
       [7, "Option"],
+      [8, "Option"],
     ]);
     expect(getArgMetas(ApplicationCommand, "test")[0][1]).toMatchObject({
       name: "files",
@@ -261,9 +265,10 @@ describe("ApplicationCommand", () => {
       1,
       null,
       null,
+      null,
       false,
     );
-    await handler?.call(command, { name: "demo" }, [], true, true, 2, "local/junit/demo.xml", 20_000, true);
+    await handler?.call(command, { name: "demo" }, [], true, true, 2, "1/3", "local/junit/demo.xml", 20_000, true);
     expect(calls).toEqual([
       [
         { name: "demo" },
@@ -272,6 +277,7 @@ describe("ApplicationCommand", () => {
           files: ["lib/a/a.test.ts", "lib/b/b.test.ts"],
           coverage: false,
           parallel: 1,
+          shard: null,
           junit: null,
           timeout: null,
           live: false,
@@ -284,6 +290,7 @@ describe("ApplicationCommand", () => {
           files: [],
           coverage: true,
           parallel: 2,
+          shard: "1/3",
           junit: "local/junit/demo.xml",
           timeout: 20_000,
           live: true,
@@ -324,7 +331,11 @@ describe("ApplicationScript", () => {
   test("createApplication refuses an app name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const workspace = createFakeExecutor(
+      "workspace",
+      { getExecs: async () => [["shop"], ["util"], ["tool"]] },
+      recorder,
+    );
     script.applicationRunner.createApplication = async (...args) => {
       recorder.record("createApplication", ...args);
       return createFakeExecutor("app", { scanSync: async () => undefined }, recorder) as never;
@@ -332,10 +343,66 @@ describe("ApplicationScript", () => {
 
     for (const name of ["..", "../x", "a/b", "/tmp/x", ""])
       await expect(script.createApplication(name, workspace as never)).rejects.toThrow(
-        `${JSON.stringify(name)} is no app name; use letters, digits, - and _, starting with a lowercase letter or digit`,
+        `${JSON.stringify(name)} is no app name: it becomes a folder and part of a host name`,
       );
+    for (const [name, reason] of [
+      ["my_app", "Use my-app"],
+      ["2048", "starting with a letter"],
+      ["class", "reserved word"],
+      ["base", "the generated files already use"],
+      ["util", "is the name of libs/util"],
+      ["tool", "is the name of pkgs/tool"],
+      ["page", 'an app has a folder "page" inside'],
+      ["dist", "is never searched for apps and libraries"],
+    ] as const)
+      await expect(script.createApplication(name, workspace as never)).rejects.toThrow(reason);
 
     expect(recorder.names()).toEqual([]);
+  });
+
+  test("createApplication gives an app with a hyphen a module of its own that syncs", async () => {
+    const { root, workspace } = track(await createTempApp("demo"));
+    await CommandContainer.get(ApplicationScript).createApplication("my-app", workspace);
+
+    const read = async (file: string) => await Bun.file(path.join(root, "apps/my-app", file)).text();
+    expect(await read("lib/_myApp/myApp.service.ts")).toContain("class MyAppService extends serve(");
+    expect(await read("lib/srv.ts")).toContain("export const myApp = ServiceModel.from(MyAppService);");
+    expect(await read("server.ts")).toContain('new AkanServer("my-app", env');
+  });
+
+  test("sync leaves the record that doctor reads the freshness of generated files from", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    expect((await freshness()).status).toBe("unknown");
+
+    await CommandContainer.get(ApplicationScript).sync(app);
+    expect(await freshness()).toMatchObject({
+      status: "fresh",
+      message: expect.stringContaining("refreshed for demo at "),
+      targets: [{ target: "demo", reason: "Generated files were refreshed by akan sync demo." }],
+    });
+  });
+
+  test("sync that fails leaves a record too, so doctor names it until the next one passes", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const script = CommandContainer.get(ApplicationScript);
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
+
+    const scan = spyOn(app, "scanSync").mockRejectedValue(new Error("lib/post has two constants"));
+    await expect(script.sync(app)).rejects.toThrow("lib/post has two constants");
+    expect(await freshness()).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for demo at "),
+      refreshCommand: "akan sync demo",
+      verifyingCommands: ["akan verify demo"],
+      targets: [{ target: "demo", status: "stale", reason: "The last akan sync demo failed." }],
+    });
+
+    scan.mockRestore();
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
   });
 
   test("studio prints the URL of the view asked for on the app's running dev server", async () => {
@@ -688,6 +755,7 @@ describe("ApplicationScript", () => {
       "--coverage-reporter=text",
       "--coverage-reporter=lcov",
       `--coverage-dir=${path.join(root, "local", "coverage", ...dirs)}`,
+      noLimitNamed,
     ];
 
     await script.test(app, { write: false, coverage: true });
@@ -699,7 +767,7 @@ describe("ApplicationScript", () => {
       ["demo", coverageOf("apps", "demo")],
       ["shared", coverageOf("libs", "shared")],
       ["@sample/tool", coverageOf("pkgs", "@sample", "tool")],
-      ["@sample/tool", []],
+      ["@sample/tool", [noLimitNamed]],
     ]);
   });
 
@@ -727,8 +795,34 @@ describe("ApplicationScript", () => {
         "--parallel=2",
         `--timings=${path.join(root, "local", "test-timings", "pkgs", "@sample", "tool", "timings.json")}`,
         "--update-timings",
+        noLimitNamed,
       ],
-      [],
+      [noLimitNamed],
+    ]);
+  });
+
+  test("with --shard, runs that part of the files, cut the same on a machine with other timings", async () => {
+    const script = CommandContainer.get(ApplicationScript);
+    const { pkg } = track(await createTempPackage());
+    pkg.scan = (async () => undefined) as never;
+    script.applicationRunner.resolveTestPaths = () => [];
+    const flagsOf: string[][] = [];
+    script.applicationRunner.test = async (_target: unknown, _paths?: string[], flags?: string[]) => {
+      flagsOf.push(flags ?? []);
+    };
+
+    await script.test(pkg, { write: false, shard: "2/3" });
+    await script.test(pkg, { write: false, shard: "3/3", parallel: 2 });
+    for (const shard of ["4/3", "0/3", "3", "1/0", "a/b"])
+      await expect(script.test(pkg, { write: false, shard })).rejects.toMatchObject({
+        code: "usage",
+        exitCode: 2,
+        message: expect.stringContaining("--shard takes a part and the number of parts"),
+      });
+
+    expect(flagsOf).toEqual([
+      ["--shard=2/3", noLimitNamed],
+      ["--shard=3/3", "--parallel=2", noLimitNamed],
     ]);
   });
 
@@ -775,11 +869,11 @@ describe("ApplicationScript", () => {
 
     await script.test(pkg, { write: false, junit: path.relative(process.cwd(), outfile) });
 
-    expect(flagsOf).toEqual([["--reporter=junit", `--reporter-outfile=${outfile}`]]);
+    expect(flagsOf).toEqual([["--reporter=junit", `--reporter-outfile=${outfile}`, noLimitNamed]]);
     expect(existsSync(path.dirname(outfile))).toBe(true);
   });
 
-  test("with --timeout, hands bun the limit, and refuses one that is no whole number of milliseconds", async () => {
+  test("hands bun the limit of --timeout, or 20 s where bun would take 5, and refuses one that is no whole number of milliseconds", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const { pkg } = track(await createTempPackage());
     pkg.scan = (async () => undefined) as never;
@@ -789,11 +883,12 @@ describe("ApplicationScript", () => {
       flagsOf.push(flags ?? []);
     };
 
-    await script.test(pkg, { write: false, timeout: 20_000 });
+    await script.test(pkg, { write: false, timeout: 60_000 });
+    await script.test(pkg, { write: false });
     for (const timeout of [0, 1.5, Number.NaN])
       await expect(script.test(pkg, { write: false, timeout })).rejects.toThrow("--timeout takes a whole number");
 
-    expect(flagsOf).toEqual([["--timeout=20000"]]);
+    expect(flagsOf).toEqual([["--timeout=60000"], [noLimitNamed]]);
   });
 
   test("tests a library with --write false by scanning it, not syncing it", async () => {

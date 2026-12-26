@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { cpuMsOf } from "../test/testHelpers";
 import { ThemeValidator } from "./themeValidator";
 
 const validator = new ThemeValidator();
@@ -92,11 +93,8 @@ describe("ThemeValidator.parseThemeTokens", () => {
       `:root{---:${" ".repeat(100_000)}`,
       ":root{--background:#fff}".repeat(100_000),
       `${"@media x{".repeat(100_000)}:root{--background:#fff}`,
-    ]) {
-      const started = performance.now();
-      ThemeValidator.parseThemeTokens(css);
-      expect(performance.now() - started).toBeLessThan(1000);
-    }
+    ])
+      expect(cpuMsOf(() => ThemeValidator.parseThemeTokens(css))).toBeLessThan(1000);
   });
 });
 
@@ -147,5 +145,36 @@ describe("shipped framework palette", () => {
   test("pkgs/akanjs/ui/styles.css passes WCAG contrast for all scopes", () => {
     const violations = validator.validate(css);
     expect(violations).toEqual([]);
+  });
+
+  test("text keeps 4.5:1 and the edge of a field 3:1 wherever the components put them", () => {
+    const palettes = ThemeValidator.parseThemeTokens(css);
+    const faint = Object.entries(palettes).flatMap(([scope, tokens]) => {
+      const colorOf = (name: string) => ThemeValidator.parseHex(tokens[name]) ?? [0, 0, 0];
+      const surfaces = ["background", "card", "popover"];
+      const fills = Object.keys(tokens).filter((name) => `${name}-foreground` in tokens);
+      const needed: [ink: string, grounds: string[], ratio: number][] = [
+        ...fills.map((name): [string, string[], number] => [`${name}-foreground`, [name], 4.5]),
+        ...["info", "success", "warning", "destructive", "open"].map((name): [string, string[], number] => [
+          name,
+          surfaces,
+          4.5,
+        ]),
+        ["muted-foreground", surfaces, 4.5],
+        ["input", [...surfaces, "muted"], 3],
+      ];
+      return needed.flatMap(([ink, grounds, ratio]) =>
+        grounds
+          .filter((ground) => ThemeValidator.contrastRatio(colorOf(ink), colorOf(ground)) < ratio)
+          .map((ground) => `${scope} ${ink} on ${ground}`),
+      );
+    });
+    expect(Object.keys(palettes)).toHaveLength(3);
+    expect(faint).toEqual([]);
+  });
+
+  test("a new app starts from the same values, which its own styles.css writes out", () => {
+    const template = readFileSync(path.resolve(import.meta.dir, "../templates/app/page/styles.css.template"), "utf8");
+    expect(ThemeValidator.parseThemeTokens(template)).toEqual(ThemeValidator.parseThemeTokens(css));
   });
 });

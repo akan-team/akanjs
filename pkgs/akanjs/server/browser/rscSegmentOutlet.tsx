@@ -51,11 +51,15 @@ export function hasAkanSegmentOutlet(segmentKey: string): boolean {
   return Boolean(getStore().listeners.get(segmentKey)?.size);
 }
 
-export function commitAkanSegmentOutletPatch(segmentKey: string, thenable: RscSegmentThenable): boolean {
-  if (!hasAkanSegmentOutlet(segmentKey)) return false;
+export function layAkanSegmentOutletPatch(segmentKey: string, thenable: RscSegmentThenable): void {
   const store = getStore();
   store.entries.set(segmentKey, thenable);
   for (const listener of store.listeners.get(segmentKey) ?? []) listener();
+}
+
+export function commitAkanSegmentOutletPatch(segmentKey: string, thenable: RscSegmentThenable): boolean {
+  if (!hasAkanSegmentOutlet(segmentKey)) return false;
+  layAkanSegmentOutletPatch(segmentKey, thenable);
   return true;
 }
 

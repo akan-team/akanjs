@@ -47,6 +47,11 @@ export class InterruptTeardown {
     await this.#runTeardowns();
   }
 
+  /** Never resolves once a signal came: what the teardown cut short fails, and must not end the process before it. */
+  async unlessInterrupted() {
+    if (this.#interrupted) await new Promise<never>(() => undefined);
+  }
+
   #onSignal() {
     if (this.#interrupted) {
       for (const one of this.#teardowns) if (one.state !== "done") this.#report(one.abandoned);

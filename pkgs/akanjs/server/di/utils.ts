@@ -22,10 +22,7 @@ export interface DiModuleCandidate {
 }
 
 export const isDestroyableUse = (value: unknown): value is DestroyableUse =>
-  typeof value === "object" &&
-  value !== null &&
-  "onDestroy" in value &&
-  typeof (value as { onDestroy?: unknown }).onDestroy === "function";
+  typeof value === "object" && value !== null && "onDestroy" in value && typeof value.onDestroy === "function";
 
 export const normalizeServiceRefName = (refName: string) => {
   const normalized = lowerlize(refName);

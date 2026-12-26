@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import type { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import { staticName, uncast } from "./runtimeSyntax";
 import { RuntimeTypeNames } from "./runtimeTypeNames";

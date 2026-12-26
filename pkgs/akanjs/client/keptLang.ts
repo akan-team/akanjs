@@ -1,4 +1,5 @@
 import { CookieJar, LangChoice, Logger } from "akanjs/common";
+import { readPageCookies } from "../common/pageStorage";
 
 interface LangStore {
   get(): Promise<string | null>;
@@ -31,6 +32,6 @@ export class KeptLang {
 
   static inBrowser(locales: readonly string[]) {
     if (typeof document === "undefined") return undefined;
-    return LangChoice.known(CookieJar.parse(document.cookie).read(LangChoice.cookie).value, locales);
+    return LangChoice.known(CookieJar.parse(readPageCookies()).read(LangChoice.cookie).value, locales);
   }
 }

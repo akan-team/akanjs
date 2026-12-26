@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { getModifiers, parseSource, ts } from "../util/typescript";
 import { ExportReach } from "./exportReach";
 import { hasMacroImport } from "./moduleSyntax";
 import { ObjectModule } from "./objectModule";
@@ -56,6 +56,7 @@ export class ModuleParts {
   #partOfLocal = new Map<string, string>();
   #partOfPublic = new Map<string, string>();
   #lent = new Set<string>();
+  readonly #sources = new Map<string, string | null>();
 
   private constructor(sourceFile: ts.SourceFile) {
     this.#tree = sourceFile;
@@ -69,7 +70,7 @@ export class ModuleParts {
   //? null: the file stays one module (a shape this cannot place, or nothing to gain from parts).
   static read(source: string, file: string): ModuleParts | null {
     if (hasMacroImport(source) || source.includes(SHARED)) return null;
-    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ObjectModule.scriptKindOf(file));
+    const sourceFile = parseSource(file, source, ObjectModule.scriptKindOf(file));
     const parts = new ModuleParts(sourceFile);
     let prologue = true;
     for (const statement of sourceFile.statements) {
@@ -111,6 +112,10 @@ export class ModuleParts {
   }
 
   sourceOf(id: string, self: string): string | null {
+    return this.#sources.getOrInsertComputed(`${self}\n${id}`, () => this.#sourceNow(id, self));
+  }
+
+  #sourceNow(id: string, self: string): string | null {
     const part = this.#parts.find((candidate) => candidate.id === id);
     if (!part) return null;
     const reads = new Set(part.units.flatMap((unit) => [...unit.reads]));
@@ -413,6 +418,6 @@ export class ModuleParts {
   }
 
   static #has(node: ts.Node, kind: ts.SyntaxKind) {
-    return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
+    return ts.canHaveModifiers(node) && (getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
   }
 }

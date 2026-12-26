@@ -6,6 +6,7 @@ import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { AkanError } from "akanjs/base";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { createRequestStore } from "akanjs/fetch";
+import { TestFolders } from "../../test/testFolders";
 import type { RouteSeedIndex, RoutesManifest } from "../artifact";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { encodeBody } from "../contentEncoding";
@@ -248,6 +249,25 @@ async function withFullSsrCacheHarness<T>(
   }
 }
 
+describe("WebRouter file names", () => {
+  test("a name no file and no page has is a 404 the page worker is never asked for", async () => {
+    const seedIndex: RouteSeedIndex = {
+      entries: ["/:lang", "/:lang/about"].map((pattern) => ({ routeId: pattern, pattern, seeds: [] })),
+      globalLayoutFiles: [],
+    };
+    await withFullSsrCacheHarness(
+      async ({ fullSsr, fakeWorker }) => {
+        for (const pathname of ["/llms.txt", "/manifest.json", "/wp-login.php", "/apple-touch-icon.png", "/.env"]) {
+          const res = await fullSsr(new Request(`https://example.test${pathname}`));
+          expect(`${pathname} ${res.status} ${await res.text()}`).toBe(`${pathname} 404 Not Found`);
+        }
+        expect(fakeWorker.renderCalls).toHaveLength(0);
+      },
+      { seedIndex, web: { ssr: true, csr: false } },
+    );
+  });
+});
+
 describe("WebRouter RSC target normalization", () => {
   test("maps public host paths to the hidden basePath route for RSC navigation", () => {
     const target = new URL("https://akanjs.com/en/docs/intro/quickstart");
@@ -344,15 +364,15 @@ describe("WebRouter sub route host resolution", () => {
   }
 
   test("falls back to a host injected through AKAN_SUB_ROUTE_HOSTS", async () => {
-    await expect(rscBasePathFor({ host: "soft-angelo.try.example.test" })).resolves.toBeNull();
+    await expect(rscBasePathFor({ host: "soft-suite.try.example.test" })).resolves.toBeNull();
     await expect(
-      rscBasePathFor({ host: "soft-angelo.try.example.test" }, { env: "soft=soft-angelo.try.example.test" }),
+      rscBasePathFor({ host: "soft-suite.try.example.test" }, { env: "soft=soft-suite.try.example.test" }),
     ).resolves.toBe("soft");
   });
 
   test("keeps matching the hosts baked into the artifact", async () => {
     await expect(
-      rscBasePathFor({ host: "soft.example.test" }, { env: "soft=soft-angelo.try.example.test" }),
+      rscBasePathFor({ host: "soft.example.test" }, { env: "soft=soft-suite.try.example.test" }),
     ).resolves.toBe("soft");
   });
 
@@ -869,7 +889,7 @@ describe("WebRouter deep link associations", () => {
       },
       {
         targetName: "admin",
-        iosAppId: "com.puffinplanet.admin",
+        iosAppId: "com.acme.admin",
         androidAppId: "com.minimal.admin",
         domains: ["minimal.app"],
         iosTeamId: "ADMINTEAM",
@@ -900,7 +920,7 @@ describe("WebRouter deep link associations", () => {
         apps: [],
         details: [
           { appIDs: ["TEAMID.com.minimal.app"], components: [{ "/": "/*" }] },
-          { appIDs: ["ADMINTEAM.com.puffinplanet.admin"], components: [{ "/": "/*" }] },
+          { appIDs: ["ADMINTEAM.com.acme.admin"], components: [{ "/": "/*" }] },
         ],
       },
     });
@@ -910,7 +930,7 @@ describe("WebRouter deep link associations", () => {
     const association = await requestAppSiteAssociation("debug");
     expect(association.applinks.details.map((detail) => detail.appIDs)).toEqual([
       ["TEAMID.com.minimal.app", "TEAMID.com.minimal.app.debug"],
-      ["ADMINTEAM.com.puffinplanet.admin", "ADMINTEAM.com.puffinplanet.admin.debug"],
+      ["ADMINTEAM.com.acme.admin", "ADMINTEAM.com.acme.admin.debug"],
     ]);
   });
 
@@ -987,7 +1007,7 @@ const withArtifactFiles = async <T>(files: Record<string, string | Uint8Array>, 
     return await run();
   } finally {
     process.chdir(cwd);
-    fs.rmSync(root, { recursive: true, force: true });
+    TestFolders.removeNow(root);
   }
 };
 
@@ -1231,7 +1251,7 @@ describe("WebRouter public files and the web manifest", () => {
         { appDir },
       );
     } finally {
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
   });
 
@@ -1255,7 +1275,7 @@ describe("WebRouter public files and the web manifest", () => {
         { appDir },
       );
     } finally {
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
   });
 
@@ -1381,7 +1401,7 @@ describe("WebRouter page request metrics", () => {
       );
     } finally {
       process.chdir(cwd);
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
 
     expect(countOf("/docs") - docsBefore).toBe(1);
@@ -2619,8 +2639,8 @@ describe("WebRouter full SSR cache orchestration", () => {
       await response.text();
       return [response.headers.get("X-Akan-Cache"), response.headers.get("X-Akan-Cache-Reason")];
     };
-    const startedAt = Date.now();
-    const now = spyOn(Date, "now");
+    const startedAt = performance.now();
+    const now = spyOn(performance, "now");
     try {
       await withFullSsrCacheHarness(
         async ({ fullSsr }) => {

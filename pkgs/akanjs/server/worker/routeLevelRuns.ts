@@ -60,7 +60,7 @@ export class RouteLevelRuns {
   #start({ routeRender, children }: RouteLevel): PrestartedRun {
     const props = { children, params: this.#params, searchParams: this.#searchParams };
     const run: PrestartedRun = {
-      result: Promise.resolve().then(() => routeRender.render(props as never)),
+      result: Promise.resolve().then(() => routeRender.render(props)),
       failed: false,
     };
     run.result.catch(() => {

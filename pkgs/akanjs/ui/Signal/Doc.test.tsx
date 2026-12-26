@@ -19,7 +19,7 @@ beforeAll(async () => {
       origin: "http://localhost:8080",
       serializedSignal: {
         ping: { prefix: "ping", endpoint: { ping: endpointOf(["Public"]) }, origin: ["shared"] },
-        pong: { prefix: "pong", endpoint: { pong: endpointOf(["Admin"]) }, origin: ["shared", "sceny"] },
+        pong: { prefix: "pong", endpoint: { pong: endpointOf(["Admin"]) }, origin: ["shared", "shop"] },
       },
     },
   } as never);
@@ -42,14 +42,14 @@ describe("Signal.Doc without a fetch prop", () => {
 
   test("groups the sidebar by owning library, the app first", async () => {
     const html = await render(<Signal.Doc.Explorer groupBy="lib" />);
-    expect(html.indexOf(">sceny</div>")).toBeGreaterThan(-1);
-    expect(html.indexOf(">sceny</div>")).toBeLessThan(html.indexOf(">shared</div>"));
+    expect(html.indexOf(">shop</div>")).toBeGreaterThan(-1);
+    expect(html.indexOf(">shop</div>")).toBeLessThan(html.indexOf(">shared</div>"));
     expect(html).toContain("/pong/pong");
   });
 
   test("keeps only the named libraries and labels what a signal extends", async () => {
-    const html = await render(<Signal.Doc.Explorer libs={["sceny"]} />);
+    const html = await render(<Signal.Doc.Explorer libs={["shop"]} />);
     expect(html).not.toContain(">ping</button>");
-    expect(html).toContain("sceny (extends shared)");
+    expect(html).toContain("shop (extends shared)");
   });
 });

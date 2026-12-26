@@ -8,9 +8,10 @@ import {
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
+import { IndexOrder } from "./IndexOrder";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { SqlFrag } from "./types";
-import { encodeSqlValue, inlineParams } from "./values";
+import { encodeSqlValue, holdsObject, inlineParams } from "./values";
 
 /** What a condition leaves of an index on its field: the rows of one value, of each of several, or a stretch. */
 type Hold = "one" | "several" | "stretch";
@@ -68,6 +69,16 @@ export class ListRoutes {
     return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
   }
 
+  /**
+   * The index of the sort alone, for a filter no index is known to narrow; null for any other. One may answer it all the
+   * same, as for a field left out or an element of a list. It gives every match to be sorted, and those can be most rows.
+   */
+  unserved(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
+    const routes = this.besides(query ?? {}, new Set(), sort);
+    const [walk] = routes?.walks ?? [];
+    return routes && walk && !routes.narrow.length && !walk.paths.size ? routes : null;
+  }
+
   /** The indexes that narrow a filter by a condition on none of `paths`, and those in the order of its sort. */
   besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query);
@@ -78,16 +89,16 @@ export class ListRoutes {
 
   #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
     const keys = Object.keys(sort);
-    //? `SqliteDialect.createIndex` writes no direction, so an index is in the order of a sort in one direction alone.
-    if (!keys.length || new Set(Object.values(sort)).size > 1) return [];
-    const ordered = ListRoutes.#untied.has(keys[keys.length - 1]) ? keys : [...keys, "id"];
-    const walks = this.#indexes.flatMap(({ fields, where }) => {
-      const columns = Object.keys(fields);
-      const at = columns.indexOf(keys[0]);
-      if (at < 0 || ordered.some((key, idx) => columns[at + idx] !== key)) return [];
-      const lead = columns.slice(0, at);
+    if (!keys.length) return [];
+    const last = keys[keys.length - 1];
+    const terms = Object.entries(sort);
+    const ordered = ListRoutes.#untied.has(last) ? terms : [...terms, ["id", sort[last]] as const];
+    const walks = this.#indexes.flatMap((index) => {
+      const at = IndexOrder.placeOf(index, ordered);
+      if (at < 0 || !IndexOrder.wayOf(index, ordered)) return [];
+      const lead = Object.keys(index.fields).slice(0, at);
       if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return [];
-      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, where) ?? [];
+      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, index.where) ?? [];
     });
     return ListRoutes.#widest(walks);
   }
@@ -194,6 +205,7 @@ export class ListRoutes {
   #holdOf(path: string, { op, value }: DocumentOperatorNode): Hold | null {
     if (this.#compiler.isArrayPath(path)) return null;
     if (op === "empty" || (op === "eq" && value === null)) return "one";
+    if (holdsObject(value)) return null;
     const operands = (op !== "eq" && Array.isArray(value) ? value : [value]).map(encodeSqlValue);
     //? The `+` that keeps a condition off an index also takes the column's INTEGER affinity from it: '5' is then no 5.
     const isComparable = (operand: unknown) =>

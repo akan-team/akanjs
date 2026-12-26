@@ -1,16 +1,22 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, jest, mock, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CSR_DEV_PATCHING_MARKER, SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { MemoryLimit } from "akanjs/server/memoryLimit";
+import { TestFolders } from "../test/testHelpers";
 import { IncrementalBuilderHost } from "./incrementalBuilder.host";
 
 const originalSpawn = Bun.spawn;
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+});
 
 afterEach(() => {
+  jest.useRealTimers();
   (Bun as unknown as { spawn: typeof Bun.spawn }).spawn = originalSpawn;
   mock.restore();
 });
@@ -135,12 +141,12 @@ describe("IncrementalBuilderHost", () => {
     expect(onRestartReady).toHaveBeenCalledTimes(1);
     expect(host.status).toBe("ready");
 
-    // The flag is per-recycle: a later crash restart must not re-announce a boot artifact.
+    // After a crash as well: a save it was building, or one made since, is in the replacement's boot build alone.
     spawns[1]?.options.onExit?.();
     expect(spawns).toHaveLength(2);
     await wait(1_050);
     expect(spawns).toHaveLength(3);
-    expect(spawns[2]?.options.env?.AKAN_BUILDER_ANNOUNCE_BOOT).toBeUndefined();
+    expect(spawns[2]?.options.env?.AKAN_BUILDER_ANNOUNCE_BOOT).toBe("1");
 
     host.stop();
   });
@@ -255,7 +261,7 @@ describe("IncrementalBuilderHost", () => {
       expect(spawns[2]?.options.env?.AKAN_DEV_CSR_PATCHER).toBe("off");
       next.stop();
     } finally {
-      await rm(cwdPath, { recursive: true, force: true });
+      await TestFolders.remove(cwdPath);
     }
   });
 });

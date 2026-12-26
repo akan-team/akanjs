@@ -107,6 +107,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         @Suppress("DEPRECATION")
         messaging.deleteToken().addOnCompleteListener { task ->
             Router.lastToken = null
+            if (task.isSuccessful) Router.takeToken(app)
             if (task.isSuccessful) reply.resolve() else reply.reject(AkanNativeErrorCode.INTERNAL, task.exception?.message ?: "deleteToken failed")
         }
     }
@@ -132,7 +133,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
             Router.pendingActions.clear()
         }
         // A token that changed while no page listened goes to the first listener (C2), the latest only.
-        if (event == "token") Router.pendingToken?.let { Router.pendingToken = null; tokenChanged(it) }
+        if (event == "token") Router.takeToken(app)?.let(::tokenChanged)
     }
 
     override fun stopListening(event: String) {
@@ -141,7 +142,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
 
     private fun tokenChanged(token: String) {
         if ("token" in listening) events.token(PushToken(token = token, provider = PushProvider.FCM, platform = PushTokenPlatform.ANDROID))
-        else Router.pendingToken = token
+        else Router.keepToken(app, token)
     }
 
     private fun received(message: RemoteMessage) {
@@ -170,8 +171,18 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         }
     }
 
+    /** A tap is followed once. Android starts the activity for it in this app's name, whose PendingIntent it is. */
+    private fun isNewTap(intent: Intent): Boolean {
+        // getReferrer() answers with these extras before what Android itself knows.
+        val named = intent.hasExtra(Intent.EXTRA_REFERRER) || intent.hasExtra(Intent.EXTRA_REFERRER_NAME)
+        val from = context.activity.referrer?.host
+        // One nobody is named for is taken: a phone whose Android does not say would follow no tap at all.
+        return !named && (from == null || from == app.packageName) && !context.isReplay(intent)
+    }
+
     /** The message a notification tap carries in the activity's intent, or null. */
     private fun tapOf(intent: Intent?): PushAction? {
+        if (intent != null && !isNewTap(intent)) return null
         val extras: Bundle = intent?.extras ?: return null
         if (!extras.containsKey(PushLook.MESSAGE_ID)) return null
         val data = HashMap<String, Any>()
@@ -191,8 +202,6 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         /** Taps before the page listened (C2), the process's. */
         val pendingActions = ArrayList<PushAction>()
         var lastToken: String? = null
-        /** A token change no page heard yet (delivered on the first "token" listener). */
-        var pendingToken: String? = null
         var showInFront = false
         var soundInFront = false
         var except: PushPresentationExcept? = null
@@ -204,12 +213,24 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         }
         private val main = Handler(Looper.getMainLooper())
 
-        fun token(token: String) {
+        fun token(context: Context, token: String) {
             main.post {
-                if (token != lastToken) plugin?.get()?.tokenChanged(token) ?: run { if (lastToken != null) pendingToken = token }
+                if (token != lastToken) plugin?.get()?.tokenChanged(token) ?: keepToken(context, token)
                 lastToken = token
             }
         }
+
+        /** A token change no page heard yet. Stored: Firebase may start the process for it alone, long before a page opens. */
+        fun keepToken(context: Context, token: String) = store(context).edit().putString(TOKEN, token).apply()
+
+        fun takeToken(context: Context): String? {
+            val token = store(context).getString(TOKEN, null) ?: return null
+            store(context).edit().remove(TOKEN).apply()
+            return token
+        }
+
+        private fun store(context: Context) = context.getSharedPreferences("akan-native.push", Context.MODE_PRIVATE)
+        private const val TOKEN = "token"
 
         fun message(context: Context, message: RemoteMessage) {
             main.post {

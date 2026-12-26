@@ -20,6 +20,11 @@ describe.if(ConformanceEnv.has("postgres away", "postgres"))("a Postgres that go
 
   const insert = async (title: string, on: PostgresDatabase = database) =>
     await on.getConnection().prepare(`INSERT INTO "probe" ("title") VALUES ($1)`).run(title);
+  /** Refuses connections, and returns once the pool has been refused one: what it met first was a connection cut. */
+  const goAway = async () => {
+    await proxy.refuse();
+    while (!/ECONNREFUSED/.test(String(await failureOf(read())))) await Bun.sleep(1);
+  };
   const read = async () => await database.getConnection().prepare(`SELECT "title" FROM "probe"`).all();
   const stored = async () =>
     (
@@ -78,6 +83,48 @@ describe.if(ConformanceEnv.has("postgres away", "postgres"))("a Postgres that go
     expect(await stored()).toEqual(["back"]);
   });
 
+  test("answers all a page reads together at the first load after it is back", async () => {
+    const page = async () =>
+      await Promise.all([
+        read(),
+        database.getConnection().prepare(`SELECT count(*)::int AS "count" FROM "probe"`).all<{ count: number }>(),
+        database.transaction(read),
+      ]);
+    await insert("listed");
+    try {
+      await goAway();
+      expect(DatabaseUnavailableError.is(await failureOf(page()), "databaseUnreachable")).toBe(true);
+    } finally {
+      await proxy.accept();
+    }
+    await Bun.sleep(300);
+    expect(await page()).toEqual([[{ title: "listed" }], [{ count: 1 }], [{ title: "listed" }]]);
+  });
+
+  test("refuses at once while a try at a host that says nothing is under way", async () => {
+    await goAway();
+    await proxy.accept();
+    proxy.freeze();
+    try {
+      await Bun.sleep(300);
+      const trying = failureOf(read());
+      const waits: number[] = [];
+      for (let left = 40; left > 0; left--) {
+        const askedAt = performance.now();
+        expect(DatabaseUnavailableError.is(await failureOf(read()), "databaseUnreachable")).toBe(true);
+        waits.push(performance.now() - askedAt);
+        await Bun.sleep(10);
+      }
+      expect(waits[0]).toBeLessThan(400);
+      expect(Math.max(...waits.slice(1))).toBeLessThan(100);
+      proxy.thaw();
+      await trying;
+    } finally {
+      proxy.thaw();
+    }
+    while (await failureOf(read())) await Bun.sleep(10);
+  });
+
   test("ends a transaction whose connection is cut, and stores nothing its work goes on to write", async () => {
     let goOn!: () => void;
     const paused = new Promise<void>((resolve) => {
@@ -115,6 +162,12 @@ describe.if(ConformanceEnv.has("postgres away", "postgres"))("a Postgres that go
     expect(DatabaseUnavailableError.is(await failure, "databaseUnreachable")).toBe(true);
     await Bun.sleep(50);
     expect(await stored()).toEqual([]);
+    //? Postgres sees the cut only once the sleep is over, and an index build waits for the transaction until then.
+    await direct.database
+      .getConnection()
+      .execute(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND query LIKE '%pg_sleep(5)%'`,
+      );
   });
 
   test("tells a write whose answer never came apart from one that was never sent", async () => {

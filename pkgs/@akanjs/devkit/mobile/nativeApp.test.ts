@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { AkanPlugin, AkanRouteConfig } from "akanjs";
+import { iosSigningFromEnv } from "akanjs/native/api";
 import { BASE_PLUGINS } from "akanjs/native/config";
 import type { AkanNativeTarget } from "../akanConfig";
 import type { App } from "../command";
@@ -36,6 +37,7 @@ const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = [], web
     getConfig: async () => ({
       i18n: { locales: ["en", "ko"] },
       api: { prefix: "/api", websocketPrefix: "/ws" },
+      images: { remotePatterns: [] },
       routes,
       assets: { pruneFonts: true, keepFonts: [], webOnly },
     }),
@@ -171,8 +173,58 @@ describe("NativeApp", () => {
     });
   });
 
+  describe("the certificate and profile an iPhone build is signed with", () => {
+    const names = {
+      AKAN_NATIVE_IOS_IDENTITY: "Apple Distribution: Portal Inc. (ABCDE12345)",
+      AKAN_NATIVE_IOS_PROFILE: "secrets/portal.mobileprovision",
+      AKAN_NATIVE_IOS_WIDGETS_PROFILE: "secrets/widgets.mobileprovision",
+      AKAN_NATIVE_IOS_TEAM: "ABCDE12345",
+    };
+    const signing = async (build: (nativeApp: NativeApp) => Promise<unknown>) => {
+      const nativeApp = new NativeApp(fakeApp(), target(), "main");
+      const asked: unknown[] = [];
+      nativeApp.assembleWeb = async () => undefined as never;
+      nativeApp.prepare = async () =>
+        ({
+          config: {},
+          api: {
+            iosSigningFromEnv,
+            release: async ({ signing }: { signing?: unknown }) => {
+              asked.push(signing);
+              return {};
+            },
+            run: async ({ ios }: { ios?: { signing?: unknown } }) => asked.push(ios?.signing),
+          },
+        }) as never;
+      await build(nativeApp);
+      return asked[0];
+    };
+
+    test("the environment names them, and --team and --ad-hoc win over it", async () => {
+      Object.assign(process.env, names);
+      const named = {
+        identity: names.AKAN_NATIVE_IOS_IDENTITY,
+        provisioningProfile: names.AKAN_NATIVE_IOS_PROFILE,
+        widgetsProvisioningProfile: names.AKAN_NATIVE_IOS_WIDGETS_PROFILE,
+        teamId: "ABCDE12345",
+      };
+      try {
+        expect(await signing((app) => app.releaseIos())).toEqual(named);
+        expect(await signing((app) => app.releaseIos({ teamId: "OTHER12345", adHoc: true }))).toEqual({
+          ...named,
+          teamId: "OTHER12345",
+          distribution: "ad-hoc",
+        });
+        expect(await signing((app) => app.run("ios", { device: "Jane's iPhone" }))).toEqual(named);
+        expect(await signing((app) => app.run("android"))).toBeUndefined();
+      } finally {
+        for (const name of Object.keys(names)) delete process.env[name];
+      }
+    });
+  });
+
   describe("the public env a build inlined, recorded in its bundle.json", () => {
-    const publicEnv = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com" };
+    const publicEnv = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "acme.example" };
     const building = async (
       inlined: Record<string, string>,
       updates: AkanNativeTarget["updates"],
@@ -204,6 +256,7 @@ describe("NativeApp", () => {
         ({
           config: { updates: { channel: "production" } },
           api: {
+            iosSigningFromEnv: () => ({}),
             packUpdate: async ({ out, env }: { out: string; env?: Record<string, string> }) => {
               built.push("pack");
               packEnv.push(env ?? {});
@@ -230,7 +283,7 @@ describe("NativeApp", () => {
         files: 1,
         publicEnv,
         publicEnvHash: NativePublicEnv.hash(publicEnv),
-        serverUrl: "https://portal-main.akamir.com",
+        serverUrl: "https://portal-main.acme.example",
       });
       expect(pack.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
       await nativeApp.releaseIos();
@@ -238,12 +291,15 @@ describe("NativeApp", () => {
       expect(release.web.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
     });
 
-    test("an update hands its page the server the target names, as the store build does", async () => {
+    test("an update hands its page the server the target names, as the store build does, and the build its calls name", async () => {
       const { root, nativeApp, packEnv } = await building(publicEnv, updates, {
         serverUrl: { main: "https://api.example.com" },
+        buildNum: 7,
       });
       await nativeApp.packUpdate("android", { out: path.join(root, "out") });
-      expect(packEnv).toEqual([{ PUBLIC_AKAN_SERVER_URL: "https://api.example.com" }]);
+      expect(packEnv).toEqual([
+        { PUBLIC_AKAN_SERVER_URL: "https://api.example.com", PUBLIC_AKAN_APP_BUILD: "1.0.0+7" },
+      ]);
       const bundle = await Bun.file(path.join(root, "out/bundle.json")).json();
       expect(bundle.web.serverUrl).toBe("https://api.example.com");
     });
@@ -417,6 +473,79 @@ describe("NativeApp", () => {
     expect(() => NativeApp.assertInstaller("ios", true)).toThrow(/not for ios/);
   });
 
+  test("a Debian package is made beside the Linux app folder, with the installer or without, and nowhere else", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: () => ({ notice: null, unused: [] }),
+          build: async ({ linux }: { linux?: object }) => {
+            seen.push(linux);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("linux");
+    await nativeApp.build("linux", { packageAs: "deb" });
+    await nativeApp.build("linux", { packageAs: "deb", installer: true });
+    expect(seen).toEqual([undefined, { deb: true }, { appImage: true, deb: true }]);
+    await expect(nativeApp.build("macos", { packageAs: "deb" })).rejects.toThrow("is built on Linux");
+  });
+
+  test("a macOS package is made beside the app, and a signed one asks for its own identity", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const requests: unknown[] = [];
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: (_platform: string, _profile: string, request: object) => {
+            requests.push(request);
+            return { macos: {}, notice: null, unused: [] };
+          },
+          build: async ({ macos }: { macos?: object }) => {
+            seen.push(macos);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("macos", { installer: true });
+    await nativeApp.build("macos", { packageAs: "pkg", sign: true });
+    expect(requests).toEqual([
+      { sign: false, notarize: false, pkg: false },
+      { sign: true, notarize: false, pkg: true },
+    ]);
+    expect(seen).toEqual([{ dmg: true }, { pkg: true }]);
+    await expect(nativeApp.build("linux", { packageAs: "pkg" })).rejects.toThrow("is built on macOS");
+  });
+
+  test("a Windows package is made beside the app folder, with the installer or without, and nowhere else", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: () => ({ notice: null, unused: [] }),
+          build: async ({ windows }: { windows?: object }) => {
+            seen.push(windows);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("windows", { installer: true });
+    await nativeApp.build("windows", { packageAs: "msix" });
+    await nativeApp.build("windows", { packageAs: "msix", installer: true });
+    expect(seen).toEqual([{ installer: true }, { msix: true }, { installer: true, msix: true }]);
+    await expect(nativeApp.build("linux", { packageAs: "msix" })).rejects.toThrow("is built on Windows");
+  });
+
   test("opens a dev build on its target's home, the CSR shell under the locale, the device's language to pick", () => {
     expect(new NativeApp(fakeApp(), target({ indexPath: "/explore" })).startPath("en", "ios")).toBe(
       "/en/explore?csr=true&akanMobileTarget=default&akanMobileLang=device&akanMobileIndexPath=%2Fexplore",
@@ -494,7 +623,7 @@ describe("NativeApp", () => {
     await CsrArtifactBuilder.writePublicEnv(portal as unknown as App, {
       "process.env.AKAN_PUBLIC_APP_NAME": '"portal"',
       "process.env.AKAN_PUBLIC_ENV": '"main"',
-      "process.env.AKAN_PUBLIC_SERVE_DOMAIN": '"akamir.com"',
+      "process.env.AKAN_PUBLIC_SERVE_DOMAIN": '"acme.example"',
       "process.env.AKAN_PUBLIC_SERVER_URL": '"http://192.168.0.5:8080/api"',
     });
     const app = new NativeApp(portal as unknown as App, target({ basePath: undefined, permissions: ["push"] }));

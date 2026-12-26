@@ -59,8 +59,19 @@ interface PhoneProps {
   placeholder?: string;
   userId?: string;
   redirect?: string;
+  /** With both, Enter does what `PhoneSignRoute` does: a known number signs in, a new one starts a sign-up. */
+  signinHref?: string;
+  signupHref?: string;
 }
-export const Phone = ({ className, inputClassName, placeholder, userId, redirect }: PhoneProps) => {
+export const Phone = ({
+  className,
+  inputClassName,
+  placeholder,
+  userId,
+  redirect,
+  signinHref,
+  signupHref,
+}: PhoneProps) => {
   const { l } = usePage();
   const phone = st.use.phone();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,6 +83,8 @@ export const Phone = ({ className, inputClassName, placeholder, userId, redirect
     <Input
       inputRef={inputRef}
       type="tel"
+      autoComplete="tel"
+      aria-label={placeholder ?? l("user.phonePlaceholder")}
       maxLength={13}
       className={className}
       inputClassName={inputClassName}
@@ -79,8 +92,9 @@ export const Phone = ({ className, inputClassName, placeholder, userId, redirect
       value={phone}
       onChange={st.do.setPhone}
       onPressEnter={() => {
-        if (!userId || !isPhoneNumber(phone)) return;
-        void st.do.setPhoneInPrepareUser(userId, phone, { redirect });
+        if (!isPhoneNumber(phone)) return;
+        if (userId) void st.do.setPhoneInPrepareUser(userId, phone, { redirect });
+        else if (signinHref && signupHref) void st.do.startPhoneSign({ signinHref, signupHref });
       }}
       validate={(value) => true}
     />
@@ -92,10 +106,12 @@ interface PhoneCodeProps {
   submitOnComplete?: boolean;
 }
 export const PhoneCode = ({ className, submitOnComplete = true }: PhoneCodeProps) => {
+  const { l } = usePage();
   const phoneCode = st.use.phoneCode();
   return (
     <div className={cn("w-full pb-4", className)}>
       <CodeInput
+        label={l("user.verificationCode")}
         submitOnComplete={submitOnComplete}
         unitStyle="underline"
         value={phoneCode}
@@ -108,12 +124,23 @@ export const PhoneCode = ({ className, submitOnComplete = true }: PhoneCodeProps
 
 interface EmailCodeProps {
   className?: string;
+  unitStyle?: "box" | "underline";
+  unitClassName?: string;
 }
-export const EmailCode = ({ className }: EmailCodeProps) => {
+export const EmailCode = ({ className, unitStyle = "underline", unitClassName }: EmailCodeProps) => {
+  const { l } = usePage();
   const emailCode = st.use.emailCode();
   return (
     <div className={cn("w-full pb-4", className)}>
-      <CodeInput unitStyle="underline" value={emailCode} onChange={st.do.setEmailCode} maxNum={6} />
+      <CodeInput
+        label={l("user.verificationCode")}
+        name="emailCode"
+        unitStyle={unitStyle}
+        unitClassName={unitClassName}
+        value={emailCode}
+        onChange={st.do.setEmailCode}
+        maxNum={6}
+      />
     </div>
   );
 };
@@ -123,9 +150,11 @@ interface NameProps {
   inputClassName?: string;
   placeholder?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  userId?: string;
+  redirect?: string;
 }
 
-export const Name = ({ className, inputClassName, placeholder, onKeyDown }: NameProps) => {
+export const Name = ({ className, inputClassName, placeholder, onKeyDown, userId, redirect }: NameProps) => {
   const { l } = usePage();
   const userForm = st.use.userForm();
   return (
@@ -134,11 +163,16 @@ export const Name = ({ className, inputClassName, placeholder, onKeyDown }: Name
       inputStyleType="underline"
       className={className}
       inputClassName={inputClassName}
-      onKeyDown={onKeyDown}
       placeholder={placeholder ?? l("user.namePlaceholder")}
       validate={(value: string) => (value.length >= 2 && value.length <= 20 ? true : l("user.nameLength"))}
       value={userForm.name ?? ""}
       onChange={st.do.setNameOnUser}
+      onKeyDown={onKeyDown}
+      onPressEnter={(_, event) => {
+        if (event.nativeEvent.isComposing || !userId || !redirect) return;
+        if (!userForm.name || userForm.name.length < 2) return;
+        void st.do.setNameOfPrepareUser(userId, userForm.name, { redirect });
+      }}
     />
   );
 };
@@ -173,6 +207,8 @@ interface AccountIdProps {
   placeholder?: string;
   redirect: string;
   requestEmailCode?: boolean;
+  /** The sign-up already under way: Enter puts the address on it, as `SubmitAccountId` does, instead of opening one. */
+  userId?: string;
 }
 
 export const AccountId = ({
@@ -182,12 +218,16 @@ export const AccountId = ({
   placeholder,
   redirect,
   requestEmailCode,
+  userId,
 }: AccountIdProps) => {
   const { l } = usePage();
   const accountId = st.use.accountId();
   return (
     <Input.Email
       autoFocus
+      name="email"
+      autoComplete="email"
+      aria-label={placeholder ?? l("user.emailPlaceholder")}
       inputStyleType={inputStyleType}
       className={className}
       inputClassName={inputClassName}
@@ -196,7 +236,8 @@ export const AccountId = ({
       onChange={st.do.setAccountId}
       onPressEnter={() => {
         if (!accountId || !isEmail(accountId)) return;
-        void st.do.generatePrepareUserWithAccountId({ redirect, requestEmailCode });
+        if (userId) void st.do.setAccountIdInPrepareUser(userId, { redirect });
+        else void st.do.generatePrepareUserWithAccountId({ redirect, requestEmailCode });
       }}
       validate={(value) => isEmail(value)}
     />
@@ -205,18 +246,27 @@ export const AccountId = ({
 
 interface PasswordWithConfirmProps {
   className?: string;
+  inputClassName?: string;
+  hasLabel?: boolean;
   userId: string;
   redirect: string;
 }
-export const PasswordWithConfirm = ({ className, userId, redirect }: PasswordWithConfirmProps) => {
+export const PasswordWithConfirm = ({
+  className,
+  inputClassName,
+  hasLabel = true,
+  userId,
+  redirect,
+}: PasswordWithConfirmProps) => {
   const { l } = usePage();
   const password = st.use.password();
   const passwordConfirm = st.use.passwordConfirm();
   return (
     <div className={cn("flex w-full flex-col gap-2", className)}>
       <Field.Password
-        label={l("user.password")}
-        desc={l("user.password.desc")}
+        label={hasLabel ? l("user.password") : undefined}
+        desc={hasLabel ? l("user.password.desc") : undefined}
+        inputClassName={inputClassName}
         value={password}
         onChange={st.do.setPassword}
         showConfirm
@@ -235,10 +285,13 @@ interface NicknameProps {
   className?: string;
   inputClassName?: string;
   placeholder?: string;
+  userId?: string;
+  redirect?: string;
 }
-export const Nickname = ({ className, inputClassName, placeholder }: NicknameProps) => {
+export const Nickname = ({ className, inputClassName, placeholder, userId, redirect }: NicknameProps) => {
   const { l } = usePage();
   const userForm = st.use.userForm();
+  const isNicknameValid = !!userForm.nickname && userForm.nickname.length >= 2 && userForm.nickname.length <= 20;
   return (
     <Input
       autoFocus
@@ -250,6 +303,11 @@ export const Nickname = ({ className, inputClassName, placeholder }: NicknamePro
       }
       value={userForm.nickname}
       onChange={st.do.setNicknameOnUser}
+      onPressEnter={(_, event) => {
+        if (event.nativeEvent.isComposing || redirect === undefined || !isNicknameValid) return;
+        if (userId) void st.do.setNicknameOfPrepareUser(userId, { redirect });
+        else void st.do.setNicknameOfSelf({ redirect });
+      }}
     />
   );
 };
@@ -265,7 +323,7 @@ export const SubmitNicknameOfPrepareUser = ({ redirect, userId, className }: Sub
   return (
     <button
       type="button"
-      className={cn(buttonRecipe({ variant: "default" }, "border-primary-light bg-primary-light"), className)}
+      className={cn(buttonRecipe({ variant: "primary" }), className)}
       disabled={!userForm.nickname || userForm.nickname.length < 2 || userForm.nickname.length > 20}
       onClick={() => {
         void st.do.setNicknameOfPrepareUser(userId, { redirect });
@@ -286,7 +344,7 @@ export const SubmitNickname = ({ redirect, className }: SubmitNicknameProps) => 
   return (
     <button
       type="button"
-      className={cn(buttonRecipe({ variant: "default" }, "border-primary-light bg-primary-light"), className)}
+      className={cn(buttonRecipe({ variant: "default" }), className)}
       disabled={!userForm.nickname || userForm.nickname.length < 2 || userForm.nickname.length > 20}
       onClick={() => {
         void st.do.setNicknameOfSelf({ redirect });

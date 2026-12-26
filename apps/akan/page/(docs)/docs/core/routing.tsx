@@ -22,7 +22,7 @@ const routeFiles = [
   },
   {
     name: "path.tsx",
-    en: "A segment as one file: project.tsx serves /:lang/project. Never an uppercase first letter.",
+    en: "A segment as one file: project.tsx serves /:lang/project, 소개.tsx serves /:lang/소개. Never an uppercase first letter.",
     ko: "세그먼트를 파일 하나로 선언합니다. project.tsx는 /:lang/project를 제공하며, 대문자로 시작할 수 없습니다.",
   },
   {
@@ -45,13 +45,13 @@ const routeFiles = [
 const crawlerFiles = [
   {
     name: "/robots.txt",
-    en: "Opens public pages to every crawler, AI crawlers included, and closes the API and admin paths.",
-    ko: "AI 크롤러를 포함한 모든 크롤러에게 공개 페이지를 열고, API와 관리자 경로는 닫습니다.",
+    en: "Opens public pages to every crawler, AI ones included, closes the API and admin pages, and names the sitemap.",
+    ko: "AI 크롤러를 포함한 모든 크롤러에게 공개 페이지를 열고, API와 관리자 페이지는 닫고, sitemap을 알립니다.",
   },
   {
     name: "/sitemap.xml",
-    en: "Lists every static page once per locale; a page with a [param] segment is left out.",
-    ko: "정적 페이지를 언어마다 모두 나열합니다. [param] 세그먼트가 있는 페이지는 빠집니다.",
+    en: "Lists every static page a signed-out visitor can open, once per locale, except noindex and closed ones.",
+    ko: "로그인 없이 열 수 있는 정적 페이지를 언어마다 나열합니다. noindex나 robots.txt가 닫은 페이지는 빠집니다.",
   },
 ];
 
@@ -466,6 +466,24 @@ export default page()
               ko: "head는 root부터 아래로 병합됩니다. 더 깊은 .head()는 <title>, name이나 property가 같은 meta, canonical·manifest·icon link를 덮어쓰고 나머지는 그대로 둡니다. canonical link와 og:url은 URL 하나를 가리키므로, 페이지는 레이아웃의 것을 물려받지 않고 자기 .head()에 적은 것만 씁니다. og:image나 twitter:image를 적은 레벨은 물려받은 og:image:*, twitter:image:* 태그를 버리고, viewport의 themeColor는 .head()가 적은 theme-color meta에 자리를 내줍니다. 병합되는 것은 .head()뿐입니다. 컴포넌트 안에 쓴 <title>이나 <meta>는 병합되지 않고 그대로 렌더링되므로 <title>이 둘 생길 수 있습니다. <title>의 자식은 문자열 하나로 쓰고, 값이 들어가면 template literal을 사용합니다. hreflang alternate는 Akan이 locale마다 직접 넣으므로 적지 않습니다. page() 체인은 모듈의 유일한 export여야 하며, .param(), .prompt(), .app()의 이름은 문자열 리터럴로 씁니다.",
             })}
           </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().",
+              ko: ".head()가 하나도 없으면 제목은 AKAN_PUBLIC_APP_NAME이고 링크 미리보기에는 설명도 그림도 없습니다. root 레이아웃의 .head()에 한 번 적으면 모든 페이지에 들어갑니다. og:image, og:url, twitter:image에 경로만 적어도 전체 주소로 나갑니다. 일부 언어에만 있는 페이지는 자기 .head()에 그 언어의 hreflang link를 직접 적습니다.",
+            })}
+          </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "A CSR app takes only the <title> of a .head(). It writes it once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.",
+              ko: "CSR 앱은 .head()에서 <title>만 읽습니다. 페이지가 그려진 뒤에 바꾸며, 데이터를 기다리는 .head()가 답할 때까지는 앞 페이지의 제목을 둡니다. 앱이 document.title에 직접 적은 제목이 있으면 그 제목을 그대로 둡니다.",
+            })}
+          </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "Give every page a <title> and one <h1>. After a move inside the app a screen reader says the title, and where the pressed link is gone the keyboard goes on from the <h1>, or from <main>. Going back returns the focus to that link. A field the page focuses itself, and an open dialog, keep it.",
+              ko: "모든 페이지에 <title>과 <h1> 하나를 두세요. 앱 안에서 페이지를 옮기면 스크린 리더가 제목을 읽고, 누른 링크가 사라졌으면 키보드 포커스는 <h1>이나 <main>에서 이어집니다. 뒤로 가면 누른 링크로 돌아옵니다. 페이지가 직접 포커스를 준 입력란이나 열린 대화 상자가 있으면 그대로 둡니다.",
+            })}
+          </Docs.Alert>
         </Scroll.Slide>
         <Divider />
 
@@ -674,8 +692,8 @@ export default rootLayout()
               </div>
               <div className="mt-2">
                 {l.trans({
-                  en: 'fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.',
-                  ko: '두 번째 인자로 { path }도 받습니다. path는 방문자가 요청한 앱 안 경로와 쿼리이며, MCP가 화면 목록을 만들 때는 undefined입니다. fn은 async여도 되고 router.redirect(href), router.notFound(), getSelf({ unauthorize: "/signin" }) 중 하나를 호출해 거절하며, @libs/shared/webkit의 signedIn({ path })이 로그인 URL에 ?redirect=<path>를 붙여 마지막 호출을 대신합니다.',
+                  en: 'fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) makes that last call with ?redirect=<path> on the sign-in URL. Both come from @libs/shared/webkit.',
+                  ko: '두 번째 인자로 { path }도 받습니다. path는 방문자가 요청한 앱 안 경로와 쿼리이며, MCP가 화면 목록을 만들 때는 undefined입니다. fn은 async여도 되고 router.redirect(href), router.notFound(), getSelf({ unauthorize: "/signin" }) 중 하나를 호출해 거절하며, signedIn({ path })이 로그인 URL에 ?redirect=<path>를 붙여 마지막 호출을 대신합니다. getSelf와 signedIn은 @libs/shared/webkit에서 가져옵니다.',
                 })}
               </div>
             </div>
@@ -827,11 +845,15 @@ export default rootLayout()
             language="yaml"
             code={`User-agent: *
 Allow: /
-Disallow: /api
-Disallow: /_akan
-Disallow: /admin
-Disallow: /manager
-Disallow: /private`}
+Allow: /_akan/client/
+# … styles, fonts and images the same way
+Disallow: /api/
+Disallow: /_akan/
+Disallow: /en/admin$
+Disallow: /en/admin/
+# … /manager and /private, and every locale, the same way
+
+Sitemap: https://example.com/sitemap.xml`}
           />
           <Docs.Alert type="info">
             {l.trans({
@@ -923,10 +945,10 @@ Disallow: /private`}
             title="library route mapping"
             language="bash"
             code={`# Source in a library
-libs/shared/page/login/_index.tsx
+libs/shared/page/oauth/consent/_index.tsx
 
 # Browser request
-/login`}
+/oauth/consent`}
           />
           <Docs.Alert type="info">
             {l.trans({
@@ -957,8 +979,8 @@ export default page()
           />
           <Docs.Alert type="info">
             {l.trans({
-              en: "On a _layout file, devOnly removes every route under that directory too, so a whole dev-only section can be marked once. Write it as a literal true or false.",
-              ko: "_layout 파일에 지정하면 그 디렉토리 아래 라우트가 모두 함께 제외되므로 개발 전용 구역 전체를 한 번에 표시할 수 있습니다. 값은 리터럴 true 또는 false로 작성합니다.",
+              en: "On a _layout file, devOnly removes every route under that directory too, so a whole dev-only section can be marked once. Write it as a literal true or false, in place or in a const of the same file. After settings from another file, end with it: { ...shared, devOnly: false }. The build stops on one it cannot read.",
+              ko: "_layout 파일에 지정하면 그 디렉토리 아래 라우트가 모두 함께 제외되므로 개발 전용 구역 전체를 한 번에 표시할 수 있습니다. 값은 그 자리나 같은 파일의 const에 리터럴 true 또는 false로 작성합니다. 다른 파일의 설정을 합칠 때는 { ...shared, devOnly: false }처럼 끝에 적습니다. 빌드가 읽을 수 없는 값이면 빌드가 멈춥니다.",
             })}
           </Docs.Alert>
         </Scroll.Slide>

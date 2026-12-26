@@ -1,10 +1,20 @@
 import { getEnv } from "akanjs/base";
-import { AbortSignals, Backoff, isRecord, Logger, type RetryPolicy, sessionTokenContract } from "akanjs/common";
+import {
+  AbortSignals,
+  Backoff,
+  isRecord,
+  LineReturn,
+  Logger,
+  type RetryPolicy,
+  sessionTokenContract,
+} from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
+import { appBuildContract } from "../../common/appBuild";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
 import { FetchClientError } from "./fetchClientError";
+import { keepBody } from "./keptBodies";
 import { LiveReads } from "./liveReads";
 import {
   type ErrorConstructor,
@@ -12,7 +22,9 @@ import {
   type RestoredError,
   restoreRemoteError,
 } from "./remoteError";
-import { DEFAULT_TIMEOUT_MS } from "./requestScope";
+import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders } from "./requestScope";
+import { shellAppBuild } from "./shellAppBuild";
+import { unansweredRead } from "./unansweredRead";
 
 export interface HttpClientOptions {
   headers?: Record<string, string>;
@@ -27,15 +39,22 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
   /** The endpoint's own `timeout`, before which none of its answers is late. */
   declaredTimeout?: number;
   idempotencyKey?: string;
+  /** Goes on once the page is gone; a query ignores it. */
+  keepalive?: boolean;
   signal?: AbortSignal;
+}
+
+interface BodyReading {
+  signal?: AbortSignal;
+  isMutation: boolean;
+  /** Called at the head and at each part of the body, by a query whose silent answer another try replaces. */
+  heard?: () => void;
 }
 
 interface SentRequest {
   method: HttpMutationMethod;
   body: FormData | Record<string, unknown>;
 }
-
-const jsonContentType = /^application\/(?:[\w.+-]+\+)?json\b/i;
 
 const transportErrorKeyMap = {
   408: "base.error.gatewayTimeout",
@@ -55,14 +74,24 @@ const retryableKeys = new Set([
   "base.error.tooManyRequests",
   "base.error.idempotencyInFlight",
 ]);
+const isRateLimited = (error: unknown) => (error as RestoredError | undefined)?.error === "base.error.tooManyRequests";
 const unexpectedResponseKey = "base.error.unexpectedResponse";
 const dictionaryErrorKey = /^\w+\.error\./;
 const transportDetailLimit = 200;
 //* A timer set past 2^31 - 1 ms fires at once.
 const maxTimerMs = 0x7fffffff;
 const defaultAttempts = 4;
-const defaultTryTimeoutMs = 15_000;
-
+const reachTimeoutMs = 5_000;
+//? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
+const bodySilenceMs = DEFAULT_TRY_TIMEOUT_MS;
+const isSentTo = (server: string, { baseUrl }: FetchOptions): boolean => {
+  if (!baseUrl) return true;
+  try {
+    return new URL(baseUrl).origin === new URL(server).origin;
+  } catch {
+    return true;
+  }
+};
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
   readonly baseUrl: string;
@@ -78,6 +107,10 @@ export class HttpClient {
   /** Abandons every request this client has out, and refuses each one it is asked for after. */
   abort(reason?: unknown) {
     this.#sent.abort(reason);
+  }
+  //? A call aimed at another server by name has nothing to do with the one the app leaves: a sign-in there goes on.
+  #leftSignal(options: FetchOptions): AbortSignal | null {
+    return isSentTo(this.baseUrl, options) ? this.#sent.signal : null;
   }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
   setTimeout(timeout?: number | false) {
@@ -97,9 +130,13 @@ export class HttpClient {
     const traceparent = TraceContext.outbound();
     return traceparent ? { traceparent } : {};
   }
-  static callerHeaders(ownOrigin: boolean): Record<string, string> {
+  static callerHeaders(ownOrigin: boolean, origin?: string): Record<string, string> {
     const asksForTokens = ownOrigin && !HttpClient.#isServerRenderedPage();
-    return { ...HttpClient.traceHeaders(), ...(asksForTokens ? sessionTokenContract.makeHeaders() : {}) };
+    return {
+      ...HttpClient.traceHeaders(),
+      ...ownCallHeaders(origin),
+      ...(asksForTokens ? sessionTokenContract.makeHeaders() : {}),
+    };
   }
   static #isServerRenderedPage() {
     try {
@@ -115,7 +152,9 @@ export class HttpClient {
   }
   // Without `Accept: application/json` a proxy takes this call for a navigation and answers with its own HTML page.
   #makeHeaders(headers: Record<string, string>, options: FetchOptions) {
-    return { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
+    const named = { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
+    const app = isSentTo(this.baseUrl, options) ? shellAppBuild() : null;
+    return app ? { ...named, Accept: appBuildContract.acceptOf(named.Accept, app) } : named;
   }
   async get<Returns = unknown>(url: string, options: FetchOptions = {}): Promise<Returns> {
     return await this.#request<Returns>(
@@ -124,10 +163,24 @@ export class HttpClient {
       options,
     );
   }
-  #makeReqContent(data: FormData | Record<string, unknown>): { body: BodyInit; headers: Record<string, string> } {
+  #makeReqContent(
+    data: FormData | Record<string, unknown>,
+    options: FetchOptions,
+  ): { body: BodyInit; headers: Record<string, string> } {
     // No Content-Type: fetch adds the boundary, and a bare "multipart/form-data" throws ERR_FORMDATA_PARSE_ERROR.
     if (data instanceof FormData) return { body: data, headers: {} };
+    const type = new Headers({ ...this.#headers, ...options.headers }).get("content-type");
+    if (type?.startsWith("application/x-www-form-urlencoded"))
+      return { body: HttpClient.#formBodyOf(data), headers: {} };
     return { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } };
+  }
+  static #formBodyOf(data: Record<string, unknown>) {
+    const form = new URLSearchParams();
+    for (const [key, value] of Object.entries(data))
+      for (const item of Array.isArray(value) ? (value as unknown[]) : [value])
+        if (item !== null && item !== undefined)
+          form.append(key, typeof item === "object" ? JSON.stringify(item) : String(item));
+    return form.toString();
   }
   async send<Returns = unknown>(
     method: HttpMutationMethod,
@@ -135,7 +188,7 @@ export class HttpClient {
     data: FormData | Record<string, unknown>,
     options: FetchOptions = {},
   ): Promise<Returns> {
-    const { body, headers } = this.#makeReqContent(data);
+    const { body, headers } = this.#makeReqContent(data, options);
     return await this.#request<Returns>(
       this.#resolveUrl(url, options),
       { method, body, headers: this.#makeHeaders(headers, options) },
@@ -169,12 +222,12 @@ export class HttpClient {
    * a mutation is sent once, since no key can replay a stream.
    */
   async open(url: string, sent: SentRequest | null, options: FetchOptions = {}): Promise<Response> {
-    const { body, headers } = sent ? this.#makeReqContent(sent.body) : { body: undefined, headers: {} };
+    const { body, headers } = sent ? this.#makeReqContent(sent.body, options) : { body: undefined, headers: {} };
     const init: RequestInit = {
       ...(sent ? { method: sent.method, body } : {}),
       headers: this.#makeHeaders({ ...headers, Accept: "application/json, */*" }, options),
     };
-    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const joined = AbortSignals.join([options.signal, this.#leftSignal(options)]);
     if (sent) EarlyReadsSlot.get()?.drop();
     const deadline = this.#deadlineOf(init, options);
     const retry = sent ? null : (options.retry ?? this.#retry) || null;
@@ -189,12 +242,20 @@ export class HttpClient {
     }
   }
 
-  //? Not `AbortSignal.timeout`, which cannot be called off once the head is in and would cut the body.
-  static #headLimit(ms: number) {
+  //? Not `AbortSignal.timeout`, which cannot be put off as a body comes in and would cut one still on its way.
+  static #silenceLimit(ms: number) {
     const budget = new AbortController();
     const expire = () => budget.abort(new DOMException("The request timed out.", "TimeoutError"));
-    const timer = ms <= maxTimerMs ? setTimeout(expire, Math.max(1, ms)) : undefined;
-    return { signal: budget.signal, lift: () => clearTimeout(timer) };
+    const startOf = (wait: number) => (wait <= maxTimerMs ? setTimeout(expire, Math.max(1, wait)) : undefined);
+    let timer = startOf(ms);
+    return {
+      signal: budget.signal,
+      heard: (wait: number) => {
+        clearTimeout(timer);
+        timer = startOf(wait);
+      },
+      lift: () => clearTimeout(timer),
+    };
   }
 
   //? No try follows the last one, so cutting it would only lose its answer.
@@ -202,7 +263,7 @@ export class HttpClient {
     attempt: number,
     retry: RetryPolicy | null,
     { declaredTimeout }: FetchOptions,
-    fallback: number | false = defaultTryTimeoutMs,
+    fallback: number | false = DEFAULT_TRY_TIMEOUT_MS,
   ) {
     const named = retry?.tryTimeout ?? fallback;
     if (!retry || attempt >= (retry.attempts ?? defaultAttempts)) return null;
@@ -217,11 +278,12 @@ export class HttpClient {
     signal?: AbortSignal,
   ): Promise<Response> {
     if (signal?.aborted) throw this.abortError(signal);
-    const limit = HttpClient.#headLimit(Math.min(deadline - Date.now(), tryTimeout ?? Number.POSITIVE_INFINITY));
+    const limit = HttpClient.#silenceLimit(Math.min(deadline - Date.now(), tryTimeout ?? Number.POSITIVE_INFINITY));
     const joined = AbortSignals.join([signal, limit.signal]);
     try {
       const res = await this.#fetch(url, { ...init, signal: joined.signal }, signal);
-      if (!res.ok) throw this.#refusalOf(url, res, await this.#readBody(url, res, signal));
+      if (!res.ok)
+        throw this.#refusalOf(url, res, await this.#readBody(url, res, { signal, isMutation: !!init.method }));
       return res;
     } catch (error) {
       joined.dispose();
@@ -234,16 +296,29 @@ export class HttpClient {
   //* A mutation retries only under an Idempotency-Key — named, or minted once for every try of this call — so a try
   //* whose answer was lost runs once on the server. An upload is sent once: its body may be a stream already read.
   async #request<Returns>(url: string, init: RequestInit, options: FetchOptions = {}): Promise<Returns> {
-    const retry = options.retry ?? this.#retry;
     const mutation = !!init.method && init.method !== "GET";
+    const retry = options.retry ?? this.#retry;
     const idempotencyKey = options.idempotencyKey ?? (retry && mutation ? HttpClient.#uuid() : undefined);
-    const sent: RequestInit = idempotencyKey
-      ? { ...init, headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
-      : init;
+    const release = mutation && options.keepalive ? keepBody(init.body) : null;
+    const sent: RequestInit = {
+      ...init,
+      ...(release ? { keepalive: true } : {}),
+      ...(idempotencyKey
+        ? { headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey } }
+        : {}),
+    };
     const policy = retry && !(init.body instanceof FormData) ? retry : null;
+    const unanswered =
+      policy && "untilAnswered" in policy
+        ? unansweredRead(policy, {
+            retryWait: HttpClient.retryWait,
+            isReached: () => HttpClient.#isReached(url),
+            declaredTimeout: options.declaredTimeout,
+          })
+        : undefined;
     //? The budget is the call's, not each try's: every try and every wait between them share one deadline.
     const deadline = this.#deadlineOf(init, options);
-    const joined = AbortSignals.join([options.signal, this.#sent.signal]);
+    const joined = AbortSignals.join([options.signal, this.#leftSignal(options)]);
     const { signal } = joined;
     const early = EarlyReadsSlot.get();
     if (mutation) early?.drop();
@@ -251,10 +326,19 @@ export class HttpClient {
     try {
       //? A write still running after its try was cut answers the next one `idempotencyInFlight`, which spends tries fast.
       const tryTimeoutOf = (attempt: number) =>
-        HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
-      const send = (attempt: number) => this.#requestOnce<Returns>(url, sent, deadline, tryTimeoutOf(attempt), signal);
-      return await this.#retrying(send, { deadline, retry: policy, signal });
+        unanswered
+          ? unanswered.tryTimeout()
+          : HttpClient.#tryTimeoutOf(attempt, policy, options, mutation ? false : undefined);
+      const send = (attempt: number) =>
+        this.#requestOnce<Returns>(url, sent, {
+          deadline,
+          tryTimeout: tryTimeoutOf(attempt),
+          signal,
+          isMutation: mutation,
+        });
+      return await this.#retrying(send, { deadline, retry: policy, signal, unanswered });
     } finally {
+      release?.();
       settled?.();
       joined.dispose();
     }
@@ -262,30 +346,61 @@ export class HttpClient {
 
   async #retrying<T>(
     send: (attempt: number) => Promise<T>,
-    { deadline, retry, signal }: { deadline: number; retry: RetryPolicy | null; signal?: AbortSignal },
+    {
+      deadline,
+      retry,
+      signal,
+      unanswered,
+    }: {
+      deadline: number;
+      retry: RetryPolicy | null;
+      signal?: AbortSignal;
+      unanswered?: ReturnType<typeof unansweredRead>;
+    },
   ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
         return await send(attempt);
       } catch (error) {
         if (signal?.aborted) throw this.abortError(signal);
-        const wait = retry ? HttpClient.retryWait(error, attempt, retry) : null;
+        const wait = unanswered
+          ? await unanswered.waitAfter(error, attempt)
+          : retry && HttpClient.retryWait(error, attempt, retry);
+        if (signal?.aborted) throw this.abortError(signal);
         if (wait === null || Date.now() + wait >= deadline) throw error;
-        await this.#wait(wait, signal);
+        if (await this.#wait(wait, { signal, isTimed: isRateLimited(error) })) unanswered?.lineIsBack();
       }
     }
   }
 
-  #wait(ms: number, signal?: AbortSignal) {
-    return new Promise<void>((resolve, reject) => {
+  //? Any answer will do, even an opaque one or another server's 404; a gateway gives this one without the app.
+  static async #isReached(url: string) {
+    const limit = HttpClient.#silenceLimit(reachTimeoutMs);
+    try {
+      const target = new URL("/_akan/app/health", new URL(url, window.location.href));
+      await fetch(target.href, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: limit.signal });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      limit.lift();
+    }
+  }
+
+  //? A line back, or a tab shown again, ends a wait for a server that could not be reached and is answered as true; the
+  //? wait a limiting server named is kept.
+  #wait(ms: number, { signal, isTimed }: { signal?: AbortSignal; isTimed: boolean }) {
+    return new Promise<boolean>((resolve, reject) => {
+      const end = (isBack: boolean) => {
+        signal?.removeEventListener("abort", abort);
+        resolve(isBack);
+      };
       const abort = () => {
-        clearTimeout(timer);
+        cancel();
         if (signal) reject(this.abortError(signal));
       };
-      const timer = setTimeout(() => {
-        signal?.removeEventListener("abort", abort);
-        resolve();
-      }, ms);
+      const timer = isTimed ? setTimeout(() => end(false), ms) : undefined;
+      const cancel = isTimed ? () => clearTimeout(timer) : LineReturn.after(ms, end);
       signal?.addEventListener("abort", abort, { once: true });
     });
   }
@@ -326,17 +441,24 @@ export class HttpClient {
   async #requestOnce<Returns>(
     url: string,
     init: RequestInit,
-    deadline: number,
-    tryTimeout: number | null,
-    signal?: AbortSignal,
+    {
+      deadline,
+      tryTimeout,
+      signal,
+      isMutation,
+    }: { deadline: number; tryTimeout: number | null; signal?: AbortSignal; isMutation: boolean },
   ) {
     if (signal?.aborted) throw this.abortError(signal);
-    const limit = tryTimeout === null ? null : HttpClient.#headLimit(tryTimeout);
+    const limit = tryTimeout === null ? null : HttpClient.#silenceLimit(tryTimeout);
     const joined = this.#withDeadline(init, deadline, [signal, limit?.signal]);
     try {
       const res = await this.#fetch(url, joined.init, signal);
-      limit?.lift();
-      const body = await this.#readBody(url, res, signal);
+      if (isMutation) limit?.lift();
+      const body = await this.#readBody(url, res, {
+        signal,
+        isMutation,
+        heard: tryTimeout === null || isMutation ? undefined : () => limit?.heard(Math.min(tryTimeout, bodySilenceMs)),
+      });
       if (res.ok) return LiveReads.note(body as Returns, res.headers.get(liveReadHeader));
       throw this.#refusalOf(url, res, body);
     } finally {
@@ -389,27 +511,50 @@ export class HttpClient {
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
       // A caller's own abort stays an `AbortError`; `AbortSignal.timeout`'s `TimeoutError` is this client giving up.
-      if (error instanceof Error && error.name === "TimeoutError")
-        throw this.#restoreError({ error: transportErrorKeyMap[408], data: { status: 408 } }, 408);
+      //? Chrome before 124 and Safari 16.4 reject with an `AbortError` for both; the signal's reason tells them apart.
+      const isTimedOut = !!init.signal && AbortSignals.isTimeout(init.signal);
+      if (isTimedOut || (error instanceof Error && error.name === "TimeoutError")) throw this.#timeoutError();
       if (error instanceof Error && error.name === "AbortError") throw error;
       throw this.#transportFailure(url, { error: serverUnreachableKey, details: String(error) }, 503);
     }
   }
 
+  #timeoutError() {
+    return this.#restoreError({ error: transportErrorKeyMap[408], data: { status: 408 } }, 408);
+  }
+
   //* A proxy answers a restarting upstream with its own page (nginx HTML, the gateway's plain-text 503), not our JSON.
-  async #readBody(url: string, res: Response, signal?: AbortSignal) {
-    if (jsonContentType.test(res.headers.get("content-type") ?? "")) {
-      try {
-        return (await res.json()) as unknown;
-      } catch (error) {
-        if (signal?.aborted) throw this.abortError(signal);
-        throw this.#transportError(url, res, String(error));
-      }
-    }
-    const raw = await res.text();
+  async #readBody(url: string, res: Response, reading: BodyReading) {
+    const raw = await this.#readText(url, res, reading);
     const parsed = HttpClient.#parseJson(raw);
     if (parsed === undefined) throw this.#transportError(url, res, raw);
     return parsed;
+  }
+
+  //? A write whose answer broke off has run, and a caller with no identity has no key to run it once under: it is no
+  //? unreachable server, which a retry policy would send it to again.
+  async #readText(url: string, res: Response, { signal, isMutation, heard }: BodyReading) {
+    try {
+      return heard && res.body ? await HttpClient.#textHeard(res.body, heard) : await res.text();
+    } catch (error) {
+      if (signal?.aborted) throw this.abortError(signal);
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
+        throw this.#timeoutError();
+      if (isMutation) throw this.#transportError(url, res, String(error));
+      throw this.#transportFailure(url, { error: serverUnreachableKey, details: String(error) }, 503);
+    }
+  }
+
+  static async #textHeard(body: ReadableStream<Uint8Array>, heard: () => void) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      heard();
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      text += decoder.decode(value, { stream: true });
+    }
   }
 
   // A body without the JSON content-type may still be ours — a proxy can strip the header.
@@ -424,7 +569,10 @@ export class HttpClient {
   #transportError(url: string, res: Response, detail: string): RestoredError {
     const { status } = res;
     const error = transportErrorKeyMap[status as keyof typeof transportErrorKeyMap] ?? unexpectedResponseKey;
-    const data = status === 429 ? { status, seconds: HttpClient.#retryAfterSeconds(res) } : { status };
+    //? A proxy's own 429 may name no wait at all; a minute is what the message then promises.
+    const seconds =
+      status === 429 || status === 503 ? (HttpClient.#namedWaitOf(res) ?? (status === 429 ? 60 : null)) : null;
+    const data = seconds === null ? { status } : { status, seconds };
     return this.#transportFailure(url, { error, data, details: detail.slice(0, transportDetailLimit) }, status);
   }
 
@@ -432,7 +580,8 @@ export class HttpClient {
   #transportFailure(url: string, body: ErrorResponsePayload, status: number): RestoredError {
     if (typeof window === "undefined")
       HttpClient.#logger.warn(`${body.error} from ${HttpClient.#originAndPath(url)}: ${JSON.stringify(body.details)}`);
-    const error = this.#restoreError(body, status);
+    //? An answer that says it went well and holds none of ours is no success for a handler to pass on.
+    const error = this.#restoreError(body, status < 400 ? 502 : status);
     const toJSON = error.toJSON?.bind(error);
     if (toJSON)
       error.toJSON = () => {
@@ -452,11 +601,6 @@ export class HttpClient {
     }
   }
 
-  // A proxy's own 429 may name no wait at all; a minute is what the message then promises.
-  static #retryAfterSeconds(res: Response): number {
-    return HttpClient.#namedWaitOf(res) ?? 60;
-  }
-
   static #namedWaitOf(res: Response): number | null {
     const header = res.headers.get("retry-after")?.trim() ?? "";
     const seconds = /^\d+$/.test(header) ? Number(header) : Math.ceil((Date.parse(header) - Date.now()) / 1000);
@@ -470,26 +614,34 @@ export class HttpClient {
     const paramPath = paramArgs.length > 0 ? `/${paramArgs.map((arg) => `:${arg.name}`).join("/")}` : "";
     return `${prefix ? `/${prefix}` : ""}/${key}${paramPath}`;
   }
+  //? What has a structure goes as JSON, by the rule `HttpExecutionContext` reads it back with. A Date is ISO text: its own
+  //? spelling drops the milliseconds and carries the caller's time zone.
+  static #addressText(value: unknown, refName?: string): string | undefined {
+    if (refName === "Any") return JSON.stringify(value);
+    if (value instanceof Date) return value.toISOString();
+    return typeof value === "object" ? JSON.stringify(value) : String(value);
+  }
   static makeUrl(path: string, searchArgs: SerializedArg[], argMap: Map<string, unknown>) {
     const searchParams = new URLSearchParams();
-    searchArgs.forEach((arg) => {
-      const argValue = argMap.get(arg.name);
+    searchArgs.forEach(({ name, refName, arrDepth }) => {
+      const argValue = argMap.get(name);
       if (argValue === null || argValue === undefined) return;
-      // `String(value)` would send "[object Object]"; `HttpExecutionContext` parses this back by the same rule.
-      if (arg.refName === "Any") {
-        // A function or symbol stringifies to `undefined`, which `set` would send as "undefined": left out instead.
-        const encoded = JSON.stringify(argValue);
-        if (encoded !== undefined) searchParams.set(arg.name, encoded);
-      } else if (arg.arrDepth && Array.isArray(argValue))
-        argValue.forEach((value) => {
-          searchParams.append(arg.name, String(value));
-        });
-      else searchParams.set(arg.name, String(argValue));
+      if (arrDepth && Array.isArray(argValue)) {
+        //? One JSON array alone is a whole list, as older pages send an `[Any]`; a leading space keeps a lone item one.
+        const mark = argValue.length === 1 && Array.isArray(argValue[0]) ? " " : "";
+        for (const item of argValue)
+          searchParams.append(name, mark + (HttpClient.#addressText(item, refName) ?? "null"));
+        return;
+      }
+      // A function or symbol stringifies to `undefined`, which `set` would send as "undefined": left out instead.
+      const text = HttpClient.#addressText(argValue, refName);
+      if (text !== undefined) searchParams.set(name, text);
     });
-    const searchPath = searchParams.size > 0 ? `?${searchParams.toString()}` : "";
+    const search = searchParams.toString();
+    const searchPath = search ? `?${search}` : "";
     const paramedPath = path.replace(/:(\w+)/g, (match, p1) => {
       const value = argMap.get(p1);
-      return value === null || value === undefined ? match : encodeURIComponent(String(value));
+      return value === null || value === undefined ? match : encodeURIComponent(String(HttpClient.#addressText(value)));
     });
     return `${paramedPath}${searchPath}`;
   }

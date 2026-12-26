@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gzipSync } from "node:zlib";
 import { cspHash, inlineBlocks, parseCsp } from "../src/lib/csp.ts";
+import { bunDevServerScript } from "../src/lib/hmr-upstream.ts";
 import {
-  bunDevServerScript,
   devCspSources,
   devShim,
   resolveDevEntry,
@@ -408,9 +408,159 @@ describe("dev gateway with Bun's dev server", () => {
       server.stop();
     }
   }, 30_000);
+
+  test("web: serves init.js as it is now, refuses a POST to a page and a plain request to the socket path", async () => {
+    const app = tempDir("akan-native-hmr-web-");
+    writeFileSync(join(app, "index.html"), "<!doctype html><html><head><title>t</title></head><body></body></html>");
+    let init = "first";
+    const server = await startHmrServer({
+      platform: "web",
+      entry: join(app, "index.html"),
+      port: 0,
+      hostname: "localhost",
+      context: { project: fakeProject(app), initScript: () => init },
+      onLine: () => {},
+      onWarning: () => {},
+    });
+    try {
+      expect(server.url).toBe(`http://localhost:${server.port}`);
+      const script = await fetch(`${server.url}/__akan_native/init.js`);
+      expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+      expect(await script.text()).toBe("first");
+      init = "second";
+      expect(await (await fetch(`${server.url}/__akan_native/init.js`)).text()).toBe("second");
+      expect((await fetch(`${server.url}/en`, { method: "POST" })).status).toBe(405);
+      expect((await fetch(`${server.url}/_bun/hmr`)).status).toBe(400);
+    } finally {
+      server.stop();
+    }
+    expect(await server.exited).toBeNumber();
+  }, 30_000);
+
+  test.skipIf(process.platform === "win32")(
+    "a dev server that ends on its own: exited rejects, and every path it served answers 502 with one warning each",
+    async () => {
+      const app = tempDir("akan-native-hmr-end-");
+      writeFileSync(join(app, "index.html"), "<!doctype html><html><head><title>t</title></head><body></body></html>");
+      const warnings: string[] = [];
+      const server = await startHmrServer({
+        platform: "ios",
+        entry: join(app, "index.html"),
+        port: 0,
+        hostname: "127.0.0.1",
+        context: { project: fakeProject(app) },
+        onLine: () => {},
+        onWarning: (text) => warnings.push(text),
+      });
+      try {
+        Bun.spawnSync(["pkill", "-9", "-f", join(app, ".akan", "native", "dev", "server.ts")]);
+        const ended = await server.exited.then(
+          () => null,
+          (error: Error) => error.message,
+        );
+        expect(ended).toStartWith("Bun's dev server exited with code");
+        for (let i = 0; i < 2; i++) expect((await fetch(`${server.url}/en`)).status).toBe(502);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toStartWith("dev gateway: /en: ");
+      } finally {
+        server.stop();
+      }
+    },
+    30_000,
+  );
+
+  test("a port in use names --port, and leaves no dev server behind", async () => {
+    const app = tempDir("akan-native-hmr-port-");
+    writeFileSync(join(app, "index.html"), "<!doctype html><html><head><title>t</title></head><body></body></html>");
+    const other = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("other") });
+    try {
+      const failed = startHmrServer({
+        platform: "ios",
+        entry: join(app, "index.html"),
+        port: other.port ?? 0,
+        hostname: "127.0.0.1",
+        context: { project: fakeProject(app) },
+        onLine: () => {},
+        onWarning: () => {},
+      });
+      await expect(failed).rejects.toThrow(`dev gateway on 127.0.0.1:${other.port}`);
+      if (process.platform !== "win32") {
+        const script = join(app, ".akan", "native", "dev", "server.ts");
+        const left = () => Bun.spawnSync(["pgrep", "-f", script]).stdout.toString().trim();
+        for (let i = 0; i < 100 && left(); i++) await Bun.sleep(20);
+        expect(left()).toBe("");
+      }
+    } finally {
+      other.stop(true);
+    }
+  }, 30_000);
 });
 
 describe("dev gateway with an external dev server (akanjs readiness O4-1, O4-2)", () => {
+  const options = (upstream: string | undefined, warnings: string[] = []) => ({
+    platform: "web" as const,
+    upstream,
+    hmrPath: "/_akan/hmr",
+    port: 0,
+    hostname: "127.0.0.1",
+    context: { project: fakeProject(tempDir("akan-native-hmr-ext-")), initScript: () => "init" },
+    onLine: () => {},
+    onWarning: (text: string) => void warnings.push(text),
+  });
+
+  test("needs an http(s) dev server, or an entry for Bun's", async () => {
+    await expect(startHmrServer(options("ws://127.0.0.1:1"))).rejects.toThrow("upstream must be an http(s) URL");
+    await expect(startHmrServer(options(undefined))).rejects.toThrow("needs web.devEntry or an upstream dev server");
+  });
+
+  test("answers init.js itself, and 502 with one warning while the dev server is down", async () => {
+    const down = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+    const upstream = `http://127.0.0.1:${down.port}`;
+    await down.stop(true);
+    const warnings: string[] = [];
+    const server = await startHmrServer(options(upstream, warnings));
+    try {
+      expect(await (await fetch(`${server.url}/__akan_native/init.js`)).text()).toBe("init");
+      expect((await fetch(`${server.url}/_akan/hmr`)).status).toBe(400);
+      for (let i = 0; i < 2; i++) {
+        const answer = await fetch(`${server.url}/en/`);
+        expect(answer.status).toBe(502);
+        expect(await answer.text()).toEndWith(`(is the dev server at ${upstream} running?)`);
+      }
+      expect(warnings).toHaveLength(1);
+    } finally {
+      server.stop();
+    }
+  }, 30_000);
+
+  test("a page the policy cannot be put in answers 500 with the reason, and follows a config change", async () => {
+    const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'"></head><body>page</body></html>`;
+    const upstreamServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => new Response(html, { headers: { "content-type": "text/html" } }),
+    });
+    const warnings: string[] = [];
+    const opts = options(`http://127.0.0.1:${upstreamServer.port}`, warnings);
+    const { appDir } = opts.context.project;
+    opts.context.project = fakeProject(appDir, {}, "strict");
+    const server = await startHmrServer(opts);
+    try {
+      const refused = await fetch(`${server.url}/en/`);
+      expect(refused.status).toBe(500);
+      expect(await refused.text()).toStartWith("dev gateway: the page: index.html already has");
+      expect(warnings).toHaveLength(1);
+      opts.context.project = fakeProject(appDir);
+      for (let i = 0; i < 2; i++) expect(await (await fetch(`${server.url}/en/`)).text()).toContain("init.js");
+      expect(warnings).toHaveLength(2);
+      const posted = await fetch(`${server.url}/en/`, { method: "POST", body: "x" });
+      expect(await posted.text()).toBe(html);
+    } finally {
+      server.stop();
+      upstreamServer.stop(true);
+    }
+  }, 30_000);
+
   test("proxies every path, rewrites HTML answers, relays the app's HMR socket path, keeps redirects on the app origin", async () => {
     const upstreamServer = Bun.serve({
       hostname: "127.0.0.1",

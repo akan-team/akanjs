@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import type { AkanNativeConfig } from "../config.ts";
 import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { CancelledError, withSignal } from "./exec.ts";
-import { CliError, type LogSink, TERMINAL_LOG, ToolchainError, ToolError, withLogSink } from "./log.ts";
+import { CliError, log, type LogSink, printable, TERMINAL_LOG, ToolchainError, ToolError, withLogSink } from "./log.ts";
 import type { MacosBuild } from "./macossigning.ts";
 import {
   type AndroidRelease,
@@ -41,7 +41,7 @@ export class AkanNativeError extends Error {
     message: string,
     readonly details: { problems?: string[]; hint?: string; logTail?: string[]; cause?: unknown } = {},
   ) {
-    super(message);
+    super(printable(message));
     this.name = "AkanNativeError";
   }
   get problems(): string[] | undefined {
@@ -101,6 +101,12 @@ export interface BuildResult {
    * (akan-native-licenses.json, also served in the app at /akan-native-licenses.json).
    */
   licenses?: string;
+  /**
+   * Release builds: the folder beside the output with the debug symbols of the native code (a dSYM, a PDB or .debug
+   * file, R8's mapping.txt). They fit this build only, and a crash report is unreadable without them. Nothing uploads
+   * them.
+   */
+  symbols?: string;
 }
 
 export interface BuildTargets {
@@ -165,6 +171,8 @@ export async function buildIn(
       const artifact = await PLATFORM_TARGETS[options.platform].build(ctx).catch((error) => {
         throw toAkanNativeError(error, "NATIVE_BUILD_FAILED");
       });
+      if (ctx.symbols)
+        log.info(`debug symbols: ${ctx.symbols} (keep them with this release to read its crash reports)`);
       return { ctx, artifact };
     });
   outDirLocks.set(outDir, mine);
@@ -183,6 +191,7 @@ export async function buildIn(
       durationMs: Math.round(performance.now() - started),
       ...(ctx.iosSigning ? { signing: ctx.iosSigning } : {}),
       ...(ctx.licenses ? { licenses: ctx.licenses } : {}),
+      ...(ctx.symbols ? { symbols: ctx.symbols } : {}),
     };
     return { ctx, artifact, result };
   } finally {

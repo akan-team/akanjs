@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { TestFolders } from "../test/testHelpers";
 import { akan } from "./index";
 import { akanLintPlugin } from "./plugin";
 import { akanRuleScopes } from "./preset/akanRuleScopes";
@@ -308,6 +309,23 @@ const workspaceScopesOf: Record<string, string[] | null> = {
   "pkgs/tool/common/slug.ts": ["no-bang-comment-in-client"],
   "pkgs/tool/tool.store.ts": ["no-bang-comment-in-client"],
   "pkgs/tool/tool.test.ts": [],
+  "apps/demo/lib/_local/local.service.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-in-server",
+    "no-import-external-library",
+    "no-js-private-class-method",
+  ],
+  "apps/demo/page/dist/robots.ts": [
+    ...everywhere,
+    "no-deep-internal-import",
+    "no-import-client-functions",
+    "no-import-external-library",
+    "no-import-server-in-client",
+    "no-use-client-in-server",
+    "non-scalar-props-restricted",
+  ],
+  "pkgs/tool/src/dump/index.ts": [],
   "apps/demo/dist/main.ts": null,
   "apps/demo/.akan/route.ts": null,
   "apps/demo/ios/DerivedData/build.ts": null,
@@ -315,6 +333,8 @@ const workspaceScopesOf: Record<string, string[] | null> = {
   "apps/demo/README.md": null,
   "dump/records.ts": null,
   "local/notes.ts": null,
+  "libs/kit/local/notes.ts": null,
+  "pkgs/@scope/tool/dist/index.ts": null,
   "infra/master/createRecords.ts": null,
   "node_modules/tool/index.ts": null,
   ".claude/skills/probe.ts": null,
@@ -504,7 +524,7 @@ export const check = async (value: number) => {
 const tempRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), "akan-lint-preset-")));
 
 afterAll(async () => {
-  await rm(tempRoot, { recursive: true, force: true });
+  await TestFolders.remove(tempRoot);
 });
 
 const presetImport = `import { akan } from "@akanjs/devkit/lint";`;
@@ -597,7 +617,19 @@ const typedWorkspace = await createWorkspace(
     `export default akan.compose(akan.base, akan.typeAware, { rules: { "akan/no-throw-raw-error": "off" } });`,
     "",
   ].join("\n"),
-  sources,
+  {
+    ...sources,
+    "libs/kit/bunTest.d.ts": `declare module "bun:test" {
+  export const mock: { module(id: string, factory: () => unknown): void | Promise<void> };
+}
+`,
+    "libs/kit/common/settle.test.ts": `import { mock } from "bun:test";
+
+mock.module("node:os", () => ({}));
+const settle = async () => 1;
+settle();
+`,
+  },
 );
 
 const workspaceScopeTable = { ...workspaceScopesOf, ...templateScopesOf };
@@ -687,6 +719,10 @@ describe("akan lint preset", () => {
     expect(typed.exitCode).toBe(1);
     expect(typed.reported).toEqual({
       "libs/kit/common/settle.ts": ["4 typescript/no-floating-promises warn", "8 typescript/no-misused-promises error"],
+    });
+    const mocked = await lintFiles(typedWorkspace, ["--type-aware", "libs/kit/common/settle.test.ts"]);
+    expect(mocked.reported).toEqual({
+      "libs/kit/common/settle.test.ts": ["5 typescript/no-floating-promises warn"],
     });
   }, 60_000);
 });

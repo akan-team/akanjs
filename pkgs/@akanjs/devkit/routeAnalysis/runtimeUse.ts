@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 import { RuntimeConstantReads, type RuntimeConstantUse } from "./runtimeConstantReads";
 import {
   type RuntimeBinding,
@@ -148,9 +148,7 @@ export class RuntimeUse {
     const storeFile = input.fileName.endsWith(".store.ts");
     const runtime = !!options.runtimeOf || storeFile || RuntimeImports.mayUseRuntime(input.text, input.fileName);
     if (!runtime && !RuntimeImports.mayUseConstants(input.text, input.fileName)) return nothingRead;
-    const source =
-      input.sourceFile ??
-      ts.createSourceFile(input.fileName, input.text, ts.ScriptTarget.Latest, true, RuntimeUse.#kindOf(input.fileName));
+    const source = input.sourceFile ?? parseSource(input.fileName, input.text, RuntimeUse.#kindOf(input.fileName));
     const verdict = new RuntimeUse(source, input.fileName, consumer, options, storeFile).#run();
     return runtime ? verdict : { ...nothingRead, constants: verdict.constants };
   }
@@ -327,7 +325,7 @@ export class RuntimeUse {
     else if (ts.isIdentifier(node) && RuntimeLexicalScope.isReference(node)) this.#reference(node);
     else if (ts.isStringLiteralLike(node)) this.#literalArgument(node);
     else if (ts.isObjectLiteralExpression(node)) this.#writtenSlice(node);
-    ts.forEachChild(node, (child) => this.#visit(child));
+    forEachChild(node, (child) => this.#visit(child));
   }
 
   #reference(identifier: ts.Identifier) {

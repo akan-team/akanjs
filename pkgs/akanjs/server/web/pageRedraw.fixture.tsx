@@ -3,9 +3,11 @@ import type { ReactNode } from "react";
 import { layout, page } from "../../client/route/routeBuilders";
 import type { PagesContext } from "../worker/routeTreeBuilder";
 
+const fileOf = (name: string) => `${process.env.AKAN_TEST_REDRAW_DIR}/${name}`;
+
 /** Notes that `name` was drawn, and ends the worker the first `times`. */
 const endWorker = (name: string, times: number) => {
-  const file = `${process.env.AKAN_TEST_REDRAW_DIR}/${name}`;
+  const file = fileOf(name);
   fs.appendFileSync(file, ".");
   if (fs.statSync(file).size <= times) process.kill(process.pid, "SIGKILL");
 };
@@ -14,6 +16,14 @@ const late = async (name: string, times: number, children: ReactNode) => {
   await Bun.sleep(60);
   endWorker(name, times);
   return <section>{children}</section>;
+};
+
+/** Says that `name` is being drawn, and ends the worker the first time once the test asks for it. */
+const whenTold = async (name: string) => {
+  fs.writeFileSync(fileOf(`${name}.drawing`), "");
+  while (!fs.existsSync(fileOf(`${name}.end`))) await Bun.sleep(5);
+  endWorker(name, 1);
+  return <section>whole page</section>;
 };
 
 const whole = { default: page().render(() => <p>whole page</p>) };
@@ -30,6 +40,7 @@ export const pages: PagesContext = {
   "./unsent/_index.tsx": unsent("unsent"),
   "./unsent-move/_index.tsx": unsent("unsent-move"),
   "./unsent-post/_index.tsx": unsent("unsent-post"),
+  "./plain/_index.tsx": async () => whole,
   "./shell/_layout.tsx": async () => ({
     default: layout().render(({ children }) => late("shell", 1, children)),
   }),
@@ -41,6 +52,10 @@ export const pages: PagesContext = {
   "./streamed/_index.tsx": async () => ({
     default: page()
       .loading(() => <i>page loading</i>)
-      .render(async () => await late("streamed", 1, "whole page")),
+      .render(async () => await whenTold("streamed")),
   }),
+  "./left/_layout.tsx": async () => ({
+    default: layout().render(async () => await whenTold("left")),
+  }),
+  "./left/_index.tsx": async () => whole,
 };

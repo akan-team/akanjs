@@ -1,9 +1,10 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createDesktopServer } from "../../@akanjs/native/packages/desktop/src/server.ts";
 import type { AkanIpcMessage } from "../service/ipcTypes";
+import { TestFolders } from "../test/testFolders";
 import { NativeSecret } from "./nativeSecret";
 import { SelfExec } from "./selfExec";
 
@@ -19,7 +20,7 @@ afterEach(() => {
   NativeSecret.timeoutMs = realTimeout;
   delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("akan.selfExec.beBun")];
 });
-afterAll(() => rmSync(home, { recursive: true, force: true }));
+afterAll(() => TestFolders.removeNow(home));
 
 /** Plays the desktop shell: answers each secret.request from `kept`, or with `refusal` when one is given. */
 const shell = (kept: Map<string, string>, { refusal, silent }: { refusal?: string; silent?: boolean } = {}) => {

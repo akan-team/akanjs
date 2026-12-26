@@ -9,7 +9,7 @@ type SlotStyles = Record<string, (slotProps?: object) => string | undefined>;
 export const tv = ((options: Parameters<typeof joinTv>[0]) => {
   const styles = joinTv(options);
   const merged = (props?: object) => {
-    const result = (styles as unknown as (props?: object) => string | SlotStyles | undefined)(props);
+    const result = (styles as (props?: object) => string | SlotStyles | undefined)(props);
     if (typeof result !== "object") return cn(result);
     return Object.fromEntries(
       Object.entries(result).map(([slot, styleOf]) => [slot, (slotProps?: object) => cn(styleOf(slotProps))]),

@@ -239,6 +239,82 @@ describe("AgentMeter", () => {
     }
   });
 
+  test("a turn whose caller left stops waiting for the one ahead, and lets nobody past that one", async () => {
+    const order: string[] = [];
+    const ahead = Promise.withResolvers<void>();
+    AgentMeter.use({
+      quota: ({ turn }) => {
+        order.push(`check:${turn.ip}`);
+        return true;
+      },
+    });
+    const as = (ip: string, signal?: AbortSignal) => ({ turn: AgentMeter.turnOf({ id: "leaver" }, { ip }), signal });
+    const first = AgentMeter.run(
+      { id: "leaver" },
+      async () => await ahead.promise.then(() => ({ usage })),
+      as("first"),
+    );
+    const abort = new AbortController();
+    const left = AgentMeter.run({ id: "leaver" }, async () => ({ usage }), as("left", abort.signal));
+    const last = AgentMeter.run({ id: "leaver" }, async () => ({ usage }), as("last"));
+    await Bun.sleep(1);
+    abort.abort(new Error("the person left"));
+    const ended = await Promise.race([left.catch((error: Error) => error.message), Bun.sleep(100).then(() => "held")]);
+    expect(ended).toBe("the person left");
+    await Bun.sleep(1);
+    expect(order).toEqual(["check:first"]);
+    ahead.resolve();
+    await first;
+    await last;
+    expect(order).toEqual(["check:first", "check:last"]);
+  });
+
+  test("a quota hook that never answers refuses the turn after its limit and holds up no later one", async () => {
+    const timeout = AgentMeter.quotaTimeoutMs;
+    AgentMeter.quotaTimeoutMs = 20;
+    try {
+      for (const caller of [{ id: "stuck" }, null]) {
+        let checks = 0;
+        AgentMeter.use({ quota: () => (++checks === 1 ? new Promise<boolean>(() => undefined) : true) });
+        let ran = false;
+        const first = AgentMeter.run(caller, async () => {
+          ran = true;
+          return { usage };
+        });
+        const next = AgentMeter.run(caller, async () => ({ usage, text: "next" }));
+        const refused = await Promise.race([first.catch((error: Error) => error.message), Bun.sleep(500)]);
+        expect(refused).toBe("base.error.gatewayTimeout");
+        expect(ran).toBe(false);
+        expect(await Promise.race([next, Bun.sleep(500)])).toMatchObject({ text: "next" });
+      }
+    } finally {
+      AgentMeter.quotaTimeoutMs = timeout;
+    }
+  });
+
+  test("a caller that leaves while its quota is asked runs nothing and frees the line at once", async () => {
+    let checks = 0;
+    const answer = Promise.withResolvers<boolean>();
+    AgentMeter.use({ quota: () => (++checks === 1 ? answer.promise : true) });
+    const abort = new AbortController();
+    let ran = false;
+    const left = AgentMeter.run(
+      { id: "asked" },
+      async () => {
+        ran = true;
+        return { usage };
+      },
+      { signal: abort.signal },
+    );
+    const next = AgentMeter.run({ id: "asked" }, async () => ({ usage, text: "next" }));
+    setTimeout(() => abort.abort(), 5);
+    expect(await Promise.race([left.catch(() => "left"), Bun.sleep(500)])).toBe("left");
+    expect(await Promise.race([next, Bun.sleep(500)])).toMatchObject({ text: "next" });
+    answer.resolve(true);
+    await Bun.sleep(1);
+    expect(ran).toBe(false);
+  });
+
   test("callers do not wait on one another, nor do anonymous ones or a meter told it need not", async () => {
     const gate = Promise.withResolvers<void>();
     AgentMeter.use({ quota: () => true });

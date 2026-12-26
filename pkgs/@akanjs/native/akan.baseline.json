@@ -1,9 +1,0 @@
-{
-  "akan.size.function": {
-    "packages/cli/src/lib/hmr.ts#startHmrServer": 187,
-    "packages/cli/src/platforms/windows-installer.ts#installerScript": 424,
-    "packages/core/src/plugin.ts#definePlugin": 192,
-    "packages/desktop/src/server.ts#createDesktopServer": 249,
-    "plugins/filesystem/src/desktop.ts#createDesktopFilesystem": 309
-  }
-}

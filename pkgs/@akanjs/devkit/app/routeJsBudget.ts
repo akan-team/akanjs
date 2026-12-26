@@ -1,5 +1,5 @@
 import path from "node:path";
-import { toError } from "akanjs/common";
+import { isRecord, toError } from "akanjs/common";
 import { FontPruner } from "../frontendBuild/fontPruner";
 import { servedBrotliBytesOf } from "../frontendBuild/precompressArtifacts";
 import { JsonFormatter } from "../util/jsonFormatter";
@@ -194,8 +194,7 @@ export class RouteJsBudget {
     } catch {
       throw new Error(`${source} is not valid JSON.`);
     }
-    const record =
-      typeof json === "object" && json !== null && !Array.isArray(json) ? (json as Record<string, unknown>) : {};
+    const record = isRecord(json) ? json : {};
     const section = record[RouteJsBudget.section];
     const entries = typeof section === "object" && section !== null && !Array.isArray(section) ? section : null;
     if (!entries || !Object.values(entries).every((kb) => Number.isInteger(kb) && (kb as number) > 0))
@@ -219,10 +218,10 @@ export class RouteJsBudget {
     const width = Math.max(...shown.map(({ routeId }) => routeId.length));
     const { formatBytes } = FontPruner;
     return [
-      "Route JS, largest first (brotli / raw):",
+      "Route JS, largest first (brotli / raw / files):",
       ...shown.map(
-        ({ routeId, brotliBytes, rawBytes }) =>
-          `  ${routeId.padEnd(width)}  ${formatBytes(brotliBytes).padStart(8)}  ${formatBytes(rawBytes).padStart(8)}`,
+        ({ routeId, brotliBytes, rawBytes, files }) =>
+          `  ${routeId.padEnd(width)}  ${formatBytes(brotliBytes).padStart(8)}  ${formatBytes(rawBytes).padStart(8)}  ${String(files).padStart(4)}`,
       ),
       ...(sizes.length > shown.length ? [`  …and ${sizes.length - shown.length} more`] : []),
     ];

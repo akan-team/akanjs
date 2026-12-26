@@ -10,6 +10,7 @@ import {
   binPlatforms,
 } from "../akanConfig";
 import type { App } from "../command";
+import { isOneOf } from "../util/isOneOf";
 
 type BinPlatforms = AkanBinConfig[string];
 export type DesktopArch = "arm64" | "x64";
@@ -25,7 +26,7 @@ export class DesktopBin {
 
   static platform(arch: string = process.arch): BinPlatform | null {
     const platform = `${process.platform}-${arch}`;
-    return (binPlatforms as readonly string[]).includes(platform) ? (platform as BinPlatform) : null;
+    return isOneOf(binPlatforms, platform) ? platform : null;
   }
 
   /** The app's own entries, then those of the libs it depends on: the app's wins a name, two libs may not differ on one. */

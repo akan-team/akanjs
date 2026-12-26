@@ -5,6 +5,9 @@ import type { ReactNode } from "react";
 import { RouteHead } from "../../client/route/RouteHead";
 import { ViewportMeta } from "../../client/viewportMeta";
 import { webManifestHref } from "../../client/webManifest";
+import { routeParts } from "../../common/routeConvention";
+import { localeAlternatePaths } from "../shared/localeAlternates";
+import { PreviewUrls } from "./previewUrls";
 import type { RouteHeadSnapshots } from "./rscPatchPlanner";
 import { AkanRouteHeadReference } from "./rscSegmentOutletReference";
 
@@ -72,6 +75,7 @@ export class RscDocumentHead {
       tags?: ReactNode[] | null;
     },
   ): ReactNode {
+    const previewUrls = new PreviewUrls(RscDocumentHead.#getPublicRequestUrl(url).origin);
     if (snapshots) {
       const ownsManifest = [...snapshots.layouts.nodes, ...snapshots.page.nodes].some(
         (node) => RouteHead.keyOf(node.tag, node.attrs ?? {}) === "link:manifest",
@@ -82,24 +86,25 @@ export class RscDocumentHead {
           <AkanRouteHeadReference
             layouts={{
               ...snapshots.layouts,
-              nodes: RouteHead.mergeSnapshots([themeColors, snapshots.layouts.nodes]).nodes,
+              nodes: previewUrls.inSnapshot(RouteHead.mergeSnapshots([themeColors, snapshots.layouts.nodes]).nodes),
             }}
-            page={snapshots.page}
+            page={{ ...snapshots.page, nodes: previewUrls.inSnapshot(snapshots.page.nodes) }}
           />
         </>
       );
     }
-    const head = routeHead.node ?? this.renderDefaultHead();
+    const head = previewUrls.inNode(routeHead.node);
     return (
       <>
         {RouteHead.mergeNodes([
           themeColors.map((node, idx) => <meta key={`theme-color:${idx}`} {...node.attrs} />),
           manifestLink,
+          RouteHead.lacksTitle(routeHead) ? this.renderDefaultHead() : null,
           head,
           noindex ? RouteHead.noindexOver(head) : null,
           tags,
         ])}
-        {this.#renderLocaleAlternates(url)}
+        {noindex ? null : this.#renderLocaleAlternates(url, routeHead)}
       </>
     );
   }
@@ -117,22 +122,19 @@ export class RscDocumentHead {
   }
 
   getLocaleAlternateLanguages(url: URL): Record<string, string> {
-    const languages: Record<string, string> = {};
     const publicUrl = RscDocumentHead.#getPublicRequestUrl(url);
-    for (const lang of this.#i18n.locales) {
-      const alternateUrl = new URL(publicUrl);
-      alternateUrl.pathname = RscDocumentHead.#replaceLocalePathSegment(publicUrl.pathname, lang, this.#i18n);
-      languages[lang] = alternateUrl.href;
-    }
-    const xDefaultUrl = new URL(publicUrl);
-    xDefaultUrl.pathname = "/";
-    xDefaultUrl.search = "";
-    xDefaultUrl.hash = "";
-    languages["x-default"] = xDefaultUrl.href;
-    return languages;
+    const { path } = LocalePath.split(`/${routeParts(publicUrl.pathname).join("/")}`, this.#i18n);
+    return Object.fromEntries(
+      Object.entries(localeAlternatePaths(path, this.#i18n)).map(([lang, pathname]) => {
+        const alternateUrl = new URL(publicUrl);
+        alternateUrl.pathname = pathname;
+        return [lang, alternateUrl.href];
+      }),
+    );
   }
 
-  #renderLocaleAlternates(url: URL): ReactNode {
+  #renderLocaleAlternates(url: URL, head: ResolvedHead): ReactNode {
+    if (RouteHead.namesAlternates(head)) return null;
     return Object.entries(this.getLocaleAlternateLanguages(url)).map(([lang, href]) => (
       <link key={`alternate:${lang}`} rel="alternate" hrefLang={lang} href={href} />
     ));
@@ -169,10 +171,5 @@ export class RscDocumentHead {
       publicUrl.pathname = `/${[parts[0], ...parts.slice(2)].filter(Boolean).join("/")}`;
     }
     return publicUrl;
-  }
-
-  static #replaceLocalePathSegment(pathname: string, lang: string, i18n: AkanI18nConfig): string {
-    const parts = pathname.split("/").filter(Boolean);
-    return LocalePath.join(lang, `/${parts.slice(1).join("/")}`, i18n);
   }
 }

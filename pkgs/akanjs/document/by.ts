@@ -1,7 +1,7 @@
 import { type Cls, FIELD_META, type GetActionObject } from "akanjs/base";
 import { applyMixins } from "akanjs/common";
 import { ConstantRegistry, type DocumentConstantModelRef, type DocumentModel, type FieldObject } from "akanjs/constant";
-import type { DocumentTouchOptions } from "./documentQuery";
+import type { DocumentSaveOptions } from "./documentQuery";
 
 export type DatabaseCls<Schema = unknown> = Cls<Schema, { refName: string; [FIELD_META]: FieldObject }>;
 export type DatabaseInstanceOf<DatabaseRef extends DatabaseCls> = DatabaseRef extends new (
@@ -10,12 +10,15 @@ export type DatabaseInstanceOf<DatabaseRef extends DatabaseCls> = DatabaseRef ex
   ? Instance
   : never;
 type ConstantModelCls = DocumentConstantModelRef<unknown>;
+type SaveOptionsOf<TDocument> = DocumentSaveOptions<
+  Exclude<keyof TDocument & string, "id" | "createdAt" | "updatedAt" | "removedAt">
+>;
 
 export interface DefaultDocMtds<TDocument> {
   refresh(): Promise<this>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): this;
-  save(options?: DocumentTouchOptions): Promise<this>;
+  save(options?: SaveOptionsOf<TDocument>): Promise<this>;
   toJSON(): DocumentModel<TDocument>;
   toObject(): DocumentModel<TDocument>;
 }
@@ -26,7 +29,7 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<
   refresh(): Promise<Self>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): Self;
-  save(options?: DocumentTouchOptions): Promise<Self>;
+  save(options?: SaveOptionsOf<TDocument>): Promise<Self>;
 };
 type HydratedDocumentWithId<TDocument> = TDocument & { id: string } & HydratedDocumentMethods<TDocument, TDocument>;
 interface ChainableHydratedMethods<TDocument> extends Omit<
@@ -36,7 +39,7 @@ interface ChainableHydratedMethods<TDocument> extends Omit<
   refresh(): Promise<this>;
   isModified(field?: keyof TDocument & string): boolean;
   set(data: Partial<TDocument>): this;
-  save(options?: DocumentTouchOptions): Promise<this>;
+  save(options?: SaveOptionsOf<TDocument>): Promise<this>;
 }
 type ChainableHydratedDocument<TDocument> = TDocument & {
   id: string;
@@ -89,11 +92,11 @@ export function by<ModelCls extends ConstantModelCls, const AddDbModels extends 
   ...addRefs: AddDbModels
 ): DatabaseCls<ByInstance<ModelCls, AddDbModels>>;
 export function by(modelRef: ConstantModelCls, ...addRefs: DatabaseCls[]): DatabaseCls {
-  const refName = ConstantRegistry.getRefName(modelRef as Cls);
+  const refName = ConstantRegistry.getRefName(modelRef);
   const databaseCls = class DatabaseCls {
     static refName = refName;
     static [FIELD_META] = modelRef[FIELD_META];
   };
-  applyMixins(databaseCls as Cls, addRefs);
-  return databaseCls as unknown as DatabaseCls;
+  applyMixins(databaseCls, addRefs);
+  return databaseCls;
 }

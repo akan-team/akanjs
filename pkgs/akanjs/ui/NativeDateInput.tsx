@@ -1,0 +1,138 @@
+"use client";
+import { type Dayjs, dayjs } from "akanjs/base";
+import { msg } from "akanjs/client";
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useRef } from "react";
+import { type ControlNameProps, useControlName } from "./controlName";
+import { useTypedText } from "./useTypedText";
+
+type NativeDateType = "date" | "datetime-local" | "time";
+
+// What each native input reads and writes. `datetime-local` carries no zone and no seconds, so its value is the
+// wall clock the user sees; `time` carries no day at all. dayjs parses both back as local, matching the field.
+const valueFormat = { date: "YYYY-MM-DD", "datetime-local": "YYYY-MM-DDTHH:mm", time: "HH:mm" } as const;
+//? Chrome takes six digits for a year unless `max` says that four are enough.
+const lastValue = { date: "9999-12-31", "datetime-local": "9999-12-31T23:59", time: undefined } as const;
+
+const toInputValue = (value: Dayjs | null | undefined, type: NativeDateType) => {
+  const day = value ? dayjs(value) : null;
+  return day?.isValid() ? day.format(valueFormat[type]) : "";
+};
+
+/** `type="time"` reports a clock reading only, so the day comes from whatever the field already holds. */
+const fromInputValue = (raw: string, type: NativeDateType, base: Dayjs) => {
+  if (!raw) return null;
+  //? A year being typed is reported as 0002, 0020 and 0202 first, and `Date` takes the first of them for 1902.
+  if (type !== "time" && !/^[1-9]\d{3}-/.test(raw)) return null;
+  const picked = type === "time" ? dayjs(`${base.format(valueFormat.date)}T${raw}`) : dayjs(raw);
+  return picked.isValid() ? picked : null;
+};
+
+const isEmptied = (input: HTMLInputElement) => !input.value && !input.validity.badInput;
+
+interface NativeDateInputProps extends ControlNameProps {
+  id?: string;
+  name?: string;
+  autoComplete?: string;
+  className?: string;
+  type: NativeDateType;
+  value?: Dayjs | null;
+  min?: Dayjs | null;
+  max?: Dayjs | null;
+  /** Refuses a date outside `min` / `max`, which the browser keeps to in its calendar and not under the keys. */
+  bounded?: boolean;
+  /** Reports `null` once emptied; without it the field takes back the date it held. */
+  nullable?: boolean;
+  disabled?: boolean;
+  disabledDate?: (date: Dayjs) => boolean | null | undefined;
+  onChange: (value: Dayjs | null) => void;
+}
+/** The browser's own field. Its text is the browser's while keys are pressed: the parts of a date are typed one by one,
+ *  and writing a value back between two of them would undo the first. */
+export const NativeDateInput = ({
+  id,
+  name,
+  autoComplete,
+  className,
+  type,
+  value,
+  min,
+  max,
+  bounded,
+  nullable,
+  disabled,
+  disabledDate,
+  onChange,
+  ...own
+}: NativeDateInputProps) => {
+  const naming = useControlName(own);
+  const held = toInputValue(value, type);
+  const { typed, keep, settle } = useTypedText(held, (text) => text);
+  const isKeyed = useRef(false);
+  const isRefused = useRef(false);
+  const beforeKeys = useRef<Dayjs | null>(null);
+  const low = toInputValue(min, type) || undefined;
+  const high = toInputValue(max, type) || lastValue[type];
+
+  const refuse = (input: HTMLInputElement) => {
+    isRefused.current = false;
+    msg.warning("base.selectDateError");
+    settle();
+    // By hand: rendering the value it already holds leaves the DOM node alone.
+    input.value = held;
+  };
+  const settleText = (input: HTMLInputElement) => {
+    if (isRefused.current && !(nullable && isEmptied(input))) refuse(input);
+    else {
+      if (isRefused.current) onChange(null);
+      isRefused.current = false;
+      settle();
+    }
+  };
+  const handleChange = ({ target }: ChangeEvent<HTMLInputElement>) => {
+    const raw = target.value;
+    const picked = fromInputValue(raw, type, value ?? dayjs());
+    const isOutside = bounded && ((!!low && raw < low) || (!!high && raw > high));
+    const isTaken = picked ? !isOutside && !disabledDate?.(picked) : nullable && isEmptied(target);
+    if (!isTaken && !isKeyed.current) {
+      refuse(target);
+      return;
+    }
+    if (isKeyed.current) keep(raw);
+    else settle();
+    isRefused.current = !isTaken;
+    if (isTaken) onChange(picked);
+    //? On the way to a refused 28 the day was 2, and that one was taken.
+    else if (picked && toInputValue(beforeKeys.current, type) !== held) onChange(beforeKeys.current);
+  };
+  const handleKeyDown = ({ key, currentTarget }: KeyboardEvent<HTMLInputElement>) => {
+    if (!isKeyed.current) beforeKeys.current = value ?? null;
+    isKeyed.current = true;
+    if (key === "Enter" && isRefused.current) settleText(currentTarget);
+  };
+  const handleBlur = ({ currentTarget }: FocusEvent<HTMLInputElement>) => {
+    //? The window lost the focus, not the field: someone who looks a date up elsewhere comes back to a half-typed one.
+    if (document.activeElement === currentTarget) return;
+    isKeyed.current = false;
+    settleText(currentTarget);
+  };
+  return (
+    <input
+      {...naming}
+      id={id}
+      name={name}
+      autoComplete={autoComplete}
+      className={className}
+      type={type}
+      value={typed ?? held}
+      min={low}
+      max={high}
+      disabled={disabled}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      onPointerDown={() => {
+        isKeyed.current = false;
+      }}
+      onBlur={handleBlur}
+    />
+  );
+};

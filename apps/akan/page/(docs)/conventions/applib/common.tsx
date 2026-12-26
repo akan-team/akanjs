@@ -33,7 +33,7 @@ export default page()
           en: "Pure, isomorphic, zero-dependency; imports only sibling common/* and akanjs/base, not Err.",
           ko: "순수하고 서버·클라이언트 양쪽에서 실행되며 의존성이 없습니다. 형제 common/*과 akanjs/base만 import하고 Err는 못 씁니다.",
         }),
-        example: "libs/util/common/isHttpUri.ts\n// camelCase file, filename equals the single export",
+        example: "libs/util/common/formatBytes.ts\n// camelCase file, filename equals the single export",
       },
       {
         name: "webkit/",
@@ -49,7 +49,7 @@ export default page()
           en: "Touches node:*, Bun, process.env, a secret, or a server SDK.",
           ko: "node:*, Bun, process.env, secret, 서버 SDK 중 하나라도 건드립니다.",
         }),
-        example: "libs/util/srvkit/cloudflareApi.ts\n// camelCase file, PascalCase class",
+        example: "libs/util/srvkit/discordApi.ts\n// camelCase file, PascalCase class",
       },
       {
         name: "ui/",
@@ -103,14 +103,13 @@ export const isWebUrl = (value: string) => {
       {
         name: <span className="font-sans">{l.trans({ en: "Random and string utility", ko: "랜덤·문자열 유틸" })}</span>,
         desc: l.trans({
-          en: "A small generic helper: random codes, padding, shuffling or a short string transform.",
-          ko: "랜덤 코드, 자릿수 채우기, 섞기, 짧은 문자열 변환 같은 작은 범용 helper입니다.",
+          en: "A small generic helper: random strings, padding, shuffling or a short string transform.",
+          ko: "랜덤 문자열, 자릿수 채우기, 섞기, 짧은 문자열 변환 같은 작은 범용 helper입니다.",
         }),
-        example: `// libs/util/common/randomCode.ts
-import { pad } from "./pad";
-
-export const randomCode = (length = 6) =>
-  pad(Math.floor(Math.random() * 10 ** length), length);`,
+        example: `// libs/util/common/pad.ts
+export const pad = (data: string | number, totalLength: number, padChar = "0") => {
+  return String(data).padStart(totalLength, padChar);
+};`,
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Metadata builder", ko: "메타데이터 빌더" })}</span>,
@@ -122,26 +121,27 @@ export const randomCode = (length = 6) =>
 import { getQueryMeta } from "@libs/shared/common";
 
 activeUser: field(Int, { default: 0 }).meta(
-  getQueryMeta<UserFilter>("user").query("byStatuses").args([["active"]]),
+  getQueryMeta<UserFilter>("user")
+    .query("byStatuses")
+    .args([["active"]]),
 ),`,
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Content transform", ko: "콘텐츠 변환" })}</span>,
         desc: l.trans({
-          en: "A pure transform of stored content, such as rich-editor JSON into plain text.",
-          ko: "저장된 콘텐츠를 다른 모양으로 바꾸는 순수 변환입니다. rich editor JSON을 일반 텍스트로 바꾸는 것이 예입니다.",
+          en: "A pure transform of stored content, such as plain text into rich-editor JSON.",
+          ko: "저장할 콘텐츠를 다른 모양으로 바꾸는 순수 변환입니다. 일반 텍스트를 rich editor JSON으로 바꾸는 것이 예입니다.",
         }),
         example: `// libs/shared/common/richEditor.ts
 export class RichEditor {
-  static richTextToPlain(content: unknown): string {
-    const walk = (node: unknown): string => {
-      if (!node || typeof node !== "object") return "";
-      const { type, text, children } = node as ContentNode;
-      if (typeof text === "string") return text;
-      const inner = Array.isArray(children) ? children.map(walk).join("") : "";
-      return type === "paragraph" ? \`\${inner}\\n\` : inner;
-    };
-    return walk((content as { root?: unknown } | null)?.root).trim();
+  static contentFromText(text: string) {
+    return RichNode.root(
+      text
+        .split("\\n")
+        .map((line) =>
+          RichNode.block("paragraph", line ? [RichNode.text(line)] : [], { textFormat: 0, textStyle: "" }),
+        ),
+    );
   }
 }`,
       },
@@ -240,10 +240,10 @@ export class RichEditor {
     const server = l.trans({ en: "Server", ko: "서버" });
     const browser = l.trans({ en: "Browser", ko: "브라우저" });
     const callerRows = [
-      { file: "user.service.ts", side: server, call: "`withRedirectQuery(signupRedirect, { userId: user.id })`" },
-      { file: "user.service.ts", side: server, call: "`randomCode(6)`" },
+      { file: "sign.service.ts", side: server, call: "`withRedirectQuery(…, { userId: signin.prepareUserId })`" },
+      { file: "user.document.ts", side: server, call: "`randomString(6)`" },
       { file: "user.store.ts", side: browser, call: "`router.push(withRedirectQuery(redirect, { userId }))`" },
-      { file: "User.Util.tsx", side: browser, call: "`pad(phoneCodeRemain.minute, 2)`" },
+      { file: "Sign.Zone.tsx", side: browser, call: "`pad(remainSec % 60, 2)`" },
     ];
 
     return (
@@ -313,14 +313,15 @@ export class RichEditor {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two are hypothetical, three are real.</strong> <code>formatBytes</code> and{" "}
-                      <code>isWebUrl</code> sit in a sample app; the other three are files in this workspace.
+                      <strong>Some come with a library.</strong> <code>formatBytes</code> and <code>isWebUrl</code> sit
+                      in a sample app; the other three are files of <code>libs/util</code> and <code>libs/shared</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>둘은 예시, 셋은 실제 코드입니다.</strong> <code>formatBytes</code>와 <code>isWebUrl</code>
-                      은 예시 앱의 파일이고, 나머지 셋은 이 워크스페이스에 실제로 있는 파일입니다.
+                      <strong>라이브러리에 이미 있는 것도 있습니다.</strong> <code>formatBytes</code>와{" "}
+                      <code>isWebUrl</code>은 예시 앱의 파일이고, 나머지 셋은 <code>libs/util</code>과{" "}
+                      <code>libs/shared</code>의 파일입니다.
                     </span>
                   ),
                 })}
@@ -381,9 +382,9 @@ export class RichEditor {
             <Code.Snippet
               className="w-full"
               title="libs/util/common/index.ts"
-              code={`export * from "./isHttpUri";
+              code={`export * from "./formatBytes";
 export * from "./pad";
-export * from "./randomCode";
+export * from "./randomString";
 export * from "./shortenUnit";
 export * from "./validate";`}
             />
@@ -405,23 +406,22 @@ export * from "./validate";`}
             </div>
             <Code.Snippet
               className="w-full"
-              title="libs/shared/lib/user/user.service.ts"
-              code={`import { withRedirectQuery } from "@libs/shared/common";
-import { randomCode, randomString } from "@libs/util/common";`}
+              title="libs/shared/lib/user/user.document.ts"
+              code={`import { randomString } from "@libs/util/common";`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
                 {l.trans({
                   en: (
                     <span>
-                      <strong>One file, one export.</strong> <code>randomCode.ts</code> exports <code>randomCode</code>,
-                      so a helper is found by its name.
+                      <strong>One file, one export.</strong> <code>randomString.ts</code> exports{" "}
+                      <code>randomString</code>, so a helper is found by its name.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>파일 하나에 export 하나.</strong> <code>randomCode.ts</code>는 <code>randomCode</code>를
-                      export하므로, helper 이름만 알면 파일을 찾을 수 있습니다.
+                      <strong>파일 하나에 export 하나.</strong> <code>randomString.ts</code>는 <code>randomString</code>
+                      을 export하므로, helper 이름만 알면 파일을 찾을 수 있습니다.
                     </span>
                   ),
                 })}
@@ -446,14 +446,14 @@ import { randomCode, randomString } from "@libs/util/common";`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Siblings import each other by relative path.</strong> <code>randomCode.ts</code> imports{" "}
-                      <code>./pad</code>, not its own barrel.
+                      <strong>Siblings import each other by relative path.</strong> <code>getQueryMeta.ts</code> imports{" "}
+                      <code>./queryMeta</code>, not its own barrel.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>같은 폴더끼리는 상대 경로로 import합니다.</strong> <code>randomCode.ts</code>는 자기
-                      폴더의 barrel이 아니라 <code>./pad</code>를 import합니다.
+                      <strong>같은 폴더끼리는 상대 경로로 import합니다.</strong> <code>getQueryMeta.ts</code>는 자기
+                      폴더의 barrel이 아니라 <code>./queryMeta</code>를 import합니다.
                     </span>
                   ),
                 })}
@@ -525,32 +525,30 @@ import { randomCode, randomString } from "@libs/util/common";`}
             <Code.Snippet
               className="w-full"
               title="libs/shared/common/redirectQuery.ts"
-              code={`export const withRedirectQuery = (
-  redirect: string,
-  params: Record<string, string>,
-) => {
-  const queryIndex = redirect.indexOf("?");
-  const path = queryIndex === -1 ? redirect : redirect.slice(0, queryIndex);
-  const query = new URLSearchParams(
-    queryIndex === -1 ? "" : redirect.slice(queryIndex + 1),
-  );
+              code={`export const withRedirectQuery = (redirect: string, params: Record<string, string>) => {
+  const hashIndex = redirect.indexOf("#");
+  const hash = hashIndex === -1 ? "" : redirect.slice(hashIndex);
+  const target = hashIndex === -1 ? redirect : redirect.slice(0, hashIndex);
+  const queryIndex = target.indexOf("?");
+  const path = queryIndex === -1 ? target : target.slice(0, queryIndex);
+  const query = new URLSearchParams(queryIndex === -1 ? "" : target.slice(queryIndex + 1));
   for (const [key, value] of Object.entries(params)) query.set(key, value);
   const search = query.toString();
-  return search ? \`\${path}?\${search}\` : path;
+  return \`\${search ? \`\${path}?\${search}\` : path}\${hash}\`;
 };`}
             />
             <div>
               {l.trans({
                 en: (
                   <span>
-                    The user module in <code>libs/shared/lib/user/</code> calls it on both sides, along with two{" "}
-                    <code>@libs/util/common</code> helpers:
+                    The <code>user</code> and <code>_sign</code> modules of <code>libs/shared</code> call it on both
+                    sides, along with two <code>@libs/util/common</code> helpers:
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>libs/shared/lib/user/</code>의 user 모듈은 이 helper를 서버와 브라우저 양쪽에서 부릅니다.{" "}
-                    <code>@libs/util/common</code>의 helper 두 개도 함께 씁니다:
+                    <code>libs/shared</code>의 <code>user</code>와 <code>_sign</code> 모듈은 이 helper를 서버와 브라우저
+                    양쪽에서 부릅니다. <code>@libs/util/common</code>의 helper 두 개도 함께 씁니다:
                   </span>
                 ),
               })}

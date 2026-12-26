@@ -1,6 +1,6 @@
 # accessStat Abstract
-접근 로그를 request, device, ip, country 기준으로 요약한다.
+Sums up access logs by request, device, address and country.
 
 ## Rules
-- 모든 통계 값은 정수이며 기본값은 0이다.
-- 이 scalar는 집계 값만 담는다. 요청 단위의 세부 로그는 두지 않는다.
+- Every figure is a whole number, and 0 by default.
+- Only sums are kept here, never a log of single requests.

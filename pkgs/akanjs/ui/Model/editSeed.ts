@@ -1,4 +1,4 @@
-import { deepObjectify } from "akanjs/common";
+import { deepObjectify, isRecord } from "akanjs/common";
 
 interface SeededRecord {
   id: string | null;
@@ -27,13 +27,12 @@ export class EditSeed {
   }
 
   static #stableStringify(value: unknown): string {
-    if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
     if (Array.isArray(value)) return `[${value.map((item) => EditSeed.#stableStringify(item)).join(",")}]`;
-    const source = value as Record<string, unknown>;
-    const entries = Object.keys(source)
-      .filter((key) => source[key] !== undefined)
+    if (!isRecord(value)) return JSON.stringify(value) ?? "null";
+    const entries = Object.keys(value)
+      .filter((key) => value[key] !== undefined)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-      .map((key) => `${JSON.stringify(key)}:${EditSeed.#stableStringify(source[key])}`);
+      .map((key) => `${JSON.stringify(key)}:${EditSeed.#stableStringify(value[key])}`);
     return `{${entries.join(",")}}`;
   }
 }

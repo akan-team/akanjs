@@ -1,8 +1,10 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { CsrNavigationPhase, History, Location, PathRoute } from "akanjs/client";
+import { ServerOrigin } from "../base/serverOrigin";
 import * as identity from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
+import { CsrServer } from "./CsrServer";
 import { CsrStack } from "./CsrStack";
 
 const route = (path: string, cache = false) =>
@@ -199,7 +201,7 @@ describe("CsrStack across the app's end", () => {
   });
   const locate = (href: string) =>
     ({ href, pathRoute: href.startsWith("/en/tab") ? tab : item, entryId: "fresh" }) as unknown as Location;
-  const signIn = (account: string) => spyOn(identity, "sessionIdentity").mockReturnValue(account);
+  const signIn = (account: string) => spyOn(identity, "sessionAccount").mockReturnValue(account);
   const page = (path: string, entryId: string) =>
     ({ ...at(item, entryId), href: `/en/${path}` }) as unknown as Location;
   const opened = historyOf([page("tab", "t1"), page("item?at=i1", "i1"), page("item?at=i2", "i2")], 1);
@@ -366,5 +368,32 @@ describe("CsrStack across an account change", () => {
     CsrStack.redrawFor(history, history.locations[0], null);
     expect(history.account?.generation).toBe(2);
     expect(keysOf(history)).toEqual(["i1:current"]);
+  });
+
+  test("another server draws every page again, and the page on screen gives its place up for the same address", () => {
+    const history = historyOf([at(item, "i1"), at(tab, "t1")]);
+    CsrStack.redrawFor(history, history.locations[1], "someone");
+    ServerOrigin.active = "https://acme.example";
+    try {
+      expect(CsrStack.redrawFor(history, history.locations[1], "someone")).toBe(true);
+      expect(CsrServer.isElsewhere("t1")).toBe(true);
+      const next = at(tab, "t2");
+      expect(keysOf(history, { pending: next, phase: "preparing" })).toEqual([
+        "/tab:current",
+        "1:/tab:pending",
+        "1:i1:prev",
+      ]);
+      expect(CsrStack.redrawFor(history, history.locations[1], "someone")).toBe(false);
+    } finally {
+      ServerOrigin.active = null;
+    }
+  });
+
+  test("a `cache` page that is on and under the screen is mounted once through a change of account", () => {
+    const entry = at(tab, "t1");
+    const history = historyOf([entry, entry]);
+    CsrStack.redrawFor(history, entry, "someone");
+    CsrStack.redrawFor(history, entry, "someone else");
+    expect(keysOf(history)).toEqual(["/tab:current"]);
   });
 });

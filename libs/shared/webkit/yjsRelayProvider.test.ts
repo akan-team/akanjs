@@ -40,7 +40,7 @@ const openServer = () => {
     const room = new YjsRelayRoom("page", transport);
     const open = async () => {
       const { state } = await room.join();
-      const provider = new YjsRelayProvider(doc, "page", transport, room, state);
+      const provider = new YjsRelayProvider(Y, doc, "page", transport, room, state);
       provider.connect();
       providers.push(provider);
       return provider;

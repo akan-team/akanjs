@@ -10,7 +10,7 @@ import {
   sliceNames,
   stateSetterName,
 } from "akanjs/common";
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 import { type RuntimeConstantEntry, type RuntimeConstantFact, RuntimeConstantFacts } from "./runtimeConstantFacts";
 import {
   type RuntimeFieldFact,
@@ -20,6 +20,7 @@ import {
   type RuntimeSourceFile,
   type RuntimeVerbGuards,
 } from "./runtimeModuleFacts";
+import type { UnreadSignalName } from "./unreadSignalNames";
 
 export const runtimeFamilies = [
   "st.do",
@@ -168,6 +169,10 @@ export class RuntimeNameTable {
     const uploadOwner = this.#file?.owner;
     if (uploadOwner) this.#add("fetch", "uploadFiles", uploadOwner, uploadOwner, { needs: "descriptor" });
     for (const layer of layers) this.#constants.set(layer.scope, RuntimeNameTable.#constantNamesOf(layer, layers));
+  }
+
+  get unreadSignals(): UnreadSignalName[] {
+    return this.layers.flatMap((layer) => layer.unreadSignals ?? []);
   }
 
   constantOf(scope: string, name: string): RuntimeConstantEntry | null {
@@ -483,6 +488,6 @@ export class RuntimeNameTable {
 
   static async #parse(file: string, absolute: string): Promise<RuntimeSourceFile> {
     const text = readFileSync(absolute, "utf8");
-    return { file, sourceFile: ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS) };
+    return { file, sourceFile: parseSource(absolute, text, ts.ScriptKind.TS) };
   }
 }

@@ -3,13 +3,16 @@ import type { LayoutFallbackRoute, PathRoute } from "akanjs/client";
 import { type AkanI18nConfig, DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { RenderScope, requestStorage, setRequestSplitFontSrcs } from "akanjs/fetch";
 import { toManifestJson } from "../../client/webManifest";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import type { PagePromptRunInput, PagePromptVisibleInput } from "../../signal/mcp/pagePrompt";
 import type { TraceParentRef } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import type { ClientManifest } from "../artifact";
 import type { CssAsset } from "../buildArtifact";
+import type { ContentEncoding } from "../contentEncoding";
 import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
+import "../metrics/outsideCall";
 import { OtlpExporter } from "../otlp/otlpExporter";
 import { ProcessMetricsCollector } from "../processMetricsCollector";
 import { isEnvEnabled } from "../serverEnv";
@@ -20,6 +23,9 @@ import { type PagesContext, RouteTreeBuilder } from "./routeTreeBuilder";
 import { RscDocumentHead } from "./rscDocumentHead";
 import { RscFlightRenderer } from "./rscFlightRenderer";
 import { RscPatchPlanner } from "./rscPatchPlanner";
+import { RscPublicRoutes } from "./rscPublicRoutes";
+import { RscRenderChannel } from "./rscRenderChannel";
+import type { RscRenderRequest } from "./rscRenderControl";
 import { RscRenderFallbacks } from "./rscRenderFallbacks";
 import { RscRenderHandler } from "./rscRenderHandler";
 import { RscRenderManifest } from "./rscRenderManifest";
@@ -27,7 +33,6 @@ import { RscRenderStats } from "./rscRenderStats";
 import { RscResultCaches } from "./rscResultCaches";
 import { RscRouteDocument } from "./rscRouteDocument";
 import { RscStaticApp } from "./rscStaticApp";
-import { invalidateCachedRscResults } from "./rscWorkerCache";
 
 export { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 
@@ -49,6 +54,7 @@ interface RenderMsg extends RscRenderTrace {
   manifestRevision?: number;
   clientManifest?: ClientManifest;
   prefetch?: boolean;
+  encoding?: ContentEncoding;
 }
 interface CancelMsg {
   type: "cancel";
@@ -102,6 +108,13 @@ interface WebManifestMsg {
   requestId: string;
   basePath: string | null;
 }
+interface PublicRoutesMsg {
+  type: "public-routes";
+  requestId: string;
+}
+interface LivenessMsg {
+  type: "liveness";
+}
 interface StopMsg {
   type: "stop";
 }
@@ -118,6 +131,8 @@ type InMsg =
   | PagePromptDrawMsg
   | PagePromptsVisibleMsg
   | WebManifestMsg
+  | PublicRoutesMsg
+  | LivenessMsg
   | StopMsg;
 
 export class RscRenderer {
@@ -135,14 +150,23 @@ export class RscRenderer {
   #reloadSeq = 0;
   #metricsTimer: Timer | null = null;
   readonly #stats = new RscRenderStats();
-  readonly #caches = new RscResultCaches(this.#logger);
+  readonly #caches = new RscResultCaches(this.#logger, () => ({
+    locales: this.#i18n.locales,
+    basePaths: this.#basePaths,
+  }));
   readonly #renderManifest = new RscRenderManifest();
   readonly #flights = new RscFlightRenderer(this.#logger, (message) => this.#send(message));
   readonly #staticApps = new RscStaticApp(this.#logger, this.#flights);
+  readonly #channel: RscRenderChannel;
   readonly #send: (message: unknown) => void;
   readonly #pagePrompts = new RscPagePrompts({
     routes: () => this.#pathRoutes,
     run: (request, routeId, fn) => this.#runWithRequest(request, routeId, fn),
+    defaultLocale: () => this.#i18n.defaultLocale,
+  });
+  readonly #publicRoutes = new RscPublicRoutes({
+    routes: () => this.#pathRoutes,
+    run: (request, fn) => this.#runInRequestScope(request, fn),
     defaultLocale: () => this.#i18n.defaultLocale,
   });
   readonly #head = new RscDocumentHead({
@@ -196,7 +220,8 @@ export class RscRenderer {
       options?: undefined,
       onSent?: () => void,
     ) => void;
-    this.#send = send;
+    this.#channel = new RscRenderChannel(send);
+    this.#send = this.#channel.send;
     Logger.role = "rsc-worker";
     if (Logger.isNdjson) Logger.consoleOutput = false;
     this.#logForwarder = new LogForwarder((message, onSent) => send(message, undefined, undefined, onSent));
@@ -234,7 +259,7 @@ export class RscRenderer {
       case "render": {
         this.#logger.verbose(`received render requestId=${msg.requestId} url=${msg.url} method=${msg.method ?? "GET"}`);
         const render = this.#renderManifest.admit(msg);
-        if (render) void this.#renders.handleRender(render);
+        if (render) void this.#render(render, msg.encoding);
         else
           this.#send({
             type: "error",
@@ -258,11 +283,13 @@ export class RscRenderer {
         return;
       case "invalidate-cache":
         this.#logger.verbose(`received invalidate-cache reason=${msg.reason ?? "(none)"}`);
-        invalidateCachedRscResults(this.#caches.resultCache, msg);
-        invalidateCachedRscResults(this.#caches.patchResultCache, msg);
+        this.#caches.invalidate(msg);
         return;
       case "log-level":
         this.#logForwarder.setMinSev(msg.minSev);
+        return;
+      case "liveness":
+        this.#send({ type: "alive" });
         return;
       case "stop":
         OtlpExporter.exitAfterFlush(0);
@@ -282,6 +309,18 @@ export class RscRenderer {
       case "web-manifest":
         void this.#answer(msg.requestId, "web-manifest.result", () => this.#webManifest(msg.basePath));
         return;
+      case "public-routes":
+        void this.#answer(msg.requestId, "public-routes.result", () => this.#publicRoutes.list());
+        return;
+    }
+  }
+
+  async #render(render: RscRenderRequest, encoding?: ContentEncoding): Promise<void> {
+    if (encoding) this.#channel.encode(render.requestId, encoding);
+    try {
+      await this.#renders.handleRender(render);
+    } finally {
+      this.#channel.close(render.requestId);
     }
   }
 
@@ -316,7 +355,7 @@ export class RscRenderer {
     try {
       this.#send({ type, requestId, result: await fn() });
     } catch (error) {
-      this.#send({ type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
+      this.#send({ type: "error", requestId, message: OutsideRefusal.messageOf(error) });
     }
   }
 

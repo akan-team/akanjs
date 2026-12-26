@@ -1,6 +1,7 @@
 import { createAst, createFactReader } from "@akanjs/language";
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { RuntimeConstantFact } from "./runtimeConstantFacts";
+import { type UnreadSignalName, UnreadSignalNames } from "./unreadSignalNames";
 
 export type RuntimeModuleKind = "database" | "service";
 
@@ -59,6 +60,7 @@ export interface RuntimeLayer {
   approximations: string[];
   constants?: RuntimeConstantFact[];
   constantLibs?: string[];
+  unreadSignals?: UnreadSignalName[];
 }
 
 interface ModuleFiles {
@@ -96,7 +98,10 @@ export class RuntimeModuleFacts {
     const modules = [...byModule.values()]
       .sort((a, b) => (a.module < b.module ? -1 : a.module > b.module ? 1 : 0))
       .map((entry) => RuntimeModuleFacts.#moduleOf(scope, entry, approximations));
-    return { scope, modules, approximations };
+    const unreadSignals = [...byModule.values()].flatMap(({ module, signal }) =>
+      signal ? UnreadSignalNames.of(signal, module) : [],
+    );
+    return { scope, modules, approximations, ...(unreadSignals.length ? { unreadSignals } : {}) };
   }
 
   static storeOf(
@@ -288,7 +293,7 @@ export class RuntimeModuleFacts {
         node.initializer.kind === ts.SyntaxKind.TrueKeyword
       )
         positions.push(node.getStart(sourceFile));
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     if (sourceFile.text.includes("fileUpload")) visit(sourceFile);
     return positions;

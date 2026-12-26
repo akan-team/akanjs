@@ -281,7 +281,7 @@ Set-Content -LiteralPath $env:AKAN_SIGNER_OUT -Value $subject -Encoding UTF8`;
   static #parse(bytes: Uint8Array): Partial<UpdateManifest> | null {
     try {
       const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
-      return isRecord(value) ? (value as Partial<UpdateManifest>) : null;
+      return isRecord(value) ? value : null;
     } catch {
       return null;
     }

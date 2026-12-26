@@ -1,9 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { closeSync, openSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AkanError } from "../base/akanError";
+import { TestFolders } from "../test/testFolders";
 import { AkanApp } from "./akanApp";
 
 const sentinel = "sentinel-7b1e44-value";
@@ -49,8 +50,9 @@ const replica = (bootsPath: string, crashFirstBoot: boolean) => `
   };
 `;
 
+//? A replica's write empties the file before it fills it, and a read may fall in between.
 const bootsOf = async (bootsPath: string): Promise<(string | null)[]> =>
-  JSON.parse(await readFile(bootsPath, "utf8").catch(() => "[]")) as (string | null)[];
+  JSON.parse((await readFile(bootsPath, "utf8").catch(() => "")) || "[]") as (string | null)[];
 
 const waitForBoots = async (bootsPath: string, count: number) => {
   for (let tries = 0; tries < 200; tries++) {
@@ -63,7 +65,7 @@ const waitForBoots = async (bootsPath: string, count: number) => {
 
 afterEach(async () => {
   for (const key of envKeys) delete process.env[key];
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 test("a gateway whose deployment left a secret env value unset refuses before it spawns a replica or listens", async () => {

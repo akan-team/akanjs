@@ -8,7 +8,7 @@ import { useEffect } from "react";
 
 export const Poll = () => {
   useInterval(() => {
-    if (document.visibilityState === "visible") void st.do.getActiveSummary();
+    if (document.visibilityState === "visible") return st.do.followActiveSummary();
   }, 60_000);
   return null;
 };

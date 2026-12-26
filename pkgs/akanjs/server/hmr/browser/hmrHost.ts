@@ -27,14 +27,17 @@ export interface HmrHost {
   __AKAN_NATIVE__?: { platform?: unknown };
   __akan?: Partial<CsrDevRuntimeApi>;
   __AKAN_CSR_GENERATION__?: number;
+  /** Set by the CSR dev entry: its router's own refresh. */
+  __AKAN_CSR_REFRESH__?: () => unknown;
   __AKAN_SSR_EPOCH__?: number;
   __AKAN_SSR_HELLO_GENERATION__?: number;
   __AKAN_SSR_BOOT_FAILED__?: { generation: number; epoch?: number };
   __AKAN_SSR_BOOT__?: Promise<unknown>;
   __AKAN_SSR_EARLY_UPDATES__?: HmrMessageOf<"ssr-update">[] | null;
   __AKAN_DEV_RELOAD__?: () => unknown;
+  __AKAN_DEV_RENDER_ERROR__?: (error: unknown) => void;
   __AKAN_RSC_CLEAR_CACHE__?: () => void;
-  __AKAN_RSC_REFRESH__?: (input: { buildId: number }) => unknown;
+  __AKAN_RSC_REFRESH__?: (input?: { buildId: number }) => unknown;
   __AKAN_REACT_REFRESH_READY__?: boolean;
   __AKAN_REACT_REFRESH_RUNTIME__?: HmrRefreshRuntime;
   $RefreshReg$?: (type: unknown, id: string) => void;
@@ -43,7 +46,7 @@ export interface HmrHost {
   addEventListener(type: "unhandledrejection", listener: (event: { reason?: unknown }) => void): void;
 }
 
-export const hmrHost = () => self as unknown as HmrHost;
+export const hmrHost = () => self as HmrHost;
 
 //? A reload while the dev server restarts leaves the tab on the browser's own error page, which never asks again. One
 //? answer is not enough: the backend being stopped still gives it, and then drops the page it was asked for.

@@ -5,12 +5,13 @@
 // env.runtime.json files, so they never parse or re-encode JSON (ENV-4: replacing
 // env.runtime.json is enough to change the runtime env).
 
+import { DESKTOP_OSES } from "../../../core/src/boot.ts";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
 import { VERSION } from "../../../core/src/version.ts";
 import { resolveAcl } from "./acl.ts";
 import { nativeApi, nativeApiHash, writeBundleInfo } from "./compat.ts";
-import { type NativePlatform, pluginDecls } from "./native-plugins.ts";
+import { type NativePlatform, pageDecls, pluginDecls } from "./native-plugins.ts";
 import type { BuildContext } from "./prepare.ts";
 import type { Project, ResolvedConfig } from "./project.ts";
 
@@ -22,6 +23,8 @@ export interface BootData {
   runtimeVersion: string;
   dev: boolean;
   app: { id: string; name: string; version: string; build: number };
+  /** Desktop: desktop.recovery "reload", an app nobody attends. */
+  unattended?: true;
   plugins: Record<string, PluginDecl>;
   /** Resolved capabilities (PL-11): the host enforces them before dispatching a call. */
   acl?: ResolvedAcl;
@@ -40,13 +43,15 @@ export function makeBoot(
   project?: Project,
 ): BootData {
   const acl = project ? resolveAcl(config.capabilities, project.plugins, platform) : undefined;
+  const isUnattended = DESKTOP_OSES.some((os) => os === platform) && config.desktop.recovery === "reload";
   return {
     v: 1,
     platform,
     runtimeVersion: runtimeVersion(),
     dev,
     app: { id: config.app.id, name: config.app.name, version: config.app.version, build: config.app.build },
-    plugins,
+    ...(isUnattended ? { unattended: true as const } : {}),
+    plugins: project ? pageDecls(plugins, project.plugins, platform) : plugins,
     ...(acl ? { acl } : {}),
     ...(project && platform !== "web"
       ? { nativeApi: nativeApiHash(nativeApi(project, platform, plugins, acl, runtimeVersion())) }

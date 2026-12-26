@@ -1,29 +1,20 @@
-import {
-  Any,
-  arraiedModel,
-  type Cls,
-  EXAMPLE_VALUE,
-  FIELD_META,
-  getNonArrayModel,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-} from "akanjs/base";
+import { Any, arraiedModel, type Cls, EXAMPLE_VALUE, FIELD_META, getNonArrayModel } from "akanjs/base";
 import { type ConstantCls, type ConstantField, ConstantRegistry } from "akanjs/constant";
 
 import type { SerializedArg, SerializedEndpoint, SignalType } from "akanjs/signal";
 import "../modelRuntime";
+import { isScalarRef } from "../../constant/refKind";
 
 // A Map field's `modelRef` is the `Map` constructor itself, which belongs to no registry — the value type lives in
 // `of`, and the wire shape is a plain string-keyed object.
 const getMapExample = (field: ConstantField, getValueExample: (modelRef: Cls) => unknown) => {
   const [valueRef, valueArrDepth] = getNonArrayModel(field.of as Cls);
-  return { key: arraiedModel(getValueExample(valueRef as Cls), valueArrDepth) };
+  return { key: arraiedModel(getValueExample(valueRef), valueArrDepth) };
 };
 
 const getResponseExample = (ref: Cls | Cls[]) => {
   const [modelRef, arrDepth] = getNonArrayModel(ref);
-  const isPrimitive = PrimitiveRegistry.has(modelRef);
-  if (isPrimitive) return arraiedModel((modelRef as typeof PrimitiveScalar)[EXAMPLE_VALUE], arrDepth);
+  if (isScalarRef(modelRef)) return arraiedModel(modelRef[EXAMPLE_VALUE], arrDepth);
 
   const example: Record<string, unknown> = {};
   Object.entries((modelRef as ConstantCls)[FIELD_META]).forEach(([key, field]) => {
@@ -38,8 +29,7 @@ const getResponseExample = (ref: Cls | Cls[]) => {
 
 const getRequestExample = (modelRef: Cls) => {
   const example: Record<string, unknown> = {};
-  const isPrimitive = PrimitiveRegistry.has(modelRef);
-  if (isPrimitive) return (modelRef as typeof PrimitiveScalar)[EXAMPLE_VALUE];
+  if (isScalarRef(modelRef)) return modelRef[EXAMPLE_VALUE];
   else {
     Object.entries((modelRef as ConstantCls)[FIELD_META]).forEach(([key, field]) => {
       if (field.isMap) example[key] = getMapExample(field, getRequestExample);
@@ -66,7 +56,7 @@ export const getExampleData = <Value = unknown>(
     args
       .filter((arg) => arg.refName !== "Upload")
       .map((arg) => {
-        const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType) as ConstantCls;
+        const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
         const example = arg.example ?? getRequestExample(argRef);
         return [
           arg.name,
@@ -80,6 +70,6 @@ export const getExampleData = <Value = unknown>(
 
 export const makeResponseExample = (gqlMeta: SerializedEndpoint) => {
   const returnRef = ConstantRegistry.getModelRef(gqlMeta.returns.refName, gqlMeta.returns.modelType);
-  const example = getResponseExample(arraiedModel(returnRef, gqlMeta.returns.arrDepth) as ConstantCls);
+  const example = getResponseExample(arraiedModel(returnRef, gqlMeta.returns.arrDepth));
   return example;
 };

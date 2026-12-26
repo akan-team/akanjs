@@ -15,8 +15,11 @@ export interface AdoptedTrace {
 type OutboundReader = () => string | undefined;
 
 // Pinned to `process`: the worker evaluates the app bundle and the framework runtime as separate module realms.
-const slot: { __akanTraceparentReader?: OutboundReader | null } =
-  typeof process === "undefined" ? {} : (process as unknown as { __akanTraceparentReader?: OutboundReader | null });
+interface OutboundSlot {
+  __akanTraceparentReader?: OutboundReader | null;
+  __akanOwnCallReader?: OutboundReader | null;
+}
+const slot: OutboundSlot = typeof process === "undefined" ? {} : (process as OutboundSlot);
 
 const traceparentShape = /^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
 const hexIdShape = /^[0-9a-f]{32}$/;
@@ -38,6 +41,7 @@ export class TraceContext {
   static readonly traceparentHeader = "traceparent";
   static readonly requestIdHeader = "x-request-id";
   static readonly linkHeader = "x-akan-trace-link";
+  static readonly ownCallHeader = "x-akan-own-call";
   static readonly #traceBytes = new Uint8Array(16);
   static readonly #spanBytes = new Uint8Array(8);
 
@@ -97,5 +101,14 @@ export class TraceContext {
 
   static outbound(): string | undefined {
     return slot.__akanTraceparentReader?.();
+  }
+
+  static registerOwnCallReader(reader: OutboundReader | null) {
+    slot.__akanOwnCallReader = reader;
+  }
+
+  /** What shows this server's gateway that a call is its own. Security: for a call over loopback and no other. */
+  static ownCall(): string | undefined {
+    return slot.__akanOwnCallReader?.();
   }
 }

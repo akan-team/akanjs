@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
+import { pass, useFakeClock } from "../../../../test/fakeClock.fixture";
 import { PostgresWatch } from "./postgresWatch";
+
+useFakeClock();
 
 const watches: PostgresWatch[] = [];
 
-const watching = (login: () => Promise<boolean>, timeoutMs = 150) => {
+const watching = (login: () => Promise<boolean>, timeoutMs = 150, onStep?: () => void) => {
   const seen = { hangs: 0, logins: 0, waiting: true };
   const watch = new PostgresWatch({
     timeoutMs,
@@ -15,6 +18,7 @@ const watching = (login: () => Promise<boolean>, timeoutMs = 150) => {
     onHang: () => {
       seen.hangs++;
     },
+    onStep,
   });
   watches.push(watch);
   watch.start();
@@ -30,42 +34,50 @@ describe("PostgresWatch", () => {
 
   test("calls it a hang when neither a statement nor a login is answered", async () => {
     const { seen } = watching(never);
-    await Bun.sleep(90);
+    await pass(49);
+    expect(seen).toMatchObject({ hangs: 0, logins: 0 });
+    await pass(100);
     expect(seen).toMatchObject({ hangs: 0, logins: 1 });
-    await Bun.sleep(150);
+    await pass(1);
     expect(seen).toMatchObject({ hangs: 1, logins: 1 });
   });
 
   test("lets a statement take as long as it takes while a login is answered", async () => {
     const { seen } = watching(async () => true);
-    await Bun.sleep(500);
-    expect(seen.hangs).toBe(0);
-    expect(seen.logins).toBeGreaterThan(3);
+    await pass(500);
+    expect(seen).toMatchObject({ hangs: 0, logins: 10 });
   });
 
   test("asks nothing while statements are answered or none waits", async () => {
     const { seen, watch } = watching(never);
     for (let i = 0; i < 20; i++) {
-      await Bun.sleep(15);
+      await pass(15);
       watch.heard();
     }
     seen.waiting = false;
-    await Bun.sleep(200);
+    await pass(200);
     expect(seen).toMatchObject({ hangs: 0, logins: 0 });
   });
 
   test("does not take its own process standing still for Postgres hanging", async () => {
-    const { seen, watch } = watching(never);
-    await Bun.sleep(20);
-    Bun.sleepSync(400);
-    await Bun.sleep(1);
-    watch.heard();
-    expect(seen.hangs).toBe(0);
+    jest.useRealTimers();
+    try {
+      const stood = Promise.withResolvers<void>();
+      let steps = 0;
+      const { seen } = watching(never, 150, () => {
+        if (++steps === 1) Bun.sleepSync(400);
+        else stood.resolve();
+      });
+      await stood.promise;
+      expect(seen.hangs).toBe(0);
+    } finally {
+      jest.useFakeTimers();
+    }
   });
 
   test("waits without end when told to", async () => {
     const { seen } = watching(never, 0);
-    await Bun.sleep(100);
+    await pass(100);
     expect(seen).toMatchObject({ hangs: 0, logins: 0 });
   });
 });

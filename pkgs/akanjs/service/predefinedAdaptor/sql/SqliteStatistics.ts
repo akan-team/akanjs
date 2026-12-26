@@ -1,20 +1,19 @@
 import type { Database } from "bun:sqlite";
+import { SqliteIndexKey } from "./SqliteIndexKey";
+import { type ReadInTurn, type SqliteIndex, SqliteSampler, type TableFigures } from "./SqliteSampler";
 import { quoteIdent } from "./values";
-
-interface SqliteIndex {
-  table: string;
-  name: string;
-  /** Null for the index SQLite makes for a primary key. */
-  definition: string | null;
-}
 
 interface IndexStatistics extends SqliteIndex {
   stat: string;
 }
 
-interface IndexKey {
-  columns: string[];
-  where: string | null;
+export interface GatheredStatistics {
+  tables: TableFigures[];
+  /**
+   * What SQLite counts itself: a table without a rowid, which no probe finds a row in by its place, such as the one that
+   * holds a list field's elements, and an index someone wrote by hand.
+   */
+  counted: string[];
 }
 
 //? `sqlite_stat1` holds averages: one NULL shared by every live row and a removal time of its own on each removed one
@@ -23,12 +22,14 @@ interface IndexKey {
 //? table and sorts it for the newest one, since it prices a page as if it were read to the end. So the figure is the
 //? one a page costs: past sqrt(page * live) matches, walking the sort reads fewer rows than sorting the matches does.
 export class SqliteStatistics {
+  static readonly intervalKey = "sqliteStatistics";
+  static readonly intervalMs = 60_000;
   static readonly #pageRows = 20;
   //? What SQLite prices a sorted row at, in read ones, which is where a filter and a walk come out even.
   static readonly #sortedRowCost = 2.6;
-  static readonly #sampledRows = 5000;
-  //? SQLite skips an argument it does not know after the numbers, so the mark travels with the row it describes.
-  static readonly #mark = /^(.*) live=(\d+)$/;
+  //? SQLite skips an argument it does not know after the numbers, so the mark travels with the row it describes. An
+  //? earlier release wrote `live=`: what it told of an uneven index was wrong, so its rows are counted once more.
+  static readonly #mark = /^(.*) share=(\d+)$/;
   static readonly #assumed = / assumed$/;
   //? What is told of an empty table: enough rows that a walk over all of them looks as dear as it becomes when it fills.
   static readonly #assumedRows = 10_000;
@@ -36,6 +37,7 @@ export class SqliteStatistics {
   static readonly #assumedMatches = 10;
   //? Sorting fewer for one page costs about two milliseconds at most, whatever index was taken.
   static readonly #filledRows = 1000;
+  static readonly #countedEntries = 1000;
   readonly #liveShares = new Map<string, number>();
 
   /** The part of `table`'s rows that is live, or undefined before it was counted. */
@@ -43,36 +45,100 @@ export class SqliteStatistics {
     return this.#liveShares.get(table);
   }
 
-  refresh(db: Database) {
-    db.run(SqliteStatistics.#optimizeOf(db));
-    this.#correct(db);
-    this.assume(db, this.untoldOf(db));
+  /**
+   * The tables whose statistics are missing or of another size than they are by now. SQLite says which without reading
+   * them. Bun on macOS runs the system's SQLite, and before 3.46 (macOS 15 has 3.43) that names none: all are due.
+   */
+  dueOf(db: Database): string[] {
+    const [{ version }] = SqliteStatistics.#all<{ version: string }>(db, "SELECT sqlite_version() AS version");
+    const indexed = SqliteStatistics.#all<{ name: string }>(
+      db,
+      `SELECT DISTINCT "tbl_name" AS "name" FROM "sqlite_master" WHERE "type" = 'index'`,
+    ).map(({ name }) => name);
+    const counted = new Set([...indexed, ...SqliteStatistics.#keyedOf(db)]);
+    if (Bun.semver.order(version, "3.46.0") < 0) return [...counted];
+    const unmarked = SqliteStatistics.#read(db).filter(
+      (index) => SqliteStatistics.#leadsWithRemoval(index) && !SqliteStatistics.#isMarked(index),
+    );
+    const due = SqliteStatistics.#all<{ optimize: string }>(db, "PRAGMA optimize = 0x10003").map(({ optimize }) =>
+      optimize.replace(/^ANALYZE "main"\."(.*)"$/, "$1").replaceAll('""', '"'),
+    );
+    return [...new Set([...unmarked.map(({ table }) => table), ...due])].filter((name) => counted.has(name));
   }
 
-  /** The indexes of a filled `table` with none, a new one among them: SQLite expects ten rows of each, whatever is asked. */
-  missingOf(db: Database, table: string): string[] {
+  /** Counts `tables` in short reads, between which `read` lets others go first; `write` takes what comes of it. */
+  async gather(tables: string[], read: ReadInTurn): Promise<GatheredStatistics> {
+    const keyed = await read((db) => new Set(SqliteStatistics.#keyedOf(db)));
+    const sampler = new SqliteSampler(read);
+    const figures: TableFigures[] = [];
+    for (const table of tables) if (!keyed.has(table)) figures.push(await sampler.figuresOf(table));
+    const unread = figures.flatMap((table) =>
+      table.rows
+        ? table.unread.flatMap((index) => (SqliteStatistics.#leadsWithRemoval(index) ? [] : [index.name]))
+        : [],
+    );
+    return { tables: figures, counted: [...tables.filter((table) => keyed.has(table)), ...unread] };
+  }
+
+  write(db: Database, { tables, counted }: GatheredStatistics) {
+    db.transaction(() => {
+      if (!SqliteStatistics.#exists(db)) db.run("ANALYZE sqlite_schema");
+      for (const figures of tables) SqliteStatistics.#tell(db, figures);
+      //? With this limit it reads the pages of one narrow index and a few of its entries.
+      db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
+      for (const name of counted) db.run(`ANALYZE ${quoteIdent(name)}`);
+      db.run("ANALYZE sqlite_schema");
+    })();
+    this.recall(db);
+  }
+
+  /** Reads back what part of each table is live, as an earlier start may have counted it. */
+  recall(db: Database) {
+    this.#liveShares.clear();
+    for (const { table, stat } of SqliteStatistics.#read(db)) {
+      const share = SqliteStatistics.#mark.exec(stat)?.[2];
+      if (share !== undefined) this.#liveShares.set(table, Number(share) / 100);
+    }
+  }
+
+  static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures) {
+    db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
+    if (!rows) return;
+    const page = SqliteStatistics.#pageCost(live ?? rows);
+    //? Of the columns it is told nothing of, SQLite expects what it does without statistics.
+    const removals = unread.flatMap((index) =>
+      SqliteStatistics.#leadsWithRemoval(index) ? [{ ...index, entries: rows, matches: [] }] : [],
+    );
+    for (const index of [...indexes, ...removals]) {
+      const { name, entries, matches } = index;
+      const stat = SqliteStatistics.#leadsWithRemoval(index)
+        ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")} share=${Math.round((100 * (live ?? 0)) / rows)}`
+        : `${entries} ${matches.join(" ")}`;
+      db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
+    }
+  }
+
+  /** Whether a filled `table` has an index with none, a new one: SQLite expects ten rows of it, whatever is asked. */
+  isMissing(db: Database, table: string): boolean {
     const known = new Set(
-      SqliteStatistics.#read(db).flatMap(({ name, stat }) => (SqliteStatistics.#assumed.test(stat) ? [] : [name])),
+      SqliteStatistics.#read(db, table).flatMap(({ name, stat }) =>
+        SqliteStatistics.#assumed.test(stat) ? [] : [name],
+      ),
     );
     return SqliteStatistics.#all<{ name: string }>(
       db,
       `SELECT "name" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ? AND EXISTS (SELECT 1 FROM ${quoteIdent(table)})`,
       table,
-    ).flatMap(({ name }) => (known.has(name) ? [] : [name]));
+    ).some(({ name }) => !known.has(name));
   }
 
-  /** The indexes of the tables told of while they were empty that hold rows by now. */
+  /** The tables told of while they were empty that hold rows by now. */
   filledOf(db: Database): string[] {
     const assumed = SqliteStatistics.#read(db).filter(({ stat }) => SqliteStatistics.#assumed.test(stat));
-    return [...new Set(assumed.map(({ table }) => table))].flatMap((table) => {
+    return [...new Set(assumed.map(({ table }) => table))].filter((table) => {
       const reached = `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${SqliteStatistics.#filledRows - 1}`;
-      return SqliteStatistics.#all(db, reached).length ? this.missingOf(db, table) : [];
+      return SqliteStatistics.#all(db, reached).length > 0;
     });
-  }
-
-  gather(db: Database, indexes: string[]) {
-    for (const name of indexes) db.run(`ANALYZE ${quoteIdent(name)}`);
-    this.#correct(db);
   }
 
   /**
@@ -81,7 +147,7 @@ export class SqliteStatistics {
    * for ten rows and reads every tenant's through the index of the sort.
    */
   untoldOf(db: Database, table?: string): SqliteIndex[] {
-    const told = new Set(SqliteStatistics.#read(db).map(({ name }) => name));
+    const told = new Set(SqliteStatistics.#read(db, table).map(({ name }) => name));
     const indexes = SqliteStatistics.#all<SqliteIndex>(
       db,
       `SELECT "tbl_name" AS "table", "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index'${table ? ` AND "tbl_name" = ?` : ""}`,
@@ -101,7 +167,7 @@ export class SqliteStatistics {
     db.transaction(() => {
       if (!SqliteStatistics.#exists(db)) db.run("ANALYZE sqlite_schema");
       for (const { table, name, definition } of indexes) {
-        const { columns } = SqliteStatistics.#keyOf(table, definition ?? "");
+        const columns = SqliteIndexKey.of(table, definition ?? "")?.columns ?? [];
         const matches = columns.slice(1).map(() => SqliteStatistics.#assumedMatches);
         const stat = `${rows} ${[SqliteStatistics.#pageCost(rows), ...matches].join(" ")} assumed`;
         db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
@@ -110,113 +176,44 @@ export class SqliteStatistics {
     })();
   }
 
-  //? 0x10000 weighs every table; no `analysis_limit`, as a sample sees only null `removedAt` and rates it selective.
-  //? Bun on macOS runs the system's SQLite: before 3.46 (macOS 15 has 3.43) the flag means nothing, so all is analyzed.
-  static #optimizeOf(db: Database) {
-    const [{ version }] = SqliteStatistics.#all<{ version: string }>(db, "SELECT sqlite_version() AS version");
-    return Bun.semver.order(version, "3.46.0") < 0 ? "ANALYZE" : "PRAGMA optimize = 0x10002";
-  }
-
-  #correct(db: Database) {
-    const all = SqliteStatistics.#read(db);
-    const raw = Map.groupBy(
-      all.filter(
-        (index) =>
-          SqliteStatistics.#leadsWithRemoval(index) &&
-          !SqliteStatistics.#mark.test(index.stat) &&
-          !SqliteStatistics.#assumed.test(index.stat),
-      ),
-      ({ table }) => table,
-    );
-    if (raw.size)
-      db.transaction(() => {
-        for (const [table, indexes] of raw) SqliteStatistics.#correctTable(db, table, indexes);
-        db.run("ANALYZE sqlite_schema");
-      })();
-    this.#liveShares.clear();
-    for (const { table, stat } of raw.size ? SqliteStatistics.#read(db) : all) {
-      const share = SqliteStatistics.#mark.exec(stat)?.[2];
-      if (share !== undefined) this.#liveShares.set(table, Number(share) / 100);
-    }
-  }
-
-  static #correctTable(db: Database, table: string, indexes: IndexStatistics[]) {
-    const rows = Math.max(...indexes.map(({ stat }) => Number.parseInt(stat, 10)));
-    const [{ live }] = SqliteStatistics.#all<{ live: number }>(
-      db,
-      `SELECT count(*) AS "live" FROM ${quoteIdent(table)} WHERE "removedAt" IS NULL`,
-    );
-    const share = Math.round((100 * live) / rows);
-    const page = SqliteStatistics.#pageCost(live);
-    for (const index of indexes) {
-      const matches = SqliteStatistics.#liveMatches(db, index).map((shared) => Math.min(page, shared));
-      const stat = `${Number.parseInt(index.stat, 10)} ${[page, ...matches].join(" ")} live=${share}`;
-      db.run(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "tbl" = ? AND "idx" = ?`, [stat, table, index.name]);
-    }
-  }
-
   static #pageCost(live: number) {
     const even = Math.ceil(SqliteStatistics.#sortedRowCost * Math.sqrt(SqliteStatistics.#pageRows * live));
     return Math.max(1, Math.min(live, even));
   }
 
   static #leadsWithRemoval({ table, definition }: SqliteIndex) {
-    return !!definition?.includes(` ON ${quoteIdent(table)} ("removedAt"`);
+    return SqliteIndexKey.leadsWithRemoval(table, definition);
   }
 
-  /** How many live rows share a value of the second column, of the second and third, and so on. */
-  static #liveMatches(db: Database, { table, name, definition }: IndexStatistics): number[] {
-    const { columns, where } = SqliteStatistics.#keyOf(table, definition ?? "");
-    const values = columns.slice(1).map((column, idx) => ({ column, as: `"c${idx}"` }));
-    if (!values.length) return [];
-    const sample = `SELECT ${values.map(({ column, as }) => `${column} AS ${as}`).join(", ")} FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)} WHERE "removedAt" IS NULL${where ? ` AND (${where})` : ""} LIMIT ${SqliteStatistics.#sampledRows}`;
-    const distinct = values.map(
-      (_, idx) =>
-        `(SELECT count(*) FROM (SELECT DISTINCT ${values
-          .slice(0, idx + 1)
-          .map(({ as }) => as)
-          .join(", ")} FROM "live")) AS "d${idx}"`,
-    );
-    const [counted] = SqliteStatistics.#all<Record<string, number>>(
+  static #isMarked({ stat }: IndexStatistics) {
+    return SqliteStatistics.#mark.test(stat) || SqliteStatistics.#assumed.test(stat);
+  }
+
+  static #keyedOf(db: Database): string[] {
+    return SqliteStatistics.#all<{ name: string }>(
       db,
-      `WITH "live" AS MATERIALIZED (${sample}) SELECT count(*) AS "rows", ${distinct.join(", ")} FROM "live"`,
-    );
-    return values.map((_, idx) => Math.ceil(counted.rows / Math.max(1, counted[`d${idx}`])) || 1);
-  }
-
-  /** What the index holds, from the statement `SqliteDialect.createIndex` wrote and SQLite keeps as it was written. */
-  static #keyOf(table: string, definition: string): IndexKey {
-    const from = definition.indexOf(` ON ${quoteIdent(table)} (`) + quoteIdent(table).length + 6;
-    const columns = [""];
-    let depth = 0;
-    let quote = "";
-    for (let at = from; at < definition.length; at++) {
-      const char = definition[at];
-      if (quote) quote = char === quote ? "" : quote;
-      else if (char === "'" || char === '"') quote = char;
-      else if (char === "(") depth++;
-      else if (char === ")" && !depth--) {
-        const rest = definition.slice(at + 1);
-        return { columns, where: rest.startsWith(" WHERE ") ? rest.slice(7) : null };
-      } else if (char === "," && !depth) {
-        columns.push("");
-        continue;
-      }
-      columns[columns.length - 1] += char;
-    }
-    return { columns, where: null };
+      `SELECT "name" FROM pragma_table_list WHERE "schema" = 'main' AND "wr" = 1`,
+    ).map(({ name }) => name);
   }
 
   static #exists(db: Database) {
-    return SqliteStatistics.#all(db, `SELECT 1 FROM "sqlite_master" WHERE "name" = 'sqlite_stat1'`).length > 0;
+    return SqliteStatistics.#all(db, "SELECT 1 FROM pragma_table_info('sqlite_stat1')").length > 0;
   }
 
-  static #read(db: Database): IndexStatistics[] {
+  static #read(db: Database, table?: string): IndexStatistics[] {
     if (!SqliteStatistics.#exists(db)) return [];
+    //? Without the definitions, which SQLite finds only by reading those of every table.
+    if (table)
+      return SqliteStatistics.#all<IndexStatistics>(
+        db,
+        `SELECT "tbl" AS "table", "idx" AS "name", "stat", NULL AS "definition" FROM "sqlite_stat1" WHERE "tbl" = ?`,
+        table,
+      );
     return SqliteStatistics.#all<IndexStatistics>(
       db,
       `SELECT s."tbl" AS "table", s."idx" AS "name", s."stat" AS "stat", m."sql" AS "definition"
-       FROM "sqlite_stat1" s JOIN "sqlite_master" m ON m."type" = 'index' AND m."name" = s."idx"`,
+       FROM "sqlite_stat1" s JOIN "sqlite_master" m ON m."type" = 'index' AND m."name" = s."idx"${table ? ` WHERE s."tbl" = ?` : ""}`,
+      ...(table ? [table] : []),
     );
   }
 

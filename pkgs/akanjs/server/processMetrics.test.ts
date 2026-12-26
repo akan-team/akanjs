@@ -6,6 +6,7 @@ describe("process metrics helpers", () => {
     expect(ProcessMetricsCollector.parseMemoryLogIntervalMs("1000")).toBe(1000);
     expect(ProcessMetricsCollector.parseMemoryLogIntervalMs("0")).toBe(60_000);
     expect(ProcessMetricsCollector.parseMemoryLogIntervalMs("not-a-number")).toBe(60_000);
+    expect(ProcessMetricsCollector.parseMemoryLogIntervalMs("99999999999")).toBe(2 ** 31 - 1);
   });
 
   test("leaves the JSC heap walk out of a default sample, and takes it only while memory is being diagnosed", async () => {

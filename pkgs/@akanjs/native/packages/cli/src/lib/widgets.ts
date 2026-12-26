@@ -1,5 +1,4 @@
 import type { LiveActivitiesConfig, WidgetControlConfig, WidgetKindConfig, WidgetsConfig } from "../config.ts";
-import { extensionInfoPlist, type ExtensionPlistInput } from "./ios-extension-plist.ts";
 import type { PlistValue } from "./plist.ts";
 
 export const WIDGET_FAMILIES = ["small", "medium", "large", "circular", "rectangular", "inline"] as const;
@@ -12,7 +11,6 @@ export const DEFAULT_WIDGET_FAMILIES: WidgetKindConfig["families"] = [
 ];
 //? WidgetBundleBuilder takes at most ten widgets in one body.
 export const MAX_WIDGET_KINDS = 10;
-export const WIDGET_EXTENSION = { name: "Widgets", module: "AkanNativeWidgets" } as const;
 const KIND_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
@@ -128,8 +126,6 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
   return problems;
 }
 
-export const widgetExtensionId = (appId: string) => `${appId}.widgets`;
-
 export const widgetAppGroup = (widgets: WidgetsConfig, appId: string) => widgets.appGroup ?? `group.${appId}`;
 
 export const widgetGroupEntitlements = (group: string): Record<string, PlistValue> => ({
@@ -148,22 +144,6 @@ export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Recor
       }
     : {}),
 });
-
-export interface WidgetExtensionPlistInput extends ExtensionPlistInput {
-  appId: string;
-  widgets: WidgetsConfig;
-}
-
-export function widgetExtensionInfoPlist(input: WidgetExtensionPlistInput): Record<string, PlistValue> {
-  return {
-    ...extensionInfoPlist(input, {
-      module: WIDGET_EXTENSION.module,
-      bundleId: widgetExtensionId(input.appId),
-    }),
-    NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
-    AkanNativeAppGroup: widgetAppGroup(input.widgets, input.appId),
-  };
-}
 
 /** A Swift string literal (JSON's \u escapes are not Swift's). */
 export function swiftString(text: string): string {

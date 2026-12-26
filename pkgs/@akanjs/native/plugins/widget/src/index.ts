@@ -47,10 +47,10 @@ export interface WidgetNativeApi {
  * - A kind the config does not declare is INVALID_ARGS. The web and the desktop answer UNSUPPORTED.
  * - getInstalled lists the widgets the user placed, by kind and size.
  * - requestPin asks the Android launcher to place a widget of the kind; `requested` is false where the launcher
- *   cannot. iOS has no such request (UNSUPPORTED): the user adds widgets from the gallery.
+ *   cannot. iOS has no such request (UNSUPPORTED, `isSupported` false): the user adds widgets from the gallery.
  * - Android draws the same tree with RemoteViews; a symbol node draws nothing there.
- * - setControl sets a Control Center toggle (`widgets.controls`, iOS 18) the user also flips; Android answers
- *   UNSUPPORTED.
+ * - setControl sets a Control Center toggle (`widgets.controls`, iOS 18) the user also flips; Android has none
+ *   (UNSUPPORTED, `isSupported` false).
  */
 export interface WidgetApi {
   setTemplate(options: { kind: string; template: WidgetTemplate }): Promise<void>;

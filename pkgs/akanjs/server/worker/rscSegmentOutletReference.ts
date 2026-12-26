@@ -23,9 +23,9 @@ function resolveAkanSegmentOutletReference<T>(exportName: string): T {
     const { registerClientReference } = require("react-server-dom-webpack/server.node") as {
       registerClientReference<T>(proxyImplementation: T, id: string, exportName: string): T;
     };
-    return registerClientReference(serverReference as unknown as T, AKAN_SEGMENT_OUTLET_REFERENCE_ID, exportName);
+    return registerClientReference(serverReference as T, AKAN_SEGMENT_OUTLET_REFERENCE_ID, exportName);
   } catch {
-    return serverReference as unknown as T;
+    return serverReference as T;
   }
 }
 

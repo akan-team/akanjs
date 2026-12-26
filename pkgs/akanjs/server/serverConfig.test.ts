@@ -17,7 +17,7 @@ describe("the export flush budget at shutdown", () => {
   test("a gateway child gets what is left of the gateway's wait after the log close, never more than the cap", () => {
     process.env.AKAN_CHILD_SOCKET = "/tmp/akan-test.sock";
     process.env.AKAN_COMMAND_TYPE = "start";
-    const now = Date.now();
+    const now = performance.now();
 
     expect(ServerConfig.exportFlushBudgetMs(now, 1_500)).toBe(1_500);
     expect(ServerConfig.exportFlushBudgetMs(now - 3_000, 1_500)).toBeLessThanOrEqual(750);
@@ -29,6 +29,6 @@ describe("the export flush budget at shutdown", () => {
     delete process.env.AKAN_CHILD_SOCKET;
     process.env.AKAN_COMMAND_TYPE = "start";
 
-    expect(ServerConfig.exportFlushBudgetMs(Date.now() - 3_000, 1_500)).toBe(1_500);
+    expect(ServerConfig.exportFlushBudgetMs(performance.now() - 3_000, 1_500)).toBe(1_500);
   });
 });

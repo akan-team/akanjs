@@ -26,7 +26,12 @@ interface Sys {
 }
 
 //? Names sorting around the identifiers imported beside them, and long enough to break lines at every layout branch.
+//? `card`, `link`, `load` and `model` are names the scaffold's components or imports have too.
 const models = [
+  "card",
+  "link",
+  "load",
+  "model",
   "apple",
   "item",
   "product",
@@ -135,6 +140,18 @@ describe("scaffold output", () => {
     const before = new Map(
       await Promise.all(checked.map(async (file) => [file, await readFile(file, "utf8")] as const)),
     );
+
+    const transpiler = new Bun.Transpiler({ loader: "tsx" });
+    const declaredTwice = [...before].flatMap(([file, text]) => {
+      if (!/\.tsx?$/.test(file)) return [];
+      try {
+        transpiler.transformSync(text);
+        return [];
+      } catch (error) {
+        return [`${path.relative(root, file)}: ${String(error)}`];
+      }
+    });
+    expect(declaredTwice).toEqual([]);
 
     const { fixed } = await new Formatter(root).fixFiles([...checked, canary]);
 

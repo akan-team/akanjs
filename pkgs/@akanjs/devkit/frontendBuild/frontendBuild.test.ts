@@ -359,6 +359,24 @@ describe("HmrChangeClassifier", () => {
     expect(classifier.classify(path.join(app, ".akan/generated/page.tsx"))).toBe("ignore");
     expect(classifier.classify(path.join(app, "public/logo.png"))).toBe("ignore");
   });
+
+  test("counts a .json where code lives as code, and one an app only serves, writes or is configured by as nothing", () => {
+    const classifier = new HmrChangeClassifier();
+    const kindOf = (file: string) => classifier.classify(path.resolve("/repo", file));
+    expect(kindOf("apps/demo/common/cities.json")).toBe("code");
+    expect(kindOf("libs/shared/lib/user/data/roles.json")).toBe("code");
+    expect(kindOf("apps/demo/page/tsconfig.json")).toBe("config");
+    for (const file of [
+      "apps/demo/akan.app.json",
+      "apps/demo/akan.budget.json",
+      "apps/demo/public/manifest.json",
+      "apps/demo/private/seed.json",
+      "apps/demo/script/baseline.json",
+      "apps/demo/local/storage/common/a.json",
+      "pkgs/akanjs/common/data.json",
+    ])
+      expect([file, kindOf(file)]).toEqual([file, "ignore"]);
+  });
 });
 
 describe("DevGeneratedIndexSync", () => {
@@ -392,18 +410,6 @@ describe("DevGeneratedIndexSync", () => {
     await write(serverFile, "export const foo = 1;\n");
     await write(clientFile, "export const foo = 1;\n");
     const result = await sync.syncForBatch([serverFile, clientFile]);
-
-    expect(result.errors).toEqual([]);
-    expect(result.changedFiles).toEqual([]);
-  });
-
-  test("ignores individual module UI file changes for module index sync", async () => {
-    const root = await makeTempRoot();
-    const template = path.join(root, "libs/shared/lib/admin/Admin.Template.tsx");
-    const sync = new DevGeneratedIndexSync({ workspaceRoot: root });
-
-    await write(template, "export const Admin = () => null;\n");
-    const result = await sync.syncForBatch([template]);
 
     expect(result.errors).toEqual([]);
     expect(result.changedFiles).toEqual([]);
@@ -446,6 +452,18 @@ describe("DevChangePlanner", () => {
     ).toEqual(["restart-dev-host"]);
   });
 
+  test("plans a data file as the code of its folder, never as a child of the generated barrel", () => {
+    const root = path.resolve("/repo");
+    const planner = new DevChangePlanner({ workspaceRoot: root });
+    const rolesOf = (file: string) =>
+      planner.plan({ generation: 1, files: [path.join(root, file)], kinds: ["code"] }).roles;
+    expect(rolesOf("apps/demo/common/cities.json")).toEqual(["shared"]);
+    expect(rolesOf("apps/demo/page/map/pins.json")).toEqual(["client"]);
+    expect(rolesOf("libs/shared/srvkit/regions.json")).toEqual(["server"]);
+    expect(rolesOf("apps/demo/lib/task/seed.json")).toEqual(["shared"]);
+    expect(rolesOf("apps/demo/public/manifest.json")).toEqual([]);
+  });
+
   test("restarts only the backend for macro-backed dictionary and signal metadata, which the plan marks", () => {
     const root = path.resolve("/repo");
     const planner = new DevChangePlanner({ workspaceRoot: root });
@@ -471,6 +489,11 @@ describe("DevChangePlanner", () => {
       kinds: ["code"],
     });
     expect(clientPlan.metadataFiles).toEqual([path.join(root, "apps/demo/lib/useServer.ts")]);
+    const localeFile = path.join(root, "apps/demo/lib/__locale/ja.json");
+    expect(planner.plan({ generation: 5, files: [localeFile], kinds: ["code"] })).toMatchObject({
+      metadataFiles: [localeFile],
+      restartsBackend: true,
+    });
     expect(
       planner.plan({ generation: 6, files: [path.join(root, "apps/demo/ui/Button.tsx")], kinds: ["code"] }),
     ).toMatchObject({

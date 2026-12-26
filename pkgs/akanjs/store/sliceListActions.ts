@@ -1,12 +1,13 @@
 import { DataList } from "akanjs/base";
-import { type DynamicRecord, type FetchPolicy, isQueryEqual, Logger } from "akanjs/common";
+import { type DynamicRecord, type FetchPolicy, isQueryEqual } from "akanjs/common";
 import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE } from "akanjs/constant";
 import type { BaseFilterSortKey, FilterInstance } from "akanjs/document";
 import type { FetchInitForm } from "akanjs/fetch";
+import { LiveReads } from "../fetch/client/liveReads";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
-import { SliceRequest } from "./SliceRequest";
+import { SliceRequest, type SliceWindow } from "./SliceRequest";
 import type { SetGet } from "./types";
 
 type Input = BaseObject;
@@ -18,6 +19,18 @@ interface Insight {
   count: number;
 }
 
+interface WindowRead {
+  /** How many rows a loaded-more list holds, all of which are read again. */
+  loadedLength?: number;
+  isRefresh?: boolean;
+  clearsSelection: boolean;
+  countsRows: boolean;
+  patch?: (modelList: DataList<Light>, requestedAt: Date) => object;
+}
+
+const isSameWindow = (a: SliceWindow, b: SliceWindow) => isQueryEqual({ ...a, insight: b.insight }, b);
+const servedOf = (limit: number) => (limit > 0 ? Math.min(limit, MAX_PAGE_SIZE) : MAX_PAGE_SIZE);
+
 export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: SliceEntry) => {
   const { fetch } = ctx;
   // One ticket per slice: every action below writes the same list.
@@ -26,10 +39,6 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
   const room = new LiveRoomWatch();
   const roomArgsOf = (queryArgs: unknown[]) => expandQueryArgs(normalizeQueryArgs(queryArgs, slice.args), slice.args);
   const namesOfSlice = { ...keys.state, ...keys.action };
-  // Read off the batch, not the insight count: that is absent under `{ insight: false }` and drifts with live events.
-  const hasMoreFrom = (batch: unknown[], askedFor: number) => ({
-    [namesOfSlice.hasMoreOfModel]: batch.length >= (askedFor > 0 ? Math.min(askedFor, MAX_PAGE_SIZE) : MAX_PAGE_SIZE),
-  });
   // `limit: 0` lists every row on one page.
   const lastPageFrom = (count: number, limit: number) => ({
     [namesOfSlice.lastPageOfModel]: limit > 0 ? Math.max(Math.floor((count - 1) / limit) + 1, 1) : 1,
@@ -52,29 +61,79 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     (new ctx.cnst.insight().set({ count: modelDataList.length }) as unknown as Insight & BaseInsight);
   const queryArgsIn = (self: SetGet) =>
     (self.get() as { [key: string]: any })[namesOfSlice.queryArgsOfModel] as object[];
+  // What the store shows, and what was last asked for: an action moves on from the second, as if it had landed.
+  const windowsOf = (self: SetGet) => {
+    const state = self.get() as { [key: string]: any };
+    const shown: SliceWindow = {
+      queryArgs: state[namesOfSlice.queryArgsOfModel],
+      page: state[namesOfSlice.pageOfModel],
+      limit: state[namesOfSlice.limitOfModel],
+      sort: state[namesOfSlice.sortOfModel],
+      insight: state[namesOfSlice.hasInsightOfModel],
+    };
+    // Arguments a page has seeded since own the slice, so what was asked before them is not built on.
+    return { state, shown, asked: requests.asked?.over === shown.queryArgs ? requests.asked.window : shown };
+  };
+  // One answer holds `MAX_PAGE_SIZE` rows at most, so a longer loaded-more list is read again part by part.
+  const readRows = async ({ queryArgs, page, limit, sort }: SliceWindow, loadedLength: number, options: object) => {
+    const skip = (page - 1) * limit;
+    let part = await fetchList(queryArgs, skip, Math.min(loadedLength, MAX_PAGE_SIZE) || limit, sort, options);
+    let rows = part;
+    while (part.length === MAX_PAGE_SIZE && rows.length < loadedLength) {
+      const rest = Math.min(loadedLength - rows.length, MAX_PAGE_SIZE);
+      part = await fetchList(queryArgs, skip + rows.length, rest, sort, options);
+      rows = LiveReads.carry(rows, [...rows, ...part]);
+    }
+    return rows;
+  };
   // A row stamped stale while the request ran may be missing from its rows, so they are read once more, and only once.
-  const loadList = async <T extends [unknown, ...unknown[]]>(
+  const loadWindow = async (
     self: SetGet,
-    callerSignal: AbortSignal | undefined,
-    load: (signal: AbortSignal) => Promise<T>,
-    commit: (loaded: T, requestedAt: Date) => object,
-    isRefresh = false,
+    next: SliceWindow,
+    options: FetchPolicy | undefined,
+    { loadedLength = 0, isRefresh = false, clearsSelection, countsRows, patch }: WindowRead,
   ) => {
-    if (callerSignal?.aborted) return requests.endSpent(callerSignal);
+    if (options?.signal?.aborted) return requests.endSpent(options.signal);
     self.set({ [namesOfSlice.modelListLoading]: true, [namesOfSlice.isRefreshingOfModel]: isRefresh });
-    const { ticket, signal, dispose, endsQuietly } = requests.claim(callerSignal);
+    const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal, next, queryArgsIn(self));
     try {
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
         const requestedAt = new Date();
+        const read = requests.rows.begin();
+        const counting = countsRows && next.insight ? requests.counters.begin() : null;
         const { covering } = room;
         const queryArgs = queryArgsIn(self);
-        const loaded = await load(signal);
+        const loaded = await Promise.all([
+          readRows(next, loadedLength, { ...options, signal }),
+          counting ? fetchInsight(next.queryArgs, { ...options, signal }) : null,
+        ]);
         // Arguments seeded meanwhile, as by a `Load.Units` of another page, own the slice now.
         if (!requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs) return;
-        self.set(commit(loaded, requestedAt));
+        const [rows, counted] = loaded;
+        const modelList = new DataList(rows);
+        const modelInsight: Insight = countsRows
+          ? insightOf(counted, rows)
+          : (self.get() as { [key: string]: any })[namesOfSlice.modelInsight];
+        self.set({
+          [namesOfSlice.modelList]: modelList,
+          [namesOfSlice.modelInsight]: modelInsight,
+          [namesOfSlice.hasInsightOfModel]: next.insight,
+          ...lastPageFrom(modelInsight.count, next.limit),
+          // Off the rows, not the insight count: that is absent under `{ insight: false }` and drifts with live events.
+          [namesOfSlice.hasMoreOfModel]: rows.length >= (loadedLength || servedOf(next.limit)),
+          [namesOfSlice.queryArgsOfModel]: next.queryArgs,
+          [namesOfSlice.pageOfModel]: next.page,
+          [namesOfSlice.limitOfModel]: next.limit,
+          [namesOfSlice.sortOfModel]: next.sort,
+          [namesOfSlice.isCumulativeOfModel]: loadedLength > 0,
+          ...(clearsSelection ? { [namesOfSlice.modelSelection]: new DataList() } : {}),
+          ...patch?.(modelList, requestedAt),
+        });
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
+          requests.rows.landed(read);
+          if (counting) requests.counters.landed(counting);
           const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
           room.loaded(loaded, { covering, signature, seed: state[namesOfSlice.modelInitList] as object });
         }
@@ -86,8 +145,10 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
       throw error;
     } finally {
       dispose();
-      if (requests.isCurrent(ticket))
+      if (requests.isCurrent(ticket)) {
+        requests.asked = null;
         self.set({ [namesOfSlice.modelListLoading]: false, [namesOfSlice.isRefreshingOfModel]: false });
+      }
     }
   };
   return {
@@ -98,35 +159,48 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
     room,
     roomArgsOf,
     namesOfSlice,
-    hasMoreFrom,
     lastPageFrom,
     fetchList,
     fetchInsight,
-    insightOf,
     queryArgsIn,
-    loadList,
+    windowsOf,
+    loadWindow,
   };
 };
 
 export type SliceListContext = ReturnType<typeof sliceListContextOf>;
 
+const moveSlice = async <Key extends keyof SliceWindow>(
+  { windowsOf, loadWindow }: SliceListContext,
+  self: SetGet,
+  key: Key,
+  value: SliceWindow[Key],
+  options: FetchPolicy | undefined,
+  page = 1,
+) => {
+  const { shown, asked } = windowsOf(self);
+  const isKept = isQueryEqual(asked[key], value);
+  if (isKept && isQueryEqual(shown[key], value)) return;
+  const next = isKept ? asked : { ...asked, page, [key]: value };
+  const isOtherQuery = !isQueryEqual([next.queryArgs, next.insight], [shown.queryArgs, shown.insight]);
+  await loadWindow(self, next, options, { clearsSelection: isOtherQuery, countsRows: isOtherQuery });
+};
+
 const freshLoad = Symbol("freshLoad");
 
 export const sliceLoadActionsOf = (list: SliceListContext) => {
-  const { cnst, names, slice, namesOfSlice, hasMoreFrom, lastPageFrom, fetchList, fetchInsight, insightOf, loadList } =
-    list;
+  const { cnst, names, slice, namesOfSlice, windowsOf, loadWindow } = list;
   return {
     [namesOfSlice.initModel]: async function (
       this: SetGet,
       ...args: [...args: any[], initForm: FetchInitForm<Input, Filter> & FetchPolicy]
     ) {
-      const initArgLength = Math.min(args.length, slice.args.length);
       const initForm = {
         invalidate: false,
         insight: true,
         ...(args[slice.args.length] ?? {}),
       } as FetchInitForm<Input, Filter> & FetchPolicy;
-      const queryArgs = new Array(initArgLength).fill(null).map((_, i) => args[i] as object);
+      const queryArgs = args.slice(0, slice.args.length);
       const defaultModel = new cnst.full().set(initForm.default ?? {}) as unknown as Full;
       if (!initForm.signal?.aborted) this.set({ [names.defaultModel]: defaultModel });
       await ((this as unknown as DynamicRecord)[namesOfSlice.refreshModel] as (...args: any[]) => Promise<void>)({
@@ -140,78 +214,44 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
       initForm: FetchInitForm<Input, Filter> & FetchPolicy & { queryArgs?: any[]; [freshLoad]?: boolean } = {},
     ) {
       const args = initForm.queryArgs ?? [];
-      const refreshArgLength = Math.min(args.length, slice.args.length);
-      const currentState = this.get() as { [key: string]: any };
-      const existingQueryArgs = currentState[namesOfSlice.queryArgsOfModel] as object[];
-      const queryArgs = normalizeQueryArgs(
-        [
-          ...new Array(refreshArgLength).fill(null).map((_, i) => args[i] as object),
-          ...existingQueryArgs.slice(refreshArgLength, slice.args.length),
-        ],
-        slice.args,
-      );
+      const { state, shown, asked } = windowsOf(this);
+      const queryArgs = normalizeQueryArgs([...args, ...asked.queryArgs.slice(args.length)], slice.args) as object[];
       const {
         default: defaultFromInitForm,
-        insight = currentState[namesOfSlice.hasInsightOfModel] as boolean,
-        page = currentState[namesOfSlice.pageOfModel] as number,
-        limit = currentState[namesOfSlice.limitOfModel] as number,
-        sort = currentState[namesOfSlice.sortOfModel] as Sort,
+        insight = asked.insight,
+        page = asked.page,
+        limit = asked.limit,
+        sort = asked.sort,
         invalidate = true,
         queryArgs: queryArgsFromInitForm,
         [freshLoad]: fresh = false,
         ...fetchPolicy
       } = initForm;
-      const modelOperation = currentState[names.modelOperation] as string;
-      const isCumulative = !fresh && (currentState[namesOfSlice.isCumulativeOfModel] as boolean);
-      const loadedLength = (currentState[namesOfSlice.modelList] as DataList<Light>).length;
+      const next = { queryArgs, page, limit, sort, insight: insight !== false };
+      const modelOperation = state[names.modelOperation] as string;
+      const isShown = isSameWindow(next, shown);
+      if (!invalidate && !["sleep", "reset"].includes(modelOperation) && isShown && isSameWindow(next, asked)) return;
       // A cumulative list refetches every loaded row, or it would collapse back to the first page.
-      const fetchLimit = isCumulative ? Math.max(limit, loadedLength) : limit;
-      const queryArgsOfModel = currentState[namesOfSlice.queryArgsOfModel] as object[];
-      const pageOfModel = currentState[namesOfSlice.pageOfModel] as number;
-      const limitOfModel = currentState[namesOfSlice.limitOfModel] as number;
-      const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
-      const isSameWindow =
-        isQueryEqual(queryArgs, queryArgsOfModel) &&
-        page === pageOfModel &&
-        limit === limitOfModel &&
-        isQueryEqual(sort as unknown as object, sortOfModel as unknown as object);
-      if (!invalidate && !["sleep", "reset"].includes(modelOperation) && isSameWindow) return;
-      const isLoadedBefore = (currentState[namesOfSlice.modelInitAt] as Date).getTime() > 0;
-      await loadList(
-        this,
-        fetchPolicy.signal,
-        (signal) =>
-          Promise.all([
-            fetchList(queryArgs, (page - 1) * limit, fetchLimit, sort, { ...fetchPolicy, signal }),
-            insight === false ? null : fetchInsight(queryArgs, { ...fetchPolicy, signal }),
-          ]),
-        ([modelDataList, modelObjInsight], requestedAt) => {
-          const modelList = new DataList(modelDataList);
-          const modelInsight = insightOf(modelObjInsight, modelDataList);
-          return {
-            [namesOfSlice.modelList]: modelList,
-            [namesOfSlice.modelInsight]: modelInsight,
-            [namesOfSlice.hasInsightOfModel]: insight !== false,
-            [namesOfSlice.modelInitList]: modelList,
-            [namesOfSlice.modelInitAt]: requestedAt,
-            ...lastPageFrom(modelInsight.count, limit),
-            ...hasMoreFrom(modelDataList, fetchLimit),
-            [namesOfSlice.limitOfModel]: limit,
-            [namesOfSlice.queryArgsOfModel]: queryArgs,
-            [namesOfSlice.sortOfModel]: sort,
-            [namesOfSlice.pageOfModel]: page,
-            [names.modelOperation]: "idle",
-            ...(fresh ? { [namesOfSlice.isCumulativeOfModel]: false } : {}),
-          };
-        },
-        isSameWindow && isLoadedBefore,
-      );
+      const isCumulative = !fresh && isSameWindow(asked, shown) && (state[namesOfSlice.isCumulativeOfModel] as boolean);
+      await loadWindow(this, next, fetchPolicy, {
+        loadedLength: isCumulative
+          ? Math.max(servedOf(limit), (state[namesOfSlice.modelList] as DataList<Light>).length)
+          : 0,
+        isRefresh: isShown && (state[namesOfSlice.modelInitAt] as Date).getTime() > 0,
+        clearsSelection: !isQueryEqual(asked.queryArgs, shown.queryArgs),
+        countsRows: true,
+        patch: (modelList, requestedAt) => ({
+          [namesOfSlice.modelInitList]: modelList,
+          [namesOfSlice.modelInitAt]: requestedAt,
+          [names.modelOperation]: "idle",
+        }),
+      });
     },
   };
 };
 
 export const slicePageActionsOf = (list: SliceListContext) => {
-  const { requests, namesOfSlice, hasMoreFrom, lastPageFrom, fetchList, queryArgsIn, loadList } = list;
+  const { requests, namesOfSlice, fetchList, queryArgsIn, windowsOf } = list;
   return {
     [namesOfSlice.selectModel]: function (
       this: SetGet,
@@ -231,92 +271,44 @@ export const slicePageActionsOf = (list: SliceListContext) => {
       }
     },
     [namesOfSlice.setPageOfModel]: async function (this: SetGet, page: number, options?: FetchPolicy) {
-      const currentState = this.get() as { [key: string]: any };
-      const queryArgsOfModel = currentState[namesOfSlice.queryArgsOfModel] as object[];
-      const pageOfModel = currentState[namesOfSlice.pageOfModel] as number;
-      const limitOfModel = currentState[namesOfSlice.limitOfModel] as number;
-      const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
-      if (pageOfModel === page) return;
-      await loadList(
-        this,
-        options?.signal,
-        (signal) =>
-          Promise.all([
-            fetchList(queryArgsOfModel, (page - 1) * limitOfModel, limitOfModel, sortOfModel, { ...options, signal }),
-          ]),
-        ([modelDataList]) => ({
-          [namesOfSlice.modelList]: new DataList(modelDataList),
-          [namesOfSlice.pageOfModel]: page,
-          [namesOfSlice.isCumulativeOfModel]: false,
-          ...hasMoreFrom(modelDataList, limitOfModel),
-        }),
-      );
+      await moveSlice(list, this, "page", page, options);
     },
     // Offsets by the rows on screen, not a page, so a live insert cannot shift it. Never raises `ListLoading`
     // (that would drop live events), so concurrent calls may fetch one offset twice; the ticket keeps the newest.
     [namesOfSlice.loadMoreOfModel]: async function (this: SetGet, options?: FetchPolicy) {
-      const currentState = this.get() as { [key: string]: any };
+      const { state, shown } = windowsOf(this);
       // A refresh in flight owns the spinner; claiming a ticket over it would strand the spinner on.
-      if (currentState[namesOfSlice.modelListLoading] as boolean) return;
-      if (!(currentState[namesOfSlice.hasMoreOfModel] as boolean)) return;
-      const modelList = currentState[namesOfSlice.modelList] as DataList<Light>;
-      const queryArgsOfModel = currentState[namesOfSlice.queryArgsOfModel] as object[];
-      const pageOfModel = currentState[namesOfSlice.pageOfModel] as number;
-      const limitOfModel = (currentState[namesOfSlice.limitOfModel] as number) || 20;
-      const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
+      if (state[namesOfSlice.modelListLoading] || !state[namesOfSlice.hasMoreOfModel]) return;
+      const { queryArgs, page, sort } = shown;
+      const limit = shown.limit || 20;
+      const skip = (page - 1) * limit + (state[namesOfSlice.modelList] as DataList<Light>).length;
       if (options?.signal?.aborted) return requests.endSpent(options.signal);
       const { ticket, signal, dispose, endsQuietly } = requests.claim(options?.signal);
-      const modelDataList = await fetchList(
-        queryArgsOfModel,
-        (pageOfModel - 1) * limitOfModel + modelList.length,
-        limitOfModel,
-        sortOfModel,
-        { ...options, signal },
-      )
+      const modelDataList = await fetchList(queryArgs, skip, limit, sort, { ...options, signal })
         .catch((error: unknown) => {
           if (endsQuietly()) return null;
           throw error;
         })
         .finally(dispose);
-      if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgsOfModel) return;
+      if (!modelDataList || !requests.isCurrent(ticket) || queryArgsIn(this) !== queryArgs) return;
       // Re-read: a live event may have placed a row meanwhile, and `DataList` collapses the shifted duplicate.
       const currentModelList = (this.get() as { [key: string]: any })[namesOfSlice.modelList] as DataList<Light>;
       this.set({
         [namesOfSlice.modelList]: new DataList([...currentModelList.values, ...modelDataList]),
         [namesOfSlice.isCumulativeOfModel]: true,
-        ...hasMoreFrom(modelDataList, limitOfModel),
+        [namesOfSlice.hasMoreOfModel]: modelDataList.length >= servedOf(limit),
       });
     },
     [namesOfSlice.setLimitOfModel]: async function (this: SetGet, limit: number, options?: FetchPolicy) {
-      const currentState = this.get() as { [key: string]: any };
-      const modelInsight = currentState[namesOfSlice.modelInsight] as Insight & BaseInsight;
-      const queryArgsOfModel = currentState[namesOfSlice.queryArgsOfModel] as object[];
-      const pageOfModel = currentState[namesOfSlice.pageOfModel] as number;
-      const limitOfModel = currentState[namesOfSlice.limitOfModel] as number;
-      const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
-      if (limitOfModel === limit) return;
-      const skip = (pageOfModel - 1) * limitOfModel;
-      const page = limit > 0 ? Math.max(Math.floor((skip - 1) / limit) + 1, 1) : 1;
-      await loadList(
-        this,
-        options?.signal,
-        (signal) =>
-          Promise.all([fetchList(queryArgsOfModel, (page - 1) * limit, limit, sortOfModel, { ...options, signal })]),
-        ([modelDataList]) => ({
-          [namesOfSlice.modelList]: new DataList(modelDataList),
-          ...lastPageFrom(modelInsight.count, limit),
-          [namesOfSlice.limitOfModel]: limit,
-          [namesOfSlice.pageOfModel]: page,
-          [namesOfSlice.isCumulativeOfModel]: false,
-          ...hasMoreFrom(modelDataList, limit),
-        }),
-      );
+      const { asked } = windowsOf(this);
+      const page = limit > 0 ? Math.floor(((asked.page - 1) * asked.limit) / limit) + 1 : 1;
+      await moveSlice(list, this, "limit", limit, options, page);
     },
   };
 };
 
 export const sliceQueryActionsOf = (list: SliceListContext) => {
-  const { slice, namesOfSlice, hasMoreFrom, lastPageFrom, fetchList, fetchInsight, insightOf, loadList } = list;
+  const { slice, namesOfSlice, windowsOf } = list;
   return {
     [namesOfSlice.setQueryArgsOfModel]: async function (
       this: SetGet,
@@ -325,63 +317,17 @@ export const sliceQueryActionsOf = (list: SliceListContext) => {
         | [setQueryArgs: (...prevQueryArgs: object[]) => object[], options?: FetchPolicy]
     ) {
       const isSetQueryAsFunction = typeof args[0] === "function";
-      const currentState = this.get() as { [key: string]: any };
       const options = (isSetQueryAsFunction ? args[1] : args[slice.args.length]) as FetchPolicy | undefined;
-      const queryArgsOfModel = currentState[namesOfSlice.queryArgsOfModel] as object[];
       const queryArgs = normalizeQueryArgs(
         isSetQueryAsFunction
-          ? (args[0] as (...prevQueryArgs: object[]) => object[])(...queryArgsOfModel)
-          : new Array(slice.args.length).fill(null).map((_, i) => args[i] as object),
+          ? (args[0] as (...prevQueryArgs: object[]) => object[])(...windowsOf(this).asked.queryArgs)
+          : expandQueryArgs(args, slice.args),
         slice.args,
-      );
-      const limitOfModel = currentState[namesOfSlice.limitOfModel] as number;
-      const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
-      const hasInsightOfModel = currentState[namesOfSlice.hasInsightOfModel] as boolean;
-      if (isQueryEqual(queryArgsOfModel, queryArgs)) {
-        Logger.trace(`${namesOfSlice.queryArgsOfModel} store-level cache hit`);
-        return;
-      }
-      await loadList(
-        this,
-        options?.signal,
-        (signal) =>
-          Promise.all([
-            fetchList(queryArgs, 0, limitOfModel, sortOfModel, { ...options, signal }),
-            hasInsightOfModel === false ? null : fetchInsight(queryArgs, { ...options, signal }),
-          ]),
-        ([modelDataList, modelObjInsight]) => {
-          const modelInsight = insightOf(modelObjInsight, modelDataList);
-          return {
-            [namesOfSlice.queryArgsOfModel]: queryArgs,
-            [namesOfSlice.modelList]: new DataList(modelDataList),
-            [namesOfSlice.modelInsight]: modelInsight,
-            ...lastPageFrom(modelInsight.count, limitOfModel),
-            [namesOfSlice.pageOfModel]: 1,
-            [namesOfSlice.isCumulativeOfModel]: false,
-            ...hasMoreFrom(modelDataList, limitOfModel),
-            [namesOfSlice.modelSelection]: new Map(),
-          };
-        },
-      );
+      ) as object[];
+      await moveSlice(list, this, "queryArgs", queryArgs, options);
     },
     [namesOfSlice.setSortOfModel]: async function (this: SetGet, sort: Sort, options?: FetchPolicy) {
-      const currentState = this.get() as { [key: string]: any };
-      const queryArgsOfModel = currentState[namesOfSlice.queryArgsOfModel] as object[];
-      const limitOfModel = currentState[namesOfSlice.limitOfModel] as number;
-      const sortOfModel = currentState[namesOfSlice.sortOfModel] as Sort;
-      if (sortOfModel === sort) return;
-      await loadList(
-        this,
-        options?.signal,
-        (signal) => Promise.all([fetchList(queryArgsOfModel, 0, limitOfModel, sort, { ...options, signal })]),
-        ([modelDataList]) => ({
-          [namesOfSlice.modelList]: new DataList(modelDataList),
-          [namesOfSlice.sortOfModel]: sort,
-          [namesOfSlice.pageOfModel]: 1,
-          [namesOfSlice.isCumulativeOfModel]: false,
-          ...hasMoreFrom(modelDataList, limitOfModel),
-        }),
-      );
+      await moveSlice(list, this, "sort", sort, options);
     },
   };
 };

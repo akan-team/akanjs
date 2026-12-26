@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";
 import { LocalRegistryRunner } from "./localRegistry/localRegistry.runner";
 import {
@@ -27,7 +28,7 @@ const inRepo = (dotenv: Record<string, string>, run: () => void) => {
     process.chdir(cwd);
     if (had === undefined) delete process.env.AKAN_NPM_REGISTRY;
     else process.env.AKAN_NPM_REGISTRY = had;
-    rmSync(repo, { recursive: true, force: true });
+    TestFolders.removeNow(repo);
   }
 };
 

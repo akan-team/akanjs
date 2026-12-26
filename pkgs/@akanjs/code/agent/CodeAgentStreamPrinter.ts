@@ -6,20 +6,45 @@ export interface CodeAgentStreamPrinterOptions {
   json?: boolean;
   thinking?: boolean;
   write?: (text: string) => void;
+  /** Where a turn that failed, was cut off or answered nothing says so: stderr, so a captured answer stays the answer. */
+  warn?: (text: string) => void;
 }
 
 export class CodeAgentStreamPrinter {
   readonly #options: CodeAgentStreamPrinterOptions;
   readonly #write: (text: string) => void;
+  readonly #warn: (text: string) => void;
   #streaming = false;
+  #answered = false;
+  #sessionLine = "";
 
   constructor(options: CodeAgentStreamPrinterOptions = {}) {
     this.#options = options;
     this.#write = options.write ?? ((text) => process.stdout.write(text));
+    this.#warn = options.warn ?? ((text) => process.stderr.write(text));
   }
 
   print(event: CodeAgentEvent) {
-    if (this.#options.json) return this.#write(`${JSON.stringify(event)}\n`);
+    if (this.#options.json) this.#write(`${JSON.stringify(event)}\n`);
+    else this.#prose(event);
+    if (event.type === "turn_start") this.#answered = false;
+    if (event.type === "text_delta" || event.type === "tool_start") this.#answered = true;
+    if (event.type === "turn_end") this.#ended(event);
+  }
+
+  #ended(event: Extract<CodeAgentEvent, { type: "turn_end" }>) {
+    const failure =
+      event.stopReason === "error" || event.stopReason === "truncated"
+        ? codeAgentEventLabel(event)
+        : event.stopReason === "done" && !this.#answered
+          ? "The model ended its turn with no text and no tool call."
+          : "";
+    if (!failure) return;
+    this.finish();
+    this.#warn(`${failure}\n`);
+  }
+
+  #prose(event: CodeAgentEvent) {
     switch (event.type) {
       case "text_delta":
         this.#streaming = true;
@@ -33,11 +58,8 @@ export class CodeAgentStreamPrinter {
       case "tool_end":
         return this.#line(CodeAgentStreamPrinter.#toolEnd(event));
       case "session":
-        return this.#line(chalk.dim(codeAgentEventLabel(event)));
+        return this.#session(codeAgentEventLabel(event));
       case "turn_end":
-        // Only `truncated` is said: a cut answer looks exactly like a finished one.
-        if (event.stopReason === "truncated") return this.#line(chalk.yellow(codeAgentEventLabel(event)));
-        return;
       case "message":
       case "tool_progress":
       case "turn_start":
@@ -65,6 +87,13 @@ export class CodeAgentStreamPrinter {
   finish() {
     if (this.#streaming) this.#write("\n");
     this.#streaming = false;
+  }
+
+  // The first prompt names the session, which sends the frame again with nothing this line shows changed.
+  #session(line: string) {
+    if (line === this.#sessionLine) return;
+    this.#sessionLine = line;
+    this.#line(chalk.dim(line));
   }
 
   #line(text: string) {

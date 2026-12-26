@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import ts from "typescript";
+import { cpuMsOf } from "../test/testHelpers";
 import { directivesOf, hasMacroImport, importsHead, isNodeModule, isUseClient } from "./moduleSyntax";
 
 describe("isUseClient", () => {
@@ -27,12 +28,13 @@ describe("isUseClient", () => {
   });
 
   test("stays linear over long comment runs and an unterminated comment", () => {
-    const started = performance.now();
-    expect(isUseClient(`${"/* a */\n".repeat(20000)}export const value = 1;`)).toBe(false);
-    expect(isUseClient(`/* ${"* ".repeat(200000)}`)).toBe(false);
-    expect(isUseClient(`/*${" /*".repeat(200000)}`)).toBe(false);
-    expect(isUseClient(`${" ".repeat(200000)}/*`)).toBe(false);
-    expect(performance.now() - started).toBeLessThan(1000);
+    const read = () => {
+      expect(isUseClient(`${"/* a */\n".repeat(20000)}export const value = 1;`)).toBe(false);
+      expect(isUseClient(`/* ${"* ".repeat(200000)}`)).toBe(false);
+      expect(isUseClient(`/*${" /*".repeat(200000)}`)).toBe(false);
+      expect(isUseClient(`${" ".repeat(200000)}/*`)).toBe(false);
+    };
+    expect(cpuMsOf(read)).toBeLessThan(1000);
   });
 });
 
@@ -95,6 +97,7 @@ describe("hasMacroImport", () => {
     expect(hasMacroImport("import { a } from './a' with {type:'macro'};")).toBe(true);
     expect(hasMacroImport('import { a } from "./a" assert { type: "macro" };')).toBe(true);
     expect(hasMacroImport('import a from "./a.json" with { type: "json" };')).toBe(false);
+    expect(hasMacroImport("const text = 'your own `with { type: \"macro\" }` imports cannot load';")).toBe(false);
   });
 });
 

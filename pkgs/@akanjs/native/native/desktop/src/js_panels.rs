@@ -18,9 +18,9 @@ use objc2::{
   msg_send,
   rc::Retained,
   runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
-  sel, MainThreadMarker,
+  sel, ClassType, MainThreadMarker,
 };
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSModalResponse, NSWindow};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSApplication, NSModalResponse, NSWindow};
 use objc2_foundation::NSString;
 
 use crate::panels::{end_alert_later, make_alert, TestAnswers};
@@ -73,6 +73,16 @@ fn text(s: *mut NSString) -> String {
   unsafe { s.as_ref() }.map(|s| s.to_string()).unwrap_or_default()
 }
 
+/// AppKit's own text for a button ("OK", "Cancel"), in the language it draws its controls in.
+fn appkit_text(key: &str) -> String {
+  let key = NSString::from_str(key);
+  let text: Option<Retained<NSString>> = unsafe {
+    let bundle: Option<Retained<AnyObject>> = AnyClass::get(c"NSBundle").and_then(|class| msg_send![class, bundleForClass: NSApplication::class()]);
+    bundle.and_then(|bundle| msg_send![&*bundle, localizedStringForKey: &*key, value: &*key, table: &*NSString::from_str("Common")])
+  };
+  text.unwrap_or(key).to_string()
+}
+
 /// Shows the alert as a sheet on the webview's window and calls `done(button, text)` once.
 /// Without a visible window it answers `None` at once.
 fn show(webview: *mut AnyObject, message: &str, buttons: &[(&str, &str)], input: Option<&str>, done: impl Fn(Option<isize>, Option<String>) + 'static) {
@@ -81,7 +91,7 @@ fn show(webview: *mut AnyObject, message: &str, buttons: &[(&str, &str)], input:
   if !window.isVisible() {
     return done(None, None);
   }
-  let buttons: Vec<(String, String)> = buttons.iter().map(|(t, s)| (t.to_string(), s.to_string())).collect();
+  let buttons: Vec<(String, String)> = buttons.iter().map(|(t, s)| (appkit_text(t), s.to_string())).collect();
   let (alert, field) = make_alert(mtm, "", message, &buttons, input.map(|t| (t, "")));
   let f = field.clone();
   let handler = RcBlock::new(move |response: NSModalResponse| {

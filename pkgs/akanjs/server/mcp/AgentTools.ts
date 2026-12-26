@@ -124,9 +124,9 @@ export class AgentTools extends adapt("agentTools") implements AgentToolsAdaptor
     const forwarded = new Headers(headers);
     for (const header of AgentTools.#dropped) forwarded.delete(header);
     const req = new Request(`${AgentTools.#origin}/agent-tools`, { method: "POST", headers: forwarded });
+    const vouched = account === null || account === undefined ? null : AgentToolsAccount.vouch(req, account);
     // Security: no proxy wrote this request's forwarding headers, so they never count.
-    carriedClientIps.set(req, { ip, trustedHop: false });
-    if (account !== null && account !== undefined) AgentToolsAccount.vouch(req, account);
+    carriedClientIps.set(req, { ip, trustedHop: false, agent: { account: vouched } });
     return req;
   }
 

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import ts from "typescript";
+import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { textOf } from "./docsText";
 
 const appRoot = path.resolve(import.meta.dir, "..");
@@ -38,7 +38,7 @@ export class CheckDocsWords {
     for await (const file of new Bun.Glob(`${dir}/**/*.tsx`).scan({ cwd: appRoot })) {
       const sourceText = await Bun.file(path.join(appRoot, file)).text();
       if (!sourceText.includes("en:")) continue;
-      const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const sourceFile = parseSource(file, sourceText, ts.ScriptKind.TSX);
       const visit = (node: ts.Node) => {
         node.forEachChild(visit);
         if (!ts.isPropertyAssignment(node) || node.name.getText(sourceFile) !== "en") return;

@@ -6,8 +6,10 @@ export class AgentToolsAccount {
   // Keyed by the request object, which only `AgentTools` builds: nothing an HTTP caller sends can name an entry.
   static readonly #vouched = new WeakMap<Request, { account: unknown }>();
 
-  static vouch(req: Request, account: unknown) {
-    AgentToolsAccount.#vouched.set(req, { account: AgentToolsAccount.#withoutMachine(account) });
+  static vouch(req: Request, given: unknown) {
+    const account = AgentToolsAccount.#withoutMachine(given);
+    AgentToolsAccount.#vouched.set(req, { account });
+    return account;
   }
 
   // Security: this runs after `MachineAccount`, so a `machine` left on the account would reach `.with(Machine)` unverified.

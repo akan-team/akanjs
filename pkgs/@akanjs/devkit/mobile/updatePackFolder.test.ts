@@ -11,12 +11,12 @@ describe("a pack read back from its folder", () => {
     const root = await makeTempRoot();
     const pack = {
       schema: 1,
-      app: "lu",
+      app: "shop",
       target: "default",
       platform: "android",
       env: "main",
       channel: "main",
-      appId: "com.lu",
+      appId: "com.shop",
       appVersion: "1.0.0",
       nativeApi: "0123456789abcdef",
       webHash: "f".repeat(64),
@@ -53,13 +53,13 @@ describe("a pack read back from its folder", () => {
 
   test("is written without the folder it was packed to, which holds this machine's paths", async () => {
     const out = path.join(await makeTempRoot(), "updates", "android");
-    const pack = { schema: 1, app: "lu", target: "default", platform: "android", files: 1, out } as const;
+    const pack = { schema: 1, app: "shop", target: "default", platform: "android", files: 1, out } as const;
 
     await UpdatePackFolder.write(pack as never);
 
     const written = await Bun.file(path.join(out, "pack.json")).text();
     expect(written).not.toContain(out);
-    expect(JSON.parse(written)).toEqual({ schema: 1, app: "lu", target: "default", platform: "android", files: 1 });
+    expect(JSON.parse(written)).toEqual({ schema: 1, app: "shop", target: "default", platform: "android", files: 1 });
     expect((await UpdatePackFolder.read(out)).out).toBe(out);
   });
 });
@@ -73,11 +73,11 @@ describe("a pack's verdict on the store build it was compared with", () => {
 
     const verdict = UpdatePackFolder.storeBuildVerdict(
       { out, compat: { against, compatible: false, problems: ["deepLinks differ", "camera added"] } },
-      "Run `akan release-android lu`, then register that build.",
+      "Run `akan release-android shop`, then register that build.",
     );
     expect(verdict?.exitCode).toBe(2);
     expect(verdict?.message).toBe(
-      `The pack in ${out} needs a new store build; it differs from the one ${against} came from:\n- deepLinks differ\n- camera added\nRun \`akan release-android lu\`, then register that build.`,
+      `The pack in ${out} needs a new store build; it differs from the one ${against} came from:\n- deepLinks differ\n- camera added\nRun \`akan release-android shop\`, then register that build.`,
     );
   });
 });

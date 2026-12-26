@@ -18,6 +18,7 @@ import {
   keptPageActivityContext,
   keptPathContext,
   type Location,
+  msg,
   navigateRsc,
   type PageActivity,
   pageActivityContext,
@@ -90,7 +91,11 @@ export const ClientWrapper = ({
   //? there `usePage()` resolves from the request instead.
   if (typeof window !== "undefined") {
     // The server-resolved locale is the truth for `l()`: under base-path routing the URL segment is not.
-    if (serverLocale) Translator.setActiveLocale(lang);
+    if (serverLocale) {
+      Translator.setActiveLocale(lang);
+      //? In render: the page below hydrates the dates the server wrote in this locale before any effect runs.
+      dayjs.locale(lang);
+    }
     Translator.setActivePath(path);
   }
   useEffect(() => {
@@ -432,6 +437,10 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
       }
       return navigation.catch((error: unknown) => {
         // By name, not `instanceof`: the RSC client is inlined into more than one browser bundle.
+        if (error instanceof Error && error.name === "RscFetchFailed") {
+          tellUnanswered();
+          throw error;
+        }
         if (error instanceof Error && error.name === "RscRouteNotFound") {
           // `syncHref` already moved the store to the refused page; a document navigation would land on the 404.
           syncHref(window.location.href);
@@ -442,6 +451,8 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
         fallback();
       });
     };
+    const tellUnanswered = () => msg.error("base.error.serverUnreachable", { key: "akan-page-unanswered" });
+    globalThis.__AKAN_RSC_MOVE_UNANSWERED__ = tellUnanswered;
     const syncHref = (href: string) => {
       const url = new URL(href, window.location.origin);
       const { path } = getPathInfo(`${url.pathname}${url.search}${url.hash}`, lang, visiblePrefix);
@@ -455,12 +466,11 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
     };
     //? A redirect starts its navigation inside the RSC client, past `push` and `replace`: the store follows it here.
     const followPending = PendingNavigation.subscribe(() => {
-      const pending = PendingNavigation.target();
-      if (!pending) return;
-      const { pathname, search } = new URL(pending);
+      //? One that ends with its page not on screen went unanswered, and the store goes back to the page that stays.
+      const { pathname, search } = new URL(PendingNavigation.target() ?? window.location.href);
       const shown = ShellState.get();
       const sameSearch = JSON.stringify(parseSearchParams(search)) === JSON.stringify(shown.searchParams);
-      if (pathname !== shown.pathname || !sameSearch) syncHref(pending);
+      if (pathname !== shown.pathname || !sameSearch) syncHref(`${pathname}${search}`);
     });
     router.init({
       type: "ssr",
@@ -478,7 +488,10 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
           syncHref(href);
           return navigateRscWithFallback(href, { ...routeOptions, replace: true }, () => window.location.replace(href));
         },
-        back: () => csrLocation.back(),
+        back: () => {
+          const drop = PendingNavigation.entry()?.drop;
+          return drop ? drop() : csrLocation.back();
+        },
         refresh: () => {
           syncHref(PendingNavigation.target() ?? window.location.href);
           void refreshRsc();
@@ -489,6 +502,8 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
     void Device.load({ lang });
     return () => {
       followPending();
+      if (globalThis.__AKAN_RSC_MOVE_UNANSWERED__ === tellUnanswered)
+        globalThis.__AKAN_RSC_MOVE_UNANSWERED__ = undefined;
       if (globalThis.__AKAN_GET_SYNC_ROUTE_HREF__) globalThis.__AKAN_GET_SYNC_ROUTE_HREF__ = undefined;
     };
   }, [lang, prefix, initialPageState]);
@@ -547,4 +562,3 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
   }, [lang, prefix]);
   return null;
 };
-Client.SsrBridge = ClientSsrBridge;

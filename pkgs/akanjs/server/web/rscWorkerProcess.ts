@@ -166,6 +166,13 @@ export class RscWorkerProcess {
     }
   }
 
+  /** `proc` takes nothing any more: what comes is held for the worker its exit brings up, and it is made to exit. */
+  ended(proc: RscProcess): void {
+    if (proc !== this.proc || this.status !== "ready") return;
+    this.status = "restarting";
+    RscWorkerProcess.terminate(proc);
+  }
+
   sleep(): void {
     this.status = "idle";
     this.lastWorkerMetrics = {};

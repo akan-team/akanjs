@@ -170,13 +170,16 @@ export class RscPatchPlanner {
   //? under the layouts a patch keeps, so a patch's header carries only the page's part and its locale alternates.
   #snapshotsOf(url: URL, { head, layouts, page }: RouteHeadLayers): RouteHeadSnapshots | undefined {
     const layoutsSnapshot = RouteHead.snapshotOf(RouteHead.mergePage(layouts, undefined));
-    const pageSnapshot = RouteHead.snapshotOf(page ?? (head.node == null ? this.#props.defaultHead() : undefined));
+    const pageSnapshot = RouteHead.snapshotOf(page);
     if (!layoutsSnapshot || !pageSnapshot) return undefined;
-    const alternates = createAkanLocaleAlternateHeadSnapshot(this.#props.localeAlternatesOf(url));
+    const defaults = RouteHead.lacksTitle(head) ? RouteHead.snapshotOf(this.#props.defaultHead()) : undefined;
+    const alternates = RouteHead.namesAlternates(page)
+      ? undefined
+      : createAkanLocaleAlternateHeadSnapshot(this.#props.localeAlternatesOf(url));
     return {
       layouts: layoutsSnapshot,
       layoutsKey: akanHeadSnapshotKey(layoutsSnapshot),
-      page: mergeAkanHeadSnapshots(pageSnapshot, alternates) ?? pageSnapshot,
+      page: mergeAkanHeadSnapshots(defaults, pageSnapshot, alternates) ?? pageSnapshot,
     };
   }
 

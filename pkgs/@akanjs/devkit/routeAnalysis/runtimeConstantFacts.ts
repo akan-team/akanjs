@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { getModifiers, ts } from "../util/typescript";
 import type { RuntimeSourceFile } from "./runtimeModuleFacts";
 
 export interface RuntimeConstantFact {
@@ -49,7 +49,7 @@ export class RuntimeConstantFacts {
   }
 
   static #declaredExports(statement: ts.Statement): string[] {
-    const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+    const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
     const exported = modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
     if (!exported || modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) return [];
     if (modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) return [];

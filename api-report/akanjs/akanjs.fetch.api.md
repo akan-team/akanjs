@@ -24,6 +24,7 @@ export interface AkanRequestPolicy {
     routeId?: string;
     cacheable?: boolean;
     revalidate?: false | number;
+    ttlSeconds?: number;
     tags: Set<string>;
 }
 
@@ -39,6 +40,7 @@ export interface AkanRequestStore {
     needsBrowser?: boolean;
     renderSearch?: string;
     scriptHashes?: Set<string>;
+    dateLocale?: string;
 }
 
 export type AkanTheme = "css" | "system" | (string & {});
@@ -285,7 +287,7 @@ export declare class HttpClient {
     setRetry(retry: RetryPolicy | false): void;
     get retry(): RetryPolicy | false;
     static traceHeaders(): Record<string, string>;
-    static callerHeaders(ownOrigin: boolean): Record<string, string>;
+    static callerHeaders(ownOrigin: boolean, origin?: string): Record<string, string>;
     get<Returns = unknown>(url: string, options?: FetchOptions): Promise<Returns>;
     send<Returns = unknown>(method: HttpMutationMethod, url: string, data: FormData | Record<string, unknown>, options?: FetchOptions): Promise<Returns>;
     put<Returns = unknown>(url: string, data: FormData | Record<string, unknown>, options?: FetchOptions): Promise<Returns>;
@@ -1128,6 +1130,7 @@ interface FetchOptions extends Pick<HttpClientOptions, "headers" | "timeout"> {
     retry?: RetryPolicy | false;
     declaredTimeout?: number;
     idempotencyKey?: string;
+    keepalive?: boolean;
     signal?: AbortSignal;
 }
 
@@ -1250,6 +1253,7 @@ type RawBaseSliceFetchType<RefName extends string, Input, Full, Light, _Capitali
 interface RoomSubscription {
     key: string;
     data: unknown[];
+    roomId?: string;
     handleEvent: (data: unknown) => void;
     handleResync?: () => void;
     handleRefused?: (error: unknown) => void;

@@ -30,6 +30,8 @@ export interface CsrDevGraphModule {
   helpers?: string;
   narrowed?: Record<string, CsrDevNarrowedImport>;
   routed?: string;
+  /** The app's `.json` files its factory holds, by id, each with its mtime: a save of one compiles the module again. */
+  data?: Record<string, number>;
   /** Absent for a module every whole build compiles; see `CsrDevCompiledModule.untracked`. */
   files?: CsrDevModuleFiles;
 }
@@ -96,6 +98,7 @@ export interface CsrDevCompiledModule {
   startedAt: number;
   /** The npm files its factory holds the text of, by id, each with its mtime. */
   inlined?: Record<string, number>;
+  data?: Record<string, number>;
   /** Its factory holds something the graph does not follow: what a macro returned, an asset's URL, a data file. */
   untracked?: boolean;
 }

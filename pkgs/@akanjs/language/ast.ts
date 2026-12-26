@@ -1,10 +1,8 @@
-import type * as TS from "typescript";
-
-export type Ts = typeof TS;
+import { parseSource, type TS, type Ts } from "./typescript";
 
 export const createAst = (ts: Ts) => {
   const sourceFileFor = (fileName: string, content: string, scriptKind: TS.ScriptKind = ts.ScriptKind.TS) =>
-    ts.createSourceFile(fileName, content, ts.ScriptTarget.Latest, true, scriptKind);
+    parseSource(ts, fileName, content, scriptKind);
 
   const nodeName = (node: TS.PropertyName | TS.BindingName | undefined) => {
     if (!node) return null;

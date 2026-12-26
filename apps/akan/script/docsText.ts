@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 
 export const textOf = (node: ts.Node, sourceFile: ts.SourceFile): string => {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;

@@ -3,6 +3,7 @@ import type { PageActivity } from "akanjs/client";
 import { isQueryEqual, lowerlize } from "akanjs/common";
 import type { ServerInit } from "akanjs/fetch";
 import { st } from "akanjs/store";
+import { type OwedRead, owedRead } from "../../store/owedRead";
 import { sliceNamesOf } from "../sliceNamesOf";
 
 type SliceNames = ReturnType<typeof sliceNamesOf>["namesOfSlice"];
@@ -22,10 +23,18 @@ interface SliceHolder {
   restoring: string | null;
 }
 
+//? Closures, as a page drawn by the next release brings a second copy of this module, and no copy can read the
+//? `#private` fields of another's instance.
+interface ShownList {
+  holds: (epoch: number) => boolean;
+  reclaim: () => void;
+}
+
 interface ClaimRegistry {
   epoch: number;
   holders: Map<string, SliceHolder>;
-  shown: Map<string, Set<SliceClaim>>;
+  /** With the instances of an older release's copies, which only they can read; they stop at one of these. */
+  shown: Map<string, Set<ShownList | object>>;
 }
 
 declare global {
@@ -47,6 +56,7 @@ export class SliceClaim {
   #seen = "";
   #hidden: boolean = false;
   #activity: PageActivity = "current";
+  #owed: OwedRead | null = null;
 
   readonly sliceName: string;
   readonly names: SliceNames;
@@ -64,12 +74,20 @@ export class SliceClaim {
   }
 
   show() {
-    const shown = SliceClaim.#registry.shown.get(this.sliceName) ?? new Set<SliceClaim>();
-    SliceClaim.#registry.shown.set(this.sliceName, shown);
-    shown.add(this);
+    const { shown } = SliceClaim.#registry;
+    const lists = shown.get(this.sliceName) ?? new Set();
+    shown.set(this.sliceName, lists);
+    const list: ShownList = {
+      holds: (epoch) => this.#epoch === epoch,
+      reclaim: () => {
+        if (this.#activity === "current") this.#takeBack(true);
+      },
+    };
+    lists.add(list);
     return () => {
       this.#hidden = true;
-      shown.delete(this);
+      this.#owed?.stop();
+      lists.delete(list);
       //? A tick later, as StrictMode or a remount lets go and shows again within one commit.
       queueMicrotask(() => SliceClaim.#settle(this.sliceName));
     };
@@ -101,8 +119,9 @@ export class SliceClaim {
   static #settle(sliceName: string) {
     const holder = SliceClaim.#registry.holders.get(sliceName);
     const shown = [...(SliceClaim.#registry.shown.get(sliceName) ?? [])];
-    if (!holder || shown.some((claim) => claim.#epoch === holder.epoch)) return;
-    for (const claim of shown) if (claim.#activity === "current") claim.#takeBack(true);
+    const lists = shown.filter((list): list is ShownList => "holds" in list);
+    if (!holder || lists.some((list) => list.holds(holder.epoch))) return;
+    for (const list of lists) list.reclaim();
   }
 
   #takeBack(orphaned: boolean) {
@@ -123,14 +142,28 @@ export class SliceClaim {
   #restore(view: SliceView) {
     const holder = this.#holder();
     const target = SliceClaim.#signatureOf(view);
-    if (!holder || target === holder.restoring || target === SliceClaim.#signatureOf(this.#viewOfStore())) return;
-    holder.restoring = target;
+    const inPlace = SliceClaim.#signatureOf(this.#viewOfStore());
+    if (!holder || target === holder.restoring || target === inPlace) return;
     const { queryArgs, page, limit, sort, insight } = view;
     const storeDo = st.do as unknown as { [key: string]: (form: object) => Promise<void> };
     st.set({ [this.names.isCumulativeOfModel]: false });
-    void storeDo[this.names.refreshModel]({ invalidate: true, queryArgs, page, limit, sort, insight }).finally(() => {
-      if (holder.restoring === target) holder.restoring = null;
-    });
+    const form = { invalidate: true, untilAnswered: true, queryArgs, page, limit, sort, insight };
+    const read = async () => {
+      holder.restoring = target;
+      try {
+        await storeDo[this.names.refreshModel](form);
+      } finally {
+        if (holder.restoring === target) holder.restoring = null;
+      }
+    };
+    const isOwed = () =>
+      this.#holder() === holder &&
+      this.#activity === "current" &&
+      SliceClaim.#signatureOf(this.#viewOfStore()) === inPlace &&
+      !(st.get() as unknown as Record<string, unknown>)[this.names.modelListLoading];
+    this.#owed?.stop();
+    this.#owed = owedRead(this.names.modelList, read, isOwed);
+    void this.#owed.run();
   }
 
   #hold(queryArgs: object[]) {

@@ -112,7 +112,7 @@ export class AppWorker<Message = unknown> {
 
   async #run(generation: number) {
     while (generation === this.#generation) {
-      const startedAt = Date.now();
+      const startedAt = performance.now();
       const exitCode = await this.#work();
       if (generation !== this.#generation) return;
       this.#options.onExit?.(exitCode);
@@ -121,7 +121,7 @@ export class AppWorker<Message = unknown> {
         if (exitCode !== 0) this.#logger.error(`exited ${exitCode ?? "on a signal"} and stays down`);
         return;
       }
-      if (Date.now() - startedAt >= this.#maxRestartMs) this.#restart.reset();
+      if (performance.now() - startedAt >= this.#maxRestartMs) this.#restart.reset();
       const delay = this.#restart.next();
       this.#logger.warn(`exited ${exitCode ?? "on a signal"}; restarting in ${delay}ms`);
       await Bun.sleep(delay);

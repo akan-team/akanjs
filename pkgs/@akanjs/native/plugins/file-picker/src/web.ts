@@ -5,6 +5,8 @@
 // click's user activation.
 
 import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/src/args.ts";
+import { download } from "../../../packages/core/src/download.ts";
+import { errorName } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import { checkLimit, checkMime, checkName, checkSaveSource, checkTypes, isHidden, type SaveSource } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickDirectoryResult, PickedFile, SaveFileResult } from "./index.ts";
@@ -84,19 +86,10 @@ interface SavePickerWindow {
   }>;
 }
 
-function download(blob: Blob, name: string): SaveFileResult {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // Revoking right away can cancel the download in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+const saveByDownload = (blob: Blob, name: string): SaveFileResult => {
+  download(blob, name);
   return { saved: true, name };
-}
+};
 
 export const web = defineWebPlugin<FilePickerApi>({
   methods: {
@@ -117,7 +110,7 @@ export const web = defineWebPlugin<FilePickerApi>({
       const mime = checkMime(o.mime);
       if (typeof document === "undefined") throw new AkanNativeError("UNSUPPORTED", "no document to save from");
       const picker = (globalThis as SavePickerWindow).showSaveFilePicker;
-      if (typeof picker !== "function") return content(source, mime).then((blob) => download(blob, name));
+      if (typeof picker !== "function") return content(source, mime).then((blob) => saveByDownload(blob, name));
       // Ask for the destination first, while the click's activation lasts; read the content after.
       return picker.call(globalThis, { suggestedName: name }).then(
         async (handle) => {
@@ -127,11 +120,11 @@ export const web = defineWebPlugin<FilePickerApi>({
           return { saved: true, name: handle.name };
         },
         async (error: unknown) => {
-          const kind = (error as { name?: string })?.name;
+          const kind = errorName(error);
           if (kind === "AbortError") return { saved: false };
           // No user activation left (an await before the call): fall back to a download.
           if (kind === "SecurityError" || kind === "NotAllowedError")
-            return download(await content(source, mime), name);
+            return saveByDownload(await content(source, mime), name);
           throw AkanNativeError.from(error);
         },
       );

@@ -1,10 +1,10 @@
-import ts from "typescript";
+import { createPrinter, getModifiers, mapChildren, ts } from "../util/typescript";
 
 export type ApiPrintMode = "export" | "declare";
 
 export class ApiDeclarationPrinter {
   static readonly #reportedTags = ["deprecated", "internal"];
-  static readonly #printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
+  static readonly #printer = createPrinter();
   static readonly #headPattern =
     "^((?:abstract |const )?(?:class|function|interface|type|enum|namespace|module|const|let|var) )";
   //? The printer drops every comment, synthesized ones too, so a tagged member's name carries its tags through it.
@@ -31,7 +31,7 @@ export class ApiDeclarationPrinter {
   }
 
   static prepared(statement: ts.Statement): ts.Statement {
-    const kept = (ts.canHaveModifiers(statement) ? (ts.getModifiers(statement) ?? []) : []).filter(
+    const kept = (ts.canHaveModifiers(statement) ? (getModifiers(statement) ?? []) : []).filter(
       (modifier) =>
         modifier.kind !== ts.SyntaxKind.ExportKeyword &&
         modifier.kind !== ts.SyntaxKind.DefaultKeyword &&
@@ -53,7 +53,7 @@ export class ApiDeclarationPrinter {
       ApiDeclarationPrinter.#withSortedUnions(ApiDeclarationPrinter.prepared(statement), sourceFile),
     );
     const printed = ApiDeclarationPrinter.#withMemberTagLines(
-      ApiDeclarationPrinter.#printer.printNode(ts.EmitHint.Unspecified, node, sourceFile),
+      ApiDeclarationPrinter.#printer.printNode(node, sourceFile),
     );
     const tagLine = tags.length ? `/** ${tags.map((tag) => `@${tag}`).join(" ")} */\n` : "";
     if (mode === "export" && name === "default") return `${tagLine}export default ${printed}`;
@@ -70,53 +70,39 @@ export class ApiDeclarationPrinter {
   }
 
   static printType(node: ts.TypeNode, sourceFile: ts.SourceFile) {
-    return ApiDeclarationPrinter.#printer.printNode(ts.EmitHint.Unspecified, node, sourceFile);
+    return ApiDeclarationPrinter.#printer.printNode(node, sourceFile);
   }
 
   //? A union's members print in the order the checker first met them, which moves when unrelated files change.
   static #withSortedUnions(statement: ts.Statement, sourceFile: ts.SourceFile) {
-    const result = ts.transform(statement, [
-      (context) => (root) => {
-        const visit = (node: ts.Node): ts.Node => {
-          const visited = ts.visitEachChild(node, visit, context);
-          if (!ts.isUnionTypeNode(visited)) return visited;
-          const sorted = visited.types
-            .map((type) => ({ type, key: ApiDeclarationPrinter.printType(type, sourceFile) }))
-            .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-            .map(({ type }) => type);
-          return context.factory.updateUnionTypeNode(visited, context.factory.createNodeArray(sorted));
-        };
-        return ts.visitNode(root, visit) as ts.Statement;
-      },
-    ]);
-    const [transformed = statement] = result.transformed;
-    result.dispose();
-    return transformed;
+    const visit = (node: ts.Node): ts.Node => {
+      const visited = mapChildren(node, visit);
+      if (!ts.isUnionTypeNode(visited)) return visited;
+      const sorted = visited.types
+        .map((type) => ({ type, key: ApiDeclarationPrinter.printType(type, sourceFile) }))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        .map(({ type }) => type);
+      return ts.factory.updateUnionTypeNode(visited, ts.factory.createNodeArray(sorted));
+    };
+    return visit(statement) as ts.Statement;
   }
 
   static #withMemberMarks(statement: ts.Statement) {
-    const result = ts.transform(statement, [
-      (context) => (root) => {
-        const visit = (node: ts.Node): ts.Node => {
-          const visited = ts.visitEachChild(node, visit, context);
-          if (!ts.isClassElement(visited) && !ts.isTypeElement(visited) && !ts.isEnumMember(visited)) return visited;
-          const name = visited.name;
-          const tags = ApiDeclarationPrinter.#tagsOf(ts.getOriginalNode(node));
-          if (!name || !tags.length) return visited;
-          const mark = `${ApiDeclarationPrinter.#memberMark}${tags.map((tag) => `$${tag}`).join("")}$$`;
-          const marked = ts.isIdentifier(name)
-            ? context.factory.createIdentifier(`${mark}${name.text}`)
-            : ts.isStringLiteral(name)
-              ? context.factory.createStringLiteral(`${mark}${name.text}`)
-              : null;
-          return marked ? ts.visitEachChild(visited, (child) => (child === name ? marked : child), context) : visited;
-        };
-        return ts.visitNode(root, visit) as ts.Statement;
-      },
-    ]);
-    const [transformed = statement] = result.transformed;
-    result.dispose();
-    return transformed;
+    const visit = (node: ts.Node): ts.Node => {
+      const visited = mapChildren(node, visit);
+      if (!ts.isClassElement(visited) && !ts.isTypeElement(visited) && !ts.isEnumMember(visited)) return visited;
+      const name = visited.name;
+      const tags = ApiDeclarationPrinter.#tagsOf(ts.getOriginalNode(node));
+      if (!name || !tags.length) return visited;
+      const mark = `${ApiDeclarationPrinter.#memberMark}${tags.map((tag) => `$${tag}`).join("")}$$`;
+      const marked = ts.isIdentifier(name)
+        ? ts.factory.createIdentifier(`${mark}${name.text}`)
+        : ts.isStringLiteral(name)
+          ? ts.factory.createStringLiteral(`${mark}${name.text}`)
+          : null;
+      return marked ? mapChildren(visited, (child) => (child === name ? marked : child)) : visited;
+    };
+    return visit(statement) as ts.Statement;
   }
 
   static #withMemberTagLines(printed: string) {
@@ -142,7 +128,7 @@ export class ApiDeclarationPrinter {
         !(
           (member.name && ts.isPrivateIdentifier(member.name)) ||
           (ts.canHaveModifiers(member) &&
-            ts.getModifiers(member)?.some((modifier) => modifier.kind === ts.SyntaxKind.PrivateKeyword))
+            getModifiers(member)?.some((modifier) => modifier.kind === ts.SyntaxKind.PrivateKeyword))
         ),
     );
     if (members.length === declaration.members.length) return declaration;

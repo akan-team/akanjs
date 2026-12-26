@@ -10,6 +10,7 @@ import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
 import { FieldPart } from "../controlName";
 import { DraggableList } from "../DraggableList";
+import { isEscapePress } from "../enterPress";
 import { Input } from "../Input";
 import { useUiRecipe } from "../UiOverride";
 import { type FieldNameProps, FieldShell } from "./FieldShell";
@@ -215,7 +216,7 @@ export const TextList = ({
               onChange([...texts, ""]);
             }}
           >
-            + New
+            + {l("base.add")}
           </button>
         ) : null}
       </div>
@@ -319,7 +320,7 @@ export const Tags = ({
               addTag();
             }}
             onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
+              if (!isEscapePress(e)) return;
               // Left to the input, Escape blurs it, and leaving it adds the tag.
               e.preventDefault();
               closeInput();
@@ -336,7 +337,7 @@ export const Tags = ({
             }}
           >
             <AiOutlinePlus />
-            New Tag
+            {l("base.newTag")}
           </button>
         ) : null}
       </div>

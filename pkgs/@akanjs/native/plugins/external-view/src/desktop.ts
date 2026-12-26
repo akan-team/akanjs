@@ -2,6 +2,7 @@
 // through the view's Chrome DevTools Protocol on WebView2, which the shell reaches as `externalView.cdp`.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { isOneOf } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -50,7 +51,7 @@ function bounds(value: unknown): ExternalViewBounds | undefined {
 export function consoleLevel(value: unknown): ExternalViewConsoleLevel | null {
   if (value === undefined || value === false) return null;
   if (value === true) return "warn";
-  if (typeof value === "string" && (LEVELS as string[]).includes(value)) return value as ExternalViewConsoleLevel;
+  if (isOneOf(LEVELS, value)) return value;
   throw new AkanNativeError("INVALID_ARGS", `console must be a boolean or one of ${LEVELS.join(", ")}`);
 }
 
@@ -212,7 +213,7 @@ export function createDesktopExternalView() {
       async open(args, ctx) {
         const view = id(args);
         const url = text(args, "url");
-        const allowOrigins = (args as { allowOrigins?: unknown }).allowOrigins;
+        const allowOrigins = args.allowOrigins;
         if (!Array.isArray(allowOrigins) || !allowOrigins.length || allowOrigins.some((o) => typeof o !== "string"))
           throw new AkanNativeError("INVALID_ARGS", "allowOrigins must be a list of origins");
         ownWindow(args.window, ctx);
@@ -301,7 +302,7 @@ export function createDesktopExternalView() {
         if (previous && previous !== file) rmSync(previous, { force: true });
         //? A PNG's IHDR, always at the same place: its width and height without decoding the image.
         const size = bytes.length >= 24 ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) } : {};
-        return { ...ctx.registerFile(file, "image/png"), ...size };
+        return { ...ctx.registerFile(file, "image/png", { temporary: true }), ...size };
       },
     },
     events: {

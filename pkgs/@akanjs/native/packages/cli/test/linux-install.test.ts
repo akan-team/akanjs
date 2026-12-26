@@ -460,6 +460,8 @@ for (const shell of tar ? shells : []) {
           }
         }
       },
+      //? The script lists every process of the machine up to 41 times, which on a busy one takes more than 5 s.
+      30_000,
     );
 
     test("refuse root, whose folder the updater could not replace, unless --allow-root", async () => {

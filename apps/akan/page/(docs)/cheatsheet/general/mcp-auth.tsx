@@ -209,15 +209,15 @@ export default page()
       {
         name: "/oauth/token",
         desc: l.trans({
-          en: "Exchanges an authorization code or a refresh token for a new token pair.",
-          ko: "인가 코드나 리프레시 토큰을 새 토큰 쌍으로 교환합니다.",
+          en: "Exchanges an authorization code or a refresh token for new tokens.",
+          ko: "인가 코드나 리프레시 토큰을 새 토큰으로 교환합니다.",
         }),
       },
       {
         name: "/oauth/register",
         desc: l.trans({
-          en: "RFC 7591 dynamic registration, on by default; Claude Code and claude.ai register here.",
-          ko: "RFC 7591 동적 등록이며 기본으로 켜져 있습니다. Claude Code와 claude.ai가 여기서 등록합니다.",
+          en: "RFC 7591 dynamic registration, on by default, for clients without a metadata document.",
+          ko: "RFC 7591 동적 등록이며 기본으로 켜져 있습니다. metadata document가 없는 클라이언트가 여기서 등록합니다.",
         }),
       },
       {
@@ -436,14 +436,15 @@ export default page()
         en: (
           <>
             <strong>An hour, then rotate.</strong> The access token lives <code>accessTokenSeconds</code>, an hour by
-            default. The refresh token rotates on every use and lasts thirty days.
+            default. The refresh token rotates on every use and lasts thirty days. A client whose{" "}
+            <code>grant_types</code> leave <code>refresh_token</code> out gets none.
           </>
         ),
         ko: (
           <>
             <strong>수명은 한 시간이고, 리프레시 토큰은 회전합니다.</strong> 액세스 토큰은{" "}
             <code>accessTokenSeconds</code> 동안(기본 한 시간) 유효합니다. 리프레시 토큰은 쓸 때마다 회전하며 30일간
-            유지됩니다.
+            유지됩니다. <code>grant_types</code>에서 <code>refresh_token</code>을 뺀 클라이언트는 받지 않습니다.
           </>
         ),
       }),
@@ -460,15 +461,15 @@ export default page()
       {
         name: "dynamic",
         desc: l.trans({
-          en: "Registered itself at `/oauth/register` (RFC 7591), as Claude Code and claude.ai do.",
-          ko: "`/oauth/register`에 스스로 등록한 클라이언트입니다(RFC 7591). Claude Code와 claude.ai가 이렇게 옵니다.",
+          en: "Registered itself at `/oauth/register` (RFC 7591).",
+          ko: "`/oauth/register`에 스스로 등록한 클라이언트입니다(RFC 7591).",
         }),
       },
       {
         name: "metadataDocument",
         desc: l.trans({
-          en: "Its `client_id` is an HTTPS URL that hosts its own registration.",
-          ko: "`client_id` 자체가 등록 정보를 담은 HTTPS URL인 클라이언트입니다.",
+          en: "Its `client_id` is an HTTPS URL that hosts its own registration, as Claude Code and claude.ai do.",
+          ko: "`client_id` 자체가 등록 정보를 담은 HTTPS URL인 클라이언트입니다. Claude Code와 claude.ai가 이렇게 옵니다.",
         }),
       },
     ];
@@ -492,13 +493,13 @@ export default page()
         en: (
           <>
             <strong>Registration is open, but bounded.</strong> Anyone may register, 20 times an hour per address, and a
-            registration is kept for 90 days.
+            registration ends 90 days after its last token.
           </>
         ),
         ko: (
           <>
             <strong>등록은 열려 있지만 제한이 있습니다.</strong> 누구나 등록할 수 있지만 주소당 시간당 20회까지이고,
-            등록 정보는 90일간 유지됩니다.
+            등록 정보는 마지막으로 토큰을 받은 날부터 90일간 유지됩니다.
           </>
         ),
       }),
@@ -513,6 +514,20 @@ export default page()
           <>
             <strong>서버를 내부로 겨눌 수 없습니다.</strong> metadata document는 가져오기 전에 호스트를 먼저 확인하고,
             사설 대역을 가리키면 거부합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>An unreachable document cuts nobody off.</strong> People already connected go on for up to 30 days
+            with the copy last read. A new sign-in waits until it can be read again.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>metadata document를 읽지 못해도 연결은 끊기지 않습니다.</strong> 이미 연결한 사람은 마지막으로 읽은
+            사본으로 최대 30일까지 이어 가고, 새 로그인은 다시 읽을 수 있을 때까지 기다립니다.
           </>
         ),
       }),
@@ -1326,14 +1341,14 @@ export default config;`}
               {l.trans({
                 en: (
                   <span>
-                    The protocol routes are ordinary signal endpoints in <code>libs/shared/lib/_oauth</code>. Each
-                    spreads the same four options:
+                    The protocol routes are ordinary signal endpoints in <code>libs/shared/lib/_oauth</code>. Each names
+                    the same four options:
                   </span>
                 ),
                 ko: (
                   <span>
                     프로토콜 라우트는 <code>libs/shared/lib/_oauth</code>의 평범한 signal endpoint입니다. 모두 같은 옵션
-                    네 개를 펼쳐 씁니다:
+                    네 개를 적습니다:
                   </span>
                 ),
               })}
@@ -1342,31 +1357,32 @@ export default config;`}
               className="w-full"
               title="libs/shared/lib/_oauth/oauth.signal.ts"
               code={`import { Any } from "akanjs/base";
-import { endpoint, Public, Req } from "akanjs/signal";
+import { endpoint, Ip, Public, Req } from "akanjs/signal";
 
 import * as srv from "../srv";
 
-// [Public] is the decision: a client holds no credential yet,
-// which is what it is here to obtain.
-const protocolRoute = { // [!code highlight:6]
-  guards: [Public],
-  prefix: false as const,
-  globalPrefix: false as const,
-  mcp: false as const,
-};
-
 export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => ({
   oauthAuthorizationServerMetadata: query(Any, {
-    ...protocolRoute,
+    guards: [Public], // [!code highlight:4]
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
     path: ".well-known/oauth-authorization-server",
   }).exec(function () {
     return this.oauthService.metadata();
   }),
 
-  exchangeOAuthToken: mutation(Any, { ...protocolRoute, path: "oauth/token" })
+  exchangeOAuthToken: mutation(Any, {
+    guards: [Public], // [!code highlight:4]
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
+    path: "oauth/token",
+  })
     .with(Req)
-    .exec(async function (req) {
-      return await this.oauthService.exchange(req);
+    .with(Ip, { nullable: true })
+    .exec(async function (req, ip) {
+      return await this.oauthService.exchange(req, ip);
     }),
 })) {}`}
             />

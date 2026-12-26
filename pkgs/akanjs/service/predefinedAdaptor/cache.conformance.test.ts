@@ -169,6 +169,29 @@ for (const kind of kinds) {
       expect(await alpha.cache.incr(topic, "window", 1, { expireAt: dayjs().add(1, "minute") })).toBe(1);
     });
 
+    test("incr counts on from a number written as text, and leaves any other value as it was", async () => {
+      await alpha.cache.set(topic, "text-count", "5");
+      expect(await alpha.cache.incr(topic, "text-count")).toBe(6);
+      await alpha.cache.hset(topic, "counted-map", "text-count", "5");
+      expect(await alpha.cache.hincr(topic, "counted-map", "text-count")).toBe(6);
+
+      const values = { word: "hello", json: { n: 1 }, flag: true, bytes: Buffer.from("7") };
+      for (const [name, value] of Object.entries(values)) {
+        await alpha.cache.set(topic, `held-${name}`, value);
+        await expect(alpha.cache.incr(topic, `held-${name}`)).rejects.toThrow("not a number");
+        expect(await alpha.cache.get(topic, `held-${name}`)).toEqual(value);
+        await alpha.cache.hset(topic, "held", name, value);
+        await expect(alpha.cache.hincr(topic, "held", name)).rejects.toThrow("not a number");
+        expect(await alpha.cache.hget(topic, "held", name)).toEqual(value);
+      }
+
+      const lapsed = { expireAt: dayjs().subtract(1, "second") };
+      await alpha.cache.set(topic, "lapsed-word", "hello", lapsed);
+      expect(await alpha.cache.incr(topic, "lapsed-word")).toBe(1);
+      await alpha.cache.hset(topic, "lapsed", "word", "hello", lapsed);
+      expect(await alpha.cache.hincr(topic, "lapsed", "word")).toBe(1);
+    });
+
     test("a lease belongs to one owner until it is released or lapses", async () => {
       expect(await alpha.cache.acquireLease(topic, "lease", "owner-a", 5_000)).toBe(true);
       expect(await alpha.cache.acquireLease(topic, "lease", "owner-b", 5_000)).toBe(false);

@@ -96,6 +96,7 @@ export {
   type MachineTokenVerdict,
 } from "./machine";
 export type { McpServerOption } from "./mcp/mcpServerOption";
+export { type OutsideCallOptions, type OutsideOutcome, outsideCall } from "./metrics/outsideCall";
 export {
   DocPath,
   DocPathError,
@@ -119,6 +120,7 @@ export {
   type MigrationGet,
   MigrationLedger,
   type MigrationListItem,
+  type MigrationMissingField,
   MigrationLock,
   type MigrationParamInfo,
   type MigrationParamOption,
@@ -152,6 +154,7 @@ export {
   type MigrationVerifyResult,
   migration,
   migrationActions,
+  type UncarriedMigration,
 } from "./migration";
 export { NativeFile, type NativeFileMode } from "./nativeFile";
 export { NativeSecret } from "./nativeSecret";
@@ -166,6 +169,7 @@ export {
   type OAuthClientCredential,
   OAuthClientIdMetadata,
   type OAuthClientIdMetadataFetchOptions,
+  type OAuthClientIdMetadataRead,
   type OAuthClientIdMetadataResult,
   type OAuthClientMetadata,
   type OAuthClientRecord,
@@ -213,6 +217,7 @@ export {
   type RemoteClient,
   RemoteError,
   type RemoteErrorCode,
+  type RemoteErrorData,
   RemoteFetch,
   type RemoteFetchOptions,
   RemoteMcp,

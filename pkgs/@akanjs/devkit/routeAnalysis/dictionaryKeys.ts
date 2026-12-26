@@ -1,5 +1,5 @@
 import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
-import ts from "typescript";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { DictionaryStaticKeys } from "./dictionaryConstantKeys";
 import { DictionaryKeyKinds } from "./dictionaryKeyKinds";
 import { DictionaryKeyValues } from "./dictionaryKeyValues";
@@ -77,7 +77,7 @@ export class DictionaryKeys {
 
   static read(text: string, fileName: string, staticKeys?: DictionaryStaticKeys): DictionaryKeyRead {
     const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+    const sourceFile = parseSource(fileName, text, kind);
     return new DictionaryKeys(sourceFile, staticKeys).#read();
   }
 
@@ -106,7 +106,7 @@ export class DictionaryKeys {
       const property = node.propertyName;
       if (ts.isIdentifier(property) && property.text === "l") this.#translators.add(node.name.text);
     }
-    ts.forEachChild(node, (child) => this.#collectAliases(child));
+    forEachChild(node, (child) => this.#collectAliases(child));
   }
 
   #visit(node: ts.Node) {
@@ -131,7 +131,7 @@ export class DictionaryKeys {
       this.#names.add(implied);
       this.#propNames.add(implied);
     }
-    ts.forEachChild(node, (child) => this.#visit(child));
+    forEachChild(node, (child) => this.#visit(child));
   }
 
   #addText(lead: string, pattern: string, node?: ts.Node) {

@@ -246,6 +246,9 @@ class AkanNativeBridge(private val webView: WebView) {
         } catch (e: LinkageError) { // an API this Android lacks, reached without a version check
             Log.e(TAG, "$pluginId.$method needs an API this Android version does not have", e)
             call.reject(AkanNativeErrorCode.UNSUPPORTED, "$pluginId.$method is not available on this Android version")
+        } catch (e: OutOfMemoryError) { // decoding large arguments
+            Log.e(TAG, "$pluginId.$method ran out of memory", e)
+            call.reject(AkanNativeErrorCode.INTERNAL, "$pluginId.$method ran out of memory: ${e.message}")
         }
     }
 
@@ -325,10 +328,20 @@ class AkanNativeBridge(private val webView: WebView) {
             if (document === doc) message.put("seq", ++doc.seq)
         }
         try {
-            port.postMessage(WebMessage(jsSafe(message.toString())))
+            port.postMessage(WebMessage(encoded(message)))
         } catch (e: IllegalStateException) {
             Log.i(TAG, "dropping a bridge message for a page that is gone")
         }
+    }
+
+    /** The message as text; an answer whose text does not fit in memory fails its call instead of ending the app. */
+    private fun encoded(message: JSONObject): String = try {
+        jsSafe(message.toString())
+    } catch (e: OutOfMemoryError) {
+        if (message.remove("result") == null) throw e
+        Log.e(TAG, "an answer does not fit in memory", e)
+        val problem = JSONObject().put("code", AkanNativeErrorCode.INTERNAL).put("message", "the answer does not fit in this app's memory: ${e.message}")
+        message.put("ok", false).put("error", problem).toString()
     }
 
     /** A response for a request that never becomes an AkanNativeCall (not numbered). */
@@ -353,6 +366,14 @@ class AkanNativeBridge(private val webView: WebView) {
     }
 
     private fun host(call: AkanNativeCall) {
+        when (call.method) { // what an earlier run ended with (packages/core/src/ends.ts)
+            "ends" -> return AkanNativeEnds.read { call.resolve(JSONObject().put("ends", it)) }
+            "endsSent" -> {
+                val at = call.args.optJSONArray("at") ?: JSONArray()
+                AkanNativeEnds.sent((0 until at.length()).map(at::optLong))
+                return call.resolve()
+            }
+        }
         // AkanNativeFeatures.DEV is a constant: release builds (false) lose these methods and what only they
         // reach (AkanNativeVectors) in R8 (architecture review stage 6).
         if (!AkanNativeFeatures.DEV || !dev) return call.reject(AkanNativeErrorCode.NOT_FOUND, "unknown host method ${call.method}")

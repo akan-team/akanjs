@@ -24,15 +24,18 @@ import {
   ConstantField,
   ConstantRegistry,
   deserialize,
+  deserializeValue,
   type DocumentModel,
   type ExtractFieldInfoObject,
   type FieldBuilder,
   type FieldInfoObjectToFieldObject,
   getDefault,
   immerify,
+  makePurify,
   type NonFunctionalKeys,
   type PurifiedModel,
   serialize,
+  serializeValue,
   via,
 } from ".";
 
@@ -428,18 +431,18 @@ describe("ConstantRegistry", () => {
       ConstantRegistry.buildModel("constantOriginItem", Model, Model, Model, Model, Model, exports, origin);
 
     build(OriginLibModel, "shared", { OriginLibStatus });
-    build(OriginAppModel as unknown as typeof OriginLibModel, "sceny", { OriginLibStatus });
+    build(OriginAppModel as unknown as typeof OriginLibModel, "shop", { OriginLibStatus });
     ConstantRegistry.buildScalar("constantOriginGeo", OriginScalar, {}, "shared");
     ConstantRegistry.buildScalar(
       "constantOriginGeo",
       via((field) => ({ lat: field(Int) })),
       {},
-      "sceny",
+      "shop",
     );
 
-    expect(ConstantRegistry.getOrigin("database", "constantOriginItem")).toEqual(["shared", "sceny"]);
+    expect(ConstantRegistry.getOrigin("database", "constantOriginItem")).toEqual(["shared", "shop"]);
     expect(ConstantRegistry.getOrigin("enum", "originLibStatus")).toEqual(["shared"]);
-    expect(ConstantRegistry.getOrigin("scalar", "constantOriginGeo")).toEqual(["shared", "sceny"]);
+    expect(ConstantRegistry.getOrigin("scalar", "constantOriginGeo")).toEqual(["shared", "shop"]);
     expect(ConstantRegistry.getOrigin("database", "constantTestUser")).toEqual([]);
     expect(() => ConstantRegistry.assertConsistentRefNames()).not.toThrow();
   });
@@ -488,6 +491,31 @@ describe("ConstantRegistry", () => {
     );
     expect(() => ConstantRegistry.serialize(Map, new Map([["start", start]]))).toThrow("value type");
   });
+
+  test("a map of lists builds, saves and travels like any other map", () => {
+    const Shelf = via((f) => ({
+      days: f(Map, { of: [Date] }),
+      byTeam: f(Map, { of: [String] }),
+      addresses: f(Map, { of: [AddressInput as unknown as typeof PrimitiveScalar] }),
+    }));
+    const day = "2026-01-02T03:04:05.000Z";
+    const answer = { days: { a: [day] }, byTeam: { a: ["x", "y"] }, addresses: { a: [{ city: "Seoul" }] } };
+    const shelf = new Shelf(answer as never);
+
+    expect(shelf.byTeam).toEqual(new Map([["a", ["x", "y"]]]) as never);
+    expect((shelf.days as unknown as Map<string, Dayjs[]>).get("a")?.[0]?.toISOString()).toBe(day);
+    expect((shelf.addresses as unknown as Map<string, object[]>).get("a")?.[0]).toBeInstanceOf(AddressInput);
+    expect(makePurify(Shelf)(shelf as never)).toMatchObject({ byTeam: { a: ["x", "y"] } });
+    const sent = serialize(Shelf, 0, shelf, "object", {}) as unknown as { byTeam: unknown };
+    expect(sent.byTeam).toEqual({ a: ["x", "y"] });
+  });
+
+  test("serializes a map that toJSON made a plain object, as a stored relation's document is read", () => {
+    const Room = via((f) => ({ reads: f(Map, { of: Int }) }));
+
+    expect(serialize(Room, 0, { reads: { a: 1 } }, "object", {}) as unknown).toEqual({ reads: { a: 1 } });
+    expect(serialize(Room, 0, { reads: new Map([["a", 1]]) }, "object", {}) as unknown).toEqual({ reads: { a: 1 } });
+  });
 });
 
 describe("serialize, deserialize, purify, and immerify", () => {
@@ -509,11 +537,35 @@ describe("serialize, deserialize, purify, and immerify", () => {
     const serialized = serialize(String, 1, ["a", "b"], "object", {});
     expect(serialized).toEqual(["a", "b"] as never);
     expect(serialize(String, 0, null, "object", { nullable: true })).toBeNull();
-    expect(() => serialize(String, 0, null, "object", { key: "name" })).toThrow("Invalid Value (Nullable)");
+    expect(() => serialize(String, 0, null, "object", { key: "name" })).toThrow('Missing value for "name" (String)');
 
     expect(deserialize(String, 1, ["a", "b"], {})).toEqual(["a", "b"] as never);
     expect(deserialize(String, 0, null, { nullable: true })).toBeNull();
-    expect(() => deserialize(String, 0, null, { key: "name" })).toThrow("Invalid Value (Nullable)");
+    expect(() => deserialize(String, 0, null, { key: "name" })).toThrow('Missing value for "name" (String)');
+    expect(() => deserialize(Int, 0, undefined, {})).toThrow(/^Missing value \(Int\)$/);
+  });
+
+  test("a message names a type, never its source", () => {
+    const NamedPlace = via((f) => ({ city: f(String) }));
+    const NamedInput = via((f) => ({ avg: f(Float), place: f(NamedPlace), rates: f(Map, { of: Float }) }));
+    ConstantRegistry.buildScalar("constantTestNamedPlace", NamedPlace, { NamedPlace });
+    ConstantRegistry.buildScalar("constantTestNamed", NamedInput, { NamedInput });
+    const whole = { avg: 1, place: { city: "Seoul" }, rates: new Map() };
+    const messageOf = (patch: object) => {
+      try {
+        serialize(NamedInput, 0, { ...whole, ...patch }, "object", {});
+        return "";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(messageOf({})).toBe("");
+    expect(messageOf({ avg: null })).toBe('Missing value for "avg" (Float)');
+    expect(messageOf({ place: null })).toBe('Missing value for "place" (ConstantTestNamedPlace)');
+    expect(messageOf({ rates: undefined })).toBe('Missing value for "rates" (Map)');
+    class Unregistered {}
+    for (const run of [serializeValue, deserializeValue])
+      expect(() => run(Unregistered as never, 1)).toThrow(/function for Unregistered$/);
   });
 
   test("answers a model's primitive fields as serialize answers a lone primitive", () => {
@@ -532,8 +584,7 @@ describe("serialize, deserialize, purify, and immerify", () => {
       payload: { x: 1 },
       count: 2,
     } as never);
-    expect(() => serializeFields({ name: null, payload: 1, count: 2 })).toThrow("Invalid Value (Nullable)");
-    expect(() => serializeFields({ name: null, payload: 1, count: 2 })).toThrow("in name");
+    expect(() => serializeFields({ name: null, payload: 1, count: 2 })).toThrow('Missing value for "name"');
     expect(() => serializeFields({ name: "a", payload: null, count: 2 })).toThrow("Required Any value");
     expect(() => serialize(Any, 0, null, "object", {})).toThrow("Required Any value");
     expect(() => serializeFields({ name: "a", payload: 1, count: 1.5 })).toThrow("Invalid Int value: 1.5");

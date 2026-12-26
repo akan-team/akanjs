@@ -1,16 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ErrorReporting } from "../../signal/errorReporting";
+import { TestFolders } from "../../test/testFolders";
 
 type ReporterKind = "detached" | "throws" | "rejects" | "ownEndpoint";
 
 const dirs: string[] = [];
 const children: Bun.Subprocess[] = [];
-afterEach(() => {
-  for (const child of children.splice(0)) child.kill("SIGKILL");
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+afterEach(async () => {
+  for (const child of children) child.kill("SIGKILL");
+  //? Windows keeps a process's folder from being removed until the process has ended.
+  await Promise.all(children.splice(0).map((child) => child.exited));
+  for (const dir of dirs.splice(0)) TestFolders.removeNow(dir);
 });
 
 const source = (file: string) => JSON.stringify(join(import.meta.dir, file));
@@ -58,19 +61,17 @@ const reporterCallsOf = async (kind: ReporterKind): Promise<number> => {
       "process.send?.({ calls }, undefined, undefined, () => process.exit(0));",
     ].join("\n"),
   );
-  let calls = Number.NaN;
+  const reported = Promise.withResolvers<number>();
   const child = Bun.spawn([process.execPath, script], {
     cwd: dir,
     env: { ...process.env, NODE_ENV: "test", AKAN_FATAL_UNHANDLED_REJECTION: "" },
-    ipc: (message) => {
-      calls = (message as { calls: number }).calls;
-    },
+    ipc: (message) => reported.resolve((message as { calls: number }).calls),
+    onDisconnect: () => reported.resolve(Number.NaN),
     stdout: "ignore",
     stderr: "ignore",
   });
   children.push(child);
-  await Promise.race([child.exited, Bun.sleep(15_000)]);
-  return calls;
+  return await Promise.race([reported.promise, Bun.sleep(15_000).then(() => Number.NaN)]);
 };
 
 test("a reporter whose own send keeps failing is called a bounded number of times, however it fails", async () => {

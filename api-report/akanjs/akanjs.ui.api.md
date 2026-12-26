@@ -21,7 +21,7 @@ export declare const Agent: {
     }) => import("./useScreenActions").ScreenAction[];
 };
 
-export declare const AgentAttachments: ({ className, attachments, onRemove, removeLabel, pending, pendingLabel }: ChipsProps) => import("react").JSX.Element;
+export declare const AgentAttachments: ({ className, attachments, onRemove, removeLabel, pending, pendingLabel, onRemovePending, }: ChipsProps) => import("react").JSX.Element;
 
 export interface AgentAttachmentsProps {
     className?: string;
@@ -30,6 +30,7 @@ export interface AgentAttachmentsProps {
     removeLabel?: string;
     pending?: number;
     pendingLabel?: string;
+    onRemovePending?: (index: number) => void;
 }
 
 export type AgentBuiltin = (typeof StoreSurfaceSource.builtins)[number];
@@ -140,11 +141,13 @@ export interface AgentSessionOptions {
     buildContext?: (surface: SurfaceView) => ContextBlock[];
     maxTurns?: number;
     history?: SessionHistory;
+    onLeave?: LeaveListener;
     settle?: () => Promise<void> | void;
     continueAsk?: () => {
         question: string;
         keep: string;
     };
+    noAnswer?: () => string;
     compact?: CompactOptions;
     onCompact?: (replaced: readonly ChatMessage[], summary: ChatMessage) => void;
     onActivity?: (event: ToolActivity) => Promise<void> | void;
@@ -360,6 +363,7 @@ export interface ComposerProps {
     onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
     onFiles: (files: File[]) => void;
     onRemoveFile: (idx: number) => void;
+    onRemovePending?: (idx: number) => void;
     onRemoveReference?: (key: string) => void;
     onSend: () => void;
     onStop: () => void;
@@ -448,7 +452,7 @@ export declare const DefaultBubble: import("react").MemoExoticComponent<({ class
 
 export declare const DefaultCode: ({ className, lang, text }: CodeProps) => import("react").JSX.Element;
 
-export declare const DefaultComposer: ({ className, session, draft, attached, references, pending, mic, onDraft, onKeyDown, onFiles, onRemoveFile, onRemoveReference, onSend, onStop, inputRef, mentions, handleRef, }: ComposerProps) => import("react").JSX.Element;
+export declare const DefaultComposer: ({ className, session, draft, attached, references, pending, mic, onDraft, onKeyDown, onFiles, onRemoveFile, onRemovePending, onRemoveReference, onSend, onStop, inputRef, mentions, handleRef, }: ComposerProps) => import("react").JSX.Element;
 
 export declare const DefaultLauncher: ({ className, style, label, hotkey, unread, onOpen, buttonRef }: LauncherProps) => import("react").JSX.Element;
 
@@ -507,7 +511,8 @@ export interface EnumSchema {
 }
 
 export declare const Field: (({ className, containerClassName, labelClassName, label, desc, nullable, children, "aria-label": ariaLabel, }: FieldProps) => import("react").JSX.Element) & {
-    Label: ({ className, id, label, desc, unit, nullable, mode }: import("./Label").LabelProps) => import("react").JSX.Element;
+    Label: ({ className, id, htmlFor, label, desc, unit, nullable, mode }: import("./Label").LabelProps) => import("react").JSX.Element;
+    Shell: ({ className, labelClassName, label, desc, unit, nullable, required, group, htmlFor, attrs, children, "aria-label": ariaLabel, }: import("./FieldShell").FieldShellProps) => import("react").JSX.Element;
     List: <Item>({ className, labelClassName, label, desc, value, onChange, onAdd, nullable, renderItem, "aria-label": ariaLabel, }: import("./Collection").ListProps<Item>) => import("react").JSX.Element;
     Text: import("react").MemoExoticComponent<({ maxlength, ...props }: import("./Text").TextProps) => import("react").JSX.Element>;
     TextArea: import("react").MemoExoticComponent<({ rows, maxlength, ...props }: import("./Text").TextAreaProps) => import("react").JSX.Element>;
@@ -516,9 +521,9 @@ export declare const Field: (({ className, containerClassName, labelClassName, l
     MultiToggleSelect: <I extends boolean | number | string>({ className, labelClassName, label, desc, items, value, minlength, maxlength, validate, onChange, disabled, "aria-label": ariaLabel, }: import("./Choice").MultiToggleSelectProps<I>) => import("react").JSX.Element;
     TextList: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, "aria-label": ariaLabel, }: import("./Collection").TextListProps) => import("react").JSX.Element;
     Tags: ({ label, desc, labelClassName, className, value, onChange, placeholder, disabled, transform, minlength, maxlength, minTextlength, maxTextlength, validate, inputClassName, "aria-label": ariaLabel, }: import("./Collection").TagsProps) => import("react").JSX.Element;
-    Date: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, value, min, max, onChange, showTime, dateClassName, "aria-label": ariaLabel, }: import("./DateField").DateProps<Nullable>) => import("react").JSX.Element;
+    Date: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, value, min, max, onChange, showTime, dateClassName, autoComplete, name, "aria-label": ariaLabel, }: import("./DateField").DateProps<Nullable>) => import("react").JSX.Element;
     DateRange: <Nullable extends boolean>({ className, labelClassName, nullable, label, desc, from, to, min, max, onChangeFrom, onChangeTo, onChange, showTime, "aria-label": ariaLabel, }: import("./DateField").DateRangeProps<Nullable>) => import("react").JSX.Element;
-    Number: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, min, max, transform, validate, onPressEnter, inputClassName, unit, formatter, parser, "aria-label": ariaLabel, }: import("./NumberField").NumberProps) => import("react").JSX.Element;
+    Number: ({ label, desc, labelClassName, className, value, onChange, placeholder, nullable, disabled, min, max, transform, validate, onPressEnter, inputClassName, unit, formatter, parser, autoComplete, name, inputMode, enterKeyHint, "aria-label": ariaLabel, }: import("./NumberField").NumberProps) => import("react").JSX.Element;
     DoubleNumber: ({ label, desc, labelClassName, className, value, placeholder, nullable, disabled, min, max, inputClassName, separator, onChange, transform, validate, onPressEnter, "aria-label": ariaLabel, }: import("./NumberField").DoubleNumberProps) => import("react").JSX.Element;
     Email: ({ placeholder, maxlength, ...props }: import("./Text").EmailProps) => import("react").JSX.Element;
     Phone: ({ minlength, maxlength, transform, ...props }: import("./Text").PhoneProps) => import("react").JSX.Element;
@@ -800,11 +805,14 @@ export interface RelationSchema {
     external: boolean;
 }
 
-export type RunnerEvent = {
+export type RunnerEvent = ({
+    type: "toolCall";
+} & ToolCallRequest) | {
     type: "done";
     stop: TurnStop;
     usage?: TurnUsage;
     limits?: TurnLimits;
+    kept?: string;
 } | {
     type: "error";
     message: string;
@@ -814,11 +822,6 @@ export type RunnerEvent = {
 } | {
     type: "text";
     delta: string;
-} | {
-    type: "toolCall";
-    id: string;
-    name: string;
-    args: Record<string, unknown>;
 };
 
 export interface RunnerRequest {
@@ -949,6 +952,15 @@ export declare const Tab: {
 export declare const Table: React.ComponentType<TableProps>;
 
 export declare const ThemeToggle: ({ themes }: ThemeToggleProps) => import("react").JSX.Element | null;
+
+export declare const Time: ({ date, format, timeZone, className }: TimeProps) => import("react").JSX.Element | null;
+
+export interface TimeProps {
+    date: Date | Dayjs | null;
+    format?: string;
+    timeZone?: null | string;
+    className?: string;
+}
 
 export declare const Toast: import("react").ComponentType<ToastProps> & {
     Item: import("react").ComponentType<ToastItemProps>;
@@ -1634,7 +1646,7 @@ interface DatePickerProps extends ControlNameProps {
     defaultValue?: Dayjs;
 }
 
-interface DateProps<Nullable extends boolean> extends FieldNameProps {
+interface DateProps<Nullable extends boolean> extends FieldNameProps, Pick<FieldInputProps, "autoComplete" | "name"> {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -1938,8 +1950,17 @@ interface ExplorerProps extends SignalScope {
     groupBy?: "lib";
 }
 
+type FieldInputProps = Pick<InputHTMLAttributes<HTMLInputElement>, "autoComplete" | "enterKeyHint" | "inputMode" | "name">;
+
 interface FieldNameProps {
     "aria-label"?: string;
+}
+
+interface FieldNamingSetup extends FieldNameProps {
+    label?: ReactNode;
+    desc?: ReactNode;
+    unit?: ReactNode;
+    required?: boolean;
 }
 
 interface FieldProps extends FieldNameProps {
@@ -1975,6 +1996,16 @@ interface FieldSchema {
     text?: TextFieldRole;
     meta: Record<string, unknown>;
     raw: ConstantField;
+}
+
+interface FieldShellProps extends FieldNamingSetup {
+    className?: string;
+    labelClassName?: string;
+    nullable?: boolean;
+    group?: boolean;
+    htmlFor?: string;
+    attrs?: ReturnType<typeof agentAttrs>;
+    children?: ReactNode;
 }
 
 interface FontFaceProps {
@@ -2056,13 +2087,8 @@ declare function Item<T extends string, Full extends {
     id: string;
 }>({ className, model, slice, onClick, title, actions, columns, children, }: ItemProps<T, Full, Light>): import("react").JSX.Element;
 declare namespace Item {
-    var StatusTag: ({ status, className }: {
-        status: string;
-        className?: string;
-    }) => import("react").JSX.Element;
-    var RoleTags: ({ role }: {
-        role: string | string[];
-    }) => import("react").JSX.Element | import("react").JSX.Element[];
+    var StatusTag: ({ status, className, children }: StatusTagProps) => import("react").JSX.Element;
+    var RoleTags: ({ role, renderRole }: RoleTagsProps) => import("react").JSX.Element | import("react").JSX.Element[];
 }
 
 // ui/Data/Item
@@ -2117,6 +2143,7 @@ interface LabelOption<T> {
 interface LabelProps {
     className?: string;
     id?: string;
+    htmlFor?: string;
     label: ReactNode;
     desc?: ReactNode;
     unit?: ReactNode;
@@ -2131,6 +2158,8 @@ interface LangProps extends ActionProps {
 interface LazyPreload {
     preload: () => Promise<void>;
 }
+
+type LeaveListener = (write: () => void) => () => void;
 
 interface LeftProps {
     children: ReactNode;
@@ -2412,7 +2441,7 @@ interface NewWrapperProps<Full = any> {
 }
 
 // ui/Field/NumberField
-interface NumberProps extends FieldNameProps {
+interface NumberProps extends FieldNameProps, FieldInputProps {
     label?: string;
     desc?: string;
     className?: string;
@@ -2828,6 +2857,11 @@ interface RightSiderProps {
     onCancel: () => void;
 }
 
+interface RoleTagsProps {
+    role: string | string[];
+    renderRole?: (role: string) => ReactNode;
+}
+
 interface ScalarProps {
     refName?: string;
     scalar?: ScalarSchema;
@@ -2953,6 +2987,12 @@ interface StateKeyProps {
     name: string;
     entry: SerializedStoreState;
     live?: boolean;
+}
+
+interface StatusTagProps {
+    status: string;
+    className?: string;
+    children?: ReactNode;
 }
 
 declare function Stream<Value>({ of, fallback: shown, error, children }: StreamProps<Value>): Iterable<ReactNode> | Promise<Iterable<ReactNode> | bigint | boolean | import("react").ReactElement<unknown, import("react").JSXElementConstructor<any> | string> | import("react").ReactPortal | null | number | string | undefined> | bigint | boolean | import("react").JSX.Element | null | number | string | undefined;
@@ -3081,7 +3121,7 @@ type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange
     onPressEscape?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
 };
 
-interface TextFieldProps extends FieldNameProps {
+interface TextFieldProps extends FieldNameProps, FieldInputProps {
     label?: string;
     desc?: string;
     labelClassName?: string;
@@ -3202,6 +3242,7 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+    argsError?: string;
 }
 
 interface ToolCallResult extends WireToolResult {
@@ -3423,6 +3464,7 @@ interface WireMessage {
     toolResults?: WireToolResult[];
     error?: string;
     summary?: boolean;
+    kept?: string;
 }
 
 interface WsEndpointProps {

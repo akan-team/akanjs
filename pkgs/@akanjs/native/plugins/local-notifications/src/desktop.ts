@@ -9,9 +9,10 @@
 //   (`store`), from which the next launch schedules them again. Nothing is delivered while the
 //   app is not running: a notification that came due meanwhile shows at the next launch. Showing
 //   needs no permission there; a Linux session without a notification server is UNSUPPORTED.
-//   Clicks arrive while the app runs.
-// - Every op carries `app` {id, name}: the AppUserModelID and display name on Windows, the
-//   app_name on Linux; macOS ignores it.
+//   Clicks arrive while the app runs, and in an app from an .msix also after it quit: Windows starts it
+//   (win/toast_activator.rs).
+// - Every op carries `app` {id, name}: the AppUserModelID and display name on Windows (and the COM
+//   class of an .msix), the app_name on Linux; macOS ignores it.
 // - macOS: the shell is the center's delegate from launch (Info.plist AkanNativeUserNotifications, set by this
 //   plugin's manifest), so a click that starts the app still arrives; clicks before the page listens
 //   are kept for the first listener (plugins.md C2). Banners also show while the app is frontmost.
@@ -21,6 +22,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
+import { toastActivator } from "../../../packages/desktop/src/msix.ts";
 import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import type {
   DeliveredNotification,
@@ -104,7 +106,11 @@ function deliveredOf(r: NativeRequest & { id: string }): DeliveredNotification {
 const shell = (ctx: DesktopContext, op: string, args: Record<string, unknown> = {}) =>
   ctx.shell(op, {
     ...args,
-    app: { id: ctx.app.id, name: ctx.app.name },
+    app: {
+      id: ctx.app.id,
+      name: ctx.app.name,
+      ...(ctx.app.packagedAs === "msix" ? { activator: toastActivator(ctx.app.id) } : {}),
+    },
     ...(process.platform === "darwin" ? {} : { store: storePath(ctx) }),
   });
 const storePath = (ctx: DesktopContext) => join(ctx.appDataDir, "notifications.json");
@@ -122,11 +128,32 @@ export function createDesktopNotifications() {
   const reportDenied = (ctx: DesktopContext) => {
     if (deniedReported) return;
     deniedReported = true;
-    const where =
+    const why =
       process.platform === "darwin"
-        ? `macOS already denies notifications for the bundle id ${ctx.app.id} (System Settings › Notifications; macOS keeps the answer per bundle id)`
+        ? `macOS denies notifications for the bundle id ${ctx.app.id}. It asks once per bundle id, whatever the build or its signature, and a prompt still open when the app quits counts as a refusal. Turn them on in System Settings › Notifications`
         : `notifications for ${ctx.app.name} are turned off (Settings › System › Notifications)`;
-    console.warn(`[akan-native] local-notifications: ${where}, so requestPermission answers "denied" without a prompt`);
+    console.warn(`[akan-native] local-notifications: requestPermission answers "denied" without a prompt: ${why}`);
+  };
+  //? From the moment its prompt is on screen until it is answered, macOS reports the permission as denied and fails a
+  //? second request.
+  let prompting = false;
+  let asking: Promise<PermissionState> | undefined;
+  const display = async (ctx: DesktopContext) => {
+    const now = await status(ctx);
+    return prompting && now === 1 ? "prompt" : permissionState(now);
+  };
+  // provisional: quiet delivery without a prompt; a later request without it still prompts (iOS).
+  const request = async (ctx: DesktopContext, provisional: boolean) => {
+    const now = await status(ctx);
+    if (now === 1) reportDenied(ctx);
+    if (now !== 0 && !(now === 3 && !provisional)) return permissionState(now);
+    if (!provisional) prompting = true;
+    try {
+      const after = (await shell(ctx, "notify.request", { provisional })) as { status: number };
+      return permissionState(after.status);
+    } finally {
+      if (!provisional) prompting = false;
+    }
   };
   const list = async (ctx: DesktopContext, op: "notify.pending" | "notify.delivered") =>
     ((await shell(ctx, op)) as NativeRequest[]).filter(mine);
@@ -150,8 +177,9 @@ export function createDesktopNotifications() {
       // From launch: a click that started the app arrives before any page listens.
       ctx.onNativeEvent("notification", onNative);
       // Windows, Linux: what was pending when the app last quit is scheduled again once the shell
-      // runs ("init"); the macOS notification center kept it by itself.
-      if (process.platform !== "darwin" && existsSync(storePath(ctx))) {
+      // runs ("init"); the macOS notification center kept it by itself. An .msix's first op also registers the
+      // class Windows waits for when a click started the app.
+      if (process.platform !== "darwin" && (ctx.app.packagedAs === "msix" || existsSync(storePath(ctx)))) {
         ctx.onNativeEvent(
           "init",
           () =>
@@ -198,15 +226,15 @@ export function createDesktopNotifications() {
         if (ids.length) await shell(ctx, "notify.removeDelivered", { ids });
       },
       createChannel: () => {},
-      checkPermission: async (_args, ctx) => ({ display: permissionState(await status(ctx)) }),
-      // provisional: quiet delivery without a prompt; a later request without it still prompts (iOS).
+      checkPermission: async (_args, ctx) => ({ display: await display(ctx) }),
       async requestPermission(args, ctx) {
-        const provisional = (args as { provisional?: unknown } | undefined)?.provisional === true;
-        const now = await status(ctx);
-        if (now === 1) reportDenied(ctx);
-        if (now !== 0 && !(now === 3 && !provisional)) return { display: permissionState(now) };
-        const after = (await shell(ctx, "notify.request", { provisional })) as { status: number };
-        return { display: permissionState(after.status) };
+        if (asking) return { display: await asking };
+        if ((args as { provisional?: unknown } | undefined)?.provisional === true)
+          return { display: await request(ctx, true) };
+        asking = request(ctx, false).finally(() => {
+          asking = undefined;
+        });
+        return { display: await asking };
       },
     },
     events: {

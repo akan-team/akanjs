@@ -5,48 +5,121 @@ describe("ChunkMergePlan", () => {
   interface Chunk {
     bytes?: number;
     first?: string[];
-    later?: string[];
+    /** By the part a page opens later: the pages that may. */
+    later?: Record<string, string[]>;
     joins?: boolean;
     imports?: string[];
+    outside?: string[];
   }
+  const { pieceBytes, joinedBytes, requestBytes, unusedShare } = ChunkMergePlan;
   const plan = (chunks: Record<string, Chunk>): string[][] =>
     ChunkMergePlan.of(
-      Object.entries(chunks).map(([chunk, { bytes = 100, first = ["/a"], later = [], joins = true }]) => ({
-        chunk,
-        bytes,
-        joins,
-        first: new Set(first),
-        all: new Set([...first, ...later]),
-      })),
+      Object.entries(chunks).map(
+        ([chunk, { bytes = 100, first = ["/a"], later = {}, joins = true, outside = [] }]) => ({
+          chunk,
+          key: chunk,
+          bytes,
+          joins,
+          outside,
+          first: new Set(first),
+          later: new Map(Object.entries(later).map(([part, pages]) => [part, new Set(pages)])),
+        }),
+      ),
       (chunk) => chunks[chunk]?.imports ?? [],
-    );
+    )
+      .map((members) => members.toSorted())
+      .toSorted(([a = ""], [b = ""]) => (a < b ? -1 : 1));
+  const large = { bytes: pieceBytes + 1 };
+  const everywhere = ["/a", "/b", "/c", "/d"];
 
-  test("joins the small chunks the same routes load and no others", () => {
+  test("joins the small chunks the same routes load, and none loaded only later or kept as a file of its own", () => {
     expect(
       plan({
         a: {},
         b: {},
-        other: { first: ["/a", "/b"] },
-        lazy: { first: [], later: ["/a"] },
-        lazy2: { first: [], later: ["/a"] },
+        lazy: { first: [], later: { part: ["/a"] } },
+        lazy2: { first: [], later: { part: ["/a"] } },
         c: { joins: false },
       }),
     ).toEqual([["a", "b"]]);
   });
 
   test("leaves a large chunk alone and opens another file before one grows past its limit", () => {
-    const { pieceBytes, joinedBytes } = ChunkMergePlan;
     const pieces = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`p${i}`, { bytes: joinedBytes / 4 }]));
 
-    expect(plan({ a: {}, large: { bytes: pieceBytes + 1 } })).toEqual([]);
+    expect(plan({ a: {}, large })).toEqual([]);
     expect(plan(pieces)).toEqual([
       ["p0", "p1", "p2", "p3"],
       ["p4", "p5", "p6"],
     ]);
   });
 
-  test("never joins two files of the same routes that would import each other", () => {
-    const bytes = ChunkMergePlan.joinedBytes / 2;
+  test("joins what nearly the same routes load, where the requests saved outweigh what one of them never uses", () => {
+    const page = { ...large, bytes: 200 * 1024, first: everywhere };
+    const most = { first: ["/a", "/b", "/c"] };
+
+    expect(plan({ page, all: { bytes: 300, first: everywhere }, most: { bytes: 300, ...most } })).toEqual([
+      ["all", "most"],
+    ]);
+    expect(plan({ page, all: { bytes: 300, first: everywhere }, most: { bytes: requestBytes * 4, ...most } })).toEqual(
+      [],
+    );
+    expect(plan({ page, a: { first: ["/a"] }, b: { first: ["/b"] } })).toEqual([]);
+  });
+
+  test("never gives a page more unused code than its share, however much other pages gain", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/heavy${index}`);
+    const heavy = { bytes: 2000, first: routes };
+    const shared = { bytes: 200, first: [...routes, "/light"] };
+    const page = (bytes: number) => ({ bytes, first: ["/light"], joins: false });
+
+    expect(plan({ heavy, shared, page: page((2048 / unusedShare) * 2) })).toEqual([["heavy", "shared"]]);
+    expect(plan({ heavy, shared, page: page(2048 / unusedShare / 2) })).toEqual([]);
+  });
+
+  test("never brings a file of another bundle to a page or a part that loads none of it", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/r${index}`);
+    const page = { bytes: 400 * 1024, first: [...routes, "/front"], joins: false };
+    const helper = { first: [...routes, "/front"] };
+    const opened = { first: routes, later: { part: ["/front"] } };
+    const store = { first: routes, outside: ["pkg/store"] };
+
+    expect(plan({ page, helper, store: { first: routes } })).toEqual([["helper", "store"]]);
+    expect(plan({ page, helper, store })).toEqual([]);
+    expect(plan({ page, opened, store: { first: routes } })).toEqual([["opened", "store"]]);
+    expect(plan({ page, opened, store })).toEqual([]);
+    expect(
+      plan({ page, helper, through: { first: routes, imports: ["store"] }, store: { ...store, ...large } }),
+    ).toEqual([]);
+  });
+
+  test("joins a chunk asking for a file of another bundle with one whose pages all load that file anyway", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/r${index}`);
+    const page = { bytes: 400 * 1024, first: [...routes, "/front"], joins: false, outside: ["pkg/view"] };
+    const helper = { first: [...routes, "/front"] };
+
+    expect(plan({ page, helper, view: { first: routes, outside: ["pkg/view"] } })).toEqual([["helper", "view"]]);
+    expect(plan({ store: { outside: ["pkg/store"] }, helper: {} })).toEqual([["helper", "store"]]);
+  });
+
+  test("a small change to a chunk joins the same files as before", () => {
+    const routes = Array.from({ length: 12 }, (_, index) => `/r${index}`);
+    const chunksWith = (grown: string) =>
+      Object.fromEntries(
+        Array.from({ length: 60 }, (_, index) => {
+          const chunk = `m${index}`;
+          const first = routes.filter((_route, at) => (index * 7 + at * 5) % 11 > 1);
+          return [chunk, { bytes: 1100 + index * 13 + (chunk === grown ? 90 : 0), first }] as const;
+        }),
+      );
+    const before = plan(chunksWith(""));
+
+    expect(before.length).toBeGreaterThan(0);
+    for (const grown of ["m0", "m17", "m42"]) expect(plan(chunksWith(grown))).toEqual(before);
+  });
+
+  test("never joins two files that would import each other", () => {
+    const bytes = joinedBytes / 2;
 
     expect(plan({ a: { bytes, imports: ["c"] }, b: { bytes }, c: { bytes }, d: { bytes, imports: ["b"] } })).toEqual([
       ["a", "b"],
@@ -54,32 +127,55 @@ describe("ChunkMergePlan", () => {
   });
 
   test("leaves out a chunk that a file outside the joined one would load it back through", () => {
-    const large = { bytes: ChunkMergePlan.pieceBytes + 1 };
-
     expect(plan({ a: { imports: ["large"] }, large: { ...large, imports: ["b"] }, b: {}, c: {} })).toEqual([
       ["a", "c"],
     ]);
     expect(plan({ a: { imports: ["b"] }, b: {}, large: { ...large, imports: ["a"] } })).toEqual([["a", "b"]]);
+    const more = { ...large, first: ["/a", "/b"] };
+    expect(plan({ a: { imports: ["more"] }, more: { ...more, imports: ["b"] }, b: { first: ["/a", "/b"] } })).toEqual(
+      [],
+    );
   });
 
   test("keeps a common piece other pages open later apart from an app's code, unless that code is next to nothing", () => {
-    const { requestBytes } = ChunkMergePlan;
-    const units = { bytes: 2000, later: ["/b", "/c"] };
+    const units = { bytes: 2000, later: { part: ["/b", "/c"] } };
+    const page = { bytes: 100 * 1024, first: ["/b", "/c"], joins: false };
 
-    expect(plan({ units, app: { bytes: requestBytes } })).toEqual([]);
-    expect(plan({ units, app: { bytes: requestBytes / 4 } })).toEqual([["app", "units"]]);
-    expect(plan({ units, app: {}, app2: { bytes: requestBytes }, units2: units })).toEqual([
+    expect(plan({ page, units, app: { bytes: requestBytes } })).toEqual([]);
+    expect(plan({ page, units, app: { bytes: requestBytes / 4 } })).toEqual([["app", "units"]]);
+    expect(plan({ page, units, app: {}, app2: { bytes: requestBytes }, units2: units })).toEqual([
       ["app", "app2"],
       ["units", "units2"],
     ]);
   });
 
-  test("counts what a small file imports, which a page opening the piece would load too", () => {
-    const units = { bytes: 2000, later: ["/b"] };
-    const heavy = { bytes: ChunkMergePlan.pieceBytes + 1 };
+  test("weighs what pages could open later against the requests saved, a tenth of what they load at once", () => {
+    const pages = Array.from({ length: 40 }, (_, index) => `/p${index}`);
+    const page = { bytes: 1024 * 1024, first: pages, joins: false };
+    const app = { bytes: 2048 };
+    const openedBy = (count: number) => ({ bytes: 2000, later: { part: pages.slice(0, count) } });
 
-    expect(plan({ units, app: { imports: ["heavy"] }, heavy })).toEqual([]);
-    expect(plan({ units, app: { imports: ["heavy"] }, heavy: { ...heavy, later: ["/b"] } })).toEqual([
+    expect(plan({ page, app, units: openedBy(20) })).toEqual([["app", "units"]]);
+    expect(plan({ page, app, units: openedBy(40) })).toEqual([]);
+  });
+
+  test("a large part may bring more unused code than a small one, up to half of its own", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/heavy${index}`);
+    const page = { bytes: 100 * 1024, first: ["/light"], joins: false };
+    const heavy = { bytes: 16 * 1024, first: routes };
+    const shared = { bytes: 200, first: routes, later: { part: ["/light"] } };
+    const part = (bytes: number) => ({ bytes, first: [], later: { part: ["/light"] } });
+
+    expect(plan({ page, heavy, shared, part: part(4 * 1024) })).toEqual([]);
+    expect(plan({ page, heavy, shared, part: part(40 * 1024) })).toEqual([["heavy", "shared"]]);
+    expect(plan({ heavy: { bytes: 4096, first: routes }, shared, part: part(100) })).toEqual([["heavy", "shared"]]);
+  });
+
+  test("counts what a small file imports, which a page opening the piece would load too", () => {
+    const units = { bytes: 2000, later: { part: ["/b"] } };
+
+    expect(plan({ units, app: { imports: ["large"] }, large })).toEqual([]);
+    expect(plan({ units, app: { imports: ["large"] }, large: { ...large, later: { part: ["/b"] } } })).toEqual([
       ["app", "units"],
     ]);
   });

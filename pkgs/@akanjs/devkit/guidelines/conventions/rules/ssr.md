@@ -16,7 +16,8 @@ paths:
   `*.document|dictionary|service|signal.ts`, `srvkit/`, a package `server` entrypoint, or the `db` / `srv` / `sig` /
   `dict` / `option` / `useServer` barrels. Server files (those four suffixes, `srvkit/`) never import a `*.store.ts`, a
   module component, `ui/`, `webkit/`, a package `client` entrypoint, or the `st` / `store` / `useClient` barrels.
-  `common/` and `*.constant.ts` obey both. `import type` is legal everywhere; a mixed value-and-type import is not.
+  `common/` and `*.constant.ts` obey both. `import type` is legal everywhere; a mixed value-and-type import is not. A
+  re-export counts.
 - **Server-component discipline** on `page/**`, `*.Unit.tsx`, `*.View.tsx`: no client hook (`useState`, `useEffect`,
   …) or `st` import (`no-import-client-functions`), no `"use client"` (`no-use-client-in-server`), and no inline
   function as a prop except `loader`, `render` and `of` (`non-scalar-props-restricted`). Plain objects and arrays

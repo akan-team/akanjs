@@ -20,14 +20,12 @@ const target = {
 
 describe("native target helpers", () => {
   test("an app id per platform falls back to default, and a platform with neither is refused", () => {
-    const appId = { default: "com.yeollege", ios: "com.puffinplanet.yeollege" };
-    expect(resolveAppId(appId, "ios")).toBe("com.puffinplanet.yeollege");
-    expect(resolveAppId(appId, "android")).toBe("com.yeollege");
+    const appId = { default: "com.college", ios: "com.acme.college" };
+    expect(resolveAppId(appId, "ios")).toBe("com.acme.college");
+    expect(resolveAppId(appId, "android")).toBe("com.college");
     expect(resolveAppId("com.one.app", "macos")).toBe("com.one.app");
-    expect(() => resolveAppId({ ios: "com.puffinplanet.yeollege" }, "android")).toThrow(
-      "native.appId names no id for android",
-    );
-    expect(appIdsOf(appId)).toEqual(["com.yeollege", "com.puffinplanet.yeollege"]);
+    expect(() => resolveAppId({ ios: "com.acme.college" }, "android")).toThrow("native.appId names no id for android");
+    expect(appIdsOf(appId)).toEqual(["com.college", "com.acme.college"]);
   });
 
   test("selects the self-contained html file for a target", () => {
@@ -51,14 +49,14 @@ describe("native target helpers", () => {
     const template = { ...target, name: "default", basePath: undefined };
     const appWith = (basePaths: string[]) =>
       ({
-        name: "angelo",
+        name: "suite",
         getConfig: async () => ({ basePaths: new Set(basePaths), native: { targets: { default: template } } }),
       }) as unknown as App;
 
     const two = appWith(["soft", "office"]);
     await expect(getMobileTargetChoices(two)).resolves.toEqual(["soft", "office"]);
     await expect(resolveMobileTargets(two, undefined)).rejects.toThrow(
-      "Multiple native targets found for angelo. Pass --target <soft|office|all>.",
+      "Multiple native targets found for suite. Pass --target <soft|office|all>.",
     );
     await expect(resolveMobileTargets(two, "office")).resolves.toEqual([
       { name: "office", config: { ...template, name: "office", basePath: "office" } },

@@ -23,6 +23,7 @@ import type { AppExecutor, LibExecutor, PkgExecutor } from "../executors";
 import type { WorkspaceExecutor } from "../executors/workspaceExecutor";
 import { DevEnv } from "./devEnv";
 import { LayoutCheck } from "./layoutCheck";
+import { LocaleFiles, type LocaleTextsByLang } from "./localeFiles";
 import { ModuleLayout } from "./moduleLayout";
 
 //? Imported on use: sysExecutor.ts imports this file, so a static import would load a SysExecutor subclass first.
@@ -219,6 +220,7 @@ export class AppInfo extends ScanInfo {
   readonly akanConfig: AppConfigResult;
   readonly libDeps: string[];
   readonly migrations: MigrationScanEntry[];
+  readonly localeTexts: LocaleTextsByLang;
 
   static readonly #appInfos = new Map<string, AppInfo>();
   static async fromExecutor(exec: AppExecutor, { refresh }: { refresh?: boolean } = {}) {
@@ -232,22 +234,34 @@ export class AppInfo extends ScanInfo {
         LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs }),
       ),
     );
-    const [libDeps, migrations] = await Promise.all([
+    const appScanResult = scanResult as AppScanResult;
+    const [libDeps, migrations, localeTexts] = await Promise.all([
       AppInfo.#getAllLibDeps(exec, scanResult.libDeps),
       AppInfo.scanMigrations(exec),
+      LocaleFiles.read(exec.cwdPath, appScanResult.akanConfig.i18n.locales),
     ]);
-    const appInfo = new AppInfo(exec, scanResult as AppScanResult, libDeps, migrations);
+    const appInfo = new AppInfo(exec, appScanResult, libDeps, migrations, localeTexts);
     appInfo.takeLibDeps(libDeps);
     AppInfo.#appInfos.set(scanKeyOf(exec), appInfo);
     return appInfo;
   }
 
-  constructor(exec: AppExecutor, scanResult: AppScanResult, libDeps: string[], migrations: MigrationScanEntry[] = []) {
+  constructor(
+    exec: AppExecutor,
+    scanResult: AppScanResult,
+    libDeps: string[],
+    migrations: MigrationScanEntry[] = [],
+    localeTexts: LocaleTextsByLang = {},
+  ) {
     super(scanResult, exec.workspace.workspaceRoot);
     this.exec = exec;
     this.akanConfig = scanResult.akanConfig;
     this.libDeps = libDeps;
     this.migrations = migrations;
+    this.localeTexts = localeTexts;
+  }
+  get defaultLocale() {
+    return this.akanConfig.i18n.defaultLocale;
   }
   override getScanResult(): AppScanResult {
     return this.scanResult as AppScanResult;
@@ -358,7 +372,7 @@ export class LibInfo extends ScanInfo {
         .filter((libName) => !startedLibs.has(libName))
         .map((libName) => LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs })),
     );
-    const libInfo = new LibInfo(exec, scanResult as LibScanResult);
+    const libInfo = new LibInfo(exec, scanResult);
     infos.set(exec.name, libInfo);
     LibInfo.#closeDependencies(workspaceRoot);
     LibInfo.#sortedLibIndicesByRoot.delete(workspaceRoot);

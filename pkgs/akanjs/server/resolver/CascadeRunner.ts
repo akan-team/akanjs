@@ -2,8 +2,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError, LIBS_REMOVE_HOOK } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { type CascadeWithPath, type ConstantModel, ConstantRegistry } from "akanjs/constant";
-import { documentQueryHelper, type DocumentSchema, NoDocumentError } from "akanjs/document";
-import type { DatabaseService, Service, ServiceCls } from "akanjs/service";
+import {
+  type Doc,
+  type DocumentQuery,
+  documentQueryHelper,
+  type DocumentSchema,
+  type Mdl,
+  NoDocumentError,
+} from "akanjs/document";
+import type { DatabaseAdaptor, DatabaseService, Service, ServiceCls } from "akanjs/service";
+import { missedById } from "./modelFacade";
+import { RemovalFailures } from "./removalFailures";
 
 /** A relation the removed document owns: the ids it holds name documents to remove. */
 interface RefEdge {
@@ -31,11 +40,19 @@ interface CascadePlan {
 
 interface CascadeContext {
   readonly seen: Set<string>;
+  /** Removed rows below which a repeat has looked. */
+  readonly walked: Set<string>;
   readonly depth: number;
+}
+
+interface CascadeStep {
+  readonly seen: Set<string>;
+  readonly failures: RemovalFailures;
 }
 
 const maxDepth = 16;
 const drainSize = 200;
+const keyOf = (refName: string, id: string) => `${refName}:${id}`;
 
 export class CascadeRunner {
   readonly #modules = new Map<string, CascadeModule>();
@@ -43,6 +60,7 @@ export class CascadeRunner {
   readonly #anyEdges: WithEdge[] = [];
   readonly #bulk = new Set<string>();
   readonly #context = new AsyncLocalStorage<CascadeContext>();
+  readonly #running = new Set<string>();
   readonly #logger = new Logger("Cascade");
   #getService: ((refName: string) => DatabaseService & Service) | null = null;
 
@@ -93,32 +111,122 @@ export class CascadeRunner {
     return path.refName ?? ConstantRegistry.getRefName(path.modelRef as never);
   }
 
-  async run(refName: string, doc: Record<string, unknown>) {
+  /**
+   * Removes a document and what it owns. Of one removed before, it removes what is left below it, runs none of its
+   * hooks again and ends in the error any other repeat ends in: what a caller does after a removal is done once.
+   */
+  async remove(refName: string, service: DatabaseService, id: string): Promise<Doc> {
+    const key = keyOf(refName, id);
+    // What the running cascade is removing was listed as live a moment ago.
+    if (this.#owns(refName) && !this.#context.getStore()?.seen.has(key)) {
+      const removed = await CascadeRunner.#findRemoved(service, id);
+      if (removed) {
+        if (!this.#running.has(key))
+          await this.#hold([key], async () => await this.#run(refName, [removed], { isRepeat: true }));
+        throw missedById(refName, id);
+      }
+    }
+    return await this.#hold([key], async () => {
+      await service.__libsPreRemove(id);
+      const doc = (await service.__databaseModel.__remove(id)) as Doc;
+      const failures = new RemovalFailures(this.#logger, CascadeRunner.#isInTransaction(service));
+      let removed = doc;
+      await failures.attempt(key, async () => {
+        removed = await service.__libsPostRemove(doc);
+      });
+      await failures.attempt(`what ${key} owns`, async () => await this.run(refName, removed));
+      failures.throwFirst();
+      return removed;
+    });
+  }
+
+  // Another call of this process must not repeat a cascade that is still at work.
+  async #hold<T>(keys: string[], work: () => Promise<T>): Promise<T> {
+    const taken = keys.filter((key) => !this.#running.has(key));
+    for (const key of taken) this.#running.add(key);
+    try {
+      return await work();
+    } finally {
+      for (const key of taken) this.#running.delete(key);
+    }
+  }
+
+  static #modelOf(service: DatabaseService) {
+    return (service.__databaseModel as { __model: Mdl<Doc, Doc> }).__model;
+  }
+
+  static async #findRemoved(service: DatabaseService, id: string) {
+    const model = CascadeRunner.#modelOf(service);
+    const removed = documentQueryHelper.all({ id }, documentQueryHelper.exists("removedAt"));
+    return (await model.findOne(removed, undefined, { withRemoved: true })) as Record<string, unknown> | null;
+  }
+
+  static #isInTransaction(service: object) {
+    return !!(service as { __database?: DatabaseAdaptor }).__database?.transactionKey?.();
+  }
+
+  #owns(refName: string) {
     const plan = this.#plans.get(refName);
-    if (!plan) return;
-    if (!plan.refEdges.length && !plan.withEdges.length && !this.#anyEdges.length) return;
+    return !!plan && !!(plan.refEdges.length || plan.withEdges.length || this.#anyEdges.length);
+  }
+
+  async run(refName: string, doc: Record<string, unknown>) {
+    await this.#run(refName, [doc]);
+  }
+
+  /** `docs` is the document just removed, or in a repeat a page of ones that are gone already. */
+  async #run(refName: string, docs: Record<string, unknown>[], { isRepeat = false }: { isRepeat?: boolean } = {}) {
+    const plan = this.#plans.get(refName);
+    if (!plan || !this.#owns(refName)) return;
     const parent = this.#context.getStore();
     const seen = parent?.seen ?? new Set<string>();
+    const walked = parent?.walked ?? new Set<string>();
     const depth = (parent?.depth ?? 0) + 1;
-    const id = typeof doc.id === "string" ? doc.id : null;
-    if (id) seen.add(`${refName}:${id}`);
+    const ids = docs.flatMap(({ id }) => (typeof id === "string" ? [id] : []));
+    for (const id of ids) {
+      seen.add(keyOf(refName, id));
+      if (isRepeat) walked.add(keyOf(refName, id));
+    }
     if (depth > maxDepth) {
       this.#logger.error(`Cascade from ${refName} exceeded depth ${maxDepth} and was abandoned`);
       return;
     }
-    await this.#context.run({ seen, depth }, async () => {
-      for (const edge of plan.refEdges) await this.#removeRef(edge, doc, seen);
-      if (!id) return;
-      for (const edge of plan.withEdges) await this.#removeWith(edge, refName, id, seen);
-      for (const edge of this.#anyEdges) await this.#removeWith(edge, refName, id, seen);
+    const failures = new RemovalFailures(this.#logger, CascadeRunner.#isInTransaction(this.#service(refName)));
+    const owner = CascadeRunner.#named(refName, ids);
+    await this.#context.run({ seen, walked, depth }, async () => {
+      for (const edge of plan.refEdges)
+        await failures.attempt(`"${edge.key}" of ${owner}`, async () => {
+          const targets = CascadeRunner.#targetsOf(edge, docs);
+          await this.#removeRef(edge, targets, { seen, failures });
+          if (!isRepeat) return;
+          for (let start = 0; start < targets.length; start += drainSize) {
+            const query = { id: documentQueryHelper.oneOf(targets.slice(start, start + drainSize)) };
+            await this.#finishRemoved(edge.refName, query, { walked, failures });
+          }
+        });
+      if (!ids.length) return;
+      for (const edge of [...plan.withEdges, ...this.#anyEdges])
+        await failures.attempt(`"${edge.refName}" of ${owner}`, async () => {
+          const key = ids.length > 1 ? documentQueryHelper.oneOf(ids) : ids[0];
+          const query = edge.typeKey ? { [edge.key]: key, [edge.typeKey]: refName } : { [edge.key]: key };
+          await this.#removeWith(edge, query, { seen, failures });
+          if (isRepeat) await this.#finishRemoved(edge.refName, query, { walked, failures });
+        });
     });
+    failures.throwFirst();
   }
 
-  async #removeRef(edge: RefEdge, doc: Record<string, unknown>, seen: Set<string>) {
-    const value = doc[edge.key];
-    const ids = [...new Set(Array.isArray(value) ? value : [value])].filter(
-      (item): item is string => typeof item === "string" && !seen.has(`${edge.refName}:${item}`),
-    );
+  static #named(refName: string, ids: string[]) {
+    const [first = "", ...others] = ids;
+    return `${keyOf(refName, first)}${others.length ? ` and ${others.length} more` : ""}`;
+  }
+
+  static #targetsOf(edge: RefEdge, docs: Record<string, unknown>[]) {
+    return [...new Set(docs.flatMap((doc) => doc[edge.key]))].filter((item) => typeof item === "string");
+  }
+
+  async #removeRef(edge: RefEdge, targets: string[], { seen, failures }: CascadeStep) {
+    const ids = targets.filter((id) => !seen.has(keyOf(edge.refName, id)));
     if (!ids.length) return;
     const service = this.#service(edge.refName);
     if (this.#bulk.has(edge.refName)) {
@@ -141,10 +249,11 @@ export class CascadeRunner {
     // Through the target's service, never its model: only that path runs the `_postRemove` side effects.
     for (const id of ids) {
       if (!live.has(id)) continue;
-      // Mark on removal, not up front: a repeat finds no live row, and a nested drain stops at a page of marked rows.
-      if (seen.has(`${edge.refName}:${id}`)) continue;
-      seen.add(`${edge.refName}:${id}`);
-      await CascadeRunner.#removeLive(service, edge.refName, id);
+      const key = keyOf(edge.refName, id);
+      // Mark on removal, not up front: a repeat finds no live row, and a nested drain passes over a marked one.
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await failures.attempt(key, () => CascadeRunner.#removeLive(service, edge.refName, id));
     }
   }
 
@@ -158,25 +267,57 @@ export class CascadeRunner {
     }
   }
 
-  async #removeWith(edge: WithEdge, ownerRef: string, ownerId: string, seen: Set<string>) {
+  async #removeWith(edge: WithEdge, query: DocumentQuery, { seen, failures }: CascadeStep) {
     const service = this.#service(edge.refName);
-    const query = edge.typeKey ? { [edge.key]: ownerId, [edge.typeKey]: ownerRef } : { [edge.key]: ownerId };
     if (this.#bulk.has(edge.refName)) {
       await service.__removeMany(query);
       return;
     }
-    // Removed rows leave the query; a pass that removes nothing has only visited rows left and would loop forever.
+    // Removed rows leave the query, and one that would not go is passed over; a page of visited rows alone, not a full
+    // one, is the last.
+    let passed = 0;
     for (;;) {
-      const ids = await service.__listIds(query, { limit: drainSize });
-      if (!ids.length) return;
-      let removed = 0;
-      for (const id of ids) {
-        if (seen.has(`${edge.refName}:${id}`)) continue;
-        seen.add(`${edge.refName}:${id}`);
-        await CascadeRunner.#removeLive(service, edge.refName, id);
-        removed += 1;
+      const ids = await service.__listIds(query, { limit: drainSize, skip: passed });
+      const fresh = ids.filter((id) => !seen.has(keyOf(edge.refName, id)));
+      if (!fresh.length && ids.length < drainSize) return;
+      passed += ids.length - fresh.length;
+      for (const id of fresh) {
+        const key = keyOf(edge.refName, id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await failures.attempt(key, () => CascadeRunner.#removeLive(service, edge.refName, id));
       }
-      if (!removed) return;
+    }
+  }
+
+  /** An earlier cascade may have stopped below a row it had already removed, so what those rows own is removed too. */
+  async #finishRemoved(
+    refName: string,
+    query: DocumentQuery,
+    { walked, failures }: Pick<CascadeContext, "walked"> & Pick<CascadeStep, "failures">,
+  ) {
+    if (!this.#owns(refName)) return;
+    const model = CascadeRunner.#modelOf(this.#service(refName));
+    const removed = documentQueryHelper.all(query, documentQueryHelper.exists("removedAt"));
+    for (let after = ""; ;) {
+      const docs = (await model
+        .find(documentQueryHelper.all(removed, { id: documentQueryHelper.gt(after) }), undefined, { withRemoved: true })
+        .sort({ id: 1 })
+        .limit(drainSize)) as (Record<string, unknown> & { id: string })[];
+      const isLeft = (key: string) => !walked.has(key) && !this.#running.has(key);
+      const left = docs.filter(({ id }) => isLeft(keyOf(refName, id)));
+      const ids = left.map(({ id }) => id);
+      //? No index leads with the owner of a removed row, so each such look reads past the removed rows of all others: one
+      //? for the page, never one for each owner in it.
+      if (left.length)
+        await failures.attempt(`what ${CascadeRunner.#named(refName, ids)} own`, () =>
+          this.#hold(
+            ids.map((id) => keyOf(refName, id)),
+            async () => await this.#run(refName, left, { isRepeat: true }),
+          ),
+        );
+      if (docs.length < drainSize) return;
+      after = docs.at(-1)?.id ?? after;
     }
   }
 
@@ -222,7 +363,7 @@ export class CascadeRunner {
     // A wildcard child may name any model as its owner, so any query-level removal would skip its children.
     if (this.#anyEdges.length) return true;
     if (mod.schema.preHooks.get("remove")?.length || mod.schema.postHooks.get("remove")?.length) return true;
-    if ((mod.srvRef as unknown as { [LIBS_REMOVE_HOOK]?: boolean })[LIBS_REMOVE_HOOK]) return true;
+    if ((mod.srvRef as { [LIBS_REMOVE_HOOK]?: boolean })[LIBS_REMOVE_HOOK]) return true;
     const proto = mod.srvRef.prototype as { _preRemove?: unknown; _postRemove?: unknown };
     if (typeof proto._preRemove === "function" || typeof proto._postRemove === "function") return true;
     const plan = this.#plans.get(refName);

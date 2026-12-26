@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync, statSync } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Logger, logSeverity } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { type LogControlRequest, type LogControlResponse, LogControlSocket } from "./logControlSocket";
 import { LogHub } from "./logHub";
@@ -85,7 +86,7 @@ describe("LogControlSocket", () => {
     removeSink();
     await control.stop();
     hub.close();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
     Logger.setLevel("info");
   });
 
@@ -116,7 +117,7 @@ describe("LogControlSocket", () => {
         process.umask(previous);
         spy.mockRestore();
         await second.stop();
-        await rm(own, { recursive: true, force: true });
+        await TestFolders.remove(own);
       }
     },
   );
@@ -189,7 +190,7 @@ describe("LogControlSocket", () => {
       expect(await answers(second.path)).toBe(false);
     } finally {
       await second.stop();
-      await rm(own, { recursive: true, force: true });
+      await TestFolders.remove(own);
     }
   });
 
@@ -204,7 +205,7 @@ describe("LogControlSocket", () => {
       expect(await answers(LogControlSocket.pathIn(own))).toBe(false);
     } finally {
       await second?.stop();
-      await rm(own, { recursive: true, force: true });
+      await TestFolders.remove(own);
     }
   });
 
@@ -236,7 +237,7 @@ describe("LogControlSocket", () => {
       await first?.stop();
       await next?.stop();
       nextHub.close();
-      await rm(own, { recursive: true, force: true });
+      await TestFolders.remove(own);
     }
   });
 
@@ -275,7 +276,7 @@ describe("LogControlSocket", () => {
       await first?.stop();
       await next?.stop();
       nextHub.close();
-      await rm(own, { recursive: true, force: true });
+      await TestFolders.remove(own);
     }
   });
 
@@ -300,7 +301,7 @@ describe("LogControlSocket", () => {
         expect(stops).toEqual([true]);
       } finally {
         spy.mockRestore();
-        await rm(own, { recursive: true, force: true });
+        await TestFolders.remove(own);
       }
     },
   );
@@ -315,7 +316,7 @@ describe("LogControlSocket", () => {
       expect(existsSync(second.path)).toBe(false);
     } finally {
       await second.stop();
-      await rm(own, { recursive: true, force: true });
+      await TestFolders.remove(own);
     }
   });
 
@@ -357,7 +358,7 @@ describe("LogControlSocket", () => {
     } finally {
       await second.stop();
       limit.mockRestore();
-      await Promise.all([own, fallback].map((folder) => rm(folder, { recursive: true, force: true })));
+      await Promise.all([own, fallback].map((folder) => TestFolders.remove(folder)));
     }
   });
 
@@ -375,7 +376,7 @@ describe("LogControlSocket", () => {
       expect(message).toContain("allows at most 30");
     } finally {
       limit.mockRestore();
-      await rm(own, { recursive: true, force: true });
+      await TestFolders.remove(own);
     }
   });
 });

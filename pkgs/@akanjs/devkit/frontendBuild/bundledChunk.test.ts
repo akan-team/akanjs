@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cpuMsOf } from "../test/testHelpers";
 import { BundledChunk } from "./bundledChunk";
 
 describe("BundledChunk", () => {
@@ -25,7 +26,22 @@ describe("BundledChunk", () => {
       { imported: "default", local: "d" },
       { imported: "D", local: "d" },
     ]);
-    expect(chunk.preloadTable).toBeNull();
+  });
+
+  test("names the files of another bundle it loads with it, however they are imported, and none it opens later", () => {
+    const chunk = read(
+      'import{a}from"./x.js";import{store as A}from"pkg/store";import B,{c}from"react";import*as D from"pkg/view";import"pkg/effect";import{e}from"react";A(B,c,D,e,()=>import("pkg/later"),x.import("no"));',
+    );
+
+    expect(chunk.outside).toEqual(["pkg/effect", "pkg/store", "pkg/view", "react"]);
+  });
+
+  test("names no package only a text of the chunk imports", () => {
+    const chunk = read(
+      'import{a}from"react";var b=`import { z } from "zod"`,c=\'import"pkg/effect"\';a(b,c);export{b as code};',
+    );
+
+    expect(chunk.outside).toEqual(["react"]);
   });
 
   test("names the chunk a Windows path loads with its backslashes as they are", () => {
@@ -45,21 +61,18 @@ describe("BundledChunk", () => {
     expect(chunk.exports).toEqual([{ imported: "d", local: "d" }]);
   });
 
-  test("removes Bun's table of lazy chunks and names the helper it calls", () => {
+  test("removes Bun's table of lazy chunks", () => {
     const chunk = read(
       'import{p as $l}from"./r.js";$l(import.meta.url,["ab12","cd34"],[["./ab12.js",1],["./cd34.js"]],0);var d=1;',
     );
 
-    expect(chunk.preloadTable).toBe("$l");
     expect(chunk.code).toBe("var d=1;");
   });
 
   test("gives up at once on a long table that never ends", () => {
     const source = `$l(import.meta.url,["a"],[${"[] ".repeat(5_000)}`;
-    const started = performance.now();
 
-    expect(read(source).preloadTable).toBeNull();
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(cpuMsOf(() => expect(read(source).code).toBe(source.trim()))).toBeLessThan(1_000);
   });
 
   test("leaves a lazy import and text that only looks like an import where they are", () => {
@@ -75,6 +88,15 @@ describe("BundledChunk", () => {
     expect(read("var a=`${r}`;").uses("r")).toBe(true);
     expect(read("$r?.();").uses("$r")).toBe(true);
     expect(read("var ar=1,r1=2,$r=3;").uses("r")).toBe(false);
+  });
+
+  test("a variable called `as` is not used by an import of an outside package, and is by the code around one", () => {
+    for (const clause of ["{useState as s}", "* as s ", "s,{useState as t}", "s,* as t "])
+      expect(read(`import ${clause}from"react";s();`).uses("as")).toBe(false);
+    expect(read('import{useState as s}from"react";as(s);').uses("as")).toBe(true);
+    expect(read('var a=import.meta.url,b=as;import s from"react";s(a,b);').uses("as")).toBe(true);
+    // eslint-disable-next-line no-template-curly-in-string
+    expect(read('var a=`import{${as}}from"react"`;').uses("as")).toBe(true);
   });
 
   test("writes imports, exports and a specifier back", () => {

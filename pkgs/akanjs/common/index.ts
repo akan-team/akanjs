@@ -21,6 +21,7 @@ export {
   sliceNames,
   stateSetterName,
 } from "./akanNames";
+export type { AppBuild } from "./appBuild";
 export { AppHosts } from "./appHosts";
 export { applyMixins, getAllPropertyDescriptors } from "./applyMixins";
 export { isAuthTokenKey, legacyAuthTokenKey } from "./authCookie";
@@ -37,6 +38,7 @@ export {
   normalizeIpAddress,
 } from "./clientAddress";
 export { CommonValueError, type CommonValueErrorCode } from "./commonValueError";
+export type { ChangedFields } from "./changedFields";
 export { type CookieEntry, CookieJar, type CookieRead } from "./cookieJar";
 export {
   type CrudEndpointArg,
@@ -72,9 +74,11 @@ export { isGuardRefusal } from "./isGuardRefusal";
 export { isQueryEqual } from "./isQueryEqual";
 export { isRecord } from "./isRecord";
 export { isThenable } from "./isThenable";
+export { isUnreachable } from "./isUnreachable";
 export { isValidDate } from "./isValidDate";
 export { decodeJwtPayload } from "./jwtDecode";
 export { KeyedQueue } from "./keyedQueue";
+export { LineReturn } from "./lineReturn";
 export {
   type LogAttrs,
   type LogAttrValue,
@@ -146,6 +150,8 @@ export {
   internalLibDirs,
   isGeneratedFile,
   isInternalLibDir,
+  localeLibDir,
+  localeOfFile,
   type ModuleKind,
   type ModulePath,
   type ModuleRole,
@@ -180,15 +186,17 @@ export { RequestLocale, type RequestLocaleInput } from "./requestLocale";
 export { hostFromRequest, isJsonContentType, originFromRequest } from "./requestOrigin";
 export { type RestartPolicy, RestartSchedule } from "./restartSchedule";
 export { RestClient, type RestClientOptions, type RestRequestOptions } from "./restClient";
-export { RestRequestError } from "./restRequestError";
+export { type RestRefusal, RestRequestError } from "./restRequestError";
 export { round } from "./round";
 export {
   assertUniqueRoutePatterns,
   compareRouteSpecificity,
+  encodeRoutePath,
   GENERATED_ROOT_LAYOUT_EXPORTS,
   getPageSourceFileViolation,
   getRouteExports,
   isRouteSourceFile,
+  isSameRouteSegment,
   LAYOUT_ROUTE_EXPORTS,
   matchRoutePattern,
   normalizeRoutePattern,
@@ -210,6 +218,8 @@ export { RouteConventionError, type RouteConventionErrorCode } from "./routeConv
 export { type SessionCookieDuplicate, SessionCookies } from "./sessionCookies";
 export { sessionTokenContract } from "./sessionTokenContract";
 export { sleep } from "./sleep";
+export { StoreAccountId } from "./storeAccountId";
+export { StoredFileUrl } from "./storedFileUrl";
 export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSubRouteHosts } from "./subRoute";
 export { TrustedProxy } from "./TrustedProxy";
 export { toError } from "./toError";

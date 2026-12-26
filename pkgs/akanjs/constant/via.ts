@@ -13,6 +13,7 @@ import {
   SERVER_VALUE,
 } from "akanjs/base";
 import { applyMixins, plainFieldsOf } from "akanjs/common";
+import { defineOnce } from "../common/defineOnce";
 import { CascadePaths } from "./cascadePaths";
 import { ConstantDeclarationError } from "./constantDeclarationError";
 import { ConstantRegistry } from "./constantRegistry";
@@ -59,18 +60,48 @@ type ResolvedSchema<ResolveField extends (resolve: FieldResolver) => FieldInfoOb
 type ResolvedFieldObject<ResolveField extends (resolve: FieldResolver) => FieldInfoObject> =
   FieldInfoObjectToFieldObject<ReturnType<ResolveField>>;
 
-const toFieldObject = (fieldMap: FieldInfoObject): FieldObject =>
-  Object.fromEntries(Object.entries(fieldMap).map(([key, field]) => [key, field.toField()]));
+const assertStorable = (key: string, { modelRef, of }: ConstantField) => {
+  for (const unstorable of [Binary, ByteStream, ImageResult])
+    if ((modelRef as unknown) === unstorable || (of as unknown) === unstorable)
+      throw new ConstantDeclarationError(
+        "unstorableField",
+        `Field "${key}" is ${unstorable.refName}, which is not storable. Reference the File model instead.`,
+      );
+};
 
-const getBaseConstantClass = (field: FieldObject, modelType: ConstantType) => {
+const toFieldObject = (fieldMap: FieldInfoObject): FieldObject =>
+  Object.fromEntries(
+    Object.entries(fieldMap).map(([key, info]) => {
+      const built = info.toField() as ConstantField;
+      //? The server refuses a wrong declaration: a page's bundle and the page worker's, which have this set, leave the checks out.
+      if (!process.env.AKAN_BUNDLE_COMMAND) assertStorable(key, built);
+      return [key, built];
+    }),
+  );
+
+const linkKeys = ["children", "relations", "enums"] as const;
+const collectLinks = (links: Set<unknown>, fields: FieldObject, key: (typeof linkKeys)[number]) => {
+  for (const field of Object.values(fields)) {
+    if (key === "enums" ? field.enum : field.isClass && field.isScalar === (key === "children"))
+      links.add(key === "enums" ? field.enum : field.modelRef);
+    if (field.isClass) for (const link of field.modelRef[key]) links.add(link);
+  }
+};
+
+/** What the statics of a model class hold of its fields: each starts out empty and collects from the declaration. */
+const collected: { [key: string]: [empty: () => object, collect: (held: any, fields: FieldObject) => unknown] } = {
+  text: [() => new TextFieldPaths(), (text: TextFieldPaths, fields) => text.collect(fields)],
+  //? A server alone cascades.
+  ...(process.env.AKAN_BUNDLE_COMMAND
+    ? {}
+    : { cascade: [() => new CascadePaths(), (cascade: CascadePaths, fields: FieldObject) => cascade.collect(fields)] }),
+};
+for (const key of linkKeys)
+  collected[key] = [() => new Set(), (links: Set<unknown>, fields) => collectLinks(links, fields, key)];
+
+const getBaseConstantClass = (modelType: ConstantType) => {
   class BaseConstant {
-    static readonly [FIELD_META]: FieldObject = field;
     static modelType: ConstantType = modelType;
-    static text: TextFieldPaths = new TextFieldPaths();
-    static cascade: CascadePaths = new CascadePaths();
-    static children: Set<ConstantModelRef> = new Set();
-    static relations: Set<ConstantModelRef> = new Set();
-    static enums: Set<EnumInstance> = new Set();
     [immerable] = true;
     constructor(obj?: Partial<unknown>) {
       HydrationPlan.of(this.constructor as ConstantCls).construct(this, obj as Record<string, unknown> | undefined);
@@ -87,21 +118,60 @@ const getBaseConstantClass = (field: FieldObject, modelType: ConstantType) => {
   return BaseConstant as unknown as ConstantCls;
 };
 
+const modelDefaults = new FieldObjectCache((fieldObj) => getDefault<unknown>(fieldObj));
+
 interface ModelBuild {
   modelType: ConstantType;
-  fields: FieldObject;
-  extend: FieldObject;
+  fields: () => FieldObject;
+  extend: () => FieldObject;
+  /** The library classes this one extends, the first one's field map in place. */
+  libRefs?: ConstantCls[];
   cls?: ConstantCls;
   mixins?: ConstantCls[];
 }
 
-const buildModel = ({ modelType, fields, extend, cls, mixins = [] }: ModelBuild): ConstantCls => {
-  const fieldObject = FieldObjectCache.extend(extend, fields);
-  const modelRef = cls ?? getBaseConstantClass(fieldObject, modelType);
-  applyMixins(modelRef, mixins);
-  applyConstantStatics(modelRef, fields);
-  modelRef.modelType = modelType;
-  return modelRef;
+// All of `FIELD_META`, not the declared fields: `via(object, light, …, LibFull)` extends a lib model's map in place.
+const defineDateAccessors = (model: ConstantCls, fieldMap: FieldObject) => {
+  for (const [key, field] of Object.entries(fieldMap))
+    if (isDateSlotField(field.getProps())) Object.defineProperty(model.prototype, key, dateAccessorOf(key));
+};
+
+const buildModel = ({ modelType, fields, extend, libRefs = [], cls, mixins = [] }: ModelBuild): ConstantCls => {
+  let declared: FieldObject | null = null;
+  const declaredFields = () => (declared ??= fields());
+  const model = cls ?? getBaseConstantClass(modelType);
+  // Lazy: a `default: () => getEnv()...` thunk needs the runtime env, which `akan build` has not injected.
+  Object.assign(model, {
+    purify: makePurify(model),
+    getDefault: () => ({ ...(modelDefaults.of(model[FIELD_META]) as object) }),
+  });
+  if (cls) {
+    FieldObjectCache.extend(cls[FIELD_META], declaredFields());
+    applyMixins(cls, mixins);
+    for (const [key, [, collect]] of Object.entries(collected))
+      collect((cls as unknown as { [key: string]: object })[key], declaredFields());
+    defineDateAccessors(cls, cls[FIELD_META]);
+    cls.modelType = modelType;
+    return cls;
+  }
+  defineOnce(model, FIELD_META, () => {
+    const fieldMap = FieldObjectCache.extend(extend(), declaredFields());
+    applyMixins(model, mixins);
+    defineDateAccessors(model, fieldMap);
+    return fieldMap;
+  });
+  for (const [key, [empty, collect]] of Object.entries(collected))
+    defineOnce(model, key, () => {
+      const held = empty();
+      collect(held, declaredFields());
+      return held;
+    });
+  //? A page names a few of an app's models, so a browser reads a declaration at its first use. The server reads every one
+  //? here, where a wrong one is refused by name, and so does a class whose declaration changes a library's.
+  if (typeof window === "undefined" || libRefs.length)
+    for (const key of [FIELD_META, ...Object.keys(collected)])
+      void (model as unknown as { [key: PropertyKey]: unknown })[key];
+  return model;
 };
 
 const isModelRef = (value: unknown): value is ConstantCls =>
@@ -233,37 +303,6 @@ declare global {
   interface MapConstructor extends DatabaseConstantStatics<unknown> {}
 }
 
-const modelDefaults = new FieldObjectCache((fieldObj) => getDefault<unknown>(fieldObj));
-
-const applyConstantStatics = <Model>(model: ConstantCls<Model>, fieldMap: FieldObject): ConstantCls<Model> => {
-  // Lazy: a `default: () => getEnv()...` thunk needs the runtime env, which `akan build` has not injected.
-  Object.assign(model, {
-    purify: makePurify(model),
-    getDefault: () => ({ ...(modelDefaults.of(model[FIELD_META]) as DefaultOf<Model>) }),
-  });
-  Object.entries(fieldMap).forEach(([key, field]) => {
-    for (const unstorable of [Binary, ByteStream, ImageResult])
-      if ((field.modelRef as unknown) === unstorable || (field.of as unknown) === unstorable)
-        throw new ConstantDeclarationError(
-          "unstorableField",
-          `Field "${key}" is ${unstorable.refName}, which is not storable. Reference the File model instead.`,
-        );
-    if (field.enum) model.enums.add(field.enum);
-    if (!field.isClass) return;
-    if (field.isScalar) model.children.add(field.modelRef);
-    else model.relations.add(field.modelRef);
-    for (const child of field.modelRef.children) model.children.add(child);
-    for (const childEnum of field.modelRef.enums) model.enums.add(childEnum);
-    for (const relation of field.modelRef.relations) model.relations.add(relation);
-  });
-  model.text.collect(fieldMap);
-  model.cascade.collect(fieldMap);
-  // All of `FIELD_META`, not `fieldMap`: `fullModelOf` extends a lib model's map in place with the app's fields.
-  for (const [key, field] of Object.entries(model[FIELD_META]))
-    if (isDateSlotField(field.getProps())) Object.defineProperty(model.prototype, key, dateAccessorOf(key));
-  return model as unknown as ConstantCls<Model>;
-};
-
 export function via<
   Obj extends BaseObject,
   ObjFieldObj extends FieldObject,
@@ -360,47 +399,61 @@ export function via(
   ...extendRefs: Cls[]
 ): any {
   const libRefs = extendRefs as ConstantCls[];
+  type Builder = (builder: FieldBuilder) => FieldInfoObject;
+  type Resolver = (resolve: FieldResolver) => FieldInfoObject;
   if (!isModelRef(first)) {
-    const fields = toFieldObject((first as (builder: FieldBuilder) => FieldInfoObject)(field));
-    return buildModel({ modelType: "scalar", fields, extend: (second as ConstantCls | undefined)?.[FIELD_META] ?? {} });
+    const libRef = second as ConstantCls | undefined;
+    return buildModel({
+      modelType: "scalar",
+      fields: () => toFieldObject((first as Builder)(field)),
+      extend: () => libRef?.[FIELD_META] ?? {},
+      libRefs: libRef ? [libRef] : [],
+    });
   }
   if (Array.isArray(second)) {
-    const picked = (second as string[]).map((key) => [key, first[FIELD_META][key] as ConstantField]);
-    const fields = {
-      ...toFieldObject((third as (resolve: FieldResolver) => FieldInfoObject)(resolve)),
-      ...Object.fromEntries(picked),
-    };
-    const extend = libRefs[0]?.[FIELD_META] ?? ConstantField.getBaseModelField();
-    return buildModel({ modelType: "light", fields, extend, mixins: libRefs });
+    const picked = second as string[];
+    return buildModel({
+      modelType: "light",
+      fields: () => ({
+        ...toFieldObject((third as Resolver)(resolve)),
+        ...Object.fromEntries(picked.map((key) => [key, first[FIELD_META][key] as ConstantField])),
+      }),
+      extend: () => libRefs[0]?.[FIELD_META] ?? ConstantField.getBaseModelField(),
+      libRefs,
+      mixins: libRefs,
+    });
   }
   if (isModelRef(second)) {
-    const fields = {
-      ...first[FIELD_META],
-      ...second[FIELD_META],
-      ...toFieldObject((third as (resolve: FieldResolver) => FieldInfoObject)(resolve)),
-    };
-    const libFull = libRefs.at(0);
-    const extend = libFull?.[FIELD_META] ?? ConstantField.getBaseModelField();
     const fullRef = buildModel({
       modelType: "full",
-      fields,
-      extend,
-      cls: libFull,
+      fields: () => ({
+        ...first[FIELD_META],
+        ...second[FIELD_META],
+        ...toFieldObject((third as Resolver)(resolve)),
+      }),
+      extend: () => ConstantField.getBaseModelField(),
+      cls: libRefs.at(0),
       mixins: [first, second, ...libRefs],
     });
     for (const libFullRef of libRefs) applyMixins(libFullRef, [first, second]);
     return fullRef;
   }
-  const fieldMap = toFieldObject((second as (builder: FieldBuilder) => FieldInfoObject)(field));
   const libRef = third as ConstantCls | undefined;
-  if (ConstantRegistry.isScalar(first)) {
-    const extend = libRef?.[FIELD_META] ?? ConstantField.getBaseModelField();
-    return buildModel({ modelType: "object", fields: { ...first[FIELD_META], ...fieldMap }, extend });
-  }
-  if (ConstantRegistry.isFull(first)) {
-    const extend = libRef?.[FIELD_META] ?? ConstantField.getBaseInsightField();
-    return buildModel({ modelType: "insight", fields: fieldMap, extend });
-  }
+  const declaredFields = () => toFieldObject((second as Builder)(field));
+  if (ConstantRegistry.isScalar(first))
+    return buildModel({
+      modelType: "object",
+      fields: () => ({ ...first[FIELD_META], ...declaredFields() }),
+      extend: () => libRef?.[FIELD_META] ?? ConstantField.getBaseModelField(),
+      libRefs: libRef ? [libRef] : [],
+    });
+  if (ConstantRegistry.isFull(first))
+    return buildModel({
+      modelType: "insight",
+      fields: declaredFields,
+      extend: () => libRef?.[FIELD_META] ?? ConstantField.getBaseInsightField(),
+      libRefs: libRef ? [libRef] : [],
+    });
   throw new ConstantDeclarationError(
     "invalidModelArgs",
     `Invalid modelRef args ${first} ${second as Cls} ${extendRefs.join(", ")}`,

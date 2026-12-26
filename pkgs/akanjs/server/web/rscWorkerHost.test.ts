@@ -5,8 +5,8 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RouteHead } from "../../client/route/RouteHead";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { LruTtlCache } from "../shared/cachePolicy";
 import {
   type AkanHeadSnapshotV1,
   type AkanRouterStateV1,
@@ -24,7 +24,6 @@ import {
   createCachedRscPatchMetadata,
   createRscPatchCacheEntry,
   createRscWorkerCachedPatchReplayDecision,
-  invalidateCachedRscResults,
   isCachedRscPatchMetadataCompatible,
   replayCachedRscResult,
   resolveRscWorkerPatchCacheEntry,
@@ -603,6 +602,7 @@ describe("RscWorker cache invalidation", () => {
       routeId: "/docs",
       tags: ["docs"],
       cacheState: { cacheable: true, routeId: "/docs", tags: ["docs"] },
+      expiresAt: 0,
       patch: createCachedRscPatchMetadata({ targetRouterState, patch }),
     };
 
@@ -637,66 +637,6 @@ describe("RscWorker cache invalidation", () => {
         safePatchDecision,
       }),
     ).toBe(false);
-  });
-
-  test("invalidates cached RSC results by tag and path scope", () => {
-    const makeResult = (pathname: string, tags: string[]): CachedRscResult => ({
-      body: new Uint8Array(0),
-      chunksCount: 0,
-      pathname,
-      routeId: pathname,
-      tags,
-      cacheState: { cacheable: true, routeId: pathname, tags },
-    });
-    const cache = new LruTtlCache<CachedRscResult>(10);
-    cache.set("docs", makeResult("/docs/intro", ["docs"]), 30);
-    cache.set("blog", makeResult("/blog/intro", ["blog"]), 30);
-    cache.set("api", makeResult("/api/reference", ["api"]), 30);
-
-    invalidateCachedRscResults(cache, { tags: ["docs"] });
-    expect(cache.get("docs")).toBeNull();
-    expect(cache.get("blog")?.pathname).toBe("/blog/intro");
-    expect(cache.get("api")?.pathname).toBe("/api/reference");
-
-    invalidateCachedRscResults(cache, { paths: ["/api"] });
-    expect(cache.get("api")).toBeNull();
-    expect(cache.get("blog")?.pathname).toBe("/blog/intro");
-
-    invalidateCachedRscResults(cache, { reason: "manual" });
-    expect(cache.get("blog")).toBeNull();
-  });
-
-  test("invalidates cached patch RSC results with the same route metadata policy", () => {
-    const cache = new LruTtlCache<CachedRscResult>(10);
-    cache.set(
-      "patch-docs",
-      {
-        body: new Uint8Array([1]),
-        chunksCount: 1,
-        pathname: "/docs",
-        routeId: "/docs",
-        tags: ["docs"],
-        cacheState: { cacheable: true, routeId: "/docs", tags: ["docs"] },
-      },
-      30,
-    );
-    cache.set(
-      "patch-blog",
-      {
-        body: new Uint8Array([2]),
-        chunksCount: 1,
-        pathname: "/blog",
-        routeId: "/blog",
-        tags: ["blog"],
-        cacheState: { cacheable: true, routeId: "/blog", tags: ["blog"] },
-      },
-      30,
-    );
-
-    invalidateCachedRscResults(cache, { tags: ["docs"] });
-
-    expect(cache.get("patch-docs")).toBeNull();
-    expect(cache.get("patch-blog")?.pathname).toBe("/blog");
   });
 });
 
@@ -865,7 +805,7 @@ describe("RscWorker route head", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   };
 
@@ -1024,6 +964,20 @@ describe("RscWorker route head", () => {
     });
   }, 20_000);
 
+  test("renders whole when a group's layout directly under page/ declares the query value that moved", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+      const opened = await render("http://localhost/en/desk?window=files", stateOf("desk", "http://localhost/en/desk"));
+      expect(opened.trace).toMatchObject({ partial: "full", partialReason: "search-changed" });
+      expect(opened.body).toContain('"data-window":"files"');
+
+      const paged = await render(
+        "http://localhost/en/desk?window=files&page=2",
+        stateOf("desk", "http://localhost/en/desk?window=files"),
+      );
+      expect(paged.trace).toMatchObject({ partial: "patch" });
+    });
+  }, 20_000);
+
   test("names the layouts head in the router state of a page that shows a route head, a patch onto it and a replay", async () => {
     await withHeadWorker(
       { AKAN_RSC_RESULT_CACHE: "1", AKAN_RSC_RESULT_CACHE_PATHS: "/en/cached" },
@@ -1050,11 +1004,13 @@ describe("RscWorker route head", () => {
     );
   }, 20_000);
 
-  test("gives a page the app's default title only when no head resolves at all", async () => {
+  test("gives a page whose heads name no title the app's default one", async () => {
     await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0", AKAN_PUBLIC_APP_NAME: "Fixture App" }, async ({ render }) => {
       const quiet = await render("http://localhost/en/quiet/bare");
       expect(quiet.body).toContain("bare body");
-      expect(quiet.body).not.toContain("Fixture App");
+      expect(quiet.body).toContain("Fixture App");
+      const titled = await render("http://localhost/en/safe");
+      expect(titled.body).not.toContain("Fixture App");
       const headless = await render("http://localhost/en/open/headless");
       expect(headless.body).toContain("Fixture App");
     });
@@ -1171,7 +1127,7 @@ export const pages = {
       else process.env.AKAN_RSC_WORKER_MAX_RELOADS = saved.maxReloads;
       if (saved.minRecycleInterval === undefined) delete process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS;
       else process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS = saved.minRecycleInterval;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   };
 
@@ -1442,7 +1398,7 @@ export const pages = {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 
@@ -1461,7 +1417,7 @@ export const pages = {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 
@@ -1591,7 +1547,7 @@ process.send?.({ type: "hello" });
       else process.env.AKAN_RSC_WORKER_PATH = saved.workerPath;
       if (saved.spawns === undefined) delete process.env.AKAN_TEST_RSC_SPAWNS;
       else process.env.AKAN_TEST_RSC_SPAWNS = saved.spawns;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 });
@@ -1723,6 +1679,11 @@ describe("RscWorker late theme", () => {
       if (result.type !== "stream") throw new Error(`expected a stream, got ${result.type}`);
       expect(result.theme).toBe("light");
       await result.stream.cancel();
+      //? The default 404 is drawn without the layouts, so it has to be told the theme they declare.
+      const missing = await rsc.renderWithMeta(new Request("http://localhost/en/nope"));
+      if (missing.type !== "stream") throw new Error(`expected a stream, got ${missing.type}`);
+      expect([missing.status, missing.theme]).toEqual([404, "light"]);
+      await missing.stream.cancel();
     } finally {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;

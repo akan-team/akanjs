@@ -11,6 +11,7 @@ const everyAkanRuleOff: LintRules = Object.fromEntries(
 );
 
 const base: LintConfig = {
+  jsPlugins: ["./infra/lint/repoLintPlugin.ts"],
   ignorePatterns: [
     "pkgs/@akanjs/devkit/lint/__fixtures__/**",
     "pkgs/@akanjs/native/packages/core/src/contract.ts",
@@ -35,7 +36,14 @@ const base: LintConfig = {
         "unicorn/prefer-array-index-of": "error",
       },
     },
-    { files: testFiles, rules: { "bun:test/no-focused-tests": "error", "bun:test/valid-expect": "error" } },
+    {
+      files: testFiles,
+      rules: {
+        "bun:test/no-focused-tests": "error",
+        "bun:test/valid-expect": "error",
+        "repo/no-fixed-wait-before-expect": "error",
+      },
+    },
     {
       files: ["pkgs/akanjs/**/*.ts", "pkgs/akanjs/**/*.tsx"],
       excludeFiles: testFiles,

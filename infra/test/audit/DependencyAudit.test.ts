@@ -63,6 +63,25 @@ describe("DependencyAudit", () => {
     });
   });
 
+  it("walks a library apps copy from the root's own versions, and refuses one whose dependency the root lacks", () => {
+    const report: AuditReport = { "app-only": [advisory("GHSA-app", "critical", "<2.0.0")] };
+    const library = { name: "@shared", dependencies: { "app-only": "^1.0.0" } };
+    const [finding] = new DependencyAudit(lock, ["pkgs/pub"], [library]).findings(report);
+    expect([finding?.side, finding?.via]).toEqual(["runtime", ["@shared", "app-only"]]);
+    expect(() => new DependencyAudit(lock, [], [{ name: "@shared", dependencies: { absent: "^1.0.0" } }])).toThrow(
+      "bun.lock has no absent, which @shared depends on",
+    );
+  });
+
+  it("caps how many packages shared and util bring to an app", async () => {
+    const root = path.resolve(import.meta.dir, "../../..");
+    const libraries = await Promise.all(
+      DependencyAudit.copiedLibraries.map((dir) => Bun.file(path.join(root, dir, "package.json")).json()),
+    );
+    const brought = new DependencyAudit(await Bun.file(path.join(root, "bun.lock")).text(), [], libraries);
+    expect(brought.runtimePackages.size).toBeLessThanOrEqual(660);
+  });
+
   it("merges the advisory entries one GHSA id has for several version lines", () => {
     const findings = audit.findings({
       shared: [advisory("GHSA-two", "high", ">=2.0.0 <2.0.1", 1), advisory("GHSA-two", "high", "<1.0.1", 2)],

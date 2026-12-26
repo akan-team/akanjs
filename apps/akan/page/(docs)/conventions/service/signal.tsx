@@ -233,8 +233,8 @@ export default page()
       {
         name: "cron(expression)",
         desc: l.trans({
-          en: "Runs on a cron schedule, such as every midnight.",
-          ko: "매일 자정처럼 cron 표현식이 정한 일정에 실행합니다.",
+          en: "Runs on a cron schedule, such as every midnight in the server's time zone.",
+          ko: "서버 시간대의 매일 자정처럼 cron 표현식이 정한 일정에 실행합니다.",
         }),
         example: 'purgeReceipts: cron("0 0 * * *").exec(...)',
       },
@@ -296,12 +296,39 @@ export default page()
         }),
       },
       {
+        key: "concurrency",
+        type: "number",
+        default: "1",
+        desc: l.trans({
+          en: "`process` only: how many jobs of its name one server runs at once. Only `1` keeps their order.",
+          ko: "`process` 전용입니다. 서버 하나가 이 이름의 job을 한 번에 몇 개 실행할지 정합니다. 순서는 `1`일 때만 지켜집니다.",
+        }),
+      },
+      {
         key: "lock",
         type: "boolean",
         default: "true",
         desc: l.trans({
-          en: "For `cron` and `interval`, skips a run while the previous one still runs in the same process.",
-          ko: "`cron`과 `interval`에서, 같은 프로세스의 이전 실행이 아직 도는 중이면 이번 실행을 건너뜁니다.",
+          en: "An `interval` skips a run while its last one still runs; `false` lets them overlap. A `cron` never overlaps.",
+          ko: "`interval`은 이전 실행이 아직 도는 중이면 건너뛰고, `false`면 겹쳐 실행합니다. `cron`은 겹치는 일이 없습니다.",
+        }),
+      },
+      {
+        key: "timeout",
+        type: "number (ms)",
+        default: l.trans({ en: "none", ko: "없음" }),
+        desc: l.trans({
+          en: "Past it the run fails and the next one may start. The handler is not stopped, so make a second run safe.",
+          ko: "시간이 지나면 이번 실행은 실패로 끝나고 다음 실행이 시작될 수 있습니다. handler는 멈추지 않으므로, 겹쳐 돌아도 안전하게 만드세요.",
+        }),
+      },
+      {
+        key: "timeZone",
+        type: "string",
+        default: l.trans({ en: "the server's", ko: "서버의 시간대" }),
+        desc: l.trans({
+          en: 'The zone a `cron` is read in, such as `"America/New_York"`. Unset, it is the server\'s own.',
+          ko: '`cron` 표현식을 읽는 시간대입니다. 예: `"America/New_York"`. 지정하지 않으면 서버의 시간대입니다.',
         }),
       },
       {
@@ -442,33 +469,27 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
               {l.trans({
                 en: (
                   <span>
-                    This <code>libs/util</code> file used to have the shape to avoid. The red line is how it read; the
-                    green line is the fix it carries now:
+                    The slice of a model module names guards for its CRUD, so it is easy to forget them here. The red
+                    line is the shape to avoid and the green line its fix:
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>libs/util</code>의 이 파일은 원래 피해야 할 모양이었습니다. 빨간 줄이 예전 모습이고, 초록 줄이
-                    지금 들어가 있는 수정입니다:
+                    model module에서는 slice가 CRUD의 가드를 적어 주기 때문에 여기서는 빠뜨리기 쉽습니다. 빨간 줄이
+                    피해야 할 모양이고, 초록 줄이 그 수정입니다:
                   </span>
                 ),
               })}
             </div>
             <Code.Snippet
               className="w-full"
-              title="libs/util/lib/_security/security.signal.ts"
-              code={`import { endpoint, internal, None } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class SecurityInternal extends internal(srv.security, () => ({})) {}
-
-export class SecurityEndpoint extends endpoint(srv.security, ({ mutation }) => ({
-  encrypt: mutation(String) // [!code --]
-  encrypt: mutation(String, { guards: [None], mcp: false }) // [!code ++]
-    .body("data", String)
-    .exec(async function (data) {
-      return await this.securityService.encrypt(data);
+              title="apps/koyo/lib/_receipt/receipt.signal.ts"
+              code={`export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
+  printReceipt: mutation(Boolean) // [!code --]
+  printReceipt: mutation(Boolean, { guards: [Every] }) // [!code ++]
+    .param("icecreamOrderId", ID)
+    .exec(async function (icecreamOrderId) {
+      return await this.receiptService.print(icecreamOrderId);
     }),
 })) {}`}
             />
@@ -721,35 +742,35 @@ export class DocEndpoint extends endpoint(srv.doc, ({ query }) => ({
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/_oauth/oauth.signal.ts"
-              code={`import { Account } from "@libs/shared/srvkit";
-import { Any } from "akanjs/base";
+              code={`import { Any } from "akanjs/base";
 import { endpoint, Ip, Public, Req } from "akanjs/signal";
 
 import * as srv from "../srv";
 
-// The protocol endpoints live at the origin's root, where RFC 8414 and the clients look for them, and are \`mcp: false\`
-// because they are the way onto the shelf rather than anything on it. \`[Public]\` is the decision: a client holds no
-// credential yet, which is what it is here to obtain.
-const protocolRoute = { guards: [Public], prefix: false as const, globalPrefix: false as const, mcp: false as const };
-
 export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => ({
+  // The protocol endpoints live at the origin's root, where RFC 8414 and the clients look for them, and are \`mcp: false\`
+  // because they are the way onto the shelf rather than anything on it. \`[Public]\` is the decision: a client holds no
+  // credential yet, which is what it is here to obtain.
   oauthAuthorizationServerMetadata: query(Any, {
-    ...protocolRoute,
+    guards: [Public],
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
     path: ".well-known/oauth-authorization-server",
   }).exec(function () {
     return this.oauthService.metadata();
   }),
 
-  authorizeOAuth: query(Any, { ...protocolRoute, path: "oauth/authorize" })
-    .with(Req)
-    .with(Account, { nullable: true })
-    .exec(async function (req, account) {
-      return await this.oauthService.authorize(req, account);
-    }),
-
   // Nullable: a child reached over a unix socket learns the caller only from the gateway's headers, and a
   // deployment that lost them should register under a shared, wider bucket rather than refuse every client.
-  registerOAuthClient: mutation(Any, { ...protocolRoute, path: "oauth/register" })
+  registerOAuthClient: mutation(Any, {
+    guards: [Public],
+    prefix: false,
+    globalPrefix: false,
+    mcp: false,
+    path: "oauth/register",
+    rateLimit: { calls: 10 },
+  })
     .with(Req)
     .with(Ip, { nullable: true })
     .exec(async function (req, ip) {
@@ -760,15 +781,11 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
             <div>
               {l.trans({
                 en: (
-                  <span>
-                    Four options place a route. One shared <code>protocolRoute</code> const keeps the five protocol
-                    endpoints from disagreeing about them:
-                  </span>
+                  <span>Four options place a route and keep it off MCP, and every protocol endpoint names them:</span>
                 ),
                 ko: (
                   <span>
-                    경로의 위치는 옵션 네 개가 정합니다. 공유 const <code>protocolRoute</code> 하나가 프로토콜
-                    엔드포인트 다섯 개의 옵션을 한 가지로 맞춰 줍니다:
+                    옵션 네 개가 경로의 위치를 정하고 MCP에서 빼 줍니다. 프로토콜 엔드포인트마다 모두 적습니다:
                   </span>
                 ),
               })}
@@ -845,16 +862,14 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
                     <>
                       <strong>Missing means refused, unless nullable.</strong> A <code>null</code> value without{" "}
                       <code>{"{ nullable: true }"}</code> rejects the call as <code>Unauthorized</code>.{" "}
-                      <code>authorizeOAuth</code> and <code>registerOAuthClient</code> opt in because they answer
-                      strangers.
+                      <code>registerOAuthClient</code> opts in because it answers strangers.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>nullable이 아니면, 값이 없을 때 거절됩니다.</strong> <code>{"{ nullable: true }"}</code>{" "}
                       없이 값이 <code>null</code>이면 호출은 <code>Unauthorized</code>로 거절됩니다.{" "}
-                      <code>authorizeOAuth</code>와 <code>registerOAuthClient</code>는 처음 보는 상대에게도 답해야 해서
-                      nullable을 적습니다.
+                      <code>registerOAuthClient</code>는 처음 보는 상대에게도 답해야 해서 nullable을 적습니다.
                     </>
                   ),
                 })}
@@ -921,7 +936,7 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
   getBlob: query(Any, { guards: [Public], path: "localFile/getBlob/*", mcp: false }) // [!code highlight]
     .with(Req)
     .exec(async function (req) {
-      const path = req.url.split("/localFile/getBlob/").slice(1).join("/localFile/getBlob/");
+      const path = new URL(req.url).pathname.split("/localFile/getBlob/").slice(1).join("/localFile/getBlob/");
       return await this.localFileService.serveLocalFile(path);
     }),
 })) {}`}
@@ -1057,6 +1072,14 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
               })}
             </div>
             <Docs.OptionTable items={scheduleOptions} />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A `cron` reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes, until `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` names another.',
+                  ko: '`cron`은 컴퓨터의 시계를 읽습니다. `akan start`에서는 내 컴퓨터의 시간대를, `akan build`가 만드는 이미지에서는 한국 시간(`Asia/Seoul`)을 따르며, `akan.config.ts`의 `docker: { env: { TZ: "UTC" } }`로 바꿉니다.',
+                })}
+              </Docs.CodeText>
+            </div>
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
                 {l.trans({
@@ -1084,14 +1107,34 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
                 {l.trans({
                   en: (
                     <>
-                      <strong>Empty is normal.</strong> All eight service modules in this workspace still have an empty
+                      <strong>A deployed cron runs on Korean time unless told otherwise.</strong> The image{" "}
+                      <code>akan build</code> writes is set to <code>Asia/Seoul</code>. Name a <code>timeZone</code>, or
+                      set <code>{'docker: { env: { TZ: "UTC" } }'}</code> in <code>akan.config.ts</code> for the whole
+                      server.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>배포한 cron은 따로 정하지 않으면 한국 시간으로 돕니다.</strong> <code>akan build</code>가
+                      만드는 이미지의 시간대가 <code>Asia/Seoul</code>이기 때문입니다. <code>timeZone</code>을
+                      지정하거나, 서버 전체를 바꾸려면 <code>akan.config.ts</code>에{" "}
+                      <code>{'docker: { env: { TZ: "UTC" } }'}</code>를 적습니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>Empty is normal.</strong> Every service module of the shared libraries has an empty
                       Internal class; that is its shape until the first scheduled job arrives.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>비어 있는 것이 보통입니다.</strong> 이 워크스페이스의 서비스 모듈 여덟 개는 모두 아직
-                      Internal 클래스가 비어 있습니다. 첫 예약 작업이 생기기 전까지는 그 모습입니다.
+                      <strong>비어 있는 것이 보통입니다.</strong> 공유 라이브러리의 서비스 모듈도 모두 Internal 클래스가
+                      비어 있습니다. 첫 예약 작업이 생기기 전까지는 그 모습입니다.
                     </>
                   ),
                 })}
@@ -1101,20 +1144,18 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
               {l.trans({
                 en: (
                   <span>
-                    <strong>
-                      <code>lock</code> does not coordinate servers.
-                    </strong>{" "}
-                    It only skips an overlapping run inside one process. Every server whose role matches runs its own
-                    copy, so give run-once work <code>serverMode: "batch"</code> and run a single batch worker.
+                    <strong>Servers that share a cache take turns.</strong> One of them runs each <code>cron</code> tick
+                    and each <code>interval</code> period, and the others skip it. Servers without a cache in common
+                    each run their own copy: give run-once work <code>serverMode: "batch"</code> and run a single batch
+                    worker.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>
-                      <code>lock</code>은 서버 사이를 조율하지 않습니다.
-                    </strong>{" "}
-                    한 프로세스 안에서 겹치는 실행만 건너뜁니다. 역할이 맞는 서버는 각자 자기 사본을 실행하므로, 한 번만
-                    돌아야 하는 작업은 <code>serverMode: "batch"</code>로 두고 batch 워커를 하나만 띄웁니다.
+                    <strong>캐시를 함께 쓰는 서버들은 차례를 나눕니다.</strong> <code>cron</code>의 한 회차와{" "}
+                    <code>interval</code>의 한 주기를 그중 한 서버만 실행하고 나머지는 건너뜁니다. 함께 쓰는 캐시가 없는
+                    서버들은 각자 실행하므로, 한 번만 돌아야 하는 작업은 <code>serverMode: "batch"</code>로 두고 batch
+                    워커를 하나만 띄웁니다.
                   </span>
                 ),
               })}

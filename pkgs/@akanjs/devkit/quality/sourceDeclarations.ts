@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 
 export interface TopLevelDeclaration {

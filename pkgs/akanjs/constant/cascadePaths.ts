@@ -1,4 +1,4 @@
-import { type Cls, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 import { ConstantDeclarationError } from "./constantDeclarationError";
 import type { ConstantField, FieldObject } from "./fieldInfo";
 import type { ConstantModelRef } from "./via";
@@ -159,7 +159,7 @@ export class CascadePaths {
   }
 
   #primitiveNameOf(field: ConstantField) {
-    const modelRef = field.modelRef as unknown as Cls;
+    const modelRef = field.modelRef;
     if (!PrimitiveRegistry.has(modelRef)) return null;
     return PrimitiveRegistry.getName(modelRef as unknown as typeof PrimitiveScalar);
   }

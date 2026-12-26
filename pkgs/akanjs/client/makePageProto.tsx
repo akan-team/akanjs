@@ -9,12 +9,6 @@ import { HeldMessages } from "./heldMessages";
 import { sharedContextKey } from "./sharedContextKey";
 import { Translator } from "./translator";
 
-type TransMessage<Locale extends Record<string, unknown>> = {
-  [
-    K in keyof Locale
-  ]-?: `${K & string}${Locale[K] extends Record<string, unknown> ? `.${keyof Locale[K] extends string ? keyof Locale[K] : never}` : ""}`;
-}[keyof Locale];
-
 export type { ErrPayload } from "akanjs/common";
 
 const htmlEntities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -22,19 +16,18 @@ const escapeRichParams = (param: { [key: string]: string | number } | undefined)
   Object.fromEntries(
     Object.entries(param ?? {}).map(([key, value]) => [
       key,
-      String(value).replace(/[&<>"']/g, (char) => htmlEntities[char] ?? char),
+      typeof value === "number" ? value : String(value).replace(/[&<>"']/g, (char) => htmlEntities[char] ?? char),
     ]),
   );
 
-const reactInternals = (
-  React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H: unknown } }
-).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+const reactInternals = (React as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE?: { H: unknown } })
+  .__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
 
 //? A frame draws a page before the router moves to it and keeps it under the next one, so a component of that page
 //? reads its own entry's path, not the URL. React holds a context only while it renders (its dispatcher is set), so a
 //? handler or a route body past its first await still reads the URL; `use`, unlike `useContext`, may run conditionally.
 const entryPathname = (): string | undefined => {
-  const held = globalThis as unknown as { [slot: symbol]: Context<never> | undefined };
+  const held = globalThis as { [slot: symbol]: Context<never> | undefined };
   const scope = held[sharedContextKey("frameScope")] as Context<"page" | "kept"> | undefined;
   if (!reactInternals?.H) return undefined;
   try {
@@ -52,7 +45,7 @@ const shownPageInfo = (activeLocale: string | undefined) => {
   const { defaultLocale, locales } = parseAkanI18nEnv();
   const pathname = Translator.getRenderPath() ?? entryPathname() ?? csrLocation.pathname;
   const [, firstSegment = "", ...rest] = pathname.split("/");
-  const hasLocalePrefix = (locales as readonly string[]).includes(firstSegment);
+  const hasLocalePrefix = locales.includes(firstSegment);
   // The server-resolved locale first, so client lookups match SSR when the first URL segment is not the locale.
   const locale = activeLocale ?? (hasLocalePrefix ? firstSegment : defaultLocale);
   return { locale, path: hasLocalePrefix ? `/${rest.join("/")}` : pathname };
@@ -95,12 +88,6 @@ const msg = {
   error: HeldMessages.holder("error"),
   warning: HeldMessages.holder("warning"),
   loading: HeldMessages.holder("loading"),
-} as {
-  info: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;
-  success: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;
-  error: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;
-  warning: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;
-  loading: (key: TransMessage<Record<string, unknown>>, option?: TransMessageOption) => void;
 };
 
 export const makePageProto = <
@@ -142,7 +129,7 @@ export const makePageProto = <
       l.trans = <Returns extends ReactNode>(
         translation: Record<"en" | "ko" | (string & {}), Returns>,
       ): Returns extends string ? string : Returns => {
-        const written = translation[lang as "en" | "ko" | (string & {})];
+        const written = translation[lang];
         if (written !== undefined) return written as Returns extends string ? string : Returns;
         const fallback = translation[parseAkanI18nEnv().defaultLocale] ?? Object.values(translation).at(0);
         return (fallback ?? "") as Returns extends string ? string : Returns;

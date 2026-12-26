@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createDocumentQueryHelper, type DocumentQuery, DocumentSchema } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../../test/conformance";
+import { sqliteSince } from "../../../../test/sqliteSince";
 import { InsightQuery } from "../../insightQuery";
 import { queryPlanOf, sentQueries } from "../sentStatements.fixture";
 import { SqlDocumentStore } from "../SqlDocumentStore";
@@ -167,11 +168,10 @@ for (const kind of kinds)
         }
       };
       await Promise.all([stores[0].ensure(), stores[1].ensure(), writes()]);
+      //? A start fills for one second and leaves the rest to the background, which a busy machine gets to here.
+      while (!((await isServed(driver, stores[0])) && (await isServed(other, stores[1])))) await Bun.sleep(20);
       expect([(await sideTables(driver)).length, await states(driver)]).toEqual([1, ["done"]]);
-      for (const [idx, on] of [driver, other].entries()) {
-        expect(await isServed(on, stores[idx] as SqlDocumentStore)).toBe(true);
-        await expectHeld(stores[idx] as SqlDocumentStore, rows);
-      }
+      for (const store of stores) await expectHeld(store, rows);
     });
 
     test("a table that lost a trigger is made again", async () => {
@@ -247,7 +247,9 @@ for (const kind of kinds)
       expect(await sideTables(driver)).toEqual([]);
       if (kind === "sqlite") {
         const sent = await sentQueries(driver, async () => await store.count({ org: "o", tags: "all" }));
-        expect(await queryPlanOf(driver, sent.at(-1) ?? { sql: "", params: [] })).toContain("COVERING INDEX riding");
+        expect(await queryPlanOf(driver, sent.at(-1) ?? { sql: "", params: [] })).toContain(
+          sqliteSince("3.46.0") ? "COVERING INDEX riding" : "INDEX riding",
+        );
       }
     });
 

@@ -95,3 +95,51 @@ describe("TypeScriptDependencyScanner — getPackageBuildDependencies", () => {
     expect((await scanner.getPackageBuildDependencies("@akanjs/devkit")).missingDeps).toEqual(["pkg-c"]);
   });
 });
+
+describe("TypeScriptDependencyScanner — getMonorepoDependencies", () => {
+  const depsOf = async (files: Record<string, string>) => {
+    const root = await makeTempRoot();
+    for (const [file, source] of Object.entries(files)) await write(root, `apps/demo/${file}`, source);
+    const scanner = new TypeScriptDependencyScanner(path.join(root, "apps/demo"), {
+      workspaceRoot: root,
+      tsconfig: { compilerOptions: { target: "esnext" } },
+      rootPackageJson: {
+        dependencies: { dayjs: "^1.0.0", lodash: "^4.0.0", react: "^19.0.0", zod: "^4.0.0" },
+      } as unknown as PackageJson,
+    });
+    return await scanner.getMonorepoDependencies("demo", { pkgs: [], libs: ["util", "shared"] });
+  };
+
+  test("a file with a syntax error keeps the packages and libs it imports", async () => {
+    const broken = await depsOf({
+      "common/far.ts": `import { compact } from "lodash";\nimport type { ZodType } from "zod";\nexport const far = (_: ZodType) => compact([1]);\nexport const x = ;\n`,
+      "page/_index.tsx": `import { Card } from "@libs/util/ui";\nexport { b } from "@libs/shared/common";\nexport default () => <Card>{import("dayjs")}</Car>;\n`,
+    });
+    expect({ ...broken, npmDeps: broken.npmDeps.sort(), libDeps: broken.libDeps.sort() }).toEqual({
+      pkgDeps: [],
+      libDeps: ["shared", "util"],
+      npmDeps: ["dayjs", "lodash", "react"],
+      npmDevDeps: ["zod"],
+    });
+  });
+
+  test("a route or module folder named like a build output is read; the one at the app's root is not", async () => {
+    const names = ["public", "ios", "android", "build", "dist"];
+    const source = `import { formatBytes } from "@libs/util/common";\nimport dayjs from "dayjs";\nexport const a = [formatBytes, dayjs];\n`;
+    for (const name of names) {
+      const nested = await depsOf({ [`page/${name}/_index.tsx`]: source });
+      expect([name, nested.libDeps, nested.npmDeps]).toEqual([name, ["util"], ["dayjs"]]);
+      const atRoot = await depsOf({ [`${name}/_index.tsx`]: source });
+      expect([name, atRoot.libDeps, atRoot.npmDeps]).toEqual([name, [], []]);
+    }
+    expect((await depsOf({ "native/scan/node_modules/x/index.ts": source })).npmDeps).toEqual([]);
+  });
+
+  test("a package named only in a type re-export or an import type is a dev dependency", async () => {
+    const { npmDeps, npmDevDeps } = await depsOf({
+      "common/types.ts": `export type { ZodType } from "zod";\nexport { type LodashStatic } from "lodash";\nexport type Day = import("dayjs").Dayjs;\n`,
+    });
+    expect(npmDeps).toEqual([]);
+    expect(npmDevDeps.sort()).toEqual(["dayjs", "lodash", "zod"]);
+  });
+});

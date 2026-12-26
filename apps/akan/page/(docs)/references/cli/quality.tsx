@@ -186,8 +186,8 @@ export default page()
           {
             name: "baseline",
             desc: l.trans({
-              en: "Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Lint compares it with its copy at its default branch's fork point, or with the breaches it already had where that commit has none, and fails in a clone without that history, so CI checks out with `fetch-depth: 0`.",
-              ko: "워크스페이스가 이 검사를 처음 들일 때 `akan lint`가 막는 위반을 앱, 라이브러리, 패키지마다 규칙별로 기록합니다. lint는 이 파일을 기본 브랜치에서 갈라진 시점의 사본과, 그 커밋에 사본이 없으면 그 코드에 이미 있던 위반과 비교하고, 그 히스토리가 없는 클론에서는 실패하므로 CI는 `fetch-depth: 0`으로 체크아웃합니다.",
+              en: "Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Commit it: a checkout without it fails on every one. Lint compares it with its copy at the default branch's fork point, or with the breaches of that commit's code, so CI checks out with `fetch-depth: 0`.",
+              ko: "워크스페이스가 이 검사를 처음 들일 때 `akan lint`가 막는 위반을 앱, 라이브러리, 패키지마다 규칙별로 기록합니다. 이 파일이 없는 체크아웃에서는 그 위반이 모두 실패하므로 커밋합니다. lint는 이 파일을 기본 브랜치에서 갈라진 시점의 사본이나 그 커밋의 코드에 있던 위반과 비교하므로, CI는 `fetch-depth: 0`으로 체크아웃합니다.",
             }),
           },
           {
@@ -519,6 +519,13 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.style.no-css",
+        desc: l.trans({
+          en: "`akan verify`: a class in a `className` reads as Tailwind's, and the app's stylesheet makes no CSS of it.",
+          ko: "`akan verify`: `className`의 클래스가 Tailwind 클래스처럼 보이지만, 앱의 스타일시트가 만드는 CSS가 없습니다.",
+        }),
+      },
+      {
         name: "akan.ssr.*",
         href: "#server-share",
         desc: l.trans({
@@ -547,8 +554,8 @@ akan quality baseline`,
       {
         name: "[reader]",
         desc: l.trans({
-          en: 'A file the entry imports reads `st`, `fetch`, `sig` or `cnst` by a name picked at run time, hands it on or re-exports it. Write the name out, assert the key as a name (`name as "memoList"`), or read the names where the object is. Pages with a `Load`, `Model`, `Data`, `Signal` or `Constant.Doc` component stay whole by design.',
-          ko: '엔트리가 import하는 파일이 `st`, `fetch`, `sig`, `cnst`를 실행 중에 고른 이름으로 읽거나, 다른 곳에 넘기거나 다시 export합니다. 이름을 직접 적거나, 키를 이름으로 단언하거나(`name as "memoList"`), 객체가 있는 곳에서 이름을 읽습니다. `Load`, `Model`, `Data`, `Signal`, `Constant.Doc` 컴포넌트가 있는 페이지는 원래 전체 런타임을 유지합니다.',
+          en: 'A file the entry imports reads `st`, `fetch`, `sig` or `cnst` by a name picked at run time, hands it on or re-exports it. Write the name out, or assert the key as one (`name as "memoList"`). `Load`, `Model`, `Data`, `Signal` and `Constant.Doc` keep their page whole by design. When that file is opened with `import()`, only it stays whole.',
+          ko: '엔트리가 import하는 파일이 `st`, `fetch`, `sig`, `cnst`를 실행 중에 고른 이름으로 읽거나, 다른 곳에 넘기거나 다시 export합니다. 이름을 직접 적거나, 키를 이름으로 단언합니다(`name as "memoList"`). `Load`, `Model`, `Data`, `Signal`, `Constant.Doc` 컴포넌트가 있는 페이지는 원래 전체 런타임을 유지합니다. 그 파일을 `import()`로 불러오면 그 파일만 전체 런타임을 받습니다.',
         }),
       },
       {
@@ -556,13 +563,6 @@ akan quality baseline`,
         desc: l.trans({
           en: "A store file imports the entry, and the stores the entry's code names cannot be told; the reason in parentheses is the read to fix, as for `[reader]`. Moving the component out of the store file's imports also clears it.",
           ko: "스토어 파일이 이 엔트리를 import하는데, 엔트리 코드가 어떤 스토어를 쓰는지 알 수 없습니다. 괄호 안의 이유가 고칠 읽기이며 `[reader]`와 같은 방법으로 고칩니다. 스토어 파일이 그 컴포넌트를 import하지 않게 옮겨도 사라집니다.",
-        }),
-      },
-      {
-        name: "[lazy]",
-        desc: l.trans({
-          en: "The entry loads another file with `import()`, and that file keeps the whole runtime. Fix the file it names, which has its own line in the report.",
-          ko: "엔트리가 `import()`로 다른 파일을 불러오는데 그 파일이 전체 런타임을 유지합니다. 이름이 나온 그 파일을 고칩니다. 그 파일의 이유도 리포트에 따로 나옵니다.",
         }),
       },
       {

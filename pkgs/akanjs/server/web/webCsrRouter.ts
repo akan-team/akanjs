@@ -9,6 +9,8 @@ import { DevSurfacePolicy } from "../routing/devSurfacePolicy";
 import { SessionRefresh } from "../sessionRefresh";
 import { ArtifactRouting } from "./artifactRouting";
 import { CsrHeadWriter } from "./csrHead";
+import { FileNamePath } from "./fileNamePath";
+import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebRouteContext } from "./webRouteContext";
@@ -62,7 +64,7 @@ export class WebCsrRouter {
     return new WebCsrRouter(context, artifactDir, csrDir, WebArtifact.publicDir(appDir));
   }
 
-  routes(): HttpRoutes {
+  routes({ storedFiles = null }: { storedFiles?: StoredFiles | null } = {}): HttpRoutes {
     const context = this.#context;
     const csr = new WebCsrSurface(context, { devShell: null, builderRpc: () => null });
     const parts = new WebSurfaceParts(context, {
@@ -70,6 +72,7 @@ export class WebCsrRouter {
       rsc: null,
       csrDir: this.#csrDir,
       publicDir: this.#publicDir,
+      storedFiles,
     });
     const { siteFiles } = parts;
     return {
@@ -101,8 +104,7 @@ export class WebCsrRouter {
   //? under a locale and a route matches it. Without the locale `/:lang` alone would match `/missing.js`.
   #asksForPage(req: Request, url: URL): boolean {
     if (!WebCsrRouter.#reads(req)) return false;
-    const dest = req.headers.get("sec-fetch-dest");
-    if (dest) return dest === "document" || dest === "iframe" || dest === "frame";
+    if (req.headers.get("sec-fetch-dest")) return FileNamePath.isNavigation(req);
     //? `extname` reads no extension in a dot file (`/.env`), which is a file all the same.
     if (!path.basename(url.pathname).includes(".")) return true;
     const [, first = ""] = url.pathname.split("/");

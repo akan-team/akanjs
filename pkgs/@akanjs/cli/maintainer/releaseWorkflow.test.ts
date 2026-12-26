@@ -10,7 +10,9 @@ interface WorkflowStep {
   if?: string;
   uses?: string;
   run?: string;
+  with?: Record<string, string>;
   env?: Record<string, string>;
+  "timeout-minutes"?: number;
 }
 interface WorkflowJob {
   needs?: string | string[];
@@ -19,6 +21,7 @@ interface WorkflowJob {
   environment?: string;
   permissions?: Record<string, string>;
   steps?: WorkflowStep[];
+  "timeout-minutes"?: number;
 }
 interface Workflow {
   on: { workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> } };
@@ -32,6 +35,8 @@ const workflowsDir = path.join(repoRoot, ".github/workflows");
 const readYaml = async <Shape>(file: string) => Bun.YAML.parse(await Bun.file(file).text()) as Shape;
 const publishWorkflow = await readYaml<Workflow>(path.join(workflowsDir, "npm-publish.yml"));
 const jobs = publishWorkflow.jobs;
+const nightlyJobs = (await readYaml<Workflow>(path.join(workflowsDir, "nightly-e2e.yml"))).jobs;
+const canaryJobs = (await readYaml<Workflow>(path.join(workflowsDir, "bun-canary.yml"))).jobs;
 const expression = (body: string) => `$\{{ ${body} }}`;
 const needsOf = (job: string) => [jobs[job]?.needs ?? []].flat();
 const stepRun = (job: string, pick: (step: WorkflowStep) => boolean) => {
@@ -81,6 +86,8 @@ describe("npm-publish workflow", () => {
       Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
     );
     expect(granted).toEqual({
+      plan: { contents: "read", actions: "read" },
+      ci: { contents: "read", actions: "read" },
       publish: { "id-token": "write" },
       tag: { contents: "write" },
       release: { contents: "write" },
@@ -106,7 +113,7 @@ describe("npm-publish workflow", () => {
     expect(source).not.toContain("secrets.");
     expect(
       [...source.matchAll(/\$\{\{\s*([^}]*token[^}]*)\}\}/gi)].map(([, expression]) => expression?.trim()),
-    ).toEqual(["github.token", "github.token", "github.token"]);
+    ).toEqual(["github.token", "github.token", "github.token", "github.token"]);
     expect(source).not.toMatch(/echo[^\n]*(?:GH_TOKEN|NODE_AUTH_TOKEN|NPM_TOKEN)/);
   });
 
@@ -145,6 +152,7 @@ describe("npm-publish workflow", () => {
     expect(planSteps.at(-1)).toMatchObject({
       if: "steps.channel.outputs.channel == 'stable'",
       run: "bun run akan check-release",
+      env: { GH_TOKEN: expression("github.token") },
     });
     expect(planSteps.slice(1).every((step) => step.if === "steps.channel.outputs.channel == 'stable'")).toBe(true);
     const pack = jobs.pack?.steps?.find((step) => step.id === "pack");
@@ -265,6 +273,121 @@ describe("npm-publish workflow", () => {
           "publish akanjs-cli-4.0.0.tgz --tag rc --provenance",
         ],
       });
+    },
+  );
+});
+
+describe("nightly-e2e workflow", () => {
+  const naming = nightlyJobs["named-suites"]?.steps?.[0];
+  const suites = Object.keys(nightlyJobs).filter((job) => job !== "named-suites" && job !== "report");
+
+  test("every suite runs on schedule, can be named by hand, and is reported on", () => {
+    expect(naming?.env?.SUITES?.split(" ")).toEqual(suites);
+    expect(nightlyJobs.report?.needs).toEqual(suites);
+    for (const suite of suites)
+      expect(nightlyJobs[suite]?.if).toBe(
+        expression(`!inputs.suites || contains(format(' {0} ', inputs.suites), ' ${suite} ')`),
+      );
+  });
+
+  test("only a scheduled run on main can open or close the failure issue", () => {
+    expect(nightlyJobs.report?.if).toBe(
+      expression("always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'"),
+    );
+    expect(Object.keys(nightlyJobs).filter((job) => nightlyJobs[job]?.permissions)).toEqual(["report"]);
+  });
+
+  test("a step that runs a suite has a limit below its job's, so that a hang fails there with its log", () => {
+    const unlimited = Object.entries(nightlyJobs).flatMap(([job, { steps = [], "timeout-minutes": limit = 0 }]) =>
+      steps
+        .filter(({ run = "" }) => /bun test |bun run test[A-Z]|runAkan test /.test(run))
+        .filter((step) => (step["timeout-minutes"] ?? limit) >= limit)
+        .map(({ name, run }) => `${job}: ${name ?? run}`),
+    );
+    expect(unlimited).toEqual([]);
+  });
+
+  test.skipIf(!hasShellTools)("a run by hand that names no such suite fails", async () => {
+    const run = async (named: string) =>
+      await runStep(naming?.run ?? "", await tempDir(), { NAMED: named, SUITES: suites.join(" ") });
+
+    expect(await run("desktop-e2e gates")).toEqual({ exitCode: 0, stdout: "" });
+    expect(await run("desktop-e2e gate")).toEqual({
+      exitCode: 1,
+      stdout: `::error::No suite is named gate. The suites: ${suites.join(" ")}\n`,
+    });
+  });
+});
+
+describe("the failure issue of a scheduled workflow", () => {
+  const reports = {
+    "nightly-e2e.yml": nightlyJobs.report?.steps?.at(-1),
+    "bun-canary.yml": canaryJobs.report?.steps?.at(-1),
+  };
+
+  test("each workflow keeps an issue of its own, told of all its jobs", () => {
+    const kept = Object.entries(reports).map(([file, report]) => {
+      expect(report?.uses).toBe("./.github/actions/failure-issue");
+      expect(report?.with).toMatchObject({ workflow: file, results: expression("toJSON(needs)") });
+      return report?.with?.title;
+    });
+    expect(new Set(kept).size).toBe(kept.length);
+    expect(canaryJobs.report?.needs).toEqual(Object.keys(canaryJobs).filter((job) => job !== "report"));
+    expect(canaryJobs.report?.if).toBe(nightlyJobs.report?.if);
+  });
+
+  test.skipIf(!hasShellTools)(
+    "opens once, comments after that, closes on green, and tells of a job that never ran as of one that failed",
+    async () => {
+      const action = await readYaml<{ runs: { steps: WorkflowStep[] } }>(
+        path.join(repoRoot, ".github/actions/failure-issue/action.yml"),
+      );
+      const told = async (results: Record<string, string>, open: { number: number; title: string }[]) => {
+        const dir = await tempDir();
+        const gh = [
+          "#!/bin/bash",
+          `if [ "$1" = api ]; then cat "$ISSUES"; else echo "$1 $2 $([ "$2" = create ] || echo "$3")"; echo "\${@: -1}" > "$BODY"; fi`,
+        ];
+        await writeFile(path.join(dir, "gh"), gh.join("\n"));
+        await chmod(path.join(dir, "gh"), 0o755);
+        await writeFile(path.join(dir, "issues.json"), JSON.stringify(open));
+        const { stdout, exitCode } = await runStep(action.runs.steps[0]?.run ?? "", dir, {
+          PATH: `${dir}:${process.env.PATH}`,
+          ISSUES: path.join(dir, "issues.json"),
+          BODY: path.join(dir, "body.md"),
+          RESULTS: JSON.stringify(
+            Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result }])),
+          ),
+          TITLE: "Suites are failing",
+          WORKFLOW: "nightly-e2e.yml",
+          RUN_URL: "https://github.test/runs/1",
+          GITHUB_REPOSITORY: "akan-team/akanjs",
+          GITHUB_REF_NAME: "main",
+          GITHUB_SHA: "abc",
+        });
+        expect(exitCode).toBe(0);
+        const body = Bun.file(path.join(dir, "body.md"));
+        const jobs = (await body.exists())
+          ? (await body.text()).split("\n").filter((line) => line.startsWith("- "))
+          : [];
+        return [stdout.trim(), ...jobs];
+      };
+      const mine = [
+        { number: 3, title: "Another issue" },
+        { number: 8, title: "Suites are failing" },
+      ];
+
+      const cancelled = "- `images`: cancelled";
+      expect(await told({ gates: "failure", images: "success" }, [])).toEqual(["issue create", "- `gates`: failure"]);
+      expect(await told({ gates: "failure", images: "cancelled" }, mine)).toEqual([
+        "issue comment 8",
+        "- `gates`: failure",
+        cancelled,
+      ]);
+      expect(await told({ gates: "success", images: "success" }, mine)).toEqual(["issue close 8"]);
+      expect(await told({ gates: "success", images: "success" }, [])).toEqual([""]);
+      expect(await told({ gates: "success", images: "cancelled" }, mine)).toEqual(["issue comment 8", cancelled]);
+      expect(await told({ gates: "success", images: "cancelled" }, [])).toEqual(["issue create", cancelled]);
     },
   );
 });

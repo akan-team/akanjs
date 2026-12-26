@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+import { isRecord } from "akanjs/common";
 import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
 import { realOrResolved } from "./codePaths";
 import { COMMAND_TOOLS } from "./CodeToolKind";
@@ -133,8 +134,8 @@ const targetsOf = (args: unknown): string[] => {
     const v = stringArg(args, key);
     if (v) out.push(v);
   }
-  if (args && typeof args === "object" && "paths" in args && Array.isArray((args as { paths?: unknown }).paths)) {
-    for (const item of (args as { paths: unknown[] }).paths) {
+  if (args && typeof args === "object" && "paths" in args && Array.isArray(args.paths)) {
+    for (const item of args.paths) {
       if (typeof item === "string" && item.trim()) out.push(item);
     }
   }
@@ -531,29 +532,29 @@ export class CodePolicyEngine {
     this.#restricted = folders.map((folder) => path.resolve(this.#workspaceRoot, folder));
   }
 
+  get workspaceRoot() {
+    return this.#workspaceRoot;
+  }
+
   static parseFile(file: string): CodePolicyConfig | undefined {
     if (!existsSync(file)) return undefined;
     try {
       const parsed = Bun.JSONC.parse(readFileSync(file, "utf8"));
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        throw new Error("Expected a JSON object at top level.");
-      const rec = parsed as Record<string, unknown>;
-      if (rec.rules !== undefined) {
-        if (!Array.isArray(rec.rules)) throw new Error('"rules" must be an array.');
-        for (const rule of rec.rules) {
-          if (!rule || typeof rule !== "object" || Array.isArray(rule))
-            throw new Error("Each policy rule must be an object.");
-          const entry = rule as Record<string, unknown>;
-          if (typeof entry.tool !== "string" || !isValidEffect(entry.effect))
+      if (!isRecord(parsed)) throw new Error("Expected a JSON object at top level.");
+      if (parsed.rules !== undefined) {
+        if (!Array.isArray(parsed.rules)) throw new Error('"rules" must be an array.');
+        for (const rule of parsed.rules) {
+          if (!isRecord(rule)) throw new Error("Each policy rule must be an object.");
+          if (typeof rule.tool !== "string" || !isValidEffect(rule.effect))
             throw new Error('Each policy rule needs string "tool" and "effect" (allow|ask|deny).');
-          if (entry.match !== undefined && typeof entry.match !== "string")
+          if (rule.match !== undefined && typeof rule.match !== "string")
             throw new Error('Policy rule "match" must be a string.');
         }
       }
-      if (rec.restrictedFolders !== undefined) {
+      if (parsed.restrictedFolders !== undefined) {
         if (
-          !Array.isArray(rec.restrictedFolders) ||
-          !rec.restrictedFolders.every((folder) => typeof folder === "string")
+          !Array.isArray(parsed.restrictedFolders) ||
+          !parsed.restrictedFolders.every((folder) => typeof folder === "string")
         )
           throw new Error('"restrictedFolders" must be an array of strings.');
       }

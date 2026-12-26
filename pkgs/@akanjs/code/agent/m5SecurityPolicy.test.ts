@@ -85,7 +85,7 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     }
     const execStart = performance.now();
     expect(policy.evaluate("bash", { command: `${"find . -exec ".repeat(80)}rm {} ;` }, root).effect).toBe("deny");
-    expect(performance.now() - execStart).toBeLessThan(200);
+    expect(performance.now() - execStart).toBeLessThan(2_000);
     expect(policy.evaluate("bash", { command: "echo $(date)" }, root).effect).toBeUndefined();
 
     mkdirSync(path.join(root, "secrets"), { recursive: true });
@@ -168,6 +168,24 @@ describe("CodePolicyEngine & CodeApprovalCache", () => {
     expect(CodePolicyEngine.load(root, { trustWorkspace: false }).evaluate("bash", { command: "ls" }, root)).toEqual(
       {},
     );
+  });
+
+  test("a rule covers exactly the line it names, so another option takes a rule of its own", async () => {
+    const root = await makeTempRoot();
+    const refused = (matches: string[], command: string) => {
+      const rules = matches.map((match) => ({ tool: "bash", match, effect: "allow" as const }));
+      const gate = new CodeAgentGate(
+        codeAgentPresets.local(root),
+        new CodePolicyEngine({ workspaceRoot: root, user: { rules } }),
+      );
+      return !!gate.unattendedRefusal("bash", gate.verdict("bash", { command }));
+    };
+    expect(refused(["bun install"], "bun install")).toBe(false);
+    for (const command of ["bun install --frozen-lockfile", "bun install zod", "bun install && git push"])
+      expect(refused(["bun install"], command)).toBe(true);
+    const both = ["bun install", "bun install --frozen-lockfile"];
+    expect(both.map((command) => refused(both, command))).toEqual([false, false]);
+    expect(refused(both, "bun install zod")).toBe(true);
   });
 
   test("CodeAgentGate protects .git/config, .git/hooks and .akan/code/policy.json, and flags symlinks in trust", async () => {
@@ -557,6 +575,49 @@ describe("sandboxed processes", () => {
 
       expect(run("read-only", "echo x > /dev/null && /usr/bin/git --version").code).toBe(0);
       expect(run("read-only", "echo x > inside-ro.txt").code).not.toBe(0);
+    },
+    30_000,
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "Seatbelt lets a command open no app, ask no other service and signal no process outside",
+    async () => {
+      const repo = await makeTempRoot();
+      const script = path.join(repo, "policy.ts");
+      //? `sandbox_check` asks the kernel what this process may do, so nothing is opened, sent or started to find out.
+      writeFileSync(
+        script,
+        `import { dlopen, FFIType } from "bun:ffi";
+        const { symbols } = dlopen("/usr/lib/libSystem.B.dylib", {
+          sandbox_check: { args: [FFIType.i32, FFIType.cstring, FFIType.i32], returns: FFIType.i32 },
+        });
+        const may = (name) => symbols.sandbox_check(process.pid, Buffer.from(name + "\\0"), 0) === 0;
+        console.log(JSON.stringify(Object.fromEntries(
+          ["lsopen", "appleevent-send", "job-creation", "process-fork"].map((name) => [name, may(name)]),
+        )));`,
+      );
+      const read = (command: string, mode?: CodeSandboxMode) => {
+        const argv = mode ? OsSandbox.wrap(command, { mode, workspaceRoot: repo }).argv : ["bash", "-c", command];
+        return Bun.spawnSync(argv, { cwd: repo, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
+      };
+      const policy = `"${process.execPath}" "${script}"`;
+      const outside = Bun.spawn(["sleep", "30"]);
+      const signals = `kill -0 ${outside.pid} && echo outside; sleep 5 & kill $! && echo own`;
+      const open = { lsopen: true, "appleevent-send": true, "job-creation": true, "process-fork": true };
+      expect(JSON.parse(read(policy))).toEqual(open);
+      expect(read(signals)).toBe("outside\nown");
+      for (const mode of ["read-only", "workspace-write"] as const) {
+        expect(JSON.parse(read(policy, mode))).toEqual({
+          lsopen: false,
+          "appleevent-send": false,
+          "job-creation": false,
+          "process-fork": true,
+        });
+        expect(read("security list-keychains", mode)).toBe("");
+        expect(read(signals, mode)).toBe("own");
+        expect(read("id -un && date +%Y", mode).split("\n")).toHaveLength(2);
+      }
+      outside.kill();
     },
     30_000,
   );

@@ -1,12 +1,13 @@
+import { isRecord } from "./isRecord";
+
 export const stableStringify = (value: unknown): string => {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`;
-  const source = value as Record<string, unknown>;
+  if (!isRecord(value)) return JSON.stringify(value) ?? "null";
   // Dropped as JSON.stringify drops them, so a value hashes like the copy of it stored as JSON and read back.
-  const entries = Object.keys(source)
-    .filter((key) => !["undefined", "function", "symbol"].includes(typeof source[key]))
+  const entries = Object.keys(value)
+    .filter((key) => !["undefined", "function", "symbol"].includes(typeof value[key]))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-    .map((key) => `${JSON.stringify(key)}:${stableStringify(source[key])}`);
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`);
   return `{${entries.join(",")}}`;
 };
 

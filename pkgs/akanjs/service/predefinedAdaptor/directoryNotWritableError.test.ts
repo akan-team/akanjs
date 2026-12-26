@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { SqliteDatabase } from "./database.adaptor";
 import { DirectoryNotWritableError } from "./directoryNotWritableError";
 import { SolidDatabase } from "./solidDatabase";
@@ -37,7 +38,7 @@ describe.skipIf(uid === undefined || uid === 0)("a directory the server cannot w
   });
   afterEach(() => {
     chmodSync(readOnly, 0o755);
-    rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   const expectRefused = (error: unknown, target = readOnly) => {
     expect(DirectoryNotWritableError.is(error, "directoryNotWritable")).toBe(true);

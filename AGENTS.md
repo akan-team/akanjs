@@ -14,6 +14,8 @@ by `akan agent install`; edit anything outside the markers freely.
   deployment templates, edge configs and the Jenkins env/secret scripts.
 - devkit owns assets and engines — templates, guidelines, workflow specs, scanners and analysis; the CLI owns commands,
   prompts and terminal output. devkit never imports from `pkgs/@akanjs/cli` (`devkitImports.test.ts`).
+  `typescript` is imported by devkit's `util/typescript.ts` alone, whose functions parse, walk, print and build programs
+  for devkit, the CLI and the scripts; the language core and the extension have their own (`typescriptImports.test.ts`).
 - A CLI area runs `<area>.command.ts` → `<area>.script.ts` → `<area>.runner.ts`. The command declares flags and calls
   its script; the script prompts, prints and composes runners; the runner does the work — files, processes, network —
   and returns data. A runner never imports a script or `@inquirer/prompts`, and a command never imports a runner
@@ -35,15 +37,17 @@ by `akan agent install`; edit anything outside the markers freely.
   fails while it is stale.
 - `akan verify @akanjs/cli` lints and typechecks one package. Tests run with `bun run akan test <pkg> [files]` from
   the root, which also removes what they leave in the temp folder; never plain `bun test` from the root.
-- `apps/akan/public/llms/**` and `llms-full.txt` mirror the docs pages under `apps/akan/page/(docs)`. After changing
-  a docs page run `bun apps/akan/script/generateLlms.ts` (after `akan sync akan` in a fresh checkout) and commit the
-  result; CI's `Sync is clean` job fails while the mirror is behind.
+- The docs site serves `docs-search-index.json`, `llms.txt`, `llms-full.txt` and `llms/**` from `apps/akan/public`.
+  `bun run docs:files` writes them from `apps/akan/page/(docs)`: the deploy runs it, and so do you before you open the
+  search or the MCP tools of a local site. They are git-ignored; never commit one. After a change to a sample run
+  `checkDocsSamples.ts`, which typechecks every one, and `checkDocsQuotes.ts` beside it. A name a changeset adds stands
+  on a docs page or in `docsNamesAllowlist.json`, an `API-breaking:` one on the upgrade page: `checkDocsNames.ts --base <branch>`.
 - The managed block below, `.claude/rules/akan/`, `.cursor/rules/akan-*.mdc`, `.claude/skills/` and
   `.agents/skills/` are generated from `pkgs/@akanjs/devkit/guidelines/conventions/` (`core.md`, `rules/*.md`) and
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.
 
 <!-- akan:agent:start -->
-<!-- akan:agent:version 4.0.0 -->
+<!-- akan:agent:version 4.0.1 -->
 
 ## Workspace
 

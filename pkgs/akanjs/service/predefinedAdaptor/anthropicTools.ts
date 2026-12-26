@@ -1,3 +1,4 @@
+import type { AnthropicCacheMarked } from "./anthropicCache";
 import type { AgentWireTool, LlmTurnRequest } from "./llm.adaptor";
 
 export interface AnthropicToolChange {
@@ -8,7 +9,7 @@ export interface AnthropicToolMessage {
   role: "system";
   content: AnthropicToolChange[];
 }
-export interface AnthropicTool {
+export interface AnthropicTool extends AnthropicCacheMarked {
   name: string;
   description?: string;
   input_schema: Record<string, unknown>;

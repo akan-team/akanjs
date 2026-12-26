@@ -34,7 +34,12 @@ export class SlowStatementLog {
   }
 
   //? Security: the line carries the normalized text only, every value a `?`; bound parameters never reach it.
-  log(stat: StatementStat, site: SiteSeries, { durationMs, waitMs, rows, trace }: SlowStatement, now = Date.now()) {
+  log(
+    stat: StatementStat,
+    site: SiteSeries,
+    { durationMs, waitMs, rows, trace }: SlowStatement,
+    now = performance.now(),
+  ) {
     if (now - stat.slowLoggedAt < SlowStatementLog.repeatWindowMs) {
       stat.slowSuppressed += 1;
       return;

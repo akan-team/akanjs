@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cpuMsOf } from "../test/testHelpers";
 import { PipelinePattern } from "./PipelinePattern";
 
 describe("PipelinePattern", () => {
@@ -28,11 +29,12 @@ describe("PipelinePattern", () => {
   });
 
   test("a pattern of many stars costs its length per character, never backtracking", () => {
-    const started = performance.now();
-    expect(PipelinePattern.matches("*a*a*a*a*a*a*a*a*a*a*a*a*b", "a".repeat(40))).toBe(false);
-    expect(PipelinePattern.matchesAny(["**a**a**a**a**a**a**a**a**b"], [`${"a/".repeat(2048)}a`])).toBe(false);
-    expect(PipelinePattern.matches("*a*a*a*a*a*a*a*a*a*a*a*a*b", `${"a".repeat(40)}b`)).toBe(true);
-    expect(performance.now() - started).toBeLessThan(1000);
+    const match = () => {
+      expect(PipelinePattern.matches("*a*a*a*a*a*a*a*a*a*a*a*a*b", "a".repeat(40))).toBe(false);
+      expect(PipelinePattern.matchesAny(["**a**a**a**a**a**a**a**a**b"], [`${"a/".repeat(2048)}a`])).toBe(false);
+      expect(PipelinePattern.matches("*a*a*a*a*a*a*a*a*a*a*a*a*b", `${"a".repeat(40)}b`)).toBe(true);
+    };
+    expect(cpuMsOf(match)).toBeLessThan(1000);
   });
 
   test("`?` is one character but `/`", () => {

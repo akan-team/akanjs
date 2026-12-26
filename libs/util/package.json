@@ -3,15 +3,14 @@
   "name": "@util",
   "version": "0.0.1",
   "dependencies": {
-    "@aws-sdk/client-cloudfront": "^3.1049.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@firebase/app": "^0.16.3",
+    "@firebase/messaging": "^0.13.3",
     "@react-google-maps/api": "^2.20.8",
     "chart.js": "^4.5.1",
     "chartjs-adapter-dayjs-4": "^1.0.4",
-    "firebase": "^13.0.0",
-    "firebase-admin": "^13.10.0",
     "jose": "^6.2.3",
     "nodemailer": "^10.1.4",
     "pigeon-maps": "^0.22.1",
@@ -24,8 +23,8 @@
     "react-lottie-player": "^2.1.0",
     "react-pdf": "^10.4.1",
     "react-to-print": "^3.3.0",
-    "solapi": "^5.5.4",
-    "swiper": "^12.1.4"
+    "swiper": "^12.1.4",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@octokit/webhooks-types": "^7.6.1"

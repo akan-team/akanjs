@@ -25,7 +25,7 @@ export class VerifyStyleClasses {
       (diagnostic) => diagnostic.severity === "warning" && diagnostic.category === VerifyStyleClasses.#rule,
     );
     if (!flagged.length) return diagnostics;
-    const defined = await VerifyStyleClasses.#definedClasses(root, cssDirs);
+    const defined = await VerifyStyleClasses.definedClasses(root, cssDirs);
     if (!defined.size) return diagnostics;
     const sources = new Map<string, Buffer | null>();
     const dropped = new Set<LintDiagnostic>();
@@ -43,17 +43,17 @@ export class VerifyStyleClasses {
       const legacy = span
         .split(VerifyStyleClasses.#tokenSeparator)
         .filter((token) => token && daisyuiComponentClass.test(token));
-      if (legacy.length && legacy.every((token) => defined.has(VerifyStyleClasses.#classNameOf(token))))
+      if (legacy.length && legacy.every((token) => defined.has(VerifyStyleClasses.classNameOf(token))))
         dropped.add(diagnostic);
     }
     return dropped.size ? diagnostics.filter((diagnostic) => !dropped.has(diagnostic)) : diagnostics;
   }
 
-  static #classNameOf(token: string) {
+  static classNameOf(token: string) {
     return token.replace(/^.*:/, "").replace(/^!|!$/g, "").replace(/\/.*$/, "");
   }
 
-  static async #definedClasses(root: string, dirs: string[]): Promise<Set<string>> {
+  static async definedClasses(root: string, dirs: string[]): Promise<Set<string>> {
     const names = new Set<string>();
     for (const dir of new Set(dirs)) {
       const cwd = path.join(root, dir);

@@ -120,6 +120,20 @@ const textOf = (content: unknown) => {
     .trim();
 };
 
+/** A path is read here rather than by the host, so a browser and a terminal hand the core the same thing. */
+const attachmentsOf = async (images: CodeAgentImage[] | undefined) =>
+  await Promise.all(
+    (images ?? []).map(async (image) => {
+      if ("data" in image) return { type: "image" as const, data: image.data, mimeType: image.mime };
+      const file = Bun.file(image.path);
+      return {
+        type: "image" as const,
+        data: Buffer.from(await file.arrayBuffer()).toString("base64"),
+        mimeType: file.type || "image/png",
+      };
+    }),
+  );
+
 export class CodeAgent {
   readonly #profile: CodeAgentProfile;
   readonly #gate: CodeAgentGate;
@@ -442,6 +456,11 @@ export class CodeAgent {
     await this.#prompt(message, images, { kind: "prompt", ...(requestId ? { requestId } : {}) }, deliverAs);
   }
 
+  /** No tool call runs before `ready` settles: a checkpoint still being taken would hold the agent's own edits. */
+  holdTools(ready: Promise<unknown>) {
+    this.#gate.hold(ready);
+  }
+
   /** A message for a session at work: read between its tool calls when a turn runs, a prompt of its own otherwise. */
   async steer(message: string) {
     const session = this.#require();
@@ -459,7 +478,7 @@ export class CodeAgent {
     const session = this.#require();
     // From the first prompt, not the answer, so the session is not nameless while it is worth watching.
     if (!session.sessionName && message.trim()) this.setName(codeAgentSessionName(message));
-    const attachments = await CodeAgent.#attachments(images);
+    const attachments = await attachmentsOf(images);
     const options = attachments.length ? { images: attachments } : {};
     const withdraw = this.#inputs.add(message, origin);
     try {
@@ -676,22 +695,6 @@ export class CodeAgent {
     });
   }
 
-  /** A path is read here rather than by the host, so a browser and a terminal hand the core the same thing. */
-  static async #attachments(images: CodeAgentImage[] | undefined) {
-    if (!images?.length) return [];
-    return await Promise.all(
-      images.map(async (image) => {
-        if ("data" in image) return { type: "image" as const, data: image.data, mimeType: image.mime };
-        const file = Bun.file(image.path);
-        return {
-          type: "image" as const,
-          data: Buffer.from(await file.arrayBuffer()).toString("base64"),
-          mimeType: file.type || "image/png",
-        };
-      }),
-    );
-  }
-
   #require() {
     if (!this.#session) throw new Error("CodeAgent is not started");
     return this.#session;
@@ -701,7 +704,10 @@ export class CodeAgent {
     return {
       name: "akan-profile-gate",
       factory: (pi: ExtensionAPI) => {
-        pi.on("tool_call", async (event) => {
+        pi.on("tool_call", async (event, { signal }) => {
+          await this.#gate.opened(signal);
+          if (signal?.aborted)
+            return this.#refuse(event.toolCallId, event.toolName, event.input, "The turn was stopped.");
           const verdict = this.#gate.verdict(event.toolName, event.input);
           if (verdict.block) return this.#refuse(event.toolCallId, event.toolName, event.input, verdict.block);
           if (!verdict.approval) return undefined;

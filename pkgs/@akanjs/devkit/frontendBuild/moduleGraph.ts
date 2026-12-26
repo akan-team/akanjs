@@ -36,9 +36,19 @@ export class ModuleGraph {
     return this.#inputsByPath.get(this.#absOf(file)) ?? [];
   }
 
+  /** The inputs one imports, but for those it asks for with `import()`. */
+  importsOf(input: string): string[] {
+    return this.#imports.get(input) ?? [];
+  }
+
   /** The modules with code in the chunk, in the order it runs: Bun also lists ones it left nothing of. */
   codeIn(chunk: string): string[] {
     return this.#codeByChunk.get(chunk) ?? [];
+  }
+
+  /** The first by name of the modules with code in the chunk: no other chunk of the bundle has it. */
+  firstIn(chunk: string): string | undefined {
+    return this.codeIn(chunk).toSorted()[0];
   }
 
   /** The chunks holding what the inputs import, in the order they run: a module left without code leads to its own. */

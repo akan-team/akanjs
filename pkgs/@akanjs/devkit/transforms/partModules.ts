@@ -1,5 +1,6 @@
 import path from "node:path";
 import { moduleRoleOf } from "akanjs/common";
+import type { KeptFiles } from "./keptFiles";
 import { ModuleParts } from "./moduleParts";
 import { PartImports, type PartImportsOptions } from "./partImports";
 
@@ -14,8 +15,8 @@ export interface PartModulesOptions {
   resolve: PartImportsOptions["resolve"];
   //? A file as its bundle loads it, read once per bundle; null for one the bundler loads itself.
   read: (file: string) => Promise<PartSource | null>;
-  //? Parts by file and source text, shared by the bundles of one build: most files read the same in each.
-  cache: Map<string, ModuleParts | null>;
+  //? Shared by the bundles of one build: most files read the same in each.
+  files: Pick<KeptFiles, "parts" | "asks">;
 }
 
 interface Loaded extends PartSource {
@@ -35,6 +36,7 @@ export class PartModules {
     this.#options = options;
     this.#imports = new PartImports({
       resolve: options.resolve,
+      asks: options.files.asks,
       partsOf: async (file) => (this.#splits(file) ? ((await this.#loadedOf(file))?.parts ?? null) : null),
     });
   }
@@ -81,10 +83,10 @@ export class PartModules {
 
   #partsOf(file: string, source: string): ModuleParts | null {
     const key = `${file}\n${Bun.hash(source).toString(36)}`;
-    const known = this.#options.cache.get(key);
+    const known = this.#options.files.parts.get(key);
     if (known !== undefined) return known;
     const parts = ModuleParts.read(source, file);
-    this.#options.cache.set(key, parts);
+    this.#options.files.parts.set(key, parts);
     return parts;
   }
 }

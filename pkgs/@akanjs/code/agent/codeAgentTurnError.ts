@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import type { CodeAgentErrorKind, CodeAgentTurnError } from "../wire";
 
 //? The engine keeps only the provider's text: Anthropic's SDK writes `402 {"type":"error",…}`, the OpenAI-style
@@ -11,8 +12,7 @@ const contextPattern =
   /prompt (?:is )?too long|request_too_large|context window|maximum context length|context[_ ]length[_ ]exceeded|input is too long|too many tokens|token limit exceeded|exceeds the maximum allowed input|greater than the context length/i;
 const authPattern = /auth|permission|api[_ -]?key|unauthori[sz]ed|forbidden/i;
 
-const recordOf = (value: unknown) =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+const recordOf = (value: unknown) => (isRecord(value) ? value : undefined);
 
 const codeOf = (text: string) => {
   const start = text.indexOf("{");

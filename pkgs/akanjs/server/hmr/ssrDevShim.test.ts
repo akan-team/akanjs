@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
+import { pass, passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { SsrDevShim } from "./ssrDevShim";
+
+useFakeClock();
 
 interface FakeRegistry {
   modules: Map<string, unknown>;
@@ -66,8 +69,12 @@ const createPage = (pageFetch: typeof fetch = fetch) => {
     script.dispatchEvent(new window.Event("load") as unknown as Event);
   };
   const fail = (index: number) => scripts[index]?.dispatchEvent(new window.Event("error") as unknown as Event);
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-  return { self, scripts, fail, baseLoads, baseRequire, install, load, settle };
+  const settle = () => pass(1);
+  const appended = async (count: number) => {
+    for (let waited = 0; scripts.length < count && waited < 10_000; waited += 50) await pass(50);
+    expect(scripts.length).toBeGreaterThanOrEqual(count);
+  };
+  return { self, scripts, fail, baseLoads, baseRequire, install, load, settle, appended };
 };
 
 const manifest = { version: 1 as const, generation: 7, vendorFile: "vendor-abc.js", entries: {}, epoch: 42 };
@@ -154,11 +161,11 @@ describe("SsrDevShim", () => {
     page.install(SsrDevShim.script(null, []));
     const boot = (page.self.__webpack_chunk_load__ as (id: string) => Promise<void>)("ssr-dev");
     page.load(0);
-    while (page.scripts.length < 2) await page.settle();
+    await page.appended(2);
     expect(asked).toBe(3);
     expect(page.scripts[1]?.getAttribute("src")).toBe("/_akan/ssr-dev/vendor-new.js");
     page.load(1);
-    while (page.scripts.length < 3) await page.settle();
+    await page.appended(3);
     expect(page.scripts[2]?.getAttribute("src")).toBe("/_akan/ssr-dev/app.js?g=3");
     page.load(2);
     await boot;
@@ -172,19 +179,21 @@ describe("SsrDevShim", () => {
     const boot = (page.self.__webpack_chunk_load__ as (id: string) => Promise<void>)("ssr-dev");
     page.load(0);
     const fail = async (index: number) => {
-      while (page.scripts.length <= index) await page.settle();
+      await page.appended(index + 1);
       page.fail(index);
     };
     await fail(1);
-    while (page.scripts.length < 3) await Bun.sleep(50);
+    await page.appended(3);
     expect(page.scripts[2]?.getAttribute("src")).toBe("/_akan/ssr-dev/vendor-next.js");
     await fail(2);
     await fail(3);
     await fail(4);
     expect(
-      await boot.then(
-        () => "booted",
-        () => "failed",
+      await passUntil(
+        boot.then(
+          () => "booted",
+          () => "failed",
+        ),
       ),
     ).toBe("failed");
     expect(page.self.__AKAN_SSR_BOOT_FAILED__).toEqual({ generation: 8, epoch: 43 });
@@ -297,7 +306,7 @@ describe("SsrDevShim", () => {
     page.load(1);
     await page.settle();
     page.load(2);
-    await boot;
+    await passUntil(boot);
     expect(reloads).toBe(0);
     expect(asked).toBe(5);
   }, 10_000);
@@ -311,13 +320,13 @@ describe("SsrDevShim", () => {
     page.install(SsrDevShim.script(manifest, []));
     const boot = (page.self.__webpack_chunk_load__ as (id: string) => Promise<void>)("ssr-dev");
     page.fail(0);
-    while (page.scripts.length < 2) await Bun.sleep(20);
+    await page.appended(2);
     expect(asked).toBe(1);
     expect(page.scripts[1]?.getAttribute("src")).toBe(SsrDevShim.runtimeUrl);
     page.load(1);
-    while (page.scripts.length < 3) await page.settle();
+    await page.appended(3);
     page.load(2);
-    while (page.scripts.length < 4) await page.settle();
+    await page.appended(4);
     page.load(3);
     await boot;
     expect(page.self.__AKAN_SSR_BOOT_FAILED__).toBeUndefined();

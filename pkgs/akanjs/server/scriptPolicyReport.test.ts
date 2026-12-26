@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, type Mock, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { Logger } from "akanjs/common";
 import { SignalContext } from "../signal/signalContext";
 import { ScriptPolicyReport } from "./scriptPolicyReport";
@@ -161,7 +161,6 @@ describe("ScriptPolicyReport per address", () => {
   });
   afterEach(() => {
     SignalContext.setHttpPeerResolver(null);
-    setSystemTime();
   });
 
   test("takes a page's reports as before, then answers 429 with Retry-After and leaves the body unread", async () => {
@@ -177,12 +176,15 @@ describe("ScriptPolicyReport per address", () => {
   });
 
   test("takes an address again once its window has passed", async () => {
-    setSystemTime(new Date("2026-12-20T00:00:00Z"));
+    const startedAt = Math.ceil(performance.now());
+    const clock = spyOn(performance, "now").mockReturnValue(startedAt);
     await statusesFrom("198.51.100.3", ScriptPolicyReport.perAddress);
     expect(await statusesFrom("198.51.100.3", 1)).toEqual([429]);
 
-    setSystemTime(new Date(Date.now() + ScriptPolicyReport.windowMs));
-    expect(await statusesFrom("198.51.100.3", 1)).toEqual([204]);
+    clock.mockReturnValue(startedAt + ScriptPolicyReport.windowMs);
+    const again = await statusesFrom("198.51.100.3", 1);
+    clock.mockRestore();
+    expect(again).toEqual([204]);
   });
 
   test("forgets the oldest address rather than grow past its bound", async () => {

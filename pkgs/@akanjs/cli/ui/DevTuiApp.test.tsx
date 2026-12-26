@@ -16,6 +16,7 @@ const lineOf = (seq: number, app: string, text: string, source = HOST_SOURCE): D
   app,
   source,
   kind: "stdout",
+  isError: false,
   text,
 });
 

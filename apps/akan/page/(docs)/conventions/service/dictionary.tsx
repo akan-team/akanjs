@@ -89,14 +89,13 @@ export default page()
         en: (
           <>
             <strong>Every stage is optional.</strong> Write the ones the module has something for:{" "}
-            <code>_security</code> writes only <code>.endpoint()</code>, and <code>_localFile</code> has no{" "}
-            <code>.translate()</code>.
+            <code>_localFile</code> has endpoints and errors and no <code>.translate()</code>.
           </>
         ),
         ko: (
           <>
-            <strong>모든 단계는 선택입니다.</strong> 담을 것이 있는 단계만 씁니다. <code>_security</code>는{" "}
-            <code>.endpoint()</code>만 쓰고, <code>_localFile</code>에는 <code>.translate()</code>가 없습니다.
+            <strong>모든 단계는 선택입니다.</strong> 담을 것이 있는 단계만 씁니다. <code>_localFile</code>에는
+            endpoint와 error가 있고 <code>.translate()</code>는 없습니다.
           </>
         ),
       }),

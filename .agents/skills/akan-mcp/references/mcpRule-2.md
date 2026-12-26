@@ -43,7 +43,7 @@ delegates to lives in `akanjs/server` (`OAuthAuthorize`, `OAuthToken`, `OAuthReg
   server parks the request and redirects to the consent page (via `signinPath?redirect=` when anonymous) → the user
   allows → `redirect_uri?code&state&iss` → the client posts the code and its PKCE verifier to `/oauth/token` → an
   access token (1h, `aud` = the MCP resource, `iss`, `client_id`, `sub`, and the account's `self`/`me`) plus a
-  rotating refresh token (30d; reuse revokes the family). The token is the app's own access JWT, so
+  rotating refresh token (30d; reuse revokes the family), unless the client's `grant_types` leave `refresh_token` out. The token is the app's own access JWT, so
   `AccountMiddleware` and every guard read it exactly as a browser session; nothing is scoped.
 - **Invariants:** an authorization request lives ten minutes, binds to the first signed-in account that opens it,
   and is decided once; a code lives sixty seconds and is consumed on first exchange even if that exchange fails; a
@@ -51,19 +51,20 @@ delegates to lives in `akanjs/server` (`OAuthAuthorize`, `OAuthToken`, `OAuthReg
   bound to the client it was issued to. A `client_id` that is an HTTPS URL with a path is fetched as a metadata
   document: the name is judged first (no address literal, no reserved suffix, no port), then resolved, and refused
   when any address is private, loopback, link-local, CGNAT or multicast; the fetch then connects to the address that was
-  checked, or by name through `HTTPS_PROXY`, which has to refuse private addresses itself.
+  checked, or by name through `HTTPS_PROXY`, which has to refuse private addresses itself. While the document cannot be
+  read, grants that exist go on with the copy last read, for 30 days, and a new sign-in is answered 503.
 - **Per-app configuration** goes in `env.server.*` under `oauth`: `consentPath` and `signinPath` (with the basePath
   when the app has one — `/office/oauth/consent`), `clients` (pre-registered, with an optional `clientSecret`),
-  `dynamicRegistration` (on by default: Claude Code and claude.ai register themselves), `allowedRedirectSchemes`
+  `dynamicRegistration` (on by default, for clients without a metadata document), `allowedRedirectSchemes`
   (`["cursor"]` by default, for Cursor's desktop callback), `accessTokenSeconds` (3600, also how long a revoked
   access token can outlive its grant), `clientIdMetadata: { enabled, refusePrivateAddresses }` (both on; `enabled:
-  false` turns Client ID Metadata Documents off and the metadata stops advertising them — Claude Code then registers
+  false` turns Client ID Metadata Documents off and the metadata stops advertising them — Claude then registers
   dynamically instead), `issuer` and `resource` (only when a tunnel or an edge makes the derived origin wrong, since
   an MCP client compares the issuer byte for byte), `enabled: false` to take the server and the `/mcp` credential
   requirement away together. The signin page must honour `?redirect=` to return the user to the consent page.
-- **Clients:** Claude Code — `claude mcp add --transport http <name> <origin>/mcp` and nothing else; it registers,
-  opens the browser to `http://localhost:<port>/callback`, refreshes on 401. claude.ai — a custom connector by URL
-  (needs public HTTPS; DCR or the Advanced-settings client id/secret; callback
+- **Clients:** Claude Code — `claude mcp add --transport http <name> <origin>/mcp` and nothing else; it names its
+  metadata document, opens the browser to `http://localhost:<port>/callback`, refreshes on 401. claude.ai — a custom connector by URL
+  (needs public HTTPS; its metadata document, or the client id/secret entered with the connector; callback
   `https://claude.ai/api/mcp/auth_callback`). Cursor — the URL alone (DCR with a `cursor://` redirect), or a
   pre-registered client in `mcp.json` `auth` with `http://localhost:8787/callback` /
   `https://www.cursor.com/agents/mcp/oauth/callback` registered. A first-party browser token no longer opens `/mcp`
@@ -89,6 +90,8 @@ call what, since guards, `Person` and the rate limit apply as at the root.
   asks before each write; `readTool` runs a published query at once and refuses a mutation (`notReadOnly`).
   `keywords` adds words a tool is found by — the users' language, Korean included. The found set lives in the app's
   cache for 24 hours per credential (per address without `auth.verify`), and in the process when there is no cache.
+  With `modern: true` a client of `2026-07-28` keeps the listing it was first given: put every write it needs in
+  `listed` or on a shelf.
 
 ## Page Prompts — `page().prompt()`
 **A prompt is a screen.** There is no `prompt()` on `endpoint()`: the page file declares it —
@@ -257,4 +260,4 @@ schedule. A page's `page().app()` tools are left out: `/mcp` `tools/list` shows 
   resolved, never client input, and resolve a stored one again before reusing it: a revoked session is not noticed.
   Its `machine` field is removed, since only a verified machine token may set one.
 - **`headers` are forwarded without `authorization`, `cookie` and `origin`**; `ip` is what `getClientIp()` and an
-  ip-scoped `rateLimit` read, unknown by default.
+  ip-scoped `rateLimit` read. Without it that limit counts the call by its account.

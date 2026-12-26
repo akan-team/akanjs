@@ -1,9 +1,12 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
-import { type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { TraceContext } from "../../common/TraceContext";
+import { SessionCookie } from "../sessionCookie";
 import { LiveReads } from "./liveReads";
 
 // A solo process has no gateway to answer a dead upstream with a 504, and a severed connection answers nothing at all.
 export const DEFAULT_TIMEOUT_MS = 30_000;
+export const DEFAULT_TRY_TIMEOUT_MS = 15_000;
 
 export const makeRequestQueryCacheKey = (
   origin: string,
@@ -34,6 +37,19 @@ export const normalizeOrigin = (origin: string) => {
 export const sameOrigin = (a: string, b: string) => {
   return normalizeOrigin(a) === normalizeOrigin(b);
 };
+//? Whether every server runs this call once under its Idempotency-Key. For a caller it cannot name, 4.0.0 runs each
+//? repeat, and a page may reach one during a deploy. A page whose session is an HttpOnly cookie sends no token, and
+//? holds the cookie's readable twin.
+export const namesCaller = ({ Authorization }: Record<string, string>, toOwnOrigin: boolean): boolean => {
+  if (Authorization) return true;
+  if (!toOwnOrigin || typeof document === "undefined") return false;
+  try {
+    return CookieJar.parse(document.cookie).has(SessionCookie.claimsKey());
+  } catch {
+    // A standalone client runs without Akan public env, so no cookie of its page is an Akan session.
+    return false;
+  }
+};
 export const makeWsUri = (origin: string) => {
   return `${origin.replace("http://", "ws://").replace("https://", "wss://")}${getWsPrefix()}`;
 };
@@ -43,6 +59,14 @@ export const originFromEnv = () => {
   } catch {
     return "";
   }
+};
+
+//? Whether a call there reaches this very server over loopback, and passes no proxy or other machine on its way.
+const isSelfOrigin = (origin: string) =>
+  /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(origin) && sameOrigin(origin, originFromEnv());
+export const ownCallHeaders = (origin: string | undefined): Record<string, string> => {
+  const mark = origin && isSelfOrigin(origin) ? TraceContext.ownCall() : undefined;
+  return mark ? { [TraceContext.ownCallHeader]: mark } : {};
 };
 
 //? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.

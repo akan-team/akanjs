@@ -90,7 +90,7 @@ const settle = async () => {
   });
 };
 
-const triggerOf = (container: HTMLElement) => container.querySelector("[role=combobox]") as HTMLElement;
+const triggerOf = (container: HTMLElement) => container.querySelector("div[data-dropdown-keep-open]") as HTMLElement;
 const panelOf = () => [...document.body.querySelectorAll(":scope > [data-open]")].at(-1);
 const rowsOf = () => [...(panelOf()?.querySelectorAll(":scope > .group") ?? [])].map((el) => el.textContent);
 const click = async (el: Element | undefined) => {
@@ -110,6 +110,7 @@ describe("Field.Parent", () => {
       />,
     );
     expect(triggerOf(container).textContent).toContain("Acme");
+    await click(triggerOf(container));
     expect(rowsOf()).toEqual(["Acme"]);
     expect(lightCalls).toEqual([]);
     unmount();
@@ -154,8 +155,9 @@ describe("A disabled relation", () => {
       </>,
     );
     await settle();
-    const triggers = [...container.querySelectorAll("[role=combobox]")];
-    expect(triggers.map((trigger) => trigger.getAttribute("aria-disabled"))).toEqual(["true", "true", "true", "true"]);
+    const triggers = [...container.querySelectorAll("div[data-dropdown-keep-open]")];
+    const boxes = [...container.querySelectorAll("[role=combobox]")];
+    expect(boxes.map((box) => box.matches(":disabled, [aria-disabled=true]"))).toEqual([true, true, true, true]);
     for (const trigger of triggers) await click(trigger);
     for (const button of container.querySelectorAll("button")) await click(button);
     expect(refreshes).toEqual([]);

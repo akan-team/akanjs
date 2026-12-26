@@ -7,9 +7,14 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
+import type { AppInfo } from "../../core/src/boot.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
+import { keepCrashesHere } from "./crashUpload.ts";
+import { packageEntry } from "./deeplinks.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
+import { panicFile } from "./ends.ts";
 import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
+import { afterPredecessor } from "./msix.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
 import type { Launch, LaunchWindow } from "./plugin.ts";
 import { READY_TIMEOUT } from "./server.ts";
@@ -57,6 +62,8 @@ interface ShellConfig {
   recovery?: "errorPage" | "reload";
   /** desktop.screenCapture (Windows): "auto" answers getDisplayMedia with the first screen. */
   screenCapture?: "picker" | "auto";
+  /** The app lists `location` or the geolocation plugin (Linux: its pages get the place). */
+  location?: boolean;
   /** desktop.window: the main window from its first frame, unless the launch phase says otherwise. */
   fullscreen?: boolean;
   skipTaskbar?: boolean;
@@ -100,20 +107,24 @@ function fail(message: string, error?: unknown): never {
 }
 
 export async function startMain(workerUrl: string): Promise<never> {
+  keepCrashesHere();
+  await afterPredecessor();
   const paths = resolvePaths();
   let shell: ShellConfig;
   let boot: string;
   let fileEnv: Record<string, string>;
   let dev = false;
   let appId = "";
+  let packagedAs: AppInfo["packagedAs"];
   let acl: ResolvedAcl | null = null;
   try {
     shell = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8"));
     boot = readFileSync(join(paths.resources, "boot.json"), "utf8");
     fileEnv = JSON.parse(readFileSync(join(paths.resources, "env.runtime.json"), "utf8")) as Record<string, string>;
-    const parsed = JSON.parse(boot) as { dev?: boolean; app?: { id?: string }; acl?: unknown };
+    const parsed = JSON.parse(boot) as { dev?: boolean; app?: Partial<AppInfo>; acl?: unknown };
     dev = parsed.dev === true;
     appId = parsed.app?.id ?? "";
+    packagedAs = parsed.app?.packagedAs;
     acl = loadAcl(parsed).acl;
   } catch (error) {
     fail(`cannot read app resources in ${paths.resources}`, error);
@@ -136,13 +147,11 @@ export async function startMain(workerUrl: string): Promise<never> {
       if (/^(WEBVIEW2_|WEBKIT_INSPECTOR|WEBKIT_DISABLE_SANDBOX)|^SSLKEYLOGFILE$/.test(key)) delete process.env[key];
 
   // A Worker's process.argv has no launch arguments unless they are passed (single-instance reads them).
-  const worker = new Worker(workerUrl, { argv: process.argv.slice(2) } as WorkerOptions);
+  const worker = new Worker(workerUrl, { argv: process.argv.slice(2) });
   // "ready" ends the plugins' launch phase (DesktopContext.launch): initial bounds, or exit.
   const launch = await new Promise<Launch>((resolve) => {
     const timer = setTimeout(() => fail(`plugin host did not start within ${LAUNCH_TIMEOUT / 1000} s`), LAUNCH_TIMEOUT);
-    worker.addEventListener("error", (event) =>
-      fail("plugin host failed to start", (event as ErrorEvent).message ?? event),
-    );
+    worker.addEventListener("error", (event) => fail("plugin host failed to start", event.message ?? event));
     worker.addEventListener("message", (event) => {
       const data = (event as MessageEvent).data as { type?: string } & Partial<Launch>;
       if (data?.type === "openedUrls")
@@ -184,6 +193,7 @@ export async function startMain(workerUrl: string): Promise<never> {
     ...(acl ? { acl } : {}),
     ...(shell.recovery ? { recovery: shell.recovery } : {}),
     ...(shell.screenCapture ? { screenCapture: shell.screenCapture } : {}),
+    ...(shell.location ? { location: true } : {}),
     // Tests start the app without stealing focus from the user.
     activation: process.env.AKAN_NATIVE_ACTIVATION ?? "regular",
     // Only a dev build may load its pages from elsewhere.
@@ -192,8 +202,13 @@ export async function startMain(workerUrl: string): Promise<never> {
     // Windows and Linux: the webview's storage (paths.ts) and the window icon (CLI icons.ts windowIcon).
     ...(appId && webviewDataDir(appId) ? { dataDir: webviewDataDir(appId) } : {}),
     ...(existsSync(join(paths.resources, "icon.rgba")) ? { icon: join(paths.resources, "icon.rgba") } : {}),
-    // Linux: the window's program name, which a dock matches to <app id>.desktop (deeplinks.ts, the dock plugin).
+    // Linux: the window's program name, which a dock matches to a launcher entry's StartupWMClass (deeplinks.ts).
     ...(appId ? { appId } : {}),
+    ...(appId && !dev ? { panicFile: panicFile(appId) } : {}),
+    // Windows: the app's AppUserModelID is its package's (win/notify.rs claim_app_id).
+    ...(packagedAs === "msix" ? { packaged: true } : {}),
+    // Linux: the launcher entry the dock plugin's badge and progress go to.
+    ...(appId && packagedAs === "deb" ? { launcherEntry: packageEntry(appId) } : {}),
   };
   const code = lib.symbols.akan_native_run(cstr(JSON.stringify(config)));
   // akan_native_run only returns on failure: -1 not the main thread, -2 bad config, -3 window, -4 webview.

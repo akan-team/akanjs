@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as base from "akanjs/base";
-import { AppHosts } from "akanjs/common";
+import { AppHosts, Logger } from "akanjs/common";
 import { OAuthPkce } from "akanjs/server";
 import { SignalContext } from "akanjs/signal";
 
@@ -236,6 +236,46 @@ describe("SsoFlow", () => {
     );
     expect(locationOf(response).origin).toBe(origin);
     expect(locationOf(response).searchParams.get("error")).toBe("user.error.ssoProviderFailed");
+  });
+
+  test("a native start for a provider moved to the first host sends the provider there, a web start stays", async () => {
+    const challenge = OAuthPkce.challengeOf("v".repeat(64));
+    let started: { origin: string } | undefined;
+    const service = serviceOf({
+      hosts: ["login.example.com", "app.example.com"],
+      nativeSsoOrigin: (type) => (type === "google" ? "https://login.example.com" : null),
+      startNativeSso: async (_type, start) => {
+        started = start;
+        return "native-state";
+      },
+    });
+    const native = `?callbackScheme=koyo&codeChallenge=${challenge}&state=abc`;
+    const moved = await SsoFlow.start("google", requestOf(`${origin}/api/user/google${native}`), service);
+    expect(started?.origin).toBe("https://login.example.com");
+    expect(redirectUriOf(moved)).toBe("https://login.example.com/api/user/google/callback");
+    const web = await SsoFlow.start("google", requestOf(`${origin}/api/user/google`), service);
+    expect(redirectUriOf(web)).toBe(`${origin}/api/user/google/callback`);
+    await expect(
+      SsoFlow.start("google", requestOf(`https://evil.example/api/user/google${native}`), service),
+    ).rejects.toThrow("shared.error.invalidSsoOrigin");
+  });
+
+  test("a failure of this server's own is in its log, while the page is still told only a key", async () => {
+    spyOn(SsoProvider, "identify").mockResolvedValue(ann);
+    const logged = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    const response = await SsoFlow.callback(
+      "google",
+      requestOf(`${origin}/api/user/google/callback?code=c&state=mine`, `${stateCookie}=mine`),
+      serviceOf({
+        handleSsoCallback: async () => {
+          throw new Error("Connection terminated unexpectedly");
+        },
+      }),
+    );
+    expect(locationOf(response).searchParams.get("error")).toBe("user.error.ssoProviderFailed");
+    expect(logged.mock.calls.map(([line]) => String(line))).toEqual([
+      "google sign-in failed on this server, not at the provider: Connection terminated unexpectedly",
+    ]);
   });
 
   test("behind a trusted proxy the callback redeems the code with the redirect_uri its start sent", async () => {

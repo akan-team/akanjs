@@ -3,6 +3,7 @@ import { RouteClientCache } from "../artifact";
 import type { HttpRoutes } from "../routeTypes";
 import { ImageOptimizer } from "./imageOptimizer";
 import type { RscWorker } from "./rscWorkerHost";
+import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebAssetRoutes } from "./webAssetRoutes";
 import type { WebRouteContext } from "./webRouteContext";
@@ -14,6 +15,7 @@ interface WebSurfaceSite {
   rsc: RscWorker | null;
   csrDir?: string;
   publicDir?: string;
+  storedFiles?: StoredFiles | null;
 }
 
 export class WebSurfaceParts {
@@ -25,7 +27,13 @@ export class WebSurfaceParts {
 
   constructor(
     context: WebRouteContext,
-    { artifactDir, rsc, csrDir = WebArtifact.csrDir(artifactDir), publicDir = WebArtifact.publicDir() }: WebSurfaceSite,
+    {
+      artifactDir,
+      rsc,
+      csrDir = WebArtifact.csrDir(artifactDir),
+      publicDir = WebArtifact.publicDir(),
+      storedFiles = null,
+    }: WebSurfaceSite,
   ) {
     this.#context = context;
     this.#artifactDir = artifactDir;
@@ -36,6 +44,7 @@ export class WebSurfaceParts {
       cacheDir: WebArtifact.imageCacheDir(artifactDir),
       prodMode: context.prodMode,
       config: context.artifact.imageConfig,
+      storedFiles,
     });
   }
 

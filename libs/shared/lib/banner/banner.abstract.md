@@ -1,8 +1,9 @@
 # banner Abstract
-카테고리별로 노출할 배너와 연결 링크를 관리한다.
+Owns the banners shown per category and where they lead.
 
 ## Rules
-- 공개 목록(`inPublic`)은 지금 노출 기간 안의 배너만 준다: `from`이 지났고 `to`가 없거나 아직 오지 않은 배너. 카테고리로 좁힐 수 있다.
-- 노출 여부는 기간으로만 정한다. `status`는 입력 필드가 아니어서 아무도 바꾸지 않는다.
-- 배너 생성, 수정, 삭제는 관리자 권한에서 수행한다.
-- 배너 이미지는 shared file 문서를 참조한다.
+- The public list (`inPublic`) gives only banners in their period: `from` has passed, and `to` is unset or still ahead. It can be
+  narrowed to a category.
+- The period alone decides whether a banner shows. `status` is no input field, so nobody changes it.
+- An administrator creates, edits and removes banners.
+- A banner's picture is a document of the shared `file` module.

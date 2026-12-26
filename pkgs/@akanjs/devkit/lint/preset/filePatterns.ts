@@ -14,11 +14,12 @@ export const generatedFiles = [
 export const unlintedFiles = [
   //? `bun lint` skips `node_modules` only where a `.gitignore` names it.
   "**/node_modules/**",
-  "**/dist/**",
+  //? Output and scratch at the roots alone: deeper, a module or a page may have one of these names.
+  "{dist,dump,local}/**",
+  "{apps,libs,pkgs}/*/{dist,dump,local}/**",
+  "pkgs/@*/*/{dist,dump,local}/**",
   "**/.akan/**",
   "**/.claude/**",
-  "**/dump/**",
-  "**/local/**",
   "**/ios/DerivedData/**",
   "infra/master/createRecords.ts",
   "pkgs/contract/env.ts",

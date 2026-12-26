@@ -10,9 +10,13 @@ source "${SCRIPT_DIR}/../jenkins/credentials.sh"
 # The registry is shared between projects: a pipeline removes only what it pushed, the repositories under <project>/.
 PROJECT="${1:-}"
 if ! [[ "${PROJECT}" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
-	echo "Usage: $0 <project>. Only the repositories under <project>/ are cleaned." >&2
+	echo "Usage: $0 <project> [<branch>]. Only the repositories under <project>/ are cleaned." >&2
 	exit 1
 fi
+
+# With a branch, each repository keeps the newest five of its tags <branch>-<build>, the images a rollback can go back
+# to. Another branch's are left to its own pipeline: one of them may be older than five builds and still deployed.
+BRANCH="${2:-}"
 
 # Apply defaults only when credentials.sh did not provide them.
 : "${REGISTRY_DIR:=$HOME/registry/data/docker/registry/v2/repositories}"
@@ -54,9 +58,18 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 
+# Newest first by when the tag was pushed: a Jenkins job made anew counts its builds from 1 again.
+expired_tags() {
+	if [ -z "${BRANCH}" ] || [ ! -d "$1/tags" ]; then return; fi
+	ls -1t "$1/tags" | awk -v branch="${BRANCH}-" '
+		index($0, branch) == 1 && substr($0, length(branch) + 1) ~ /^[0-9]+$/ && ++seen > 5'
+}
+
 # A link file holds "sha256:<hex>" and no newline, so each is read on its own.
 tagged_digests() {
 	{ find "$1/tags" -type f -path "*/current/link" 2>/dev/null || true; } | while IFS= read -r link; do
+		tag="${link%/current/link}"
+		if grep -qxF -e "${tag##*/}" "${work}/expired"; then continue; fi
 		digest="$(<"${link}")"
 		echo "${digest#sha256:}"
 	done | sort -u
@@ -70,6 +83,7 @@ while IFS= read -r manifests_dir; do
 	repo="${repo%/_manifests}"
 
 	{ find "${manifests_dir}/revisions/sha256" -mindepth 2 -maxdepth 2 -type f -name link 2>/dev/null || true; } | awk -F/ '{print $(NF-1)}' | sort -u > "${work}/revisions"
+	expired_tags "${manifests_dir}" > "${work}/expired"
 	tagged_digests "${manifests_dir}" | comm -12 - "${work}/revisions" > "${work}/kept"
 
 	# A tagged image index lists manifests that carry no tag of their own: its platforms and attestations stay with it.
@@ -115,4 +129,4 @@ while IFS= read -r manifests_dir; do
 	done < "${work}/untagged"
 done < <(find "${PROJECT_DIR}" -type d -name _manifests | sort)
 
-echo "Deleted ${count} of ${total} untagged manifests under ${PROJECT}/."
+echo "Deleted ${count} of ${total} manifests no kept tag names under ${PROJECT}/."

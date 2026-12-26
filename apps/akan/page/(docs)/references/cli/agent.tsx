@@ -531,13 +531,6 @@ export default page()
               ko: "블록에는 그것을 쓴 릴리스가 적히고, `akan doctor`가 지금 설치된 버전과 비교합니다.",
             }),
           },
-          {
-            name: l.trans({ en: "flag position", ko: "플래그 위치" }),
-            desc: l.trans({
-              en: "Put flags last: `--force claude` reads `claude` as the flag's value, so `all` runs unforced.",
-              ko: "플래그는 맨 뒤에 씁니다. `--force claude`는 `claude`를 플래그 값으로 읽어, `--force` 없이 `all`을 씁니다.",
-            }),
-          },
         ],
         examples: `akan agent install
 akan agent install agents-md

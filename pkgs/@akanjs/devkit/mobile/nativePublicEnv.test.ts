@@ -11,7 +11,7 @@ const makeTempRoot = tempDirs("akan-native-public-env-");
 const recorded = {
   AKAN_PUBLIC_ENV: "main",
   AKAN_PUBLIC_REPO_NAME: "softs2",
-  AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com",
+  AKAN_PUBLIC_SERVE_DOMAIN: "acme.example",
 };
 
 describe("NativePublicEnv", () => {
@@ -19,8 +19,8 @@ describe("NativePublicEnv", () => {
     expect(
       Object.keys(
         NativePublicEnv.of({
-          AKAN_PUBLIC_SERVE_DOMAIN: "akamir.com",
-          AKAN_PUBLIC_APP_NAME: "lu",
+          AKAN_PUBLIC_SERVE_DOMAIN: "acme.example",
+          AKAN_PUBLIC_APP_NAME: "shop",
           AKAN_PUBLIC_BASE_PATHS: "",
           AKAN_PUBLIC_RENDER_ENV: "csr",
           AKAN_PUBLIC_ENV: "main",
@@ -82,7 +82,7 @@ describe("NativePublicEnv", () => {
     expect(await NativePublicEnv.recordedIn(path.join(root, "missing.json"))).toBeNull();
 
     const derived = path.join(root, "derived.json");
-    await writeText(derived, JSON.stringify({ ...recorded, AKAN_PUBLIC_APP_NAME: "lu" }));
+    await writeText(derived, JSON.stringify({ ...recorded, AKAN_PUBLIC_APP_NAME: "shop" }));
     await expect(NativePublicEnv.load(derived)).rejects.toThrow("AKAN_PUBLIC_APP_NAME, which akan.config.ts decides");
 
     const secret = path.join(root, "secret.json");
@@ -122,11 +122,11 @@ describe("NativePublicEnv", () => {
         envFile,
         "AKAN_PUBLIC_REPO_NAME=from-dotenv\nAKAN_PUBLIC_SERVE_DOMAIN=try.akanjs.com\nAKAN_PUBLIC_LOG_LEVEL=debug\n",
       );
-      Object.assign(process.env, { AKAN_PUBLIC_LOG_LEVEL: "debug", AKAN_PUBLIC_APP_NAME: "lu" });
+      Object.assign(process.env, { AKAN_PUBLIC_LOG_LEVEL: "debug", AKAN_PUBLIC_APP_NAME: "shop" });
       NativePublicEnv.pin(recorded);
       expect(AppPublicEnv.resolve({ process: process.env, pin: DevEnv.publicEnvPin })).toEqual({
         ...recorded,
-        AKAN_PUBLIC_APP_NAME: "lu",
+        AKAN_PUBLIC_APP_NAME: "shop",
       });
       Object.assign(process.env, {
         AKAN_PUBLIC_REPO_NAME: "from-shell",
@@ -134,7 +134,7 @@ describe("NativePublicEnv", () => {
       });
       const base = DevEnv.read(envFile);
       expect(base.repoName).toBe("softs2");
-      expect(base.serveDomain).toBe("akamir.com");
+      expect(base.serveDomain).toBe("acme.example");
     });
   });
 });

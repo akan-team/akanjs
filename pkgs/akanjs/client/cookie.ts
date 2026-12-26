@@ -15,10 +15,11 @@ import {
 } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
+import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
-import { serverKeyOf } from "./serverOrigin";
+import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
-import { storedAuthTokenKeyOf } from "./storageKeys";
+import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
 
 interface CookieOptions {
@@ -78,7 +79,7 @@ export const cookieJar = (): CookieJar => {
         .map(([name, value]) => `${name}=${value}`)
         .join("; "),
     );
-  return CookieJar.parse(document.cookie);
+  return CookieJar.parse(readPageCookies());
 };
 
 /** Names held exactly once; a duplicated name is left out. */
@@ -101,8 +102,7 @@ export const setCookie = (
   const pathAttr = path ? `; path=${path}` : "";
   const maxAgeAttr = seconds !== undefined ? `; Max-Age=${seconds}` : "";
   const secureAttr = secure ? "; Secure" : "";
-  // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
-  document.cookie = `${key}=${cookieValue}${pathAttr}${maxAgeAttr}; SameSite=${sameSite}${secureAttr}`;
+  writePageCookie(`${key}=${cookieValue}${pathAttr}${maxAgeAttr}; SameSite=${sameSite}${secureAttr}`);
 };
 
 /** `undefined` for a name held more than once, as for one never set. */
@@ -118,8 +118,7 @@ export const removeCookie = (key: string, options: { path: string } = { path: "/
   }
   //? A browser drops a `__Host-` / `__Secure-` write without Secure, the deletion included.
   const secureAttr = /^__(Host|Secure)-/.test(key) ? " Secure;" : "";
-  // eslint-disable-next-line unicorn/no-document-cookie -- Akan auth helpers intentionally manage browser cookies.
-  document.cookie = `${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${options.path};${secureAttr}`;
+  writePageCookie(`${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${options.path};${secureAttr}`);
 };
 export const headers = (): Map<string, string> => {
   if (getEnv().side !== "server") return new Map();
@@ -179,10 +178,7 @@ export const getAccount = <AddData = unknown>(): Account<AddData> => {
   if (embedded)
     return embedded.account ? ({ ...defaultAccount, ...embedded.account } as Account<AddData>) : defaultAccount;
   const jwt = getAuthToken() ?? bearerTokenOf(getHeader("authorization")) ?? getSessionClaims();
-  if (!jwt) return defaultAccount;
-  const account = decodeJwtPayload<Account<AddData>>(jwt);
-  if (account.appName !== getEnv().appName || account.environment !== getEnv().environment) return defaultAccount;
-  return account;
+  return jwt && isOwnAuthToken(jwt) ? decodeJwtPayload<Account<AddData>>(jwt) : defaultAccount;
 };
 export interface GetOption {
   unauthorize: string;
@@ -216,10 +212,18 @@ export const reopenSocket = () => {
  * the session cookie elsewhere unless the server already holds it there (`SessionCookie.issue`). An answer with no
  * token beside a session the server holds is a cookie-only session: fetch sends no token and the socket reconnects. */
 export const setAuth = ({ jwt }: SetAuthOption = {}) => {
+  if (!jwt && !serverHoldsSession()) noteSignOut();
   void tellTabs(holdAuth({ jwt }));
 };
 
 const holdAuth = ({ jwt }: SetAuthOption) => {
+  const kept = holdToken({ jwt });
+  announceAuth();
+  return kept;
+};
+
+/** `setAuth` without its announcement and what it tells other tabs, for a step that has more to change first. */
+export const holdToken = ({ jwt }: SetAuthOption) => {
   const token = jwt ?? "";
   const cookieOnly = !token && serverHoldsSession();
   fetch.setJwt(cookieOnly ? null : token);
@@ -234,9 +238,13 @@ const holdAuth = ({ jwt }: SetAuthOption) => {
   for (const key of retiredAuthTokenKeys()) removeCookie(key);
   void secretStorage.removeItem(legacyAuthTokenKey);
   if (cookieOnly) reopenSocket();
-  announceAuth();
   return kept;
 };
+
+interface ResetAuthOption {
+  /** The session ended by itself: the form drafts of its person wait on the device until they sign in again. */
+  sessionEnded?: boolean;
+}
 
 interface InitAuthOption {
   jwt?: string;
@@ -244,8 +252,8 @@ interface InitAuthOption {
 
 const sweepDocumentCookies = (duplicates: SessionCookieDuplicate[]) => {
   const { hostname = "", pathname = "/" } = pageLocation() ?? {};
-  // eslint-disable-next-line unicorn/no-document-cookie -- only a Set-Cookie naming the parent Domain deletes its copy.
-  for (const entry of SessionCookies.sweepOf(duplicates, hostname, pathname)) document.cookie = entry;
+  //? Only a Set-Cookie naming the parent Domain deletes its copy.
+  for (const entry of SessionCookies.sweepOf(duplicates, hostname, pathname)) writePageCookie(entry);
 };
 
 // `null` when copies of the session cookie outlive the sweep: a host-only copy cannot be told from a planted one.
@@ -288,6 +296,13 @@ export const initAuth = ({ jwt }: InitAuthOption = {}) => {
 };
 
 const dropAuth = () => {
+  const forgotten = dropToken();
+  announceAuth();
+  return forgotten;
+};
+
+/** `resetAuth` without its announcement and what it tells other tabs. */
+export const dropToken = () => {
   const heldByServer = serverHoldsSession();
   fetch.setJwt(null);
   removeCookie(authTokenKey());
@@ -298,21 +313,31 @@ const dropAuth = () => {
   EarlyReadsSlot.forget(getEnv().appName);
   //? No token was sent over such a socket: its handshake carried the cookie, which `setJwt` has nothing to take back.
   if (heldByServer) reopenSocket();
-  announceAuth();
   return forgotten;
 };
 
 /** Signs this browser out, every open tab of the origin included; an HttpOnly session the server holds ends only with
  * `SessionCookie.expire`, so call this after the server's answer. */
-export const resetAuth = () => {
+export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
+  if (!sessionEnded) noteSignOut();
   void tellTabs(dropAuth());
+};
+
+/** Has the form drafts of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
+export const noteSignOut = () => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
+  } catch {
+    //? A page refused storage keeps no drafts to clear.
+  }
 };
 
 const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;
 
 //? A `storage` event rather than a `BroadcastChannel`, which keeps a page out of the back/forward cache. Told once the
 //? token is stored, since the tab hearing it reads the store.
-const tellTabs = async (stored: Promise<unknown> | null) => {
+export const tellTabs = async (stored: Promise<unknown> | null) => {
   try {
     await stored;
     localStorage.setItem(tabsKey(), "1");

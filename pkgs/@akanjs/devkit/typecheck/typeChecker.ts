@@ -1,5 +1,6 @@
+import { EOL } from "node:os";
 import * as path from "node:path";
-import * as ts from "typescript";
+import { createIncrementalProgram, parseConfig, readConfigFile, ts } from "../util/typescript";
 
 import { WithheldDiagnostics } from "./withheldDiagnostics";
 
@@ -25,14 +26,7 @@ export class TypeChecker {
   static checkProject(configPath: string, overrides: ts.CompilerOptions = {}): ProjectTypecheckResult {
     const parsedConfig = TypeChecker.parseConfig(configPath);
     const options = { ...parsedConfig.options, ...overrides };
-    const host = ts.createIncrementalCompilerHost(options);
-    const builderProgram = ts.createIncrementalProgram({
-      rootNames: parsedConfig.fileNames,
-      options,
-      projectReferences: parsedConfig.projectReferences,
-      configFileParsingDiagnostics: parsedConfig.errors,
-      host,
-    });
+    const builderProgram = createIncrementalProgram(parsedConfig, options);
     const diagnostics = [...TypeChecker.#preEmitDiagnostics(builderProgram), ...builderProgram.emit().diagnostics];
     const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
     const warnings = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Warning);
@@ -59,19 +53,13 @@ export class TypeChecker {
   }
 
   static parseConfig(configPath: string): ts.ParsedCommandLine {
-    const configFile = ts.readConfigFile(configPath, (fileName) => ts.sys.readFile(fileName));
+    const configFile = readConfigFile(configPath);
     const configDiagnostics = configFile.error ? [configFile.error] : [];
     if (!configFile.config) {
       const message = TypeChecker.formatDiagnosticMessages(configDiagnostics);
       throw new Error(message || `Error reading tsconfig.json: ${configPath}`);
     }
-    const parsedConfig = ts.parseJsonConfigFileContent(
-      configFile.config,
-      ts.sys,
-      path.dirname(configPath),
-      undefined,
-      configPath,
-    );
+    const parsedConfig = parseConfig(configFile.config, path.dirname(configPath), undefined, configPath);
     if (parsedConfig.errors.length > 0) throw new Error(TypeChecker.formatDiagnosticMessages(parsedConfig.errors));
     return parsedConfig;
   }
@@ -102,7 +90,7 @@ export class TypeChecker {
     const host: ts.FormatDiagnosticsHost = {
       getCanonicalFileName: (fileName) => fileName,
       getCurrentDirectory: () => process.cwd(),
-      getNewLine: () => ts.sys.newLine,
+      getNewLine: () => EOL,
     };
     return diagnostics.map((diagnostic) => WithheldDiagnostics.format(diagnostic, host)).join("");
   }

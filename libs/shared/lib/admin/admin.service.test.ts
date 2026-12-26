@@ -321,6 +321,9 @@ const fakeAdmin = (accountId: string, roles: string[], password?: string): FakeA
 const withAdminRows = (adminModel: AdminModel, rows: FakeAdmin[]) => {
   const byAccountId = (accountId: string) => rows.find((row) => row.accountId === accountId) ?? null;
   Object.defineProperty(adminModel, "findByAccountId", { value: async (accountId: string) => byAccountId(accountId) });
+  Object.defineProperty(adminModel, "existsByAccountId", {
+    value: async (accountId: string) => byAccountId(accountId)?.id ?? null,
+  });
   Object.defineProperty(adminModel, "findAdminSecret", { value: async (accountId: string) => byAccountId(accountId) });
   Object.defineProperty(adminModel, "getAdmin", {
     value: async (id: string) => rows.find((row) => row.id === id),
@@ -476,6 +479,26 @@ for (const kind of ConformanceEnv.cacheKinds("admin sign-in")) {
       } finally {
         setAdminSsoPolicy({ canSignup: () => false });
       }
+    });
+
+    test("two that sign up at the same moment make one admin, by SSO and as the first of the system", async () => {
+      const accountId = `${crypto.randomUUID()}@admin.test`;
+      setAdminSsoPolicy({ canSignup: () => true, roles: ["admin"] });
+      try {
+        await Promise.all([service.ssoSigninAdmin(accountId, "google"), service.ssoSigninAdmin(accountId, "google")]);
+        expect(rows.filter((row) => row.accountId === accountId)).toHaveLength(1);
+      } finally {
+        setAdminSsoPolicy({ canSignup: () => false });
+      }
+      rows.length = 0;
+      Object.defineProperty(service, "isAdminSystemInitialized", { value: async () => rows.length > 0 });
+      const answers = await Promise.allSettled(
+        ["first", "second"].map(
+          async (name) => await service.createAdminWithInitialize({ accountId: `${name}@admin.test` }),
+        ),
+      );
+      expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(rows).toHaveLength(1);
     });
 
     test("SSO signs an existing admin in only when the policy allows that provider", async () => {

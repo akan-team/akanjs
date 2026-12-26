@@ -1,7 +1,6 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { toError } from "akanjs/common";
-import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { Executor, type WorkspaceExecutor } from "../executors";
 import { FileSys } from "../util/fileSys";
 import { DevEnv } from "../workspace/devEnv";
@@ -9,6 +8,8 @@ import { LibSource } from "../workspace/libSource";
 import { type SlicePlan, SlicePlanner } from "../workspace/slicePlanner";
 import type { PackageJson } from "../workspace/types";
 import { SubspaceConfig, type SubspaceDeclaration } from "./subspaceConfig";
+import { SubspaceExport } from "./subspaceExport";
+import { type FileChange, type FileVersion, SubspaceFiles } from "./subspaceFiles";
 
 export class SubspaceClone {
   static readonly anchorFile = "akan.subspace.json";
@@ -41,6 +42,7 @@ export class SubspaceClone {
   readonly #declaration: SubspaceDeclaration;
   readonly #clonePath: string;
   readonly #clone: Executor;
+  readonly #export: SubspaceExport;
 
   constructor(workspace: WorkspaceExecutor, declaration: SubspaceDeclaration) {
     this.#workspace = workspace;
@@ -49,6 +51,7 @@ export class SubspaceClone {
       throw new Error(`Subspace name "${declaration.name}" cannot name a folder under .akan/subspace.`);
     this.#clonePath = path.join(workspace.workspaceRoot, ".akan/subspace", declaration.name);
     this.#clone = new Executor(`subspace-${declaration.name}`, this.#clonePath);
+    this.#export = new SubspaceExport(workspace, this.#clone);
   }
 
   async #ensure(branch: string) {
@@ -57,9 +60,24 @@ export class SubspaceClone {
       await mkdir(path.dirname(this.#clonePath), { recursive: true });
       await this.#workspace.spawn("git", ["clone", "--quiet", "--", this.#declaration.repo, this.#clonePath]);
     }
+    await this.#keepSettings();
+    //* The clone outlives a changed `repo`, and would go on pushing to the old one.
+    const folder = path.resolve(this.#workspace.workspaceRoot, this.#declaration.repo);
+    const origin = (await FileSys.dirExists(folder)) ? folder : this.#declaration.repo;
+    await this.#clone.spawn("git", ["remote", "set-url", "origin", origin]);
     await this.#clone.spawn("git", ["fetch", "--quiet", "--", "origin", branch]);
     await this.#clone.spawn("git", ["checkout", "--quiet", "-f", "-B", branch, `origin/${branch}`]);
     await this.#clone.spawn("git", ["clean", "-qfd"]);
+  }
+
+  /** What was checked out without them may be converted, so an empty index has every file written again. */
+  async #keepSettings() {
+    for (const [key, value] of Object.entries(SubspaceExport.settings)) {
+      const current = await this.#clone.spawn("git", ["config", "--local", key]).catch(() => "");
+      if (current.trim() === value) continue;
+      await this.#clone.spawn("git", ["config", "--local", key, value]);
+      await this.#clone.spawn("git", ["read-tree", "--empty"]);
+    }
   }
 
   async applySlice(
@@ -72,8 +90,7 @@ export class SubspaceClone {
       await rm(path.join(this.#clonePath, member), { recursive: true, force: true });
 
     //* Overlaid, never reconciled: a subspace owns its deployment, so a root entry the workspace lacks is left alone.
-    await this.#extract(["."], ["apps/*", "libs/*", "pkgs/*"]);
-    await this.#extract(paths);
+    await this.#export.write(paths);
     await this.#restoreRootEntries(heldRootEntries);
     await this.#restoreSubspaceOwned(held);
 
@@ -86,11 +103,26 @@ export class SubspaceClone {
     await this.#rewriteWorkspaceSection(libs);
     await this.#writeLocalEnv();
     for (const lib of libs) await this.#stampLib(lib, branch, sha);
+    await this.#export.stage();
     return { libs, pruned };
   }
 
+  async tip() {
+    return (await this.#clone.spawn("git", ["rev-parse", "HEAD"])).trim();
+  }
+
+  async stagedFiles() {
+    await this.#clone.spawn("git", ["add", "-A"]);
+    return await SubspaceFiles.staged(this.#clone);
+  }
+
+  /** Whether the staged file has all of `change`, as a manifest or an ignore list this push rewrites may. */
+  async keeps(staged: FileVersion, change: FileChange) {
+    return await SubspaceFiles.has(this.#clone, staged, change);
+  }
+
   async changedFiles() {
-    const dirty = (await this.#clone.spawn("git", ["status", "--porcelain"])).trim();
+    const dirty = (await this.#clone.spawn("git", ["status", "--porcelain", "--no-renames"])).trim();
     return dirty ? dirty.split("\n").length : 0;
   }
 
@@ -112,23 +144,46 @@ export class SubspaceClone {
     return (await FileSys.fileExists(lockPath)) ? await FileSys.readText(lockPath) : null;
   }
 
+  /** The commit now in the subspace, or null when the subspace moved on meanwhile and took nothing. */
   async commit(branch: string, sha: string) {
-    await this.#writeAnchorFile(branch, sha);
+    const tip = await this.tip();
     await this.#clone.spawn("git", ["add", "-A"]);
+    const contentHash = await this.#digest((await this.#clone.spawn("git", ["write-tree"])).trim());
+    await this.#writeAnchorFile(branch, sha, contentHash);
+    //? Forced: the workspace's `.gitignore` is the subspace's too, and `akan.*.json` in it matches the anchor.
+    await this.#clone.spawn("git", ["add", "--force", "--", SubspaceClone.anchorFile]);
     const message = `${SubspaceClone.syncSubjectPrefix}${this.#workspace.repoName}@${sha}`;
     await this.#clone.spawn("git", ["commit", "--quiet", "-m", message]);
+    //? A commit hook of the subspace's own may format what it is given.
+    const committedHash = await this.#digest("HEAD");
+    if (committedHash !== contentHash) {
+      await this.#writeAnchorFile(branch, sha, committedHash);
+      await this.#clone.spawn("git", ["commit", "--quiet", "--amend", "--no-edit", "--", SubspaceClone.anchorFile]);
+    }
     //* Never force: a diverged subspace holds customer commits, and `pull` is how those come back.
-    await this.#clone.spawn("git", ["push", "--quiet", "--", "origin", branch]);
+    try {
+      await this.#clone.spawn("git", ["push", "--quiet", "--", "origin", branch]);
+    } catch (error) {
+      await this.#clone.spawn("git", ["fetch", "--quiet", "--", "origin", branch]);
+      const now = (await this.#clone.spawn("git", ["rev-parse", `origin/${branch}`])).trim();
+      if (now === tip) throw error;
+      if (now !== (await this.tip())) return null;
+    }
     return (await this.#clone.spawn("git", ["rev-parse", "--short", "HEAD"])).trim();
   }
 
-  async #writeAnchorFile(branch: string, sha: string) {
+  async #digest(revision: string) {
+    return await SubspaceFiles.digest(this.#clone, revision, { except: SubspaceClone.anchorFile });
+  }
+
+  async #writeAnchorFile(branch: string, sha: string, contentHash: string) {
     await FileSys.writeJson(path.join(this.#clonePath, SubspaceClone.anchorFile), {
       workspace: this.#workspace.repoName,
       hubSha: sha,
       branch,
       apps: this.#declaration.apps,
       syncedAt: new Date().toISOString(),
+      contentHash,
     });
   }
 
@@ -193,24 +248,6 @@ export class SubspaceClone {
     }
   }
 
-  // `git archive` emits only tracked files, so generated barrels, lib symlinks, env values and secrets never enter.
-  async #extract(paths: string[], excludes: string[] = []) {
-    const archivePath = path.relative(this.#workspace.workspaceRoot, `${this.#clonePath}.tar`);
-    await this.#workspace.spawn("git", ["archive", "-o", archivePath, "HEAD", "--", ...paths]);
-    try {
-      await this.#workspace.spawn(tarCommand(), [
-        "-x",
-        "-f",
-        archivePath,
-        "-C",
-        this.#clonePath,
-        ...excludes.map((entry) => `--exclude=${entry}`),
-      ]);
-    } finally {
-      await rm(path.join(this.#workspace.workspaceRoot, archivePath), { force: true });
-    }
-  }
-
   // An allowlist, not a filter, so no secret can reach a customer's clone; `AKAN_PUBLIC_*` ships in every bundle anyway.
   #localEnv() {
     const { serveDomain, defaulted = [] } = DevEnv.read();
@@ -264,7 +301,7 @@ export class SubspaceClone {
     const gitignorePath = path.join(this.#clonePath, ".gitignore");
     if (!(await FileSys.fileExists(gitignorePath))) return;
     const [begin = "", end = ""] = SubspaceClone.secretsMarkers;
-    // `git archive` checks text out as CRLF under Windows Git's default `core.autocrlf=true`.
+    // Git writes CRLF where the workspace's `.gitattributes` asks for it.
     const lines = (await FileSys.readText(gitignorePath)).split(/\r?\n/);
     const beginIdx = lines.indexOf(begin);
     const endIdx = lines.indexOf(end);
@@ -347,8 +384,14 @@ export class SubspaceClone {
       candidates.map(async (file) => await FileSys.entryExists(path.join(this.#clonePath, file))),
     );
     const files = candidates.filter((_, index) => present[index]);
-    return await LibSource.hashFiles(files, `libs/${lib}/package.json`, (file) =>
-      FileSys.readText(path.join(this.#clonePath, file)),
+    const read = (file: string) => FileSys.readText(path.join(this.#clonePath, file));
+    //? The form its stamps are in: with another, the next push would rewrite the manifest of every library.
+    return await LibSource.hashFiles(
+      files,
+      `libs/${lib}/package.json`,
+      read,
+      LibSource.asCommitted,
+      LibSource.unstamped,
     );
   }
 }

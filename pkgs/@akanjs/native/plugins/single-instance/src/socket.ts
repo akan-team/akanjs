@@ -19,6 +19,7 @@ import { chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync, rmSync
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { errorCode } from "../../../packages/core/src/errors.ts";
 import type { SecondInstance } from "./index.ts";
 
 const FORMAT = 1;
@@ -238,7 +239,7 @@ export function lockFile(path: string): Lock {
   return { kind: "busy" };
 }
 
-const errno = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
+const errno = errorCode;
 
 function listen(path: string, onMessage: (m: SecondInstance) => void): Promise<Server> {
   return new Promise((resolve, reject) => {

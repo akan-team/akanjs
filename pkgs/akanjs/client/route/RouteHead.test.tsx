@@ -283,6 +283,16 @@ describe("RouteHead", () => {
     expect(RouteHead.split(plain)).toEqual({ tags: [], rest: plain });
   });
 
+  test("lacksTitle is sure of plain tags alone: a component in a head may render the title", () => {
+    const Titled = () => <title>Titled</title>;
+    const robots = <meta name="robots" content="noindex" />;
+    expect(RouteHead.lacksTitle(undefined)).toBe(true);
+    expect(RouteHead.lacksTitle(robots)).toBe(true);
+    expect(RouteHead.lacksTitle({ node: robots, headSnapshot: { version: 1, nodes: [] } })).toBe(true);
+    expect(RouteHead.lacksTitle([robots, <title key="title">About</title>])).toBe(false);
+    expect(RouteHead.lacksTitle(<Titled />)).toBe(false);
+  });
+
   test("noindexOver keeps the other robots directives a head gives and drops the ones noindex overrides", async () => {
     const head = (
       <>

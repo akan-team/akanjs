@@ -31,13 +31,15 @@ const noteConstant = ConstantRegistry.buildModel("draftNote", NoteInput, NoteObj
 const NOTE_ID = "aaaaaaaaaaaaaaaaaaaaaaaa";
 let serverUpdatedAt = new Date("2026-01-01T00:00:00.000Z");
 let serverTitle = "from server";
+let serverMemo: string | null = null;
 
 const makeSignal = () => {
   const calls: Record<string, ReturnType<typeof mock>> = {
     createDraftNote: mock(async (data: Record<string, unknown>) => new NoteFull({ id: NOTE_ID, ...data })),
     updateDraftNote: mock(async (id: string, data: Record<string, unknown>) => new NoteFull({ id, ...data })),
     draftNote: mock(
-      async (id: string) => new NoteFull({ id, title: serverTitle, updatedAt: serverUpdatedAt } as never),
+      async (id: string) =>
+        new NoteFull({ id, title: serverTitle, memo: serverMemo, updatedAt: serverUpdatedAt } as never),
     ),
     draftNoteList: mock(async () => []),
     draftNoteInsight: mock(async () => new NoteInsight({ count: 0 })),
@@ -89,6 +91,7 @@ beforeEach(() => {
   resetEnvCache();
   serverUpdatedAt = new Date("2026-01-01T00:00:00.000Z");
   serverTitle = "from server";
+  serverMemo = null;
   storage = new MemoryStorage();
   Object.defineProperty(globalThis, "window", {
     value: {
@@ -236,6 +239,43 @@ describe("form draft lifecycle", () => {
     expect(second.get().draftNoteForm.title).toBe("my unsaved edit");
     expect(second.get().draftNoteFormDraft.pending).toBeNull();
     expect(second.get().draftNoteFormDraft.appliedAt).toBeInstanceOf(Date);
+  });
+
+  test("a draft made on an older version brings back only what its person changed", async () => {
+    const first = makeInstance();
+    await first.do.editDraftNote(NOTE_ID, { draftScope: DraftStore.editScope(NOTE_ID) });
+    await settle();
+    first.do.setTitleOnDraftNote("my unsaved edit");
+    first.flushDrafts();
+    await settle();
+
+    serverMemo = "written by another";
+    serverUpdatedAt = new Date("2026-02-02T00:00:00.000Z");
+    const signal = makeSignal();
+    const second = makeInstance(signal);
+    await second.do.editDraftNote(NOTE_ID, { draftScope: DraftStore.editScope(NOTE_ID) });
+    await settle();
+    second.do.restoreDraftNoteFormDraft();
+    expect(second.get().draftNoteForm).toMatchObject({ title: "my unsaved edit", memo: "written by another" });
+    await second.do.submitDraftNote();
+    expect(signal.calls.updateDraftNote?.mock.calls[0]?.[2]).toEqual({ changed: ["title"] });
+  });
+
+  test("a draft kept by an earlier release, which names no field, comes back whole", async () => {
+    serverMemo = "written by another";
+    storage.setItem(
+      DraftStore.keyOf("draftNote", DraftStore.editScope(NOTE_ID)),
+      JSON.stringify({
+        v: 1,
+        savedAt: new Date().toISOString(),
+        baseUpdatedAt: serverUpdatedAt.toISOString(),
+        form: { id: NOTE_ID, title: "my unsaved edit", memo: "as it was", count: 0 },
+      }),
+    );
+    const instance = makeInstance();
+    await instance.do.editDraftNote(NOTE_ID, { draftScope: DraftStore.editScope(NOTE_ID) });
+    await settle();
+    expect(instance.get().draftNoteForm).toMatchObject({ title: "my unsaved edit", memo: "as it was" });
   });
 
   test("drops a draft the record has caught up with instead of offering it back", async () => {

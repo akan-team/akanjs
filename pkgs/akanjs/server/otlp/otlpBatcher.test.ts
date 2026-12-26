@@ -72,7 +72,7 @@ describe("OTLP batching under a failing collector", () => {
     await batcher.shutdown(10);
   });
 
-  test("a retryable status is retried as Retry-After says, and the batch arrives", async () => {
+  test("a retryable status is retried, and the batch arrives", async () => {
     const { batcher, sent, lines } = harness(async (call) =>
       call < 3 ? new Response(null, { status: 503, headers: { "retry-after": "0" } }) : ok(),
     );
@@ -86,6 +86,22 @@ describe("OTLP batching under a failing collector", () => {
     ]);
     expect(batcher.stats).toEqual({ queued: 0, exported: 4, dropped: 0, failedBatches: 0 });
     expect(lines).toEqual([]);
+  });
+
+  test("a Retry-After shorter than the exporter's own backoff does not shorten it", async () => {
+    const { batcher, sent } = harness(
+      async () => new Response(null, { status: 503, headers: { "retry-after": "0" } }),
+      { timeoutMs: 700 },
+    );
+    //? Retries then come at 50, 150 and 350 ms, and the next, at 750 ms, is past the limit.
+    const random = spyOn(Math, "random").mockReturnValue(0.1);
+    for (let i = 0; i < 4; i++) batcher.push(i);
+    await until(() => batcher.stats.failedBatches === 1);
+    random.mockRestore();
+
+    expect(batcher.stats).toMatchObject({ exported: 0, dropped: 4, failedBatches: 1 });
+    expect(sent.length).toBeLessThanOrEqual(4);
+    expect(sent.length).toBeGreaterThan(1);
   });
 
   test("a status the protocol does not retry drops the batch after one request", async () => {

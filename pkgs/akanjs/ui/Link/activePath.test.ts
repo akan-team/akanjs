@@ -32,6 +32,16 @@ describe("isActiveHref", () => {
     expect(at("/en/org/1/ticket/3", "/org/1/project", ["/org/1/ticket"])).toBe(true);
   });
 
+  test("lights a link written in Korean or with a space at the address the browser made of it", () => {
+    const at = (pathname: string, href: string) => isActiveHref({ pathname, href, lang: "ko", prefix: "" });
+
+    expect(at("/ko/%EC%86%8C%EA%B0%9C", "/소개")).toBe(true);
+    expect(at("/ko/%ec%86%8c%ea%b0%9c/team", "/소개")).toBe(true);
+    expect(at("/ko/about%20us", "/about us")).toBe(true);
+    expect(at("/ko/50%25", "/50%")).toBe(true);
+    expect(at("/ko/%EC%86%8C%EA%B0%9C", "/한글")).toBe(false);
+  });
+
   test('matches an unprefixed default-locale pathname under "as-needed" as it does a prefixed one', () => {
     const at = (pathname: string, href: string, lang = "en", exact = false) =>
       isActiveHref({ pathname, href, lang, prefix: "", exact });

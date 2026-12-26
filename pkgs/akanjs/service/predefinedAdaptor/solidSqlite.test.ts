@@ -19,6 +19,7 @@ import {
 import { buildEndpoint } from "../../signal/endpointInfo";
 import { SignalContext } from "../../signal/signalContext";
 import { adapt } from "../adapt";
+import { LoopClock } from "../loopTurn.fixture";
 import {
   type AkanSqlClient,
   type AkanSqlStatement,
@@ -205,6 +206,33 @@ const relationRequiredDatabase = DatabaseRegistry.buildModel(
   RelationRequiredFilter,
 );
 
+class ResolvedInput extends via((f) => ({ unitPrice: f(Int), quantity: f(Int) })) {}
+class ResolvedObject extends via(ResolvedInput, () => ({})) {}
+class ResolvedLight extends via(ResolvedObject, ["unitPrice"] as const, (r) => ({ like: r(Int) })) {}
+class ResolvedFull extends via(ResolvedObject, ResolvedLight, (r) => ({ totalPrice: r(Int) })) {}
+class ResolvedInsight extends via(ResolvedFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
+const resolvedConstant = ConstantRegistry.buildModel(
+  "sqliteResolvedTest",
+  ResolvedInput,
+  ResolvedObject,
+  ResolvedFull,
+  ResolvedLight,
+  ResolvedInsight,
+  { ResolvedInput, ResolvedObject, ResolvedFull, ResolvedLight, ResolvedInsight },
+);
+class ResolvedFilter extends from(ResolvedFull, () => ({ query: {}, sort: {} })) {}
+class ResolvedDoc extends by(ResolvedFull) {}
+class ResolvedModel extends into(ResolvedDoc, ResolvedFilter, resolvedConstant, () => ({})) {}
+const resolvedDatabase = DatabaseRegistry.buildModel(
+  "sqliteResolvedTest",
+  ResolvedInput as unknown as DatabaseCls<InstanceType<typeof ResolvedInput>>,
+  ResolvedDoc,
+  ResolvedModel,
+  ResolvedObject,
+  ResolvedInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+  ResolvedFilter,
+);
+
 class ImmutableTestInput extends via((f) => ({
   title: f(String),
   ownerId: f(ID, { immutable: true }),
@@ -387,6 +415,24 @@ describe("solid sqlite utilities", () => {
     } finally {
       holder.close();
       for (const suffix of ["", "-journal"]) rmSync(`${filePath}${suffix}`, { force: true });
+    }
+  });
+
+  test("answers a read and a write that wait for their turn as the file closes", async () => {
+    const filePath = path.join(tmpdir(), `solid-closing-${crypto.randomUUID()}.db`);
+    const config = { ...getSolidConfig({ solid: { filePath } }), filePath };
+    try {
+      const file = await SolidDatabase.open(config, ["CREATE TABLE kept (x)"]);
+      await LoopClock.start();
+      await file.read((db) => db.query("SELECT 1").get());
+      LoopClock.hold(60);
+      const written = file.write((db) => db.run("INSERT INTO kept VALUES (1)").changes);
+      const read = file.read((db) => db.query("SELECT 2 AS two").get());
+      await file.close();
+      expect(await Promise.all([written, read])).toEqual([1, { two: 2 }]);
+    } finally {
+      LoopClock.stop();
+      for (const suffix of ["", "-wal", "-shm"]) rmSync(`${filePath}${suffix}`, { force: true });
     }
   });
 
@@ -598,6 +644,20 @@ describe("solid sqlite utilities", () => {
   test("still refuses a missing required relation", async () => {
     await withStore(relationRequiredConstant, relationRequiredDatabase, async ({ store }) => {
       await expect(store.create({})).rejects.toThrow("Missing required field: owner");
+    });
+  });
+
+  test("writes a row without the resolve fields its answers compute, required or not", async () => {
+    await withStore(resolvedConstant, resolvedDatabase, async ({ client, store }) => {
+      const created = await store.create({ unitPrice: 3, quantity: 2 });
+      const row = await client
+        .prepare(`SELECT json("_doc") AS "_doc" FROM "sqliteResolvedTest"`)
+        .get<{ _doc: string }>();
+      expect(JSON.parse(row?._doc ?? "")).toEqual({ unitPrice: 3, quantity: 2 });
+
+      expect(await store.update(created.id, { quantity: 5 })).toMatchObject({ unitPrice: 3, quantity: 5 });
+      expect(await store.upsertById({ id: created.id, unitPrice: 4, quantity: 1 })).toMatchObject({ unitPrice: 4 });
+      await expect(store.create({ quantity: 2 })).rejects.toThrow("Missing required field: unitPrice");
     });
   });
 

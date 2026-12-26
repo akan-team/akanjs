@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import { dialWebSocket } from "../dialWebSocket";
 import { TunnelDataSocket } from "./TunnelDataSocket";
 import { TunnelError } from "./tunnelError";
 import { tunnelCloseCode, type TunnelControlFromAgent, type TunnelReadyFrame, tunnelWireContract } from "./tunnelWire";
@@ -24,7 +25,7 @@ export interface TunnelAgentOptions {
   onReady?: (ready: TunnelReadyFrame) => void;
   /** The control socket dropped and a reconnect is scheduled; the share is down until `onReady` comes again. */
   onLost?: (reason: string) => void;
-  /** The gateway refused this agent for good. Nothing is retried after one of these. */
+  /** The gateway refused this agent for good, or ended its share (revoked, taken over, run out): nothing is retried. */
   onFatal?: (error: Error) => void;
 }
 
@@ -50,7 +51,7 @@ export class TunnelAgent {
   readonly #options: TunnelAgentOptions;
   readonly logger = new Logger("TunnelAgent");
   readonly #sockets = new Set<TunnelDataSocket>();
-  #ws: WebSocket | null = null;
+  #ws: Bun.WebSocket | null = null;
   #ready: TunnelReadyFrame | null = null;
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   #retry: ReturnType<typeof setTimeout> | null = null;
@@ -87,7 +88,8 @@ export class TunnelAgent {
         resolve(ready);
       };
       const onFatal = (error: Error) => {
-        this.#options.onFatal?.(error);
+        if (this.#options.onFatal) this.#options.onFatal(error);
+        else if (this.#everReady) this.logger.error(error.message);
         reject(error);
       };
       this.#connect(onReady, onFatal);
@@ -111,9 +113,9 @@ export class TunnelAgent {
   #connect(onReady: (ready: TunnelReadyFrame) => void, onFatal: (error: Error) => void) {
     if (this.#stopped) return;
     const { gatewayUrl, token, hostnames, name } = this.#options;
-    const ws = new WebSocket(`${gatewayUrl}${tunnelWireContract.controlPath}`, {
+    const ws = dialWebSocket(`${gatewayUrl}${tunnelWireContract.controlPath}`, {
       headers: { authorization: `${tunnelWireContract.authScheme} ${token}` },
-    } as unknown as string[]);
+    });
     this.#ws = ws;
     ws.onopen = () => {
       this.#lastInboundAt = Date.now();
@@ -126,13 +128,13 @@ export class TunnelAgent {
     };
     ws.onmessage = (event) => {
       this.#lastInboundAt = Date.now();
-      this.#receive(event.data, onReady);
+      this.#receive(event.data, onReady, onFatal);
     };
     ws.onerror = () => this.logger.verbose(`Tunnel control socket error`);
     ws.onclose = (event) => this.#dropped(event.code, event.reason, onReady, onFatal);
   }
 
-  #receive(data: unknown, onReady: (ready: TunnelReadyFrame) => void) {
+  #receive(data: unknown, onReady: (ready: TunnelReadyFrame) => void, onFatal: (error: Error) => void) {
     if (typeof data !== "string") return;
     const frame = tunnelWireContract.parseFrame(data);
     if (!frame) return;
@@ -157,8 +159,8 @@ export class TunnelAgent {
       case "pong":
         return;
       case "bye":
-        this.logger.info(`Tunnel closed by the gateway${frame.reason ? `: ${frame.reason}` : ""}`);
         void this.stop(frame.reason ?? "gateway closed");
+        onFatal(new TunnelError("refused", `Tunnel closed by the gateway${frame.reason ? `: ${frame.reason}` : ""}`));
         return;
       default:
         this.logger.warn(`Tunnel control socket received an unexpected frame: ${frame.type}`);
@@ -210,7 +212,7 @@ export class TunnelAgent {
       if (Date.now() - this.#lastInboundAt > intervalMs * 3) {
         this.logger.warn(`Tunnel control socket is silent, reconnecting`);
         // `close()` would wait up to 30 s for the Close frame a dead gateway never sends before `onclose` reconnects.
-        (ws as unknown as Bun.WebSocket).terminate();
+        ws.terminate();
         return;
       }
       this.#say({ type: "ping", at: Date.now() });

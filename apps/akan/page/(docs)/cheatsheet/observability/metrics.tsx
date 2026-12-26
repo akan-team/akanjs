@@ -402,6 +402,13 @@ export default page()
         }),
       },
       {
+        name: ["akan_outside_calls_total", "akan_outside_call_duration_seconds"],
+        desc: l.trans({
+          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout` when it said nothing in time, or `cancelled` by your own `abort()`. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.",
+          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, 제때 답이 없는 `timeout`, 내 `abort()`가 끊은 `cancelled`) label이 붙습니다. `outsideCall(name, fn)`, `name`을 준 `RestClient`, `util`·`shared`의 발송·파일 저장소·소셜 로그인 호출을 셉니다.",
+        }),
+      },
+      {
         name: ["akan_route_cache_lookups_total"],
         desc: l.trans({
           en: "Route cache lookups by `cache` (`rsc` in the render worker, `html` in the web server) and `outcome`: a `hit` or `miss` whose `reason` is `requested-query` or `rewritten-query`, or a `bypass` whose `reason` says why the request skipped the cache, such as `request-not-public`.",
@@ -413,6 +420,34 @@ export default page()
         desc: l.trans({
           en: "RSC workers the app runs, and those ready to render; fewer ready than running means pages wait or fail.",
           ko: "앱이 띄운 RSC worker 수와, 그중 렌더링할 준비가 된 수입니다. 준비된 수가 적으면 페이지가 기다리거나 실패합니다.",
+        }),
+      },
+      {
+        name: ["akan_replicas", "akan_replicas_ready"],
+        desc: l.trans({
+          en: "Replicas the gateway is set to run, and those that can serve; a start that hangs shows here.",
+          ko: "gateway가 띄우기로 한 replica 수와, 그중 요청을 받을 수 있는 수입니다. 끝나지 않는 부팅이 여기서 보입니다.",
+        }),
+      },
+      {
+        name: "akan_gateway_failures_total",
+        desc: l.trans({
+          en: "Requests the gateway refused, or whose answer it lost, by `reason` and `status_class`; no replica counts them.",
+          ko: "gateway가 거절했거나 응답을 잃은 요청 수입니다. `reason`과 `status_class` label이 붙고, replica는 세지 않는 요청입니다.",
+        }),
+      },
+      {
+        name: ["akan_gateway_open_requests", "akan_gateway_open_requests_limit"],
+        desc: l.trans({
+          en: "Requests under way through the gateway, and how many it takes before it answers 503.",
+          ko: "gateway를 지나 진행 중인 요청 수와, 503으로 답하기 전까지 받는 최대 수입니다.",
+        }),
+      },
+      {
+        name: ["akan_gateway_answer_places", "akan_gateway_answer_places_limit", "akan_gateway_waiting_answers"],
+        desc: l.trans({
+          en: "Places taken by answers over 256 KB, places in all, and answers waiting for one. If some always wait, add memory.",
+          ko: "256 KB 넘는 응답이 쓰는 자리 수, 전체 자리 수, 자리를 기다리는 응답 수입니다. 계속 기다리는 응답이 있으면 메모리를 늘립니다.",
         }),
       },
       {
@@ -440,6 +475,20 @@ export default page()
         desc: l.trans({
           en: "SQL statements' runs, run time, wait, rows and latency (16 buckets, 0.1 ms to 10 s), labelled `model` and `op` only; the per-statement detail is in Find Slow Statements below.",
           ko: "SQL 문의 실행 수, 실행 시간, 기다린 시간, 행 수, 지연 시간(bucket 16개, 0.1ms~10s)입니다. `model`, `op` label만 붙고, 문마다의 자세한 내용은 아래 느린 SQL 문 찾기에 있습니다.",
+        }),
+      },
+      {
+        name: "akan_queue_jobs",
+        desc: l.trans({
+          en: "Jobs per `queue` (the `process`) and `state`: `waiting`, `delayed`, `running`, `failed`. On SQLite up to 100,000.",
+          ko: "`queue`(`process` 이름)와 `state`(`waiting`, `delayed`, `running`, `failed`)별 job 수입니다. SQLite에서는 100,000까지 셉니다.",
+        }),
+      },
+      {
+        name: "akan_queue_oldest_waiting_seconds",
+        desc: l.trans({
+          en: "How long the first job has been due. Hosts that share a queue each report all of it: take `max`, not `sum`.",
+          ko: "가장 오래 기다린 job의 대기 시간입니다. 큐를 함께 쓰는 host는 저마다 전체를 보고하므로 `sum`이 아니라 `max`를 씁니다.",
         }),
       },
       {
@@ -544,6 +593,24 @@ export default page()
         desc: l.trans({
           en: "Production: stops the RSC worker after this long without a render. The next page starts it and waits.",
           ko: "운영 전용입니다. 이 시간 동안 렌더링이 없으면 RSC worker를 멈추고, 다음 페이지 요청이 다시 띄웁니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_MAX_RSS_MB",
+        type: "number (MB)",
+        default: l.trans({ en: "55% of the memory limit", ko: "메모리 한도의 55%" }),
+        desc: l.trans({
+          en: "Replaces the RSC worker past this size: a new one takes the new renders while the old one finishes its own.",
+          ko: "RSC worker가 이 크기를 넘으면 교체합니다. 새 worker가 새 렌더링을 맡고, 이전 worker는 맡은 것을 끝냅니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_RECYCLE_GRACE_MS",
+        type: "number (ms)",
+        default: "5000",
+        desc: l.trans({
+          en: "How long that replacement waits for a moment with nothing rendering.",
+          ko: "렌더링이 없는 순간을 기다렸다가 교체하는 최대 시간입니다.",
         }),
       },
       {
@@ -996,6 +1063,28 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
                       <strong>label 수는 묶여 있습니다.</strong> label에 URL, 사용자, 계정, 쿼리, 값은 들어가지 않고,
                       label 하나는 값을 2,000개까지 받고 나머지는 <code>other</code>로 셉니다. 요청 지연 시간 bucket은
                       1ms부터 10s까지 12개입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Watch a provider by <code>outcome=~"failed|timeout"</code>, as a share of its calls.
+                      </strong>{" "}
+                      A single <code>failed</code> is often a person's: a provider also refuses a wrong phone number or
+                      a sign-in code used twice.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        제공자 상태는 전체 호출 중 <code>outcome=~"failed|timeout"</code>의 비율로 보세요.
+                      </strong>{" "}
+                      <code>failed</code> 한 건은 사용자 실수일 때가 많습니다. 잘못된 전화번호나 두 번 쓴 로그인 code도
+                      제공자가 거절합니다.
                     </span>
                   ),
                 })}
@@ -1551,7 +1640,10 @@ AKAN_MEMORY_GC_ON_REPORT=1`}
                       <strong>
                         <code>elLag</code> is mean/p99/max.
                       </strong>{" "}
-                      It is event-loop lag in milliseconds since the previous sample.
+                      It is event-loop lag in milliseconds since the previous sample. Database statements let other
+                      requests in by themselves; a long loop that only computes does it with{" "}
+                      <code>{"await new Promise((go) => setImmediate(() => setImmediate(go)))"}</code>, since one
+                      immediate may run before the sockets are read.
                     </span>
                   ),
                   ko: (
@@ -1559,7 +1651,10 @@ AKAN_MEMORY_GC_ON_REPORT=1`}
                       <strong>
                         <code>elLag</code>는 평균/p99/최대입니다.
                       </strong>{" "}
-                      직전 샘플 이후 구간의 이벤트 루프 지연을 밀리초로 보여 줍니다.
+                      직전 샘플 이후 구간의 이벤트 루프 지연을 밀리초로 보여 줍니다. 데이터베이스 문은 스스로 다른
+                      요청에 차례를 내주고, 계산만 하는 긴 루프는{" "}
+                      <code>{"await new Promise((go) => setImmediate(() => setImmediate(go)))"}</code>로 차례를
+                      내줍니다. setImmediate 하나는 소켓을 읽기 전에 실행될 수 있습니다.
                     </span>
                   ),
                 })}

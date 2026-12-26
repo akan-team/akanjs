@@ -14,21 +14,23 @@ export interface ChunkImport {
 /** One file Bun wrote, taken apart: what it takes from other chunks, the code left, and what it exports. */
 export class BundledChunk {
   static readonly #importStatement = /\bimport\s*(?:\{([^{}]*)\}\s*from\s*)?"([^"\n]+)"\s*;?/g;
+  static readonly #importOutside = /\bimport\b[\w$*\s,]*(?:\{[^{}]*\}\s*)?from\s*"[^"\n]+"/g;
+  static readonly #parser = new Bun.Transpiler({ loader: "js" });
   static readonly #exportStatement = /\bexport\s*\{([^{}]*)\}\s*;?\s*$/;
-  //? Bun registers here, for `import()`, the files each lazy chunk imports, so they are asked for together.
+  //? Bun registers here, for `import()`, the files each lazy chunk imports; `LateImports` writes a chunk's own.
   static readonly #preloadTable =
-    /(?<![\w$.])([\w$]+)\(import\.meta\.url,\s*\["[^\]]*\]\s*,\s*\[(?:\[[^\][]*\][\s,]*)*\]\s*,\s*\d+\s*\);?/;
+    /(?<![\w$.])[\w$]+\(import\.meta\.url,\s*\["[^\]]*\]\s*,\s*\[(?:\[[^\][]*\][\s,]*)*\]\s*,\s*\d+\s*\);?/;
 
   readonly imports: ChunkImport[];
   readonly code: string;
   readonly exports: ChunkBinding[];
-  readonly preloadTable: string | null;
+  #ownCode?: string;
+  #outside?: string[];
 
-  private constructor(imports: ChunkImport[], code: string, exports: ChunkBinding[], preloadTable: string | null) {
+  private constructor(imports: ChunkImport[], code: string, exports: ChunkBinding[]) {
     this.imports = imports;
     this.code = code;
     this.exports = exports;
-    this.preloadTable = preloadTable;
   }
 
   /** `chunkOf` names the chunk a specifier loads, or null for a specifier the bundle left as it was. */
@@ -42,19 +44,34 @@ export class BundledChunk {
     });
     const exported = code.match(BundledChunk.#exportStatement);
     if (exported) code = code.slice(0, exported.index);
-    const table = code.match(BundledChunk.#preloadTable);
-    if (table) code = code.replace(table[0], "");
     return new BundledChunk(
       imports,
-      code.trim(),
+      BundledChunk.withoutPreloadTable(code).trim(),
       BundledChunk.#bindings(exported?.[1] ?? "", "export"),
-      table?.[1] ?? null,
     );
+  }
+
+  static withoutPreloadTable(code: string): string {
+    return code.replace(BundledChunk.#preloadTable, "");
+  }
+
+  /** The names it imports that the bundle left as they were: files of another bundle. */
+  get outside(): readonly string[] {
+    this.#outside ??= BundledChunk.outsideOf(this.code);
+    return this.#outside;
+  }
+
+  //? Parsed: a text may show an `import` of a package the page has no file for.
+  static outsideOf(code: string): string[] {
+    const imports = BundledChunk.#parser.scanImports(code).filter(({ kind }) => kind === "import-statement");
+    return [...new Set(imports.map(({ path }) => path).filter((name) => /^[^./]/.test(name)))].sort();
   }
 
   /** Whether the code may name the variable: a property or a string of that name only keeps an import too many. */
   uses(local: string): boolean {
-    return new RegExp(`(?<![\\w$])${local.replaceAll("$", "\\$")}(?![\\w$])`).test(this.code);
+    //? A minified variable can be called `as`, a word every import the bundle left as it was may hold.
+    this.#ownCode ??= this.code.replace(BundledChunk.#importOutside, "");
+    return new RegExp(`(?<![\\w$])${local.replaceAll("$", "\\$")}(?![\\w$])`).test(this.#ownCode);
   }
 
   //? Bun writes a specifier as a string literal, so a Windows path comes with each backslash doubled.

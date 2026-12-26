@@ -4,12 +4,12 @@ import { cn, router } from "akanjs/client";
 import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
-import { type ReactNode, type RefObject, useMemo } from "react";
+import { memo, type ReactNode, type RefObject, useLayoutEffect, useMemo, useState } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
+import { namedStore } from "../namedStore";
 import { sliceNamesOf } from "../sliceNamesOf";
 import { UiError } from "../uiError";
 import { LoadingMark } from "./LoadingMark";
@@ -43,12 +43,35 @@ interface DefaultProps<L extends { id: string }> {
 const keepAll = () => true;
 const keepOrder = () => 0;
 
+const rowsMaxAgeMs = 60_000;
+
+/**
+ * Counts the changes of a list after which every row is drawn again, not only those whose record is a new one: a store
+ * changed a row in place, or what a row reads by itself, such as the clock, may have moved on.
+ */
+const useRowsCount = <L extends { id: string }>(list: DataList<L>): number => {
+  const seenNow = () => ({ list, values: list.values, rows: [...list], drawnAt: Date.now() });
+  const [seen, setSeen] = useState(() => ({ ...seenNow(), count: 0 }));
+  //? React does not follow the store for a page it keeps hidden, so what changed there meanwhile is not known.
+  useLayoutEffect(() => () => setSeen((seen) => ({ ...seen, drawnAt: 0 })), []);
+  if (seen.list === list) return seen.count;
+  //? The framework's own actions copy a list before they change it. A store that writes `list.set(row).save()` changes
+  //? the one held here, often with the very row it already had.
+  const isHeldChanged = seen.list.values !== seen.values || seen.list.length !== seen.rows.length;
+  const isSame = list.length === seen.rows.length && list.every((row, idx) => row === seen.rows[idx]);
+  const isAll = isHeldChanged || isSame || Date.now() - seen.drawnAt > rowsMaxAgeMs;
+  const count = seen.count + (isAll ? 1 : 0);
+  setSeen({ ...seenNow(), drawnAt: isAll ? Date.now() : seen.drawnAt, count });
+  return count;
+};
+
 interface UnitsProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
   init: ClientInit<RefName, Light>;
 }
 
-interface RenderProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
+interface RenderProps<RefName extends string, Light extends { id: string }> {
   init: ServerInit<RefName, Light>;
+  props: DefaultProps<Light>;
 }
 
 const useMoreProps = (
@@ -78,32 +101,30 @@ const useMoreProps = (
     [total, page, limit, hasMore, reverse, loadMore, setPage],
   );
 
-function Render<RefName extends string, Light extends { id: string }>({
-  containerRef,
-  className,
-  style,
-  init,
-  noDiv,
-  from,
-  to,
-  loading = <Loading.Area />,
-  empty,
-  renderItem,
-  renderList,
-  renderEmpty = noDiv
-    ? () => null
-    : () => (
-        <div className="flex size-full items-center justify-center">
-          <Empty />
-        </div>
-      ),
-  filter = keepAll,
-  sort = keepOrder,
-  reverse,
-  pagination,
-  staleTime,
-}: RenderProps<RefName, Light>) {
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
+function Render<RefName extends string, Light extends { id: string }>({ init, props }: RenderProps<RefName, Light>) {
+  const {
+    containerRef,
+    className,
+    noDiv,
+    from,
+    to,
+    loading = <Loading.Area />,
+    empty,
+    renderItem,
+    renderList,
+    renderEmpty = noDiv
+      ? () => null
+      : () => (
+          <div className="flex size-full items-center justify-center">
+            <Empty />
+          </div>
+        ),
+    filter = keepAll,
+    sort = keepOrder,
+    reverse,
+    pagination,
+    staleTime,
+  } = props;
   const { refName, sliceName } = init;
   const modelName = lowerlize(refName);
   const cnst = ConstantRegistry.getDatabase(refName);
@@ -112,7 +133,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   const { paging, modelList, modelListLoading, isRefreshing, modelInitList } = useUnitsSlice(init, staleTime);
   const { loaded, page, total } = paging;
 
-  const moreProps = useMoreProps(paging, storeDo[loadMoreOfModel], storeDo[setPageOfModel], reverse);
+  const moreProps = useMoreProps(paging, namedStore.do[loadMoreOfModel], namedStore.do[setPageOfModel], reverse);
   usePageTool({
     name: pagination && paging.paged ? namesOfSlice.setPageOfModel : null,
     model: modelName,
@@ -123,6 +144,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   });
 
   const shownList = loaded ? modelList : modelInitList;
+  const count = useRowsCount(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
   const scopePath = useScreenScope({
@@ -173,7 +195,14 @@ function Render<RefName extends string, Light extends { id: string }>({
           ? orderedList
               .slice(from ?? 0, to ?? modelDataList.length + 1)
               .map((model: Light, idx: number) => (
-                <RenderItem key={model.id} renderItem={renderItem} model={model} idx={idx} />
+                <RenderItem
+                  key={model.id}
+                  renderItem={renderItem as (item: { id: string }, idx: number) => ReactNode}
+                  model={model}
+                  idx={idx}
+                  props={props}
+                  count={count}
+                />
               ))
           : empty !== undefined
             ? empty
@@ -214,7 +243,7 @@ export default function Units<RefName extends string, Light extends { id: string
     >
       {(serverInit) =>
         serverInit ? (
-          <Render {...props} noDiv={noDiv} renderEmpty={renderEmpty} pagination={pagination} init={serverInit} />
+          <Render init={serverInit} props={{ ...props, noDiv, renderEmpty, pagination }} />
         ) : props.empty !== undefined ? (
           props.empty
         ) : renderEmpty ? (
@@ -229,12 +258,24 @@ export default function Units<RefName extends string, Light extends { id: string
   );
 }
 
-interface RenderItemProps<Light> {
-  renderItem: (item: Light, idx: number) => ReactNode;
-  model: Light;
+interface RenderItemProps {
+  renderItem: (item: { id: string }, idx: number) => ReactNode;
+  model: { id: string };
   idx: number;
+  props: object;
+  count: number;
 }
-const RenderItem = <Light,>({ renderItem, model, idx }: RenderItemProps<Light>) => renderItem(model, idx);
+const RenderItem = memo(
+  ({ renderItem, model, idx }: RenderItemProps) => renderItem(model, idx),
+  (drawn, next) =>
+    //? The same object only while the list alone changed: whoever draws the list hands it new ones, and may do so for
+    //? something a row reads by itself, such as the language of the page.
+    drawn.props === next.props &&
+    drawn.model === next.model &&
+    drawn.count === next.count &&
+    //? A row that takes its index may look at its neighbours or at the end of the list, which moved.
+    next.renderItem.length === 1,
+);
 
 interface MoreProps {
   total: number;

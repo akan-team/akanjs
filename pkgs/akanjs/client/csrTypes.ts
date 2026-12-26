@@ -34,6 +34,12 @@ export type SsrRenderMode = "stream" | "block" | "static";
 export interface ResponsiveInset extends Partial<{ [name in TailwindBreakpoint]: number }> {
   base: number;
 }
+export interface PageCacheConfig {
+  /** Milliseconds the page is kept, in place of the server's own time (30 seconds by default). */
+  ttl?: number;
+  /** Names `PageCacheControl.invalidate({ tags })` drops the page by, beside those its layouts give. */
+  tags?: readonly string[];
+}
 export interface PageConfig {
   transition?: TransitionType;
   safeArea?: PageSafeAreaConfig;
@@ -82,6 +88,11 @@ export interface PageConfig {
    * page under it), for a page whose output follows parameter order or a tracking parameter it reads without declaring
    * it with `.search()`. By default the key sorts the query and leaves out `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. */
   canonicalQuery?: boolean;
+  /**
+   * How the server keeps the page, on a layout every page under it. It turns no cache on: a page that reads its
+   * visitor is never kept, nor one where the server's cache is off.
+   */
+  pageCache?: PageCacheConfig;
   /**
    * The screen a native app's deep link lays under the page when it opens the app on it with nothing behind, so Back
    * and the edge swipe go where a person who walked there would: a route pattern whose params come from the link
@@ -359,7 +370,8 @@ export interface History {
 export interface CsrStackAccount {
   token: string | null; // what `getAuthToken()` answered for the pages the stack holds
   generation: number; // account changes so far: a page drawn again mounts under a key of its generation
-  leaving?: { key: string; generation: number }; // the page on screen at the change, kept as drawn until it is left
+  leaving?: { key: string; generation: number; entryId?: string }; // the page on screen at the change, kept as drawn until it is left; with `entryId`, until that very entry is
+  server?: string | null; // the server they were drawn for, `null` for the home server
 }
 
 export interface RouterProps {

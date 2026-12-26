@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -11,11 +12,12 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { Scheduler } from "../schedule.adaptor";
-import { RETRY_INTERVAL_KEY } from "../searchIndex";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
+import { SqliteStatistics } from "./SqliteStatistics";
 
 const q = createDocumentQueryHelper();
 
@@ -173,8 +175,18 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     driver = await driver.restart();
     const store = await bootOn(driver, schemaOf().index({ removedAt: 1, code: 1 }));
     const added = (await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_code");
-    expect(added?.stat).toBe("4000 736 1 live=100");
+    expect(added?.stat).toBe("4000 736 1 share=100");
     expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
+  });
+
+  test("a boot asks for the statistics of one table at a time, never with the indexes of all of them", async () => {
+    await openStore(() => false);
+    const prepared = spyOn(Database.prototype, "prepare");
+    await driver.database.indexesBuilt?.("statRow");
+    const asked = prepared.mock.calls.map(([sql]) => String(sql)).filter((sql) => sql.includes(`"sqlite_stat1"`));
+    prepared.mockRestore();
+    expect(asked.length).toBeGreaterThan(0);
+    for (const sql of asked) expect(await queryPlanOf(driver, { sql, params: [] })).toBe("SCAN sqlite_stat1");
   });
 
   test("a table that fills after the boot reads a selective filter through its index before any statistics", async () => {
@@ -209,7 +221,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
   test("a table that fills after the boot is told what it holds within a minute, and one of few rows is left", async () => {
     const registered = spyOn(Scheduler.prototype, "registerInterval");
     driver = await ConformanceEnv.openSqlDriver("sqlite");
-    const everyMinute = registered.mock.calls.find(([key]) => key === RETRY_INTERVAL_KEY)?.[2];
+    const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
     registered.mockRestore();
     const store = await bootOn(driver);
     const openPage = () => store.find({ phase: "open" }, byScore);
@@ -236,9 +248,44 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     driver = await driver.restart();
     await bootOn(driver);
     expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_owner_createdAt")?.stat).toBe(
-      "4000 736 20 1 live=100",
+      "4000 736 20 1 share=100",
     );
   });
+
+  test("others go on while a large table is counted, which one statement over all of it does not let them", async () => {
+    driver = await ConformanceEnv.openSqlDriver("sqlite");
+    await bootOn(driver);
+    const connection = driver.database.getConnection();
+    await connection.execute(
+      `INSERT INTO "statRow" ("id", "createdAt", "updatedAt", "removedAt", "_doc")
+       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250000)
+       SELECT printf('%024x', i), i, i, NULL, json_object('title', 't' || i, 'code', 'c' || i, 'note', 'n', 'owner', 'u' || (i % 5000), 'phase', iif(i % 3, 'open', 'done'), 'score', i * 7919 % 1009, 'tags', json('[]')) FROM n`,
+    );
+    const longestStop = async (run: () => Promise<unknown>) => {
+      let [last, longest, isOver] = [performance.now(), 0, false];
+      const goRound = () => {
+        longest = Math.max(longest, performance.now() - last);
+        last = performance.now();
+        if (!isOver) setImmediate(goRound);
+      };
+      setImmediate(goRound);
+      await run();
+      await new Promise((resolve) => setImmediate(resolve));
+      isOver = true;
+      return longest;
+    };
+    //? A boot that gathered left its limit on the connection, and before 3.46 every boot gathers.
+    await connection.execute("PRAGMA analysis_limit = 0");
+    const whole = await longestStop(() => connection.execute(`ANALYZE "statRow"`));
+    const stops: number[] = [];
+    for (let round = 0; round < 3; round++) {
+      await connection.execute(`DELETE FROM "sqlite_stat1"`);
+      await connection.execute(`ANALYZE sqlite_schema`);
+      stops.push(await longestStop(() => (driver.database as SqliteDatabase).analyze()));
+      expect((await statisticsOf()).length).toBeGreaterThan(5);
+    }
+    expect(Math.min(...stops)).toBeLessThan(whole / 2);
+  }, 30_000);
 
   test("the statistics count live rows alone, and a later boot leaves them", async () => {
     await openStore((idx) => idx % 2 === 1);
@@ -246,19 +293,22 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     expect(Object.fromEntries(gathered.map(({ idx, stat }) => [idx, stat]))).toEqual({
       sqlite_autoindex_statRow_1: "4000 1",
       statRow_code_unique: "4000 1",
-      statRow_open: expect.stringMatching(/^\d+ 520 1 live=50$/),
-      statRow_removedAt_createdAt: "4000 520 1 live=50",
-      statRow_removedAt_owner_createdAt: "4000 520 20 1 live=50",
-      statRow_removedAt_phase_createdAt: "4000 520 520 1 live=50",
-      statRow_removedAt_score_createdAt: "4000 520 4 1 live=50",
+      statRow_open: expect.stringMatching(/^\d+ 520 1 share=50$/),
+      statRow_removedAt_createdAt: "4000 520 1 share=50",
+      statRow_removedAt_owner_createdAt: "4000 520 20 1 share=50",
+      statRow_removedAt_phase_createdAt: "4000 520 520 1 share=50",
+      statRow_removedAt_score_createdAt: "4000 520 4 1 share=50",
     });
-    const kept = "4000 500 1 live=50";
+    const kept = "4000 500 1 share=50";
     await driver.database
       .getConnection()
       .execute(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "idx" = 'statRow_removedAt_createdAt'`, [kept]);
     driver = await driver.restart();
     await bootOn(driver);
-    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(kept);
+    //? Before 3.46 every boot gathers them again (`SqliteStatistics`).
+    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(
+      sqliteSince("3.46.0") ? kept : "4000 520 1 share=50",
+    );
   });
 });
 

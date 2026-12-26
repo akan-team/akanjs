@@ -236,10 +236,17 @@ export class RepairRunner extends runner("repair") {
         diagnostic.path?.includes(module)
       );
     });
-    const actionCommand =
+    const action =
       kind === "dictionary"
-        ? `akan add-field --app ${app} --module ${module} --field <field> --type <type> --format json`
-        : `akan create-module ${module} --app ${app} --format json`;
+        ? {
+            command: `akan add-field --app ${app} --module ${module} --field <field> --type <type> --format json`,
+            reason: "Run a source-aware primitive if this repair is needed.",
+          }
+        : {
+            command: "akan guideline show moduleOverview",
+            reason:
+              "Read what each missing file holds and write it by hand; create-module refuses a module that is there.",
+          };
     return createRepairReport({
       command: `repair ${kind}`,
       kind,
@@ -254,11 +261,9 @@ export class RepairRunner extends runner("repair") {
                 message: `No safe automatic ${kind} repair was applied for ${app}:${module}.`,
               },
             ],
-      repairActions: [
-        repairAction(kind, actionCommand, "Use an explicit primitive command for source-safe repair.", false),
-      ],
+      repairActions: [repairAction(kind, action.command, action.reason, false)],
       nextActions: [
-        { command: actionCommand, reason: "Run a source-aware primitive if this repair is needed." },
+        action,
         { command: "akan doctor --strict --format json", reason: "Re-run doctor after manual or primitive repair." },
       ],
       commands: [],

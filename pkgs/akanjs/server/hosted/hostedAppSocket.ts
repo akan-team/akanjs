@@ -1,4 +1,5 @@
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
+import { dialWebSocket } from "../dialWebSocket";
 import { WsPipe, type WsPipeData } from "../routing/wsPipe";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
 import { HostedAppRelay } from "./hostedAppRelay";
@@ -8,7 +9,11 @@ export interface HostedWsData extends WsPipeData {
   release: () => void;
 }
 
-export type HostedWsUpgrade = (req: Request, data: HostedWsData) => boolean;
+export interface HostedWsSite {
+  /** What a socket over the server's caps is answered instead of its upgrade. */
+  refuse?: (req: Request) => Response | null;
+  upgrade: (req: Request, data: HostedWsData) => boolean;
+}
 
 export class HostedAppSocket {
   static readonly kind = "akan-hosted";
@@ -22,7 +27,7 @@ export class HostedAppSocket {
     app: HostedApp,
     target: string,
     headers: Headers,
-    upgrade: HostedWsUpgrade,
+    { refuse, upgrade }: HostedWsSite,
   ): Promise<Response | undefined> {
     //? Once upgraded here, the app's refusal can only close the socket: the browser has to see the 403 from this hop.
     try {
@@ -30,6 +35,8 @@ export class HostedAppSocket {
     } catch {
       return new Response("Forbidden", { status: 403 });
     }
+    const refused = refuse?.(req);
+    if (refused) return refused;
     //? Security: Bun resolves `..`, `%2e%2e` and `\` in a `ws+unix:` URL as parts of the socket's path, which would
     //? dial another app's socket. A parsed request path holds none of them; the dial is not left to rely on that.
     if (/(^|\/)(\.|%2e){2}(\/|$)|\\/i.test(target.split("?", 1)[0] ?? ""))
@@ -42,7 +49,7 @@ export class HostedAppSocket {
     }
     //? Bun refuses a `ws+unix:` URL holding a backslash, and dials the same Windows socket spelled with slashes.
     const socketPath = process.platform === "win32" ? lease.socketPath.replaceAll("\\", "/") : lease.socketPath;
-    const upstream = new WebSocket(`ws+unix://${socketPath}:${target}`, { headers } as unknown as string[]);
+    const upstream = dialWebSocket(`ws+unix://${socketPath}:${target}`, { headers });
     const data: HostedWsData = {
       kind: HostedAppSocket.kind,
       upstream,

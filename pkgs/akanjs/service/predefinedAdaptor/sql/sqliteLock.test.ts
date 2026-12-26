@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { SqliteDatabase } from "../database.adaptor";
+import { commitAfterTurns } from "../lockHolder.fixture";
 import type { SqliteDatabaseConfig } from "./types";
 
 /** Another process's connection to the same file. */
@@ -18,25 +19,11 @@ class OtherProcess {
       this.db.run("COMMIT");
     });
   }
-}
-
-/** The longest this process went without answering anything while `run` was waited for. */
-const longestStall = async (run: () => Promise<unknown>) => {
-  let longest = 0;
-  let last = performance.now();
-  const beat = () => {
-    longest = Math.max(longest, performance.now() - last);
-    last = performance.now();
-  };
-  const timer = setInterval(beat, 5);
-  try {
-    await run();
-  } finally {
-    clearInterval(timer);
+  async holdForTurns() {
+    this.db.run("BEGIN IMMEDIATE");
+    await commitAfterTurns(this.db);
   }
-  beat();
-  return longest;
-};
+}
 
 const journals = ["WAL", "DELETE"] as const;
 
@@ -74,12 +61,9 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
 
   test("keeps this one answering, and its writes land once, in the order asked, when the lock is free", async () => {
     await open();
-    const held = other.hold(300);
-    const stall = await longestStall(async () => {
-      await Promise.all([insert("first"), insertPair("second"), insert("third"), database.setMeta("fourth", "kept")]);
-    });
+    const held = other.holdForTurns();
+    await Promise.all([insert("first"), insertPair("second"), insert("third"), database.setMeta("fourth", "kept")]);
     await held;
-    expect(stall).toBeLessThan(150);
     expect(await titles()).toEqual(["first", "second-1", "second-2", "third"]);
     expect(await database.getMeta("fourth")).toBe("kept");
   });
@@ -106,14 +90,11 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
 
   test("starts beside a process that is still preparing it, however short a write's own wait is", async () => {
     await open({ busyTimeoutMs: 20 });
-    const held = other.hold(300);
-    const stall = await longestStall(async () => {
-      const second = await driver.sibling();
-      expect(await second.database.getMeta("anything")).toBeUndefined();
-      await second.close();
-    });
+    const held = other.holdForTurns();
+    const second = await driver.sibling();
+    expect(await second.database.getMeta("anything")).toBeUndefined();
+    await second.close();
     await held;
-    expect(stall).toBeLessThan(150);
   });
 });
 

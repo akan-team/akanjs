@@ -20,7 +20,7 @@
 //   (PowerShell, started through cmd.exe to outlive the app) waits for the app to exit, does the renames
 //   and starts the result (moveThenRelaunch); a RunOnce value puts back what a shutdown left half moved.
 // - The new app runs on trial. notifyReady() within updates.readyTimeout of its page's load confirms
-//   it and removes .previous; a timeout, or a second launch without confirming, swaps .previous back
+//   it and removes .previous; a timeout, or a launch after three that did not confirm, swaps .previous back
 //   and relaunches it. Nothing is applied while a release is on trial: that would replace .previous.
 // - An app that carries a server confirms only once that server answered ready and stayed up for
 //   SERVER_SETTLE, and while it is up; its clock starts then. A server that gives up, or is not up
@@ -41,6 +41,7 @@ import { defineDesktopPlugin, type DesktopPlugin } from "../../../packages/deskt
 import { checkRelease } from "./desktopCheck.ts";
 import { download } from "./desktopDownload.ts";
 import { apply } from "./desktopInstall.ts";
+import { packagedUpdates, packageOf } from "./desktopPackaged.ts";
 import {
   createUpdater,
   type DesktopUpdatesOptions,
@@ -53,18 +54,12 @@ import {
 import { confirm, setup } from "./desktopTrial.ts";
 import type { UpdatesApi, UpdatesEvents, UpdateState } from "./index.ts";
 
-export {
-  AUTO_CHECK_DELAY,
-  AUTO_CHECK_INTERVAL,
-  type DesktopUpdatesOptions,
-  MAX_STRIKES,
-  SERVER_BOOT_ALLOWANCE,
-  SERVER_SETTLE,
-  type UpdatesConfig,
-} from "./desktopState.ts";
+export { type DesktopUpdatesOptions, MAX_STRIKES, type UpdatesConfig } from "./desktopState.ts";
 
 export function createDesktopUpdates(options: DesktopUpdatesOptions = {}): DesktopPlugin<UpdatesApi, UpdatesEvents> {
   const u = createUpdater(options);
+  const packagedAs = u.config ? packageOf(u) : undefined;
+  if (u.config && packagedAs) return packagedUpdates(u.config, packagedAs);
   const plugin: DesktopPlugin<UpdatesApi, UpdatesEvents> = {
     id: "updates",
     setup: (ctx) => setup(u, ctx),

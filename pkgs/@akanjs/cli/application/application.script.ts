@@ -18,7 +18,9 @@ import {
 } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
-import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
+import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
+import { NewName } from "@akanjs/devkit/workflow/newName";
+import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatSlicePlan } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, toError } from "akanjs/common";
 import { DbScript } from "../db/db.script";
@@ -27,6 +29,7 @@ import { openBrowser } from "../openBrowser";
 import { ApplicationRunner, type LogsOptions } from "./application.runner";
 import { AppPreview, type AppPreviewOptions } from "./appPreview";
 import { DevPortReclaimer } from "./devPortReclaimer";
+import { DevShares } from "./devShares";
 import { DevStreamView } from "./devStreamView";
 import { DevSupervisor, type DevUiMode } from "./devSupervisor";
 import { InterruptTeardown } from "./interruptTeardown";
@@ -56,7 +59,8 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     workspace: Workspace,
     { start = false, libs = [] }: { start?: boolean; libs?: string[] } = {},
   ) {
-    assertPlainName("app", appName);
+    NewName.assert(NewName.appProblem(appName, await NewName.takenBeside(workspace, "app")));
+    NewName.assert(await ScaffoldTarget.sysProblem(workspace, "app", appName));
     const spinner = workspace.spinning("Creating application...");
     const app = await this.applicationRunner.createApplication(appName, workspace, libs);
     spinner.succeed(`Application created in apps/${app.name}`);
@@ -75,8 +79,10 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     Logger.rawLog(format === "json" ? JSON.stringify(plan, null, 2) : formatSlicePlan(plan));
   }
   async sync(sys: Sys) {
-    if (sys.type === "app") await (sys as App).scanSync();
-    else await this.libraryScript.syncLibrary(sys as Lib);
+    await recordGeneratedSync(sys.workspace, sys, async () => {
+      if (sys.type === "app") await (sys as App).scanSync();
+      else await this.libraryScript.syncLibrary(sys as Lib);
+    });
   }
 
   async script(app: App, filename: string | null) {
@@ -107,7 +113,11 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   }
 
   async preview(app: App, { format = "text", ...options }: AppPreviewOptions & { format?: "text" | "json" }) {
-    const report = await AppPreview.run(app, options);
+    const report = await AppPreview.run(app, {
+      ...options,
+      onServerStarted: (stop) =>
+        this.interrupt.add(stop, `Abandoning the dev server this preview started for ${app.name}.`, 130),
+    }).finally(async () => await this.interrupt.unlessInterrupted());
     Logger.rawLog(format === "json" ? JSON.stringify(report, null, 2) : AppPreview.render(report));
     if (!report.pages.some((page) => page.failed)) return;
     const failure = new CliError("checkFailed", "preview found broken pages");
@@ -222,6 +232,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       files = [],
       coverage = false,
       parallel = 1,
+      shard,
       junit,
       timeout,
       live = false,
@@ -230,6 +241,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       files?: string[];
       coverage?: boolean;
       parallel?: number;
+      shard?: string | null;
       junit?: string | null;
       timeout?: number | null;
       live?: boolean;
@@ -237,14 +249,17 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   ) {
     if (!Number.isInteger(parallel) || parallel < 1)
       throw new CliError("usage", `--parallel takes a whole number of bun processes, 1 or more; got ${parallel}`);
+    if (shard && !ApplicationScript.#isShard(shard))
+      throw new CliError("usage", `--shard takes a part and the number of parts, such as 1/3; got ${shard}`);
     if (typeof timeout === "number" && (!Number.isInteger(timeout) || timeout < 1))
       throw new CliError("usage", `--timeout takes a whole number of milliseconds, 1 or more; got ${timeout}`);
     const testPaths = this.applicationRunner.resolveTestPaths(exec, files);
     const flags = [
       ...(coverage ? ApplicationScript.#coverageFlagsOf(exec) : []),
-      ...(parallel > 1 ? await ApplicationScript.#parallelFlagsOf(exec, parallel) : []),
+      ...(shard ? [`--shard=${shard}`] : []),
+      ...(parallel > 1 ? await ApplicationScript.#parallelFlagsOf(exec, parallel, !!shard) : []),
       ...(junit ? await ApplicationScript.#junitFlagsOf(junit) : []),
-      ...(timeout ? [`--timeout=${timeout}`] : []),
+      `--timeout=${timeout ?? ApplicationScript.#testTimeoutMs}`,
     ];
     if (exec instanceof LibExecutor) {
       if (write) await this.libraryScript.syncLibrary(exec);
@@ -266,6 +281,9 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     await this.applicationRunner.test(exec, testPaths, flags, { live });
   }
 
+  //? A limit is there for a test that never ends. Bun's five seconds fail one that only has to wait for a busy machine.
+  static readonly #testTimeoutMs = 20_000;
+
   static #localDirOf(exec: Exec, kind: string) {
     const root = exec instanceof SysExecutor || exec instanceof PkgExecutor ? exec.workspace.workspaceRoot : null;
     return root ? path.join(root, "local", kind, path.relative(root, exec.cwdPath)) : `local/${kind}`;
@@ -276,8 +294,15 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     return ["--coverage", "--coverage-reporter=text", "--coverage-reporter=lcov", `--coverage-dir=${dir}`];
   }
 
-  //? Bun balances the files over its processes by the durations it recorded here on the last parallel run.
-  static async #parallelFlagsOf(exec: Exec, parallel: number) {
+  static #isShard(shard: string) {
+    const [part, parts] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(shard)?.slice(1).map(Number) ?? [];
+    return part !== undefined && parts !== undefined && part <= parts;
+  }
+
+  //? Bun balances the files over its processes by the durations it recorded here on the last parallel run. It would cut
+  //? the shards by them as well, and two machines with other recordings would then leave a file to neither.
+  static async #parallelFlagsOf(exec: Exec, parallel: number, isSharded: boolean) {
+    if (isSharded) return [`--parallel=${parallel}`];
     const timings = path.join(ApplicationScript.#localDirOf(exec, "test-timings"), "timings.json");
     if (!(await ApplicationScript.#readsAsTimings(timings))) {
       await rm(timings, { force: true });
@@ -389,7 +414,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       shares,
     }: Required<Omit<StartOptions, "plain" | "kill" | "share">> & {
       mode: DevUiMode;
-      shares: Map<string, string> | null;
+      shares: DevShares | null;
     },
   ) {
     const workspace = apps[0]?.workspace;
@@ -424,18 +449,22 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
   }
 
   // Runs in this process, so dev server restarts do not touch it; until the port opens, requests are refused.
-  async #shareOnInterrupt(apps: Apps): Promise<Map<string, string>> {
+  async #shareOnInterrupt(apps: Apps): Promise<DevShares> {
     const shares: { close: () => Promise<void> }[] = [];
-    const urls = new Map<string, string>();
+    const opened = new DevShares();
     this.interrupt.add(async () => {
       await Promise.all(shares.map(async (share) => await share.close()));
     }, "Abandoning the tunnel release; the shares expire on their own.");
     await Promise.all(
       apps.map(async (app) => {
         const { TunnelShare } = await import("../tunnel/TunnelShare");
-        const share = await TunnelShare.open(app, { workspace: app.workspace });
+        const share = await TunnelShare.open(app, {
+          workspace: app.workspace,
+          onLost: (reason) => opened.lost(app.name, reason),
+          onEnded: (reason) => opened.ended(app.name, reason),
+        });
         shares.push(share);
-        urls.set(app.name, share.url);
+        opened.add(app.name, share.url);
         // For `--plain`; the full-screen view's first repaint wipes this, so its header carries the URL.
         Logger.rawLog(`${app.name} is shared at ${share.url}`);
         Logger.rawLog(TunnelShare.exposureNotice(app.name, false));
@@ -443,7 +472,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     ).catch((error: unknown) => {
       Logger.rawLog(`Could not open the tunnel: ${toError(error).message}`, undefined, "error");
     });
-    return urls;
+    return opened;
   }
 
   #stopDatabaseOnInterrupt(workspace: Workspace) {

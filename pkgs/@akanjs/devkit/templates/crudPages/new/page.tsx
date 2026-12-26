@@ -1,5 +1,6 @@
 import type { AppInfo, LibInfo } from "akanjs";
 import { FmtForm } from "../../fmtForm";
+import { ownImportOf } from "../../ownImport";
 
 interface Dict {
   Model: string;
@@ -8,10 +9,11 @@ interface Dict {
   clientPath: string;
 }
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
+  const { own, specifier } = ownImportOf(dict.Model, ["Load"]);
   const form = `    const ${dict.model}Form: Partial<cnst.${dict.Model}> =`;
   return {
     filename: "_index.tsx",
-    content: `${FmtForm.importFrom(["type cnst", "fetch", "usePage", dict.Model], dict.clientPath)}
+    content: `${FmtForm.importFrom(["type cnst", "fetch", "usePage", specifier], dict.clientPath)}
 import { page } from "akanjs/client";
 import { Load } from "akanjs/ui";
 
@@ -35,7 +37,7 @@ ${FmtForm.fits(`${form} {};`) ? `${form} {};` : `${form}\n      {};`}
           onCancel="back"
           onSubmit="/${dict.model}"
         >
-          <${dict.Model}.Template.General />
+          <${own}.Template.General />
         </Load.Edit>
       </div>
     );

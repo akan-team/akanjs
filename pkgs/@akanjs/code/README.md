@@ -30,6 +30,17 @@ light entry `akan code` loads first, which starts the engine only for the mode i
 The shipped akan skills stay in `@akanjs/devkit` (`@akanjs/devkit/codeAgent`), so `akan agent install` works without
 this package.
 
+## Exit codes of one run
+
+`akan code "<prompt>"` and `akan-office "<prompt>"` exit with a code a script can read. With `--json` the same is in the
+last `turn_end`.
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The turn finished, or ended to wait for an answer. An answer with no text is still a finished turn, and stderr says so. |
+| `1` | The model call failed after its retries, the answer was cut off at the output limit, or the run could not start. stderr says which. |
+| `130`, `143` | SIGINT or SIGTERM ended the run. The session is kept. |
+
 ## Office profile
 
 `akan code --profile office` runs the agent in any folder, not only a workspace: no akan tools, no

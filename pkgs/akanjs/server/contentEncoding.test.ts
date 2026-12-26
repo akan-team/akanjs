@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import { connect } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { brotliDecompressSync, constants, gunzipSync } from "node:zlib";
 import { JsonAnswer } from "../signal/jsonAnswer";
+import { TestFolders } from "../test/testFolders";
 import {
   acceptedEncodings,
   compressResponse,
@@ -55,7 +55,7 @@ const readUntil = async (
   }
 };
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "asset-encoding-"));
+const { dir } = TestFolders.make("asset-encoding");
 const assetPath = path.join(dir, "root.css");
 fs.writeFileSync(assetPath, "body{color:red}");
 fs.writeFileSync(`${assetPath}.gz`, "gzip-bytes");
@@ -484,6 +484,30 @@ describe("compressStreamResponse", () => {
     }
   });
 
+  test("a burst written in many chunks is one wait for a busy loop, not one a chunk", async () => {
+    const chunks = Array.from({ length: 200 }, (_, i) => new TextEncoder().encode(`<p>${i}</p>`.repeat(200)));
+    const burst = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const page = new Response(burst, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    let turns = 0;
+    let isRead = false;
+    const turn = () => {
+      if (isRead) return;
+      turns += 1;
+      Bun.sleepSync(5);
+      setImmediate(turn);
+    };
+    turn();
+    const bytes = await compressStreamResponse(req("br"), page).bytes();
+    isRead = true;
+    expect(brotliDecompressSync(bytes).equals(Buffer.concat(chunks))).toBe(true);
+    expect(turns).toBeLessThan(8);
+  });
+
   test("holds back a source faster than the compressor, instead of queueing its whole body", async () => {
     let pulled = 0;
     const chunk = 64 * 1024;
@@ -724,7 +748,7 @@ describe("isCompressibleContentType", () => {
 });
 
 describe("encodedFileResponse behind Bun.serve", () => {
-  const sidecarDir = fs.mkdtempSync(path.join(os.tmpdir(), "asset-sidecar-"));
+  const { dir: sidecarDir } = TestFolders.make("asset-sidecar");
   const script = `console.log(${JSON.stringify("x".repeat(5000))});`;
   const brBytes = Buffer.from("brotli-sidecar-".repeat(300));
   const gzBytes = Buffer.from("gzip-sidecar-".repeat(200));

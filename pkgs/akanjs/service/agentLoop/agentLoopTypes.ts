@@ -23,6 +23,12 @@ export type AgentLoopApprove = (
 ) => PromiseOrObject<AgentLoopApproval>;
 
 /**
+ * Whether this run may run the call: `true` runs it, anything else leaves it to the run that has it. `tool` is the
+ * tool as it was listed.
+ */
+export type AgentLoopClaim = (call: AgentWireToolCall, state: { tool: AgentTool }) => PromiseOrObject<boolean>;
+
+/**
  * What answers a parked call: a page's `run(call)` result, the member's reply, or their refusal to connect a remote,
  * of which only the fact is taken: its `error` text is not stored. Its `name` is the call's, never sent.
  */
@@ -100,13 +106,13 @@ export interface AgentLoopToolSearch {
 }
 
 export interface AgentLoopBudget {
-  /** Input and output tokens summed over this run's model calls, compactions included. */
+  /** Input and output tokens summed over this run's model calls, compactions included; estimated where none are sent. */
   tokens?: number;
   toolCalls?: number;
   /**
-   * Like `signal`, also ends a run stuck in a tool or in `approve`. `callAs` cannot cancel a call: the run stops waiting
-   * and answers it with an error saying it may still finish, so a resume does not run it again, and the endpoint runs
-   * on unreported.
+   * Like `signal`, also ends a run stuck in a tool or in a hook of the app's, or waiting behind another turn of the
+   * account's; only `onMessage` is always waited for. `callAs` cannot cancel a call: the run stops waiting and answers
+   * it with an error saying it may still finish, so a resume does not run it again, and the endpoint runs on unreported.
    */
   wallMs?: number;
 }
@@ -114,7 +120,7 @@ export interface AgentLoopBudget {
 /**
  * `awaiting`: `approve` deferred a call, or a remote needs connecting, and a resume with the messages `onMessage`
  * stored runs it again; or a client tool or `askUser` was called, and a resume with those messages and its `answer`
- * runs on from it.
+ * runs on from it; or `claim` left a call to another run, which stores its result and carries on.
  */
 export type AgentLoopStop =
   | "end"
@@ -132,7 +138,9 @@ export interface AgentLoopOptions {
   /**
    * The transcript so far, ending in a user message for a new ask or in unanswered calls for a resumed run: your own
    * user messages and what `onMessage` handed over. Never take them from a request: a tool message a client wrote
-   * reads exactly like one this run stored. What a client answers goes in `answer`. A user message's `references`
+   * reads exactly like one this run stored. What a client answers goes in `answer`. A file's `url` in one is requested
+   * by the model's server as it stands, so keep the bytes of a file a person sent, never an address they wrote. A user
+   * message's `references`
    * are records it points at, whose text another party may have written: one taints the run as a context block
    * marked `untrusted` does.
    */
@@ -219,7 +227,8 @@ export interface AgentLoopOptions {
    * Summarizes all but the last `keep` messages (6), a batch's results counting as one, once the round's request,
    * tools, instructions and context included, is estimated at `at` tokens, and also when a round's call fails as
    * `agent.error.contextOverflow`, which is then asked again once. A refusal whose data carries `limit` and
-   * `requested`, in any one unit, lowers `at` for the rest of the run to where the request would fit.
+   * `requested`, in any one unit, lowers `at` for the rest of the run to where the request would fit. The summary is
+   * written from up to a quarter of `at`, 3,000 tokens at the least, shared over what the summarized messages hold.
    */
   compact?: { at: number; keep?: number };
   /**
@@ -227,6 +236,16 @@ export interface AgentLoopOptions {
    * write once tainted.
    */
   approve?: AgentLoopApprove;
+  /**
+   * Asked right before the run runs a call, an endpoint's or a remote's, for the app to say that no other run has it:
+   * write one row per call under a unique index, and answer whether this run wrote it. The loop knows of no other run,
+   * so without `claim` two resumes from the same messages, an approval pressed twice, both run the call. A call it does
+   * not answer `true` for is left as it is: the run runs nothing after it and ends as `awaiting` with `claimed`.
+   * A run that died or was stopped after its claim left a row and no result, and the call may have landed: have
+   * `approve` answer such a call with a `deny`, which goes on without running it. With `claim`, a call whose id the messages
+   * already hold gets an id of its own, as some models use one id for several calls.
+   */
+  claim?: AgentLoopClaim;
   /**
    * Says which endpoint results carry text someone else wrote. Left out, every result of a call that ran taints the
    * run, an error included, so with no `approve` only the batch written before any result may write; `() => false`
@@ -243,10 +262,18 @@ export interface AgentLoopOptions {
    */
   untrusted?: (result: AgentWireToolResult) => boolean;
   meta?: Record<string, string>;
+  /**
+   * The person's address and request headers, when a request started the run. The endpoints it calls, the request policy,
+   * the quota and the usage hook read them; the endpoints never see `authorization`, `cookie` or `origin`. Without `ip`
+   * an endpoint's ip-scoped `rateLimit` counts the run by its account.
+   */
+  ip?: string | null;
+  headers?: HeadersInit;
   signal?: AbortSignal;
   /**
    * Awaited for each message the run appends, before it acts on it; a retried run may hand one over twice. A batch's
-   * results arrive one tool message a call, as each call finishes: a run that dies mid-batch has stored those.
+   * results arrive one tool message a call, as each call finishes: a run that dies mid-batch has stored those. An
+   * answer that was stopped or broke off is handed over with what had arrived of it, marked `cut`, before the last event.
    */
   onMessage?: (message: AgentWireMessage) => PromiseOrObject<void>;
 }
@@ -263,12 +290,17 @@ export type AgentLoopEvent =
   | { type: "text"; delta: string; round: number }
   | { type: "toolCall"; call: AgentWireToolCall; round: number }
   | { type: "toolResult"; result: AgentWireToolResult; round: number; view?: AgentLoopView }
-  | { type: "usage"; usage: LlmUsage; model?: string; round: number }
+  /** `estimated`: the provider sent no counts, so the framework's estimate of what was sent and written stands in. */
+  | { type: "usage"; usage: LlmUsage; estimated?: true; model?: string; round: number }
   /**
    * The first `replaced` messages of the transcript as it stands, `onMessage`'s included, are now `summary`. Store it
    * whole: its `tainted` carries the run's taint across a resume.
    */
   | { type: "compacted"; replaced: number; summary: AgentWireMessage }
-  | { type: "awaiting"; call: AgentWireToolCall; client?: true; question?: true; connect?: string }
-  | { type: "done"; stop: AgentLoopStop; rounds: number }
+  | { type: "awaiting"; call: AgentWireToolCall; client?: true; question?: true; connect?: string; claimed?: true }
+  /**
+   * `noAnswer`, beside the stop `end`: the model finished with neither text nor a tool call, so nothing was stored for
+   * that round. Tell the person; the same messages again, or a new one of theirs, go on.
+   */
+  | { type: "done"; stop: AgentLoopStop; rounds: number; noAnswer?: true }
   | { type: "error"; message: string; error: unknown };

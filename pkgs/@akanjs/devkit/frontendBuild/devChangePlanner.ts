@@ -1,8 +1,13 @@
 import path from "node:path";
+import { localeOfFile } from "akanjs/common";
 import type { ChangeKind, DevChangeAction, DevChangePlan, DevChangeRole } from "akanjs/server/buildContract";
 import { MODULE_EXTS } from "../transforms/moduleResolution";
 
 const SOURCE_EXTS = new Set<string>(MODULE_EXTS);
+//? Only where an app or a lib keeps code: a running server may write a `.json` of its own elsewhere in the app, and
+//? each write would restart it.
+const DATA_FILE_RE =
+  /[/\\](?:apps|libs)[/\\][^/\\]+[/\\](?:common|env|lib|page|plugin|srvkit|ui|webkit)[/\\](?:.*[/\\])?[^/\\]+\.json$/i;
 const CONFIG_BASENAMES = new Set(["akan.config.ts", "bunfig.toml", "tsconfig.json", "package.json"]);
 const BARREL_FACETS = new Set(["common", "srvkit", "ui", "webkit", "plugin"]);
 const CLIENT_SUFFIXES = [".Template.tsx", ".Unit.tsx", ".Util.tsx", ".View.tsx", ".Zone.tsx", ".store.ts"];
@@ -19,6 +24,8 @@ export interface DevChangePlanInput {
   files: string[];
   kinds: Iterable<Exclude<ChangeKind, "ignore">>;
   generatedFiles?: string[];
+  /** The `*.document.ts` files whose filter moved, which the signals in the browser's bundles describe. */
+  movedFilters?: string[];
   syncFailed?: boolean;
 }
 
@@ -31,15 +38,27 @@ export class DevChangePlanner {
     return SOURCE_EXTS.has(path.extname(file).toLowerCase());
   }
 
+  static isDataFile(file: string): boolean {
+    return DATA_FILE_RE.test(file) && !DevChangePlanner.isConfigFile(file);
+  }
+
   readonly #workspaceRoot: string;
 
   constructor({ workspaceRoot }: DevChangePlannerOptions) {
     this.#workspaceRoot = path.resolve(workspaceRoot);
   }
 
-  plan({ generation, files, kinds, generatedFiles = [], syncFailed = false }: DevChangePlanInput): DevChangePlan {
+  plan({
+    generation,
+    files,
+    kinds,
+    generatedFiles = [],
+    movedFilters = [],
+    syncFailed = false,
+  }: DevChangePlanInput): DevChangePlan {
     const fileList = uniqueResolved([...files, ...generatedFiles]);
     const generatedSet = new Set(generatedFiles.map((file) => path.resolve(file)));
+    const filterSet = new Set(movedFilters.map((file) => path.resolve(file)));
     const kindSet = new Set(kinds);
     const roles = new Set<DevChangeRole>();
     const actions = new Set<DevChangeAction>();
@@ -60,9 +79,13 @@ export class DevChangePlanner {
     for (const file of fileList) {
       const reasons = new Set<string>();
       const fileRoles = this.#rolesForFile(file, { isGenerated: generatedSet.has(file), reasons });
+      if (filterSet.has(file)) {
+        fileRoles.add("shared");
+        reasons.add("filter-moved");
+      }
       for (const role of fileRoles) roles.add(role);
       if (reasons.size > 0) reasonByFile[file] = [...reasons].sort();
-      if (this.#isRuntimeMetadataFile(file)) metadataFiles.push(file);
+      if (filterSet.has(file) || this.#isRuntimeMetadataFile(file)) metadataFiles.push(file);
     }
 
     if (roles.has("server") || roles.has("shared")) actions.add("restart-backend");
@@ -91,6 +114,7 @@ export class DevChangePlanner {
     const base = path.basename(abs);
     const ext = path.extname(abs).toLowerCase();
     const isSource = DevChangePlanner.isSourceFile(abs);
+    const isCode = isSource || DevChangePlanner.isDataFile(abs);
     const rel = path.relative(this.#workspaceRoot, abs);
     const parts = rel.split(path.sep).filter(Boolean);
 
@@ -106,15 +130,15 @@ export class DevChangePlanner {
       roles.add("barrel");
       reasons.add(isGenerated ? "generated-index" : "barrel-facet-child");
     }
-    if (isSource && this.#isServerBiased(base, parts)) {
+    if (isCode && this.#isServerBiased(base, parts)) {
       roles.add("server");
       reasons.add("server-path");
     }
-    if (isSource && this.#isClientBiased(base, parts)) {
+    if (isCode && this.#isClientBiased(base, parts)) {
       roles.add("client");
       reasons.add("client-path");
     }
-    if (isSource && this.#isSharedBiased(base, parts)) {
+    if (isCode && this.#isSharedBiased(base, parts)) {
       roles.add("shared");
       reasons.add("shared-path");
     }
@@ -124,7 +148,7 @@ export class DevChangePlanner {
       roles.add("shared");
       reasons.add("server-client-overlap");
     }
-    if (roles.size === 0 && isSource && this.#isWorkspaceSource(rel)) {
+    if (roles.size === 0 && isCode && this.#isWorkspaceSource(rel)) {
       roles.add("shared");
       reasons.add("workspace-source-fallback");
     }
@@ -159,6 +183,7 @@ export class DevChangePlanner {
   }
 
   #isRuntimeMetadataFile(file: string): boolean {
+    if (localeOfFile(file)) return true;
     if (!DevChangePlanner.isSourceFile(file)) return false;
     const base = path.basename(file);
     const parts = path.relative(this.#workspaceRoot, file).split(path.sep).filter(Boolean);

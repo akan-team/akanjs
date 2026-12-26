@@ -55,17 +55,34 @@ export class RouteHead {
     return { tags, rest: createElement(Fragment, null, ...rest) };
   }
 
+  /** Whether a head names its own translations, so that the locales of the app are not listed beside them. */
+  static namesAlternates(head: ResolveHeadResult): boolean {
+    const isAlternate = (key: string | null) => !!key?.startsWith("link:alternate:");
+    const snapshot = RouteHead.#snapshotOf(head);
+    if (snapshot) return snapshot.nodes.some(({ tag, attrs }) => isAlternate(RouteHead.keyOf(tag, attrs ?? {})));
+    return RouteHead.#flatten(RouteHead.#nodeOf(head)).some((child) => isAlternate(RouteHead.#keyOfNode(child)));
+  }
+
+  /** Whether a head surely names no title: a component in it may render one, so a head that holds one never lacks it. */
+  static lacksTitle(head: ResolveHeadResult): boolean {
+    const snapshot = RouteHead.#snapshotOf(head);
+    if (snapshot) return snapshot.nodes.every(({ tag }) => tag !== "title");
+    return RouteHead.#flatten(RouteHead.#nodeOf(head)).every(
+      (child) => !isValidElement(child) || (typeof child.type === "string" && child.type !== "title"),
+    );
+  }
+
+  /** Whether the `robots` meta a head ends up with keeps the page out of a search index. */
+  static isNoindex(head: ResolveHeadResult): boolean {
+    const robots = RouteHead.#robotsOf(RouteHead.#nodeOf(head));
+    return RouteHead.#directivesOf(robots).some((directive) => /^(?:noindex|none)$/i.test(directive));
+  }
+
   /** A `robots` meta that adds `noindex` to the directives of the last `robots` meta at the top of `node`. */
   static noindexOver(node: ReactNode): ReactElement {
-    const robots = RouteHead.#flatten(node).findLast((child) => RouteHead.#keyOfNode(child) === "meta:name:robots");
-    const content = isValidElement(robots) ? (robots.props as TagProps).content : undefined;
-    const kept =
-      typeof content === "string"
-        ? content
-            .split(",")
-            .map((directive) => directive.trim())
-            .filter((directive) => directive && !/^(?:index|noindex|all)$/i.test(directive))
-        : [];
+    const kept = RouteHead.#directivesOf(RouteHead.#robotsOf(node)).filter(
+      (directive) => !/^(?:index|noindex|all)$/i.test(directive),
+    );
     return createElement("meta", { key: "robots", name: "robots", content: ["noindex", ...kept].join(", ") });
   }
 
@@ -86,6 +103,16 @@ export class RouteHead {
     const hrefLang = props.hrefLang ?? props.hreflang;
     if (rel === "alternate" && typeof hrefLang === "string") return `link:alternate:${hrefLang.toLowerCase()}`;
     return null;
+  }
+
+  static #robotsOf(node: ReactNode): ReactNode {
+    return RouteHead.#flatten(node).findLast((child) => RouteHead.#keyOfNode(child) === "meta:name:robots");
+  }
+
+  static #directivesOf(robots: ReactNode): string[] {
+    const content = isValidElement(robots) ? (robots.props as TagProps).content : undefined;
+    if (typeof content !== "string") return [];
+    return content.split(",").flatMap((directive) => directive.trim() || []);
   }
 
   static #nodeOf(level: ResolveHeadResult): ReactNode {

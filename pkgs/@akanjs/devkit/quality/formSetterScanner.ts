@@ -1,5 +1,5 @@
 import { capitalize, formSetterNames } from "akanjs/common";
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 
 // Only a setter passed by reference publishes its field (`data-akan-action`, agent tool). The lint rule flags only pure
@@ -63,7 +63,7 @@ export class FormSetterScanner {
         const setter = FormSetterScanner.#wrappedSetterOf(node, fieldSetters);
         if (setter) wrapped.push({ setter, line: FormSetterScanner.#lineOf(sourceFile, node) });
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     if (!wrapped.length) return [];
@@ -112,7 +112,7 @@ export class FormSetterScanner {
           return;
         }
       }
-      ts.forEachChild(current, visit);
+      forEachChild(current, visit);
     };
     visit(node);
     return found;

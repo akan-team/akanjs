@@ -2,10 +2,12 @@ import type { AkanJob, AkanWorker } from "../ipcTypes";
 import type { ProcessWorkerOptions } from "./queue.adaptor";
 import type { SolidQueue } from "./solidQueue.adaptor";
 
-/** Runs the jobs of one name, one after another: on a poll, and at once when told that one came. */
+/** Runs the jobs of one name, `concurrency` at once: on a poll, and at once when told that one came. */
 export class SolidWorker implements AkanWorker {
   #timer: Timer | null = null;
-  #running = false;
+  readonly #lanes = new Set<Promise<void>>();
+  readonly #maxLanes: number;
+  #laneNum = 0;
   #closed = false;
 
   constructor(
@@ -15,6 +17,7 @@ export class SolidWorker implements AkanWorker {
     pollIntervalMs: number,
     private readonly options: ProcessWorkerOptions = {},
   ) {
+    this.#maxLanes = options.concurrency ?? 1;
     this.#timer = setInterval(() => void this.pump(), pollIntervalMs);
     void this.pump();
   }
@@ -24,13 +27,25 @@ export class SolidWorker implements AkanWorker {
   }
 
   async pump() {
-    if (this.#closed || this.#running) return;
-    this.#running = true;
+    await this.#openLane(async () => await this.queue.failStalled(this.name, this.options));
+  }
+
+  async #openLane(before?: () => Promise<void>) {
+    if (this.#closed || this.#laneNum >= this.#maxLanes) return;
+    this.#laneNum += 1;
+    const lane = this.#run(before);
+    this.#lanes.add(lane);
+    await lane;
+    this.#lanes.delete(lane);
+  }
+
+  async #run(before?: () => Promise<void>) {
     try {
-      await this.queue.failStalled(this.name, this.options);
+      await before?.();
       while (!this.#closed) {
         const job = await this.queue.claimJob(this.name);
         if (!job) return;
+        void this.#openLane();
         await this.queue.runJob(job, this.handler, this.options);
       }
     } catch (error) {
@@ -38,13 +53,13 @@ export class SolidWorker implements AkanWorker {
         `Solid worker ${this.name} could not take jobs: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
-      this.#running = false;
+      this.#laneNum -= 1;
     }
   }
 
   async close() {
     this.#closed = true;
     if (this.#timer) clearInterval(this.#timer);
-    while (this.#running) await new Promise((resolve) => setTimeout(resolve, 25));
+    await Promise.all(this.#lanes);
   }
 }

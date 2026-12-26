@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { RouteRuntimeCost } from "./routeRuntimeCosts";
+import type { RouteRuntimeCost, RouteRuntimeWarning } from "./routeRuntimeCosts";
 import type { RouteRuntimeCause } from "./routeRuntimePlan";
 
 export interface RouteRuntimeBuildReport {
@@ -15,6 +15,8 @@ export interface RouteRuntimeBuildReport {
   //? Only the lines the build measured to cost their pages something, the dearest first.
   costs?: RouteRuntimeCost[];
   dictionary?: RouteRuntimeDictionaryFallback[];
+  //? Signal files whose slices or endpoints no page can be told the names of.
+  unread?: RouteRuntimeWarning[];
 }
 
 export interface RouteRuntimeDictionaryFallback {
@@ -48,6 +50,9 @@ export class RouteRuntimeReport {
         [
           `Last build of apps/${report.app}: ${RouteRuntimeReport.summary(report)}.`,
           ...RouteRuntimeReport.#perModuleLines(report.perModule),
+          ...(report.unread ?? []).map(
+            ({ file, line, message, fix }) => `  [signal] ${file}:${line} ${message} (${fix})`,
+          ),
           ...(report.costs ?? []).map((cost) => RouteRuntimeReport.#costLine(cost)),
           ...report.causes.flatMap((cause) => RouteRuntimeReport.#causeLines(cause)),
           ...RouteRuntimeReport.#refusedLines(report.refused ?? []),

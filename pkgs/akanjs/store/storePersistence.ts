@@ -1,8 +1,11 @@
-import { isNativeApp } from "akanjs/client";
 import { Logger } from "akanjs/common";
+import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
+import { OpenedForm } from "./openedForm";
+import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
-import type { DraftMeta, StateDerivedMeta } from "./stateBuilder";
+import type { DraftMeta, PersistSessionMeta, StateDerivedMeta } from "./stateBuilder";
+import { tabKeyOf } from "./tabKey";
 
 type StoreStateRecord = Record<string, unknown>;
 
@@ -10,9 +13,10 @@ const DRAFT_DEBOUNCE_MS = 400;
 
 /** What a store keeps in the browser between visits: its persisted and session state, and its form drafts. */
 export class StorePersistence {
+  /** By form key; an action opens and closes them, and a store's whole-form `set` is told to the one it lands on. */
+  readonly openedForms = new Map<string, OpenedForm>();
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  #draftFlushBound = false;
   #tabsFollowed = false;
   #isFollowing = false;
 
@@ -38,9 +42,8 @@ export class StorePersistence {
       const meta = this.meta.persistSession[key];
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
-      if (meta.kind === "persist") this.#followTabs();
       try {
-        const raw = storage.getItem(meta.storageKey);
+        const raw = meta.kind === "persist" ? this.#readShared(storage, meta) : storage.getItem(meta.storageKey);
         if (raw === null) continue;
         state[key] = meta.parse(JSON.parse(raw));
       } catch (error) {
@@ -50,6 +53,21 @@ export class StorePersistence {
     }
   }
 
+  #readShared(storage: Storage, { storageKey }: PersistSessionMeta) {
+    this.#followTabs();
+    const shared = storage.getItem(storageKey);
+    const own = storage.getItem(tabKeyOf(storageKey));
+    const tail = storageKey.replace(/.*?\.persist/, "");
+    if (own ?? (shared === null && Object.keys(storage).some((key) => key.endsWith(tail)))) void this.#carry();
+    return own ?? shared;
+  }
+
+  //? Loaded for a key a release before 4.0.1 left, until this tab has a value all tabs share.
+  async #carry() {
+    const { carryTabKeys } = await import("./persistedTabs");
+    for (const storageKey of carryTabKeys(this.meta)) await this.#adopt(storageKey);
+  }
+
   //? One storage key holds a whole value, so a tab that kept its old copy would write back every part another changed.
   #followTabs() {
     if (this.#tabsFollowed) return;
@@ -57,16 +75,17 @@ export class StorePersistence {
     const hear = (event: StorageEvent | PageTransitionEvent) => {
       //? A page in the back/forward cache is sent no storage event while it is away.
       if ("persisted" in event) return event.persisted && this.#adopt(null);
-      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key);
+      //? The first value of a key may be one another tab carried over, which changes nothing here.
+      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key, event.oldValue !== null);
     };
     window.addEventListener("storage", hear);
     window.addEventListener("pageshow", hear);
   }
 
   //? Loaded when another tab first writes: most pages close without one.
-  async #adopt(storageKey: string | null) {
+  async #adopt(storageKey: string | null, isChanged?: boolean) {
     const { keptPatchOf } = await import("./persistedTabs");
-    const patch = keptPatchOf(this.meta, this.readState(), storageKey);
+    const patch = keptPatchOf(this.meta, this.readState(), storageKey, isChanged);
     if (!patch) return;
     this.#isFollowing = true;
     this.setState(patch);
@@ -84,10 +103,22 @@ export class StorePersistence {
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
       try {
-        storage.setItem(meta.storageKey, JSON.stringify(meta.serialize(next[key])));
+        this.#write(storage, meta, JSON.stringify(meta.serialize(next[key])));
       } catch (error) {
         Logger.warn(`Failed to persist ${meta.kind} state ${key}: ${String(error)}`);
       }
+    }
+  }
+
+  #write(storage: Storage, { kind, storageKey }: PersistSessionMeta, raw: string) {
+    const tabKey = tabKeyOf(storageKey);
+    try {
+      storage.setItem(storageKey, raw);
+      if (kind === "persist") storage.removeItem(tabKey);
+    } catch (error) {
+      //? Full storage takes no new key, but a value in the place this tab already has.
+      if (storage.getItem(tabKey) === null) throw error;
+      storage.setItem(tabKey, raw);
     }
   }
 
@@ -113,7 +144,7 @@ export class StorePersistence {
       if (Object.is(prev[meta.formKey], next[meta.formKey])) continue;
       // A `set` that also moves the draft slot (open, apply, restore, discard) is not typing, so it schedules nothing.
       if (!Object.is(prev[meta.draftKey], next[meta.draftKey])) continue;
-      this.#armDraftFlush();
+      PageLeave.on(this.flush);
       this.#cancelDraftTimer(meta.formKey);
       this.#draftTimers.set(
         meta.formKey,
@@ -153,6 +184,7 @@ export class StorePersistence {
         savedAt: new Date().toISOString(),
         baseUpdatedAt: draft.baseUpdatedAt,
         form: DraftStore.encodeForm(refName, form),
+        ...OpenedForm.draftedIn(this.openedForms.get(formKey), form),
       });
     } catch (error) {
       Logger.warn(`Failed to save the ${refName} form draft: ${String(error)}`);
@@ -168,30 +200,7 @@ export class StorePersistence {
     this.#draftTimers.clear();
   };
 
-  #armDraftFlush() {
-    if (this.#draftFlushBound || typeof window === "undefined") return;
-    this.#draftFlushBound = true;
-    const onHide = () => {
-      if (document.visibilityState === "hidden") this.flush();
-    };
-    // `pagehide` is the one a bfcache navigation and an iOS tab teardown both fire; `beforeunload` is not.
-    window.addEventListener("pagehide", this.flush);
-    document.addEventListener("visibilitychange", onHide);
-    // iOS can suspend a webview without ever firing a page event, so the native lifecycle is the only warning.
-    if (isNativeApp())
-      void import("akanjs/client/native/app-state").then(({ appState }) =>
-        appState.listen("change", ({ state }) => {
-          if (state === "background") this.flush();
-        }),
-      );
-  }
-
   #getStorage(kind: "persist" | "session") {
-    if (typeof window === "undefined") return null;
-    try {
-      return kind === "persist" ? window.localStorage : window.sessionStorage;
-    } catch {
-      return null;
-    }
+    return pageStorage(kind === "persist" ? "localStorage" : "sessionStorage");
   }
 }

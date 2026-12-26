@@ -6,7 +6,7 @@
 type Shape = true | { readonly [key: string]: Shape };
 
 const KNOWN: Shape = {
-  app: { id: true, name: true, fileName: true, version: true, build: true },
+  app: { id: true, name: true, fileName: true, version: true, build: true, locales: true },
   web: { dir: true, build: true, base: true, devEntry: true },
   plugins: true,
   capabilities: {
@@ -38,6 +38,7 @@ const KNOWN: Shape = {
   },
   deepLinks: { schemes: true, domains: { "[]": { host: true, pathPrefixes: true } } },
   native: {
+    values: true,
     ios: { infoPlist: true, entitlements: true },
     macos: { entitlements: true, infoPlist: true },
     android: { manifest: true, application: true, activity: true },
@@ -46,6 +47,7 @@ const KNOWN: Shape = {
   security: { csp: true, shell: { externalSchemes: true } },
   android: {
     minWebViewVersion: true,
+    targetSdk: true,
     debugAppIdSuffix: true,
     debugAppNameSuffix: true,
     googleServices: true,
@@ -58,6 +60,7 @@ const KNOWN: Shape = {
     screenCapture: true,
     webview2: true,
     publisher: true,
+    msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
     bin: true,
     dmg: {

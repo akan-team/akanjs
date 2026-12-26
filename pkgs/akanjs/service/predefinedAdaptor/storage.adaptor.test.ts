@@ -1,4 +1,6 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
+import { mkdir, readdir, utimes } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resetEnvCache } from "akanjs/base";
 import { BlobStorage } from "./storage.adaptor";
@@ -114,6 +116,168 @@ describe("BlobStorage.resolveLocalPath", () => {
     expect(await Bun.file(outside).text()).toBe("kept");
     expect(await Bun.file(`${workspace}/backend/memo/d.txt`).exists()).toBe(false);
     expect((await storage.getDataList("memo")).map((url) => url.split("/").at(-1))).toEqual(["c.txt"]);
+  });
+});
+
+describe("BlobStorage keeps a key whole", () => {
+  const workspace = resolve(Bun.env.TMPDIR ?? "/tmp", `blob-storage-${crypto.randomUUID()}`);
+  const openStorage = () => {
+    const base = `${workspace}/${crypto.randomUUID()}`;
+    const logged: string[] = [];
+    const storage = Object.assign(new BlobStorage(), {
+      root: `${base}/backend`,
+      privateRoot: `${base}/server-private`,
+      urlPrefix: "/api/localFile/getBlob",
+    });
+    Object.defineProperty(storage, "logger", { value: { error: (message: string) => logged.push(message) } });
+    return { storage, logged, root: storage.root, privateRoot: storage.privateRoot };
+  };
+  const bodyOf = (chunks: string[], { diesAfter }: { diesAfter?: () => Promise<void> } = {}) => {
+    let idx = 0;
+    return new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          const chunk = chunks[idx++];
+          if (chunk !== undefined) return controller.enqueue(new TextEncoder().encode(chunk));
+          if (!diesAfter) return controller.close();
+          await diesAfter();
+          controller.error(new Error("the sender left"));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+  };
+  const upload = async (storage: BlobStorage, path: string, body: ReadableStream, access?: "public" | "private") => {
+    const told: string[] = [];
+    await storage.uploadDataFromStream({
+      path,
+      body,
+      mimetype: "text/plain",
+      access,
+      updateProgress: () => undefined,
+      uploadSuccess: (url) => void told.push(`success ${url}`),
+      uploadFail: (error) => void told.push(`fail ${error instanceof Error ? error.message : String(error)}`),
+    });
+    return told;
+  };
+  beforeEach(() => {
+    useEnv({ AKAN_PUBLIC_ENV: "local", AKAN_PUBLIC_OPERATION_MODE: "local" });
+  });
+  afterAll(async () => {
+    await Bun.$`rm -rf ${workspace}`.quiet();
+  });
+
+  test("a stream that breaks off leaves nothing under a new key, and tells the caller", async () => {
+    const { storage, logged, root } = openStorage();
+    const body = bodyOf(["a".repeat(200_000)], { diesAfter: async () => undefined });
+    expect(await upload(storage, "memo/a.bin", body)).toEqual(["fail the sender left"]);
+    expect(await Bun.file(`${root}/memo/a.bin`).exists()).toBe(false);
+    expect(await readdir(`${root}/.uploading`)).toEqual([]);
+    expect(logged.join()).toContain("the sender left");
+  });
+
+  test("the file a key holds stays until the next one arrived whole", async () => {
+    const { storage, root } = openStorage();
+    await Bun.write(`${root}/memo/a.txt`, "good");
+    const stored = async () => await Bun.file(`${root}/memo/a.txt`).text();
+    const seen: string[] = [];
+    const broken = bodyOf(["cut".repeat(100_000)], { diesAfter: async () => void seen.push(await stored()) });
+    expect(await upload(storage, "memo/a.txt", broken)).toEqual(["fail the sender left"]);
+    expect([...seen, await stored()]).toEqual(["good", "good"]);
+
+    expect(await upload(storage, "memo/a.txt", bodyOf(["bet", "ter"]))).toEqual([
+      "success /api/localFile/getBlob/memo/a.txt",
+    ]);
+    expect(await stored()).toBe("better");
+  });
+
+  test("the file a key holds stays when an upload from disk or a copy breaks off", async () => {
+    const { storage, root, privateRoot } = openStorage();
+    await Bun.write(`${root}/next.txt`, "better");
+    for (const kept of [`${root}/memo/a.txt`, `${root}/memo/a.txt.meta`, `${privateRoot}/memo/a.txt`])
+      await Bun.write(kept, "good");
+    const localPath = `${root}/next.txt`;
+    const uploads = {
+      public: () => storage.uploadDataFromLocal({ path: "memo/a.txt", localPath, meta: { by: "me" } }),
+      private: () => storage.uploadDataFromLocal({ path: "memo/a.txt", localPath, access: "private" }),
+      copy: () => storage.copyData({ bucket: "", copyPath: "next.txt", pastePath: "memo/a.txt", filename: "" }),
+    };
+    const real = { ...fs };
+    const write = Bun.write;
+    const breakOff = async (path: string) => {
+      await write(path, "cut");
+      throw new Error("the disk is full");
+    };
+    const diskFull = spyOn(Bun, "write").mockImplementation(breakOff as never);
+    mock.module("node:fs/promises", () => ({ ...real, copyFile: (_: string, path: string) => breakOff(path) }));
+    try {
+      for (const store of Object.values(uploads)) await expect(store()).rejects.toThrow("the disk is full");
+    } finally {
+      diskFull.mockRestore();
+      mock.module("node:fs/promises", () => real);
+    }
+    const stored = async () =>
+      await Promise.all([root, privateRoot].map(async (dir) => await Bun.file(`${dir}/memo/a.txt`).text()));
+    expect(await stored()).toEqual(["good", "good"]);
+    expect([await readdir(`${root}/.uploading`), await readdir(`${privateRoot}/.uploading`)]).toEqual([[], []]);
+
+    expect(await uploads.private()).toBe("/api/localFile/getBlob/memo/a.txt");
+    expect(await stored()).toEqual(["good", "better"]);
+    expect(await uploads.copy()).toBe("memo/a.txt");
+    expect(await stored()).toEqual(["better", "better"]);
+    expect(await Bun.file(`${root}/memo/a.txt.meta`).text()).toBe("good");
+    expect(await uploads.public()).toBe("/api/localFile/getBlob/memo/a.txt");
+    expect(await Bun.file(`${root}/memo/a.txt.meta`).json()).toEqual({ by: "me" });
+  });
+
+  test("bytes on their way are in no listing, and a private file's stay under the private root", async () => {
+    const { storage, root, privateRoot } = openStorage();
+    await Bun.write(`${root}/top.txt`, "top");
+    const seen: string[][] = [];
+    const body = bodyOf(["x".repeat(100_000)], {
+      diesAfter: async () => {
+        seen.push(await storage.getDataList(), await readdir(`${privateRoot}/.uploading`));
+      },
+    });
+    expect(await upload(storage, "report.txt", body, "private")).toEqual(["fail the sender left"]);
+    expect(seen).toEqual([["/api/localFile/getBlob/top.txt"], [expect.any(String)]]);
+    expect(await readdir(root)).toEqual(["top.txt"]);
+  });
+
+  test("what a stopped server left on its way is removed, and another server's upload is not", async () => {
+    const { storage, root } = openStorage();
+    await mkdir(`${root}/.uploading`, { recursive: true });
+    const longAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await Bun.write(`${root}/.uploading/left`, "half");
+    await utimes(`${root}/.uploading/left`, longAgo, longAgo);
+    await Bun.write(`${root}/.uploading/running`, "half");
+    await upload(storage, "memo/a.txt", bodyOf(["whole"]));
+    expect(await readdir(`${root}/.uploading`)).toEqual(["running"]);
+  });
+
+  test("a listed address names the file it was listed for, to read and to delete", async () => {
+    const { storage, root } = openStorage();
+    await Bun.write(`${root}/a.txt`, "top");
+    await Bun.write(`${root}/reports/2026/a.txt`, "a");
+    await Bun.write(`${root}/reports/2026/b.txt`, "b");
+    await Bun.write(`${root}/reports/2026/deep/c.txt`, "c");
+    for (const prefix of ["reports/2026", "reports/2026/"]) {
+      expect((await storage.getDataList(prefix)).sort()).toEqual([
+        "/api/localFile/getBlob/reports/2026/a.txt",
+        "/api/localFile/getBlob/reports/2026/b.txt",
+      ]);
+    }
+    expect(await storage.getDataList("reports")).toEqual([]);
+    for (const url of await storage.getDataList("reports/2026")) expect(await storage.deleteData(url)).toBe(true);
+    expect(await storage.getDataList("reports/2026")).toEqual([]);
+    expect(await Bun.file(`${root}/a.txt`).text()).toBe("top");
+    expect(await Bun.file(`${root}/reports/2026/deep/c.txt`).text()).toBe("c");
+  });
+
+  test("deleteData says false for a file that is not there", async () => {
+    const { storage, logged } = openStorage();
+    expect(await storage.deleteData("/api/localFile/getBlob/missing.txt")).toBe(false);
+    expect(logged).toHaveLength(1);
   });
 });
 

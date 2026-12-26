@@ -129,7 +129,7 @@ export default page()
       {
         name: "code",
         signature:
-          "akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>]",
+          "akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]",
         desc: l.trans({
           en: "Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open the full-screen session.",
           ko: "Akan 코딩 에이전트를 실행합니다. 프롬프트를 주면 한 번 실행하고, 생략하면 전체 화면 세션을 엽니다.",
@@ -161,7 +161,7 @@ export default page()
             name: "--profile",
             type: "String",
             defaultValue: "local",
-            enumOrFlag: "local | pod | review | web · flag: -p",
+            enumOrFlag: "local | pod | review | web | office · flag: -p",
             desc: l.trans({
               en: "Picks what the agent may do: its tools, approvals and session storage. See Profiles below.",
               ko: "에이전트가 할 수 있는 일(툴, 승인, 세션 저장)을 고릅니다. 아래 프로필 표를 보세요.",
@@ -223,8 +223,8 @@ export default page()
             defaultValue: "-",
             enumOrFlag: "nullable · flag: -R",
             desc: l.trans({
-              en: "Reopens a stored session by id in the full-screen session. Only `local` and `web` save sessions.",
-              ko: "저장된 세션을 id로 찾아 전체 화면 세션에서 이어 갑니다. 세션을 저장하는 프로필은 `local`과 `web`뿐입니다.",
+              en: "Continues a stored session by id, on screen or for one more run. `local`, `web` and `office` save sessions.",
+              ko: "저장된 세션을 id로 찾아 전체 화면이나 한 번 실행으로 이어 갑니다. `local`, `web`, `office`가 세션을 저장합니다.",
             }),
           },
           {
@@ -247,8 +247,155 @@ export default page()
               ko: "이 세션에서는 셸 명령과 네트워크 요청 전에 묻지 않고 실행하며, 시작할 때 그 사실을 한 줄로 알립니다. `--no-ask-commands --no-ask-network`와 같습니다.",
             }),
           },
+          {
+            name: "--no-ask-commands / --no-ask-network",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "local profile",
+            desc: l.trans({
+              en: "Turns off one of the two questions: before a shell command, or before an unlisted host.",
+              ko: "셸 명령 전 질문과, 목록에 없는 호스트에 접속하기 전 질문 중 하나만 끕니다.",
+            }),
+          },
+          {
+            name: "--trust-workspace",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "flag: -T",
+            desc: l.trans({
+              en: "Starts this repo's own MCP servers and extensions for this run without asking.",
+              ko: "이 저장소의 MCP 서버와 확장을 이번 실행에서 묻지 않고 켭니다.",
+            }),
+          },
+          {
+            name: "--sandbox",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "read-only | workspace-write | danger-full-access · flag: -x",
+            desc: l.trans({
+              en: "What the operating system lets a shell command write.",
+              ko: "셸 명령이 어디까지 쓸 수 있는지 운영체제가 막는 범위입니다.",
+            }),
+          },
+          {
+            name: "--add-dir",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "repeatable · flag: -D",
+            desc: l.trans({
+              en: "Another directory the file tools may reach besides the current one.",
+              ko: "현재 디렉터리 말고 파일 툴이 닿아도 되는 디렉터리입니다.",
+            }),
+          },
+          {
+            name: "--compact-at-tokens",
+            type: "Number",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -k",
+            desc: l.trans({
+              en: "Compacts the conversation at this many tokens instead of a percentage.",
+              ko: "퍼센트 대신 이 토큰 수에서 대화를 압축합니다.",
+            }),
+          },
+          {
+            name: "--subagents",
+            type: "Number",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -S",
+            desc: l.trans({
+              en: "How many sub-agents may run at once; `0` is none.",
+              ko: "동시에 돌 수 있는 서브에이전트 수입니다. `0`이면 쓰지 않습니다.",
+            }),
+          },
+          {
+            name: "--subagent-budget",
+            type: "Number",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -G",
+            desc: l.trans({
+              en: "Tokens the sub-agents may spend together; `0` is no ceiling.",
+              ko: "서브에이전트들이 함께 쓸 수 있는 토큰입니다. `0`이면 상한이 없습니다.",
+            }),
+          },
+          {
+            name: "--subagent-model",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -M",
+            desc: l.trans({
+              en: "`<provider>/<id>` every sub-agent runs on, instead of this session's model.",
+              ko: "이 세션의 모델 대신 모든 서브에이전트가 쓸 `<provider>/<id>`입니다.",
+            }),
+          },
+          {
+            name: "--coordinator",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "flag: -O",
+            desc: l.trans({
+              en: "This session only hands out work; its sub-agents keep every tool of the profile.",
+              ko: "이 세션은 일을 나눠 주기만 합니다. 프로필의 툴은 모두 서브에이전트가 씁니다.",
+            }),
+          },
+          {
+            name: "--system-prompt-file / --append-system-prompt-file",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -s / -E",
+            desc: l.trans({
+              en: "Replaces the agent's own instructions with a file's text, or adds the text after them.",
+              ko: "에이전트의 기본 지시를 파일 내용으로 바꾸거나, 그 뒤에 덧붙입니다.",
+            }),
+          },
+          {
+            name: "--append-subagent-system-prompt-file",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -P",
+            desc: l.trans({
+              en: "Adds a file's text to every sub-agent's instructions.",
+              ko: "모든 서브에이전트의 지시에 파일 내용을 덧붙입니다.",
+            }),
+          },
+          {
+            name: "--session-dir",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "nullable · flag: -d",
+            desc: l.trans({
+              en: "Stores sessions here instead of `.akan/code/sessions`; `AKAN_CODE_SESSION_DIR` does the same.",
+              ko: "세션을 `.akan/code/sessions` 대신 여기에 저장합니다. `AKAN_CODE_SESSION_DIR`도 같습니다.",
+            }),
+          },
+          {
+            name: "--rpc-listen",
+            type: "String",
+            defaultValue: "-",
+            enumOrFlag: "unix:<path> | tcp:[host:]<port> · flag: -L",
+            desc: l.trans({
+              en: "Serves `--rpc` on a socket instead of stdio. A `tcp:` one asks for a token, in a file named at start.",
+              ko: "`--rpc`를 stdio 대신 소켓으로 제공합니다. `tcp:`는 토큰을 요구하며, 토큰 파일은 시작할 때 알려 줍니다.",
+            }),
+          },
+          {
+            name: "--rpc-bind-any / --no-rpc-token",
+            type: "Boolean",
+            defaultValue: "false",
+            enumOrFlag: "flag: -B / -K",
+            desc: l.trans({
+              en: "Lets `--rpc-listen` bind an address other machines reach, or takes a connection without the token.",
+              ko: "`--rpc-listen`이 다른 기기가 닿는 주소에서 듣게 하거나, 토큰 없는 연결을 받습니다.",
+            }),
+          },
         ],
         notes: [
+          {
+            name: "--profile office",
+            desc: l.trans({
+              en: "Runs in any folder, a workspace or not: no akan tools, and it never asks.",
+              ko: "워크스페이스가 아닌 폴더에서도 실행합니다. akan 툴이 없고, 묻지 않습니다.",
+            }),
+          },
           {
             name: l.trans({ en: "API key", ko: "API 키" }),
             desc: l.trans({
@@ -304,8 +451,8 @@ akan code --rpc true`,
           {
             name: "local",
             desc: l.trans({
-              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session (`--no-ask` turns asking off).",
-              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용합니다 (`--no-ask`로 끕니다).",
+              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session. Where nobody can answer, only the project's ordinary commands run (`--no-ask` turns asking off).",
+              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용합니다. 답할 사람이 없으면 프로젝트의 일상적인 명령만 실행합니다 (`--no-ask`로 끕니다).",
             }),
             marks: { write: true, web: true, mcp: true, ask: true, saved: true },
           },
@@ -316,6 +463,14 @@ akan code --rpc true`,
               ko: "리뷰어용입니다. `read`, `ls`, `grep`, `find`만 쓰고 `AGENTS.md`는 싣지 않으며, 세션은 메모리에만 둡니다.",
             }),
             marks: { write: false, web: false, mcp: false, ask: false, saved: false },
+          },
+          {
+            name: "office",
+            desc: l.trans({
+              en: "Any folder, a workspace or not: no Akan tools or skills, and it never asks.",
+              ko: "워크스페이스가 아닌 폴더에서도 씁니다. Akan 툴과 스킬이 없고, 묻지 않습니다.",
+            }),
+            marks: { write: true, web: true, mcp: false, ask: false, saved: true },
           },
         ],
       },
@@ -363,14 +518,18 @@ akan code --rpc true`,
       l.trans({
         en: (
           <>
-            <strong>Every profile carries the Akan tools and skills.</strong> <code>review</code> gets only the Akan
-            tools that change nothing.
+            <strong>
+              Every profile but <code>office</code> carries the Akan tools and skills.
+            </strong>{" "}
+            <code>review</code> gets only the Akan tools that change nothing.
           </>
         ),
         ko: (
           <>
-            <strong>Akan 툴과 스킬은 모든 프로필에 있습니다.</strong> 단, <code>review</code>는 아무것도 바꾸지 않는
-            Akan 툴만 받습니다.
+            <strong>
+              Akan 툴과 스킬은 <code>office</code>를 뺀 모든 프로필에 있습니다.
+            </strong>{" "}
+            단, <code>review</code>는 아무것도 바꾸지 않는 Akan 툴만 받습니다.
           </>
         ),
       }),
@@ -400,10 +559,9 @@ akan code --rpc true`,
             <strong>
               <code>a</code> stops asking about one command for the session.
             </strong>{" "}
-            It remembers the program, and the sub-command for tools like <code>git</code> and <code>bun</code>.{" "}
-            <code>/allowed</code> lists them and <code>/allowed clear</code> forgets them. A networking command, one
-            that sends something out (<code>git push</code>) or runs another (<code>sudo</code>), <code>rm</code> and
-            writing a file with <code>&gt;</code> are asked about every time.
+            It remembers the program, and the sub-command for tools like <code>git</code> and <code>bun</code>; code
+            handed to an interpreter (<code>python3 -c</code>) is remembered as that exact line. <code>/allowed</code>{" "}
+            lists them and <code>/allowed clear</code> forgets them.
           </>
         ),
         ko: (
@@ -411,10 +569,43 @@ akan code --rpc true`,
             <strong>
               <code>a</code>는 한 명령을 세션이 끝날 때까지 묻지 않게 합니다.
             </strong>{" "}
-            프로그램 이름을 기억하고, <code>git</code>이나 <code>bun</code> 같은 도구는 하위 명령까지 기억합니다.{" "}
-            <code>/allowed</code>로 목록을 보고 <code>/allowed clear</code>로 지웁니다. 네트워크 명령, 밖으로
-            내보내거나(<code>git push</code>) 다른 명령을 실행하는 명령(<code>sudo</code>), <code>rm</code>,{" "}
-            <code>&gt;</code>로 파일을 쓰는 줄은 매번 묻습니다.
+            프로그램 이름을 기억하고, <code>git</code>이나 <code>bun</code> 같은 도구는 하위 명령까지 기억합니다.
+            인터프리터에 코드를 바로 넘기는 명령(<code>python3 -c</code>)은 그 줄 그대로만 기억합니다.{" "}
+            <code>/allowed</code>로 목록을 보고 <code>/allowed clear</code>로 지웁니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Some commands are asked about every time.</strong> They use the network (<code>curl</code>), send
+            something out (<code>git push</code>), run another command (<code>sudo</code>), throw work away (
+            <code>rm</code>, <code>git reset --hard</code>), or write a file with <code>&gt;</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>매번 묻는 명령도 있습니다.</strong> 네트워크를 쓰거나(<code>curl</code>), 밖으로 내보내거나(
+            <code>git push</code>), 다른 명령을 실행하거나(<code>sudo</code>), 작업을 되돌릴 수 없게 지우거나(
+            <code>rm</code>, <code>git reset --hard</code>), <code>&gt;</code>로 파일을 쓰는 명령입니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>One run and a sub-agent have nobody to ask.</strong> In <code>local</code> they run the project's
+            own commands, <code>git</code> that keeps your work, and searches. A command that runs code from elsewhere,
+            throws work away, reaches the network, starts an unknown tool or cannot be read is refused, and the refusal
+            names the option that allows it, such as <code>--no-ask-commands</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>한 번 실행과 서브에이전트에는 물어볼 사람이 없습니다.</strong> <code>local</code>에서는 프로젝트의
+            명령, 작업을 지우지 않는 <code>git</code>, 검색만 실행합니다. 프로젝트 밖의 코드를 실행하거나, 작업을
+            지우거나, 네트워크에 닿거나, 모르는 도구를 실행하거나, 읽을 수 없는 명령은 거부하고, 허용하는 옵션(
+            <code>--no-ask-commands</code> 등)을 알려 줍니다.
           </>
         ),
       }),
@@ -422,13 +613,15 @@ akan code --rpc true`,
         en: (
           <>
             <strong>MCP servers come from two files.</strong> <code>~/.akan/code/mcp.json</code> is yours and{" "}
-            <code>.akan/code/mcp.json</code> is the checkout's; on a shared name the workspace entry wins.
+            <code>.akan/code/mcp.json</code> is the checkout's; on a shared name the workspace entry wins. A tool of
+            theirs may take ten minutes; an entry's <code>timeout</code>, in milliseconds, changes that.
           </>
         ),
         ko: (
           <>
             <strong>MCP 서버는 두 파일에서 읽습니다.</strong> <code>~/.akan/code/mcp.json</code>은 내 설정,{" "}
-            <code>.akan/code/mcp.json</code>은 이 저장소의 설정이고, 이름이 겹치면 워크스페이스 쪽이 이깁니다.
+            <code>.akan/code/mcp.json</code>은 이 저장소의 설정이고, 이름이 겹치면 워크스페이스 쪽이 이깁니다. 서버의
+            툴은 10분까지 걸려도 되고, 항목의 <code>timeout</code>(밀리초)으로 바꿉니다.
           </>
         ),
       }),
@@ -626,14 +819,40 @@ akan code --rpc true`,
                 {l.trans({
                   en: (
                     <>
-                      <strong>One run is the shape for scripts.</strong> It exits when the prompt is done, and{" "}
-                      <code>--json</code> makes its output machine-readable.
+                      <strong>One run is the shape for scripts.</strong> It exits <code>0</code> when the turn finished
+                      and <code>1</code> when the model call failed or the answer was cut off, with the reason on
+                      stderr. <code>--json</code> makes its output machine-readable.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>스크립트에는 한 번 실행이 맞습니다.</strong> 프롬프트가 끝나면 종료되고,{" "}
+                      <strong>스크립트에는 한 번 실행이 맞습니다.</strong> 턴이 끝나면 <code>0</code>, 모델 호출이
+                      실패했거나 답이 중간에 잘리면 <code>1</code>로 종료하고 이유를 stderr에 적습니다.{" "}
                       <code>--json</code>을 주면 기계가 읽기 좋은 출력이 됩니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>
+                        <code>/undo</code> takes the files back to your last prompt.
+                      </strong>{" "}
+                      <code>/rewind</code> picks an earlier one, and <code>/redo</code> returns until you send the next.
+                      Every change since then goes back, your own edits and another session's too, and the files are
+                      listed. Closing the full-screen session deletes its checkpoints.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>
+                        <code>/undo</code>는 파일을 마지막 프롬프트 때로 되돌립니다.
+                      </strong>{" "}
+                      <code>/rewind</code>는 더 앞을 고르고, <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린
+                      것을 취소합니다. 내가 고친 것과 다른 세션이 고친 것까지 그 뒤의 변경이 모두 돌아가며, 그 파일들을
+                      보여 줍니다. 전체 화면 세션을 닫으면 체크포인트도 지워집니다.
                     </>
                   ),
                 })}
@@ -686,14 +905,16 @@ akan code --rpc true`,
               en: (
                 <>
                   <strong>The deny list is not a sandbox for bash.</strong> A command that names <code>.env</code> is
-                  refused, but a shell can still reach any path. The real boundary is the container the <code>pod</code>{" "}
-                  profile runs in.
+                  refused, but a shell can still reach any path. <code>--sandbox workspace-write</code> has the
+                  operating system limit what a command may write; the real boundary is the container the{" "}
+                  <code>pod</code> profile runs in.
                 </>
               ),
               ko: (
                 <>
                   <strong>차단 목록은 bash의 샌드박스가 아닙니다.</strong> <code>.env</code>를 이름으로 적은 명령은
-                  거부되지만, 셸은 여전히 어떤 경로에든 닿을 수 있습니다. 진짜 경계는 <code>pod</code> 프로필이 도는
+                  거부되지만, 셸은 여전히 어떤 경로에든 닿을 수 있습니다. <code>--sandbox workspace-write</code>는
+                  명령이 쓸 수 있는 곳을 운영체제가 막게 하고, 진짜 경계는 <code>pod</code> 프로필이 도는
                   컨테이너입니다.
                 </>
               ),

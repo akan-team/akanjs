@@ -1,29 +1,26 @@
 import type { AgentProgressReport } from "./AgentProgress";
+import type { LeaveListener } from "./LateWrite";
+import { ParkedCall } from "./ParkedCall";
+import { SavedTranscript } from "./SavedTranscript";
+import { SessionCompaction } from "./SessionCompaction";
 import { SessionQuestion } from "./SessionQuestion";
-import { type ToolApprovalRequest, type ToolCardAnswer, type ToolCardRequest, ToolRunner } from "./ToolRunner";
+import { SessionReferences } from "./SessionReferences";
+import { SessionTranscript } from "./SessionTranscript";
+import { type ToolCardAnswer, ToolRunner } from "./ToolRunner";
+import { TurnFrame } from "./TurnFrame";
+import { TurnLoop } from "./TurnLoop";
 import type {
   AgentRunner,
   ChatMessage,
   ContextBlock,
   MessageReference,
   PublishedTool,
-  RunnerEvent,
-  RunnerRequest,
   SurfaceView,
   ToolActivity,
-  ToolCallRequest,
-  ToolCallResult,
   ToolCard,
-  TurnLimits,
-  TurnOverflow,
-  TurnStop,
-  TurnUsage,
 } from "./types";
 import { askUserTool } from "./wire/askUser";
-import { Compaction, type CompactOptions } from "./wire/Compaction";
-import { Reference } from "./wire/Reference";
-import { ToolOutput } from "./wire/ToolOutput";
-import { Transcript } from "./wire/Transcript";
+import type { CompactOptions } from "./wire/Compaction";
 
 export interface PendingApproval {
   callId: string;
@@ -83,11 +80,13 @@ export interface AgentSessionOptions {
   /** Assistant turns per send before the session asks whether to keep going, or stops. */
   maxTurns?: number;
   /**
-   * Restores settled messages at construction and saves after every change, debounced. Failures are silent, and
-   * saves are chained rather than issued in parallel — an async host would otherwise land them out of order and
-   * persist an older transcript last.
+   * Restores settled messages at construction and saves after every change, debounced, and at once when a turn ends
+   * or the page is left. Failures are silent, and saves are chained rather than issued in parallel — an async host
+   * would otherwise persist an older transcript last. Leaving can still cut off a save that needs the network.
    */
   history?: SessionHistory;
+  /** How this host learns that the page is hidden or left, where `pagehide` and `visibilitychange` do not say it all. */
+  onLeave?: LeaveListener;
   /**
    * Awaited after a tool that changed something and before its change report is taken. A surface is read
    * synchronously and a screen does not settle synchronously, so without this the report describes the moment
@@ -100,6 +99,8 @@ export interface AgentSessionOptions {
    * than at construction, so the text follows a language switched mid-conversation.
    */
   continueAsk?: () => { question: string; keep: string };
+  /** What the chat says when the model ends a turn with neither text nor a call. Read per turn, as `continueAsk` is. */
+  noAnswer?: () => string;
   /**
    * Keeps a long conversation inside the model's window: past `at` estimated tokens the history above the last
    * few messages is replaced by one summary of itself, before the turn that would have overflowed is sent.
@@ -151,52 +152,45 @@ export class AgentSession {
   static readonly askUserTool: PublishedTool = askUserTool;
 
   readonly #surface: SurfaceView;
-  readonly #runner: AgentRunner;
   readonly #options: AgentSessionOptions;
-  readonly #tools: ToolRunner;
-  #messages: ChatMessage[] = [];
-  #running = false;
-  #pending: PendingApproval | null = null;
+  readonly #transcript = new SessionTranscript(() => this.#notify());
+  readonly #references = new SessionReferences(() => this.#announce());
   readonly #questions = new SessionQuestion(() => this.#notify());
-  #card: PendingCard | null = null;
-  #staged: MessageReference[] = [];
-  #inserts: MessageReference[] = [];
-  #chats = 0;
+  readonly #approval = new ParkedCall<PendingApproval, true | string>(() => this.#notify());
+  readonly #card = new ParkedCall<PendingCard, ToolCardAnswer>(() => this.#notify());
+  readonly #saved: SavedTranscript;
+  readonly #tools: ToolRunner;
+  readonly #compaction: SessionCompaction;
+  readonly #loop: TurnLoop;
+  #running = false;
   #progress: (AgentProgressReport & { callId: string }) | null = null;
   #controller: AbortController | null = null;
   #active: Promise<void> | null = null;
   #version = 0;
   #listeners = new Set<() => void>();
-  #saveTimer: ReturnType<typeof setTimeout> | null = null;
-  #saving: Promise<unknown> = Promise.resolve();
-  #restoring = false;
-  // Mutable rather than read off `#options`: both can be attached after construction, which is what lets a zone
-  // be assembled by a server component and still keep its transcript where the app keeps it.
-  #history: SessionHistory | undefined;
-  #onCompact: AgentSessionOptions["onCompact"];
-  #compacting = false;
-  /**
-   * Sizes below which auto-compaction stays out of the way, raised when a summary failed to shrink anything — one
-   * per trigger, since the ceiling reads the transcript and the guard the whole prompt.
-   */
-  #compactFloor = { transcript: 0, prompt: 0 };
-  /** What the backend reported about its model, or what a refusal named — kept for the life of the session. */
-  #limits: TurnLimits = {};
-  /** What the tools, the screen context and the instructions cost the last request, for a host's gauge. */
-  #overhead = 0;
-  /** The tool names the model was handed on the turn now running — what its calls were written against. */
-  #listed: readonly string[] = [];
 
   constructor(surface: SurfaceView, runner: AgentRunner, options: AgentSessionOptions = {}) {
     this.#surface = surface;
-    this.#runner = runner;
     this.#options = options;
+    const transcript = this.#transcript;
+    const questions = this.#questions;
+    const frame = new TurnFrame(surface, options);
     this.#tools = new ToolRunner(surface, {
-      approve: (request, signal) => this.#awaitApproval(request, signal),
+      approve: (request, signal) =>
+        this.#approval.park(signal, "The user aborted the turn.", (settle) => ({
+          ...request,
+          approve: () => settle(true),
+          reject: (reason) => settle(reason ?? "The user declined."),
+        })),
       ...(options.askAfterUntrusted === false ? { askAfterUntrusted: false } : {}),
-      card: (request, signal) => this.#awaitCard(request, signal),
-      settle: () => this.#options.settle?.(),
-      activity: (event) => this.#options.onActivity?.(event),
+      card: (request, signal) =>
+        this.#card.park(signal, { error: "The user aborted the turn." }, (settle) => ({
+          ...request,
+          submit: (value) => settle({ result: value }),
+          dismiss: (reason) => settle({ error: reason ?? "The user closed the card without filling it in." }),
+        })),
+      settle: () => options.settle?.(),
+      activity: (event) => options.onActivity?.(event),
       progress: ({ callId, report }) => {
         if (report) this.#progress = { ...report, callId };
         else if (this.#progress?.callId === callId) this.#progress = null;
@@ -206,17 +200,16 @@ export class AgentSession {
       },
       fallback: async (call, signal) =>
         call.name === AgentSession.askUserTool.name
-          ? await this.#questions.ask(call, signal)
-          : { id: call.id, name: call.name, error: this.#unknown(call.name) },
+          ? await questions.ask(call, signal)
+          : { id: call.id, name: call.name, error: frame.unknown(call.name) },
     });
-    this.#history = options.history;
-    this.#onCompact = options.onCompact;
-    const restored = AgentSession.#restored(options.history);
-    if (Array.isArray(restored)) this.#reopen(restored);
-    else {
-      this.#restoring = true;
-      void this.#hydrate(restored);
-    }
+    const parts = { options, runner, transcript, frame };
+    this.#compaction = new SessionCompaction(parts, () => this.#notify());
+    this.#loop = new TurnLoop({ ...parts, tools: this.#tools, compaction: this.#compaction, questions });
+    this.#saved = new SavedTranscript(transcript, (messages) => this.#restore(messages), options.onLeave);
+    this.#saved.attach(options.history);
+    const loaded = this.#saved.load();
+    if (loaded) this.#reopen(loaded);
   }
 
   /**
@@ -224,7 +217,7 @@ export class AgentSession {
    * A host that opens with a prompt of its own waits for this before sending, or the restore loses the race.
    */
   get isRestoring() {
-    return this.#restoring;
+    return this.#saved.isRestoring;
   }
 
   get surface(): SurfaceView {
@@ -232,7 +225,7 @@ export class AgentSession {
   }
 
   get messages(): readonly ChatMessage[] {
-    return this.#messages;
+    return this.#transcript.messages;
   }
 
   get isRunning() {
@@ -245,11 +238,11 @@ export class AgentSession {
    * that only says "running" reads as a question being ignored.
    */
   get isCompacting() {
-    return this.#compacting;
+    return this.#compaction.isCompacting;
   }
 
   get pendingApproval(): PendingApproval | null {
-    return this.#pending;
+    return this.#approval.pending;
   }
 
   get pendingQuestion(): PendingQuestion | null {
@@ -257,7 +250,7 @@ export class AgentSession {
   }
 
   get pendingCard(): PendingCard | null {
-    return this.#card;
+    return this.#card.pending;
   }
 
   /**
@@ -273,7 +266,7 @@ export class AgentSession {
    * writing and never leaks into the next one.
    */
   get staged(): readonly MessageReference[] {
-    return this.#staged;
+    return this.#references.staged;
   }
 
   /**
@@ -282,10 +275,7 @@ export class AgentSession {
    * Stages the value only. The caller is the composer's own `@` menu, which is already writing the token as the
    * user picks — `refer` is the entry point for everything that is not the composer.
    */
-  stage = (reference: MessageReference) => {
-    this.#stage(Reference.clipped(reference));
-    this.#announce();
-  };
+  stage = this.#references.stage;
 
   /**
    * Points at something from a component that is not the composer — a card the user clicked beside the data.
@@ -296,18 +286,7 @@ export class AgentSession {
    * which references a turn carries — so the user would press a button and watch nothing happen, which is the
    * failure this warns about instead.
    */
-  refer = (reference: MessageReference) => {
-    const clipped = Reference.clipped(reference);
-    this.#stage(clipped);
-    if (this.#chats) this.#inserts = [...this.#inserts.filter((one) => !Reference.same(one, clipped)), clipped];
-    else
-      console.warn(
-        `No chat is rendering this agent session, so "${clipped.label}" was staged with no token written for it. ` +
-          "The component calling this and an <Agent.Chat /> have to share one session — check which <Agent.Zone> " +
-          "each of them is inside.",
-      );
-    this.#announce();
-  };
+  refer = this.#references.refer;
 
   /**
    * Tokens a chat has not written into its draft yet. State rather than a queue somebody drains, for the reason
@@ -316,60 +295,29 @@ export class AgentSession {
    * destructive read would hand it to whichever rendered first and leave the other silently without it.
    */
   get pendingInserts(): readonly MessageReference[] {
-    return this.#inserts;
+    return this.#references.inserts;
   }
 
   /** Idempotent by key: the second chat to apply the same insert is acknowledging one that is already gone. */
-  insertApplied = (key: string) => {
-    const next = this.#inserts.filter((one) => Reference.keyOf(one) !== key);
-    if (next.length === this.#inserts.length) return;
-    this.#inserts = next;
-    this.#announce();
-  };
+  insertApplied = this.#references.insertApplied;
 
   /**
    * Stages references back from a message that was parked behind a running turn. What was pointed at since wins:
    * the parked value is the older read of the same field, and letting it land would undo an edit made in between.
    * No token is written — the parked text carries them already, and the composer is putting that text back.
    */
-  restoreStaged = (references: readonly MessageReference[]) => {
-    const fresh = references.filter((one) => !this.#staged.some((held) => Reference.same(held, one)));
-    if (!fresh.length) return;
-    this.#staged = [...fresh.map((one) => Reference.clipped(one)), ...this.#staged];
-    this.#announce();
-  };
+  restoreStaged = this.#references.restore;
 
   /**
    * Registered by a chat for as long as it is rendering this session's draft, so `refer` can tell the difference
    * between a token nobody has written yet and one nobody ever will.
    */
-  attachChat = () => {
-    this.#chats += 1;
-    return () => {
-      this.#chats = Math.max(0, this.#chats - 1);
-    };
-  };
-
-  #stage(clipped: MessageReference) {
-    const at = this.#staged.findIndex((one) => Reference.same(one, clipped));
-    this.#staged =
-      at === -1 ? [...this.#staged, clipped] : this.#staged.map((one, idx) => (idx === at ? clipped : one));
-  }
+  attachChat = this.#references.attachChat;
 
   /** By key, never by index: what orders the references of a message is its text, and that is not this list. */
-  unstage = (key: string) => {
-    const next = this.#staged.filter((one) => Reference.keyOf(one) !== key);
-    if (next.length === this.#staged.length) return;
-    this.#staged = next;
-    this.#announce();
-  };
+  unstage = this.#references.unstage;
 
-  clearStaged = () => {
-    if (!this.#staged.length && !this.#inserts.length) return;
-    this.#staged = [];
-    this.#inserts = [];
-    this.#announce();
-  };
+  clearStaged = this.#references.clear;
 
   /** What the tool running now last said about its own progress, for the row that is still spinning. */
   get progress(): (AgentProgressReport & { callId: string }) | null {
@@ -402,82 +350,26 @@ export class AgentSession {
     const controller = new AbortController();
     this.#controller = controller;
     this.#options.onTurn?.(true);
-    if (typeof input === "string") this.#append({ role: "user", text: input });
-    else for (const message of input) this.#append(message);
-    const maxTurns = this.#options.maxTurns ?? 12;
+    if (typeof input === "string") this.#transcript.append({ role: "user", text: input });
+    else for (const message of input) this.#transcript.append(message);
     try {
-      let budget = maxTurns;
-      let recovered = false;
-      for (let turn = 0; ; turn += 1) {
-        if (controller.signal.aborted) return;
-        if (turn >= budget) {
-          // The cap is a guess about when a loop has gone wrong, and the user is the one who can tell. The answer
-          // rides as a user message, so a steer typed instead of the keep-going choice reaches the model as one.
-          const answer = await this.#askToContinue(turn, controller.signal);
-          if (answer === null) {
-            this.#fail(`Stopped after ${turn} assistant turns without a final answer.`);
-            return;
-          }
-          this.#append({ role: "user", text: answer });
-          budget = turn + maxTurns;
-        }
-        await this.#autoCompact(controller.signal);
-        const { toolCalls, stop, failure } = await this.#assistantTurn(controller.signal);
-        // Stop can land after the calls were recorded and before any of them ran. They are answered rather than
-        // dropped: an unanswered call is the one shape every provider dialect refuses, and the transcript this
-        // turn leaves behind is what the next one posts.
-        if (controller.signal.aborted) {
-          this.#unanswered(toolCalls);
-          return;
-        }
-        if (failure) {
-          if (!failure.overflow || recovered || !(await this.#recover(failure.overflow, controller.signal))) {
-            if (!controller.signal.aborted) this.#fail(failure.message, failure.code);
-            return;
-          }
-          recovered = true;
-          continue;
-        }
-        // A turn the provider cut off is one whose last call may be missing, so the ones that did arrive are
-        // closed rather than run: acting on half an intention is worse than stopping. The user is told because
-        // nothing else can tell them — a truncated answer is otherwise a complete-looking one, and a turn cut off
-        // before its call finished ends the loop looking exactly like a model that decided it was done.
-        if (stop === "length") {
-          // Marked before the calls are closed, so the error lands on the assistant draft that was cut off rather
-          // than opening a second assistant turn after the tool message.
-          this.#fail(
-            "The model ran out of room mid-answer, so this turn is incomplete. Ask again, or raise the answer limit.",
-          );
-          if (toolCalls.length) this.#unanswered(toolCalls);
-          return;
-        }
-        if (stop !== "toolUse" || !toolCalls.length) return;
-        const toolResults: ToolCallResult[] = [];
-        for (const call of toolCalls)
-          toolResults.push(
-            controller.signal.aborted
-              ? { id: call.id, name: call.name, error: Transcript.unanswered }
-              : await this.#tools.run(call, controller.signal),
-          );
-        this.#append({ role: "tool", toolResults: ToolOutput.deduped(toolResults) });
-      }
+      await this.#loop.run(controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted) this.#fail(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted) this.#transcript.fail(error instanceof Error ? error.message : String(error));
     } finally {
       this.#running = false;
       this.#controller = null;
       this.#active = null;
-      this.#pending = null;
+      this.#approval.clear();
       this.#questions.clear();
-      this.#card = null;
+      this.#card.clear();
       this.#progress = null;
       // Stop caught before the first delta leaves the draft this turn opened, and the rendered transcript is the
       // one place it survives — `Transcript` already drops it from the wire and from history. A bubble draws an
       // assistant message with no text as still being written, so the draft outlives the turn as a live spinner.
-      const draft = this.#messages[this.#messages.length - 1];
-      if (draft?.role === "assistant" && !Transcript.carries(draft)) this.#messages = this.#messages.slice(0, -1);
+      this.#transcript.dropDraft();
       this.#options.onTurn?.(false);
-      this.#notify();
+      this.#notify(0);
     }
   }
 
@@ -496,26 +388,15 @@ export class AgentSession {
       this.#controller?.abort();
       await this.#active;
     }
-    this.#messages = [];
+    this.#transcript.replace([]);
     this.#questions.clear();
-    this.#staged = [];
-    this.#inserts = [];
+    this.#references.forget();
     this.#tools.forgetUntrusted();
-    this.#compactFloor = { transcript: 0, prompt: 0 };
-    // The pending debounced save would re-create the entry clear() just removed.
-    if (this.#saveTimer) {
-      clearTimeout(this.#saveTimer);
-      this.#saveTimer = null;
-    }
-    const history = keepHistory ? undefined : this.#history;
-    if (history) {
-      // Chained behind the pending saves so a clear can never be overtaken by one queued before it, and awaited
-      // so the returned promise means what it says: an async host has cleared by the time this resolves.
-      this.#saving = this.#saving.then(() => history.clear()).catch(() => undefined);
-      await this.#saving;
-    }
-    this.#version += 1;
-    for (const listener of this.#listeners) listener();
+    this.#compaction.forget();
+    const cleared = this.#saved.forget({ keepHistory });
+    // Awaited so the returned promise means what it says: an async host has cleared by the time this resolves.
+    if (cleared) await cleared;
+    this.#announce();
   };
 
   /**
@@ -529,28 +410,14 @@ export class AgentSession {
    * Returns the detach, which clears the slot only while this call's store is still the one in it.
    */
   setHistory = (history: SessionHistory | null) => {
-    this.#history = history ?? undefined;
-    if (history && this.#version === 0) {
-      const restored = AgentSession.#restored(history);
-      if (restored instanceof Promise) {
-        this.#restoring = true;
-        void this.#hydrate(restored);
-      } else this.#restore(restored);
-    }
-    // Detaches only what this call installed. Whoever attached last owns the slot — another mount, or a host
-    // taking it back — and an unmount that arrives after them must not silently stop their saving.
-    return () => {
-      if (history && this.#history === history) this.#history = undefined;
-    };
+    const detach = this.#saved.attach(history);
+    const loaded = history && this.#version === 0 ? this.#saved.load() : null;
+    if (loaded) this.#restore(loaded);
+    return detach;
   };
 
   /** The compaction hook as a setter, for the same reason `setHistory` is one: a host attaches it after the fact. */
-  setOnCompact = (onCompact: AgentSessionOptions["onCompact"] | null) => {
-    this.#onCompact = onCompact ?? undefined;
-    return () => {
-      if (onCompact && this.#onCompact === onCompact) this.#onCompact = undefined;
-    };
-  };
+  setOnCompact = (onCompact: AgentSessionOptions["onCompact"] | null) => this.#compaction.attach(onCompact);
 
   /**
    * Re-runs the last user message, dropping what the previous attempt produced. Turns fail for reasons that have
@@ -559,13 +426,14 @@ export class AgentSession {
    */
   retry = async (): Promise<boolean> => {
     if (this.#active) return false;
-    const at = this.#messages.findLastIndex(
+    const { messages } = this.#transcript;
+    const at = messages.findLastIndex(
       // A summary wears the user's role but is history, not an ask: replaying it would send the notes as a question.
       (message) => message.role === "user" && !message.summary && (!!message.text || !!message.attachments?.length),
     );
     if (at < 0) return false;
-    const again = this.#messages[at];
-    this.#messages = this.#messages.slice(0, at);
+    const again = messages[at];
+    this.#transcript.replace(messages.slice(0, at));
     await this.send([again]);
     return true;
   };
@@ -583,7 +451,7 @@ export class AgentSession {
     this.#running = true;
     // Summarizing is a model turn like any other, so the chat shows it as one — and Stop reaches it.
     this.#notify();
-    const run = this.#compact(keep, controller.signal);
+    const run = this.#compaction.run(keep, controller.signal);
     // Swallowed on this branch only: `reset` awaits `#active` to let a dying run finish, and a rejection there
     // would come out of `/new` instead of out of the caller below, which is the one that reports it.
     this.#active = run.then(
@@ -600,13 +468,13 @@ export class AgentSession {
       this.#running = false;
       this.#controller = null;
       this.#active = null;
-      this.#notify();
+      this.#notify(0);
     }
   };
 
   /** What the transcript is estimated to cost the next turn, in tokens — the number the `at` ceiling watches. */
   get tokens() {
-    return Compaction.tokensOf(this.#messages);
+    return this.#compaction.tokens;
   }
 
   /**
@@ -616,281 +484,23 @@ export class AgentSession {
    * nothing will compact it.
    */
   get context(): { used: number; compactAt?: number } {
-    const { at, buffer } = this.#compactOptions;
-    const prompt = Compaction.promptTokensOf(this.#messages, () => this.#overhead);
-    if (!at) return { used: prompt };
-    const guard = Compaction.thresholdOf(this.#limits, buffer);
-    const ceiling = Number.isFinite(at) ? { used: Compaction.tokensOf(this.#messages), compactAt: at } : null;
-    const window = Number.isFinite(guard) ? { used: prompt, compactAt: guard } : null;
-    if (ceiling && window) return ceiling.used / ceiling.compactAt >= window.used / window.compactAt ? ceiling : window;
-    return ceiling ?? window ?? { used: prompt };
+    return this.#compaction.context;
   }
 
   /** Records a host-side failure (a prompt fetch, an upload) in the transcript, where every other failure lands. */
   report = (error: string) => {
-    this.#append({ role: "assistant", error });
+    this.#transcript.append({ role: "assistant", error });
   };
 
   /** A line the host wrote — a command's own output. Rendered in the transcript, withheld from the model. */
   note = (text: string) => {
-    this.#append({ role: "assistant", text, local: true });
+    this.#transcript.append({ role: "assistant", text, local: true });
   };
 
-  async #compact(keep: number, signal: AbortSignal): Promise<boolean> {
-    const at = Compaction.cutAt(this.#messages, keep);
-    if (at <= 0) return false;
-    this.#compacting = true;
-    this.#notify();
-    try {
-      const summary = (await this.#summarize(Compaction.digest(this.#messages.slice(0, at)), signal)).trim();
-      if (!summary || signal.aborted) return false;
-      const replaced = this.#messages.slice(0, at);
-      const message = Compaction.message(summary);
-      this.#messages = [message, ...this.#messages.slice(at).map(Transcript.unmeasured)];
-      try {
-        this.#onCompact?.(replaced, message);
-      } catch {
-        // A host that fails to record the cut does not undo one the transcript has already taken.
-      }
-      return true;
-    } finally {
-      this.#compacting = false;
-      this.#notify();
-    }
-  }
-
-  /**
-   * Runs before the turn that would have overflowed rather than after it fails: the provider answers a request
-   * that is too long with a refusal, not with a shorter answer, so waiting for one costs a round trip that was
-   * refused. Best effort — a summary that cannot be produced leaves the transcript as it stands and the turn goes
-   * out as it would have, since it may well still fit.
-   */
-  async #autoCompact(signal: AbortSignal) {
-    const { at, keep, buffer } = this.#compactOptions;
-    if (!at) return;
-    const guard = Compaction.thresholdOf(this.#limits, buffer);
-    const measure = () => ({
-      transcript: Compaction.tokensOf(this.#messages),
-      prompt: Compaction.promptTokensOf(this.#messages, () => Compaction.frameTokensOf(this.#frame())),
-    });
-    const before = measure();
-    const floor = this.#compactFloor;
-    if (before.transcript < Math.max(at, floor.transcript) && before.prompt <= Math.max(guard, floor.prompt)) return;
-    let compacted = false;
-    try {
-      compacted = await this.#compact(keep, signal);
-    } catch (error) {
-      // The floor is left where it is: a summarizer that was momentarily unreachable says nothing about whether
-      // this transcript can shrink, and raising it would push the next attempt a whole threshold further out for
-      // a turn that never ran.
-      console.warn(`[use-agentic] compaction failed: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    const after = measure();
-    // A transcript still over the threshold after summarizing itself cannot shrink — one kept message is that
-    // large, or the tools alone fill the window — so the next attempt waits for another threshold's worth of
-    // growth rather than re-summarizing on every turn. A summary that never landed is not that: retrying it costs
-    // one call, and never retrying it costs the conversation.
-    this.#compactFloor = {
-      transcript: compacted && after.transcript >= at ? after.transcript + at : 0,
-      prompt: compacted && after.prompt > guard ? after.prompt + buffer : 0,
-    };
-  }
-
-  /**
-   * Answers a refusal for length the one way a session can: compact, and ask again. Once per send — a transcript
-   * refused again after its own summary is not one another summary will fit — and never where the host turned
-   * automatic compaction off, since that host keeps the window itself.
-   */
-  async #recover(overflow: TurnOverflow, signal: AbortSignal): Promise<boolean> {
-    const window = Compaction.windowOf(overflow, this.#messages, this.#overhead);
-    if (window) this.#limits = { ...this.#limits, window };
-    const { at, keep } = this.#compactOptions;
-    if (!at) return false;
-    const draft = this.#messages[this.#messages.length - 1];
-    if (draft?.role === "assistant" && !Transcript.carries(draft)) this.#messages = this.#messages.slice(0, -1);
-    try {
-      return await this.#compact(keep, signal);
-    } catch (error) {
-      console.warn(`[use-agentic] compaction failed: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
-    }
-  }
-
-  get #compactOptions() {
-    const {
-      at = Compaction.defaults.at,
-      keep = Compaction.defaults.keep,
-      buffer = Compaction.defaults.buffer,
-    } = this.#options.compact ?? {};
-    return { at, keep, buffer };
-  }
-
-  /** What rides every turn beside the transcript. Read per turn, because the screen it describes moves. */
-  #frame(): Omit<RunnerRequest, "messages" | "signal"> {
-    const { tools, guides } = this.#surface.snapshot();
-    const instructions = [this.#options.instructions, ...guides].filter(Boolean).join("\n\n");
-    return {
-      tools: tools.some((tool) => tool.name === AgentSession.askUserTool.name)
-        ? tools
-        : [...tools, AgentSession.askUserTool],
-      context: this.#options.buildContext?.(this.#surface) ?? AgentSession.#defaultContext(this.#surface),
-      ...(instructions ? { instructions } : {}),
-    };
-  }
-
-  /** No tools and no screen context: this turn summarizes the conversation, and must not act on it. */
-  async #summarize(digest: string, signal: AbortSignal): Promise<string> {
-    const custom = this.#options.compact?.summarize;
-    if (custom) return await custom(digest, signal);
-    let text = "";
-    for await (const event of this.#runner.run({
-      messages: [{ role: "user", text: digest }],
-      tools: [],
-      context: [],
-      instructions: Compaction.instruction,
-      signal,
-    })) {
-      if (event.type === "text") text += event.delta;
-      else if (event.type === "error") throw new Error(event.message);
-    }
-    return text;
-  }
-
-  async #assistantTurn(
-    signal: AbortSignal,
-  ): Promise<{ toolCalls: ToolCallRequest[]; stop: TurnStop; failure?: Extract<RunnerEvent, { type: "error" }> }> {
-    const frame = this.#frame();
-    this.#overhead = Compaction.frameTokensOf(frame);
-    this.#listed = frame.tools.map((tool) => tool.name);
-    const request = this.#tools.sending({ messages: Transcript.wire(this.#messages), ...frame, signal });
-    this.#append({ role: "assistant" });
-    let text = "";
-    const toolCalls: ToolCallRequest[] = [];
-    let stop: TurnStop = "end";
-    let usage: TurnUsage | undefined;
-    for await (const event of this.#runner.run(request)) {
-      if (signal.aborted) break;
-      if (event.type === "text") {
-        text += event.delta;
-        this.#patchLast({ text });
-      } else if (event.type === "toolCall") toolCalls.push({ id: event.id, name: event.name, args: event.args });
-      else if (event.type === "done") {
-        stop = event.stop;
-        usage = event.usage;
-        if (event.limits) this.#limits = { ...this.#limits, ...event.limits };
-      } else return { toolCalls: [], stop: "end", failure: event };
-    }
-    if (toolCalls.length || usage)
-      this.#patchLast({ ...(toolCalls.length ? { toolCalls } : {}), ...(usage ? { usage } : {}) });
-    return { toolCalls, stop };
-  }
-
-  /** `null` when the user declined or no ask is configured: both mean stop and record why. */
-  async #askToContinue(turns: number, signal: AbortSignal): Promise<string | null> {
-    const ask = this.#options.continueAsk?.();
-    if (!ask) return null;
-    const asked = { question: ask.question, choices: [ask.keep], multiple: false };
-    const settled = await this.#questions.wait(`continue-${turns}`, asked, signal);
-    if ("error" in settled) return null;
-    return Array.isArray(settled.result) ? settled.result.join(", ") : settled.result;
-  }
-
-  /**
-   * Answered with the names that exist: a bare refusal sends a model guessing the next name. A screen that moved
-   * since the turn's list was written is said so, since that call was written against the screen it left.
-   */
-  #unknown(name: string): string {
-    const shown = this.#surface.snapshot().tools.map((tool) => tool.name);
-    const now = shown.includes(AgentSession.askUserTool.name) ? shown : [...shown, AgentSession.askUserTool.name];
-    const listed = new Set(this.#listed);
-    const moved = now.length !== listed.size || now.some((one) => !listed.has(one));
-    return moved
-      ? `Unknown tool: ${name}. The screen changed during this turn, so this call was written against tools that are no longer on it. The tools on screen now are listed with their arguments on your next turn — call one then by its exact name: ${now.join(", ")}.`
-      : `Unknown tool: ${name}. Call only a tool listed to you, by its exact name — never a guessed one. Listed now: ${now.join(", ")}.`;
-  }
-
-  #awaitCard(request: ToolCardRequest, signal: AbortSignal): Promise<ToolCardAnswer> {
-    return new Promise((resolve) => {
-      const settle = (answer: ToolCardAnswer) => {
-        this.#card = null;
-        signal.removeEventListener("abort", onAbort);
-        this.#notify();
-        resolve(answer);
-      };
-      const onAbort = () => settle({ error: "The user aborted the turn." });
-      signal.addEventListener("abort", onAbort);
-      this.#card = {
-        callId: request.callId,
-        name: request.name,
-        args: request.args,
-        render: request.render,
-        submit: (value) => settle({ result: value }),
-        dismiss: (reason) => settle({ error: reason ?? "The user closed the card without filling it in." }),
-      };
-      this.#notify();
-    });
-  }
-
-  #awaitApproval(request: ToolApprovalRequest, signal: AbortSignal): Promise<true | string> {
-    return new Promise((resolve) => {
-      const settle = (value: true | string) => {
-        this.#pending = null;
-        signal.removeEventListener("abort", onAbort);
-        this.#notify();
-        resolve(value);
-      };
-      const onAbort = () => settle("The user aborted the turn.");
-      signal.addEventListener("abort", onAbort);
-      this.#pending = {
-        ...request,
-        approve: () => settle(true),
-        reject: (reason) => settle(reason ?? "The user declined."),
-      };
-      this.#notify();
-    });
-  }
-
-  static #defaultContext(surface: SurfaceView): ContextBlock[] {
-    const { resources, scopes } = surface.snapshot();
-    return [
-      ...(scopes.length ? [{ kind: "screen", scopes }] : []),
-      ...(resources.length ? [{ kind: "resources", resources }] : []),
-    ];
-  }
-
-  /** Closes the calls a stopped turn never ran, so the pairing every provider dialect requires still holds. */
-  #unanswered(calls: ToolCallRequest[]) {
-    if (!calls.length) return;
-    this.#append({
-      role: "tool",
-      toolResults: calls.map((call) => ({ id: call.id, name: call.name, error: Transcript.unanswered })),
-    });
-  }
-
-  /** Recorded on the open assistant draft when there is one, so a failed turn reads as that turn failing. */
-  #fail(message: string, code?: string) {
-    const failed = { error: message, ...(code ? { errorCode: code } : {}) };
-    const last = this.#messages[this.#messages.length - 1];
-    if (last?.role === "assistant" && !last.error) this.#patchLast(failed);
-    else this.#append({ role: "assistant", ...failed });
-  }
-
-  #append(message: ChatMessage) {
-    this.#messages = [...this.#messages, message];
-    this.#notify();
-  }
-
-  #patchLast(patch: Partial<ChatMessage>) {
-    const last = this.#messages[this.#messages.length - 1];
-    if (!last) return;
-    this.#messages = [...this.#messages.slice(0, -1), { ...last, ...patch }];
-    this.#notify();
-  }
-
-  #notify() {
+  /** `0` once a turn is over: a task later, so a host whose `save` asks its rendered state has heard that it ended. */
+  #notify(saveInMs?: number) {
     this.#announce();
-    this.#schedulePersist();
+    this.#saved.save(saveInMs);
   }
 
   /**
@@ -902,65 +512,19 @@ export class AgentSession {
     for (const listener of this.#listeners) listener();
   }
 
-  /** Debounced: streaming patches the last message on every delta, and a save per delta would thrash storage. */
-  #schedulePersist() {
-    const history = this.#history;
-    if (!history) return;
-    if (this.#saveTimer) clearTimeout(this.#saveTimer);
-    this.#saveTimer = setTimeout(() => {
-      this.#saveTimer = null;
-      // Chained, not fired: an async host save issued per change would race, and the loser writing last would
-      // persist the older transcript. Reading `#messages` at run time also collapses a queued pair into one save.
-      this.#saving = this.#saving.then(() => history.save(this.#messages)).catch(() => undefined);
-    }, 300);
-  }
-
-  /** Sync for the storage case, a promise for a host that fetches — the constructor takes whichever it gets. */
-  static #restored(history: SessionHistory | undefined): ChatMessage[] | Promise<ChatMessage[]> {
-    if (!history) return [];
-    try {
-      const messages = history.load();
-      if (messages instanceof Promise) return messages.then(AgentSession.#settled, () => []);
-      return AgentSession.#settled(messages);
-    } catch {
-      return [];
-    }
-  }
-
-  static #settled(messages: ChatMessage[] | null): ChatMessage[] {
-    // A reload mid-turn leaves both an assistant draft that never settled and calls nothing answered.
-    return Array.isArray(messages) ? Transcript.sanitize(messages, SessionQuestion.openCall(messages)?.id) : [];
-  }
-
   /**
-   * Lands an async restore, and only into a session nothing has happened to yet: `#version` is still 0 exactly
-   * while the transcript is untouched, so a user who sent a message — or cleared the chat — during the fetch keeps
-   * what they did. Notifies by hand rather than through `#notify`, which would save the transcript it just loaded.
-   */
-  async #hydrate(pending: Promise<ChatMessage[]>) {
-    let restored: ChatMessage[] = [];
-    try {
-      restored = await pending;
-    } catch {
-      // History is best-effort; a transcript that cannot be fetched leaves the chat starting empty.
-    }
-    this.#restoring = false;
-    this.#restore(restored);
-  }
-
-  /**
-   * Lands a restore under the one rule — only into a session nothing has happened to yet — and notifies either
-   * way, because `isRestoring` may have turned over with it. Notifies by hand rather than through `#notify`,
+   * Lands a restore only into a session nothing has happened to yet: `#version` is still 0 exactly while the
+   * transcript is untouched, so a user who sent a message — or cleared the chat — during the fetch keeps what they
+   * did. Announced either way, because `isRestoring` may have turned over with it, and never through `#notify`,
    * which would save the transcript it has just loaded.
    */
-  #restore(restored: ChatMessage[]) {
-    if (this.#version === 0 && restored.length) this.#reopen(restored);
-    this.#version += 1;
-    for (const listener of this.#listeners) listener();
+  #restore(messages: ChatMessage[]) {
+    if (this.#version === 0 && messages.length) this.#reopen(messages);
+    this.#announce();
   }
 
-  #reopen(restored: ChatMessage[]) {
-    this.#messages = restored;
-    this.#questions.reopen(restored, (result) => void this.send([{ role: "tool", toolResults: [result] }]));
+  #reopen(messages: ChatMessage[]) {
+    this.#transcript.replace(messages);
+    this.#questions.reopen(messages, (result) => void this.send([{ role: "tool", toolResults: [result] }]));
   }
 }

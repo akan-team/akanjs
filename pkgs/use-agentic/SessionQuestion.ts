@@ -1,28 +1,14 @@
 import type { PendingQuestion } from "./AgentSession";
+import { ParkedCall } from "./ParkedCall";
 import type { ChatMessage, ToolCallRequest, ToolCallResult } from "./types";
 import { Transcript } from "./wire/Transcript";
 
 type Settled = { result: string | string[] } | { error: string };
 type Asked = Pick<PendingQuestion, "question" | "choices" | "multiple">;
 
-export class SessionQuestion {
+export class SessionQuestion extends ParkedCall<PendingQuestion, Settled> {
   static readonly toolName = "askUser";
   static readonly dismissed = "The user dismissed the question without answering it.";
-
-  readonly #changed: () => void;
-  #pending: PendingQuestion | null = null;
-
-  constructor(changed: () => void) {
-    this.#changed = changed;
-  }
-
-  get pending(): PendingQuestion | null {
-    return this.#pending;
-  }
-
-  clear() {
-    this.#pending = null;
-  }
 
   /** No surface call and so no diff to report: the only thing this changes is what the model knows. */
   async ask(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallResult> {
@@ -33,23 +19,9 @@ export class SessionQuestion {
   }
 
   wait(callId: string, asked: Asked, signal: AbortSignal): Promise<Settled> {
-    return new Promise((resolve) => {
-      const settle = (value: Settled) => {
-        this.#pending = null;
-        signal.removeEventListener("abort", onAbort);
-        this.#changed();
-        resolve(value);
-      };
-      const onAbort = () => settle({ error: "The user aborted the turn." });
-      signal.addEventListener("abort", onAbort);
-      this.#pending = {
-        callId,
-        ...asked,
-        answer: (value) => settle({ result: value }),
-        dismiss: (reason) => settle({ error: reason ?? SessionQuestion.dismissed }),
-      };
-      this.#changed();
-    });
+    return this.park(signal, { error: "The user aborted the turn." }, (settle) =>
+      SessionQuestion.#pendingOf(callId, asked, settle),
+    );
   }
 
   /**
@@ -60,18 +32,12 @@ export class SessionQuestion {
     const call = SessionQuestion.openCall(messages);
     const asked = call ? SessionQuestion.#asked(call) : null;
     if (!call || !asked) return;
-    const settle = (value: Settled) => {
-      if (this.#pending !== question) return;
-      this.#pending = null;
+    const question: PendingQuestion = SessionQuestion.#pendingOf(call.id, asked, (value) => {
+      if (this.pending !== question) return;
+      this.clear();
       resume({ id: call.id, name: call.name, ...value });
-    };
-    const question: PendingQuestion = {
-      callId: call.id,
-      ...asked,
-      answer: (value) => settle({ result: value }),
-      dismiss: (reason) => settle({ error: reason ?? SessionQuestion.dismissed }),
-    };
-    this.#pending = question;
+    });
+    this.hold(question);
   }
 
   //? The first unanswered call of the last batch, if it asks something: a run parks there once the calls before it ran.
@@ -81,6 +47,15 @@ export class SessionQuestion {
     const answered = new Set(messages.flatMap((message) => (message.toolResults ?? []).map((result) => result.id)));
     const call = last.toolCalls?.find((one) => !answered.has(one.id));
     return call?.name === SessionQuestion.toolName && SessionQuestion.#asked(call) ? call : null;
+  }
+
+  static #pendingOf(callId: string, asked: Asked, settle: (value: Settled) => void): PendingQuestion {
+    return {
+      callId,
+      ...asked,
+      answer: (value) => settle({ result: value }),
+      dismiss: (reason) => settle({ error: reason ?? SessionQuestion.dismissed }),
+    };
   }
 
   static #asked({ args }: ToolCallRequest): Asked | null {

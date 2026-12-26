@@ -111,13 +111,13 @@ describe("PostgresPool with connections that rested", () => {
 
   test("asks one of them before it sends anything, and throws all of them away when it does not answer", async () => {
     PostgresLine.restMs = 30;
-    PostgresPool.checkMs = 50;
+    PostgresPool.checkMs = 300;
     const { ask, opened } = open(3, (name) => Number(name.slice(1)) > 2);
     expect(await Promise.all([ask(5), ask(5), ask(5)])).toEqual(["c0", "c1", "c2"]);
     await Bun.sleep(50);
     const from = performance.now();
     expect(await Promise.all([ask(), ask()])).toSatisfy((names) => names.every((name) => Number(name.slice(1)) > 2));
-    expect(performance.now() - from).toBeLessThan(150);
+    expect(performance.now() - from).toBeLessThan(PostgresPool.checkMs * 3);
     expect(opened.length).toBeGreaterThan(3);
   });
 

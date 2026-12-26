@@ -121,7 +121,7 @@ export interface CodeAgentApprovalRequest {
   /** Rendered and clipped. */
   summary: string;
   policy: CodeAgentApprovalPolicy;
-  /** The command names an `approve` with `remember: "session"` stops asking about; absent when that is not offered. */
+  /** What an `approve` with `remember: "session"` covers: command names, or the very line. Absent when not offered. */
   remember?: string[];
 }
 
@@ -353,7 +353,9 @@ export const codeAgentEventLabel = (event: CodeAgentEventBody): string => {
     case "turn_end":
       return event.stopReason === "truncated"
         ? "turn end — the answer was cut off at the model's output limit"
-        : `turn end (${event.stopReason})`;
+        : event.error
+          ? `turn end (${event.stopReason}) — ${event.error.kind}: ${codeAgentClip(event.error.message, codeAgentOutputChars)}`
+          : `turn end (${event.stopReason})`;
     case "text_delta":
     case "thinking_delta":
       return event.text;

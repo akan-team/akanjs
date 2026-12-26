@@ -1,19 +1,21 @@
 import { CloudApi, GlobalConfig } from "@akanjs/devkit/cloud";
-import { type App, runner, type Workspace } from "@akanjs/devkit/command";
+import { type App, CliError, runner, type Workspace } from "@akanjs/devkit/command";
 import { Logger } from "akanjs/common";
 import chalk from "chalk";
 import { writeClipboard } from "../clipboard";
 import { TunnelShare, type TunnelShareOptions } from "./TunnelShare";
 
-export type ShareOptions = Omit<TunnelShareOptions, "onLost">;
+export type ShareOptions = Omit<TunnelShareOptions, "onLost" | "onEnded">;
 
 export class TunnelRunner extends runner("tunnel") {
-  /** Opens the share and blocks until the operator interrupts, because the agent is the process. */
+  /** Opens the share and blocks until the operator interrupts or the gateway ends it: the agent is the process. */
   async share(app: App, options: ShareOptions) {
+    const { promise: ended, resolve: end } = Promise.withResolvers<string>();
     const spinner = app.spinning("Requesting a tunnel...");
     const share = await TunnelShare.open(app, {
       ...options,
       onLost: (reason) => Logger.rawLog(`tunnel disconnected (${reason}); reconnecting`, undefined, "error"),
+      onEnded: end,
     }).catch((error: unknown) => {
       spinner.fail("Could not open the tunnel");
       throw error;
@@ -24,7 +26,13 @@ export class TunnelRunner extends runner("tunnel") {
     if (share.grant.expiresAt) Logger.rawLog(chalk.dim(`  expires ${share.grant.expiresAt}`));
     Logger.rawLog(chalk.dim(`  code ${share.grant.code} — stop it with: akan tunnel --stop ${share.grant.code}`));
     Logger.rawLog(chalk.yellow(`  ${TunnelShare.exposureNotice(app.name, !!options.devRoutes)}\n`));
-    await TunnelRunner.holdUntilInterrupt(() => share.close());
+    const interrupted = TunnelRunner.holdUntilInterrupt(() => share.close()).then(() => null);
+    const reason = await Promise.race([interrupted, ended]);
+    if (reason !== null)
+      throw new CliError(
+        "failed",
+        `${reason}. ${share.url} no longer reaches ${app.name}; share it again with \`akan tunnel ${app.name}\`.`,
+      );
   }
 
   async list(workspace: Workspace, host?: string | null) {

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createAst, createFactReader } from "@akanjs/language";
 import { Glob } from "bun";
-import ts from "typescript";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 
 type GroupKind = "model" | "service" | "scalar" | "enum";
 
@@ -32,7 +32,7 @@ export class DictionaryConstants {
   }
 
   add(fileName: string, text: string) {
-    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const sourceFile = parseSource(fileName, text, ts.ScriptKind.TS);
     this.#addStatics(sourceFile);
     const [, scalar, underscore, group] = fileName.match(constantFile) ?? [];
     if (!group) return;
@@ -120,7 +120,7 @@ export class DictionaryConstants {
     const visit = (node: ts.Node): boolean => {
       if (ts.isFunctionLike(node) || ts.isClassLike(node)) return true;
       if (ts.isReturnStatement(node)) return !node.expression || reads(node.expression);
-      return !ts.forEachChild(node, (child) => !visit(child));
+      return !forEachChild(node, (child) => !visit(child));
     };
     return visit(method.body) ? keys : null;
   }

@@ -218,6 +218,9 @@ const assertProfileNamed = (env: Record<string, string> | undefined, owner: stri
 /** A declared Dockerfile string is verbatim, so a lib's steps are dropped rather than silently unapplied. */
 export const resolveDocker = (docker: DockerOption | undefined, libDocker: LibDockerConfig): DockerConfig => {
   if (typeof docker === "string") return docker;
+  const { libs = "all" } = docker ?? {};
+  if (libs !== "all" && libs !== "used")
+    throw new Error(`[docker] docker.libs is "${String(libs)}": write "all" or "used"`);
   assertProfileNamed(docker?.env, "docker");
   return resolveDockerImage(docker ?? {}, libDocker, "docker");
 };

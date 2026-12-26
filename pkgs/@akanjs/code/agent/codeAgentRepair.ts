@@ -1,4 +1,5 @@
 import type { ContextEvent } from "@earendil-works/pi-coding-agent";
+import { isRecord } from "akanjs/common";
 
 /** The engine's message union is not re-exported from its package entry, so it is recovered from an event. */
 export type CodeAgentMessage = ContextEvent["messages"][number];
@@ -10,8 +11,7 @@ export interface CodeAgentToolCall {
   argumentsError?: string;
 }
 
-const recordOf = (value: unknown) =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+const recordOf = (value: unknown) => (isRecord(value) ? value : undefined);
 
 export const codeAgentToolCalls = (message: CodeAgentMessage | undefined): CodeAgentToolCall[] => {
   if (message?.role !== "assistant") return [];

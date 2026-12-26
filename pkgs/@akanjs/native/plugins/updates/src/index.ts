@@ -9,9 +9,9 @@ import { useLiveValue } from "../../../packages/react/src/index.ts";
  * `akan-native update publish <platform>` and signed with the key of `akan-native update keygen`.
  *
  * A new bundle first runs on trial: the app calls notifyReady() once it works. A trial that does
- * not confirm within `updates.readyTimeout` (akan-native.config.ts, default 10 s), or that crashes and is
- * launched again, is rolled back to the previous bundle. On a desktop app that carries a server, the
- * trial also waits for that server to answer and stay up.
+ * not confirm within `updates.readyTimeout` (akan-native.config.ts, default 10 s; on a phone only the time in
+ * front counts) is rolled back to the previous bundle. So is one that ended before that, closed or crashed, in
+ * three starts. On a desktop app that carries a server, the trial also waits for that server to answer and stay up.
  */
 export interface UpdateState {
   /** The downloaded bundle running now; null = the one inside the app. */
@@ -57,11 +57,15 @@ export interface UpdateProgress {
 
 export interface UpdatesApi {
   getState(): Promise<UpdateState>;
-  /** Fetches and verifies the signed manifest. Rejects NOT_FOUND when nothing is published, INTERNAL for a bad signature. */
+  /**
+   * Fetches and verifies the signed manifest. Rejects NOT_FOUND when nothing is published and INTERNAL for a bad
+   * signature or, on a phone with `retryable`, for a line that was lost.
+   */
   check(): Promise<UpdateCheck>;
   /**
    * Downloads and verifies the latest bundle; it runs at the next launch (or apply()). Desktop: rejects NOT_ALLOWED
-   * while a rollback is under way, and a call while a download runs, the app's own included, is answered with it.
+   * while a rollback is under way, and a call while a download runs, the app's own included, is answered with it. A
+   * phone's rejection is `retryable` when the line was lost, and the next call goes on with the files it has.
    */
   download(): Promise<{ bundle: string }>;
   /**

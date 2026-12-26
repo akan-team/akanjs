@@ -30,7 +30,14 @@ export interface AppInfo {
   name: string;
   version: string;
   build?: number;
+  /** The package the app was installed from, whose next one updates it (`build linux --package deb`, `build macos --package pkg`). */
+  packagedAs?: "deb" | "pkg" | "msix";
+  /** macOS: signed for the App Sandbox (`--sandbox`), where the app cannot write to the folder it is installed in. */
+  sandboxed?: true;
 }
+
+/** What `updates` cannot do for an app from a package, whose next one replaces it: `isSupported` is false for these. */
+export const NOT_IN_A_PACKAGE: readonly string[] = ["download", "apply", "setChannel"];
 
 export interface AkanNativeBoot {
   v: 1;
@@ -38,6 +45,8 @@ export interface AkanNativeBoot {
   runtimeVersion: string;
   dev: boolean;
   app: AppInfo | null;
+  /** Desktop: nobody is there to answer a question (desktop.recovery "reload"). */
+  unattended?: true;
   env: Record<string, string>;
   plugins: Record<string, PluginDecl>;
   /** Desktop: this page's window (1 = the window the app opened, SH-6). Absent elsewhere. */
@@ -66,6 +75,8 @@ export interface AkanNativeGlobal extends Partial<AkanNativeBoot> {
   receive?: (message: unknown) => void;
   /** Shared runtime state, so that duplicated copies of @akanjs/native/core in one page agree. */
   __runtime?: unknown;
+  /** Set by the app: a mark of who is signed in, for what must not reach another person (restored.ts). */
+  person?: () => string;
 }
 
 export function akanNativeGlobal(): AkanNativeGlobal {

@@ -7,6 +7,7 @@ interface Call {
   url: URL;
   method: string;
   authorization: string | null;
+  apiVersion: string | null;
   body: unknown;
 }
 
@@ -40,6 +41,7 @@ const githubStandIn = (answer: (call: Call) => Response) => {
       url: new URL(String(input)),
       method: init?.method ?? "GET",
       authorization: new Headers(init?.headers).get("authorization"),
+      apiVersion: new Headers(init?.headers).get("x-github-api-version"),
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     };
     calls.push(call);
@@ -76,6 +78,40 @@ describe("GithubApp", () => {
     expect(token.accessToken).toBe("gho_1");
     expect(token.expiresAt.isValid()).toBe(true);
     expect(token.expiresAt.valueOf()).toBeGreaterThan(Date.now());
+  });
+
+  test("trades the refresh token of a user token that ended for a new pair", async () => {
+    const calls = githubStandIn(() =>
+      json(200, { access_token: "ghu_2", refresh_token: "ghr_2", expires_in: 28_800, token_type: "bearer" }),
+    );
+    const token = await githubAppOf().refreshAccessToken("ghr_1");
+    expect([token.accessToken, token.refreshToken]).toEqual(["ghu_2", "ghr_2"]);
+    expect(token.expiresAt.valueOf()).toBeWithin(Date.now() + 28_700_000, Date.now() + 28_801_000);
+    expect(calls.map(({ url, method, body }) => [url.href, method, body])).toEqual([
+      [
+        "https://github.com/login/oauth/access_token",
+        "POST",
+        {
+          client_id: "client-id",
+          client_secret: "client-secret",
+          grant_type: "refresh_token",
+          refresh_token: "ghr_1",
+        },
+      ],
+    ]);
+  });
+
+  test("refuses a refresh token GitHub no longer takes", async () => {
+    githubStandIn(() => json(200, { error: "bad_refresh_token", error_description: "The refresh token is expired." }));
+    expect(await reasonOf(githubAppOf().refreshAccessToken("ghr_used"))).toBe("The refresh token is expired.");
+  });
+
+  test("names the API version on every call, so GitHub's default moving on changes no answer", async () => {
+    const calls = githubStandIn(() => json(200, { id: 7, login: "acme" }));
+    const app = githubAppOf();
+    await app.getGithubInfo("tok");
+    await app.getRepository({ owner: "o", repo: "r", accessToken: "tok" });
+    expect(calls.map(({ apiVersion }) => apiVersion)).toEqual(["2022-11-28", "2022-11-28"]);
   });
 
   test("throws on an HTTP error instead of parsing the error body as data", async () => {
@@ -311,11 +347,12 @@ describe("GithubApp", () => {
   describe("getInstallation", () => {
     test("reads the installation's account with the App's own JWT", async () => {
       const calls = githubStandIn(() =>
-        json(200, { id: 7, account: { login: "acme", type: "Organization" }, target_type: "Organization" }),
+        json(200, { id: 7, account: { login: "acme", id: 900, type: "Organization" }, target_type: "Organization" }),
       );
       expect(await githubAppOf().getInstallation("7")).toEqual({
         id: "7",
         accountLogin: "acme",
+        accountId: "900",
         accountType: "Organization",
       });
       expect(calls[0]?.url.href).toBe("https://api.github.com/app/installations/7");
@@ -482,7 +519,7 @@ describe("GithubApp", () => {
         ...status,
         state: "pending",
         description: "Building web",
-        targetUrl: "https://akasys.example/build/1",
+        targetUrl: "https://portal.example/build/1",
       });
       expect(calls.map(({ method, url }) => `${method} ${url.pathname}`)).toEqual([
         `POST /repos/acme/shop/statuses/${sha}`,
@@ -492,7 +529,7 @@ describe("GithubApp", () => {
         state: "pending",
         context: "akan/build",
         description: "Building web",
-        target_url: "https://akasys.example/build/1",
+        target_url: "https://portal.example/build/1",
       });
     });
 
@@ -575,7 +612,7 @@ describe("GithubApp", () => {
   });
 
   describe("ensureWebhook", () => {
-    const webhookUrl = "https://akasys.example/akanci/webhook";
+    const webhookUrl = "https://portal.example/ci/webhook";
     const target = { owner: "acme", repo: "shop", accessToken: "ghs_admin", webhookUrl, webhookSecret: "fake-secret" };
     const routeOf = ({ method, url }: Call) => `${method} ${url.pathname}`;
     const hooksAnswer = (hooks: unknown[]) => (call: Call) =>
@@ -903,7 +940,7 @@ describe("GithubApp in a pull request preview", () => {
       () => app.closePullRequest({ ...repoRef, number: 7 }),
       () => app.squashMergePullRequest({ ...repoRef, number: 7, sha, title: "x" }),
       () => app.createCommitStatus({ ...repoRef, sha, state: "success", context: "akan/preview", description: "d" }),
-      () => app.registerWebhook({ ...repoRef, webhookUrl: "https://akasys.example/hook", webhookSecret: "s" }),
+      () => app.registerWebhook({ ...repoRef, webhookUrl: "https://portal.example/hook", webhookSecret: "s" }),
     ];
 
     for (const write of writes) await expect(write()).rejects.toThrow("util.error.githubWriteInPreview");
@@ -933,5 +970,69 @@ describe("GithubApp in a pull request preview", () => {
 
     await githubAppOf().createBranch({ ...repoRef, branch: "t/SHOP-7", sha });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("code reads", () => {
+  const repoRef = { owner: "o", repo: "r", accessToken: "tok" };
+
+  test("reads a file by an encoded path and refuses a path that would leave it", async () => {
+    const calls = githubStandIn(() =>
+      json(200, { name: "a b.ts", type: "file", encoding: "base64", content: Buffer.from("x").toString("base64") }),
+    );
+    const app = githubAppOf();
+
+    expect(await app.readRepositoryFile({ ...repoRef, path: "apps/web/a b.ts", ref: "main" })).toEqual({ text: "x" });
+    expect(calls[0]?.url.pathname).toBe("/repos/o/r/contents/apps/web/a%20b.ts");
+    expect(calls[0]?.url.searchParams.get("ref")).toBe("main");
+    for (const path of ["apps/../../orgs/x", "a/./b", "a//b", "a?ref=x", "a#b", "a%2e%2e/b", "", " ", "//"])
+      await expect(app.readRepositoryFile({ ...repoRef, path })).rejects.toThrow("util.error.githubInvalidName");
+    const startedAt = performance.now();
+    for (const path of [`x${"/".repeat(100_000)}a`, `x${"/".repeat(997)}a`, "/".repeat(1_000)])
+      await expect(app.readRepositoryFile({ ...repoRef, path })).rejects.toThrow("util.error.githubInvalidName");
+    expect(performance.now() - startedAt).toBeLessThan(500);
+    expect(calls).toHaveLength(1);
+    await app.readRepositoryFile({ ...repoRef, path: " //apps/web/a.ts/ " });
+    expect(calls[1]?.url.pathname).toBe("/repos/o/r/contents/apps/web/a.ts");
+  });
+
+  test("maps a recursive tree and a commit's diff, a missing patch left out", async () => {
+    const answers = [
+      json(200, {
+        truncated: false,
+        tree: [
+          { path: "apps", type: "tree" },
+          { path: "apps/a.ts", type: "blob", size: 3 },
+        ],
+      }),
+      json(200, {
+        sha: "c".repeat(40),
+        commit: { message: "Fix\n\nbody", author: { name: "dev", date: "2026-11-15T00:00:00Z" } },
+        files: [
+          { filename: "apps/a.ts", status: "modified", additions: 1, deletions: 2, patch: "@@ -1 +1 @@" },
+          { filename: "logo.png", status: "added" },
+        ],
+      }),
+    ];
+    const calls = githubStandIn(() => answers.shift() ?? json(500, {}));
+    const app = githubAppOf();
+
+    expect(await app.getRepositoryTree({ ...repoRef, ref: "main" })).toEqual({
+      isTruncated: false,
+      entries: [
+        { path: "apps", type: "dir" },
+        { path: "apps/a.ts", type: "file", size: 3 },
+      ],
+    });
+    expect(calls[0]?.url.pathname).toBe("/repos/o/r/git/trees/main");
+    expect(await app.getCommitDiff({ ...repoRef, sha: "c".repeat(40) })).toEqual({
+      status: "commit",
+      commits: [{ sha: "c".repeat(40), message: "Fix\n\nbody", author: "dev", at: "2026-11-15T00:00:00Z" }],
+      files: [
+        { path: "apps/a.ts", status: "modified", additions: 1, deletions: 2, patch: "@@ -1 +1 @@" },
+        { path: "logo.png", status: "added", additions: 0, deletions: 0 },
+      ],
+      isCut: false,
+    });
   });
 });

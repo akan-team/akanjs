@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { tempDirs } from "../test/testHelpers";
+import { seedOld, tempDirs, TestFolders } from "../test/testHelpers";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
 const seed = async (root: string, rel: string, content = "export const x = 1;\n") => {
@@ -22,11 +22,11 @@ const rewrite = (abs: string, marker: string) => writeFile(abs, `export const x 
 
 // `rm` cannot traverse a directory a test left unreadable, and a throw here fails the next test, so restore permissions.
 const forceRemove = async (target: string): Promise<void> => {
-  await rm(target, { recursive: true, force: true }).catch(async () => {
+  await TestFolders.remove(target).catch(async () => {
     await chmod(target, 0o755).catch(() => undefined);
     const entries = await readdir(target, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) if (entry.isDirectory()) await forceRemove(path.join(target, entry.name));
-    await rm(target, { recursive: true, force: true });
+    await TestFolders.remove(target);
   });
 };
 
@@ -51,6 +51,20 @@ describe("SourceMtimeIndex", () => {
     for (const [i, abs] of files.entries()) await rewrite(abs, `${i}00`);
 
     expect((await index.collectChanges()).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([...files].sort());
+  });
+
+  test("priming returns what was written since the moment given, and no file whose time is still to come", async () => {
+    const root = await makeRoot();
+    await seedOld(root, "lib/older.ts");
+    const ahead = await seed(root, "lib/ahead.ts");
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    await utimes(ahead, tomorrow, tomorrow);
+    const since = Date.now();
+    const written = await seed(root, "lib/user/user.constant.ts");
+    const index = new SourceMtimeIndex({ roots: [root] });
+
+    expect(await index.prime(since)).toEqual([written]);
+    expect(await index.collectChanges()).toEqual([]);
   });
 
   test("reports a change once, then stops reporting it", async () => {

@@ -488,6 +488,29 @@ describe("HttpClient", () => {
     expect(await upload).toBe(reason);
   });
 
+  test("sends a record as a form where the caller's header says one, and as JSON elsewhere", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => Response.json({ type: req.headers.get("content-type"), body: await req.text() }),
+    });
+    try {
+      const client = new HttpClient(server.url.origin);
+      const data = { grant_type: "client_credentials", scope: ["a b", "c"], state: null, count: 2 };
+      const form = { headers: { "content-type": "application/x-www-form-urlencoded" } };
+
+      expect(await client.post<unknown>("/token", data, form)).toEqual({
+        type: "application/x-www-form-urlencoded",
+        body: "grant_type=client_credentials&scope=a+b&scope=c&count=2",
+      });
+      expect(await client.post<unknown>("/json", { count: 2 })).toEqual({
+        type: "application/json",
+        body: '{"count":2}',
+      });
+    } finally {
+      await server.stop(true);
+    }
+  });
+
   test("builds paths, urls, and bodies", () => {
     const argMap = new Map<string, unknown>([
       ["id", "id-1"],
@@ -984,6 +1007,21 @@ describe("HttpClient", () => {
     rawResponses.push(Response.json(locked, { status: 503 }));
     const refused = (await client.get("/items").catch((error: unknown) => error)) as RestoredError;
     expect(HttpClient.retryWait(refused, 1, { min: 10, jitter: 0 })).toBeNull();
+  });
+
+  test("keeps the wait a proxy's own 503 page names, and guesses none where it names none", async () => {
+    setMockFetch();
+    const client = new HttpClient("https://api.example");
+    const failed = async (headers: Record<string, string>) => {
+      rawResponses.push(new Response("<html>Restarting</html>", { status: 503, headers }));
+      return (await client.get("/items").catch((error: unknown) => error)) as RestoredError;
+    };
+    const named = await failed({ "retry-after": "5" });
+    expect(named).toMatchObject({ error: "base.error.serverUnavailable", data: { status: 503, seconds: 5 } });
+    expect(HttpClient.retryWait(named, 1, { min: 10, jitter: 0 })).toBe(5_000);
+    const unnamed = await failed({});
+    expect(unnamed.data).toEqual({ status: 503 });
+    expect(HttpClient.retryWait(unnamed, 1, { min: 10, jitter: 0 })).toBe(10);
   });
 
   test("keeps a generalized 429 that names no wait a refusal, and does not send it again", async () => {
@@ -2066,7 +2104,7 @@ describe("FetchClient HTTP generation", () => {
     Object.assign(globalThis, { window: {} });
     try {
       const beforePush = ask();
-      ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+      ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
       const afterPush = ask();
       expect(requests).toHaveLength(2);
       requests[0]?.answer("before");
@@ -2105,7 +2143,7 @@ describe("FetchClient HTTP generation", () => {
       client.clone({ connect: false, jwt: "bob" });
       expect(marks).toBe(4);
 
-      ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+      ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
       expect(marks).toBe(4);
     } finally {
       unsubscribe();
@@ -2154,6 +2192,21 @@ describe("FetchClient HTTP generation", () => {
       Reflect.deleteProperty(globalThis, "window");
       client.disconnect();
     }
+  });
+
+  test("hands a mutation's `keepalive` to the browser", async () => {
+    const requests = setGatedFetch();
+    const inits: (boolean | undefined)[] = [];
+    const gated = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      inits.push(init?.keepalive);
+      return gated(url, init);
+    }) as typeof fetch;
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const created = client.handler.createThing("Created", 2, { keepalive: true });
+    requests[0]?.answer({ title: "Created", count: 2, nested: { label: "N" } });
+    await created;
+    expect(inits).toEqual([true]);
   });
 
   test("sends a query of its own after a file upload or a socket message, never joining one sent before", async () => {
@@ -2557,6 +2610,30 @@ describe("FetchClient HTTP generation", () => {
       sent.map(() => [null, null]),
     );
     expect(HttpClient.traceHeaders()).toEqual({});
+  });
+
+  test("shows a call to be this server's own on the way to this server, and to no other", async () => {
+    setMockFetch();
+    jsonResponses.push("own", "clone", "per-call", "outside client");
+    const own = getEnv().serverHttpUri;
+    expect(own).toStartWith("http://localhost");
+    type Getter = { getThing: (id: string, tags: string[], empty: null) => Promise<unknown> };
+    const client = new FetchClient(own, {}, { service: serviceSignal });
+    const clone = client.clone({ origin: "https://cloud.example", connect: false }) as unknown as Getter;
+    const outside = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    TraceContext.registerOwnCallReader(() => "mark");
+    try {
+      await client.handler.getThing(id, [], null);
+      await clone.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://cloud.example" });
+      await outside.handler.getThing(id, [], null);
+    } finally {
+      TraceContext.registerOwnCallReader(null);
+    }
+
+    const sent = fetchCalls.map((call) => new Headers(call.init?.headers as HeadersInit).get("x-akan-own-call"));
+    expect(sent).toEqual(["mark", null, null, null]);
   });
 
   test("sends the token setJwt holds only to this client's origin: another origin gets the token its caller gave or none", async () => {
@@ -4139,11 +4216,11 @@ describe("WsClient", () => {
     client.connect();
     const ws = FakeWebSocket.instances[0];
     ws.open();
-    const roomId = "commandOfPc-pc-7";
+    const roomId = "commandOfPc-pc%2D7";
     const ackOf = (epoch: string) => ({
       type: "sub",
       roomId,
-      requestRoomId: roomId,
+      requestRoomId: "commandOfPc-pc-7",
       subscribe: true,
       cursor: { epoch, seq: 0 },
     });
@@ -4152,7 +4229,7 @@ describe("WsClient", () => {
     client.unsubscribe(room);
     client.subscribe(room);
     ws.receive({ type: "pub", roomId, data: "late", seq: 2 });
-    ws.receive({ type: "sub", roomId, requestRoomId: roomId, subscribe: false });
+    ws.receive({ type: "sub", roomId, requestRoomId: "commandOfPc-pc-7", subscribe: false });
     ws.receive(ackOf("e2"));
     ws.receive({ type: "pub", roomId, data: "second", seq: 1 });
     ws.receive({ type: "pub", roomId, data: "third", seq: 2 });
@@ -4850,7 +4927,7 @@ describe("FetchClient websocket generation", () => {
       subscribe: true,
       token: expect.any(Number),
     });
-    remote.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+    remote.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
     expect((published[0] as InstanceType<typeof FetchTestLight>).title).toBe("Published");
     cleanupPubsub();
     expect(JSON.parse(remote.sent.at(-1) ?? "{}")).toEqual({ key: "roomThing", data: ["room-1"], subscribe: false });
@@ -4884,7 +4961,7 @@ describe("FetchClient websocket generation", () => {
     const cleanupPubsub = (await client.handler.subscribeRoomThing("room-1", (data: unknown) =>
       published.push(data),
     )) as () => void;
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
     cleanupPubsub();
 
     expect(JSON.parse(ws.sent[0] ?? "{}")).toEqual({ key: "sendThing", data: ["hello"] });
@@ -4916,8 +4993,8 @@ describe("FetchClient websocket generation", () => {
 
     expect(JSON.parse(ws.sent.at(-1) ?? "{}")).toEqual({ key: "roomThing", data: ["room-1"], subscribe: false });
     expect(client.ws.hasListeners("roomThing-room-1")).toBe(false);
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "First" } });
-    ws.receive({ type: "pub", roomId: "roomThing-room-2", data: { title: "Second" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "First" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D2", data: { title: "Second" } });
     expect(titles).toEqual(["Second"]);
   });
 
@@ -4934,12 +5011,12 @@ describe("FetchClient websocket generation", () => {
 
     const disposeFirst = subscribe("room-1", handle);
     const disposeSecond = subscribe("room-1", handle);
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Both" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Both" } });
     disposeFirst();
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "One" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "One" } });
     expect(ws.sent.map((frame) => JSON.parse(frame))).not.toContainEqual(unsubscribeFrame);
     disposeSecond();
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "None" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "None" } });
 
     expect(titles).toEqual(["Both", "Both", "One"]);
     expect(JSON.parse(ws.sent.at(-1) ?? "{}")).toEqual(unsubscribeFrame);
@@ -5031,7 +5108,7 @@ describe("FetchClient websocket generation", () => {
         payload: new Uint8Array([2, 148, 1, 2, 63]),
       }),
     );
-    ws.receive({ type: "pub", roomId: "roomThing-room-1", data: { title: "Published" } });
+    ws.receive({ type: "pub", roomId: "roomThing-room%2D1", data: { title: "Published" } });
 
     expect(streamed[0]).toBeInstanceOf(Uint8Array);
     expect([...(streamed[0] as Uint8Array)]).toEqual([2, 148, 1, 2, 63]);

@@ -1,3 +1,4 @@
+import { isOneOf } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 
 /** W3C screen orientation types. "primary" is the device's usual way up for that shape. */
@@ -16,11 +17,11 @@ export const ORIENTATION_LOCKS: readonly OrientationLock[] = ["any", "portrait",
 
 /** Checks lock()'s argument; the native implementations check the same list. */
 export function checkLock(orientation: unknown): OrientationLock {
-  if (typeof orientation !== "string" || !(ORIENTATION_LOCKS as readonly string[]).includes(orientation)) {
+  if (!isOneOf(ORIENTATION_LOCKS, orientation)) {
     throw new AkanNativeError(
       "INVALID_ARGS",
       `orientation must be one of ${ORIENTATION_LOCKS.join(", ")} (got ${JSON.stringify(orientation)})`,
     );
   }
-  return orientation as OrientationLock;
+  return orientation;
 }

@@ -83,23 +83,35 @@ this is the full contract behind them.
 - **An insight field counts or sums.** `accumulate: {}` counts the rows the query matches and `accumulate: { status:
   "active" }` those that also match the condition; `accumulate: { $sum: "totalValue", status: "active" }` adds the
   field up over the same rows (`field(Float, { default: 0, accumulate: … })`), a stored value that is not a number
-  counting as nothing — the same answer on SQLite and Postgres.
+  counting as nothing — the same answer on SQLite and Postgres. A live list on screen reads such a field again within
+  seconds of an event (`count` moves with it); elsewhere call `refresh<Model><Slice>()` after the write that changes it.
 - **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
   by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
-  live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
-  { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
-  `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
+  live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"`, and
+  `TimeZone.of(name).range("month", "2026-03")` of `akanjs/base` is the `{ from, to }` to filter by.
+  `this.<Model>.latestPer(query, { by: "room", at: "createdAt" })` is the newest document of each value, one row read
+  per value when an index holds `by` and then `at` after the fields the query pins. Pass a filter's own query:
+  `this.queryInOrg(orgId)`.
+- **A declared sort that mixes directions has an index in them.** One of your own serves it only where it is written in
+  the same ones: `schema.index({ removedAt: 1, org: 1, pinned: -1, order: 1 })`.
 - **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
   members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
   sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
-- **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
-  key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
-  or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
-  out, while a document read back and saved carries the explicit `null` that the read materialized. So `q.missing`
-  matches a freshly inserted row and silently stops matching that same row after its first round-trip save. Reach
-  for it only to find rows written before the field was declared.
+- **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
+  keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
+- **A path to a `Map` of single values takes any key**, dots included. In a `Map` of objects, set a key that has a dot on
+  the document and `save()` it. In a filter a number below a list is a place: `{ "tags.0": "new" }`; a name there finds
+  nothing (`"items.kind"`), and no write takes either.
+- **"Has no value" is `q.empty`, never `q.missing`.** `q.exists` is the key being present, `q.missing` is the key
+  being *absent from the stored JSON*, and `q.empty` is either — absent, or present and null. An optional field is
+  written both ways over its life: an insert that omits it leaves the key out, while a document read back and saved
+  carries the explicit `null` that the read materialized. So `q.missing` matches a freshly inserted row and silently
+  stops matching it after its first round-trip save. Reach for it only to find rows written before the field was declared.
+- **A comparison leaves out a row without a value**, in `q.ne`, `q.notOneOf` and `q.not` too: `q.any(q.empty("status"),
+  q.not({ status: "done" }))` keeps it. A `null` in a list is left out; `q.notOneOf([null])` and a range from `null`
+  throw.
 
 ## Soft Removal And The Facade's Writes
 
@@ -136,6 +148,12 @@ this is the full contract behind them.
   into it and save it, so the save hooks do run; reach for those when the write has to be seen by them. A third
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
+  `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read;
+  `["status"]` for `true` compares a field only checked too.
+- **`this.change<Model>(id, (doc) => doc.take(n))` on a service loads, runs the function and saves, no other
+  write to it in between**: checks and counts hold for two at once. The function returns the document and never
+  awaits. It stays locked to a transaction's end.
+- A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
   With `{ where }` it writes over a stored row only when that row matches, in the same statement, and never over a
@@ -152,6 +170,8 @@ this is the full contract behind them.
   started outside it. A lock another process holds is waited for without stopping the server, up to
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
+  There a refused write also fails the rest of the transaction: catch it outside. A row it only read can be written
+  by another request before the save: use `change<Model>`.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.
@@ -256,21 +276,21 @@ shape, so `cascade` never means "related" — it means one of exactly these:
   The lookup itself is cheap — the declaration auto-creates the same `{ removedAt, typeKey, fk }` index, so a
   removal that owns nothing is one index probe returning zero rows, not a scan. **The price is bulk: one wildcard
   edge anywhere turns every cascade in the app back to one document at a time**, because a query-level removal of
-  *any* model would be a removal whose wildcard children were never looked for. The boot log says so in one
-  `info` line naming the edges — that line is the answer to "why does this app remove everything per document".
-  The opt-in is what keeps an app that declared none on the fast path.
+  *any* model would never look for its wildcard children. The boot log names the edges in one `info` line.
 
   Refused at the class build: `removeWithAny` on a `refPath` that already names an `enumOf` (the enum names the
   candidates and indexes better — use `removeWith`), a `typeKey` that is not a `String` (the sweep matches a
   refName against that column, and a column that cannot hold one silently finds nothing), and the action with no
-  `refPath` at all — that last one is a typecheck error at the call site, and the class build keeps the same
-  refusal for the macro and bundled paths that reach it untyped. A wildcard owner is also exempt from the mount
-  check that a monomorphic owner fails at boot — it names no module to mount.
+  `refPath` at all, a type error at the call site too. A wildcard owner names no module, so the mount check at boot
+  passes it.
 - **A cascade goes through the target's service, never its model** — that path is what runs the target's
-  `_postRemove`, where a module puts the side effect the removal has to carry.
+  `_postRemove`, where a module puts the side effect the removal has to carry, outside work in `this.afterCommit`.
+- **A step that fails does not stop the others**: the first error is thrown at the end and the rest are logged; inside
+  a transaction the first one ends it. `remove<Model>(id)` called again removes what is left, runs no hook of that
+  document and throws `NoDocumentError`, since the row itself is gone: a caller's next line runs once.
 - **Bulk is decided at boot, per target model, for both directions.** A target with no `remove` schema hook, no
   `_pre`/`_postRemove`, no cascade of its own, and no children takes one `removeManyByQuery`. Adding a
-  `_postRemove` silently flips it back to one document at a time — the boot log is the only place that shows.
+  `_postRemove` flips it back to one document at a time, which only the boot log shows.
 - **The plan is sealed after every service is live**, so a `listenPost("remove")` registered in `onInit` counts,
   and an unmounted `removeRef` target or `removeWith` owner fails the boot rather than the first removal. An
   unmounted `refPath` candidate only warns, since that list spans optional modules by design.

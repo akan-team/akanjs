@@ -13,6 +13,7 @@ import desktop, {
   parsePowerSupplies,
   plistString,
   posixLanguage,
+  webKitOfMacos,
 } from "../src/desktop.ts";
 import { device, type DeviceInfo } from "../src/index.ts";
 import { applyClientHints, parseUserAgent } from "../src/web.ts";
@@ -171,6 +172,14 @@ describe("desktop", () => {
       "<dict>\n\t<key>ProductName</key>\n\t<string>macOS</string>\n\t<key>ProductVersion</key>\n\t<string>26.6.2</string>\n</dict>";
     expect(plistString(xml, "ProductVersion")).toBe("26.6.2");
     expect(plistString(xml, "Missing")).toBeNull();
+  });
+
+  test("macOS: the engine is the system's WebKit, named as Safari of that system is", () => {
+    expect(webKitOfMacos("15.4")).toBe("18.4");
+    expect(webKitOfMacos("15.8.3")).toBe("18.8");
+    expect(webKitOfMacos("26.5.1")).toBe("26.5");
+    expect(webKitOfMacos("27")).toBe("27.0");
+    expect(webKitOfMacos("")).toBeNull();
   });
 
   test("getId persists one random id in the app data folder", async () => {

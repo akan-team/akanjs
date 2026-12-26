@@ -21,6 +21,12 @@ export declare class AgentAccounts {
     static resolve(principal: string): Promise<unknown>;
 }
 
+export declare class AgentKept {
+    static readonly limit = 256000;
+    static seal(content: AgentWireProviderContent | undefined): string | undefined;
+    static opened(messages: AgentWireMessage[]): AgentWireMessage[];
+}
+
 export type AgentLoopApproval = "allow" | "defer" | {
     deny: string;
 };
@@ -40,12 +46,17 @@ export interface AgentLoopBudget {
 
 export type AgentLoopCallAnswer = Omit<AgentWireToolResult, "name">;
 
+export type AgentLoopClaim = (call: AgentWireToolCall, state: {
+    tool: AgentTool;
+}) => PromiseOrObject<boolean>;
+
 export type AgentLoopEvent = {
     type: "awaiting";
     call: AgentWireToolCall;
     client?: true;
     question?: true;
     connect?: string;
+    claimed?: true;
 } | {
     type: "compacted";
     replaced: number;
@@ -54,6 +65,7 @@ export type AgentLoopEvent = {
     type: "done";
     stop: AgentLoopStop;
     rounds: number;
+    noAnswer?: true;
 } | {
     type: "error";
     message: string;
@@ -74,6 +86,7 @@ export type AgentLoopEvent = {
 } | {
     type: "usage";
     usage: LlmUsage;
+    estimated?: true;
     model?: string;
     round: number;
 };
@@ -100,8 +113,11 @@ export interface AgentLoopOptions {
         keep?: number;
     };
     approve?: AgentLoopApprove;
+    claim?: AgentLoopClaim;
     untrusted?: (result: AgentWireToolResult) => boolean;
     meta?: Record<string, string>;
+    ip?: null | string;
+    headers?: HeadersInit;
     signal?: AbortSignal;
     onMessage?: (message: AgentWireMessage) => PromiseOrObject<void>;
 }
@@ -157,6 +173,7 @@ export interface AgentLoopView {
 
 export declare class AgentMeter {
     static usageTimeoutMs: number;
+    static quotaTimeoutMs: number;
     static use({ usage, quota, serial, }: {
         usage?: AgentUsageHook | null;
         quota?: AgentQuotaHook | null;
@@ -166,16 +183,19 @@ export declare class AgentMeter {
         headers?: Headers;
         ip?: null | string;
     }): AgentTurnContext;
-    static run<T extends null | {
-        usage?: LlmUsage;
-        model?: string;
-    }>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
+    static run<T extends AgentMeteredAnswer | null>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
 }
 
 export interface AgentMeterScope {
     turn?: AgentTurnContext;
     request?: LlmTurnRequest;
     signal?: AbortSignal;
+}
+
+export interface AgentMeteredAnswer {
+    usage?: LlmUsage;
+    estimate?: LlmUsage;
+    model?: string;
 }
 
 export interface AgentQuotaCheck {
@@ -185,6 +205,21 @@ export interface AgentQuotaCheck {
 }
 
 export type AgentQuotaHook = (check: AgentQuotaCheck) => PromiseOrObject<boolean>;
+
+export declare class AgentRelayFiles {
+    static readonly maxLookups = 32;
+    static readonly lookupMs = 3000;
+    static declareStorage(urlPrefix: string): void;
+    static checked(request: LlmTurnRequest, llm: Pick<LlmAdaptor, "accepts" | "fileSource">, options?: AgentRelayFilesOptions): Promise<LlmTurnRequest>;
+}
+
+export interface AgentRelayFilesOptions {
+    lookup?: (host: string) => Promise<{
+        address: string;
+    }[]>;
+    mount?: null | string;
+    timeoutMs?: number;
+}
 
 export declare class AgentRelayPolicy {
     static readonly defaultLimits: Readonly<AgentRequestLimits>;
@@ -203,13 +238,20 @@ export interface AgentRequestLimits {
 
 export type AgentRequestPolicy = (request: LlmTurnRequest, context: AgentTurnContext) => PromiseOrObject<LlmTurnRequest>;
 
+export declare class AgentSecret {
+    static readonly minLength = 32;
+    static use(apiKey: string | undefined): void;
+    static keyFor(label: string): Buffer;
+}
+
 export declare class AgentService extends AgentService_base {
     loop(request: AgentLoopRequest): AsyncIterable<AgentLoopEvent>;
     runTurn(request: LlmTurnRequest, options?: ((delta: string) => void) | AgentTurnOptions): Promise<{
         limits?: import("use-agentic").TurnLimits | undefined;
         providerContent?: import("./predefinedAdaptor").AgentWireProviderContent | undefined;
         model?: string | undefined;
-        usage?: import("./predefinedAdaptor").LlmUsage | undefined;
+        usage?: LlmUsage | undefined;
+        estimate?: LlmUsage | undefined;
         text: string;
         toolCalls: import("./predefinedAdaptor").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;
@@ -294,6 +336,7 @@ export interface AgentWireMessage extends WireMessage {
     tainted?: boolean;
     toolkits?: string[];
     foundTools?: string[];
+    cut?: boolean;
     providerContent?: AgentWireProviderContent;
     context?: boolean;
     listed?: string[];
@@ -303,6 +346,7 @@ export interface AgentWireMessage extends WireMessage {
 export interface AgentWireProviderContent {
     dialect: string;
     content: unknown[];
+    unbound?: true;
 }
 
 export interface AgentWireReference {
@@ -378,6 +422,7 @@ export type AkanIpcMessage = {
     wakeAt?: null | number;
 } | {
     type: "leaving";
+    killAt?: number;
 } | {
     type: "live.change";
     change: LiveChange;
@@ -403,6 +448,10 @@ export type AkanIpcMessage = {
     type: "metrics.report";
     metrics: AkanMetricsReport;
     pid?: number;
+} | {
+    type: "pages.drop";
+    drop: PageCacheDrop;
+    origin?: string;
 } | {
     type: "pubsub.deliver";
     roomId: string;
@@ -459,6 +508,10 @@ export type AkanIpcMessage = {
     rscWorker?: AkanRscWorkerStatus;
     webPending?: boolean;
     hostedPaths?: string[];
+    unsignedMcp?: {
+        path: string;
+        tools: number;
+    };
 } | {
     type: "secret.answer";
     id: string;
@@ -473,6 +526,7 @@ export type AkanIpcMessage = {
 } | {
     type: "shutdown";
     signal?: string;
+    killAt?: number;
 } | {
     type: "ws.closed";
     socketId: string;
@@ -659,7 +713,7 @@ export type AkanRscWorkerStatus = "ready" | "restarting" | "starting" | "stopped
 
 export interface AkanSqlClient {
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
-    prepare(sql: string): AkanSqlStatement;
+    prepare(sql: string, options?: PrepareOptions): AkanSqlStatement;
     close(): Promise<void>;
 }
 
@@ -697,6 +751,7 @@ export interface AkanWorker {
 }
 
 export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdaptor {
+    static readonly defaultHost = "https://api.anthropic.com/v1";
     static readonly version = "2023-06-01";
     static readonly defaultMaxTokens = 8192;
     static readonly imageTypes: Set<string>;
@@ -705,6 +760,7 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
     static of(option: AnthropicLlmOption): AnthropicLlm;
     get limits(): LlmLimits;
     get accepts(): LlmAccepts;
+    get fileSource(): LlmFileSource;
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     static thinkingRetry(sent: AnthropicThinkingReplay | undefined, reason: string): AnthropicThinkingReplay | null;
     static replaysThinking(messages: readonly {
@@ -714,14 +770,15 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
     }[]): boolean;
     static refusal(host: string, response: Response): Promise<Error>;
     static reasonOf(response: Response): Promise<string>;
-    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, maxTokens, thinking, toolChanges, }?: {
+    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, maxTokens, thinking, toolChanges, cache, }?: {
         accepts?: LlmAccepts;
         stream?: boolean;
         maxTokens?: number;
         thinking?: AnthropicThinkingReplay;
         toolChanges?: boolean;
+        cache?: boolean;
     }): {
-        tools?: import("./anthropicTools").AnthropicTool[] | undefined;
+        tools?: AnthropicTool[] | undefined;
         system: string;
         messages: AnthropicTurn[];
         thinking?: undefined | {
@@ -755,6 +812,7 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
 export interface AnthropicLlmOption extends LlmOption {
     body?: (body: AnthropicRequestBody, request: LlmTurnRequest) => AnthropicSentBody;
     betas?: string[];
+    cache?: boolean;
 }
 
 export declare class BaseService extends BaseService_base {
@@ -763,13 +821,15 @@ export declare class BaseService extends BaseService_base {
 
 export declare class BlobStorage extends BlobStorage_base implements StorageAdaptor {
     static assertShared(storage: string): void;
+    static writeWhole<T>(root: string, filePath: string, write: (partPath: string) => Promise<T>): Promise<T>;
+    static copyWhole(root: string, filePath: string, sourcePath: string): Promise<void>;
     onInit(): void;
     resolveLocalPath(path: string, access?: "private" | "public"): null | string;
     readData(path: string): Promise<ReadableStream>;
     readDataAsJson<T>(path: string): Promise<T>;
     getDataList(prefix?: string): Promise<string[]>;
     uploadDataFromLocal({ path, localPath, meta, access }: UploadRequest): Promise<string>;
-    uploadDataFromStream({ path, body, mimetype, updateProgress, uploadSuccess, access, }: UploadFromStreamRequest): Promise<void>;
+    uploadDataFromStream({ path, body, mimetype, updateProgress, uploadSuccess, uploadFail, access, }: UploadFromStreamRequest): Promise<void>;
     saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath>;
     copyData({ copyPath, pastePath, host }: CopyRequest): Promise<string>;
     deleteDataByPath(path: string): Promise<boolean>;
@@ -785,10 +845,16 @@ export interface BlobStorageOptions {
 }
 
 export declare class BullQueue extends BullQueue_base implements QueueAdaptor {
+    leaseMs: number;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    drain(budgetMs?: number): Promise<void>;
     getQueue(key: string): QueueLike;
-    registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): WorkerLike;
+    registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): WorkerLike;
+    stats(names: string[]): Promise<QueueStats[]>;
+    failedJobs(name: string, limit?: number): Promise<FailedJob[]>;
+    rerunFailed(name: string, id: string): Promise<boolean>;
+    dropFailed(name: string, id: string): Promise<boolean>;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     static cappedBackoff(attemptsMade: number, type?: string, _error?: Error, job?: Pick<AkanJob, "opts">): number;
     static failedForGood(job: BullJob): boolean;
@@ -885,7 +951,8 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __loadMany: (ids: string[]) => Promise<Doc[]>;
     __create: (data: _DataInputOfDoc) => Promise<Doc>;
     __createMany: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
-    __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+    __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
+    __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -929,6 +996,8 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     [K in `create${_CapitalizedRefName}Many`]: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
 } & {
     [K in `update${_CapitalizedRefName}`]: (id: string, data: Partial<Doc>) => Promise<Doc>;
+} & {
+    [K in `change${_CapitalizedRefName}`]: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
 } & {
     [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
 } & DatabaseQueryMethods<_Query, _Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc> & MixedLibServiceMethods<_MixedLibSrv, Doc, _DocObjectOfDoc>;
@@ -978,6 +1047,7 @@ export interface DocumentStore {
         id: string;
     }, options?: UpsertByIdOptions): Promise<any>;
     update(id: string, patch: DocumentRecord): Promise<any>;
+    change?(id: string, change: (doc: any) => unknown): Promise<any>;
     remove(id: string): Promise<any>;
     updateOneByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentUpdateOptions): Promise<{
         acknowledged: boolean;
@@ -1060,6 +1130,30 @@ export interface DownloadRequest {
     renamePath?: string;
 }
 
+export declare class DuplicateKeyError extends AkanError<"duplicateKey", {
+    field: string;
+}> {
+    readonly model: string;
+    readonly index?: string;
+    readonly fields: readonly string[];
+    constructor({ model, index, fields }: DuplicateKeyRefusal);
+    get forwarded(): boolean;
+    toJSON(): {
+        error: string;
+        code: "duplicateKey";
+        statusCode: number;
+        data: undefined | {
+            field: string;
+        };
+    };
+}
+
+export interface DuplicateKeyRefusal {
+    model: string;
+    index?: string;
+    fields: readonly string[];
+}
+
 export declare class EndpointCacheControl extends EndpointCacheControl_base {
     invalidate(endpoint: string, args?: unknown[]): Promise<boolean>;
 }
@@ -1081,6 +1175,15 @@ export type ExtractInjectInfoObject<InjectInfoMap extends {
 }> = {
     [K in keyof InjectInfoMap]: ReturnType<InjectInfoMap[K]["generateFactory"]>;
 };
+
+export interface FailedJob {
+    id: string;
+    name: string;
+    failedAt: Date;
+    attempts: number;
+    error: string;
+    args: unknown[];
+}
 
 export type InjectBuilder<BuildType extends InjectType = InjectType> = (builder: Pick<ReturnType<typeof injectionBuilder>, BuildType>) => {
     [key: string]: InjectInfo;
@@ -1246,6 +1349,7 @@ export interface LiveRoomTarget {
 export declare class LiveSyncHub {
     get roomCount(): number;
     roomCountOf(refName: string): number;
+    viewersIn(roomIds: Iterable<string>): number;
     models(): string[];
     onModelsChange(listener: (models: string[]) => void): void;
     join({ refName, roomId, query, fallback, payload, fields }: LiveRoomRegistration): LiveRoom;
@@ -1264,6 +1368,7 @@ export interface LlmAdaptor {
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     readonly accepts?: LlmAccepts;
     readonly limits?: LlmLimits;
+    readonly fileSource?: LlmFileSource;
 }
 
 export declare const LlmAdaptorRole: AdaptorCls<LlmAdaptor>;
@@ -1271,6 +1376,11 @@ export declare const LlmAdaptorRole: AdaptorCls<LlmAdaptor>;
 export declare class LlmContext {
     static of(context: readonly AgentWireContext[]): string;
     static summary(text: string): string;
+}
+
+export interface LlmFileSource {
+    host: string;
+    origins?: readonly string[];
 }
 
 export interface LlmLimits {
@@ -1285,6 +1395,9 @@ export interface LlmOption {
     accepts?: LlmAccepts;
     maxTokens?: number;
     contextWindow?: number;
+    timeoutMs?: number;
+    retries?: number;
+    fileOrigins?: string[];
 }
 
 export declare class LlmOverflow {
@@ -1292,8 +1405,11 @@ export declare class LlmOverflow {
     static readonly quotas: RegExp[];
     static readonly measured: RegExp[];
     static match(reason: string): LlmOverflowFacts | null;
-    static refusal(host: string, status: number, reason: string): Error;
+    static refusal(host: string, status: number, reason: string, retryAfter?: number): Error;
     static declined(host: string, category?: unknown, explanation?: unknown): Error;
+    static filled(host: string, limit?: number): Error;
+    static cut(host: string, reason: string): void;
+    static unknownEnd(host: string, reason: string): void;
     static failed(logger: Pick<Logger, "error" | "warn">, provider: string, error: unknown): void;
 }
 
@@ -1312,7 +1428,9 @@ export declare class LlmSpend {
     static estimate(counted: LlmUsage | undefined, { prompt, streamed }: {
         prompt?: unknown;
         streamed?: string;
-    }): LlmSpent;
+    }): LlmSpent & {
+        usage: LlmUsage;
+    };
     static tokensOf(text: string): number;
     static promptOf(request: unknown): number;
 }
@@ -1339,6 +1457,7 @@ export interface LlmTurnRequest {
     deferred?: AgentWireTool[];
     instructions?: string;
     model?: string;
+    until?: AbortSignal;
 }
 
 export interface LlmUsage {
@@ -1377,10 +1496,10 @@ export declare class MigrationTables {
 
 export declare class OpenaiDialect {
     static readonly imageTypes: Set<string>;
-    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream }?: {
+    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, ...replay }?: {
         accepts?: LlmAccepts;
         stream?: boolean;
-    }): {
+    } & OpenaiReplay): {
         tools?: undefined | {
             type: "function";
             function: {
@@ -1393,6 +1512,9 @@ export declare class OpenaiDialect {
         stream?: boolean | undefined;
         stream_options?: undefined | {
             include_usage: boolean;
+        };
+        thinking?: undefined | {
+            type: "disabled";
         };
         model: string;
     };
@@ -1412,7 +1534,7 @@ export declare class OpenaiDialect {
     static consumeStream(body: ReadableStream<Uint8Array>, onDelta: (delta: string) => void, host?: string, tools?: AgentWireTool[]): Promise<LlmTurnAnswer>;
     static usageOf(usage: OpenaiUsage): LlmUsage;
     static stopOf(finish: null | string | undefined, calls: number): LlmTurnAnswer["stop"];
-    static turnAnswer(answer: OpenaiAnswer): LlmTurnAnswer;
+    static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer;
     static parsedArgs(raw: string | undefined): Record<string, unknown>;
     static reasonOf(response: Response): Promise<string>;
 }
@@ -1421,9 +1543,23 @@ export declare class OpenaiLlm extends OpenaiLlm_base implements LlmAdaptor {
     static readonly defaultHost = "https://api.openai.com/v1";
     get limits(): LlmLimits;
     get accepts(): LlmAccepts | undefined;
+    get fileSource(): LlmFileSource;
     static acceptsOf({ accepts, host }: LlmOption): LlmAccepts | undefined;
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     static refusal(host: string, response: Response): Promise<Error>;
+}
+
+export interface OpenaiLlmOption extends LlmOption {
+    body?: (body: OpenaiRequestBody, request: LlmTurnRequest) => OpenaiSentBody;
+}
+
+export declare class PageCacheControl extends PageCacheControl_base {
+    invalidate({ tags, paths }: PageCacheDrop): Promise<boolean>;
+}
+
+export interface PageCacheDrop {
+    tags?: string[];
+    paths?: string[];
 }
 
 export declare class PostgresDatabase extends PostgresDatabase_base implements DatabaseAdaptor {
@@ -1453,8 +1589,9 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
-    buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild): Promise<void>;
-    dropIndexConcurrently(name: string): Promise<void>;
+    buildIndexConcurrently({ name, next, create, replace, table, declared, record }: ConcurrentIndexBuild): Promise<void>;
+    dropIndexLeftAside(name: string, table: string, declared: string[]): Promise<void>;
+    dropIndexConcurrently(name: string, table?: string, declared?: string[]): Promise<void>;
 }
 
 export interface PostgresDatabaseConfig {
@@ -1476,36 +1613,40 @@ export declare class PostgresDialect implements SqlDialect {
     docColumnType(): string;
     docColumn(): string;
     docValuePlaceholder(): string;
-    extract(path: string, kind?: PathKind): string;
-    sumOf(path: string): string;
-    numberOf(path: string): string;
-    projectExpr(path: string): string;
+    extract(path: ModelPathRef, kind?: PathKind): string;
+    sumOf(path: ModelPathRef): string;
+    numberOf(path: ModelPathRef): string;
+    projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): any;
-    eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-    between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-    inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    exists(path: string): SqlFrag;
-    missing(path: string): SqlFrag;
-    empty(path: string, kind?: PathKind): SqlFrag;
-    arrayHas(path: string, value: unknown): SqlFrag;
-    contains(path: string, value: unknown): SqlFrag;
+    eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+    between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+    inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    exists(path: ModelPathRef): SqlFrag;
+    missing(path: ModelPathRef): SqlFrag;
+    empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex({ name, table, unique, columns, concurrently, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
         json: string
     ][], removed: string[]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
+    lockInTransaction(key: string): SqlFrag;
 }
 
 export interface ProcessWorkerOptions {
+    concurrency?: number;
     onFailed?: (job: AkanJob, error: unknown) => Promise<void> | void;
 }
 
@@ -1524,9 +1665,23 @@ export interface PrunedIndex extends UndeclaredIndex {
 export interface QueueAdaptor {
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
+    drain?(budgetMs?: number): Promise<void>;
+    stats?(names: string[]): Promise<QueueStats[]>;
+    failedJobs?(name: string, limit?: number): Promise<FailedJob[]>;
+    rerunFailed?(name: string, id: string): Promise<boolean>;
+    dropFailed?(name: string, id: string): Promise<boolean>;
 }
 
 export declare const QueueAdaptorRole: AdaptorCls<QueueAdaptor>;
+
+export interface QueueStats {
+    name: string;
+    waiting: number;
+    delayed: number;
+    running: number;
+    failed: number;
+    oldestWaitingMs: number;
+}
 
 export interface RateBudget {
     calls: number;
@@ -1561,9 +1716,14 @@ export type RateVerdict = {
 export declare class RawDocumentTable {
     readonly name: string;
     constructor(name: string, connection: () => AkanSqlClient, dialect: SqlDialect);
+    static namesIn(connection: AkanSqlClient, dialect: SqlDialect): Promise<string[]>;
     exists(): Promise<boolean>;
     find(filter?: RawFilter, options?: RawFindOptions): Promise<TransferRow[]>;
     count(filter?: RawFilter, options?: Omit<RawFindOptions, "limit">): Promise<number>;
+    countMissing(paths: string[]): Promise<{
+        rows: number;
+        missing: Record<string, number>;
+    }>;
     get(id: string, { lock }?: Pick<RawFindOptions, "lock">): Promise<TransferRow | null>;
     insert(row: TransferRow): Promise<void>;
     write(id: string, { _doc, removedAt }: Pick<TransferRow, "_doc" | "removedAt">): Promise<boolean>;
@@ -1612,6 +1772,7 @@ export interface ScheduleAdaptor {
     registerCron(key: string, cronStr: string, callback: () => Promise<void>, option?: {
         lock?: boolean;
         wake?: CronWake;
+        timeZone?: string;
     }): AkanCronJob;
     unregisterCron(key: string): void;
     getInterval(key: string): NodeJS.Timeout | undefined;
@@ -1630,6 +1791,7 @@ export interface ScheduleAdaptor {
     }): void;
     unregisterInit(key: string): void;
     _runInit(): Promise<void>;
+    halt?(): void;
     getDestroy(key: string): (() => Promise<void>) | undefined;
     registerDestroy(key: string, callback: () => Promise<void>): void;
     unregisterDestroy(key: string): void;
@@ -1646,9 +1808,10 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     readonly initMap: Map<string, () => Promise<void>>;
     readonly destroyMap: Map<string, () => Promise<void>>;
     getCron(key: string): AkanCronJob | undefined;
-    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake }?: {
+    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake, timeZone }?: {
         lock?: boolean;
         wake?: CronWake;
+        timeZone?: string;
     }): Bun.CronJob;
     unregisterCron(key: string): void;
     nextWakeAt(): Promise<null | number>;
@@ -1666,6 +1829,7 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     }): void;
     unregisterInit(key: string): void;
     _runInit(): Promise<void>;
+    halt(): void;
     getDestroy(key: string): (() => Promise<void>) | undefined;
     registerDestroy(key: string, callback: () => Promise<void>): void;
     unregisterDestroy(key: string): void;
@@ -1681,16 +1845,17 @@ export interface SearchConfig {
 }
 
 export declare class SearchIndex {
-    constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, }: SearchIndexOptions, engine?: SearchEngine);
+    constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, startWaitMs, }: SearchIndexOptions, engine?: SearchEngine);
     get enabled(): boolean;
     ensureSchema(): Promise<void>;
     ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]): Promise<boolean>;
+    close(): Promise<void>;
     retryPending(): Promise<number>;
-    reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>): Promise<boolean>;
+    reconcileRef(ref: string, columns: SearchColumns, onStep?: () => Promise<boolean>): Promise<boolean>;
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
-    join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SqlFrag | null;
+    join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SearchFound | null;
 }
 
 export interface SearchIndexOptions {
@@ -1698,6 +1863,7 @@ export interface SearchIndexOptions {
     tokenizer: string;
     maxTerms?: number;
     maxLength?: number;
+    startWaitMs?: number;
 }
 
 export interface SentStatement {
@@ -1727,6 +1893,8 @@ export interface Service {
     readonly logger: Logger;
     onInit(): Promise<void> | void;
     _libsOnInit(): Promise<void>;
+    onServe(): Promise<void> | void;
+    _libsOnServe(): Promise<void>;
     onDestroy(): Promise<void> | void;
     _libsOnDestroy(): Promise<void>;
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
@@ -1762,7 +1930,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
     with<SrvModules extends ServiceModel[]>(...srvs: SrvModules): ServiceModel<Srv, CnstModel, DbModel, SrvMap & MergeAllKeyOfObjects<SrvModules, "srvMap">>;
     static listDocuments(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
     static getDefaultDbServiceMethods(className: string): {
-        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
+        [x: string]: ((this: DatabaseService, id: string, change: (doc: Doc) => Doc) => Promise<Doc>) | ((this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
         __get(this: DatabaseService, id: string): Promise<any>;
         __load(this: DatabaseService, id?: string): Promise<any>;
         __loadMany(this: DatabaseService, ids: string[]): Promise<any>;
@@ -1784,7 +1952,8 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
         listenPre(this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>): any;
         listenPost(this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>): any;
         __create(this: DatabaseService, data: DataInputOf): Promise<any>;
-        __update(this: DatabaseService, id: string, data: DataInputOf): Promise<any>;
+        __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption): Promise<any>;
+        __change(this: DatabaseService, id: string, change: (doc: Doc) => Doc): Promise<Doc>;
         __remove(this: DatabaseService, id: string): Promise<Doc>;
     };
     static getFilterServiceMethods(queryKey: string, filterInfo: FilterInfo): {
@@ -1793,6 +1962,10 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
 }
 
 export type ServiceType = "database" | "plain";
+
+export interface ServiceUpdateOption {
+    untouched?: readonly string[];
+}
 
 export declare class SolidCache extends SolidCache_base implements CacheAdaptor {
     onInit(): Promise<void>;
@@ -1839,6 +2012,8 @@ export declare class SolidPubSub extends SolidPubSub_base implements WebsocketAd
     onChange(handler: LiveChangeHandler): void;
     publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
     onRevocation(handler: WsRevocationHandler): void;
+    publishPageDrop(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop(handler: (drop: PageCacheDrop) => void): void;
     reportLiveModels(models: string[]): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
     setEventHandler(handler: WsRedisEventHandler): void;
@@ -1854,11 +2029,16 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     now: () => number;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    drain(budgetMs?: number): Promise<void>;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
+    stats(names: string[]): Promise<import("./queue.adaptor").QueueStats[]>;
+    failedJobs(name: string, limit?: number): Promise<import("./queue.adaptor").FailedJob[]>;
+    rerunFailed(name: string, id: string): Promise<boolean>;
+    dropFailed(name: string, id: string): Promise<boolean>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
-    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
+    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }
 
@@ -1868,35 +2048,38 @@ export interface SqlDialect {
     docColumnType(): string;
     docColumn(): string;
     docValuePlaceholder(): string;
-    extract(path: string, kind?: PathKind): string;
-    sumOf(path: string): string;
-    numberOf?(path: string): string;
-    projectExpr(path: string): string;
+    extract(path: ModelPathRef, kind?: PathKind): string;
+    sumOf(path: ModelPathRef): string;
+    numberOf?(path: ModelPathRef): string;
+    projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): unknown;
     packExpr?(paths: readonly string[]): string;
-    eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-    between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-    inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    exists(path: string): SqlFrag;
-    missing(path: string): SqlFrag;
-    empty(path: string, kind?: PathKind): SqlFrag;
-    arrayHas(path: string, value: unknown): SqlFrag;
-    contains(path: string, value: unknown): SqlFrag;
+    eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+    between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+    inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    exists(path: ModelPathRef): SqlFrag;
+    missing(path: ModelPathRef): SqlFrag;
+    empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+    arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex(props: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition?(props: CreateIndexProps): string;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    openParents?(parents: ModelPathRef[]): string;
     upsertRow(table: string, conflict: string): string;
     mergeDocument(set: [
         field: string,
         json: string
     ][], removed: string[]): SqlFrag;
     affectedRows(result: unknown): number;
+    lockInTransaction?(key: string): SqlFrag;
 }
 
 export declare class SqlDocumentStore {
@@ -1921,6 +2104,7 @@ export declare class SqlDocumentStore {
         id: string;
     }, { preserveTimestamps, where, withRemoved }?: UpsertByIdOptions): Promise<any>;
     update(id: string, patch: DocumentRecord, options?: WriteHookOptions): Promise<any>;
+    change(id: string, change: (doc: DocumentRecord) => unknown): Promise<DocumentRecord>;
     remove(id: string): Promise<any>;
     exportRows(after: string, limit: number): Promise<TransferRow[]>;
     importRows(rows: TransferRow[]): Promise<void>;
@@ -2028,29 +2212,31 @@ export declare class SqliteDialect implements SqlDialect {
     docColumnType(): string;
     docColumn(): string;
     docValuePlaceholder(): string;
-    extract(path: string): string;
-    sumOf(path: string): string;
-    numberOf(path: string): string;
-    projectExpr(path: string): string;
+    extract(path: ModelPathRef): string;
+    sumOf(path: ModelPathRef): string;
+    numberOf(path: ModelPathRef): string;
+    projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): any;
     packExpr(paths: readonly string[]): string;
-    eq(path: string, value: unknown): SqlFrag;
-    ne(path: string, value: unknown): SqlFrag;
-    compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag;
-    between(path: string, from: unknown, to: unknown): SqlFrag;
-    inList(path: string, values: unknown[]): SqlFrag;
-    notInList(path: string, values: unknown[]): SqlFrag;
-    exists(path: string): SqlFrag;
-    missing(path: string): SqlFrag;
-    empty(path: string): SqlFrag;
-    arrayHas(path: string, value: unknown): SqlFrag;
-    contains(path: string, value: unknown): SqlFrag;
+    eq(path: ModelPathRef, value: unknown): SqlFrag;
+    ne(path: ModelPathRef, value: unknown): SqlFrag;
+    compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag;
+    between(path: ModelPathRef, from: unknown, to: unknown): SqlFrag;
+    inList(path: ModelPathRef, values: unknown[]): SqlFrag;
+    notInList(path: ModelPathRef, values: unknown[]): SqlFrag;
+    exists(path: ModelPathRef): SqlFrag;
+    missing(path: ModelPathRef): SqlFrag;
+    empty(path: ModelPathRef): SqlFrag;
+    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex({ name, table, unique, columns, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -2157,6 +2343,7 @@ export interface UploadFromStreamRequest {
         part?: number;
     }) => void;
     uploadSuccess: (url: string) => void;
+    uploadFail?: (error: unknown) => void;
 }
 
 export interface UploadProgress {
@@ -2181,6 +2368,32 @@ export interface UpsertByIdOptions extends DocumentScopeOptions {
     where?: DocumentQuery;
 }
 
+export declare class ValueTooLongError extends AkanError<"valueTooLong", {
+    field: string;
+}> {
+    readonly model: string;
+    readonly index?: string;
+    readonly fields: readonly string[];
+    constructor({ model, index, fields }: ValueTooLongRefusal, options?: {
+        cause?: unknown;
+    });
+    get forwarded(): boolean;
+    toJSON(): {
+        error: string;
+        code: "valueTooLong";
+        statusCode: number;
+        data: undefined | {
+            field: string;
+        };
+    };
+}
+
+export interface ValueTooLongRefusal {
+    model: string;
+    index?: string;
+    fields: readonly string[];
+}
+
 export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base implements WebsocketAdaptor {
     get bufferedCount(): number;
     onInit(): Promise<void>;
@@ -2191,6 +2404,8 @@ export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base im
     followChanges(models: string[], feed: LiveChangeFeed): void;
     publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
     onRevocation(handler: WsRevocationHandler): void;
+    publishPageDrop(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop(handler: (drop: PageCacheDrop) => void): void;
     setEventHandler(handler: WsRedisEventHandler): void;
     clearEventHandler(): void;
     onRecovered(handler: (rooms: string[]) => void): void;
@@ -2212,6 +2427,8 @@ export interface WebsocketAdaptor {
     followChanges?(models: string[], feed: LiveChangeFeed): void;
     publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
     onRevocation?(handler: WsRevocationHandler): void;
+    publishPageDrop?(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop?(handler: (drop: PageCacheDrop) => void): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
     leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
     leaveAllRooms(ws: Bun.ServerWebSocket<unknown>): Promise<void>;
@@ -2377,7 +2594,7 @@ export declare const injectionBuilder: (parentRefName: string) => {
     }, never, ValueRef>;
 };
 
-export declare const llmCallSignal: (signal?: AbortSignal) => AbortSignal;
+export declare const llmCallSignal: (signal?: AbortSignal, timeoutMs?: number) => AbortSignal;
 
 export declare const llmProviderOf: (host: string) => string;
 
@@ -2442,7 +2659,7 @@ interface AnthropicAnswerBlock {
     data?: string;
 }
 
-type AnthropicBlock = AnthropicContentBlock | AnthropicThinkingBlock | {
+type AnthropicBlock = (AnthropicContentBlock | AnthropicThinkingBlock | {
     type: "tool_result";
     tool_use_id: string;
     content: AnthropicContentBlock[] | string;
@@ -2451,9 +2668,15 @@ type AnthropicBlock = AnthropicContentBlock | AnthropicThinkingBlock | {
     id: string;
     name: string;
     input: Record<string, unknown>;
-};
+}) & AnthropicCacheMarked;
 
-type AnthropicContentBlock = {
+interface AnthropicCacheMarked {
+    cache_control?: {
+        type: "ephemeral";
+    };
+}
+
+type AnthropicContentBlock = ({
     type: "document";
     source: AnthropicSource;
 } | {
@@ -2462,7 +2685,7 @@ type AnthropicContentBlock = {
 } | {
     type: "text";
     text: string;
-};
+}) & AnthropicCacheMarked;
 
 declare const AnthropicLlm_base: import("..").AdaptorCls<{}, {
     llmOption: import("..").InjectInfo<"use", AnthropicLlmOption, never, never>;
@@ -2513,7 +2736,7 @@ type AnthropicThinkingBlock = {
 
 type AnthropicThinkingReplay = "drop" | "strip";
 
-interface AnthropicTool {
+interface AnthropicTool extends AnthropicCacheMarked {
     name: string;
     description?: string;
     input_schema: Record<string, unknown>;
@@ -2563,6 +2786,7 @@ interface BullEmitter {
 
 type BullJob = AkanJob & {
     finishedOn?: null | number;
+    stalledCounter?: number;
 };
 
 declare const BullQueue_base: import("..").AdaptorCls<{}, {
@@ -2575,7 +2799,7 @@ declare class BunSqliteClient implements AkanSqlClient {
     readonly db: Database;
     constructor(db: Database, line?: SqliteWriteLine, writerOf?: SqliteWriter, readerOf?: SqliteReader, readerLasts?: boolean, planner?: StatementPlanner | null);
     execute(sql: string, params?: Record<string, unknown> | unknown[]): Promise<unknown>;
-    prepare(sql: string): AkanSqlStatement;
+    prepare(sql: string, { isForWrite }?: PrepareOptions): AkanSqlStatement;
     close(): Promise<void>;
 }
 
@@ -2594,6 +2818,12 @@ interface ConcurrentIndexBuild {
     next: string;
     create: (name: string) => string;
     replace: boolean;
+    table?: string;
+    declared?: string[];
+    record?: {
+        key: string;
+        hash: string;
+    };
 }
 
 declare const ConsoleLogger_base: import("..").AdaptorCls<{}, {}>;
@@ -2638,7 +2868,8 @@ interface DocumentDatabaseOwner {
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;
     buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
-    dropIndexConcurrently?(name: string): Promise<void>;
+    dropIndexConcurrently?(name: string, table?: string, declared?: string[]): Promise<void>;
+    dropIndexLeftAside?(name: string, table: string, declared: string[]): Promise<void>;
 }
 
 type DocumentLike = {
@@ -2653,9 +2884,14 @@ type DocumentTextReader = (query?: DocumentQuery, options?: Omit<FindManyOptions
 
 declare const EndpointCacheControl_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
 }>;
 
 type Env = Record<string, string | undefined>;
+
+interface FiledCondition extends EqualityConjunct {
+    at: ModelPathRef;
+}
 
 type FindIdOptions = DocumentScopeOptions & {
     sort?: SortOption;
@@ -2684,6 +2920,7 @@ interface IndexColumn {
     path: string;
     expr: string;
     isArray: boolean;
+    descending?: boolean;
 }
 
 interface InjectBuilderOptions<ReturnType> {
@@ -2725,7 +2962,7 @@ interface LiveRoom {
     payload: "id" | "light";
     subscribers: number;
     joinedAt: number;
-    filed: EqualityConjunct | null;
+    filed: FiledCondition | null;
 }
 
 interface MigrationLedgerTable<Column extends string = string> {
@@ -2742,6 +2979,8 @@ type MixedLibServiceMethods<MixedLibSrv, Doc, DocObjectOfDoc> = {
 
 type MixedLibServiceReturn<Value, Doc, DocObjectOfDoc> = Value extends (infer SingleValue)[] ? SingleValue extends DocumentLike ? DocObjectOfDoc extends GetDocObject<SingleValue> ? Doc[] : Value : Value : Value extends DocumentLike ? DocObjectOfDoc extends GetDocObject<Value> ? Doc : Value : Value;
 
+type ModelPathRef = readonly (number | string)[] | string;
+
 type ModelTriggers = [
     name: string,
     sql: string
@@ -2751,6 +2990,7 @@ interface OpenaiAnswer {
     choices?: {
         message?: {
             content?: null | string;
+            reasoning_content?: null | string;
             tool_calls?: OpenaiToolCall[];
         };
         finish_reason?: string;
@@ -2771,8 +3011,10 @@ type OpenaiImagePart = {
 };
 
 declare const OpenaiLlm_base: import("..").AdaptorCls<{}, {
-    llmOption: import("..").InjectInfo<"use", LlmOption, never, never>;
+    llmOption: import("..").InjectInfo<"use", OpenaiLlmOption, never, never>;
 }>;
+
+type OpenaiMend = "bare" | "signed" | "unthought";
 
 interface OpenaiMessage {
     role: "assistant" | "system" | "tool" | "user";
@@ -2784,8 +3026,24 @@ interface OpenaiMessage {
             name: string;
             arguments: string;
         };
+        extra_content?: object;
     }[];
+    reasoning_content?: string;
     tool_call_id?: string;
+}
+
+interface OpenaiReplay {
+    host?: string;
+    mend?: OpenaiMend;
+}
+
+type OpenaiRequestBody = ReturnType<typeof OpenaiDialect.requestBody>;
+
+interface OpenaiSentBody {
+    messages: readonly {
+        role: string;
+    }[];
+    [field: string]: unknown;
 }
 
 interface OpenaiToolCall {
@@ -2794,6 +3052,7 @@ interface OpenaiToolCall {
         name?: string;
         arguments?: string;
     };
+    extra_content?: unknown;
 }
 
 interface OpenaiUsage {
@@ -2804,6 +3063,11 @@ interface OpenaiUsage {
     };
     prompt_cache_hit_tokens?: number;
 }
+
+declare const PageCacheControl_base: import("..").AdaptorCls<{}, {
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
+    websocket: import("..").InjectInfo<"plug", import("./websocket.adaptor").WebsocketAdaptor, never, never>;
+}>;
 
 type PathKind = "json" | "text";
 
@@ -2860,11 +3124,16 @@ type PostgresLink = PostgresSessionLink | {
 
 declare class PostgresPool {
     static checkMs: number;
-    constructor(props: PostgresPoolProps);
+    constructor(props: PostgresPoolProps, keeping?: {
+        count: number;
+    });
     run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
     lone(): PostgresPool;
-    end(): Promise<void>;
+    patiently<T>(work: () => Promise<T>): Promise<T>;
+    end({ atOnce }?: {
+        atOnce?: boolean | undefined;
+    }): Promise<void>;
 }
 
 interface PostgresPoolProps {
@@ -2884,6 +3153,10 @@ interface PostgresSessionLink {
 
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
 
+interface PrepareOptions {
+    isForWrite?: boolean;
+}
+
 type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 
 declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
@@ -2896,13 +3169,15 @@ declare class QueryCompiler {
     orderBy(sort?: Record<string, -1 | 1>): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
+    propsOf(path: string): FieldProps | undefined;
     declaresPath(path: string): boolean;
     isArrayPath(path: string): boolean;
     listsValues(path: string): boolean;
     projectExpr(path: string): string;
+    placeOf(path: string): ModelPathRef;
 }
 
-interface QueueLike extends BullEmitter {
+interface QueueLike extends BullEmitter, ReportedQueue {
     add(name: string, args: unknown[], options?: AkanJobOptions & {
         jobId: string;
     }): Promise<unknown>;
@@ -2911,6 +3186,8 @@ interface QueueLike extends BullEmitter {
 declare const RateLimit_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
+
+type ReadValues = Map<string, string | undefined>;
 
 declare const RedisCache_base: import("..").AdaptorCls<{}, {
     redis: import("..").InjectInfo<"env", Redis, RedisEnv, never>;
@@ -2933,6 +3210,27 @@ declare class RedisLink {
     write<T>(command: () => Promise<T>): Promise<T>;
 }
 
+type ReportedJob = AkanJob & {
+    finishedOn?: null | number;
+    stalledCounter?: number;
+    stacktrace?: null | string[];
+    failedReason?: string;
+    isFailed(): Promise<boolean>;
+    retry(state: "failed", options: {
+        resetAttemptsMade: boolean;
+        resetAttemptsStarted: boolean;
+    }): Promise<void>;
+    remove(): Promise<void>;
+};
+
+interface ReportedQueue {
+    readonly client: Promise<Redis>;
+    toKey(type: string): string;
+    getJobCounts(...states: string[]): Promise<Record<string, number>>;
+    getJobs(states: string[], start: number, end: number, isOldestFirst: boolean): Promise<(ReportedJob | undefined)[]>;
+    getJob(id: string): Promise<ReportedJob | undefined>;
+}
+
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
@@ -2944,15 +3242,32 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 interface SearchEngine {
     schemaDescriptor(): unknown;
     ensureSchema(current: boolean): Promise<string[]>;
-    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[]): SearchColumns | null;
+    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
-    createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
+    holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
+    createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
+    holdsScope(): Promise<boolean>;
+    indexRows?(ref: string, after: string, upTo: null | string): Promise<void>;
     readonly backfillLock: string;
+    readonly unindexed: string;
+    readonly rowSize: string;
+    readonly sizesAtOnce: number;
+    readonly backfillRestMs: number;
     readonly merges: boolean;
     merge(): Promise<void>;
     analyze?(): Promise<void>;
-    join(query: SearchQuery): SqlFrag | null;
+    join(query: SearchQuery): SearchFound | null;
+}
+
+interface SearchFound extends SqlFrag {
+    hits?: SearchHits;
+}
+
+interface SearchHits {
+    count: SqlFrag;
+    holds: SqlFrag;
+    live?: SqlFrag;
 }
 
 interface SearchIndexOwner {
@@ -2962,9 +3277,11 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
+    preparing?<T>(run: () => Promise<T>): Promise<T>;
+    transactionKey?(): object | undefined;
 }
 
-interface SearchJoin extends SqlFrag {
+interface SearchJoin extends SearchFound {
     alias: string;
 }
 
@@ -2975,6 +3292,7 @@ interface SearchQuery {
     columns: readonly SearchColumn[] | undefined;
     weights: readonly number[];
     scopes?: readonly (readonly string[])[];
+    isWhole?: boolean;
 }
 
 interface SentQuery {
@@ -2982,7 +3300,7 @@ interface SentQuery {
     params: readonly unknown[];
 }
 
-type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "transaction";
+type ServiceMixinOmitKey = "_libsOnDestroy" | "_libsOnInit" | "_libsOnServe" | "_libsPostCreate" | "_libsPostRemove" | "_libsPostUpdate" | "_libsPreCreate" | "_libsPreRemove" | "_libsPreUpdate" | "_postCreate" | "_postRemove" | "_postUpdate" | "_preCreate" | "_preRemove" | "_preUpdate" | "afterCommit" | "onDestroy" | "onInit" | "onServe" | "transaction";
 
 interface ServiceOptions {
     enabled?: (() => boolean) | boolean;
@@ -3068,7 +3386,7 @@ interface SqliteWriteLineOptions {
     onLongWait?: (waitedMs: number) => void;
 }
 
-type SqliteWriter = () => Pick<TransactionContext, "failure"> | undefined;
+type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;
 
 interface StatementCall {
     readonly site: StatementSite;
@@ -3081,6 +3399,7 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+    argsError?: string;
 }
 
 interface TransactionContext {
@@ -3100,6 +3419,11 @@ declare class UpdateCompiler {
         params: unknown[];
         setOnInsert: Record<string, unknown>;
     };
+    placeOf(path: string, act?: string): {
+        parents: ModelPathRef[];
+        isList: boolean;
+    };
+    pathOf(path: string): ModelPathRef;
 }
 
 declare const WebSocketRedisAdaptor_base: import("..").AdaptorCls<{}, {
@@ -3120,16 +3444,19 @@ interface WireMessage {
     toolResults?: WireToolResult[];
     error?: string;
     summary?: boolean;
+    kept?: string;
 }
 
 type WorkerLike = AkanWorker & BullEmitter & {
     readonly client: Promise<Redis>;
+    on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 
 type WriteHookOptions = DocumentTouchOptions & {
     runSaveHooks?: boolean;
     crudType?: "remove" | "update";
+    expected?: ReadValues;
 };
 
 type WsRedisEventHandler = (roomId: string, data: unknown) => void;

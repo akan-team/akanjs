@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { WritePath } from "./writePath";
 
 export interface ServiceLoopCall {
@@ -46,7 +46,7 @@ export class ServiceLoopCallScanner {
             visit(node.statement, "loop");
             return;
           }
-          ts.forEachChild(node, (child) =>
+          forEachChild(node, (child) =>
             visit(child, perItem === "loop" || !WritePath.isPerElementCallback(child) ? perItem : "callback"),
           );
         };
@@ -104,7 +104,7 @@ export class ServiceLoopCallScanner {
     const visit = (node: ts.Node) => {
       if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && /^Promise(Like)?$/.test(node.typeName.text))
         promised = true;
-      else ts.forEachChild(node, visit);
+      else forEachChild(node, visit);
     };
     if (method.type) visit(method.type);
     return !promised;
@@ -119,7 +119,7 @@ export class ServiceLoopCallScanner {
         node.expression.expression.kind === ts.SyntaxKind.ThisKeyword
       )
         names.push(node.expression.name.text);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(method);
     return names;
@@ -138,7 +138,7 @@ export class ServiceLoopCallScanner {
           if (found) return;
           if (ts.isCallExpression(node) && ServiceLoopCallScanner.#reaches(node, declared, reaching, inProcess))
             found = true;
-          else ts.forEachChild(node, visit);
+          else forEachChild(node, visit);
         };
         visit(method);
         if (found) {

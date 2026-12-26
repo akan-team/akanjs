@@ -358,7 +358,7 @@ describe("StoreInstance runtime", () => {
 
     await expect(instance.do.failWithTranslatedError()).rejects.toThrow("actionTest.error.blocked");
     expect(instance.get().messages).toEqual([
-      { content: "Blocked Ada", type: "error", key: "failWithTranslatedError", duration: 3 },
+      { content: "Blocked Ada", type: "error", key: "failWithTranslatedError" },
     ]);
   });
 
@@ -2198,7 +2198,7 @@ describe("StoreInstance with a root added later", () => {
     expect(workPerRoot[0].added).toEqual({
       selectors: 2,
       searches: 2,
-      storageReads: 1,
+      storageReads: 2,
       useWrites: 4,
       doWrites: 2,
       derivedMetaReads: 6,
@@ -2603,15 +2603,16 @@ describe("live sync store action", () => {
     expect(signal.rooms[0].open).toBe(true);
   });
 
-  test("a room reopened over rows it stopped covering marks the list stale", async () => {
-    const { instance } = await arrange();
+  test("a room reopened over rows it stopped covering reads the list again", async () => {
+    const { instance, signal } = await arrange();
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
     await new Promise((resolve) => setTimeout(resolve, 2));
     await instance.do.watchLiveStoreTestItemByTitle(null);
 
+    signal.calls.storeTestItemListByTitle.mockClear();
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
-    const initAt = (instance.get().storeTestItemInitAtByTitle as Date).getTime();
-    expect(liveState(instance).staleAt).toBeGreaterThan(initAt);
+    expect(liveState(instance).staleAt).toBeGreaterThan(0);
+    expect(signal.calls.storeTestItemListByTitle).toHaveBeenCalledTimes(1);
   });
 
   test("a room reopened over rows loaded since it closed, or for other arguments, leaves the list fresh", async () => {
@@ -2796,12 +2797,59 @@ describe("live sync store action", () => {
       signal.rooms[0].onResync?.();
       await new Promise((resolve) => setTimeout(resolve, 5));
       const [asked] = signal.calls.storeTestItemListByTitle.mock.calls as unknown[][];
-      expect(asked?.at(-1)).toMatchObject({ retry: { attempts: 6 } });
+      expect(asked?.at(-1)).toMatchObject({ untilAnswered: true });
       expect(warn).toHaveBeenCalledTimes(1);
       const initAt = (instance.get().storeTestItemInitAtByTitle as Date).getTime();
       expect(liveState(instance).staleAt).toBeGreaterThan(initAt);
       expect(instance.get().storeTestItemListLoadingByTitle).toBe(false);
     } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a reload given up on a server too slow is made once more as the tab is shown again, while its room is open", async () => {
+    const warn = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 2));
+    const page = { window: new EventTarget(), document: new EventTarget() };
+    const comesBack = async () => {
+      page.window.dispatchEvent(new Event("online"));
+      await tick();
+    };
+    try {
+      const { instance, signal } = await arrange();
+      Object.assign(globalThis, page);
+      const list = signal.calls.storeTestItemListByTitle;
+      const resync = async (error: string) => {
+        list.mockClear();
+        list.mockImplementationOnce(async () => {
+          throw Object.assign(new Error(error), { error });
+        });
+        await tick();
+        signal.rooms.at(-1)?.onResync?.();
+        await tick();
+      };
+      await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
+      await resync("base.error.gatewayTimeout");
+      expect(list).toHaveBeenCalledTimes(1);
+      await comesBack();
+      await comesBack();
+      expect(list).toHaveBeenCalledTimes(2);
+
+      await resync("storeTestItem.error.notMember");
+      await comesBack();
+      expect(list).toHaveBeenCalledTimes(1);
+
+      await resync("base.error.gatewayTimeout");
+      await instance.do.refreshStoreTestItemByTitle({ invalidate: true });
+      await comesBack();
+      expect(list).toHaveBeenCalledTimes(2);
+
+      await resync("base.error.gatewayTimeout");
+      await instance.do.watchLiveStoreTestItemByTitle(null);
+      await comesBack();
+      expect(list).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const name of Object.keys(page)) Reflect.deleteProperty(globalThis, name);
       warn.mockRestore();
     }
   });

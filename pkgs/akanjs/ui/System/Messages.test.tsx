@@ -1,11 +1,14 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act, useEffect } from "react";
+import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { l, mountAsync, setTestEnv } from "../testHelpers.fixture";
 import { type AkanUiOverrides, UiOverrideProvider } from "../UiOverride";
 
 let Messages: typeof import("./Messages").Messages;
 let st: typeof import("akanjs/store").st;
+
+useFakeClock();
 
 beforeAll(async () => {
   setTestEnv("messagestest");
@@ -18,7 +21,7 @@ beforeAll(async () => {
 
 const mount = async (children = <Messages />) => (await mountAsync(children)).unmount;
 
-const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+const wait = (ms: number) => act(async () => void (await pass(ms)));
 
 const stateOf = (text: string) =>
   [...document.querySelectorAll("[data-state]")]
@@ -42,6 +45,15 @@ describe("Messages", () => {
     await act(async () => leaving?.dispatchEvent(new Event("animationend", { bubbles: true })));
     expect(st.get().messages).toHaveLength(0);
     expect(document.querySelector("#toast")).toBeNull();
+    unmount();
+  });
+
+  test("keeps a message shown for `Infinity`", async () => {
+    const unmount = await mount();
+    await act(async () => st.do.showMessage({ content: "OFFLINE", duration: Number.POSITIVE_INFINITY, key: "line" }));
+    await wait(60_000);
+    expect(stateOf("OFFLINE")).toBe("in");
+    await act(async () => st.do.hideMessage("line"));
     unmount();
   });
 
@@ -136,5 +148,34 @@ describe("Messages", () => {
     await act(async () => msg.success("base.saved", { duration: 0 }));
     expect(stateOf("base.saved")).toBe("in");
     unmount();
+  });
+
+  test("holds a toast that is hovered or focused until a second after the person leaves it", async () => {
+    const unmount = await mount();
+    await act(async () => st.do.showMessage({ key: "read", content: "READ ME", duration: 0.05 }));
+    const close = document.querySelector<HTMLElement>("#toast button");
+    act(() => close?.focus());
+    await wait(3000);
+    expect(stateOf("READ ME")).toBe("in");
+    act(() => close?.blur());
+    await wait(1100);
+    expect(stateOf("READ ME")).toBe("out");
+    await act(async () => st.do.hideMessage("read"));
+    unmount();
+  });
+
+  test("gives a message no sender timed a time to be read in, and an error more of it", async () => {
+    const { ShellState } = await import("akanjs/client");
+    const secondsOf = (type: "success" | "error", content: string) => {
+      const [message] = ShellState.messagesWith([], { type, content, key: "k" });
+      return message?.duration;
+    };
+    expect(secondsOf("success", "Saved")).toBe(3);
+    expect(secondsOf("error", "Failed")).toBe(5);
+    expect(
+      secondsOf("error", "The card was refused. Check its number and its expiry date, or pay with another one."),
+    ).toBe(9);
+    expect(secondsOf("error", "x".repeat(900))).toBe(20);
+    expect(ShellState.messagesWith([], { type: "error", content: "x", key: "k", duration: 1 })[0]?.duration).toBe(1);
   });
 });

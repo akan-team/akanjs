@@ -135,6 +135,8 @@ export class DictionaryPacking {
     options: DictionaryPackOptions = {},
   ): DictionaryPack & { wholeRoutes: string[] } {
     const whole = servedBytesOf([...new Set(groups)].sort());
+    const sizes = new Map<string, number>();
+    const sizeOf = (group: string) => sizes.getOrInsertComputed(group, bytesOf);
     const served = new Map<string, number>();
     const servedOf = (part: readonly string[]) => {
       const key = part.join("\n");
@@ -143,11 +145,11 @@ export class DictionaryPacking {
       return known;
     };
     const shownBytesOf = (routeId: string) =>
-      [...new Set(routes.get(routeId))].reduce((sum, group) => sum + bytesOf(group), 0);
+      [...new Set(routes.get(routeId))].reduce((sum, group) => sum + sizeOf(group), 0);
     const partial = new Map(routes);
     let best: { pack: DictionaryPack; over: string[]; cost: number } | null = null;
     for (;;) {
-      const pack = DictionaryPacking.pack(partial, bytesOf, groups, options);
+      const pack = DictionaryPacking.pack(partial, sizeOf, groups, options);
       const files = [...pack.parts, ...pack.ownParts];
       const costs = Object.entries(pack.partsByRoute).map(([routeId, held]) => ({
         routeId,

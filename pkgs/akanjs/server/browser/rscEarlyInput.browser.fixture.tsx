@@ -140,8 +140,55 @@ try {
   await Bun.sleep(250);
   const afterChunk = await result();
 
+  const lateField = async (id = "lateText", state = "lateState") => ({
+    value: await view.evaluate(`document.getElementById("${id}").value`),
+    state: await view.evaluate(`document.getElementById("${state}").textContent`),
+  });
+  await open();
+  await press("lateText");
+  await type("typed");
+  await goLive();
+  await type(" early");
+  release("/late-chunk");
+  await until("document.documentElement.dataset.late === '1'");
+  await type(" and on");
+  await Bun.sleep(300);
+  const typedOn = await lateField();
+
+  await open();
+  await press("lateText");
+  await type("typed");
+  await goLive();
+  await type(" early");
+  release("/late-chunk");
+  await until("document.documentElement.dataset.late === '1'");
+  await Bun.sleep(300);
+  const typedLate = await lateField();
+
+  await open();
+  await goLive();
+  await press("lateDraft");
+  await type("new");
+  release("/late-chunk");
+  await until("document.documentElement.dataset.late === '1'");
+  await Bun.sleep(300);
+  const draft = await lateField("lateDraft", "lateDraftState");
+
   process.stdout.write(
-    JSON.stringify({ before, presses, pressedLive, fields, submitted, typedLive, beforeChunk, afterChunk, errors }),
+    JSON.stringify({
+      before,
+      presses,
+      pressedLive,
+      fields,
+      submitted,
+      typedLive,
+      beforeChunk,
+      afterChunk,
+      typedLate,
+      typedOn,
+      draft,
+      errors,
+    }),
   );
 } finally {
   view.close();

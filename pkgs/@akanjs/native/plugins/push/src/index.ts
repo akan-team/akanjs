@@ -3,8 +3,9 @@ import { usePluginEvent } from "../../../packages/react/src/index.ts";
 
 // Remote notifications (akanjs readiness O6-2): APNs directly on iOS (no Firebase), Firebase Cloud
 // Messaging on Android (the pinned, opt-in FCM module: native/android/maven.lock.json). The server
-// sends to the token's provider: APNs with the app's .p8 key, FCM with firebase-admin. The web and
-// desktops have none (UNSUPPORTED). Android needs android.googleServices (google-services.json).
+// sends to the token's provider: APNs with the app's .p8 key, FCM with the project's service account.
+// The web and desktops have none (UNSUPPORTED). Android needs android.googleServices
+// (google-services.json).
 
 /** C1 permission states. Android reports "prompt-with-rationale" after one refusal. */
 export type PushPermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
@@ -65,12 +66,15 @@ export interface PushApi {
 export interface PushEvents {
   /**
    * The token changed (FCM refreshes it; APNs after a restore). Send it to the server again. A change
-   * while no page listened is kept (the latest) and goes to the first listener.
+   * while no page listened is kept (the latest, on Android across restarts too) and goes to the first listener.
    */
   token: PushToken;
   /** A push arrived while the app runs (shown or not, per setForegroundPresentation). */
   received: PushMessage;
-  /** The user tapped a push. The tap that launched the app is kept until the first listener. */
+  /**
+   * The user tapped a push. The tap that launched the app is kept until the first listener, and each tap arrives once.
+   * Its data is input, like a link's: a page it opens checks what it may do.
+   */
   action: PushAction;
 }
 

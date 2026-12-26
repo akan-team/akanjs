@@ -21,4 +21,10 @@ describe("DeepLinkStack", () => {
     expect(stack.underOf("/posts/a%20b/edit")).toEqual(["/posts", "/posts/a%20b"]);
     expect(stack.underOf("/posts/100%/edit")).toEqual(["/posts", "/posts/100%"]);
   });
+
+  test("finds the screens under a page named in Korean, whichever way the link spells it", () => {
+    const korean = new DeepLinkStack(["/공지", "/공지/:id"], [["/공지/:id", "/공지"]]);
+    expect(korean.underOf("/공지/7")).toEqual(["/공지"]);
+    expect(korean.underOf("/%EA%B3%B5%EC%A7%80/7")).toEqual(["/공지"]);
+  });
 });

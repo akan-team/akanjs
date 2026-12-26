@@ -1,5 +1,6 @@
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { timerMs } from "../../common/timerMs";
 import type {
   BuildChangesPayload,
   BuilderEvent,
@@ -16,8 +17,11 @@ import type {
   PagesBundlePayload,
   SsrUpdatedPayload,
 } from "../artifact/ipcTypes";
+import { DevReplay } from "./devReplay";
 
 export interface BuilderRpcEventHandlers {
+  /** A builder watches the sources: the first, or one in the place of a builder that went away. */
+  onBuilderReady?: () => void;
   /** A watcher batch changed files: clear the route cache and broadcast a dev reload. */
   onInvalidate?: (event: { kinds: ("code" | "css" | "config")[]; files: string[]; generation?: number }) => void;
   onCssUpdated?: (css: CssPayload) => void;
@@ -34,6 +38,7 @@ export class BuilderRpc {
   readonly #pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   readonly #offMessage: () => void;
   readonly #send: (msg: BuilderRequest) => void;
+  readonly replay = new DevReplay();
   #nextId = 1;
   #disposed = false;
 
@@ -64,6 +69,7 @@ export class BuilderRpc {
       switch (ev.type) {
         case "builder-ready":
           this.#logger.verbose("[builder] builder ready");
+          handlers.onBuilderReady?.();
           return;
         case "invalidate":
           handlers.onInvalidate?.({ kinds: ev.kinds, files: ev.files, generation: ev.generation });
@@ -73,11 +79,13 @@ export class BuilderRpc {
           return;
         case "pages-updated":
           // Unhandled, a rejection here would reach the process as an unhandledRejection and say nothing to the tabs.
-          void Promise.resolve(handlers.onPagesUpdated?.(ev.data)).catch((error: unknown) =>
-            this.#logger.error(
-              `[builder] pages-updated failed: ${error instanceof Error ? error.message : String(error)}`,
-            ),
-          );
+          void Promise.resolve(handlers.onPagesUpdated?.(ev.data))
+            .catch((error: unknown) =>
+              this.#logger.error(
+                `[builder] pages-updated failed: ${error instanceof Error ? error.message : String(error)}`,
+              ),
+            )
+            .finally(() => this.replay.end());
           return;
         case "csr-updated":
           handlers.onCsrUpdated?.(ev.data);
@@ -104,6 +112,8 @@ export class BuilderRpc {
     const payload = await this.#request<BuildRouteResultPayload>(`build-route ${routeId}`, (id) =>
       this.#send({ type: "build-route", id, routeId, seeds, graphSeeds, knownEntries: [...knownEntries], generation }),
     );
+    //? A page drawn from the boot's bundle would stay: the hello that follows says nothing of it to a new tab.
+    await this.replay.taken;
     return {
       manifestDelta: payload.manifestDelta,
       ssrManifestDelta: { moduleLoading: null, moduleMap: payload.ssrManifestDelta },
@@ -145,7 +155,7 @@ export class BuilderRpc {
   // Generous on purpose: a cold CSR build of every page takes tens of seconds; the point is only to be finite.
   static #timeoutMs(): number {
     const configured = Number(process.env.AKAN_BUILDER_RPC_TIMEOUT_MS);
-    if (Number.isFinite(configured) && configured > 0) return configured;
+    if (Number.isFinite(configured) && configured > 0) return timerMs(configured);
     return 120_000;
   }
 
@@ -179,6 +189,7 @@ export class BuilderRpc {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.replay.end();
     this.#offMessage();
     for (const [, waiter] of this.#pending) waiter.reject(new AkanError("rpcDisposed", "[builder] rpc disposed"));
     this.#pending.clear();

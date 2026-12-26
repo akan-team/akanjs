@@ -82,5 +82,5 @@ export const isExceptionLike = (error: unknown): error is ExceptionLike =>
     ? error.forwarded
     : error instanceof Error &&
       "statusCode" in error &&
-      typeof (error as { statusCode?: unknown }).statusCode === "number" &&
+      typeof error.statusCode === "number" &&
       typeof (error as { toJSON?: unknown }).toJSON === "function";

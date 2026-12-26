@@ -4,6 +4,8 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { Logger } from "akanjs/common";
 import { keepsModeBits } from "akanjs/server/lifecycle/hostPlatform";
+import { CliError } from "./cliError";
+import { errorCodeOf } from "./errorCodeOf";
 
 export const getDirname = (url: string) => nodePath.dirname(fileURLToPath(url));
 
@@ -66,7 +68,7 @@ export class FileSys {
       try {
         return await rename(temp, target);
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCodeOf(error);
         const busy = process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY");
         if (!busy || attempt >= FileSys.#replaceAttempts) throw error;
         await Bun.sleep(Math.min(10 * attempt, 50));
@@ -82,7 +84,7 @@ export class FileSys {
     try {
       chmodSync(dir, 0o700);
     } catch (error) {
-      FileSys.logger.warn(`${dir} stays at mode ${(mode & 0o777).toString(8)}: ${(error as Error).message}`);
+      FileSys.logger.warn(`${dir} stays at mode ${(mode & 0o777).toString(8)}: ${CliError.messageOf(error)}`);
     }
     return dir;
   }

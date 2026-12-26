@@ -16,4 +16,6 @@ export declare const compareExportNames: (a: string, b: string) => number;
 export declare const facetBarrelNamesOf: (facet: string, files: string[], dirs: string[]) => string[];
 
 export declare const facetBarrelOf: (facet: string, files: string[], dirs: string[]) => string;
+
+export declare const isFacetFolderIndex: (file: string) => boolean;
 ```

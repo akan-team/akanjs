@@ -43,13 +43,14 @@ export class McpSearch {
   }
 
   //? Prompt caches match a prefix, so tools a caller finds are listed after every tool listed before them.
-  async listing(document: McpDocument, caller: string, pages: McpTool[]): Promise<McpTool[]> {
-    const found = (await this.#found.of(caller)).filter((name) => !this.listed.has(name));
+  //? With no `caller` the listing never grows, and `findTools` says so.
+  async listing(document: McpDocument, caller: string | null, pages: McpTool[]): Promise<McpTool[]> {
+    const found = caller === null ? [] : (await this.#found.of(caller)).filter((name) => !this.listed.has(name));
     const byName = new Map(document.tools.map((tool) => [tool.name, tool]));
     return [
       ...document.tools.filter((tool) => this.listed.has(tool.name)),
-      McpSearch.#findTool,
-      McpSearch.#readTool,
+      McpSearch.#findTool(caller !== null),
+      McpSearch.#readTool(caller !== null),
       ...pages,
       ...found.flatMap((name) => byName.get(name) ?? []),
     ];
@@ -59,7 +60,7 @@ export class McpSearch {
   async find(
     visible: McpTool[],
     args: Record<string, unknown>,
-    caller: string,
+    caller: string | null,
   ): Promise<{ error: string } | { tools: Pick<McpTool, "name" | "description" | "inputSchema">[]; added: boolean }> {
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) return { error: "`query` names what the tool should do, in words." };
@@ -73,10 +74,8 @@ export class McpSearch {
       .sort((a, b) => b.score - a.score || a.order - b.order)
       .slice(0, McpSearch.#clamp(args.limit, this.#limit))
       .map(({ tool }) => tool);
-    const added = await this.#found.add(
-      caller,
-      ranked.map((tool) => tool.name),
-    );
+    const names = ranked.map((tool) => tool.name);
+    const added = caller !== null && (await this.#found.add(caller, names));
     return {
       tools: ranked.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
       added,
@@ -139,9 +138,11 @@ export class McpSearch {
     return Math.min(limit, McpSearch.maxLimit);
   }
 
-  static readonly #findTool: McpTool = {
+  static readonly #findTool = (grows: boolean): McpTool => ({
     name: McpSearch.findName,
-    description: `Finds this server's tools that are not listed to you yet, by what they do, and lists the ones it returns to you from then on. Call one by its own name once it is listed; ${McpSearch.readName} runs a read-only one at once.`,
+    description: grows
+      ? `Finds this server's tools that are not listed to you yet, by what they do, and lists the ones it returns to you from then on. Call one by its own name once it is listed; ${McpSearch.readName} runs a read-only one at once.`
+      : `Finds this server's tools that are not listed to you, by what they do. ${McpSearch.readName} runs a read-only one by its name.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -152,11 +153,11 @@ export class McpSearch {
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
-  };
+  });
 
-  static readonly #readTool: McpTool = {
+  static readonly #readTool = (grows: boolean): McpTool => ({
     name: McpSearch.readName,
-    description: `Runs a read-only tool by its name, listed to you or not, with its arguments in \`args\`. A tool that writes is called by its own name once ${McpSearch.findName} has listed it.`,
+    description: `Runs a read-only tool by its name, listed to you or not, with its arguments in \`args\`. A tool that writes is called by its own name${grows ? ` once ${McpSearch.findName} has listed it` : ""}.`,
     inputSchema: {
       type: "object",
       properties: { name: { type: "string" }, args: { type: "object" } },
@@ -164,5 +165,5 @@ export class McpSearch {
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
-  };
+  });
 }

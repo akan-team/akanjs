@@ -1,4 +1,4 @@
-import { interpolateTranslation, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
+import { interpolateTranslation, isRecord, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 import { ClientRuntimeError } from "./clientRuntimeError";
 
 import { type AllDictionary, type Dictionary, TranslatorState } from "./translatorState";
@@ -8,7 +8,7 @@ export type { AllDictionary, Dictionary } from "./translatorState";
 export class Translator {
   constructor(dictionary: Record<string, Record<string, Record<string, unknown>>>) {
     Object.entries(dictionary).forEach(([lang, dict]) => {
-      Translator.seed(lang, dict as Dictionary);
+      Translator.seed(lang, dict);
     });
   }
   hasDictionary(lang: string) {
@@ -51,8 +51,8 @@ export class Translator {
   static translateByLocale(lang: string, key: string, param?: Record<string, string | number>): string {
     const own = Translator.#lookup(lang, key);
     const late = own === undefined ? TranslatorState.get().groups?.missed(lang, key) : undefined;
-    const msg = own ?? Translator.#lookupDefault(lang, key) ?? (late ? Translator.#lookup(lang, late) : late) ?? key;
-    return interpolateTranslation(msg, param);
+    const found = own ?? Translator.#lookupDefault(lang, key) ?? (late ? Translator.#lookup(lang, late) : undefined);
+    return interpolateTranslation(found?.t ?? (late === "" ? late : key), param, found?.lang ?? lang);
   }
   //? For text shown once, such as a toast: `null` when the key's group is in, else a promise settling once it is.
   static ready(lang: string, key: string): Promise<boolean> | null {
@@ -61,8 +61,9 @@ export class Translator {
   static #lookup(lang: string, key: string) {
     const dictionary = TranslatorState.get().langDictionaryMap.get(lang);
     if (!dictionary) return undefined;
-    const node = pathGetLoose(key, dictionary, ".") as { t?: unknown } | null;
-    return typeof node?.t === "string" ? node.t : undefined;
+    const node = pathGetLoose(key, dictionary, ".") as { t?: unknown; "@lang"?: string } | null;
+    //? `@lang` is on a text the build took from another locale, whose rules count it (`DictionaryFileSource`).
+    return typeof node?.t === "string" ? { t: node.t, lang: node["@lang"] ?? lang } : undefined;
   }
   // A locale no lib dictionary wrote falls back to the default locale's text: the dotted key as prose is always wrong.
   static #lookupDefault(lang: string, key: string) {
@@ -80,13 +81,9 @@ export class Translator {
     for (const [key, value] of Object.entries(fallback)) {
       const ownValue = filled[key];
       if (ownValue === undefined) filled[key] = value;
-      else if (Translator.#isNode(ownValue) && Translator.#isNode(value))
-        filled[key] = Translator.#fillGaps(ownValue, value);
+      else if (isRecord(ownValue) && isRecord(value)) filled[key] = Translator.#fillGaps(ownValue, value);
     }
     return filled;
-  }
-  static #isNode(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
   // Merges without dropping existing keys; the same snapshot object is skipped.
   static seed(lang: string, dict: Dictionary | undefined) {
@@ -97,7 +94,7 @@ export class Translator {
     const existingDictionary = state.langDictionaryMap.get(lang) ?? {};
     Object.entries(dict).forEach(([key, modelDict]) => {
       if (existingDictionary[key]) Object.assign(existingDictionary[key], modelDict);
-      else existingDictionary[key] = modelDict as Dictionary[string];
+      else existingDictionary[key] = modelDict;
     });
     state.langDictionaryMap.set(lang, existingDictionary);
   }

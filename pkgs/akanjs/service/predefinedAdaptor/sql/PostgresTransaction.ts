@@ -4,6 +4,7 @@ import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresPool, PostgresWork } from "./driver/postgresPool";
 import { StatementProbe } from "./statementProbe";
 import type { TransactionContext } from "./types";
+import { UniqueKeys } from "./UniqueKeys";
 
 /** Sends a statement on a session's own connection, or refuses it once that connection is over. */
 export type PostgresSend = (text: string, params?: string[]) => Promise<Record<string, unknown>[]>;
@@ -58,7 +59,9 @@ export class PostgresTransaction {
       if (thrown.includes(error)) throw error;
       const failure = PostgresFailure.of(error, committedFrom > 0);
       if (PostgresFailure.isCut(error)) context.failure ??= failure;
-      throw failure;
+      context.closed = true;
+      //? postgres.js ends work that caught a refusal with the driver's error of it, whose `detail` quotes the value.
+      throw await UniqueKeys.told(failure);
     } finally {
       context.closed = true;
     }
@@ -77,35 +80,9 @@ export class PostgresTransaction {
     return await new Promise<never>(() => undefined);
   }
 
-  /** Runs `work` on one connection while no other process runs work under `key`. */
-  static async underLock(pool: PostgresPool, key: string, work: (send: PostgresSend) => Promise<void>) {
-    if (!pool.pooled)
-      return await PostgresTransaction.#onOne(pool, async (send, isCut) => {
-        await send(`SELECT pg_advisory_lock(hashtext(current_schema() || $1))`, [key]);
-        try {
-          await work(send);
-        } finally {
-          if (!isCut()) await send(`SELECT pg_advisory_unlock(hashtext(current_schema() || $1))`, [key]);
-        }
-      });
-    //? A pooler gives each statement any connection to Postgres, so a session's lock would stay on one nobody has. A
-    //? transaction keeps its own. Sent without parameters, as one with them keeps its snapshot until the next statement
-    //? and `CREATE INDEX CONCURRENTLY` waits for it.
-    const holder = pool.lone();
-    try {
-      await PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
-        const literal = `'${key.replaceAll("'", "''")}'`;
-        await transaction.unsafe(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ${literal}))`);
-        await PostgresTransaction.#onOne(pool, work);
-      });
-    } finally {
-      await holder.end();
-    }
-  }
-
   /** A connection that ends takes its session's locks with it and is not given back. */
-  static async #onOne(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<void>) {
-    const reserving: PostgresWork<void> = async (sql, taken, line) => {
+  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
+    const reserving: PostgresWork<T> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
       await sql.unsafe("SELECT 1");
       const reserved = await sql.reserve();
@@ -125,13 +102,13 @@ export class PostgresTransaction {
         }
       };
       try {
-        await work(send, () => !!cut);
+        return await work(send, () => !!cut);
       } finally {
         if (!cut) reserved.release();
       }
     };
     try {
-      await pool.run(reserving, { alone: true });
+      return await pool.run(reserving, { alone: true });
     } catch (error) {
       throw PostgresFailure.of(error);
     }

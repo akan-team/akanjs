@@ -1,9 +1,27 @@
 {
   "advisories": [
     {
-      "id": "GHSA-m9gg-hp2v-232j",
-      "package": "@grpc/grpc-js",
-      "reason": "firebase pins @grpc/grpc-js ~1.9.0 through @firebase/firestore up to firebase 13.3.0, and 1.9 gets no fix. The flaw is in a gRPC server's getAuthContext with requireClientCertificate false; firestore runs grpc-js only as a client.",
+      "id": "GHSA-r5fr-rjxr-66jc",
+      "package": "lodash-es",
+      "reason": "chevrotain 11.0.3 pins lodash-es 4.17.21, under @excalidraw/excalidraw 0.18.1, the newest. The flaw is in _.template, which chevrotain does not import.",
+      "revisit": "2027-02-14"
+    },
+    {
+      "id": "GHSA-28wg-ghj8-5hjv",
+      "package": "nanoid",
+      "reason": "@excalidraw/excalidraw 0.18.1, the newest, pins nanoid 3.3.3 and its mermaid importer 4.0.2. The flaw needs a size the caller chooses; both call nanoid() and nanoid(40), no custom or non-secure generator.",
+      "revisit": "2027-02-14"
+    },
+    {
+      "id": "GHSA-2v37-7h3g-55p8",
+      "package": "nanoid",
+      "reason": "@excalidraw/excalidraw 0.18.1, the newest, pins nanoid 3.3.3 and its mermaid importer 4.0.2. The flaw needs a size the caller chooses; both call nanoid() and nanoid(40), no custom or non-secure generator.",
+      "revisit": "2027-02-14"
+    },
+    {
+      "id": "GHSA-xwg4-73v4-xw9w",
+      "package": "nanoid",
+      "reason": "@excalidraw/excalidraw 0.18.1, the newest, pins nanoid 3.3.3 and its mermaid importer 4.0.2. The flaw needs a size the caller chooses; both call nanoid() and nanoid(40), no custom or non-secure generator.",
       "revisit": "2027-02-14"
     }
   ]

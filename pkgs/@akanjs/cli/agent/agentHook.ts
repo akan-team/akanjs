@@ -139,10 +139,10 @@ export class AgentHook {
 
   async #verified(files: string[], { lintOnly }: { lintOnly: boolean }): Promise<VerifyResult | null> {
     const [apps, libs, pkgs] = await this.#workspace.getExecs();
-    const scope = VerifyScope.resolve(
-      files.map((file) => ({ code: " M", file })),
-      { apps, libs, pkgs },
-    );
+    const changes = files.map((file) => ({ code: " M", file }));
+    const names = { apps, libs, pkgs };
+    const resolved = VerifyScope.resolve(changes, names);
+    const scope = lintOnly ? resolved : resolved.orReadersOf(changes, names);
     if (scope.targets.length === 0) return null;
     const consoleOutput = Logger.consoleOutput;
     Logger.consoleOutput = false;

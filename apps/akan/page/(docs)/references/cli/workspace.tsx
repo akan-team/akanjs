@@ -213,10 +213,31 @@ export default page()
         }),
       },
       {
+        name: "akan.migration.missing",
+        desc: l.trans({
+          en: "A warning per stored field the branch renamed, gave another type or newly requires, compared with where it left the default branch. A migration added to the app's `script/migration/` ends it. A field that is only removed is not named, since nothing reads it. `--lint-only` skips the check.",
+          ko: "브랜치가 이름이나 타입을 바꾸거나 새로 필수로 만든 저장 필드마다 경고를 하나씩 냅니다. 기본 브랜치에서 갈라진 지점과 비교합니다. 앱의 `script/migration/`에 마이그레이션을 더하면 사라집니다. 지우기만 한 필드는 아무도 읽지 않으므로 알리지 않습니다. `--lint-only`는 이 검사를 건너뜁니다.",
+        }),
+      },
+      {
+        name: "akan.endpoint.old-build",
+        desc: l.trans({
+          en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",
+          ko: "브랜치가 지우거나 바꿔, `native`를 선언한 앱의 설치된 빌드가 더는 부를 수 없는 endpoint마다 경고를 하나씩 냅니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "server", ko: "서버" }),
         desc: l.trans({
           en: "Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.",
           ko: "앱마다 `server.ts`를 켜지 않고 불러와, 시작을 막을 것을 알려 줍니다. 이름이 같은 서로 다른 인덱스 둘, 앱에 없는 서비스 주입, 돌고 도는 주입, 앱에 없는 모델로 이어지는 cascade입니다. 바뀐 라이브러리를 쓰기만 하는 앱도 확인합니다. 데이터베이스나 포트를 열지 않고 `onInit`도 실행하지 않습니다.",
+        }),
+      },
+      {
+        name: "akan.native-lock",
+        desc: l.trans({
+          en: "The app's `native/native.lock.json` does not fit the outside libraries of its plugins. Checked without the network, only in an app whose plugins bring some.",
+          ko: "앱의 `native/native.lock.json`이 플러그인의 외부 라이브러리와 맞지 않습니다. 그런 라이브러리가 있는 앱에서만, 네트워크 없이 확인합니다.",
         }),
       },
       {
@@ -326,8 +347,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "Name of the first app, lowercased with spaces as hyphens. Asked for when omitted.",
-              ko: "첫 앱의 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다. 생략하면 물어봅니다.",
+              en: "First app's name in letters, digits and hyphens, lowercased with spaces as hyphens. Asked for when omitted.",
+              ko: "영문자, 숫자, 하이픈으로 된 첫 앱의 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다. 생략하면 물어봅니다.",
             }),
           },
           {
@@ -422,6 +443,13 @@ export default page()
             }),
           },
           {
+            name: l.trans({ en: "if it stops halfway", ko: "중간에 멈추면" }),
+            desc: l.trans({
+              en: "Run the same command again, with another `--registry` if need be. It goes on from there.",
+              ko: "같은 명령을 다시 실행하면 멈춘 곳부터 이어집니다. 필요하면 다른 `--registry`를 줍니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "MCP config files", ko: "MCP 설정 파일" }),
             desc: l.trans({
               en: "Cursor reads `.cursor/mcp.json`, Claude Code `.mcp.json`, and Codex `.codex/config.toml`.",
@@ -453,16 +481,16 @@ akan create-workspace acme --app shop --libs true`,
         signature:
           "akan verify [targets...] [--files <paths>] [--lint-only] [--no-build] [--max <n>] [--format <format>] [--comments]",
         desc: l.trans({
-          en: "Check a change in one run: sync, lint with fixes, typecheck, whether each app's server can start, a build of each changed app's server and SSR routes, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.",
-          ko: "변경을 한 번에 검사합니다. sync, 고치기까지 하는 린트, 타입 검사, 앱마다 서버가 켜질 수 있는지 확인, 바뀐 앱의 서버와 SSR 라우트 빌드, `.tsx`를 바꿨다면 SSR 검사까지 합니다. 모두 통과하면 한 줄, 아니면 문제마다 한 줄만 출력하므로 편집 뒤에는 이 명령 하나만 실행하면 됩니다.",
+          en: "Check a change in one run: sync, lint with fixes, typecheck, whether each app's server can start, a build of each changed app that loads its pages, and the SSR check for a `.tsx` change. It prints one line when everything passes and one line per problem otherwise, so it is the one command to run after an edit.",
+          ko: "변경을 한 번에 검사합니다. sync, 고치기까지 하는 린트, 타입 검사, 앱마다 서버가 켜질 수 있는지 확인, 바뀐 앱의 서버와 SSR 라우트를 빌드해 페이지를 불러와 보기, `.tsx`를 바꿨다면 SSR 검사까지 합니다. 모두 통과하면 한 줄, 아니면 문제마다 한 줄만 출력하므로 편집 뒤에는 이 명령 하나만 실행하면 됩니다.",
         }),
         args: [
           {
             name: "targets",
             type: "String",
             desc: l.trans({
-              en: "Apps, libraries or packages, space- or comma-separated, checked whole. Left out, what git reports as changed.",
-              ko: "통째로 검사할 앱, 라이브러리, 패키지를 공백이나 쉼표로 나열합니다. 생략하면 git이 바뀌었다고 하는 것을 검사합니다.",
+              en: "Apps, libraries or packages to check whole. The default is what git reports as changed, so it is needed without git.",
+              ko: "통째로 검사할 앱, 라이브러리, 패키지를 공백이나 쉼표로 나열합니다. 생략하면 git이 바뀌었다고 하는 것을 검사하고, git이 없는 곳에서는 꼭 적습니다.",
             }),
           },
         ],

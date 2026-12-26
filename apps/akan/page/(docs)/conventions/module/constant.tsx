@@ -753,7 +753,8 @@ export class TicketInsight extends via(Ticket, (field) => ({
                       <strong>
                         <code>.optional()</code> is a chained method, not an option,
                       </strong>{" "}
-                      because it widens the declared type to <code>T | null</code> as well as the stored one.
+                      because it widens the declared type too: <code>T | null</code> in the browser,{" "}
+                      <code>T | undefined</code> on a document.
                     </>
                   ),
                   ko: (
@@ -761,7 +762,8 @@ export class TicketInsight extends via(Ticket, (field) => ({
                       <strong>
                         <code>.optional()</code>은 옵션이 아니라 체인 메서드입니다.
                       </strong>{" "}
-                      저장 타입뿐 아니라 선언된 타입까지 <code>T | null</code>로 넓히기 때문입니다.
+                      선언된 타입까지 넓히기 때문입니다. 브라우저에서는 <code>T | null</code>, document에서는{" "}
+                      <code>T | undefined</code>입니다.
                     </>
                   ),
                 })}
@@ -876,7 +878,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
                         <code>hidden</code> is for internal state
                       </strong>{" "}
                       that the document carries but no screen shows, such as an admin memo or a file's{" "}
-                      <code>mimetype</code>.
+                      <code>encoding</code>.
                     </>
                   ),
                   ko: (
@@ -884,7 +886,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
                       <strong>
                         <code>hidden</code>은 내부 상태에 씁니다.
                       </strong>{" "}
-                      관리자 메모나 파일의 <code>mimetype</code>처럼, 도큐먼트는 들고 있지만 어떤 화면도 보여 주지 않는
+                      관리자 메모나 파일의 <code>encoding</code>처럼, 도큐먼트는 들고 있지만 어떤 화면도 보여 주지 않는
                       값입니다.
                     </>
                   ),
@@ -973,7 +975,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
               title="libs/shared/lib/file/file.constant.ts"
               code={`export class FileInput extends via((field) => ({
   filename: field(String, { text: "title" }),
-  mimetype: field.hidden(String),
+  mimetype: field(String),
   encoding: field.hidden(String),
   imageSize: field<[number, number]>([Int], { default: [0, 0] }),
   url: field(String, { default: "" }),
@@ -1003,7 +1005,7 @@ export class TicketInsight extends via(Ticket, (field) => ({
   accountId: field.secret(String).optional(),
   password: field.secret(String).optional(),
   phone: field.secret(String).optional(),
-  notiInfo: field.secret(NotiInfo),
+  notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
   restrictInfo: field.secret(RestrictInfo).optional(),
   roles: field([UserRole], { default: ["user"], text: "filter" }),
 })) {}`}
@@ -2094,13 +2096,18 @@ export class UserInsight extends via(
                   en: (
                     <>
                       <strong>Import other constants by file path.</strong> <code>../file/file.constant</code>, not a
-                      barrel; it is the sanctioned exception to the deep-import rule.
+                      barrel; it is the sanctioned exception to the deep-import rule. A library's model comes from the
+                      library: <code>{'import { cnst as shared } from "@libs/shared"'}</code>, then{" "}
+                      <code>field(shared.File)</code>.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>다른 constant는 파일 경로로 import합니다.</strong> barrel이 아니라{" "}
                       <code>../file/file.constant</code>처럼 씁니다. deep import 금지 규칙의 공식 예외입니다.
+                      라이브러리의 모델은 라이브러리에서 가져옵니다.{" "}
+                      <code>{'import { cnst as shared } from "@libs/shared"'}</code>로 받아{" "}
+                      <code>field(shared.File)</code>로 씁니다.
                     </>
                   ),
                 })}

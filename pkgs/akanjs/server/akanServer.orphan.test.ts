@@ -1,24 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TestFolders } from "../test/testFolders";
 
 let dir = "";
 let replica: Bun.Subprocess | null = null;
-
-//? Windows keeps a killed replica's SQLite files locked for a moment after it exits, and Bun's `rm` ignores `maxRetries`.
-const removeDir = async (path: string) => {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      if (attempt >= 20 || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
-      await Bun.sleep(100);
-    }
-  }
-};
 
 afterEach(async () => {
   if (replica) {
@@ -26,7 +13,7 @@ afterEach(async () => {
     await replica.exited;
   }
   replica = null;
-  if (dir) await removeDir(dir);
+  if (dir) await TestFolders.remove(dir);
   dir = "";
 });
 

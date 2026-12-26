@@ -1,13 +1,5 @@
 import type { Cls, EnumInstance, MergeAllDoubleKeyOfObjects } from "akanjs/base";
-import {
-  AkanError,
-  Any,
-  FILTER_DICT_SHAPE,
-  FILTER_META,
-  getNonArrayModel,
-  isEnum,
-  PrimitiveRegistry,
-} from "akanjs/base";
+import { AkanError, Any, FILTER_DICT_SHAPE, FILTER_META, getNonArrayModel, PrimitiveRegistry } from "akanjs/base";
 import {
   type BaseObject,
   type ConstantFieldType,
@@ -19,6 +11,7 @@ import {
   type QueryOf,
   type Serialized,
 } from "akanjs/constant";
+import { isEnumRef } from "../constant/refKind";
 import { DocumentDeclarationError } from "./documentDeclarationError";
 import { type DocumentQuery, type DocumentQueryHelper, documentQueryHelper } from "./documentQuery";
 import type { ConstantFilterMeta } from "./types";
@@ -121,12 +114,12 @@ export const DEFAULT_FILTER_ARG_MAX_ITEMS = 1000;
 /** Unwraps a filter arg's declaration the way `EndpointInfo.getArgInfo` unwraps an endpoint's. */
 const getFilterArgInfo = (arg: FilterInfo["args"][number]): FilterArgInfo => {
   const [singleArg, arrDepth] = getNonArrayModel(arg.argRef as Cls);
-  const argIsEnum = isEnum(singleArg);
+  const enumRef = isEnumRef(singleArg) ? singleArg : undefined;
   return {
     name: arg.name,
-    argRef: (argIsEnum ? (singleArg as EnumInstance).type : singleArg) as ConstantFieldType,
+    argRef: enumRef ? enumRef.type : (singleArg as ConstantFieldType),
     arrDepth,
-    enum: argIsEnum ? (singleArg as EnumInstance) : undefined,
+    enum: enumRef,
     nullable: !!arg.option?.nullable,
     ref: arg.option?.ref,
     maxItems: arg.option?.maxItems ?? DEFAULT_FILTER_ARG_MAX_ITEMS,
@@ -162,13 +155,13 @@ const primitiveShapeProblem = (value: unknown, arrDepth: number): string | null 
 };
 
 const parseFilterArg = (arg: FilterArgInfo, value: unknown, key: string) => {
-  const shapeProblem = PrimitiveRegistry.has(arg.argRef as Cls) ? primitiveShapeProblem(value, arg.arrDepth) : null;
+  const shapeProblem = PrimitiveRegistry.has(arg.argRef) ? primitiveShapeProblem(value, arg.arrDepth) : null;
   if (shapeProblem && value !== null && value !== undefined)
     throw new FilterQueryError(`Invalid filter argument "${arg.name}" for key: ${key}: expected ${shapeProblem}`);
   if (arg.arrDepth && countItems(value, arg.arrDepth) > arg.maxItems)
     throw new FilterQueryError(`Filter argument "${arg.name}" for key: ${key} takes at most ${arg.maxItems} items`);
   try {
-    return InputParser.parse(arg.argRef as Cls, arg.arrDepth, value, {
+    return InputParser.parse(arg.argRef, arg.arrDepth, value, {
       key: arg.name,
       nullable: arg.nullable,
       enum: arg.enum,

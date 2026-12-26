@@ -2,7 +2,7 @@
 // interface in src/index.ts; these commands compare it with native-plugin.json and show the Swift /
 // Kotlin code akan-native generates from it.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs, stringFlag } from "../lib/args.ts";
 import { generateKotlin, kotlinStub } from "../lib/codegen-kotlin.ts";
@@ -14,15 +14,32 @@ import { androidPlugins, desktopModuleProblems, iosPlugins } from "../lib/native
 import { findAppDir, loadProject, type NativeSubset, type ResolvedPlugin, resolvePlugins } from "../lib/project.ts";
 import { readPluginSpec } from "../lib/spec.ts";
 import { compileAndroidPlugins } from "../platforms/android.ts";
-import { typecheckIosPlugins } from "../platforms/ios.ts";
+import { compileIosPlugins } from "../platforms/ios.ts";
 
 export const PLUGIN_USAGE =
   "akan-native plugin check [dir] | akan-native plugin codegen [dir] [--out <dir>] | akan-native plugin stub <ios|android> [dir] | akan-native plugin compile <ios|android> [dir] [--only id,id]";
 
-/** The plugin in `dir` (a folder with native-plugin.json), or every plugin of the app there. */
-async function pluginsAt(dir: string): Promise<ResolvedPlugin[]> {
-  if (existsSync(join(dir, "native-plugin.json"))) return resolvePlugins(dir, ["."]);
-  return (await loadProject(findAppDir(dir))).plugins;
+interface PluginSet {
+  plugins: ResolvedPlugin[];
+  /** What the plugins' relative paths start from. */
+  appDir: string;
+}
+
+/** The plugin in `dir` (a folder with native-plugin.json), every plugin in it (this package's plugins/), or the app's there. */
+async function pluginsAt(dir: string): Promise<PluginSet> {
+  const isPlugin = (folder: string) => existsSync(join(folder, "native-plugin.json"));
+  if (isPlugin(dir)) return { plugins: resolvePlugins(dir, ["."]), appDir: dir };
+  const inside = existsSync(dir) ? readdirSync(dir).filter((name) => isPlugin(join(dir, name))) : [];
+  if (inside.length)
+    return {
+      plugins: resolvePlugins(
+        dir,
+        inside.sort().map((name) => `./${name}`),
+      ),
+      appDir: dir,
+    };
+  const project = await loadProject(findAppDir(dir));
+  return { plugins: project.plugins, appDir: project.appDir };
 }
 
 function onePlugin(plugins: ResolvedPlugin[], dir: string): ResolvedPlugin {
@@ -42,7 +59,7 @@ const model = (plugin: ResolvedPlugin, platform?: "ios" | "android"): GenModel =
 
 async function check(dir: string): Promise<number> {
   let failed = 0;
-  for (const plugin of await pluginsAt(dir)) {
+  for (const plugin of (await pluginsAt(dir)).plugins) {
     const id = plugin.manifest.id;
     try {
       const problems = [
@@ -105,11 +122,11 @@ async function compileNative(plugins: ResolvedPlugin[], platform: "ios" | "andro
   const natives = platform === "ios" ? iosPlugins(plugins) : androidPlugins(plugins);
   if (!natives.length) throw new CliError(`none of these plugins has a native ${platform} implementation`);
   const ids = natives.map((n) => n.plugin.manifest.id).join(", ");
-  log.step(`${platform === "ios" ? "swiftc -typecheck" : "kotlinc"}: shell + ${ids}`);
+  log.step(`${platform === "ios" ? "swiftc" : "kotlinc"}: shell + ${ids}`);
   const started = performance.now();
   const result =
     platform === "ios"
-      ? await typecheckIosPlugins(iosPlugins(plugins), appDir)
+      ? await compileIosPlugins(iosPlugins(plugins), appDir)
       : await compileAndroidPlugins(androidPlugins(plugins), appDir);
   const output = `${result.stdout}${result.stderr}`.trim();
   if (output) console.info(output);
@@ -129,14 +146,14 @@ export async function plugin(argv: string[]): Promise<number> {
       return check(resolve(rest[0] ?? "."));
     case "codegen": {
       const dir = resolve(rest[0] ?? ".");
-      const p = onePlugin(await pluginsAt(dir), dir);
+      const p = onePlugin((await pluginsAt(dir)).plugins, dir);
       return codegen(p, resolve(stringFlag(args, "out") ?? join(p.dir, ".akan", "native", "codegen")));
     }
     case "stub": {
       const platform = rest[0];
       if (platform !== "ios" && platform !== "android") throw new CliError(`usage: ${PLUGIN_USAGE}`, 2);
       const dir = resolve(rest[1] ?? ".");
-      return stub(onePlugin(await pluginsAt(dir), dir), platform);
+      return stub(onePlugin((await pluginsAt(dir)).plugins, dir), platform);
     }
     case "compile": {
       const platform = rest[0];
@@ -146,13 +163,13 @@ export async function plugin(argv: string[]): Promise<number> {
         ?.split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      let plugins = await pluginsAt(dir);
+      let { plugins, appDir } = await pluginsAt(dir);
       if (only) {
         const unknown = only.filter((id) => !plugins.some((p) => p.manifest.id === id));
         if (unknown.length) throw new CliError(`--only: no plugin ${unknown.join(", ")} here`);
         plugins = plugins.filter((p) => only.includes(p.manifest.id));
       }
-      return compileNative(plugins, platform, existsSync(join(dir, "native-plugin.json")) ? dir : findAppDir(dir));
+      return compileNative(plugins, platform, appDir);
     }
     default:
       throw new CliError(`usage: ${PLUGIN_USAGE}`, 2);

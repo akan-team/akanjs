@@ -9,10 +9,21 @@ interface ClientStore {
   remove(key: string): Promise<void>;
 }
 
+//? A browser that refuses storage throws on `localStorage` itself, and has kept nothing to read or remove.
 const localStore: ClientStore = {
-  get: async (key) => localStorage.getItem(key),
+  get: async (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
   set: async (key, value) => localStorage.setItem(key, value),
-  remove: async (key) => localStorage.removeItem(key),
+  remove: async (key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  },
 };
 
 const nativeApp = async (): Promise<NativeModule | null> => {

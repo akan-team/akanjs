@@ -5,6 +5,7 @@ import { capitalize } from "akanjs/common";
 import { type ConstantCls, ConstantRegistry } from "akanjs/constant";
 import { useState } from "react";
 import { buttonRecipe } from "../Button";
+import { pressableProps } from "../focusables";
 import { Modal } from "../Modal";
 import { dictText, docPill, DocTable, docUi } from "../Reference";
 import { Tooltip } from "../Tooltip";
@@ -24,6 +25,7 @@ export const ObjectType = ({ objRef, arrDepth, nullable }: ObjectTypeProps) => {
   return (
     <>
       <span
+        {...(isModelType ? pressableProps : null)}
         className={
           isModelType
             ? docPill("info", "cursor-pointer font-mono transition-colors hover:ring-info/60")
@@ -76,7 +78,7 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
             <td>
               <div className="font-mono font-medium">{key}</div>
               {dictText(l, `${modelRefName}.${key}`) ? (
-                <div className="text-xs text-foreground/45">{dictText(l, `${modelRefName}.${key}`)}</div>
+                <div className="text-xs text-foreground/60">{dictText(l, `${modelRefName}.${key}`)}</div>
               ) : null}
             </td>
             <td>
@@ -90,7 +92,7 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
                 )}
                 {isMap ? (
                   <>
-                    <span className="text-foreground/35">⇒</span>
+                    <span className="text-foreground/60">⇒</span>
                     {(() => {
                       const [valueRef, valueArrDepth] = getNonArrayModel(of as Cls);
                       if (PrimitiveRegistry.has(of as Cls))
@@ -115,11 +117,11 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
                   ))}
                 </div>
               ) : (
-                <span className="text-foreground/25">—</span>
+                <span className="text-foreground/60">—</span>
               )}
             </td>
             <td className="text-foreground/70">
-              {dictText(l, `${modelRefName}.${key}.desc`) || <span className="text-foreground/25">—</span>}
+              {dictText(l, `${modelRefName}.${key}.desc`) || <span className="text-foreground/60">—</span>}
             </td>
           </tr>
         ),

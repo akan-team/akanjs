@@ -419,7 +419,8 @@ describe("printer and transcript agree", () => {
       { type: "turn_end", turnId: "t1", stopReason: "truncated" },
     ];
     let printed = "";
-    const printer = new CodeAgentStreamPrinter({ write: (text) => (printed += text) });
+    const said = (text: string) => (printed += text);
+    const printer = new CodeAgentStreamPrinter({ write: said, warn: said });
     const transcript = new CodeTranscript();
     let seq = 0;
     for (const body of session) {

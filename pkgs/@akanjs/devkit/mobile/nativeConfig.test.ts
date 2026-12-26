@@ -107,7 +107,11 @@ describe("NativeConfig.build", () => {
       backgroundColor: "#000000",
       devtools: true,
     });
-    expect(build({ desktop: { publisher: "Leading Flight" } }).desktop?.publisher).toBe("Leading Flight");
+    const msix = { identity: "LeadingFlight.Board", publisher: "CN=Leading Flight" };
+    expect(build({ desktop: { publisher: "Leading Flight", msix } }).desktop).toMatchObject({
+      publisher: "Leading Flight",
+      msix,
+    });
   });
 
   test("turns the minimal app's push target into the runtime's config, single-instance carrying its link scheme", () => {
@@ -123,7 +127,14 @@ describe("NativeConfig.build", () => {
 
     expect(warnings).toEqual([]);
     expect(config).toEqual({
-      app: { id: "com.minimal.dev.app", name: "minimal", fileName: "minimal", version: "0.0.1", build: 1 },
+      app: {
+        id: "com.minimal.dev.app",
+        name: "minimal",
+        fileName: "minimal",
+        version: "0.0.1",
+        build: 1,
+        locales: ["en", "ko"],
+      },
       web: { dir: "/repo/dist/native/minimal/default/web" },
       plugins: [...BASE_PLUGINS, "single-instance", "push"],
       capabilities: [
@@ -158,7 +169,14 @@ describe("NativeConfig.build", () => {
 
     expect(warnings).toEqual([]);
     expect(config).toEqual({
-      app: { id: "com.portal.admin", name: "Portal Admin", fileName: "portal-admin", version: "2.1.0", build: 42 },
+      app: {
+        id: "com.portal.admin",
+        name: "Portal Admin",
+        fileName: "portal-admin",
+        version: "2.1.0",
+        build: 42,
+        locales: ["en", "ko"],
+      },
       web: { dir: "/repo/dist/native/portal/admin/web" },
       plugins: [...BASE_PLUGINS, "camera", "geolocation", "contacts", "iap"],
       capabilities: [
@@ -210,6 +228,20 @@ describe("NativeConfig.build", () => {
     expect(config.deepLinks).toEqual({
       domains: [{ host: "portal.example", pathPrefixes: ["/admin", "/en/admin", "/ko/admin"] }],
     });
+  });
+
+  test("the app says which languages it has, its default first", () => {
+    const { config } = NativeConfig.build({
+      appPath: "/repo/apps/portal",
+      target: adminTarget,
+      webDir: "/web",
+      contributions: [],
+      locales: ["en", "ko", "ja"],
+      i18n: { defaultLocale: "ko" },
+      platform: "ios",
+    });
+
+    expect(config.app.locales).toEqual(["ko", "en", "ja"]);
   });
 
   test("a plugin that claims a permission replaces the builtin one and adds its Android entries", () => {
@@ -383,13 +415,13 @@ describe("NativeConfig.build", () => {
     const idOn = (platform: "ios" | "android") =>
       NativeConfig.build({
         appPath: "/repo/apps/portal",
-        target: { ...adminTarget, appId: { ios: "com.puffinplanet.admin", android: "com.portal.admin" } },
+        target: { ...adminTarget, appId: { ios: "com.acme.admin", android: "com.portal.admin" } },
         webDir: "/web",
         contributions: [],
         locales: ["en"],
         platform,
       }).config.app.id;
-    expect([idOn("ios"), idOn("android")]).toEqual(["com.puffinplanet.admin", "com.portal.admin"]);
+    expect([idOn("ios"), idOn("android")]).toEqual(["com.acme.admin", "com.portal.admin"]);
   });
 
   test("the runtime accepts both configs as they are", async () => {
@@ -474,7 +506,7 @@ describe("NativeConfig.build", () => {
     expect(config.plugins).toEqual([...BASE_PLUGINS, kiosk]);
   });
 
-  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture and Android autoplay", async () => {
+  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture, Android autoplay and its target", async () => {
     const root = await makeTempRoot();
     const { config } = NativeConfig.build({
       appPath: root,
@@ -482,7 +514,7 @@ describe("NativeConfig.build", () => {
         ...minimalTarget,
         permissions: [],
         deepLinks: undefined,
-        android: { autoplay: true },
+        android: { autoplay: true, targetSdk: 37 },
         desktop: {
           recovery: "reload",
           window: { fullscreen: true, skipTaskbar: true },
@@ -504,7 +536,12 @@ describe("NativeConfig.build", () => {
       webview2: "standalone",
       bin: root,
     });
-    expect(config.android).toEqual({ debugAppIdSuffix: ".debug", debugAppNameSuffix: " Dev", autoplay: true });
+    expect(config.android).toEqual({
+      debugAppIdSuffix: ".debug",
+      debugAppNameSuffix: " Dev",
+      autoplay: true,
+      targetSdk: 37,
+    });
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);

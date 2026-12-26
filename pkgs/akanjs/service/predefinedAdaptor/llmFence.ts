@@ -1,4 +1,5 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { AgentSecret } from "../agentSecret";
 import type { AgentWireContext } from "./llm.adaptor";
 
 export interface LlmFenceKind {
@@ -9,7 +10,6 @@ export interface LlmFenceKind {
 //? Security: text a turn carries beside the conversation is data, so it reaches the model in a user turn between two
 //? lines only this class writes. Not exported from the package: an adaptor calls `LlmContext`.
 export class LlmFence {
-  static readonly #key = randomBytes(32);
   static readonly #unseen = /\p{Default_Ignorable_Code_Point}/gu;
   static readonly context: LlmFenceKind = {
     tag: "turn-context",
@@ -46,9 +46,10 @@ export class LlmFence {
   //? Security: rehashed until the body holds no copy of it, so no value can write the line that closes its own fence.
   //? Compared case- and width-folded and without the code points that never show: a closing line in capitals, in
   //? full-width letters or with a zero-width space between two letters reads as the same line.
-  //? Keyed with a secret of this process, so whoever writes the body cannot work the line out ahead, in look-alike
-  //? letters either. The same body still gets the same line in every request this process sends: text that rides
-  //? every later turn must not change between requests, or the provider's prefix cache ends at it.
+  //? Keyed with a secret of the app's servers, so whoever writes the body cannot work the line out ahead, in look-alike
+  //? letters either. The same body still gets the same line from every replica, before a restart and after: text that
+  //? rides every later turn must not change between requests, or the provider's prefix cache ends at it, and Claude's
+  //? thinking counts as bound to another conversation.
   static boundaryOf(body: string, digest: (salted: string) => string = LlmFence.#keyed): string {
     const held = LlmFence.#folded(body);
     let boundary = digest(body).slice(0, 8);
@@ -61,6 +62,6 @@ export class LlmFence {
   }
 
   static #keyed(text: string): string {
-    return createHmac("sha256", LlmFence.#key).update(text).digest("hex");
+    return createHmac("sha256", AgentSecret.keyFor("akan.agent.fence.v1")).update(text).digest("hex");
   }
 }

@@ -9,7 +9,7 @@ export interface FolderIndex {
   folder: vscode.WorkspaceFolder;
   index: AkanIndex;
   source: string;
-  watcher: vscode.FileSystemWatcher;
+  watcher: vscode.Disposable;
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? (error.stack ?? error.message) : String(error));
@@ -39,6 +39,12 @@ export class WorkspaceIndex implements vscode.Disposable {
       this.#changed,
       vscode.workspace.onDidChangeTextDocument((event) => this.#scheduleEdit(event.document)),
       vscode.workspace.onDidCloseTextDocument((document) => this.#reloadFromDisk(document.uri)),
+      vscode.workspace.onDidDeleteFiles(({ files }) => {
+        for (const uri of files) this.#reloadFromDisk(uri);
+      }),
+      vscode.workspace.onDidRenameFiles(({ files }) => {
+        for (const uri of files.flatMap(({ oldUri, newUri }) => [oldUri, newUri])) this.#reloadFromDisk(uri);
+      }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.rebuild()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => void this.rebuild()),
     );
@@ -87,18 +93,29 @@ export class WorkspaceIndex implements vscode.Disposable {
 
   async #indexFolder(folder: vscode.WorkspaceFolder, generation: number) {
     const started = Date.now();
-    const watcher = vscode.workspace.createFileSystemWatcher(
+    const sources = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(folder, WorkspaceIndexHost.sourceGlob),
     );
+    const folders = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(folder, WorkspaceIndexHost.folderGlob),
+      false,
+      true,
+    );
+    const watcher = vscode.Disposable.from(sources, folders);
     const touched = new Map<string, vscode.Uri>();
     let entry: FolderIndex | undefined;
     const onDisk = (uri: vscode.Uri) => {
       if (entry) this.#reloadFromDisk(uri, entry);
       else touched.set(uri.toString(), uri);
     };
-    watcher.onDidCreate(onDisk);
-    watcher.onDidChange(onDisk);
-    watcher.onDidDelete(onDisk);
+    const inFolder = (uri: vscode.Uri) => {
+      if (!WorkspaceIndexHost.isIndexed(folder.uri.fsPath, uri.fsPath)) onDisk(uri);
+    };
+    sources.onDidCreate(onDisk);
+    sources.onDidChange(onDisk);
+    sources.onDidDelete(onDisk);
+    folders.onDidCreate(inFolder);
+    folders.onDidDelete(inFolder);
     try {
       const files = await this.#host.sourcesOf(folder.uri.fsPath);
       if (!files.length || generation !== this.#generation) {
@@ -146,19 +163,24 @@ export class WorkspaceIndex implements vscode.Disposable {
   }
 
   #reloadFromDisk(uri: vscode.Uri, owner?: FolderIndex) {
-    const entry = uri.scheme === "file" ? this.#host.indexedEntryOf(uri.fsPath, owner) : undefined;
+    const entry = uri.scheme === "file" ? (owner ?? this.#host.entryOf(uri.fsPath)) : undefined;
     if (!entry) return;
-    const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
-    if (open?.isDirty) return;
+    const reloaded = this.#host.sourcesAt(uri.fsPath, entry).filter((fileName) => this.#reloadFile(fileName, entry));
+    if (reloaded.length) this.#changed.fire();
+  }
+
+  #reloadFile(fileName: string, entry: FolderIndex) {
+    const target = vscode.Uri.file(fileName).toString();
+    const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === target);
+    if (open?.isDirty) return false;
     let text: string | undefined;
     try {
-      text = readFileSync(uri.fsPath, "utf8");
+      text = readFileSync(fileName, "utf8");
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) return;
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) return false;
       text = undefined;
     }
-    this.#host.update(uri.fsPath, text, entry);
-    this.#changed.fire();
+    return this.#host.update(fileName, text, entry);
   }
 
   dispose() {

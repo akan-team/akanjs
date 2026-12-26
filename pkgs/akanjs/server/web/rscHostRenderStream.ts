@@ -1,17 +1,27 @@
 import { AkanError } from "akanjs/base";
 import type { AkanTheme } from "akanjs/fetch";
+import type { ContentEncoding } from "../contentEncoding";
 import type { RouteCacheRenderState } from "../shared/cachePolicy";
 import type { RscTraceMetadata, SsrLateControl } from "../shared/ssrTypes";
+import { type Unready, UnreadyAnswer } from "../shared/unready";
 import type { RscWorkerErrorCode } from "./rscWorkerProcess";
 
 // A bounded queue guard, not backpressure: a host that cannot drain IPC chunks fails the render instead of buffering.
 const DEFAULT_RSC_HOST_MAX_PENDING_CHUNKS = 256;
 
+interface RscRenderMeta {
+  theme?: AkanTheme;
+  status?: number;
+  unready?: Unready | null;
+  trace?: RscTraceMetadata;
+  encoding?: ContentEncoding;
+}
+
 export interface RscPending {
   onChunk: (data: Uint8Array) => void;
   onEnd: () => void;
-  onError: (message: string, code?: RscWorkerErrorCode) => void;
-  onMeta?: (meta: { theme?: AkanTheme; status?: number; trace?: RscTraceMetadata }) => void;
+  onError: (message: string, code?: RscWorkerErrorCode, unready?: Unready | null) => void;
+  onMeta?: (meta: RscRenderMeta) => void;
   onTheme?: (theme: AkanTheme | undefined) => void;
   onCacheState?: (state: RouteCacheRenderState) => void;
   onRedirect?: (location: string, method: RscRedirectMethod, status: RscRedirectStatus) => void;
@@ -29,7 +39,10 @@ export type RscRenderResult =
       stream: ReadableStream<Uint8Array>;
       theme?: AkanTheme;
       status?: number;
+      unready?: Unready | null;
       trace?: RscTraceMetadata;
+      /** What the bytes of `stream` are written in, when the caller asked for it. */
+      encoding?: ContentEncoding;
       lateControl: Promise<SsrLateControl | null>;
       cacheState: Promise<RouteCacheRenderState>;
       cancel: (reason?: unknown) => void;
@@ -47,11 +60,8 @@ export interface RscHostRenderStreamInput {
   onPendingChunkOverflow?: () => void;
 }
 
-interface RscHostRenderState {
+interface RscHostRenderState extends RscRenderMeta {
   settled: boolean;
-  theme?: AkanTheme;
-  status?: number;
-  trace?: RscTraceMetadata;
   pendingChunks: number;
 }
 
@@ -148,7 +158,9 @@ function createRscHostPending({
     onMeta: (meta) => {
       render.theme = meta.theme;
       render.status = meta.status;
+      render.unready = meta.unready;
       render.trace = meta.trace;
+      render.encoding = meta.encoding;
       settleStream();
     },
     onTheme: (next) => {
@@ -176,11 +188,11 @@ function createRscHostPending({
       settleStream();
       controller.close();
     },
-    onError: (msg, code = "rscWorkerFailed") => {
+    onError: (msg, code = "rscWorkerFailed", unready = null) => {
       settleLateControl(null);
       settleCacheState({ cacheable: false, reason: "error" });
       cleanupAbortListener();
-      const error = new AkanError(code, msg);
+      const error = new AkanError(code, msg, unready ? { statusCode: UnreadyAnswer.status, data: unready } : {});
       if (!render.settled) {
         render.settled = true;
         reject(error);
@@ -259,7 +271,9 @@ export function createRscHostRenderStream(input: RscHostRenderStreamInput): Prom
               return render.theme;
             },
             status: render.status,
+            unready: render.unready,
             trace: render.trace,
+            encoding: render.encoding,
             lateControl,
             cacheState,
             cancel: cancelRender,

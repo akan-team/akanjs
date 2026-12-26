@@ -101,12 +101,10 @@ export class MiddlewareChain {
     const cached = byEnv.get(env);
     if (cached) return cached;
     // A rejected setup is evicted, not cached, so the next request retries instead of the endpoint staying poisoned.
-    const handler = Promise.resolve(new MiddlewareCls().use(env) as PromiseOrObject<MiddlewareHandler>).catch(
-      (error: unknown) => {
-        byEnv.delete(env);
-        throw error;
-      },
-    );
+    const handler = Promise.resolve(new MiddlewareCls().use(env)).catch((error: unknown) => {
+      byEnv.delete(env);
+      throw error;
+    });
     byEnv.set(env, handler);
     return handler;
   }

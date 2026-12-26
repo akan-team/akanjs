@@ -30,6 +30,6 @@
     "sources": ["android/*.kt"],
     "class": "com.akanjs.plugins.localnotifications.LocalNotificationsPlugin",
     "permissions": ["android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED"],
-    "applicationXml": "<receiver android:name=\"com.akanjs.plugins.localnotifications.LocalNotificationReceiver\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\" /><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" /></intent-filter></receiver>"
+    "applicationXml": "<receiver android:name=\"com.akanjs.plugins.localnotifications.LocalNotificationReceiver\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\" /><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" /><action android:name=\"android.intent.action.TIMEZONE_CHANGED\" /><action android:name=\"android.intent.action.TIME_SET\" /></intent-filter></receiver>"
   }
 }

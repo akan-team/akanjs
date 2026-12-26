@@ -1,4 +1,6 @@
 import { type CookieEntry, CookieJar } from "../common/cookieJar";
+import { parseAkanI18nEnv } from "../common/localeConfig";
+import { RequestLocale } from "../common/requestLocale";
 
 export type { CookieEntry };
 
@@ -8,6 +10,8 @@ export interface AkanRequestPolicy {
   routeId?: string;
   cacheable?: boolean;
   revalidate?: number | false;
+  /** The time the page asked to be kept, in place of the server's. */
+  ttlSeconds?: number;
   tags: Set<string>;
 }
 
@@ -36,6 +40,8 @@ export interface AkanRequestStore {
   needsBrowser?: boolean;
   renderSearch?: string;
   scriptHashes?: Set<string>;
+  /** The locale dates are written in: the page's own, until the render calls `dayjs.locale(name)`. */
+  dateLocale?: string;
 }
 
 export interface RequestStorage {
@@ -72,8 +78,17 @@ export function createRequestStore(
   request: Request,
   policy: Partial<Omit<AkanRequestPolicy, "tags">> = {},
 ): AkanRequestStore {
+  const { locale } = RequestLocale.resolve(
+    {
+      localeHeader: request.headers.get("x-locale"),
+      pathHeader: request.headers.get("x-path"),
+      pathname: new URL(request.url).pathname,
+    },
+    parseAkanI18nEnv(),
+  );
   return {
     request,
+    dateLocale: locale,
     queryCache: new Map(),
     queryLog: [],
     policy: { tags: new Set(), ...policy },

@@ -108,7 +108,7 @@ export class NativeConfig {
     ];
     const { entitlements, infoPlist } = target.desktop ?? {};
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
-    const native = NativeConfig.#compact({ ios, macos, android, resources });
+    const native = NativeConfig.#compact({ values: target.values, ios, macos, android, resources });
     const push = NativeConfig.#push(target, abs);
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
     const background = target.backgroundColor;
@@ -126,6 +126,7 @@ export class NativeConfig {
         fileName: target.fileName ?? folderFileName(path.basename(appPath)),
         version: target.version,
         build: target.buildNum,
+        locales: [...new Set([...(i18n?.defaultLocale ? [i18n.defaultLocale] : []), ...locales])],
       },
       web: { dir: webDir },
       plugins,
@@ -180,6 +181,7 @@ export class NativeConfig {
         ...DEBUG_SUFFIXES,
         ...(googleServices ? { googleServices: abs(googleServices) } : {}),
         ...(target.android?.autoplay ? { autoplay: true } : {}),
+        ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
     } satisfies Pick<AkanNativeConfig, "ios" | "android">;
   }
@@ -270,6 +272,7 @@ export class NativeConfig {
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
       publisher: desktop?.publisher,
+      msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
       server,
       bin,

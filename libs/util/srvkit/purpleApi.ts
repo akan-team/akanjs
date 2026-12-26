@@ -1,4 +1,5 @@
-import { dayjs } from "akanjs/base";
+import { createHmac, randomBytes } from "node:crypto";
+import { outsideCall } from "akanjs/server";
 import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
@@ -10,23 +11,17 @@ export interface PurpleApiOptions {
   apiKey: string;
   apiSecret: string;
 }
-interface SolapiMessageService {
-  send(message: { from: string; to: string; text: string }, options: { scheduledDate: string }): Promise<unknown>;
-}
-interface SolapiModule {
-  SolapiMessageService: new (apiKey: string, apiSecret: string) => SolapiMessageService;
+interface SolapiAnswer {
+  errorCode?: string;
+  errorMessage?: string;
+  failedMessageList?: { statusCode?: string; statusMessage?: string }[];
 }
 export class PurpleApi extends adapt("purpleApi", ({ env }) => ({
   options: env((options: ModulesOptions) => options.message),
 })) {
-  static #solapiLoad: Promise<SolapiModule> | null = null;
-
-  static #loadSolapi() {
-    PurpleApi.#solapiLoad ??= import("solapi") as Promise<SolapiModule>;
-    return PurpleApi.#solapiLoad;
-  }
-
-  #message: SolapiMessageService | null = null;
+  static readonly #sendUrl = "https://api.solapi.com/messages/v4/send-many/detail";
+  static readonly #timeoutMs = 20_000;
+  static readonly #unreachedCodes = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"];
 
   get configured() {
     return !!this.options;
@@ -35,12 +30,40 @@ export class PurpleApi extends adapt("purpleApi", ({ env }) => ({
     if (!this.options) throw new Err("util.error.adaptorNotConfigured", { adaptor: "PurpleApi", option: "message" });
     return this.options;
   }
-  async #getMessage() {
+  #authorization() {
     const { apiKey, apiSecret } = this.#requireOptions();
-    this.#message ??= new (await PurpleApi.#loadSolapi()).SolapiMessageService(apiKey, apiSecret);
-    return this.#message;
+    const date = new Date().toISOString();
+    const salt = randomBytes(16).toString("hex");
+    const signature = createHmac("sha256", apiSecret).update(`${date}${salt}`).digest("hex");
+    return `HMAC-SHA256 apiKey=${apiKey}, date=${date}, salt=${salt}, signature=${signature}`;
   }
-  async send(to: string, text: string, at = new Date()) {
+  #failed(key: "util.error.textNotSent" | "util.error.textUnanswered", to: string, why: string, cause?: unknown) {
+    this.logger.error(`send to ***${to.slice(-4)}: ${why}`);
+    return Object.assign(new Err(key, undefined, { statusCode: 500 }), { cause });
+  }
+  //? Asked once and never again: a text whose answer was lost may be on its way. The provider's own SDK waits without a
+  //? limit and sends the text up to three times more when the connection breaks.
+  async #ask(message: { from: string; to: string; text: string }, at?: Date) {
+    const body = JSON.stringify({ messages: [message], ...(at ? { scheduledDate: at.toISOString() } : {}) });
+    const headers = { "Content-Type": "application/json", Authorization: this.#authorization() };
+    let response: Response;
+    try {
+      const signal = AbortSignal.timeout(PurpleApi.#timeoutMs);
+      response = await fetch(PurpleApi.#sendUrl, { method: "POST", headers, body, signal });
+      if (response.ok) return ((await response.json()) ?? {}) as SolapiAnswer;
+    } catch (error) {
+      const { code, message: why } = error as { code?: unknown; message?: string };
+      if (PurpleApi.#unreachedCodes.includes(String(code)))
+        throw this.#failed("util.error.textNotSent", message.to, `the provider was not reached: ${why}`, error);
+      throw this.#failed("util.error.textUnanswered", message.to, `it may or may not have gone: ${why}`, error);
+    }
+    const { status } = response;
+    if (status >= 500)
+      throw this.#failed("util.error.textUnanswered", message.to, `it may or may not have gone: answered ${status}`);
+    const { errorCode = "", errorMessage = "" } = ((await response.json().catch(() => null)) ?? {}) as SolapiAnswer;
+    return { failedMessageList: [{ statusCode: `${status} ${errorCode}`, statusMessage: errorMessage }] };
+  }
+  async send(to: string, text: string, at?: Date) {
     if (PreviewMode.isOn()) {
       this.logger.info(`send skipped in a preview: ***${to.slice(-4)} (${text.length} chars)`);
       return true;
@@ -50,11 +73,13 @@ export class PurpleApi extends adapt("purpleApi", ({ env }) => ({
       this.logger.debug(`send suppressed in the signal-test harness: ***${to.slice(-4)}`);
       return true;
     }
-    const message = await this.#getMessage();
-    await message.send(
-      { from: phone, to: to.replace(/-/g, ""), text },
-      { scheduledDate: dayjs(at).format("YYYY-MM-DD HH:mm:ss") },
-    );
+    await outsideCall("sms", async () => {
+      const { failedMessageList = [] } = await this.#ask({ from: phone, to: to.replace(/-/g, ""), text }, at);
+      const [refused] = failedMessageList;
+      if (!refused) return;
+      const why = [refused.statusCode, refused.statusMessage].filter(Boolean).join(" ").trim();
+      throw this.#failed("util.error.textNotSent", to, `the provider refused it: ${why}`);
+    });
     //? Never log the text (it carries one-time codes) or the full number.
     this.logger.info(`send: ***${to.slice(-4)} (${text.length} chars)`);
     return true;

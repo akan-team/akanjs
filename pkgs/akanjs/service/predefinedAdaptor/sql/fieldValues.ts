@@ -1,4 +1,4 @@
-import { dayjs, FIELD_META } from "akanjs/base";
+import { applyFnToArrayObjects, dayjs, FIELD_META, getNonArrayModel } from "akanjs/base";
 import { defaultPlanOf, FieldPlan, type FieldPlanEntry, missingFieldValue } from "akanjs/constant";
 import { decodeDateValue } from "./values";
 
@@ -7,7 +7,7 @@ const embeddedPlanOf = ({ field, isClass, isRelationRef }: FieldPlanEntry): Fiel
 
 const decodeMapValue = (value: unknown, of: unknown) => {
   if (value === undefined || value === null) return value;
-  if (of === Date) return decodeDateValue(value);
+  if (getNonArrayModel(of)[0] === Date) return applyFnToArrayObjects(value, decodeDateValue);
   return value;
 };
 
@@ -20,8 +20,10 @@ const decodeNestedValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   const result: Record<string, unknown> = {};
   for (const nestedEntry of plan.entries) {
     const nested = source[nestedEntry.key];
-    result[nestedEntry.key] =
-      nested === undefined ? missingFieldValue(defaults, nestedEntry.key) : decodeFieldValue(nested, nestedEntry);
+    const isMissing = nested === undefined || (nested === null && !nestedEntry.field.nullable);
+    result[nestedEntry.key] = isMissing
+      ? missingFieldValue(defaults, nestedEntry.key)
+      : decodeFieldValue(nested, nestedEntry);
   }
   for (const [key, nested] of Object.entries(source)) {
     if (!(key in result)) result[key] = nested;

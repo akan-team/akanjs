@@ -4,17 +4,9 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
   return {
     filename: "Task.Zone.tsx",
     content: `"use client";
-import { type cnst, Task, usePage } from "@apps/${dict.appName}/client";
-import { jellyButtonRecipe } from "@apps/${dict.appName}/ui";
+import { type cnst, Task } from "@apps/${dict.appName}/client";
 import type { ClientInit, ClientView } from "akanjs/fetch";
-import { Link, Load } from "akanjs/ui";
-
-// ===== Task.Zone.tsx =====
-// Convention: lib/<module>/ — PascalCase .tsx, Zone suffix = composition layer between pages and UI.
-// Zone components use Load.Units / Load.View from akanjs/ui — the framework convention for data-bound zones.
-// Takes ClientInit / ClientView props from page loader — data is fetched server-side.
-// Uses usePage().l() for i18n — the framework convention for dictionary-based translations.
-// Invoked directly from page components: <Task.Zone.Card init={...} />, <Task.Zone.View view={...} />.
+import { Load } from "akanjs/ui";
 
 interface CardProps {
   className?: string;
@@ -22,21 +14,11 @@ interface CardProps {
 }
 
 export const Card = ({ className, init }: CardProps) => {
-  const { l } = usePage();
   return (
     <Load.Units
       className={className}
       init={init}
-      renderEmpty={() => (
-        <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <div className="text-lg text-foreground/40">{l("task.taskNoTasks")}</div>
-          <Link href="/task/new">
-            <button type="button" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
-              {l("task.taskCreateFirst")}
-            </button>
-          </Link>
-        </div>
-      )}
+      renderEmpty={() => <Task.Unit.Empty />}
       renderItem={(task) => <Task.Unit.Card key={task.id} task={task} href={\`/task/\${task.id}\`} />}
     />
   );

@@ -174,6 +174,19 @@ describe("DictionaryTextGroups", () => {
     expect((await fileOf("module3")).later).toEqual([files[built.groups?.["module3#error"] ?? -1]?.url ?? ""]);
   });
 
+  test("a field named like something every object has keeps its text, and gives none to other objects", () => {
+    const page = JSON.parse(
+      '{"kit":{"constructor":{"t":"Builder"},"__proto__":{"t":"Origin"},"toString":{"t":"Text"}}}',
+    );
+    const groups = DictionaryTextGroups.of(page);
+    expect(JSON.stringify(DictionaryTextGroups.assemble(groups, Object.keys(groups)))).toBe(JSON.stringify(page));
+    expect([Object, {}, Object.prototype.toString].map((one) => Object.hasOwn(one, "t"))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
   test("cutting a dictionary and putting its groups together again loses nothing", () => {
     const groups = DictionaryTextGroups.of(large);
     expect(textsOf(DictionaryTextGroups.assemble(groups, Object.keys(groups)))).toEqual(textsOf(large));

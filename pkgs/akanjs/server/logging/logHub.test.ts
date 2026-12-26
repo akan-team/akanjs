@@ -131,6 +131,20 @@ describe("LogHub suppression", () => {
     hub.close();
   });
 
+  test("a machine's clock set back opens a new window instead of folding every repeat until it caught up", () => {
+    let now = 3_600_000;
+    const hub = new LogHub({ suppressPerSecond: 1, now: () => now });
+    for (let idx = 0; idx < 3; idx += 1) hub.ingest(record("loop warn"));
+    now = 0;
+    hub.ingest(record("loop warn"));
+    expect(hub.history({}).entries.map((entry) => entry.record.message)).toEqual([
+      "loop warn",
+      "loop warn (suppressed 2 identical lines within 1s)",
+      "loop warn",
+    ]);
+    hub.close();
+  });
+
   test("raw lines are never suppressed", () => {
     const hub = new LogHub({ suppressPerSecond: 1 });
     for (let idx = 0; idx < 3; idx += 1) hub.ingest(record("banner", { level: null, sev: 0 }));

@@ -86,6 +86,7 @@ export {
   type NavigationIntent,
   type PageActivity,
   type PageActivityState,
+  type PageCacheConfig,
   type PageConfig,
   type PageLoadingProps,
   type PageLoadingRender,
@@ -234,7 +235,8 @@ export {
 } from "./rscNavigation";
 export { ScreenBreakpoint } from "./screenBreakpoint";
 export { scriptHashes, scriptNonce } from "./scriptPolicy";
-export { type SetServerOriginOption, serverKeyOf, setServerOrigin } from "./serverOrigin";
+export { serverKeyOf } from "./serverKey";
+export { type SetServerOriginOption, setServerOrigin } from "./serverOrigin";
 export { sharedContext } from "./sharedContext";
 export { type ShellMessage, ShellState, type ShellStateValue } from "./shellState";
 export { secretStorage, storage } from "./storage";

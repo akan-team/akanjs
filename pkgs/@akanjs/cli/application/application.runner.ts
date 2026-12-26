@@ -10,6 +10,7 @@ import { resolveSignalTestPreloadPath } from "@akanjs/devkit/app/applicationTest
 import { type App, assertPromptable, type Exec, runner, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
 import type { DevStdioMode } from "@akanjs/devkit/incrementalBuilder";
+import { NewName } from "@akanjs/devkit/workflow/newName";
 import { AppInfo } from "@akanjs/devkit/workspace/scanInfo";
 import { SlicePlanner } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, type LogRecord } from "akanjs/common";
@@ -44,10 +45,11 @@ export class ApplicationRunner extends runner("application") {
       dict: { appName },
       options: { libs },
     });
+    const module = NewName.ownModuleOf(appName);
     await workspace.applyTemplate({
-      basePath: `apps/${appName}/lib/_${appName}`,
+      basePath: `apps/${appName}/lib/_${module}`,
       template: "service",
-      dict: { model: appName, serverMode: "batch", sysType: "app" },
+      dict: { model: module, serverMode: "batch", sysType: "app" },
     });
     return AppExecutor.from(workspace, appName);
   }

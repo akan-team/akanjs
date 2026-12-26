@@ -3,11 +3,11 @@ import { type Dayjs, type DefaultPrimitiveName, PrimitiveRegistry, type Primitiv
 import { usePage } from "akanjs/client";
 import { type ConstantCls, ConstantRegistry } from "akanjs/constant";
 import type { SerializedArg } from "akanjs/signal";
-import { st } from "akanjs/store";
 import { type ChangeEvent, type ReactNode, useId } from "react";
 import { AiOutlineDelete, AiOutlinePlus } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
 import { FieldNamingProvider, FieldPart, useControlName } from "../controlName";
+import { Copy } from "../Copy";
 import { DatePicker } from "../DatePicker";
 import { Input } from "../Input";
 import { dictText, docDash, docUi } from "../Reference";
@@ -70,14 +70,6 @@ interface ArgTableProps {
 const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
   const { l, lang } = usePage();
   useApiDescriptions(lang);
-  const onCopy = (text: string) => {
-    void navigator.clipboard.writeText(text);
-    st.do.showMessage({
-      content: l.trans({ ko: "클립보드에 복사되었습니다.", en: "Copied to clipboard." }),
-      type: "success",
-      duration: 3,
-    });
-  };
   return (
     <table className={docUi.tableClass}>
       <thead>
@@ -98,7 +90,7 @@ const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
             <tr key={idx}>
               <td>
                 <div className="font-mono font-medium">{arg.name}</div>
-                {label ? <div className="text-xs text-foreground/45">{label}</div> : null}
+                {label ? <div className="text-xs text-foreground/60">{label}</div> : null}
               </td>
               <td>
                 <ObjectType objRef={argRef as ConstantCls} arrDepth={arg.arrDepth ?? 0} nullable={arg.nullable} />
@@ -108,15 +100,14 @@ const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
                   <div className="flex max-w-56 flex-wrap gap-1">
                     {argEnum.map((opt, idx) => (
                       <Tooltip content={l._(`${arg.enum}.${opt}`)} key={idx} variant="primary">
-                        <button
-                          className={buttonRecipe({ variant: "outline", size: "xs" }, "font-mono")}
-                          onClick={() => {
-                            onCopy(opt.toString());
-                          }}
-                          type="button"
-                        >
-                          {opt}
-                        </button>
+                        <Copy text={opt.toString()}>
+                          <button
+                            className={buttonRecipe({ variant: "outline", size: "xs" }, "font-mono")}
+                            type="button"
+                          >
+                            {opt}
+                          </button>
+                        </Copy>
                       </Tooltip>
                     ))}
                   </div>
@@ -203,7 +194,7 @@ const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: Ar
               </FieldPart>
               <button
                 aria-label={l("base.removeItem", { name: `${rowLabel} ${idx + 1}` })}
-                className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/50")}
+                className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/60")}
                 onClick={() => {
                   onChange([...(value.slice(0, idx) as string[]), ...(value.slice(idx + 1) as string[])]);
                 }}
@@ -279,7 +270,7 @@ const ArgInt = ({ value, onChange }: ArgIntProps) => {
       inputClassName="w-full font-mono"
       value={value}
       onChange={(value) => {
-        onChange(value ?? 0);
+        onChange(value ?? Number.NaN);
       }}
       validate={(e) => true}
     />
@@ -297,7 +288,7 @@ const ArgFloat = ({ value, onChange }: ArgFloatProps) => {
       inputClassName="w-full font-mono"
       value={value}
       onChange={(value) => {
-        onChange(value ?? 0);
+        onChange(value ?? Number.NaN);
       }}
       validate={(e) => true}
     />
@@ -366,7 +357,7 @@ const ArgJson = ({ value, onChange }: ArgJsonProps) => {
     <Input.TextArea
       validate={(e) => true}
       className="w-full"
-      inputClassName="min-h-56 w-full rounded-box border border-border bg-background font-mono text-xs leading-relaxed"
+      inputClassName="min-h-56 w-full rounded-box border border-input bg-background font-mono text-xs leading-relaxed"
       value={value}
       onPressEnter={(value) => {
         onChange(value);

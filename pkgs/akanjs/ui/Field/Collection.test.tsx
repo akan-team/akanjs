@@ -5,14 +5,16 @@ import { mount, mountAsync, setTestEnv } from "../testHelpers.fixture";
 
 let List: typeof import("./Collection").List;
 let Tags: typeof import("./Collection").Tags;
+let TextList: typeof import("./Collection").TextList;
 let ToggleSelect: typeof import("../ToggleSelect").ToggleSelect;
 let Modal: typeof import("../Modal").Modal;
 
 beforeAll(async () => {
   setTestEnv("collectiontest");
   const { registerClientRuntime } = await import("akanjs/client");
-  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l: (key: string) => key }) } as never);
-  ({ List, Tags } = await import("./Collection"));
+  const l = Object.assign((key: string) => key, { trans: ({ en }: { en: string }) => en });
+  registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }) } as never);
+  ({ List, Tags, TextList } = await import("./Collection"));
   ({ ToggleSelect } = await import("../ToggleSelect"));
   ({ Modal } = await import("../Modal"));
 });
@@ -84,7 +86,7 @@ describe("Tags", () => {
   test("a tag typed and left is added", async () => {
     const onChange = mock((_tags: string[]) => undefined);
     const { container, unmount } = await mountAsync(<Tags value={["a"]} onChange={onChange} />);
-    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "New Tag")?.click());
+    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "base.newTag")?.click());
     const input = container.querySelector("input");
     const key = Object.keys(input ?? {}).find((name) => name.startsWith("__reactProps$"));
     const props = (input as unknown as { [key: string]: { onChange?: (event: unknown) => void } } | null)?.[key ?? ""];
@@ -104,7 +106,7 @@ describe("Tags", () => {
     );
     try {
       const newTag = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
-        (node) => node.textContent === "New Tag",
+        (node) => node.textContent === "base.newTag",
       );
       act(() => newTag?.click());
       const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
@@ -114,6 +116,11 @@ describe("Tags", () => {
       ];
       if (!input || !props) throw new Error("tag input did not open");
       act(() => props.onChange?.({ target: { value: "draft" } }));
+
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }));
+      });
+      expect(document.querySelector('[role="dialog"] input')).toBe(input);
 
       act(() => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -129,5 +136,15 @@ describe("Tags", () => {
     } finally {
       unmount();
     }
+  });
+});
+
+describe("TextList", () => {
+  test("its add button says so in the page's language and adds an empty row", async () => {
+    const onChange = mock((_texts: string[]) => undefined);
+    const { container, unmount } = await mountAsync(<TextList value={["a"]} onChange={onChange} />);
+    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "+ base.add")?.click());
+    expect(onChange).toHaveBeenCalledWith(["a", ""]);
+    unmount();
   });
 });

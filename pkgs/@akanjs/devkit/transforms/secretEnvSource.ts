@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import type { SecretEnvKind } from "akanjs/server/lifecycle/secretEnv";
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 import { SecretEnvName } from "./secretEnvName";
 import { ServerEnvProfile } from "./serverEnvProfile";
 
@@ -29,7 +29,7 @@ export class SecretEnvSource {
 
   private constructor(file: string, contents: string, mode: SecretEnvMode) {
     this.#file = file;
-    this.#source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    this.#source = parseSource(file, contents, ts.ScriptKind.TS);
     this.#mode = mode;
   }
 

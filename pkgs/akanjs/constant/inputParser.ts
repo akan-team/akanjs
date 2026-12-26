@@ -103,7 +103,7 @@ export class InputParser {
       const fieldPath = `${path}.${entry.key}`;
       const raw = value[entry.key];
       if (raw !== undefined) parsed[entry.key] = InputParser.#field(entry, raw, fieldPath);
-      else if (InputParser.#isRequired(entry.field)) throw new InvalidInputError(fieldPath, null);
+      else if (InputParser.isRequired(entry.field)) throw new InvalidInputError(fieldPath, null);
       else parsed[entry.key] = missingFieldValue(defaults, entry.key);
     }
     return parsed;
@@ -119,7 +119,7 @@ export class InputParser {
       const fieldPath = `${path}.${entry.key}`;
       const raw = value[entry.key];
       if (raw !== undefined) parsed[entry.key] = InputParser.#field(entry, raw, fieldPath);
-      else if (InputParser.#isRequired(entry.field)) throw new InvalidInputError(fieldPath, null);
+      else if (InputParser.isRequired(entry.field)) throw new InvalidInputError(fieldPath, null);
     }
     return parsed;
   }
@@ -151,11 +151,11 @@ export class InputParser {
       ]),
     );
     RequestValue.admit(parsed, path);
-    return parsed;
+    return new Map(Object.entries(parsed));
   }
 
   // The rule `prepareDocument` fills from: a default, an empty array, a constructible scalar, or an open `Any`.
-  static #isRequired(field: ConstantField) {
+  static isRequired(field: ConstantField) {
     if (field.nullable || (field.modelRef as Cls) === Any) return false;
     if (field.default !== null && field.default !== undefined) return false;
     return !(field.isClass && field.isScalar);

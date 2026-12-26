@@ -12,6 +12,7 @@ import {
   createTempApp,
   createTempPackage,
   tempRoots,
+  TestFolders,
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
@@ -181,6 +182,7 @@ describe("WorkspaceScript", () => {
     script.contextScript.mcpInstall = async (...args: unknown[]) => {
       recorder.record("mcpInstall", ...args);
     };
+    script.workspaceRunner.finishWorkspace = async () => undefined;
     script.workspaceRunner.commitWorkspace = async (...args: unknown[]) => {
       recorder.record("commitWorkspace", ...args);
       return { committed: true, repository: "/workspace", identity: null };
@@ -211,6 +213,12 @@ describe("WorkspaceScript", () => {
         "demo",
         { dirname: "local", inPlace: false, init: false, akanVersion: "2.0.0-beta.0", libs: ["util", "shared"] },
       ]);
+      expect(recorder.calls.filter((call) => call.name === "installLibrary").map((call) => call.args.slice(1))).toEqual(
+        [
+          ["util", { commit: false }],
+          ["shared", { commit: false }],
+        ],
+      );
       expect(recorder.calls.find((call) => call.name === "createApplication")?.args).toEqual([
         "demo",
         workspace,
@@ -250,6 +258,11 @@ describe("WorkspaceScript", () => {
     };
 
     await expect(script.createWorkspace("repo", "../x", { init: false })).rejects.toThrow('"../x" is no app name');
+    await expect(script.createWorkspace("repo", "task", { init: false })).rejects.toThrow("the sample's lib/task");
+    await expect(script.createWorkspace("repo", "task", { init: false, sample: false })).rejects.toThrow("stopped");
+    expect(recorder.names()).toEqual(["version", "createWorkspace"]);
+    recorder.calls.length = 0;
+    await expect(script.createWorkspace("repo", "shared", { installLibs: true })).rejects.toThrow("libs/shared");
     expect(recorder.names()).toEqual([]);
   });
 
@@ -269,6 +282,7 @@ describe("WorkspaceScript", () => {
     script.packageScript.version = async () => "2.0.0-beta.0";
     script.agentScript.agent = async () => {};
     script.contextScript.mcpInstall = async () => {};
+    script.workspaceRunner.finishWorkspace = async () => undefined;
     script.workspaceRunner.commitWorkspace = async () => ({
       committed: true,
       repository: "/workspace",
@@ -307,6 +321,7 @@ describe("WorkspaceScript", () => {
     script.contextScript.mcpInstall = async (...args: unknown[]) => {
       recorder.record("mcpInstall", ...args);
     };
+    script.workspaceRunner.finishWorkspace = async () => undefined;
     script.workspaceRunner.commitWorkspace = async () => ({
       committed: true,
       repository: "/workspace",
@@ -337,6 +352,7 @@ describe("WorkspaceScript", () => {
       recorder.record("createApplication", ...args);
     };
     script.packageScript.version = async () => "2.0.0-beta.0";
+    script.workspaceRunner.finishWorkspace = async () => undefined;
     script.workspaceRunner.commitWorkspace = async () => ({
       committed: true,
       repository: "/workspace",
@@ -370,8 +386,11 @@ describe("WorkspaceScript", () => {
       recorder.calls.filter((call) => call.name === "spinner.succeed").map((call) => call.args[0]);
     spyOn(Logger, "rawLog").mockImplementation(() => undefined);
 
+    script.workspaceRunner.finishWorkspace = async () => undefined;
+
     script.workspaceRunner.commitWorkspace = async () => ({ committed: false, repository: "/repo" });
     await script.createWorkspace("repo", "demo", options);
+    script.workspaceRunner.finishWorkspace = async () => undefined;
     script.workspaceRunner.commitWorkspace = async () => ({
       committed: true,
       repository: "/workspace",
@@ -472,7 +491,7 @@ describe("WorkspaceRunner", () => {
       expect(derived.export({ format: "jwk" }).x).toBe(publicKey);
       await expect(runner.machineKeygen(workspace, "local/keys/cloud.pem")).rejects.toThrow("never overwrites a key");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -585,7 +604,7 @@ describe("WorkspaceRunner", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "has the devcontainer and the README install the CLI at the akanjs version package.json holds then",
+    "has the devcontainer install the CLI at the akanjs version package.json holds then, and the README any release",
     async () => {
       const runner = new WorkspaceRunner();
       stubNpmLatest();
@@ -615,7 +634,8 @@ describe("WorkspaceRunner", () => {
           .find((line) => line.includes("@akanjs/cli")) ?? "";
 
       expect(await installedBy(devcontainer.onCreateCommand)).toBe("@akanjs/cli@2.0.0-beta.0");
-      expect(await installedBy(readmeInstall)).toBe("@akanjs/cli@2.0.0-beta.0");
+      //? Pinned, it would serve this workspace alone: a global CLI of any release runs the one package.json lists.
+      expect(readmeInstall).toBe("bun install -g @akanjs/cli");
       const packageJson = (await Bun.file(`${workspaceRoot}/package.json`).json()) as PackageJson;
       await writeJson(`${workspaceRoot}/package.json`, {
         ...packageJson,
@@ -633,7 +653,6 @@ describe("WorkspaceRunner", () => {
         const { expected, ...fields } = edited;
         await writeJson(`${workspaceRoot}/package.json`, { ...packageJson, devDependencies: undefined, ...fields });
         expect(await installedBy(devcontainer.onCreateCommand)).toBe(expected);
-        expect(await installedBy(readmeInstall)).toBe(expected);
       }
     },
   );
@@ -699,6 +718,84 @@ describe("WorkspaceRunner", () => {
     expect(message).toContain("which a new workspace would overwrite");
     expect(await Bun.file(path.join(target, "package.json")).exists()).toBe(false);
     expect(await Bun.file(path.join(target, "README.md")).text()).toBe("# mine\n");
+  });
+
+  describe("a creation that stopped halfway", () => {
+    const stopped = async () => {
+      stubNpmLatest();
+      const { root } = track(await createTempApp("seed"));
+      const target = path.join(root, "acme");
+      const install = spyOn(WorkspaceExecutor.prototype, "spawn").mockImplementation(async () => {
+        throw new Error("akanjs@2.0.0 failed to resolve");
+      });
+      const create = async (options: { registryUrl?: string; akanVersion?: string; init?: boolean; app?: string }) => {
+        const { app = "demo", ...rest } = options;
+        return await new WorkspaceRunner()
+          .createWorkspace("acme", app, { dirname: root, akanVersion: "2.0.0", ...rest })
+          .then(
+            () => null,
+            (error: Error) => error.message,
+          );
+      };
+      expect(await create({ registryUrl: "https://mirror.example.com" })).toBe("akanjs@2.0.0 failed to resolve");
+      expect(existsSync(path.join(target, "package.json"))).toBe(true);
+      return { target, create, install };
+    };
+
+    test("goes on when the command is run again, also with another registry, version or app", async () => {
+      const { target, create, install } = await stopped();
+      expect(await create({ registryUrl: "https://mirror.example.com" })).toBe("akanjs@2.0.0 failed to resolve");
+
+      install.mockImplementation(async () => "");
+      stubNpmLatest("1.0.1");
+      expect(await create({ registryUrl: "https://registry.npmjs.org", akanVersion: "2.0.1", app: "shop" })).toBeNull();
+
+      const { dependencies, devDependencies } = (await Bun.file(`${target}/package.json`).json()) as PackageJson;
+      expect([dependencies?.akanjs, devDependencies?.["@types/bun"]]).toEqual(["2.0.1", "1.0.1"]);
+      expect(await Bun.file(`${target}/.npmrc`).text()).toBe("registry=https://registry.npmjs.org/\n");
+      expect(await Bun.file(`${target}/README.md`).text()).toContain("akan start shop");
+    });
+
+    test("refuses a file that changed since, names only that one, and leaves it", async () => {
+      const { target, create } = await stopped();
+      await writeText(path.join(target, "README.md"), "# mine\n");
+      await writeText(path.join(target, "apps/demo/keep.ts"), "export {};\n");
+
+      const message = await create({});
+
+      expect(message).toStartWith(`The creation of ${target} stopped halfway`);
+      expect(message).toContain("apps/demo, README.md");
+      expect(message).not.toContain("package.json");
+      expect(await Bun.file(path.join(target, "README.md")).text()).toBe("# mine\n");
+    });
+
+    test("is over once the workspace is finished, so its files are a person's again", async () => {
+      const { target, create, install } = await stopped();
+      install.mockImplementation(async () => "");
+      expect(await create({})).toBeNull();
+      await new WorkspaceRunner().finishWorkspace(
+        WorkspaceExecutor.fromRoot({ workspaceRoot: target, repoName: "acme" }),
+      );
+
+      expect(await create({})).toStartWith(`${target} already holds `);
+    });
+  });
+
+  test("names the registry it cannot reach", async () => {
+    const { root } = track(await createTempApp("seed"));
+    globalThis.fetch = mock(async () => {
+      throw new Error("Unable to connect. Is the computer able to access the url?");
+    }) as never;
+
+    await expect(
+      new WorkspaceRunner().createWorkspace("acme", "demo", {
+        dirname: root,
+        init: false,
+        akanVersion: "2.0.0",
+        registryUrl: "http://127.0.0.1:4873",
+      }),
+    ).rejects.toThrow("Could not reach the npm registry http://127.0.0.1:4873");
+    expect(existsSync(path.join(root, "acme"))).toBe(false);
   });
 
   test("refuses the home folder and a filesystem root before writing anything", async () => {
@@ -894,6 +991,24 @@ describe("WorkspaceRunner", () => {
     expect((await runner.lintGateFailures(pkg, false)).maintainability).toMatchObject([
       { file: "pkgs/@sample/tool/boot.ts", rule: "akan.size.function", path: null },
     ]);
+  });
+
+  test("a breach names the .gitignore line that keeps a recorded baseline from this checkout", async () => {
+    const runner = new WorkspaceRunner();
+    const { root, pkg } = track(await createTempPackage());
+    spyOn(LintCheck, "run").mockResolvedValue(undefined);
+    const body = Array.from({ length: 160 }, (_, idx) => `  // line ${idx}`).join("\n");
+    await writeText(`${root}/pkgs/@sample/tool/boot.ts`, `export function boot() {\n${body}\n}\n`);
+    await writeText(`${root}/.gitignore`, "**/akan.*.json\n");
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd: root }).exitCode).toBe(0);
+    const note =
+      "If another checkout recorded these, its baseline does not reach this one: pkgs/@sample/tool/akan.baseline.json is ignored by git (the pattern **/akan.*.json in .gitignore, line 1)";
+
+    await expect(runner.lint(pkg, createFakeExecutor("workspace") as never, { fix: false })).rejects.toThrow(note);
+    expect((await runner.lintGateFailures(pkg, false)).messages).toEqual([expect.stringContaining(note)]);
+
+    await writeText(`${root}/.gitignore`, "**/akan.app.json\n");
+    expect((await runner.lintGateFailures(pkg, false)).messages).toEqual([]);
   });
 
   test("discovers apps/libs/packages through workspace executors", async () => {

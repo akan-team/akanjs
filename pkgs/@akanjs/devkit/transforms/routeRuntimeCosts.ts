@@ -73,8 +73,16 @@ export class RouteRuntimeCosts {
       .sort((a, b) => b.routes.length * b.bytes - a.routes.length * a.bytes);
   }
 
-  static warnings({ routes, costs = [] }: { routes: number; costs?: readonly RouteRuntimeCost[] }) {
-    return costs.map(({ file, line = 0, message, routes: held, bytes, shared }): RouteRuntimeWarning => ({
+  static warnings({
+    routes,
+    costs = [],
+    unread = [],
+  }: {
+    routes: number;
+    costs?: readonly RouteRuntimeCost[];
+    unread?: readonly RouteRuntimeWarning[];
+  }): RouteRuntimeWarning[] {
+    const measured = costs.map(({ file, line = 0, message, routes: held, bytes, shared }): RouteRuntimeWarning => ({
       file,
       line,
       message: `${held.length} of ${routes} pages load every module's code and texts for this line, ${Math.round(bytes / 1024)} KB more each: ${message}`,
@@ -82,6 +90,7 @@ export class RouteRuntimeCosts {
         ? "some of these pages wait for another line listed here too; `akan quality runtime` names every page"
         : "`akan quality runtime` names every page",
     }));
+    return [...unread, ...measured];
   }
 
   static #isAuthors({ rule, file, routes }: RouteRuntimeCause) {

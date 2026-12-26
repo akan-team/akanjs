@@ -8,28 +8,29 @@ import type {
   SsrManifest,
 } from "akanjs/server/buildContract";
 import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManifest";
+import type { BunPlugin } from "bun";
 import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { ModuleParts } from "../transforms/moduleParts";
 import { readModuleSource } from "../transforms/moduleSource";
 import { loaderFor } from "../transforms/moduleSyntax";
 import { PartModules } from "../transforms/partModules";
-import { ReactIconImports } from "../transforms/reactIconImports";
 import { RouteRuntime } from "../transforms/routeRuntime";
 import type { RouteRuntimeBundle } from "../transforms/routeRuntimeGraph";
 import { type RouteRuntimeBuildReport, RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
-import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { type ClientRuntimeScope, StoreBootstrap } from "../transforms/storeBootstrap";
+import { akanjsFileOf } from "../workspace/akanjsFile";
+import { BrowserBundlePlugins } from "./browserBundlePlugins";
 import { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientBundleTarget, ClientEntryDiscovery, ClientModuleImport } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
 import { type ClientBundleRoot, type ClientEntryPart, ClientRouteRoots } from "./clientRouteRoots";
 import { CsrDevPaths } from "./csrDevPaths";
+import { GeneratedEntry } from "./generatedEntry";
 import { RouteRuntimeCheck } from "./routeRuntimeCheck";
 import { type NarrowedBuild, RouteRuntimeTrials } from "./routeRuntimeTrials";
-import { VendorFileImports } from "./vendorFileImports";
 
 const SSR_CLIENT_ALIAS_EXTERNALS = [
   "react",
@@ -60,6 +61,8 @@ export interface BuildRouteClientOptions {
   sizedEntriesByRoute?: ReadonlyMap<string, readonly string[]>;
   /** The exports each route asks of an entry it loads first; an entry left out, or null, is asked for all of them. */
   askedByRoute?: ReadonlyMap<string, AskedExports>;
+  /** Asked before the app's own in the SSR bundle; see `RouteSignals`. */
+  ssrPlugins?: BunPlugin[];
 }
 
 export interface RouteClientBuildResult extends BuildRouteClientResult {
@@ -100,7 +103,11 @@ export class RouteClientBuilder {
   #entriesByRoute?: ReadonlyMap<string, readonly string[]>;
   #sizedEntriesByRoute?: ReadonlyMap<string, readonly string[]>;
   #askedByRoute?: ReadonlyMap<string, AskedExports>;
-  readonly #parts = new Map<string, ModuleParts | null>();
+  #ssrPlugins: BunPlugin[];
+  #plugins: Promise<BrowserBundlePlugins> | null = null;
+  readonly #exportNames = new Map<string, string[]>();
+  /** By scope and entry: the files standing for it in every bundle of this build that does not keep it whole. */
+  readonly #wrapped = new Map<string, WrappedPart[]>();
 
   constructor(options: BuildRouteClientOptions) {
     this.#app = options.app;
@@ -114,6 +121,7 @@ export class RouteClientBuilder {
     this.#entriesByRoute = options.entriesByRoute;
     this.#sizedEntriesByRoute = options.sizedEntriesByRoute;
     this.#askedByRoute = options.askedByRoute;
+    this.#ssrPlugins = options.ssrPlugins ?? [];
   }
 
   async build(): Promise<RouteClientBuildResult> {
@@ -132,7 +140,7 @@ export class RouteClientBuilder {
     const ssrBundle = await this.#buildSsrBundle(ssrEntries);
     const narrowed = routeRuntime
       ? await this.#buildNarrowed(entries, ssrEntries, routeRuntime, {
-          importsByModule: ssrBundle.graph.importsByModule,
+          importsByModule: ssrBundle.graph.shownByModule ?? ssrBundle.graph.importsByModule,
           entries: entries.map((entry) => path.resolve(entry)),
           entriesByRoute: this.#entriesByRoute,
         })
@@ -142,6 +150,8 @@ export class RouteClientBuilder {
     const browserBundle =
       trusted?.bundle ?? (browserEntries ? await this.#buildBrowserBundle(browserEntries, null) : null);
     if (trusted?.report) await this.#say(trusted.report);
+    //? The last bundle built may be one that was measured and left.
+    await trusted?.bundle.writeMetafile?.();
     if (narrowed && !trusted && browserBundle) {
       await rm(path.join(this.#app.cwdPath, RouteRuntimeReport.file), { force: true });
       await RouteRuntimeTrials.removeChunks(narrowed.bundle, browserBundle);
@@ -242,7 +252,10 @@ export class RouteClientBuilder {
     const missing = `the per-module runtime files of ${name} or a lib it mounts are missing`;
     if ((await StoreBootstrap.scopeOf(this.#app)) !== "page") return whole(missing);
     try {
-      return (await RouteRuntime.read(this.#app.workspace.workspaceRoot, `apps/${name}`)) ?? whole(missing);
+      return (
+        (await RouteRuntime.read(this.#app.workspace.workspaceRoot, `apps/${name}`, { isStill: true })) ??
+        whole(missing)
+      );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       return whole(`the modules of ${name} or a lib it mounts could not be read (${reason})`, "Fix that, then run");
@@ -270,7 +283,6 @@ export class RouteClientBuilder {
       planned,
       routes,
       bundleOf,
-      readRuntime: () => this.#readRouteRuntime(),
       sizedEntries: (built) => this.#sizedBuildEntries(built),
     }).run(runtime);
   }
@@ -344,48 +356,28 @@ export class RouteClientBuilder {
     outputSubdir?: string,
   ) {
     const reactFastRefresh = process.env.AKAN_REACT_FAST_REFRESH !== "0";
-    const icons = ReactIconImports.forApp(this.#app);
-    const vendorFiles = await VendorFileImports.of(this.#app.workspace.workspaceRoot);
+    this.#plugins ??= BrowserBundlePlugins.of(this.#app, {
+      buildTarget: this.#target,
+      pipeAfter: reactFastRefresh ? RouteClientBuilder.normalizeNamedDefaultFunctionForFastRefresh : undefined,
+    });
+    const plugins = await this.#plugins;
     return new ClientEntriesBundler({
       app: this.#app,
       entries: bootstrapEntries.buildEntries,
       roots: bootstrapEntries.roots,
-      plugins: [
-        icons.plugin,
-        ...(routeRuntime ? [this.#signalDescriptors(routeRuntime)] : []),
-        vendorFiles.plugin(),
-        await createBarrelImportsPlugin(this.#app, {
-          pipeAfter: icons.pipe(
-            reactFastRefresh ? RouteClientBuilder.normalizeNamedDefaultFunctionForFastRefresh : undefined,
-          ),
-          external: vendorFiles.specifiers,
-          routeRuntime,
-          ...(this.#target.production ? { parts: this.#parts } : {}),
-        }),
-      ],
-      external: vendorFiles.specifiers,
+      plugins: plugins.of(routeRuntime),
+      external: plugins.external,
       buildTarget: this.#target,
       reactFastRefresh,
       ...(outputSubdir ? { outputSubdir } : {}),
     }).bundle();
   }
 
-  #signalDescriptors(routeRuntime: RouteRuntime) {
-    const scopes = routeRuntime.table.layers.map(({ scope }) => scope);
-    return new SignalDescriptors(this.#app.workspace.workspaceRoot, scopes, {
-      onUnread: (reason) =>
-        this.#app.logger.warn(
-          `[client-runtime] ${reason}, so each of their pieces reads its signal again: a slower build of the same pages. Run \`akan sync ${this.#app.name}\` if their generated files are from an earlier release.`,
-        ),
-      takenFromPieces: (absPath) => routeRuntime.takenFromPieces(absPath),
-    }).plugin;
-  }
-
   async #buildSsrBundle(bootstrapEntries: BootstrapEntries) {
     return new ClientEntriesBundler({
       app: this.#app,
       entries: bootstrapEntries.buildEntries,
-      plugins: [await createBarrelImportsPlugin(this.#app)],
+      plugins: [...this.#ssrPlugins, await createBarrelImportsPlugin(this.#app)],
       ...RouteClientBuilder.resolveSsrClientBundleOptions(this.#target),
       outputSubdir: "client-ssr",
       buildTarget: this.#target,
@@ -411,44 +403,18 @@ export class RouteClientBuilder {
 
     const originalByBuildEntry = new Map<string, string>();
     const namesByBuildEntry = new Map<string, readonly string[]>();
-    const { workspaceRoot } = this.#app.workspace;
-    const byExport = scope === "page" && this.#target.production;
-    const read = await Promise.all(
-      entries.map(async (entry): Promise<WrappedPart[]> => {
-        const absEntry = path.resolve(entry);
-        const source = readModuleSource(absEntry);
-        const exportNames = scanUseClientExports(source, absEntry, workspaceRoot);
-        const whole = narrowed?.kept.has(absEntry) ? wholeByOriginal.get(absEntry) : undefined;
-        if (whole) return [{ entry: absEntry, names: exportNames, file: whole, split: false }];
-        const hash = Bun.hash(`${this.#app.name}\n${absEntry}`).toString(36);
-        const base = path.basename(absEntry).replace(/[^A-Za-z0-9._-]/g, "_");
-        const groups =
-          byExport && PartModules.splits(workspaceRoot, absEntry)
-            ? RouteClientBuilder.#exportGroups(source, absEntry, exportNames)
-            : [exportNames];
-        return await Promise.all(
-          groups.map(async (names, index) => {
-            const file = path.join(outdir, `${base}-${hash}${groups.length > 1 ? `-${index}` : ""}.tsx`);
-            await Bun.write(
-              file,
-              RouteClientBuilder.createStoreBootstrapEntrySource({
-                appName: this.#app.name,
-                originalEntry: absEntry,
-                exportNames: [...names],
-                scope,
-              }),
-            );
-            return { entry: absEntry, names, file, split: groups.length > 1 };
-          }),
-        );
-      }),
-    );
-    const parts = read.flat();
+    const parts = entries.flatMap((entry): WrappedPart[] => {
+      const absEntry = path.resolve(entry);
+      const whole = narrowed?.kept.has(absEntry) ? wholeByOriginal.get(absEntry) : undefined;
+      return whole
+        ? [{ entry: absEntry, names: this.#exportNamesOf(absEntry), file: whole, split: false }]
+        : this.#wrapped.getOrInsertComputed(`${scope}\n${absEntry}`, () => this.#wrap(absEntry, scope, outdir));
+    });
     for (const { file, entry, names, split } of parts) {
       originalByBuildEntry.set(path.resolve(file), entry);
       if (split) namesByBuildEntry.set(path.resolve(file), names);
     }
-    const first = byExport ? (this.#sizedEntriesByRoute ?? this.#entriesByRoute) : undefined;
+    const first = this.#isByExport(scope) ? (this.#sizedEntriesByRoute ?? this.#entriesByRoute) : undefined;
     return {
       buildEntries: parts.map(({ file }) => file),
       originalByBuildEntry,
@@ -457,6 +423,39 @@ export class RouteClientBuilder {
         ? { roots: ClientRouteRoots.plan(parts, { first, all: this.#entriesByRoute, asked: this.#askedByRoute }) }
         : {}),
     };
+  }
+
+  #isByExport(scope: ClientRuntimeScope) {
+    return scope === "page" && this.#target.production;
+  }
+
+  #exportNamesOf(absEntry: string): string[] {
+    return this.#exportNames.getOrInsertComputed(absEntry, () =>
+      scanUseClientExports(readModuleSource(absEntry), absEntry, this.#app.workspace.workspaceRoot),
+    );
+  }
+
+  #wrap(absEntry: string, scope: ClientRuntimeScope, outdir: string): WrappedPart[] {
+    const exportNames = this.#exportNamesOf(absEntry);
+    const hash = Bun.hash(`${this.#app.name}\n${absEntry}`).toString(36);
+    const base = path.basename(absEntry).replace(/[^A-Za-z0-9._-]/g, "_");
+    const groups =
+      this.#isByExport(scope) && PartModules.splits(this.#app.workspace.workspaceRoot, absEntry)
+        ? RouteClientBuilder.#exportGroups(readModuleSource(absEntry), absEntry, exportNames)
+        : [exportNames];
+    return groups.map((names, index) => {
+      const file = path.join(outdir, `${base}-${hash}${groups.length > 1 ? `-${index}` : ""}.tsx`);
+      GeneratedEntry.write(
+        file,
+        RouteClientBuilder.createStoreBootstrapEntrySource({
+          appName: this.#app.name,
+          originalEntry: absEntry,
+          exportNames: [...names],
+          scope,
+        }),
+      );
+      return { entry: absEntry, names, file, split: groups.length > 1 };
+    });
   }
 
   //? Names one part of the file holds share a build entry. The parts are read from the file as written, and a bundle
@@ -520,14 +519,17 @@ export class RouteClientBuilder {
     }
   }
 
-  static resolveSsrClientRuntimeAliases(): Record<string, string> {
-    const serverEntry = RouteClientBuilder.resolveAkanServerEntry();
+  static resolveSsrClientRuntimeAliases(workspaceRoot: string): Record<string, string> {
+    const serverEntry = RouteClientBuilder.resolveAkanServerEntry(workspaceRoot);
     return { [Bun.resolveSync("akanjs/fetch", serverEntry)]: "akanjs/fetch" };
   }
 
   // `target: "bun"` is load-bearing: a `browser` export condition can touch `document` at module scope mid-SSR, and
   // Bun's `conditions` only add to the target's defaults, so the target itself must say server.
-  static resolveSsrClientBundleOptions({ production }: Pick<BuildTarget, "production">): {
+  static resolveSsrClientBundleOptions({
+    production,
+    workspaceRoot,
+  }: Pick<BuildTarget, "production" | "workspaceRoot">): {
     target: ClientBundleTarget;
     external: readonly string[];
     externalSubpaths?: readonly string[];
@@ -538,19 +540,15 @@ export class RouteClientBuilder {
         target: "bun",
         external: SSR_CLIENT_EXTERNALS,
         externalSubpaths: ["akanjs/fetch"],
-        externalAliases: RouteClientBuilder.resolveSsrClientRuntimeAliases(),
+        externalAliases: RouteClientBuilder.resolveSsrClientRuntimeAliases(workspaceRoot),
       };
     }
 
     return { target: "bun", external: SSR_CLIENT_ALIAS_EXTERNALS };
   }
 
-  static resolveAkanServerEntry(): string {
-    try {
-      return Bun.resolveSync("akanjs/server", import.meta.dir);
-    } catch {
-      return path.resolve(import.meta.dir, "../../../server/index.ts");
-    }
+  static resolveAkanServerEntry(workspaceRoot: string): string {
+    return akanjsFileOf(workspaceRoot, "akanjs/server") ?? path.resolve(import.meta.dir, "../../../server/index.ts");
   }
 
   static createStoreBootstrapEntrySource(args: {

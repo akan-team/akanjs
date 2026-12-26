@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -143,22 +144,25 @@ export default page()
       },
       {
         name: "q.ne",
-        desc: l.trans({ en: "Not equal.", ko: "같지 않습니다." }),
+        desc: l.trans({
+          en: "Not equal. A row without a value is left out.",
+          ko: "같지 않습니다. 값이 없는 행은 빠집니다.",
+        }),
         example: sqlOf(`{ status: q.ne("archived") }`, `json_extract(_doc, '$.status') != ?`),
       },
       {
         name: "q.oneOf",
         desc: l.trans({
-          en: "Equals any value in the list. An empty list matches nothing.",
-          ko: "목록의 값 중 하나와 같습니다. 빈 목록은 아무것도 찾지 않습니다.",
+          en: "Equals any value in the list; a `null` in it is left out. An empty list matches nothing.",
+          ko: "목록의 값 중 하나와 같습니다. 목록 안의 `null`은 빼고 보며, 빈 목록은 아무것도 찾지 않습니다.",
         }),
         example: sqlOf(`{ status: q.oneOf(["done", "reviewing"]) }`, `json_extract(_doc, '$.status') IN (?, ?)`),
       },
       {
         name: "q.notOneOf",
         desc: l.trans({
-          en: "Equals none of the values. An empty list matches everything.",
-          ko: "목록의 어떤 값과도 같지 않습니다. 빈 목록은 모두 찾습니다.",
+          en: "Equals none of the values; a row without a value is left out. An empty list matches everything.",
+          ko: "목록의 어떤 값과도 같지 않습니다. 값이 없는 행은 빠지고, 빈 목록은 모두 찾습니다.",
         }),
         example: sqlOf(
           `{ status: q.notOneOf(["archived", "deleted"]) }`,
@@ -288,7 +292,10 @@ export default page()
       },
       {
         name: "q.not",
-        desc: l.trans({ en: "The condition does not hold.", ko: "조건이 거짓입니다." }),
+        desc: l.trans({
+          en: "The condition is false. Where it compares a field without a value, it is neither, and the row is left out.",
+          ko: "조건이 거짓입니다. 값이 없는 field와 비교한 조건은 참도 거짓도 아니어서, 그 행은 빠집니다.",
+        }),
         example: sqlOf(`q.not({ status: "archived" })`, `NOT (json_extract(_doc, '$.status') = ?)`),
       },
       {
@@ -305,8 +312,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "nested path", ko: "중첩 경로" })}</span>,
         desc: l.trans({
-          en: "A dotted key reaches into a nested object.",
-          ko: "점으로 이은 key로 중첩 객체 안을 봅니다.",
+          en: "A dotted key reaches into a nested object, a `Map` or a list. The next table says how far.",
+          ko: "점으로 이은 key로 중첩 객체나 `Map`, 리스트 안을 봅니다. 어디까지 닿는지는 다음 표에 있습니다.",
         }),
         example: sqlOf(`{ "profile.city": "Seoul" }`, `json_extract(_doc, '$.profile.city') = ?`),
       },
@@ -325,6 +332,44 @@ export default page()
           ko: "직접 쓴 SQL 조각입니다. 괄호로 감싸져 그대로 들어가므로, 쓰는 데이터베이스의 문법으로 씁니다.",
         }),
         example: sqlOf(`q.raw("json_extract(_doc, '$.score') > ?", [minScore])`, `(json_extract(_doc, '$.score') > ?)`),
+      },
+    ];
+
+    const reachRows = [
+      {
+        name: "profile.city",
+        desc: l.trans({
+          en: "A field of an object. A filter and a write reach it.",
+          ko: "객체의 field입니다. 필터와 쓰기 모두 닿습니다.",
+        }),
+      },
+      {
+        name: "tags.0",
+        desc: l.trans({
+          en: "The first element of a list, for a filter, a sort or a sum. A write is refused with `invalidQuery`.",
+          ko: "리스트의 첫 요소입니다. 필터, 정렬, 합계에 쓸 수 있고, 쓰기는 `invalidQuery`로 거부됩니다.",
+        }),
+      },
+      {
+        name: "items.kind",
+        desc: l.trans({
+          en: "Below a list, an id or a single value a filter finds nothing. A write or an upsert's filter is `invalidQuery`.",
+          ko: "리스트나 id, 단일 값의 아래에서 필터는 값을 찾지 못합니다. 쓰기와 upsert의 필터는 `invalidQuery`로 거부됩니다.",
+        }),
+      },
+      {
+        name: "votes.a.b",
+        desc: l.trans({
+          en: "In a `Map` of single values, all after `votes` is one key, dots included.",
+          ko: "단일 값을 담는 `Map`에서는 `votes` 뒤 전체가 점까지 포함해 하나의 key입니다.",
+        }),
+      },
+      {
+        name: "prices.kr.amount",
+        desc: l.trans({
+          en: "In a `Map` of objects, a field of the object under `kr`. One it does not declare is `invalidQuery`.",
+          ko: "객체를 담는 `Map`에서는 `kr`에 있는 객체의 field입니다. 선언하지 않은 field면 `invalidQuery`입니다.",
+        }),
       },
     ];
 
@@ -636,7 +681,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                         An <code>undefined</code> value throws.
                       </strong>{" "}
                       <code>{"{ assignee: assigneeId }"}</code> with no <code>assigneeId</code> is refused, so wrap it
-                      in <code>q.when</code>.
+                      in <code>q.when</code>. A range from <code>null</code>, such as <code>q.gt(null)</code>, and{" "}
+                      <code>q.notOneOf([null])</code> throw too.
                     </span>
                   ),
                   ko: (
@@ -645,7 +691,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                         <code>undefined</code> 값은 에러입니다.
                       </strong>{" "}
                       <code>assigneeId</code>가 없으면 <code>{"{ assignee: assigneeId }"}</code>는 거절되므로{" "}
-                      <code>q.when</code>으로 감쌉니다.
+                      <code>q.when</code>으로 감쌉니다. <code>q.gt(null)</code>처럼 <code>null</code>로 범위를 잡거나{" "}
+                      <code>q.notOneOf([null])</code>을 써도 에러입니다.
                     </span>
                   ),
                 })}
@@ -691,6 +738,24 @@ export class TaskService extends serve(db.task, () => ({})) {
                     <code>q.missing</code>은 저장된 JSON에 key 자체가 없다는 뜻입니다. 한 번 읽고 다시 저장한
                     document에는 읽을 때 생긴 명시적 <code>null</code>이 들어가서, 그때부터 key가 있습니다.{" "}
                     <code>q.missing</code>은 그 field를 선언하기 전에 쓰인 행을 찾을 때만 씁니다.
+                  </span>
+                ),
+              })}
+            </Docs.Alert>
+            <Docs.Alert type="warning">
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>“Not done” is not “everything but done”.</strong> <code>q.ne</code>, <code>q.notOneOf</code>{" "}
+                    and <code>q.not</code> leave out the rows without a value. Ask for those as well:{" "}
+                    <code>{'q.any(q.empty("status"), q.not({ status: "done" }))'}</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>“완료가 아닌 것”은 “완료를 뺀 나머지 전부”가 아닙니다.</strong> <code>q.ne</code>,{" "}
+                    <code>q.notOneOf</code>, <code>q.not</code>은 값이 없는 행을 뺍니다. 그런 행도 필요하면 함께
+                    찾습니다: <code>{'q.any(q.empty("status"), q.not({ status: "done" }))'}</code>.
                   </span>
                 ),
               })}
@@ -822,7 +887,9 @@ export class TaskService extends serve(db.task, () => ({})) {
     // → [{ key: { status: "done" }, count: 12, sum: { hours: 40 }, min: {}, max: { updatedAt: Dayjs } }, …]
   }
   async tallyByDay(projectId: string) {
-    return await this.Task.group(this.queryInProject(projectId), { day: { of: "createdAt", utcOffset: 540 } });
+    return await this.Task.group(this.queryInProject(projectId), {
+      day: { of: "createdAt", timeZone: "Europe/Paris" },
+    });
     // → [{ day: "2026-01-05", count: 3, … }, …]
   }
   async newestOfEach(projectIds: string[]) {
@@ -837,16 +904,41 @@ export class TaskService extends serve(db.task, () => ({})) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Groups are made by a text, number, boolean or relation.</strong> A date is grouped with{" "}
-                      <code>day</code>, whose <code>utcOffset</code> is in minutes: 540 cuts days at midnight in Seoul.
-                      Rows without a value form a group whose key is <code>null</code>.
+                      <strong>Groups are made by a text, number, boolean or relation.</strong> Rows without a value form
+                      a group whose key is <code>null</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 날짜는 <code>day</code>로 묶고,{" "}
-                      <code>utcOffset</code>은 분 단위입니다. 540이면 서울의 자정을 기준으로 날짜가 바뀝니다. 값이 없는
-                      행은 key가 <code>null</code>인 그룹이 됩니다.
+                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 값이 없는 행은 key가{" "}
+                      <code>null</code>인 그룹이 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A date is grouped into days with</strong> <code>day</code>. A <code>timeZone</code> cuts
+                      them where its clocks say midnight, on the days they move too. <code>utcOffset</code>, in minutes,
+                      keeps one offset all year. With neither they are UTC days.{" "}
+                      <Link href="/references/akanjs/base#TimeZone" className="text-primary">
+                        TimeZone
+                      </Link>{" "}
+                      gives the bounds of a day, week, month or year there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>날짜는</strong> <code>day</code>로 하루씩 묶습니다. <code>timeZone</code>을 지정하면
+                      그곳의 시계가 자정일 때 날짜가 바뀌고, 서머타임으로 시계가 바뀌는 날도 맞게 나뉩니다.{" "}
+                      <code>utcOffset</code>은 일 년 내내 같은 시차를 분으로 지정합니다. 둘 다 없으면 UTC 날짜입니다. 그
+                      시간대의 하루, 한 주, 한 달, 한 해의 경계는{" "}
+                      <Link href="/references/akanjs/base#TimeZone" className="text-primary">
+                        TimeZone
+                      </Link>
+                      으로 구합니다.
                     </span>
                   ),
                 })}
@@ -1100,6 +1192,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                 />
               </div>
             ))}
+            <Docs.SubSubTitle>{l.trans({ en: "What A Path Reaches", ko: "경로가 닿는 곳" })}</Docs.SubSubTitle>
+            <Docs.IntroTable type={l.trans({ en: "Path", ko: "경로" })} items={reachRows} />
             <Docs.SubSubTitle>
               {l.trans({ en: "Why A JSON Document?", ko: "왜 JSON document인가요?" })}
             </Docs.SubSubTitle>

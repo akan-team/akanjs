@@ -6,8 +6,7 @@ import type { App } from "../command";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
 import type { SourceFingerprints } from "./sourceFingerprints";
 
-const NON_SOURCE_EXT_RE =
-  /\.(css|scss|sass|less|json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav|html)$/i;
+const NON_SOURCE_EXT_RE = /\.(css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav|html)$/i;
 
 const GRAPH_IMPORT_KINDS = new Set<Bun.ImportKind>([
   "import-statement",
@@ -51,10 +50,24 @@ export class BackendImportGraph {
     const stamps = await Promise.all(
       [...this.#files].map(async (file) => {
         const stats = await stat(file).catch(() => null);
-        return [file, stats ? `${Math.round(stats.mtimeMs)}:${stats.size}` : "(gone)"] as const;
+        return [file, stats ? BackendImportGraph.#stampOf(stats) : "(gone)"] as const;
       }),
     );
     return new Map(stamps);
+  }
+
+  /** As of the last scan, which every backend start and every batch the host acts on makes. */
+  get scanned(): SourceFingerprints {
+    return new Map(
+      [...this.#files].flatMap((file) => {
+        const scan = this.#scanCache.get(file);
+        return scan ? [[file, BackendImportGraph.#stampOf(scan)] as const] : [];
+      }),
+    );
+  }
+
+  static #stampOf({ mtimeMs, size }: { mtimeMs: number; size: number }): string {
+    return `${Math.round(mtimeMs)}:${size}`;
   }
 
   async refresh(): Promise<boolean> {
@@ -129,7 +142,7 @@ export class BackendImportGraph {
     try {
       const resolved = Bun.resolveSync(specifier, importerDir);
       if (!path.isAbsolute(resolved)) return null;
-      if (!DevChangePlanner.isSourceFile(resolved)) return null;
+      if (!BackendImportGraph.#isTracked(resolved)) return null;
       return path.resolve(resolved);
     } catch {
       return null;
@@ -140,11 +153,16 @@ export class BackendImportGraph {
     const rel = path.relative(workspaceRoot, file);
     if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
     if (rel.includes(`${path.sep}node_modules${path.sep}`) || rel.includes(`${path.sep}.akan${path.sep}`)) return false;
-    return DevChangePlanner.isSourceFile(file);
+    return BackendImportGraph.#isTracked(file);
+  }
+
+  static #isTracked(file: string): boolean {
+    return DevChangePlanner.isSourceFile(file) || DevChangePlanner.isDataFile(file);
   }
 
   #scanImports(file: string, source: string): Bun.Import[] {
     const ext = path.extname(file).toLowerCase();
+    if (ext === ".json") return [];
     if (ext === ".tsx") return this.#tsxTranspiler.scanImports(source);
     if (ext === ".jsx") return this.#jsxTranspiler.scanImports(source);
     if (ext === ".js" || ext === ".mjs" || ext === ".cjs") return this.#jsTranspiler.scanImports(source);

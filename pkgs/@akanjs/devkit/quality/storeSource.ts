@@ -1,5 +1,5 @@
 import { modelNames } from "akanjs/common";
-import ts from "typescript";
+import { forEachChild, getModifiers, ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 
 export interface StoreClass {
@@ -53,7 +53,7 @@ export class StoreSource {
       const ownActions = new Set(refName ? StoreSource.generatedWritesOf(refName) : []);
       for (const member of statement.members) {
         if (!ts.isMethodDeclaration(member) || !member.body) continue;
-        const isStatic = !!ts.getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
+        const isStatic = !!getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
         const name = member.name.getText(sourceFile);
         if (!isStatic) ownActions.add(name);
         const method = { store, name, isStatic, body: member.body };
@@ -69,7 +69,7 @@ export class StoreSource {
     const visit = (node: ts.Node) => {
       const target = ts.isCallExpression(node) ? this.targetOf(method, node) : null;
       if (target) targets.push(target);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(method.body);
     return targets;
@@ -107,7 +107,7 @@ export class StoreSource {
         StoreSource.#unwrap(node.initializer).kind === ts.SyntaxKind.ThisKeyword
       )
         aliases.add(node.name.text);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(method);
     return aliases;

@@ -73,7 +73,7 @@ export default page()
         }),
       },
       {
-        file: "libs/shared/private/recommendation/default-rules.json",
+        file: "libs/mylib/private/recommendation/default-rules.json",
         use: l.trans({
           en: "A library's internal rules, covered under Library Assets below.",
           ko: "라이브러리의 내부 규칙으로, 아래 라이브러리 애셋에서 다룹니다.",
@@ -84,27 +84,27 @@ export default page()
     const libItems = [
       {
         name: <span className="font-sans">{l.trans({ en: "Library's public/", ko: "라이브러리 public/" })}</span>,
-        desc: "`libs/shared/public/banner/logo.png`",
+        desc: "`libs/mylib/public/banner/logo.png`",
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Inside the app", ko: "앱 안에서" })}</span>,
-        desc: "`apps/myapp/public/libs/shared/banner/logo.png`",
+        desc: "`apps/myapp/public/libs/mylib/banner/logo.png`",
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Browser URL", ko: "브라우저 URL" })}</span>,
-        desc: "`/libs/shared/banner/logo.png`",
+        desc: "`/libs/mylib/banner/logo.png`",
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Library's private/", ko: "라이브러리 private/" })}</span>,
-        desc: "`libs/shared/private/recommendation/default-rules.json`",
+        desc: "`libs/mylib/private/recommendation/default-rules.json`",
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Inside the app", ko: "앱 안에서" })}</span>,
-        desc: "`apps/myapp/private/libs/shared/recommendation/default-rules.json`",
+        desc: "`apps/myapp/private/libs/mylib/recommendation/default-rules.json`",
       },
       {
         name: <span className="font-sans">{l.trans({ en: "Server code reads", ko: "서버 코드가 읽는 경로" })}</span>,
-        desc: '`privateFile("libs/shared/recommendation/default-rules.json")`',
+        desc: '`privateFile("libs/mylib/recommendation/default-rules.json")`',
       },
     ];
 
@@ -915,7 +915,7 @@ export const SharedLogo = ({ className }: SharedLogoProps) => {
   return (
     <Image
       className={className}
-      src="/libs/shared/banner/logo.png"
+      src="/libs/mylib/banner/logo.png"
       alt={l.trans({ en: "Shared logo", ko: "공용 로고" })}
       width={240}
       height={80}
@@ -943,7 +943,7 @@ export const SharedLogo = ({ className }: SharedLogoProps) => {
               code={`import { privateFile } from "./privateFile";
 
 export const loadDefaultRules = async () => {
-  const file = privateFile("libs/shared/recommendation/default-rules.json");
+  const file = privateFile("libs/mylib/recommendation/default-rules.json");
   return await file.json();
 };`}
             />

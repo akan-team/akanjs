@@ -766,14 +766,14 @@ export class TicketStore extends store(sig.ticket, () => ({})) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two more options:</strong> <code>duration</code> in seconds (3 by default) and{" "}
-                      <code>data</code> for placeholders.
+                      <strong>Two more options:</strong> <code>duration</code> in seconds (by default as long as the
+                      text takes to read) and <code>data</code> for placeholders.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>옵션이 두 개 더 있습니다.</strong> 초 단위 <code>duration</code>(기본값 3)과 자리 표시자를
-                      채우는 <code>data</code>입니다.
+                      <strong>옵션이 두 개 더 있습니다.</strong> 초 단위 <code>duration</code>(기본값은 문구를 읽을 만한
+                      시간)과 자리 표시자를 채우는 <code>data</code>입니다.
                     </span>
                   ),
                 })}
@@ -1064,8 +1064,8 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
             </div>
             <div>
               {l.trans({
-                en: "A word in braces is a placeholder, filled from the data passed along with the key:",
-                ko: "중괄호로 감싼 단어는 자리 표시자이고, key와 함께 넘긴 데이터로 채워집니다:",
+                en: "A word in braces is a placeholder, filled from the data passed along with the key. Where the wording depends on a number, write its forms; each language brings its own:",
+                ko: "중괄호로 감싼 단어는 자리 표시자이고, key와 함께 넘긴 데이터로 채워집니다. 숫자에 따라 문구가 달라지면 형태를 나누어 적고, 형태는 언어마다 다릅니다:",
               })}
             </div>
           </Docs.Description>
@@ -1078,7 +1078,7 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
     "활성 상태인 티켓만 열 수 있습니다.",
   ],
   overdue: [
-    "The ticket is {days} days overdue",
+    "The ticket is {days, plural, one {# day} other {# days}} overdue",
     "티켓 기한이 {days}일 지났습니다.",
   ],
 })
@@ -1110,6 +1110,44 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Numbers:</strong> <code>#</code> is the count, <code>other</code> is required, and{" "}
+                      <code>{"=0 {…}"}</code> matches one number. The other forms are <code>zero</code>,{" "}
+                      <code>one</code>, <code>two</code>, <code>few</code> and <code>many</code>, as the language
+                      counts. <code>{"{price, number}"}</code> writes 1,234.5 the way the language does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>숫자:</strong> <code>#</code>은 개수이고, <code>other</code>는 꼭 있어야 하며,{" "}
+                      <code>{"=0 {…}"}</code>은 그 숫자에만 맞습니다. 나머지 형태는 언어가 세는 방식에 따라{" "}
+                      <code>zero</code>, <code>one</code>, <code>two</code>, <code>few</code>, <code>many</code>를
+                      씁니다. <code>{"{price, number}"}</code>는 1,234.5를 그 언어의 표기로 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Quotes:</strong> in a text with such a number, <code>{"'#'"}</code> and{" "}
+                      <code>{"'{'"}</code> are the characters themselves, and <code>{"''"}</code> is an apostrophe right
+                      before a brace. <code>{"don't"}</code> needs nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>따옴표:</strong> 이런 숫자가 있는 문구에서 <code>{"'#'"}</code>과 <code>{"'{'"}</code>는
+                      글자 그대로이고, 중괄호 바로 앞의 아포스트로피는 <code>{"''"}</code>로 씁니다.{" "}
+                      <code>{"don't"}</code>는 그대로 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>How labels are written:</strong> English in Title Case, Korean as the plain domain term,
                       and every Korean <code>.error()</code> sentence ends in <code>다.</code>
                     </span>
@@ -1127,20 +1165,32 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
             <Docs.SubSubTitle>{l.trans({ en: "The language list", ko: "언어 목록" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "The array passed to the builder is the language list, and every tuple follows its order. A dictionary can declare more than two:",
-                ko: "builder에 넘기는 배열이 언어 목록이고, 모든 언어 배열은 그 순서를 따릅니다. 언어는 두 개보다 많아도 됩니다:",
+                en: (
+                  <span>
+                    The array passed to the builder is the language list, and every tuple follows its order. To add a
+                    language, list it in <code>i18n.locales</code> and put its texts in{" "}
+                    <code>{"lib/__locale/<lang>.json"}</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    builder에 넘기는 배열이 언어 목록이고, 모든 언어 배열은 그 순서를 따릅니다. 언어를 더하려면{" "}
+                    <code>i18n.locales</code>에 적고 그 언어의 문구를 <code>{"lib/__locale/<lang>.json"}</code>에
+                    둡니다:
+                  </span>
+                ),
               })}
             </div>
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="apps/koyo/lib/_koyo/koyo.dictionary.ts"
-            code={`import { serviceDictionary } from "akanjs/dictionary";
-
-export const dictionary = serviceDictionary(["en", "ko", "zhChs", "zhCht"])
-  .translate({
-    menuGallery: ["Gallery", "갤러리", "画廊", "畫廊"],
-  });`}
+            title="apps/koyo/lib/__locale/ja.json"
+            code={`{
+  "ticket.modelName": "チケット",
+  "ticket.title": "タイトル",
+  "ticket.error.cannotOpen": "有効なチケットだけを開けます。",
+  "base.cancel": "キャンセル"
+}`}
           />
           <Docs.Description>
             <ul className={bulletList}>
@@ -1182,14 +1232,35 @@ export const dictionary = serviceDictionary(["en", "ko", "zhChs", "zhCht"])
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A missing language falls back.</strong> A language the dictionary does not declare reads
-                      the default language's text, and a key no language has shows as the key itself.
+                      <strong>The file wins over a dictionary.</strong> It also rewords a text of the framework or of a
+                      library, in any language. <code>akan sync</code> refuses a key no dictionary has. The default 404
+                      and error pages have none: show your own with <code>.notFound()</code> and <code>.error()</code>{" "}
+                      of the root layout.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>없는 언어는 기본 언어로 대신합니다.</strong> dictionary가 선언하지 않은 언어는 기본 언어
-                      문구를 보여주고, 어느 언어에도 없는 key는 key 문자열이 그대로 보입니다.
+                      <strong>파일이 dictionary보다 앞섭니다.</strong> 그래서 프레임워크나 라이브러리의 문구도 어느
+                      언어로든 바꿔 쓸 수 있습니다. dictionary에 없는 key는 <code>akan sync</code>가 거부합니다. 기본
+                      404 페이지와 오류 페이지의 문구에는 key가 없으므로, 루트 layout의 <code>.notFound()</code>와{" "}
+                      <code>.error()</code>로 직접 만든 화면을 보여 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A missing text falls back.</strong> It reads as the default language's, and a key no
+                      language has shows as the key itself. <code>akan export-locale</code> writes the ones a language
+                      still lacks.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>없는 문구는 기본 언어로 대신합니다.</strong> 어느 언어에도 없는 key는 key 문자열이 그대로
+                      보입니다. 한 언어에 아직 없는 문구는 <code>akan export-locale</code>이 써 줍니다.
                     </span>
                   ),
                 })}

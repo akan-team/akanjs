@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AkanChangeMap, AkanGraphEdge, AkanGraphNode } from "@akanjs/language";
 import { AkanGraphDiff } from "@akanjs/language";
 import type { Workspace } from "../command";
+import { TestFolders } from "../test/testHelpers";
 import { WorkspaceGraph } from "./workspaceGraph";
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const node = (id: string, owner: string | null, change?: AkanGraphNode["change"]): AkanGraphNode => ({
@@ -194,20 +195,20 @@ describe("WorkspaceGraph.scope", () => {
     const graph = {
       version: 1 as const,
       nodes: [
-        { ...node("method:apps/sceny:plan.draft", "apps/sceny"), module: "plan" },
-        { ...node("method:apps/angelo:chat.reply", "apps/angelo"), module: "chat" },
+        { ...node("method:apps/shop:plan.draft", "apps/shop"), module: "plan" },
+        { ...node("method:apps/suite:chat.reply", "apps/suite"), module: "chat" },
         { ...node("method:libs/genai:prompt.run", "libs/genai"), module: "prompt" },
         node(role, null),
         node("adaptor::AnthropicLlm", null),
-        node("adaptor:apps/angelo:ChatCompletionsLlm", "apps/angelo"),
+        node("adaptor:apps/suite:ChatCompletionsLlm", "apps/suite"),
         node("adaptor:libs/genai:GenaiLlm", "libs/genai"),
       ],
       edges: [
-        edge("method:apps/sceny:plan.draft", role),
-        edge("method:apps/angelo:chat.reply", role),
+        edge("method:apps/shop:plan.draft", role),
+        edge("method:apps/suite:chat.reply", role),
         edge("method:libs/genai:prompt.run", role),
-        binds("adaptor::AnthropicLlm", "apps/sceny"),
-        binds("adaptor:apps/angelo:ChatCompletionsLlm", "apps/angelo"),
+        binds("adaptor::AnthropicLlm", "apps/shop"),
+        binds("adaptor:apps/suite:ChatCompletionsLlm", "apps/suite"),
         binds("adaptor:libs/genai:GenaiLlm", "libs/genai"),
       ],
     };
@@ -215,20 +216,20 @@ describe("WorkspaceGraph.scope", () => {
       WorkspaceGraph.scope(graph, scope)
         .edges.filter(({ kind }) => kind === "binds")
         .map(({ to, label }) => `${label} ${to}`);
-    expect(bound({ app: "sceny" })).toEqual(["apps/sceny adaptor::AnthropicLlm"]);
-    expect(WorkspaceGraph.scope(graph, { app: "sceny" }).nodes.map(({ id }) => id)).toContain("adaptor::AnthropicLlm");
-    expect(bound({ app: "angelo" })).toEqual(["apps/angelo adaptor:apps/angelo:ChatCompletionsLlm"]);
+    expect(bound({ app: "shop" })).toEqual(["apps/shop adaptor::AnthropicLlm"]);
+    expect(WorkspaceGraph.scope(graph, { app: "shop" }).nodes.map(({ id }) => id)).toContain("adaptor::AnthropicLlm");
+    expect(bound({ app: "suite" })).toEqual(["apps/suite adaptor:apps/suite:ChatCompletionsLlm"]);
     expect(bound({ app: "genai" })).toEqual([
-      "apps/sceny adaptor::AnthropicLlm",
-      "apps/angelo adaptor:apps/angelo:ChatCompletionsLlm",
+      "apps/shop adaptor::AnthropicLlm",
+      "apps/suite adaptor:apps/suite:ChatCompletionsLlm",
       "libs/genai adaptor:libs/genai:GenaiLlm",
     ]);
     expect(bound({ module: "plan" })).toHaveLength(3);
     expect(
-      WorkspaceGraph.visibleTo(graph, "sceny")
+      WorkspaceGraph.visibleTo(graph, "shop")
         .edges.filter(({ kind }) => kind === "binds")
         .map(({ label }) => label),
-    ).toEqual(["apps/sceny"]);
+    ).toEqual(["apps/shop"]);
   });
 
   it("scopes a Change Map to the binding the app runs, whether or not that binding changed", () => {
@@ -243,31 +244,31 @@ describe("WorkspaceGraph.scope", () => {
     const graphOf = (ownBinding: boolean, method: string, lib: string) => ({
       version: 1 as const,
       nodes: [
-        versioned("method:apps/sceny:plan.draft", "apps/sceny", method, "plan"),
+        versioned("method:apps/shop:plan.draft", "apps/shop", method, "plan"),
         node(role, null),
         node("adaptor::AnthropicLlm", null),
         versioned("adaptor:libs/genai:GenaiLlm", "libs/genai", lib),
       ],
       edges: [
-        edge("method:apps/sceny:plan.draft", role),
-        ...(ownBinding ? [binds("adaptor::AnthropicLlm", "apps/sceny")] : []),
+        edge("method:apps/shop:plan.draft", role),
+        ...(ownBinding ? [binds("adaptor::AnthropicLlm", "apps/shop")] : []),
         binds("adaptor:libs/genai:GenaiLlm", "libs/genai"),
       ],
     });
     const scopedBinds = (base: ReturnType<typeof graphOf>, head: ReturnType<typeof graphOf>) => {
       const changes = { ...AkanGraphDiff.between(base, head), since: "0123456789ab", unmapped: [] };
-      const answer = WorkspaceGraph.answerChanges(changes, { app: "sceny" });
+      const answer = WorkspaceGraph.answerChanges(changes, { app: "shop" });
       if (!("edges" in answer)) throw new Error("expected an answer");
       return answer.edges
         .filter(({ kind }) => kind === "binds")
         .map(({ label, to, change }) => `${change ?? "unchanged"} ${label} ${to}`);
     };
     expect(scopedBinds(graphOf(true, "1", "1"), graphOf(true, "2", "2"))).toEqual([
-      "unchanged apps/sceny adaptor::AnthropicLlm",
+      "unchanged apps/shop adaptor::AnthropicLlm",
     ]);
     expect(scopedBinds(graphOf(true, "1", "1"), graphOf(false, "1", "2"))).toEqual([
       "unchanged libs/genai adaptor:libs/genai:GenaiLlm",
-      "removed apps/sceny adaptor::AnthropicLlm",
+      "removed apps/shop adaptor::AnthropicLlm",
     ]);
   });
 });

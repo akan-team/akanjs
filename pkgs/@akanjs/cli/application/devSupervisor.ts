@@ -3,6 +3,7 @@ import type { App } from "@akanjs/devkit/command";
 import { openBrowser } from "../openBrowser";
 import { DevBootConcurrency } from "./devBootConcurrency";
 import { DevSessionLog } from "./devSessionLog";
+import type { DevShares } from "./devShares";
 
 export type DevUiMode = "stream" | "tui";
 
@@ -24,8 +25,7 @@ export interface DevSupervisorOptions {
   concurrency?: number | null;
   open?: boolean;
   write?: boolean;
-  /** App name to the public URL `--share` opened for it. */
-  shares?: Map<string, string> | null;
+  shares?: DevShares | null;
 }
 
 export interface DevSupervisorView {
@@ -45,6 +45,7 @@ interface DevChild {
   booted: Promise<void>;
   markBooted: () => void;
   opened: boolean;
+  restarting: boolean;
 }
 
 // One `akan start <app>` child process per app, not several `AkanAppHost`s in one: `prepareCommand` publishes
@@ -64,18 +65,22 @@ export class DevSupervisor {
   }
   /** A child that sees it in its env reports its state over ipc instead of only printing it. */
   static readonly supervisedEnvKey = "AKAN_DEV_SUPERVISED";
+  /** A supervised child that sees this too goes on after the process that started it. */
+  static readonly keptEnvKey = "AKAN_DEV_KEPT";
 
   // Empty unless spawned by a supervisor, so the single-app path stays exactly as it was.
   static childHooks(): { stdio?: "pipe"; onDevEvent?: (event: DevHostEvent) => void } {
     if (process.env[DevSupervisor.supervisedEnvKey] !== "1" || !process.send) return {};
     const send = process.send.bind(process);
+    //? The channel closes with the process at its other end, also one that a SIGKILL gave no time to stop anything.
+    if (process.env[DevSupervisor.keptEnvKey] !== "1") process.once("disconnect", () => process.exit(0));
     return {
       stdio: "pipe",
       onDevEvent: (event) => {
         try {
           send(event);
         } catch {
-          // The supervisor is gone; its own `onExit` already knows, and this child is next to be told.
+          // The supervisor is gone, and this child ends with the channel.
         }
       },
     };
@@ -112,6 +117,12 @@ export class DevSupervisor {
     await this.#sessionLog.open();
     const ports = await this.#assignPorts();
     for (const app of this.#options.apps) this.#children.set(app.name, this.#makeChild(app, ports.get(app.name) ?? 0));
+    this.#options.shares?.tellThrough((text) => {
+      for (const { status } of this.#children.values())
+        status.shareUrl = this.#options.shares?.urlOf(status.name) ?? null;
+      this.#note(text, "warn");
+      this.#publishStatus();
+    });
     this.#publishStatus();
     const logPaths = this.#sessionLog.appNames.map((name) => this.#sessionLog.relativePathOf(name));
     this.#note(`session log: ${logPaths.join(" · ")}`, "info");
@@ -145,7 +156,7 @@ export class DevSupervisor {
         name: app.name,
         port,
         url: `http://localhost:${port}`,
-        shareUrl: this.#options.shares?.get(app.name) ?? null,
+        shareUrl: this.#options.shares?.urlOf(app.name) ?? null,
         state: "starting",
         detail: "queued",
         exitCode: null,
@@ -154,6 +165,7 @@ export class DevSupervisor {
       booted,
       markBooted,
       opened: false,
+      restarting: false,
     };
   }
 
@@ -167,7 +179,8 @@ export class DevSupervisor {
     for (let idx = 0; idx < queue.length; idx += concurrency) waves.push(queue.slice(idx, idx + concurrency));
     for (const wave of waves) {
       if (this.#stopping) return;
-      for (const child of wave) this.#spawnChild(child);
+      //? A restart may have started it already, ahead of its turn.
+      for (const child of wave) if (!child.proc) this.#spawnChild(child);
       this.#publishStatus();
       await Promise.all(wave.map(async (child) => await this.#waitForBoot(child)));
     }
@@ -228,7 +241,9 @@ export class DevSupervisor {
         else if (typeof message.state === "string") this.#applyChildEvent(child, message);
       },
       serialization: "advanced",
-      onExit: (_proc, exitCode, signalCode) => {
+      onExit: (exited, exitCode, signalCode) => {
+        //? Bun resolves `exited` first, so a restart has already put the next process here.
+        if (child.proc !== exited) return;
         child.proc = null;
         child.status.exitCode = exitCode;
         if (this.#stopping) return;
@@ -305,33 +320,39 @@ export class DevSupervisor {
   // For what the dev host cannot recover itself: a change it did not classify, or a wedged process.
   async restart(name: string) {
     const child = this.#children.get(name);
-    if (!child || this.#stopping) return;
-    const running = child.proc;
-    if (running) {
-      running.kill("SIGTERM");
-      await running.exited;
+    if (!child || this.#stopping || child.restarting) return;
+    child.restarting = true;
+    try {
+      child.status.state = "starting";
+      child.status.detail = "restarting";
+      this.#publishStatus();
+      if (child.proc) await this.#end([{ name, proc: child.proc }]);
+      if (this.#stopping) return;
+      child.status.exitCode = null;
+      this.#spawnChild(child);
+      this.#publishStatus();
+    } finally {
+      child.restarting = false;
     }
-    child.status.state = "starting";
-    child.status.detail = "restarting";
-    child.status.exitCode = null;
-    this.#publishStatus();
-    this.#spawnChild(child);
-    this.#publishStatus();
   }
 
   async stop() {
     if (this.#stopping) return;
     this.#stopping = true;
-    const running = [...this.#children.values()].filter((child): child is DevChild & { proc: Bun.Subprocess } =>
-      Boolean(child.proc),
+    await this.#end(
+      [...this.#children.values()].flatMap(({ status, proc }) => (proc ? [{ name: status.name, proc }] : [])),
     );
-    for (const child of running) child.proc.kill("SIGTERM");
-    const exited = Promise.all(running.map(async (child) => await child.proc.exited));
+  }
+
+  async #end(running: { name: string; proc: Bun.Subprocess }[]) {
+    for (const { proc } of running) proc.kill("SIGTERM");
+    const exited = Promise.all(running.map(async ({ proc }) => await proc.exited));
     if (!(await DevSupervisor.timesOut(exited, DevSupervisor.shutdownGraceMs))) return;
-    for (const child of running) {
-      if (child.proc.killed) continue;
-      this.#note(`${child.status.name} did not exit in time; killing it`, "warn");
-      child.proc.kill("SIGKILL");
+    for (const { name, proc } of running) {
+      if (proc.killed) continue;
+      this.#note(`${name} did not exit in time; killing it`, "warn");
+      proc.kill("SIGKILL");
     }
+    await exited;
   }
 }

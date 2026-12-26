@@ -8,7 +8,8 @@ import type {
   DocumentTouchOptions,
   DocumentUpdateInput,
 } from "akanjs/document";
-import { type DatabaseService, type ServiceCls, ServiceModel } from "akanjs/service";
+import { type DatabaseService, type ServiceCls, ServiceModel, type ServiceUpdateOption } from "akanjs/service";
+import { UntouchedData } from "../../service/untouchedData";
 import type { CascadeRunner } from "./CascadeRunner";
 import { DatabaseResolver } from "./database.resolver";
 
@@ -33,17 +34,14 @@ export class ServiceResolver {
           created.push(await this.__libsPostCreate(doc));
         return created;
       },
-      async __update(this: DatabaseService, id: string, data: DataInputOf) {
+      async __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }: ServiceUpdateOption = {}) {
+        const untouchedData = new UntouchedData(data, untouched);
         const input = await this.__libsPreUpdate(id, data);
-        const doc = await this.__databaseModel.__update(id, input);
+        const doc = await this.__databaseModel.__update(id, untouchedData.leaveOutOf(input));
         return await this.__libsPostUpdate(doc);
       },
       async __remove(this: DatabaseService, id: string): Promise<Doc> {
-        await this.__libsPreRemove(id);
-        const doc = await this.__databaseModel.__remove(id);
-        const removed = await this.__libsPostRemove(doc);
-        await cascade.run(refName, removed as Record<string, unknown>);
-        return removed;
+        return await cascade.remove(refName, this, id);
       },
       async __removeMany(this: DatabaseService, query: QueryOf<any>) {
         return await this.__databaseModel.__removeMany(query);
@@ -72,13 +70,11 @@ export class ServiceResolver {
   }
   static resolveDatabaseService(database: DatabaseModel, srvRef: ServiceCls, cascade: CascadeRunner): ServiceCls {
     const className = capitalize(database.refName);
-    //? `create<Model>Many` came after services had written their own under that name; assigning would replace theirs.
-    const createMany = modelNames(database.refName).createModelMany;
+    //? These two came after services had written their own under the name; assigning would replace theirs.
+    const { createModelMany, changeModel } = modelNames(database.refName);
+    const isKept = (key: string) => [createModelMany, changeModel].includes(key) && key in srvRef.prototype;
     const methods = Object.entries(ServiceResolver.#getDefaultDbServiceMethods(database.refName, className, cascade));
-    Object.assign(
-      srvRef.prototype,
-      Object.fromEntries(methods.filter(([key]) => key !== createMany || !(key in srvRef.prototype))),
-    );
+    Object.assign(srvRef.prototype, Object.fromEntries(methods.filter(([key]) => !isKept(key))));
     DatabaseResolver.applyFilterMethods(srvRef.prototype, database, className);
     return srvRef;
   }

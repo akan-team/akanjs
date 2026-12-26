@@ -33,7 +33,9 @@ describe("FontSubsetter", () => {
       return await subsetFont(font, text, options);
     };
     for (const subset of [losingWeights((options) => !!options?.variationAxes), refusing]) {
-      const { bytes, isAxisKept } = await (await FontSubsetter.open(source, "400 700", subset)).subset("ab");
+      const { bytes, isAxisKept } = await (
+        await FontSubsetter.open(source, "400 700", { subsetFont: subset })
+      ).subset("ab");
       expect(isAxisKept).toBe(true);
       expect((await FontTables.read(bytes ?? Buffer.alloc(0)))?.axisRange("wght")).toEqual({ min: 100, max: 900 });
     }
@@ -41,15 +43,26 @@ describe("FontSubsetter", () => {
 
   test("answers no bytes when every subset loses the weights, and the whole file still has them", async () => {
     const source = await subsetFont(await sourceOf("NotoSansKR.ttf"), "abc", { targetFormat: "sfnt" });
-    const subsetter = await FontSubsetter.open(
-      source,
-      "400 700",
-      losingWeights(() => true),
-    );
+    const subsetter = await FontSubsetter.open(source, "400 700", { subsetFont: losingWeights(() => true) });
     expect((await subsetter.subset("ab")).bytes).toBeNull();
-    const whole = await FontTables.read(await subsetter.toWoff2());
+    const whole = await FontTables.read(await subsetter.whole());
     expect(whole?.has("gvar")).toBe(true);
     expect([...(whole?.codePoints() ?? [])]).toEqual([0x61, 0x62, 0x63]);
+  }, 60_000);
+
+  test("packs the same letters and weights as WOFF, for a page on this machine", async () => {
+    const subsetter = await FontSubsetter.open(await sourceOf("NotoSansKR.ttf"), "400 700", { format: "woff" });
+    const { bytes, isAxisKept } = await subsetter.subset("ab가");
+    expect(isAxisKept).toBe(false);
+    for (const [font, letters] of [
+      [bytes ?? Buffer.alloc(0), 3],
+      [await subsetter.whole(), subsetter.tables?.codePoints()?.size ?? 0],
+    ] as const) {
+      expect(font.toString("latin1", 0, 4)).toBe("wOFF");
+      const tables = await FontTables.read(font);
+      expect(tables?.has("gvar")).toBe(true);
+      expect(tables?.codePoints()?.size).toBe(letters);
+    }
   }, 60_000);
 
   test("reads the characters of a font without variations and asks no axis of it", async () => {

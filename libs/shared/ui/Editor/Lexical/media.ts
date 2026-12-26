@@ -8,8 +8,9 @@ import { $createImageNode, type ImagePayload } from "./nodes/imageNode.util";
 import { $createMermaidNode, defaultMermaidCode, type MermaidPayload } from "./nodes/mermaidNode.util";
 import { $createVideoNode, type VideoPayload } from "./nodes/videoNode.util";
 import type { EditorUpload } from "./UploadContext";
+import { UploadTurn } from "./uploadTurn";
 
-export { collectAttachmentIds, reconcileAttachments } from "./attachments";
+export { reconcileAttachments } from "./attachments";
 
 export type UploadKind = "image" | "video" | "file";
 
@@ -42,10 +43,10 @@ export const insertMermaid = (editor: LexicalEditor, payload: MermaidPayload = {
   editor.update(() => $insertNodeToNearestRoot($createMermaidNode({ code: defaultMermaidCode, ...payload })));
 };
 
-export const insertUploaded = async (editor: LexicalEditor, upload: EditorUpload, file: File, kind: UploadKind) => {
+const uploadInto = async (editor: LexicalEditor, upload: EditorUpload, file: File, kind: UploadKind) => {
   try {
     const uploaded = await upload.uploadFile(file, kind === "file" ? undefined : `${kind}/*`);
-    if (!uploaded) return;
+    if (!uploaded) return true;
     const [width = 0, height = 0] = uploaded.imageSize ?? [];
     if (kind === "image")
       insertImage(editor, { fileId: uploaded.id, src: uploaded.url, alt: uploaded.filename, width, height });
@@ -58,7 +59,13 @@ export const insertUploaded = async (editor: LexicalEditor, upload: EditorUpload
         size: uploaded.size,
         format: uploaded.filename?.split(".").pop(),
       });
+    return true;
   } catch (error) {
     upload.onError(error as Error);
+    return false;
   }
+};
+
+export const insertUploaded = async (editor: LexicalEditor, upload: EditorUpload, file: File, kind: UploadKind) => {
+  await UploadTurn.run(editor, async () => await uploadInto(editor, upload, file, kind));
 };

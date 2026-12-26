@@ -27,7 +27,8 @@ export interface NotificationRequest {
   at?: string | number;
   /**
    * Repeat until cancelled. Without `at` the first one comes one interval from now (2 s earlier:
-   * iOS calendar triggers work in whole seconds). day and week keep the local time of day across DST.
+   * iOS calendar triggers work in whole seconds). day and week keep the local time of day across DST, and in the
+   * time zone the device moves to.
    * Android without the exact-alarm permission delivers each one up to about 75% of the interval late.
    */
   every?: Repeat;
@@ -93,6 +94,8 @@ export interface LocalNotificationsApi {
    * Shows the system prompt when the state is "prompt" (web: call it from a click).
    * iOS `provisional: true` grants quiet delivery (Notification Center only, no banner or sound)
    * without a prompt; a later requestPermission() without it still shows the prompt. Ignored elsewhere.
+   * Pending until the user answers. macOS asks once per bundle id, and a prompt still open when the app
+   * quits counts as a refusal: only System Settings › Notifications turns it on afterwards.
    */
   requestPermission(args?: { provisional?: boolean }): Promise<{ display: PermissionState }>;
 }

@@ -12,6 +12,7 @@ export const dictionary = scalarDictionary(["en", "ko"])
   .model<RemoteGrant>((t) => ({
     subjectId: t(["Subject ID", "주체 ID"]).desc(["The user who connected", "연결한 사용자"]),
     url: t(["URL", "주소"]).desc(["The remote server's MCP endpoint", "원격 서버의 MCP 엔드포인트"]),
+    issuer: t(["Issuer", "발급자"]).desc(["The authorization server", "인가 서버"]),
     tokenEndpoint: t(["Token Endpoint", "토큰 엔드포인트"]).desc([
       "Where the grant is refreshed",
       "위임을 갱신하는 주소",

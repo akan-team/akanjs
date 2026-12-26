@@ -117,6 +117,33 @@ describe("OAuthClientIdMetadata", () => {
     expect(await OAuthClientIdMetadata.fetch(clientId, { fetchImpl: throwing, resolve })).toBeNull();
   });
 
+  test("tells a client whose host answered without a usable document from a host that could not be asked", async () => {
+    const reasonOf = async (options: Parameters<typeof OAuthClientIdMetadata.read>[1]) => {
+      const read = await OAuthClientIdMetadata.read(clientId, { fetchImpl: fetching(document), resolve, ...options });
+      return read.ok ? "ok" : read.reason;
+    };
+    const answering = (status: number) => ({ fetchImpl: fetching("no", { status }) });
+    expect(await reasonOf({})).toBe("ok");
+    for (const status of [404, 410]) expect(await reasonOf(answering(status))).toBe("refused");
+    for (const status of [401, 403, 408, 429, 500, 502, 503])
+      expect(await reasonOf(answering(status))).toBe("unreachable");
+    expect(await reasonOf({ fetchImpl: fetching("<html>maintenance</html>") })).toBe("refused");
+    expect(await reasonOf({ fetchImpl: fetching("") })).toBe("refused");
+    expect(await reasonOf({ fetchImpl: fetching({ ...document, client_id: "https://other.example/c" }) })).toBe(
+      "refused",
+    );
+    const down = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+    expect(await reasonOf({ fetchImpl: down })).toBe("unreachable");
+    expect(await reasonOf({ resolve: down })).toBe("unreachable");
+    expect(await reasonOf({ resolve: resolvingTo() })).toBe("unreachable");
+    expect(await reasonOf({ resolve: resolvingTo("10.0.0.5") })).toBe("refused");
+    const cut = async () =>
+      new Response(new ReadableStream({ start: (controller) => controller.error(new Error("ECONNRESET")) }));
+    expect(await reasonOf({ fetchImpl: cut })).toBe("unreachable");
+  });
+
   test("stops reading a body that states no length once it passes the cap", async () => {
     let pulled = 0;
     let cancelled = false;
@@ -139,8 +166,13 @@ describe("OAuthClientIdMetadata", () => {
     const asking = { ...document, grant_types: ["refresh_token", "client_credentials", "urn:custom", "refresh_token"] };
     const result = await OAuthClientIdMetadata.fetch(clientId, { fetchImpl: fetching(asking), resolve });
     expect(result?.client.grantTypes).toEqual(["refresh_token"]);
+    const single = { ...document, grant_types: ["authorization_code"] };
+    expect(OAuthClientIdMetadata.validate(clientId, single)?.grantTypes).toEqual(["authorization_code"]);
     const silent = { ...document, grant_types: undefined };
-    expect(OAuthClientIdMetadata.validate(clientId, silent)?.grantTypes).toEqual(["authorization_code"]);
+    expect(OAuthClientIdMetadata.validate(clientId, silent)?.grantTypes).toEqual([
+      "authorization_code",
+      "refresh_token",
+    ]);
     expect(OAuthClientIdMetadata.validate(clientId, document)?.grantTypes).toEqual([
       "authorization_code",
       "refresh_token",

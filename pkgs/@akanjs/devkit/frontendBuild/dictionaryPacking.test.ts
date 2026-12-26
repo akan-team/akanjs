@@ -179,6 +179,19 @@ describe("DictionaryPacking", () => {
       expect(costOf(pack)).toBeLessThanOrEqual(costOf(DictionaryPacking.pack(routes, bytesOf, groups)));
     });
 
+    test("each group's texts are sized once, however many files are tried", () => {
+      const { groups, routes, bytesOf } = manyModules();
+      const sized: string[] = [];
+      const counting = (group: string) => {
+        sized.push(group);
+        return bytesOf(group);
+      };
+      const pack = DictionaryPacking.packUnderWhole(routes, counting, groups, servedOf(bytesOf));
+
+      expect(pack).toEqual(DictionaryPacking.packUnderWhole(routes, bytesOf, groups, servedOf(bytesOf)));
+      expect(sized.length).toBeLessThanOrEqual(groups.length);
+    });
+
     test("every route loads the whole file where each shows every group", () => {
       const routes = new Map([
         ["/:lang/a", ["base", "memo", "user"]],

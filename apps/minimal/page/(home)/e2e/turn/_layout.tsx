@@ -1,4 +1,5 @@
 import { layout } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -13,7 +14,13 @@ export default layout()
     return (
       <>
         {children}
-        <nav data-e2e="turn-bar">tabs</nav>
+        <nav>
+          {["a", "b", "c"].map((tab) => (
+            <Link key={tab} replace data-e2e={`tab-${tab}`} href={`/e2e/turn/${tab}`}>
+              {tab}
+            </Link>
+          ))}
+        </nav>
       </>
     );
   });

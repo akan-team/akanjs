@@ -86,7 +86,7 @@ export class FieldPlan {
         ({ kind, field }) =>
           kind === "computed" ||
           kind === "relation" ||
-          (kind === "scalar" && FieldPlan.of(field.modelRef as unknown as PlanOwner).resolvesAsync),
+          (kind === "scalar" && FieldPlan.of(field.modelRef).resolvesAsync),
       );
       this.#resolvesAsync = { value, generation: FieldObjectCache.generation };
       return value;

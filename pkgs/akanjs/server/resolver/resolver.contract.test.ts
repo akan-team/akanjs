@@ -377,12 +377,12 @@ describe("DatabaseResolver declaration contracts", () => {
   test("names the table and id a by-id read missed, from __get, the generated get and the model's pickById", async () => {
     await withSqliteModel(async (instance) => {
       const misses = [
-        instance.__get(validId),
-        instance.getServerResolverTestItem(validId),
-        instance.ServerResolverTestItem.pickById(validId),
+        () => instance.__get(validId),
+        () => instance.getServerResolverTestItem(validId),
+        () => instance.ServerResolverTestItem.pickById(validId),
       ];
       for (const miss of misses) {
-        const error = await miss.catch((thrown: unknown) => thrown);
+        const error = await miss().catch((thrown: unknown) => thrown);
         expect(error).toBeInstanceOf(NoDocumentError);
         expect((error as NoDocumentError).lookup).toEqual({ refName: "serverResolverTestItem", id: validId });
       }
@@ -410,6 +410,8 @@ describe("DatabaseResolver declaration contracts", () => {
         expect(again?.id).toBe(id);
         expect(again).not.toBe(loaded);
       }
+      const [none, held] = await instance.byOwner.loadMany([null as unknown as string, validId]);
+      expect([none, held?.id]).toEqual([null as never, id]);
     });
   });
 
@@ -989,6 +991,7 @@ const cascadeChildConstant = ConstantRegistry.buildModel(
 
 describe("ServiceResolver cascade", () => {
   const parentRef = serverResolverTestDatabase.refName;
+  const noneRemoved = { __model: { findOne: async () => null } };
 
   const constantOf = (
     refName: string,
@@ -1081,7 +1084,7 @@ describe("ServiceResolver cascade", () => {
       child,
       cascadeChildConstant,
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id, cover: "file-1" }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id, cover: "file-1" }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1095,12 +1098,15 @@ describe("ServiceResolver cascade", () => {
       child,
       cascadeChildConstant,
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id, cover: ["file-1", "file-2"] }) } as never;
+    service.__databaseModel = {
+      ...noneRemoved,
+      __remove: async (id: string) => ({ id, cover: ["file-1", "file-2"] }),
+    } as never;
     await service.__remove("parent-1");
     expect(child.calls.map((call) => call.arg)).toEqual(["file-1", "file-2"]);
 
     child.calls.length = 0;
-    service.__databaseModel = { __remove: async (id: string) => ({ id, cover: null }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id, cover: null }) } as never;
     await service.__remove("parent-2");
     expect(child.calls).toEqual([]);
   });
@@ -1120,6 +1126,7 @@ describe("ServiceResolver cascade", () => {
     await child.service.__remove("file-shared");
     child.calls.length = 0;
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({ id, cover: "file-shared", gallery: ["file-own"] }),
     } as never;
 
@@ -1128,7 +1135,7 @@ describe("ServiceResolver cascade", () => {
     expect(child.calls).toEqual([{ method: "__remove", arg: "file-own" }]);
   });
 
-  test("goes on when another request removes a target first, and stops at any other failure", async () => {
+  test("goes on when another request removes a target first, and past any other failure, which it throws", async () => {
     const child = childTarget(true);
     const { service } = buildCascade(
       constantOf(parentRef, { removeRef: new Map([["gallery", cascadeChildFull]]) }),
@@ -1136,6 +1143,7 @@ describe("ServiceResolver cascade", () => {
       cascadeChildConstant,
     );
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({ id, gallery: ["file-taken", "file-own"] }),
     } as never;
     const missed = (id: string) => new NoDocumentError("No Document", { lookup: { refName: "cascadeChild", id } });
@@ -1151,7 +1159,7 @@ describe("ServiceResolver cascade", () => {
 
     refusal = missed("something-else");
     await expect(service.__remove("parent-2")).rejects.toBe(refusal);
-    expect(removed).toEqual(["file-own"]);
+    expect(removed).toEqual(["file-own", "file-own"]);
   });
 
   test("looks up a long array's live ids in chunks a database can bind, and removes every one", async () => {
@@ -1268,6 +1276,7 @@ describe("ServiceResolver cascade", () => {
       cascadeChildConstant,
     );
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({
         id,
         enCover: "file-1",
@@ -1323,7 +1332,7 @@ describe("ServiceResolver cascade", () => {
       new DocumentSchema(),
       SideEffectService as never,
     );
-    cascade.seal((refName) => services[refName] as never);
+    cascade.seal((refName) => (services[refName] ?? {}) as never);
     return { cascade, removed };
   };
 
@@ -1335,6 +1344,7 @@ describe("ServiceResolver cascade", () => {
       cascadeChildConstant,
     );
     service.__databaseModel = {
+      ...noneRemoved,
       __remove: async (id: string) => ({ id, gallery: ["file-1", "file-2", "file-1"] }),
     } as never;
 
@@ -1439,7 +1449,7 @@ describe("ServiceResolver cascade", () => {
       child,
       removeWithChild({ key: "parent", modelRef: null, refName: parentRef, typeKey: null, typeValues: [] }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1456,7 +1466,7 @@ describe("ServiceResolver cascade", () => {
       child,
       removeWithChild({ key: "parent", modelRef: null, refName: parentRef, typeKey: null, typeValues: [] }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1476,7 +1486,7 @@ describe("ServiceResolver cascade", () => {
         typeValues: [parentRef, "unmounted"],
       }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1497,7 +1507,7 @@ describe("ServiceResolver cascade", () => {
         anyOwner: true,
       }),
     );
-    service.__databaseModel = { __remove: async (id: string) => ({ id }) } as never;
+    service.__databaseModel = { ...noneRemoved, __remove: async (id: string) => ({ id }) } as never;
 
     await service.__remove("parent-1");
 
@@ -1684,6 +1694,45 @@ describe("ServiceResolver declaration contracts", () => {
 
     expect(await service.createServerResolverTestItemMany(2)).toEqual([{ id: "own0" }, { id: "own1" }]);
     expect(typeof service.__createMany).toBe("function");
+  });
+
+  test("changes a stored document through the service in one call, typed as the document, and a service's own change<Model> stays", async () => {
+    const driver = await ConformanceEnv.openSqlDriver("sqlite", { memory: true });
+    const resolved = <Service>(srvRef: Parameters<typeof ServiceResolver.resolveDatabaseService>[1]) => {
+      const cascade = new CascadeRunner();
+      cascade.register(serverResolverTestConstant, new DocumentSchema(), srvRef);
+      cascade.seal(() => null as never);
+      const ServiceRef = ServiceResolver.resolveDatabaseService(serverResolverTestDatabase, srvRef, cascade);
+      return new ServiceRef() as unknown as Service;
+    };
+    try {
+      const { instance } = await bootModel(driver.database as unknown as FakeSqliteDatabase);
+      class ChangingService extends serve(serverResolverTestDatabase, () => ({})) {
+        async rename(id: string, title: string) {
+          return await this.changeServerResolverTestItem(id, (item) => item.set({ title: `${item.title} ${title}` }));
+        }
+        async renameLater(id: string) {
+          // @ts-expect-error A change that awaits would hold the row for as long as what it waits for takes.
+          return await this.changeServerResolverTestItem(id, async (item) => await Promise.resolve(item));
+        }
+      }
+      const service = Object.assign(resolved<ChangingService>(ChangingService), { __databaseModel: instance });
+      const row = { ownerId: validId, category: "news", nested: { label: "n" }, secret: "s", resolvedLabel: "r" };
+      const { id } = (await service.__databaseModel.__create({ ...row, title: "Alpha" } as never)) as { id: string };
+      const changed = await Promise.all([service.rename(id, "b"), service.rename(id, "c")]);
+      expect(changed.map(({ title }) => title)).toEqual(["Alpha b", "Alpha b c"]);
+      await expect(service.renameLater(id)).rejects.toThrow("returns the document it was given");
+
+      class OwnChangeService extends serve(serverResolverTestDatabase, () => ({})) {
+        // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.
+        async changeServerResolverTestItem(title: string) {
+          return `own ${title}`;
+        }
+      }
+      expect(await resolved<OwnChangeService>(OwnChangeService).changeServerResolverTestItem("one")).toBe("own one");
+    } finally {
+      await driver.close();
+    }
   });
 
   test("keeps a create<Model>Many a lib service declares, mixed in through serve()", async () => {
@@ -2693,6 +2742,17 @@ describe("SignalResolver declaration contracts", () => {
     published.length = 0;
     await listeners[1]({ ...inRoom, category: "sports", title: "B" }, "update", { ...inRoom, category: "sports" });
     expect(published).toEqual([]);
+
+    const crowd = Array.from({ length: 99 }, () => makeWs());
+    for (const viewer of crowd)
+      await resolved.wsRoutes?.serverResolverTestItemLiveInCategory?.(viewer, ["news"], "subscribe");
+    await listeners[0]({ ...inRoom, id: "6f6f6f6f6f6f6f6f6f6f6f6f" }, "create", undefined);
+    expect(published[0].data).toMatchObject({ op: "enter", viewers: 100 });
+    published.length = 0;
+    await SignalResolver.handleWsClose(crowd[0], registry, live);
+    await listeners[0]({ ...inRoom, id: "7f7f7f7f7f7f7f7f7f7f7f7f" }, "create", undefined);
+    expect(published[0].data).not.toHaveProperty("viewers");
+    for (const viewer of crowd.slice(1)) await SignalResolver.handleWsClose(viewer, registry, live);
 
     await SignalResolver.handleWsClose(ws, registry, live);
     expect(live.syncHub.roomCountOf("serverResolverTestItem")).toBe(0);
@@ -3861,6 +3921,20 @@ describe("SignalResolver declaration contracts", () => {
     expect(wakes.everyTick).toBeUndefined();
     expect(wakes.whileUp).toBe(false);
     expect(await (wakes.whenDue as () => unknown)()).toBe(dueAt);
+  });
+
+  test("hands a cron's time zone to the scheduler", () => {
+    class ZonedInternal extends internal(serverResolverTestServiceModel, (builder) => ({
+      settle: builder.cron("0 0 * * *", { timeZone: "Asia/Seoul" }).exec(() => undefined),
+    })) {}
+    const internalInstance = Object.assign(new ZonedInternal(), {
+      schedule: makeFakeSchedule(),
+      queue: makeFakeQueue(),
+    });
+
+    SignalResolver.resolveSchedule(ZonedInternal, internalInstance as unknown as Internal, "all");
+
+    expect(internalInstance.schedule.calls[0]?.args[3]).toMatchObject({ timeZone: "Asia/Seoul" });
   });
 
   test("calls process workers with the declared msg args, then the job", async () => {

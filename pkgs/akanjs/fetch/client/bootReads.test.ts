@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { type BootReadRecord, BootReads } from "./bootReads";
 import { HttpClient } from "./httpClient";
 
@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   BootReads.forget(storageKey);
   globalThis.fetch = originals.fetch;
   Object.defineProperty(globalThis, "window", { value: originals.window, configurable: true });
@@ -59,14 +60,15 @@ const recordOf = () => BootReads.stored(storageKey);
 
 describe("BootReads, recording a start", () => {
   test("keeps the GETs sent until none is out for a moment, without the token", async () => {
+    jest.useFakeTimers();
     BootReads.record({ storageKey, jwt });
     const self = BootReads.sent(`${origin}/api/self`, signed);
     const orgs = BootReads.sent(`${origin}/api/orgs`, { ...signed, traceparent: "00-a-b-01" });
     self?.();
-    await Bun.sleep(700);
+    await jest.advanceTimersByTimeAsync(700);
     expect(recordOf()).toBeNull();
     orgs?.();
-    await Bun.sleep(700);
+    await jest.advanceTimersByTimeAsync(700);
 
     expect(recordOf()).toEqual({
       v: 1,
@@ -148,6 +150,29 @@ describe("BootReads, replaying it at the next start", () => {
     expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
   });
 
+  test("names the build that runs now for a read an earlier build recorded, and the app's own request finds it", async () => {
+    const recorded = "application/json;akan-app=ios-1.4.1+56";
+    const shell = globalThis as { __AKAN_NATIVE__?: unknown };
+    shell.__AKAN_NATIVE__ = { platform: "ios", app: { version: "1.4.2", build: 57 } };
+    try {
+      const reads = [
+        {
+          url: `${origin}/api/self`,
+          headers: { Accept: recorded, "Content-Type": "application/json" },
+          isSigned: true,
+        },
+      ];
+      BootReads.replay({ ...record(), reads }, { jwt, origins: [origin] });
+      const answer = await new HttpClient(origin).get("/api/self", {
+        headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+      });
+      expect(answer).toEqual({ url: `${origin}/api/self`, nth: 1 });
+      expect(sent.map((read) => read.headers.Accept)).toEqual(["application/json;akan-app=ios-1.4.2+57"]);
+    } finally {
+      delete shell.__AKAN_NATIVE__;
+    }
+  });
+
   test("sends nothing for another account's record, nor once the app's own boot has begun", () => {
     BootReads.replay(record(), { jwt: jwtOf({ id: "u2" }), origins: [origin] });
     BootReads.replay(record(), { jwt: null, origins: [origin] });
@@ -163,6 +188,22 @@ describe("BootReads, replaying it at the next start", () => {
 
     expect(sent[0]?.signal?.aborted).toBe(true);
     expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
+  });
+
+  test("keeps what no request took until the app has started, however long that takes, and ten seconds more", async () => {
+    jest.useFakeTimers();
+    BootReads.replay(record(), { jwt, origins: [origin] });
+    await jest.advanceTimersByTimeAsync(30_000);
+    BootReads.booted();
+    await jest.advanceTimersByTimeAsync(9_000);
+    expect(sent[0]?.signal?.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(1_500);
+    expect(sent[0]?.signal?.aborted).toBe(true);
+    expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
+
+    BootReads.replay(record(), { jwt, origins: [origin] });
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(sent[1]?.signal?.aborted).toBe(true);
   });
 
   test("rejects a taker whose own signal aborts, and aborts the read", async () => {

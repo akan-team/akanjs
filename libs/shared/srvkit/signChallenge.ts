@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync } from "node:crypto";
-import { foldAccountId } from "@libs/shared/common";
+import { foldAccountId, spellAccountId } from "@libs/shared/common";
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
 import { addressBlockOf } from "akanjs/common";
@@ -54,7 +54,7 @@ export class SignChallenge {
     const callerTries = await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1);
     if (callerTries > SignChallenge.maxSigninFails)
       return { accountId, ip, callerTries, accountTries: 0, lock: "caller" };
-    const accountTries = await this.#countSignin("accountSigninFails", hashToken(accountId), 1);
+    const accountTries = await this.#countSignin("accountSigninFails", SignChallenge.#signinKeyOf(accountId), 1);
     if (accountTries <= SignChallenge.maxAccountSigninFails)
       return { accountId, ip, callerTries, accountTries, lock: null };
     return { accountId, ip, callerTries, accountTries, lock: "account" };
@@ -72,17 +72,20 @@ export class SignChallenge {
   }
   async clearSigninFailures({ accountId, ip }: SigninTry) {
     await this.#cache.delete("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip));
-    await this.#countSignin("accountSigninFails", hashToken(accountId), -1);
+    await this.#countSignin("accountSigninFails", SignChallenge.#signinKeyOf(accountId), -1);
   }
   //? Called only once a mailed reset secret was used: an attacker without the mailbox cannot clear their own lock.
   async clearAccountSigninFailures(accountId: string) {
-    await this.#cache.delete("accountSigninFails", hashToken(accountId));
+    await this.#cache.delete("accountSigninFails", SignChallenge.#signinKeyOf(accountId));
   }
   async #countSignin(topic: "signinFails" | "accountSigninFails", key: string, by: number) {
     return await this.#cache.incr(topic, key, by, { expireAt: dayjs().add(15, "minute") });
   }
   static #signinCallerKeyOf(accountId: string, ip: string | null) {
-    return hashToken(JSON.stringify([accountId, ip ? addressBlockOf(ip) : ""]));
+    return hashToken(JSON.stringify([spellAccountId(accountId), ip ? addressBlockOf(ip) : ""]));
+  }
+  static #signinKeyOf(accountId: string) {
+    return hashToken(spellAccountId(accountId));
   }
   static #dummyHash: Promise<string> | undefined;
   //? An account with no password, or none at all, still pays for one bcrypt verify, so the answer time does not
@@ -117,26 +120,38 @@ export class SignChallenge {
   async setResetPassword(userId: string, password: string, expireAt = dayjs().add(30, "minute")) {
     await this.#cache.set("resetPassword", userId, await hashPassword(password), { expireAt });
   }
-  async consumeResetPassword(userId: string, password: string) {
-    const hashedPassword = await this.#cache.get<string>("resetPassword", userId);
-    if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) return false;
-    return (await this.#cache.getDel<string>("resetPassword", userId)) === hashedPassword;
+  //? A mail server that went silent may still deliver this one, so it opens the account without voiding an earlier mail's.
+  async setUnconfirmedResetPassword(userId: string, password: string, expireAt = dayjs().add(30, "minute")) {
+    await this.#cache.set("unconfirmedResetPassword", userId, await hashPassword(password), { expireAt });
   }
-  static #leaveHashKey: Buffer | null = null;
+  async consumeResetPassword(userId: string, password: string) {
+    for (const topic of ["resetPassword", "unconfirmedResetPassword"] as const) {
+      const hashedPassword = await this.#cache.get<string>(topic, userId);
+      if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) continue;
+      if ((await this.#cache.getDel<string>(topic, userId)) !== hashedPassword) return false;
+      await this.#cache.delete(topic === "resetPassword" ? "unconfirmedResetPassword" : "resetPassword", userId);
+      return true;
+    }
+    return false;
+  }
+  //? The first names the key a departure is written under; one written under the second, or under no key, is still found.
+  static readonly #leaveKeyNames = ["akan-shared-leave-v1", "signChallenge/leftAt"];
+  static #leaveHashKeys: Buffer[] = [];
   static #leaveDays = 365;
   static configureLeaveRecord({ hashKey, days }: LeaveRecordPolicy) {
-    SignChallenge.#leaveHashKey = hashKey
-      ? Buffer.from(hkdfSync("sha256", hashKey, "", "akan-shared-leave-v1", 32))
-      : null;
+    SignChallenge.#leaveHashKeys = hashKey
+      ? SignChallenge.#leaveKeyNames.map((name) => Buffer.from(hkdfSync("sha256", hashKey, "", name, 32)))
+      : [];
     SignChallenge.#leaveDays = days;
   }
-  //? A bare hash of a phone number is reversed by trying them all, so the one written is keyed. The bare ones after it
-  //? still find a departure recorded before it was.
+  //? A bare hash of a phone number is reversed by trying them all, so the one written, the first, is keyed. The others
+  //? are read alone, and each in both spellings: before an address was folded it was recorded as it was typed.
   static #leaveHashesOf(key: string) {
-    const secret = SignChallenge.#leaveHashKey;
-    const holder = foldAccountId(key);
-    const keyed = secret ? [createHmac("sha256", secret).update(holder).digest("hex")] : [];
-    return [...new Set([...keyed, hashToken(holder), hashToken(key)])];
+    const spellings = [foldAccountId(key), key];
+    const keyed = SignChallenge.#leaveHashKeys.flatMap((secret) =>
+      spellings.map((spelling) => createHmac("sha256", secret).update(spelling).digest("hex")),
+    );
+    return [...new Set([...keyed, ...spellings.map((spelling) => hashToken(spelling))])];
   }
   // Written once a removal lands, so a removal a hook refuses records nothing; a re-signup cannot read the removed row.
   async recordLeave(keys: string[], at = dayjs()) {
@@ -147,6 +162,20 @@ export class SignChallenge {
         const [hash = ""] = SignChallenge.#leaveHashesOf(key);
         return this.#cache.set("leftAt", hash, at.valueOf(), { expireAt });
       }),
+    );
+  }
+  //? For an app that promises some of its accounts a shorter memory than `leaveRecordDays`; 0 days forgets them at once.
+  async trimLeaveRecord(keys: string[], keepDays: number) {
+    await Promise.all(
+      keys
+        .flatMap((key) => SignChallenge.#leaveHashesOf(key))
+        .map(async (hash) => {
+          const leftAt = Number((await this.#cache.get<number>("leftAt", hash)) ?? 0);
+          if (!leftAt) return;
+          const expireAt = dayjs(leftAt).add(keepDays, "day");
+          if (expireAt.isAfter(dayjs())) await this.#cache.set("leftAt", hash, leftAt, { expireAt });
+          else await this.#cache.delete("leftAt", hash);
+        }),
     );
   }
   async assertResignable(key: string, resignupDays: number) {

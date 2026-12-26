@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
-import { rename, rm } from "node:fs/promises";
-import { isAbsolute, resolve, sep } from "node:path";
+import { rename } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { getEnv } from "akanjs/base";
-import { adapt } from "akanjs/service";
+import { StoredFileUrl } from "akanjs/common";
+import { adapt, BlobStorage } from "akanjs/service";
 import { Err } from "../../lib/dict";
-import type { ModulesOptions } from "../../lib/option";
 import { SignalTestHarness } from "../signalTestHarness";
 import { ensureReadableStreamReady } from "./ensureReadableStreamReady";
 import type {
@@ -27,20 +27,19 @@ export class BlobStorageApi
   extends adapt("blobStorageApi", ({ env }) => ({
     root: env(() => `${localDir()}/${getEnv().appName}/backend`),
     privateRoot: env(() => `${localDir()}/${getEnv().appName}/server-private`),
-    urlPrefix: env((options: ModulesOptions) =>
-      getEnv().operationMode === "local"
-        ? `http://localhost:${process.env.PORT ?? options.port ?? 8282}/api/localFile/getBlob`
-        : "/api/localFile/getBlob",
-    ),
+    urlPrefix: env(() => StoredFileUrl.prefix),
   }))
   implements StorageBackend
 {
   #localPathToUrl(path: string) {
     return `${this.urlPrefix}/${path}`;
   }
-  #resolveFilePath(path: string, access?: "public" | "private") {
+  #rootOf(path: string, access?: "public" | "private") {
     const isPrivate = access ? access === "private" : path.startsWith("private/");
-    return BlobStorageApi.#within(isPrivate ? this.privateRoot : this.root, path);
+    return resolve(isPrivate ? this.privateRoot : this.root);
+  }
+  #resolveFilePath(path: string, access?: "public" | "private") {
+    return BlobStorageApi.#within(this.#rootOf(path, access), path);
   }
   //? A key is joined under a root on the server's own disk, so `../` or an absolute key would reach any file it can write.
   static #within(root: string, path: string, { allowRoot = false } = {}) {
@@ -50,13 +49,16 @@ export class BlobStorageApi
     if (path.includes("\0") || isAbsolute(path) || !isInside) throw new Err("security.error.storagePathOutsideRoot");
     return target;
   }
-  static async #write(filePath: string, body: ReadableStream, onChunk?: (loaded: number) => void) {
-    try {
-      await writeReadableStreamToFile(filePath, body, { onChunk });
-    } catch (error) {
-      await rm(filePath, { force: true });
-      throw error;
-    }
+  async #write(
+    { path, body, access }: Pick<UploadReadableStreamRequest, "path" | "body" | "access">,
+    onChunk?: (loaded: number) => void,
+  ) {
+    const filePath = this.#resolveFilePath(path, access);
+    return await BlobStorage.writeWhole(
+      this.#rootOf(path, access),
+      filePath,
+      async (partPath) => await writeReadableStreamToFile(partPath, body, { onChunk }),
+    );
   }
   async readData(path: string): Promise<ReadableStream> {
     const filePath = this.#resolveFilePath(path);
@@ -71,12 +73,11 @@ export class BlobStorageApi
     return Bun.file(filePath).json() as T;
   }
   async getDataList(prefix?: string) {
-    const dir = BlobStorageApi.#within(prefix?.startsWith("private/") ? this.privateRoot : this.root, prefix ?? "", {
-      allowRoot: true,
-    });
+    const base = this.#rootOf(prefix ?? "");
+    const dir = BlobStorageApi.#within(base, prefix ?? "", { allowRoot: true });
     if (!existsSync(dir)) return [];
-    const paths = Array.from(new Bun.Glob("*").scanSync({ cwd: dir, onlyFiles: false }));
-    return paths.map((path) => this.#localPathToUrl(path));
+    const names = Array.from(new Bun.Glob("*").scanSync({ cwd: dir, followSymlinks: true }));
+    return names.map((name) => this.#localPathToUrl(relative(base, resolve(dir, name)).replaceAll(sep, "/")));
   }
   async listObjects(prefix = "") {
     const base = resolve(prefix.startsWith("private/") ? this.privateRoot : this.root);
@@ -95,8 +96,10 @@ export class BlobStorageApi
   }
   async uploadDataFromLocal({ path, localPath, meta, access = "public" }: UploadRequest) {
     const filePath = this.#resolveFilePath(path, access);
-    await Bun.write(filePath, Bun.file(localPath));
-    if (meta) await Bun.write(`${filePath}.meta`, JSON.stringify(meta));
+    const root = this.#rootOf(path, access);
+    await BlobStorage.copyWhole(root, filePath, localPath);
+    if (meta)
+      await BlobStorage.writeWhole(root, `${filePath}.meta`, (partPath) => Bun.write(partPath, JSON.stringify(meta)));
     return this.#localPathToUrl(path);
   }
   async uploadDataFromStream({
@@ -109,11 +112,7 @@ export class BlobStorageApi
     access = "public",
   }: UploadFromStreamRequest) {
     try {
-      await BlobStorageApi.#write(
-        this.#resolveFilePath(path, access),
-        body,
-        (loaded) => void updateProgress({ loaded }),
-      );
+      await this.#write({ path, body, access }, (loaded) => void updateProgress({ loaded }));
       await uploadSuccess(this.#localPathToUrl(path));
     } catch (error) {
       this.logger.error(error instanceof Error ? error.message : String(error));
@@ -125,17 +124,7 @@ export class BlobStorageApi
     body,
     access = "public",
   }: UploadReadableStreamRequest): Promise<UploadResult> {
-    const filePath = this.#resolveFilePath(path, access);
-    let size = 0;
-    const countedBody = body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          size += chunk.length;
-          controller.enqueue(chunk);
-        },
-      }),
-    );
-    await BlobStorageApi.#write(filePath, countedBody);
+    const size = await this.#write({ path, body, access });
     return { url: this.#localPathToUrl(path), size };
   }
   async saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath> {
@@ -144,10 +133,17 @@ export class BlobStorageApi
     if (renamePath) await rename(localPath, renamePath);
     return { localPath: renamePath ?? localPath };
   }
-  async copyData({ copyPath, pastePath, host }: CopyRequest) {
-    await Bun.write(
-      BlobStorageApi.#within(this.root, pastePath),
-      Bun.file(BlobStorageApi.#within(this.root, copyPath)),
+  //? Security: a public store opens whatever it holds, so a private file never goes there by a copy.
+  static assertStaysPrivate({ copyPath, pastePath }: Pick<CopyRequest, "copyPath" | "pastePath">) {
+    if (copyPath.startsWith("private/") && !pastePath.startsWith("private/"))
+      throw new Err("util.error.privateCopyToPublic");
+  }
+  async copyData({ copyPath, pastePath }: CopyRequest) {
+    BlobStorageApi.assertStaysPrivate({ copyPath, pastePath });
+    await BlobStorage.copyWhole(
+      this.#rootOf(pastePath),
+      this.#resolveFilePath(pastePath),
+      this.#resolveFilePath(copyPath),
     );
     return pastePath;
   }
@@ -173,8 +169,9 @@ export class BlobStorageApi
   async deleteData(url: string) {
     try {
       const basePath = this.#localPathToUrl("");
-      if (!url.startsWith(basePath)) throw new Err("util.error.invalidBaseUrlForDelete");
-      const path = url.replace(basePath, "");
+      const storedUrl = StoredFileUrl.pathOf(url) ?? url;
+      if (!storedUrl.startsWith(basePath)) throw new Err("util.error.invalidBaseUrlForDelete");
+      const path = storedUrl.replace(basePath, "");
       return await this.deleteDataByPath(path);
     } catch (error) {
       this.logger.warn(`deleteData failed: ${error}`);

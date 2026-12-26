@@ -26,7 +26,6 @@ export interface RouteRuntimeTrialsInput<Entries> {
     kept: ReadonlySet<string>,
     outputSubdir?: string,
   ) => Promise<NarrowedBuild<Entries>>;
-  readRuntime: () => Promise<RouteRuntime | null>;
   sizedEntries: (entries: Entries) => ReadonlyMap<string, readonly string[]>;
 }
 
@@ -60,6 +59,7 @@ export class RouteRuntimeTrials<Entries> {
     const perModule = this.#perModuleIn(built);
     const causes = built.runtime.decided?.causes() ?? [];
     const costs = perModule.length < routes.size ? await this.#costsOf(built) : [];
+    const { unreadSignals } = built.runtime.table;
     return {
       ...built,
       report: {
@@ -70,6 +70,7 @@ export class RouteRuntimeTrials<Entries> {
         refused,
         causes,
         ...(costs.length ? { costs } : {}),
+        ...(unreadSignals.length ? { unread: unreadSignals } : {}),
       },
     };
   }
@@ -96,9 +97,8 @@ export class RouteRuntimeTrials<Entries> {
   //? the rest, and the rest lose their split by it. Where that happens both builds are measured, and the smaller stays.
   async #sharedApart(guessed: NarrowedBuild<Entries>): Promise<NarrowedBuild<Entries>> {
     if (!guessed.runtime.decided?.guessed) return guessed;
-    const { planned, bundleOf, readRuntime } = this.#input;
-    const runtime = await readRuntime();
-    if (!runtime) return guessed;
+    const { planned, bundleOf } = this.#input;
+    const runtime = guessed.runtime.unplanned();
     const apart = await bundleOf(runtime, runtime.plan(planned, { guess: false }));
     const totals = await Promise.all(
       [guessed, apart].map(async (build) =>
@@ -114,11 +114,10 @@ export class RouteRuntimeTrials<Entries> {
 
   //? What the lines the analysis could not read cost: the same pages, built as if each had written its names out.
   async #costsOf(built: NarrowedBuild<Entries>) {
-    const { app, artifactDir, routes, planned, bundleOf, readRuntime } = this.#input;
+    const { app, artifactDir, routes, planned, bundleOf } = this.#input;
     const { decided } = built.runtime;
     if (!decided || !RouteRuntimeCosts.mayLose(decided.causes())) return [];
-    const runtime = await readRuntime();
-    if (!runtime) return [];
+    const runtime = built.runtime.unplanned();
     const kept = runtime.plan(planned, { guess: false, written: true });
     const left = runtime.decided?.causes() ?? [];
     if (RouteRuntimeCosts.readable(decided.causes(), left).length === 0) return [];
@@ -143,27 +142,19 @@ export class RouteRuntimeTrials<Entries> {
   async #keptWhereNotSmaller(
     first: NarrowedBuild<Entries>,
   ): Promise<{ built: NarrowedBuild<Entries>; refused: string[] }> {
-    const { artifactDir, routes, planned, bundleOf, readRuntime } = this.#input;
-    //? A keep is never taken back, so a build that did not pay is replaced from a runtime read again.
-    const bundleWith = async (
-      verdicts: readonly RoutePaysVerdict[],
-      last: NarrowedBuild<Entries> | null,
-      subdir?: string,
-    ) => {
-      const runtime = await readRuntime();
-      if (!runtime) return null;
-      let kept = runtime.plan(planned, this.#assumed);
-      for (const { entry, ...measured } of verdicts) kept = runtime.keep([entry], { rule: "not-smaller", ...measured });
-      const build = await bundleOf(runtime, subdir ? runtime.keepAll() : kept, subdir);
-      if (last) await RouteRuntimeTrials.removeChunks(last.bundle, build.bundle);
-      return build;
+    const { artifactDir, routes, planned, bundleOf } = this.#input;
+    const bundleWith = async (verdicts: readonly RoutePaysVerdict[], subdir?: string) => {
+      const runtime = first.runtime.unplanned();
+      runtime.plan(planned, this.#assumed);
+      const kept = runtime.keep(
+        verdicts.map(({ entry, ...measured }) => ({ entries: [entry], why: { rule: "not-smaller", ...measured } })),
+      );
+      return await bundleOf(runtime, subdir ? runtime.keepAll() : kept, subdir);
     };
-    const reference = await bundleWith([], null, referenceSubdir);
-    if (!reference) return { built: first, refused: [] };
+    const reference = await bundleWith([], referenceSubdir);
     const whole = await this.#weightsOf(reference);
     await rm(path.join(artifactDir, referenceSubdir), { recursive: true, force: true });
     let current: Measured<Entries> = { build: first, weights: await this.#weightsOf(first), verdicts: [] };
-    let onDisk = first;
     const refused = new Set<string>();
     const refusedRoutes = new Set<string>();
     for (let trial = 0; trial < measuredTrials; trial++) {
@@ -175,9 +166,7 @@ export class RouteRuntimeTrials<Entries> {
         measured: current.weights,
       });
       if (verdicts.length === 0) break;
-      const tried = await bundleWith([...current.verdicts, ...verdicts], onDisk);
-      if (!tried) break;
-      onDisk = tried;
+      const tried = await bundleWith([...current.verdicts, ...verdicts]);
       const weights = await this.#weightsOf(tried);
       const larger = RouteRuntimePays.larger({
         entriesByRoute: routes,
@@ -187,16 +176,17 @@ export class RouteRuntimeTrials<Entries> {
         after: weights,
       });
       if (larger.length === 0) {
+        await RouteRuntimeTrials.removeChunks(current.build.bundle, tried.bundle);
         current = { build: tried, weights, verdicts: [...current.verdicts, ...verdicts] };
         continue;
       }
+      await RouteRuntimeTrials.removeChunks(tried.bundle, current.build.bundle);
       for (const route of larger) {
         refusedRoutes.add(route);
         for (const entry of routes.get(route) ?? []) refused.add(entry);
       }
       if (!verdicts.some(({ entry }) => refused.has(entry))) for (const { entry } of verdicts) refused.add(entry);
     }
-    const built = onDisk === current.build ? onDisk : ((await bundleWith(current.verdicts, onDisk)) ?? onDisk);
-    return { built, refused: [...refusedRoutes] };
+    return { built: current.build, refused: [...refusedRoutes] };
   }
 }

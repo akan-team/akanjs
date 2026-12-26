@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -258,6 +259,14 @@ export default page()
             marks: { user: true },
           },
           {
+            name: "Staff",
+            desc: l.trans({
+              en: "Any admin role, `viewer` and `manager` included. For what the console only reads.",
+              ko: "`viewer`와 `manager`를 포함한 모든 관리자 역할입니다. 콘솔이 읽기만 하는 곳에 씁니다.",
+            }),
+            marks: { admin: true, superAdmin: true },
+          },
+          {
             name: "Admin",
             desc: l.trans({
               en: "`admin` or `superAdmin`. The admin-console guard, and every slice's `root:`.",
@@ -271,12 +280,12 @@ export default page()
             marks: { superAdmin: true },
           },
           {
-            name: "Owner",
+            name: "PlatformAdmin",
             desc: l.trans({
-              en: "The roles of `Every`, but `resource` scope: judged at call time, never in a listing.",
-              ko: "허용 역할은 `Every`와 같지만 `resource` scope라서, 목록에서는 평가하지 않고 호출 시점에 판정합니다.",
+              en: "An admin whose id `AKAN_PLATFORM_ADMIN_IDS` lists. An empty list refuses everyone.",
+              ko: "`AKAN_PLATFORM_ADMIN_IDS`에 id가 적힌 관리자만 통과합니다. 목록이 비어 있으면 모두 거절합니다.",
             }),
-            marks: { user: true, admin: true, superAdmin: true },
+            marks: { admin: true, superAdmin: true },
           },
           {
             name: "SelfOrAdmin",
@@ -285,6 +294,30 @@ export default page()
               ko: "`resource` scope입니다. `userId` 인자가 가리키는 사용자나 관리자만 통과하고, `userId`가 없으면 모두 거절합니다.",
             }),
             marks: { user: true, admin: true, superAdmin: true },
+          },
+          {
+            name: "SelfOrStaff",
+            desc: l.trans({
+              en: "`resource` scope. `SelfOrAdmin` with any admin role, for reads only.",
+              ko: "`resource` scope입니다. `SelfOrAdmin`과 같되 모든 관리자 역할이 통과하며, 읽기에만 씁니다.",
+            }),
+            marks: { user: true, admin: true, superAdmin: true },
+          },
+          {
+            name: "OwnImages",
+            desc: l.trans({
+              en: "`resource` scope. The images in `data` were uploaded by the user `userId` names. Rides beside `SelfOrAdmin`.",
+              ko: "`resource` scope입니다. `data`의 이미지가 `userId` 사용자가 올린 것인지 봅니다. `SelfOrAdmin`과 함께 씁니다.",
+            }),
+            marks: { user: true, admin: true, superAdmin: true },
+          },
+          {
+            name: "SignupHolder",
+            desc: l.trans({
+              en: "`resource` scope. The caller holds the signup token of the unfinished account `userId` names.",
+              ko: "`resource` scope입니다. `userId`가 가리키는 가입 중인 계정의 가입 토큰을 가진 호출자만 통과합니다.",
+            }),
+            marks: { anon: true, user: true, admin: true, superAdmin: true },
           },
           {
             name: "Person",
@@ -347,7 +380,7 @@ export default page()
       },
       {
         title: 'scope = "resource"',
-        code: "Can<Verb><Model> · Owner · SelfOrAdmin",
+        code: "Can<Verb><Model> · SelfOrAdmin · SignupHolder",
         desc: l.trans({
           en: (
             <span>
@@ -484,6 +517,30 @@ export default page()
           <>
             <strong>인스턴스에 호출별 상태를 두지 않습니다.</strong> 가드 클래스마다 인스턴스 하나가 모든 호출을
             처리하므로, 한 호출에서 쓴 필드를 다음 호출이 봅니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A room is asked as it is joined, not per event.</strong> After a write that takes a right away, call{" "}
+            <code>{'WsCredentialRevocation.recheckRooms({ "self.id": [userId] })'}</code>, or that person keeps
+            receiving until the page is closed.{" "}
+            <Link href="/cheatsheet/performance/realtime#room" className="text-primary">
+              Design Rooms
+            </Link>{" "}
+            shows it in place.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>방의 가드는 들어갈 때 묻고, 이벤트마다 묻지 않습니다.</strong> 권한을 거두는 저장 뒤에는{" "}
+            <code>{'WsCredentialRevocation.recheckRooms({ "self.id": [userId] })'}</code>를 부릅니다. 부르지 않으면 그
+            사람은 페이지를 닫을 때까지 계속 받습니다. 자세한 예는{" "}
+            <Link href="/cheatsheet/performance/realtime#room" className="text-primary">
+              room 설계
+            </Link>
+            에 있습니다.
           </>
         ),
       }),
@@ -719,6 +776,36 @@ export default page()
                 <li key={idx}>{step}</li>
               ))}
             </ol>
+            <Docs.Alert type="info">
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>No accounts in your app yet?</strong> The callers judged here come from{" "}
+                    <code>libs/shared</code>, which a new workspace does not have. Start with{" "}
+                    <Link
+                      href="/cheatsheet/general/signin"
+                      className="font-semibold underline decoration-primary/30 underline-offset-4 hover:text-primary"
+                    >
+                      Sign-In, From An Empty App
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>앱에 아직 계정이 없나요?</strong> 여기서 판정하는 호출자는 <code>libs/shared</code>에서
+                    나오는데, 새 workspace에는 이 라이브러리가 없습니다.{" "}
+                    <Link
+                      href="/cheatsheet/general/signin"
+                      className="font-semibold underline decoration-primary/30 underline-offset-4 hover:text-primary"
+                    >
+                      빈 앱에 로그인 붙이기
+                    </Link>
+                    부터 시작하세요.
+                  </span>
+                ),
+              })}
+            </Docs.Alert>
             <Docs.SubSubTitle>
               {l.trans({ en: "Words used on this page", ko: "이 페이지에서 쓰는 말" })}
             </Docs.SubSubTitle>
@@ -1022,17 +1109,16 @@ export class SignedIn implements Guard {
                   <span>
                     <strong>Rule of thumb:</strong> <code>SignedIn</code>, <code>Admin</code> and every role check are{" "}
                     <code>{'"account"'}</code>; every <code>{"Can<Verb><Model>"}</code> is <code>{'"resource"'}</code>.
-                    Among the shipped guards, only <code>Owner</code> and <code>SelfOrAdmin</code> are{" "}
-                    <code>{'"resource"'}</code>.
+                    Among the shipped guards, <code>SelfOrAdmin</code>, <code>SelfOrStaff</code>, <code>OwnImages</code>{" "}
+                    and <code>SignupHolder</code> are <code>{'"resource"'}</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>기준:</strong> <code>SignedIn</code>, <code>Admin</code>, 모든 역할 검사는{" "}
                     <code>{'"account"'}</code>이고, 모든 <code>{"Can<Verb><Model>"}</code>은 <code>{'"resource"'}</code>
-                    입니다. 기본 제공 가드 중 <code>{'"resource"'}</code>는 <code>Owner</code>와{" "}
-                    <code>SelfOrAdmin</code>
-                    뿐입니다.
+                    입니다. 기본 제공 가드 중 <code>{'"resource"'}</code>는 <code>SelfOrAdmin</code>,{" "}
+                    <code>SelfOrStaff</code>, <code>OwnImages</code>, <code>SignupHolder</code>입니다.
                   </span>
                 ),
               })}
@@ -1133,8 +1219,8 @@ export class CanCancelIcecreamOrder implements Guard { // [!code ++:21]
             </ul>
             <div>
               {l.trans({
-                en: "Three more hold for every guard you write, not only resource guards:",
-                ko: "리소스 가드뿐 아니라 직접 만드는 모든 가드에 세 가지가 더 적용됩니다:",
+                en: "Four more hold for every guard you write, not only resource guards:",
+                ko: "리소스 가드뿐 아니라 직접 만드는 모든 가드에 네 가지가 더 적용됩니다:",
               })}
             </div>
             <ul className={bulletList}>
@@ -1380,6 +1466,14 @@ export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query,
             <Docs.SubSubTitle>{l.trans({ en: "Related pages", ko: "함께 볼 페이지" })}</Docs.SubSubTitle>
             <Docs.LinkGrid
               items={[
+                {
+                  href: "/cheatsheet/general/signin",
+                  title: l.trans({ en: "Sign-In, From An Empty App", ko: "빈 앱에 로그인 붙이기" }),
+                  desc: l.trans({
+                    en: "The accounts these guards judge: install, sign-up, sign-in and the first administrator.",
+                    ko: "이 가드들이 판정하는 계정: 설치, 회원가입, 로그인, 첫 관리자.",
+                  }),
+                },
                 {
                   href: "/cheatsheet/general/session",
                   title: l.trans({ en: "Sessions", ko: "세션" }),

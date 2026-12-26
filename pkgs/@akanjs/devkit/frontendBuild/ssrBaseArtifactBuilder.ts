@@ -296,6 +296,7 @@ export class SsrBaseArtifactBuilder {
       fontCss: optimizedFonts.css,
       splitFontSrcs: optimizedFonts.splitSrcs,
       importedByBasePath: cssCompiler.importedStylesheetsByBasePath,
+      files: cssCompiler.stylesheetFiles,
       warn: (message) => this.#app.logger.warn(message),
     });
     this.#app.verbose(`[base-artifact] wrote ${Object.keys(cssAssets).length} stylesheet(s)`);

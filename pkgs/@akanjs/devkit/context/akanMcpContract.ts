@@ -2,12 +2,8 @@ import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "akanjs/common";
 import type { Workspace } from "../command";
-import type {
-  InspectAkanContextProps,
-  InspectAkanContextRequest,
-  InspectAkanContextResult,
-  WorkflowPlanInputs,
-} from "../workflow";
+import { isOneOf } from "../util/isOneOf";
+import type { InspectAkanContextProps, InspectAkanContextResult, WorkflowPlanInputs } from "../workflow";
 import type { AkanModuleContext } from "./akanContext";
 import { AkanContextInspection } from "./akanContextInspection";
 import { AkanMcpToolError } from "./akanMcpToolError";
@@ -123,8 +119,7 @@ const optionalString = (args: Record<string, unknown>, key: string) => {
   return typeof value === "string" && value ? value : undefined;
 };
 
-const isInspectAkanContextRequestType = (value: unknown): value is InspectAkanContextRequest["type"] =>
-  typeof value === "string" && inspectAkanContextRequestTypes.includes(value as InspectAkanContextRequest["type"]);
+const isInspectAkanContextRequestType = (value: unknown) => isOneOf(inspectAkanContextRequestTypes, value);
 
 export const parseJsonOutput = (output: string) => JSON.parse(output) as unknown;
 

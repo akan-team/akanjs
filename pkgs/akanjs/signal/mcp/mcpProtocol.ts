@@ -59,6 +59,9 @@ export const MCP_SCREEN_REFUSAL = {
   failed: "The page failed to load.",
 } as const;
 
+/** The text block of an answer sent in `structuredContent` alone (`legacyTextBlock: false`). */
+export const MCP_STRUCTURED_NOTE = "The result is in this call's structuredContent.";
+
 export interface McpAppSnapshotRecord {
   key: string;
   args: Record<string, unknown>;

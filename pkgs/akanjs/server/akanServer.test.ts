@@ -1,13 +1,19 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, spyOn, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AkanError, type BackendEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { DatabaseConfig, SolidConfig } from "akanjs/service";
 import { DatabaseSignal } from "../signal/signalRegistry";
+import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
+import type { AkanServer } from "./akanServer";
+
+type AkanServerStart = AkanServer["start"];
 
 const failureOf = (run: () => unknown) => {
   try {
@@ -142,7 +148,7 @@ describe("AkanServer DI lookup", () => {
       expect(server.get(AgentToolsRole)).toBeInstanceOf(AgentTools);
     } finally {
       await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -175,7 +181,7 @@ describe("AkanServer DI lookup", () => {
       expect(unmounted).toMatchObject({ message: 'Dependency "redisCache" is not initialized.' });
     } finally {
       await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -194,7 +200,7 @@ describe("AkanServer shutdown", () => {
       await first;
     } finally {
       if (server.status === "running") await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -229,7 +235,7 @@ describe("AkanServer out-of-order calls", () => {
       expect((late.at(-1) as Error).message).toBe("AkanServer is not able to init. It is already running.");
     } finally {
       await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -258,7 +264,7 @@ describe("AkanServer out-of-order calls", () => {
       held.resolve();
       await destroying;
       spy.mockRestore();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -277,7 +283,7 @@ describe("AkanServer booted beside the first base build", () => {
       delete process.env.AKAN_DEV_AWAIT_ARTIFACT;
       cwd.mockRestore();
       AppHosts.reset();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     };
     return { server, AppHosts, outcome, initing, cleanup, artifactDir: join(tmp, "apps/serverGet/.akan/artifact") };
   };
@@ -341,7 +347,7 @@ describe("AkanServer OpenAPI config", () => {
       expect(new AkanServer("serverGet", createEnv(tmp), "all", createLib()).openapi).toBe(true);
     } finally {
       delete process.env.AKAN_OPENAPI;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -368,7 +374,7 @@ describe("AkanServer session refresh", () => {
       expect(asked).toHaveLength(1);
     } finally {
       SessionRefresh.use(null);
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -389,7 +395,7 @@ describe("AkanServer CSR head", () => {
       expect(await CsrHeadWriter.resolve(page())).toBeNull();
     } finally {
       CsrHeadWriter.use(null);
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -424,7 +430,7 @@ describe("AkanServer web config", () => {
     } finally {
       delete process.env.AKAN_SSR;
       delete process.env.AKAN_CSR;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -448,7 +454,7 @@ describe("AkanServer route prefix", () => {
     } finally {
       delete process.env.AKAN_API_PREFIX;
       delete process.env.AKAN_WS_PREFIX;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -462,7 +468,7 @@ describe("AkanServer route prefix", () => {
       await expect(server.init()).rejects.toThrow('Route prefix "/admin" collides with the "admin" basePath');
     } finally {
       delete process.env.AKAN_PUBLIC_BASE_PATHS;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -482,7 +488,7 @@ describe("AkanServer MCP config", () => {
       delete process.env.AKAN_MCP;
       if (previous === undefined) delete process.env.AKAN_PUBLIC_OPERATION_MODE;
       else process.env.AKAN_PUBLIC_OPERATION_MODE = previous;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -558,7 +564,7 @@ describe("AkanServer MCP config", () => {
       expect(partial.mcpAuth.authorizationServers).toEqual(["https://auth.example.com"]);
     } finally {
       for (const name of vars) delete process.env[name];
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -578,7 +584,7 @@ describe("AkanServer MCP config", () => {
       expect(server.mcpAuth.authorizationServers).toEqual(["https://app.example.com"]);
       expect(server.mcpAuth.verify).toBe(verify);
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -608,7 +614,7 @@ describe("AkanServer MCP config", () => {
     } finally {
       delete process.env.AKAN_MCP_LANGUAGE;
       delete process.env.AKAN_MCP_PAGE_SIZE;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -624,7 +630,7 @@ describe("AkanServer MCP config", () => {
       expect(server.mcpOption.search).toEqual({ listed: ["a"] });
       expect(server.mcpOption.structuredContent).toBe("declared");
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -654,7 +660,7 @@ describe("AkanServer MCP config", () => {
       expect(explicit.mcp).toBe(false);
     } finally {
       delete process.env.AKAN_MCP;
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -672,7 +678,7 @@ describe("AkanServer MCP config", () => {
       expect(server.mcpReadOnly).toBe(true);
     } finally {
       for (const name of vars) delete process.env[name];
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -695,35 +701,7 @@ describe("AkanServer MCP config", () => {
       stop();
       delete process.env.AKAN_MCP;
       await server.stop();
-      await rm(tmp, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("AkanServer locale coverage", () => {
-  test("names a configured locale the dictionaries never wrote", async () => {
-    const { AkanServer, createLib } = await loadRuntime();
-    const { makeTrans, serviceDictionary } = await import("akanjs/dictionary");
-    const tmp = await mkdtemp(join(tmpdir(), "akan-server-locale-"));
-    makeTrans({
-      localeCoverageTest: {
-        dict: serviceDictionary(["en", "ko"] as [string, string]).translate({ ready: ["Ready", "준비됨"] }),
-      } as never,
-    });
-    process.env.AKAN_PUBLIC_LOCALES = "en,ko,zhChs";
-    const lines: string[] = [];
-    const stop = Logger.addSink(({ message }) => void lines.push(message));
-    const server = new AkanServer("serverGet", createEnv(tmp), "all", createLib());
-    try {
-      await server.init({ web: false });
-      const log = lines.join("\n");
-      expect(log).toContain('Locale "zhChs" is configured but');
-      expect(log).toContain("localeCoverageTest");
-    } finally {
-      stop();
-      delete process.env.AKAN_PUBLIC_LOCALES;
-      await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -752,7 +730,7 @@ describe("AkanServer agent relay access", () => {
       expect(await guard.canPass({ get: () => ({ id: "u1" }) } as never)).toBe(true);
     } finally {
       AgentRelayAccess.use(null);
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -767,7 +745,7 @@ describe("AkanServer agent relay access", () => {
       expect((await AgentRelayPolicy.apply(sent, AgentMeter.turnOf(null))).instructions).toBe("Scoped.");
     } finally {
       AgentRelayPolicy.use(null);
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -784,7 +762,7 @@ describe("AkanServer agent relay access", () => {
       expect(await AgentAccounts.resolve("gone")).toBeNull();
     } finally {
       AgentAccounts.use(null);
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -810,7 +788,7 @@ describe("AkanServer rate limit", () => {
       if (previous === undefined) delete process.env.AKAN_RATE_LIMIT;
       else process.env.AKAN_RATE_LIMIT = previous;
       EndpointRateLimit.reset();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -855,7 +833,7 @@ describe("AkanServer env transform", () => {
       expect((server.env as SecretEnv).security.jwtSecret).toBe("overlaid+app");
       expect(imported.security.jwtSecret).toBe("baked");
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -881,7 +859,7 @@ describe("AkanServer env transform", () => {
         message: "transformEnv must return the env object, and one returned undefined",
       });
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -909,7 +887,7 @@ describe("AkanServer module exclusion", () => {
     } finally {
       delete process.env.AKAN_DISABLE_MODULES;
       await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -938,23 +916,16 @@ describe("AkanServer module exclusion", () => {
     } finally {
       delete process.env.AKAN_DISABLE_LIBS;
       await server.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
-
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
 
 const listeningServer = async () => {
   const { AkanServer, createLib } = await loadRuntime();
   const { DiLifecycle } = await import("./di/diLifecycle");
   const tmp = await mkdtemp(join(tmpdir(), "akan-sl-"));
-  const port = freePort();
+  const port = TestPort.next();
   const runtimeDir = join(tmp, "runtime");
   const vars = { PORT: String(port), AKAN_RUNTIME_DIR: runtimeDir };
   const previous = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
@@ -973,7 +944,7 @@ const listeningServer = async () => {
     for (const [key, value] of Object.entries(previous))
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
-    await rm(tmp, { recursive: true, force: true });
+    await TestFolders.remove(tmp);
   };
   const served = async () => (await fetch(`http://127.0.0.1:${port}/`).catch(() => null)) !== null;
   return { replica, port, runtimeDir, destroyAll, schedulerInit, served, restore };
@@ -992,24 +963,29 @@ describe("AkanServer stopping with held work", () => {
 
     try {
       const released = await boot();
-      setTimeout(ServerHold.acquire("save"), 80);
       const since = Date.now();
+      setTimeout(ServerHold.acquire("save"), 80);
       await released.stop();
       expect(Date.now() - since).toBeGreaterThanOrEqual(70);
       expect(released.status).toBe("stopped");
 
       const stuck = await boot();
-      stuck.shutdownTimeoutMs = 400;
+      stuck.shutdownTimeoutMs = 20_000;
       const warn = spyOn(stuck.logger, "warn");
+      const settled = ServerHold.settled.bind(ServerHold);
+      const wait = spyOn(ServerHold, "settled").mockImplementation(async () => await settled(20));
       const release = ServerHold.acquire("export");
-      const stuckSince = Date.now();
-      await stuck.stop();
-      release();
-      expect(Date.now() - stuckSince).toBeGreaterThanOrEqual(190);
-      expect(Date.now() - stuckSince).toBeLessThan(400);
+      try {
+        await stuck.stop();
+        expect(wait.mock.calls).toEqual([[expect.any(Number)]]);
+        expect(wait.mock.calls[0]?.[0]).toBeWithin(1, 10_001);
+      } finally {
+        release();
+        wait.mockRestore();
+      }
       expect(warn.mock.calls.flat()).toContain("Stopping with work still held: export");
     } finally {
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -1041,6 +1017,122 @@ describe("AkanServer stopping with a request under way", () => {
       use.mockRestore();
       await restore();
     }
+  });
+});
+
+describe("a service's onServe", () => {
+  const startedWith = async (option: Parameters<AkanServerStart>[0], commandType?: string) => {
+    const { ServerResolverTestService } = await loadRuntime();
+    const { replica, served, restore } = await listeningServer();
+    const order: string[] = [];
+    const onInit = spyOn(ServerResolverTestService.prototype, "onInit").mockImplementation(async () => {
+      order.push("init");
+    });
+    const onServe = spyOn(ServerResolverTestService.prototype, "onServe").mockImplementation(async () => {
+      order.push((await served()) ? "serve, port open" : "serve, port closed");
+    });
+    const before = process.env.AKAN_COMMAND_TYPE;
+    if (commandType) process.env.AKAN_COMMAND_TYPE = commandType;
+    try {
+      await replica.start(option);
+      return order;
+    } finally {
+      if (before === undefined) delete process.env.AKAN_COMMAND_TYPE;
+      else process.env.AKAN_COMMAND_TYPE = before;
+      onInit.mockRestore();
+      onServe.mockRestore();
+      await restore();
+    }
+  };
+
+  test("runs after onInit and before the port opens, and in a process that runs the schedules alone", async () => {
+    expect(await startedWith({ listen: true, web: false })).toEqual(["init", "serve, port closed"]);
+    expect(await startedWith({ listen: false, web: false })).toEqual(["init", "serve, port closed"]);
+  });
+
+  test("stays out of an ops command, a script, a console and a start with neither port nor schedule", async () => {
+    expect(await startedWith({ listen: false, web: false, schedules: false }, "script")).toEqual(["init"]);
+    expect(await startedWith({ web: false }, "script")).toEqual(["init"]);
+    expect(await startedWith({ web: false }, "console")).toEqual(["init"]);
+    expect(await startedWith({ listen: false, web: false, schedules: false })).toEqual(["init"]);
+  });
+
+  test("refuses the start when it throws, as onInit does", async () => {
+    const { ServerResolverTestService } = await loadRuntime();
+    const { replica, destroyAll, served, restore } = await listeningServer();
+    const onServe = spyOn(ServerResolverTestService.prototype, "onServe").mockImplementation(() => {
+      throw new Error("the lease table is locked");
+    });
+    try {
+      await expect(replica.start({ listen: true, web: false })).rejects.toThrow("the lease table is locked");
+      expect(await served()).toBe(false);
+      expect(destroyAll).toHaveBeenCalledTimes(1);
+      expect(replica.status).toBe("stopped");
+    } finally {
+      onServe.mockRestore();
+      await restore();
+    }
+  });
+});
+
+describe("ops migrate beside the server that serves", () => {
+  const ranOn = async (argv: string[], prepare: (dbFile: string) => void = () => undefined) => {
+    const { ServerResolverTestService, AkanServer, createLib } = await loadRuntime();
+    const [{ Migrations }, { MigrationCommand }] = await Promise.all([
+      import("./migration/migrations"),
+      import("./migration/migrationCommand"),
+    ]);
+    const tmp = await mkdtemp(join(tmpdir(), "akan-ops-"));
+    const env = createEnv(tmp);
+    const serving = new AkanServer("serverGet", env, "all", createLib());
+    await serving.start({ listen: false, schedules: false });
+    await serving.stop();
+    prepare(join(tmp, "akan.db"));
+    const onInit = spyOn(ServerResolverTestService.prototype, "onInit");
+    const print = spyOn(MigrationCommand, "print").mockImplementation(async () => 0);
+    const server = new AkanServer("serverGet", env, "all", createLib());
+    try {
+      const entry = { id: "202612250000_none", checksum: "c1", load: async () => ({ default: null }) };
+      await new Migrations([entry]).command(server, argv);
+      return { result: print.mock.calls[0]?.[0], inits: onInit.mock.calls.length, status: server.status };
+    } finally {
+      print.mockRestore();
+      onInit.mockRestore();
+      await TestFolders.remove(tmp);
+    }
+  };
+
+  test("list opens the database alone, and no service starts", async () => {
+    expect(await ranOn(["list"])).toMatchObject({
+      result: { ok: true, migrations: [{ id: "202612250000_none", status: "pending" }] },
+      inits: 0,
+      status: "stopped",
+    });
+  });
+
+  test("check opens the database alone as well", async () => {
+    expect(await ranOn(["check"])).toMatchObject({ result: { ok: true, fields: [] }, inits: 0, status: "stopped" });
+  });
+
+  test("indexes and prune-indexes open the model stores as well, and still no service", async () => {
+    const leftByAnEarlierBuild = (dbFile: string) => {
+      const db = new Database(dbFile, { strict: true });
+      db.run(`CREATE INDEX "serverResolverTestItem_old_idx" ON "serverResolverTestItem" ("createdAt", "removedAt")`);
+      db.run(
+        `INSERT INTO "_akan_meta" VALUES ('index:serverResolverTestItem:serverResolverTestItem_old_idx', 'an earlier build', 0)`,
+      );
+      db.close();
+    };
+    const found = await ranOn(["indexes"], leftByAnEarlierBuild);
+    expect(found).toMatchObject({ result: { ok: true }, inits: 0, status: "stopped" });
+    expect(JSON.stringify(found.result)).toContain("serverResolverTestItem_old_idx");
+    const pruned = await ranOn(["prune-indexes"], leftByAnEarlierBuild);
+    expect(pruned).toMatchObject({ result: { ok: true, failed: [] }, inits: 0, status: "stopped" });
+    expect(JSON.stringify(pruned.result)).toContain("serverResolverTestItem_old_idx");
+  });
+
+  test("an action that runs a script starts the services it may ask for", async () => {
+    expect(await ranOn(["plan", "202612250000_none"])).toMatchObject({ inits: 1, status: "stopped" });
   });
 });
 
@@ -1270,7 +1362,7 @@ describe("AkanServer stopped while starting", () => {
       for (const event of ["message", "disconnect"] as const)
         for (const listener of process.listeners(event))
           if (!listeners[event].includes(listener)) process.off(event, listener);
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -1347,7 +1439,7 @@ const webServer = async () => {
       dispose.mockRestore();
       if (workerPath === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = workerPath;
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     },
   };
 };
@@ -1808,7 +1900,7 @@ describe("AkanServer console process", () => {
       delete process.env.AKAN_COMMAND_TYPE;
       if (replica.status === "running") await replica.stop();
       await consoleProcess.stop();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });

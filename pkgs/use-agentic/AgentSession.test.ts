@@ -105,6 +105,44 @@ describe("AgentSession", () => {
     expect(session.isRunning).toBe(false);
   });
 
+  test("a turn that ends with neither text nor a call says the model gave no answer, in the host's words", async () => {
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "rename", run: () => "ok" });
+    const calling = [
+      { type: "toolCall" as const, id: "c1", name: "rename", args: {} },
+      { type: "done" as const, stop: "toolUse" as const },
+    ];
+    const told = "모델이 답하지 않았습니다.";
+    for (const silent of [[], [{ type: "text" as const, delta: "\n" }]]) {
+      const { runner, requests } = scripted(
+        calling,
+        [...silent, { type: "done", stop: "end" }],
+        [
+          { type: "text", delta: "Renamed." },
+          { type: "done", stop: "end" },
+        ],
+      );
+      const session = new AgentSession(surface, runner, { noAnswer: () => told });
+      await session.send("rename it");
+      expect(session.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool", "assistant"]);
+      expect(session.messages.at(-1)).toMatchObject({ role: "assistant", error: told, errorCode: "noAnswer" });
+      expect(session.isRunning).toBe(false);
+
+      await session.send("and?");
+      expect(requests[2]?.messages.map((message) => message.role)).toEqual([
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "user",
+      ]);
+      expect(session.messages.at(-1)?.text).toBe("Renamed.");
+    }
+    const session = new AgentSession(surface, scripted([{ type: "done", stop: "end" }]).runner);
+    await session.send("hi");
+    expect(session.messages.at(-1)?.error).toBe("The model gave no answer. Send a message to go on.");
+  });
+
   test("a call the cut-off turn did make is closed rather than run, since the next one never arrived", async () => {
     const surface = new AgenticSurface();
     const ran: string[] = [];
@@ -121,6 +159,64 @@ describe("AgentSession", () => {
     expect(session.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool"]);
     expect(session.messages[2].toolResults?.[0].error).toBeTruthy();
     expect(requests).toHaveLength(1);
+  });
+
+  test("a call that arrives with why its arguments could not be read is answered with that, and the turn goes on", async () => {
+    const surface = new AgenticSurface();
+    const ran: string[] = [];
+    surface.registerTool([], { name: "approveTask", run: (args) => void ran.push(String(args.id)) });
+    const { runner, requests } = scripted(
+      [
+        { type: "toolCall", id: "c1", name: "approveTask", args: {}, argsError: "Not run: write it again." },
+        { type: "toolCall", id: "c2", name: "approveTask", args: { id: "t2" } },
+        { type: "done", stop: "length" },
+      ],
+      [
+        { type: "text", delta: "done" },
+        { type: "done", stop: "end" },
+      ],
+    );
+    const session = new AgentSession(surface, runner);
+    await session.send("approve them all");
+    expect(ran).toEqual(["t2"]);
+    expect(requests[1].messages[2].toolResults?.map(({ id, error }) => [id, error])).toEqual([
+      ["c1", "Not run: write it again."],
+      ["c2", undefined],
+    ]);
+    expect(session.messages.some((message) => message.error)).toBe(false);
+  });
+
+  test("what the backend gives with an answer is on that message, and in every later request as it came", async () => {
+    const surface = new AgenticSurface();
+    surface.registerTool([], { name: "save", run: () => "saved" });
+    const { runner, requests } = scripted(
+      [
+        { type: "toolCall", id: "c1", name: "save", args: {} },
+        { type: "done", stop: "toolUse", kept: "sealed-1" },
+      ],
+      [
+        { type: "text", delta: "done" },
+        { type: "done", stop: "end", kept: "sealed-2" },
+      ],
+    );
+    const session = new AgentSession(surface, runner);
+    await session.send("save it");
+    await session.send("again");
+    expect(session.messages.map((message) => message.kept)).toEqual([
+      undefined,
+      "sealed-1",
+      undefined,
+      "sealed-2",
+      undefined,
+      "sealed-2",
+    ]);
+    expect(requests[2].messages.map((message) => message.kept)).toEqual([
+      undefined,
+      "sealed-1",
+      undefined,
+      "sealed-2",
+      undefined,
+    ]);
   });
 
   test("a batch that changed one resource eight times posts it once, as it finally stands", async () => {
@@ -1129,6 +1225,19 @@ describe("AgentSession history", () => {
     ]);
   });
 
+  test("a turn stopped from inside its own first change can be retried", async () => {
+    const { runner } = scripted([
+      { type: "text", delta: "hi" },
+      { type: "done", stop: "end" },
+    ]);
+    const session = new AgentSession(new AgenticSurface(), runner);
+    const stopListening = session.subscribe(() => session.abort());
+    await session.send("hello");
+    stopListening();
+    expect(await session.retry()).toBe(true);
+    expect(session.messages.map((message) => message.text)).toEqual(["hello", "hi"]);
+  });
+
   test("attachments ride the turn, and a message carrying only files is still retryable", async () => {
     const { runner, requests } = scripted([
       { type: "text", delta: "a chart" },
@@ -1751,7 +1860,11 @@ describe("AgentSession long tools", () => {
     const { runner } = scripted([{ type: "done", stop: "end" }]);
     const session = new AgentSession(new AgenticSurface(), runner);
     await session.send("go");
-    expect(session.messages.map((message) => message.role)).toEqual(["user"]);
+    // A bubble with neither text, calls nor an error draws as an answer still being written.
+    expect(session.messages.map((message) => [message.role, !!message.error])).toEqual([
+      ["user", false],
+      ["assistant", true],
+    ]);
   });
 
   test("Stop while the calls are still arriving leaves none of them unanswered", async () => {

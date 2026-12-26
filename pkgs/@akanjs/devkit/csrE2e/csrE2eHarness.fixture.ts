@@ -154,8 +154,21 @@ export class CsrE2eHarness {
     }
     this.#csr = csr;
     this.#console.length = 0;
-    await this.#view.navigate(url.toString());
+    await this.#navigateOnceServed(url.toString());
     await this.#markBoot();
+  }
+
+  //? The edits a test undoes as it ends may restart the backend once more, and its port is closed while it does.
+  async #navigateOnceServed(url: string) {
+    for (const until = Date.now() + 30_000; ;) {
+      try {
+        await this.#view.navigate(url);
+        return;
+      } catch (error) {
+        if (!/ERR_(CONNECTION|EMPTY)|Could not connect/.test(String(error)) || Date.now() > until) throw error;
+        await Bun.sleep(200);
+      }
+    }
   }
 
   /**
@@ -248,6 +261,11 @@ export class CsrE2eHarness {
    */
   async evaluate<Args extends unknown[], Result>(fn: (...args: Args) => Result, ...args: Args) {
     return await this.#view.evaluate<Awaited<Result>>(`(${fn.toString()})(...${JSON.stringify(args)})`);
+  }
+
+  /** A DevTools command to the page, on the Chrome backend. */
+  async cdp<Result>(method: string, params: Record<string, unknown> = {}) {
+    return await this.#view.cdp<Result>(method, params);
   }
 
   //? A poll that lands while the page reloads rejects; it is retried, so a wait spans a reload.
@@ -352,6 +370,18 @@ export class CsrE2eHarness {
     }, selector);
     if (!focused) throw new Error(`[csr-e2e] type: ${selector} is not a focusable element on the page`);
     await this.#view.type(text);
+  }
+
+  /** A press of the mouse where `selector` is drawn, with whatever the browser does for it. */
+  async click(selector: string) {
+    await this.#view.click(selector);
+  }
+
+  /** A key as a person presses it, with whatever the browser does for it. */
+  async press(key: "Tab" | "Enter", options: Parameters<Bun.WebView["press"]>[1] = {}) {
+    //? On WebKit a key given by name is an editing command, which no page hears; its character is a press.
+    const isSafari = await this.evaluate(() => navigator.vendor.startsWith("Apple"));
+    await this.#view.press(isSafari && !options.modifiers ? { Tab: "\t", Enter: "\r" }[key] : key, options);
   }
 
   /** The process group of the `akan start` this harness spawned; null when it drives a running one. */

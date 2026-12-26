@@ -35,7 +35,7 @@ import org.json.JSONObject
 
 /**
  * Files in four base folders (plugins/filesystem/src/index.ts has the table):
- *   data      Context.filesDir                                   (Auto Backup)
+ *   data      Context.filesDir                                   (the app is out of Auto Backup: allowBackup="false")
  *   cache     cacheDir/files                                     (cleared under storage pressure)
  *   documents getExternalFilesDir(DIRECTORY_DOCUMENTS)           (no permission, removed with the app;
  *             tauri/crates/tauri/mobile/android/…/PathPlugin.kt getDocumentDir uses the same folder)
@@ -142,13 +142,13 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
         worker.execute {
             try {
                 reply.resolve(scoped(reply.call) { work() })
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // OutOfMemoryError too, here and below: it would end the app
                 fail(reply.call, e)
             }
         }
     }
 
-    private fun fail(call: AkanNativeCall, e: Exception) {
+    private fun fail(call: AkanNativeCall, e: Throwable) {
         if (e is Problem) return call.reject(e.code, e.message ?: "failed")
         if (e !is IOException && e !is SecurityException) Log.e("AkanNative", "filesystem.${call.method} failed", e)
         call.reject(codeOf(e), e.message ?: e.toString())
@@ -159,7 +159,7 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
         worker.execute {
             try {
                 call.resolve(scoped(call) { read(call.args) })
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 fail(call, e)
             }
         }
@@ -178,7 +178,7 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
             try {
                 scoped(call) { write(call.args, src) }
                 call.resolve()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 fail(call, e)
             }
         }
@@ -543,7 +543,7 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
     private companion object {
         val BASES = listOf("data", "cache", "documents", "temp")
 
-        fun codeOf(e: Exception): String = when (e) {
+        fun codeOf(e: Throwable): String = when (e) {
             is NoSuchFileException -> AkanNativeErrorCode.NOT_FOUND
             is FileAlreadyExistsException, is DirectoryNotEmptyException, is NotDirectoryException -> AkanNativeErrorCode.INVALID_ARGS
             is AccessDeniedException, is SecurityException -> AkanNativeErrorCode.PERMISSION_DENIED

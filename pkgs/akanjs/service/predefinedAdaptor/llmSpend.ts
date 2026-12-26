@@ -51,7 +51,7 @@ export class LlmSpend {
   static estimate(
     counted: LlmUsage | undefined,
     { prompt, streamed = "" }: { prompt?: unknown; streamed?: string },
-  ): LlmSpent {
+  ): LlmSpent & { usage: LlmUsage } {
     const inputTokens = counted?.inputTokens || (prompt === undefined ? 0 : LlmSpend.promptOf(prompt));
     const outputTokens = Math.max(counted?.outputTokens ?? 0, LlmSpend.tokensOf(streamed));
     const estimated = inputTokens !== (counted?.inputTokens ?? 0) || outputTokens !== (counted?.outputTokens ?? 0);

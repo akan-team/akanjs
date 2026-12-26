@@ -1,7 +1,15 @@
+import { csrLocation } from "../../client/csrLocation";
+import { PageArrival } from "../../client/pageArrival";
+
 const RESTORE_WINDOW_MS = 2000;
 const FRAGMENT_WAIT_MS = 10_000;
 const PERSIST_DELAY_MS = 200;
 const userScrollEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+export interface ScrollRequest {
+  scrollY: number;
+  hash?: string;
+}
 
 interface AkanEntryState {
   key?: unknown;
@@ -15,6 +23,8 @@ export class RscScrollRestoration {
   #positions = new Map<string, number>();
   #key: string;
   #idx: number;
+  #shownIdx: number;
+  #isReturning: boolean = false;
   #manual: boolean = false;
   #persistTimer: ReturnType<typeof setTimeout> | null = null;
   #cancelPending: (() => void) | null = null;
@@ -23,6 +33,8 @@ export class RscScrollRestoration {
     const entry = RscScrollRestoration.#entryOf(window.history.state);
     this.#key = entry.key ?? RscScrollRestoration.#mintKey();
     this.#idx = entry.idx ?? 0;
+    this.#shownIdx = this.#idx;
+    PageArrival.watch(window.location.pathname);
     //? The browser restores no manual entry, so a reload or a document load back into one reads the offset from its state.
     window.addEventListener("scroll", () => this.#schedulePersist(), { passive: true });
     window.addEventListener("pagehide", () => {
@@ -33,6 +45,7 @@ export class RscScrollRestoration {
   //? `router.canGoBack()` reads the index off the entry, so a push records one step past the entry it leaves.
   pushEntry(): { key: string; idx: number } {
     this.#settle();
+    PageArrival.leave(this.#key);
     this.#manual = true;
     window.history.scrollRestoration = "manual";
     this.#positions.set(this.#key, window.scrollY);
@@ -45,11 +58,40 @@ export class RscScrollRestoration {
   replaceEntry(): { key: string; idx: number; scrollY?: number } {
     const { scrollY } = RscScrollRestoration.#entryOf(window.history.state);
     this.#idx = this.#liveIdx();
+    PageArrival.leave();
     return { key: this.#key, idx: this.#idx, ...(scrollY === undefined ? {} : { scrollY }) };
+  }
+
+  get entryIdx() {
+    return this.#liveIdx();
+  }
+
+  /** A move drew the page of the entry it wrote. */
+  arrived() {
+    PageArrival.arrive(window.location.pathname, this.#key);
+    PageArrival.say();
+  }
+
+  /** The page on screen is the one of the entry at `idx`. */
+  shownAt(idx = this.#liveIdx()) {
+    this.#shownIdx = idx;
+    this.#isReturning = false;
+  }
+
+  /** Takes the address back to the page still on screen, after a move whose page did not come; `false` once there. */
+  returnToShown(): boolean {
+    const steps = this.#shownIdx - this.#liveIdx();
+    //? An index another script wrote may lead to a third entry, whose page does not come either.
+    const isGoing = !!steps && !this.#isReturning;
+    this.#isReturning = isGoing;
+    if (!isGoing) return false;
+    csrLocation.go(steps);
+    return true;
   }
 
   traverseTo(state: unknown): number | undefined {
     this.#settle();
+    PageArrival.leave(this.#key);
     this.#positions.set(this.#key, window.scrollY);
     const entry = RscScrollRestoration.#entryOf(state);
     if (entry.key) {

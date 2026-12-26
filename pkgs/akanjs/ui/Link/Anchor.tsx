@@ -5,6 +5,8 @@ import {
   csrLocation,
   getPathInfo,
   Href,
+  isMcpView,
+  isNativeShell,
   openExternalUrl,
   router,
   ShellState,
@@ -12,9 +14,12 @@ import {
   usePathCtx,
 } from "akanjs/client";
 import { Logger } from "akanjs/common";
-import type { AnchorHTMLAttributes } from "react";
+import type { AnchorHTMLAttributes, MouseEvent } from "react";
+import { CsrRuntimeParams } from "../../client/csrRuntimeParams";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { VisitorMove } from "../../client/visitorMove";
 import { isActiveHref, useCurrentPathname } from "./activePath";
+import { LinkPress } from "./linkPress";
 import { type LinkPrefetch, usePrefetchIntent } from "./prefetchIntent";
 
 export type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
@@ -35,6 +40,9 @@ export type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "hre
   prefetch?: LinkPrefetch;
 };
 type AnchorProps = Omit<CommonLinkProps, "href" | "disabled"> & { href: string };
+
+const isForAnotherTab = (event: MouseEvent) =>
+  event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
 const usePendingLink = ({ href, ...active }: Omit<Parameters<typeof isActiveHref>[0], "pathname">) =>
   PendingNavigation.use(
@@ -62,7 +70,13 @@ export const CsrLink = ({
   const pathname = ShellState.use("pathname");
   const { lang } = usePage();
   const prefetchIntent = usePrefetchIntent(href, prefetch, props);
-  const { hash, href: shownHref } = getPathInfo(href, lang, prefix ?? "");
+  const { hash, href: path } = getPathInfo(href, lang, prefix ?? "");
+  const [isExternal, isFragment] = [Href.isExternal(href), href.startsWith("#")];
+  //? The document of a CSR app has a `<base>`, against which a fragment alone would name the app's first page.
+  const address = CsrRuntimeParams.carry(isFragment ? `${pathname}${href}` : path);
+  //? A shell and an MCP host's view have no other tab. There a web view would lift or preview a real link on a long
+  //? press, and WebKit's stops at one on Tab only where a person set it to.
+  const hasTabs = !isNativeShell() && !isMcpView();
   const active =
     !!activeClassName &&
     isActiveHref({ pathname, href, lang, prefix: prefix ?? "", exact: activeExact, match: activeMatch });
@@ -71,23 +85,28 @@ export const CsrLink = ({
     <a
       className={cn("cursor-pointer", className, active && activeClassName, pending && pendingClassName)}
       data-pending={pending ? "" : undefined}
-      data-href={Href.isExternal(href) || href.startsWith("#") ? href : shownHref}
+      data-href={isExternal || isFragment ? href : path}
+      draggable={false}
+      {...(hasTabs ? { href: isExternal ? href : csrLocation.shown(address) } : { role: "link", tabIndex: 0 })}
       {...props}
       {...prefetchIntent}
-      onClick={(event) => {
-        props.onClick?.(event);
-        if (event.defaultPrevented) return;
-        const isExternal = Href.isExternal(href);
-        const url = href.startsWith("#") ? `${csrLocation.pathname}#${hash}` : href;
+      onKeyDown={(event) => {
+        props.onKeyDown?.(event);
+        if (hasTabs || event.defaultPrevented || event.key !== "Enter" || event.target !== event.currentTarget) return;
+        event.currentTarget.click();
+      }}
+      {...LinkPress.of(props, (event) => {
+        if (hasTabs && isForAnotherTab(event)) return;
+        event.preventDefault();
+        const url = isFragment ? `${csrLocation.pathname}#${hash}` : href;
         if (isExternal) {
           const target = Href.toExternalUrl(href, document.baseURI);
           void openExternalUrl(target).catch((error: unknown) => {
             if (!(error instanceof Error && "code" in error && error.code === "NOT_ALLOWED"))
               window.open(target, "_blank", "noopener,noreferrer");
           });
-        } else if (replace) router.replace(url, { scrollToTop });
-        else router.push(url, { scrollToTop });
-      }}
+        } else VisitorMove.make(() => router[replace ? "replace" : "push"](url, { scrollToTop }));
+      })}
     >
       {children}
     </a>
@@ -119,7 +138,12 @@ export const SsrLink = ({
   const path = internalPathInfo.path;
   if (href.startsWith("#"))
     return (
-      <a className={cn(className, currentPath === path && activeClassName)} href={href} {...props}>
+      <a
+        className={cn(className, currentPath === path && activeClassName)}
+        href={href}
+        {...props}
+        {...LinkPress.of(props)}
+      >
         {children}
       </a>
     );
@@ -136,14 +160,10 @@ export const SsrLink = ({
       data-pending={pending ? "" : undefined}
       {...props}
       {...prefetchIntent}
-      onClick={(event) => {
-        props.onClick?.(event);
-        if (event.defaultPrevented) return;
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      {...LinkPress.of(props, (event) => {
+        if (isForAnotherTab(event)) return;
         if (isExternal) return;
-        const rscNavigationReady =
-          typeof (globalThis as typeof globalThis & { __AKAN_RSC_NAVIGATE__?: unknown }).__AKAN_RSC_NAVIGATE__ ===
-          "function";
+        const rscNavigationReady = typeof globalThis.__AKAN_RSC_NAVIGATE__ === "function";
         if (!router.isInitialized || !rscNavigationReady) return;
         event.preventDefault();
         try {
@@ -154,7 +174,7 @@ export const SsrLink = ({
           if (replace) window.location.replace(requestHref);
           else window.location.assign(requestHref);
         }
-      }}
+      })}
     >
       {children}
     </a>

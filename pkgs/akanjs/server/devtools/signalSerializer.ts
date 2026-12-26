@@ -1,4 +1,4 @@
-import { type Cls, INTERNAL_META, PrimitiveRegistry, type PrimitiveScalar, SLICE_META } from "akanjs/base";
+import { type Cls, INTERNAL_META, PrimitiveRegistry, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { ConstantRegistry, type ConstantType } from "akanjs/constant";
 import type {
@@ -11,6 +11,7 @@ import type {
   SliceCls,
   SliceInfo,
 } from "akanjs/signal";
+import { isScalarRef } from "../../constant/refKind";
 import { EndpointInfo } from "../../signal/endpointInfo";
 import { InternalInfo } from "../../signal/internalInfo";
 import { FetchSerializer } from "../../signal/serializer";
@@ -50,7 +51,7 @@ export class SignalSerializer {
     ];
     for (const [refName, mod] of entries) {
       const declaredCls = mod.signal.endpoint;
-      const sliceCls = "slice" in mod.signal ? (mod.signal.slice as SliceCls) : undefined;
+      const sliceCls = "slice" in mod.signal ? mod.signal.slice : undefined;
       const generatedCls = sliceCls ? di.registry.endpointCls.get(sliceCls.refName) : undefined;
       const serialized: SerializedSignal = serializedSignals[refName] ?? { endpoint: {} };
 
@@ -274,7 +275,7 @@ export class SignalSerializer {
   }
 
   static #serializeArg(argInfo: ArgInfo<{ nullable?: boolean }>): SerializedArg {
-    const { refName, modelType } = SignalSerializer.#resolveRefInfo(argInfo.argRef as Cls);
+    const { refName, modelType } = SignalSerializer.#resolveRefInfo(argInfo.argRef);
     return {
       type: argInfo.type,
       refName,
@@ -297,8 +298,7 @@ export class SignalSerializer {
   }
 
   static #resolveRefInfo(modelRef: Cls): { refName: string; modelType?: ConstantType } {
-    if (PrimitiveRegistry.has(modelRef))
-      return { refName: PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar) };
+    if (isScalarRef(modelRef)) return { refName: PrimitiveRegistry.getName(modelRef) };
     const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });
     if (!refName) return { refName: modelRef.name || "Unknown" };
     return { refName, modelType: (modelRef as Cls<unknown, { modelType?: ConstantType }>).modelType };

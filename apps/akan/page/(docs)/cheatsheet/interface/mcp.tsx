@@ -441,8 +441,8 @@ export default page()
         default: "120 calls / 60s, 8 in flight",
         tags: ["AKAN_MCP_RATE_LIMIT", "AKAN_MCP_CONCURRENT"],
         desc: l.trans({
-          en: "Per-caller budget for `tools/call`, `resources/read` and `prompts/get`, counted per process.",
-          ko: "`tools/call`, `resources/read`, `prompts/get`에 대한 호출자별 예산이며, 프로세스마다 셉니다.",
+          en: "Per-caller budget for `tools/call`, `resources/read` and `prompts/get`, counted per process. A client that hangs up frees its place; one caller's handlers still running may number four times `concurrent`.",
+          ko: "`tools/call`, `resources/read`, `prompts/get`에 대한 호출자별 예산이며, 프로세스마다 셉니다. 클라이언트가 연결을 끊으면 자리는 바로 비고, 아직 도는 핸들러는 호출자마다 `concurrent`의 네 배까지입니다.",
         }),
         example: "AKAN_MCP_RATE_LIMIT=60/30   # 60 calls per 30s; off disables\nAKAN_MCP_CONCURRENT=4",
       },
@@ -469,11 +469,11 @@ export default page()
       {
         key: "modern",
         type: "boolean",
-        default: "true unless a page has an app",
+        default: "true without apps or search",
         tags: ["AKAN_MCP_MODERN"],
         desc: l.trans({
-          en: "Offer the `2026-07-28` revision; withheld while a page may declare an `.app()`, until the RSC worker lists none, as claude.ai draws a view only after `initialize`.",
-          ko: "`2026-07-28` 리비전을 제공합니다. claude.ai가 `initialize` 뒤에만 view를 그리므로, `.app()`을 선언한 페이지가 있을 수 있는 동안에는 빼 두고, RSC worker가 그런 페이지가 없다고 하면 제공합니다.",
+          en: "Offer the `2026-07-28` revision. Withheld while a page may declare an `.app()`, as claude.ai draws a view only after `initialize`, and under `search`, as the revision forbids a listing that grows.",
+          ko: "`2026-07-28` 리비전을 제공합니다. claude.ai가 `initialize` 뒤에만 view를 그리므로 `.app()`을 선언한 페이지가 있을 수 있는 동안에는 빼 두고, 이 리비전이 늘어나는 목록을 금하므로 `search`를 켰을 때도 빼 둡니다.",
         }),
       },
       {

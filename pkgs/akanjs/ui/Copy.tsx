@@ -1,6 +1,8 @@
 "use client";
 import { ShellState, usePage } from "akanjs/client";
 import { cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { pressableProps } from "./focusables";
+import { useCopyText } from "./useCopyText";
 
 export interface CopyProps {
   /** Defaults to an empty string. */
@@ -10,34 +12,22 @@ export interface CopyProps {
   children: ReactNode;
 }
 
-const writeClipboardText = async (text: string) => {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.style.position = "fixed";
-  textarea.style.opacity = "0";
-  document.body.append(textarea);
-  textarea.select();
-  document.execCommand("copy");
-  textarea.remove();
-};
-
 export const Copy = ({ text, copyMessage, children }: CopyProps) => {
   const { l } = usePage();
+  const copyText = useCopyText();
   const handleCopy = async () => {
-    await writeClipboardText(text ?? "");
+    if (!(await copyText(text ?? ""))) return;
     ShellState.showMessage({
-      content: copyMessage ?? l.trans({ en: "Copied", ko: "복사되었습니다" }),
+      content: copyMessage ?? l("base.copied"),
       type: "success",
     });
   };
 
   if (isValidElement<{ onClick?: (event: MouseEvent) => void | Promise<void> }>(children)) {
     const child = children as ReactElement<{ onClick?: (event: MouseEvent) => void | Promise<void> }>;
+    const isPlainBox = child.type === "span" || child.type === "div";
     return cloneElement(child, {
+      ...(isPlainBox ? pressableProps : null),
       onClick: async (event: MouseEvent) => {
         await child.props.onClick?.(event);
         await handleCopy();
@@ -47,6 +37,7 @@ export const Copy = ({ text, copyMessage, children }: CopyProps) => {
 
   return (
     <span
+      {...pressableProps}
       onClick={() => {
         void handleCopy();
       }}

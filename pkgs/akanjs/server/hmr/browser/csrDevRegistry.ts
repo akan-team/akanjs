@@ -174,7 +174,7 @@ export class CsrDevRegistry implements CsrDevRuntimeApi {
       return;
     }
     const ids = Object.keys(factories);
-    for (const id of ids) this.#factories.set(id, factories[id] as CsrModuleFactory);
+    for (const id of ids) this.#factories.set(id, factories[id]);
     this.#settleWaiters(ids);
     this.#generation = generation;
     //? Whatever required a module that threw (an RSC payload, a lazy route) holds its error, not a module to swap,

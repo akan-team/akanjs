@@ -32,7 +32,7 @@ export class McpFoundTools {
     }
     const held = this.#memory.get(caller);
     if (!held) return [];
-    if (held.expiresAt > Date.now()) return held.names;
+    if (held.expiresAt > performance.now()) return held.names;
     this.#memory.delete(caller);
     return [];
   }
@@ -55,7 +55,7 @@ export class McpFoundTools {
       }
     }
     this.#memory.delete(caller);
-    this.#memory.set(caller, { names: kept, expiresAt: Date.now() + McpFoundTools.ttlMs });
+    this.#memory.set(caller, { names: kept, expiresAt: performance.now() + McpFoundTools.ttlMs });
     const oldest = this.#memory.keys().next().value;
     if (this.#memory.size > McpFoundTools.memoryCallers && oldest !== undefined) this.#memory.delete(oldest);
     return true;

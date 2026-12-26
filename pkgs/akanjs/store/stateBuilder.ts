@@ -236,7 +236,7 @@ export const resolveWritableState = (
         throw new StoreDeclarationError("notWritableState", `${value.kind} is not writable state`);
       const codec = createCodec(value.type, value.options);
       const defaultFactory = createTypedDefaultFactory(value.type, value.options);
-      const storageKey = createStorageKey(refName, value.options.key ?? key);
+      const storageKey = createStorageKey(value.kind, refName, value.options.key ?? key);
       shape[key] = defaultFactory();
       initializers[key] = defaultFactory;
       meta.persistSession[key] = {
@@ -414,14 +414,16 @@ const parseSearchValue = (type: any, raw: string | string[], options: SearchOpti
     const parsed = JSON.parse(firstSearchParam(raw) ?? "[]");
     return parseTypedValue(type, parsed, options);
   }
-  if (isEnum(modelRef)) return parseSearchValue((modelRef as EnumInstance).type, raw, options);
+  if (isEnum(modelRef))
+    return parseTypedValue(modelRef, parseSearchValue((modelRef as EnumInstance).type, raw, options), options);
   if (modelRef === Boolean) {
     const value = firstSearchParam(raw);
     if (value === "true") return true;
     if (value === "false") return false;
     throw new StoreStateError("invalidStateValue", `Invalid boolean search value: ${value}`);
   }
-  if (PrimitiveRegistry.has(modelRef as Cls)) return parseTypedValue(modelRef, firstSearchParam(raw), options);
+  //? Never nullable here, as a nullable primitive takes a date that is none; a parameter left out was answered above.
+  if (PrimitiveRegistry.has(modelRef as Cls)) return parseTypedValue(modelRef, firstSearchParam(raw), {});
   const parsed = JSON.parse(firstSearchParam(raw) ?? "{}");
   return parseTypedValue(type, parsed, options);
 };
@@ -443,23 +445,21 @@ const firstSearchParam = (value: string | string[] | undefined): string | undefi
 let memorySessionKey: string | undefined;
 const getSessionKey = () => {
   const key = "akanjs.sessionKey";
-  if (typeof sessionStorage !== "undefined") {
-    try {
-      const stored = sessionStorage.getItem(key);
-      if (stored) return stored;
-      const next = Math.random().toString(36).slice(2);
-      sessionStorage.setItem(key, next);
-      return next;
-    } catch {
-      // fall through
-    }
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (stored) return stored;
+    const next = Math.random().toString(36).slice(2);
+    sessionStorage.setItem(key, next);
+    return next;
+  } catch {
+    // A server, or a browser that refuses storage: `typeof sessionStorage` alone throws there.
   }
   memorySessionKey ??= Math.random().toString(36).slice(2);
   return memorySessionKey;
 };
 
-const createStorageKey = (refName: string, key: string) =>
-  `${getEnv().appName}.${getEnv().environment}.${getSessionKey()}.${refName}.${key}`;
+const createStorageKey = (kind: PersistSessionMeta["kind"], refName: string, key: string) =>
+  `${getEnv().appName}.${getEnv().environment}.${kind === "persist" ? kind : getSessionKey()}.${refName}.${key}`;
 
 const warnDev = (message: string) => {
   if (getEnv().environment === "main") return;

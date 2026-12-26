@@ -9,7 +9,9 @@ import { type cnst, usePage } from "@libs/shared/client";
 import type { EditorContent } from "@libs/shared/common";
 import { cn } from "akanjs/client";
 import type { ProtoFile } from "akanjs/constant";
+import { type ControlNameProps, useControlName } from "akanjs/ui";
 import { lazy, Suspense, useMemo, useState } from "react";
+import { BiLoaderAlt } from "react-icons/bi";
 
 import { createEditorConfig } from "./config";
 import { EditingPlugins } from "./EditingPlugins";
@@ -40,7 +42,7 @@ import type { UploadPolicy } from "./upload";
 import { EditorUploadProvider } from "./UploadContext";
 import { useEditorUploadHost } from "./uploadHost";
 
-interface EditorProps {
+interface EditorProps extends ControlNameProps {
   className?: string;
   disabled?: boolean;
   value?: unknown;
@@ -112,8 +114,10 @@ export default function Editor({
   placeholder,
   lineHint,
   collab,
+  ...own
 }: EditorProps) {
   const { l } = usePage();
+  const naming = useControlName(own);
   const editable = !disabled;
   const placeholderText = placeholder ?? l("shared.editor-placeholder");
   // The positioned wrapper the floating handle/target-line portal into.
@@ -160,7 +164,7 @@ export default function Editor({
     attachments,
     onAttachmentsChange,
   });
-  const uploadValue = useEditorUploadHost({
+  const { upload: uploadValue, uploadingNum } = useEditorUploadHost({
     editable,
     addFilesGql,
     addFile,
@@ -190,6 +194,8 @@ export default function Editor({
             <RichTextPlugin
               contentEditable={
                 <ContentEditable
+                  {...naming}
+                  aria-multiline
                   // flow-root 는 첫 문단의 위 여백이 바깥으로 빠져나가지 못하게 가둔다 — 그래야 그 여백이
                   // 감싸는 상자가 BFC 인지(overflow, flex 항목)에 따라 달라지지 않고, 플레이스홀더가 같은 값을 쓸 수 있다.
                   className={cn(
@@ -197,6 +203,7 @@ export default function Editor({
                     showHandle && "pl-2",
                     showLineHint && lineHintClassName,
                   )}
+                  aria-label={naming["aria-label"] ?? (naming["aria-labelledby"] ? undefined : placeholderText)}
                   aria-placeholder={placeholderText}
                   placeholder={
                     // ContentEditable 과 같은 상자여야 한다 — 이 div 는 절대 위치라 좌측 패딩을 직접 따라 적고,
@@ -215,6 +222,15 @@ export default function Editor({
               }
               ErrorBoundary={LexicalErrorBoundary}
             />
+            {uploadingNum ? (
+              <span
+                role="status"
+                className="pointer-events-none absolute top-1 right-1 z-10 flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground shadow-sm"
+              >
+                <BiLoaderAlt className="animate-spin" />
+                {l("shared.editor-uploading", { num: uploadingNum })}
+              </span>
+            ) : null}
             <FormatPlugins isCollab={!!collab} enabled={enabled} markdown={markdown} transformers={transformers} />
             <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
             <FlushOnBlurPlugin onBlur={flush} />

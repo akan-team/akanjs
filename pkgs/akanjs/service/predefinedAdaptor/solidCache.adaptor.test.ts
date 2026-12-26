@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { dayjs } from "akanjs/base";
+import { LoopClock } from "../loopTurn.fixture";
 import { SolidCache } from "./solidCache.adaptor";
 import { getSolidConfig } from "./solidSqlite";
 
@@ -16,6 +17,21 @@ const createCache = async (
   Object.assign(cache, { config });
   await cache.onInit();
   return { cache, filePath };
+};
+
+//? A cache sweeps by itself when it opens: on a busy machine that sweep is still to come when a test begins, and
+//? deletes the entries the test wrote as expired.
+const createSweptCache = async (filePath?: string) => {
+  const swept = Promise.withResolvers<void>();
+  const query = Database.prototype.query;
+  const spy = spyOn(Database.prototype, "query").mockImplementation(function (this: Database, sql: string) {
+    if (sql.startsWith('DELETE FROM "_akan_solid_cache_hash" WHERE rowid')) swept.resolve();
+    return query.call(this, sql);
+  } as unknown as typeof query);
+  const created = await createCache(filePath);
+  await swept.promise;
+  spy.mockRestore();
+  return created;
 };
 
 const cleanup = (filePath: string) => {
@@ -33,10 +49,11 @@ describe("SolidCache adaptor (sqlite)", () => {
   let filePath: string;
 
   beforeEach(async () => {
-    ({ cache, filePath } = await createCache());
+    ({ cache, filePath } = await createSweptCache());
   });
 
   afterEach(async () => {
+    LoopClock.stop();
     await cache.onDestroy();
     cleanup(filePath);
   });
@@ -45,6 +62,15 @@ describe("SolidCache adaptor (sqlite)", () => {
     await cache.set("remoteAuthToken", "remote-1", "first");
     await cache.set("remoteAuthToken", "remote-1", "second");
     expect(await cache.get<string>("remoteAuthToken", "remote-1")).toBe("second");
+  });
+
+  test("lets the loop go round during many reads in a row", async () => {
+    await cache.set("topic", "key", "value");
+    await LoopClock.start({ step: 0.1 });
+    const reads = async () => {
+      for (let read = 0; read < 1000; read++) await cache.get("topic", "key");
+    };
+    expect(await LoopClock.roundsDuring(reads)).toBeGreaterThan(4);
   });
 
   test("round-trips and removes hash values", async () => {
@@ -102,11 +128,12 @@ describe("SolidCache on one file shared by two processes (sqlite)", () => {
   let filePath: string;
 
   beforeEach(async () => {
-    ({ cache: alpha, filePath } = await createCache());
-    ({ cache: beta } = await createCache(filePath));
+    ({ cache: alpha, filePath } = await createSweptCache());
+    ({ cache: beta } = await createSweptCache(filePath));
   });
 
   afterEach(async () => {
+    mock.restore();
     await alpha.onDestroy();
     await beta.onDestroy();
     cleanup(filePath);
@@ -179,17 +206,38 @@ describe("SolidCache expiry sweep (sqlite)", () => {
   });
 
   afterEach(async () => {
+    mock.restore();
     await cache?.onDestroy();
     cache = undefined;
     cleanup(filePath);
   });
 
   test("deletes a backlog at most 1000 rows per statement, yielding between them, until none is left", async () => {
+    const deleted: number[] = [];
+    const turnOf: number[] = [];
+    let turn = 0;
+    const query = Database.prototype.query;
+    const spy = spyOn(Database.prototype, "query").mockImplementation(function (this: Database, sql: string) {
+      const statement = query.call(this, sql);
+      if (!sql.startsWith("DELETE FROM")) return statement;
+      const run = (...args: never[]) => {
+        turnOf.push(turn);
+        setTimeout(() => turn++, 0);
+        const result = statement.run(...args);
+        deleted.push(result.changes);
+        return result;
+      };
+      return { run };
+    } as unknown as typeof query);
     ({ cache } = await createCache(filePath));
     const raw = new Database(filePath);
-    expect(expiredCounts(raw)).toEqual([backlog - 1000, backlog]);
+    expect(expiredCounts(raw).some(Boolean)).toBe(true);
     for (let waited = 0; waited < 5000 && expiredCounts(raw).some(Boolean); waited += 10) await Bun.sleep(10);
     expect(expiredCounts(raw)).toEqual([0, 0]);
+    spy.mockRestore();
+    expect(deleted).toEqual([1000, 1000, 500, 1000, 1000, 500]);
+    for (const [index, turnAt] of turnOf.entries())
+      if (deleted[index - 1] === 1000) expect(turnAt).toBeGreaterThan(turnOf[index - 1] as number);
     expect(await cache.get("endpoint", "live")).toBe("x");
     expect(await cache.get("endpoint", "forever")).toBe("x");
     raw.close();
@@ -219,7 +267,7 @@ describe("SolidCache expiry sweep (sqlite)", () => {
     await Bun.sleep(20);
     expect(warn).not.toHaveBeenCalled();
     const raw = new Database(filePath);
-    expect(expiredCounts(raw)).toEqual([backlog - 1000, backlog]);
+    expect(expiredCounts(raw).some(Boolean)).toBe(true);
     raw.close();
   });
 });

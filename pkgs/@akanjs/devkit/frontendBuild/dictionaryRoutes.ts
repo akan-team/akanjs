@@ -84,10 +84,6 @@ export class DictionaryRoutes {
     this.#options = options;
   }
 
-  static get frameworkGroups(): readonly string[] {
-    return frameworkGroups;
-  }
-
   static async forApp(
     workspaceRoot: string,
     appScope: string,

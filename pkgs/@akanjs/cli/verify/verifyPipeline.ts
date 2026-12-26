@@ -7,16 +7,27 @@ import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors"
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { Linter } from "@akanjs/devkit/lint/linter";
+import { NativeLibraries } from "@akanjs/devkit/mobile";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
+import { RuntimeModuleFacts } from "@akanjs/devkit/routeAnalysis/runtimeModuleFacts";
+import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
+import type { RouteRuntimeWarning } from "@akanjs/devkit/transforms/routeRuntimeCosts";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
+import { ChangedSources, type VerifiedApp } from "@akanjs/devkit/verify/changedSources";
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { VerifyDeadClasses } from "@akanjs/devkit/verify/verifyDeadClasses";
 import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
+import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
+import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyLibraries } from "./verifyLibraries";
+import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
 import { VerifyServerStart } from "./verifyServerStart";
@@ -44,6 +55,7 @@ export class VerifyPipeline {
   readonly #steps = new Map<VerifyStepName, VerifyStepResult>();
   readonly #diagnostics: VerifyDiagnostic[] = [];
   readonly #comments: AddedComment[] = [];
+  readonly #apps: (VerifiedApp & { native: boolean })[] = [];
 
   constructor(workspace: Workspace, workspaceRunner: WorkspaceRunner, applicationRunner: ApplicationRunner) {
     this.#workspace = workspace;
@@ -63,7 +75,10 @@ export class VerifyPipeline {
     const scope = lintOnly ? changed : await this.#withDependents(changed);
     const systems = scope.targets.filter((target) => target.type !== "pkg");
     const edited = scope.targets.filter((target) => !target.dependent);
-    if (!lintOnly) await this.#each("sync", systems, (target) => this.#sync(target));
+    if (!lintOnly)
+      await this.#each("sync", systems, (target) =>
+        recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
+      );
     const synced = !this.#failed("sync");
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
@@ -84,6 +99,7 @@ export class VerifyPipeline {
         ? null
         : this.#each("typecheck", scope.targets, (target) => this.#typecheck(target), VerifyPipeline.#concurrency),
     ]);
+    if (!lintOnly && !synced) this.#skip("typecheck");
     if (!lintOnly)
       this.#diagnostics.push(
         ...(await VerifyCommentLedger.settle(
@@ -92,9 +108,12 @@ export class VerifyPipeline {
           this.#comments,
           { repeat: repeatComments },
         )),
+        ...(await this.#sinceForkPoint()),
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
     const servers = scope.targets.filter((target) => target.type === "app");
+    if (!lintOnly && synced)
+      await this.#each("native", await this.#withNativeLibraries(servers), (app) => this.#lock(app));
     if (!lintOnly && servers.length) {
       if (this.#clean)
         await this.#each("server", servers, (target) => this.#server(target), VerifyPipeline.#concurrency);
@@ -102,7 +121,7 @@ export class VerifyPipeline {
     }
     const apps = edited.filter((target) => target.type === "app");
     if (!lintOnly && build && apps.length) {
-      if (this.#clean) await this.#each("build", apps, (target) => this.#build(target));
+      if (this.#clean) await this.#each("build", apps, (target) => this.#build(target, scope));
       else this.#skip("build");
     }
     if (!lintOnly && scope.touchesTsx) await this.#each("ssr", [null], () => this.#ssr(scope));
@@ -133,7 +152,7 @@ export class VerifyPipeline {
       while (next < items.length) {
         const idx = next++;
         outcomes[idx] = await step(items[idx] as T).catch((error: unknown): StepOutcome => ({
-          diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
+          diagnostics: VerifyDiagnostics.fromMessages(name, ApplicationBuildReporter.formatError(error, this.#root)),
         }));
       }
     };
@@ -164,9 +183,51 @@ export class VerifyPipeline {
   }
 
   async #sync(target: VerifyTarget): Promise<StepOutcome> {
-    if (target.type === "app") await AppExecutor.from(this.#workspace, target.name).scanSync();
-    else await LibExecutor.from(this.#workspace, target.name).scan();
+    if (target.type === "app") {
+      const app = AppExecutor.from(this.#workspace, target.name);
+      const libs = (await app.scanSync()).getLibs();
+      this.#apps.push({ name: target.name, libs, native: (await app.getConfig()).hasNativeConfig });
+    } else await LibExecutor.from(this.#workspace, target.name).scan();
     return { diagnostics: [] };
+  }
+
+  /** What the whole branch did, committed or not, to the rows and the builds that outlive it. */
+  async #sinceForkPoint(): Promise<VerifyDiagnostic[]> {
+    if (!this.#apps.length) return [];
+    const native = this.#apps.filter((app) => app.native);
+    const sources = ChangedSources.since(this.#root);
+    const unread =
+      (what: string, code: string) =>
+      (error: unknown): VerifyDiagnostic[] => {
+        const message = `the ${what} were not compared: ${ApplicationBuildReporter.formatError(error, this.#root)}`;
+        return [{ ...VerifyDiagnostics.fromMessage("lint", message, code), severity: "warning" }];
+      };
+    const found = await Promise.all([
+      sources
+        .then((read) => (read ? VerifyMigrations.found(read, this.#apps) : []))
+        .catch(unread("stored fields", VerifyMigrations.code)),
+      native.length
+        ? sources
+            .then((read) => (read ? VerifyOldBuilds.found(read, native) : []))
+            .catch(unread("endpoints", VerifyOldBuilds.code))
+        : [],
+    ]);
+    return found.flat();
+  }
+
+  //? Only the apps whose plugins name outside libraries, so no other app pays for loading the native build.
+  async #withNativeLibraries(targets: VerifyTarget[]) {
+    const apps = targets.map((target) => AppExecutor.from(this.#workspace, target.name));
+    //? Plugins that cannot be read are told by the step itself, and only of an app that has a native section.
+    const declared = await Promise.all(
+      apps.map((app) => NativeLibraries.declaredIn(app).catch(async () => (await app.getConfig()).hasNativeConfig)),
+    );
+    return apps.filter((_, index) => declared[index]);
+  }
+
+  async #lock(app: AppExecutor): Promise<StepOutcome> {
+    const problem = await NativeLibraries.problem(app);
+    return { diagnostics: problem ? [VerifyDiagnostics.fromMessage("native", problem, "akan.native-lock")] : [] };
   }
 
   async #lint(
@@ -175,6 +236,9 @@ export class VerifyPipeline {
   ): Promise<StepOutcome> {
     Linter.assertConfigured(this.#root);
     FmtConfig.assertConfigured(this.#root);
+    //? Asked before the formatter writes. A warning in a library as its release left it is not this workspace's to mend,
+    //? and an edit made for it would be a conflict in the next update.
+    const isReleased = target.type === "lib" && (await VerifyLibraries.isAsReleased(this.#workspace, target.name));
     const files = target.files.length
       ? target.files.filter((file) => existsSync(path.join(this.#root, file)))
       : [target.dir];
@@ -185,16 +249,35 @@ export class VerifyPipeline {
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
     const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
-    if (full && target.files.length) this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    if (full && target.files.length && !isReleased)
+      this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    const diagnostics = [
+      ...formatted.diagnostics,
+      ...found,
+      ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
+      ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
+      ...(full ? await this.#unreadSignals(target) : []),
+    ];
     return {
-      diagnostics: [
-        ...formatted.diagnostics,
-        ...found,
-        ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
-        ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
-      ],
+      diagnostics: isReleased ? diagnostics.filter(({ severity }) => severity === "error") : diagnostics,
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
+  }
+
+  //? A lib is built by no verify of its own, so its signal files are read here; an app's build names the rest.
+  async #unreadSignals({ dir, files }: VerifyTarget): Promise<VerifyDiagnostic[]> {
+    const signals = files.length
+      ? files
+      : [...new Bun.Glob(`${dir}/lib/*/*.signal.ts`).scanSync({ cwd: this.#root })].sort();
+    const sources = await Promise.all(
+      signals
+        .filter((file) => RuntimeModuleFacts.moduleFileOf(dir, file)?.role === "signal")
+        .filter((file) => existsSync(path.join(this.#root, file)))
+        .map(async (file) => ({ file, text: await Bun.file(path.join(this.#root, file)).text() })),
+    );
+    return sources
+      .flatMap((source) => UnreadSignalNames.inText(source))
+      .map((warning) => VerifyDiagnostics.fromRouteRuntime(warning, "lint"));
   }
 
   static #cssDirsOf(target: VerifyTarget) {
@@ -251,7 +334,13 @@ export class VerifyPipeline {
       }
       return { diagnostics: [] };
     } catch (error) {
-      if (error instanceof TypecheckFailure) return { diagnostics: VerifyDiagnostics.fromTypecheck(error.records) };
+      if (error instanceof TypecheckFailure)
+        return {
+          diagnostics: await VerifyLibraries.withUpdates(
+            this.#workspace,
+            VerifyDiagnostics.fromTypecheck(error.records),
+          ),
+        };
       throw error;
     }
   }
@@ -260,15 +349,33 @@ export class VerifyPipeline {
     return { diagnostics: await VerifyServerStart.check(AppExecutor.from(this.#workspace, target.name)) };
   }
 
-  async #build(target: VerifyTarget): Promise<StepOutcome> {
-    const { routeJsWarnings = [], runtimeWarnings = [] } = await this.#applicationRunner.build(
-      AppExecutor.from(this.#workspace, target.name),
-      { verify: true },
-    );
+  async #build(target: VerifyTarget, scope: VerifyScope): Promise<StepOutcome> {
+    const app = AppExecutor.from(this.#workspace, target.name);
+    const {
+      routeJsWarnings = [],
+      runtimeWarnings = [],
+      artifactDir,
+    } = await this.#applicationRunner.build(app, {
+      verify: true,
+    });
+    const libs = app.getScanInfo({ allowEmpty: true })?.getLibs() ?? [];
+    const dirs = [target.dir, ...libs.map((lib) => `libs/${lib}`)];
+    //? None of its own files changed: the whole app is asked for.
+    const files = target.files.length
+      ? [...scope.changedFiles].filter((file) => dirs.some((dir) => file.startsWith(`${dir}/`)))
+      : [];
+    const isSaid = ({ file, line }: RouteRuntimeWarning) =>
+      this.#diagnostics.some(
+        (said) => said.code === VerifyDiagnostics.wholeRuntime && said.file === file && said.line === line,
+      );
     return {
       diagnostics: [
+        ...(await VerifyPagesLoad.check(app, artifactDir)),
         ...routeJsWarnings.map((warning) => VerifyDiagnostics.fromRouteJsBudget(warning)),
-        ...runtimeWarnings.map((warning) => VerifyDiagnostics.fromRouteRuntime(warning)),
+        ...runtimeWarnings
+          .filter((warning) => !isSaid(warning))
+          .map((warning) => VerifyDiagnostics.fromRouteRuntime(warning)),
+        ...(await VerifyDeadClasses.found(app, files)),
       ],
     };
   }

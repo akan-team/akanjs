@@ -2,7 +2,7 @@
 
 > 대상 문서: [architecture.md](../architecture.md) §3.1·§3.5·§4·§5·§6·§8, [requirements.md](../requirements.md) Q6·Q7·SH-*·WV-*·SEC-1 · 작성 2026-09-25
 > 검증 환경: macOS · Android SDK build-tools **36.1.0**, platforms **android-36** · kotlinc **2.4.20**(Homebrew, JRE 27에서 실행) · JDK 21(keytool) · 에뮬레이터 `Pixel_10` AVD = **Android 17(API 37)**, google_apis_playstore, arm64, 16KB page · **WebView 153.0.8010.36**
-> 프로토타입 원본: `/private/tmp/claude-501/-Users-kangminseon-github-study/a6137b94-0c15-4f44-a151-6d5bde136a1d/scratchpad/proto-android/`. 임시 폴더라 지워질 수 있어서 재사용할 코드는 모두 §2에 붙였다.
+> 프로토타입 원본: `/tmp/proto-android/`. 임시 폴더라 지워질 수 있어서 재사용할 코드는 모두 §2에 붙였다.
 > 표기: **[검증]** 에뮬레이터·도구로 직접 실행해서 확인 · **[코드]** 참고 코드·SDK를 읽어서 확인 · **[추론]** 실행하지 않은 판단
 
 ## 1. 결론 요약

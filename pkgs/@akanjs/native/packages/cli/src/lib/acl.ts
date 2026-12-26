@@ -18,7 +18,7 @@ import type { Capability, CapabilityPermission } from "../config.ts";
 import { CliError } from "./log.ts";
 import type { PluginManifest, ResolvedPlugin } from "./project.ts";
 
-export type { Capability, CapabilityPermission } from "../config.ts";
+export type { Capability } from "../config.ts";
 
 export interface PermissionSet {
   description?: string;

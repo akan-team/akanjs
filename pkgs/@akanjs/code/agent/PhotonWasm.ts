@@ -15,7 +15,7 @@ export class PhotonWasm {
     if (PhotonWasm.#installed) return;
     PhotonWasm.#installed = true;
     const fs = createRequire(import.meta.url)("node:fs") as { readFileSync: ReadFileSync };
-    const read = fs.readFileSync.bind(fs) as ReadFileSync;
+    const read = fs.readFileSync.bind(fs);
     fs.readFileSync = (file, ...rest) => {
       try {
         return read(file, ...rest);

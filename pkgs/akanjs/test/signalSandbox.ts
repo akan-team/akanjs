@@ -176,7 +176,7 @@ export class SignalSandbox {
       if (stub) return await stub.reply(new Request(input, init));
       throw SignalSandbox.#refusalOf(url.host, "fetch");
     };
-    globalThis.fetch = Object.assign(guarded, original) as typeof fetch;
+    globalThis.fetch = Object.assign(guarded, original);
   }
 
   static #matches(match: OutboundMatch, url: URL) {

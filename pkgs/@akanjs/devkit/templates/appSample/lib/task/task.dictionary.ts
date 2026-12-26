@@ -7,13 +7,6 @@ import type { Task, TaskStatus } from "./task.constant";
 import type { TaskFilter } from "./task.document";
 import type { TaskEndpoint, TaskSlice } from "./task.signal";
 
-// ===== task.dictionary.ts =====
-// Convention: <module>.dictionary.ts — i18n labels and messages for a database module.
-// Uses modelDictionary(["en", "ko"]) from akanjs/dictionary — the framework convention for bilingual module dictionaries.
-// Sections: .of() module name, .model() field labels, .lightModel() list-view labels, .query() filter labels,
-// .sort() labels, .slice() and .endpoint() names (an MCP agent reads their .desc()), .enum() value labels, .error() messages (thrown via Err()), .translate() UI messages (used in store via msg.xxx).
-// Registered by akan sync into dict.ts barrel.
-
 export const dictionary = modelDictionary(["en", "ko"])
   .of((t) => t(["Task", "할 일"]).desc(["A unit of work to be completed", "완료해야 할 작업 단위"]))
   .model<Task>((t) => ({
@@ -82,6 +75,11 @@ export const dictionary = modelDictionary(["en", "ko"])
     taskBackToTasks: ["← Back to Tasks", "← 할 일 목록으로"],
     taskEdit: ["Edit", "수정"],
     taskNew: ["+ New Task", "+ 새 할 일"],
+    taskNewTitle: ["New Task", "새 할 일"],
+    taskNewDesc: ["Create a new task with title and description", "제목과 내용을 적어 새 할 일을 만듭니다"],
+    taskEditTitle: ["Edit Task", "할 일 수정"],
+    taskEditDesc: ["Update the task details", "할 일 내용을 고칩니다"],
+    taskBackToTask: ["← Back to Task", "← 할 일로 돌아가기"],
   });
 `;
 }

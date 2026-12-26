@@ -1,13 +1,7 @@
-import {
-  type Cls,
-  type EnumInstance,
-  getNonArrayModel,
-  isEnum,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-} from "akanjs/base";
+import { type Cls, type EnumInstance, getNonArrayModel, PrimitiveRegistry } from "akanjs/base";
 import { type ConstantCls, ConstantRegistry, type ConstantType, FieldPlan, type FieldPlanEntry } from "akanjs/constant";
 import { DatabaseRegistry, type FilterInfo, getFilterMeta } from "akanjs/document";
+import { isEnumRef, isScalarRef } from "../../constant/refKind";
 import { DevtoolsJson } from "./devtoolsJson";
 import type {
   ConstantData,
@@ -52,7 +46,7 @@ export class ConstantSerializer {
 
     const enums: Record<string, EnumNode> = {};
     for (const [key, enumRef] of ConstantRegistry.enum.entries()) {
-      enums[key] = { key, refName: enumRef.refName, values: [...enumRef.values] as (string | number)[] };
+      enums[key] = { key, refName: enumRef.refName, values: [...enumRef.values] };
     }
 
     const values: Record<string, unknown> = {};
@@ -122,19 +116,18 @@ export class ConstantSerializer {
     if (field.enum) return ConstantSerializer.#enumType(field.enum);
     if (isMap) {
       const [valueRef, valueArrDepth] = getNonArrayModel(of as Cls);
-      return { kind: "map", value: ConstantSerializer.#resolveModelRef(valueRef as Cls), valueArrDepth };
+      return { kind: "map", value: ConstantSerializer.#resolveModelRef(valueRef), valueArrDepth };
     }
-    return ConstantSerializer.#resolveModelRef(field.modelRef as Cls);
+    return ConstantSerializer.#resolveModelRef(field.modelRef);
   }
 
   static #enumType(enumRef: EnumInstance): FieldType {
-    return { kind: "enum", refName: enumRef.refName, values: [...enumRef.values] as (string | number)[] };
+    return { kind: "enum", refName: enumRef.refName, values: [...enumRef.values] };
   }
 
   static #resolveModelRef(modelRef: Cls): FieldType {
-    if (isEnum(modelRef)) return ConstantSerializer.#enumType(modelRef as unknown as EnumInstance);
-    if (PrimitiveRegistry.has(modelRef))
-      return { kind: "primitive", refName: PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar) };
+    if (isEnumRef(modelRef)) return ConstantSerializer.#enumType(modelRef);
+    if (isScalarRef(modelRef)) return { kind: "primitive", refName: PrimitiveRegistry.getName(modelRef) };
     const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });
     if (!refName) return { kind: "unknown", refName: modelRef.name || "Unknown" };
     return {
@@ -178,7 +171,7 @@ export class ConstantSerializer {
     const [single, arrDepth] = getNonArrayModel(arg.argRef as Cls);
     return {
       name: arg.name,
-      type: ConstantSerializer.#resolveModelRef(single as Cls),
+      type: ConstantSerializer.#resolveModelRef(single),
       arrDepth,
       nullable: Boolean(arg.option?.nullable),
       ...(arg.option?.ref ? { ref: arg.option.ref } : {}),

@@ -2,14 +2,16 @@
 
 # Page Rule — Guards In Depth, Heads, CSR Root Layouts, Lib Pages
 
-What neither the `page` rule nor the `akan-page` skill says; nothing either of them says is repeated here.
+What neither the `page` rule nor the `akan-page` skill says.
 
 ## Guards On A Client Navigation
 
 - **A page's layers wait for its guards**, and the verdict lasts while a layer of that location is on screen. Only the
   page in front asks: a parked one, or the one under it during a swipe back, is drawn on its last verdict and asks
-  again in the background once it is in front. A guard that moves the router ends the chain and the page draws
-  nothing; a refused or failed check runs again when its layer is retried.
+  again once in front. A guard that moves the router ends the chain and the page draws nothing; a refused or failed
+  check runs again when its layer is retried.
+- In a CSR app `redirect` and `notFound` return; the server's throw. A guard's first one is made at once, no later
+  one: `return router.redirect(href)`.
 - Root layouts are drawn once for every page and are not gated themselves; their guards still run in each page's
   chain. `guard` is a stage only.
 - **Not found.** On the server a refusal's not-found keeps only the layouts above the refusing guard, and a path no page matches
@@ -25,7 +27,7 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   back or swipe, the agent's `navigate` and `goBack` — with routes free of locale and basePath and `to: null` for a
   `back`. `isBack` also marks the `replace` a back becomes with no page under. `false`, a throw or a rejection keeps the
   page, `router.navigation()` rejects with `NavigationRefused`, and a refused browser back is undone before the page
-  redraws. Guards answer one at a time; a move started while one decides is refused.
+  redraws. Guards answer one at a time; a newer move replaces the one being decided, so no guard awaits its own.
 - `useNavigationGuard` holds its guard only while its page is current: a page kept under the next for a swipe back
   stays mounted, and a guard it kept would hold that page too. Redirects, `notFound()`, `setLang` and moves off the
   origin are not asked; a closing tab is `beforeunload`'s.
@@ -43,13 +45,15 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
 
 ## Heads
 
-- A `.head()` that throws renders no head (warned about), so a layout's sign-in redirect still answers. Analytics is
-  the app's own script, not a stage.
+- A `.head()` that throws renders no head (it warns): a layout's sign-in redirect still answers. Analytics is
+  the app's own script.
 - The tags a deeper `.head()` replaces are the `<title>`, a `<meta>` with the same `name` / `property`, and a
-  canonical / manifest / icon link; it keeps the rest, so a page states only what it changes. A level that writes
-  `og:image` or `twitter:image` drops the `og:image:*` / `twitter:image:*` tags it inherits, and a
-  `<meta name="theme-color">` replaces the root `.viewport({ themeColor })`'s. Only `.head()` merges: a `<title>` or
-  `<meta>` written inside a component renders beside the merged head, so a second `<title>` can reach the document.
+  canonical / manifest / icon link; it keeps the rest. A level that writes `og:image` or `twitter:image` drops the
+  `og:image:*` / `twitter:image:*` it inherits, and a `<meta name="theme-color">` replaces the root
+  `.viewport({ themeColor })`'s. Only `.head()` merges: a `<title>` or `<meta>` inside a component renders beside it, so
+  two titles can ship.
+- With no `.head()` a link preview has only the app's name: the root layout writes a description and `og:image` (a path
+  goes out whole). CSR reads only the `<title>`.
 - **The script policy.** An inline `<script>` in a `.head()` is refused unless the page's policy names it:
   `scriptHashes("sha256-…")` for a constant snippet (the page stays cacheable), `nonce={scriptNonce()}` for anything
   else; both from `akanjs/client`, called in the `.head()`. Every HTML response enforces
@@ -66,8 +70,8 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
   time, answering `X-Akan-Cache-Reason: script-hashes`.
 - **`load` and `DOMContentLoaded` can fire before client code runs.** A listener for either is added only after
   checking `document.readyState` (`"complete"` for `load`, not `"loading"` for `DOMContentLoaded`) and calling the
-  handler directly when it already holds. A browser test waits for what the hydrated page does (the result of
-  its action, or a marker a client component sets in an effect), never for navigation's `load`.
+  handler when it already holds. A browser test waits for what the hydrated page does (its action's result, a marker
+  set in an effect), never for navigation's `load`.
 
 ## A Root Layout Inside A CSR Bundle
 
@@ -88,9 +92,9 @@ What neither the `page` rule nor the `akan-page` skill says; nothing either of t
 
 ## `devOnly` And The Legacy Shape
 
-- `.config({ devOnly: true })` keeps a route out of `akan build`. It keeps serving under `akan start` and keeps being
-  typechecked; on a `_layout.tsx` it excludes every route under that directory too. It is a literal because the build
-  reads it off the source without evaluating it.
+- `.config({ devOnly: true })` keeps a route out of `akan build`, not of `akan start` or the typecheck; on a `_layout.tsx`
+  it excludes every route under it. The build reads the source unevaluated, so write a literal; after settings from another
+  file, `{ ...shared, devOnly: false }`.
 - `.config({ keep: true })` on a layout: a native app draws it once for its `transition: "none"` pages, so what it
   draws by the path goes in a `usePage()` component.
 - The legacy shape — `export default async function Page` beside `pageConfig` / `head` / `Loading` exports — fails

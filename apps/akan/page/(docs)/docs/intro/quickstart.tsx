@@ -125,6 +125,14 @@ export default page()
 akan create-workspace myorg --app myapp
 cd myorg`}
           />
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A global akan runs the CLI of the workspace you are in, so one install serves workspaces of any release.",
+                ko: "전역 akan은 지금 있는 워크스페이스의 CLI를 실행하므로, 한 번 설치하면 어떤 릴리스의 워크스페이스에서도 씁니다.",
+              })}
+            </div>
+          </Docs.Description>
         </Scroll.Slide>
         <Divider />
 
@@ -142,11 +150,28 @@ cd myorg`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The app opens on http://localhost:8282. The dev port is 8282 plus the app's index in alphabetical order, so the only app is 8282.",
-                ko: "앱은 http://localhost:8282 에서 열립니다. 개발 포트는 8282에 앱 이름의 알파벳순 인덱스를 더한 값이라, 앱이 하나면 8282입니다.",
+                en: "The app opens on http://localhost:8282. The dev port is 8282 plus the app's index in alphabetical order, so the only app is 8282. AKAN_DEV_PORT sets another one.",
+                ko: "앱은 http://localhost:8282 에서 열립니다. 개발 포트는 8282에 앱 이름의 알파벳순 인덱스를 더한 값이라, 앱이 하나면 8282입니다. 다른 포트는 AKAN_DEV_PORT로 정합니다.",
               })}
             </div>
           </Docs.Description>
+
+          <Docs.SubTitle>{l.trans({ en: "The sample inside", ko: "들어 있는 샘플" })}</Docs.SubTitle>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "The first app holds a small to-do list to read and change: the module lib/task, its pages in page/task, the service lib/_noti and the value lib/__scalar/workHistory. To start without it, add --no-sample to create-workspace.",
+                ko: "첫 앱에는 읽고 고쳐 볼 작은 할 일 목록이 들어 있습니다. 모듈 lib/task, 화면 page/task, 서비스 lib/_noti, 값 lib/__scalar/workHistory입니다. 샘플 없이 시작하려면 create-workspace에 --no-sample을 붙입니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To take it out later, delete those four folders and the links to /task on the first page, then write the generated files again:",
+                ko: "나중에 빼려면 그 네 폴더와 첫 화면의 /task 링크를 지우고, 생성 파일을 다시 씁니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet className="w-full" title="Terminal" language="bash" code="akan sync myapp" />
 
           <Docs.SubTitle>
             {l.trans({
@@ -256,6 +281,26 @@ void run();
               ko: "결과물은 dist/apps/myapp 디렉터리에 생성됩니다.",
             })}
           </div>
+          <Docs.LinkGrid
+            items={[
+              {
+                href: "/cheatsheet/dev/docker#image",
+                title: l.trans({ en: "From Build To Image", ko: "빌드에서 이미지까지" }),
+                desc: l.trans({
+                  en: "Build it for a real server, make the image and run it, with or without Docker.",
+                  ko: "실제 서버용으로 빌드해 이미지를 만들고, Docker로 또는 Docker 없이 실행합니다.",
+                }),
+              },
+              {
+                href: "/cheatsheet/general/signin",
+                title: l.trans({ en: "Sign-In, From An Empty App", ko: "빈 앱에 로그인 붙이기" }),
+                desc: l.trans({
+                  en: "Accounts, sign-up and an administrator for the app you just made.",
+                  ko: "방금 만든 앱에 계정과 회원가입, 관리자를 더합니다.",
+                }),
+              },
+            ]}
+          />
         </Scroll.Slide>
         <DocsToc />
       </Scroll>

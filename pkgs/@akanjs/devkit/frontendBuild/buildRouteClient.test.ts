@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
+import ts from "typescript";
 import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
 import { createTsconfigPackageResolver } from "../transforms/barrelImportsPlugin";
@@ -16,6 +17,7 @@ import { RouteClientBuilder } from "./routeClientBuilder";
 import { RouteModulePreloads } from "./routeModulePreloads";
 
 const makeTempRoot = tempDirs("akan-client-entry-");
+const workspaceRoot = path.resolve(import.meta.dir, "../../../..");
 
 const fixtureBarrels = ["@apps/demo/client", "@libs/kit/client"];
 
@@ -154,21 +156,23 @@ describe("route client store bootstrap", () => {
   });
 
   test("keeps start SSR client React imports bare and rewrites resolved fetch imports", () => {
-    const aliases = RouteClientBuilder.resolveSsrClientRuntimeAliases();
+    const aliases = RouteClientBuilder.resolveSsrClientRuntimeAliases(workspaceRoot);
 
     expect(Object.keys(aliases)).not.toEqual(
       expect.arrayContaining(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]),
     );
-    expect(aliases[Bun.resolveSync("akanjs/fetch", RouteClientBuilder.resolveAkanServerEntry())]).toBe("akanjs/fetch");
+    expect(aliases[Bun.resolveSync("akanjs/fetch", RouteClientBuilder.resolveAkanServerEntry(workspaceRoot))]).toBe(
+      "akanjs/fetch",
+    );
   });
 
   test("bundles akan fetch into production SSR client chunks", () => {
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false })).toMatchObject({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false, workspaceRoot })).toMatchObject({
       external: expect.arrayContaining(["akanjs/fetch"]),
       externalSubpaths: ["akanjs/fetch"],
     });
 
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true })).toEqual({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true, workspaceRoot })).toEqual({
       target: "bun",
       external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
     });
@@ -191,7 +195,7 @@ describe("route client store bootstrap", () => {
     await write(entry, 'export { element } from "dom-conditioned-pkg";\n');
 
     for (const production of [false, true]) {
-      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production });
+      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production, workspaceRoot });
       const built = await Bun.build({ entrypoints: [entry], target, format: "esm" });
 
       expect(built.success).toBe(true);
@@ -689,6 +693,53 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         expect(seenNow()).toEqual(["piece:draft", "whole:tally"]);
       }, 30_000);
 
+      test("a file a page loading per module asks for with import() brings the modules it names and no other", async () => {
+        const { file, buildRoutes, warnings, said } = await describedFixture();
+        await write(file("Shared"), namingDraft);
+        await write(
+          file("Later"),
+          'import { st } from "@apps/demo/client";\nexport const later = () => [st.use.tallyCount(), "later-marker"];\n',
+        );
+        await write(
+          file("Draft"),
+          '"use client";\nimport { shared } from "./Shared";\nexport const Draft = () => [shared, "draft-ui-marker"];\nexport const ask = () => import("./Later");\n',
+        );
+
+        const { browser, load, seenNow } = await buildRoutes({ "/draft": [file("Draft")] });
+
+        expect(said).toEqual([]);
+        expect(warnings).toEqual([]);
+        for (const marker of ["later-marker", "piece:tally.st"]) expect(browser).toContain(marker);
+        expect(browser).not.toContain("store-marker");
+        const { ask } = (await load("/draft")) as { ask: () => Promise<unknown> };
+        expect(seenNow()).toEqual(["piece:draft"]);
+        await ask();
+        expect(seenNow()).toEqual(["piece:draft", "piece:tally"]);
+      }, 30_000);
+
+      test("a file asked for with import() on a whole page and on a page loading per module brings no second copy to the whole page", async () => {
+        const { file, buildRoutes, warnings, said } = await describedFixture();
+        await write(
+          file("Later"),
+          'import { st } from "@apps/demo/client";\nexport const later = () => [st.use.tallyCount(), "later-marker"];\n',
+        );
+        await write(file("Pick"), picking);
+        await write(file("Frame"), '"use client";\nexport const ask = () => import("./Later");\n');
+
+        const { browser, load, seenNow, summary } = await buildRoutes({
+          "/pick": [file("Pick"), file("Frame")],
+          "/plain": [file("Frame")],
+        });
+
+        expect(summary).toBe(mixed);
+        expect(said).toEqual([]);
+        expect(warnings).toEqual([]);
+        for (const marker of ["draft-descriptor-ref", "tally-descriptor-ref"]) expect(timesIn(browser, marker)).toBe(1);
+        const { ask } = (await load("/pick")) as { ask: () => Promise<unknown> };
+        await ask();
+        expect(seenNow()).toEqual(["piece:tally", "whole:draft"]);
+      }, 30_000);
+
       test("a reference handed over on a whole page and on a page loading per module brings no second copy to the whole page", async () => {
         const { appDir, file, buildRoutes, warnings, said } = await describedFixture();
         await write(
@@ -781,6 +832,35 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         const { report: quiet } = await light.buildRoutes({ "/plain": [light.file("Frame")] });
         expect(quiet?.causes).toMatchObject([{ rule: "reader", file: "apps/demo/ui/Frame.tsx" }]);
         expect(quiet).not.toHaveProperty("costs");
+      }, 60_000);
+
+      test("a build that measures its pages in several bundles parses a file no more often than a build of one, and builds none again", async () => {
+        const { file, buildRoutes } = await describedFixture({ whole: 500, draft: 450, tally: 100 });
+        await write(file("Shared"), namingDraft);
+        await write(file("Draft"), '"use client";\nexport { shared } from "./Shared";\n');
+        await write(
+          file("Board"),
+          '"use client";\nimport { st } from "@apps/demo/client";\nimport { shared } from "./Shared";\nexport const Board = () => [shared, st.use.tallyCount(), "board-marker"];\n',
+        );
+        await write(file("Pick"), picking);
+        const [bundling, parsing] = [spyOn(Bun, "build"), spyOn(ts, "createSourceFile")];
+        const { report } = await buildRoutes({
+          "/draft": [file("Draft")],
+          "/board": [file("Board")],
+          "/pick": [file("Pick"), file("Draft")],
+        });
+        const bundles = bundling.mock.calls.flatMap(([{ outdir }]) => (outdir ? [path.basename(outdir)] : []));
+        const parsed = parsing.mock.calls.map(([name, text]) => `${path.basename(name)} ${Bun.hash(text)}`);
+        for (const spy of [bundling, parsing]) spy.mockRestore();
+
+        expect(report).toMatchObject({ perModule: ["/draft", "/board"], refused: ["/board"] });
+        expect(report?.costs).toHaveLength(1);
+        expect(bundles).toEqual(["client-ssr", "client", "client-whole", "client", "client-written"]);
+        const times = Map.groupBy(parsed, (key) => key);
+        //? The barrel rewrite names every file it parses alike, so two files of one text count as one there.
+        const again = [...times].filter(([key, held]) => held.length > 2 && !key.startsWith("barrel-imports.tsx "));
+        expect(parsed.length).toBeGreaterThan(0);
+        expect(again).toEqual([]);
       }, 60_000);
 
       test("a layout part most pages hold beside the whole runtime stays split where the build measures the other pages smaller for it", async () => {

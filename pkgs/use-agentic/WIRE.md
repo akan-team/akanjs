@@ -50,6 +50,11 @@ akan server's own agent loop (`agentService.loop`) reads and writes this shape w
 - A message may carry `error` — a turn that failed, recorded where every other failure is recorded. No provider
   format has a field for it, so **fold it into the text you send**: an assistant turn that reaches the model
   saying nothing is one the model repeats.
+- An assistant message may carry `kept`, a string the backend gave with that answer. It is the backend's own: the
+  client stores it with the message, sends it back unchanged with every later turn, and shows it nowhere. A provider
+  that wants a model's thinking back has its place here. **It comes from a browser, so read it as input**: the akan
+  server seals it, and drops one that does not open. A backend that needs a `kept` must answer without one too: an
+  older client, a transcript stored before it, and an answer the user stopped have none.
 - `context` blocks are host vocabulary. The server forwards them to the model as data, framed as data: in a
   user-role turn, behind a delimiter the content cannot contain, and never in its system prompt.
 - A block may carry `"untrusted": true`: it holds text someone other than the host's developer or the user may have
@@ -73,6 +78,10 @@ silently drop one its model cannot read** — a file the model never saw is a fi
 it with a note in the message text saying which file was not read and why, so the model can say so and ask for
 another form. `text` is readable by every provider by definition, which is what makes an extracted PDF work against
 a text-only model.
+
+A `url` is requested by the model's server, from wherever that server runs. **A backend passes on only addresses it
+knows**, its own storage's say, or ones on a public host when the model runs outside its network, and notes any other
+as not read.
 
 `ref` is the host's own handle on the file — a file id, a storage key — opaque to everything in between. A backend
 carries it and never reads it; it is not shown to the model, and a tool the host published is what spends it.
@@ -111,9 +120,15 @@ turn it rides.
   "toolCalls": [{ "id": "c2", "name": "renderProject", "args": {} }], // optional
   "stop": "end",                                                      // "end" | "toolUse"; defaults from toolCalls
   "usage": { "input": 18230, "output": 41 },                          // optional
-  "limits": { "window": 128000, "output": 8192 }                      // optional
+  "limits": { "window": 128000, "output": 8192 },                     // optional
+  "kept": "…"                                                         // optional, returned on this answer's message
 }
 ```
+
+A `toolCalls` entry whose arguments the model wrote as broken JSON may carry `"argsError"`, the text for the model to
+read: the client runs nothing for it, answers the call with that text as its `error`, and goes on, so the model writes
+the call again. Send `args: {}` with it, and end such a turn with `"stop": "length"`: a client from before `argsError`
+would run the call with no arguments, and closes every call of a turn that ends so.
 
 `usage` is what the provider counted for this turn — `input` the whole prompt, cached part included. `limits` is
 what the backend knows about its model: `window` the context window, `output` the answer ceiling it requests. Send
@@ -155,7 +170,7 @@ limit flagged as overflow compacts a conversation that fit.
 
 The same endpoint may answer `text/event-stream` instead when the request's `accept` names it: one `RunnerEvent`
 (`types.ts`) JSON object per SSE `data:` line, ending with the `done` event. A failure after the stream opened
-travels as one `error` event — the status line is already gone by then. `usage` and `limits` ride the `done` event
-and `overflow` and `code` the `error` event, in the same shapes and bounds as above, `code` named by the rule above.
+travels as one `error` event — the status line is already gone by then. `usage`, `limits` and `kept` ride the `done`
+event, `argsError` its `toolCall` event, and `overflow` and `code` the `error` event, in the same shapes and bounds as above, `code` named by the rule above.
 `httpRunner` sends `accept: text/event-stream, application/json` and branches on the response's content type, so a
 server that never streams keeps answering the single JSON object above unchanged.

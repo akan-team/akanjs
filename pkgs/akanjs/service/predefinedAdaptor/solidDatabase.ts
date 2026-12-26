@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { LoopTurn } from "../loopTurn";
 import { DirectoryNotWritableError } from "./directoryNotWritableError";
 import type { SolidConfig } from "./solidSqlite";
 import { SqliteFailure } from "./sql/driver/sqliteFailure";
@@ -13,6 +14,7 @@ export type SolidAttempt<T> = (db: Database, now: number) => T;
 export class SolidDatabase {
   //? In `busyTimeoutMs`: replicas that start together prepare the file one after another.
   static readonly #openPatience = 8;
+  static readonly #closeWaitMs = 1000;
   readonly #db: Database;
   readonly #line: SqliteWriteLine;
 
@@ -45,6 +47,8 @@ export class SolidDatabase {
   /** Runs `attempt` now, or again once another process's lock is free: SQLite refused it whole until then. */
   async write<T>(attempt: SolidAttempt<T>, patienceMs?: number): Promise<T> {
     const write = () => attempt(this.#db, Date.now());
+    const loopTurn = LoopTurn.before("write");
+    if (loopTurn) await loopTurn;
     const askedAt = performance.now();
     for (let turn = this.#line.turn(); turn; turn = this.#line.turn()) await turn;
     try {
@@ -58,6 +62,8 @@ export class SolidDatabase {
   /** A read waits only under a rollback journal, while another process commits. */
   async read<T>(attempt: SolidAttempt<T>): Promise<T> {
     const read = () => attempt(this.#db, Date.now());
+    const loopTurn = LoopTurn.before("read");
+    if (loopTurn) await loopTurn;
     try {
       return read();
     } catch (error) {
@@ -76,7 +82,8 @@ export class SolidDatabase {
     }
   }
 
-  close() {
+  async close() {
+    await LoopTurn.quiet(SolidDatabase.#closeWaitMs);
     this.#db.run("PRAGMA wal_checkpoint(TRUNCATE)");
     this.#db.close();
   }

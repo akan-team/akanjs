@@ -47,7 +47,7 @@ describe("executors module graph", () => {
   test("the executors barrel and each file beside it load first in a fresh process", async () => {
     const entries: string[] = [];
     for await (const file of new Bun.Glob("*.ts").scan({ cwd: import.meta.dir }))
-      if (!file.endsWith(".test.ts")) entries.push(file);
+      if (!/\.(test|fixture)\.ts$/.test(file)) entries.push(file);
     const failures = await Promise.all(
       entries.map(async (entry) => {
         const proc = Bun.spawn([process.execPath, "-e", `await import(${JSON.stringify(`./${entry}`)})`], {
@@ -90,6 +90,13 @@ describe("Executor filesystem helpers", () => {
     );
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 20_000);
+
+  test("reads output longer than one chunk without breaking the characters its ends cut", async () => {
+    const exec = new Executor("fixture", await makeTempRoot());
+    const text = "안녕".repeat(200_000);
+    const written = await exec.spawn(process.execPath, ["--eval", 'process.stdout.write("안녕".repeat(200_000));']);
+    expect(written === text).toBe(true);
+  });
 
   test("reports inherited stdio command failures with a fallback message", async () => {
     const root = await makeTempRoot();
@@ -1251,6 +1258,22 @@ describe("Workspace and app executor environment contracts", () => {
       );
 
       await expect(app.getPageKeys({ refresh: true })).resolves.toEqual(["./admin/_layout.tsx"]);
+    });
+
+    test("names every file that breaks the convention, by its path in the workspace", async () => {
+      const app = await makeRouteValidationApp("many-old-pages", "export default {};\n", {
+        "_index.tsx": 'import { page } from "akanjs/client";\n\nexport default page().render(() => null);\n',
+        "about.tsx": "export default function Page() {\n  return null;\n}\n",
+        "team/_layout.tsx": "export default function Layout() {\n  return null;\n}\n",
+      });
+
+      const error = await app.getPageKeys({ refresh: true }).catch((thrown: unknown) => thrown);
+      const where = "[route-convention] apps/many-old-pages/page/";
+      const recipe = 'see "Migrating page/" in `akan guideline show workspaceRecipes`';
+      expect((error as Error).message.split("\n")).toEqual([
+        `${where}about.tsx has no route chain as its default export; write \`export default page()…\` — ${recipe}`,
+        `${where}team/_layout.tsx has no route chain as its default export; write \`export default layout()…\` — ${recipe}`,
+      ]);
     });
 
     test("rejects wsConnect on a nested layout", async () => {

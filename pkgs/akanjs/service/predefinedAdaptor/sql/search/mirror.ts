@@ -2,7 +2,7 @@ import { FIELD_META } from "akanjs/base";
 import { type ConstantField, type ConstantModel, type FieldObject, textFieldRoles } from "akanjs/constant";
 import type { DatabaseModel } from "akanjs/document";
 import { quoteIdent } from "../values";
-import type { SearchColumns } from "./types";
+import { DOC_TABLE, type SearchColumns } from "./types";
 
 export interface MirrorSegment {
   name: string;
@@ -56,6 +56,14 @@ export class SearchMirror {
     return `ON CONFLICT("ref", "refId") DO UPDATE SET ${set.join(", ")}`;
   }
 
+  /** Whether the mirror's row reads other than the one an upsert brings; none of its columns is ever NULL. */
+  static outdated(columns: SearchColumns) {
+    const held = (name: string) => `${quoteIdent(DOC_TABLE)}.${quoteIdent(name)}`;
+    return SearchMirror.#names(columns)
+      .map((name) => `${held(name)} <> excluded.${quoteIdent(name)}`)
+      .join(" OR ");
+  }
+
   static changed(next: SearchColumns, prev: SearchColumns) {
     return SearchMirror.#names(next)
       .map((name) => `${next[name]} IS NOT ${prev[name]}`)
@@ -82,7 +90,7 @@ export class SearchMirror {
     expression: (segments: MirrorSegment[], path: string, role: string) => string,
   ): SearchColumns | null {
     const paths = constant.full.text;
-    const fields = database.doc[FIELD_META] as unknown as FieldObject;
+    const fields = database.doc[FIELD_META];
     if (!paths || !fields) return null;
     const columns = {} as SearchColumns;
     let declared = false;

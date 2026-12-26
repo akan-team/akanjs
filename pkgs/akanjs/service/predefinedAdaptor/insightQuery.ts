@@ -1,3 +1,4 @@
+import { timerMs } from "../../common/timerMs";
 import { InsightQueryError } from "../insightQueryError";
 import type { DatabaseAdaptor } from "./database.adaptor";
 import { PostgresAkanClient } from "./sql/driver/postgres";
@@ -5,7 +6,7 @@ import { PostgresAkanClient } from "./sql/driver/postgres";
 export interface InsightQueryOptions {
   /** Clamped to `InsightQuery.maxRows`, which no caller can raise. */
   limit?: number;
-  /** In ms. Only Postgres stops the query (`statement_timeout`); a synchronous `bun:sqlite` read runs to the end. */
+  /** In ms. Both databases stop the query; SQLite without WAL after four fifths of `busyTimeoutMs` at the latest. */
   timeoutMs?: number;
 }
 
@@ -67,7 +68,7 @@ export class InsightQuery {
     const expiry = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () => reject(new InsightQueryError("insightTimeout", `Insight query exceeded ${timeoutMs}ms.`)),
-        timeoutMs,
+        timerMs(timeoutMs),
       );
     });
     try {

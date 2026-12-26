@@ -15,7 +15,7 @@ before you say you are done.** In akan code it also runs itself at the end of a 
 Never run `akan lint`, `akan typecheck` and `akan build` in turn: that is the same work three times over, at
 three times the output. Narrow the one command instead:
 
-- `akan verify <app-or-lib-or-pkg>` — that target whole, changed or not.
+- `akan verify <app-or-lib-or-pkg>` — that target whole, changed or not; needed without git.
 - `akan verify --lint-only` — the quick pass between edits.
 - `akan verify --no-build` — leave the app build out.
 - `akan verify --max 0` — every line, when the report ends in `+N more`.

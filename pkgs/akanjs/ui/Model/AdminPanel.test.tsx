@@ -2,6 +2,7 @@ import "../../test/registerDom";
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { AgenticSurface, AgentProvider } from "use-agentic";
+import { writeRscShallowQuery } from "../../client/rscShallowQuery";
 import { itemFixtureOf, l, mountSuspense, rootSliceArgs, setTestEnv, waitFor } from "../testHelpers.fixture";
 
 let AdminPanel: typeof import("./AdminPanel").default;
@@ -152,8 +153,12 @@ describe("Model.AdminPanel", () => {
       () => calls.adminTestItemList.mock.calls.length > 0,
     );
 
-    // Off the document: the sort Select portals its options to `document.body`.
     expect(container.textContent ?? "").toContain("Latest");
+    await act(async () => {
+      for (const box of container.querySelectorAll('[role="combobox"]'))
+        box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // Off the document: the sort Select portals its options to `document.body`, once it is open.
     expect(document.body.textContent ?? "").toContain("Title Asc");
     unmount();
   });
@@ -607,7 +612,7 @@ describe("Model.AdminPanel view modal", () => {
     await waitFor(() => !!buttonOf("base.updateModel") && !buttonOf("base.updateModel")?.disabled);
     await click(buttonOf("base.updateModel"));
     await waitFor(viewing("Hopper"));
-    expect(calls.updateAdminTestItem).toHaveBeenCalledWith(offPageId, expect.anything());
+    expect(calls.updateAdminTestItem).toHaveBeenCalledWith(offPageId, expect.anything(), { changed: [] });
     expect(replaces).toEqual([]);
 
     await act(() => storeDo.resetAdminTestItem());
@@ -820,7 +825,7 @@ describe("Model.AdminPanel view modal", () => {
       setState({ searchParams: {} });
     });
 
-    test("writes a row's view beside the page's params, and follows the store as the URL moves", async () => {
+    test("writes a row's view beside the page's params, and follows the URL as the router moves it", async () => {
       replaces.length = 0;
       const { unmount } = await mountSsr(
         "http://localhost/en/admin?topMenu=account&subMenu=user",
@@ -836,11 +841,14 @@ describe("Model.AdminPanel view modal", () => {
         action: "view",
         modelId: listedId,
       });
-      setState({ searchParams: paramsOf(replaces[0]?.href) });
-      setState({ searchParams: { topMenu: "account", subMenu: "user", action: "view", modelId: otherId } });
+      await act(async () => writeRscShallowQuery(paramsOf(replaces[0]?.href)));
+      await act(async () =>
+        writeRscShallowQuery({ topMenu: "account", subMenu: "user", action: "view", modelId: otherId }),
+      );
       await waitFor(viewing("Linus"));
       expect(replaces).toHaveLength(1);
       unmount();
+      writeRscShallowQuery(null);
       setUrl("http://localhost/");
       setState({ searchParams: {} });
     });

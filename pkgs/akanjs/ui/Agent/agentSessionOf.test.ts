@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
+import { DictionaryLookup } from "akanjs/dictionary";
 import { createElement } from "react";
 import {
   AgenticSurface,
@@ -13,11 +14,12 @@ import { mount, setTestEnv } from "../testHelpers.fixture";
 
 let sessionView: typeof import("./agentSessionOf").sessionView;
 let sessionHistoryOf: typeof import("./agentSessionOf").sessionHistoryOf;
+let agentSessionOf: typeof import("./agentSessionOf").agentSessionOf;
 let identity: () => string;
 
 beforeAll(async () => {
   setTestEnv("historytest");
-  ({ sessionView, sessionHistoryOf } = await import("./agentSessionOf"));
+  ({ agentSessionOf, sessionView, sessionHistoryOf } = await import("./agentSessionOf"));
   const { DraftStore } = await import("akanjs/store");
   identity = () => DraftStore.identity();
 });
@@ -186,6 +188,37 @@ describe("sessionHistoryOf", () => {
     history?.clear();
   });
 
+  test("a storage too small for what the backend had kept with the messages still takes the messages", () => {
+    const messages: ChatMessage[] = [
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "Hello.", kept: "A".repeat(2_000) },
+    ];
+    const roomy = sessionHistoryOf(true, "full");
+    roomy?.save(messages);
+    expect(stored(roomy)).toEqual(messages);
+    const { sessionStorage } = window;
+    const small = {
+      length: 0,
+      getItem: (key: string) => sessionStorage.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (value.length > 1_000) throw new DOMException("full", "QuotaExceededError");
+        sessionStorage.setItem(key, value);
+      },
+    };
+    Object.defineProperty(window, "sessionStorage", { value: small, configurable: true });
+    try {
+      sessionHistoryOf(true, "full")?.save([...messages, { role: "user", text: "more" }]);
+    } finally {
+      Object.defineProperty(window, "sessionStorage", { value: sessionStorage, configurable: true });
+    }
+    expect(stored(roomy)).toEqual([
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "Hello." },
+      { role: "user", text: "more" },
+    ]);
+    roomy?.clear();
+  });
+
   test("attachment content is left out of storage while the name and a url stay", () => {
     const history = sessionHistoryOf(true, "attach");
     history?.save([
@@ -257,6 +290,33 @@ describe("sessionHistoryOf", () => {
     expect(stored(after)).toBeNull();
     expect(window.localStorage.getItem(`akan.agent.historytest.${first}.switch`)).toBeNull();
     expect(window.localStorage.getItem(`akan.agent.historytest.${identity()}.switch`)).toBeNull();
+    signIn(null);
+  });
+
+  test("a new nickname keeps the transcripts, those an earlier release kept under the whole token included", async () => {
+    const { sessionIdentity } = await import("../../client/sessionIdentity");
+    const tokenOf = (nickname: string) => jwtOf({ self: { id: "u1", nickname } });
+    const holding = (token: string) =>
+      Object.defineProperty(document, "cookie", { get: () => `__Host-jwt:historytest=${token}`, configurable: true });
+    holding(tokenOf("Mina"));
+    const former = sessionIdentity();
+    const said = [{ role: "user", text: "u1 said" }];
+    const transcript = JSON.stringify({ v: 1, owner: former, messages: said });
+    for (const key of [`akan.agent.historytest.${former}`, `akan.agent.historytest.${former}.notes`, "own-chat"])
+      window.sessionStorage.setItem(key, transcript);
+    const histories = () => [
+      sessionHistoryOf(true),
+      sessionHistoryOf(true, "notes"),
+      sessionHistoryOf({ key: "own-chat" }),
+    ];
+    for (const history of histories()) expect(stored(history)).toEqual(said as ChatMessage[]);
+    sessionHistoryOf({ key: "own-chat" })?.save(said as ChatMessage[]);
+
+    holding(tokenOf("Mina Kim"));
+    for (const history of histories()) {
+      expect(stored(history)).toEqual(said as ChatMessage[]);
+      history?.clear();
+    }
     signIn(null);
   });
 
@@ -384,5 +444,62 @@ describe("sessionHistoryOf", () => {
     expect(answers.every((id) => calls.includes(id))).toBe(true);
     expect(calls.every((id) => answers.includes(id))).toBe(true);
     history.clear();
+  });
+});
+
+describe("agentSessionOf page leave", () => {
+  test("a page left in the middle of an answer finds what had arrived in web storage", async () => {
+    signIn("user-1");
+    const key = "leave-chat";
+    window.localStorage.removeItem(key);
+    let goOn: () => void = () => undefined;
+    const session = agentSessionOf({
+      l: (word) => word,
+      persist: { storage: "local", key },
+      runner: {
+        async *run() {
+          yield { type: "text", delta: "half an answer" };
+          await new Promise<void>((resolve) => {
+            goOn = resolve;
+          });
+          yield { type: "done", stop: "end" };
+        },
+      },
+    });
+    const turn = session.send("question");
+    for (let tick = 0; tick < 50 && session.messages.at(-1)?.text !== "half an answer"; tick += 1)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(window.localStorage.getItem(key)).toBeNull();
+
+    window.dispatchEvent(new Event("pagehide"));
+    await Promise.resolve();
+    const reopened = stored(sessionHistoryOf({ storage: "local", key }));
+    expect(reopened?.map((message) => message.text)).toEqual(["question", "half an answer"]);
+    goOn();
+    await turn;
+    signIn(null);
+  });
+});
+
+describe("agentSessionOf", () => {
+  test("a model that gave no answer is told of in the app's language, read when it happens", async () => {
+    let lang = "en";
+    const session = agentSessionOf({
+      l: (key) => new DictionaryLookup(lang).text(key) ?? key,
+      persist: false,
+      runner: {
+        async *run() {
+          yield { type: "done", stop: "end" };
+        },
+      },
+    });
+    await session.send("hi");
+    lang = "ko";
+    await session.send("again");
+    const told = session.messages.flatMap(({ error, errorCode }) => (error ? [[error, errorCode]] : []));
+    expect(told).toEqual([
+      ["The model gave no answer. Send a message to go on.", "noAnswer"],
+      ["모델이 답하지 않았습니다. 메시지를 보내면 이어서 진행합니다.", "noAnswer"],
+    ]);
   });
 });

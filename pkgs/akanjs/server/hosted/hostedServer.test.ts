@@ -4,6 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
 import { ConformanceEnv } from "../../test/conformance";
+import { TestPort } from "../../test/testPort";
 import type { HostedAppSpec } from "./hostedApp";
 
 interface Received {
@@ -19,7 +20,7 @@ const publicEnv = {
   AKAN_PUBLIC_REPO_NAME: "akan",
   AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
   AKAN_PUBLIC_ENV: "testing",
-  AKAN_PUBLIC_OPERATION_MODE: "local",
+  AKAN_PUBLIC_OPERATION_MODE: "cloud",
   SERVER_MODE: "all",
   NODE_ENV: "test",
 };
@@ -49,6 +50,7 @@ describe("a server hosting another server", () => {
   let holdFile = "";
   let wakerDir = "";
   let tenantDir = "";
+  let logPath = "";
   let host: Bun.Subprocess | null = null;
   let remove: (() => Promise<void>) | null = null;
   const pidOf = async () => Number(await Bun.file(pidFile).text());
@@ -111,10 +113,8 @@ describe("a server hosting another server", () => {
         },
       },
     };
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const port = probe.port as number;
-    await probe.stop(true);
-    const logPath = path.join(temp.dir, "host.log");
+    const port = TestPort.next();
+    logPath = path.join(temp.dir, "host.log");
     host = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {
       cwd: packageDir,
       env: {
@@ -126,12 +126,14 @@ describe("a server hosting another server", () => {
         PORT: String(port),
       },
       stdout: Bun.file(logPath),
-      stderr: Bun.file(logPath),
+      stderr: Bun.file(`${logPath}.err`),
     });
     const logged = async () =>
-      await Bun.file(logPath)
+      `${await Bun.file(`${logPath}.err`)
         .text()
-        .catch(() => "");
+        .catch(() => "")}${await Bun.file(logPath)
+        .text()
+        .catch(() => "")}`;
     if (!(await until(async () => (await logged()).includes("ready") || host?.exitCode !== null, 45_000)))
       throw new Error(`the host did not start:\n${(await logged()).slice(-2000)}`);
     if (host.exitCode !== null) throw new Error(`the host exited:\n${(await logged()).slice(-2000)}`);
@@ -154,7 +156,7 @@ describe("a server hosting another server", () => {
     expect((await fetch(`${origin}/apps/none/api`)).status).toBe(404);
   }, 30_000);
 
-  test("relays a hosted server's endpoints and its live socket, and stops it once its held work ends", async () => {
+  test.concurrent("relays a hosted server's endpoints and its live socket, and stops it once its held work ends", async () => {
     const socket = new WebSocket(`${origin.replace("http", "ws")}/apps/cross/api/ws`);
     const received: Received[] = [];
     socket.addEventListener("message", (event) => received.push(JSON.parse(String(event.data)) as Received));
@@ -186,6 +188,45 @@ describe("a server hosting another server", () => {
     });
     expect(again.status).toBe(200);
     expect(await pidOf()).not.toBe(firstPid);
+  }, 60_000);
+
+  test.concurrent("runs one app as a server per tenant its host names, each on that tenant's own database", async () => {
+    const stored = (tenant: string) => {
+      const db = new Database(path.join(tenantDir, tenant, "app.db"), { readonly: true });
+      try {
+        const tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
+        return JSON.stringify(tables.map(({ name }) => db.query(`SELECT * FROM "${name}"`).all()));
+      } finally {
+        db.close();
+      }
+    };
+    const pidIn = async (tenant: string) => Number(await Bun.file(path.join(tenantDir, tenant, "pid")).text());
+    for (const tenant of ["acme", "zeta"]) {
+      const created = await call(`/apps/shared/api/crossItem/createCrossItem?org=${tenant}`, {
+        data: { title: `Only ${tenant}`, category: "news" },
+      });
+      expect(created.status).toBe(200);
+    }
+    const [acme, zeta] = [await pidIn("acme"), await pidIn("zeta")];
+    expect(acme).not.toBe(zeta);
+    expect(await until(() => !alive(acme) && !alive(zeta), 20_000)).toBe(true);
+    expect([stored("acme").includes("Only acme"), stored("acme").includes("Only zeta")]).toEqual([true, false]);
+    expect([stored("zeta").includes("Only zeta"), stored("zeta").includes("Only acme")]).toEqual([true, false]);
+  }, 60_000);
+
+  test.concurrent("starts a stopped server again for the time it said it has work", async () => {
+    const pidPath = path.join(wakerDir, "pid");
+    const created = await call("/apps/waker/api/crossItem/createCrossItem", {
+      data: { title: "Due", category: "news" },
+    });
+    expect(created.status).toBe(200);
+    const firstPid = Number(await Bun.file(pidPath).text());
+    expect(await until(() => !alive(firstPid), 20_000)).toBe(true);
+    const restarted = async () => {
+      const pid = Number(await Bun.file(pidPath).text());
+      return pid !== firstPid && alive(pid);
+    };
+    expect(await until(restarted, 20_000)).toBe(true);
   }, 60_000);
 
   test("hands an endpoint the caller its host named, and nothing the caller claimed itself", async () => {
@@ -222,50 +263,27 @@ describe("a server hosting another server", () => {
     expect(called.text).toContain("member");
   }, 60_000);
 
-  test("runs one app as a server per tenant its host names, each on that tenant's own database", async () => {
-    const stored = (tenant: string) => {
-      const db = new Database(path.join(tenantDir, tenant, "app.db"), { readonly: true });
-      try {
-        const tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
-        return JSON.stringify(tables.map(({ name }) => db.query(`SELECT * FROM "${name}"`).all()));
-      } finally {
-        db.close();
-      }
-    };
-    const pidIn = async (tenant: string) => Number(await Bun.file(path.join(tenantDir, tenant, "pid")).text());
-    for (const tenant of ["acme", "zeta"]) {
-      const created = await call(`/apps/shared/api/crossItem/createCrossItem?org=${tenant}`, {
-        data: { title: `Only ${tenant}`, category: "news" },
+  test("says that a caller it let through to a hosted server's MCP endpoint has nowhere to sign in", async () => {
+    const list = async (query: string) => {
+      const res = await fetch(`${origin}/apps/cross/mcp${query}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
       });
-      expect(created.status).toBe(200);
-    }
-    const [acme, zeta] = [await pidIn("acme"), await pidIn("zeta")];
-    expect(acme).not.toBe(zeta);
-    expect(await until(() => !alive(acme) && !alive(zeta), 20_000)).toBe(true);
-    expect([stored("acme").includes("Only acme"), stored("acme").includes("Only zeta")]).toEqual([true, false]);
-    expect([stored("zeta").includes("Only zeta"), stored("zeta").includes("Only acme")]).toEqual([true, false]);
-  }, 60_000);
-
-  test("starts a stopped server again for the time it said it has work", async () => {
-    const pidPath = path.join(wakerDir, "pid");
-    const created = await call("/apps/waker/api/crossItem/createCrossItem", {
-      data: { title: "Due", category: "news" },
-    });
-    expect(created.status).toBe(200);
-    const firstPid = Number(await Bun.file(pidPath).text());
-    expect(await until(() => !alive(firstPid), 20_000)).toBe(true);
-    const restarted = async () => {
-      const pid = Number(await Bun.file(pidPath).text());
-      return pid !== firstPid && alive(pid);
+      return await res.text();
     };
-    expect(await until(restarted, 20_000)).toBe(true);
+    const said = async () => (await Bun.file(logPath).text()).split("publishes 1 guarded MCP tool(s) at").length - 1;
+    expect(await list("?as=member")).toContain("crossForNamed");
+    expect(await said()).toBe(0);
+    expect(await list("")).not.toContain("crossForNamed");
+    await list("");
+    expect(await until(async () => (await said()) === 1)).toBe(true);
+    expect(await Bun.file(logPath).text()).not.toContain("no authorization server is configured");
   }, 60_000);
 
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {
     const temp = await ConformanceEnv.tempDir("akan-hosted-replica");
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const wsPort = probe.port as number;
-    await probe.stop(true);
+    const wsPort = TestPort.next();
     const socketPath = path.join(temp.dir, "replica.sock");
     const ready = Promise.withResolvers<Extract<AkanIpcMessage, { type: "ready" }>>();
     const replica = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {

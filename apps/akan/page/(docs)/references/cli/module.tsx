@@ -97,7 +97,7 @@ export default page()
           },
           {
             name: ".dictionary.ts",
-            desc: l.trans({ en: "English and Korean labels.", ko: "영어·한국어 라벨입니다." }),
+            desc: l.trans({ en: "Labels in the app's languages.", ko: "앱이 쓰는 언어로 된 라벨입니다." }),
             marks: { module: true, service: true },
           },
           {
@@ -249,8 +249,8 @@ export default page()
     const overwriteNote: ReferenceRow = {
       name: l.trans({ en: "existing file", ko: "기존 파일" }),
       desc: l.trans({
-        en: "A file already at that path is overwritten with the scaffold, so commit first.",
-        ko: "같은 경로에 파일이 있으면 스캐폴드로 덮어쓰므로, 실행 전에 커밋해 둡니다.",
+        en: "Refused when the file is already there; edit it, or remove it first to scaffold it again.",
+        ko: "파일이 이미 있으면 거절합니다. 그 파일을 고치거나, 새로 만들려면 먼저 지웁니다.",
       }),
     };
     const nameFieldNote: ReferenceRow = {
@@ -275,8 +275,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "Module name. Spaces are removed and the first letter is lowercased; asked for if left out.",
-              ko: "모듈 이름입니다. 공백은 없애고 첫 글자는 소문자로 바꾸며, 생략하면 입력을 받습니다.",
+              en: "Module name in camelCase. Spaces are removed and the first letter is lowercased; asked for if left out.",
+              ko: "camelCase 모듈 이름입니다. 공백은 없애고 첫 글자는 소문자로 바꾸며, 생략하면 입력을 받습니다.",
             }),
           },
           sysArg,
@@ -324,10 +324,17 @@ export default page()
             }),
           },
           {
+            name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
+            desc: l.trans({
+              en: "A reserved word, a name Akan's files use such as `base`, `dict` or `view`, or one another module or library has.",
+              ko: "예약어, `base`·`dict`·`view`처럼 Akan의 파일이 쓰는 이름, 다른 모듈이나 쓰고 있는 라이브러리의 이름은 거절합니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "same name", ko: "같은 이름" }),
             desc: l.trans({
-              en: "A module that already has the name is overwritten file by file, so commit first.",
-              ko: "같은 이름의 모듈이 이미 있으면 파일마다 덮어쓰므로, 실행 전에 커밋해 둡니다.",
+              en: "A folder of that name that holds files is refused, naming them; edit those files instead.",
+              ko: "같은 이름의 폴더에 파일이 있으면 그 이름을 알리고 거절합니다. 대신 그 파일을 고칩니다.",
             }),
           },
         ],
@@ -349,8 +356,8 @@ akan create-module story shop --page`,
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "Service name. Spaces and leading underscores are removed, and the first letter is lowercased.",
-              ko: "서비스 이름입니다. 공백과 앞의 밑줄은 없애고 첫 글자는 소문자로 바꿉니다.",
+              en: "Service name in camelCase. Spaces and leading underscores are removed, and the first letter is lowercased.",
+              ko: "camelCase 서비스 이름입니다. 공백과 앞의 밑줄은 없애고 첫 글자는 소문자로 바꿉니다.",
             }),
           },
           sysArg,
@@ -562,13 +569,13 @@ akan remove-module`,
             {l.trans({
               en: (
                 <>
-                  <strong>Commit before you run these.</strong> A create command writes its scaffold over any file at
-                  the same path, and <code>remove-module</code> deletes the folder without asking.
+                  <strong>Commit before you remove.</strong> A create command overwrites nothing, but{" "}
+                  <code>remove-module</code> deletes the folder without asking.
                 </>
               ),
               ko: (
                 <>
-                  <strong>실행 전에 커밋해 두세요.</strong> create 명령은 같은 경로의 파일을 스캐폴드로 덮어쓰고,{" "}
+                  <strong>지우기 전에 커밋해 두세요.</strong> create 명령은 아무것도 덮어쓰지 않지만,{" "}
                   <code>remove-module</code>은 확인 없이 폴더를 지웁니다.
                 </>
               ),

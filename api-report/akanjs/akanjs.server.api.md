@@ -187,6 +187,10 @@ export declare class AkanServer {
         routes?: boolean;
         web?: AkanWebOption;
     }): Promise<this>;
+    openDatabase(option?: {
+        models?: boolean;
+    }): Promise<this>;
+    runJobCommand(argv: string[]): Promise<number>;
     listen(): Promise<this>;
     start({ listen, web, schedules }?: {
         listen?: boolean;
@@ -893,7 +897,9 @@ export declare class MigrationLedger {
     get(id: string): Promise<MigrationRun | null>;
     runsOf(migrationId?: string): Promise<MigrationRun[]>;
     interruptRunning(): Promise<void>;
-    state(runs: MigrationRun[]): Promise<MigrationState>;
+    state(runs: MigrationRun[], { isHeld }?: {
+        isHeld?: boolean;
+    }): Promise<MigrationState>;
 }
 
 export interface MigrationListItem {
@@ -917,10 +923,18 @@ export declare class MigrationLock {
         inBand?: boolean;
     });
     acquire(): Promise<boolean>;
+    heldFor(): Promise<number>;
     heartbeat({ force }?: {
         force?: boolean;
     }): Promise<void>;
     release(): Promise<void>;
+}
+
+export interface MigrationMissingField {
+    table: string;
+    field: string;
+    missing: number;
+    rows: number;
 }
 
 export interface MigrationParamInfo extends MigrationParamOption {
@@ -1038,17 +1052,25 @@ export declare class MigrationRunner {
     static readonly defaultItemNum = 100;
     constructor(entries: MigrationEntry[], { database, get, buildId, logger }: MigrationRunnerOption);
     list(): Promise<MigrationListItem[]>;
+    pending(from?: null | string): Promise<string[]>;
+    baseline({ actor, before }?: {
+        actor?: null | string;
+        before?: null | string;
+    }): Promise<void>;
+    uncarried(): Promise<UncarriedMigration[]>;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneIndexes({ actor }?: {
         actor?: null | string;
     }): Promise<MigrationPruneResult>;
+    missingFields(): Promise<MigrationMissingField[]>;
     plan(id: string, raw?: Record<string, string>, { actor, items }?: {
         actor?: null | string;
         items?: number;
     }): Promise<MigrationPlanResult>;
-    apply(id: string, raw?: Record<string, string>, { expect, actor }?: {
+    apply(id: string, raw?: Record<string, string>, { expect, actor, strict, }?: {
         expect?: null | string;
         actor?: null | string;
+        strict?: boolean;
     }): Promise<MigrationApplyResult>;
     verify(id: string, raw?: Record<string, string>, { actor }?: {
         actor?: null | string;
@@ -1154,7 +1176,9 @@ export declare class Migrations {
     readonly entries: MigrationEntry[];
     constructor(entries: MigrationEntry[]);
     runner(server: AkanServer): MigrationRunner;
+    tellPending(server: AkanServer): Promise<void>;
     command(server: AkanServer, argv: string[], invokedAs?: string): Promise<0 | 1 | 2 | 3>;
+    beforeServing(server: AkanServer): Promise<void>;
 }
 
 export interface MobileDeepLinkAssociation {
@@ -1246,7 +1270,8 @@ export declare class OAuthClientIdMetadata {
     static isDocumentUrl(clientId: string): boolean;
     static isFetchable(url: URL): boolean;
     static resolvesPublicly(hostname: string, resolve?: OAuthAddressLookup): Promise<boolean>;
-    static fetch(clientId: string, { fetchImpl, resolve, ...policy }?: OAuthClientIdMetadataFetchOptions): Promise<OAuthClientIdMetadataResult | null>;
+    static fetch(clientId: string, options?: OAuthClientIdMetadataFetchOptions): Promise<OAuthClientIdMetadataResult | null>;
+    static read(clientId: string, { fetchImpl, resolve, ...policy }?: OAuthClientIdMetadataFetchOptions): Promise<OAuthClientIdMetadataRead>;
     static validate(clientId: string, json: unknown, policy?: OAuthRedirectPolicy): OAuthClientRecord | null;
 }
 
@@ -1254,6 +1279,13 @@ export interface OAuthClientIdMetadataFetchOptions extends OAuthRedirectPolicy {
     fetchImpl?: OAuthDocumentFetch;
     resolve?: OAuthAddressLookup | false;
 }
+
+export type OAuthClientIdMetadataRead = ({
+    ok: true;
+} & OAuthClientIdMetadataResult) | {
+    ok: false;
+    reason: "refused" | "unreachable";
+};
 
 export interface OAuthClientIdMetadataResult {
     client: OAuthClientRecord;
@@ -1431,6 +1463,13 @@ export interface OAuthTokenSuccess {
 
 export type OAuthTokenTypeHint = "access_token" | "refresh_token";
 
+export interface OutsideCallOptions<T> {
+    outcomeOfAnswer?: (answer: T) => OutsideOutcome;
+    outcomeOfError?: (error: unknown) => OutsideOutcome | undefined;
+}
+
+export type OutsideOutcome = "cancelled" | "failed" | "ok" | "timeout";
+
 export interface PagesBundlePayload {
     bundlePath: string;
     buildId: number;
@@ -1471,6 +1510,7 @@ export interface RemoteAuthServer {
     revocationEndpoint?: string;
     resource: string;
     secretPost: boolean;
+    sendsIss?: boolean;
 }
 
 export interface RemoteClient {
@@ -1478,23 +1518,26 @@ export interface RemoteClient {
     clientSecret?: string;
 }
 
-export declare class RemoteError extends AkanError<RemoteErrorCode, {
-    challenge?: string;
-    status?: number;
-}> {
-    constructor(code: RemoteErrorCode, message: string, data?: {
-        challenge?: string;
-        status?: number;
-    });
+export declare class RemoteError extends AkanError<RemoteErrorCode, RemoteErrorData> {
+    constructor(code: RemoteErrorCode, message: string, data?: RemoteErrorData);
 }
 
 export type RemoteErrorCode = "remoteOAuth" | "remoteProtocol" | "remoteTooLarge" | "remoteUnauthorized" | "remoteUnavailable" | "remoteUrlRejected";
 
+export interface RemoteErrorData {
+    challenge?: string;
+    status?: number;
+    unsent?: boolean;
+    oauthError?: string;
+}
+
 export declare class RemoteFetch {
     static readonly timeoutMs = 30000;
+    static readonly callTimeoutMs = 120000;
     static readonly maxBytes: number;
     constructor(options?: RemoteFetchOptions);
     get allowsPrivate(): boolean;
+    get callTimeoutMs(): number;
     parse(input: URL | string): URL;
     send(input: URL | string, request?: RemoteRequest): Promise<RemoteResponse>;
     json(input: URL | string, request?: RemoteRequest): Promise<{
@@ -1512,6 +1555,7 @@ export interface RemoteFetchOptions {
         };
     }) => Promise<Response>;
     timeoutMs?: number;
+    callTimeoutMs?: number;
     maxBytes?: number;
 }
 
@@ -1541,6 +1585,8 @@ export interface RemoteMcpCallResult {
 export interface RemoteMcpContent {
     type?: string;
     text?: string;
+    data?: string;
+    mimeType?: string;
     resource?: {
         uri?: string;
         mimeType?: string;
@@ -1603,6 +1649,7 @@ export interface RemoteRequest {
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    timeoutMs?: number;
     maxBytes?: number;
 }
 
@@ -1620,6 +1667,7 @@ export interface RemoteScreen {
 export declare class RemoteSource implements AgentLoopRemote {
     static readonly disconnected = "remoteDisconnected";
     static readonly viewBytes: number;
+    static readonly maxPictures = 4;
     readonly name: string;
     readonly description: string;
     constructor(props: RemoteSourceProps);
@@ -1714,6 +1762,7 @@ export interface ScalarModule {
 }
 
 export declare class ScheduleResolver {
+    static holdClockJobs(isHeld: boolean): void;
     static resolve(internalCls: InternalCls, internal: Internal, serverMode: ServerMode): void;
     static jobsOf(refName: string, internalCls: InternalCls, serverMode: ServerMode): ScheduledJob[];
     static skipReason(internalInfo: InternalInfo, serverMode: ServerMode): null | {
@@ -1793,6 +1842,15 @@ export interface StartProblem {
         refName: string;
         layer: "constant" | "document" | "service" | "signal";
     };
+    isWarning?: boolean;
+}
+
+export interface UncarriedMigration {
+    id: string;
+    status: "applied" | "partial";
+    runId: string;
+    startedAt: number;
+    buildId: null | string;
 }
 
 export interface WebProxy {
@@ -1875,11 +1933,11 @@ export declare const copyBunRequestFields: (target: Request, source: Request) =>
 
 export declare function createDefaultAkanOption(): AkanOption<BackendEnv>;
 
-export declare function createDefaultSitemapUrls({ origin, basePath, entries, i18n }: DefaultSitemapOptions): string[];
+export declare function createDefaultSitemapUrls(options: DefaultSitemapOptions): string[];
 
-export declare function createDefaultSitemapXml({ origin, basePath, entries, i18n }: DefaultSitemapOptions): string;
+export declare function createDefaultSitemapXml(options: DefaultSitemapOptions): string;
 
-export declare function createSitemapXml(urls: string[]): string;
+export declare function createSitemapXml(urls: (SitemapUrl | string)[]): string;
 
 export declare const defaultAkanImageConfig: ResolvedAkanImageConfig;
 
@@ -1905,9 +1963,12 @@ export declare const migrationActions: readonly [
     "apply",
     "verify",
     "rollback",
+    "check",
     "indexes",
     "prune-indexes"
 ];
+
+export declare const outsideCall: <T>(service: string, call: () => Promise<T>, { outcomeOfAnswer, outcomeOfError }?: OutsideCallOptions<T>) => Promise<T>;
 
 export declare const resolveWebConfig: (web: Partial<AkanWebConfig> | undefined) => AkanWebConfig;
 
@@ -1950,6 +2011,10 @@ declare class McpRouter {
     constructor(props: McpRouterProps);
     createRoutes(): HttpRoutes;
     report(): void;
+    get unsigned(): undefined | {
+        path: string;
+        tools: number;
+    };
     get document(): McpDocument;
     listFor(req: Request, { ui }?: {
         ui?: boolean;
@@ -2017,6 +2082,11 @@ interface RouteClientCacheOptions {
 type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<Pick<RoutesManifest, "knownEntries">>;
 
 type ServerMode = "all" | "batch" | "federation";
+
+interface SitemapUrl {
+    url: string;
+    alternates?: Record<string, string>;
+}
 
 declare const WEB_PROXY_RESULT: unique symbol;
 

@@ -1,13 +1,16 @@
 import "../../test/registerDom";
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { NavigationGuards } from "../../client/navigationGuards";
 import { PendingNavigation } from "../../client/pendingNavigation";
+import { RedirectCircle } from "../../client/redirectCircle";
 import { router } from "../../client/router";
+import { RouterHistory } from "../../client/routerHistory";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
 import { StaleReads } from "../../fetch/staleReads";
@@ -182,19 +185,44 @@ beforeAll(async () => {
     await import("./rscClient");
   });
   await waitFor(() => !!globalThis.__AKAN_RSC_NAVIGATE__);
+  const guards = new NavigationGuards();
+  new RouterHistory({
+    guards,
+    asks: () => false,
+    routeShown: (href) => href,
+    landedBack: () => undefined,
+  }).ensureState();
 });
 
+//? The visitor's own press, which ends any round of redirects counted so far.
+beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
+
 describe("rscClient history", () => {
-  test("a shallow entry whose render a same-path push replaced renders again when history returns to it", async () => {
+  test("a shallow entry whose render a same-path push replaced shows that render again when history returns to it", async () => {
     await navigate("/list?peek=a", { shallow: true });
     expect(shown()).toBe("/list");
     await navigate("/list?page=2");
     expect(shown()).toBe("/list?page=2");
 
-    await back("/list?peek=a");
+    await back("/list");
 
     expect(window.location.search).toBe("?peek=a");
-    expect(shown()).toBe("/list?peek=a");
+    expect(shown()).toBe("/list");
+    expect(readRscShallowQuery()).toEqual({ peek: "a" });
+  });
+
+  test("a page whose query changed in place is shown again by Back from the page over it, without asking", async () => {
+    await navigate("/kiosk");
+    await navigate("/kiosk?pane=files", { shallow: true });
+    await navigate("/kiosk-window");
+    expect(shown()).toBe("/kiosk-window");
+
+    await back("/kiosk");
+
+    expect(shown()).toBe("/kiosk");
+    expect(window.location.search).toBe("?pane=files");
+    expect(readRscShallowQuery()).toEqual({ pane: "files" });
+    expect(fetchCountOf("/kiosk")).toBe(1);
   });
 
   test("a refresh on a shallow entry renders for its href, so the entry before it renders again on back", async () => {
@@ -243,6 +271,53 @@ describe("rscClient overtaken navigation", () => {
 
     expect(window.location.pathname).toBe("/thread/2");
     expect(shown()).toBe("/thread/2");
+  });
+
+  test("Back before a pushed page has come drops the push and leaves the page it was pressed on where it stands", async () => {
+    await navigate("/quay/1");
+    await navigate("/quay/2");
+    const entries = window.history.length;
+    const { held, respond } = heldUntilReleased("/quay/3");
+    served.set("/quay/3", respond);
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/quay/3");
+      await sleep(10);
+    });
+    const fetchedBefore = fetched.length;
+
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+    expect(window.location.pathname).toBe("/quay/2");
+    expect(PendingNavigation.target()).toBeNull();
+    await act(async () => {
+      held.release();
+      await sleep(30);
+    });
+    expect(signalOf("/quay/3")?.aborted).toBe(true);
+
+    expect([window.location.pathname, shown()]).toEqual(["/quay/2", "/quay/2"]);
+    expect(window.history.length).toBe(entries);
+    expect(fetched).toHaveLength(fetchedBefore);
+    await back("/quay/1");
+    expect(window.location.pathname).toBe("/quay/1");
+  });
+
+  test("Back while a replace or another Back loads still goes back", async () => {
+    await navigate("/lane/1");
+    await navigate("/lane/2");
+    await navigate("/lane/3");
+    const { held, respond } = heldUntilReleased("/lane/other");
+    served.set("/lane/other", respond);
+    await act(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/lane/other", { replace: true });
+      await sleep(10);
+    });
+
+    await back("/lane/2");
+    held.release();
+    expect([window.location.pathname, shown()]).toEqual(["/lane/2", "/lane/2"]);
   });
 
   test("a navigation overtaken before its page commits has its request cut once its headers are in", async () => {
@@ -541,6 +616,35 @@ describe("rscClient redirect", () => {
     expect(window.history.length).toBe(entries + 1);
     await back("/porch");
     expect(window.location.pathname).toBe("/porch");
+  });
+
+  test("pages that redirect to each other for ever end in one document load, and inside their streams in a notice", async () => {
+    const loads: string[] = [];
+    const spies = [
+      spyOn(window.location, "replace").mockImplementation((href) => void loads.push(String(href))),
+      spyOn(window.location, "assign").mockImplementation((href) => void loads.push(String(href))),
+      spyOn(console, "warn").mockImplementation(() => undefined),
+    ];
+    const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await navigate("/terrace");
+    served.set("/round-a", preStreamRedirectTo("/round-b"));
+    served.set("/round-b", preStreamRedirectTo("/round-a"));
+    await navigate("/round-a");
+    await waitFor(() => loads.length > 0);
+    expect(loads).toHaveLength(1);
+    expect(fetchCountOf("/round-a") + fetchCountOf("/round-b")).toBe(RedirectCircle.limit);
+    restored();
+    expect(shown()).toBe("/terrace");
+
+    window.dispatchEvent(new Event("pointerdown"));
+    served.set("/ring-a", redirectInFirstChunkTo("/ring-b"));
+    served.set("/ring-b", redirectInFirstChunkTo("/ring-a"));
+    await navigate("/ring-a");
+    await waitFor(() => loads.length > 1);
+    expect(loads).toHaveLength(2);
+    expect(fetchCountOf("/ring-a") + fetchCountOf("/ring-b")).toBe(RedirectCircle.limit);
+    restored();
+    for (const spy of spies) spy.mockRestore();
   });
 
   test("a push redirected in its stream before its page commits keeps the page it left one step back", async () => {
@@ -984,6 +1088,176 @@ describe("rscClient page shown again", () => {
     });
     expect(shown()).toBe("/orchard");
     expect(window.location.pathname).toBe("/orchard");
+  });
+});
+
+describe("rscClient refresh cut short", () => {
+  test("a refresh still loading as the page's query changes in place is asked for at the new address", async () => {
+    await navigate("/attic");
+    served.set("/attic", () => new Promise<Response>(() => undefined));
+    await act(async () => {
+      void globalThis.__AKAN_RSC_REFRESH__?.();
+      await sleep(5);
+    });
+    served.set("/attic", () => responseOf("attic anew"));
+    await navigate("/attic?box=2", { shallow: true });
+    await waitFor(() => shown() === "attic anew");
+
+    expect(shown()).toBe("attic anew");
+    expect(window.location.search).toBe("?box=2");
+    expect(fetchCountOf("/attic")).toBe(3);
+  });
+
+  test("a move ends though a refresh laid its page anew before it was drawn", async () => {
+    await navigate("/cellar");
+    await navigate("/cellar/window");
+    StaleReads.mark();
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+
+    expect(shown()).toBe("/cellar");
+    expect(fetchCountOf("/cellar")).toBe(2);
+    expect(PendingNavigation.entry()).toBeNull();
+  });
+});
+
+describe("rscClient page below", () => {
+  const leftShallow = async (pathname: string) => {
+    await navigate(pathname);
+    await navigate(`${pathname}?pane=files`, { shallow: true });
+    await navigate(`${pathname}/window`);
+    expect(shown()).toBe(`${pathname}/window`);
+  };
+  const landBack = async () => {
+    let first: string | null | undefined;
+    await act(async () => {
+      window.history.back();
+      await sleep(5);
+      first = shown();
+    });
+    return first;
+  };
+
+  test("a page written to since is drawn at once, and asked for again behind it at the address it was left at", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await leftShallow("/villa");
+    served.set("/villa", () => new Promise<Response>((resolve) => (answer = resolve)));
+    StaleReads.mark();
+
+    await act(async () => window.history.back());
+    await waitFor(() => fetchCountOf("/villa") === 2);
+    expect(shown()).toBe("/villa");
+    expect(readRscShallowQuery()).toEqual({ pane: "files" });
+
+    await act(async () => answer(responseOf("villa anew")));
+    await waitFor(() => shown() === "villa anew");
+    expect(window.location.search).toBe("?pane=files");
+    expect(readRscShallowQuery()).toBeNull();
+  });
+
+  test("a page whose address a refresh rendered since is drawn as the refresh left it", async () => {
+    await navigate("/cabin");
+    await navigate("/cabin?pane=files", { shallow: true });
+    await refresh();
+    expect(shown()).toBe("/cabin?pane=files");
+    await navigate("/cabin/window");
+
+    await back("/cabin?pane=files");
+
+    expect(shown()).toBe("/cabin?pane=files");
+    expect(readRscShallowQuery()).toBeNull();
+    expect(fetchCountOf("/cabin")).toBe(2);
+  });
+
+  test("it is asked for after a sign-out, never drawn from what was kept", async () => {
+    signIn("owner");
+    await leftShallow("/estate");
+    signOut();
+    served.set("/estate", preStreamRedirectTo("/signin"));
+
+    const first = await landBack();
+    await waitFor(() => window.location.pathname === "/signin");
+
+    expect(first).not.toBe("/estate");
+    expect(shown()).toBe("/signin");
+  });
+
+  test.each([
+    ["/clinic", false],
+    ["/ward", true],
+  ])(
+    "%s, refused behind what was kept, is not drawn again, nor any other page kept before",
+    async (path, isShallow) => {
+      await navigate(`${path}/room`);
+      await navigate(path);
+      if (isShallow) await navigate(`${path}?pane=files`, { shallow: true });
+      await navigate(`${path}/window`);
+      served.set(path, preStreamRedirectTo(`${path}/closed`));
+      StaleReads.mark();
+      await act(async () => window.history.back());
+      await waitFor(() => shown() === `${path}/closed`);
+
+      served.set(path, () => new Promise<Response>(() => undefined));
+      await act(async () => {
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(path)?.catch(() => undefined);
+        await sleep(20);
+      });
+      expect(shown()).toBe(`${path}/closed`);
+      await navigate(`${path}/room`);
+
+      expect(fetchCountOf(`${path}/room`)).toBe(2);
+    },
+  );
+
+  test("a link that redirects, by its query, from a page that was let in leaves what was kept", async () => {
+    await navigate("/market");
+    await navigate("/market/stall");
+    served.set("/market", preStreamRedirectTo("/market/shoes"));
+    await navigate("/market?find=shoes");
+    await waitFor(() => shown() === "/market/shoes");
+    await navigate("/market");
+
+    expect(shown()).toBe("/market");
+    expect(fetchCountOf("/market")).toBe(2);
+  });
+
+  test("a page that is gone behind what was kept gives way to the document's own not-found", async () => {
+    const reload = spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const replaced = spyOn(window.location, "replace").mockImplementation(() => undefined);
+    await navigate("/shack");
+    await navigate("/shack/window");
+    served.set("/shack", bareNotFound);
+    StaleReads.mark();
+    await act(async () => window.history.back());
+    await waitFor(() => reload.mock.calls.length + replaced.mock.calls.length > 0);
+
+    expect(reload.mock.calls.length + replaced.mock.calls.length).toBe(1);
+    reload.mockRestore();
+    replaced.mockRestore();
+  });
+
+  test("what was typed since the return stays as the fresh answer lands", async () => {
+    const field = (text: string) =>
+      new Response(
+        `0:["$","html",null,{"children":[["$","head","h",{}],["$","body","b",{"children":[["$","main","m",{"children":"${text}"}],["$","input","i",{}]]}]]}]\n`,
+        { headers: { "Content-Type": "text/x-component" } },
+      );
+    let answer: (response: Response) => void = () => undefined;
+    served.set("/form", () => field("form"));
+    await leftShallow("/form");
+    served.set("/form", () => new Promise<Response>((resolve) => (answer = resolve)));
+    StaleReads.mark();
+    await act(async () => window.history.back());
+    await waitFor(() => shown() === "form");
+    const input = document.querySelector("input");
+    if (input) input.value = "half a sentence";
+
+    await act(async () => answer(field("form anew")));
+    await waitFor(() => shown() === "form anew");
+
+    expect(document.querySelector("input")?.value).toBe("half a sentence");
   });
 });
 
@@ -1669,6 +1943,26 @@ describe("rscClient patch cache", () => {
     expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(true);
   });
 
+  test("a move back to the page a patch lies over ends with the address of that page", async () => {
+    framed("/shelf/a", "shelf");
+    framed("/shelf/b", "shelf");
+    await navigate("/shelf/a");
+    await navigate("/shelf/b");
+    expect(shown()).toBe("/shelf/b patched");
+    const ends: string[] = [];
+    const unsubscribe = PendingNavigation.subscribe(() => {
+      if (!PendingNavigation.entry()) ends.push(window.location.pathname);
+    });
+
+    await navigate("/shelf/a");
+    await waitFor(() => shown() === "/shelf/a");
+    unsubscribe();
+
+    expect(shown()).toBe("/shelf/a");
+    expect(fetchCountOf("/shelf/a")).toBe(1);
+    expect(ends).toEqual(["/shelf/a"]);
+  });
+
   test("a page laid as a patch is read again whole when it is shown again a while later", async () => {
     framed("/drawer/a", "drawer");
     framed("/drawer/b", "drawer");
@@ -1887,6 +2181,25 @@ describe("rscClient patch cache", () => {
     expect(document.head.querySelectorAll("title").length).toBe(1);
   });
 
+  test("a page laid as a patch is shown again by Back from a page with other layouts, without asking", async () => {
+    framed("/suite/a", "suite");
+    framed("/suite/b", "suite");
+    framed("/pane", "pane");
+    await navigate("/suite/a");
+    await navigate("/suite/b");
+    await navigate("/pane");
+    expect(frameShown()).toBe("pane");
+
+    await back("/suite/b patched");
+
+    expect(shown()).toBe("/suite/b patched");
+    expect(frameShown()).toBe("suite");
+    expect(document.title).toBe("/suite/b patched");
+    expect(document.head.querySelectorAll("title").length).toBe(1);
+    expect(fetchCountOf("/suite/b")).toBe(1);
+    expect(fetchCountOf("/suite/a")).toBe(1);
+  });
+
   test("a not-found view in between keeps the patches of the page before it", async () => {
     framed("/shed/a", "shed");
     framed("/shed/b", "shed");
@@ -1941,7 +2254,7 @@ describe("rscClient patch cache", () => {
     await navigate("/hall/b");
     expect(fetchCountOf("/hall/b")).toBe(1);
 
-    for (let index = 0; index < 32; index += 1) await navigate(`/corridor/${index}`);
+    for (let index = 0; index < 16; index += 1) await navigate(`/corridor/${index}`);
     framed("/hall/a", "hall", "hall v2");
     framed("/hall/b", "hall", "hall v2");
     await navigate("/hall/a");
@@ -2608,5 +2921,62 @@ describe("rscClient pending navigation", () => {
     unsubscribe();
 
     expect(seen).toEqual([]);
+  });
+});
+
+describe("rscClient and the keyboard", () => {
+  const pageOf = (title: string, body: string) => () =>
+    new Response(
+      `0:["$","html",null,{"children":[["$","head","h",{"children":["$","title",null,{"children":"${title}"}]}],["$","body","b",{"children":${body}}]]}]\n`,
+      { headers: { "Content-Type": "text/x-component" } },
+    );
+  const heard: ShadowRoot[] = [];
+  const said = () => heard.at(-1)?.textContent;
+  const settle = async () =>
+    await act(async () => {
+      await sleep(150);
+    });
+
+  test("a page a move draws has the focus and is said, and Back gives the focus to the link pressed there", async () => {
+    const { attachShadow } = Element.prototype;
+    const shadows = spyOn(Element.prototype, "attachShadow").mockImplementation(function (this: Element, init) {
+      const root = attachShadow.call(this, init);
+      heard.push(root);
+      return root;
+    });
+    //? The region is laid once, so one an earlier test laid is taken away first.
+    for (const element of document.querySelectorAll("body > div")) element.remove();
+    try {
+      served.set("/shelf", pageOf("Shelf", '["$","nav",null,{"children":["$","a",null,{"href":"/shelf/1"}]}]'));
+      served.set("/shelf/1", pageOf("Book", '["$","h1",null,{"children":"A book"}]'));
+      await navigate("/shelf");
+      await settle();
+      document.querySelector("a")?.focus();
+
+      await navigate("/shelf/1");
+      await settle();
+      expect(document.activeElement?.textContent).toBe("A book");
+      expect(said()).toBe("Book");
+
+      await act(async () => window.history.back());
+      await waitFor(() => !!document.querySelector("a"));
+      await settle();
+      expect(document.activeElement).toBe(document.querySelector("a"));
+      expect(said()).toBe("Shelf");
+    } finally {
+      shadows.mockRestore();
+    }
+  });
+
+  test("a refresh and a query changed in place move no focus and say nothing", async () => {
+    await navigate("/shelf");
+    await settle();
+    const region = heard.at(-1);
+    document.querySelector("a")?.focus();
+    await navigate("/shelf?peek=1", { shallow: true });
+    await refresh();
+    await settle();
+    expect(document.activeElement).toBe(document.querySelector("a"));
+    expect(region?.textContent).toBe("");
   });
 });

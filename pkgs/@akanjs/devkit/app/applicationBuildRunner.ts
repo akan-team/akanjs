@@ -7,6 +7,7 @@ import { SecretEnv } from "akanjs/server/lifecycle/secretEnv";
 import type { BunPlugin } from "bun";
 import { AkanBin } from "../akanConfig/akanBin";
 import { DOCKER_IGNORED, DOCKER_VARIANT_FILE_PREFIX, dockerProfilesOf } from "../akanConfig/dockerImage";
+import { ImageLibs } from "../akanConfig/imageLibs";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
 import type { App } from "../command";
 import { LibExecutor } from "../executors";
@@ -22,7 +23,9 @@ import {
 } from "../frontendBuild";
 import { BuildMetafile } from "../frontendBuild/buildMetafile";
 import { BuildTarget } from "../frontendBuild/buildTarget";
+import { NativePackageGuard } from "../frontendBuild/nativePackageGuard";
 import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
+import { DateLocales } from "../transforms/dateLocales";
 import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
@@ -32,6 +35,7 @@ import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { Spinner } from "../util/spinner";
+import { akanjsFileOf } from "../workspace/akanjsFile";
 import { BuildLock } from "../workspace/buildLock";
 import { DevEnv, parseEnvFile } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
@@ -99,6 +103,14 @@ export interface BuildPhaseRunOptions {
 }
 
 const MAIN_BUNDLE = "main.bundle.js";
+const OPS_BUNDLE = "ops.bundle.js";
+//? A build without splitting takes a lazy import in, so every gateway would hold the commands of `main.js ops`.
+const opsApart: BunPlugin = {
+  name: "akan-ops-apart",
+  setup(build) {
+    build.onResolve({ filter: /^\.\/ops\/opsCommand$/ }, () => ({ path: `./${OPS_BUNDLE}`, external: true }));
+  },
+};
 const BUILD_PHASE_EMOJIS: Record<BuildPhaseId, string> = {
   prepare: "🧹",
   typecheck: "🔎",
@@ -172,7 +184,7 @@ export class ApplicationBuildRunner {
   }
 
   get #target(): BuildTarget {
-    this.#buildTarget ??= BuildTarget.production(this.#app);
+    this.#buildTarget ??= BuildTarget.production(this.#app, { shipped: !this.#verify });
     return this.#buildTarget;
   }
 
@@ -432,7 +444,9 @@ export class ApplicationBuildRunner {
   async buildAppMeta() {
     const akanConfig = await this.#app.getConfig();
     const environment = this.#environment ?? akanConfig.baseDevEnv.env;
-    const packageJson = akanConfig.getProductionPackageJson();
+    const image = await ImageLibs.of(this.#app, akanConfig);
+    for (const notice of image.notices(this.#app.name, akanConfig.imageParts)) this.#app.logger.info(notice);
+    const packageJson = akanConfig.getProductionPackageJson({}, image.parts);
     const lockfile = await this.#pruneLockfile(packageJson);
     const env = { ...akanConfig.getProductionEnv(environment), ...this.#secretEnvList() };
     const carried = await new AppBin(this.#app, akanConfig).stageImage(this.#app.dist.cwdPath);
@@ -443,6 +457,7 @@ export class ApplicationBuildRunner {
           : `The image carries ${carried.join(", ")} from bin, first on its PATH.`,
       );
     const imageParts = {
+      parts: image.parts,
       lockfile: lockfile !== null,
       env: { ...(carried.length ? { PATH: AkanBin.imagePath(AppBin.dir) } : {}), ...env },
     };
@@ -547,7 +562,7 @@ export class ApplicationBuildRunner {
   }
 
   async #buildBackend() {
-    const { externalLibs, web, baseDevEnv, branches } = await this.#app.getConfig();
+    const { externalLibs, web, baseDevEnv, branches, i18n } = await this.#app.getConfig();
     const backendEntryPoints = [`${this.#app.cwdPath}/main.ts`, `${this.#app.cwdPath}/server.ts`];
     for (const entrypoint of backendEntryPoints) {
       if (!(await Bun.file(entrypoint).exists())) throw new Error(`Backend entrypoint not found: ${entrypoint}`);
@@ -562,24 +577,32 @@ export class ApplicationBuildRunner {
         "process.env.NODE_ENV": JSON.stringify("production"),
         [`process.env.${EnvProfile.carriedKey}`]: JSON.stringify(EnvProfile.format(this.#envProfiles)),
       },
+      plugins: [DateLocales.plugin(i18n.locales)],
     } satisfies Omit<Bun.BuildConfig, "entrypoints">;
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {
       ...sharedConfig,
-      plugins: [this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
+      metafile: true,
+      plugins: [...sharedConfig.plugins, this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
       ...sharedConfig,
-      entrypoints: [this.#resolveBuildEnvEntry()],
+      entrypoints: [this.#resolveServerFile("lifecycle/loadBuildEnv.ts")],
       naming: { entry: BUILD_ENV_MODULE },
     });
     //* Built apart so main.js keeps its own module copies; splitting moves lazy vendor `import()`s out of the boot parse.
-    const [mainResult, serverResult] = [
+    const [mainResult, opsResult, serverResult] = [
       await this.#buildOrThrow("backend", {
         ...backendConfig,
         entrypoints: [backendEntryPoints[0]],
         naming: { entry: MAIN_BUNDLE },
+        plugins: [opsApart, ...backendConfig.plugins],
         ...(this.#verify ? { banner: this.#verifyBanner() } : {}),
+      }),
+      await this.#buildOrThrow("ops", {
+        ...backendConfig,
+        entrypoints: [this.#resolveServerFile("ops/opsCommand.ts")],
+        naming: { entry: OPS_BUNDLE },
       }),
       await this.#buildOrThrow("backend", { ...backendConfig, entrypoints: [backendEntryPoints[1]], splitting: true }),
     ];
@@ -589,11 +612,13 @@ export class ApplicationBuildRunner {
           ...backendConfig,
           entrypoints: [this.#resolveRscWorkerBuildEntry()],
           conditions: ["react-server"],
+          //? The server has checked every model by the time it starts this worker, which leaves the checks out as a page does.
+          define: { ...sharedConfig.define, "process.env.AKAN_BUNDLE_COMMAND": JSON.stringify("build") },
         })
       : null;
     const consoleRuntimeResult = await this.#buildOrThrow("console-runtime", {
       ...sharedConfig,
-      entrypoints: [this.#resolveConsoleRuntimeBuildEntry()],
+      entrypoints: [this.#resolveServerFile("console.ts")],
       naming: { entry: "console-runtime.[ext]", chunk: "chunk-[hash].[ext]" },
     });
     await Bun.write(
@@ -602,9 +627,21 @@ export class ApplicationBuildRunner {
     );
     await this.#writeConsoleShim();
     const workerResults = await this.#buildWorkers(backendConfig);
-    const results = [buildEnvResult, mainResult, serverResult, rscWorkerResult, consoleRuntimeResult, ...workerResults];
+    await NativePackageGuard.assert(
+      [mainResult, opsResult, serverResult, rscWorkerResult, ...workerResults].map((result) => result?.metafile),
+      this.#app,
+    );
+    const results = [
+      buildEnvResult,
+      mainResult,
+      opsResult,
+      serverResult,
+      rscWorkerResult,
+      consoleRuntimeResult,
+      ...workerResults,
+    ];
     return {
-      entrypoints: backendEntryPoints.length + (rscWorkerResult ? 2 : 1) + workerResults.length,
+      entrypoints: backendEntryPoints.length + (rscWorkerResult ? 3 : 2) + workerResults.length,
       outputs: results.reduce((sum, result) => sum + (result?.outputs.length ?? 0), 2),
     };
   }
@@ -655,27 +692,16 @@ void run().catch((error) => {
   }
 
   #resolveRscWorkerBuildEntry(): string {
-    try {
-      return Bun.resolveSync("akanjs/server/rsc-worker", import.meta.dir);
-    } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/worker/rscWorker.tsx");
-    }
+    const { workspaceRoot } = this.#app.workspace;
+    return (
+      akanjsFileOf(workspaceRoot, "akanjs/server/rsc-worker") ??
+      path.join(workspaceRoot, "pkgs/akanjs/server/worker/rscWorker.tsx")
+    );
   }
 
-  #resolveBuildEnvEntry(): string {
-    try {
-      return path.join(path.dirname(Bun.resolveSync("akanjs/server", import.meta.dir)), "lifecycle/loadBuildEnv.ts");
-    } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/lifecycle/loadBuildEnv.ts");
-    }
-  }
-
-  #resolveConsoleRuntimeBuildEntry(): string {
-    try {
-      return path.join(path.dirname(Bun.resolveSync("akanjs/server", import.meta.dir)), "console.ts");
-    } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/console.ts");
-    }
+  #resolveServerFile(file: string): string {
+    const { workspaceRoot } = this.#app.workspace;
+    return akanjsFileOf(workspaceRoot, "akanjs/server", file) ?? path.join(workspaceRoot, "pkgs/akanjs/server", file);
   }
 
   async #buildSsr() {

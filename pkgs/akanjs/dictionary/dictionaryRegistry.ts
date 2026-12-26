@@ -1,8 +1,9 @@
-import { parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
+import { isRecord, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 
 import { ModelDictInfo, ScalarDictInfo } from "./dictInfo";
+import { DictionaryTree, type LocaleTexts } from "./dictionaryTree";
 import type { DictModule } from "./locale";
-import type { DictionaryNode, RootDictionary } from "./trans";
+import type { RootDictionary } from "./trans";
 
 export type DictionaryModuleKind = "model" | "scalar" | "service";
 
@@ -22,6 +23,7 @@ export interface LocaleGap {
 export class DictionaryRegistry {
   static readonly #roots: RootDictionary[] = [];
   static readonly #modules = new Map<string, DictionaryModuleInfo>();
+  static #appTexts: Readonly<Record<string, LocaleTexts>> = {};
 
   /** Registration order is base → libs → app, matching `makeDictionary`, so a later root wins on conflict. */
   static register(root: RootDictionary, transMap: Record<string, DictModule<string, string>>) {
@@ -31,6 +33,16 @@ export class DictionaryRegistry {
         kind: DictionaryRegistry.#resolveKind(trans),
         languages: [...((trans.dict as { languages?: string[] }).languages ?? [])],
       });
+  }
+
+  static setAppTexts(texts: Readonly<Record<string, LocaleTexts>>) {
+    DictionaryRegistry.#appTexts = texts;
+  }
+
+  /** The app's own text for a key, which a library's `translate` has no tree of: the app's file is merged into its own. */
+  static getAppText(language: string, key: string): string | undefined {
+    const texts = DictionaryRegistry.#appTexts[language];
+    return (texts && Object.hasOwn(texts, key) && texts[key]) || undefined;
   }
 
   static getRoot(): RootDictionary {
@@ -63,10 +75,8 @@ export class DictionaryRegistry {
 
   /** Flattened dotted paths of every leaf translation, e.g. `"user.signal.createUser.arg.data"`. */
   static getKeys(root: RootDictionary = DictionaryRegistry.getRoot()): string[] {
-    const keys = new Set<string>();
-    for (const models of Object.values(root))
-      for (const [refName, node] of Object.entries(models)) DictionaryRegistry.#collectKeys(refName, node, keys);
-    return [...keys].sort();
+    const texts = Object.values(root).flatMap((models) => DictionaryTree.texts(models));
+    return [...new Set(texts.map(({ key }) => key))].sort();
   }
 
   static hasKey(key: string): boolean {
@@ -74,7 +84,7 @@ export class DictionaryRegistry {
     return DictionaryRegistry.getLanguages().some((language) => {
       const model = DictionaryRegistry.#roots.findLast((root) => root[language]?.[refName])?.[language]?.[refName];
       const node = path.length ? pathGetLoose(path.join("."), model, ".") : model;
-      return DictionaryRegistry.#isNode(node) && typeof node.t === "string";
+      return isRecord(node) && typeof node.t === "string";
     });
   }
 
@@ -82,18 +92,7 @@ export class DictionaryRegistry {
   static clear() {
     DictionaryRegistry.#roots.length = 0;
     DictionaryRegistry.#modules.clear();
-  }
-
-  static #collectKeys(path: string, node: DictionaryNode, keys: Set<string>) {
-    if (typeof node.t === "string") keys.add(path);
-    Object.entries(node).forEach(([key, value]) => {
-      if (key === "t" || !DictionaryRegistry.#isNode(value)) return;
-      DictionaryRegistry.#collectKeys(`${path}.${key}`, value, keys);
-    });
-  }
-
-  static #isNode(value: unknown): value is DictionaryNode {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    DictionaryRegistry.#appTexts = {};
   }
 
   static #resolveKind(trans: DictModule<string, string>): DictionaryModuleKind {

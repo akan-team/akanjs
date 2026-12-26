@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -103,7 +103,7 @@ const api = new CloudApi({} as Workspace, {
   host: cloudHost.host,
   auth: { accessToken: { jwt: "jwt-1", refreshToken: null, expiresAt: null } },
 });
-const fields = { appName: "lu", target: "default", platform: "android" as const, channel: "develop", notes: null };
+const fields = { appName: "shop", target: "default", platform: "android" as const, channel: "develop", notes: null };
 const quick = { putRetryMs: 1, commitRetryMs: 1, cutOffWindowMs: 1_000, commitLimitMs: 1_000 };
 
 const archiveOf = async (bytes: string) => {
@@ -202,11 +202,16 @@ describe("UpdatePackUpload", () => {
   test("gives up a stalled PUT after a time its size sets, and tries it again as a dropped one", async () => {
     const archive = await archiveOf("pack");
     cloudHost.stallPuts = true;
-
-    await expect(
-      new UpdatePackUpload(api, "project-1", { ...quick, putTimeoutMs: 50 }).send(archive, fields),
-    ).rejects.toThrow("no response");
-    expect(cloudHost.puts).toHaveLength(4);
+    //? Counted where they are sent: a busy host may not have read a PUT before its 50 ms are over.
+    const sent = spyOn(globalThis, "fetch");
+    try {
+      await expect(
+        new UpdatePackUpload(api, "project-1", { ...quick, putTimeoutMs: 50 }).send(archive, fields),
+      ).rejects.toThrow("no response");
+      expect(sent.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(4);
+    } finally {
+      sent.mockRestore();
+    }
     expect(cloudHost.commits).toEqual([]);
   });
 
@@ -257,7 +262,7 @@ describe("UpdatePackUpload", () => {
     const binary = await upload.stage(archive, fields).then((packUploadId) =>
       upload.settle(() =>
         api.registerAppBinary("project-1", {
-          appName: "lu",
+          appName: "shop",
           target: "default",
           distribution: "playTesting",
           bundle: new Blob(["{}"]),
@@ -271,7 +276,7 @@ describe("UpdatePackUpload", () => {
     expect(cloudHost.commits).toEqual([]);
     expect(cloudHost.registrations).toHaveLength(3);
     expect(cloudHost.registrations[2]).toEqual({
-      appName: "lu",
+      appName: "shop",
       target: "default",
       distribution: "playTesting",
       channel: "develop",

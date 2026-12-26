@@ -101,7 +101,7 @@ describe("BottomSheet", () => {
 
       const backdrop = [...document.body.querySelectorAll<HTMLElement>(".backdrop-blur-sm")].at(-1);
       act(() => backdrop?.click());
-      await springTo(() => panel.style.visibility === "hidden");
+      await springTo(() => panel.style.visibility === "hidden" && panel.style.transform.includes("translateY(100%)"));
       expect(panel.style.transform).toContain("translateY(100%)");
       expect(panel.style.visibility).toBe("hidden");
     } finally {
@@ -202,6 +202,79 @@ describe("BottomSheet", () => {
       expect(document.body.style.overflow).toBe("hidden");
     } finally {
       unmount();
+    }
+  });
+
+  test("where the app's page makes room for the keys, the sheet ends at them and shows the field being typed in", async () => {
+    const { Device } = await import("akanjs/client");
+    const device = Object.getOwnPropertyDescriptor(Device, "instance");
+    Object.assign(globalThis, { __AKAN_NATIVE__: { keyboardAvoidance: "page" } });
+    let tellHeight: (height: number) => void = () => undefined;
+    Object.defineProperty(Device, "instance", {
+      configurable: true,
+      value: {
+        keyboardHeight: 0,
+        subscribeKeyboard: (tell: (height: number) => void) => {
+          tellHeight = tell;
+          return () => undefined;
+        },
+      },
+    });
+    const { unmount } = await mountAsync(
+      <BottomSheet type="half" open>
+        <p>note body</p>
+        <input aria-label="comment" />
+      </BottomSheet>,
+    );
+    try {
+      await settle();
+      const panel = panelHolding("note body");
+      const field = panel.querySelector("input");
+      if (!field) throw new Error("no field");
+      const scrollIntoView = mock(() => undefined);
+      field.scrollIntoView = scrollIntoView;
+      field.focus();
+      expect(panel.style.paddingBottom).toBe("0px");
+      act(() => tellHeight(336));
+      expect(panel.style.paddingBottom).toBe("336px");
+      await settle();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      act(() => tellHeight(0));
+      expect(panel.style.paddingBottom).toBe("0px");
+    } finally {
+      unmount();
+      Reflect.deleteProperty(globalThis, "__AKAN_NATIVE__");
+      if (device) Object.defineProperty(Device, "instance", device);
+      else Reflect.deleteProperty(Device, "instance");
+    }
+  });
+
+  test("a person who asked for less motion gets the sheet at its place at once", async () => {
+    const media = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({ matches: query.includes("reduced-motion") }),
+    });
+    const { container, unmount } = await mountAsync(
+      <BottomSheet type="half" trigger={<button type="button">Filter</button>}>
+        <p>calm body</p>
+      </BottomSheet>,
+    );
+    try {
+      await settle();
+      const panel = panelHolding("calm body");
+      const seen = new Set<string>();
+      act(() => container.querySelector("button")?.click());
+      await springTo(() => {
+        seen.add(panel.style.transform);
+        return panel.style.transform === "none";
+      });
+      expect([...seen].filter((at) => at !== "none" && !at.includes("translateY(100%)"))).toEqual([]);
+      expect(panel.style.transform).toBe("none");
+    } finally {
+      unmount();
+      if (media) Object.defineProperty(window, "matchMedia", media);
+      else Reflect.deleteProperty(window, "matchMedia");
     }
   });
 });

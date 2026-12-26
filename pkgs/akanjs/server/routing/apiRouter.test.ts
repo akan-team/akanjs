@@ -605,8 +605,35 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
       cssAssets: {},
       dictionaryStamp: "/_akan/dict/en-a.js",
       hmrRuntime: "r1",
+      startedAt: performance.timeOrigin,
     });
     expect(sent).toHaveLength(1);
+  });
+
+  test("a tab is greeted once the server runs the replayed build, and one that left meanwhile is not", async () => {
+    const replay = Promise.withResolvers<void>();
+    const attached: string[] = [];
+    const sent: string[] = [];
+    const state = { buildId: 0 };
+    const tab = (name: string, readyState: number) =>
+      Object.assign(
+        fakeWs({ kind: "akan-hmr", name }, (message) => sent.push(`${name}:${JSON.parse(message).buildId}`)),
+        { readyState },
+      );
+    const handlers = await buildWebsocketHandlers({
+      hmrHub: { attach: (ws: { data: { name: string } }) => attached.push(ws.data.name) } as never,
+      hmrState: { state, replay: () => replay.promise },
+    });
+
+    handlers.open?.(tab("open", WebSocket.OPEN));
+    handlers.open?.(tab("left", WebSocket.CLOSED));
+    await Bun.sleep(0);
+    expect([attached, sent]).toEqual([[], []]);
+
+    state.buildId = 8;
+    replay.resolve();
+    await Bun.sleep(0);
+    expect([attached, sent]).toEqual([["open"], ["open:8"]]);
   });
 });
 
@@ -986,28 +1013,36 @@ describe("ApiRouter endpoint responses over a real socket", () => {
   });
 
   test("answers a handler slower than the server's idle limit", async () => {
-    const slow = async () => {
-      await Bun.sleep(5_000);
+    const asked: PromiseWithResolvers<void>[] = [Promise.withResolvers(), Promise.withResolvers()];
+    const bareClosed = Promise.withResolvers<void>();
+    const slow = (idx: number) => async () => {
+      asked[idx]?.resolve();
+      await bareClosed.promise;
       return new Response("done");
     };
     const server = Bun.serve({
       port: 0,
       idleTimeout: 1,
       routes: (await buildRoutes({
-        routes: { "/slow": { GET: slow } } as HttpRoutes,
-        renderEnvRoutes: { "/*": slow } as HttpRoutes,
+        routes: { "/slow": { GET: slow(0) } } as HttpRoutes,
+        renderEnvRoutes: { "/*": slow(1) } as HttpRoutes,
         idleTimeout: 1,
       })) as never,
     });
+    const bare = Bun.serve({ port: 0, idleTimeout: 1, fetch: () => new Promise<Response>(() => undefined) });
     try {
-      const [endpoint, page] = await Promise.all([
+      const answers = [
         fetch(`http://localhost:${server.port}/api/slow`),
         fetch(`http://localhost:${server.port}/en`),
-      ]);
-      expect(await endpoint.text()).toBe("done");
-      expect(await page.text()).toBe("done");
+      ].map(async (answer) => await (await answer).text());
+      await Promise.all(asked.map(({ promise }) => promise));
+      //? Bun closes this younger connection for its idle limit, so the two older ones are past theirs.
+      await expect(fetch(bare.url)).rejects.toThrow();
+      bareClosed.resolve();
+      expect(await Promise.all(answers)).toEqual(["done", "done"]);
     } finally {
       server.stop(true);
+      bare.stop(true);
     }
   }, 20_000);
 

@@ -42,6 +42,29 @@ describe("GraphClientEntryDiscovery", () => {
     return (name: string) => path.join(dir, name);
   };
 
+  test("what only a branch for the phone app draws is no entry of a page, and what stands beside it stays one", async () => {
+    const file = await tempDir();
+    await Bun.write(
+      file("S.tsx"),
+      [
+        'import "./Aside";',
+        'import { Phone } from "./Phone";',
+        'import { Web } from "./Web";',
+        'import { Both } from "./Both";',
+        "export const S = () => {",
+        '  if (process.env.AKAN_PUBLIC_RENDER_ENV !== "ssr") return <Phone><Both /></Phone>;',
+        "  return <Web><Both /></Web>;",
+        "};",
+      ].join("\n"),
+    );
+    for (const name of ["Aside", "Phone", "Web", "Both"])
+      await Bun.write(file(`${name}.tsx`), `"use client";\nexport const ${name} = () => null;\n`);
+    const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
+    expect(await discovery.discover([file("S.tsx")])).toEqual(
+      ["Aside", "Both", "Web"].map((name) => file(`${name}.tsx`)),
+    );
+  });
+
   test("an entry moved into a folder, or to another extension, is found once the move is invalidated", async () => {
     const file = await tempDir();
     await Bun.write(file("S.tsx"), 'import "./ui/Chart";\nimport "./ui/Card";\n');
@@ -167,7 +190,7 @@ describe("GraphClientEntryDiscovery", () => {
     }
   });
 
-  test("a dense import cycle is walked once per file, not once per path", async () => {
+  test("a dense import cycle is walked once per file: once per path, the walk would never end", async () => {
     const file = await tempDir();
     const names = Array.from({ length: 12 }, (_, idx) => `M${idx}.tsx`);
     for (const name of names)
@@ -178,9 +201,7 @@ describe("GraphClientEntryDiscovery", () => {
       `${names.map((other) => `import "./${other.replace(".tsx", "")}";\n`).join("")}import "./C";\n`,
     );
     const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
-    const started = performance.now();
     expect(await discovery.discover([file("M0.tsx")])).toEqual([file("C.tsx")]);
-    expect(performance.now() - started).toBeLessThan(2_000);
     expect(await discovery.discover([file("M5.tsx")])).toEqual([file("C.tsx")]);
   });
 

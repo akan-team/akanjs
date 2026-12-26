@@ -5,16 +5,17 @@ interface MoveOptions {
   replace?: boolean;
   shallow?: boolean;
   traversal?: boolean;
+  rendered?: string;
 }
 
 export const pathnameOf = (href: string) => new URL(href).pathname;
 
-let begun: { pending: PendingNavigationEntry; ownsEntry: boolean } | null = null;
+let begun: PendingNavigationEntry | null = null;
 
-export const beginMove = (target: string, from: string, options: MoveOptions) => {
-  const pending = PendingNavigation.begin(target, { from, traversal: options.traversal });
-  begun = { pending, ownsEntry: !!options.replace };
-  return pending;
+export const beginMove = (target: string, from: string, options: MoveOptions, drop: () => void) => {
+  begun = PendingNavigation.begin(target, { from, traversal: options.traversal });
+  if (!options.replace) begun.drop = drop;
+  return begun;
 };
 
 //? A move loading the rendered path has a query its page was never rendered with. Written over it unasked, that query
@@ -26,7 +27,7 @@ export const isOverLoadingMove = (options: MoveOptions, renderedHref: string): b
 };
 
 export const entryWritten = () => {
-  if (begun) begun.ownsEntry = true;
+  if (begun) begun.drop = undefined;
 };
 
 //? A move refused as a bare 404 is still pending while the redirect of the page it was made from runs, which is that
@@ -42,9 +43,9 @@ export const takeOverMove = <Options extends MoveOptions>(
   target: string,
   renderedHref: string,
 ): Options => {
-  if (!options.replace || options.traversal || !begun || begun.ownsEntry) return options;
-  if (begun.pending !== PendingNavigation.entry()) return options;
-  const isLeaving = pathnameOf(begun.pending.href) !== pathnameOf(renderedHref);
+  if (!options.replace || options.traversal || !begun?.drop) return options;
+  if (begun !== PendingNavigation.entry()) return options;
+  const isLeaving = pathnameOf(begun.href) !== pathnameOf(renderedHref);
   const isOwnRewrite = isLeaving
     ? pathnameOf(target) === pathnameOf(renderedHref)
     : withoutHash(target) === withoutHash(renderedHref);

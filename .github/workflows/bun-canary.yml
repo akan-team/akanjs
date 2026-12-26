@@ -1,0 +1,76 @@
+name: Next Bun
+
+# Bundler, test runner, linter, type checker and SQLite are Bun's own, so its next release changes what Akan builds
+# and runs on. Its canary shows that here, before `bun upgrade` shows it to a person.
+on:
+  schedule:
+    - cron: "0 20 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: bun-canary-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# A job's own step carries a limit below the job's: a step past its limit fails, where a job past its limit is
+# cancelled, which the report below cannot tell from one that found no runner.
+jobs:
+  test:
+    name: Test (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [akanjs, "@akanjs/devkit"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          bun: canary
+      - run: bun --revision
+      - run: bun run buildAkan
+      - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4
+        timeout-minutes: 30
+        env:
+          PACKAGE: ${{ matrix.package }}
+
+  build:
+    name: Build an app and start it
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          bun: canary
+      - run: bun --revision
+      - run: bun run buildAkan
+      - run: bun run runAkan build minimal --fast
+        timeout-minutes: 10
+      - run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
+        timeout-minutes: 5
+
+  report:
+    name: Open or close the failure issue
+    needs: [test, build]
+    # A run started by hand tells whoever started it: only the schedule speaks for main.
+    if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/failure-issue
+        with:
+          title: Suites are failing on the next Bun
+          workflow: bun-canary.yml
+          results: ${{ toJSON(needs) }}

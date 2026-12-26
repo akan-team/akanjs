@@ -46,7 +46,7 @@ interface Batch<Key, Value, CacheKey> {
 export class DataLoader<Key, Value, CacheKey = Key> {
   static readonly #minSweepSize = 1024;
   static readonly #defaultMaxCacheSize = 10_000;
-  // SQLite refuses a query of about 1,000 OR-ed composite keys (expression depth 1000); a list page holds 500 rows.
+  // A list page holds 500 rows at most, so the keys of one go out in one query.
   static readonly #defaultMaxBatchSize = 500;
   readonly name?: string;
   readonly #batchLoadFn: BatchLoadFn<Key, Value>;

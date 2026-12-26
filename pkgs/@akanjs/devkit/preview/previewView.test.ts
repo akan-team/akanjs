@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { PreviewChrome } from "./PreviewChrome";
 import type { PreviewStep } from "./PreviewStepRunner";
 import { PreviewView } from "./PreviewView";
@@ -59,7 +60,7 @@ const withSlowChrome = async (body: string, startSeconds = 3) => {
     return { code, out: out.trim(), log: `${err}\nChrome's stderr:\n${chromeErr}` };
   } finally {
     child.kill();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
   }
 };
 
@@ -213,26 +214,25 @@ describe("PreviewView", () => {
       `names the step that could not run on ${engine}, and why`,
       async () => {
         const server = serve(stepPage);
-        const errorOf = async (steps: PreviewStep[], waitFor?: string) =>
-          (
-            await PreviewView.probe(`http://localhost:${server.port}/`, {
-              engine,
-              steps,
-              waitFor,
-              timeoutMs: 2_000,
-            })
-          ).stepError;
+        const errorOf = async (steps: PreviewStep[], waitFor?: string, timeoutMs = 3_000) =>
+          (await PreviewView.probe(`http://localhost:${server.port}/`, { engine, steps, waitFor, timeoutMs }))
+            .stepError;
+        const errorAtOnceOf = (step: PreviewStep) => errorOf([step], undefined, 30_000);
         try {
-          expect(await errorOf([{ action: "click", selector: "#never" }])).toBe(
-            'step 1 of 1, click "#never": no element matches the selector',
-          );
-          expect(await errorOf([{ action: "click", selector: "#ghost" }])).toContain("not visible");
-          expect(await errorOf([{ action: "click", selector: "#off" }])).toContain("disabled");
-          expect(await errorOf([{ action: "click", selector: "##" }])).toContain("not a valid CSS selector");
-          expect(await errorOf([{ action: "type", selector: "#open", text: "x" }])).toContain("takes no text");
-          expect(await errorOf([{ action: "click", selector: "#open" }], "#never")).toBe(
-            'after the steps, waiting for "#never": no element matches the selector',
-          );
+          const [missing, unseen, disabled, invalid, noText, afterSteps] = await Promise.all([
+            errorOf([{ action: "click", selector: "#never" }]),
+            errorOf([{ action: "click", selector: "#ghost" }]),
+            errorOf([{ action: "click", selector: "#off" }]),
+            errorAtOnceOf({ action: "click", selector: "##" }),
+            errorAtOnceOf({ action: "type", selector: "#open", text: "x" }),
+            errorOf([{ action: "click", selector: "#open" }], "#never"),
+          ]);
+          expect(missing).toBe('step 1 of 1, click "#never": no element matches the selector');
+          expect(unseen).toContain("not visible");
+          expect(disabled).toContain("disabled");
+          expect(invalid).toContain("not a valid CSS selector");
+          expect(noText).toContain("takes no text");
+          expect(afterSteps).toBe('after the steps, waiting for "#never": no element matches the selector');
         } finally {
           server.stop(true);
         }
@@ -297,7 +297,7 @@ console.log(probe.text);`,
     browserTestMs,
   );
 
-  test.skipIf(!slowChromeRuns)(
+  test.concurrent.skipIf(!slowChromeRuns)(
     "gives a later page only its own bound for a browser that missed its start, and recovers once it is up",
     async () => {
       const { code, out, log } = await withSlowChrome(
@@ -315,7 +315,7 @@ Bun.WebView.closeAll();
 await Bun.sleep(500);
 console.log(await open());
 Bun.WebView.closeAll();`,
-        6,
+        4,
       );
       expect(out, log).toBe(
         [
@@ -330,7 +330,7 @@ Bun.WebView.closeAll();`,
     browserTestMs,
   );
 
-  test.skipIf(!slowChromeRuns)(
+  test.concurrent.skipIf(!slowChromeRuns)(
     "gives a browser killed after it missed its start the full bound for its next start",
     async () => {
       const { code, out, log } = await withSlowChrome(

@@ -25,7 +25,7 @@ final class DialogPlugin: DialogPluginSpec {
     func alert(_ args: DialogAlertOptions, _ reply: AkanNativeReply<Void>) {
         guard let text = Self.heading(args.title, args.message, reply) else { return }
         let alert = UIAlertController(title: text.title, message: text.message, preferredStyle: .alert)
-        let ok = UIAlertAction(title: Self.label(args.buttonTitle, Self.uikit("OK")), style: .default) { _ in reply.resolve() }
+        let ok = UIAlertAction(title: Self.label(args.buttonTitle, AkanNativePresent.uikit("OK")), style: .default) { _ in reply.resolve() }
         alert.addAction(ok)
         alert.preferredAction = ok
         present(alert, for: reply.call) { reply.resolve() }
@@ -37,10 +37,10 @@ final class DialogPlugin: DialogPluginSpec {
         // .cancel (Capacitor uses .default for both) puts Cancel where iOS users expect it and lets a
         // hardware keyboard's Escape pick it; preferredAction makes OK the bold, Return-key button
         // (react-native/…/RCTAlertManager.mm:152-156, 186-188).
-        alert.addAction(UIAlertAction(title: Self.label(args.cancelButtonTitle, Self.uikit("Cancel")), style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: Self.label(args.cancelButtonTitle, AkanNativePresent.uikit("Cancel")), style: .cancel) { _ in
             reply.resolve(DialogConfirmResult(value: false))
         })
-        let ok = UIAlertAction(title: Self.label(args.okButtonTitle, Self.uikit("OK")), style: .default) { _ in
+        let ok = UIAlertAction(title: Self.label(args.okButtonTitle, AkanNativePresent.uikit("OK")), style: .default) { _ in
             reply.resolve(DialogConfirmResult(value: true))
         }
         alert.addAction(ok)
@@ -58,11 +58,11 @@ final class DialogPlugin: DialogPluginSpec {
             field.placeholder = placeholder
             field.text = initial
         }
-        alert.addAction(UIAlertAction(title: Self.label(args.cancelButtonTitle, Self.uikit("Cancel")), style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: Self.label(args.cancelButtonTitle, AkanNativePresent.uikit("Cancel")), style: .cancel) { _ in
             reply.resolve(cancelled)
         })
         // Not trimmed: Capacitor trims on Android only (capacitor-plugins/dialog/…/Dialog.java:143).
-        let ok = UIAlertAction(title: Self.label(args.okButtonTitle, Self.uikit("OK")), style: .default) { [weak alert] _ in
+        let ok = UIAlertAction(title: Self.label(args.okButtonTitle, AkanNativePresent.uikit("OK")), style: .default) { [weak alert] _ in
             reply.resolve(DialogPromptResult(value: alert?.textFields?.first?.text ?? "", cancelled: false))
         }
         alert.addAction(ok)
@@ -165,10 +165,6 @@ final class DialogPlugin: DialogPluginSpec {
 
     private static func nonEmpty(_ text: String?) -> String? {
         text?.isEmpty == false ? text : nil
-    }
-
-    private static func uikit(_ key: String) -> String {
-        Bundle(for: UIApplication.self).localizedString(forKey: key, value: key, table: nil)
     }
 
     /// Answers an action sheet once: an option, the cancel option, or a dismissal without an action.

@@ -267,12 +267,13 @@ export class SubagentPool {
           ? SubagentCatalog.discoverAgents(this.#options.workspace.workspaceRoot).find((a) => a.name === params.agent)
           : undefined;
         const category = params.category ?? custom?.category;
-        const kind = (params.type ??
+        const kind =
+          params.type ??
           (custom?.readOnly || (category && SubagentCatalog.categories[category].readOnly)
             ? "explore"
             : category || custom
               ? "code"
-              : SubagentPool.defaultKind)) as SubagentKind;
+              : SubagentPool.defaultKind);
         const refusal = this.#refuse();
         if (refusal) return { content: [{ type: "text", text: refusal }], details: undefined, isError: true };
         const spawnOpts = {

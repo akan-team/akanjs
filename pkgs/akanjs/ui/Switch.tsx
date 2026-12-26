@@ -17,7 +17,7 @@ export interface SwitchProps extends ControlNameProps {
 
 const onClass = {
   primary: "data-[state=checked]:bg-primary",
-  accent: "data-[state=checked]:bg-accent",
+  accent: "data-[state=checked]:border-muted-foreground data-[state=checked]:bg-accent",
   success: "data-[state=checked]:bg-success",
 };
 
@@ -52,14 +52,17 @@ export const Switch = ({
         onChange?.(next);
       }}
       className={cn(
-        "inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-muted transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-muted-foreground bg-muted transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-transparent",
         onClass[variant],
         className,
       )}
     >
       <span
         data-state={state}
-        className="pointer-events-none block size-5 translate-x-0.5 rounded-full bg-background shadow transition-transform data-[state=checked]:translate-x-[22px]"
+        className={cn(
+          "pointer-events-none block size-5 translate-x-0.5 rounded-full bg-muted-foreground shadow transition data-[state=checked]:translate-x-[22px] data-[state=checked]:bg-background",
+          variant === "accent" && "border border-muted-foreground",
+        )}
       />
     </button>
   );

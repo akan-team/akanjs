@@ -1,11 +1,18 @@
 "use client";
 import { LangChoice, parseAkanI18nEnv } from "akanjs/common";
 import type { RefObject } from "react";
+import { shellBoot } from "../base/shellBoot";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { csrLocation } from "./csrLocation";
 import { readCssSafeAreaInsets } from "./frameConfig";
 import { KeptLang } from "./keptLang";
 import type { DeviceInfo } from "./native";
+
+declare global {
+  interface Window {
+    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string; allowedServerOrigins?: string[] };
+  }
+}
 
 type NativeModule = typeof import("./native");
 type KeyboardRideClass = typeof import("./keyboardRide").KeyboardRide;
@@ -16,17 +23,14 @@ type DebugPayload = Record<string, unknown>;
 const globalWithProcess = globalThis as typeof globalThis & { process?: ProcessEnvLike };
 
 /** Whether the shell left the keyboard to the page; an older shell still pans to the field, so the page must not. */
-export const isPageKeyboardAvoidance = () =>
-  (globalThis as { __AKAN_NATIVE__?: { keyboardAvoidance?: string } }).__AKAN_NATIVE__?.keyboardAvoidance === "page";
+export const isPageKeyboardAvoidance = () => shellBoot()?.keyboardAvoidance === "page";
 
 //? UIKit moves the keyboard on its private curve 7; this is the cubic-bezier it is usually fitted with.
 export const IOS_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.38, 0.7, 0.125, 1)";
 //? Android's InsetsController moves the IME on PathInterpolator(0.2, 0, 0, 1) once the app watches the animation.
 export const ANDROID_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 export const nativeKeyboardEasing = () =>
-  (globalThis as { __AKAN_NATIVE__?: { platform?: string } }).__AKAN_NATIVE__?.platform === "android"
-    ? ANDROID_KEYBOARD_ANIMATION_EASING
-    : IOS_KEYBOARD_ANIMATION_EASING;
+  shellBoot()?.platform === "android" ? ANDROID_KEYBOARD_ANIMATION_EASING : IOS_KEYBOARD_ANIMATION_EASING;
 
 const KEYBOARD_SETTLE_MS = 300;
 
@@ -101,7 +105,7 @@ const getBrowserLanguage = () => globalThis.navigator?.language?.split("-")[0] ?
 
 export const isNativeTarget = () => {
   if (typeof window === "undefined") return false;
-  return Boolean((window as typeof window & { __AKAN_MOBILE_TARGET__?: unknown }).__AKAN_MOBILE_TARGET__);
+  return Boolean(window.__AKAN_MOBILE_TARGET__);
 };
 
 export const isMobileDevice = () => {
@@ -157,7 +161,7 @@ export class Device {
       Device.instance = createWebDevice({ lang, supportLanguages });
       return Device.instance;
     }
-    const native = await import("./native");
+    const [native] = await Promise.all([import("./native"), import("./nativeBoot")]);
     //? a mobile target opened in a browser has no shell to ask
     if (!native.isNativeApp()) {
       Device.instance = createWebDevice({ lang, supportLanguages });

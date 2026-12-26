@@ -54,9 +54,20 @@ describe("DesktopServerStage", () => {
     expect(withEnv).toMatchObject({ CLOUD_ORIGIN: "https://cloud.example", AKAN_PUBLIC_OPERATION_MODE: "edge" });
   });
 
+  test("tells the server to migrate only when the config does, and which migration comes first", () => {
+    const migrates = (migrate?: boolean | { from: string }): string | undefined =>
+      DesktopServerStage.env(appConfig(), "main", { migrate }).AKAN_MIGRATE_AT_START;
+    expect([undefined, false, true, { from: "202610211000_orderToppings" }].map(migrates)).toEqual([
+      undefined,
+      undefined,
+      "all",
+      "202610211000_orderToppings",
+    ]);
+  });
+
   test("every key the stage sets over desktop.server.env is one the config refuses there, never silently replaced", () => {
     const config = appConfig();
-    const run = { modules: ["@edge"] };
+    const run = { modules: ["@edge"], migrate: true };
     const owned = Object.keys(DesktopServerStage.env(config, "main", run)).filter(
       (key) => DesktopServerStage.env(config, "main", { ...run, env: { [key]: "mine" } })[key] !== "mine",
     );
@@ -146,6 +157,7 @@ describe("DesktopServerStage", () => {
     const carried = [
       "main.js",
       "server.js",
+      "ops.bundle.js",
       "chunk-5eap2n9b.js",
       "akan.build.json",
       "better-sqlite3-a1b2c3d4.node",
@@ -213,6 +225,24 @@ describe("DesktopServerStage", () => {
     await expect((await stageApp(installing(true))).stage.install(undefined, ["rclnodejs"])).rejects.toThrow(
       "another dependency still installs: rclnodejs (needed by @robot/bridge)",
     );
+  });
+
+  test("a first migration the app does not hold stops the stage before anything installs", async () => {
+    const spawned: unknown[][] = [];
+    const { app, stage } = await stageApp(async (...args) => {
+      spawned.push(args);
+      return "";
+    });
+    const migrations: string[] = [];
+    Object.assign(app, { name: "portal", readdir: async () => migrations, readFile: async () => "" });
+    const from = "202610211000_orderToppings";
+    await expect(stage.install(undefined, [], { from })).rejects.toThrow(
+      `desktop.server.migrate.from names ${from}, and apps/portal/script/migration holds no migration.`,
+    );
+    expect(spawned).toEqual([]);
+    migrations.push(`${from}.ts`);
+    await stage.install(undefined, [], { from });
+    expect(spawned).toHaveLength(1);
   });
 
   test("installs another CPU's optional packages for that CPU", () => {

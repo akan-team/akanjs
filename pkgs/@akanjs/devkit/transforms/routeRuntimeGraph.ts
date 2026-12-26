@@ -15,6 +15,9 @@ export interface RouteRuntimeBundle {
 //* whose own imports differ between a page loading the whole runtime and a page loading pieces.
 export class RouteRuntimeGraph {
   readonly #imports: ReadonlyMap<string, readonly RouteRuntimeImport[]>;
+  readonly #importsOf = new Map<string, readonly string[]>();
+  readonly #lazyImportsOf = new Map<string, readonly string[]>();
+  readonly #closures = new Map<string, ReadonlySet<string>>();
   readonly #isRuntimeFile: (absPath: string) => boolean;
 
   constructor(
@@ -33,14 +36,23 @@ export class RouteRuntimeGraph {
     return this.#imports.has(absPath);
   }
 
-  importsOf(absPath: string): string[] {
-    return (this.#imports.get(absPath) ?? []).filter(({ lazy }) => !lazy).map(({ path }) => path);
+  importsOf(absPath: string): readonly string[] {
+    return this.#importsOf.getOrInsertComputed(absPath, () =>
+      (this.#imports.get(absPath) ?? []).filter(({ lazy }) => !lazy).map(({ path }) => path),
+    );
   }
 
-  lazyImportsOf(absPath: string): string[] {
-    return (this.#imports.get(absPath) ?? [])
-      .filter(({ path, lazy }) => lazy && !this.#isRuntimeFile(path))
-      .map(({ path }) => path);
+  lazyImportsOf(absPath: string): readonly string[] {
+    return this.#lazyImportsOf.getOrInsertComputed(absPath, () =>
+      (this.#imports.get(absPath) ?? [])
+        .filter(({ path, lazy }) => lazy && !this.#isRuntimeFile(path))
+        .map(({ path }) => path),
+    );
+  }
+
+  //? Held for every plan over this graph: each asks for the closure of every root.
+  closureOfRoot(root: string): ReadonlySet<string> {
+    return this.#closures.getOrInsertComputed(root, () => this.closureOf([root]));
   }
 
   //? A module asked for by `import()` loads when that call runs, so it is planned as an entry of its own.

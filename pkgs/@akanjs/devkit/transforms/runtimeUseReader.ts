@@ -1,6 +1,6 @@
-import type * as ts from "typescript";
 import type { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { RuntimeUse, type RuntimeUseVerdict } from "../routeAnalysis/runtimeUse";
+import type { ts } from "../util/typescript";
 
 export class RuntimeUseReader {
   //? Reads as if every name a file picks at run time were written out: what those lines cost is the difference.

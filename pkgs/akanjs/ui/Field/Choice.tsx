@@ -116,10 +116,10 @@ export const ToggleSelect = <I extends string | number | boolean | null, Nullabl
         btnClassName={btnClassName}
         items={
           isEnumValue
-            ? ((items as EnumInstance<string, I>).values.map((item) => ({
+            ? (items as EnumInstance<string, I>).values.map((item) => ({
                 label: l._(`${(items as unknown as EnumInstance).refName}.${item}`),
                 value: item,
-              })) as { label: string; value: I; disabled?: boolean }[])
+              }))
             : (items as { label: string; value: I; disabled?: boolean }[])
         }
         value={value}

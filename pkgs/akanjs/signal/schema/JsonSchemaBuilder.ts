@@ -1,4 +1,4 @@
-import { type Cls, getNonArrayModel, ID, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { type Cls, getNonArrayModel, ID, PrimitiveRegistry } from "akanjs/base";
 import {
   type ConstantCls,
   ConstantRegistry,
@@ -8,6 +8,7 @@ import {
   type FieldPlanEntry,
   fieldValueSchema,
 } from "akanjs/constant";
+import { isScalarRef } from "../../constant/refKind";
 import type { SerializedArg, SerializedReturns } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
@@ -28,9 +29,14 @@ export type JsonSchemaRelations = "inline" | "id" | "named";
 export interface JsonSchemaModelOptions {
   /**
    * Response schemas only: drops `hidden`/`secret` (stripped from every response, and on `user` the names alone
-   * leak) and `visual` (stripped for AI callers, so listing it `required` would make a client refuse the result).
+   * leak) and `visual` (stripped for AI callers, so listing it `required` would make a client refuse the result), and
+   * names an enum's values without demanding one: a row stored before a value was taken out still holds it.
+   * `"http"` is what every other caller is answered: a `visual` field is there, and the object is open, since the
+   * answer has a `hidden` field's key with `null`.
    */
-  readable?: boolean;
+  readable?: boolean | "http";
+  /** Request schemas only: drops a `resolve` field, which the server fills in and never reads from a body. */
+  writable?: boolean;
   /**
    * A database-model field: `inline` (default) follows the `$ref`, `id` is what a request body carries, `named` is
    * `{ type: "object" }` with the model name. An embedded scalar always stays inline.
@@ -79,11 +85,12 @@ export class JsonSchemaBuilder {
   }
 
   model(modelRef: ConstantCls, options: JsonSchemaModelOptions = {}): JsonSchema {
-    const { readable = false } = options;
+    const { readable = false, writable = false } = options;
     const properties: Record<string, JsonSchema> = {};
     const required: string[] = [];
     for (const entry of FieldPlan.find(modelRef)?.entries ?? []) {
-      if (readable && (entry.kind === "masked" || entry.visual)) continue;
+      if (readable && (entry.kind === "masked" || (entry.visual && readable !== "http"))) continue;
+      if (writable && entry.kind === "computed") continue;
       properties[entry.key] = this.#field(entry, options);
       if (!entry.field.nullable) required.push(entry.key);
     }
@@ -91,7 +98,7 @@ export class JsonSchemaBuilder {
       type: "object",
       properties,
       ...(required.length ? { required } : {}),
-      additionalProperties: false,
+      ...(readable === "http" ? {} : { additionalProperties: false }),
     };
   }
 
@@ -160,16 +167,16 @@ export class JsonSchemaBuilder {
   #ref(refName: string, modelType?: ConstantType): JsonSchema {
     if (!modelType) return JsonSchemaBuilder.primitive(refName, { face: this.#face });
     const modelRef = ConstantRegistry.getModelRef(refName, modelType);
-    return { $ref: `${this.#refPrefix}${ConstantRegistry.getModelName(modelRef as Cls)}` };
+    return { $ref: `${this.#refPrefix}${ConstantRegistry.getModelName(modelRef)}` };
   }
 
   #modelRef(modelRef: Cls, { relations = "inline", idPattern = true }: JsonSchemaModelOptions = {}): JsonSchema {
-    if (PrimitiveRegistry.has(modelRef))
-      return JsonSchemaBuilder.primitive(PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar), {
+    if (isScalarRef(modelRef))
+      return JsonSchemaBuilder.primitive(PrimitiveRegistry.getName(modelRef), {
         idPattern,
         face: this.#face,
       });
-    if (relations !== "inline" && !ConstantRegistry.isScalar(modelRef as ConstantCls)) {
+    if (relations !== "inline" && !ConstantRegistry.isScalar(modelRef)) {
       if (relations === "id") return JsonSchemaBuilder.primitive("ID", { idPattern });
       return { type: "object", description: ConstantRegistry.getModelName(modelRef) };
     }
@@ -180,7 +187,7 @@ export class JsonSchemaBuilder {
     const { field } = entry;
     const constrained = options.constraints ?? !options.readable;
     const schema = field.enum
-      ? JsonSchemaBuilder.#inlineEnum([...field.enum.values])
+      ? JsonSchemaBuilder.#inlineEnum([...field.enum.values], { open: options.readable === true })
       : JsonSchemaBuilder.#limited(this.#fieldRef(entry, options), constrained ? { ...fieldValueSchema(field) } : {});
     const listSchema = constrained ? { ...fieldListSchema(field) } : {};
     return this.#nullable(JsonSchemaBuilder.#arrayed(schema, entry.arrDepth, listSchema), field.nullable);
@@ -198,10 +205,10 @@ export class JsonSchemaBuilder {
       const valueOptions = options.relations === "id" ? { ...options, relations: "inline" as const } : options;
       return {
         type: "object",
-        additionalProperties: JsonSchemaBuilder.#arrayed(this.#modelRef(valueRef as Cls, valueOptions), valueArrDepth),
+        additionalProperties: JsonSchemaBuilder.#arrayed(this.#modelRef(valueRef, valueOptions), valueArrDepth),
       };
     }
-    return this.#modelRef(field.modelRef as Cls, options);
+    return this.#modelRef(field.modelRef, options);
   }
 
   #enum(refName: string): JsonSchema {
@@ -220,10 +227,10 @@ export class JsonSchemaBuilder {
     return idPattern && scalar === ID ? { ...declared, pattern: ID.pattern } : { ...declared };
   }
 
-  static #inlineEnum(values: unknown[]): JsonSchema {
+  static #inlineEnum(values: unknown[], { open = false }: { open?: boolean } = {}): JsonSchema {
     return {
       type: values.every((value) => typeof value === "number") ? "number" : "string",
-      enum: values,
+      ...(open ? { description: `Values today: ${values.join(", ")}.` } : { enum: values }),
     };
   }
 

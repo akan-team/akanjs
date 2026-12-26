@@ -64,6 +64,72 @@ describe("RscHostRequests renders", () => {
     expect(exited).toMatchObject({ statusCode: 500, message: "rsc worker exited with code 7" });
   });
 
+  describe("whose send finds the channel closed, before the worker's exit is heard of", () => {
+    const closed = () => {
+      throw Object.assign(new Error("Subprocess.send() can only be used if an IPC channel is open."), {
+        code: "ERR_IPC_CHANNEL_CLOSED",
+      });
+    };
+    const endingWorker = () => {
+      const ending = { send: closed };
+      const ended: unknown[] = [];
+      const worker = {
+        status: "ready",
+        proc: ending as { send: (message: never) => void },
+        ended: (proc: unknown) => {
+          ended.push(proc);
+          worker.status = "restarting";
+        },
+      };
+      const requests = requestsTo(worker);
+      const replaceWith = (send: (message: never) => void) => {
+        worker.proc = { send };
+        worker.status = "ready";
+        requests.flushQueuedSends();
+      };
+      return { requests, ending, ended, replaceWith };
+    };
+
+    test("waits for the next worker, as does a call, and tells that this one has ended", async () => {
+      const { requests, ending, ended, replaceWith } = endingWorker();
+      const page = render(requests);
+      const prompts = requests.call(() => ({ type: "page-prompts" }));
+      const left = new AbortController();
+      const leaving = requests
+        .render(new Request("http://localhost/left"), { signal: left.signal })
+        .catch((error: unknown) => error);
+      left.abort();
+      expect(ended).toEqual([ending]);
+      expect(requests.queuedSends).toHaveLength(3);
+      requests.failRequests(new AkanError("rscWorkerStopped", "rsc worker exited with code 1"), (requestId) =>
+        Boolean(requests.holderOf(requestId)),
+      );
+
+      const sent: { type: string; url?: string }[] = [];
+      replaceWith((message) => void sent.push(message));
+      expect(sent.map(({ type, url }) => [type, url])).toEqual([
+        ["render", "http://localhost/x"],
+        ["page-prompts", undefined],
+      ]);
+      expect(await leaving).toMatchObject({ name: "AbortError" });
+      requests.failRequests(new AkanError("rscWorkerStopped", "rsc worker exited with code 7"));
+      expect(await page).toMatchObject({ message: "rsc worker exited with code 7" });
+      expect(await prompts.catch((error: unknown) => error)).toMatchObject({
+        message: "rsc worker exited with code 7",
+      });
+    });
+
+    test("waits once: a second worker that ends before it is sent fails it as rscWorkerStopped", async () => {
+      const { requests, replaceWith } = endingWorker();
+      const page = render(requests);
+      replaceWith(closed);
+      const failed = await page;
+      expect(AkanError.is(failed, "rscWorkerStopped")).toBe(true);
+      expect(failed).toMatchObject({ message: expect.stringContaining("rsc worker send failed") });
+      expect(requests.queuedSends).toHaveLength(0);
+    });
+  });
+
   test("fails a render in flight when the worker's boot fails as rscWorkerFailed", async () => {
     const live = requestsTo({ status: "ready", proc: { send: () => undefined } });
     const inFlight = render(live);

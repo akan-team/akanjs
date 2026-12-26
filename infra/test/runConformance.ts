@@ -1,14 +1,25 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { TestTempDir } from "@akanjs/cli/application/testTempDir";
+import { SuiteFiles } from "./conformance/SuiteFiles";
+
+interface SuiteResult {
+  name: string;
+  exitCode: number;
+  gating: boolean;
+  failures?: string[];
+}
 
 /**
  * Runs the database-mode conformance suites against the backends in `compose.yaml`.
  *
- *   bun run testConformance                   framework suites, oldest and newest backend versions
+ *   bun run testConformance                   framework suites, oldest and newest backend versions at once
  *   bun run testConformance --libs            also the lib signal suites in multiple and cluster mode (newest only)
  *   bun run testConformance --row=latest      one version row only (`min` or `latest`)
  *   bun run testConformance --keep            leave the backends up and print the variables that reach them
+ *   bun run testConformance --given           framework suites on the backends AKAN_TEST_* already names, as CI does
  *
  * Exits non-zero when a framework suite fails, or when a lib suite fails a test in multiple or cluster mode that it
  * passes in single mode — the lib suites run in single mode first as the baseline, so a failure the checkout has in
@@ -22,20 +33,16 @@ class ConformanceRun {
     min: { redis: "redis-min", postgres: "postgres-min", pooler: "pooler-min" },
     latest: { redis: "redis", postgres: "postgres", pooler: "pooler" },
   } as const;
-  static readonly #frameworkSuites = [
-    "conformance",
-    "queryEvaluatorParity",
-    "insightQuery",
-    "server/di/predefinedAdaptor",
-  ];
   static readonly #libs = (process.env.TEST_LIBS ?? "util,shared").split(",").filter(Boolean);
 
+  readonly #isGiven: boolean;
   readonly #keep: boolean;
   readonly #withLibs: boolean;
   readonly #rowNames: (keyof typeof ConformanceRun.rows)[];
   readonly #project: string;
 
   constructor(args: string[]) {
+    this.#isGiven = args.includes("--given");
     this.#keep = args.includes("--keep");
     this.#withLibs = args.includes("--libs");
     const row = args.find((arg) => arg.startsWith("--row="))?.slice("--row=".length);
@@ -46,21 +53,14 @@ class ConformanceRun {
   }
 
   async run() {
-    const results: { name: string; exitCode: number; gating: boolean; beyondSingle?: string[] }[] = [];
+    if (this.#isGiven) return ConformanceRun.#report([await this.#frameworkSuite("given", ConformanceRun.#givenEnv())]);
+    const results: SuiteResult[] = [];
     await this.#compose(["up", "-d", "--wait"]);
     try {
-      for (const rowName of this.#rowNames) {
-        const env = await this.#envFor(rowName);
-        results.push({
-          name: `framework suites (${rowName})`,
-          exitCode: await this.#spawn(
-            ["bun", "test", "--isolate", ...ConformanceRun.#frameworkSuites],
-            env,
-            "pkgs/akanjs",
-          ),
-          gating: true,
-        });
-        if (!this.#withLibs || rowName !== "latest") continue;
+      const rows = this.#rowNames.map(async (row) => await this.#frameworkSuite(row, await this.#envFor(row)));
+      results.push(...(await Promise.all(rows)));
+      if (this.#withLibs && this.#rowNames.includes("latest")) {
+        const env = await this.#envFor("latest");
         await this.#ensureCli();
         for (const lib of ConformanceRun.#libs) {
           const single = await this.#libSuite(lib, "single", env);
@@ -74,7 +74,7 @@ class ConformanceRun {
               name: `${lib} signal suite (${mode})`,
               exitCode: beyondSingle.length || unexplained ? 1 : 0,
               gating: true,
-              beyondSingle,
+              failures: beyondSingle,
             });
           }
         }
@@ -83,15 +83,89 @@ class ConformanceRun {
     } finally {
       if (!this.#keep) await this.#compose(["down", "-v"]);
     }
-    for (const { name, exitCode, gating, beyondSingle = [] } of results) {
+    return ConformanceRun.#report(results);
+  }
+
+  static #report(results: SuiteResult[]) {
+    for (const { name, exitCode, gating, failures = [] } of results) {
       console.info(`${exitCode === 0 ? "pass" : gating ? "FAIL" : "fail (reported)"}  ${name}`);
-      for (const failure of beyondSingle) console.info(`      fails only here: ${failure}`);
+      for (const failure of failures) console.info(`      fails here: ${failure}`);
     }
     return results.some(({ exitCode, gating }) => gating && exitCode !== 0) ? 1 : 0;
   }
 
+  static #givenEnv() {
+    const names = ["AKAN_TEST_REDIS_URL", "AKAN_TEST_POSTGRES_URL", "AKAN_TEST_POOLER_URL"];
+    return Object.fromEntries(
+      names.map((name) => {
+        const url = process.env[name];
+        if (!url) throw new Error(`--given needs ${name}`);
+        return [name, url];
+      }),
+    );
+  }
+
+  /** Runs each file in a process of its own, a few beside each other, and prints what it wrote once it is done. */
+  async #frameworkSuite(name: string, env: Record<string, string>): Promise<SuiteResult> {
+    const cwd = path.join(ConformanceRun.#root, "pkgs/akanjs");
+    const files = SuiteFiles.in(cwd);
+    const cores = os.availableParallelism() / (this.#isGiven ? 1 : this.#rowNames.length);
+    const databases = await ConformanceRun.#databasesOf(env.AKAN_TEST_POSTGRES_URL, Math.min(4, Math.ceil(cores)));
+    console.info(`Running ${files.length} files of framework suites (${name}), ${databases.length} at once`);
+    const waiting = files.values();
+    const failed: string[] = [];
+    await TestTempDir.use(async (temp) => {
+      const runs = databases.map(async (database) => {
+        const onDatabase = ConformanceRun.#onDatabase(env, database);
+        for (const file of waiting) {
+          const proc = Bun.spawn(["bun", "test", "--isolate", "--timeout", "20000", `./${file}`], {
+            cwd,
+            env: { ...process.env, ...env, ...onDatabase, ...temp },
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+          if ((await proc.exited) !== 0) failed.push(file);
+          await Bun.write(Bun.stdout, `\n== ${name}: ${out}${err}\n`);
+        }
+      });
+      await Promise.all(runs);
+    });
+    return { name: `framework suites (${name})`, exitCode: failed.length ? 1 : 0, gating: true, failures: failed };
+  }
+
+  //? One database each and not only a schema: CREATE INDEX CONCURRENTLY waits for every transaction open in its
+  //? database, so a suite that builds one timed out on what another held open.
+  static async #databasesOf(postgresUrl: string, parts: number) {
+    const own = new URL(postgresUrl).pathname.slice(1);
+    const admin = new Bun.SQL(ConformanceRun.#urlOf(postgresUrl, "postgres"), { max: 1 });
+    const databases = Array.from({ length: parts }, (_, index) => (index ? `${own}_part${index + 1}` : own));
+    try {
+      for (const database of databases.slice(1)) {
+        await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+        await admin.unsafe(`CREATE DATABASE "${database}" TEMPLATE "${own}"`);
+      }
+    } finally {
+      await admin.close();
+    }
+    return databases;
+  }
+
+  static #onDatabase({ AKAN_TEST_POSTGRES_URL, AKAN_TEST_POOLER_URL }: Record<string, string>, database: string) {
+    return {
+      AKAN_TEST_POSTGRES_URL: ConformanceRun.#urlOf(AKAN_TEST_POSTGRES_URL, database),
+      AKAN_TEST_POOLER_URL: ConformanceRun.#urlOf(AKAN_TEST_POOLER_URL, database),
+    };
+  }
+
+  static #urlOf(base: string, database: string) {
+    const url = new URL(base);
+    url.pathname = `/${database}`;
+    return url.toString();
+  }
+
   async #libSuite(lib: string, mode: "single" | "multiple" | "cluster", env: Record<string, string>) {
-    const proc = Bun.spawn(["bun", "dist/pkgs/@akanjs/cli/index.js", "test", lib], {
+    const proc = Bun.spawn(["bun", "dist/pkgs/@akanjs/cli/index.js", "test", lib, "--timeout", "20000"], {
       cwd: ConformanceRun.#root,
       env: { ...process.env, ...env, AKAN_TEST_DATABASE_MODE: mode },
       stdout: "pipe",
@@ -160,9 +234,9 @@ class ConformanceRun {
     if ((await this.#spawn(["bun", "run", "buildAkan"], {})) !== 0) throw new Error("bun run buildAkan failed");
   }
 
-  async #spawn(command: string[], env: Record<string, string>, cwd = "") {
+  async #spawn(command: string[], env: Record<string, string>) {
     const proc = Bun.spawn(command, {
-      cwd: path.join(ConformanceRun.#root, cwd),
+      cwd: ConformanceRun.#root,
       env: { ...process.env, ...env },
       stdout: "inherit",
       stderr: "inherit",

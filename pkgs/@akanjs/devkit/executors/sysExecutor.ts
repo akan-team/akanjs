@@ -17,8 +17,11 @@ import {
   upsertAgentBlock,
 } from "../guideline/agentsIndex";
 import { CodegenLock } from "../workspace/codegenLock";
+import { DictionaryTexts } from "../workspace/dictionaryTexts";
 import { EnvSeed } from "../workspace/envSeed";
 import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
+import { LibEnvFile } from "../workspace/libEnvFile";
+import { LocaleFiles } from "../workspace/localeFiles";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
@@ -76,14 +79,27 @@ export class SysExecutor extends Executor {
   static readonly #warnedIgnored = new Set<string>();
   async #warnIgnoredLayerPaths() {
     const ignored = await IgnoredLayerPaths.of(this.workspace.workspaceRoot, this.cwdPath);
-    for (const relativePath of ignored) {
-      const key = `${this.workspace.workspaceRoot}\n${relativePath}`;
+    for (const found of ignored) {
+      const key = `${this.workspace.workspaceRoot}\n${found.path}`;
       if (SysExecutor.#warnedIgnored.has(key)) continue;
       SysExecutor.#warnedIgnored.add(key);
-      this.logger.warn(
-        `${relativePath} is ignored by git, so it is never committed and is missing from every other checkout; rename it or remove its pattern from .gitignore`,
-      );
+      this.logger.warn(IgnoredLayerPaths.hintOf(found));
     }
+  }
+
+  async #checkDictionaryTexts(scanInfo: AppInfo | LibInfo) {
+    const app = scanInfo.type === "app" ? scanInfo : null;
+    const files = app?.localeTexts ?? {};
+    //? A dictionary that does not load stops a build with its own error: here it only leaves the app's files unchecked.
+    const texts = await DictionaryTexts.read(this.cwdPath, this.workspace.workspaceRoot, files).catch((error) => {
+      if (Object.keys(files).length) throw error;
+      return null;
+    });
+    LocaleFiles.refuse(texts?.problems() ?? []);
+    if (!texts) return;
+    const warning = texts.warning();
+    if (warning) this.logger.warn(warning);
+    if (app) for (const lacking of texts.lacking(app.akanConfig.i18n, this.name)) this.logger.warn(lacking);
   }
 
   #scanInfo: AppInfo | LibInfo | null = null;
@@ -274,9 +290,9 @@ export class SysExecutor extends Executor {
     if (write)
       await CodegenLock.run(this.workspace.workspaceRoot, `scan:${this.name}`, async () => {
         const libInfos = writeLib ? [...scanInfo.getLibInfos().values()] : [];
-        await Promise.all(
-          [this, ...libInfos.map((libInfo) => libInfo.exec)].map((e) => e.#removeLeftoverModuleIndexes()),
-        );
+        const written = [this, ...libInfos.map((libInfo) => libInfo.exec)];
+        await Promise.all(written.map((e) => LibEnvFile.assertUnedited(e)));
+        await Promise.all(written.map((e) => e.#removeLeftoverModuleIndexes()));
         await Promise.all(this.#getScanTemplateTasks(scanInfo));
         await this.writeJson(`akan.${this.type}.json`, scanInfo.getScanResult());
         await this.#updateDependencies(scanInfo);
@@ -288,6 +304,7 @@ export class SysExecutor extends Executor {
         ]);
         await this.syncAgentsIndex(scanInfo);
       });
+    if (write) await this.#checkDictionaryTexts(scanInfo);
     this.#scanInfo = scanInfo;
     return scanInfo;
   }
@@ -336,6 +353,10 @@ export class SysExecutor extends Executor {
     await this.setPackageJson({ ...packageJson, dependencies, devDependencies });
   }
 
+  async getFacetIndex(facet: string) {
+    return await ModuleLayout.facetIndexOf(this.getPath(facet));
+  }
+
   async getDatabaseModules() {
     return (await ModuleLayout.modulesOf(this.cwdPath, "database")).map(({ name }) => name);
   }
@@ -353,6 +374,7 @@ export class SysExecutor extends Executor {
     basePath: string;
     template: string;
     dict?: { [key: string]: string };
+    options?: { [key: string]: unknown };
     overwrite?: boolean;
   }): Promise<FileContent[]> {
     const scanInfo = await this.scan({ write: false });

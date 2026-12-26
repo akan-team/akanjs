@@ -1,10 +1,11 @@
 import { dayjs, FIELD_META } from "akanjs/base";
-import { defaultPlanOf, FieldPlan, hasMissingFieldValue, missingFieldValue } from "akanjs/constant";
-import { Err } from "akanjs/dictionary";
+import { defaultPlanOf, FieldPlan, type FieldProps, hasMissingFieldValue, missingFieldValue } from "akanjs/constant";
 import { baseDocumentColumns, type DatabaseModel, sanitizeJson } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { decodeFieldValue, normalizeWriteValue } from "./fieldValues";
 import type { QueryCompiler } from "./QueryCompiler";
+import { type StoredRow, StoredRows } from "./StoredRows";
 import type {
   DocumentRecord,
   MutableDocumentRecord,
@@ -13,13 +14,14 @@ import type {
   SqlDialect,
   SqliteDocumentRow,
 } from "./types";
-import { assertStorableJson, encodeSqlValue, quoteIdent } from "./values";
+import { assertStorableJson, encodeSqlValue, invalidField, isLostInJson, quoteIdent } from "./values";
 
 export class DocumentRowCodec {
   readonly #database: DatabaseModel;
   readonly #table: string;
   readonly #dialect: SqlDialect;
   readonly #compiler: QueryCompiler;
+  #undeclared: Set<string> | null = null;
 
   constructor(database: DatabaseModel, table: string, dialect: SqlDialect, compiler: QueryCompiler) {
     this.#database = database;
@@ -28,7 +30,8 @@ export class DocumentRowCodec {
     this.#compiler = compiler;
   }
 
-  prepareDocument(data: DocumentRecord) {
+  /** `stored` is the document as its row was read: what that row holds nothing for does not refuse the write. */
+  prepareDocument(data: DocumentRecord, stored?: DocumentRecord) {
     const declared = defaultPlanOf(this.#database.doc[FIELD_META], "write");
     const doc: MutableDocumentRecord = {};
     for (const entry of FieldPlan.of(this.#database.doc).entries) {
@@ -37,11 +40,11 @@ export class DocumentRowCodec {
       if (value === undefined) {
         if (hasMissingFieldValue(declared, key)) {
           doc[key] = missingFieldValue(declared, key, data);
-        } else if (!props.nullable && !["removedAt"].includes(key)) {
+        } else if (!props.nullable && entry.kind !== "computed" && !["removedAt"].includes(key)) {
           if (["id", "createdAt", "updatedAt"].includes(key)) continue;
           throw new DocumentStoreError("invalidDocument", `Missing required field: ${key}`);
         }
-      } else if (value === null && !props.nullable) {
+      } else if (value === null && !props.nullable && !DocumentRowCodec.#isLeftEmpty(key, value, stored)) {
         throw new DocumentStoreError("invalidDocument", `Field is not nullable: ${key}`);
       } else {
         doc[key] = value;
@@ -49,23 +52,32 @@ export class DocumentRowCodec {
       if (doc[key] !== undefined && doc[key] !== null) {
         doc[key] = normalizeWriteValue(doc[key], entry);
       }
-      if (props.enum && doc[key] !== undefined && doc[key] !== null) {
-        const values = Array.isArray(doc[key]) ? doc[key] : [doc[key]];
-        const fieldEnum = props.enum as { has: (value: unknown) => boolean } | undefined;
-        const invalidValue = fieldEnum ? values.find((value: unknown) => !fieldEnum.has(value)) : undefined;
-        if (invalidValue !== undefined) throw DocumentRowCodec.#invalidField(key, this.#table);
-      }
-      const validate = props.validate as ((value: unknown, doc: MutableDocumentRecord) => boolean) | undefined;
-      if (validate && doc[key] !== undefined && doc[key] !== null && !validate(doc[key], doc)) {
-        throw DocumentRowCodec.#invalidField(key, this.#table);
-      }
+      if (doc[key] === undefined || doc[key] === null || DocumentRowCodec.#isValid(doc[key], props, doc)) continue;
+      if (!DocumentRowCodec.#isLeftEmpty(key, value, stored)) throw invalidField(key, this.#table);
+      //? Read as a default the field itself does not take, such as "" for an enum: written, it would refuse the next save.
+      doc[key] = null;
     }
     return { ...data, ...doc };
   }
 
-  // An enum or `validate` refusal is the caller's value, so a 400; the value is left out as it may be `field.secret`.
-  static #invalidField(key: string, table: string) {
-    return new Err.BadRequest("base.error.invalidField", { field: key }, { details: { model: table } });
+  static #isValid(value: unknown, props: FieldProps, doc: MutableDocumentRecord) {
+    const allowed = props.enum as { has: (value: unknown) => boolean } | undefined;
+    const isAllowed = (each: unknown) => each === undefined || !!allowed?.has(each);
+    if (allowed && !(Array.isArray(value) ? value : [value]).every(isAllowed)) return false;
+    const validate = props.validate as ((value: unknown, doc: MutableDocumentRecord) => boolean) | undefined;
+    return !validate || !!validate(value, doc);
+  }
+
+  static #isLeftEmpty(key: string, value: unknown, stored?: DocumentRecord) {
+    const read = (stored as Record<symbol, StoredRow | undefined> | undefined)?.[StoredRows.storedRow];
+    if (!read || !Object.is(value, stored?.[key])) return false;
+    return ((JSON.parse(read._doc) as DocumentRecord)[key] ?? null) === null;
+  }
+
+  /** Refuses a number or date that would be stored as `null`, unless `stored`, the row as it was read, held none either. */
+  assertStorable(doc: DocumentRecord, stored?: DocumentRecord) {
+    for (const [key, value] of Object.entries(doc))
+      if (isLostInJson(value) && !isLostInJson(stored?.[key])) throw invalidField(key, this.#table);
   }
 
   toRow({ id, createdAt, updatedAt, removedAt, ...payload }: DocumentRecord) {
@@ -81,14 +93,28 @@ export class DocumentRowCodec {
   fromRow(row: SqliteDocumentRow) {
     const rawDoc: unknown = row._doc;
     const raw = typeof rawDoc === "string" ? JSON.parse(rawDoc) : (rawDoc as Record<string, unknown>);
-    const payload = this.#decodeDocumentPayload(raw);
-    return {
+    const { payload, standIns } = this.#decodeDocumentPayload(raw);
+    const doc = {
       id: row.id,
       createdAt: dayjs(Number(row.createdAt)),
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
       ...payload,
     };
+    return standIns ? UnsetFields.note(doc, standIns) : doc;
+  }
+
+  /** Whether `field` is required and declares no default, so that a row without it reads as a value nobody chose. */
+  #isUndeclared(field: string) {
+    if (!this.#undeclared) {
+      const declared = defaultPlanOf(this.#database.doc[FIELD_META], "write");
+      this.#undeclared = new Set(
+        FieldPlan.of(this.#database.doc).entries.flatMap(({ key, kind, field }) =>
+          field.nullable || kind === "computed" || hasMissingFieldValue(declared, key) ? [] : [key],
+        ),
+      );
+    }
+    return this.#undeclared.has(field);
   }
 
   #normalizeProjection(select: ProjectionOption): string[] | null {
@@ -132,6 +158,7 @@ export class DocumentRowCodec {
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
     };
+    let standIns: Record<string, unknown> | undefined;
     const plan = FieldPlan.of(this.#database.doc);
     const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
@@ -142,28 +169,33 @@ export class DocumentRowCodec {
       // Both drivers hand a key the document lacks over as SQL NULL, and a stored JSON null as the text `null`.
       const isMissing = raw === null;
       if (!entry) doc[field] = value;
-      else if (isMissing || (value === null && !entry.field.nullable))
+      else if (isMissing || (value === null && !entry.field.nullable)) {
         doc[field] = missingFieldValue(stored, field, doc);
-      else doc[field] = decodeFieldValue(value, entry);
+        if (this.#isUndeclared(field)) (standIns ??= {})[field] = doc[field];
+      } else doc[field] = decodeFieldValue(value, entry);
     }
-    return doc;
+    return standIns ? UnsetFields.note(doc, standIns) : doc;
   }
 
   #decodeDocumentPayload(payload: Record<string, unknown>) {
     const plan = FieldPlan.of(this.#database.doc);
     const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const result: Record<string, unknown> = {};
+    let standIns: Record<string, unknown> | undefined;
     for (const entry of plan.entries) {
       const { key } = entry;
       if (baseDocumentColumns.has(key)) continue;
       const value = payload[key];
-      result[key] = value === undefined ? missingFieldValue(stored, key, payload) : decodeFieldValue(value, entry);
+      if (value === undefined || (value === null && !entry.field.nullable)) {
+        result[key] = missingFieldValue(stored, key, payload);
+        if (this.#isUndeclared(key)) (standIns ??= {})[key] = result[key];
+      } else result[key] = decodeFieldValue(value, entry);
     }
     for (const [key, value] of Object.entries(payload)) {
       if (key in result || baseDocumentColumns.has(key)) continue;
       const entry = plan.entryOf(key);
       result[key] = entry ? decodeFieldValue(value, entry) : value;
     }
-    return result;
+    return { payload: result, standIns };
   }
 }

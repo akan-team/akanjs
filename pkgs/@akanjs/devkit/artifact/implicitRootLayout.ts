@@ -2,6 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { App } from "../command";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
+import { MacroStandIn } from "../transforms/macroStandIn";
 import { ModelReference } from "../transforms/modelReference";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
 import { FileSys } from "../util/fileSys";
@@ -164,9 +165,10 @@ async function assertEnvClientConvention(appCwdPath: string, appName: string) {
 
 async function writeGeneratedDictionaryMacroFile(appCwdPath: string, appName: string): Promise<string> {
   const absPath = path.join(path.resolve(appCwdPath), IMPLICIT_DICT_DIR, "useDict.ts");
+  const dict = await MacroStandIn.specifierOf(path.resolve(appCwdPath, "lib/dict"), `@apps/${appName}/lib/dict`);
   await writeGeneratedFile(
     absPath,
-    `import { getAllDictionary } from "@apps/${appName}/lib/dict" with { type: "macro" };
+    `import { getAllDictionary } from "${dict}" with { type: "macro" };
 
 export const allDictionary = getAllDictionary();
 `,
@@ -253,9 +255,10 @@ ${layoutBinding}  return `;
   //? The root level's boundary sits inside System.Provider, beside the bridge that starts the router its retry calls.
   //? A CSR render has none: RenderLayer draws a failed level there, and a route control also carries a digest.
   //? Its export is undefined there too, so the `import * as root` of an MCP App view, built as CSR, drops it.
+  //? Its texts are in place once it is loaded: a page's head and guards run before System.Provider first renders.
   const source = opts.includeSystemProvider
     ? `import type { LayoutModule, LayoutProps, PageProps } from "akanjs/client";
-import { loadFonts, RouteDefinition, RouteGuards, resolveRouteModule, RouteHead } from "akanjs/client";
+import { loadFonts, RouteDefinition, RouteGuards, resolveRouteModule, RouteHead, Translator } from "akanjs/client";
 import type { ReactNode } from "react";
 import { System } from "${ROOT_LAYOUT_SYSTEM.specifier}";
 import type { McpAppRootProps } from "akanjs/webkit";
@@ -263,6 +266,8 @@ import { RouteLevelBoundary } from "akanjs/webkit/RouteLevelBoundary.tsx";
 import { env } from "@apps/${opts.appName}/env/env.client";
 import { allDictionary } from ${JSON.stringify(dictMacroSpecifier)};
 ${storeImport}${inheritedImport}${userImport}
+if (process.env.AKAN_PUBLIC_RENDER_ENV === "ssr")
+  for (const [lang, dictionary] of Object.entries(allDictionary)) Translator.replace(lang, dictionary as never);
 const userFonts = userLayout.fonts ?? inheritedLayout.fonts ?? [];
 const defaultFonts = userFonts.filter((font) => font.default);
 if (defaultFonts.length > 1) throw new Error("[route-convention] only one default font is allowed per root layout");

@@ -46,7 +46,7 @@ export const Screen = ({ className, url, tool, args, href, drawn = true, height 
   const { l } = usePage();
   const card = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState<string | null>(drawn ? null : "");
-  const host = URL.parse(url)?.host ?? url;
+  const host = RemoteLink.hostOf(url);
   const link = RemoteLink.of(href, url);
   const argsKey = JSON.stringify(args);
   useEffect(() => {
@@ -108,7 +108,7 @@ export const View = ({ className, url, tool, args, uri, href, height = 360 }: Vi
   const frame = useRef<HTMLIFrameElement>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [size, setSize] = useState(height);
-  const host = URL.parse(url)?.host ?? url;
+  const host = RemoteLink.hostOf(url);
   const link = RemoteLink.of(href, url);
   const argsKey = JSON.stringify(args);
   useEffect(() => {
@@ -156,8 +156,11 @@ export const View = ({ className, url, tool, args, uri, href, height = 360 }: Vi
     };
   }, [html, url, tool, argsKey]);
   return (
-    <div ref={card} className={cn("overflow-hidden rounded-box border border-border bg-card", className)}>
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+    <div
+      ref={card}
+      className={cn("flex max-h-dvh flex-col overflow-hidden rounded-box border border-border bg-card", className)}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
         <span className="truncate font-mono">{host}</span>
         {link ? (
           <a className="shrink-0 text-primary hover:underline" href={link} target="_blank" rel="noopener noreferrer">
@@ -166,15 +169,17 @@ export const View = ({ className, url, tool, args, uri, href, height = 360 }: Vi
         ) : null}
       </div>
       {html ? (
-        <iframe
-          ref={frame}
-          className="block w-full bg-background"
-          title={`${host} ${tool}`}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-          height={size}
-          src={McpAppHost.framePath}
-        />
+        <div className="min-h-0 overflow-y-auto">
+          <iframe
+            ref={frame}
+            className="block w-full bg-background"
+            title={`${host} ${tool}`}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            height={size}
+            src={McpAppHost.framePath}
+          />
+        </div>
       ) : (
         <p className="px-3 py-4 text-center text-sm text-muted-foreground">
           {html === null ? l("remote.connecting") : l("remote.screenUnavailable")}

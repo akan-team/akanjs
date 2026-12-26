@@ -48,9 +48,9 @@ describe("ApplicationBuildReporter.printSummary", () => {
 
     const lines = rawLog.mock.calls.map(([line]) => line);
     expect(lines.slice(1, 4)).toEqual([
-      "Route JS, largest first (brotli / raw):",
-      "  /:lang/r0    12.0KB    36.0KB",
-      "  /:lang/r1    11.0KB    33.0KB",
+      "Route JS, largest first (brotli / raw / files):",
+      "  /:lang/r0    12.0KB    36.0KB     3",
+      "  /:lang/r1    11.0KB    33.0KB     3",
     ]);
     expect(lines).toContain("  …and 2 more");
     expect(lines.indexOf("  …and 2 more")).toBeLessThan(
@@ -141,5 +141,31 @@ describe("ApplicationBuildReporter.create", () => {
       ["✓ Building SSR route artifacts: 2 routes (3.1s)"],
       ["✗ Building CSR assets failed", undefined, "error"],
     ]);
+  });
+});
+
+describe("ApplicationBuildReporter.formatError", () => {
+  test("an error in a generated file whose module a checkout took away says which sync to run, and no other error does", async () => {
+    const root = await tempRoot();
+    const libDir = path.join(root, "apps/shop/lib");
+    const dict = path.join(libDir, "dict.ts");
+    const messages = [
+      `Cannot find module './book/book.dictionary' imported from ${dict}`,
+      'Bundle failed\n  Could not resolve: "./book/book.store" (apps/shop/lib/st.ts:7:27)',
+      "Bundle failed\n  The macro failed: MacroLoadError (apps/shop/lib/usePage.ts:9:97)",
+    ];
+    const formatted = () => messages.map((message) => ApplicationBuildReporter.formatError(new Error(message), root));
+    await mkdir(path.join(libDir, "note"), { recursive: true });
+    await writeFile(path.join(libDir, "note/note.dictionary.ts"), "export const dictionary = {};\n");
+    await writeFile(dict, 'export * as note from "./note/note.dictionary";\n');
+    expect(formatted()).toEqual(messages);
+
+    await writeFile(
+      dict,
+      'export * as book from "./book/book.dictionary";\nexport * as note from "./note/note.dictionary";\n',
+    );
+    const hint =
+      "apps/shop/lib/dict.ts is generated and still names ./book/book.dictionary, which is gone: run `akan sync shop`.";
+    expect(formatted()).toEqual(messages.map((message) => `${message}\n${hint}`));
   });
 });

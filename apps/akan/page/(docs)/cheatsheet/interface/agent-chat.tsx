@@ -1167,8 +1167,8 @@ export default page()
               <span className="font-sans">{l.trans({ en: "Saves after every change", ko: "바뀔 때마다 저장" })}</span>
             ),
             desc: l.trans({
-              en: "Debounced and one save at a time; a failed save is silent.",
-              ko: "디바운스되고 한 번에 하나씩 저장하며, 실패한 저장은 조용히 넘어갑니다.",
+              en: "Debounced, one save at a time, and at once when a turn ends or the page is left; a failed save is silent.",
+              ko: "디바운스되고 한 번에 하나씩 저장합니다. 턴이 끝나거나 페이지를 떠날 때는 바로 저장하며, 실패한 저장은 조용히 넘어갑니다.",
             }),
             marks: { web: true, history: true },
           },
@@ -2094,6 +2094,22 @@ export const Desk = ({ className, children }: DeskProps) => {
   );
 };`}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <>
+                    Store each message whole. Its <code>kept</code> is the model's thinking, sealed, which some
+                    providers want back.
+                  </>
+                ),
+                ko: (
+                  <>
+                    메시지는 통째로 저장하세요. <code>kept</code>는 봉인된 모델의 thinking이며, 돌려받기를 요구하는
+                    프로바이더가 있습니다.
+                  </>
+                ),
+              })}
+            </div>
             <ul className={bulletList}>
               {historyNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>

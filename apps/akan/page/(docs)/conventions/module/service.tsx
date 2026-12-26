@@ -215,8 +215,11 @@ export default page()
             marks: bothShapes,
           },
           {
-            name: "onInit · onDestroy",
-            desc: l.trans({ en: "Run once at boot and once at shutdown.", ko: "부팅 때 한 번, 종료 때 한 번 실행." }),
+            name: "onInit · onServe · onDestroy",
+            desc: l.trans({
+              en: "Run once at boot, once before a serving process opens, and once at shutdown.",
+              ko: "부팅 때 한 번, 서비스하는 프로세스가 열리기 전에 한 번, 종료 때 한 번 실행.",
+            }),
             marks: bothShapes,
           },
           {
@@ -385,6 +388,14 @@ export default page()
           ko: "`_preUpdate`와 `_postUpdate`를 거쳐 patch를 적용하고, 수정된 document를 반환합니다.",
         }),
         example: 'const story = await this.updateStory(storyId, { status: "active" });',
+      },
+      {
+        name: "change<Model>(id, change)",
+        desc: l.trans({
+          en: "Saves what `change` does to the stored document. No other write to it comes in between.",
+          ko: "저장된 document에 `change`가 한 일을 저장합니다. 그 사이에 다른 쓰기가 끼어들지 않습니다.",
+        }),
+        example: "const story = await this.changeStory(storyId, (story) => story.approve());",
       },
       {
         name: "remove<Model>(id)",
@@ -695,11 +706,11 @@ keys() · entries() · forEach(fn)`,
       {
         name: "_postRemove(doc)",
         desc: l.trans({
-          en: "Runs after the soft remove. Return the document.",
-          ko: "soft remove가 끝난 뒤 실행됩니다. document를 반환합니다.",
+          en: "Runs after the soft remove. Put work outside the database in `this.afterCommit`. Return the document.",
+          ko: "soft remove가 끝난 뒤 실행됩니다. 데이터베이스 밖의 일은 `this.afterCommit`에 넘기고, document를 반환합니다.",
         }),
         example: `override async _postRemove(file) {
-  await this.storageApi.deleteData(file.url);
+  await this.afterCommit(() => this.storageApi.deleteData(file.url));
   return file;
 }`,
       },
@@ -714,10 +725,18 @@ keys() · entries() · forEach(fn)`,
       {
         name: "onInit()",
         desc: l.trans({
-          en: "Runs once at boot, after this service's injections are filled in.",
-          ko: "부팅 때 이 service의 주입이 채워진 뒤 한 번 실행됩니다.",
+          en: "Runs once at boot, in an `ops` command, a console and a script too, so keep it to wiring and caches.",
+          ko: "부팅 때 한 번 실행됩니다. `ops` 명령, 콘솔, 스크립트에서도 실행되므로 연결과 캐시만 둡니다.",
         }),
         example: 'override async onInit() { this.logger.info("service is ready"); }',
+      },
+      {
+        name: "onServe()",
+        desc: l.trans({
+          en: "Runs only in a process that serves, before its port opens. Take over what a stopped server left open here.",
+          ko: "서비스하는 프로세스에서만, 포트를 열기 전에 실행됩니다. 멈춘 서버가 열어 둔 것을 여기서 넘겨받습니다.",
+        }),
+        example: "override async onServe() { await this.closeLeftLeases(); }",
       },
       {
         name: "onDestroy()",
@@ -860,8 +879,7 @@ export class StoryService extends serve(db.story, ({ service }) => ({
   actionLogService: service<srv.ActionLogService>(),
 })) {
   async approve(storyId: string) {
-    const story = await this.storyModel.getStory(storyId);
-    return await story.approve().save();
+    return await this.changeStory(storyId, (story) => story.approve());
   }
 }`}
             />
@@ -908,14 +926,15 @@ export class StoryService extends serve(db.story, ({ service }) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Methods stay short.</strong> Load, call a chain method, then{" "}
-                      <code>return await ….save()</code>.
+                      <strong>Methods stay short.</strong> <code>change&lt;Model&gt;</code> loads the document, runs a
+                      chain method and saves. Of two requests at once, the second one's checks see what the first saved.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>method는 짧게 둡니다.</strong> 불러오고, chain method를 부르고,{" "}
-                      <code>return await ….save()</code>로 끝냅니다.
+                      <strong>method는 짧게 둡니다.</strong> <code>change&lt;Model&gt;</code>은 document를 불러와 chain
+                      method를 실행하고 저장합니다. 두 요청이 동시에 오면, 두 번째 요청의 검사는 첫 번째가 저장한 값을
+                      봅니다.
                     </span>
                   ),
                 })}
@@ -938,7 +957,7 @@ export class StoryService extends serve(db.story, ({ service }) => ({
             <Code.Snippet
               className="w-full"
               title="pkgs/akanjs/service/base.service.ts"
-              code={`export class BaseService extends serve("base" as const, ({ env, signal }) => ({
+              code={`export class BaseService extends serve("base" as const, ({ env, signal, memory }) => ({
   onCleanup: env(({ onCleanup }: { onCleanup?: () => Promise<void> }) => onCleanup),
   baseSignal: signal<Base>(),
 })) {
@@ -1417,13 +1436,14 @@ export class ExampleService extends serve(
               {l.trans({
                 en: (
                   <span>
-                    The shared lib's file service reaches storage through <code>use()</code> and IPFS through{" "}
-                    <code>plug()</code>:
+                    The shared lib's file service plugs its storage and IPFS adaptors, and reads its settings through{" "}
+                    <code>use()</code>. Trimmed, it reads:
                   </span>
                 ),
                 ko: (
                   <span>
-                    shared lib의 file service는 storage를 <code>use()</code>로, IPFS를 <code>plug()</code>로 받습니다:
+                    shared lib의 file service는 storage와 IPFS adaptor를 <code>plug()</code>로, 설정을{" "}
+                    <code>use()</code>로 받습니다. 줄이면 이렇습니다:
                   </span>
                 ),
               })}
@@ -1431,21 +1451,20 @@ export class ExampleService extends serve(
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/file/file.service.ts"
-              code={`import { IpfsApi, type StorageApi } from "@libs/util/srvkit";
+              code={`import { IpfsApi, StorageApi } from "@libs/util/srvkit";
 import { serve } from "akanjs/service";
 
 import * as db from "../db";
+import type * as option from "../option";
 
-export class FileService extends serve(db.file, ({ use, plug }) => ({
-  storageApi: use<StorageApi>(),
+export class FileService extends serve(db.file, ({ plug, use }) => ({
+  storageApi: plug(StorageApi),
   ipfsApi: plug(IpfsApi),
+  uploadPolicy: use<option.UploadPolicy>(),
 })) {
   override async _postRemove(file: db.File) {
-    await this.storageApi.deleteData(file.url);
+    await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
     return file;
-  }
-  async getJsonFromUri<T = unknown>(uri: string) {
-    return (await (await fetch(this.ipfsApi.getHttpsUri(uri))).json()) as T;
   }
 }`}
             />
@@ -1688,12 +1707,8 @@ export class FileService extends serve(db.file, ({ use, plug }) => ({
 })) {
   async transferPoint(fromId: string, toId: string, amount: number) {
     return await this.transaction(async () => {
-      const [from, to] = await Promise.all([
-        this.walletModel.getWallet(fromId),
-        this.walletModel.getWallet(toId),
-      ]);
-      await from.withdraw(amount).save();
-      await to.deposit(amount).save();
+      const from = await this.changeWallet(fromId, (wallet) => wallet.withdraw(amount));
+      await this.changeWallet(toId, (wallet) => wallet.deposit(amount));
       await this.afterCommit(() => this.notiService.sendTransfer(fromId, toId, amount));
       return from;
     });
@@ -1739,6 +1754,44 @@ export class FileService extends serve(db.file, ({ use, plug }) => ({
                       있습니다. 다른 요청의 쓰기는 transaction이 끝날 때까지 기다리고, 다른 요청의 읽기는 기다리지 않고
                       마지막 commit을 봅니다. 그러니 짧게 끝내고, 안에서 네트워크를 기다리지 말고, 밖에서 시작한 쓰기를
                       안에서 await하지 마세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A row you only read can still change.</strong> On Postgres another request may write it
+                      before you save, and your save, made from the old value, undoes that.{" "}
+                      <code>change&lt;Model&gt;</code> holds the row until the transaction ends;{" "}
+                      <code className="wrap-anywhere">refuseOverwrite</code> throws, and the transaction rolls back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>읽기만 한 행은 아직 바뀔 수 있습니다.</strong> Postgres에서는 저장하기 전에 다른 요청이 그
+                      행을 쓸 수 있고, 옛 값으로 만든 저장이 그 쓰기를 되돌립니다. <code>change&lt;Model&gt;</code>은
+                      transaction이 끝날 때까지 그 행을 잡아 두고,{" "}
+                      <code className="wrap-anywhere">refuseOverwrite</code>는 에러를 던져 transaction을 rollback합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Catch a refused write outside the transaction.</strong> On Postgres, one refused write,
+                      such as a duplicate, makes every later query of the transaction fail. SQLite goes on, so a{" "}
+                      <code>catch</code> inside works in development and fails in cluster mode.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>거부된 쓰기는 transaction 밖에서 잡습니다.</strong> Postgres에서는 중복처럼 쓰기 하나가
+                      거부되면 그 transaction의 다음 query가 모두 실패합니다. SQLite는 계속되므로, 안에서{" "}
+                      <code>catch</code>하면 개발 환경에서는 되고 cluster mode에서는 실패합니다.
                     </span>
                   ),
                 })}
@@ -1856,13 +1909,35 @@ export class FileService extends serve(db.file, ({ use, plug }) => ({
                   en: (
                     <span>
                       <strong>Removal runs in a fixed order:</strong> <code>_preRemove</code>, the soft remove,{" "}
-                      <code>_postRemove</code>, then cascades.
+                      <code>_postRemove</code>, then cascades. When part of it fails after the soft remove, the rest is
+                      still removed and the first error is thrown.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>삭제는 정해진 순서로 진행됩니다.</strong> <code>_preRemove</code>, soft remove,{" "}
-                      <code>_postRemove</code>, 그다음 cascade입니다.
+                      <code>_postRemove</code>, 그다음 cascade입니다. soft remove 뒤에 일부가 실패해도 나머지는
+                      삭제하고, 첫 에러를 던집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Call it again to finish.</strong> It removes what is left without running the document's
+                      own <code>_preRemove</code>, and throws <code>NoDocumentError</code>, as for any document already
+                      gone, so what you do after a removal happens once. For all or nothing, wrap the call in{" "}
+                      <code>this.transaction</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다시 부르면 마저 끝납니다.</strong> 그 도큐먼트의 <code>_preRemove</code>는 실행하지 않고
+                      남은 것을 삭제하며, 이미 없는 도큐먼트를 삭제할 때처럼 <code>NoDocumentError</code>를 던집니다.
+                      그래서 삭제 뒤에 하는 일은 한 번만 실행됩니다. 전부 아니면 전무여야 하면{" "}
+                      <code>this.transaction</code>으로 감쌉니다.
                     </span>
                   ),
                 })}

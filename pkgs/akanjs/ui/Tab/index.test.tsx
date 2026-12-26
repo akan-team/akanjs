@@ -108,6 +108,32 @@ describe("Tab", () => {
     unmount();
   });
 
+  test("a menu drawn outside a Tab is a button that switches nothing, not a page that breaks", () => {
+    const { container, unmount } = mount(
+      <Tab.Menus>
+        <Tab.Menu menu="spec">Spec</Tab.Menu>
+        <Tab.Menu menu="review" disabled>
+          Review
+        </Tab.Menu>
+      </Tab.Menus>,
+    );
+    expect([...container.querySelectorAll("button")].map((button) => button.disabled)).toEqual([false, true]);
+    unmount();
+  });
+
+  test("menus wider than their place go on in another row, unless the app has them scroll", () => {
+    const menusOf = (className?: string) => {
+      const { container, unmount } = mount(<Tab.Menus className={className}>menus</Tab.Menus>);
+      const classes = [...(container.querySelector('[role="tablist"]')?.classList ?? [])];
+      unmount();
+      return classes.filter((name) => name.startsWith("flex-"));
+    };
+    expect(menusOf()).toEqual(["flex-wrap"]);
+    expect(menusOf("flex-nowrap")).toEqual(["flex-nowrap"]);
+    expect(menusOf("flex flex-col h-80")).toEqual(["flex-col"]);
+    expect(menusOf("w-full overflow-x-auto")).toEqual([]);
+  });
+
   test("a hidden panel unmounts the moment its loading turns to every, and mounts again for eager", () => {
     const { container, unmount } = mount(<ReviewLoadingHost initial="eager" />);
     expect(container.textContent).toContain("review body");

@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import net from "node:net";
-import { TunnelAgent } from "./TunnelAgent";
+import { Logger } from "akanjs/common";
+import { TunnelAgent, type TunnelAgentOptions } from "./TunnelAgent";
 import { TunnelError } from "./tunnelError";
 import { TunnelWebsocketStream } from "./TunnelWebsocketStream";
 import {
@@ -26,7 +27,7 @@ interface SocketData {
   refused?: boolean;
 }
 
-// Stands in for the akasys gateway: a change here that makes these pass is a change to the wire contract.
+// Stands in for the Akan Cloud gateway: a change here that makes these pass is a change to the wire contract.
 class GatewayStub {
   readonly server: Bun.Server<SocketData>;
   readonly sessionId = "session-1";
@@ -325,6 +326,15 @@ const until = async (check: () => boolean, ms = 2000) => {
   const deadline = Date.now() + ms;
   while (!check() && Date.now() < deadline) await Bun.sleep(5);
   return check();
+};
+/** What `promise` resolves to while a fake clock goes on, the sockets answering in between on the real one. */
+const passing = async <T>(promise: Promise<T>): Promise<T> => {
+  const isSettled = settledOf(promise);
+  while (!isSettled()) {
+    await jest.advanceTimersByTimeAsync(100);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  return await promise;
 };
 const settledOf = (promise: Promise<unknown>) => {
   let settled = false;
@@ -692,6 +702,64 @@ describe("tunnel agent against a gateway", () => {
     refusing.stop();
   });
 
+  describe("a gateway that ends the share", () => {
+    const endings: [string, (ws: Bun.ServerWebSocket<unknown>) => void, RegExp][] = [
+      [
+        "with a close code",
+        (ws) => ws.close(tunnelCloseCode.superseded, "taken over"),
+        /refused by the gateway \(\d+: taken over\)/,
+      ],
+      [
+        "with a goodbye",
+        (ws) => ws.send(JSON.stringify({ type: "bye", reason: "expired" })),
+        /closed by the gateway: expired/,
+      ],
+    ];
+    const shareUntil = async (
+      end: (ws: Bun.ServerWebSocket<unknown>) => void,
+      options: Partial<TunnelAgentOptions>,
+    ) => {
+      let control: Bun.ServerWebSocket<unknown> | null = null;
+      const ready = { type: "ready", version: tunnelWireContract.version, sessionId: "s", idle: 0, maxSockets: 1 };
+      using ending = Bun.serve({
+        port: 0,
+        fetch: (request, server) => (server.upgrade(request) ? undefined : new Response("no", { status: 400 })),
+        websocket: {
+          message: (ws, message) => {
+            if (tunnelWireContract.parseFrame(String(message))?.type !== "hello") return;
+            control = ws;
+            ws.send(JSON.stringify({ ...ready, hostnames: ["x"], urls: ["https://x"], heartbeatMs: 60_000 }));
+          },
+        },
+      });
+      const agent = new TunnelAgent({
+        ...{ gatewayUrl: `ws://localhost:${ending.port}`, token: "test-token" },
+        ...{ hostnames: ["x"], origin: "http://127.0.0.1:1", ...options },
+      });
+      await agent.start();
+      if (control) end(control);
+      expect(await until(() => agent.ready === null)).toBe(true);
+      await agent.stop();
+      return agent;
+    };
+
+    test.each(endings)("is told to onFatal %s", async (_, end, message) => {
+      const told: string[] = [];
+      await shareUntil(end, { onFatal: (error) => told.push(error.message) });
+      expect(told).toEqual([expect.stringMatching(message)]);
+    });
+
+    test.each(endings)("is logged as an error %s when nobody takes it", async (_, end, message) => {
+      const error = spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      try {
+        await shareUntil(end, {});
+        expect(error.mock.calls.map(([text]) => text)).toEqual([expect.stringMatching(message)]);
+      } finally {
+        error.mockRestore();
+      }
+    });
+  });
+
   test("stops retrying a link that never goes ready, even with no close code to read", async () => {
     const silent = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Response("no", { status: 401 }) });
     const agent = new TunnelAgent({
@@ -702,32 +770,40 @@ describe("tunnel agent against a gateway", () => {
       retryLimit: 2,
     });
 
-    await expect(agent.start()).rejects.toThrow(/never connected after 2 attempts/);
-
-    silent.stop(true);
+    jest.useFakeTimers();
+    try {
+      const failure = agent.start().catch((error: Error) => error.message);
+      expect(await passing(failure)).toMatch(/never connected after 2 attempts/);
+    } finally {
+      jest.useRealTimers();
+      silent.stop(true);
+    }
   });
 
   test("drops a gateway gone silent after three heartbeats, without waiting for its Close frame", async () => {
     const mute = new MuteGatewayStub(1_000);
-    let lostAt = 0;
+    const lost = Promise.withResolvers<void>();
+    const isLost = settledOf(lost.promise);
     const agent = new TunnelAgent({
       gatewayUrl: mute.url,
       token: "test-token",
       hostnames: ["mute.tunnel.akanjs.com"],
       origin: "http://127.0.0.1:1",
-      onLost: () => {
-        lostAt ||= Date.now();
-      },
+      onLost: () => lost.resolve(),
     });
-    await agent.start();
-    const readyAt = Date.now();
-
-    expect(await until(() => lostAt > 0, 8_000)).toBe(true);
-    expect(lostAt - readyAt).toBeLessThan(6_000);
-
-    await agent.stop();
-    mute.stop();
-  }, 15_000);
+    jest.useFakeTimers();
+    try {
+      await agent.start();
+      await jest.advanceTimersByTimeAsync(3_999);
+      expect(isLost()).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await lost.promise;
+    } finally {
+      jest.useRealTimers();
+      await agent.stop();
+      mute.stop();
+    }
+  });
 
   test("refills the pool when a data socket dies", async () => {
     const victim = gateway.idle.pop();

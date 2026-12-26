@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseMode } from "akanjs";
@@ -14,6 +14,7 @@ import { internal } from "../../signal/internal";
 import { serverSignal } from "../../signal/serverSignal";
 import { DatabaseSignal, ServiceSignal } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib, type AkanLibProps, type DatabaseModule, type ServiceModule } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { modelSchemaOf } from "../resolver/modelSchema";
@@ -22,7 +23,7 @@ import { makeSqliteEnv } from "../resolver/resolver.contract.fixture";
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const load = async () => {
@@ -78,6 +79,7 @@ const modelModule = (
   const Input = via((f) => ({
     title: f(String),
     place: f(String),
+    status: f(String, { maxlength: 20 }),
     ...(cascadeTo ? { owned: f(cascadeTo, { cascade: "removeRef" }).optional() } : {}),
   }));
   const Obj = via(Input, () => ({}));
@@ -130,7 +132,7 @@ describe("StartCheck", () => {
     const lifecycle = new DiLifecycle(
       { env: {} },
       libOf({
-        databases: [modelModule("startCheckPlain", (schema) => schema.index({ title: 1 }, { name: "plain_title" }))],
+        databases: [modelModule("startCheckPlain", (schema) => schema.index({ status: 1 }, { name: "plain_status" }))],
         services: [serviceModule(CheckLeafService), serviceModule(CheckRootService)],
       }),
     );
@@ -138,6 +140,20 @@ describe("StartCheck", () => {
     expect(await lifecycle.startProblems(every)).toEqual([]);
     expect(started).toEqual([]);
     expect(lifecycle.live.service.size).toBe(0);
+  });
+
+  test("warns of an indexed text without a limit in an app that may run on Postgres, and of no other", async () => {
+    const long = modelModule("startCheckLong", (schema) => {
+      schema.index({ removedAt: 1, title: 1, id: 1 });
+      schema.index({ title: 1 }, { unique: true });
+    });
+    const { DiLifecycle } = await load();
+    const lifecycle = new DiLifecycle({ env: {} }, libOf({ databases: [long] }));
+    expect(await lifecycle.startProblems(["single", "multiple"])).toEqual([]);
+    const [problem, ...others] = await lifecycle.startProblems(["cluster"]);
+    expect(others).toEqual([]);
+    expect(problem).toMatchObject({ source: { refName: "startCheckLong", layer: "constant" }, isWarning: true });
+    expect(problem?.message).toContain("Keep these fields short enough: title (maxlength: 870)");
   });
 
   test("names two indexes of one name with what each holds, as the boot refuses them", async () => {

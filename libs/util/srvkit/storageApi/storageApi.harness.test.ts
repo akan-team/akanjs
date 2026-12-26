@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { INJECT_META } from "akanjs/base";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
@@ -14,11 +14,6 @@ class S3ClientStandIn {
     return { stream: () => new Blob([]).stream(), delete: async () => undefined };
   }
 }
-const cloudFrontClient = mock(() => ({ send: async () => ({}) }));
-mock.module("@aws-sdk/client-cloudfront", () => ({
-  CloudFrontClient: cloudFrontClient,
-  CreateInvalidationCommand: class {},
-}));
 const realS3Client = Bun.S3Client;
 //? mock.module cannot replace "bun" and `import { S3Client } from "bun"` binds at load, so swap the global before any dynamic import.
 Object.assign(Bun, { S3Client: S3ClientStandIn });
@@ -91,11 +86,34 @@ describe("StorageApi inside the signal-test harness", () => {
       body: new Blob(["probe"]).stream(),
     });
     expect(size).toBe(5);
-    expect(url).toBe(`${storage.urlPrefix}/harness/probe.txt`);
+    expect(url).toBe("/api/localFile/getBlob/harness/probe.txt");
     expect(await new Response(await storage.readData("harness/probe.txt")).text()).toBe("probe");
     expect(await storage.getDataSize("harness/probe.txt")).toBe(5);
     expect(await storage.deleteData(url)).toBe(true);
     expect(await storage.getDataSize("harness/probe.txt")).toBeNull();
+  });
+
+  test("a file stored under the address an earlier version wrote in development is removed too", async () => {
+    await storage.uploadDataFromReadableStream({ path: "harness/old.txt", body: new Blob(["old"]).stream() });
+    expect(await storage.deleteData("http://localhost:9500/api/localFile/getBlob/harness/old.txt")).toBe(true);
+    expect(await storage.getDataSize("harness/old.txt")).toBeNull();
+  });
+
+  test("a file 4.0.0 stored under /api is removed in an app with an API prefix of its own", async () => {
+    process.env.AKAN_API_PREFIX = "/backend";
+    try {
+      const { BlobStorageApi } = await import("@libs/util/srvkit");
+      const local = await injectEnv(new BlobStorageApi(), BlobStorageApi, {});
+      const { url } = await local.uploadDataFromReadableStream({
+        path: "harness/old.txt",
+        body: new Blob(["old"]).stream(),
+      });
+      expect(url).toBe("/backend/localFile/getBlob/harness/old.txt");
+      expect(await local.deleteData("/api/localFile/getBlob/harness/old.txt")).toBe(true);
+      expect(await local.getDataSize("harness/old.txt")).toBeNull();
+    } finally {
+      delete process.env.AKAN_API_PREFIX;
+    }
   });
 
   test("a private upload lands in the scratch server-private root and is removed", async () => {
@@ -109,7 +127,6 @@ describe("StorageApi inside the signal-test harness", () => {
 
   test("never constructed or called the S3 client and never wrote under the workspace root", () => {
     expect(s3Calls).toEqual([]);
-    expect(cloudFrontClient).not.toHaveBeenCalled();
     expect(existsSync(`${workspace}/local`)).toBe(false);
   });
 });

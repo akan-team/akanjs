@@ -101,6 +101,12 @@ export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 
 export type Align = "center" | "left" | "right";
 
+export interface AppBuild {
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
+    version: string;
+    build: number;
+}
+
 export declare class AppHosts {
     static declare(hosts: Iterable<string>): void;
     static reset(): void;
@@ -118,6 +124,8 @@ export interface BackoffPolicy {
     max?: number;
     jitter?: number;
 }
+
+export type ChangedFields = Readonly<Record<string, unknown>> | readonly string[];
 
 export declare class CommonValueError extends AkanError<CommonValueErrorCode> {
 }
@@ -263,9 +271,12 @@ export interface FetchPolicy<_Returns = unknown> {
     onJoined?: () => void;
     onRefused?: (error: unknown) => void;
     retry?: RetryPolicy | false;
+    untilAnswered?: boolean;
+    changed?: ChangedFields;
     idempotencyKey?: string;
     duringRender?: boolean;
     keepsReads?: boolean;
+    keepalive?: boolean;
     forwardVisitor?: boolean;
 }
 
@@ -353,6 +364,17 @@ export declare class LangChoice {
     static readonly maxAgeSeconds: number;
     static known(value: null | string | undefined, locales: readonly string[]): string | undefined;
     static cookieLine(lang: string): string;
+}
+
+export declare class LineReturn {
+    constructor(run: () => void, { timedAttempts, ...backoff }?: BackoffPolicy & {
+        timedAttempts?: number;
+    });
+    get owed(): boolean;
+    owe(): void;
+    hold(): void;
+    settle(): void;
+    static after(ms: null | number, run: (isBack: boolean) => void): () => void;
 }
 
 export declare class LocalePath {
@@ -611,6 +633,7 @@ export declare class McpOAuthClient {
     static discover(reader: McpOAuthReader, mcpUrl: string, challenge?: null | string): Promise<McpOAuthDiscovery>;
     static resourceUrls(mcpUrl: string, challenge?: null | string): string[];
     static serverUrls(issuer: string): string[];
+    static isAnswerOf(server: Pick<McpOAuthMetadata, "issuer" | "sendsIss">, iss: null | string | undefined): boolean;
     static registrationBody(registration: McpOAuthRegistration): Record<string, unknown>;
     static authorizeUrl(server: Pick<McpOAuthMetadata, "authorizationEndpoint" | "resource">, request: McpOAuthAuthorization): string;
     static pkce(): Promise<{
@@ -640,6 +663,7 @@ export interface McpOAuthMetadata {
     resourceScopes: string[];
     scopesSupported: string[];
     tokenAuthMethods: string[];
+    sendsIss?: boolean;
 }
 
 export interface McpOAuthReader {
@@ -665,7 +689,7 @@ export declare class McpWire {
     static request(id: number, method: string, params?: unknown): McpWireRequest;
     static notification(method: string): McpWireRequest;
     static initializeParams(clientName: string, capabilities?: Record<string, unknown>): Record<string, unknown>;
-    static headers({ token, sessionId, extra }?: McpWireHeaders): Record<string, string>;
+    static headers({ token, sessionId, version, extra }?: McpWireHeaders): Record<string, string>;
     static answerOf(text: string, contentType: null | string, id: number): McpWireAnswer | undefined;
     static coded(carrier: unknown): {
         code?: string;
@@ -685,6 +709,7 @@ export interface McpWireAnswer {
 export interface McpWireHeaders {
     token?: null | string;
     sessionId?: string;
+    version?: string;
     extra?: Record<string, string>;
 }
 
@@ -754,6 +779,7 @@ export declare class RestClient {
     readonly baseUrl: string;
     readonly headers: Headers;
     readonly timeout: number | undefined;
+    readonly name: string | undefined;
     constructor(options?: RestClientOptions | string);
     get<Returns>(url: string, options?: RestRequestOptions): Promise<Returns>;
     post<Returns>(url: string, data?: unknown, options?: RestRequestOptions): Promise<Returns>;
@@ -765,9 +791,17 @@ export interface RestClientOptions {
     baseUrl?: string;
     headers?: HeadersInit;
     timeout?: number;
+    name?: string;
 }
 
-export declare class RestRequestError extends AkanError<"requestFailed"> {
+export interface RestRefusal {
+    method: string;
+    host: string;
+    status: number;
+    body: string;
+}
+
+export declare class RestRequestError extends AkanError<"requestFailed", RestRefusal> {
 }
 
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {
@@ -846,6 +880,16 @@ export type SnakeCaseObj<T> = {
 };
 
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
+
+export declare class StoreAccountId {
+    static toUuid(accountId: string): string;
+    static fromUuid(uuid: string): string;
+}
+
+export declare class StoredFileUrl {
+    static get prefix(): string;
+    static pathOf(url: string): null | string;
+}
 
 export interface TableBlock {
     kind: "table";
@@ -980,6 +1024,8 @@ export declare const decodeJwtPayload: <T = unknown>(jwt: string) => T;
 
 export declare const deepObjectify: <T = unknown>(obj: T | null | undefined, option?: DeepObjectifyOption) => T;
 
+export declare const encodeRoutePath: (path: string) => string;
+
 export declare const endpointNames: (key: string) => {
     subscribe: string;
     listen: string;
@@ -1067,10 +1113,11 @@ export declare const hostFromRequest: (headers: Headers, url: URL) => string;
 export declare const internalLibDirs: readonly [
     "__lib",
     "__scalar",
-    "__client"
+    "__client",
+    "__locale"
 ];
 
-export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
+export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined, lang?: string) => string;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 
@@ -1102,11 +1149,20 @@ export declare const isRecord: (value: unknown) => value is Record<string, unkno
 
 export declare function isRouteSourceFile(filePath: string): boolean;
 
+export declare const isSameRouteSegment: (segment: string, requested: string) => boolean;
+
 export declare const isThenable: (value: unknown) => value is PromiseLike<unknown>;
+
+export declare const isUnreachable: (error: unknown) => boolean;
 
 export declare const isValidDate: (d: Date | Dayjs | string) => boolean;
 
 export declare const legacyAuthTokenKey = "jwt";
+
+export declare const localeLibDir = "__locale";
+
+/** @internal */
+export declare const localeOfFile: (file: string) => null | string;
 
 export declare const logFormats: readonly [
     "text",
@@ -1159,6 +1215,7 @@ export declare const modelNames: (refName: string) => {
     createModel: string;
     createModelMany: string;
     updateModel: string;
+    changeModel: string;
     removeModel: string;
     modelModel: string;
     modelLoader: string;

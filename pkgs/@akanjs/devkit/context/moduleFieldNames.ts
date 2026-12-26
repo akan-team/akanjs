@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 
 const isFieldCall = (node: ts.Expression): boolean =>
   ts.isCallExpression(node) &&
@@ -11,9 +11,9 @@ const propertyNames = (content: string, declares: (initializer: ts.Expression) =
   const visit = (node: ts.Node) => {
     if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && declares(node.initializer))
       names.push(node.name.text);
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  visit(ts.createSourceFile("module.ts", content, ts.ScriptTarget.Latest));
+  visit(parseSourceWithoutParents("module.ts", content));
   return names;
 };
 

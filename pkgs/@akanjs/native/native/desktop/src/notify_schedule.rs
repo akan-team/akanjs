@@ -14,8 +14,9 @@
 //! Same arguments and answers as notify.rs on macOS:
 //!   items    [{id, title, body, at, every?, data?}]  (at: epoch ms, data: JSON text)
 //!   requests {id, title, body, data, at, every, next, date, ours}
-//! A repeating series keeps its phase: occurrence n is `at` plus n intervals, day and week in
-//! local calendar days (09:00 stays 09:00 across DST), as the calendar triggers on macOS and iOS.
+//! A repeating series keeps its phase: a minute or an hour is `at` plus n intervals, a day or a week
+//! comes at the same local time (09:00 stays 09:00 across DST and in another time zone), as the
+//! calendar triggers on macOS and iOS (src/schedule.ts `Series` in the plugin holds the same rule).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -24,8 +25,10 @@ use std::time::Duration;
 use crate::json::{self, V};
 
 /// Longest wait between checks: the thread sleeps on a monotonic clock, while due times are
-/// wall-clock (a suspended machine or a changed clock is noticed within this).
+/// wall-clock (a suspended machine, a changed clock or another time zone is noticed within this).
 const MAX_WAIT: Duration = Duration::from_secs(10);
+
+const HOUR: f64 = 3_600_000.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Every {
@@ -59,10 +62,15 @@ impl Every {
   fn step(self) -> f64 {
     match self {
       Every::Minute => 60_000.0,
-      Every::Hour => 3_600_000.0,
+      Every::Hour => HOUR,
       Every::Day => 86_400_000.0,
       Every::Week => 604_800_000.0,
     }
+  }
+
+  /// Whether it comes at a local time, and not after a fixed length.
+  fn by_calendar(self) -> bool {
+    matches!(self, Every::Day | Every::Week)
   }
 }
 
@@ -77,9 +85,13 @@ pub struct Item {
   /// First delivery, epoch ms; the phase of a repeating series.
   pub at: f64,
   pub every: Option<Every>,
-  /// This delivery: `at` plus `count` intervals.
+  /// The coming delivery.
   pub due: f64,
+  /// How many intervals after `at` that is.
   count: u32,
+  /// Day and week: the local time at `at` (Zone::clock_of). The computer may be in another zone at the
+  /// next delivery, where the same local time is another instant.
+  clock: Option<f64>,
 }
 
 impl Item {
@@ -104,7 +116,7 @@ impl Item {
   /// The stored form: item()'s fields, plus where the series is.
   fn saved(&self) -> String {
     format!(
-      r#"{{"id":{},"title":{},"body":{},"data":{},"at":{},"every":{},"due":{},"count":{}}}"#,
+      r#"{{"id":{},"title":{},"body":{},"data":{},"at":{},"every":{},"due":{},"count":{},"clock":{}}}"#,
       self.id,
       json::quote(&self.title),
       json::quote(&self.body),
@@ -113,6 +125,7 @@ impl Item {
       self.every.map_or_else(|| "null".into(), |e| json::quote(e.name())),
       num(self.due),
       self.count,
+      self.clock.map_or_else(|| "null".into(), num),
     )
   }
 }
@@ -145,7 +158,7 @@ fn item(v: &V) -> Result<Item, String> {
     None => None,
   };
   let data = v.get("data").and_then(|v| v.as_str()).map(str::to_string);
-  Ok(Item { id: format!("{}", id as i64), title: title.into(), body: body.into(), data, at, every, due: at, count: 0 })
+  Ok(Item { id: format!("{}", id as i64), title: title.into(), body: body.into(), data, at, every, due: at, count: 0, clock: None })
 }
 
 /// notify.removePending's and notify.removeDelivered's ids.
@@ -156,12 +169,20 @@ pub fn ids(cmd: &V) -> Result<Vec<String>, String> {
   }
 }
 
+/// The time zone the computer is in at the moment of the call.
+#[derive(Clone, Copy)]
+pub struct Zone {
+  /// What the clock and calendar show at an instant (epoch ms), as that reading in UTC.
+  pub clock_of: fn(f64) -> f64,
+  /// The instant at which they show that reading.
+  pub at_clock: fn(f64) -> f64,
+}
+
 /// What an OS module gives the schedule.
 pub struct Host {
   /// Shows one notification, on the schedule's thread or on the thread of a notify.add.
   pub show: fn(&Item) -> Result<(), String>,
-  /// `ms` plus `days` calendar days in local time (the same time of day across DST changes).
-  pub add_days: fn(f64, i64) -> f64,
+  pub zone: Zone,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -201,8 +222,9 @@ fn restore(path: &Path) {
     item.count = v.get("count").and_then(|c| c.as_f64()).map_or(0, |c| c.clamp(0.0, u32::MAX as f64) as u32);
     item.due = v.get("due").and_then(|d| d.as_f64()).filter(|d| d.is_finite()).unwrap_or(item.at);
     if let (Some(every), Some(host)) = (item.every, HOST.get()) {
+      item.clock = v.get("clock").and_then(|c| c.as_f64()).filter(|c| c.is_finite()).or_else(|| clock_for(every, item.at, host.zone));
       if item.due <= now {
-        advance(&mut item, every, now, host.add_days);
+        advance(&mut item, every, now, host.zone);
       }
     }
     pending.push(item);
@@ -249,7 +271,8 @@ fn add(items: Vec<Item>) -> Result<(), String> {
   let mut due = Vec::new();
   {
     let mut pending = PENDING.lock().unwrap();
-    for item in items {
+    for mut item in items {
+      item.clock = item.every.and_then(|every| clock_for(every, item.at, host.zone));
       pending.retain(|p| p.id != item.id);
       if item.every.is_none() && item.at <= now {
         due.push(item);
@@ -269,14 +292,16 @@ fn run() {
   loop {
     let now = now_ms();
     let mut due = Vec::new();
+    let mut moved = false;
     pending.retain_mut(|item| {
       if item.due > now {
+        moved |= item.every.is_some_and(|every| follow(item, every, now, host.zone));
         return true;
       }
       due.push(item.clone());
       match item.every {
         Some(every) => {
-          advance(item, every, now, host.add_days);
+          advance(item, every, now, host.zone);
           true
         }
         None => false,
@@ -293,6 +318,9 @@ fn run() {
       pending = PENDING.lock().unwrap();
       continue;
     }
+    if moved {
+      save(&pending);
+    }
     let next = pending.iter().map(|i| i.due).fold(f64::INFINITY, f64::min);
     pending = if next.is_finite() {
       let wait = Duration::from_millis((next - now).clamp(1.0, MAX_WAIT.as_millis() as f64) as u64);
@@ -303,33 +331,66 @@ fn run() {
   }
 }
 
-fn occurrence(item: &Item, every: Every, count: u32, add_days: fn(f64, i64) -> f64) -> f64 {
-  match every {
-    Every::Minute | Every::Hour => item.at + count as f64 * every.step(),
-    Every::Day => add_days(item.at, count as i64),
-    Every::Week => add_days(item.at, 7 * count as i64),
-  }
+/// The clock a day or week series that starts at `at` keeps.
+fn clock_for(every: Every, at: f64, zone: Zone) -> Option<f64> {
+  every.by_calendar().then(|| (zone.clock_of)(at))
 }
 
 /// On to the first occurrence after `now`: repeats missed while the machine slept are skipped,
 /// not shown all at once (timers.ts does the same).
-fn advance(item: &mut Item, every: Every, now: f64, add_days: fn(f64, i64) -> f64) {
-  // A jump close by the nominal length (DST moves a day or week by at most an hour), then walk.
-  let guess = ((now - item.at) / every.step()).floor() as i64 - 1;
-  let mut count = (item.count as i64 + 1).max(guess).clamp(0, u32::MAX as i64) as u32;
-  while occurrence(item, every, count, add_days) <= now {
-    count += 1;
+fn advance(item: &mut Item, every: Every, now: f64, zone: Zone) {
+  // The night the clocks go back shows one reading twice, an hour apart: past both, a day's reminder comes once.
+  let after = if item.clock.is_some() { now.max(item.due + 2.0 * HOUR) } else { now };
+  set_first_after(item, every, after, zone);
+}
+
+/// A series that is not due yet goes to its next local time when the computer's zone or clock has changed. Whether it did.
+fn follow(item: &mut Item, every: Every, now: f64, zone: Zone) -> bool {
+  let in_place = item.clock.is_none_or(|clock| ((zone.clock_of)(item.due) - clock).rem_euclid(every.step()) == 0.0);
+  if in_place && item.due - now <= every.step() + HOUR {
+    return false;
   }
-  item.count = count;
-  item.due = occurrence(item, every, count, add_days);
+  let before = item.due;
+  set_first_after(item, every, now, zone);
+  item.due != before
+}
+
+fn set_first_after(item: &mut Item, every: Every, after: f64, zone: Zone) {
+  let step = every.step();
+  let count = if let Some(clock) = item.clock {
+    let mut n = (((zone.clock_of)(after) - clock) / step).floor();
+    while (zone.at_clock)(clock + n * step) <= after {
+      n += 1.0;
+    }
+    item.due = (zone.at_clock)(clock + n * step);
+    n
+  } else {
+    let n = ((after - item.at) / step).floor() + 1.0;
+    item.due = item.at + n * step;
+    n
+  };
+  item.count = count.clamp(0.0, u32::MAX as f64) as u32;
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
 
-  fn plain_days(ms: f64, days: i64) -> f64 {
-    ms + days as f64 * 86_400_000.0
+  fn plus<const H: i64>(ms: f64) -> f64 {
+    ms + H as f64 * HOUR
+  }
+
+  const UTC: Zone = Zone { clock_of: plus::<0>, at_clock: plus::<0> };
+  const SEOUL: Zone = Zone { clock_of: plus::<9>, at_clock: plus::<-9> };
+  const LOS_ANGELES: Zone = Zone { clock_of: plus::<-7>, at_clock: plus::<7> };
+  /// 2026-06-01T00:00:00Z: nine in the morning in Seoul.
+  const NINE: f64 = 1_780_272_000_000.0;
+  const DAY: f64 = 24.0 * HOUR;
+
+  fn daily(at: f64, zone: Zone) -> Item {
+    let mut item = item(&json::parse(&format!(r#"{{"id":7,"title":"T","at":{at},"every":"day"}}"#)).unwrap()).unwrap();
+    item.clock = clock_for(Every::Day, at, zone);
+    item
   }
 
   fn series(every: &str) -> Item {
@@ -351,32 +412,66 @@ mod tests {
   #[test]
   fn repeats_keep_their_phase_and_skip_missed_ones() {
     let mut i = series("minute");
-    advance(&mut i, Every::Minute, 1_000_000.0, plain_days);
+    advance(&mut i, Every::Minute, 1_000_000.0, UTC);
     assert_eq!(i.due, 1_060_000.0);
     // Slept for an hour and a half: the next one, not 90 at once.
-    advance(&mut i, Every::Minute, 1_000_000.0 + 5_400_000.0 + 1.0, plain_days);
+    advance(&mut i, Every::Minute, 1_000_000.0 + 5_400_000.0 + 1.0, UTC);
     assert_eq!(i.due, 1_000_000.0 + 5_460_000.0);
-    let mut d = series("day");
-    advance(&mut d, Every::Day, 1_000_000.0 + 3.5 * 86_400_000.0, plain_days);
-    assert_eq!(d.due, 1_000_000.0 + 4.0 * 86_400_000.0);
-    // A 23-hour day (DST): still the first occurrence after now.
-    let short = |ms: f64, days: i64| ms + days as f64 * 86_400_000.0 - if days > 0 { 3_600_000.0 } else { 0.0 };
-    let mut s = series("week");
-    advance(&mut s, Every::Week, 1_000_000.0 + 604_800_000.0 - 1_800_000.0, short);
-    assert_eq!(s.due, 1_000_000.0 + 2.0 * 604_800_000.0 - 3_600_000.0);
+    let mut d = daily(NINE, SEOUL);
+    advance(&mut d, Every::Day, NINE + 3.5 * DAY, SEOUL);
+    assert_eq!((d.due, d.count), (NINE + 4.0 * DAY, 4));
+  }
+
+  #[test]
+  fn a_day_keeps_its_local_time_in_another_zone() {
+    let mut d = daily(NINE, SEOUL);
+    advance(&mut d, Every::Day, NINE, SEOUL);
+    assert_eq!(d.due, NINE + DAY);
+    assert!(!follow(&mut d, Every::Day, NINE + 2.0 * HOUR, SEOUL));
+    // On to Los Angeles, where nine in the morning is 16 hours later.
+    assert!(follow(&mut d, Every::Day, NINE + 12.0 * HOUR, LOS_ANGELES));
+    assert_eq!(d.due, NINE + 16.0 * HOUR);
+    advance(&mut d, Every::Day, NINE + 16.0 * HOUR + 40.0, LOS_ANGELES);
+    assert_eq!(d.due, NINE + 16.0 * HOUR + DAY);
+    // And home again.
+    assert!(follow(&mut d, Every::Day, NINE + 20.0 * HOUR, SEOUL));
+    assert_eq!(d.due, NINE + DAY);
+    // A clock set back by ten days brings it back too.
+    assert!(follow(&mut d, Every::Day, NINE - 10.0 * DAY + HOUR, SEOUL));
+    assert_eq!(d.due, NINE - 9.0 * DAY);
+    // Minutes and hours are fixed lengths.
+    let mut h = series("hour");
+    assert!(!follow(&mut h, Every::Hour, 0.0, LOS_ANGELES));
+  }
+
+  #[test]
+  fn a_time_the_autumn_change_repeats_comes_once() {
+    /// 2026-11-01T06:00:00Z: New York goes from UTC-4 to UTC-5.
+    const BACK: f64 = 1_793_512_800_000.0;
+    const NEW_YORK: Zone = Zone {
+      clock_of: |ms| ms - if ms < BACK { 4.0 } else { 5.0 } * HOUR,
+      at_clock: |clock| if clock + 4.0 * HOUR < BACK { clock + 4.0 * HOUR } else { clock + 5.0 * HOUR },
+    };
+    // 01:30, half an hour before the change, and again half an hour after it.
+    let mut d = daily(BACK - 0.5 * HOUR, NEW_YORK);
+    advance(&mut d, Every::Day, BACK - 0.5 * HOUR, NEW_YORK);
+    assert_eq!(d.due, BACK + 0.5 * HOUR + DAY);
+    assert!(!follow(&mut d, Every::Day, BACK - 0.25 * HOUR, NEW_YORK));
   }
 
   #[test]
   fn the_stored_form_reads_back() {
     let mut i = series("hour");
     i.body = "줄 \"하나\"\n둘".into();
-    advance(&mut i, Every::Hour, 1_000_000.0 + 7_200_000.0, plain_days);
+    advance(&mut i, Every::Hour, 1_000_000.0 + 7_200_000.0, UTC);
     let v = json::parse(&i.saved()).unwrap();
     let back = item(&v).unwrap();
     assert_eq!((back.id.as_str(), back.title.as_str(), back.body.as_str(), back.data.as_deref(), back.at), ("7", "T", i.body.as_str(), Some("{}"), 1_000_000.0));
     assert!(back.every == Some(Every::Hour));
     assert_eq!((v.get("due").and_then(|d| d.as_f64()), v.get("count").and_then(|c| c.as_f64())), (Some(i.due), Some(i.count as f64)));
     let once = item(&json::parse(r#"{"id":-3,"title":"x","at":5}"#).unwrap()).unwrap();
-    assert_eq!(once.saved(), r#"{"id":-3,"title":"x","body":"","data":null,"at":5,"every":null,"due":5,"count":0}"#);
+    assert_eq!(once.saved(), r#"{"id":-3,"title":"x","body":"","data":null,"at":5,"every":null,"due":5,"count":0,"clock":null}"#);
+    let day = daily(NINE, SEOUL);
+    assert_eq!(json::parse(&day.saved()).unwrap().get("clock").and_then(|c| c.as_f64()), Some(NINE + 9.0 * HOUR));
   }
 }

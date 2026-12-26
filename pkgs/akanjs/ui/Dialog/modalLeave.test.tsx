@@ -62,4 +62,21 @@ describe("Dialog.Modal while it leaves", () => {
     expect(panel()?.style.transform).toBe("");
     unmount();
   });
+
+  test("a sheet dragged shut while its parent keeps it open is back in place", async () => {
+    const onCancel = mock(() => undefined);
+    const { unmount } = await mountAsync(
+      <Dialog open>
+        <Dialog.Modal onCancel={onCancel}>
+          <div>body</div>
+        </Dialog.Modal>
+      </Dialog>,
+    );
+    act(() => held.drag?.onDrag(200, 600));
+    act(() => held.drag?.onRelease({ dismiss: true, velocity: 0, height: 600, canceled: false }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(panel()?.hasAttribute("data-leaving")).toBe(false);
+    expect(panel()?.style.transform).toBe("");
+    unmount();
+  });
 });

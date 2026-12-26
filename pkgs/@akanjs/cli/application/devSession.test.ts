@@ -5,6 +5,7 @@ import { getArgMetas } from "@akanjs/devkit/command";
 import { tempDirs } from "@akanjs/devkit/test/testHelpers";
 import { camelToKebabCase } from "@akanjs/devkit/util/camelToKebabCase";
 import { stripAnsi } from "@akanjs/devkit/util/stripAnsi";
+import { type LogAttrs, Logger, type LogLevel, logSeverity } from "akanjs/common";
 import { ApplicationCommand } from "./application.command";
 import { DevBootConcurrency } from "./devBootConcurrency";
 import { DevLogBuffer, HOST_SOURCE, plainTextOf, sourceOf } from "./devLogBuffer";
@@ -20,6 +21,7 @@ const lineOf = (seq: number, app: string, text: string) => ({
   app,
   source: HOST_SOURCE,
   kind: "stdout" as const,
+  isError: false,
   text,
 });
 
@@ -112,6 +114,42 @@ describe("DevLogBuffer", () => {
     buffer.push("akan", "stdout", "fine\n");
     buffer.push("akan", "stderr", "broken\n");
     expect(buffer.select({ errorsOnly: true }).map((line) => line.text)).toEqual(["broken"]);
+  });
+
+  test("errorsOnly keeps what a replica logged as an error, with the lines that belong to it", () => {
+    const rendered = (level: LogLevel, message: string, attrs?: LogAttrs) =>
+      Logger.render({
+        ...{ at: Date.now(), elapsedMs: 5, level, sev: logSeverity[level], name: "SSR", context: "GET /en", message },
+        ...{ stream: "stdout", pid: 4242, replicaIdx: 0, role: "all", origin: null, traceId: null, endpoint: null },
+        ...(attrs ? { attrs } : {}),
+      });
+    const forwarded = (text: string) =>
+      text
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => `[child:0 all] [stdout] ${line}\n`)
+        .join("");
+    const buffer = new DevLogBuffer();
+    buffer.push("akan", "stdout", forwarded(rendered("info", "served")));
+    buffer.push("akan", "stdout", "[child:1 batch] [stdout] a raw line\n");
+    const failure = forwarded(
+      rendered("error", "render failed\nat line two", { stack: "Error: boom\n    at page.tsx:3" }),
+    );
+    buffer.push("akan", "stdout", failure.slice(0, 50));
+    buffer.push("akan", "stdout", failure.slice(50));
+    buffer.push("akan", "stdout", "[child:1 batch] [stdout] another raw line\n");
+    buffer.push("akan", "stdout", rendered("info", "the gateway's own"));
+    buffer.push("akan", "stdout", forwarded(rendered("warn", "ERROR is only a word here")));
+    buffer.push("akan", "stdout", "[child:0 all] [stdout] raw after the warning\n");
+
+    const shown = buffer.select({ errorsOnly: true }).map((line) => stripAnsi(line.text));
+    expect(shown).toHaveLength(4);
+    expect(shown[0]).toContain("render failed");
+    expect(shown.slice(1).map((line) => line.replace("[child:0 all] [stdout] ", ""))).toEqual([
+      expect.stringMatching(/^at line two/),
+      "Error: boom",
+      "    at page.tsx:3",
+    ]);
   });
 
   test("drops the oldest lines past the limit", () => {

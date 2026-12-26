@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { Logger, type LogRecord } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
+import { MemoryLimit } from "../memoryLimit";
 import { RscWorker } from "./rscWorkerHost";
 import { RscWorkerIdle } from "./rscWorkerIdle";
 
@@ -46,7 +48,7 @@ process.on("message", (message) => {
   if (pathname === "/exit") process.exit(7);
   if (pathname === "/stream") {
     process.send?.({ type: "meta", requestId: message.requestId });
-    setTimeout(() => process.send?.({ type: "end", requestId: message.requestId }), 2_500);
+    setTimeout(() => process.send?.({ type: "end", requestId: message.requestId }), 1_400);
     return;
   }
   process.send?.({ type: "not-found", requestId: message.requestId });
@@ -89,7 +91,8 @@ const until = async (condition: () => boolean, what: string) => {
   }
 };
 
-const start = async ({ seconds = "1", files = [] as string[] } = {}) => {
+//? The variable takes whole seconds; `idleMs` hands the host a shorter limit, for a test that only has to sit it out.
+const start = async ({ seconds = "1", idleMs = 0, files = [] as string[] } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-rsc-idle-"));
   fs.mkdirSync(path.join(dir, "spawned"));
   fs.writeFileSync(path.join(dir, "worker.ts"), workerSource);
@@ -99,6 +102,13 @@ const start = async ({ seconds = "1", files = [] as string[] } = {}) => {
   process.env.NODE_ENV = "production";
   if (seconds) process.env.AKAN_RSC_WORKER_IDLE_SECONDS = seconds;
   else delete process.env.AKAN_RSC_WORKER_IDLE_SECONDS;
+  if (idleMs) {
+    const parse = MemoryLimit.parsePositiveIntEnv.bind(MemoryLimit);
+    const limit = spyOn(MemoryLimit, "parsePositiveIntEnv").mockImplementation((key) =>
+      key === "AKAN_RSC_WORKER_IDLE_SECONDS" ? idleMs / 1_000 : parse(key),
+    );
+    cleanups.push(() => limit.mockRestore());
+  }
   const lines: LogRecord[] = [];
   cleanups.push(
     Logger.addSink(({ record }) => {
@@ -112,7 +122,7 @@ const start = async ({ seconds = "1", files = [] as string[] } = {}) => {
   cleanups.push(async () => {
     rsc.kill();
     await until(() => pids().every((pid) => !isRunning(pid)), "the stub workers' exit");
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   const state = () => rsc.getMetrics().rscWorkerStatus;
   const render = (pathname = "/x") => rsc.renderWithMeta(new Request(`http://localhost${pathname}`));
@@ -125,16 +135,16 @@ describe("RscWorker idle stop", () => {
   test("unset, the worker stays", async () => {
     const { rsc, pids, state } = await start({ seconds: "" });
     await rsc.ready;
-    await Bun.sleep(1_500);
+    await Bun.sleep(300);
     expect(state()).toBe("ready");
     expect(pids().every(isRunning)).toBe(true);
   }, 20_000);
 
   test("under `akan start`, the worker stays", async () => {
     process.env.AKAN_COMMAND_TYPE = "start";
-    const { rsc, state } = await start();
+    const { rsc, state } = await start({ idleMs: 150 });
     await rsc.ready;
-    await Bun.sleep(1_500);
+    await Bun.sleep(300);
     expect(state()).toBe("ready");
   }, 20_000);
 
@@ -158,7 +168,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("many first requests start one worker, and it stops again", async () => {
-    const { rsc, pids, render, asleep } = await start();
+    const { rsc, pids, render, asleep } = await start({ idleMs: 250 });
     await rsc.ready;
     await asleep();
     const results = await Promise.all([...Array.from({ length: 30 }, () => render()), rsc.listPagePrompts()]);
@@ -184,7 +194,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("a stopping worker's last sample is not kept", async () => {
-    const { rsc, pids, asleep } = await start({ files: ["slow-stop"] });
+    const { rsc, pids, asleep } = await start({ idleMs: 250, files: ["slow-stop"] });
     await rsc.ready;
     await asleep();
     await until(() => pids().every((pid) => !isRunning(pid)), "the worker's exit");
@@ -205,7 +215,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("a crash restarts with backoff, and the worker it brings up stops when idle", async () => {
-    const { rsc, pids, render, asleep, logged } = await start();
+    const { rsc, pids, render, asleep, logged } = await start({ idleMs: 250 });
     await rsc.ready;
     const failed = await render("/exit").catch((error: unknown) => error);
     expect(AkanError.is(failed, "rscWorkerStopped")).toBe(true);
@@ -216,7 +226,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("a bundle that broke while the worker was stopped takes readiness down, and backs off", async () => {
-    const { rsc, dir, render, asleep, logged } = await start();
+    const { rsc, dir, render, asleep, logged } = await start({ idleMs: 250 });
     await rsc.ready;
     await asleep();
     fs.writeFileSync(path.join(dir, "broken"), "");
@@ -231,7 +241,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("a rolling recycle hands over first, then the new worker stops; an idle one is not recycled", async () => {
-    const { rsc, pids, asleep } = await start();
+    const { rsc, pids, asleep } = await start({ idleMs: 250 });
     await rsc.ready;
     expect(rsc.restartWhenIdle("test")).toBe(true);
     await asleep();
@@ -241,7 +251,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("a reload while stopped starts a worker on the new bundle", async () => {
-    const { rsc, asleep } = await start();
+    const { rsc, asleep } = await start({ idleMs: 250 });
     await rsc.ready;
     await asleep();
     const adopted = await rsc.reload({ clientManifest: {}, buildId: 2, pagesBundlePath: "pages-2.js" });
@@ -251,7 +261,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("kill() while stopped spawns nothing more", async () => {
-    const { rsc, pids, render, asleep } = await start();
+    const { rsc, pids, render, asleep } = await start({ idleMs: 250 });
     await rsc.ready;
     await asleep();
     rsc.kill();
@@ -262,7 +272,7 @@ describe("RscWorker idle stop", () => {
   }, 20_000);
 
   test("kill() while starting fails what waits and stops the worker", async () => {
-    const { rsc, dir, pids, state, render, asleep } = await start();
+    const { rsc, dir, pids, state, render, asleep } = await start({ idleMs: 250 });
     await rsc.ready;
     await asleep();
     fs.writeFileSync(path.join(dir, "hold"), "");

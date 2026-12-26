@@ -69,7 +69,7 @@ export class McpAppAgent {
         {
           name: published.name,
           ...(published.description ? { description: published.description } : {}),
-          inputSchema: (published.parameters as Record<string, unknown> | undefined) ?? {
+          inputSchema: published.parameters ?? {
             type: "object",
             properties: {},
           },

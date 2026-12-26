@@ -73,7 +73,7 @@ export const Order = () => {
   const icecreamOrderForm = st.use.icecreamOrderForm();
   const order = st.tool("createIcecreamOrder", { confirm: true })
     .desc("Place the order in the form.")
-    .exec(() => st.do.createIcecreamOrder());
+    .exec(() => st.do.createIcecreamOrderInForm());
   return (
     <>
       <Field.MultiToggleSelect
@@ -82,7 +82,7 @@ export const Order = () => {
         value={icecreamOrderForm.toppings}
         onChange={st.do.setToppingsOnIcecreamOrder}
       />
-      <Button onClick={order}>{l("icecreamOrder.createIcecreamOrder")}</Button>
+      <Button onClick={order}>{l("base.createModel", { model: l("icecreamOrder.modelName") })}</Button>
     </>
   );
 };
@@ -326,7 +326,8 @@ bun run akan test <app-or-lib-or-pkg>
 
 ## 오픈소스 메모
 
-- 라이선스: MIT. [`pkgs/akanjs/LICENSE`](./pkgs/akanjs/LICENSE)를 참고하세요.
+- 라이선스: MIT. [`LICENSE`](./LICENSE)를 참고하세요.
+- 보안: 취약점은 [`SECURITY.md`](./SECURITY.md)의 안내대로 비공개로 알려 주세요.
 - 저장소: [akan-team/akanjs](https://github.com/akan-team/akanjs).
 - 기여 가이드: [`pkgs/akanjs/CONTRIBUTING.md`](./pkgs/akanjs/CONTRIBUTING.md).
 - 행동 강령: [`pkgs/akanjs/CODE_OF_CONDUCT.md`](./pkgs/akanjs/CODE_OF_CONDUCT.md).

@@ -1,4 +1,5 @@
 import { CliError } from "./log.ts";
+import { pascal } from "./names.ts";
 import { type Field, interfaceFields, lookup, type Method, type PluginSpec, type TypeNode } from "./spec.ts";
 
 export type GenType =
@@ -65,13 +66,6 @@ export interface GenModel {
   methods: GenMethod[];
   events: GenEvent[];
 }
-
-const pascal = (text: string) =>
-  text
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
-    .join("");
 
 class Unsupported extends Error {}
 

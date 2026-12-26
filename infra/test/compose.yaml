@@ -50,12 +50,12 @@ services:
       interval: 1s
       timeout: 3s
       retries: 60
+  # No DB_NAME, so it takes every database: the suites run in several processes, each on its own.
   # Transaction pooling with three connections and no tracking of prepared statements: what a pooler may do to a client.
   pooler-min: &pooler
     image: edoburu/pgbouncer:v1.24.1-p1
     environment: &pooler-env
       DB_HOST: postgres-min
-      DB_NAME: akan
       DB_USER: akan
       DB_PASSWORD: akan
       AUTH_TYPE: scram-sha-256

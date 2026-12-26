@@ -45,7 +45,7 @@ export class StoreFacade {
   }
 
   static isBuiltFrom(facade: object, key: string, source: unknown) {
-    const built = StoreFacade.peek(facade, key);
+    const built = Object.hasOwn(facade, key) && (facade as { [key: string]: unknown })[key];
     return typeof built === "function" && StoreFacade.#sources.get(built) === source;
   }
 

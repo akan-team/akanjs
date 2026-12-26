@@ -54,8 +54,8 @@ export default page()
         name: ["formatPhone", "isPhoneNumber"],
         href: ["#formatPhone-isPhoneNumber", "#formatPhone-isPhoneNumber"],
         desc: l.trans({
-          en: "Adds dashes to a Korean phone number and checks the dashed form.",
-          ko: "한국 전화번호에 대시를 넣고, 대시가 들어간 형식인지 검사합니다.",
+          en: "Adds dashes to a Korean phone number, and checks it or another country's.",
+          ko: "한국 전화번호에 대시를 넣고, 한국이나 다른 나라의 전화번호인지 검사합니다.",
         }),
       },
       {
@@ -145,6 +145,13 @@ export default page()
         example: 'splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }',
       },
       {
+        name: ["StoreAccountId.toUuid", "StoreAccountId.fromUuid"],
+        desc: l.trans({
+          en: "Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.",
+          ko: "id를 App Store가 구매와 함께 보관하는 UUID에 넣고, 서버에서 다시 꺼냅니다.",
+        }),
+      },
+      {
         name: ["objectify", "plainFieldsOf"],
         desc: l.trans({
           en: "Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.",
@@ -184,7 +191,7 @@ export default page()
       {
         name: "parseSearchParams",
         desc: l.trans({
-          en: "A query string as a record: a key given once is a string, a key given again an array of every value, empty ones included.",
+          en: "A query string as a record: a key given once is a string, one given again an array of every value, empty ones too.",
           ko: "query string을 record로 바꿉니다. 한 번 나온 key는 문자열, 여러 번 나온 key는 빈 값까지 포함한 모든 값의 배열입니다.",
         }),
         example: 'parseSearchParams("?tag=&tag=b&q=x"); // { tag: ["", "b"], q: "x" }',
@@ -196,10 +203,10 @@ export default page()
       {
         name: "interpolateTranslation",
         desc: l.trans({
-          en: "Fills `{name}` placeholders and leaves one whose value is missing as written.",
-          ko: "`{name}` 자리표시자를 채우고, 값이 없는 자리표시자는 그대로 둡니다.",
+          en: "Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is.",
+          ko: "`{name}`, `{n, number}`, `{n, plural, …}`을 `lang`의 규칙으로 채우고, 값이 없으면 그대로 둡니다.",
         }),
-        example: 'interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"',
+        example: 'interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"',
       },
     ];
 
@@ -285,18 +292,21 @@ export default page()
     const phoneRows = [
       { call: 'formatPhone("0101234567")', result: '"010-123-4567"' },
       { call: 'formatPhone("010-123-45678")', result: '"010-1234-5678"' },
-      { call: 'formatPhone("01012345678")', result: '"01012345678"' },
+      { call: 'formatPhone("01012345678")', result: '"010-1234-5678"' },
+      { call: 'formatPhone("+82 10-1234-5678")', result: '"010-1234-5678"' },
+      { call: 'formatPhone("+1 212-555-1234")', result: '"+1 212-555-1234"' },
       { call: 'isPhoneNumber("010-1234-5678")', result: "true" },
       { call: 'isPhoneNumber("031-123-4567")', result: "true" },
       { call: 'isPhoneNumber("01012345678")', result: "false" },
-      { call: 'isPhoneNumber("02-1234-5678")', result: "false" },
+      { call: 'isPhoneNumber("02-1234-5678")', result: "true" },
+      { call: 'isPhoneNumber("+1 415 555 2671")', result: "true" },
     ];
 
     const emailRows = [
       { call: 'isEmail("user@example.com")', result: "true" },
       { call: 'isEmail("user.name@example.co.kr")', result: "true" },
-      { call: 'isEmail("user+tag@example.com")', result: "false" },
-      { call: 'isEmail("user@example.c")', result: "false" },
+      { call: 'isEmail("user+tag@example.com")', result: "true" },
+      { call: 'isEmail("user@example")', result: "false" },
       { call: "isEmail(null)", result: "false" },
     ];
 
@@ -313,8 +323,8 @@ export default page()
         key: "headers",
         type: "HeadersInit",
         desc: l.trans({
-          en: "Sent with every request, and a call's own `headers` win on a clash.",
-          ko: "모든 요청에 실리며, 호출에서 준 `headers`와 겹치면 호출 쪽을 씁니다.",
+          en: "Sent to the server of `baseUrl` only; a call's own `headers` go to any address and win on a clash.",
+          ko: "`baseUrl`의 서버에만 보냅니다. 호출에서 준 `headers`는 어느 주소로든 가고, 겹치면 호출 쪽을 씁니다.",
         }),
       },
       {
@@ -323,6 +333,14 @@ export default page()
         desc: l.trans({
           en: "Aborts a slower request; unset means no limit, and a call's own `timeout` wins.",
           ko: "이보다 오래 걸리는 요청을 중단하며, 없으면 제한이 없고 호출에서 준 `timeout`이 우선합니다.",
+        }),
+      },
+      {
+        key: "name",
+        type: "string",
+        desc: l.trans({
+          en: "A fixed word for the service. On the server its calls then show in traces and metrics.",
+          ko: "서비스를 부르는 고정된 단어입니다. 서버에서 한 호출이 trace와 metrics에 나타납니다.",
         }),
       },
     ];
@@ -637,7 +655,8 @@ removeSink();`}
             code={`import { fetch } from "@libs/shared/client";
 import { sleep } from "akanjs/common";
 
-while (file.status === "uploading") {
+const deadline = Date.now() + pollDeadlineMs;
+while (file.status === "uploading" && Date.now() < deadline) {
   await sleep(1000);
   file = await fetch.file(file.id);
 }`}
@@ -706,15 +725,16 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                 en: (
                   <span>
                     <code>formatPhone</code> adds dashes to a Korean phone number as it is typed, and{" "}
-                    <code>isPhoneNumber</code> accepts only the dashed form. <code>Field.Phone</code> already runs both,
-                    so a form seldom calls them itself.
+                    <code>isPhoneNumber</code> accepts the dashed form, or another country's number behind{" "}
+                    <code>+</code> and its code. <code>Field.Phone</code> already runs both, so a form seldom calls them
+                    itself.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>formatPhone</code>은 입력 중인 한국 전화번호에 대시를 넣고, <code>isPhoneNumber</code>는
-                    대시가 들어간 형식만 통과시킵니다. <code>Field.Phone</code>이 둘 다 이미 쓰므로 폼에서 직접 부를
-                    일은 드뭅니다.
+                    대시가 들어간 형식과, <code>+</code>와 국가 번호로 시작하는 다른 나라 번호를 통과시킵니다.{" "}
+                    <code>Field.Phone</code>이 둘 다 이미 쓰므로 폼에서 직접 부를 일은 드뭅니다.
                   </span>
                 ),
               })}
@@ -725,15 +745,17 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>It counts characters, not area codes.</strong> At 10 characters it splits 3-3-4; at 13 it
-                      drops the dashes and splits 3-4-4. Any other length, 11 bare digits included, comes back
+                      <strong>It counts digits, not area codes.</strong> 10 digits split 3-3-4, and 11 that start with{" "}
+                      <code>0</code> split 3-4-4, whatever spaces, dots or dashes stood between them. <code>+82</code>{" "}
+                      becomes the first <code>0</code>. Anything else, another country's number included, comes back
                       unchanged.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>지역번호가 아니라 글자 수를 봅니다.</strong> 10자면 3-3-4로, 13자면 대시를 지우고 3-4-4로
-                      나눕니다. 대시 없는 11자리를 포함해 다른 길이는 그대로 돌려줍니다.
+                      <strong>지역번호가 아니라 숫자 개수를 봅니다.</strong> 숫자가 10개면 3-3-4로, <code>0</code>으로
+                      시작하는 11개면 3-4-4로 나누며, 사이에 있던 공백, 점, 대시는 따지지 않습니다. <code>+82</code>는
+                      맨 앞 <code>0</code>이 됩니다. 다른 나라 번호를 포함한 나머지는 그대로 돌려줍니다.
                     </span>
                   ),
                 })}
@@ -742,14 +764,14 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Why 10 and 13.</strong> One more digit typed after <code>010-123-4567</code> makes 13
-                      characters, which re-splits it as <code>010-1234-5678</code>.
+                      <strong>A dash can be deleted.</strong> A number left with one dash, as <code>010-12345678</code>,
+                      comes back unchanged, so a person can delete past it.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>10과 13인 이유.</strong> <code>010-123-4567</code> 뒤에 숫자를 하나 더 치면 13자가 되고,
-                      이때 <code>010-1234-5678</code>로 다시 나뉩니다.
+                      <strong>대시는 지울 수 있습니다.</strong> <code>010-12345678</code>처럼 대시가 하나만 남은 번호는
+                      그대로 돌려주므로, 입력하던 사람이 대시를 지나 지울 수 있습니다.
                     </span>
                   ),
                 })}
@@ -759,19 +781,19 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                   en: (
                     <span>
                       <strong>
-                        Seoul's <code>02</code> numbers do not fit.
+                        Seoul's <code>02</code> and the relay numbers of <code>050x</code> are the exception.
                       </strong>{" "}
-                      <code>formatPhone("0212345678")</code> gives <code>021-234-5678</code>, and the dashed{" "}
-                      <code>02</code> form fails <code>isPhoneNumber</code>.
+                      They split after the area code: <code>formatPhone("0212345678")</code> gives{" "}
+                      <code>02-1234-5678</code>, and <code>0507</code> numbers end as <code>0507-1234-5678</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        서울 <code>02</code> 번호는 맞지 않습니다.
+                        서울 <code>02</code>와 안심번호 <code>050x</code>만 예외입니다.
                       </strong>{" "}
-                      <code>formatPhone("0212345678")</code>은 <code>021-234-5678</code>이 되고, 대시를 넣은{" "}
-                      <code>02</code> 번호도 <code>isPhoneNumber</code>를 통과하지 못합니다.
+                      지역번호 뒤에서 나누므로 <code>formatPhone("0212345678")</code>은 <code>02-1234-5678</code>이
+                      되고, <code>0507</code> 번호는 <code>0507-1234-5678</code>이 됩니다.
                     </span>
                   ),
                 })}
@@ -844,36 +866,16 @@ export const General = () => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>
-                        <code>+</code> is not accepted.
-                      </strong>{" "}
-                      Before the <code>@</code> only letters, digits, <code>_</code>, <code>.</code> and <code>-</code>{" "}
-                      may appear, so plus-addressed mail fails.
+                      <strong>It is the rule a model's email field is saved by.</strong> One <code>@</code>, a dot after
+                      it and no space, so plus-addressed mail and every domain pass. It also refuses{" "}
+                      <code>{"<>(),;:"}</code>, quotes and brackets, which a mail header reads as another address.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>
-                        <code>+</code>는 받지 않습니다.
-                      </strong>{" "}
-                      <code>@</code> 앞에는 영문자, 숫자, <code>_</code>, <code>.</code>, <code>-</code>만 올 수 있어서{" "}
-                      <code>+</code>가 들어간 주소는 떨어집니다.
-                    </span>
-                  ),
-                })}
-              </li>
-              <li>
-                {l.trans({
-                  en: (
-                    <span>
-                      <strong>The last domain part needs 2 to 8 characters</strong>, as in <code>.com</code> or{" "}
-                      <code>.co.kr</code>.
-                    </span>
-                  ),
-                  ko: (
-                    <span>
-                      <strong>마지막 도메인 조각은 2~8자여야 합니다.</strong> <code>.com</code>, <code>.co.kr</code>{" "}
-                      같은 형태입니다.
+                      <strong>모델의 이메일 필드가 저장될 때와 같은 규칙입니다.</strong> <code>@</code> 하나, 그 뒤의
+                      점, 공백 없음만 보므로 <code>+</code>가 들어간 주소와 모든 도메인이 통과합니다. 메일 헤더에서 다른
+                      주소로 읽히는 <code>{"<>(),;:"}</code>, 따옴표, 대괄호는 거절합니다.
                     </span>
                   ),
                 })}
@@ -987,6 +989,7 @@ const api = new RestClient({
   baseUrl: "https://api.example.com",
   headers: { "X-Client": "myapp" },
   timeout: 20_000,
+  name: "example",
 });
 
 const user = await api.get<{ id: string; name: string }>("/users/1");
@@ -1005,14 +1008,16 @@ await api.post(
                     <span>
                       <strong>Request body.</strong> A plain object is sent as JSON with{" "}
                       <code>Content-Type: application/json</code>. A string, <code>FormData</code>,{" "}
-                      <code>URLSearchParams</code>, <code>Blob</code> or <code>ArrayBuffer</code> goes as is.
+                      <code>URLSearchParams</code>, <code>Blob</code>, bytes (<code>ArrayBuffer</code>,{" "}
+                      <code>Uint8Array</code>, <code>Buffer</code>) or a <code>ReadableStream</code> goes as is.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>요청 본문.</strong> 평범한 객체는 <code>Content-Type: application/json</code>과 함께
-                      JSON으로 보냅니다. 문자열, <code>FormData</code>, <code>URLSearchParams</code>, <code>Blob</code>,{" "}
-                      <code>ArrayBuffer</code>는 그대로 보냅니다.
+                      JSON으로 보냅니다. 문자열, <code>FormData</code>, <code>URLSearchParams</code>, <code>Blob</code>,
+                      바이트(<code>ArrayBuffer</code>, <code>Uint8Array</code>, <code>Buffer</code>),{" "}
+                      <code>ReadableStream</code>은 그대로 보냅니다.
                     </span>
                   ),
                 })}
@@ -1037,16 +1042,20 @@ await api.post(
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Failure.</strong> A non-2xx status rejects with a plain <code>Error</code> whose message
-                      is the response body. In an adapter, catch it, <code>logger.error</code> it and return{" "}
-                      <code>null</code>.
+                      <strong>Failure.</strong> A non-2xx status rejects with a <code>RestRequestError</code>:{" "}
+                      <code>statusCode</code> is what the service answered, <code>message</code> its body, and{" "}
+                      <code>data</code> has both with the <code>method</code> and <code>host</code>. An endpoint that
+                      lets it pass answers 502, never the 401 for a key of yours, and the log names method, host and
+                      status. In an adapter, catch it, <code>logger.error</code> it and return <code>null</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>실패.</strong> 2xx가 아닌 응답은 본문을 메시지로 담은 평범한 <code>Error</code>로
-                      reject됩니다. 어댑터에서는 잡아서 <code>logger.error</code>로 남기고 <code>null</code>을
-                      돌려줍니다.
+                      <strong>실패.</strong> 2xx가 아닌 응답은 <code>RestRequestError</code>로 reject됩니다.{" "}
+                      <code>statusCode</code>는 상대가 답한 상태, <code>message</code>는 본문이고, <code>data</code>에는
+                      둘과 함께 <code>method</code>, <code>host</code>가 있습니다. 엔드포인트가 그대로 던지면 502로
+                      답하므로 우리 키가 거부된 일이 방문자에게 401로 가지 않고, 로그에는 메서드, 호스트, 상태가
+                      남습니다. 어댑터에서는 잡아서 <code>logger.error</code>로 남기고 <code>null</code>을 돌려줍니다.
                     </span>
                   ),
                 })}
@@ -1056,13 +1065,15 @@ await api.post(
                   en: (
                     <span>
                       <strong>Four verbs only.</strong> There is no <code>patch</code>. <code>options</code> also takes
-                      other <code>fetch</code> settings such as <code>credentials</code> or <code>cache</code>.
+                      other <code>fetch</code> settings such as <code>credentials</code>, <code>cache</code> or{" "}
+                      <code>signal</code>, which ends the request beside <code>timeout</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>메서드는 네 가지뿐입니다.</strong> <code>patch</code>는 없습니다. <code>options</code>에는{" "}
-                      <code>credentials</code>, <code>cache</code> 같은 다른 <code>fetch</code> 설정도 넣을 수 있습니다.
+                      <code>credentials</code>, <code>cache</code>, <code>signal</code> 같은 다른 <code>fetch</code>{" "}
+                      설정도 넣을 수 있습니다. <code>signal</code>은 <code>timeout</code>과 함께 요청을 끝냅니다.
                     </span>
                   ),
                 })}

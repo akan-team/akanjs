@@ -19,10 +19,12 @@ import type {
 
 type ServiceMixinOmitKey =
   | "onInit"
+  | "onServe"
   | "onDestroy"
   | "transaction"
   | "afterCommit"
   | "_libsOnInit"
+  | "_libsOnServe"
   | "_libsOnDestroy"
   | "_preCreate"
   | "_postCreate"
@@ -80,6 +82,11 @@ export type DbFilter<Db extends DatabaseModel> = Db["_Filter"];
 export type DbQuery<Db extends DatabaseModel> = Db["_Query"];
 export type DbSort<Db extends DatabaseModel> = Db["_Sort"];
 
+export interface ServiceUpdateOption {
+  /** Fields the caller left as they were: written only when a hook changes one. */
+  untouched?: readonly string[];
+}
+
 export type DatabaseService<
   T extends string = string,
   Input = any,
@@ -106,7 +113,8 @@ export type DatabaseService<
   __loadMany: (ids: string[]) => Promise<Doc[]>;
   __create: (data: _DataInputOfDoc) => Promise<Doc>;
   __createMany: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
-  __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+  __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
+  __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
   __remove: (id: string) => Promise<Doc>;
   __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
   __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -156,6 +164,9 @@ export type DatabaseService<
   [K in `create${_CapitalizedRefName}Many`]: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
 } & {
   [K in `update${_CapitalizedRefName}`]: (id: string, data: Partial<Doc>) => Promise<Doc>;
+} & {
+  /** Saves what `change` changes on the stored document and returns, with no other write to it in between. */
+  [K in `change${_CapitalizedRefName}`]: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
 } & {
   [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
 } & DatabaseQueryMethods<_Query, _Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc> &

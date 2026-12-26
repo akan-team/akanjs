@@ -22,6 +22,15 @@ type Dict = { [key: string]: PlistValue | undefined };
 const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** The languages UIKit, AppKit and WebKit draw their own texts in. `own` replaces them: mergePlist joins two lists. */
+export const languagePlist = (
+  locales: string[],
+  own: Record<string, PlistValue | undefined> = {},
+): Record<string, PlistValue> => ({
+  CFBundleDevelopmentRegion: own.CFBundleDevelopmentRegion ?? locales[0] ?? "en",
+  CFBundleLocalizations: own.CFBundleLocalizations ?? [...locales],
+});
+
 /**
  * Merges `sources` in order under the rules above; `final` (the app) wins over them without an
  * error, but may not touch `owned` keys. Throws a CliError listing every conflict.

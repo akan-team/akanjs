@@ -51,7 +51,7 @@ interface ProbeSlot {
 }
 
 // Pinned to `process`, as the trace ALS is: the driver may load in the app bundle and the sink in the framework runtime.
-const probeStore = process as unknown as { __akanStatementProbe?: ProbeSlot };
+const probeStore = process as { __akanStatementProbe?: ProbeSlot };
 probeStore.__akanStatementProbe ??= { sink: null, calls: new AsyncLocalStorage<StatementCall>(), schemaEpoch: 0 };
 const probe = probeStore.__akanStatementProbe;
 

@@ -4,13 +4,6 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
   return `import { serviceDictionary } from "akanjs/dictionary";
 import type { NotiEndpoint } from "./noti.signal";
 
-// ===== noti.dictionary.ts =====
-// Convention: <module>.dictionary.ts for a pure service module.
-// Uses serviceDictionary(["en", "ko"]) from akanjs/dictionary — the framework convention for service dictionaries.
-// Unlike modelDictionary, no model/lightModel/query/sort/enum sections (service modules have no DB model).
-// Sections: .endpoint() for signal endpoint names, .translate() for UI messages.
-// Registered by akan sync into dict.ts barrel.
-
 export const dictionary = serviceDictionary(["en", "ko"])
   .endpoint<NotiEndpoint>((fn) => ({
     send: fn(["Send Notification", "알림 보내기"]),

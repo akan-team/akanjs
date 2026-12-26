@@ -72,7 +72,7 @@ export const Order = () => {
   const icecreamOrderForm = st.use.icecreamOrderForm();
   const order = st.tool("createIcecreamOrder", { confirm: true })
     .desc("Place the order in the form.")
-    .exec(() => st.do.createIcecreamOrder());
+    .exec(() => st.do.createIcecreamOrderInForm());
   return (
     <>
       <Field.MultiToggleSelect
@@ -81,7 +81,7 @@ export const Order = () => {
         value={icecreamOrderForm.toppings}
         onChange={st.do.setToppingsOnIcecreamOrder}
       />
-      <Button onClick={order}>{l("icecreamOrder.createIcecreamOrder")}</Button>
+      <Button onClick={order}>{l("base.createModel", { model: l("icecreamOrder.modelName") })}</Button>
     </>
   );
 };
@@ -326,7 +326,8 @@ subpaths and keep the root `akanjs` entrypoint small. The package boundary is pa
 
 ## Open Source Notes
 
-- License: MIT. See [`pkgs/akanjs/LICENSE`](./pkgs/akanjs/LICENSE).
+- License: MIT. See [`LICENSE`](./LICENSE).
+- Security: report a vulnerability privately, as [`SECURITY.md`](./SECURITY.md) says.
 - Repository: [akan-team/akanjs](https://github.com/akan-team/akanjs).
 - Contribution guide: [`pkgs/akanjs/CONTRIBUTING.md`](./pkgs/akanjs/CONTRIBUTING.md).
 - Code of conduct: [`pkgs/akanjs/CODE_OF_CONDUCT.md`](./pkgs/akanjs/CODE_OF_CONDUCT.md).

@@ -1,5 +1,5 @@
 import "../../test/registerDom";
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { act } from "react";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { mount, setTestEnv } from "../testHelpers.fixture";
@@ -32,6 +32,23 @@ describe("ClientSsrBridge", () => {
     });
 
     expect(ShellState.get()).toMatchObject({ pathname: "/en/to", path: "/to", searchParams: { step: "2" } });
+    unmount();
+  });
+
+  test("router.back() gives up a push whose page has not come, and else goes back in the history", () => {
+    const { unmount } = mount(<ClientSsrBridge lang="en" />);
+    const historyBack = spyOn(window.history, "back").mockImplementation(() => undefined);
+    const drop = mock(() => PendingNavigation.clear());
+    act(() => {
+      PendingNavigation.begin("http://localhost/en/to").drop = drop;
+      router.back();
+    });
+    expect([drop.mock.calls.length, historyBack.mock.calls.length]).toEqual([1, 0]);
+    expect(ShellState.get().pathname).toBe("/en/from");
+
+    act(() => void router.back());
+    expect([drop.mock.calls.length, historyBack.mock.calls.length]).toEqual([1, 1]);
+    historyBack.mockRestore();
     unmount();
   });
 

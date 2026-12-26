@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { getDecorators, getModifiers, ts } from "../util/typescript";
 
 const REACT_WRAPPERS = new Set(["memo", "forwardRef", "lazy", "createContext"]);
 const FRESH_COLLECTIONS = new Set(["Map", "Set", "WeakMap", "WeakSet"]);
@@ -73,16 +73,16 @@ export class PartPurity {
   }
 
   ofClass(node: ts.ClassLikeDeclaration): boolean {
-    if (ts.canHaveDecorators(node) && ts.getDecorators(node)?.length) return false;
+    if (ts.canHaveDecorators(node) && getDecorators(node)?.length) return false;
     for (const clause of node.heritageClauses ?? [])
       if (clause.token === ts.SyntaxKind.ExtendsKeyword && !clause.types.every((type) => this.of(type.expression)))
         return false;
     return node.members.every((member) => {
       if (ts.isClassStaticBlockDeclaration(member)) return false;
-      if (ts.canHaveDecorators(member) && ts.getDecorators(member)?.length) return false;
+      if (ts.canHaveDecorators(member) && getDecorators(member)?.length) return false;
       if (member.name && ts.isComputedPropertyName(member.name) && !this.of(member.name.expression)) return false;
       if (!ts.isPropertyDeclaration(member) || !member.initializer) return true;
-      const isStatic = (ts.getModifiers(member) ?? []).some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
+      const isStatic = (getModifiers(member) ?? []).some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
       return !isStatic || this.of(member.initializer);
     });
   }

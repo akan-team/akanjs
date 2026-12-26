@@ -3,7 +3,7 @@ import path from "node:path";
 import { AgentAssets } from "../guideline/agentAssets";
 import { tempDirs, writeText } from "../test/testHelpers";
 import { ErrorCodeReference } from "./errorCodeReference";
-import type { ErrorCodeRow } from "./errorCodeScan";
+import { type ErrorCodeRow, ErrorCodeScan } from "./errorCodeScan";
 
 const akanjsDir = path.resolve(import.meta.dir, "../../../akanjs");
 const target = ErrorCodeReference.target();
@@ -54,7 +54,8 @@ const rowOf = (row: Partial<ErrorCodeRow> & Pick<ErrorCodeRow, "error" | "file">
 });
 
 describe("ErrorCodeReference", () => {
-  const rendered = ErrorCodeReference.render(akanjsDir);
+  const scan = new ErrorCodeScan(akanjsDir);
+  const rendered = ErrorCodeReference.render(akanjsDir, scan);
 
   test("the committed guideline matches the akanjs sources; regenerate with bun run error:codes", async () => {
     expect(await Bun.file(target).text()).toBe(rendered);
@@ -64,7 +65,7 @@ describe("ErrorCodeReference", () => {
     const committed = (await import(path.resolve(akanjsDir, "../../apps/akan/common/errorCodes.ts"))) as {
       errorCodes: unknown;
     };
-    expect(committed.errorCodes).toEqual(ErrorCodeReference.data(akanjsDir));
+    expect(committed.errorCodes).toEqual(ErrorCodeReference.data(akanjsDir, scan));
   });
 
   test("groups the codes of one error, status and source, and reads the base.error keys with both sentences", async () => {

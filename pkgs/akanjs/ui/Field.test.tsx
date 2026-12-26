@@ -30,7 +30,11 @@ beforeAll(async () => {
   const Insight = via(Full, (f) => ({ count: f(Int, { default: 0 }) }));
   ConstantRegistry.buildModel("fieldListItem", Input, Obj, Full, Light, Insight, {});
   registerClientRuntime({
-    usePage: () => ({ path: "/", lang: "en", l: Object.assign((key: string) => key, { _: (key: string) => key }) }),
+    usePage: () => ({
+      path: "/",
+      lang: "en",
+      l: Object.assign((key: string) => key, { _: (key: string) => key, trans: ({ en }: { en: string }) => en }),
+    }),
     fetch: { sortKeyMap: new Map() },
   } as never);
   class ListStore extends store("fieldList" as const, () => ({
@@ -307,5 +311,14 @@ describe("Field.Switch", () => {
     expect(classOf(<Field.Switch value variant="accent" onChange={() => undefined} />)).toContain(
       "data-[state=checked]:bg-accent",
     );
+  });
+
+  test("keeps an edge in the accent variant, whose fill may be the grey of a hovered row", () => {
+    const { container, unmount } = mount(<Field.Switch value variant="accent" onChange={() => undefined} />);
+    const track = container.querySelector('[role="switch"]');
+    expect(track?.className).toContain("data-[state=checked]:border-muted-foreground");
+    expect(track?.className).not.toContain("data-[state=checked]:border-transparent");
+    expect(track?.firstElementChild?.className).toContain("border-muted-foreground");
+    unmount();
   });
 });

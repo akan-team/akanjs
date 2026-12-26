@@ -72,16 +72,16 @@ describe.skipIf(!ConformanceEnv.has("redis away", "redis"))("a Redis that is awa
   });
 
   test("a call waits a moment, the next are refused at once, and nothing refused is written later", async () => {
+    RedisLink.patienceMs = 1_000;
     const cache = await openCache();
     await proxy.refuse();
     await until(() => cache.getClient().status !== "ready");
     const first = await codeOf(cache.incr("t", "a"));
     expect(first.code).toBe("databaseUnreachable");
-    expect(first.ms).toBeGreaterThan(200);
-    expect(first.ms).toBeLessThan(1_000);
+    expect(first.ms).toBeWithin(RedisLink.patienceMs * 0.8, RedisLink.patienceMs * 5);
     const next = await Promise.all([codeOf(cache.incr("t", "a")), codeOf(cache.get("t", "a"))]);
     expect(next.map(({ code }) => code)).toEqual(["databaseUnreachable", "databaseUnreachable"]);
-    expect(Math.max(...next.map(({ ms }) => ms))).toBeLessThan(100);
+    expect(Math.max(...next.map(({ ms }) => ms))).toBeLessThan(RedisLink.patienceMs / 2);
     await proxy.accept();
     await until(async () => (await codeOf(cache.get("t", "a"))).code === "answered");
     expect(await cache.get("t", "a")).toBeUndefined();
@@ -96,12 +96,13 @@ describe.skipIf(!ConformanceEnv.has("redis away", "redis"))("a Redis that is awa
   });
 
   test("a write that was sent and not answered is not called unwritten", async () => {
+    RedisLink.patienceMs = 1_000;
     const cache = await openCache();
     proxy.freeze();
     const [written, read] = await Promise.all([codeOf(cache.set("t", "a", "x")), codeOf(cache.get("t", "a"))]);
     expect(written.code).toBe("databaseUnanswered");
     expect(read.code).toBe("databaseUnreachable");
-    expect((await codeOf(cache.set("t", "b", "x"))).ms).toBeLessThan(100);
+    expect((await codeOf(cache.set("t", "b", "x"))).ms).toBeLessThan(RedisLink.patienceMs / 2);
     proxy.thaw();
     await until(async () => (await codeOf(cache.get("t", "a"))).code === "answered");
     expect([await cache.get<string>("t", "a"), await cache.get<string>("t", "b")]).toEqual(["x", undefined]);

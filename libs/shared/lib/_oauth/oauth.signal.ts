@@ -17,9 +17,11 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
     globalPrefix: false,
     mcp: false,
     path: ".well-known/oauth-authorization-server",
-  }).exec(function () {
-    return this.oauthService.metadata();
-  }),
+  })
+    .with(Req)
+    .exec(async function (req) {
+      return await this.oauthService.metadata(req);
+    }),
 
   authorizeOAuth: query(Any, {
     guards: [Public],
@@ -27,6 +29,7 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
     globalPrefix: false,
     mcp: false,
     path: "oauth/authorize",
+    rateLimit: { calls: 120 },
   })
     .with(Req)
     .with(Account, { nullable: true })
@@ -50,6 +53,8 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
       return await this.oauthService.register(await req.json().catch(() => null), ip);
     }),
 
+  // No `rateLimit` here or on revoke: it counts an address, and a hosted client refreshes for all its people from one.
+  // The service counts what guessing looks like instead, a token no client holds.
   exchangeOAuthToken: mutation(Any, {
     guards: [Public],
     prefix: false,
@@ -58,8 +63,9 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
     path: "oauth/token",
   })
     .with(Req)
-    .exec(async function (req) {
-      return await this.oauthService.exchange(req);
+    .with(Ip, { nullable: true })
+    .exec(async function (req, ip) {
+      return await this.oauthService.exchange(req, ip);
     }),
 
   revokeOAuthToken: mutation(Any, {
@@ -70,8 +76,9 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
     path: "oauth/revoke",
   })
     .with(Req)
-    .exec(async function (req) {
-      return await this.oauthService.revoke(req);
+    .with(Ip, { nullable: true })
+    .exec(async function (req, ip) {
+      return await this.oauthService.revoke(req, ip);
     }),
 
   // The account's own view of its grants, for a connected-apps page. `mcp: false` like the rest: an agent that could

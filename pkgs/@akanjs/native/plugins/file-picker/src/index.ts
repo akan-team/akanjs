@@ -1,15 +1,18 @@
 // A namespace import: under React Server Components (react-server) react has no hooks, and named
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
-import { bytesToBase64, protectLeadingBom } from "../../../packages/core/src/args.ts";
+import { bytesToBase64, isOneOf, protectLeadingBom } from "../../../packages/core/src/args.ts";
 import { DESKTOP_OSES } from "../../../packages/core/src/boot.ts";
 import {
   AkanNativeError,
+  type CallOptions,
   definePlugin,
   type FileRef,
   platform,
   type Plugin,
 } from "../../../packages/core/src/index.ts";
+import { markedOptions, restoreMark } from "../../../packages/core/src/restored.ts";
+import { useRestoreKey } from "../../../packages/react/src/index.ts";
 import { isFileRef } from "./common.ts";
 import { web } from "./web.ts";
 
@@ -40,6 +43,8 @@ export interface PickFilesOptions {
    * originals and each result carries a `grant`; nothing is copied, whatever the file's size.
    */
   forServer?: boolean;
+  /** Names the call for takeRestored(), e.g. "contract". Default: the files are lost when Android ends the app. */
+  restoreKey?: string;
 }
 
 export interface SaveFileOptions {
@@ -74,6 +79,8 @@ export interface PickDirectoryOptions {
   limit?: number;
   /** Desktop only: grant the folder to the app's server and copy nothing (FileRefs serve the originals). */
   forServer?: boolean;
+  /** Names the call for takeRestored(). Default: the files are lost when Android ends the app. */
+  restoreKey?: string;
 }
 
 export interface PickDirectoryResult {
@@ -84,6 +91,25 @@ export interface PickDirectoryResult {
   truncated: boolean;
   /** With forServer: what the app's server exchanges for the folder's path. */
   grant?: string;
+}
+
+export interface TakeRestoredArgs {
+  /** The `restoreKey` of the call. */
+  restoreKey: string;
+}
+
+export interface RestoredFile extends PickedFile {
+  /** Of pickDirectory: relative to the folder, as in DirectoryFile. */
+  path?: string;
+}
+
+export interface RestoredFiles {
+  /** The call the files answer. Absent when there is nothing to take. */
+  method?: "pickFiles" | "pickDirectory";
+  files: RestoredFile[];
+  /** Of pickDirectory: the folder's name, and whether it held more files than the limit. */
+  name?: string;
+  truncated?: boolean;
 }
 
 /**
@@ -102,10 +128,18 @@ export interface FilePickerApi {
   pickFiles(options?: PickFilesOptions): Promise<{ files: PickedFile[] }>;
   saveFile(options: SaveFileOptions): Promise<SaveFileResult>;
   pickDirectory(options?: PickDirectoryOptions): Promise<PickDirectoryResult>;
+  /**
+   * Android ends an app behind a file dialog on a phone short of memory; the files then arrive with nobody waiting.
+   * Ask on the page that would show them: this answers once, with the files of the pickFiles or pickDirectory call that
+   * had this `restoreKey`, for an hour, and to the person who was signed in then (`__AKAN_NATIVE__.person`). A closed
+   * dialog leaves nothing, and saveFile, whose content ended with the app, is not kept.
+   * Only Android keeps an app's dialog when it ends the app: elsewhere UNSUPPORTED, and isSupported() is false.
+   */
+  takeRestored(args: TakeRestoredArgs): Promise<RestoredFiles>;
 }
 
 const handle = definePlugin<FilePickerApi>("file-picker", {
-  methods: ["pickFiles", "saveFile", "pickDirectory"],
+  methods: ["pickFiles", "saveFile", "pickDirectory", "takeRestored"],
   web,
 });
 
@@ -137,17 +171,22 @@ export type FilePicker = Plugin<FilePickerApi>;
 
 /** A grant is for the server a desktop app carries; no other platform has one. */
 function refuseForServer(options: { forServer?: boolean } | undefined): Promise<never> | null {
-  if (options?.forServer !== true || (DESKTOP_OSES as readonly string[]).includes(platform)) return null;
+  if (options?.forServer !== true || isOneOf(DESKTOP_OSES, platform)) return null;
   return Promise.reject(new AkanNativeError("UNSUPPORTED", "forServer needs a desktop app"));
 }
+
+const keepsResults = () => handle.isSupported("takeRestored");
 
 export const filePicker: FilePicker = Object.freeze({
   ...handle,
   pickFiles(options?: PickFilesOptions): Promise<{ files: PickedFile[] }> {
-    return refuseForServer(options) ?? handle.pickFiles(options);
+    return refuseForServer(options) ?? handle.pickFiles(markedOptions(options, keepsResults()));
   },
   pickDirectory(options?: PickDirectoryOptions): Promise<PickDirectoryResult> {
-    return refuseForServer(options) ?? handle.pickDirectory(options);
+    return refuseForServer(options) ?? handle.pickDirectory(markedOptions(options, keepsResults()));
+  },
+  takeRestored({ restoreKey }: TakeRestoredArgs, call?: CallOptions): Promise<RestoredFiles> {
+    return handle.takeRestored({ restoreKey: restoreMark(restoreKey) }, call ?? {});
   },
   saveFile(options: SaveFileOptions): Promise<SaveFileResult> {
     const refused = refuseForServer(options);
@@ -167,15 +206,32 @@ export interface UseFilePicker {
   pending: boolean;
   /** Last failure. Closing a dialog is not a failure. */
   error: AkanNativeError | null;
+  /**
+   * Android: what a call picked before the system ended the app; else null. It goes to the hook with the same
+   * `restoreKey`; without one it is dropped (useRestoreKey).
+   */
+  restored: RestoredFiles | null;
   /** These resolve null on failure (see `error`). */
   pickFiles(options?: PickFilesOptions): Promise<PickedFile[] | null>;
   saveFile(options: SaveFileOptions): Promise<SaveFileResult | null>;
   pickDirectory(options?: PickDirectoryOptions): Promise<PickDirectoryResult | null>;
 }
 
-export function useFilePicker(): UseFilePicker {
+export function useFilePicker({ restoreKey }: { restoreKey?: string } = {}): UseFilePicker {
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<AkanNativeError | null>(null);
+  const [restored, setRestored] = React.useState<RestoredFiles | null>(null);
+  const callKey = useRestoreKey("file-picker", restoreKey, (key) => {
+    if (!keepsResults()) return;
+    filePicker.takeRestored({ restoreKey: key }).then(
+      (result) => result.method && setRestored(result),
+      (e: unknown) => setError(AkanNativeError.from(e)),
+    );
+  });
+  const named = <T extends { restoreKey?: string }>(options: T | undefined) => {
+    const key = callKey();
+    return key === undefined ? options : ({ restoreKey: key, ...options } as T);
+  };
 
   const wrap = React.useCallback(<T>(start: () => Promise<T>): Promise<T | null> => {
     setPending(true);
@@ -202,8 +258,12 @@ export function useFilePicker(): UseFilePicker {
     },
     pending,
     error,
-    pickFiles: React.useCallback((options) => wrap(() => filePicker.pickFiles(options).then((r) => r.files)), [wrap]),
+    restored,
+    pickFiles: React.useCallback(
+      (options) => wrap(() => filePicker.pickFiles(named(options)).then((r) => r.files)),
+      [wrap],
+    ),
     saveFile: React.useCallback((options) => wrap(() => filePicker.saveFile(options)), [wrap]),
-    pickDirectory: React.useCallback((options) => wrap(() => filePicker.pickDirectory(options)), [wrap]),
+    pickDirectory: React.useCallback((options) => wrap(() => filePicker.pickDirectory(named(options))), [wrap]),
   };
 }

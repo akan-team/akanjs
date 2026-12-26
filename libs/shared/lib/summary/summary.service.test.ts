@@ -82,6 +82,20 @@ describe("Summary Service", () => {
     expect(await summaryService.getActiveSummary()).toMatchObject({ activeUser: 3, dormantUser: 3 });
   });
 
+  it("counts a member among the active users, and no unfinished sign-up", async () => {
+    const windows = ["hau", "dau", "wau", "mau"];
+    const activeOf = async () => {
+      const summary = await summaryService.summarize();
+      return windows.map((key) => summary[key]);
+    };
+    const before = await activeOf();
+    await userService.userModel.createUser({ status: "prepare" });
+    expect(await activeOf()).toEqual(before);
+    for (const status of ["active", "dormant", "restricted"] as const)
+      await userService.userModel.createUser({ status });
+    expect(await activeOf()).toEqual(before.map((num) => num + 3));
+  });
+
   it("keeps one active row, typed active, even after finding an older one of another type", async () => {
     await summaryService.summaryModel.createSummary({ type: "non-periodic", status: "active" });
     await summaryService.makeSummary();

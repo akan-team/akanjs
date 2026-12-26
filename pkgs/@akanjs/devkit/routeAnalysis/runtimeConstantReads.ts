@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { type RuntimeConstantEntry, RuntimeConstantFacts } from "./runtimeConstantFacts";
 import type { RuntimeNameTable, RuntimeOwner } from "./runtimeNameTable";
 import { climb, memberName, type PositionedProblem, problemAt, sortedProblems, staticName } from "./runtimeSyntax";

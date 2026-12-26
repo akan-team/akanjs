@@ -291,15 +291,15 @@ export default page()
                 en: (
                   <span>
                     <code>Service.Util.tsx</code> holds a small client control, such as a button, that runs one of a
-                    service module's endpoints. Not one of the eight service modules in this workspace has this file,
-                    and that is by design, not a gap waiting to be filled.
+                    service module's endpoints. Most service modules have none, by design: in the shared library only{" "}
+                    <code>_sign</code> and <code>_remote</code> do.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>Service.Util.tsx</code>는 service module의 endpoint 하나를 실행하는 버튼 같은 작은 클라이언트
-                    컨트롤을 담습니다. 이 워크스페이스의 service module 여덟 개 중 이 파일을 가진 것은 하나도 없습니다.
-                    언젠가 채워야 할 빈칸이 아니라 의도된 결과입니다.
+                    컨트롤을 담습니다. 대부분의 service module에는 이 파일이 없고, 그것이 의도입니다. shared
+                    라이브러리에서도 <code>_sign</code>과 <code>_remote</code>에만 있습니다.
                   </span>
                 ),
               })}

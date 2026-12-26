@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { isUseClient, loaderFor } from "./moduleSyntax";
 
 const IMPLICIT_ROOT_LAYOUT_RE =
@@ -18,8 +18,7 @@ export function toClientReferencePath(absPath: string, workspaceRoot: string): s
 }
 
 const starReexportSpecifiers = (source: string, filePath: string) =>
-  ts
-    .createSourceFile(filePath, source, ts.ScriptTarget.Latest)
+  parseSourceWithoutParents(filePath, source)
     .statements.filter(
       (statement): statement is ts.ExportDeclaration & { moduleSpecifier: ts.StringLiteral } =>
         ts.isExportDeclaration(statement) &&
@@ -29,6 +28,15 @@ const starReexportSpecifiers = (source: string, filePath: string) =>
         ts.isStringLiteral(statement.moduleSpecifier),
     )
     .map((statement) => statement.moduleSpecifier.text);
+
+//? The transpiler takes a text without its path, and says `input.tsx` of any it cannot parse.
+const inFile = (error: unknown, filePath: string) => {
+  for (const message of error instanceof AggregateError ? error.errors : [error]) {
+    const { position } = message as { position?: { file: string } | null };
+    if (position) position.file = filePath;
+  }
+  return error;
+};
 
 // `Bun.Transpiler.scan` reports no name through `export *`, so the server could register none of a star's names as
 // client references; they would be undefined in a server component. Refused as Next.js refuses it.
@@ -44,7 +52,11 @@ export const scanUseClientExports = (source: string, filePath: string, workspace
         `declares, and a star re-export declares none. Re-export them by name — \`export { … } from ${JSON.stringify(stars[0])}\`.`,
     );
   }
-  return new Bun.Transpiler({ loader: loaderFor(filePath) }).scan(source).exports;
+  try {
+    return new Bun.Transpiler({ loader: loaderFor(filePath) }).scan(source).exports;
+  } catch (error) {
+    throw inFile(error, filePath);
+  }
 };
 
 /** `null` unless `source` is a `"use client"` module; the stub source is valid under loader `"ts"`. */

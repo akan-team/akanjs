@@ -280,7 +280,7 @@ export class AkanCodeSummary {
             { role: "system", content: systemPrompt, timestamp: 0 },
             { role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() },
           ],
-        } as unknown as Parameters<StreamFn>[1];
+        } as Parameters<StreamFn>[1];
         const level = current.thinkingLevel;
         const stream = await current.agent.streamFunction(model, context, {
           signal,

@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as base from "akanjs/base";
-import { dayjs } from "akanjs/base";
 import { Logger, type LoggerSinkEntry } from "akanjs/common";
 import { type ModulesOptions, option } from "../lib/option";
 import { jwtSign } from "./jwt";
@@ -92,17 +91,17 @@ describe("resolveJwtSecret", () => {
 
   test("prefers JWT_SECRET env over configured and generated secrets", () => {
     process.env.JWT_SECRET = "from-env";
-    expect(resolveJwtSecret("akasys", "local", "from-config", "repo")).toBe("from-env");
+    expect(resolveJwtSecret("portal", "local", "from-config", "repo")).toBe("from-env");
   });
 
   test("uses configured secret when JWT_SECRET is unset", () => {
     delete process.env.JWT_SECRET;
-    expect(resolveJwtSecret("akasys", "local", "from-config", "repo")).toBe("from-config");
+    expect(resolveJwtSecret("portal", "local", "from-config", "repo")).toBe("from-config");
   });
 
   test("falls back to generateJwtSecret with the same seed", () => {
     delete process.env.JWT_SECRET;
-    expect(resolveJwtSecret("akasys", "local", undefined, "repo")).toBe(generateJwtSecret("akasys", "local", "repo"));
+    expect(resolveJwtSecret("portal", "local", undefined, "repo")).toBe(generateJwtSecret("portal", "local", "repo"));
   });
 });
 
@@ -153,10 +152,10 @@ describe("resolveJwt", () => {
 
   test("reads the second credential only after this app's own token past its expiry", async () => {
     const claims = { appName: "resolvejwt", environment: "local", tokenType: "access" };
-    const past = { expiresAt: dayjs().subtract(1, "minute") };
+    const past = { expiresAt: base.dayjs().subtract(1, "minute") };
     const second = `Bearer ${await jwtSign({ ...claims, sid: "second" }, secret)}`;
-    const read = async (first: string) =>
-      await resolveJwt<typeof anonymous>(secret, `Bearer ${first}`, anonymous, second);
+    const read = async (first: string, then: string | undefined = second) =>
+      await resolveJwt<typeof anonymous>(secret, `Bearer ${first}`, anonymous, then);
 
     expect(await read(await jwtSign({ ...claims, sid: "first" }, secret, past))).toMatchObject({ sid: "second" });
     expect(await read(await jwtSign({ ...claims, sid: "first" }, secret))).toMatchObject({ sid: "first" });
@@ -168,10 +167,27 @@ describe("resolveJwt", () => {
       await jwtSign({ ...claims, environment: "main" }, secret, past),
     ])
       expect(await read(refused)).toBe(anonymous);
-    expect(
-      await resolveJwt(secret, `Bearer ${await jwtSign(claims, secret, past)}`, anonymous, "Bearer not-a-token"),
-    ).toBe(anonymous);
+    expect(await read(await jwtSign(claims, secret, past), "Bearer not-a-token")).toBe(anonymous);
     expect(await resolveJwt(secret, `Bearer ${await jwtSign(claims, secret, past)}`, anonymous)).toBe(anonymous);
+  });
+
+  test("reads no second credential of someone else than the one the first was signed for", async () => {
+    const claims = { appName: "resolvejwt", environment: "local", tokenType: "access" };
+    const past = { expiresAt: base.dayjs().subtract(1, "minute") };
+    const read = async (first: object, then: object) =>
+      await resolveJwt<typeof anonymous & { self?: object }>(
+        secret,
+        `Bearer ${await jwtSign({ ...claims, ...first }, secret, past)}`,
+        anonymous,
+        `Bearer ${await jwtSign({ ...claims, ...then }, secret)}`,
+      );
+    const [ann, ben, root] = [{ id: "ann" }, { id: "ben" }, { id: "root" }];
+
+    expect(await read({ self: ann }, { self: ben })).toBe(anonymous);
+    expect(await read({ self: ann, me: root }, { self: ben, me: root })).toBe(anonymous);
+    expect(await read({ me: root }, { me: ben })).toBe(anonymous);
+    expect(await read({ self: ann }, { self: ann, me: root })).toMatchObject({ self: ann, me: root });
+    expect(await read({ self: ann, me: root }, { self: ann })).toMatchObject({ self: ann });
   });
 
   test("stays anonymous for every header /mcp's bearer check reads no token from", async () => {

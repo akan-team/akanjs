@@ -15,6 +15,7 @@ import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { fieldListExpectation, fieldValueExpectation } from "./fieldConstraint";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
+import { mapEntriesOf } from "./mapEntries";
 import type { BaseObject, DefaultOf } from "./types";
 import type { ConstantModelRef } from "./via";
 
@@ -87,12 +88,11 @@ const purify = (entry: FieldPlanEntry, value: unknown, self: Record<string, unkn
     return value.map((v): unknown => purify(entry, v, v, arrDepth - 1));
   }
   if (entry.isMap && entry.of) {
-    const purifyFn = PrimitiveRegistry.has(entry.of as Cls)
-      ? getPurifyFn(entry.of as Cls)
-      : (value: unknown) => makePurify(entry.of as ConstantModelRef)(value as object);
-    return Object.fromEntries(
-      [...(value as Map<string, unknown>).entries()].map(([key, val]) => [key, applyFnToArrayObjects(val, purifyFn)]),
-    );
+    const [valueRef] = getNonArrayModel(entry.of as Cls);
+    const purifyFn = PrimitiveRegistry.has(valueRef)
+      ? getPurifyFn(valueRef)
+      : (value: unknown) => makePurify(valueRef as unknown as ConstantModelRef)(value as object);
+    return Object.fromEntries(mapEntriesOf(value).map(([key, val]) => [key, applyFnToArrayObjects(val, purifyFn)]));
   }
   if (entry.isClass) return makePurify(field.modelRef)(value as object, true) as object;
   if (field.modelRef === Date && dayjs(value as Date).isBefore(dayjs(new Date("0000"))))
@@ -119,7 +119,7 @@ export const makePurify = <I>(modelRef: ConstantModelRef<I>): PurifyFunc<I> =>
     try {
       if (isChild && !ConstantRegistry.isScalar(modelRef)) {
         const id = self.id as string;
-        if (!id) throw new ConstantValueError("missingValue", `Invalid Value (No ID) for id ${modelRef}`);
+        if (!id) throw new ConstantValueError("missingValue", `Invalid Value (No ID) for id ${modelRef.name}`);
         return id;
       }
       const result: Record<string, unknown> = {};

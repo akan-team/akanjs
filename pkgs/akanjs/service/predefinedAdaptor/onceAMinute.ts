@@ -3,7 +3,7 @@ export class OnceAMinute {
   readonly #lastAt = new Map<string, number>();
 
   allows(what: string): boolean {
-    const now = Date.now();
+    const now = performance.now();
     if (now - (this.#lastAt.get(what) ?? Number.NEGATIVE_INFINITY) < 60_000) return false;
     this.#lastAt.set(what, now);
     return true;

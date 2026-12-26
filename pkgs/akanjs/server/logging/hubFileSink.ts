@@ -14,7 +14,7 @@ export class HubFileSink {
   #subscription: { unsubscribe(): void } | null;
 
   constructor(hub: LogHub, writer: RotatingLogWriter, { minSev, json }: HubFileSinkOptions) {
-    //? The folded view, not every record: one appendFile per line cannot drain a hot loop, and folding caps it.
+    //? The folded view, not every record: a hot loop would push every other line out of the files that are kept.
     this.#subscription = hub.subscribe({ minSev }, (entry) => {
       writer.write(
         HubFileSink.processKey(entry),

@@ -38,6 +38,7 @@ import {
   type WorkflowPrimitiveOperations,
   type WorkflowRunArtifact,
   type WorkflowSpec,
+  workflowStatus,
   workflowTargetDiagnostics,
   type WorkflowValidationCommandExecutor,
   type WorkflowValidationKind,
@@ -336,6 +337,23 @@ export class WorkflowRunner extends runner("workflow") {
     return format === "json" ? jsonText(plan) : renderWorkflowPlan(plan);
   }
 
+  static async #tryEdit(workspace: Workspace, spec: WorkflowSpec, plan: WorkflowPlan): Promise<WorkflowPlan> {
+    if (spec.name !== "add-field" && spec.name !== "add-enum-field") return plan;
+    if (workflowStatus(plan.diagnostics) === "failed") return plan;
+    const primitives = CommandContainer.get(PrimitiveScript);
+    const operations: WorkflowPrimitiveOperations = {
+      ...WorkflowRunner.operations(workspace),
+      addField: (input) => primitives.addField(workspace, input, { dryRun: true }),
+      addEnumField: (input) => primitives.addEnumField(workspace, input, { dryRun: true }),
+    };
+    const results = await Promise.all(spec.steps.map(async (step) => await step.run?.(plan, operations)));
+    const errors = results
+      .flatMap((result) => result?.diagnostics ?? [])
+      .filter((diagnostic) => diagnostic.severity === "error");
+    if (!errors.length) return plan;
+    return { ...plan, predictedChanges: [], recommendations: [], diagnostics: [...plan.diagnostics, ...errors] };
+  }
+
   async planReport(
     workflow: string,
     inputs: WorkflowPlanInputs,
@@ -343,11 +361,9 @@ export class WorkflowRunner extends runner("workflow") {
   ): Promise<WorkflowPlan> {
     const spec = getWorkflowSpec(workflowSpecs, workflow);
     if (!spec) throw new Error(`Unknown workflow: ${workflow}. Run \`akan workflow list\` to see available workflows.`);
-    const plan = await inspectWorkflowPlan(
-      workspace ?? WorkspaceExecutor.fromRoot(),
-      spec,
-      createWorkflowPlan(spec, compactWorkflowInputs(inputs)),
-    );
+    const target = workspace ?? WorkspaceExecutor.fromRoot();
+    const planned = createWorkflowPlan(spec, compactWorkflowInputs(inputs));
+    const plan = await WorkflowRunner.#tryEdit(target, spec, await inspectWorkflowPlan(target, spec, planned));
     if (out) {
       const outPath = resolvePath(out);
       await mkdir(path.dirname(outPath), { recursive: true });

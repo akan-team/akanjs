@@ -1,9 +1,10 @@
 import { GENERATED_ROOT_LAYOUT_EXPORTS, getRouteExports } from "akanjs/common";
-import ts from "typescript";
+import { getModifiers, parseSource, ts } from "../util/typescript";
+import { DevOnlyConfig } from "./devOnlyConfig";
 
 /** What the build needs out of a route module without evaluating it. */
 export interface RouteSourceInfo {
-  /** `.config({ devOnly: true })` on the chain, read straight off the AST. */
+  /** `.config({ devOnly: true })` anywhere on the chain, read straight off the AST. */
   devOnly: boolean;
   chain: RouteSourceChain;
 }
@@ -32,13 +33,25 @@ const chainRoots = new Set(["page", "layout", "rootLayout"]);
 // Import dynamically: it pulls in `typescript` (+65MB resident). `Bun.Transpiler.scan()` reports only export names,
 // too little for these checks.
 export class RouteSourceValidator {
+  /** The convention the file breaks comes back as `refusal`, for a caller that goes on to the next file. */
+  static tryRouteSourceExports(
+    ...file: Parameters<typeof RouteSourceValidator.validateRouteSourceExports>
+  ): { info: RouteSourceInfo } | { refusal: string } {
+    try {
+      return { info: RouteSourceValidator.validateRouteSourceExports(...file) };
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("[route-convention]")) return { refusal: error.message };
+      throw error;
+    }
+  }
+
   static validateRouteSourceExports(
     source: string,
     filePath: string,
     kind: "page" | "layout",
     options: { rootLayout?: boolean; pattern?: string } = {},
   ): RouteSourceInfo {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     const allowed = getRouteExports(kind, { rootLayout: options.rootLayout });
     const exported = new Set<string>();
     const assertExport = (name: string) => {
@@ -66,7 +79,7 @@ export class RouteSourceValidator {
         }
         continue;
       }
-      const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+      const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
       const isExported = modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
       if (!isExported) continue;
       const isDefault = modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ?? false;
@@ -91,7 +104,7 @@ export class RouteSourceValidator {
     const chain = RouteSourceValidator.#readChain(sourceFile, filePath);
     if (!chain)
       throw new Error(
-        `[route-convention] ${filePath} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see the "Migrating page/" recipe`,
+        `[route-convention] ${filePath} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see "Migrating page/" in \`akan guideline show workspaceRecipes\``,
       );
     const named = [...exported].filter((name) => name !== "default");
     if (named.length)
@@ -126,7 +139,7 @@ export class RouteSourceValidator {
         );
       if (!ts.isExportAssignment(statement) || statement.isExportEquals) continue;
       const walked = RouteSourceValidator.#walkChain(RouteSourceValidator.unwrapExpression(statement.expression));
-      return walked ? RouteSourceValidator.#chainOf(walked.kind, walked.stages, filePath) : null;
+      return walked ? RouteSourceValidator.#chainOf(walked.kind, walked.stages, sourceFile, filePath) : null;
     }
     return null;
   }
@@ -180,7 +193,13 @@ export class RouteSourceValidator {
     );
   }
 
-  static #chainOf(kind: RouteSourceChain["kind"], stages: RouteChainStage[], filePath: string) {
+  static #chainOf(
+    kind: RouteSourceChain["kind"],
+    stages: RouteChainStage[],
+    sourceFile: ts.SourceFile,
+    filePath: string,
+  ) {
+    const config = new DevOnlyConfig(sourceFile, filePath);
     const params: string[] = [];
     const apps: string[] = [];
     const search: string[] = [];
@@ -203,8 +222,7 @@ export class RouteSourceValidator {
       else if (stage.name === "search") {
         const first = stage.args[0];
         if (first && ts.isStringLiteralLike(first)) search.push(first.text);
-      } else if (stage.name === "config")
-        devOnly = RouteSourceValidator.#devOnlyOf(RouteSourceValidator.unwrapExpression(stage.args[0]), filePath);
+      } else if (stage.name === "config") devOnly = config.isDevOnly(stage.args[0]) || devOnly;
     }
     return { kind, params, prompt, apps, search, guarded, devOnly };
   }
@@ -230,23 +248,6 @@ export class RouteSourceValidator {
       );
   }
 
-  static #devOnlyOf(config: ts.Expression | undefined, filePath: string): boolean {
-    if (!config || !ts.isObjectLiteralExpression(config)) return false;
-    for (const property of config.properties) {
-      if (!ts.isPropertyAssignment(property)) continue;
-      const name = property.name;
-      const key = ts.isIdentifier(name) ? name.text : ts.isStringLiteral(name) ? name.text : null;
-      if (key !== "devOnly") continue;
-      const value = RouteSourceValidator.unwrapExpression(property.initializer);
-      if (value?.kind === ts.SyntaxKind.TrueKeyword) return true;
-      if (value?.kind === ts.SyntaxKind.FalseKeyword) return false;
-      throw new Error(
-        `[route-convention] devOnly must be a literal true or false in ${filePath} — the build reads it without evaluating the module`,
-      );
-    }
-    return false;
-  }
-
   static unwrapExpression(expression?: ts.Expression): ts.Expression | undefined {
     let current = expression;
     while (
@@ -260,7 +261,7 @@ export class RouteSourceValidator {
 
   // A logic-free manifest: imports plus one `export default override({ ... })`; `override` types the slots.
   static validateOverridesSourceExports(source: string, filePath: string) {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     const fail = (message: string): never => {
       throw new Error(`[route-convention] ${message}: ${filePath}`);
     };

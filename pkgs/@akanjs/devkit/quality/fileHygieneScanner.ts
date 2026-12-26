@@ -1,5 +1,5 @@
 import { moduleRoleOf, moduleUiRoleOf } from "akanjs/common";
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { MaintainabilityLimits } from "./maintainabilityLimits";
 import { QualityRules } from "./qualityRules";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";

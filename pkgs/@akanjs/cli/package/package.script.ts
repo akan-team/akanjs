@@ -1,4 +1,5 @@
 import { type Pkg, script, type Workspace } from "@akanjs/devkit/command";
+import { NewName } from "@akanjs/devkit/workflow/newName";
 import { assertPackageName } from "@akanjs/devkit/workflow/plainName";
 import { PackageRunner } from "./package.runner";
 
@@ -8,6 +9,7 @@ export class PackageScript extends script("package", [PackageRunner]) {
   }
   async createPackage(workspace: Workspace, pkgName: string) {
     assertPackageName(pkgName);
+    NewName.assert(NewName.pkgProblem(pkgName, await NewName.takenBeside(workspace, "pkg")));
     const spinner = workspace.spinning(`Creating package in pkgs/${pkgName}...`);
     await this.packageRunner.createPackage(workspace, pkgName);
     spinner.succeed(`Package in pkgs/${pkgName} is created`);

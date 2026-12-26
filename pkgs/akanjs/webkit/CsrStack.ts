@@ -2,13 +2,16 @@ import {
   csrLocation,
   type CsrNavigationPhase,
   type CsrPageType,
+  type CsrStackAccount,
   type CsrStackEntry,
   type History,
   type Location,
 } from "akanjs/client";
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
-import { sessionIdentity } from "../client/sessionIdentity";
+import { sessionAccount } from "../client/sessionIdentity";
+import { pageStorage } from "../common/pageStorage";
 import { CsrGuards } from "./CsrGuards";
+import { CsrServer } from "./CsrServer";
 
 interface CsrStackState {
   history: History;
@@ -49,7 +52,7 @@ export class CsrStack {
   /** Kept per tab, so a reload — or a WebView whose content process died and reloaded — gets its stack back. */
   static save(history: History) {
     const stack = CsrStack.#storable(history);
-    if (stack) CsrStack.#write(sessionStorage, CsrStack.#storageKey, stack);
+    if (stack) CsrStack.#write("sessionStorage", CsrStack.#storageKey, stack);
   }
 
   /**
@@ -61,8 +64,8 @@ export class CsrStack {
     const stack = CsrStack.#storable(history);
     const target = window.__AKAN_MOBILE_TARGET__?.name;
     if (!stack || !target) return;
-    const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionIdentity(), target };
-    CsrStack.#write(localStorage, CsrStack.#keptKey, kept);
+    const kept: KeptStack = { ...stack, savedAt: Date.now(), account: sessionAccount(), target };
+    CsrStack.#write("localStorage", CsrStack.#keptKey, kept);
   }
 
   static #storable(history: History): StoredStack | null {
@@ -73,9 +76,9 @@ export class CsrStack {
     return entries.length === history.locations.length ? { idx: history.idx, entries } : null;
   }
 
-  static #write(storage: Storage, key: string, stack: StoredStack) {
+  static #write(kind: "localStorage" | "sessionStorage", key: string, stack: StoredStack) {
     try {
-      storage.setItem(key, JSON.stringify(stack));
+      pageStorage(kind)?.setItem(key, JSON.stringify(stack));
     } catch {
       // Storage refused (quota, a locked-down WebView): the stack simply starts over after a reload.
     }
@@ -100,7 +103,7 @@ export class CsrStack {
     } catch {
       return false;
     }
-    CsrStack.#write(sessionStorage, CsrStack.#storageKey, { idx: entries.length - 1, entries });
+    CsrStack.#write("sessionStorage", CsrStack.#storageKey, { idx: entries.length - 1, entries });
     return true;
   }
 
@@ -116,7 +119,7 @@ export class CsrStack {
     try {
       const kept = JSON.parse(localStorage.getItem(CsrStack.#keptKey) ?? "null") as KeptStack | null;
       if (!kept || !Array.isArray(kept.entries) || !Number.isInteger(kept.idx) || !kept.entries[kept.idx]) return null;
-      const account = sessionIdentity();
+      const account = sessionAccount();
       const isFresh = Date.now() - kept.savedAt < CsrStack.resumeLimitMs;
       const isSame = account !== "anon" && kept.account === account;
       return isFresh && isSame && kept.target === window.__AKAN_MOBILE_TARGET__?.name ? kept : null;
@@ -173,18 +176,26 @@ export class CsrStack {
   /**
    * When `token` names another account than the one the stack's pages were drawn for, every page but the one on screen
    * is drawn again for the new account — the one under it at once, the rest when they are shown — and that one stays
-   * until it is left. A token refreshed for the same account changes nothing.
+   * until it is left. A token refreshed for the same account changes nothing; another server changes them all, and the
+   * page on screen is left even for the same address.
    */
   static redrawFor(history: History, current: Location, token: string | null) {
-    const account = history.account ?? { token, generation: 0 };
+    const server = CsrServer.active;
+    const account = history.account ?? { token, server, generation: 0 };
     history.account = account;
-    if (CsrStack.#isSameAccount(account.token, token)) return false;
+    const isMoved = (account.server ?? null) !== server;
+    if (!isMoved && CsrStack.#isSameAccount(account.token, token)) return false;
     history.dormant ??= new Set();
     for (const kept of [...history.locations, ...history.cachedLocationMap.values()])
       if (kept.entryId && kept.entryId !== current.entryId) history.dormant.add(kept.entryId);
     const key = CsrStack.keyOf(current);
-    const leaving = account.leaving?.key === key ? account.leaving : { key, generation: account.generation };
-    history.account = { token, generation: account.generation + 1, leaving };
+    const kept = account.leaving && CsrStack.#isLeaving(account.leaving, current) ? account.leaving : null;
+    const leaving = kept ?? { key, generation: account.generation };
+    history.account = { token, server, generation: account.generation + 1, leaving };
+    if (!isMoved) return true;
+    //? Whatever server its last run asked, what is on screen as the server changes is of the last one.
+    CsrServer.noteAs(current.entryId, account.server ?? null);
+    leaving.entryId = current.entryId;
     return true;
   }
 
@@ -206,19 +217,27 @@ export class CsrStack {
   }
 
   static leave(history: History, current: Location) {
-    if (history.account?.leaving && history.account.leaving.key !== CsrStack.keyOf(current))
+    if (history.account?.leaving && !CsrStack.#isLeaving(history.account.leaving, current))
       delete history.account.leaving;
   }
 
+  static #isLeaving({ key, entryId }: NonNullable<CsrStackAccount["leaving"]>, location: Location) {
+    return key === CsrStack.keyOf(location) && (!entryId || entryId === location.entryId);
+  }
+
   static entriesOf(state: CsrStackState): CsrStackEntry[] {
-    const { account } = state.history;
-    const drawn = (entry: CsrStackEntry) => {
-      const kept = account?.leaving?.key === entry.key && (entry.pageType === "current" || state.phase !== "idle");
-      const generation = (kept ? account?.leaving?.generation : account?.generation) ?? 0;
-      return generation ? { ...entry, key: `${generation}:${entry.key}` } : entry;
-    };
-    //? Sorted by key so a page keeps its place among its siblings however its role changes.
-    return [...CsrStack.#claimed(state).values()].sort((a, b) => (a.key < b.key ? -1 : 1)).map(drawn);
+    //? Sorted by the page's own key so it keeps its place among its siblings however its role changes.
+    const placeOf = ({ key, location }: CsrStackEntry) => `${CsrStack.keyOf(location)} ${key}`;
+    return [...CsrStack.#claimed(state).values()].sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1));
+  }
+
+  /** The key a page is mounted under: of its generation, the page on screen at the last change keeping its own. */
+  static #mountKeyOf({ history: { account }, phase }: CsrStackState, location: Location, pageType: CsrPageType) {
+    const key = CsrStack.keyOf(location);
+    const { leaving } = account ?? {};
+    const kept = !!leaving && CsrStack.#isLeaving(leaving, location) && (pageType === "current" || phase !== "idle");
+    const generation = (kept ? leaving.generation : account?.generation) ?? 0;
+    return generation ? `${generation}:${key}` : key;
   }
 
   /**
@@ -242,14 +261,19 @@ export class CsrStack {
   }
 
   static holds(state: CsrStackState, target: Location) {
-    return CsrStack.#claimed(state).has(CsrStack.keyOf(target));
+    return CsrStack.#claimed(state).has(CsrStack.#mountKeyOf(state, target, "current"));
   }
 
-  static #claimed({ history, location, prevLocation, pendingLocation, phase }: CsrStackState) {
+  static #claimed(state: CsrStackState) {
+    const { history, location, prevLocation, pendingLocation, phase } = state;
     const entries = new Map<string, CsrStackEntry>();
+    //? A `cache` page visited twice is one entry, which a page kept through a change of account would mount twice.
+    const claimed = new Set<string>();
     const claim = (entryLocation: Location, pageType: CsrPageType, zIndex: number) => {
-      const key = CsrStack.keyOf(entryLocation);
-      if (!entries.has(key)) entries.set(key, { key, location: entryLocation, pageType, zIndex });
+      const key = CsrStack.#mountKeyOf(state, entryLocation, pageType);
+      if (entries.has(key) || (entryLocation.entryId && claimed.has(entryLocation.entryId))) return;
+      entries.set(key, { key, location: entryLocation, pageType, zIndex });
+      if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
     claim(location, "current", history.idx);
     if (prevLocation) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
@@ -258,7 +282,8 @@ export class CsrStack {
     let retained = 0;
     for (let idx = history.idx - 1; idx >= 0 && retained < CsrStack.retainLimit; idx -= 1) {
       const kept = history.locations[idx];
-      if (kept.pathRoute.pageState.cache || dormant(kept) || entries.has(CsrStack.keyOf(kept))) continue;
+      if (kept.pathRoute.pageState.cache || dormant(kept) || entries.has(CsrStack.#mountKeyOf(state, kept, "cached")))
+        continue;
       claim(kept, "cached", 0);
       retained += 1;
     }

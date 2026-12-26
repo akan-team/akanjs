@@ -41,7 +41,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : ClipboardP
         Thread {
             val text = try {
                 item.coerceToText(context.activity)?.toString() ?: ""
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // OutOfMemoryError too: it would end the app
                 Log.w("AkanNative", "clipboard: coercing the clip to text failed", e)
                 ""
             }
