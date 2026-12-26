@@ -135,6 +135,16 @@ export interface LlmAdaptor {
   readonly accepts?: LlmAccepts;
   /** Omitted means nothing is known. */
   readonly limits?: LlmLimits;
+  /** Omitted means a model outside this server's network that no address is listed for. */
+  readonly fileSource?: LlmFileSource;
+}
+
+/** Whose server requests a file sent by its address, and so which addresses a relayed turn may hand it. */
+export interface LlmFileSource {
+  /** Where `chat` sends a turn. */
+  host: string;
+  /** `LlmOption.fileOrigins`. */
+  origins?: readonly string[];
 }
 
 /**
@@ -169,6 +179,14 @@ export interface LlmOption {
    * likes while pieces of it arrive, a ping included. A plain one says nothing before its end, so this is all it gets.
    */
   timeoutMs?: number;
+  /**
+   * Addresses a file in a chat may be sent by, `https://cdn.example.com` or one with a path, besides those this app
+   * and its storage serve stored files under; `"*"` is every public one. This app's own host counts with a path only,
+   * as another of its routes may redirect. A model outside this server's network takes every public address unasked.
+   * One inside it, whose `host` resolves to a private address, takes only these: any other file is sent as its bytes,
+   * or named to the model as not read.
+   */
+  fileOrigins?: string[];
 }
 
 export const llmTimeoutMs = 120_000;

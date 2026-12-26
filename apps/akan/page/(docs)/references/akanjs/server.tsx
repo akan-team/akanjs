@@ -395,8 +395,8 @@ export default page()
         key: "AKAN_MAX_WEBSOCKETS",
         type: "number",
         desc: l.trans({
-          en: "Most WebSockets a gateway holds at once. The next one gets 503.",
-          ko: "gateway가 동시에 유지하는 WebSocket의 최대 수입니다. 넘으면 503으로 답합니다.",
+          en: "Most WebSockets a server holds at once. The next one gets 503.",
+          ko: "서버가 동시에 유지하는 WebSocket의 최대 수입니다. 넘으면 503으로 답합니다.",
         }),
       },
       {
@@ -464,6 +464,33 @@ export default page()
     ];
 
     const gatewayEnvRows = [
+      {
+        key: "AKAN_MAX_OPEN_REQUESTS",
+        type: "number",
+        default: "512 per GB, 256 to 4096",
+        desc: l.trans({
+          en: "Most requests under way at once. The next one gets 503. At most one in eight may be a long answer, such as a video.",
+          ko: "동시에 처리하는 요청의 최대 수입니다. 넘으면 503으로 답합니다. 동영상처럼 긴 응답은 많아야 그중 8분의 1입니다.",
+        }),
+      },
+      {
+        key: "AKAN_MAX_OPEN_REQUESTS_PER_IP",
+        type: "number | off",
+        default: "as many as are free",
+        desc: l.trans({
+          en: "The same for one address. The next one gets 429. Set `off` when your proxy does not pass the caller's address on.",
+          ko: "주소 하나에 적용하는 최대 수입니다. 넘으면 429로 답합니다. 프록시가 호출자 주소를 넘기지 않으면 `off`로 둡니다.",
+        }),
+      },
+      {
+        key: "BUN_CONFIG_MAX_HTTP_REQUESTS",
+        type: "number",
+        default: "65535 in the image",
+        desc: l.trans({
+          en: "Requests Bun sends at a time. Set 65535 on Windows and under pm2, or the gateway takes only 120.",
+          ko: "Bun이 동시에 보내는 요청 수입니다. Windows와 pm2에서는 65535로 둡니다. 없으면 gateway가 요청을 120개만 받습니다.",
+        }),
+      },
       {
         key: "AKAN_HEALTH_TIMEOUT_MS",
         type: "number",

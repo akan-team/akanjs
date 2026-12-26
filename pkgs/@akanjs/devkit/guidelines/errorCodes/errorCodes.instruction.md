@@ -93,6 +93,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `renderAborted` | 499 | `AkanError` | no | yes | `base/akanError.ts` |
 | `requestFailed` | set when thrown | `RestRequestError` | no | yes | `common/restRequestError.ts` |
 | `requestFailed`, `socketClosed`, `socketInUse`, `unexpectedReply` | 500 | `LogControlError` | no | yes | `server/logging/logControlError.ts` |
+| `requestFailed` | 500 | `RestRequestError` | no | yes | `common/restRequestError.ts` |
 | `requestFailed` | 502 | `AkanError` | no | yes | `base/akanError.ts` |
 | `requiredArgument`, `streamNotReplayable` | 400 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `routeArgInvalid` | 500 | `RouteArgError` | no | yes | `client/route/routeArgs.ts` |

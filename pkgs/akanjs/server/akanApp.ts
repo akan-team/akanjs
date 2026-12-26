@@ -8,6 +8,7 @@ import { timerMs } from "../common/timerMs";
 import type { BuilderMessage } from "./artifact";
 import { ChildSupervisor } from "./gateway/childSupervisor";
 import { DevHostChannel } from "./gateway/devHostChannel";
+import { GatewayAnswers } from "./gateway/gatewayAnswers";
 import { GatewayChildren } from "./gateway/gatewayChildren";
 import { type AkanAppOptions, GatewayConfig } from "./gateway/gatewayConfig";
 import { GatewayHttpProxy } from "./gateway/gatewayHttpProxy";
@@ -17,6 +18,7 @@ import { GatewayStatus } from "./gateway/gatewayStatus";
 import { GatewayWebSocketRelay, type GatewayWsData } from "./gateway/gatewayWebSocketRelay";
 import { ListeningPort } from "./gateway/listeningPort";
 import { LocalhostHolder } from "./gateway/localhostHolder";
+import { OpenRequests } from "./gateway/openRequests";
 import { EnvProfile } from "./lifecycle/envProfile";
 import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
@@ -27,6 +29,7 @@ import type { OpsRoute } from "./ops/opsRoute";
 import { StatusAccess } from "./ops/statusAccess";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { ProcessMetricsCollector } from "./processMetricsCollector";
+import type { ArrivingBody } from "./routing/arrivingBody";
 import { isDevHosted } from "./routing/devBuild";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { DevSurfaces } from "./routing/devSurfaces";
@@ -79,6 +82,8 @@ export class AkanApp {
   readonly #status: GatewayStatus;
   readonly #proxy: GatewayHttpProxy;
   readonly #ws: GatewayWebSocketRelay;
+  readonly #answers: GatewayAnswers;
+  readonly #open = OpenRequests.fromEnv();
   #server: Bun.Server<GatewayWsData> | null = null;
   #snapshotTimer: Timer | null = null;
   #healthTimer: Timer | null = null;
@@ -113,7 +118,8 @@ export class AkanApp {
       logger,
       onMessage: (idx, message, proc) => this.#handleMessage(idx, message, proc),
     });
-    const status = new GatewayStatus(config, children, rooms, logger);
+    const answers = new GatewayAnswers(logger);
+    const status = new GatewayStatus({ config, children, rooms, open: this.#open, answers, logger });
     this.#config = config;
     this.#children = children;
     this.#logging = logging;
@@ -121,8 +127,18 @@ export class AkanApp {
     this.#host = host;
     this.#supervisor = supervisor;
     this.#status = status;
-    this.#proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits: this.#limits, logger });
-    this.#ws = new GatewayWebSocketRelay(config, children);
+    this.#answers = answers;
+    this.#proxy = new GatewayHttpProxy({
+      config,
+      children,
+      supervisor,
+      status,
+      limits: this.#limits,
+      open: this.#open,
+      answers,
+      logger,
+    });
+    this.#ws = new GatewayWebSocketRelay(config, children, answers);
   }
 
   async start() {
@@ -140,6 +156,7 @@ export class AkanApp {
     OtlpExporter.install();
     await this.#supervisor.prepareRuntimeDir();
     await this.#logging.start();
+    for (const notice of [this.#open.shortfall, this.#open.excess]) if (notice) this.logger.warn(notice);
     await this.#startOps();
     //? A stop during the awaits above has already run `stopAll` and the log stop: spawning or listening would outlive
     //? it, and a log file opened since would stay open.
@@ -205,6 +222,7 @@ export class AkanApp {
     await this.#drain();
     this.#server?.stop(true);
     this.#server = null;
+    this.#answers.stop();
     ListeningPort.record(this, undefined);
     await this.#supervisor.stopAll(signal, performance.now() - since);
     await OtlpExporter.shutdown();
@@ -281,7 +299,12 @@ export class AkanApp {
       idleTimeout: this.#limits.idleTimeout,
       maxRequestBodySize: this.#limits.uploadBodyBytes,
       fetch: (req: Request, server: Bun.Server<GatewayWsData>) =>
-        ServerLimits.holdOpen(server, req, this.#limits.idleTimeout, () => this.#handleFetch(req, server)),
+        ServerLimits.holdOpen(server, req, this.#limits.idleTimeout, (body) => this.#handleFetch(req, server, body)),
+      //? Without it Bun prints the error past the logger and answers a page of its own.
+      error: (error: Error) => {
+        this.logger.error(`A request failed in the gateway: ${error.stack ?? error.message}`);
+        return new Response("Internal Server Error", { status: 500, headers: { "cache-control": "no-store" } });
+      },
       websocket: {
         idleTimeout: this.#limits.wsIdleTimeout,
         maxPayloadLength: 16 * 1024 * 1024,
@@ -295,11 +318,15 @@ export class AkanApp {
     };
   }
 
-  async #handleFetch(req: Request, server: Bun.Server<GatewayWsData>): Promise<Response | undefined> {
+  async #handleFetch(
+    req: Request,
+    server: Bun.Server<GatewayWsData>,
+    body: ArrivingBody | null,
+  ): Promise<Response | undefined> {
     if (this.#hostAllowlist && !this.#hostAllowlist.allows(req))
-      return this.#routeHostsPending ? this.#proxy.respondWithUnavailable(req) : this.#hostAllowlist.refuse();
+      return this.#routeHostsPending ? this.#answers.noReplica(req, this.#supervisor) : this.#hostAllowlist.refuse();
     const oversized = this.#limits.refuseDeclared(req);
-    if (oversized) return oversized;
+    if (oversized) return this.#answers.counted("too_large", oversized);
     const url = new URL(req.url);
     //? With every dev surface closed, a dev path is one the app does not know, so it gets the replica's ordinary 404.
     if (DevSurfaces.find(url.pathname) && DevSurfacePolicy.anyOpens() && !HostAllowlist.devSurfaces.allows(req))
@@ -314,7 +341,7 @@ export class AkanApp {
       return this.#ws.upgrade(req, server);
     const assetResponse = await this.#proxy.serveImmutableArtifact(req, url);
     if (assetResponse) return assetResponse;
-    return await this.#proxy.proxyHttp(req, server);
+    return await this.#proxy.proxyHttp(req, server, body);
   }
 
   #createOwnRoutes(): ReadonlyMap<string, GatewayRoute> {
