@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
-          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
+          en: "Device features to prepare. They are `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여덟 가지입니다.",
         }),
       },
       {
@@ -258,6 +258,15 @@ export default page()
         }),
         ios: l.trans({ en: "Camera usage text, on macOS too", ko: "카메라 사용 안내 문구 (macOS도)" }),
         android: "`CAMERA`",
+      },
+      {
+        permission: "bluetooth",
+        plugin: "`bluetooth`",
+        ios: l.trans({ en: "Bluetooth usage text", ko: "블루투스 사용 안내 문구" }),
+        android: l.trans({
+          en: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. On Android 10 and 11 `ACCESS_FINE_LOCATION`",
+          ko: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. Android 10과 11에서는 `ACCESS_FINE_LOCATION`",
+        }),
       },
       {
         permission: "camera",
@@ -493,6 +502,14 @@ export default page()
             desc: l.trans({
               en: "Current and watched location. Brought by `location`.",
               ko: "현재 위치와 위치 추적입니다. `location`이 가져옵니다.",
+            }),
+            marks: byPermission,
+          },
+          {
+            name: "bluetooth",
+            desc: l.trans({
+              en: "Finds Bluetooth LE devices and talks to them. A preview, brought by `bluetooth`.",
+              ko: "Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
             }),
             marks: byPermission,
           },
