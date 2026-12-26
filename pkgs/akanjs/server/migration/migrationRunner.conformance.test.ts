@@ -1124,7 +1124,11 @@ const describeDriver = (kind: SqlDriverKind) => {
 
         expect(await codeOf(runner.apply("m1"))).toBe("failed");
         expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" }, a2: { name: "Jane", org: "live" } });
-        expect((await ledger.runsOf("m1"))[0]?.error).toContain("could not serialize");
+        const told = (await ledger.runsOf("m1"))[0]?.error;
+        expect(told).toStartWith(
+          "m1 changed nothing: the app wrote to a row before the migration reached it (could not",
+        );
+        expect(told).toContain(".config({ transaction: false })");
       },
     );
   });
