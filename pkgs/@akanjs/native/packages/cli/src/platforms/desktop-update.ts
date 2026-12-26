@@ -39,7 +39,7 @@ export const PACK_TEMPLATE = "manifest.template.json";
 
 /**
  * The archive's one top folder, which the updater renames to the installed app's. The build names a Windows app's folder
- * `app.name`, and an app of before 4.0.1 unpacks with Windows' tar.exe, which skips a name its PC's code page lacks.
+ * `app.name`, and an app of before 4.0.2 unpacks with Windows' tar.exe, which skips a name its PC's code page lacks.
  */
 const topFolder = (ctx: BuildContext, os: DesktopOs, app: string) =>
   os === "windows" ? ctx.project.config.app.fileName : basename(app);
