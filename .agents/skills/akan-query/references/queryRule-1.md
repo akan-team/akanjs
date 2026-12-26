@@ -85,7 +85,8 @@ this is the full contract behind them.
 - **An insight field counts or sums.** `accumulate: {}` counts the rows the query matches and `accumulate: { status:
   "active" }` those that also match the condition; `accumulate: { $sum: "totalValue", status: "active" }` adds the
   field up over the same rows (`field(Float, { default: 0, accumulate: … })`), a stored value that is not a number
-  counting as nothing — the same answer on SQLite and Postgres.
+  counting as nothing — the same answer on SQLite and Postgres. A live list on screen reads such a field again within
+  seconds of an event (`count` moves with it); elsewhere call `refresh<Model><Slice>()` after the write that changes it.
 - **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
   by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
   live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"`, and
