@@ -217,5 +217,6 @@
   "privFile.purpose": "field of a model of libs/shared, whose source the workspace holds",
   "privFile.group": "field of a model of libs/shared, whose source the workspace holds",
   "restrictInfo.until": "field of libs/shared; the upgrade page names it as `RestrictInfo.until`",
-  "mock.module": "bun:test API, not an Akan name"
+  "mock.module": "bun:test API, not an Akan name",
+  "iapVerify": "option of libs/util that nothing reads, kept so that an env file with it still typechecks"
 }

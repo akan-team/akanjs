@@ -36,6 +36,8 @@ export interface NativePurchaseOptions {
   verify?: BillingVerifier;
   onPay?: PurchaseCallback;
   onSubscribe?: PurchaseCallback;
+  /** Whose purchase it is, such as the user's id. The store signs it into the receipt, so the server can compare. */
+  accountId?: string | null;
 }
 
 export type SettleResult = "finished" | "unverified" | "skipped";

@@ -112,6 +112,11 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "The text service did not answer, so the text may or may not be on its way. If none arrives, ask for a new one",
       "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
     ],
+    receiptInvalid: ["The store does not confirm this purchase", "스토어에서 확인되지 않는 구매입니다."],
+    receiptStoreUnsupported: [
+      "This server cannot check a purchase of the store {store}",
+      "이 서버는 {store} 스토어의 구매를 확인할 수 없습니다.",
+    ],
     tooManyRecipients: ["A mail goes to at most {max} addresses", "메일은 {max}곳까지 보낼 수 있습니다."],
     untrustedUrlRejected: ["This URL cannot be fetched: {reason}", "이 주소는 가져올 수 없습니다: {reason}"],
     untrustedFetchFailed: ["The download failed with status {status}", "상태 {status}로 다운로드에 실패했습니다."],
