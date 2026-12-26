@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -430,6 +430,37 @@ jobs:
           path: ~/Library/Logs/DiagnosticReports/
           if-no-files-found: ignore
 
+  # A certificate made on the runner and trusted by it alone signs the package. One is a Windows that people use, the
+  # other has the CPU they have.
+  windows-package:
+    name: A Windows package installed and removed (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' windows-package ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows 11, arm64
+            os: windows-11-arm
+          - system: Windows Server, x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 10
+      - run: bun infra/test/runWindowsPackage.ts
+        timeout-minutes: 50
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-package-${{ matrix.os }}
+          path: ${{ runner.temp }}/windows-package/
+          retention-days: 7
+          if-no-files-found: ignore
+
   report:
     name: Open or close the failure issue
     needs:
@@ -448,6 +479,7 @@ jobs:
       - native-selftest
       - deb-package
       - mac-package
+      - windows-package
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

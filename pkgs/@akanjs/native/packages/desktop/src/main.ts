@@ -9,10 +9,11 @@ import { join } from "node:path";
 import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
 import type { AppInfo } from "../../core/src/boot.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
-import { packageEntry } from "./deeplinks.ts";
 import { keepCrashesHere } from "./crashUpload.ts";
+import { packageEntry } from "./deeplinks.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
 import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
+import { afterPredecessor } from "./msix.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
 import type { Launch, LaunchWindow } from "./plugin.ts";
 import { READY_TIMEOUT } from "./server.ts";
@@ -106,6 +107,7 @@ function fail(message: string, error?: unknown): never {
 
 export async function startMain(workerUrl: string): Promise<never> {
   keepCrashesHere();
+  await afterPredecessor();
   const paths = resolvePaths();
   let shell: ShellConfig;
   let boot: string;
@@ -201,6 +203,8 @@ export async function startMain(workerUrl: string): Promise<never> {
     ...(existsSync(join(paths.resources, "icon.rgba")) ? { icon: join(paths.resources, "icon.rgba") } : {}),
     // Linux: the window's program name, which a dock matches to a launcher entry's StartupWMClass (deeplinks.ts).
     ...(appId ? { appId } : {}),
+    // Windows: the app's AppUserModelID is its package's (win/notify.rs claim_app_id).
+    ...(packagedAs === "msix" ? { packaged: true } : {}),
     // Linux: the launcher entry the dock plugin's badge and progress go to.
     ...(appId && packagedAs === "deb" ? { launcherEntry: packageEntry(appId) } : {}),
   };

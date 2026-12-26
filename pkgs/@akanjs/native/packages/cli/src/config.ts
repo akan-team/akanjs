@@ -352,6 +352,13 @@ export interface AkanNativeConfig {
      */
     publisher?: string;
     /**
+     * Windows, `--package msix`: the app's names in Partner Center (Product identity). `identity` is
+     * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+     * certificate that signs, e.g. "CN=Acme Ltd, C=KR". Windows knows an installed app by both, so a changed one is
+     * another app.
+     */
+    msix?: { identity: string; publisher: string };
+    /**
      * A server the app starts beside its window (akanjs `native.desktop.server`). `dir` is copied to
      * the app's resources (`server/`), and `entry` there runs on the app's own Bun with `env`, bound to
      * a loopback port picked at launch; the page reads its URL as PUBLIC_AKAN_SERVER_URL. The launcher

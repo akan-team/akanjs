@@ -327,7 +327,7 @@ function nativeEventHandler(host: {
   lifecycle: Lifecycle;
   counters: HostCounters;
   shellConfig: ShellJson;
-  appId: string;
+  app: AppInfo;
 }): (event: NativeEvent) => void {
   const { shellCalls, nativeListeners, lifecycle, counters, shellConfig } = host;
   // Once per process: the browser process ends for every window at once, and each window reports it.
@@ -335,13 +335,13 @@ function nativeEventHandler(host: {
   const relaunchAfterBrowserExit = () => {
     if (browserExitHandled) return;
     browserExitHandled = true;
-    const delayMs = nextRelaunchDelay(join(appLocalDataDir(host.appId), "akan-native-relaunch.json"));
+    const delayMs = nextRelaunchDelay(join(appLocalDataDir(host.app.id), "akan-native-relaunch.json"));
     if (delayMs === null) {
       console.error("[akan-native] the webview's browser process kept ending after each relaunch; the app stops here");
       void lifecycle.quit(1);
       return;
     }
-    relaunchAfterExit(appLauncher(), [], { delayMs })
+    relaunchAfterExit(appLauncher(), [], { delayMs, msix: host.app.packagedAs === "msix" })
       .then(() => lifecycle.quit(0))
       .catch((error: unknown) => console.error("[akan-native] cannot relaunch the app", error));
   };
@@ -608,7 +608,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     lifecycle,
     counters,
     shellConfig,
-    appId: boot.app.id,
+    app: boot.app,
   });
   const drain = nativeDrain(native, dispatcher, onEvent, alerts);
   const wake = new JSCallback(drain, { args: [], returns: "void", threadsafe: true });

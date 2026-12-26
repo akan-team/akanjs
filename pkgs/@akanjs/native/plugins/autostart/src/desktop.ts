@@ -3,6 +3,7 @@
 // - Windows: the HKCU Run key in the native shell (native/desktop/src/win/autostart.rs), with the
 //   same ops and answers; the value is named after the app id (`id` argument). Task Manager's and
 //   Settings' Startup switch is StartupApproved, which the shell reports as "requiresApproval".
+//   An app from an .msix has the StartupTask of its manifest instead (`task` argument).
 // - Linux: an XDG autostart entry, $XDG_CONFIG_HOME/autostart/<app id>.desktop, written here in
 //   the Worker (Autostart spec: specifications.freedesktop.org/autostart-spec). Tauri's plugin
 //   writes the same kind of entry through the auto-launch crate
@@ -18,6 +19,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
+import { STARTUP_TASK } from "../../../packages/desktop/src/msix.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { appLauncher } from "../../../packages/desktop/src/relaunch.ts";
 import type { AutostartApi, AutostartState, AutostartStatus } from "./index.ts";
@@ -175,9 +177,13 @@ type Backend = {
 
 /** The shell's autostart.* ops (macOS, Windows); `id` names the Windows Run value. */
 const shellBackend: Backend = {
-  status: async (ctx) => (await ctx.shell("autostart.status", { id: ctx.app.id })) as ShellAnswer,
-  change: async (op, ctx) => (await ctx.shell(`autostart.${op}`, { id: ctx.app.id })) as ShellAnswer,
+  status: async (ctx) => (await ctx.shell("autostart.status", shellArgs(ctx))) as ShellAnswer,
+  change: async (op, ctx) => (await ctx.shell(`autostart.${op}`, shellArgs(ctx))) as ShellAnswer,
 };
+const shellArgs = ({ app }: DesktopContext) => ({
+  id: app.id,
+  ...(app.packagedAs === "msix" ? { task: STARTUP_TASK } : {}),
+});
 
 /** `platform` and `linux` are replaceable so tests can check every OS's path on any OS. */
 export function createDesktopAutostart(platform: NodeJS.Platform = process.platform, linux = linuxAutostart()) {

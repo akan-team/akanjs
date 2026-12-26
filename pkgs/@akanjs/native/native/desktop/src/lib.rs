@@ -871,6 +871,9 @@ struct Config {
   icon: Option<PathBuf>,
   /// app.id (Linux: the window's program name, so the dock matches it to the launcher entry's StartupWMClass).
   app_id: String,
+  /// Installed from an .msix, where the process's AppUserModelID is the package's and cannot be another.
+  #[cfg(target_os = "windows")]
+  packaged: bool,
   /// The launcher entry's file name (Linux, linux/dock.rs): <app id>.desktop, or a package's own (deeplinks.ts).
   launcher_entry: String,
   /// security.shell.externalSchemes (L0): schemes links may also hand to the OS (navigation.rs).
@@ -950,6 +953,8 @@ fn parse_config(s: &str) -> Result<Config, String> {
     data_dir: get_s("dataDir").map(PathBuf::from),
     icon: get_s("icon").map(PathBuf::from),
     app_id: get_s("appId").unwrap_or_default(),
+    #[cfg(target_os = "windows")]
+    packaged: get_b("packaged", false),
     launcher_entry: get_s("launcherEntry").or_else(|| get_s("appId").map(|id| format!("{id}.desktop"))).unwrap_or_default(),
     external_schemes: match j.get("externalSchemes") {
       Some(json::V::Arr(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
@@ -2281,7 +2286,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
     log!("sign-out and shutdown are not watched: {e}");
   }
   #[cfg(target_os = "windows")]
-  if !cfg.app_id.is_empty() {
+  if !cfg.app_id.is_empty() && !cfg.packaged {
     win::notify::claim_app_id(&cfg.app_id);
   }
 

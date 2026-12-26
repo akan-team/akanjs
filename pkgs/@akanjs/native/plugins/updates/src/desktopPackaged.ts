@@ -6,9 +6,9 @@ import type { DesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
 import { resourcesOf, type Updater, type UpdatesConfig } from "./desktopState.ts";
 import type { UpdatesApi, UpdatesEvents } from "./index.ts";
 
-/** The package the app was installed from (boot.json `app.packagedAs`, platforms/linux-deb.ts and macos-pkg.ts). */
+/** The package the app was installed from: boot.json `app.packagedAs` (packages/cli/src/platforms/desktop.ts). */
 export const packageOf = (u: Updater): AppInfo["packagedAs"] => {
-  if (u.windows || !u.installed) return undefined;
+  if (!u.installed) return undefined;
   const boot = JSON.parse(readFileSync(join(resourcesOf(u.installed, u.mac), "boot.json"), "utf8")) as {
     app?: AppInfo;
   };
@@ -16,8 +16,8 @@ export const packageOf = (u: Updater): AppInfo["packagedAs"] => {
 };
 
 /**
- * An app the next package updates, whose folder is root's: no server is asked, and no download or trial that an earlier
- * install left in the user's folder is taken up.
+ * An app the next package updates, whose folder it cannot write: no server is asked, and no download or trial that an
+ * earlier install left in the user's folder is taken up.
  */
 export const packagedUpdates = (
   config: UpdatesConfig,

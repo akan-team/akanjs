@@ -55,7 +55,7 @@ export default defineDesktopPlugin<AppApi, AppEvents>({
       setTimeout(() => ctx.quit(0), 50); // answer the call first
     },
     relaunch: async (_args, ctx) => {
-      await relaunchAfterExit(appLauncher());
+      await relaunchAfterExit(appLauncher(), [], { msix: ctx.app.packagedAs === "msix" });
       setTimeout(() => ctx.quit(0), 50);
     },
     answerBeforeQuit: (args, ctx) => quitVeto.answer(args, ctx.window),
