@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { assembleApk, assembleBundleModule, isOpenedInPlace } from "../lib/apk.ts";
+import { assembleApk, assembleBundleModule, buildBundleArguments, isOpenedInPlace } from "../lib/apk.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { googleServicesXml } from "../lib/googleservices.ts";
@@ -49,7 +49,7 @@ import {
   SHELL_SRC,
   signingKey,
   stdlibDex,
-  TARGET_SDK,
+  targetSdk,
 } from "./android.ts";
 
 /** R8's record of what it inlined and removed: `retrace` reads a release's stack trace with it. */
@@ -330,7 +330,7 @@ async function linkResources(b: AndroidBuild): Promise<LinkedResources> {
     "--min-sdk-version",
     String(MIN_SDK),
     "--target-sdk-version",
-    String(TARGET_SDK),
+    String(targetSdk(ctx)),
     "--version-code",
     String(config.app.build),
     "--version-name",
@@ -560,10 +560,7 @@ async function buildBundle(
       java.jdk.java,
       "-jar",
       await resolveBundletool(),
-      "build-bundle",
-      `--modules=${module}`,
-      `--output=${aab}`,
-      "--overwrite",
+      ...buildBundleArguments(module, aab, release ? join(obj, MAPPING_FILE) : null),
       ...(inPlace.length ? [`--config=${bundleConfig}`] : []),
     ],
     { echo: false, env: java.env },

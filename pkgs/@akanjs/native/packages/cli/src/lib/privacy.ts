@@ -1,7 +1,8 @@
 // iOS privacy manifest (akanjs readiness O1-4). App Store Connect rejects an upload whose binary calls a
 // Required Reason API without declaring a reason in PrivacyInfo.xcprivacy at the app bundle's root.
-// akan-native's shell calls none; each plugin manifest lists its own (ios.privacyApis) and the app adds its
-// data practices (config.privacy). Categories and reasons:
+// akan-native's shell calls none; each plugin manifest (ios.privacyApis) and each extension lists its own, which
+// test/privacy-sources.test.ts holds against the sources, and the app adds its data practices (config.privacy).
+// Categories and reasons:
 // https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
 
 import { isOneOf } from "../../../core/src/args.ts";

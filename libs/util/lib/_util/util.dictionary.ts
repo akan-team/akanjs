@@ -13,6 +13,9 @@ export const dictionary = serviceDictionary(["en", "ko"])
     latitude: ["Latitude", "위도"],
     set: ["Set", "설정"],
     print: ["Print", "인쇄"],
+    openInNewTab: ["Open in new tab", "새 탭에서 열기"],
+    openInNewWindow: ["Open in new window", "새 창에서 열기"],
+    copyLink: ["Copy link", "링크 복사"],
     linkCopied: ["Link copied. Share it wherever you want!", "링크 복사 완료! 원하는 곳에 공유해보세요!"],
     uploadImageClick: ["Choose image", "이미지 선택"],
     uploadImageDrop: ["or drop one here", "끌어다 놓아도 됩니다"],
@@ -26,18 +29,65 @@ export const dictionary = serviceDictionary(["en", "ko"])
     uploadFilesClick: ["Choose files", "파일 선택"],
     uploadFilesDrop: ["or drop them here", "끌어다 놓아도 됩니다"],
     uploadTypeNotAllowed: ["This file type is not allowed", "허용되지 않는 파일 형식입니다."],
+    photoPickFailed: [
+      "The photo could not be brought in. Please try again.",
+      "사진을 가져오지 못했습니다. 다시 시도해 주세요.",
+    ],
     uploadFileName: ["File Name", "파일 이름"],
     uploadFileSize: ["Size", "크기"],
     uploadFileStatus: ["Status", "상태"],
     uploadStatusActive: ["Uploaded", "업로드 완료"],
     uploadStatusUploading: ["Uploading", "업로드 중"],
     uploadStatusFailed: ["Failed", "실패"],
+    uploadFailed: ["Upload failed. Choose it again.", "업로드하지 못했습니다. 다시 선택해 주세요."],
     downloadCroppedImage: ["Download Cropped Image", "자른 이미지 다운로드"],
     signature: ["Signature", "서명"],
     signatureDraw: ["Draw", "그리기"],
     signatureUpload: ["Upload", "업로드"],
     signatureClear: ["Clear", "지우기"],
     signatureImageUnreadable: ["This image could not be read", "이미지를 읽을 수 없습니다."],
+    mailLinkHint: [
+      "If the button does not open, paste this address into your browser.",
+      "버튼이 열리지 않으면 아래 주소를 브라우저에 붙여 넣으세요.",
+    ],
+    codeMailSubject: ["[{brand}] Your verification code {code}", "[{brand}] 인증번호 {code}"],
+    codeMailTitle: ["Your verification code", "이메일 인증번호"],
+    codeMailBody: [
+      "Use this code to confirm this email address on {brand}.",
+      "{brand}에서 이 이메일 주소를 확인하기 위한 인증번호입니다. 인증번호를 묻는 화면에 아래 숫자를 입력하세요.",
+    ],
+    codeMailExpiry: [
+      "The code expires in 10 minutes. Do not share it with anyone.",
+      "인증번호는 10분 뒤 만료됩니다. 누구에게도 알려 주지 마세요.",
+    ],
+    codeMailIgnore: [
+      "If you did not ask for it, ignore this mail. Nothing changes on any account.",
+      "직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다. 어떤 계정에도 변화가 생기지 않습니다.",
+    ],
+    codeMailFooter: [
+      "{brand} sent this mail because this address was entered there.",
+      "{brand}에 이 이메일 주소가 입력되어 자동으로 보낸 메일입니다.",
+    ],
+    resetMailSubject: ["[{brand}] Your temporary password", "[{brand}] 임시 비밀번호 안내"],
+    resetMailTitle: ["Your temporary password", "임시 비밀번호"],
+    resetMailBody: [
+      "A password reset was asked for your {brand} account. Sign in once with the password below.",
+      "{brand} 계정의 비밀번호 재설정 요청이 있어 임시 비밀번호를 보냅니다. 아래 비밀번호로 한 번 로그인할 수 있습니다.",
+    ],
+    resetMailAccount: ["Account", "계정"],
+    resetMailButton: ["Sign in to {brand}", "{brand} 로그인"],
+    resetMailExpiry: [
+      "The password works once and expires in 30 minutes. Change your password right after you sign in.",
+      "임시 비밀번호는 한 번만 쓸 수 있고 30분 뒤 만료됩니다. 로그인한 뒤 바로 비밀번호를 바꿔 주세요.",
+    ],
+    resetMailIgnore: [
+      "If you did not ask for it, ignore this mail. Your current password keeps working.",
+      "직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다. 지금 쓰는 비밀번호는 그대로 쓸 수 있습니다.",
+    ],
+    resetMailFooter: [
+      "{brand} sent this mail because a password reset was asked for this address.",
+      "{brand}에서 이 주소로 비밀번호 재설정을 요청해 자동으로 보낸 메일입니다.",
+    ],
   })
   .error({
     jwtSecretRequired: [
@@ -62,6 +112,19 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "The text service did not answer, so the text may or may not be on its way. If none arrives, ask for a new one",
       "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
     ],
+    receiptInvalid: ["The store does not confirm this purchase", "스토어에서 확인되지 않는 구매입니다."],
+    receiptHoldsSeveral: [
+      "This purchase holds several products at once and cannot be opened here. Google Play pays it back after three days",
+      "여러 상품을 한 번에 산 구매라 여기서는 열 수 없습니다. 사흘 뒤 Google Play가 환불합니다.",
+    ],
+    storeUnreachable: [
+      "The store does not answer right now. The purchase is not lost and is checked again when the app next opens",
+      "지금 스토어가 응답하지 않습니다. 구매는 사라지지 않으며, 앱을 다시 열 때 다시 확인합니다.",
+    ],
+    receiptStoreUnsupported: [
+      "This server cannot check a purchase of the store {store}",
+      "이 서버는 {store} 스토어의 구매를 확인할 수 없습니다.",
+    ],
     tooManyRecipients: ["A mail goes to at most {max} addresses", "메일은 {max}곳까지 보낼 수 있습니다."],
     untrustedUrlRejected: ["This URL cannot be fetched: {reason}", "이 주소는 가져올 수 없습니다: {reason}"],
     untrustedFetchFailed: ["The download failed with status {status}", "상태 {status}로 다운로드에 실패했습니다."],
@@ -73,7 +136,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "{seconds}초 동안 응답이 없어 전송을 중단했습니다: {localPath}",
     ],
     storageUnanswered: [
-      "File storage did not answer within {seconds} seconds",
+      "File storage did not answer within {seconds, plural, one {# second} other {# seconds}}",
       "파일 저장소가 {seconds}초 안에 응답하지 않았습니다.",
     ],
     storageRequestFailed: ["File storage refused the request: {reason}", "파일 저장소가 요청을 거절했습니다: {reason}"],
@@ -156,6 +219,14 @@ export const dictionary = serviceDictionary(["en", "ko"])
     adaptorNotConfigured: [
       "{adaptor} is not configured: set `{option}` in the server env",
       "{adaptor} 설정이 없습니다. 서버 env 에 `{option}` 을 지정해야 합니다",
+    ],
+    serviceAccountKeyUnreadable: [
+      "The private key of the service account {account} cannot be read",
+      "서비스 계정 {account} 의 비공개 키를 읽을 수 없습니다",
+    ],
+    serviceAccountIncomplete: [
+      "The service account in the server env has no `{field}`",
+      "서버 env 의 서비스 계정에 `{field}` 가 없습니다",
     ],
     invalidServiceType: ["Invalid service type", "잘못된 서비스 유형입니다"],
     slideProviderRequiresSlide: [

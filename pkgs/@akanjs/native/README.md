@@ -55,7 +55,8 @@ folder. akanjs passes absolute paths.
 - iOS: Xcode 26 or later. Apps run on iOS 18.4 and later.
 - Android: the Android SDK (build-tools 35 or later, 37 recommended; platform 36) with its licenses
   accepted by you, and JDK 21 (Android Studio's JBR works). Apps run on Android 10 (API 29) and later.
-- Desktop: Rust through rustup (the version is pinned in `native/desktop/rust-toolchain.toml`).
+- Desktop: Rust through rustup (the version is pinned in `native/desktop/rust-toolchain.toml`). macOS apps run on
+  macOS 15.4 and later, on Apple silicon.
 - kotlinc, bundletool and the pinned Maven libraries are downloaded into `~/.akan/native`, each checked
   against a pinned SHA-256; a Maven library is checked again at every build. The Android SDK licenses are never accepted for you.
 
@@ -66,6 +67,7 @@ bun install
 bun test                                     # TypeScript tests
 bun run typecheck
 bun scripts/native-vectors.ts                # shared vectors against the Swift and Kotlin kernels
+bun scripts/sqlite-vectors.ts                # the sqlite vectors on a connected Android device or emulator
 CARGO_TARGET_DIR=~/.akan/native/cache/desktop-target/dev cargo test --manifest-path native/desktop/Cargo.toml
 
 bun run akan-native doctor                   # toolchains, pinned versions against what is found

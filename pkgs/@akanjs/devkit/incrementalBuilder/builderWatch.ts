@@ -6,6 +6,7 @@ import type { PageRoot } from "../executors";
 import { AutoImportSync } from "../frontendBuild/autoImportSync";
 import { DevChangePlanner } from "../frontendBuild/devChangePlanner";
 import { DevGeneratedIndexSync } from "../frontendBuild/devGeneratedIndexSync";
+import { DocumentFilters } from "../frontendBuild/documentFilters";
 import { HmrWatcher } from "../frontendBuild/hmrWatcher";
 import type { SourceMtimeIndex } from "../frontendBuild/sourceMtimeIndex";
 import { WatchRootResolver } from "../frontendBuild/watchRootResolver";
@@ -20,6 +21,7 @@ import type { CsrRegistry } from "./csrRegistry";
 import { prepareDevWatchBatch } from "./devWatchBatch";
 import type { PendingMetadata } from "./pendingMetadata";
 import type { SsrRegistry } from "./ssrRegistry";
+import type { UnlistedModules } from "./unlistedModules";
 
 interface BuilderWatchParts {
   logger: Logger;
@@ -28,6 +30,7 @@ interface BuilderWatchParts {
   ssr: SsrRegistry;
   graphPayloads: BuilderGraphPayloads;
   metadata: PendingMetadata;
+  unlisted: UnlistedModules;
   baseline?: SourceMtimeIndex;
 }
 
@@ -49,12 +52,14 @@ export class BuilderWatch {
   #changePlanner: DevChangePlanner;
   #generatedIndexSync: DevGeneratedIndexSync;
   #autoImportSync: AutoImportSync;
+  readonly #unlisted: UnlistedModules;
+  #filters: DocumentFilters | null = null;
   #watcher: HmrWatcher | null = null;
   #barrelFailed = false;
 
   constructor(
     app: App,
-    { logger, lanes, csr, ssr, graphPayloads, metadata, baseline }: BuilderWatchParts,
+    { logger, lanes, csr, ssr, graphPayloads, metadata, unlisted, baseline }: BuilderWatchParts,
     links: BuilderWatchLinks,
   ) {
     this.#app = app;
@@ -69,10 +74,12 @@ export class BuilderWatch {
     this.#changePlanner = new DevChangePlanner({ workspaceRoot: app.workspace.workspaceRoot });
     this.#generatedIndexSync = new DevGeneratedIndexSync({ workspaceRoot: app.workspace.workspaceRoot });
     this.#autoImportSync = new AutoImportSync({ workspaceRoot: app.workspace.workspaceRoot });
+    this.#unlisted = unlisted;
   }
 
   stop(): void {
     this.#watcher?.stop();
+    this.#unlisted.stop();
   }
 
   //* Watch events carry real paths: synced lib pages match by `realDir`, their keys keep the `(libs)/(<lib>)` prefix.
@@ -104,7 +111,9 @@ export class BuilderWatch {
     return false;
   }
   async installWatcher() {
-    const roots = await new WatchRootResolver(this.#app).resolve();
+    const resolver = new WatchRootResolver(this.#app);
+    const roots = await resolver.resolve();
+    this.#filters = await DocumentFilters.of(await resolver.resolveScopes());
     const watcher = new HmrWatcher({
       roots,
       logger: this.#logger,
@@ -120,6 +129,7 @@ export class BuilderWatch {
 
   async #handleWatchBatch(batch: ChangeBatch) {
     this.#graphPayloads.touched(batch.files);
+    this.#unlisted.note(batch.files);
     const rawKinds = new Set(batch.kinds);
     if (rawKinds.size === 0) return;
     const generation = this.#links.nextGeneration();
@@ -143,6 +153,7 @@ export class BuilderWatch {
       batch,
       indexSync,
       changePlanner: this.#changePlanner,
+      movedFilters: this.#filters?.movedIn(batch.files),
     });
     this.#metadata.note(devPlan.metadataFiles, generation);
     this.#logger.verbose(

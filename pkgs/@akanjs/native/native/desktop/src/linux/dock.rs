@@ -11,7 +11,7 @@
 //! runs (tao-0.37.0/src/platform_impl/linux/taskbar.rs:52-97); here GDBus emits the signal on the
 //! session bus directly, and the object also answers Query() for a dock that starts later. Tauri
 //! names the entry "<package>.desktop" (tauri/crates/tauri/src/window/mod.rs:2406-2440); akan-native uses
-//! the app id, "application://<app id>.desktop", so the app's desktop file must be named so.
+//! the app id, "application://<app id>.desktop", or a package's own name (main.ts launcherEntry).
 //! Without such a desktop entry (a plain `akan-native run`), nothing shows, but the state is kept.
 //!
 //! A launcher shows a count, not text: labels other than a whole number are UNSUPPORTED.
@@ -109,7 +109,7 @@ fn state_json(state: &State) -> String {
 }
 
 /// dock.* shell ops; None for other ops.
-pub fn shell_op(op: &str, cmd: &V, app_id: &str) -> Option<Result<String, String>> {
+pub fn shell_op(op: &str, cmd: &V, launcher_entry: &str) -> Option<Result<String, String>> {
   if !op.starts_with("dock.") {
     return None;
   }
@@ -117,7 +117,7 @@ pub fn shell_op(op: &str, cmd: &V, app_id: &str) -> Option<Result<String, String
     let mut state = s.borrow_mut();
     // Without an app id (a bare shell), the executable's name.
     let exe = || std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
-    state.app_uri = format!("application://{}.desktop", if app_id.is_empty() { exe() } else { app_id.to_string() });
+    state.app_uri = format!("application://{}", if launcher_entry.is_empty() { format!("{}.desktop", exe()) } else { launcher_entry.to_string() });
     match op {
       "dock.getState" => {}
       "dock.setBadge" => {

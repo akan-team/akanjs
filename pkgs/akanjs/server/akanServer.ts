@@ -319,17 +319,22 @@ export class AkanServer {
    * no adaptor of the app starts, so `get` answers for the database. `models` opens each model's store as well.
    */
   async openDatabase(option: { models?: boolean } = {}) {
-    assertStopped(this.status);
-    this.status = "initializing";
-    const open = async () => {
-      await this.#di.initializeDatabase(option).catch((error: unknown) => {
-        this.status = "stopped";
-        throw error;
-      });
-      this.status = "initialized";
-    };
-    await this.#start.unwound(() => this.#start.stoppedDuring(open));
+    await openAlone(this, this.#start, async () => await this.#di.initializeOnly("database", option));
     return this;
+  }
+
+  /**
+   * Answers `bun main.js ops jobs` and returns its exit code. It opens the queue alone, as `openDatabase` does the
+   * database: no service starts, and no job runs here.
+   */
+  async runJobCommand(argv: string[]): Promise<number> {
+    const { JobCommand } = await import("./ops/jobCommand");
+    const open = async () => {
+      await openAlone(this, this.#start, async () => await this.#di.initializeOnly("queue"));
+      assertCanGet(this.status);
+      return this.#di.jobQueue();
+    };
+    return await JobCommand.run({ open, stop: async () => await this.stop() }, argv);
   }
 
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
@@ -391,7 +396,7 @@ export class AkanServer {
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
-      const apiOnly = apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      const apiOnly = apiOnlyOf(base, await this.#builtinRoutes.timed(null, this.#initTimings));
       if (!csrOnly) {
         if (requestedWeb.csr)
           this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
@@ -416,16 +421,17 @@ export class AkanServer {
     if (!webRouter) {
       this.web = { ssr: false, csr: false };
       this.logger.warn("web off: no build artifact under .akan/artifact; serving api only");
-      return apiOnlyOf(base, this.#builtinRoutes.timed(null, this.#initTimings));
+      return apiOnlyOf(base, await this.#builtinRoutes.timed(null, this.#initTimings));
     }
     this.#webRouter = webRouter;
     this.web = webRouter.web;
+    this.#di.getWebsocketAdaptor()?.onPageDrop?.((drop) => webRouter.invalidateRouteCaches(drop));
     this.logger.verbose(`web on: ssr=${this.web.ssr} csr=${this.web.csr}`);
     const { renderEnvRoutes, hmrHub } = await webRouter.initializeRoute({ storedFiles });
     this.#initTimings.set("web", performance.now() - webStart);
     return {
       ...base,
-      builtinRoutes: this.#builtinRoutes.timed(webRouter, this.#initTimings),
+      builtinRoutes: await this.#builtinRoutes.timed(webRouter, this.#initTimings),
       renderEnvRoutes,
       hmrHub,
       webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
@@ -449,7 +455,7 @@ export class AkanServer {
     if (listen) this.#logging.startFileLogging(this.serverMode);
     const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
     this.status = "running";
-    this.#metrics.start();
+    this.#metrics.start(this.#di.jobQueue());
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
     if (bound)
       this.logger.verbose(
@@ -470,6 +476,7 @@ export class AkanServer {
       if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
       sendReady();
     }
+    if (this.#schedules) await this.#di.startBackups(() => this.status === "running");
     if (this.#schedules && this.status === "running") await this.#di.runSchedulerInit();
     ShutdownManager.register(this.logger, async (signal) => {
       if (signal && (await this.#parent.leadsStop())) return await Promise.withResolvers<void>().promise;
@@ -575,6 +582,19 @@ const assertStopped = (status: AkanServer["status"], what?: string) => {
     "alreadyInitialized",
     what ? `${what} must be set before app initialization.` : "AkanServer is not able to init. It is already running.",
   );
+};
+
+const openAlone = async (server: AkanServer, start: StartGuard, initialize: () => Promise<void>) => {
+  assertStopped(server.status);
+  server.status = "initializing";
+  const open = async () => {
+    await initialize().catch((error: unknown) => {
+      server.status = "stopped";
+      throw error;
+    });
+    server.status = "initialized";
+  };
+  await start.unwound(() => start.stoppedDuring(open));
 };
 
 const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName?: string) => {
