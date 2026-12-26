@@ -3,6 +3,7 @@ import { RedirectCircle } from "../client/redirectCircle";
 import { sessionIdentity } from "../client/sessionIdentity";
 import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { CsrDeparture, type CsrDepartureEnd } from "./CsrDeparture";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrServer } from "./CsrServer";
 import { WebkitError } from "./webkitError";
 
@@ -145,17 +146,25 @@ export class CsrGuards {
     CsrGuards.#released.delete(key);
   }
 
-  static async #run(location: GuardedLocation): Promise<boolean> {
-    const { pathRoute, params, searchParams, pathname, search } = location;
+  static #propsOf({ params, searchParams, pathname, search }: GuardedLocation): Parameters<RouteGuard>[0] {
     //? The target's own, language too: a pushed entry's guards run before the browser's URL moves to it, and an older
     //? history entry keeps the language it was visited in.
     const path =
       pathname === undefined ? undefined : `${router.routeOf(pathname, params.lang)}${search ? `?${search}` : ""}`;
+    return { params, searchParams, path };
+  }
+
+  static async #run(asked: GuardedLocation): Promise<boolean> {
+    let location = asked;
+    const { pathRoute } = location;
     const guards = CsrGuards.#rendersOf(pathRoute).flatMap((render) => render?.guard ?? []);
     for (let at = 0; at < guards.length;) {
-      if (RedirectCircle.ends()) throw CsrGuards.circleAt(path ?? pathRoute.path);
-      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], { params, searchParams, path }, location);
-      if (end === "left") return false;
+      const props = CsrGuards.#propsOf(location);
+      if (RedirectCircle.ends()) throw CsrGuards.circleAt(props.path ?? pathRoute.path);
+      const { end, failure, answeredOn } = await CsrGuards.#ask(guards[at], props, location);
+      const now = end === "left" ? null : CsrGuards.#standing(location);
+      if (!now) return false;
+      location = now;
       //? The app changed its server once the guard had answered, not the guard as it ran.
       if (answeredOn !== undefined && answeredOn !== CsrServer.active) {
         at = 0;
@@ -167,6 +176,14 @@ export class CsrGuards {
       at += 1;
     }
     return true;
+  }
+
+  //? The entry may have another address by now. One that its guards read is another question, asked for itself, and a
+  //? refusal of the old one would send the visitor off a page it does not speak of.
+  static #standing(location: GuardedLocation): GuardedLocation | null {
+    const now = CsrPendingNavigation.current();
+    if (!now?.entryId || now.entryId !== location.entryId) return location;
+    return CsrGuards.keyOf(now) === CsrGuards.keyOf(location) ? now : null;
   }
 
   static circleAt(path: string): WebkitError {
