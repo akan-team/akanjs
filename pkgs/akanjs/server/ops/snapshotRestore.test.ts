@@ -1,6 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,7 +20,8 @@ import { TestFolders } from "../../test/testFolders";
 const actualFs = { ...fsPromises };
 let liveFile = "";
 let stepsLeft = Number.POSITIVE_INFINITY;
-let hasLinks = true;
+let linkFailure: "ENOTSUP" | "ENOSPC" | null = null;
+let stepsToFull = Number.POSITIVE_INFINITY;
 
 //? A killed process runs no step after the one it died in, so from there on every step on the live files throws.
 const stepping =
@@ -19,6 +30,7 @@ const stepping =
     if (args.some((arg) => String(arg).startsWith(liveFile))) {
       if (stepsLeft <= 0) throw new Error("killed");
       stepsLeft--;
+      if (stepsToFull-- === 0) throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
     }
     return await run(...args);
   };
@@ -26,14 +38,17 @@ await mock.module("node:fs/promises", () => ({
   ...actualFs,
   rename: stepping(actualFs.rename),
   link: stepping(async (from: string, to: string) => {
-    if (!hasLinks) throw new Error("ENOTSUP");
+    if (linkFailure) throw Object.assign(new Error(linkFailure), { code: linkFailure });
     await actualFs.link(from, to);
   }),
   copyFile: stepping(actualFs.copyFile),
+  rm: stepping(actualFs.rm),
 }));
 const { SqliteSnapshot } = await import("./sqliteSnapshot");
 const { SnapshotRestore } = await import("./snapshotRestore");
 const { OpsCommand } = await import("./opsCommand");
+const { AgeEncryption } = await import("./ageEncryption");
+const { BackupLedger } = await import("./backupLedger");
 
 let root = "";
 let manifestPath = "";
@@ -128,8 +143,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   liveFile = "nowhere";
+  stepsToFull = Number.POSITIVE_INFINITY;
   stepsLeft = Number.POSITIVE_INFINITY;
-  hasLinks = true;
+  linkFailure = null;
 });
 
 afterAll(() => {
@@ -190,7 +206,7 @@ describe("SnapshotRestore", () => {
   ] as const)(
     "killed at any step it leaves the old rows or the new ones, and a second run ends in the new (%s, %s)",
     async (journal, links) => {
-      hasLinks = links === "hard links";
+      linkFailure = links === "hard links" ? null : "ENOTSUP";
       const old = journal === "wal" ? "40 old" : "10 old";
       const left: string[] = [];
       for (let step = 0; ; step++) {
@@ -213,6 +229,97 @@ describe("SnapshotRestore", () => {
     },
   );
 
+  test.each([
+    ["wal", "hard links"],
+    ["delete", "hard links"],
+    ["wal", "no hard links"],
+  ] as const)(
+    "a disk that is full at any step leaves the old rows, no file of the restore, and is told with the room it needs (%s, %s)",
+    async (journal, links) => {
+      linkFailure = links === "hard links" ? null : "ENOTSUP";
+      const refusals: string[] = [];
+      for (let step = 0; ; step++) {
+        const live = crashed(liveDir(), journal);
+        liveFile = live;
+        stepsToFull = step;
+        const refusal = await restore(live).then(
+          () => null,
+          (error: Error & { code?: string }) => `${error.code}: ${error.message}`,
+        );
+        const isOver = stepsToFull >= 0;
+        liveFile = "nowhere";
+        stepsToFull = Number.POSITIVE_INFINITY;
+        expect(readdirSync(path.dirname(live)).filter((name) => name.includes(".tmp"))).toEqual([]);
+        if (isOver) break;
+        expect(appReads(live)).toBe(refusal ? (journal === "wal" ? "40 old" : "10 old") : "200 new");
+        if (refusal) refusals.push(refusal);
+      }
+      expect(refusals).not.toEqual([]);
+      for (const refusal of refusals)
+        expect(refusal).toMatch(
+          /^noRoom: there is no room for it, and nothing was replaced\. It needs \d+\.\d MB in .*live-\d+, where \d+\.\d MB are free/,
+        );
+    },
+  );
+
+  test("a restore the disk has no room for leaves the scheduled backups their folder, and nothing kept", async () => {
+    const live = crashed(liveDir());
+    const { line } = await BackupLedger.open(live);
+    linkFailure = "ENOTSUP";
+    liveFile = live;
+    stepsToFull = 1;
+    await expect(restore(live)).rejects.toMatchObject({ code: "noRoom" });
+    liveFile = "nowhere";
+    expect((await BackupLedger.open(live)).line).toBe(line);
+    expect(keptIn(live)).toEqual([]);
+  });
+
+  test("the room it names holds a copy of the old database only where the volume has no hard links", async () => {
+    const unpacked = (JSON.parse(readFileSync(manifestPath, "utf8")) as { files: { sizeBytes: number }[] }).files[0];
+    const needed = async (failure: typeof linkFailure) => {
+      const live = crashed(liveDir(), "delete");
+      linkFailure = failure;
+      liveFile = live;
+      stepsToFull = 1;
+      const { message } = await restore(live).then(
+        () => new Error("restored"),
+        (error: Error) => error,
+      );
+      liveFile = "nowhere";
+      return { megabytes: Number(/It needs (\d+\.\d) MB/.exec(message)?.[1]), old: readFileSync(live).length };
+    };
+    const own = (unpacked?.sizeBytes ?? 0) + 1_000_000;
+    const linked = await needed("ENOSPC");
+    expect(linked.megabytes).toBe(Math.ceil(own / 100_000) / 10);
+    const copied = await needed("ENOTSUP");
+    expect(copied.megabytes).toBe(Math.ceil((own + copied.old) / 100_000) / 10);
+  });
+
+  test("another key than the backup's is refused with the key it is sealed to, and changes nothing", async () => {
+    const [own, other] = [AgeEncryption.generateIdentity(), AgeEncryption.generateIdentity()];
+    const dir = liveDir();
+    const sealed = await SqliteSnapshot.capture({
+      id: "sealed",
+      dir,
+      sources: { main: path.join(root, "source.db"), solid: null },
+      encryptor: await AgeEncryption.encryptor([own.recipient]),
+    });
+    const live = crashed(liveDir());
+    const run = async (identity: string) =>
+      await SnapshotRestore.run({
+        manifestPath: sealed.manifestPath,
+        sources: { main: live, solid: null },
+        decryptor: await AgeEncryption.decryptor([identity]),
+      });
+    await expect(run(other.identity)).rejects.toMatchObject({
+      code: "wrongKey",
+      message: expect.stringContaining(`sealed to ${own.recipient.slice(0, 24)}…`),
+    });
+    expect(appReads(live)).toBe("40 old");
+    await run(own.identity);
+    expect(appReads(live)).toBe("200 new");
+  });
+
   test("the command names every file it moved", async () => {
     const live = crashed(liveDir());
     rmSync(live);
@@ -230,5 +337,52 @@ describe("SnapshotRestore", () => {
     expect(text).toContain(`restored main → ${live}\n`);
     expect(text).toMatch(/moved .*app\.db-wal → .*app\.db\.pre-restore-.*-wal\n/);
     expect(text).toMatch(/moved .*app\.db-shm → .*app\.db\.pre-restore-.*-shm\n/);
+  });
+
+  test("the command refuses where the data is in Postgres or no mode says where it is, unless a file is named", async () => {
+    const live = crashed(liveDir());
+    const before = readFileSync(live);
+    const env = {
+      AKAN_PUBLIC_ENV: "main",
+      AKAN_PUBLIC_OPERATION_MODE: "cloud",
+      AKAN_DATABASE_MODE: "cluster",
+      SQLITE_DATABASE_PATH: live,
+    };
+    const kept = [...Object.keys(env), "AKAN_DATABASE_MODES"].map((key) => [key, process.env[key]] as const);
+    const err: string[] = [];
+    const written = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+      err.push(String(chunk));
+      return true;
+    });
+    const silent = spyOn(process.stdout, "write").mockImplementation(() => true);
+    Object.assign(process.env, env);
+    resetEnvCache();
+    try {
+      expect(await OpsCommand.run(["restore", manifestPath, "--force"])).toBe(1);
+      expect(err.join("")).toContain('this app keeps its data in Postgres ("cluster")');
+      expect(readFileSync(live).equals(before)).toBe(true);
+      const unknown = [
+        [{ AKAN_DATABASE_MODE: "", AKAN_DATABASE_MODES: "single,cluster" }, "AKAN_DATABASE_MODE names neither"],
+        [{ AKAN_DATABASE_MODE: "clustr", AKAN_DATABASE_MODES: "cluster" }, 'not "clustr"'],
+        [{ AKAN_DATABASE_MODE: "", AKAN_DATABASE_MODES: "cluster" }, "keeps its data in Postgres"],
+      ] as const;
+      for (const [modes, reason] of unknown) {
+        Object.assign(process.env, modes);
+        resetEnvCache();
+        err.length = 0;
+        expect(await OpsCommand.run(["restore", manifestPath, "--force"])).toBe(1);
+        expect(err.join("")).toContain(reason);
+        expect(readFileSync(live).equals(before)).toBe(true);
+      }
+      expect(await OpsCommand.run(["restore", manifestPath, "--db", live, "--force"])).toBe(0);
+    } finally {
+      for (const [key, value] of kept) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      resetEnvCache();
+      written.mockRestore();
+      silent.mockRestore();
+    }
   });
 });

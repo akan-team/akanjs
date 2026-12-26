@@ -2,7 +2,7 @@
 import { Binary } from "akanjs/base";
 import { isNativeApp, Translator } from "akanjs/client";
 import type { Photo } from "akanjs/client/native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { pageLocale } from "../client/makePageProto";
 
 type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
@@ -50,9 +50,42 @@ const toDataUrl = async ({ fileBlob, releaseFile }: NativeCore, photo: Photo) =>
   }
 };
 
+export interface UseCameraOptions {
+  promptLabels?: CameraPromptLabels;
+  /**
+   * Names this camera, so that a photo Android ended the app for comes back as `restored`, for an hour, to the camera that
+   * mounts with the same name: put the id of what is edited in it (`cover:${id}`). Without a name the photo is dropped.
+   */
+  restoreKey?: string;
+}
+
+/** What a call answered after Android had ended the app behind the camera or the photo picker. */
+export interface RestoredCall {
+  call: "getPhoto" | "pickImage";
+  photos: { dataUrl: string }[];
+}
+
+//? Names of the mounted cameras. One that two of them carry does not say which one asked, so it counts for neither.
+const cameraNames = new Map<object, string>();
+const isOnlyOne = (name: string) => [...cameraNames.values()].filter((other) => other === name).length === 1;
+
 /** Photos arrive as upright JPEG data URLs. A denial resolves `undefined`; a camera denied earlier offers Settings. */
-export const useCamera = ({ promptLabels = {} }: { promptLabels?: CameraPromptLabels } = {}) => {
+export const useCamera = ({ promptLabels = {}, restoreKey }: UseCameraOptions = {}) => {
   const [permissions, setPermissions] = useState<{ camera: PermissionState }>({ camera: "prompt" });
+  const [restored, setRestored] = useState<RestoredCall | null>(null);
+  const self = useRef({}).current;
+
+  const keyOfCall = () => (restoreKey && isOnlyOne(restoreKey) ? { restoreKey } : {});
+
+  const takeRestored = async (name: string) => {
+    const { camera } = await loadCamera();
+    if (!isOnlyOne(name) || !camera.isSupported("takeRestored")) return;
+    const { method, photos } = await camera.takeRestored({ restoreKey: name });
+    if (!method) return;
+    const core = await loadCore();
+    const call = method === "takePhoto" ? "getPhoto" : "pickImage";
+    setRestored({ call, photos: await Promise.all(photos.map((photo) => toDataUrl(core, photo))) });
+  };
 
   const recordDenial = ({ AkanNativeError }: NativeCore, error: unknown) => {
     const code = AkanNativeError.from(error).code;
@@ -89,7 +122,7 @@ export const useCamera = ({ promptLabels = {} }: { promptLabels?: CameraPromptLa
     const { camera, core } = await loadForPhotos();
     const deniedBefore = source === "camera" && (await camera.checkPermission()).camera === "denied";
     try {
-      return await toDataUrl(core, await camera.takePhoto({ source }));
+      return await toDataUrl(core, await camera.takePhoto({ source, ...keyOfCall() }));
     } catch (error) {
       if (recordDenial(core, error) && deniedBefore) await offerSettings();
     }
@@ -98,7 +131,7 @@ export const useCamera = ({ promptLabels = {} }: { promptLabels?: CameraPromptLa
   const pickImage = async ({ limit }: { limit?: number } = {}) => {
     const { camera, core } = await loadForPhotos();
     try {
-      const { photos } = await camera.pickImages(limit ? { limit } : {});
+      const { photos } = await camera.pickImages({ ...(limit ? { limit } : {}), ...keyOfCall() });
       return await Promise.all(photos.map((photo) => toDataUrl(core, photo)));
     } catch (error) {
       recordDenial(core, error);
@@ -112,5 +145,13 @@ export const useCamera = ({ promptLabels = {} }: { promptLabels?: CameraPromptLa
       .then(({ camera: state }) => setPermissions({ camera: state }))
       .catch(() => undefined);
   }, []);
-  return { permissions, getPhoto, pickImage, checkPermission };
+  useEffect(() => {
+    if (!isNativeApp() || !restoreKey) return;
+    cameraNames.set(self, restoreKey);
+    void takeRestored(restoreKey).catch(() => undefined);
+    return () => {
+      cameraNames.delete(self);
+    };
+  }, [restoreKey]);
+  return { permissions, restored, getPhoto, pickImage, checkPermission };
 };

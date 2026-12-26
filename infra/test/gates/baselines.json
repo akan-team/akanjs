@@ -1,21 +1,22 @@
 {
   "type-perf": {
-    "instantiations": 898551,
-    "types": 292231,
-    "checkMs": 12920
+    "instantiations": 915160,
+    "types": 306844,
+    "checkMs": 10440
   },
   "bundle-size": {
     "main.js": 58,
-    "main.bundle.js": 339391,
-    "server.js": 660480,
-    "rscWorker.js": 321447,
+    "main.bundle.js": 321072,
+    "ops.bundle.js": 139878,
+    "server.js": 1895744,
+    "rscWorker.js": 329216,
     "console-runtime.js": 48684,
-    "chunk-*.js": 6452531,
+    "chunk-*.js": 3317681,
     "public/": 2524262,
-    "csr/": 1580806,
+    "csr/": 1595802,
     "page files (median)": 21,
     "page files (most)": 34,
-    "page JS (median)": 225717,
-    "page JS (most)": 252426
+    "page JS (median)": 228300,
+    "page JS (most)": 254900
   }
 }

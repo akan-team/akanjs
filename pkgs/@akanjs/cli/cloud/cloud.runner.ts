@@ -10,7 +10,7 @@ import {
   type RemoteEnvServerConfig,
 } from "@akanjs/devkit/cloud";
 import { type App, assertPromptable, CliError, runner, type Workspace } from "@akanjs/devkit/command";
-import { WorkspaceVersionCheck } from "@akanjs/devkit/command/workspaceVersionCheck";
+import { WorkspaceVersions } from "@akanjs/devkit/command/workspaceVersions";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import {
   type DesktopArch,
@@ -235,9 +235,7 @@ export class CloudRunner extends runner("cloud") {
   }
   static #akanVersionOf(workspace: Workspace, { dependencies, devDependencies }: PackageJson) {
     const pinned = dependencies?.akanjs ?? devDependencies?.akanjs ?? "";
-    return /^\d+\.\d+\.\d+(-|$)/.test(pinned)
-      ? pinned
-      : WorkspaceVersionCheck.installedAkanVersion(workspace.workspaceRoot);
+    return /^\d+\.\d+\.\d+(-|$)/.test(pinned) ? pinned : WorkspaceVersions.installedAkan(workspace.workspaceRoot);
   }
   static #olderRelease({ from, to, tag }: { from: string; to: string; tag: string }) {
     const own = releaseTagOf(from);

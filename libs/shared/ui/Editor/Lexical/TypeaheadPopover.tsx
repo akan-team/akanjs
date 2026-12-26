@@ -33,6 +33,19 @@ const caretRectIn = (rootElement: HTMLElement): DOMRect | null => {
 export const typeaheadFrameOf = (rootElement: HTMLElement | null) =>
   rootElement?.closest<HTMLElement>("[data-typeahead-frame]") ?? null;
 
+// The room's foot: a native app's keys cover the page without shrinking the visual viewport (`--akan-keyboard-cover`),
+// and a bar floating over the page's foot (a tab bar, a dock) marks itself `data-typeahead-avoid`.
+const floorOf = (top: number, viewportBottom: number) => {
+  const cover = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--akan-keyboard-cover"));
+  const middle = (top + viewportBottom) / 2;
+  let floor = Math.min(viewportBottom, window.innerHeight - (cover || 0));
+  for (const bar of Array.from(document.querySelectorAll<HTMLElement>("[data-typeahead-avoid]"))) {
+    const rect = bar.getBoundingClientRect();
+    if (rect.height && rect.top > middle) floor = Math.min(floor, rect.top);
+  }
+  return floor;
+};
+
 interface TypeaheadPopoverProps {
   className?: string;
   children: ReactNode;
@@ -40,7 +53,9 @@ interface TypeaheadPopoverProps {
 
 /**
  * A typeahead menu's box, fixed to the viewport and placed beside the caret: below it, or above it when there is
- * more room there, its height clamped to the room it got.
+ * more room there, its height clamped to the room it got. The side is picked for a full menu when it opens and
+ * kept while rows filter, so it does not jump as the list shortens; only a resize (the keys coming up or going down)
+ * picks again.
  *
  * Lexical's own placement keeps the menu in document flow under the caret and flips it up only when the editor
  * itself is tall enough to hold it, so in a one-line composer pinned to the bottom of a page it hung off the
@@ -52,6 +67,7 @@ interface TypeaheadPopoverProps {
 export const TypeaheadPopover = ({ className, children }: TypeaheadPopoverProps) => {
   const [editor] = useLexicalComposerContext();
   const ref = useRef<HTMLDivElement>(null);
+  const upwardRef = useRef<boolean | null>(null);
 
   const place = () => {
     const menu = ref.current;
@@ -64,13 +80,14 @@ export const TypeaheadPopover = ({ className, children }: TypeaheadPopoverProps)
     const viewport = window.visualViewport;
     const top = viewport?.offsetTop ?? 0;
     const left = viewport?.offsetLeft ?? 0;
-    const bottom = top + (viewport?.height ?? window.innerHeight);
+    const bottom = floorOf(top, top + (viewport?.height ?? window.innerHeight));
     const right = left + (viewport?.width ?? window.innerWidth);
     const below = bottom - anchor.bottom - caretGap - viewportMargin;
     const above = anchor.top - top - caretGap - viewportMargin;
     const borders = menu.offsetHeight - menu.clientHeight;
     const wanted = Math.min(menu.scrollHeight + borders, maxMenuHeight);
-    const upward = wanted > below && above > below;
+    upwardRef.current ??= maxMenuHeight > below && above > below;
+    const upward = upwardRef.current;
     const height = Math.max(Math.min(wanted, upward ? above : below), 0);
     if (frame) menu.style.width = `${frame.width}px`;
     const width = menu.offsetWidth;
@@ -89,6 +106,7 @@ export const TypeaheadPopover = ({ className, children }: TypeaheadPopoverProps)
     const onViewportChange = (event: Event) => {
       // The menu scrolling its own rows moves nothing it is placed against.
       if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      if (event.type === "resize") upwardRef.current = null;
       placeRef.current();
     };
     window.addEventListener("scroll", onViewportChange, true);
@@ -107,6 +125,7 @@ export const TypeaheadPopover = ({ className, children }: TypeaheadPopoverProps)
     <div className="contents">
       <div
         ref={ref}
+        data-editor-menu=""
         className={cn(
           "invisible fixed top-0 left-0 max-h-80 overflow-y-auto rounded-md border border-foreground/10 bg-background p-1 shadow-lg",
           className,

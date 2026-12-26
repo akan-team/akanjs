@@ -8,11 +8,19 @@ Sends push notifications per user and keeps the ones an administrator wrote.
 - `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
   `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token
   is sent to. An announcement to everybody (`type: all`) passes the same judgement.
-- A token APNs answers with 410 or `BadDeviceToken`, or FCM with `registration-token-not-registered`, is dropped from its user
-  there and then; the dead tokens of one send are written once per user. A signed-out device's token goes too. Without this,
-  tokens killed by a reinstall pile up, and whoever is handed a device gets the last person's notifications.
-- `push()` makes no Notification document. A chat message would otherwise write a row per recipient, and what is unread is
-  already in `channelMember.unreadNum`. Documents are kept for what an administrator writes (`sendPushNotification`).
+- A token APNs answers with 410, or both its environments with `BadDeviceToken`, or FCM with
+  `registration-token-not-registered`, is dropped from its user there and then; the dead tokens of one send are written once
+  per user. A signed-out device's token goes too. Without this, tokens killed by a reinstall pile up, and whoever is handed a
+  device gets the last person's notifications.
+- `push()` makes no Notification document; those are kept for what an administrator writes (`sendPushNotification`). It writes
+  one `pushLog` row for each recipient instead, before the settings are judged, so somebody who muted pushes or has no device
+  can still read what they were told. The rows are deleted after 30 days. A caller whose own row is already the record passes
+  `isRecorded: false`.
+- A push of the level `advertise` goes to those `UserService.pickAdvertisable` names alone. It names everybody; an app that
+  records consent to advertising overrides it.
+- An iOS push tries the production APNs and then the sandbox, on every server. An env that names an `environment` keeps to that
+  one: name `sandbox` on a server that holds a copy of main's key and tokens, or its pushes reach the phones of real users. A
+  server other than main without it says so once in the log at its start.
 - Only a push that APNs or FCM called busy, or whose connection did not open, is sent again, up to three times in 7 seconds
   (`ApnsClient`, `FcmClient`). An APNs push that may have arrived is not, nor is one to a device that got a newer notification
   of the same `tag` in the meantime.
@@ -24,6 +32,10 @@ Sends push notifications per user and keeps the ones an administrator wrote.
 - A kept notification holds who received it (`userId`), and that field is not secret, so the slice's `get` is `Admin`.
 - A notification to one person (`type: user`) without a recipient is refused rather than kept: it would reach nobody.
 - The endpoints for device tokens are not on MCP: an MCP caller has no device.
+- A device registers (`Notification.Zone.Initialize`) only while a live `self` is there, again at the moment of a sign-in
+  (`akan:auth`), and when the page comes back from the system settings with notifications allowed (`useDevicePush`).
+- Somebody who turned the pushes of this device off is not registered until they turn them on again (`PushOff`, kept on the
+  device for each user). The system's permission stays granted, so without the mark the next visit would turn them on.
 - An app chooses the pictures of a web push: `pushNoti.webIcon` (the icon) and `pushNoti.webBadge` (the glyph in Android's status
   bar), both paths under its `public/`. Only a badge's alpha channel is drawn, so it has to be a silhouette on a transparent
   background; a filled icon becomes a white square. Unset, the browser draws its own.

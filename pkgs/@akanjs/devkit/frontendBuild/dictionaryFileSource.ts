@@ -1,6 +1,9 @@
 import path from "node:path";
-import type { AllDictionary, Dictionary } from "akanjs/client";
+import { type AllDictionary, type Dictionary, Translator } from "akanjs/client";
+import { type TextPart, textPartsOf } from "akanjs/common/textParts";
 import type { App } from "../command";
+
+const isCounted = (part: TextPart) => typeof part !== "string" && !!part.kind;
 
 //* What a dictionary file holds and how it is written: read by the page build (`DictionaryAssetBuilder`) and by the
 //* CSR build (`CsrDictionaryFiles`).
@@ -14,6 +17,29 @@ export class DictionaryFileSource {
     if (!(await Bun.file(dictPath).exists())) return null;
     const { getAllDictionary } = (await import(dictPath)) as { getAllDictionary?: () => AllDictionary };
     return getAllDictionary ? getAllDictionary() : null;
+  }
+
+  /** One locale's texts, with the default locale's where it has none: a page reads one locale's file. */
+  static ofLocale(allDictionary: AllDictionary, lang: string, defaultLocale: string): Dictionary {
+    const filled = Translator.fillFromDefault(allDictionary, lang, defaultLocale);
+    if (lang === defaultLocale) return filled;
+    return DictionaryFileSource.#marked(filled, allDictionary[lang] ?? {}, defaultLocale) as Dictionary;
+  }
+
+  //? "21 items" and "21 товар": a text that counts names the language it is written in, where it is not the page's.
+  static #marked(filled: Record<string, unknown>, own: Record<string, unknown>, lang: string) {
+    const marked: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(filled)) {
+      const ownValue = own[key];
+      if (!DictionaryFileSource.#isNode(value)) marked[key] = value;
+      else {
+        const ownNode = DictionaryFileSource.#isNode(ownValue) ? ownValue : {};
+        marked[key] = DictionaryFileSource.#marked(value, ownNode, lang);
+      }
+    }
+    if (own.t !== undefined || typeof filled.t !== "string" || marked["@lang"]) return marked;
+    const counts = textPartsOf(filled.t).some(isCounted);
+    return counts ? { ...marked, "@lang": lang } : marked;
   }
 
   //? An endpoint's own label stays with the page: apps show `l("<model>.signal.<endpoint>")` as a button's text.

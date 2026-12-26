@@ -101,6 +101,12 @@ export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 
 export type Align = "center" | "left" | "right";
 
+export interface AppBuild {
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
+    version: string;
+    build: number;
+}
+
 export declare class AppHosts {
     static declare(hosts: Iterable<string>): void;
     static reset(): void;
@@ -683,7 +689,7 @@ export declare class McpWire {
     static request(id: number, method: string, params?: unknown): McpWireRequest;
     static notification(method: string): McpWireRequest;
     static initializeParams(clientName: string, capabilities?: Record<string, unknown>): Record<string, unknown>;
-    static headers({ token, sessionId, extra }?: McpWireHeaders): Record<string, string>;
+    static headers({ token, sessionId, version, extra }?: McpWireHeaders): Record<string, string>;
     static answerOf(text: string, contentType: null | string, id: number): McpWireAnswer | undefined;
     static coded(carrier: unknown): {
         code?: string;
@@ -703,6 +709,7 @@ export interface McpWireAnswer {
 export interface McpWireHeaders {
     token?: null | string;
     sessionId?: string;
+    version?: string;
     extra?: Record<string, string>;
 }
 
@@ -871,6 +878,11 @@ export type SnakeCaseObj<T> = {
 };
 
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
+
+export declare class StoreAccountId {
+    static toUuid(accountId: string): string;
+    static fromUuid(uuid: string): string;
+}
 
 export declare class StoredFileUrl {
     static get prefix(): string;
@@ -1099,10 +1111,11 @@ export declare const hostFromRequest: (headers: Headers, url: URL) => string;
 export declare const internalLibDirs: readonly [
     "__lib",
     "__scalar",
-    "__client"
+    "__client",
+    "__locale"
 ];
 
-export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
+export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined, lang?: string) => string;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 
@@ -1143,6 +1156,11 @@ export declare const isUnreachable: (error: unknown) => boolean;
 export declare const isValidDate: (d: Date | Dayjs | string) => boolean;
 
 export declare const legacyAuthTokenKey = "jwt";
+
+export declare const localeLibDir = "__locale";
+
+/** @internal */
+export declare const localeOfFile: (file: string) => null | string;
 
 export declare const logFormats: readonly [
     "text",
@@ -1195,6 +1213,7 @@ export declare const modelNames: (refName: string) => {
     createModel: string;
     createModelMany: string;
     updateModel: string;
+    changeModel: string;
     removeModel: string;
     modelModel: string;
     modelLoader: string;

@@ -40,6 +40,21 @@ describe("prepareDevWatchBatch", () => {
     },
   );
 
+  test("a document whose filter moved is built into the browser's signals, any other save of one is the server's", () => {
+    const file = path.resolve("/repo/apps/demo/lib/note/note.document.ts");
+    const planOf = (movedFilters?: string[]) =>
+      prepareDevWatchBatch({
+        generation: 14,
+        batch: { files: [file], kinds: new Set(["code"]) },
+        indexSync: { changedFiles: [], errors: [] },
+        changePlanner: new DevChangePlanner({ workspaceRoot: path.resolve("/repo") }),
+        movedFilters,
+      }).devPlan;
+
+    expect(planOf()).toMatchObject({ actions: ["restart-backend"], metadataFiles: [] });
+    expect(planOf([file])).toMatchObject({ actions: ["rebuild-client", "restart-backend"], metadataFiles: [file] });
+  });
+
   test("marks failed generated index sync as an error generation", () => {
     const root = "/repo";
     const prepared = prepare(root, 13, `${root}/libs/shared/common/foo.ts`, {

@@ -267,14 +267,14 @@ export class Task extends by(cnst.Task) {
   start() {
     if (this.status !== "todo") throw new Err("task.error.cannotStartFromNonTodo");
     this.status = "inProgress";
-    return this;  // Return this for chaining: task.start().save()
+    return this;  // Return this for chaining
   }
 }
 
 // 2. <model>.service.ts — Service method wrapping document
 async startTask(taskId: string) {
   const task = await this.getTask(taskId);
-  return task.start().save();
+  return await task.start().save({ refuseOverwrite: true });
 }
 
 // 3. <model>.signal.ts — Mutation endpoint
@@ -344,7 +344,7 @@ async cleanupStaleTasks() {
 - `interval(ms)` — runs repeatedly at the given interval
 - `cron("min hour dom month dow")` — runs on a schedule, in the server's time zone unless `{ timeZone: "Asia/Seoul" }`
 - `initialize()` — runs once on service startup
-- `process(Return).msg(Type)` — message queue consumer
+- `process(Return, { concurrency: 5 }).msg(Type)` — queue consumer, five jobs at once per server; the default 1 keeps their order
 
 A `process` job's `backoff: { type: "exponential", delay, maxDelay }` caps the wait between attempts, and the
 internal's `onFailed(job, error)` runs once a job has failed for good, on its last attempt: the dead letter, on either

@@ -39,7 +39,7 @@ export class ScheduleResolver {
           if (!internalInfo.execFn) throw invalid(`Exec function is not set for ${key}`);
           const execFn = internalInfo.execFn.bind(internal);
           // Queue adaptors pass only the job; spread `job.data` back onto the msg args so exec(...msgArgs, job) holds.
-          const { onFailed } = internalInfo.signalOption;
+          const { onFailed, concurrency } = internalInfo.signalOption;
           internal.queue.registerProcessWorker(
             key,
             ScheduleResolver.#traced(
@@ -47,18 +47,19 @@ export class ScheduleResolver {
               internalInfo,
               async (job: AkanJob) => await execFn(...ScheduleResolver.#getJobArgs(key, internalInfo, job), job),
             ),
-            onFailed
-              ? {
-                  onFailed: async (job, error) => {
-                    try {
-                      await onFailed.call(internal, job, error);
-                    } catch (failure) {
-                      JobTrace.report(key, job, failure);
-                      throw failure;
-                    }
-                  },
-                }
-              : {},
+            {
+              concurrency,
+              ...(onFailed && {
+                onFailed: async (job, error) => {
+                  try {
+                    await onFailed.call(internal, job, error);
+                  } catch (failure) {
+                    JobTrace.report(key, job, failure);
+                    throw failure;
+                  }
+                },
+              }),
+            },
           );
           break;
         }
