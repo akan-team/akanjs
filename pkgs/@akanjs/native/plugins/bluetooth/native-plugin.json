@@ -1,0 +1,75 @@
+{
+  "id": "bluetooth",
+  "apiVersion": 1,
+  "methods": [
+    "getState",
+    "pickDevice",
+    "startScan",
+    "stopScan",
+    "connect",
+    "disconnect",
+    "read",
+    "write",
+    "subscribe",
+    "unsubscribe"
+  ],
+  "events": ["state", "devices", "scanError", "connection", "values"],
+  "coalesce": ["devices"],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "methods": [
+      "getState",
+      "startScan",
+      "stopScan",
+      "connect",
+      "disconnect",
+      "read",
+      "write",
+      "subscribe",
+      "unsubscribe"
+    ]
+  },
+  "macos": {
+    "infoPlist": {
+      "NSBluetoothAlwaysUsageDescription": "Connect to your Bluetooth devices."
+    }
+  },
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "BluetoothPlugin",
+    "methods": [
+      "getState",
+      "startScan",
+      "stopScan",
+      "connect",
+      "disconnect",
+      "read",
+      "write",
+      "subscribe",
+      "unsubscribe"
+    ],
+    "frameworks": ["CoreBluetooth"],
+    "infoPlist": {
+      "NSBluetoothAlwaysUsageDescription": "Connect to your Bluetooth devices."
+    }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.bluetooth.BluetoothPlugin",
+    "methods": [
+      "getState",
+      "startScan",
+      "stopScan",
+      "connect",
+      "disconnect",
+      "read",
+      "write",
+      "subscribe",
+      "unsubscribe"
+    ],
+    "permissions": ["android.permission.BLUETOOTH_CONNECT"],
+    "manifestXml": "<uses-permission android:name=\"android.permission.BLUETOOTH\" android:maxSdkVersion=\"30\" />\n    <uses-permission android:name=\"android.permission.BLUETOOTH_ADMIN\" android:maxSdkVersion=\"30\" />\n    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" android:maxSdkVersion=\"30\" />\n    <uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" android:usesPermissionFlags=\"neverForLocation\" />\n    <uses-feature android:name=\"android.hardware.bluetooth\" android:required=\"false\" />\n    <uses-feature android:name=\"android.hardware.bluetooth_le\" android:required=\"false\" />\n    <uses-feature android:name=\"android.hardware.location\" android:required=\"false\" />"
+  }
+}

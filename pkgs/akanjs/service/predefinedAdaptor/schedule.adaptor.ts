@@ -383,6 +383,7 @@ export class Scheduler
     }
   }
   static #described(error: unknown): string {
+    if (DatabaseUnavailableError.is(error)) return String(error);
     return error instanceof Error ? (error.stack ?? String(error)) : String(error);
   }
   override async onDestroy() {

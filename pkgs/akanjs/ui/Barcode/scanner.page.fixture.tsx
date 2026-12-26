@@ -17,6 +17,8 @@ interface ScanState {
 declare global {
   var scanState: ScanState;
   var readPicture: (dataUrl: string) => Promise<Barcode[] | string>;
+  /** What a camera sees that the page has to draw itself: the code for two seconds, then nothing for three. */
+  var cameraCode: { width: number; height: number; data: string } | undefined;
 }
 
 const l = Object.assign((key: string) => key, { trans: (translation: Record<string, string>) => translation.en });
@@ -24,7 +26,27 @@ registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), msg: {}, 
 
 globalThis.scanState = { scanned: [], answers: [], denials: 0, hasCamera: null, cameras: [] };
 const tracks: MediaStreamTrack[] = [];
-const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+const openDrawn = ({ width, height, data }: NonNullable<typeof cameraCode>) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 480 });
+  const pen = canvas.getContext("2d");
+  const pixels = Uint8ClampedArray.from(atob(data), (letter) => letter.charCodeAt(0));
+  const openedAt = Date.now();
+  setInterval(() => {
+    if (!pen) return;
+    pen.fillStyle = "#aaa";
+    pen.fillRect(0, 0, 640, 480);
+    if ((Date.now() - openedAt) % 5000 < 2000)
+      pen.putImageData(new ImageData(pixels, width, height), (640 - width) >> 1, (480 - height) >> 1);
+  }, 100);
+  return canvas.captureStream(10);
+};
+const open = async (constraints?: MediaStreamConstraints) => {
+  const stream = await openCamera(constraints);
+  if (!globalThis.cameraCode) return stream;
+  for (const track of stream.getTracks()) track.stop();
+  return openDrawn(globalThis.cameraCode);
+};
+const openCamera = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 navigator.mediaDevices.getUserMedia = async (constraints) => {
   const refusal = new URL(location.href).searchParams.get("refusal");
   if (refusal) throw new DOMException("", refusal);

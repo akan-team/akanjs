@@ -123,6 +123,7 @@ export interface AkanNativeDesktopConfig {
         publisher: string;
     };
     entitlements?: Record<string, AkanNativeValue>;
+    provisioningProfile?: string;
     infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;
     externalView?: {
@@ -216,6 +217,7 @@ export interface AkanNativeSettings {
     incoming?: {
         page: string;
     } & NonNullable<AkanNativeConfig["incoming"]>;
+    shortcuts?: AkanNativeConfig["shortcuts"];
     appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
@@ -554,7 +556,7 @@ export type NativeBackground = "audio" | "location" | "places" | "recording" | "
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
-export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "bluetooth" | "camera" | "contacts" | "location" | "microphone" | "nfc" | "push" | "speech";
 
 export type PipelineActionName = "build" | "deploy" | "desktop-ota" | "docker" | "ota";
 

@@ -16,6 +16,8 @@ export interface IosExtension {
   sources: string[];
   /** The Swift the build writes for this app, by file name. */
   generated: Record<string, string>;
+  /** Linked beside those its Swift imports. */
+  frameworks?: string[];
   /** `NSExtension` and what its own code reads; the build sets the rest. */
   infoPlist: Record<string, PlistValue>;
   /** What it asks for beside its identifier. */
@@ -67,6 +69,7 @@ export function extensionInfoPlist(input: ExtensionPlistInput, extension: IosExt
 const CAPABILITIES: Record<string, string> = {
   "aps-environment": "Push Notifications",
   "com.apple.developer.associated-domains": "Associated Domains",
+  "com.apple.developer.nfc.readersession.formats": "NFC Tag Reading",
   "com.apple.developer.usernotifications.communication": "Communication Notifications",
   "com.apple.security.application-groups": "App Groups",
 };

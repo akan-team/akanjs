@@ -27,6 +27,8 @@ export interface PushNotificationMessage {
   conversationTitle?: string;
   // Who a message is from: the name stands in for an unset `subtitle`, the picture for the app's icon on the web.
   sender?: PushNotificationSender;
+  // The name the app registered them by. A device that does not draw them gets the same push without.
+  buttons?: string;
   data?: Record<string, string>;
 }
 
@@ -36,6 +38,10 @@ export interface PushTarget {
   provider: "apns" | "fcm" | "akan";
   // A stored device's own, which leaves browsers out of a silent push.
   platform?: string;
+  // What it said it draws itself as it registered, `buttons:<name>`.
+  draws?: string[];
+  // Lets this one device answer the push's buttons while its app is closed; without it they open the app.
+  ticket?: string;
 }
 
 // What a phone app is told without its user: the `push` handler of its background.ts, or the page that is open.

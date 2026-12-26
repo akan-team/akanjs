@@ -36,6 +36,12 @@ class TransferRecord private constructor(
     private val file get() = File(folder, "$id.json")
     private var forgotten = false
 
+    /** How a job says it goes: a pause that came while it asked the server holds. */
+    @Synchronized
+    fun goes(next: TransfersTransferState) {
+        if (state != TransfersTransferState.PAUSED) state = next
+    }
+
     /** Nothing once it is forgotten: a page may have heard the end while the job was still about to save it. */
     @Synchronized
     fun save() {

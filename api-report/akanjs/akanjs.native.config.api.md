@@ -24,6 +24,16 @@ export declare const APP_PERMISSIONS: {
             "camera"
         ];
     };
+    readonly bluetooth: {
+        readonly plugins: readonly [
+            "bluetooth"
+        ];
+        readonly usage: {
+            readonly bluetoothAlwaysUsageDescription: "$(PRODUCT_NAME) requires access to Bluetooth to connect to your devices.";
+        };
+        readonly web: readonly [
+        ];
+    };
     readonly camera: {
         readonly plugins: readonly [
             "camera"
@@ -65,6 +75,16 @@ export declare const APP_PERMISSIONS: {
         };
         readonly web: readonly [
             "microphone"
+        ];
+    };
+    readonly nfc: {
+        readonly plugins: readonly [
+            "nfc"
+        ];
+        readonly usage: {
+            readonly nfcReaderUsageDescription: "$(PRODUCT_NAME) requires access to NFC to read and write tags.";
+        };
+        readonly web: readonly [
         ];
     };
     readonly push: {
@@ -234,6 +254,7 @@ export interface AkanNativeConfig {
             };
         };
         bin?: string;
+        provisioningProfile?: string;
         dmg?: DmgConfig;
     };
     icon?: string | {
@@ -243,6 +264,7 @@ export interface AkanNativeConfig {
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
     incoming?: IncomingConfig;
+    shortcuts?: ShortcutConfig[];
     appGroup?: string;
     splash?: {
         backgroundColor?: string | {
@@ -281,6 +303,7 @@ export interface AppFeatures {
     localNetwork: boolean;
     incoming?: boolean;
     documents?: boolean;
+    shortcuts?: boolean;
 }
 
 /** @internal */
@@ -378,6 +401,8 @@ export interface LocalNetworkConfig {
     services?: string[];
 }
 
+export type LocalText = Record<string, string> | string;
+
 export type NativeValue = NativeValue[] | boolean | number | string | {
     [key: string]: NativeValue;
 };
@@ -394,6 +419,17 @@ export interface PermissionContribution {
 }
 
 export type ScopeEntry = Record<string, string>;
+
+export interface ShortcutConfig {
+    id: string;
+    title: LocalText;
+    icon?: {
+        image?: string;
+        symbol?: string;
+    };
+    url: string;
+    phrases?: Record<string, string[]>;
+}
 
 /** @internal */
 export declare const WATCHDOG_DEFAULTS: {

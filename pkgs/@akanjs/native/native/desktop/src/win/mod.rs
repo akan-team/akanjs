@@ -9,6 +9,7 @@
 pub mod appearance;
 pub mod autostart;
 pub mod biometric;
+pub mod bluetooth;
 pub mod camera;
 pub mod clipboard;
 pub mod device;
@@ -21,6 +22,7 @@ pub mod kiosk;
 mod menu;
 pub(crate) mod msgwin;
 pub mod notify;
+mod notify_keep;
 pub mod open;
 pub mod power;
 mod print;
@@ -28,6 +30,7 @@ mod print_file;
 pub mod registry;
 mod review;
 mod screen;
+mod shortcuts;
 mod toast_activator;
 mod volume;
 mod tray;
@@ -72,6 +75,8 @@ pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEven
     .or_else(|| dock::shell_op(op, cmd))
     .or_else(|| screen::shell_op(op, target))
     .or_else(|| volume::shell_op(op, cmd))
+    // shortcuts.set: the jump list
+    .or_else(|| shortcuts::shell_op(op, cmd))
 }
 
 /// Ops on one window. None: not handled here.
@@ -103,6 +108,8 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
     || biometric::async_op(id, json, windows)
     // review.*: the Microsoft Store's review sheet
     || review::async_op(id, json, windows)
+    // bluetooth.*: WinRT
+    || bluetooth::async_op(id, json, &windows.shell.title)
 }
 
 /// lib.rs open_window, for every window: the app menu bar, menu accelerators and taskbar state.

@@ -19,6 +19,7 @@ class LocalNetworkPlugin(private val context: AkanNativePluginContext) : LocalNe
     private val events = LocalNetworkEvents(context)
     private val manager: NsdManager? = activity.getSystemService(NsdManager::class.java)
     private val discoveries = HashMap<String, ServiceDiscovery>()
+    private val lookups = lazy { lookupQueue(activity) }
     private val asks = Build.VERSION.SDK_INT >= ASKED_FROM && activity.applicationInfo.targetSdkVersion >= ASKED_FROM
     private val types: List<String> by lazy {
         activity.packageManager.getApplicationInfo(activity.packageName, PackageManager.GET_META_DATA)
@@ -63,7 +64,7 @@ class LocalNetworkPlugin(private val context: AkanNativePluginContext) : LocalNe
         if (id in discoveries) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "id is in use")
         val nsd = manager ?: return
         discoveries[id] = ServiceDiscovery(
-            activity, nsd, args.type, locks = tiramisuExtension() < SYSTEM_LOCKS_FROM,
+            activity, nsd, args.type, locks = tiramisuExtension() < SYSTEM_LOCKS_FROM, queue = lookups,
             onServices = { events.services(LocalNetworkServicesEvent(id = id, services = it)) },
             onError = { events.discoveryError(LocalNetworkDiscoveryErrorEvent(id = id, code = LocalNetworkErrorCode.INTERNAL, message = it)) },
         )

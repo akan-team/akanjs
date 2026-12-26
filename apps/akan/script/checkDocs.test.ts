@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import type { NativeSupport } from "../common/nativeSupport";
 import { CheckDocsNames } from "./checkDocsNames";
+import { CheckDocsNative } from "./checkDocsNative";
 import { CheckDocsQuotes } from "./checkDocsQuotes";
 import { CheckDocsSamples } from "./checkDocsSamples";
+import { DocsSampleLayout } from "./docsSampleLayout";
 import { type DocsSample, DocsSamples } from "./docsSamples";
 import { ForeignNames } from "./foreignNames";
+import { NativePages } from "./nativePages";
 
 const sampleOf = (title: string, code: string, language = ""): DocsSample => ({
   file: "page.tsx",
@@ -45,6 +49,33 @@ describe("the check of the docs' samples", () => {
       "twice.tsx TS17001 JSX elements cannot have multiple attributes with the same name",
     ]);
   }, 120_000);
+
+  test("holds a piece of a config to the config's type", () => {
+    const piece = (setting: string) => sampleOf("apps/shop/akan.config.ts", `native: {\n  ${setting}\n},`);
+    const { findings } = new CheckDocsSamples().check([
+      piece('permissions: ["push"],'),
+      piece('permissions: ["pushes"],'),
+      piece("shortcut: [],"),
+    ]);
+    expect(findings.map(({ message }) => message.split(" ", 1)[0])).toEqual(["TS2820", "TS2561"]);
+  }, 120_000);
+
+  test("names what sync would refuse of the files the samples are titled with", async () => {
+    const samples = [
+      "apps/shop/akan.config.ts",
+      "apps/shop/native/kiosk",
+      "apps/shop/lib/order/order.service.ts",
+      "apps/<app>/anywhere.ts",
+      "apps/shop/later.ts",
+      "libs/pay/lib/order/note.md",
+    ].map((title) => sampleOf(title, "x"));
+    const refused = await DocsSampleLayout.check(samples);
+    expect(refused.map(({ sample }) => sample?.title).toSorted()).toEqual([
+      "apps/shop/later.ts",
+      "libs/pay/lib/order/note.md",
+    ]);
+    expect(refused[0]?.message).toStartWith("`akan sync` refuses ");
+  });
 
   test("reads a page's snippets with their constants, and the files a recipe shows in one block", () => {
     const page = [
@@ -120,3 +151,52 @@ test("a name of JavaScript, the browser, React, Bun or a database is none of the
 
   expect([...ForeignNames.in([...foreign, ...ours])]).toEqual(foreign);
 }, 60_000);
+
+describe("the check of the native features' pages", () => {
+  const torch: NativeSupport = {
+    name: "torch",
+    setup: { by: "plugins", name: "torch" },
+    methods: { turnOn: ["ios", "android"], prime: ["ios"] },
+    events: { change: ["ios", "android"] },
+  };
+  const pageOf = (calls: string, ids = '{ id: "torch" }') => {
+    const pages = new NativePages();
+    pages.add("native/light.tsx", `const a = <NativeFeature id="torch" calls={[${calls}]} />;`);
+    pages.add("native/overview.tsx", `const a = <NativeTable href="/native/light" items={[${ids}]} />;`);
+    return pages;
+  };
+  const check = (pages: NativePages, internal: Record<string, string> = {}) =>
+    CheckDocsNative.findings({ support: { torch }, pages, internal, helpersOf: () => ["useTorch"] }).map(
+      (finding) => finding.split("  ")[0],
+    );
+  const whole = '{ key: "turnOn({ level })" }, { key: "useTorch()" }, { key: "change" }';
+
+  test("passes a plugin whose calls and events stand on a page or in the list of internal ones", () => {
+    expect(check(pageOf(whole), { "torch.prime": "useTorch calls it" })).toEqual([]);
+
+    const task = pageOf(whole);
+    task.add("cheatsheet/light.tsx", "const code = `await torch.prime();`;");
+    expect(check(task)).toEqual([]);
+  });
+
+  test("names a plugin, a call and an overview row that are missing", () => {
+    expect(check(new NativePages())).toEqual(["torch"]);
+    expect(check(pageOf(whole))).toEqual(["torch.prime"]);
+    expect(check(pageOf(whole, ""), { "torch.prime": "useTorch calls it" })).toEqual(["torch"]);
+  });
+
+  test("names what a page or a list says of a call that is not there", () => {
+    const internal = { "torch.prime": "useTorch calls it" };
+    expect(check(pageOf(`${whole}, { key: "turnOff()" }`), internal)).toEqual(["torch"]);
+    expect(check(pageOf(whole, '{ id: "torch" }, { id: "lamp" }'), internal)).toEqual(["lamp"]);
+    expect(check(pageOf(whole), { ...internal, "torch.turnOn": "shown above" })).toEqual(["torch.turnOn"]);
+  });
+
+  test("names a plugin whose committed platforms differ from its manifest", () => {
+    const moved = { ...torch, events: { change: ["ios" as const] } };
+    expect(CheckDocsNative.staleSupport({ torch }, { torch: { ...torch } })).toEqual([]);
+    expect(CheckDocsNative.staleSupport({ torch }, { torch: moved }).map((line) => line.split("  ")[0])).toEqual([
+      "torch",
+    ]);
+  });
+});

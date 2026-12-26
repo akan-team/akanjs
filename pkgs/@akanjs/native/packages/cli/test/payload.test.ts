@@ -54,7 +54,7 @@ describe("app payload", () => {
     const config: AkanNativeConfig = {
       app: { id: "com.akanjs.payloadtest", name: "Payload Test", version: "1.0.0" },
       web: { dir: "web" },
-      plugins: ["app-state", "badge", "account", "background"],
+      plugins: ["app-state", "badge", "account", "secure-storage", "background"],
       capabilities: [{ identifier: "app", permissions: ["app-state:default", "badge:default", "background:default"] }],
       security: { csp: "strict" },
     };
@@ -73,7 +73,8 @@ describe("app payload", () => {
     expect(written).toContain('<script src="/__akan_native/init.js">');
     expect(written).toMatch(/Content-Security-Policy[^>]*'sha256-/);
     const boot = JSON.parse(readFileSync(join(assets, "akan-native", "boot.json"), "utf8"));
-    expect(boot.windowless).toEqual(["badge", "background"]);
+    expect(boot.windowless).toEqual(["badge", "secure-storage", "background"]);
+    expect(boot.windowed).toEqual({ "secure-storage": ["getLocked"] });
   });
 
   test("updates are on with an updates config or the updates plugin", () => {

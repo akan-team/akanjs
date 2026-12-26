@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -405,6 +405,7 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                 })}
               </li>
             </ul>
+            <NativeMore to="files#transfers" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-page" title={l.trans({ en: "Work Without a Window", ko: "창 없이 하는 일" })}>
@@ -532,7 +533,8 @@ export default background({
                       <strong>No component and no store.</strong> The build refuses them and names the import. Plugins
                       that need no window work: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
                       <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
-                      <code>sqlite</code>, <code>widget</code>.
+                      <code>sqlite</code>, <code>widget</code>. <code>secureStorage.getLocked</code> is{" "}
+                      <code>UNSUPPORTED</code> there, since nobody is there to confirm.
                     </span>
                   ),
                   ko: (
@@ -540,7 +542,8 @@ export default background({
                       <strong>컴포넌트와 스토어는 없습니다.</strong> 빌드가 거부하고 import 경로를 알려 줍니다. 창이
                       필요 없는 플러그인은 동작합니다: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
                       <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
-                      <code>sqlite</code>, <code>widget</code>.
+                      <code>sqlite</code>, <code>widget</code>. 확인해 줄 사람이 없으므로{" "}
+                      <code>secureStorage.getLocked</code>는 <code>UNSUPPORTED</code>입니다.
                     </span>
                   ),
                 })}
@@ -580,6 +583,7 @@ export default background({
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#background" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-schedule" title={l.trans({ en: "On a Schedule", ko: "정해진 간격으로" })}>
@@ -713,6 +717,7 @@ export default background({
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#schedule" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-track" title={l.trans({ en: "Record the Way", ko: "이동 경로 기록" })}>
@@ -842,6 +847,7 @@ await track.stop();`}
                 })}
               </li>
             </ul>
+            <NativeMore to="device#track" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-places" title={l.trans({ en: "At a Place", ko: "장소에 닿으면" })}>
@@ -981,6 +987,7 @@ if (permission.always === "granted")
                 })}
               </li>
             </ul>
+            <NativeMore to="device#places" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-recording" title={l.trans({ en: "Record Sound", ko: "소리 녹음" })}>

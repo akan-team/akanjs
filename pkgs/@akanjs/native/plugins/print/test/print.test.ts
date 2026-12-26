@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { type NativePlatform, pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { bytesToBase64 } from "../../../packages/core/src/args.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
+import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
 import { createDesktopPrint } from "../src/desktop.ts";
@@ -37,7 +38,7 @@ describe("print plugin: the desktop", () => {
     await host.call("send", { printer: "Counter", paper: { width: 80, height: 200 }, title: "Receipt" });
     await host.call("send", {});
     expect(host.shell).toEqual([
-      { op: "print.open", args: { title: undefined, window: 1 } },
+      { op: "print.open", args: { title: undefined, tag: expect.any(String), window: 1 } },
       {
         op: "print.send",
         args: {
@@ -53,6 +54,31 @@ describe("print plugin: the desktop", () => {
         args: { title: undefined, printer: undefined, paper: undefined, copies: 1, window: 1 },
       },
     ]);
+  });
+
+  test("a dialog whose call is taken back is closed by its tag, where the shell has one", async () => {
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      const calls: { op: string; args: Record<string, unknown> }[] = [];
+      const closed = Promise.withResolvers<null>();
+      const controller = new AbortController();
+      const ctx = {
+        app: { id: "com.example.print-test", name: "Test" },
+        signal: controller.signal,
+        shell: (op: string, args: Record<string, unknown>) => {
+          calls.push({ op, args });
+          return op === "print.dismiss" ? Promise.resolve(null) : closed.promise;
+        },
+      } as unknown as DesktopContext;
+      const { open, openFile } = createDesktopPrint({ platform }).methods;
+      const shown = [open?.({}, ctx), openFile?.({ data: bytesToBase64(PDF) }, ctx)];
+      controller.abort();
+      const opened = calls.filter(({ op }) => op !== "print.dismiss").map(({ args }) => args.tag);
+      const dismissed = calls.filter(({ op }) => op === "print.dismiss").map(({ args }) => args.tag);
+      expect(new Set(opened).size).toBe(2);
+      expect(dismissed).toEqual(platform === "win32" ? [] : opened);
+      closed.resolve(null);
+      await Promise.all(shown);
+    }
   });
 
   test("what cannot be printed never reaches the shell", async () => {

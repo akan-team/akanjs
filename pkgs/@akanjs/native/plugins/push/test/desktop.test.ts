@@ -81,18 +81,18 @@ interface RunOptions {
   isDev?: boolean;
   timing?: Timing;
   now?: () => number;
-  packagedAs?: "msix";
+  platform?: NodeJS.Platform;
 }
 
 /** One run of the app on a computer. */
 const run = (
   computer: Computer,
   server: PushServer,
-  { isDev = false, timing = FAST, now = Date.now, packagedAs }: RunOptions = {},
+  { isDev = false, timing = FAST, now = Date.now, platform = "darwin" }: RunOptions = {},
 ) => {
   const plugin = createDesktopPush({
     secrets: computer.secrets,
-    platform: "darwin",
+    platform,
     connection: {
       timing,
       now,
@@ -105,7 +105,7 @@ const run = (
     cancelSessionEnd: () => undefined,
     hideWindow: async () => undefined,
   });
-  const host = fakeHost(plugin, computer.answer, packagedAs, { appDataDir: computer.dir, dev: isDev, lifecycle });
+  const host = fakeHost(plugin, computer.answer, undefined, { appDataDir: computer.dir, dev: isDev, lifecycle });
   const quit = async () => await lifecycle.quit(0);
   quits.push(quit);
   const ask = async (method: string, args?: unknown, window = 1) => {
@@ -172,6 +172,14 @@ describe("push on a desktop", () => {
       expect(await app.ask("register")).not.toEqual(token);
     });
 
+    test("register takes the buttons a page names for its phones, and says it draws none", async () => {
+      const app = run(computer, server);
+      const token = await app.ask("register", {
+        buttons: [{ name: "chat", buttons: [{ id: "reply", title: "Reply" }] }],
+      });
+      expect(token).toEqual({ token: expect.stringMatching(/^[0-9a-f]{64}$/), provider: "akan", platform: "macos" });
+    });
+
     test("reaches the server's handshake and nothing else: no page, no log, no file, no frame", async () => {
       const logs = (["info", "warn", "error", "log"] as const).map((level) => spyOn(console, level));
       const app = run(computer, server);
@@ -209,6 +217,22 @@ describe("push on a desktop", () => {
       await until(() => !server.sockets.size);
       await app.signIn(elsewhere);
       expect(new Set(server.bearers)).toEqual(new Set([key ?? "", computer.secrets.values.get("key") ?? ""]));
+    });
+
+    test("a token that changed while no page listened goes to the first that does, once", async () => {
+      const app = run(computer, server);
+      await app.signIn();
+      const connect = async (host: string) =>
+        await app.ask("connect", { url: `wss://${host}/api/ws`, userId: "user-9" });
+      expect(await connect("team.test")).toBe("NOT_ALLOWED");
+      expect(await connect("team.test")).toBe("done");
+      expect(await connect("other.test")).toBe("NOT_ALLOWED");
+      const latest = createHash("sha256")
+        .update(computer.secrets.values.get("key") ?? "")
+        .digest("hex");
+      await app.listen("token");
+      await app.listen("token", 2);
+      expect(app.heard("token")).toMatchObject([{ token: latest }]);
     });
 
     test("goes to a server on https alone, but for one on this computer or a debug build", async () => {
@@ -552,8 +576,8 @@ describe("push on a desktop", () => {
       await until(() => server.joined.length === 1);
     });
 
-    test("from an .msix registers for a click that starts it, before it shows anything", async () => {
-      const app = run(computer, server, { packagedAs: "msix" });
+    test("on Windows registers for a click that starts it, before it shows anything", async () => {
+      const app = run(computer, server, { platform: "win32" });
       app.boot();
       await until(() => app.shell.length);
       expect(app.shell).toMatchObject([{ op: "notify.status", args: { app: { id: "dev.test" } } }]);

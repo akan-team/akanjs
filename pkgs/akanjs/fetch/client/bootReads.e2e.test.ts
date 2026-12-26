@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 
-//? Drives headless Chrome through Bun.WebView: AKAN_BROWSER_E2E=1 turns it on.
+//? Drives a headless browser (`test/browserView.fixture.ts`): AKAN_BROWSER_E2E=1 turns it on.
 const enabled = process.env.AKAN_BROWSER_E2E === "1";
 
 describe.skipIf(!enabled)("the reads sent ahead of a bundle a phone takes long to run", () => {

@@ -31,6 +31,7 @@ import { desktopModuleProblems, pluginFile } from "../lib/native-plugins.ts";
 import { writeAppPayload } from "../lib/payload.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import { builtShortcuts, desktopShortcuts } from "../lib/shortcuts.ts";
 import { SHELL_SYMBOL_ARGS } from "../lib/symbols.ts";
 import { akanNativeHome } from "../lib/toolchains.ts";
 import { type DesktopArch, hostArch } from "../lib/updates.ts";
@@ -227,16 +228,19 @@ export function writeDesktopResources(
 ): void {
   const { config } = ctx.project;
   const server = config.desktop.server;
+  const shortcuts = builtShortcuts(ctx.project);
   const unmet = ctx.project.plugins.some((p) => p.manifest.id === SINGLE_INSTANCE)
     ? []
     : singleInstanceNeeds({
         // Windows and Linux open a deep link or a file by starting the app again; macOS hands it to the running app (D6).
         deepLinkSchemes: os !== "macos" && config.deepLinks.schemes.length > 0,
         documents: os !== "macos" && !!config.incoming?.documents?.length,
+        shortcuts: os !== "macos" && ctx.project.plugins.some((p) => p.manifest.id === "shortcuts"),
         desktopServer: !!server,
       });
   if (unmet.includes("deepLinks")) log.warn(SINGLE_INSTANCE_WARNINGS.deepLinks(LABEL[os]));
   if (unmet.includes("documents")) log.warn(SINGLE_INSTANCE_WARNINGS.documents(LABEL[os]));
+  if (unmet.includes("shortcuts")) log.warn(SINGLE_INSTANCE_WARNINGS.shortcuts(LABEL[os]));
   writeAppPayload(ctx, os, { root: resources, data: resources });
   if (server) {
     if (unmet.includes("desktopServer")) log.warn(SINGLE_INSTANCE_WARNINGS.desktopServer());
@@ -272,6 +276,7 @@ export function writeDesktopResources(
       deepLinks: config.deepLinks.schemes,
       localServices: config.localNetwork?.services,
       ...(config.incoming?.documents ? { fileTypes: documentTypes(config.incoming.documents) } : {}),
+      ...(shortcuts.length ? { shortcuts: desktopShortcuts(shortcuts, config.app.locales) } : {}),
       // L0: schemes the app adds to what links and the opener may hand to the OS.
       externalSchemes: config.security?.shell?.externalSchemes ?? [],
       // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.
@@ -291,6 +296,22 @@ export const markPackaged = (bootFile: string, packagedAs: NonNullable<AppInfo["
 
 /** The same for an app in the App Sandbox, which may not write beside itself. */
 export const markSandboxed = (bootFile: string): void => markReplacedByOthers(bootFile, { sandboxed: true });
+
+/**
+ * What the page of a Mac app without a provisioning profile finds unsupported: the Keychain keeps a guarded secret only
+ * for an app whose id a profile vouches for.
+ */
+const NEEDS_A_PROFILE: Readonly<Record<string, readonly string[]>> = { "secure-storage": ["setLocked", "getLocked"] };
+
+export function markWithoutProfile(bootFile: string): void {
+  const boot = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins">;
+  for (const [id, methods] of Object.entries(NEEDS_A_PROFILE)) {
+    const decl = boot.plugins[id];
+    if (typeof decl === "object")
+      boot.plugins[id] = { ...decl, methods: decl.methods.filter((method) => !methods.includes(method)) };
+  }
+  writeFileSync(bootFile, JSON.stringify(boot));
+}
 
 function markReplacedByOthers(bootFile: string, mark: Pick<AppInfo, "packagedAs" | "sandboxed">): void {
   const { app, plugins, ...boot } = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins"> & {

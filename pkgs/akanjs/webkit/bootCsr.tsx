@@ -6,6 +6,7 @@ import { st } from "akanjs/store";
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import * as ReactDOM from "react-dom/client";
 import { followTabAccount } from "../client/cookie";
+import { FrozenWork } from "../client/frozenWork";
 import { quietAnswered } from "../common/answeredFailure";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
@@ -46,6 +47,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
 
 const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions) => {
   quietAnswered();
+  FrozenWork.watch();
   CsrPageErrors.listen();
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";

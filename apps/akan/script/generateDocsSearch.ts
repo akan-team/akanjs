@@ -1,6 +1,8 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
+import { NativeLines } from "./nativeLines";
+import { NativePages } from "./nativePages";
 
 type Lang = "en" | "ko";
 type LocalizedText = Record<Lang, string>;
@@ -220,8 +222,12 @@ const collectLayoutFiles = async (dir: string): Promise<string[]> => {
 };
 
 //? A page that renders generated data has no literal for the reader to find, so its codes are indexed from the data.
-const generatedTextOf = async (href: string): Promise<LocalizedText[]> => {
-  if (href !== "/references/akanjs/errors") return [];
+const generatedTextOf = async (href: string, sourceFile: ts.SourceFile): Promise<LocalizedText[]> => {
+  const native = NativePages.in(sourceFile).slides.map(({ id, calls }) => {
+    const names = `${NativeLines.searchText(id)} ${calls.map((call) => call.split("(")[0]).join(" ")}`;
+    return { en: names, ko: names };
+  });
+  if (href !== "/references/akanjs/errors") return native;
   const { errorCodes } = await import("../common/errorCodes");
   const codes = [
     ...errorCodes.groups.flatMap((group) => [group.error, ...group.codes]),
@@ -244,7 +250,7 @@ const extractDocItem = async (filePath: string, menuMeta: Map<string, MenuMeta>)
     }
 
     if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
-    if (node.tagName.getText(sourceFile) !== "Scroll.Slide") return;
+    if (!["Scroll.Slide", "NativeFeature"].includes(node.tagName.getText(sourceFile))) return;
 
     const id = getJsxAttributeString(node, "id");
     const title = getJsxAttributeText(node, "title");
@@ -255,7 +261,7 @@ const extractDocItem = async (filePath: string, menuMeta: Map<string, MenuMeta>)
 
   const meta = menuMeta.get(href);
   const fallbackTitle = headings[0]?.title ?? titleFromHref(href);
-  const body = uniqText([...texts, ...(await generatedTextOf(href))]);
+  const body = uniqText([...texts, ...(await generatedTextOf(href, sourceFile))]);
 
   return {
     href,

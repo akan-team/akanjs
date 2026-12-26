@@ -1,5 +1,6 @@
 import { keepRecent } from "../common/keepRecent";
 import type { PageGuide } from "./pageGuide";
+import { whenIdle } from "./whenIdle";
 
 export const FIELDS = "input, textarea, select, [contenteditable]";
 const CONTROLS = `a, button, [tabindex], ${FIELDS}`;
@@ -50,6 +51,9 @@ export class PageArrival {
       void PageArrival.#guided();
     };
     for (const type of ["focusin", "click"]) window.addEventListener(type, note, true);
+    const prepare = () => whenIdle(() => void PageArrival.#guided());
+    if (document.readyState === "complete") prepare();
+    else window.addEventListener("load", prepare, { once: true });
   }
 
   /** Told before another page is drawn, with the history entry a Back may show this one on again. */
@@ -99,7 +103,8 @@ export class PageArrival {
     }, SETTLE_MS);
   }
 
-  //? From the first press or focus on, not with the page: a keyboard is on a link a while before it opens it.
+  //? Not with the page, which does not need it to be drawn, and not at the first press alone: a tab nobody touched before
+  //? a release would ask for a file the new servers no longer have.
   static #guided() {
     PageArrival.#guiding ??= import("./pageGuide").then(
       async ({ PageGuide }) => {

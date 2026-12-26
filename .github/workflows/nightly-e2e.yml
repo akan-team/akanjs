@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates soak host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e firefox-e2e random-plans desktop-e2e gates outages soak host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
@@ -126,6 +126,38 @@ jobs:
         if: ${{ failure() }}
         with:
           name: ui-lab-e2e-logs
+          path: local/csr-e2e/
+          if-no-files-found: ignore
+
+  # The suites above and those of whole pages, where what they hold is the browser's own doing: focus, keys, gestures,
+  # overlays, the way back, what it restores by itself. The runner image carries Firefox.
+  firefox-e2e:
+    name: Pages in Firefox
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' firefox-e2e ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: firefox --version
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts ./client/frozenWork.e2e.test.ts ./server/browser/rscEarlyInput.e2e.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 8
+        env:
+          AKAN_BROWSER_E2E: "1"
+          AKAN_BROWSER: firefox
+      # Pages of apps/minimal, over a dev server each file starts itself.
+      - if: ${{ !cancelled() }}
+        run: bun test --isolate ./csrE2e/ssrBack.e2e.test.ts ./csrE2e/linkKeyboard.e2e.test.ts ./csrE2e/pageArrival.e2e.test.ts ./csrE2e/csrPageStack.e2e.test.ts ./csrE2e/csrEmptyStack.e2e.test.ts
+        working-directory: pkgs/@akanjs/devkit
+        timeout-minutes: 15
+        env:
+          AKAN_CSR_E2E: "1"
+          AKAN_CSR_E2E_BACKEND: firefox
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: firefox-e2e-logs
           path: local/csr-e2e/
           if-no-files-found: ignore
 
@@ -202,6 +234,18 @@ jobs:
           AKAN_PUBLIC_SERVE_DOMAIN: example.com
       - run: bun run testSoak
         timeout-minutes: 25
+
+  # An app is started, and Postgres, Redis, the disk under SQLite or one of its processes is taken away and given back.
+  outages:
+    name: An app lives through what goes away
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' outages ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun infra/test/runOutages.ts
+        timeout-minutes: 20
 
   # Tests that skip themselves in ci.yml, whose hosts have neither the age CLI nor a synced app beside devkit's tests.
   host-bound:
@@ -395,7 +439,9 @@ jobs:
         timeout-minutes: 10
       - name: The Windows shell and its tests
         if: ${{ runner.os == 'Windows' }}
-        run: cargo test --no-run --locked
+        run: |
+          cargo test --no-run --locked
+          cargo test --locked --lib bluetooth
         working-directory: pkgs/@akanjs/native/native/desktop
         timeout-minutes: 30
 
@@ -511,6 +557,40 @@ jobs:
         with:
           name: windows-package-${{ matrix.os }}
           path: ${{ runner.temp }}/windows-package/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The other form people get: a setup program, whose app Windows knows only from what is in the registry.
+  windows-setup:
+    name: A Windows setup program installed and removed (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' windows-setup ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows 11, arm64
+            os: windows-11-arm
+          - system: Windows Server, x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # One of the two images has it.
+      - name: NSIS
+        run: test -x "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis --version 3.11.0 --no-progress -y
+        timeout-minutes: 5
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 10
+      - run: bun infra/test/runWindowsSetup.ts
+        timeout-minutes: 40
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-setup-${{ matrix.os }}
+          path: ${{ runner.temp }}/windows-setup/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -709,10 +789,12 @@ jobs:
       - dev-stability
       - library-modes
       - browser-e2e
+      - firefox-e2e
       - random-plans
       - desktop-e2e
       - gates
       - soak
+      - outages
       - host-bound
       - packages-macos
       - docker-image
@@ -723,6 +805,7 @@ jobs:
       - deb-package
       - mac-package
       - windows-package
+      - windows-setup
       - macos-15-app
       - android-37-app
       - speed-since-release

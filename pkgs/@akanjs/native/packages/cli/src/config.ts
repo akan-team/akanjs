@@ -224,6 +224,7 @@ export interface AkanNativeConfig {
       /**
        * Entitlements of the main executable, over the hardened runtime's (allow-jit, allow-unsigned-executable-memory)
        * and those the usage texts ask for (the camera's, the microphone's). Read when the app is signed with a team.
+       * One outside com.apple.security needs desktop.provisioningProfile, which must allow it.
        */
       entitlements?: Record<string, NativeValue>;
       /** Info.plist entries, such as usage texts in the app's language. Keys akan-native owns cannot be set. */
@@ -420,6 +421,12 @@ export interface AkanNativeConfig {
      */
     bin?: string;
     /**
+     * macOS: the app's provisioning profile (.provisionprofile), relative to the app folder. A build signed with a
+     * Developer ID or an Apple Development certificate carries it, and says who the app is with the app id and team it
+     * allows; an entitlement of the app outside com.apple.security needs one. Any other build leaves it out.
+     */
+    provisioningProfile?: string;
+    /**
      * macOS: the Finder window the disk image (`--installer`, API `macos.dmg`) opens in: no toolbar, sidebar or status
      * bar, the app's and the Applications link's icons on a background, and the app's icon on the mounted disk. Without
      * it the window is 660×400 pt on akan-native's background, an arrow from the app at (180, 170) to Applications at
@@ -450,6 +457,12 @@ export interface AkanNativeConfig {
    * "<bundle id>.share", and a profile for each. `documents` count on every platform.
    */
   incoming?: IncomingConfig;
+  /**
+   * What the app's icon offers by a long press (iOS, Android) or a right click (Windows, Linux, and macOS while the app
+   * runs). Each opens a page of the app, as a deep link does; a phone shows the first four. The page adds its own with
+   * the shortcuts plugin.
+   */
+  shortcuts?: ShortcutConfig[];
   /**
    * The App Group an iOS app shares files through with its extensions, for widgets and `incoming.share`. Default
    * "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own data.
@@ -556,6 +569,28 @@ export interface IncomingShareConfig {
   files?: string[];
   /** The most files one share brings, 10 unless set and at most 100. */
   maxFiles?: number;
+}
+
+/** One text, or one for each of the app's languages, the first of them always there. */
+export type LocalText = string | Record<string, string>;
+
+export interface ShortcutConfig {
+  /** Your own name for it: letters, digits and dashes. Automations of a person on iOS go by it, so keep it. */
+  id: string;
+  title: LocalText;
+  icon?: {
+    /** A square PNG from the app's folder, for Android. iOS draws its shape in one color when there is no `symbol`. */
+    image?: string;
+    /** An SF Symbol, for iOS. */
+    symbol?: string;
+  };
+  /** A page of the app: `/note/new`. */
+  url: string;
+  /**
+   * Makes it an App Shortcut on iOS: Siri and Spotlight take these phrases, each naming the app once as `{app}`. A list
+   * for each of the app's languages, the first of them always there.
+   */
+  phrases?: Record<string, string[]>;
 }
 
 export interface DmgConfig {

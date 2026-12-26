@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import type { BrowserView } from "../../../akanjs/test/browserView.fixture";
+import { FirefoxView } from "../../../akanjs/test/firefoxView.fixture";
 import { PreviewChrome } from "../preview/PreviewChrome";
 
 export interface CsrE2eOptions {
@@ -14,8 +16,16 @@ export interface CsrE2eOptions {
   workspaceRoot?: string;
   startTimeoutMs?: number;
   viewport?: { width: number; height: number };
-  /** `webkit` is macOS only; elsewhere, or with `AKAN_CSR_E2E_BACKEND=chrome`, an installed Chrome is driven. */
-  backend?: "webkit" | "chrome";
+  /** `webkit` is macOS only; elsewhere an installed Chrome is driven, unless `AKAN_CSR_E2E_BACKEND` names one of them. */
+  backend?: CsrE2eBackend;
+}
+
+export type CsrE2eBackend = "webkit" | "chrome" | "firefox";
+
+interface ViewOptions {
+  width: number;
+  height: number;
+  console?: (type: string, ...args: unknown[]) => void;
 }
 
 export interface CsrE2ePageContainer {
@@ -49,7 +59,7 @@ const SETTLE_MS = 450;
 /** Drives a page of a running `akan start` in a headless `Bun.WebView`: CSR (`?csr=true` + a mobile target) or SSR. */
 export class CsrE2eHarness {
   readonly origin: string;
-  readonly #view: Bun.WebView;
+  readonly #view: BrowserView;
   readonly #server: CsrE2eServer | null;
   readonly #lang: string;
   readonly #mobileTarget: string;
@@ -60,7 +70,7 @@ export class CsrE2eHarness {
 
   private constructor(options: {
     origin: string;
-    view: Bun.WebView;
+    view: BrowserView;
     server: CsrE2eServer | null;
     lang: string;
     mobileTarget: string;
@@ -77,13 +87,9 @@ export class CsrE2eHarness {
   /** What keeps this host from driving a page, or null when a `Bun.WebView` opens one and answers. */
   static async preflight(backend = CsrE2eHarness.#defaultBackend()): Promise<string | null> {
     if (typeof (Bun as { WebView?: unknown }).WebView !== "function") return `Bun ${Bun.version} has no Bun.WebView`;
-    let view: Bun.WebView | null = null;
+    let view: BrowserView | null = null;
     try {
-      const opened = new Bun.WebView({
-        width: 320,
-        height: 240,
-        backend: backend === "chrome" ? { type: "chrome", url: false } : backend,
-      });
+      const opened = CsrE2eHarness.#viewOf(backend, { width: 320, height: 240 });
       view = opened;
       const answer = await Promise.race([
         opened.navigate("about:blank").then(async () => await opened.evaluate<number>("1 + 1")),
@@ -119,11 +125,9 @@ export class CsrE2eHarness {
       const backend = options.backend ?? CsrE2eHarness.#defaultBackend();
       const messages: string[] = [];
       const print = process.env.AKAN_CSR_E2E_CONSOLE === "1";
-      //? `url: false` spawns a fresh Chrome instead of attaching to one the developer runs with remote debugging on.
-      const view = new Bun.WebView({
+      const view = CsrE2eHarness.#viewOf(backend, {
         width,
         height,
-        backend: backend === "chrome" ? { type: "chrome", url: false } : backend,
         //? Kept for `consoleMessages()`; AKAN_CSR_E2E_CONSOLE=1 also prints it, the only view of a hydration warning or
         //? a failed patch. An uncaught error is not a console call and never arrives here.
         console: (type: string, ...args: unknown[]) => {
@@ -469,9 +473,15 @@ export class CsrE2eHarness {
     }
   }
 
-  static #defaultBackend(): "webkit" | "chrome" {
+  //? `url: false` spawns a fresh Chrome instead of attaching to one the developer runs with remote debugging on.
+  static #viewOf(backend: CsrE2eBackend, options: ViewOptions): BrowserView {
+    if (backend === "firefox") return new FirefoxView(options);
+    return new Bun.WebView({ ...options, backend: backend === "chrome" ? { type: "chrome", url: false } : backend });
+  }
+
+  static #defaultBackend(): CsrE2eBackend {
     const requested = process.env.AKAN_CSR_E2E_BACKEND;
-    if (requested === "webkit" || requested === "chrome") return requested;
+    if (requested === "webkit" || requested === "chrome" || requested === "firefox") return requested;
     return PreviewChrome.defaultEngineOf();
   }
 

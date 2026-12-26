@@ -200,7 +200,7 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   let Ok(cmd) = json::parse(json_text) else { return false };
   let Some(op) = cmd.get("op").and_then(|v| v.as_str()).filter(|op| op.starts_with("notify.")) else { return false };
   IMAGE.get_or_init(|| app_dir.parent().and_then(image));
-  schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock } });
+  schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock }, keeper: None });
   // On the main thread: GDBus runs signal callbacks on the context of the thread that subscribed,
   // here the main loop (GTK's, which tao runs).
   if let Ok(conn) = bus() {
