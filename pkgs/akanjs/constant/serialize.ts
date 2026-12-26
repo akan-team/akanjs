@@ -3,6 +3,7 @@ import {
   applyFnToArrayObjects,
   type Cls,
   type Dayjs,
+  dayjs,
   type EnumInstance,
   FIELD_META,
   getNonArrayModel,
@@ -11,13 +12,14 @@ import {
   type PrimitiveScalar,
   type PrimitiveValue,
 } from "akanjs/base";
+import { isRecord } from "akanjs/common";
 import { ConstantDeclarationError } from "./constantDeclarationError";
 import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { withSharedInstances } from "./crystalize";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 import { defaultPlanOf, hasMissingFieldValue, missingFieldValue } from "./getDefault";
-import { mapEntriesOf } from "./mapEntries";
+import { jsonValueOf, mapEntriesOf } from "./mapEntries";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
 export type Serialized<O> = O extends (infer V)[]
@@ -30,10 +32,8 @@ export type Serialized<O> = O extends (infer V)[]
         ? { [K in keyof O]: Serialized<O[K]> }
         : O;
 
-const getSerializeFn = (inputRef: Cls, { optional = false }: { optional?: boolean } = {}) =>
-  PrimitiveRegistry.has(inputRef)
-    ? (value: unknown) => (inputRef as typeof PrimitiveScalar)._serialize(value as never, { optional })
-    : (value: unknown) => value as object;
+const serializeMapItem = (item: unknown) =>
+  isRecord(item) && !dayjs.isDayjs(item) && !(item instanceof Date) ? jsonValueOf(item) : item;
 //? An input's "" means "not given", but an answer's is the stored value, and a `default: ""` field is nullable too.
 const keepsBlank = (primitive: unknown, value: unknown, serializeType: "input" | "object") =>
   serializeType === "object" && value === "" && primitive === String;
@@ -49,10 +49,8 @@ const serializeInput = <Input = unknown>(
   if (arrDepth && Array.isArray(value))
     return value.map((v) => serializeInput(v, inputRef, arrDepth - 1, serializeType) as Input) as unknown as Input[];
   else if ((inputRef as MapConstructor).prototype === Map.prototype) {
-    const [valueRef] = getNonArrayModel(inputRef as Cls);
-    const serializeFn = getSerializeFn(valueRef, { optional });
     return Object.fromEntries(
-      mapEntriesOf(value).map(([key, val]) => [key, applyFnToArrayObjects(val, serializeFn)]),
+      mapEntriesOf(value).map(([key, val]) => [key, applyFnToArrayObjects(val, serializeMapItem)]),
     ) as unknown as Input;
   } else if (PrimitiveRegistry.has(inputRef as Cls)) {
     if (keepsBlank(inputRef, value, serializeType)) return value;
