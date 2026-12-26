@@ -137,4 +137,16 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "back" },
     ],
   },
+  "a link whose page sends the visitor back to the one on screen": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "none", stackOn: "/a", sends: { by: "guard", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "shallow", query: "q=1" },
+      { after: "rest", does: "link", to: "/b" },
+    ],
+  },
 };

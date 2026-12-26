@@ -190,7 +190,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       if (held) return held === "again" ? openAgain(navigation) : CsrMoves.of(pending);
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
-      if (location.href === href && !isElsewhere && !LaidUnder.of(options).length) {
+      const laysUnder = kind === "replace" && !!LaidUnder.of(options).length;
+      if (location.href === href && !isElsewhere && !laysUnder) {
         CsrMoves.settle(cancelled);
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
@@ -199,7 +200,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         return;
       }
       //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
-      const isSentOn = kind === "replace" && !VisitorMove.isPressed && !LaidUnder.of(options).length;
+      const isSentOn = kind === "replace" && !VisitorMove.isPressed && !laysUnder;
       const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.ofLink(cancelled) } : {}) };
       const made = runForwardNavigation(inPlaceOf(cancelled), href, options, replaced);
       if (!cancelled && pendingNavigation.current && isRedirectMove(options))

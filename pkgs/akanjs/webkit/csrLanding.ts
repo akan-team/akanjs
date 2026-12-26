@@ -66,7 +66,9 @@ export const landingOf = (
 ) => {
   const fromLocation = getCurrentLocation();
   const target = getLocation(href);
-  const laid = replaced.under ?? LaidUnder.ofLink(options);
+  //? A link to the page on screen, or whose page sends the visitor back to it, opens nothing, so nothing goes under.
+  const isOnScreen = (!!replaced.under || asked === "push") && isSamePage(target, fromLocation);
+  const laid = isOnScreen ? undefined : (replaced.under ?? LaidUnder.ofLink(options));
   const { requested, under } = approachOf(asked, laid ?? [], fromLocation);
   const { kind, toLocation: landing } = entryOf(requested, fromLocation, target, history.current);
   const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
