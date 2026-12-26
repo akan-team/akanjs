@@ -99,7 +99,7 @@ export class LibUpdate {
     const update = new LibUpdate(lib, top, prefix);
     const unmerged = [...(await update.#unmerged()).keys()];
     if (unmerged.length)
-      throw new CliError("refused", `Settle the conflicts git has open first, and commit: ${shownOf(unmerged)}.`);
+      throw new CliError("refused", `Resolve and \`git add\` the conflicts git has open first: ${shownOf(unmerged)}.`);
     return update;
   }
 

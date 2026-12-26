@@ -108,7 +108,11 @@ export const resolveDatabaseMode = (): DatabaseMode => {
   if (missing.length)
     throw new AkanError(
       "invalidConfig",
-      `The ${mode} database mode imports ${missing.join(", ")}, which this build does not carry. Declare "${mode}" in database.modes of akan.config.ts: akan build bundles the drivers of every declared mode, and akan start installs them.`,
+      `The ${mode} database mode imports ${missing.join(", ")}, ${
+        process.env.AKAN_DATABASE_MODES?.trim()
+          ? `not installed here. In the workspace run \`bun add ${missing.join(" ")}\`, or \`akan start\`, which offers to; beside a build run \`bun install\` in its folder.`
+          : `which this build does not carry. Declare "${mode}" in database.modes of akan.config.ts: akan build bundles the drivers of every declared mode, and akan start installs them.`
+      }`,
     );
   return mode;
 };
