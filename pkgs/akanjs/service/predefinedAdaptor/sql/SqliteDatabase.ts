@@ -102,7 +102,7 @@ export class SqliteDatabase
       patienceMs: this.config.busyTimeoutMs ?? 5000,
       onLongWait: (waitedMs) =>
         this.logger.warn(
-          `Another process has been writing to ${this.config.filePath} for ${Math.round(waitedMs / 1000)} s; its tables are prepared once it is done`,
+          `Another process has been writing to ${this.config.filePath} for ${Math.round(waitedMs / 1000)} s; what this one has to write waits until it is done`,
         ),
     });
     await this.preparing(async () => {
@@ -305,12 +305,19 @@ export class SqliteDatabase
     const turn = LoopTurn.before("write");
     if (turn) await turn;
     const askedAt = performance.now();
+    const { value, context } = await this.#line.givingWay(async () => await this.#transact(fn, askedAt));
+    await TransactionScope.runAfterCommit(context);
+    return value;
+  }
+
+  async #transact<T>(fn: () => PromiseOrObject<T>, askedAt: number) {
     const context: TransactionContext = { afterCommit: [] };
-    const result = await this.#line.hold(context, async () => {
+    const value = await this.#line.hold(context, async () => {
       this.#keepCommitted();
       try {
         return await this.#transaction.run(context, async () => {
-          const begun = this.#line.run(() => this.#db.run("BEGIN IMMEDIATE"), { owner: context, askedAt });
+          const begin = () => this.#db.run("BEGIN IMMEDIATE");
+          const begun = this.#line.run(begin, { owner: context, askedAt, mayGiveWay: true });
           if (begun) await begun;
           StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
           try {
@@ -331,8 +338,7 @@ export class SqliteDatabase
         this.#dropCommitted();
       }
     });
-    await TransactionScope.runAfterCommit(context);
-    return result;
+    return { value, context };
   }
 
   async lockSchema<T>(fn: () => Promise<T>): Promise<T> {
@@ -341,6 +347,10 @@ export class SqliteDatabase
 
   async preparing<T>(run: () => Promise<T>): Promise<T> {
     return await this.#line.preparing(run);
+  }
+
+  async patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+    return await this.#line.patiently(signal, run);
   }
 
   //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.

@@ -590,42 +590,82 @@ describe("SearchIndex reconcile", () => {
         `CREATE VIRTUAL TABLE "search_fts" USING fts5("title", "desc", "tag", "filter",
           content='search_doc', content_rowid='fid', tokenize='${DEFAULT_TOKENIZER}')`,
       );
-      for (const id of ids) {
-        insert(id, { headline: `Kenny ${id}` });
-        db.query(`INSERT INTO "search_doc"("ref", "refId", "title") VALUES (?, ?, ?)`).run(TABLE, id, `Kenny ${id}`);
-      }
-      db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+      const put = `INSERT INTO "search_fts"(rowid, "title", "desc", "tag", "filter") VALUES(new."fid", new."title", new."desc", new."tag", new."filter")`;
+      const take = `INSERT INTO "search_fts"("search_fts", rowid, "title", "desc", "tag", "filter") VALUES('delete', old."fid", old."title", old."desc", old."tag", old."filter")`;
+      db.run(`CREATE TRIGGER "search_doc_ai" AFTER INSERT ON "search_doc" BEGIN ${put}; END`);
+      db.run(`CREATE TRIGGER "search_doc_ad" AFTER DELETE ON "search_doc" BEGIN ${take}; END`);
+      db.run(`CREATE TRIGGER "search_doc_au" AFTER UPDATE ON "search_doc" BEGIN ${take}; ${put}; END`);
+      for (const id of ids) hold(TABLE, id, `Kenny ${id}`);
       await owner.setMeta("search:schema", "hash-from-an-older-build");
       await owner.setMeta(`search:ref:${TABLE}`, "hash-from-an-older-build");
     });
+    //* So long that the new index is not written within the start.
+    const summary = Array.from({ length: 12_000 }, (_, idx) => `word${idx}`).join(" ");
+    const hold = (ref: string, id: string, headline: string) => {
+      if (ref === TABLE) insert(id, { headline, summary });
+      db.query(`INSERT INTO "search_doc"("ref", "refId", "title", "desc") VALUES (?, ?, ?, ?)`).run(
+        ref,
+        id,
+        headline,
+        summary,
+      );
+    };
+    const tables = () =>
+      (
+        db.query(`SELECT "name" FROM "sqlite_master" WHERE "name" IN ('search_fts', 'search_fts_next')`).all() as {
+          name: string;
+        }[]
+      )
+        .map(({ name }) => name)
+        .sort();
+    const columnsOf = (table: string) =>
+      (db.query(`PRAGMA table_info("${table}")`).all() as { name: string }[]).map(({ name }) => name);
     const checked = () => {
       db.run(`INSERT INTO "search_fts"("search_fts", rank) VALUES('integrity-check', 1)`);
       return matchIds('"kenny"').sort();
     };
 
-    test("fills the new index with its rows and never in one statement", async () => {
+    test("keeps that index whole until the new one is, and never writes one in one statement", async () => {
       const statements = sent();
-      await build();
-
-      expect(statements.filter((sql) => sql.includes("'rebuild'"))).toEqual([]);
+      const index = await build();
+      expect(tables()).toEqual(["search_fts", "search_fts_next"]);
+      expect(columnsOf("search_fts")).not.toContain("scope");
       expect(checked()).toEqual(ids);
+
       insert("a5", { headline: "Kenny a5" });
       db.query(`UPDATE "${TABLE}" SET "_doc" = json_set("_doc", '$.headline', 'Changed') WHERE "id" = 'a1'`).run();
       db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a2'`);
-      expect(checked()).toEqual(["a3", "a4", "a5"]);
-      expect(matchIds('"changed"')).toEqual(["a1"]);
+      const now = ["a3", "a4", "a5"];
+      expect([checked(), matchIds('"changed"')]).toEqual([now, ["a1"]]);
+
+      await index.retryPending();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(columnsOf("search_fts")).toContain("scope");
+      expect([checked(), matchIds('"changed"')]).toEqual([now, ["a1"]]);
+      expect(statements.filter((sql) => sql.includes("'rebuild'"))).toEqual([]);
+
+      insert("a6", { headline: "Kenny a6" });
+      db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a3'`);
+      expect(checked()).toEqual(["a4", "a5", "a6"]);
+    });
+
+    test("goes on beside it by itself once no ref was asked for in a while", async () => {
+      const index = await build();
+      expect(tables()).toHaveLength(2);
+      while (tables().length > 1) await Bun.sleep(20);
+      expect(checked()).toEqual(ids);
+      await index.close();
     });
 
     test("takes what is written before a row is in the new index", async () => {
       const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
       await index.ensureSchema();
-      expect(matchIds('"kenny"')).toEqual([]);
-
       db.run(`UPDATE "search_doc" SET "title" = 'Kenny again' WHERE "refId" = 'a1'`);
       db.run(`DELETE FROM "search_doc" WHERE "refId" = 'a2'`);
-      expect(matchIds('"again"')).toEqual(["a1"]);
+      expect([checked(), matchIds('"again"')]).toEqual([["a1", "a3", "a4"], ["a1"]]);
 
       await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+      await index.retryPending();
       expect(checked()).toEqual(ids);
       expect(matchIds('"again"')).toEqual([]);
     });
@@ -635,12 +675,74 @@ describe("SearchIndex reconcile", () => {
       await index.ensureSchema();
       db.run(`UPDATE "search_doc" SET "scope" = '${TABLE}x' WHERE "refId" IN ('a1', 'a3')`);
       await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+      await index.retryPending();
       expect(checked()).toEqual(ids);
 
       const statements = sent();
       await build();
-      expect(statements.filter((sql) => /rebuild|^INSERT INTO "search_|^DROP/.test(sql))).toEqual([]);
+      expect(statements.filter((sql) => /rebuild|^INSERT INTO "search_|^DROP|^DELETE/.test(sql))).toEqual([]);
       expect(checked()).toEqual(ids);
+    });
+
+    test("holds the rows of a model the app no longer has", async () => {
+      hold("gone", "g1", "Kenny of old");
+      hold("gone", "g2", "Kenny of old");
+      const index = await build();
+      await index.retryPending();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(checked()).toEqual(ids);
+      const found = db.query(`SELECT count(*) AS "count" FROM "search_fts" WHERE "search_fts" MATCH 'old'`).get();
+      expect(found).toEqual({ count: 2 });
+    });
+
+    test("leaves that index whole where the update is taken back, and goes on when it comes again", async () => {
+      const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+      await index.ensureSchema();
+      db.run(`UPDATE "search_doc" SET "scope" = '${TABLE}x' WHERE "refId" = 'a1'`);
+      await index.close();
+      const held = () =>
+        (db.query(`SELECT count(*) AS "count" FROM "search_fts_next_docsize"`).get() as { count: number }).count;
+      expect([checked(), held()]).toEqual([ids, 1]);
+      expect(owner.getMeta("search:schema")).toBe("hash-from-an-older-build");
+
+      hold(TABLE, "a5", "Kenny a5");
+      db.run(`DELETE FROM "search_doc" WHERE "refId" = 'a2'`);
+      expect(checked()).toEqual(["a1", "a3", "a4", "a5"]);
+
+      const statements = sent();
+      const next = await build();
+      expect(statements.filter((sql) => sql.startsWith("DROP TABLE") || sql.startsWith("CREATE VIRTUAL"))).toEqual([]);
+      await next.retryPending();
+      expect([tables(), checked()]).toEqual([["search_fts"], [...ids, "a5"]]);
+    });
+
+    test("is written by the start itself where it is short", async () => {
+      db.run(`UPDATE "search_doc" SET "desc" = ''`);
+      db.run(`UPDATE "${TABLE}" SET "_doc" = json_remove("_doc", '$.summary')`);
+      await build();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(columnsOf("search_fts")).toContain("scope");
+      expect(checked()).toEqual(ids);
+    });
+
+    test("gives up its new index where another release put the same one in place", async () => {
+      const index = await build();
+      await index.close();
+      const statements = db.query(`SELECT "sql" FROM "sqlite_master" WHERE "name" = 'search_fts_next'`).get() as {
+        sql: string;
+      };
+      for (const name of ["search_doc_ai", "search_doc_ad", "search_doc_au"]) db.run(`DROP TRIGGER "${name}"`);
+      db.run(`DROP TABLE "search_fts"`);
+      db.run(statements.sql.replace("search_fts_next", "search_fts"));
+      db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+      await owner.setMeta("search:schema", owner.getMeta("search:next") ?? "");
+
+      const next = await build();
+      expect(tables()).toEqual(["search_fts"]);
+      expect(owner.getMeta("search:next")).toBeUndefined();
+      insert("a5", { headline: "Kenny a5" });
+      expect(checked()).toEqual([...ids, "a5"]);
+      await next.close();
     });
   });
 
@@ -772,6 +874,16 @@ describe("SearchIndex reconcile", () => {
       await index.close();
     });
 
+    test("ends with the server at a lock too, and leaves its claim to run out", async () => {
+      fill(40);
+      const index = await starting();
+      const lock = lockable();
+      expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(false);
+      lock.isLocked = true;
+      await index.close();
+      expect([isWhole(), isHeld()]).toEqual([false, true]);
+    });
+
     describe("and beside a server of 4.0.0 that starts and puts its own index there", () => {
       const earlierIndex = () => {
         for (const name of ["search_doc_ai", "search_doc_ad", "search_doc_au"]) db.run(`DROP TRIGGER "${name}"`);
@@ -803,6 +915,8 @@ describe("SearchIndex reconcile", () => {
         await index.close();
 
         const next = await build();
+        expect([checked(), isScoped(next)]).toEqual([40, false]);
+        await next.retryPending();
         expect([checked(), isScoped(next)]).toEqual([40, true]);
       });
 

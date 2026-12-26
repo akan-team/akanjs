@@ -19,8 +19,8 @@ export interface SearchIndexOwner {
   transaction?<T>(fn: () => Promise<T>): Promise<T>;
   /** The index and the ref's triggers as the database holds them now; absent where no release's differ from another's. */
   searchLayout?(ref: string): string;
-  /** Runs `run` with the patience of a start for what another process writes. */
-  preparing?<T>(run: () => Promise<T>): Promise<T>;
+  /** Has what `run` writes outwait for minutes what another process writes, until `signal` is aborted. */
+  patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
   /** The open transaction the caller is in. */
   transactionKey?(): object | undefined;
 }
@@ -36,15 +36,33 @@ export interface SearchQuery {
   scopes?: readonly (readonly string[])[];
 }
 
+export interface LackedRow {
+  fid: number;
+  size: number;
+}
+
+/** An index that is filled beside the one in place, and takes its place once it holds every row of the mirror. */
+export interface IndexReplacement {
+  isOpen(): Promise<boolean>;
+  /** The next rows it lacks after `after`, `limit` at most, and how far that look went; null at the end. */
+  lacking(after: number, limit: number): Promise<{ rows: LackedRow[]; upTo: number } | null>;
+  /** Indexes the rows it lacks between the two. */
+  copy(from: number, to: number): Promise<void>;
+  /** Runs under the owner's schema lock, on an index that lacks none. */
+  takePlace(): Promise<void>;
+}
+
 /** What differs between fts5 and Postgres; `SearchIndex` owns the rest (disabled marker, hashes, claims, backfill). */
 export interface SearchEngine {
   /** What the index structure is built from; a change rebuilds it from `search_doc`. */
   schemaDescriptor(): unknown;
   /**
    * Runs under the owner's schema lock or write transaction. `current` means the stored descriptor matches, so only a
-   * missing index is rebuilt. Returns the columns the mirror gained: every ref is then written anew.
+   * missing index is rebuilt. `hash` names the descriptor. Returns the columns the mirror gained, for which every ref
+   * is written anew, and whether the index in place is the one described, or a `replacement` is still to be filled.
    */
-  ensureSchema(current: boolean): Promise<string[]>;
+  ensureSchema(current: boolean, hash: string): Promise<{ gained: string[]; isWhole: boolean }>;
+  readonly replacement?: IndexReplacement;
   /**
    * One SQL expression per role over the `alias` row, or null when the model declares no text role. `isForTable` where
    * a statement reads the rows of the model's table as `alias`, and no trigger hands it one.
@@ -65,7 +83,7 @@ export interface SearchEngine {
   dropModelTriggers(ref: string): Promise<void>;
   /** Whether the index in place names the scope of each row; one an earlier release put there does not. */
   holdsScope(): Promise<boolean>;
-  /** Indexes the mirror rows after `after`, up to `upTo` or the end, that `ensureSchema` left out of a new index. */
+  /** Indexes the mirror rows after `after`, up to `upTo` or the end, that a new index lacks. */
   indexRows?(ref: string, after: string, upTo: string | null): Promise<void>;
   /** Follows the backfill's `WHERE`. */
   readonly backfillLock: string;

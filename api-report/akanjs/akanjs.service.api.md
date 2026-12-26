@@ -1530,6 +1530,10 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
+    holdsTriggers(table: string, triggers: [
+        name: string,
+        sql: string
+    ][]): Promise<boolean>;
     buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild): Promise<void>;
     dropIndexConcurrently(name: string): Promise<void>;
 }
@@ -2100,6 +2104,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
     narrowsByIndex(sql: string): Promise<boolean>;
@@ -2793,6 +2798,16 @@ interface IndexColumn {
     isArray: boolean;
 }
 
+interface IndexReplacement {
+    isOpen(): Promise<boolean>;
+    lacking(after: number, limit: number): Promise<null | {
+        rows: LackedRow[];
+        upTo: number;
+    }>;
+    copy(from: number, to: number): Promise<void>;
+    takePlace(): Promise<void>;
+}
+
 interface InjectBuilderOptions<ReturnType> {
     generateFactory?: (options: any) => ReturnType;
     adaptor?: AdaptorCls;
@@ -2814,6 +2829,11 @@ interface InsightSession {
 declare const JsonCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 type JsonSchema = Record<string, unknown>;
+
+interface LackedRow {
+    fid: number;
+    size: number;
+}
 
 interface LedgerColumn {
     type: LedgerColumnType;
@@ -3081,7 +3101,11 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 
 interface SearchEngine {
     schemaDescriptor(): unknown;
-    ensureSchema(current: boolean): Promise<string[]>;
+    ensureSchema(current: boolean, hash: string): Promise<{
+        gained: string[];
+        isWhole: boolean;
+    }>;
+    readonly replacement?: IndexReplacement;
     columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
     holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
@@ -3107,7 +3131,7 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
-    preparing?<T>(run: () => Promise<T>): Promise<T>;
+    patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
     transactionKey?(): object | undefined;
 }
 
@@ -3197,6 +3221,7 @@ interface SqliteWait {
     askedAt: number;
     owner?: object;
     patienceMs?: number;
+    mayGiveWay?: boolean;
 }
 
 declare class SqliteWriteLine {
@@ -3206,6 +3231,8 @@ declare class SqliteWriteLine {
     hold<T>(owner: object, run: () => Promise<T>): Promise<T>;
     run(write: () => unknown, wait: SqliteWait): Promise<unknown> | null;
     outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T>;
+    givingWay<T>(write: () => Promise<T>): Promise<T>;
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
     outwaitRead<T>(attempt: () => T, askedAt?: number): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
 }

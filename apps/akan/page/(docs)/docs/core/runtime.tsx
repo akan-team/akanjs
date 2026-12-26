@@ -705,8 +705,8 @@ REDIS_URI=redis://redis.internal:6379`}
             />
             <Docs.Alert type="warning">
               {l.trans({
-                en: "Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.",
-                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 색인을 다시 만듭니다. 한꺼번에 재시작하면 첫 프로세스가 다시 만들고 나머지는 기다립니다. SQLite에서는 5분까지 기다리므로, 다시 만드는 데 그보다 오래 걸린다면 재시작을 나눠서 하세요.",
+                en: "Changing the tokenizer writes a new index from the mirror on the next boot, once for all processes restarted together. On SQLite it is written beside the old one, which searches read until the new one is whole; the file needs room for both.",
+                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 새 색인을 만들며, 함께 재시작한 프로세스 전체에서 한 번만 만듭니다. SQLite에서는 기존 색인 옆에 만들고, 완성될 때까지 검색은 기존 색인을 읽습니다. 그동안 파일에는 둘 다 들어갈 공간이 필요합니다.",
               })}
             </Docs.Alert>
           </Docs.Description>

@@ -191,6 +191,46 @@ const describeDriver = (kind: SqlDriverKind) => {
       });
     });
 
+    describe.if(kind === "postgres")("on a trigger that is in place under its name", () => {
+      const triggersOf = async () => {
+        const rows = await driver.database
+          .getConnection()
+          .prepare(
+            `SELECT tgname AS "name", xmin::text AS "madeBy", pg_get_triggerdef(oid) AS "definition"
+             FROM pg_trigger WHERE tgrelid = to_regclass('"releaseConf"') AND NOT tgisinternal ORDER BY tgname`,
+          )
+          .all<{ name: string; madeBy: string; definition: string }>();
+        expect(rows).toHaveLength(4);
+        return rows;
+      };
+
+      test("replaces it where it is another one, and only there", async () => {
+        const first = await start(byHeadline);
+        const made = await triggersOf();
+        await driver.database.setMeta("search:ref:releaseConf", "another release");
+        await start(byHeadline);
+        expect(await triggersOf()).toEqual(made);
+
+        const { definition = "" } = made.find(({ name }) => name.endsWith("_au")) ?? {};
+        const deaf = definition
+          .replace("CREATE TRIGGER", "CREATE OR REPLACE TRIGGER")
+          .replace(/WHEN .+ EXECUTE/, "WHEN (false) EXECUTE");
+        await driver.database.getConnection().execute(deaf);
+        const id = await first.make("Quarterly", "none");
+        await first.store.updateOneByQuery({ id }, { headline: "Turned" });
+        expect(await first.found("turned")).toEqual([]);
+
+        await driver.database.setMeta("search:ref:releaseConf", "another release");
+        const next = await start(byHeadline);
+        expect((await triggersOf()).map((trigger) => trigger.definition)).toEqual(
+          made.map((trigger) => trigger.definition),
+        );
+        expect(await next.found("turned")).toEqual([id]);
+        await next.store.updateOneByQuery({ id }, { headline: "Again" });
+        expect(await next.found("again")).toEqual([id]);
+      });
+    });
+
     test.if(kind === "postgres")("is trusted by a role that may not read the body of a function", async () => {
       const name = ConformanceEnv.uniqueName("unread");
       const role = await ConformanceEnv.createPostgresLoginRole(name);
