@@ -1,10 +1,16 @@
-import { capitalize, modelNames } from "akanjs/common";
+import { modelNames } from "akanjs/common";
 import { forEachChild, ts } from "../util/typescript";
 import { DocumentChanges } from "./documentChanges";
-import { type DocumentModel, DocumentModels } from "./documentModels";
+import { type CheckedField, type DocumentModel, DocumentModels } from "./documentModels";
+import { Expressions } from "./expressions";
+import { FieldWriters } from "./fieldWriters";
 import { type LoadedDocument, LoadedDocuments, type PropertyCall } from "./loadedDocuments";
+import { NetworkWaits } from "./networkWaits";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
+import { type CallSite, type Method, type SavingClass, SavingClasses } from "./savingClasses";
+import { type SavedFields, SettledChecks } from "./settledChecks";
 import { getLine } from "./sourceDeclarations";
+import { TakenRows } from "./takenRows";
 
 interface MethodLines {
   file: string;
@@ -18,8 +24,6 @@ export interface LostWrite {
   methods: MethodLines[];
 }
 
-type Method = ts.MethodDeclaration | (ts.PropertyDeclaration & { initializer: ts.ArrowFunction });
-
 interface Step {
   document: LoadedDocument;
   node: ts.Node;
@@ -29,173 +33,103 @@ interface Step {
 }
 
 interface Loss {
-  message: string;
+  /** What the code does with the old row; a save that only comes late does nothing with it. */
+  message?: string;
+  lost?: string;
   method?: string;
+  /** A field the saving method checks itself. */
   checked?: string;
-}
-
-interface SavingClass {
-  file: string;
-  sourceFile: ts.SourceFile;
-  module: string;
-  model: string | null;
-  isService: boolean;
-  isOnPostgres: boolean;
-  methods: Method[];
-  documents: LoadedDocuments;
-}
-
-interface CallSite {
-  at: SavingClass;
-  method: Method;
-  call: ts.CallExpression;
+  /** A field that is checked and not written, so no save compares it unasked. */
+  relied?: string;
+  /** Set where the check asks other rows than the saved one, with the values it refuses. */
+  ofList?: { field: string; refused: string[] | null };
+  /** Set where the old value decides whether the method does more, which it then does twice. */
+  isTwice?: boolean;
+  /** The call that is waited for between the read and the save. */
+  wait?: ts.CallExpression | null;
 }
 
 interface Save extends CallSite {
   call: PropertyCall;
   document: LoadedDocument;
   steps: Step[];
+  /** Where the document was as it is stored: its read, its last save or `refresh()`. */
+  since: ts.Node;
+  /** The fields that an earlier save of the method wrote. */
+  stored: ReadonlySet<string>;
 }
 
 /**
  * Names a plain `save()` that can replace what another request saved since its document was read: one after a check of
- * a field, or of a value made from the field's old one.
+ * a field, or of a value made from the field's old one, and one after a wait for another machine.
  */
 export class LostWriteScanner {
   static readonly rule = "akan.save.lost-write";
-  static readonly #configFile = /^apps\/[^/]+\/akan\.config\.ts$/;
   static readonly #lock = /^(?:lock|hold|lease|claim|acquire)|(?:Lock|Hold|Lease|Claim|Mutex)(?![a-z])/;
   static readonly #rowWrite = /^(?:change|update)/;
   static readonly #argumentsMax = 48;
-  readonly #files: ReadonlyMap<string, SourceFileInfo>;
-  readonly #models: DocumentModels;
-  readonly #postgresApps: ReadonlySet<string>;
-  readonly #classes = new Map<string, SavingClass | null>();
-  /** The calls each file makes, by `<module>.<Service|Model>.<method>`. */
-  readonly #calls = new Map<string, Map<string, CallSite[]>>();
+  readonly #classes: SavingClasses;
+  readonly #writers: FieldWriters;
+  readonly #checks: SettledChecks;
+  readonly #waits: NetworkWaits;
+  readonly #taken: TakenRows;
 
   /** `files` hold the documents the scanned ones may load, and the `akan.config.ts` of each app. */
   constructor(files: SourceFileInfo[]) {
-    this.#files = new Map(files.map((file) => [file.file, file]));
-    this.#models = new DocumentModels(files);
-    this.#postgresApps = new Set(
-      files.filter((file) => LostWriteScanner.#runsOnPostgres(file)).map(({ file }) => file.replace(/\/[^/]+$/, "")),
-    );
+    this.#classes = new SavingClasses(files);
+    this.#writers = new FieldWriters(files, this.#classes);
+    this.#checks = new SettledChecks(this.#writers, this.#classes);
+    this.#waits = new NetworkWaits(this.#classes);
+    this.#taken = new TakenRows(this.#classes);
   }
 
   static reads(file: string) {
-    return LostWriteScanner.#configFile.test(file) || !!DocumentModels.moduleOf(file);
+    return SavingClasses.reads(file);
+  }
+
+  /** Whether a change of the file can make a save lose a write; a constant file only tells which fields there are. */
+  static saves(file: string) {
+    return SavingClasses.reads(file) && DocumentModels.moduleOf(file)?.role !== "constant";
   }
 
   scan(files: SourceFileInfo[]): LostWrite[] {
     return files
       .filter(({ content }) => content.includes("save("))
-      .flatMap(({ file }) => this.#classAt(file) ?? [])
+      .flatMap(({ file }) => this.#classes.at(file) ?? [])
       .flatMap((at) => at.methods.flatMap((method) => this.#lostIn(at, method)));
-  }
-
-  #classAt(file: string) {
-    const known = this.#classes.get(file);
-    if (known !== undefined) return known;
-    const source = this.#files.get(file);
-    const found = source ? LostWriteScanner.#classOf(source, this.#models, this.#postgresApps) : null;
-    this.#classes.set(file, found);
-    return found;
-  }
-
-  static #classOf(
-    { file, sourceFile }: SourceFileInfo,
-    models: DocumentModels,
-    postgresApps: ReadonlySet<string>,
-  ): SavingClass | null {
-    const module = DocumentModels.moduleOf(file);
-    if (!module) return null;
-    const isService = module.role === "service";
-    const name = `${capitalize(module.name)}${isService ? "Service" : "Model"}`;
-    const cls = sourceFile.statements.find(
-      (statement): statement is ts.ClassDeclaration =>
-        ts.isClassDeclaration(statement) && statement.name?.text === name,
-    );
-    if (!cls) return null;
-    const model = module.kind === "database" ? module.name : null;
-    return {
-      file,
-      sourceFile,
-      module: module.name,
-      model,
-      isService,
-      isOnPostgres: postgresApps.has(module.owner),
-      methods: cls.members.filter((member) => LostWriteScanner.#isMethod(member)),
-      documents: new LoadedDocuments(models, module.owner, model, cls),
-    };
-  }
-
-  static #runsOnPostgres(source: SourceFileInfo) {
-    if (!LostWriteScanner.#configFile.test(source.file) || !source.content.includes("cluster")) return false;
-    const { sourceFile } = source;
-    let isFound = false;
-    const visit = (node: ts.Node, isInDatabase: boolean) => {
-      const name = ts.isPropertyAssignment(node) ? node.name.getText(sourceFile) : null;
-      if (isInDatabase && name === "modes" && /["'`]cluster["'`]/.test(node.getText(sourceFile))) isFound = true;
-      forEachChild(node, (child) => visit(child, isInDatabase || name === "database"));
-    };
-    visit(sourceFile, false);
-    return isFound;
-  }
-
-  static #isMethod(member: ts.ClassElement): member is Method {
-    if (ts.isMethodDeclaration(member)) return !!member.body;
-    return ts.isPropertyDeclaration(member) && !!member.initializer && ts.isArrowFunction(member.initializer);
-  }
-
-  #callsOf(at: SavingClass, method: string) {
-    const callee = LostWriteScanner.#fieldOf(at);
-    return [...this.#files.values()]
-      .filter(({ file, content }) => {
-        if (!content.includes(`.${method}`)) return false;
-        return content.includes(callee) || DocumentModels.moduleOf(file)?.name === at.module;
-      })
-      .flatMap(({ file }) => this.#callsIn(file).get(`${callee}.${method}`) ?? []);
-  }
-
-  #callsIn(file: string) {
-    const known = this.#calls.get(file);
-    if (known) return known;
-    const calls = new Map<string, CallSite[]>();
-    this.#calls.set(file, calls);
-    const at = this.#classAt(file);
-    for (const method of at?.methods ?? []) {
-      const visit = (node: ts.Node) => {
-        if (at && LoadedDocuments.isPropertyCall(node)) {
-          const { expression: receiver, name } = node.expression;
-          const field = ts.isPropertyAccessExpression(receiver) ? receiver.name.text : null;
-          const key = `${receiver.kind === ts.SyntaxKind.ThisKeyword ? LostWriteScanner.#fieldOf(at) : field}.${name.text}`;
-          calls.set(key, [...(calls.get(key) ?? []), { at, method, call: node }]);
-        }
-        forEachChild(node, visit);
-      };
-      visit(method);
-    }
-    return calls;
-  }
-
-  static #fieldOf({ module, isService }: SavingClass) {
-    return `${module}${isService ? "Service" : "Model"}`;
   }
 
   #lostIn(at: SavingClass, method: Method): LostWrite[] {
     const unsaved = new Map<ts.CallExpression, Step[]>();
+    const since = new Map<ts.CallExpression, ts.Node>();
+    const stored = new Map<ts.CallExpression, Set<string>>();
+    const taken = new Set<ts.CallExpression>();
     return LostWriteScanner.#stepsOf(method, at.documents).flatMap((step) => {
       const { document, node } = step;
       const steps = unsaved.get(document.load) ?? [];
-      if (step.name !== "save" || !LoadedDocuments.isPropertyCall(node)) {
+      const isSave = step.name === "save" && LoadedDocuments.isPropertyCall(node);
+      if (!isSave && step.name !== "refresh") {
         unsaved.set(document.load, [...steps, step]);
         return [];
       }
+      const last = since.get(document.load) ?? document.load;
       unsaved.delete(document.load);
-      const save = { at, method, document, steps, call: node };
-      const loss = LostWriteScanner.#isPlain(node) ? LostWriteScanner.#lossOf(save) : null;
-      return loss && !this.#isHeld({ at, method, call: document.load }) ? [LostWriteScanner.#told(save, loss)] : [];
+      since.set(document.load, node);
+      const model = at.documents.modelOf(document);
+      if (!isSave || !model || !steps.length || taken.has(document.load)) return [];
+      if (!LostWriteScanner.#isPlain(node)) {
+        if (steps.some(({ name }) => name && TakenRows.isOwnStep(model, name))) taken.add(document.load);
+        return [];
+      }
+      const earlier = stored.get(document.load) ?? new Set();
+      const save = { at, method, document, steps, call: node, since: last, stored: earlier };
+      const here = new DocumentChanges(method, (one) => at.documents.of(one)?.load === document.load);
+      const saved = LostWriteScanner.#savedBy(save, model, here);
+      stored.set(document.load, new Set([...earlier, ...saved.sets.map(({ field }) => field)]));
+      const loss = this.#lossOf(save, saved, here);
+      return loss && !this.#isHeld({ at, method, call: document.load }, document.model)
+        ? [LostWriteScanner.#told(save, loss)]
+        : [];
     });
   }
 
@@ -204,7 +138,7 @@ export class LostWriteScanner {
     const steps: Step[] = [];
     const changeInPlace = (node: ts.Node, target: ts.Expression) => {
       let field = "";
-      for (let part = DocumentChanges.unwrap(target); ; part = DocumentChanges.unwrap(part.expression)) {
+      for (let part = Expressions.unwrap(target); ; part = Expressions.unwrap(part.expression)) {
         const document = field ? documents.of(part) : null;
         if (document && !document.isList) {
           steps.push({ document, node, name: null, text: `set({ ${field}: … })` });
@@ -231,7 +165,7 @@ export class LostWriteScanner {
 
   //* `order.canPay()` in a condition changes nothing; one a call follows is kept, as the fix repeats the chain.
   static #isStep(call: PropertyCall, name: string, model: DocumentModel | null) {
-    if (name === "set" || name === "save") return true;
+    if (["set", "save", "refresh"].includes(name)) return true;
     if (!model?.method(name)) return false;
     return model.changesOf(name).writes.size > 0 || ts.isPropertyAccessExpression(call.parent);
   }
@@ -256,46 +190,134 @@ export class LostWriteScanner {
     );
   }
 
-  static #lossOf({ at, method, document, steps }: Save): Loss | null {
-    const model = at.documents.modelOf(document);
-    if (!model || !steps.length) return null;
+  #lossOf(save: Save, saved: SavedFields, here: DocumentChanges): Loss | null {
+    const wait = this.#waits.between(save, save.since);
+    const loss =
+      this.#lossAtOnce(saved, save, here) ??
+      LostWriteScanner.#doneTwice(saved, save, here) ??
+      (wait && this.#lossMeanwhile(saved, here, wait));
+    return loss && { ...loss, wait };
+  }
+
+  static #savedBy(
+    { at, method, document, steps, call }: Save,
+    model: DocumentModel,
+    here: DocumentChanges,
+  ): SavedFields {
+    const names = new Set(steps.flatMap(({ name }) => (name && name !== "set" ? [...model.reachedBy(name)] : [])));
+    const caller = method.name.getText();
+    return {
+      at,
+      method,
+      document,
+      call,
+      model,
+      sets: steps.flatMap(({ node }) => model.wholeOf(here.at(node)).sets),
+      steps: steps.flatMap(({ name }) => (name && name !== "set" ? [name] : [])),
+      isOwn: ({ file, method: writing }) =>
+        file === at.file
+          ? writing === caller
+          : DocumentModels.moduleOf(file)?.name === document.model && !!writing && names.has(writing),
+    };
+  }
+
+  #lossAtOnce(save: SavedFields, { steps, since, stored }: Save, here: DocumentChanges): Loss | null {
+    const { at, method, model, document } = save;
     const label = LostWriteScanner.#labelOf(document, steps);
-    const here = new DocumentChanges(method, (node) => at.documents.of(node)?.load === document.load);
-    const written = new Set<string>();
+    const isOpen = (check: CheckedField) => !this.#checks.isSettled(check, save);
+    const written = new Set(save.sets.map(({ field }) => field));
     let relied: Loss | null = null;
     for (const { node, name } of steps) {
       const own = name && name !== "set" ? name : undefined;
       const { checks, writes, remakes } = model.wholeOf(here.at(node));
-      for (const field of writes) written.add(field);
       const change = `${label}.${own ?? "set"}()`;
-      const checked = checks.find(({ field, writtenAfter }) => writes.has(field) && writtenAfter.has(field));
-      if (checked)
-        return {
-          message: `${change} checks ${checked.field} before it writes it, so of two at once one is lost`,
-          method: own,
-        };
+      const checked = checks.find(
+        (check) => writes.has(check.field) && check.writtenAfter.has(check.field) && isOpen(check),
+      );
+      if (checked) return { message: `${change} checks ${checked.field} before it writes it`, method: own };
       const [remade] = remakes;
       if (remade)
         return {
-          message: `${name ? `${change} makes ${remade}` : `${label}.${remade} is made`} from its old value, so of two at once one is lost`,
+          message: `${name ? `${change} makes ${remade}` : `${label}.${remade} is made`} from its old value`,
           method: own,
         };
-      const reliedOn = checks.find(({ field }) => !writes.has(field) && model.writtenFields.has(field));
+      const reliedOn = checks.find(
+        (check) => !writes.has(check.field) && model.writtenFields.has(check.field) && isOpen(check),
+      );
       if (reliedOn && writes.size)
-        relied ??= {
-          message: `${change} relies on ${reliedOn.field}, which another save can change before this one`,
-          method: own,
-        };
+        relied ??= { message: `${change} relies on ${reliedOn.field}`, method: own, relied: reliedOn.field };
     }
+    const isOfEarlier = ({ field }: CheckedField) =>
+      stored.has(field) && !model.wholeOf(here.after(since)).checks.some((one) => one.field === field);
     const checked = model
       .wholeOf(here.all())
-      .checks.find(({ field, writtenAfter, isCalled }) => !isCalled && written.has(field) && writtenAfter.has(field));
+      .checks.find(
+        (check) =>
+          !check.isCalled &&
+          written.has(check.field) &&
+          check.writtenAfter.has(check.field) &&
+          !isOfEarlier(check) &&
+          isOpen(check),
+      );
     if (!checked) return relied;
-    const caller = method.name.getText(at.sourceFile);
-    return {
-      message: `${caller}() checks ${label}.${checked.field} before it writes it, so of two at once one is lost`,
-      checked: checked.field,
-    };
+    const { field, isOfList, refused } = checked;
+    const caller = `${method.name.getText(at.sourceFile)}()`;
+    if (isOfList)
+      return { message: `${caller} checks ${field} of every row before it writes one`, ofList: { field, refused } };
+    return { message: `${caller} checks ${label}.${field} before it writes it`, checked: field };
+  }
+
+  static #doneTwice(saved: SavedFields, { steps, stored }: Save, here: DocumentChanges): Loss | null {
+    const { at, method, model, document } = saved;
+    const once = model
+      .wholeOf(here.gates((branch) => SettledChecks.doesMore(branch, { at, document })))
+      .checks.find(
+        (check) =>
+          !check.isCalled &&
+          !stored.has(check.field) &&
+          check.writtenAfter.has(check.field) &&
+          SettledChecks.isOnce(check, saved),
+      );
+    if (!once) return null;
+    const asked = `${LostWriteScanner.#labelOf(document, steps)}.${once.field}`;
+    return { message: `${method.name.getText()}() asks ${asked} whether to do more, then writes it`, isTwice: true };
+  }
+
+  /** What a save loses only as it comes long after the read: a field it checked by then, or one another save writes. */
+  #lossMeanwhile(save: SavedFields, here: DocumentChanges, wait: ts.CallExpression): Loss | null {
+    const { at, model, document } = save;
+    const written = new Set(save.sets.map(({ field }) => field));
+    const othersOf = (field: string) =>
+      this.#writers.of(document.model, at.owner, field).filter((writer) => !save.isOwn(writer));
+    const checked = model
+      .wholeOf(here.before(wait))
+      .checks.find(
+        (check) =>
+          !written.has(check.field) && othersOf(check.field).length > 0 && !this.#checks.isSettled(check, save),
+      );
+    if (checked)
+      return {
+        lost: `the check of ${checked.field} may no longer hold at the save`,
+        checked: checked.field,
+        relied: checked.field,
+      };
+    const caller = `${at.file}#${save.method.name.getText()}`;
+    const overwritten = save.sets.find(({ field, value }) => {
+      if (field === "*" || value.is === "given" || value.is === "time") return false;
+      if (this.#writers.inputOf(document.model, at.owner).has(field)) return true;
+      if (value.is === "literal") return othersOf(field).some(({ values }) => values.some((one) => one !== value.text));
+      return (
+        othersOf(field).length > 0 ||
+        save.steps.some(
+          (name) =>
+            model.changesOf(name).writes.has(field) &&
+            this.#writers.callersOf(document.model, at.owner, name).some((one) => one !== caller),
+        )
+      );
+    });
+    if (!overwritten) return null;
+    const { field } = overwritten;
+    return { lost: `a change of ${field} saved meanwhile is lost`, checked: field };
   }
 
   /** The name the code gives the document where it first changes it, or its model's where it has none. */
@@ -304,7 +326,8 @@ export class LostWriteScanner {
     while (node && !ts.isIdentifier(node)) {
       if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) node = node.operand;
       else if (ts.isBinaryExpression(node)) node = node.left;
-      else if (ts.isExpression(node) && DocumentChanges.unwrap(node) !== node) node = DocumentChanges.unwrap(node);
+      else if (ts.isExpression(node) && Expressions.unwrap(node) !== node) node = Expressions.unwrap(node);
+      else if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression)) return model;
       else if (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))
         node = node.expression;
       else return model;
@@ -313,16 +336,18 @@ export class LostWriteScanner {
   }
 
   //* Read inside a callback that something else runs, the row may be locked there; read outside one, no lock helps.
-  #isHeld({ at, method, call }: CallSite, seen: Method[] = []): boolean {
+  #isHeld(site: CallSite, model: string, seen: Method[] = []): boolean {
+    const { at, method, call } = site;
     if (LostWriteScanner.#isCalledBefore(call, method, LostWriteScanner.#lock)) return true;
+    if (this.#taken.isTaken(site, model)) return true;
     const isLock = (holder: ts.ArrowFunction | ts.FunctionExpression) =>
       !at.isOnPostgres ||
       !LostWriteScanner.#isTransaction(holder) ||
       LostWriteScanner.#isCalledBefore(call, holder, LostWriteScanner.#rowWrite);
     if (LoadedDocuments.holdersOf(call, method).some(isLock)) return true;
     const path = [...seen, method];
-    const calls = this.#callsOf(at, method.name.getText(at.sourceFile));
-    return calls.length > 0 && calls.every((site) => !path.includes(site.method) && this.#isHeld(site, path));
+    const calls = this.#classes.callsOf(site);
+    return calls.length > 0 && calls.every((one) => !path.includes(one.method) && this.#isHeld(one, model, path));
   }
 
   //? SQLite runs one transaction at a time. On Postgres one shares the rows it only read, unless it wrote them before.
@@ -341,14 +366,10 @@ export class LostWriteScanner {
     return isCalled;
   }
 
-  static #told(save: Save, { message, method: name, checked }: Loss): LostWrite {
-    const { at, method, document, call, steps } = save;
+  static #told(save: Save, loss: Loss): LostWrite {
+    const { at, method, document, call } = save;
     const { file, sourceFile } = at;
-    const model = at.documents.modelOf(document);
-    const own = name ? model?.method(name) : null;
-    const [options] = call.arguments;
-    const isRefused =
-      !!options || !at.isService || steps.some((step) => step.name && model?.method(step.name)?.isAsync);
+    const own = loss.method ? at.documents.modelOf(document)?.method(loss.method) : null;
     return {
       warning: {
         rule: LostWriteScanner.rule,
@@ -356,11 +377,9 @@ export class LostWriteScanner {
         severity: "warning",
         file,
         line: getLine(sourceFile, call.expression.name),
-        message,
+        message: LostWriteScanner.#messageOf(save, loss),
         ...(own ? { locations: [{ file: own.file, line: own.line }] } : {}),
-        fix: isRefused
-          ? LostWriteScanner.#refusingSave(options)
-          : `${LostWriteScanner.#changeCall(save)}${checked ? `, with ${checked} checked in that function` : ""}`,
+        fix: LostWriteScanner.#fixOf(save, loss),
       },
       methods: [
         {
@@ -373,9 +392,47 @@ export class LostWriteScanner {
     };
   }
 
-  static #refusingSave(options: ts.Expression | undefined) {
+  static #messageOf({ document, steps }: Save, { message, lost, relied, ofList, isTwice, wait }: Loss) {
+    if (ofList) return `${message}, so two at once both pass`;
+    if (isTwice) return `${message}, so two at once both do it`;
+    if (wait) {
+      const callee = wait.expression.getText().split("(")[0]?.replace(/\s+/g, "") ?? "";
+      const isEarly = `${LostWriteScanner.#labelOf(document, steps)} is read before ${callee}() is waited for`;
+      return `${message ? `${message}, and ` : ""}${isEarly}, so ${lost ?? "a change saved meanwhile is lost"}`;
+    }
+    return relied
+      ? `${message}, which another save can change before this one`
+      : `${message}, so of two at once one is lost`;
+  }
+
+  static #fixOf(save: Save, { checked, relied, ofList, isTwice, wait }: Loss) {
+    const { at, document, steps, call } = save;
+    const [options] = call.arguments;
+    if (ofList) return LostWriteScanner.#fixOfList(ofList, at);
+    if (isTwice) return `${LostWriteScanner.#transactionFix(at)}, and a network call only after it`;
+    const model = at.documents.modelOf(document);
+    if (options || !at.isService || steps.some((step) => step.name && model?.method(step.name)?.isAsync))
+      return LostWriteScanner.#refusingSave(options, relied);
+    const change = LostWriteScanner.#changeCall(save);
+    const inside = checked ? `, with ${checked} checked in that function` : "";
+    if (!wait) return `${change}${inside}`;
+    return `the call first, then ${change}, which reads ${LostWriteScanner.#labelOf(document, steps)} again inside${inside}`;
+  }
+
+  static #fixOfList({ field, refused }: NonNullable<Loss["ofList"]>, at: SavingClass) {
+    const [only, ...more] = refused ?? [];
+    if (only?.startsWith('"') && !more.length)
+      return `a unique index in _onSchema, { unique: true, where: { ${field}: ${only} } }, which refuses the second`;
+    return LostWriteScanner.#transactionFix(at);
+  }
+
+  static #transactionFix({ isOnPostgres }: SavingClass) {
+    return `this.transaction(async () => …) around the read, the check and the save${isOnPostgres ? ", after a change of a row both share" : ""}`;
+  }
+
+  static #refusingSave(options: ts.Expression | undefined, relied: string | undefined) {
     const given = options?.getText().replace(/^\{\s*|,?\s*\}$/g, "");
-    return `save({ ${given ? `${given}, ` : ""}refuseOverwrite: true })`;
+    return `save({ ${given ? `${given}, ` : ""}refuseOverwrite: ${relied ? `["${relied}"]` : "true"} })`;
   }
 
   static #changeCall({ at, document, steps, call }: Save) {
