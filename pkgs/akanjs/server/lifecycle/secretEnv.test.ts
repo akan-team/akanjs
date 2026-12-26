@@ -34,7 +34,7 @@ describe("SecretEnv.check", () => {
     });
     expect(AkanError.is(error, "secretEnvMissing")).toBe(true);
     expect((error as AkanError).message).toBe(
-      "3 secret env values this server reads from its process env are not set, so it does not start: MAILER__AUTH__PASS, DISCORD__TOKENS, LLM__API_KEY. Its build left the values out of the image. Set them in the deployment's environment; `akan secret-env portal --env main` lists every name and writes the values from the env file.",
+      "3 secret env values portal reads from its process env in the main environment are not set, so it does not start: MAILER__AUTH__PASS, DISCORD__TOKENS, LLM__API_KEY. Its build left the values out of the image. Set them in the deployment's environment; `akan secret-env portal --env main` lists every name and writes the values from the env file.",
     );
     expect(warnings).toEqual([]);
     expect(`${(error as AkanError).stack} ${JSON.stringify(error)}`).not.toContain(sentinel);
