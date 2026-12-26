@@ -26,8 +26,8 @@ interface DepartedMember {
 interface DepartureHooks {
   /** Those of the pictures another record shows, each with the field that names it. They stay. */
   fieldsNaming: (fileIds: string[]) => Promise<Map<string, string>>;
-  /** Answers false for a picture that is not the member's own upload, which stays. */
-  erasePicture: (fileId: string, userId: string) => Promise<boolean>;
+  /** Answers those that are no upload of the member's, which stay, and throws while the storage still holds another. */
+  erasePictures: (fileIds: string[], userId: string) => Promise<string[]>;
   revokeApple: (userId: string, appleRefreshToken: string) => Promise<void>;
 }
 
@@ -122,12 +122,13 @@ export class DepartedMembers {
       removedToo,
     );
     if (appleRefreshToken) await hooks.revokeApple(id, appleRefreshToken);
-    const kept: KeptPicture[] = [];
     const pictures = DepartedMembers.#picturesOf(member);
     const shownIn = pictures.length ? await hooks.fieldsNaming(pictures) : new Map<string, string>();
-    for (const fileId of pictures)
-      if (shownIn.has(fileId)) kept.push({ fileId, shownIn: shownIn.get(fileId) });
-      else if (!(await hooks.erasePicture(fileId, id))) kept.push({ fileId });
+    const unseen = pictures.filter((fileId) => !shownIn.has(fileId));
+    const kept: KeptPicture[] = [
+      ...pictures.filter((fileId) => shownIn.has(fileId)).map((fileId) => ({ fileId, shownIn: shownIn.get(fileId) })),
+      ...(unseen.length ? await hooks.erasePictures(unseen, id) : []).map((fileId) => ({ fileId })),
+    ];
     await this.#users.updateById(id, ({ unset }) => ({ image: unset(), images: [], emptiedAt: dayjs() }), removedToo);
     return kept;
   }
