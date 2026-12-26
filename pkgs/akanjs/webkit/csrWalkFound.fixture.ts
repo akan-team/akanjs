@@ -149,6 +149,18 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "link", to: "/b" },
     ],
   },
+  "a back from a page about to redirect": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "d", transition: "stack", sends: { by: "render", how: "redirect", to: "/e", ms: 307 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/d" },
+      { after: 100, does: "back" },
+    ],
+  },
   "a press in the step a guard sends the visitor on in": {
     opensOn: "/b",
     pages: [
