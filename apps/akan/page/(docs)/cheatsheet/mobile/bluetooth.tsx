@@ -26,7 +26,7 @@ export default page()
 
     const systemRows = [
       {
-        system: "iOS",
+        system: "iOS, macOS",
         find: "`scanDevices`",
         asks: l.trans({ en: "For Bluetooth, once", ko: "블루투스 권한을 한 번 묻습니다" }),
       },
@@ -52,13 +52,23 @@ export default page()
         }),
       },
       {
-        system: l.trans({ en: "Safari, Firefox, desktop apps", ko: "Safari, Firefox, 데스크톱 앱" }),
+        system: l.trans({ en: "Safari, Firefox, Windows and Linux apps", ko: "Safari, Firefox, Windows·Linux 앱" }),
         find: l.trans({ en: "None yet", ko: "아직 없음" }),
         asks: "—",
       },
     ];
 
     const notes = [
+      {
+        lead: l.trans({
+          en: "`bluetooth.getState()` asks nobody.",
+          ko: "`bluetooth.getState()`는 아무것도 묻지 않습니다.",
+        }),
+        text: l.trans({
+          en: "It says `on`, `off`, `prompt`, `denied` or `unsupported`, so a page can explain itself before the first scan asks.",
+          ko: "`on`, `off`, `prompt`, `denied`, `unsupported` 중 하나를 줍니다. 처음 찾기 전에 권한이 왜 필요한지 먼저 설명할 수 있습니다.",
+        }),
+      },
       {
         lead: l.trans({ en: "Values are bytes.", ko: "값은 바이트입니다." }),
         text: l.trans({
@@ -72,8 +82,8 @@ export default page()
           ko: "`reconnect: true`면 끊긴 장치에 다시 연결합니다.",
         }),
         text: l.trans({
-          en: "`onState` says `reconnecting`, then `connected` once the subscriptions are set again. Without it the connection ends as `disconnected`.",
-          ko: "`onState`가 `reconnecting`을 알리고, 구독까지 되살린 뒤 `connected`를 알립니다. 없으면 `disconnected`로 끝납니다.",
+          en: "`onState` says `reconnecting`, then `connected` once the subscriptions are set again. Without it the connection ends as `disconnected`. The same goes for Bluetooth switched off, and for a Mac that slept.",
+          ko: "`onState`가 `reconnecting`을 알리고, 구독까지 되살린 뒤 `connected`를 알립니다. 없으면 `disconnected`로 끝납니다. 블루투스를 껐다 켜거나 Mac이 잠들었다 깨어나도 같습니다.",
         }),
       },
       {
@@ -92,18 +102,18 @@ export default page()
           ko: "`bond: true`면 Android에서 장치를 페어링합니다.",
         }),
         text: l.trans({
-          en: "iOS asks by itself when the app reads a protected value.",
-          ko: "iOS는 앱이 보호된 값을 읽을 때 스스로 묻습니다.",
+          en: "iOS and macOS ask by themselves when the app reads a protected value.",
+          ko: "iOS와 macOS는 앱이 보호된 값을 읽을 때 스스로 묻습니다.",
         }),
       },
       {
         lead: l.trans({
-          en: "Keep `device.id` on this phone only.",
-          ko: "`device.id`는 이 폰에만 저장하세요.",
+          en: "Keep `device.id` on this phone or Mac only.",
+          ko: "`device.id`는 이 폰이나 Mac에만 저장하세요.",
         }),
         text: l.trans({
-          en: "Another phone has another id for the same device. For your server, read a serial number from the device.",
-          ko: "같은 장치라도 폰마다 id가 다릅니다. 서버에는 장치에서 읽은 일련번호를 보내세요.",
+          en: "Every phone and Mac has its own id for the same device. For your server, read a serial number from the device.",
+          ko: "같은 장치라도 폰과 Mac마다 id가 다릅니다. 서버에는 장치에서 읽은 일련번호를 보내세요.",
         }),
       },
       {
@@ -112,8 +122,8 @@ export default page()
           ko: "페이지를 떠나거나 새로고침하면 연결이 닫힙니다.",
         }),
         text: l.trans({
-          en: "Out of sight, iOS stops the app within seconds, and values with it.",
-          ko: "앱이 화면에서 사라지면 iOS는 몇 초 안에 앱을 멈추고, 값도 오지 않습니다.",
+          en: "On a Mac each window has its own, and leaves the others theirs. Out of sight, iOS stops the app within seconds, and values with it.",
+          ko: "Mac에서는 창마다 자기 연결이 있고, 닫혀도 다른 창의 연결은 그대로입니다. 앱이 화면에서 사라지면 iOS는 몇 초 안에 앱을 멈추고, 값도 오지 않습니다.",
         }),
       },
     ];
@@ -200,14 +210,14 @@ export const useHeartRate = () => {
               {l.trans({
                 en: (
                   <span>
-                    <strong>A preview: no real phone has tried it yet.</strong> The tests use a scripted device. Try
-                    your device on an iPhone and an Android phone before you ship.
+                    <strong>A preview: no real phone or Mac has tried it yet.</strong> The tests use a scripted device.
+                    Try your device on an iPhone, an Android phone and a Mac before you ship.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>미리 보기입니다. 아직 실제 폰으로는 확인하지 못했습니다.</strong> 테스트는 가상 장치로
-                    했습니다. 배포하기 전에 쓰려는 장치를 iPhone과 Android 폰에서 확인하세요.
+                    <strong>미리 보기입니다. 아직 실제 폰이나 Mac으로는 확인하지 못했습니다.</strong> 테스트는 가상
+                    장치로 했습니다. 배포하기 전에 쓰려는 장치를 iPhone, Android 폰, Mac에서 확인하세요.
                   </span>
                 ),
               })}

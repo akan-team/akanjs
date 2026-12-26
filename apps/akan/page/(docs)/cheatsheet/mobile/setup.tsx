@@ -267,7 +267,7 @@ export default page()
       {
         permission: "bluetooth",
         plugin: "`bluetooth`",
-        ios: l.trans({ en: "Bluetooth usage text", ko: "블루투스 사용 안내 문구" }),
+        ios: l.trans({ en: "Bluetooth usage text, on macOS too", ko: "블루투스 사용 안내 문구 (macOS도)" }),
         android: l.trans({
           en: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. On Android 10 and 11 `ACCESS_FINE_LOCATION`",
           ko: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. Android 10과 11에서는 `ACCESS_FINE_LOCATION`",
@@ -528,8 +528,8 @@ export default page()
           {
             name: "bluetooth",
             desc: l.trans({
-              en: "Finds Bluetooth LE devices and talks to them. A preview, brought by `bluetooth`.",
-              ko: "Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
+              en: "Finds Bluetooth LE devices and talks to them, on phones and Macs. A preview, brought by `bluetooth`.",
+              ko: "폰과 Mac에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
             }),
             marks: byPermission,
           },

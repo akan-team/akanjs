@@ -1266,15 +1266,15 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     return code;
   });
 
-  //? A scan would ask the person, and nobody answers here; a Mac's or a desktop's radio is not touched at all.
+  //? A scan would ask the person, and nobody answers here.
   await check("bluetooth without asking", async () => {
     if (platform === "web") {
       assert(!bluetooth.isSupported("startScan"), "no browser scans");
       return `pickDevice ${bluetooth.isSupported("pickDevice")}`;
     }
     assert(isAkanNativeError(await rejects(pickDevice()), "UNSUPPORTED"), "only a browser has a list of its own");
-    if (desktop) {
-      assert(!bluetooth.isSupported("connect"), "no desktop yet");
+    if (platform === "windows" || platform === "linux") {
+      assert(!bluetooth.isSupported("connect"), "not there yet");
       assert(isAkanNativeError(await rejects(connectDevice("any")), "UNSUPPORTED"), "expected UNSUPPORTED");
       return "UNSUPPORTED";
     }
