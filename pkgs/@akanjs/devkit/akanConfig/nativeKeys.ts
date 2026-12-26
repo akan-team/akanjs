@@ -13,6 +13,7 @@ export const nativeKeys = {
     "splash",
     "backgroundColor",
     "permissions",
+    "background",
     "plugins",
     "values",
     "deepLinks",

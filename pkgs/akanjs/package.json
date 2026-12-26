@@ -88,6 +88,7 @@
     "./client/native/keyboard": "./client/native/keyboard.ts",
     "./client/native/live-activity": "./client/native/live-activity.ts",
     "./client/native/local-notifications": "./client/native/local-notifications.ts",
+    "./client/native/media-session": "./client/native/media-session.ts",
     "./client/native/menu": "./client/native/menu.ts",
     "./client/native/network": "./client/native/network.ts",
     "./client/native/opener": "./client/native/opener.ts",

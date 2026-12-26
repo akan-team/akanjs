@@ -256,6 +256,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 - 앱을 연 링크: `claimsLink(intent)`가 true면 그 플러그인의 응답(로그인 콜백)이고 `app.urlOpen`과 `getLaunchUrl`에 가지 않는다. 앱을 새로 띄운 링크도 묻는다.
 - 프로세스 시작(충돌 보고, 분석 라이브러리): manifest에 `"launched": true`를 적고 클래스의 companion에 `fun launched(app: Application)`을 둔다. 페이지보다 먼저, 알림이나 작업이 프로세스만 깨운 때에도 불린다. 던진 예외는 기록하고 앱은 계속 뜬다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
+- WebView에 없는 웹 API를 채우는 플러그인은 `"android": { "pageScript": "./src/page.ts" }`를 둔다. 빌드가 한 파일로 묶어 앱에 넣고, 셸이 init.js 끝에서 페이지의 어떤 스크립트보다 먼저 실행한다(페이지가 뜨면서 `"mediaSession" in navigator`를 볼 수 있다). 페이지 런타임은 전역 하나를 함께 쓰므로 그 안에서 `definePlugin`을 그대로 부른다. 예: `plugins/media-session`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로, 다른 `${이름}`은 앱 설정의 `native.values`로 바뀐다(`ios.infoPlist`·`entitlements`와 라이브러리 manifest도 같다). 값이 없으면 빌드가 멈춘다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).
 - 최소 Android는 API 29다. 그보다 새 프레임워크 API는 이름이 `ApiN`으로 끝나는 중첩 object에 두고 `Build.VERSION.SDK_INT >= N`일 때만 부른다. 빌드가 컴파일된 클래스를 검사해 어기면 실패한다(architecture.md "최소 OS").

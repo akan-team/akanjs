@@ -174,6 +174,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Background", ko: "백그라운드" }),
+            href: "/cheatsheet/mobile/background",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "UI & Keyboard", ko: "UI & Keyboard" }),
             href: "/cheatsheet/mobile/ui",
             audience: "agent",

@@ -152,6 +152,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
 export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativeBackground = "audio";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -417,6 +418,12 @@ export interface AkanNativeSettings {
   /** A window's and an external view's color before its page paints (and the splash's default): one, or `{ light, dark }`. Default white / black. */
   backgroundColor?: string | { light: string; dark: string };
   permissions?: NativePermission[];
+  /**
+   * What the app goes on with while it is not on the screen; each name puts only its own part into the app. `"audio"`:
+   * the sound of an `<audio>` plays on, with the controls of the lock screen that `navigator.mediaSession` fills in.
+   * On Android it also lets media play without a tap first, as the next track of a list does (`android.autoplay`).
+   */
+  background?: NativeBackground[];
   /**
    * Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`), a folder, from the app's, or
    * the id of a lib's plugin that brings outside libraries, which no Android app gets unasked.

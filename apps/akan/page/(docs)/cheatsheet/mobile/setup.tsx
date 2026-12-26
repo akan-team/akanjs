@@ -166,6 +166,14 @@ export default page()
         }),
       },
       {
+        key: "background",
+        type: "NativeBackground[]",
+        desc: l.trans({
+          en: "What goes on while the app is not on the screen: `audio` keeps a sound playing.",
+          ko: "앱이 화면에 없을 때도 이어질 일입니다. `audio`는 소리를 계속 재생합니다.",
+        }),
+      },
+      {
         key: "plugins",
         type: "string[]",
         desc: l.trans({

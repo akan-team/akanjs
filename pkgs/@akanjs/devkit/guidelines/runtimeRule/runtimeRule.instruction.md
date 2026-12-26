@@ -854,6 +854,10 @@ server `NativeSecret.available` is false and every call rejects: keep secrets in
 Team ID signature, any program of the same user can read the store's key through `security`, as with
 `secretStorage`.
 
+**A phone app goes on doing only what `native.background` names** once it leaves the screen, and the stores ask why for
+each name, so name what the app is for. `"audio"`: a sound the user started plays on, with `navigator.mediaSession`
+(title, picture, handlers) on the lock screen; Android's web view has none without it.
+
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
 printing one element with or without a dialog (`print`), Touch ID and Windows Hello (`biometric`) and launch at login

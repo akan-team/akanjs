@@ -157,6 +157,41 @@ describe("NativeConfig.build", () => {
     });
   });
 
+  test('background "audio" brings the media session, the iOS mode beside the app\'s own, and lets the next track play', () => {
+    const build = (target: Partial<AkanNativeTarget>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, android: undefined, ...target },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      }).config;
+
+    const audio = build({ background: ["audio"], ios: { infoPlist: { UIBackgroundModes: ["voip", "audio"] } } });
+    expect(audio.plugins).toEqual([...BASE_PLUGINS, "media-session"]);
+    expect(audio.capabilities?.[0]?.permissions).toContain("media-session:default");
+    expect(audio.native?.ios?.infoPlist).toEqual({ UIBackgroundModes: ["voip", "audio"] });
+    expect(audio.android?.autoplay).toBe(true);
+    expect(build({ background: ["audio"], android: { autoplay: false } }).android?.autoplay).toBeUndefined();
+
+    const plain = build({});
+    expect(plain.plugins).toEqual([...BASE_PLUGINS]);
+    expect(plain.native).toBeUndefined();
+    expect(plain.android?.autoplay).toBeUndefined();
+    expect(() => build({ background: ["sound" as "audio"] })).toThrow(
+      `Native target 'default': native.background holds "sound"; it takes audio.`,
+    );
+  });
+
+  test("a release names what the stores ask of its background work, on the phones alone", () => {
+    const target: AkanNativeTarget = { ...minimalTarget, background: ["audio"] };
+    expect(NativeConfig.storeDuties(target, "ios")).toEqual([expect.stringContaining("App Review")]);
+    expect(NativeConfig.storeDuties(target, "android")).toEqual([expect.stringContaining("Play Console")]);
+    expect(NativeConfig.storeDuties(target, "macos")).toEqual([]);
+    expect(NativeConfig.storeDuties(minimalTarget, "ios")).toEqual([]);
+  });
+
   test("falls back to the builtin permission plugins, names the app in their texts, and lists basePath links per locale", () => {
     const { config, warnings } = NativeConfig.build({
       appPath: "/repo/apps/portal",

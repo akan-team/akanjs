@@ -202,6 +202,7 @@ export interface AkanNativeSettings {
         dark: string;
     };
     permissions?: NativePermission[];
+    background?: NativeBackground[];
     plugins?: string[];
     values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
@@ -542,6 +543,8 @@ export interface LibInfo {
 export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
+
+export type NativeBackground = "audio";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
