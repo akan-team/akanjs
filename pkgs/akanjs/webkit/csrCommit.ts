@@ -1,6 +1,7 @@
 "use client";
 import { csrLocation, debugFrame, type Location, type NavigationIntent, type PageState } from "akanjs/client";
 import { VisitorMove } from "../client/visitorMove";
+import { BrowserEntry } from "./browserEntry";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrLazyRoute } from "./CsrLazyRoute";
 import { CsrMoves } from "./CsrMoves";
@@ -50,7 +51,7 @@ export interface EntryWrite {
 }
 
 export const writeEntry = (
-  { getLocation, setHistoryForward, setHistoryUnder }: CsrLocationState,
+  { getLocation, history, setHistoryForward, setHistoryUnder }: CsrLocationState,
   { kind, href, toLocation, under, scrollTop, scrollToTop }: EntryWrite,
 ) => {
   const laid = under.map((page) => getLocation(page));
@@ -60,10 +61,11 @@ export const writeEntry = (
     CsrLaidPages.lay(location);
     CsrLazyRoute.warm(location.pathRoute, "low");
   }
-  const entries = [...laid.map(({ entryId, href }) => ({ entryId, href })), { entryId: toLocation.entryId, href }];
-  entries.forEach(({ entryId, href }, idx) => {
-    if (kind === "replace" && idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
-    else csrLocation.push({ akanEntryId: entryId }, href);
+  const lowest = history.current.idx - laid.length;
+  [...laid, { ...toLocation, href }].forEach((location, idx) => {
+    const state = BrowserEntry.stateOf(location, lowest + idx);
+    if (kind === "replace" && idx === 0) csrLocation.replace(state, location.href);
+    else csrLocation.push(state, location.href);
   });
 };
 

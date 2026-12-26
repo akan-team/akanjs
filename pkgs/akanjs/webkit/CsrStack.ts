@@ -10,6 +10,7 @@ import {
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
 import { sessionAccount } from "../client/sessionIdentity";
 import { pageStorage } from "../common/pageStorage";
+import { BrowserEntry } from "./browserEntry";
 import { CsrGuards } from "./CsrGuards";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
@@ -100,8 +101,9 @@ export class CsrStack {
     const entries = kept.entries.slice(Math.max(0, kept.idx + 1 - CsrStack.#resumedEntries), kept.idx + 1);
     try {
       entries.forEach(({ href, entryId }, idx) => {
-        if (idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
-        else csrLocation.push({ akanEntryId: entryId }, href);
+        const state = BrowserEntry.stateOf({ entryId }, idx);
+        if (idx === 0) csrLocation.replace(state, href);
+        else csrLocation.push(state, href);
       });
     } catch {
       return false;

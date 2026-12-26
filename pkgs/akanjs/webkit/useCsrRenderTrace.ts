@@ -1,6 +1,7 @@
 "use client";
 import { csrLocation, debugFrame } from "akanjs/client";
 import { useEffect } from "react";
+import { BrowserEntry } from "./browserEntry";
 import type { CsrKeyboard } from "./useCsrKeyboard";
 import type { CsrLocationState } from "./useCsrLocationState";
 import type { CsrRefs } from "./useCsrRefs";
@@ -11,7 +12,7 @@ export const useCsrRenderTrace = ({
   viewport,
   frameSlots,
   refs: { renderCountRef },
-  nav: { getCurrentLocation },
+  nav: { getCurrentLocation, history },
   frame: { resolvedLocation },
   keyboard: { keyboardFrame, keyboardLayout, accessoryHeight, platformProfile },
 }: {
@@ -62,7 +63,8 @@ export const useCsrRenderTrace = ({
   ]);
   useEffect(() => {
     debugFrame("csr.mount", { path: resolvedLocation.pathRoute.path, viewport });
-    csrLocation.replace({ ...((csrLocation.state as object | null) ?? {}), akanEntryId: getCurrentLocation().entryId });
+    const state = BrowserEntry.stateOf(getCurrentLocation(), history.current.idx);
+    csrLocation.replace({ ...(csrLocation.state as object | null), ...state });
     return () => debugFrame("csr.unmount", { lastPath: getCurrentLocation().pathRoute.path });
   }, []);
 };

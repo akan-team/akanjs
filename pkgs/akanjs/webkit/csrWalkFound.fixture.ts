@@ -48,4 +48,15 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "shallow", query: "" },
     ],
   },
+  "a kept tab that is in the stack twice": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none", cache: true },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/d" },
+      { after: "rest", does: "replace", to: "/a" },
+    ],
+  },
 };
