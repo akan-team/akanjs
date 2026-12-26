@@ -770,8 +770,8 @@ export default page()
 
     const printFileNotes = [
       l.trans({
-        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`.",
-        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다.",
+        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`. Linux does not look: the queue takes it, and nothing is printed.",
+        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다. Linux는 확인하지 않습니다. 대기열이 받지만 아무것도 인쇄되지 않습니다.",
       }),
       l.trans({
         en: "A PDF keeps its own size, and is made smaller where it is larger than the paper. For a label, give `paper` the size of the label, without `margin`.",
