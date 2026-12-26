@@ -18,8 +18,10 @@ let dayjs: typeof import("akanjs/base").dayjs;
 beforeAll(async () => {
   setTestEnv("controlnametest");
   const { registerClientRuntime } = await import("akanjs/client");
+  const { translate } = await import("akanjs/dictionary");
   const l = Object.assign(
-    (key: string, param: Record<string, unknown> = {}) => [key, ...Object.values(param)].join(" "),
+    (key: string, param: Record<string, unknown> = {}) =>
+      lang === "ko" ? translate("ko", key as "base.newTag") : [key, ...Object.values(param)].join(" "),
     {
       _: (key: string) => key,
       trans: (text: { en: string; ko: string }) => text[lang],
@@ -103,7 +105,7 @@ describe("a control inside a Field", () => {
         <Field.TextList label="aliases" value={["x", ""]} onChange={none} />
       </>,
       () => {
-        for (const name of ["Period From", "Period To", "Stay base.rangeStart", "Stay base.rangeEnd"])
+        for (const name of ["Period base.dateFrom", "Period base.dateTo", "Stay base.rangeStart", "Stay base.rangeEnd"])
           byRole("date", name);
         for (const name of ["Range 1", "Range 2", "Members 1", "Members 2", "Aliases 1", "Aliases 2"])
           byRole("textbox", name);
@@ -280,12 +282,12 @@ describe("Field.Tags with a keyboard", () => {
     shown(<Form />, (root) => {
       pressKey(byRole("button", "base.removeItem blue"), "Enter");
       expect(root.textContent).not.toContain("blue");
-      expect(document.activeElement).toBe(byRole("button", "New Tag"));
-      pressKey(byRole("button", "New Tag"), "Enter");
+      expect(document.activeElement).toBe(byRole("button", "base.newTag"));
+      pressKey(byRole("button", "base.newTag"), "Enter");
       const input = byRole("textbox", "Tags");
       expect(document.activeElement).toBe(input);
       pressKey(input, "Escape");
-      expect(document.activeElement).toBe(byRole("button", "New Tag"));
+      expect(document.activeElement).toBe(byRole("button", "base.newTag"));
     });
   });
 
@@ -300,17 +302,17 @@ describe("Field.Tags with a keyboard", () => {
       );
     };
     shown(<Form />, (root) => {
-      pressKey(byRole("button", "New Tag"), "Enter");
+      pressKey(byRole("button", "base.newTag"), "Enter");
       type(byRole("textbox", "Tags"), "blue");
       act(() => byRole("textbox", "Title").focus());
       expect(root.textContent).toContain("blue");
       expect(document.activeElement).toBe(byRole("textbox", "Title"));
 
-      pressKey(byRole("button", "New Tag"), "Enter");
+      pressKey(byRole("button", "base.newTag"), "Enter");
       type(byRole("textbox", "Tags"), "green");
       pressKey(byRole("textbox", "Tags"), "Enter");
       expect(root.textContent).toContain("green");
-      expect(document.activeElement).toBe(byRole("button", "New Tag"));
+      expect(document.activeElement).toBe(byRole("button", "base.newTag"));
     });
   });
 });

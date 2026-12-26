@@ -20,6 +20,12 @@ export default page()
                 <dt className="text-foreground/60">{l("oauth.consentClient")}</dt>
                 <dd className="font-medium text-foreground">{request.clientName || request.clientId}</dd>
               </div>
+              {request.resource ? (
+                <div className="grid gap-1">
+                  <dt className="text-foreground/60">{l("oauth.consentResource")}</dt>
+                  <dd className="font-mono break-all text-foreground">{request.resource}</dd>
+                </div>
+              ) : null}
               <div className="grid gap-1">
                 <dt className="text-foreground/60">{l("oauth.consentRedirect")}</dt>
                 <dd className="font-mono text-foreground">{request.redirectHost}</dd>
@@ -31,6 +37,9 @@ export default page()
               </p>
             ) : null}
             <p className="text-sm text-foreground/70">{l("oauth.consentScope")}</p>
+            {request.spansTeams ? (
+              <p className="text-sm font-medium text-foreground">{l("oauth.consentSpansTeams")}</p>
+            ) : null}
             <div className="flex justify-end gap-3">
               <form method="post" action={decisionAction("denyOAuthConsent")}>
                 <button type="submit" className={buttonRecipe({ variant: "outline" })}>

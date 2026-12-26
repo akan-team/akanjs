@@ -489,6 +489,11 @@ describe("DevChangePlanner", () => {
       kinds: ["code"],
     });
     expect(clientPlan.metadataFiles).toEqual([path.join(root, "apps/demo/lib/useServer.ts")]);
+    const localeFile = path.join(root, "apps/demo/lib/__locale/ja.json");
+    expect(planner.plan({ generation: 5, files: [localeFile], kinds: ["code"] })).toMatchObject({
+      metadataFiles: [localeFile],
+      restartsBackend: true,
+    });
     expect(
       planner.plan({ generation: 6, files: [path.join(root, "apps/demo/ui/Button.tsx")], kinds: ["code"] }),
     ).toMatchObject({

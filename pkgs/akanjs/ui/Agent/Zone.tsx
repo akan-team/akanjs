@@ -13,7 +13,8 @@ import {
   type SessionHistory,
   useScopePath,
 } from "use-agentic";
-import { agentSessionOf, type BuiltinOption, type PersistOption } from "./agentSessionOf";
+import { agentSessionOf, type BuiltinOption } from "./agentSessionOf";
+import type { PersistOption } from "./agentTranscripts";
 import { Guide } from "./Guide";
 import { useAccountBoundSession } from "./useAccountBoundSession";
 

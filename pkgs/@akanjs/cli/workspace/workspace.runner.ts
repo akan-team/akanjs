@@ -355,6 +355,8 @@ export class WorkspaceRunner extends runner("workspace") {
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return { messages, maintainability: [] };
     const contract = await this.maintainabilityContractOf(exec);
     const failures = await contract.enforce({ fix });
+    const lostBaseline = failures.length ? await contract.lostBaselineNote() : null;
+    if (lostBaseline) messages.push(lostBaseline);
     const maintainability = MaintainabilityReport.entriesOf(
       contract.sysPath,
       failures,
@@ -405,7 +407,9 @@ export class WorkspaceRunner extends runner("workspace") {
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return;
     const contract = await this.maintainabilityContractOf(exec);
     const failures = await contract.enforce({ fix });
-    if (failures.length) throw new Error(contract.describe(failures, WorkspaceRunner.#maintainabilityCommandsOf(exec)));
+    if (!failures.length) return;
+    const report = contract.describe(failures, WorkspaceRunner.#maintainabilityCommandsOf(exec));
+    throw new Error([report, await contract.lostBaselineNote()].filter(Boolean).join("\n"));
   }
 
   //? The workflows that replace a breach scaffold app and lib modules; none splits a package's code.

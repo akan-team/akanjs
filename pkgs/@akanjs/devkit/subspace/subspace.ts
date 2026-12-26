@@ -305,7 +305,7 @@ export class Subspace {
 
   async push(
     branch: string,
-    { verify = true, overwrite }: { verify?: boolean; overwrite?: string | null } = {},
+    { verify = true, replace }: { verify?: boolean; replace?: string | null } = {},
   ): Promise<SubspacePushResult> {
     this.#config.assertPushable(branch);
     const refuse = (reason: string, changedFiles = 0): SubspacePushResult => ({
@@ -340,12 +340,12 @@ export class Subspace {
 
     const known = await history.knownState();
     const undone = await this.#undoneBy(clone, history, known);
-    const isWanted = SubspaceRefusal.isTip(overwrite, tip);
+    const isWanted = SubspaceRefusal.isTip(replace, tip);
     if (!isWanted && (known.missing === "push" || (known.missing && undone.length)))
-      return refuse(SubspaceRefusal.untold({ tip, overwrite }), changedFiles);
+      return refuse(SubspaceRefusal.untold({ tip, replace }), changedFiles);
     if (!isWanted && undone.length) {
       const byHand = undone.filter((file) => !this.#isPulled(file));
-      const reason = SubspaceRefusal.undoing({ name: this.name, known, undone, byHand, tip, overwrite });
+      const reason = SubspaceRefusal.undoing({ name: this.name, known, undone, byHand, tip, replace });
       return { ...refuse(reason, changedFiles), undone };
     }
 

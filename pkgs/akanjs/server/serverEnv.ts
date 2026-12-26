@@ -53,3 +53,6 @@ export const envOctalMode = (
 
 //? `akan start` sets the key on a server it boots beside the first base build, which renames its artifact in last.
 export const awaitsDevArtifact = (env: Env = process.env) => env.AKAN_DEV_AWAIT_ARTIFACT === "1";
+
+//? `akan start` sets the key on a server it starts once a pages build has followed the base build's.
+export const awaitsDevReplay = (env: Env = process.env) => env.AKAN_DEV_AWAIT_REPLAY === "1";
