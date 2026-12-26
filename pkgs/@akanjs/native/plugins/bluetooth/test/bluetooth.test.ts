@@ -162,6 +162,45 @@ for (const [world, open] of [
       await two.disconnect();
       expect(device.log.at(-1)).toBe("shut");
     });
+
+    test("a connection closed while it subscribes gets no value, and the other one keeps its own", async () => {
+      const device = strap();
+      const connect = open(device);
+      const [one, two] = [await connect("strap"), await connect("strap")];
+      const values: string[] = [];
+      await two.subscribe(BATTERY, LEVEL, () => values.push("two"));
+      const pending = one.subscribe(RATE, MEASUREMENT, () => values.push("one"));
+      const closing = one.disconnect();
+      for (let turn = 0; turn < 40; turn++) {
+        device.send(RATE, MEASUREMENT, [turn]);
+        await Promise.resolve();
+      }
+      await closing;
+      const stop = await pending;
+      stop();
+      expect(device.send(RATE, MEASUREMENT, [1])).toBe(false);
+      device.send(BATTERY, LEVEL, [1]);
+      expect(values).toEqual(["two"]);
+      await two.disconnect();
+    });
+
+    test("a link lost during a subscribe: its listener hears nothing of the next connection", async () => {
+      const device = strap();
+      const connect = open(device);
+      const lost = await connect("strap");
+      const values: string[] = [];
+      const pending = lost.subscribe(RATE, MEASUREMENT, () => values.push("lost")).catch(() => () => {});
+      device.drop();
+      const stop = await pending;
+      device.back();
+      const next = await connect("strap");
+      await next.subscribe(RATE, MEASUREMENT, () => values.push("next"));
+      stop();
+      await settled();
+      expect(device.send(RATE, MEASUREMENT, [1])).toBe(true);
+      expect(values).toEqual(["next"]);
+      await next.disconnect();
+    });
   });
 
 describe("reconnecting", () => {

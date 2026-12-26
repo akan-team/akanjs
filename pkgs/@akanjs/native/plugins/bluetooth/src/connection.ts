@@ -182,8 +182,12 @@ export class DeviceConnections {
         await (signal ? this.#plugin.write(args, { signal }) : this.#plugin.write(args));
       },
       subscribe: async (service, characteristic, onValue) => {
-        const stop = await this.#subscribe(link, address(service, characteristic), onValue);
-        stops.add(stop);
+        const stop = await this.#subscribe(link, address(service, characteristic), (value) => {
+          if (!closed) onValue(value);
+        });
+        //? disconnect() came first and has gone through the stops already.
+        if (closed) stop();
+        else stops.add(stop);
         return stop;
       },
       onState: (onState) => {
