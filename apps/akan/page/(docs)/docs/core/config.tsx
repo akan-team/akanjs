@@ -237,8 +237,15 @@ const nativeFields = [
     key: "plugins",
     type: "string[]",
     default: "[]",
-    en: "Runtime plugins beyond the ones the permissions bring, by builtin id (iap) or absolute folder.",
-    ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap)나 절대 경로 폴더로 적습니다.",
+    en: "Plugins beyond the ones permissions bring: a builtin id (iap), a folder, or a lib's plugin that has an outside library.",
+    ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap), 폴더, 외부 라이브러리를 가진 lib 플러그인의 id로 적습니다.",
+  },
+  {
+    key: "values",
+    type: "Record<string, string>",
+    default: "{}",
+    en: "Texts for the placeholders in your plugins and their libraries, such as a vendor's key.",
+    ko: "플러그인과 그 라이브러리의 자리표시자에 넣을 텍스트이며, 회사가 발급한 키 등을 적습니다.",
   },
   {
     key: "deepLinks.schemes",
@@ -528,6 +535,13 @@ const nativeFields = [
     default: "{ default: {} }",
     en: "Several native apps from one Akan app; each takes the fields above, without targets.",
     ko: "Akan 앱 하나에서 만드는 여러 네이티브 앱이며, 각각 targets를 뺀 위 필드를 받습니다.",
+  },
+  {
+    key: "audit",
+    type: "boolean",
+    default: "true",
+    en: "Ask osv.dev about known vulnerabilities when outside libraries are locked. It is sent their names and versions.",
+    ko: "외부 라이브러리를 고정할 때 알려진 취약점을 osv.dev에 묻습니다. 라이브러리의 이름과 버전을 보냅니다.",
   },
 ];
 

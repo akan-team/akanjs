@@ -92,7 +92,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   const java = await javaToolchain();
   const { project, outDir } = ctx;
   const release = !ctx.dev;
-  const plugins = androidPlugins(project.plugins);
+  const plugins = androidPlugins(project.plugins, project.config.native?.values ?? {});
   // O8: the pinned Maven closure of the plugins that ask for one (push's FCM module, iap's Billing).
   const libraries = await mavenLibraries(plugins, project.appDir);
 
@@ -188,7 +188,14 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   // The libraries' manifests merged (O8): their permissions, features, <queries> and components.
   const libraryManifest = mergeLibraryManifests(
     libraries.flatMap((l) => (l.manifest ? { from: l.coordinate, xml: readFileSync(l.manifest, "utf8") } : [])),
-    { applicationId: androidAppId(ctx), permissions, xml: manifestXml, applicationXml, removed },
+    {
+      applicationId: androidAppId(ctx),
+      values: config.native?.values,
+      permissions,
+      xml: manifestXml,
+      applicationXml,
+      removed,
+    },
   );
   const found = new Set([...libraryManifest.removed, ...asked.map((permission) => `uses-permission ${permission}`)]);
   for (const name of removed) if (!found.has(name)) log.warn(`native.android takes out ${name}, which nothing brings`);

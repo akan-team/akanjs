@@ -67,6 +67,7 @@ export interface AkanNativeConfig {
         })[];
     };
     native?: {
+        values?: Record<string, string>;
         ios?: {
             infoPlist?: Record<string, NativeValue>;
             entitlements?: Record<string, NativeValue>;
@@ -250,6 +251,7 @@ export interface BundleInfo {
         hash: string;
         inputs: NativeApi;
     };
+    libraries?: string[];
     web: {
         hash: string;
         files: number;
@@ -411,6 +413,7 @@ export interface LockReport {
         libraries: number;
     }[];
     unlicensed: string[];
+    vulnerabilities?: KnownProblem[] | null;
 }
 
 export interface LogEvent {
@@ -470,6 +473,15 @@ export interface NativeApi {
     acl: ResolvedAcl | null;
     permissions: string[];
     deepLinks: string[];
+}
+
+/** @internal */
+export interface PluginLibraries {
+    maven?: string[];
+    mavenRepositories?: {
+        url: string;
+        groups?: string[];
+    }[];
 }
 
 export interface PublishCheckOptions extends Pick<TaskOptions, "appDir" | "config"> {
@@ -722,16 +734,36 @@ export declare const keyIdOf: (publicKey: string) => string;
 export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
     check?: boolean;
+    audit?: boolean;
 }): Promise<LockReport>;
+
+/** @internal */
+export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
+    configs: AkanNativeConfig[];
+}): Promise<null | string>;
 
 export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "pkgSigning" | "signing">;
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
+/** @internal */
+export declare function mavenProblems(entry: {
+    maven?: unknown;
+    mavenRepositories?: unknown;
+}): string[];
+
 export declare function openEnvelope(text: string, publicKeys: readonly string[], revoked?: readonly string[]): {
     manifest: Uint8Array;
     keyId: string;
 };
+
+/** @internal */
+export declare function outsideLibraries(options: {
+    appDir: string;
+    plugins: string[];
+    shipped: PluginLibraries[];
+    unnamed: PluginLibraries[];
+}): string[][];
 
 export declare function packAppUpdate(options: TaskOptions & {
     platform: DesktopOs;
@@ -868,6 +900,13 @@ interface DistributionRequest {
     sign?: boolean;
     notarize?: boolean;
     pkg?: boolean;
+}
+
+interface KnownProblem {
+    library: string;
+    id: string;
+    summary: string;
+    fixedIn?: string;
 }
 
 interface LaunchOptions {

@@ -1,14 +1,22 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import path from "node:path";
 import type { AkanAppConfig, AkanNativeDesktopServerConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
+import { type App, CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
-import { NativeApp, type NativeLockReport } from "@akanjs/devkit/mobile";
-import { createCallRecorder, createFakeExecutor, createTempApp, tempRoots } from "@akanjs/devkit/test/testHelpers";
+import { NativeApp, NativeLibraries, type NativeLockReport } from "@akanjs/devkit/mobile";
+import {
+  createCallRecorder,
+  createFakeExecutor,
+  createTempApp,
+  tempRoots,
+  writeText,
+} from "@akanjs/devkit/test/testHelpers";
 import { ApplicationRunner } from "../application/application.runner";
+import { InterruptTeardown } from "../application/interruptTeardown";
 import { NativeCommand } from "./native.command";
 import { NativeRunner } from "./native.runner";
 import { NativeScript } from "./native.script";
-import { nativeLockLines } from "./nativeLockLines";
+import { addedLibraryLines, nativeLockLines, plannedLibraryLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 
 afterEach(() => {
@@ -33,6 +41,10 @@ describe("akan lock-native", () => {
     raised: [{ library: "androidx.core:core", from: "1.10.0", to: "1.15.0" }],
     licenses: [{ name: "Apache-2.0", libraries: 2 }],
     unlicensed: ["org.example:login:1.0"],
+    vulnerabilities: [
+      { library: "org.example:net:1.0", id: "GHSA-1", summary: "Reads too much", fixedIn: "1.1" },
+      { library: "org.example:net:1.0", id: "GHSA-2", summary: "Writes too much" },
+    ],
   };
 
   test("says what the app takes on", () => {
@@ -48,18 +60,100 @@ describe("akan lock-native", () => {
       "  newer than akanjs's own: androidx.core:core 1.10.0 -> 1.15.0",
       "  licences: Apache-2.0 (2)",
       "  no licence named: org.example:login:1.0",
+      "  known vulnerability: org.example:net:1.0 GHSA-1 Reads too much (fixed in 1.1)",
+      "  known vulnerability: org.example:net:1.0 GHSA-2 Writes too much",
     ]);
+    const said = (vulnerabilities: NativeLockReport["vulnerabilities"]) =>
+      nativeLockLines({ ...report, vulnerabilities }, "shop").details.slice(details.length - 2);
+    expect(said([{ library: "org.example:net:1.0", id: "GHSA-3", summary: "" }])).toEqual([
+      "  known vulnerability: org.example:net:1.0 GHSA-3",
+    ]);
+    expect(said(null)).toEqual(["  known vulnerabilities: osv.dev did not answer"]);
+    expect(said([])).toEqual(["  known vulnerabilities: none listed by osv.dev"]);
+    expect(said(undefined)).toEqual([]);
     expect(nativeLockLines({ ...report, state: "unneeded" }, "shop").summary).toContain("needs no lock");
   });
 
   test("--check on a lock that does not fit fails with the status of a check and names the command", async () => {
     const script = new NativeScript();
-    script.nativeRunner.lockNative = async (_app, check) => ({ ...report, state: check ? "outdated" : "current" });
+    script.nativeRunner.lockNative = async (_app, { check }) => ({ ...report, state: check ? "outdated" : "current" });
     const app = { name: "shop" } as never;
     const failure = await script.lockNative(app, { check: true }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(CliError);
     expect(failure).toMatchObject({ exitCode: 3, message: expect.stringContaining("Run `akan lock-native shop`.") });
     await expect(script.lockNative(app)).resolves.toBeUndefined();
+  });
+});
+
+describe("akan add-native-library", () => {
+  const added = async () => {
+    const { root } = track(await createTempApp("shop"));
+    const file = (app: string) => path.join(root, `apps/${app}/native/native.lock.json`);
+    const plugin = path.join(root, "libs/account/native/login/native-plugin.json");
+    await writeText(plugin, "names 1.0");
+    await writeText(file("shop"), "locks 1.0");
+    const [shop, board] = ["shop", "board"].map((name) => ({ name }) as unknown as App);
+    const plan = {
+      paths: [plugin, file("shop"), file("board")],
+      apps: [shop, board] as App[],
+      write: async () => await writeText(plugin, "names 2.0"),
+    };
+    const lockThen = (second: () => Promise<never>) =>
+      spyOn(NativeLibraries, "lock").mockImplementation(async (app) => {
+        if (app !== shop) return await second();
+        await writeText(file("shop"), "locks 2.0");
+        return { state: "written" } as NativeLockReport;
+      });
+    const now = async () => [
+      await Bun.file(plugin).text(),
+      await Bun.file(file("shop")).text(),
+      await Bun.file(file("board")).exists(),
+    ];
+    return { plan, lockThen, now };
+  };
+
+  test("an app that cannot be locked leaves the plugin and every other app as they were", async () => {
+    const { plan, lockThen, now } = await added();
+    lockThen(() => Promise.reject(new Error("org.example:login:2.0 is in no repository")));
+    await expect(new NativeRunner().addNativeLibrary(plan)).rejects.toThrow("is in no repository");
+    expect(await now()).toEqual(["names 1.0", "locks 1.0", false]);
+  });
+
+  test("so does a Ctrl+C on the way", async () => {
+    const { plan, lockThen, now } = await added();
+    let press = () => {};
+    const exited = Promise.withResolvers<number>();
+    const interrupt = new InterruptTeardown({ exit: exited.resolve, listen: (onSignal) => (press = onSignal) });
+    lockThen(() => {
+      press();
+      return new Promise<never>(() => {});
+    });
+    void new NativeRunner().addNativeLibrary(plan, { interrupt });
+    expect(await exited.promise).toBe(130);
+    expect(await now()).toEqual(["names 1.0", "locks 1.0", false]);
+  });
+
+  test("in a lib it says which apps get the library before it writes, and then what each took on", async () => {
+    const plan = {
+      library: "org.example:login:1.0",
+      plugin: "login",
+      folder: "libs/account/native/login",
+      isNew: true,
+    };
+    const [apps, waiting] = [[{ name: "shop" }], [{ name: "board" }]];
+    expect(plannedLibraryLines({ ...plan, apps, waiting })).toEqual([
+      "org.example:login:1.0 goes into libs/account/native/login",
+      "  shop ships the plugin and gets the library",
+      '  board leaves it out until its native.plugins names "login"; then run `akan lock-native board`',
+    ]);
+    expect(plannedLibraryLines({ ...plan, apps: [], waiting: [] })).toEqual([
+      "org.example:login:1.0 goes into libs/account/native/login",
+      "  no app with a native section uses this lib yet",
+    ]);
+    expect(addedLibraryLines({ ...plan, apps, waiting }, [])).toEqual([
+      "libs/account/native/login/native-plugin.json names org.example:login:1.0",
+      '  new plugin "login": write its calls in libs/account/native/login/android and libs/account/native/login/src/index.ts',
+    ]);
   });
 });
 

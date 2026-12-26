@@ -234,6 +234,13 @@ export default page()
         }),
       },
       {
+        name: "akan.native-lock",
+        desc: l.trans({
+          en: "The app's `native/native.lock.json` does not fit the Android libraries of its plugins. Checked without the network, only in an app whose plugins bring some.",
+          ko: "앱의 `native/native.lock.json`이 플러그인의 Android 라이브러리와 맞지 않습니다. 그런 라이브러리가 있는 앱에서만, 네트워크 없이 확인합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "build", ko: "빌드" }),
         desc: l.trans({
           en: "Skipped while lint, typecheck or the server check reports an error. It writes to `dist/verify/<app>`, so a build in `dist/apps/<app>` stays as `akan build` left it.",

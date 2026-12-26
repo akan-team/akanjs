@@ -14,11 +14,13 @@ import { desktopEntry, desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
+import { checkIconAndSplash } from "./icon-splash.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { mavenProblems } from "./maven-manifest.ts";
 import type { MavenRepository } from "./maven-metadata.ts";
 import { checkMsix, type MsixIdentity } from "./msix.ts";
+import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
@@ -343,46 +345,6 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   return { appDir, configPath, config, plugins };
 }
 
-const COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
-
-function checkIconAndSplash(raw: AkanNativeConfig, appDir: string, problems: string[]) {
-  const png = (what: string, path: unknown) => {
-    if (typeof path !== "string" || !path.toLowerCase().endsWith(".png"))
-      problems.push(`${what} must be a path to a .png file (got ${JSON.stringify(path)})`);
-    else if (!existsSync(resolve(appDir, path))) problems.push(`${what}: ${resolve(appDir, path)} not found`);
-  };
-  const color = (what: string, value: unknown) => {
-    if (typeof value !== "string" || !COLOR.test(value))
-      problems.push(`${what} must be a color like "#1a2b3c" (got ${JSON.stringify(value)})`);
-  };
-  if (raw.icon !== undefined) {
-    if (typeof raw.icon === "string") png("icon", raw.icon);
-    else if (raw.icon && typeof raw.icon === "object") {
-      png("icon.image", raw.icon.image);
-      if (raw.icon.backgroundColor !== undefined) color("icon.backgroundColor", raw.icon.backgroundColor);
-    } else problems.push(`icon must be a .png path or { image, backgroundColor } (got ${JSON.stringify(raw.icon)})`);
-  }
-  const splash = raw.splash;
-  if (splash === undefined) return;
-  if (!splash || typeof splash !== "object") return void problems.push("splash must be an object");
-  const bg = splash.backgroundColor;
-  if (bg !== undefined) {
-    if (bg && typeof bg === "object") {
-      color("splash.backgroundColor.light", bg.light);
-      color("splash.backgroundColor.dark", bg.dark);
-    } else color("splash.backgroundColor", bg);
-  }
-  if (splash.image !== undefined) png("splash.image", splash.image);
-  if (splash.autoHide !== undefined && typeof splash.autoHide !== "boolean")
-    problems.push("splash.autoHide must be true or false");
-  if (
-    splash.timeout !== undefined &&
-    (typeof splash.timeout !== "number" || !(splash.timeout > 0) || splash.timeout > 60_000)
-  ) {
-    problems.push("splash.timeout must be a number of milliseconds between 1 and 60000");
-  }
-}
-
 // ---------------------------------------------------------------- plugins
 
 export interface NativeSubset {
@@ -426,9 +388,9 @@ export interface AndroidManifest extends PhoneSubset {
   /** Fully qualified class with a constructor (AkanNativePluginContext). */
   class: string;
   permissions?: string[];
-  /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} is replaced. */
+  /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} and native.values are filled in. */
   applicationXml?: string;
-  /** Extra XML at the <manifest> level (e.g. <queries> for package visibility). ${applicationId} is replaced. */
+  /** Extra XML at the <manifest> level (e.g. <queries> for package visibility), filled in like applicationXml. */
   manifestXml?: string;
   /** Extra R8 rules for release builds. Components named in applicationXml are kept automatically. */
   proguard?: string[];
@@ -724,6 +686,7 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   const native = raw.native;
   if (native === undefined) return;
   if (!native || typeof native !== "object") return void problems.push("native must be an object");
+  problems.push(...nativeValueProblems(native.values));
   const dict = (what: string, value: unknown) => {
     if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value)))
       problems.push(`${what} must be an object of plist values`);

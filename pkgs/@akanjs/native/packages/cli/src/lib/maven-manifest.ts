@@ -20,7 +20,7 @@ function repositoryProblem(repository: unknown): string | null {
   return null;
 }
 
-/** What is wrong with android.maven and android.mavenRepositories of a plugin's manifest. */
+/** @internal What is wrong with android.maven and android.mavenRepositories of a plugin's manifest. */
 export function mavenProblems(entry: { maven?: unknown; mavenRepositories?: unknown }): string[] {
   const { maven, mavenRepositories } = entry;
   const problems: string[] = [];

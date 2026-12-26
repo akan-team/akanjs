@@ -1,4 +1,4 @@
-import { App, command, type CommandBuilderContext } from "@akanjs/devkit/command";
+import { App, command, type CommandBuilderContext, Sys } from "@akanjs/devkit/command";
 import { MOBILE_ENVS } from "@akanjs/devkit/mobile";
 import {
   allowLocalOption,
@@ -193,12 +193,39 @@ const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
     }),
 });
 
+const auditOption = {
+  desc: "ask osv.dev about known vulnerabilities, which sends it the libraries' names and versions; also native.audit",
+  default: true,
+} as const;
+
 const lockTargets = ({ public: target }: NativeBuilderContext) => ({
+  addNativeLibrary: target({
+    desc: "Give a native plugin of an app or library an outside Android library, and lock it",
+  })
+    .arg("library", String, { desc: "group:artifact:version on Maven, one exact version" })
+    .with(Sys)
+    .option("plugin", String, {
+      desc: "the plugin in native/ that calls it, made when missing (default: named after the artifact)",
+      nullable: true,
+    })
+    .option("repository", String, {
+      desc: "https address of the vendor's Maven repository, for a library that Google's and Maven Central lack",
+      nullable: true,
+    })
+    .option("audit", Boolean, auditOption)
+    .exec(async function (library, sys, plugin, repository, audit) {
+      await this.nativeScript.addNativeLibrary(sys, library, {
+        ...(plugin ? { plugin } : {}),
+        ...(repository ? { repository } : {}),
+        audit,
+      });
+    }),
   lockNative: target({ desc: "Pin the Android libraries the app's native plugins bring (native/native.lock.json)" })
     .with(App)
     .option("check", Boolean, { desc: "only say whether the lock is right, and exit with 3 when not", default: false })
-    .exec(async function (app, check) {
-      await this.nativeScript.lockNative(app, { check });
+    .option("audit", Boolean, auditOption)
+    .exec(async function (app, check, audit) {
+      await this.nativeScript.lockNative(app, { check, audit });
     }),
 });
 

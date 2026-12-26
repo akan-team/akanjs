@@ -1,5 +1,10 @@
-import { type App, CliError, script } from "@akanjs/devkit/command";
-import { DesktopServerStage, type MobilePlatform } from "@akanjs/devkit/mobile";
+import { type App, CliError, script, type Sys } from "@akanjs/devkit/command";
+import {
+  DesktopServerStage,
+  type MobilePlatform,
+  NativeLibraryPlan,
+  type NativeLockOptions,
+} from "@akanjs/devkit/mobile";
 import { Logger } from "akanjs/common";
 import { ApplicationRunner } from "../application/application.runner";
 import { ApplicationScript } from "../application/application.script";
@@ -12,19 +17,37 @@ import {
   type MobileTargetOptions,
   NativeRunner,
 } from "./native.runner";
-import { nativeLockLines } from "./nativeLockLines";
+import { addedLibraryLines, nativeLockLines, plannedLibraryLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "./releaseGate";
 
 export class NativeScript extends script("native", [NativeRunner, ApplicationScript]) {
   /** A cold `akan start`: the base build, then the SSR registry's, before the first request is answered. */
   static devServerReadyTimeoutMs = DevSupervisor.bootTimeoutMs;
-  async lockNative(app: App, { check = false }: { check?: boolean } = {}) {
-    const report = await this.nativeRunner.lockNative(app, check);
+  async lockNative(app: App, options: NativeLockOptions = {}) {
+    const report = await this.nativeRunner.lockNative(app, options);
     const { summary, details } = nativeLockLines(report, app.name);
     if (report.state === "outdated")
       throw new CliError("checkFailed", [summary, ...details, `Run \`akan lock-native ${app.name}\`.`].join("\n"));
     Logger.rawLog([summary, ...details].join("\n"));
+  }
+  async addNativeLibrary(
+    sys: Sys,
+    library: string,
+    {
+      plugin = NativeLibraryPlan.pluginFor(library),
+      repository,
+      audit = true,
+    }: { plugin?: string; repository?: string; audit?: boolean } = {},
+  ) {
+    const plan = await this.nativeRunner.planNativeLibrary(sys, {
+      library,
+      plugin,
+      ...(repository ? { repository } : {}),
+    });
+    if (sys.type === "lib") Logger.rawLog(plannedLibraryLines(plan).join("\n"));
+    const locks = await this.nativeRunner.addNativeLibrary(plan, { audit });
+    Logger.rawLog(addedLibraryLines(plan, locks).join("\n"));
   }
   async buildIos(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {
     await app.scanSync({ write });

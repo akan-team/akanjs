@@ -119,6 +119,15 @@ export default page()
         ko: "정확히 이 `AKAN_PUBLIC_*` 값만 넣습니다. JSON 맵이나 스토어 빌드의 `bundle.json`(`web.publicEnv`)입니다.",
       }),
     };
+    const auditOption: ReferenceRow = {
+      name: "--audit",
+      type: "Boolean",
+      defaultValue: "true",
+      desc: l.trans({
+        en: "Ask osv.dev about known vulnerabilities. `--no-audit` leaves it out once, `native.audit: false` always.",
+        ko: "알려진 취약점을 osv.dev에 묻습니다. `--no-audit`은 한 번, `native.audit: false`는 항상 묻지 않습니다.",
+      }),
+    };
     const signOption: ReferenceRow = {
       name: "--sign",
       type: "Boolean",
@@ -2132,11 +2141,57 @@ akan release-ios myapp --env main --public-env store.env.json`,
 akan release-android myapp --assemble-type apk --target all --env main`,
       },
       {
-        name: "lock-native",
-        signature: "akan lock-native <app> [--check]",
+        name: "add-native-library",
+        signature: "akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>] [--no-audit]",
         desc: l.trans({
-          en: "Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
-          ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한, 다른 앱이 부를 수 있는 컴포넌트, 필요한 기기 기능, 라이선스, 받아 오는 호스트를 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
+          en: "Give one of your native plugins an outside Android library. It writes `group:artifact:version` into `native/<plugin>/native-plugin.json`, in place of another version of it, and then locks it as `lock-native` does. A library that cannot be locked changes nothing.",
+          ko: "네이티브 플러그인에 외부 Android 라이브러리를 넣습니다. `group:artifact:version`을 `native/<plugin>/native-plugin.json`에 적고(다른 버전이 있으면 바꿉니다) `lock-native`처럼 고정합니다. 고정할 수 없는 라이브러리면 아무것도 바뀌지 않습니다.",
+        }),
+        options: [
+          {
+            name: "--plugin",
+            type: "String",
+            defaultValue: l.trans({ en: "the artifact's name", ko: "artifact 이름" }),
+            desc: l.trans({
+              en: "The plugin that calls the library. A missing one is made, with one Android method to write.",
+              ko: "라이브러리를 부르는 플러그인입니다. 없으면 직접 채울 Android 메서드 하나와 함께 만듭니다.",
+            }),
+          },
+          {
+            name: "--repository",
+            type: "String",
+            desc: l.trans({
+              en: "The vendor's Maven address, for a library that Google's repository and Maven Central lack.",
+              ko: "Google 저장소와 Maven Central에 없는 라이브러리를 받을 회사의 Maven 주소입니다.",
+            }),
+          },
+          auditOption,
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "in a lib", ko: "라이브러리에서" }),
+            desc: l.trans({
+              en: "It first says which apps ship the plugin, and locks those. Others get it once their `native.plugins` names it.",
+              ko: "그 플러그인을 싣는 앱을 먼저 알려 주고 고정합니다. 나머지 앱은 `native.plugins`에 적으면 받습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "when it stops", ko: "멈추면" }),
+            desc: l.trans({
+              en: "Stopped halfway, or when one app cannot be locked, it leaves every file as it was.",
+              ko: "도중에 멈추거나 고정할 수 없는 앱이 있으면 모든 파일을 원래대로 둡니다.",
+            }),
+          },
+        ],
+        examples: `akan add-native-library com.example:login:2.1.0 myapp
+akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/`,
+      },
+      {
+        name: "lock-native",
+        signature: "akan lock-native <app> [--check] [--no-audit]",
+        desc: l.trans({
+          en: "Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
+          ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한, 다른 앱이 부를 수 있는 컴포넌트, 필요한 기기 기능, 라이선스, 받아 오는 호스트, 알려진 취약점을 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
         }),
         options: [
           {
@@ -2148,6 +2203,7 @@ akan release-android myapp --assemble-type apk --target all --env main`,
               ko: "아무것도 바꾸지 않고, 파일이 맞지 않으면 3으로 끝냅니다. CI용이며 네트워크가 필요합니다.",
             }),
           },
+          auditOption,
         ],
         notes: [
           {
@@ -2162,6 +2218,20 @@ akan release-android myapp --assemble-type apk --target all --env main`,
             desc: l.trans({
               en: "A locked version keeps its hash: if the server now gives another file, the command stops and names it.",
               ko: "고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "vulnerabilities", ko: "취약점" }),
+            desc: l.trans({
+              en: "Read from osv.dev, for libraries from Google's repository and Maven Central. A notice: it stops nothing.",
+              ko: "Google 저장소와 Maven Central의 라이브러리를 osv.dev에서 확인합니다. 알림일 뿐 아무것도 멈추지 않습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "sent to osv.dev", ko: "osv.dev에 보내는 것" }),
+            desc: l.trans({
+              en: "Names and versions of those, none from a vendor's own repository. Nothing with `--check` or `--no-audit`.",
+              ko: "그 라이브러리의 이름과 버전만 보내고, 회사 저장소의 것은 보내지 않습니다. `--check`나 `--no-audit`이면 아무것도 보내지 않습니다.",
             }),
           },
         ],
