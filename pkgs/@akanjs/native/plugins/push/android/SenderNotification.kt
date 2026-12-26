@@ -77,9 +77,9 @@ internal class SenderNotification private constructor(
             .setIcon(photo)
             .setIntent(open)
             .build()
-        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
-            .onSuccess { builder.setShortcutId(shortcut.id) }
+        val listed = runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
             .onFailure { Log.w("AkanNative", "push: no shortcut for the sender", it) }
+        if (listed.getOrDefault(false)) builder.setShortcutId(shortcut.id)
     }
 
     companion object {
