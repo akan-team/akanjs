@@ -52,6 +52,9 @@ export interface CsrRoutes {
   notFoundRoutes: NotFoundRoute[];
 }
 
+//? What of a page's state a value per breakpoint decides; `gesture` is off by default where the transition is "none".
+const widthKeys = ["topInset", "bottomInset", "transition", "gesture"] as const;
+
 interface CsrRouteTableOptions {
   device: Pick<Device, "info" | "topSafeArea" | "bottomSafeArea">;
   basePaths: string[] | null;
@@ -123,12 +126,10 @@ export class CsrRouteTable {
     this.#breakpoint = breakpoint;
     const current = this.#routes.pathRoutes;
     const pathRoutes = current.map((pathRoute) => {
-      if (!pathRoute.pageState.responsiveInset) return pathRoute;
+      const drawn = pathRoute.pageState;
+      if (!drawn.responsiveInset && !drawn.responsiveTransition) return pathRoute;
       const pageState = this.#pageStateOf(pathRoute.path, pathRoute.pageConfigChain ?? [], width);
-      const { topInset, bottomInset } = pathRoute.pageState;
-      return pageState.topInset === topInset && pageState.bottomInset === bottomInset
-        ? pathRoute
-        : { ...pathRoute, pageState };
+      return widthKeys.every((key) => pageState[key] === drawn[key]) ? pathRoute : { ...pathRoute, pageState };
     });
     if (pathRoutes.every((pathRoute, idx) => pathRoute === current[idx])) return;
     const { notFoundRoutes } = this.#routes;
@@ -163,7 +164,7 @@ export class CsrRouteTable {
       }),
     );
     this.#cssSafeArea = readCssSafeAreaInsets();
-    const width = typeof window === "undefined" ? undefined : window.innerWidth;
+    const width = CsrRouteTable.#widthNow();
     this.#breakpoint = CsrRouteTable.#breakpointOf(width);
 
     const routeMap = new Map<string, Route>();
@@ -248,8 +249,11 @@ export class CsrRouteTable {
       const pageState = this.#pageStateOf(path, finalPageConfigChain, width);
       if (route.renderLayout) {
         const notFoundPath = `${path === "/" ? "" : path}/*`;
-        const notFoundState = { ...this.#pageStateOf(notFoundPath, pageConfigChain, width), cache: false };
-        notFoundRoutes.push(CsrRouteTable.#notFoundOf(layer, notFoundPath, notFoundState));
+        const stateNow = () => ({
+          ...this.#pageStateOf(notFoundPath, pageConfigChain, CsrRouteTable.#widthNow()),
+          cache: false,
+        });
+        notFoundRoutes.push(CsrRouteTable.#notFoundOf(layer, notFoundPath, stateNow));
       }
       return [
         ...(route.renderPage
@@ -279,7 +283,7 @@ export class CsrRouteTable {
 
   //? Drawn as the server draws one: under the layouts down to the deepest `.notFound()`, the root layouts always kept
   //? since they hold the frame, after the guards of every layout the path sits under, the ones it leaves out included.
-  static #notFoundOf(layer: RouteLayer<RouteRender>, path: string, pageState: PageState): NotFoundRoute {
+  static #notFoundOf(layer: RouteLayer<RouteRender>, path: string, stateNow: () => PageState): NotFoundRoute {
     const rootCount = layer.renderRootLayouts.length;
     const layouts = [...layer.renderRootLayouts, ...layer.renderLayouts];
     const owner = layouts.findLastIndex((layout) => !!layout.NotFound);
@@ -296,7 +300,7 @@ export class CsrRouteTable {
         notFound: true,
         renderRootLayouts: layer.renderRootLayouts,
         renderLayouts,
-        pageState,
+        pageState: stateNow(),
         renderPage: {
           kind: "page",
           isAsync: true,
@@ -350,6 +354,10 @@ export class CsrRouteTable {
       node.notFoundRouteOf ??= routeOf;
     }
     return routeGuide;
+  }
+
+  static #widthNow() {
+    return typeof window === "undefined" ? undefined : window.innerWidth;
   }
 
   static #breakpointOf(width: number | undefined) {

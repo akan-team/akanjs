@@ -89,6 +89,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     debugFrame("router.popstate", { href, routeType, scrollTop });
     const target = routeType ? null : history.current.locations.findIndex((candidate) => isAt(candidate));
     if (target === history.current.idx) return;
+    CsrSlide.release();
     //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry.
     CsrMoves.settle(waitingNavigation.current);
     waitingNavigation.current = null;

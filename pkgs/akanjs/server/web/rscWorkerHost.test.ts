@@ -879,6 +879,14 @@ describe("RscWorker route head", () => {
     });
   }, 20_000);
 
+  test("a page that says how long the one before it stays is still a patch: only the app reads that", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+      const patient = await render("http://localhost/en/patient", stateOf("safe", "http://localhost/en/safe"));
+      expect(patient.trace).toMatchObject({ partial: "patch", patchHeadSafe: true });
+      expect(patient.body).toContain("patient body");
+    });
+  }, 20_000);
+
   test("never keeps one route group's layout around another group's page at the same URL prefix", async () => {
     await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
       const sameGroup = await render(

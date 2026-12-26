@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { afterAll, afterEach, jest } from "bun:test";
-import type { CsrContextType, Head, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
+import type { CsrContextType, Head, PageConfig, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
 import { act, Activity, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setTestEnv } from "../ui/testHelpers.fixture";
@@ -25,6 +25,10 @@ export interface Screen {
   sync?: boolean;
   drawsAfterMs?: number;
   loading?: () => ReactNode;
+  /** Resolved as the route table does, again at each width `turnTo` gives the window; read before the plain ones. */
+  config?: PageConfig;
+  /** Under the one layout that keeps, which every such page shares. */
+  isKept?: boolean;
 }
 
 interface FrameOption {
@@ -44,6 +48,7 @@ export const loadCsrFrame = async () => {
   const { CsrPendingNavigation } = await import("./csrPendingNavigation");
   const client = await import("akanjs/client");
   const { defaultPageState } = client;
+  const keptLayout = { kind: "layout", keep: true, render: () => null };
   const sent = { jwt: null as string | null };
   client.registerClientRuntime({
     fetch: {
@@ -112,6 +117,7 @@ export const loadCsrFrame = async () => {
     sync,
     drawsAfterMs,
     loading,
+    isKept,
   }: Screen): PathRoute => {
     const view = () => <main>{segment}</main>;
     if (sync)
@@ -141,6 +147,7 @@ export const loadCsrFrame = async () => {
         resolveHead: mod.generateHead ?? (() => mod.head),
       },
       renderLayouts: [
+        ...(isKept ? [keptLayout] : []),
         ...(layoutGuard ? [guardedLayoutOf(layoutGuard)] : []),
         ...(layout ? [layoutRenderOf(layout)] : []),
       ],
@@ -159,11 +166,20 @@ export const loadCsrFrame = async () => {
   const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {} }: FrameOption = {}) => {
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
     const tabLayout = { render: () => null };
-    const pathRoutes = screens
+    const drawnRoutes = screens
       .map(screenRouteOf)
       .map((pathRoute) =>
         tabBarOn ? ({ ...pathRoute, renderLayouts: [tabLayout] } as unknown as PathRoute) : pathRoute,
       );
+    const routesAt = (width: number) =>
+      drawnRoutes.map((pathRoute, idx) => {
+        const { config } = screens[idx];
+        if (!config) return pathRoute;
+        const safeArea = { top: 0, bottom: 0 };
+        const resolved = { configChain: [config], path: pathRoute.path, platform: "web", deviceSafeArea: safeArea };
+        return { ...pathRoute, pageState: client.resolvePageState({ ...resolved, width }) };
+      });
+    const pathRoutes = routesAt(window.innerWidth);
     const routeGuide = guideOf(pathRoutes);
     const routeManifest = {
       routes: pathRoutes.map((pathRoute) => pathRoute.path),
@@ -172,8 +188,11 @@ export const loadCsrFrame = async () => {
     const langGuide = routeGuide.children["/:lang"];
     if (langGuide) langGuide.notFoundRouteOf = notFoundRouteOf;
     const seen: { latest?: CsrContextType; shown: string[] } = { shown: [] };
+    let turn: (routes: { routeGuide: RouteGuide; pathRoutes: PathRoute[] }) => void = () => undefined;
     const Frame = () => {
-      const values = useCsrValues(routeGuide, pathRoutes);
+      const [routes, setRoutes] = useState({ routeGuide, pathRoutes });
+      turn = setRoutes;
+      const values = useCsrValues(routes.routeGuide, routes.pathRoutes);
       seen.latest = values;
       //? As CSR.Wrapper, which draws the stack once the router is initialized: a first page's guard then moves this frame.
       const [isLoaded, setIsLoaded] = useState(false);
@@ -228,6 +247,11 @@ export const loadCsrFrame = async () => {
     return {
       seen,
       container,
+      /** What the route table does when the window crosses a breakpoint. */
+      turnTo: (width: number) => {
+        const turned = routesAt(width);
+        act(() => turn({ routeGuide: guideOf(turned), pathRoutes: turned }));
+      },
       stack: () => seen.latest?.history.current.locations.map(({ pathname }) => pathname),
       /** What the page in front draws; the container's own text holds the pages kept behind it too. */
       text: () => page()?.textContent ?? "",
