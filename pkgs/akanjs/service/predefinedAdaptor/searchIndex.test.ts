@@ -22,6 +22,7 @@ import {
   parseSearchEnabled,
   SearchIndex,
 } from "./searchIndex";
+import type { SearchIndexFile } from "./sql/search/types";
 
 class SearchHistory extends via((f) => ({
   action: f(String, { text: "tag" }),
@@ -721,8 +722,17 @@ describe("SearchIndex reconcile", () => {
       const mb = 1024 ** 2;
       let warned: string[];
       let warn: ReturnType<typeof spyOn<Logger, "warn">>;
-      const roomFor = (free: number, held = 0, spare = 0) =>
-        Object.assign(owner, { disk: () => ({ free, held, spare }) });
+      const onDisk = (disk: SearchIndexFile["disk"]) => {
+        const searchFile: SearchIndexFile = {
+          disk,
+          patiently: async (_, run) => await run(),
+          renameTable: async (from, to) => {
+            await owner.getConnection().execute(`ALTER TABLE "${from}" RENAME TO "${to}"`);
+          },
+        };
+        Object.assign(owner, { searchFile });
+      };
+      const roomFor = (free: number, held = 0, spare = 0) => onDisk(() => ({ free, held, spare }));
       beforeEach(() => {
         warned = [];
         warn = spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text));
@@ -792,7 +802,7 @@ describe("SearchIndex reconcile", () => {
         ["the last step", "BETWEEN"],
       ])("gives the new index up when %s finds a disk full that does not tell", async (_, refused) => {
         hold("gone", "g1", "Kenny of old");
-        Object.assign(owner, { disk: () => null });
+        onDisk(() => null);
         const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
         await index.ensureSchema();
         const client = owner.getConnection();
