@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Location, RouteState, UseCsrTransition } from "akanjs/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { until } from "../test/until";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { locationOf, router, transitionsOf, useCsrTransitions, valueOf } from "./csrTransitions.fixture";
 
@@ -68,9 +69,15 @@ describe("a swipe back with no page under", () => {
   }
   const swipeOf = (
     kind: "stack" | "bottomUp",
-    { path, onReplace, under = null }: { path: string; onReplace?: (s: Stack) => void; under?: Location | null },
+    {
+      path,
+      onReplace,
+      onBack,
+      under = null,
+    }: { path: string; onReplace?: (s: Stack) => void; onBack?: (s: Stack) => void; under?: Location | null },
   ) => {
-    const stack: Stack = { entries: [{ entryId: "first", path }], moves: [] };
+    const over = onBack ? [{ entryId: "under", path: "/home" }] : [];
+    const stack: Stack = { entries: [...over, { entryId: "first", path }], moves: [] };
     router.init({
       type: "csr",
       lang: "en",
@@ -82,6 +89,7 @@ describe("a swipe back with no page under", () => {
         },
         back: () => {
           stack.moves.push("back");
+          onBack?.(stack);
         },
         refresh: () => undefined,
         canGoBack: () => stack.entries.length > 1,
@@ -169,6 +177,19 @@ describe("a swipe back with no page under", () => {
       await settle();
       expect(stack.moves).toEqual(["replace /en/home"]);
       expect(goal()).toBe(0);
+    });
+
+    test(`${kind}: with a page under it the back plays the way out`, async () => {
+      const { stack, goal } = swipeOf(kind, { path: "/ticket", onBack: (s) => void s.entries.pop() });
+      await router.navigation();
+      expect(stack.moves).toEqual(["back"]);
+      expect(goal()).not.toBe(0);
+    });
+
+    test(`${kind}: the page comes back when the back only gave up a page on its way`, async () => {
+      const { stack, goal } = swipeOf(kind, { path: "/ticket", onBack: () => undefined });
+      await until(() => goal() === 0);
+      expect(stack.moves).toEqual(["back"]);
     });
 
     test(`${kind}: the page waits for a navigation guard, and comes back when it refuses`, async () => {
