@@ -219,7 +219,7 @@ describe("FetchClient.claimsOf", () => {
   const everyName = (refName: string, suffixes: string[], endpointKeys: string[]) => {
     const cap = capped(refName);
     return [
-      ...[refName, `light${cap}`, `create${cap}`, `update${cap}`, `remove${cap}`, `merge${cap}`, `add${cap}Files`],
+      ...[refName, `light${cap}`, `create${cap}`, `update${cap}`, `remove${cap}`, `merge${cap}`],
       ...[`view${cap}`, `get${cap}View`, `edit${cap}`, `get${cap}Edit`],
       ...suffixes.flatMap((suffix) =>
         ["List", "Insight", "Live"]

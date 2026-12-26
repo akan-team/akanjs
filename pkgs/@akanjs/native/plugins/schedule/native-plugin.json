@@ -1,0 +1,28 @@
+{
+  "id": "schedule",
+  "apiVersion": 1,
+  "methods": ["list"],
+  "events": [],
+  "windowless": true,
+  "codegen": true,
+  "dependencies": ["background"],
+  "web": null,
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "SchedulePlugin",
+    "frameworks": ["BackgroundTasks"],
+    "privacyApis": { "UserDefaults": ["CA92.1"] },
+    "infoPlist": {
+      "UIBackgroundModes": ["fetch", "processing"],
+      "BGTaskSchedulerPermittedIdentifiers": ["com.akanjs.schedule.refresh", "com.akanjs.schedule.charging"]
+    }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.schedule.SchedulePlugin",
+    "launched": true,
+    "permissions": ["android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.ACCESS_NETWORK_STATE"],
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.schedule.ScheduleJobService\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" />"
+  }
+}

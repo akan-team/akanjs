@@ -12,12 +12,14 @@ export interface AkanI18nConfig {
   localePrefix?: AkanLocalePrefix;
 }
 
+/** @internal */
 export interface AkanI18nConfigInput {
   defaultLocale?: string;
   locales?: readonly string[];
   localePrefix?: AkanLocalePrefix;
 }
 
+/** @internal */
 export const DEFAULT_AKAN_I18N: AkanI18nConfig = Object.freeze({
   defaultLocale: "en",
   locales: Object.freeze(["en", "ko"]) as string[],
@@ -26,6 +28,7 @@ export const DEFAULT_AKAN_I18N: AkanI18nConfig = Object.freeze({
 
 const normalizeLocale = (locale: string) => locale.trim();
 
+/** @internal */
 export function resolveAkanI18nConfig(input: AkanI18nConfigInput = {}): AkanI18nConfig {
   const locales = [...new Set((input.locales ?? DEFAULT_AKAN_I18N.locales).map(normalizeLocale).filter(Boolean))];
   const defaultLocale = normalizeLocale(input.defaultLocale ?? DEFAULT_AKAN_I18N.defaultLocale);

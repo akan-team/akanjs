@@ -263,6 +263,7 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
   }
 }
 
+/** @internal */
 export function createDefaultAkanOption() {
   return new AkanOption().applyWebProxy(LocaleWebProxy, HostBasePathWebProxy);
 }

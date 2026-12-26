@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, ExternalLink } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -76,7 +76,7 @@ jobs:
 
       - name: Build and pack (Linux)
         if: runner.os == 'Linux'
-        run: akan build-desktop myapp --env main --installer true --arch \${{ matrix.arch }}
+        run: akan build-desktop myapp --env main --installer true --package deb --arch \${{ matrix.arch }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +86,7 @@ jobs:
             dist/native/myapp/*/build/*/*-setup.exe
             dist/native/myapp/*/build/*/*.AppImage
             dist/native/myapp/*/build/*/*.tar.gz
+            dist/native/myapp/*/build/*/*.deb
           if-no-files-found: error`;
 
 export default page()
@@ -121,6 +122,13 @@ export default page()
         desc: l.trans({
           en: "A .p12 file and its password. The build imports it into a keychain of its own and deletes it afterwards: the CI way.",
           ko: ".p12 파일과 비밀번호입니다. 빌드가 자기 키체인에 넣었다가 끝나면 지웁니다. CI에서 쓰는 방식입니다.",
+        }),
+      },
+      {
+        key: "AKAN_NATIVE_MACOS_INSTALLER_IDENTITY or AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE + _PASSWORD",
+        desc: l.trans({
+          en: "The same two for a `.pkg`, which takes a certificate of its own: a Developer ID Installer.",
+          ko: "`.pkg`를 서명할 때 쓰는 같은 두 가지입니다. `.pkg`에는 별도의 Developer ID Installer 인증서가 필요합니다.",
         }),
       },
       {
@@ -177,11 +185,27 @@ export default page()
         }),
       },
       {
+        os: "macOS",
+        file: "<fileName>-<version>-<arch>.pkg",
+        desc: l.trans({
+          en: "With `--package pkg`: what a company's device management installs into /Applications, without asking anybody. The next `.pkg` updates it, also while it is open, as a `.deb` does: `updates` asks no server there and `app.getInfo().packagedAs` is `pkg`. Give people the dmg.",
+          ko: "`--package pkg`로 만듭니다. 회사의 기기 관리가 사용자에게 묻지 않고 /Applications에 설치하는 패키지입니다. 업데이트는 `.deb`처럼 다음 `.pkg`가 하며, 앱이 켜져 있어도 설치됩니다. `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `pkg`입니다. 개인 사용자에게는 dmg를 줍니다.",
+        }),
+      },
+      {
         os: "Windows",
         file: "<fileName>-<version>-<arch>-setup.exe",
         desc: l.trans({
           en: "A per-user NSIS setup (`/S` installs silently). The setup and the uninstaller it writes are signed too.",
           ko: "사용자 단위 NSIS 설치 프로그램입니다(`/S`면 조용히 설치). 설치 프로그램과 그것이 쓰는 제거 프로그램도 서명합니다.",
+        }),
+      },
+      {
+        os: "Windows",
+        file: "<fileName>-<version>-<arch>.msix",
+        desc: l.trans({
+          en: "With `--package msix`: a package for the Microsoft Store, or for a company's device management once you sign it. The next `.msix` updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `msix`. Windows 11 has the WebView2 Runtime it needs; an older Windows 10 may not.",
+          ko: "`--package msix`로 만듭니다. Microsoft Store에 올리거나, 직접 서명해 회사의 기기 관리로 배포하는 패키지입니다. 업데이트는 다음 `.msix`가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `msix`입니다. 필요한 WebView2 Runtime은 Windows 11에 있지만 오래된 Windows 10에는 없을 수 있습니다.",
         }),
       },
       {
@@ -198,6 +222,90 @@ export default page()
         desc: l.trans({
           en: "The app folder with `install.sh`, which installs it for the user in `~/.local/opt/<app id>` with its launcher entry, no root needed. This install takes `updates`; `uninstall.sh --purge` removes its data too.",
           ko: "앱 폴더와 `install.sh`입니다. root 없이 사용자의 `~/.local/opt/<app id>`에 설치하고 런처 항목을 만듭니다. `updates`를 받는 설치이며, `uninstall.sh --purge`는 데이터까지 지웁니다.",
+        }),
+      },
+      {
+        os: "Debian · Ubuntu",
+        file: "<fileName>-<version>-<arch>.deb",
+        desc: l.trans({
+          en: "With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server and supports no `download` there, and `app.getInfo().packagedAs` is `deb`. An app open during an upgrade asks to be restarted once it needs a file that is gone (`replacedBy`). Remove a tar.gz install first.",
+          ko: "`--package deb`로 만듭니다. 컴퓨터의 모든 사용자가 쓰는 패키지이며 WebKitGTK와 GTK를 함께 설치합니다. 업데이트는 패키지 관리자가 하므로 `updates`는 서버에 묻지 않고 `download`를 지원하지 않으며, `app.getInfo().packagedAs`는 `deb`입니다. 업그레이드할 때 켜져 있던 앱은 없어진 파일이 필요해지면 다시 시작하도록 안내합니다(`replacedBy`). tar.gz로 설치한 앱은 먼저 제거합니다.",
+        }),
+      },
+    ];
+
+    const storeRows = [
+      {
+        name: "/S",
+        desc: l.trans({
+          en: "The silent install parameter. The setup shows no window with it.",
+          ko: "무인 설치 매개변수입니다. 이것을 주면 설치 프로그램이 창을 띄우지 않습니다.",
+        }),
+      },
+      {
+        name: "--sign true",
+        desc: l.trans({
+          en: "Every program file needs a signature from a certificate authority Windows trusts, not a self-signed one.",
+          ko: "모든 프로그램 파일에 Windows가 신뢰하는 인증 기관의 서명이 필요합니다. 자체 서명 인증서는 안 됩니다.",
+        }),
+      },
+      {
+        name: "desktop.publisher",
+        desc: l.trans({
+          en: "The installed app may not show a blank publisher. A signed build warns when this is not set.",
+          ko: "설치된 앱의 게시자가 비어 있으면 안 됩니다. 설정하지 않으면 서명 빌드가 경고합니다.",
+        }),
+      },
+      {
+        name: 'desktop.webview2: "standalone"',
+        desc: l.trans({
+          en: "The setup may download nothing while it installs, so it carries the WebView2 Runtime.",
+          ko: "설치 중에 아무것도 내려받을 수 없으므로 WebView2 Runtime을 함께 싣습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Package URL", ko: "패키지 URL" }),
+        desc: l.trans({
+          en: "An https address with the version in it, on your own server. Its file never changes afterwards.",
+          ko: "버전이 들어간 https 주소이며 직접 호스팅합니다. 제출한 뒤에는 그 파일을 바꾸지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Privacy policy", ko: "개인정보 처리방침" }),
+        desc: l.trans({
+          en: "Its address is asked for in Partner Center, whose account is free.",
+          ko: "Partner Center에서 주소를 묻습니다. 계정은 무료입니다.",
+        }),
+      },
+    ];
+
+    const msixRows = [
+      {
+        name: "desktop.msix.identity",
+        desc: l.trans({
+          en: "Package/Identity/Name, as Partner Center shows it. Windows keeps an app's data by it: never change it.",
+          ko: "Partner Center에 표시된 Package/Identity/Name입니다. Windows가 이 이름으로 앱 데이터를 관리하므로 바꾸지 않습니다.",
+        }),
+      },
+      {
+        name: "desktop.msix.publisher",
+        desc: l.trans({
+          en: "Package/Identity/Publisher. Outside the Store: your certificate's subject, letter for letter.",
+          ko: "Package/Identity/Publisher입니다. Store 밖에서 배포하면 인증서의 주체(subject)를 글자 그대로 적습니다.",
+        }),
+      },
+      {
+        name: "desktop.publisher",
+        desc: l.trans({
+          en: "Package/Properties/PublisherDisplayName, the name people see.",
+          ko: "Package/Properties/PublisherDisplayName이며 사용자에게 보이는 이름입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The app's version", ko: "앱 버전" }),
+        desc: l.trans({
+          en: "From 1.0.0 up. The build number is not in the package, so each upload needs a new version.",
+          ko: "1.0.0 이상입니다. 빌드 번호는 패키지에 들어가지 않으므로 올릴 때마다 버전을 높입니다.",
         }),
       },
     ];
@@ -279,9 +387,93 @@ akan build-desktop myapp --env main --installer true --sign true                
             </ul>
             <div>
               {l.trans({
-                en: "`--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app is Apple silicon (arm64) only; Intel Macs are not a target.",
-                ko: "`--arch arm64` 또는 `--arch x64`는 Windows·Linux 앱을 그 OS의 해당 CPU용으로 빌드합니다. Rust 라이브러리, Bun 실행 파일, 서버의 `bun install --cpu`, `bin` 파일이 모두 따릅니다. macOS 앱은 Apple silicon(arm64)만 만들며, Intel Mac은 대상이 아닙니다.",
+                en: "`--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app opens on macOS 15.4 and later, on Apple silicon (arm64) only; Intel Macs are not a target.",
+                ko: "`--arch arm64` 또는 `--arch x64`는 Windows·Linux 앱을 그 OS의 해당 CPU용으로 빌드합니다. Rust 라이브러리, Bun 실행 파일, 서버의 `bun install --cpu`, `bin` 파일이 모두 따릅니다. macOS 앱은 Apple silicon(arm64)의 macOS 15.4 이상에서 열리며, Intel Mac은 대상이 아닙니다.",
               })}
+            </div>
+            <div>
+              {l.trans({
+                en: "A Linux app runs on systems whose glibc is at least as new as the building computer's: build it on the oldest one you support.",
+                ko: "Linux 앱은 glibc가 빌드한 컴퓨터만큼 새 것인 시스템에서만 돕니다. 지원할 가장 오래된 시스템에서 빌드하세요.",
+              })}
+            </div>
+          </Docs.Description>
+        </Scroll.Slide>
+
+        <Scroll.Slide id="microsoft-store" title="Microsoft Store">
+          <Docs.SubTitle>Microsoft Store</Docs.SubTitle>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "The Store takes the app in two ways: as an `.msix` it hosts, signs and updates, or as the address of the setup program you sign and host yourself.",
+                ko: "Store에 올리는 방법은 두 가지입니다. `.msix`는 Store가 호스팅·서명·업데이트를 맡고, 설치 프로그램은 직접 서명하고 호스팅해 그 주소를 적습니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>.msix</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "In Partner Center make an MSIX or PWA app, copy its names from Product management > Product identity into `native.desktop.msix`, and upload what `--package msix` makes. It needs no certificate.",
+                ko: "Partner Center에서 MSIX 또는 PWA 앱을 만들고, Product management > Product identity의 이름을 `native.desktop.msix`에 옮긴 뒤 `--package msix`가 만든 파일을 올립니다. 인증서는 필요 없습니다.",
+              })}
+              <ExternalLink
+                href="https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements"
+                label={l.trans({ en: "Open Microsoft's MSIX requirements", ko: "Microsoft MSIX 요구 사항 열기" })}
+              />
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="akan.config.ts"
+              language="typescript"
+              code={`native: {
+  desktop: {
+    publisher: "Acme Ltd",
+    msix: { identity: "12345Acme.MyApp", publisher: "CN=01234567-89AB-CDEF-0123-456789ABCDEF" },
+  },
+}`}
+            />
+            <Docs.IntroTable type={l.trans({ en: "Setting", ko: "항목" })} items={msixRows} />
+            <div>
+              {l.trans({
+                en: "Windows runs such an app from a folder it cannot write, and removes what the app keeps in AppData together with the app. Data that should outlive it belongs on a server or in a folder the person picks.",
+                ko: "이 앱은 쓸 수 없는 폴더에서 실행되며, 앱을 제거하면 AppData에 둔 데이터도 함께 지워집니다. 남아야 하는 데이터는 서버나 사용자가 고른 폴더에 둡니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>{l.trans({ en: "The setup program", ko: "설치 프로그램" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "In Partner Center make an MSI or EXE app and give the address of the `-setup.exe`. Microsoft's rules ask for:",
+                ko: "Partner Center에서 MSI 또는 EXE 앱을 만들고 `-setup.exe`의 주소를 적습니다. Microsoft의 규칙이 요구하는 것입니다:",
+              })}
+              <ExternalLink
+                href="https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements"
+                label={l.trans({ en: "Open Microsoft's package requirements", ko: "Microsoft 패키지 요구 사항 열기" })}
+              />
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Setting", ko: "항목" })} items={storeRows} />
+            <div>
+              {l.trans({
+                en: "The Store does not update an app installed by its setup program: `updates` goes on doing it. New people get the version whose address you submitted last.",
+                ko: "설치 프로그램으로 올린 앱은 Store가 업데이트하지 않으므로 `updates`가 계속 맡습니다. 새로 설치하는 사람은 마지막으로 제출한 주소의 버전을 받습니다.",
+              })}
+            </div>
+          </Docs.Description>
+        </Scroll.Slide>
+
+        <Scroll.Slide id="mac-app-store" title="Mac App Store">
+          <Docs.SubTitle>Mac App Store</Docs.SubTitle>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Akan makes no app for this store yet. Every app there runs in Apple's App Sandbox. It cannot update itself, open a file in the person's folders that they did not pick, or run `git` and tools from Homebrew. The dmg and the pkg have none of these limits.",
+                ko: "이 스토어에 올릴 앱은 아직 만들지 않습니다. 이 스토어의 앱은 모두 Apple의 App Sandbox 안에서 돕니다. 스스로 업데이트하거나, 사용자 폴더에서 사용자가 고르지 않은 파일을 열거나, `git`과 Homebrew로 설치한 도구를 실행할 수 없습니다. dmg와 pkg에는 이런 제한이 없습니다.",
+              })}
+              <ExternalLink
+                href="https://developer.apple.com/app-store/review/guidelines/#2.4.5"
+                label={l.trans({
+                  en: "Open Apple's rules for Mac apps (2.4.5)",
+                  ko: "Apple의 Mac 앱 규칙(2.4.5) 열기",
+                })}
+              />
             </div>
           </Docs.Description>
         </Scroll.Slide>

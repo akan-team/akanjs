@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
 import { ConformanceEnv } from "../test/conformance";
+import { TestPort } from "../test/testPort";
 import { hasPosixSignals } from "./lifecycle/hostPlatform";
 
 const packageDir = path.join(import.meta.dir, "..");
@@ -24,12 +25,6 @@ const storageIn = (dir: string) => ({
   }),
   AKAN_RUNTIME_DIR: path.join(dir, "runtime"),
 });
-const freePort = async () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  await probe.stop(true);
-  return String(port);
-};
 const until = async (met: () => boolean | Promise<boolean>, ms = 45_000) => {
   const deadline = Date.now() + ms;
   while (!(await met())) {
@@ -48,15 +43,15 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     const { dir, remove } = await ConformanceEnv.tempDir("akan-job-at-stop-process");
     cleanups.push(remove);
     const log = path.join(dir, "log");
+    const textOf = async (file: string) =>
+      await Bun.file(file)
+        .text()
+        .catch(() => "");
     return {
       dir,
       env: { ...publicEnv, ...storageIn(dir), JOB_AT_STOP_LOG: log },
-      said: async () => {
-        const text = await Bun.file(log)
-          .text()
-          .catch(() => "");
-        return text.split("\n").filter(Boolean);
-      },
+      said: async () => (await textOf(log)).split("\n").filter(Boolean),
+      wayOut: async () => await textOf(`${log}.way-out`),
       job: () => {
         const db = new Database(path.join(dir, "solid.db"), { readonly: true });
         try {
@@ -76,7 +71,8 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
       cwd: packageDir,
       env: { ...ConformanceEnv.isolatedProcessEnv(), ...env },
       stdout: "ignore",
-      stderr: "ignore",
+      //? The server logs to stdout; stderr is where Bun reports a crash of its own.
+      stderr: ipc ? "inherit" : "ignore",
       ...(ipc ? { ipc } : {}),
     });
     cleanups.push(async () => {
@@ -106,7 +102,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   };
   const hostOver = async (app: Awaited<ReturnType<typeof place>>, appEnv: Record<string, string> = {}) => {
     const { env } = await place();
-    const port = await freePort();
+    const port = String(TestPort.next());
     const apps = {
       cross: { dir: packageDir, entry: instance, startTimeoutMs: 45_000, env: { ...app.env, ...appEnv } },
     };
@@ -170,7 +166,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   );
 
   const replica = async (ownMs: string) => {
-    const { dir, env, said, job } = await place();
+    const { dir, env, said, wayOut, job } = await place();
     const ready = Promise.withResolvers<void>();
     const socketPath = path.join(dir, "replica.sock");
     const proc = run(
@@ -182,38 +178,40 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     );
     await ready.promise;
     await until(async () => (await said()).includes("run 1"));
-    return { proc, said, job, socketPath };
+    const expectLeftByItself = async () => {
+      await proc.exited;
+      const left = { said: await said(), job: job(), code: proc.exitCode, signal: proc.signalCode };
+      expect(left, await wayOut()).toEqual({ ...ended, code: 0, signal: null });
+    };
+    return { proc, expectLeftByItself, job, socketPath };
   };
 
   test("told ahead of the stop, while it goes on answering", async () => {
-    const { proc, said, job, socketPath } = await replica("30000");
+    const { proc, expectLeftByItself, job, socketPath } = await replica("30000");
     proc.send({ type: "leaving", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
     await until(() => (job() as { status: string }).status === "pending", 3_000);
     const answered = await fetch("http://replica/api/crossItem/crossHostRoleOrNone", { unix: socketPath });
     expect(await answered.json()).toBe("none");
     proc.send({ type: "shutdown", killAt: Date.now() + 1_000 } satisfies AkanIpcMessage);
-    await proc.exited;
-    expect({ said: await said(), job: job() }).toEqual(ended);
+    await expectLeftByItself();
   }, 60_000);
 
   test("told all at once and twice, the second time with less time", async () => {
-    const { proc, said, job } = await replica("30000");
+    const { proc, expectLeftByItself } = await replica("30000");
     const since = performance.now();
     for (const ms of [20_000, 1_000])
       for (const type of ["leaving", "shutdown"] as const)
         proc.send({ type, killAt: Date.now() + ms } satisfies AkanIpcMessage);
-    await proc.exited;
+    await expectLeftByItself();
     expect(performance.now() - since).toBeLessThan(2_000);
-    expect({ said: await said(), job: job() }).toEqual(ended);
   }, 60_000);
 
   test("by a parent that names no time, within its own timeout", async () => {
-    const { proc, said, job } = await replica("1600");
+    const { proc, expectLeftByItself, job } = await replica("1600");
     proc.send({ type: "leaving" } satisfies AkanIpcMessage);
     await Bun.sleep(900);
     expect(job()).toEqual({ status: "running", attempts: 1 });
     proc.send({ type: "shutdown", signal: "SIGTERM" } satisfies AkanIpcMessage);
-    await proc.exited;
-    expect({ said: await said(), job: job() }).toEqual(ended);
+    await expectLeftByItself();
   }, 60_000);
 });

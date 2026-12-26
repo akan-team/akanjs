@@ -35,6 +35,7 @@ import {
 } from "../../../core/src/kernel.ts";
 import { runtimeVersion } from "./boot.ts";
 import { BUNDLE_FILE, readBundleInfo, webPath } from "./compat.ts";
+import type { WebPages } from "./html.ts";
 import { CliError } from "./log.ts";
 import { akanNativeHome } from "./toolchains.ts";
 
@@ -114,6 +115,8 @@ export interface UpdateManifest {
   patches?: { from: string; url: string; sha256: string; size: number }[];
   /** App updates: whether the app carries a server; an installed app refuses a release that differs from itself. */
   server?: boolean;
+  /** macOS app updates: the first macOS the app opens on; an updater on an earlier one is offered nothing. */
+  minimumOs?: string;
   /** App updates of schema 2: updates.target of the apps the release is for; absent when that is null. */
   target?: string;
   /** Schema 2: keyIds the app stops trusting for good; each listed before the signer's key in its updates.publicKeys. */
@@ -136,10 +139,10 @@ export interface UpdateEnvelope {
   signature: string;
 }
 
-/** Every file of a web bundle as the app serves it: index.html with the init script and CSP, public/, env.runtime.json. */
+/** Every file of a web bundle as the app serves it: its documents with the init script and CSP, public/, env.runtime.json. */
 export function webFiles(
   webDir: string,
-  html: string,
+  pages: WebPages,
   env: Record<string, string>,
 ): { path: string; data: Uint8Array }[] {
   const files: { path: string; data: Uint8Array }[] = [];
@@ -149,7 +152,10 @@ export function webFiles(
       if (statSync(path).isDirectory()) walk(path);
       else {
         const rel = webPath(webDir, path);
-        files.push({ path: rel, data: rel === "index.html" ? new TextEncoder().encode(html) : readFileSync(path) });
+        files.push({
+          path: rel,
+          data: pages[rel] === undefined ? readFileSync(path) : new TextEncoder().encode(pages[rel]),
+        });
       }
     }
   };
@@ -159,9 +165,14 @@ export function webFiles(
 }
 
 /** Writes a web bundle's files under `<out>/files/<sha256>` (content-addressed, so releases share them) and lists them. */
-export function writeWebBundle(out: string, webDir: string, html: string, env: Record<string, string>): UpdateFile[] {
+export function writeWebBundle(
+  out: string,
+  webDir: string,
+  pages: WebPages,
+  env: Record<string, string>,
+): UpdateFile[] {
   mkdirSync(join(out, "files"), { recursive: true });
-  return webFiles(webDir, html, env).map(({ path, data }) => {
+  return webFiles(webDir, pages, env).map(({ path, data }) => {
     const hash = sha256(data);
     const target = join(out, "files", hash);
     if (!existsSync(target)) writeFileSync(target, data);

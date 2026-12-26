@@ -545,6 +545,22 @@ describe("serialize, deserialize, purify, and immerify", () => {
     expect(() => deserialize(Int, 0, undefined, {})).toThrow(/^Missing value \(Int\)$/);
   });
 
+  test("reads an answered scalar's optional map as null, and refuses what an answer or a caller left out", () => {
+    const Tally = via((f) => ({
+      name: f(String),
+      open: f(Boolean, { default: false }),
+      sums: f(Map, { of: Int }).optional(),
+      byDay: f(Map, { of: Int }),
+    }));
+    ConstantRegistry.buildScalar("constantTestTally", Tally, { Tally });
+    const whole = { name: "a", open: true, sums: null, byDay: { mon: 1 } };
+    const read = (value: object) => deserialize(Tally, 0, value, {}) as unknown;
+    expect(read(serialize(Tally, 0, { ...whole, sums: undefined }, "object", {}) as object)).toEqual(whole);
+    expect(() => read({ ...whole, byDay: undefined })).toThrow('Missing value for "byDay" (Map)');
+    expect(() => read({ ...whole, open: undefined })).toThrow('Missing value for "open" (Boolean)');
+    expect(() => ConstantRegistry.deserialize(Tally, { name: "a", byDay: {} })).toThrow('Missing value for "open"');
+  });
+
   test("a message names a type, never its source", () => {
     const NamedPlace = via((f) => ({ city: f(String) }));
     const NamedInput = via((f) => ({ avg: f(Float), place: f(NamedPlace), rates: f(Map, { of: Float }) }));

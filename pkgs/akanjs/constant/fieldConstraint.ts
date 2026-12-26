@@ -12,11 +12,13 @@ export interface ConstrainedField {
   type?: FieldPreset;
 }
 
+/** @internal */
 export interface FieldListSchema {
   minItems?: number;
   maxItems?: number;
 }
 
+/** @internal */
 export interface FieldValueSchema {
   minimum?: number;
   maximum?: number;
@@ -34,6 +36,7 @@ const outside = (size: number, min: number | undefined, max: number | undefined,
   return null;
 };
 
+/** @internal */
 export const fieldListExpectation = (field: ConstrainedField, list: readonly unknown[]): string | null =>
   outside(list.length, field.minlength, field.maxlength, " items");
 
@@ -44,11 +47,13 @@ export const fieldValueExpectation = (field: ConstrainedField, value: unknown): 
   return length ?? (field.type === "email" && !isEmailShape(value) ? "an email address" : null);
 };
 
+/** @internal */
 export const fieldListSchema = (field: ConstrainedField): FieldListSchema => ({
   ...(isSet(field.minlength) ? { minItems: field.minlength } : {}),
   ...(isSet(field.maxlength) ? { maxItems: field.maxlength } : {}),
 });
 
+/** @internal */
 export const fieldValueSchema = (field: ConstrainedField): FieldValueSchema => {
   if (isNumeric(field))
     return {

@@ -3,6 +3,7 @@
   "apiVersion": 1,
   "methods": ["open", "execute", "query", "close"],
   "events": [],
+  "windowless": true,
   "codegen": true,
   "web": null,
   "desktop": "./src/desktop.ts",
@@ -12,7 +13,6 @@
   },
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.akanjs.plugins.sqlite.SqlitePlugin",
-    "minSdk": 35
+    "class": "com.akanjs.plugins.sqlite.SqlitePlugin"
   }
 }

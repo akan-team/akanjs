@@ -1,8 +1,11 @@
+import { Logger } from "akanjs/common";
+import { CallerHops } from "../../signal/callerHops";
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "../akanAppHeaders";
-import { ForwardedPrefix } from "../forwardedPrefix";
+import { followedBody } from "../routing/followedBody";
 import type { HostedApp, HostedAppLease } from "./hostedApp";
 import { HostedAppFrame } from "./hostedAppFrame";
 
@@ -41,6 +44,7 @@ export interface HostedRelayCall {
 export class HostedAppRelay {
   static readonly #openFailureCodes = new Set(["FailedToOpenSocket", "ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
   static readonly #lostAppWaitMs = 50;
+  static readonly #logger = new Logger("HostedAppRelay");
   static readonly #hostCookie = "__Host-";
   static readonly #mountedCookie = "__Host-akan|";
 
@@ -49,6 +53,7 @@ export class HostedAppRelay {
     headers.set(ForwardedPrefix.header, `${ForwardedPrefix.of(req) ?? ""}${mount}`);
     if (admission.headers) for (const [name, value] of new Headers(admission.headers)) headers.set(name, value);
     HostContext.strip(headers);
+    headers.set(CallerHops.header, CallerHops.sealed(CallerHops.of(req), app.token));
     HostedAppRelay.#ownCookies(headers, app.mount);
     if (admission.context !== undefined && admission.context !== null)
       HostContext.seal(headers, app.token, admission.context);
@@ -74,8 +79,10 @@ export class HostedAppRelay {
           signal: req.signal,
           redirect: "manual",
           decompress: false,
+          //? How long a handler may take is the app's to say; Bun gives up after five minutes without a byte.
+          timeout: false,
         });
-        return HostedAppRelay.#response(upstream, call, lease.release);
+        return HostedAppRelay.#response(req, upstream, call, lease.release);
       } catch (error) {
         lease.release();
         if (req.signal.aborted) return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
@@ -116,7 +123,7 @@ export class HostedAppRelay {
     return String(message ?? "").includes("FailedToOpenSocket");
   }
 
-  static #response(upstream: Response, call: HostedRelayCall, release: () => void): Response {
+  static #response(req: Request, upstream: Response, call: HostedRelayCall, release: () => void): Response {
     const { app, mount, frameAncestors } = call;
     const headers = new Headers(upstream.headers);
     //? Security: it would let the app's service worker take the host's whole origin as its scope.
@@ -129,31 +136,14 @@ export class HostedAppRelay {
       release();
       return new Response(null, { status, statusText, headers });
     }
-    return new Response(HostedAppRelay.#releasedAtEnd(upstream.body, release), { status, statusText, headers });
-  }
-
-  static #releasedAtEnd(body: ReadableStream<Uint8Array>, release: () => void): ReadableStream<Uint8Array> {
-    const reader = body.getReader();
-    return new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          const { done, value } = await reader.read();
-          if (!done) {
-            controller.enqueue(value);
-            return;
-          }
-          release();
-          controller.close();
-        } catch (error) {
-          release();
-          controller.error(error);
-        }
-      },
-      async cancel(reason) {
-        release();
-        await reader.cancel(reason);
-      },
+    const body = followedBody(upstream.body, (failure) => {
+      release();
+      if (failure && !req.signal.aborted)
+        HostedAppRelay.#logger.warn(
+          `The hosted app "${app.name}" cut its answer to ${req.method} ${call.target.split("?", 1)[0]} short: ${String(failure.error)}`,
+        );
     });
+    return new Response(body, { status, statusText, headers });
   }
 
   //? An app builds an absolute redirect from the host it was told the caller used, which is this host's own.

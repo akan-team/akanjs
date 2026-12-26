@@ -2,10 +2,9 @@ import path from "node:path";
 import { BENCH_ROOT, readJson, RESULTS_DIR } from "../harness/lib";
 
 /**
- * Regression gate for CI. Compares a run's per-scenario results against stored baselines
- * and fails (exit 1) if latency rises or throughput falls beyond the SLO regression
- * ratios. This is the "internal improvement" half of the plan: catch perf regressions
- * per PR rather than producing a one-off report.
+ * Compares a run's per-scenario results against baselines stored on the same machine and
+ * fails (exit 1) if latency rises or throughput falls beyond the SLO regression ratios.
+ * CI compares with `infra/test/runSpeed.ts` instead, which measures both sides itself.
  *
  * Usage:
  *   bun regression/check.ts --run <runId>                 # check run vs baselines

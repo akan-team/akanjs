@@ -1,0 +1,29 @@
+{
+  "id": "places",
+  "apiVersion": 1,
+  "methods": ["checkPermission", "requestPermission", "set", "list"],
+  "events": ["place"],
+  "windowless": true,
+  "codegen": true,
+  "dependencies": ["account", "background"],
+  "web": null,
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "PlacesPlugin",
+    "frameworks": ["CoreLocation"],
+    "privacyApis": { "UserDefaults": ["CA92.1"] }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.places.PlacesPlugin",
+    "launched": true,
+    "permissions": [
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.RECEIVE_BOOT_COMPLETED"
+    ],
+    "applicationXml": "<receiver android:name=\"com.akanjs.plugins.places.PlaceReceiver\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\" /><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" /></intent-filter></receiver>"
+  }
+}

@@ -2,6 +2,8 @@ import { baseDocumentColumns } from "akanjs/document";
 
 export interface IndexAdvice {
   readonly fields: readonly string[];
+  /** Whether `fields` are added up, not asked for. */
+  readonly isSum?: boolean;
   /** The `schema.index(...)` call, holding field names only. */
   readonly line: string;
 }

@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export interface RoutesManifest {
     routeIds: string[];
     clientManifest: ClientManifest;
@@ -11,6 +12,7 @@ export interface RoutesManifest {
     modulePreloads?: ModulePreloadTable;
 }
 
+/** @internal */
 export declare class RoutesManifestStore {
     static serialize(manifest: RoutesManifest, artifactDir: string): RoutesManifest;
     static read(artifactDir: string): Promise<RoutesManifest | null>;

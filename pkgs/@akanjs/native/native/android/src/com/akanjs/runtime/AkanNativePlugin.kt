@@ -2,6 +2,7 @@
 package com.akanjs.runtime
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -44,7 +45,8 @@ interface AkanNativePlugin {
 
     /**
      * Whether a link the app was opened with is this plugin's own answer (auth-session's sign-in
-     * callback, R10): then the shell does not hand it to app.urlOpen. onNewIntent still follows.
+     * callback, R10): then the shell does not hand it to app.urlOpen. onNewIntent still follows, but
+     * not for the link that started the activity.
      */
     fun claimsLink(intent: Intent): Boolean = false
 
@@ -57,6 +59,13 @@ interface AkanNativePlugin {
      * gone (plugins.md C6). [key] is what the plugin passed to startActivityForResult.
      */
     fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {}
+
+    /**
+     * The result of an activity that the plugin's library opened itself on [AkanNativePluginContext.activity]:
+     * [requestCode] is the library's. Every plugin gets it, so hand on only the codes you know. A result
+     * of the plugin's own startActivityForResult goes to its callback instead.
+     */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {}
 
     /**
      * The page's document (one page load) ended, after its calls, listeners and owned resources
@@ -270,13 +279,24 @@ internal class AkanNativePermissionHistory(context: android.content.Context) {
     }
 }
 
+/** Something that needs the screen was asked for in the background page. */
+class AkanNativeNoWindow(what: String) : IllegalStateException("$what needs a window on the screen")
+
 /** What the shell offers to a plugin. */
 class AkanNativePluginContext internal constructor(
     val pluginId: String,
-    val activity: Activity,
+    /** The application, there in the background page too: for whatever needs no window. */
+    val app: Context,
+    private val window: Activity?,
     val webView: WebView,
     private val host: Host,
 ) {
+    /** false in the background page (background plugin), where only plugins with `windowless` in their manifest run. */
+    val hasWindow: Boolean get() = window != null
+
+    /** The call is answered with UNSUPPORTED when it has none. */
+    val activity: Activity get() = window ?: throw AkanNativeNoWindow(pluginId)
+
     internal interface Host {
         fun emit(plugin: String, event: String, data: Any?)
         fun registerFile(file: File, mime: String): JSONObject

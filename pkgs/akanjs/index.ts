@@ -151,7 +151,8 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -234,6 +235,8 @@ export interface AkanNativeIosConfig {
   files?: Record<string, string>;
   /** Leaves out the bar WebKit puts above the keyboard for a focused field, which a page cannot hide. Default false. */
   hideFormAccessoryBar?: boolean;
+  /** The sender's photo on a push in place of the app icon (`senderPhoto`), which needs signing of its own. */
+  push?: NonNullable<AkanNativeConfig["push"]>["ios"];
 }
 
 export interface AkanNativeAndroidConfig {
@@ -247,6 +250,8 @@ export interface AkanNativeAndroidConfig {
   push?: NonNullable<AkanNativeConfig["push"]>["android"];
   /** Media plays with sound without a tap first, as it does on iOS and the desktop: a signage screen. */
   autoplay?: boolean;
+  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37 to try the next. */
+  targetSdk?: 36 | 37;
   /** XML at the `<manifest>` level; `${applicationId}` is replaced. */
   manifest?: string[];
   /** XML inside `<application>`. */
@@ -281,6 +286,12 @@ export interface AkanNativeDesktopServerConfig {
   restart?: "forever" | number;
   /** Asks the running server's health route every `intervalMs` (10 s) and restarts it after `failures` (3) missed. */
   watchdog?: boolean | { intervalMs?: number; failures?: number };
+  /**
+   * The server applies the migrations of `script/migration` this computer has not run, before it serves and after a
+   * copy of the database, which an update that is rolled back puts back. Without it none runs there. `true` takes every
+   * migration; `{ from }` records those before that id as applied, for an app that was installed before it had this.
+   */
+  migrate?: boolean | { from: string };
 }
 
 export interface AkanNativeDesktopConfig {
@@ -294,6 +305,11 @@ export interface AkanNativeDesktopConfig {
    * when it has none, or none when it has one.
    */
   server?: boolean | AkanNativeDesktopServerConfig;
+  /**
+   * `false`: closing the last window hides it and the app goes on, with its `schedule` and its server, until it quits.
+   * Give Windows and Linux a tray icon to bring it back with; on macOS a click on the Dock does. Default true.
+   */
+  quitOnLastWindowClosed?: boolean;
   /**
    * `"reload"`: a window whose page's process ends (a crash, a hang) loads it again every time, waiting
    * longer after each end in a row, and the app relaunches when the webview's browser process ends — for an
@@ -317,6 +333,13 @@ export interface AkanNativeDesktopConfig {
   webview2?: "bootstrapper" | "standalone";
   /** Windows: who publishes the app, as the installed app's Publisher and its executable's company name (default: the app name). */
   publisher?: string;
+  /**
+   * Windows, `build-desktop --package msix`: the app's names in Partner Center (Product identity). `identity` is
+   * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+   * certificate that signs, e.g. `CN=Acme Ltd, C=KR`. Windows knows an installed app by both, so a changed one is
+   * another app.
+   */
+  msix?: { identity: string; publisher: string };
   /**
    * macOS: entitlements of the app's executable beyond what it gets by itself — the JIT's under the hardened runtime and
    * the camera's or microphone's when a usage text asks for it — e.g. `com.apple.security.cs.disable-library-validation`
@@ -400,8 +423,28 @@ export interface AkanNativeSettings {
   /** A window's and an external view's color before its page paints (and the splash's default): one, or `{ light, dark }`. Default white / black. */
   backgroundColor?: string | { light: string; dark: string };
   permissions?: NativePermission[];
-  /** Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`) or a folder, from the app's. */
+  /**
+   * What the app goes on with while it is not on the screen; each name puts only its own part into the app. `"audio"`:
+   * the sound of an `<audio>` plays on, with the controls of the lock screen that `navigator.mediaSession` fills in.
+   * On Android it also lets media play without a tap first, as the next track of a list does (`android.autoplay`).
+   * `"transfers"`: downloads and uploads of files with `transfers` (`akanjs/client/native/transfers`), from and to the
+   * servers the page itself may reach (`csp`). `"schedule"`: the `schedule` handlers of `background.ts`.
+   * `"location"`: `track` (`akanjs/client/native/track`) records the way behind other apps; `permissions` names it too.
+   * `"places"`: `places` (`akanjs/client/native/places`) wakes the app where it was told to. It needs `permissions:
+   * ["location"]` and the app's own `ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`. `"recording"`: the
+   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`.
+   */
+  background?: NativeBackground[];
+  /**
+   * Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`), a folder, from the app's, or
+   * the id of a lib's plugin that brings outside libraries, which no Android app gets unasked.
+   */
   plugins?: string[];
+  /**
+   * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
+   * manifest entries and in an Android library's manifest. Anyone who has the app can read them.
+   */
+  values?: Record<string, string>;
   deepLinks?: AkanNativeDeepLinks;
   updates?: Partial<AkanNativeUpdatesConfig>;
   /**
@@ -435,6 +478,11 @@ export interface AkanNativeSettings {
 /** `native` in akan.config.ts. Without `targets` the app has one target, named `default`. */
 export interface AkanNativeAppConfig extends AkanNativeSettings {
   targets?: Record<string, AkanNativeSettings>;
+  /**
+   * Whether locking the outside libraries asks osv.dev for their known vulnerabilities, which sends it their names and
+   * versions. Default true.
+   */
+  audit?: boolean;
 }
 
 /** One target of the app, its fields over the app's `native` section and the defaults. */
@@ -456,6 +504,7 @@ export interface AkanNativeAppResult {
   fileName?: string;
   version: string;
   buildNum: number;
+  audit?: boolean;
   targets: Record<string, AkanNativeTarget>;
 }
 
@@ -662,6 +711,7 @@ export interface WorkspaceConfig {
 
 export type AppConfig = AppConfigInput | ((app: AppConfigContext) => AppConfigInput);
 export type LibConfig = LibConfigInput | ((lib: LibConfigContext) => LibConfigInput);
+/** @internal */
 export type AkanConfigFile = object;
 
 export interface FileConventionScanResult {
@@ -690,6 +740,7 @@ export interface FileConventionScanSet {
 }
 export type FileConventionScanSets = { [key in keyof FileConventionScanResult]: FileConventionScanSet };
 
+/** @internal */
 export interface ScanResult {
   name: string;
   type: "app" | "lib";
@@ -702,21 +753,25 @@ export interface ScanResult {
   devDependencies: string[];
 }
 
+/** @internal */
 export interface AppScanResult extends ScanResult {
   akanConfig: AppConfigResult;
   routes: string[];
 }
 
+/** @internal */
 export interface LibScanResult extends ScanResult {
   akanConfig: LibConfigResult;
 }
 
+/** @internal */
 export interface PkgScanResult {
   name: string;
   pkgDeps: string[];
   dependencies: string[];
 }
 
+/** @internal */
 export interface WorkspaceScanResult {
   appNames: string[];
   libNames: string[];
@@ -735,6 +790,10 @@ export interface AppInfo {
   readonly file: FileConventionScanSets;
   /** `script/migration/*.ts` by id, each with its source's sha256. */
   readonly migrations: readonly { id: string; checksum: string }[];
+  /** The texts of `lib/__locale/<lang>.json`, by language and dotted key. */
+  readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** `i18n.defaultLocale` of the app's config. */
+  readonly defaultLocale: string;
   getLibs(): string[];
   getLibInfos(): Map<string, LibInfo>;
   getDatabaseModules(): string[];

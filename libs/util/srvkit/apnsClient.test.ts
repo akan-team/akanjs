@@ -106,6 +106,40 @@ describe("ApnsClient", () => {
     });
   });
 
+  test("includes subtitle, conversationTitle, and sender profile for communication notifications", () => {
+    expect(
+      ApnsClient.payloadOf({
+        title: "마케팅",
+        subtitle: "ann",
+        body: "@도우미",
+        url: "/channel/c1",
+        tag: "channel:c1",
+        conversationTitle: "마케팅",
+        sender: {
+          id: "user:u1",
+          name: "ann",
+          avatarUrl: "https://koyo.example/notice-avatar/initial/62.png?t=1",
+          kind: "user",
+        },
+      }),
+    ).toEqual({
+      aps: {
+        alert: { title: "마케팅", subtitle: "ann", body: "@도우미" },
+        sound: "default",
+        "mutable-content": 1,
+        "thread-id": "channel:c1",
+      },
+      url: "/channel/c1",
+      conversationTitle: "마케팅",
+      sender: {
+        id: "user:u1",
+        name: "ann",
+        avatarUrl: "https://koyo.example/notice-avatar/initial/62.png?t=1",
+        kind: "user",
+      },
+    });
+  });
+
   test("names the sender under the title, unless the message has a second line of its own", () => {
     const sender = { name: "Mina", avatarUrl: "https://example.com/mina.png" };
     const named = ApnsClient.payloadOf({
@@ -171,6 +205,22 @@ describe("ApnsClient", () => {
     expect(headers["apns-push-type"]).toBe("alert");
     expect(headers["apns-priority"]).toBe("5");
     expect(headers["apns-collapse-id"]).toBeUndefined();
+    client.close();
+  });
+
+  test("sends a silent push as a background one at the low priority, its data beside an aps with nothing to show", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
+
+    const push = { data: { kind: "sync" }, tag: "sync", expireAt: new Date(1_800_000_000_500) };
+    expect(await client.sendSilent("a1b2", push)).toEqual({ ok: true });
+    const [{ headers, body }] = production.received as [Received];
+    expect(body).toEqual({ aps: { "content-available": 1 }, kind: "sync" });
+    expect(headers["apns-push-type"]).toBe("background");
+    expect(headers["apns-priority"]).toBe("5");
+    expect(headers["apns-topic"]).toBe("com.example.app");
+    expect(headers["apns-collapse-id"]).toBe("sync");
+    expect(headers["apns-expiration"]).toBe("1800000000");
     client.close();
   });
 
@@ -248,6 +298,19 @@ describe("ApnsClient", () => {
     expect(ApnsClient.isGone({ status: 400, reason: "BadDeviceToken" })).toBe(true);
     expect(ApnsClient.isGone({ status: 403, reason: "InvalidProviderToken" })).toBe(false);
     client.close();
+  });
+
+  test("calls a token gone that both environments call bad, and keeps it where only one was asked", () => {
+    const [bad, unregistered] = [
+      { status: 400, reason: "BadDeviceToken" },
+      { status: 410, reason: "Unregistered" },
+    ];
+    expect([undefined, "production", "sandbox"].map((asked) => ApnsClient.isGone(bad, asked as "sandbox"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(ApnsClient.isGone(unregistered, "sandbox")).toBe(true);
   });
 
   test("answers a key it cannot sign with as a failed send, for every kind of push", async () => {

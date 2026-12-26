@@ -1,18 +1,24 @@
 import path from "node:path";
-import type { Logger } from "akanjs/common";
+import { Backoff, type Logger, TrustedProxy } from "akanjs/common";
+import { CallerHops } from "../../signal/callerHops";
+import { OwnCall } from "../../signal/ownCall";
 import { RequestTrace } from "../../signal/requestTrace";
 import { isTraceEnabled } from "../../signal/trace";
 import { adoptProxyTrace, AKAN_CHILD_HOST, makeAkanChildProxyHeaders, type ProxyClientPeer } from "../akanAppHeaders";
-import { type AssetHeaderOptions, assetHeaders, missingAssetResponse } from "../assetHeaders";
+import { type AssetHeaderOptions, assetHeaders, builtFileCacheControl, missingAssetResponse } from "../assetHeaders";
 import { compressResponse, compressStreamResponse, encodedFileResponse } from "../contentEncoding";
+import { ArrivingBody } from "../routing/arrivingBody";
+import { followedBody } from "../routing/followedBody";
 import { ServerLimits } from "../routing/serverLimits";
 import { resolveStaticPath } from "../staticPath";
+import { AnswerPlace } from "./answerPlace";
 import type { ChildSupervisor } from "./childSupervisor";
+import type { GatewayAnswers } from "./gatewayAnswers";
 import type { ChildState, GatewayChildren } from "./gatewayChildren";
-import { GatewayConfig } from "./gatewayConfig";
+import type { GatewayConfig } from "./gatewayConfig";
 import type { GatewayStatus } from "./gatewayStatus";
-import { GatewayStatusPage } from "./gatewayStatusPage";
 import type { GatewayWsData } from "./gatewayWebSocketRelay";
+import type { OpenRequestCaller, OpenRequests } from "./openRequests";
 
 interface GatewayHttpProxyParts {
   config: GatewayConfig;
@@ -20,14 +26,21 @@ interface GatewayHttpProxyParts {
   supervisor: ChildSupervisor;
   status: GatewayStatus;
   limits: ServerLimits;
+  open: OpenRequests;
+  answers: GatewayAnswers;
   logger: Logger;
 }
 
-interface UpstreamHop {
-  child: ChildState;
-  socketPath: string;
+interface ProxiedCall {
+  body: ArrivingBody | null;
   peer: ProxyClientPeer | undefined;
   trace: RequestTrace;
+}
+
+interface AdmittedCall {
+  trace: RequestTrace;
+  caller: OpenRequestCaller;
+  release: () => void;
 }
 
 export class GatewayHttpProxy {
@@ -40,23 +53,31 @@ export class GatewayHttpProxy {
   static readonly immutableRoutes = /* @__PURE__ */ GatewayHttpProxy.#immutableArtifacts.map(
     ({ prefix }) => `${prefix}*`,
   );
-  //? Older Bun reported every unopenable unix socket as FailedToOpenSocket; 1.4.3 names the errno instead —
-  //? ENOENT once `server.stop()` unlinked the file, ECONNREFUSED for a killed listener, ENOTSOCK for a stray file.
-  static readonly #upstreamOpenFailureCodes = new Set(["FailedToOpenSocket", "ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
+  //? ENOENT once `server.stop()` unlinked the file, ENOTSOCK for a stray file: no waiting brings either socket back.
+  static readonly #socketGoneCodes = new Set(["ENOENT", "ENOTSOCK"]);
+  //? A listener that is gone, or one whose queue is full while its process computes: macOS answers both ECONNREFUSED,
+  //? and on Linux connect(2) says EAGAIN for the queue. Bun before 1.4.3 calls any of them FailedToOpenSocket.
+  static readonly #dialRefusedCodes = new Set(["ECONNREFUSED", "EAGAIN", "EWOULDBLOCK", "FailedToOpenSocket"]);
+  static readonly #redial = { min: 20, max: 320 };
+  static readonly #handedOverBytes = 64 * 1024;
 
   readonly #config: GatewayConfig;
   readonly #children: GatewayChildren;
   readonly #supervisor: ChildSupervisor;
   readonly #status: GatewayStatus;
   readonly #limits: ServerLimits;
+  readonly #open: OpenRequests;
+  readonly #answers: GatewayAnswers;
   readonly #logger: Logger;
 
-  constructor({ config, children, supervisor, status, limits, logger }: GatewayHttpProxyParts) {
+  constructor({ config, children, supervisor, status, limits, open, answers, logger }: GatewayHttpProxyParts) {
     this.#config = config;
     this.#children = children;
     this.#supervisor = supervisor;
     this.#status = status;
     this.#limits = limits;
+    this.#open = open;
+    this.#answers = answers;
     this.#logger = logger;
   }
 
@@ -74,45 +95,81 @@ export class GatewayHttpProxy {
     const contentType = file.type || artifact.type;
     return this.#fileResponse(req, filePath, {
       contentType,
-      cacheControl: "public, max-age=31536000, immutable",
+      cacheControl: builtFileCacheControl(url.pathname),
       anyOrigin: "anyOrigin" in artifact || contentType.startsWith("font/"),
     });
   }
 
-  async proxyHttp(req: Request, server: Bun.Server<GatewayWsData>): Promise<Response> {
+  /** `body` is what `ServerLimits.holdOpen` watches; without it the body is waited for as long as the caller likes. */
+  async proxyHttp(req: Request, server: Bun.Server<GatewayWsData>, body = ArrivingBody.of(req)): Promise<Response> {
     const peer = server.requestIP(req) ?? undefined;
     const trace = adoptProxyTrace(req, peer);
-    return await RequestTrace.serve(trace, req, null, () => this.#proxyHttp(req, peer, trace));
+    return await RequestTrace.serve(trace, req, null, () => this.#admitted(req, { body, peer, trace }));
   }
 
-  async #proxyHttp(req: Request, peer: ProxyClientPeer | undefined, trace: RequestTrace): Promise<Response> {
-    let child = await this.#pickReadyFederationChild(req);
-    for (let retry = true; ; retry = false) {
-      if (child?.upstream?.type !== "unix") return this.respondWithUnavailable(req);
+  async #admitted(req: Request, call: ProxiedCall): Promise<Response> {
+    const { body, peer, trace } = call;
+    try {
+      //? A small body is in before the request takes a place, so a caller who never sends one holds none.
+      await body?.content();
+    } catch {
+      return this.#answers.callerLeft();
+    }
+    const caller = {
+      client: TrustedProxy.clientAddress(req.headers, peer?.address),
+      peer: peer?.address,
+      traceId: trace.traceId,
+      madeFor: OwnCall.madeFor(req.headers, this.#config.ownCallKey),
+    };
+    const admission = await this.#open.enter(caller, this.#config.upstreamWaitMs);
+    if (typeof admission === "string")
+      return this.#answers.busy(req, admission === "address" ? "address_limit" : "limit");
+    try {
+      const response = await this.#relay(req, call);
+      return this.#untilSent(req, response, { trace, caller, release: admission });
+    } catch (error) {
+      admission();
+      this.#logger.error(`${GatewayHttpProxy.#nameOf(req)} was not relayed: ${GatewayHttpProxy.#messageOf(error)}`);
+      return this.#answers.relayFailed(req);
+    }
+  }
+
+  async #relay(req: Request, call: ProxiedCall): Promise<Response> {
+    const deadline = performance.now() + this.#config.upstreamWaitMs;
+    let child = await this.#pickReadyFederationChild(req, deadline);
+    let isAskedAgain = false;
+    for (let dials = 1; ;) {
+      if (req.signal.aborted) return this.#answers.callerLeft();
+      if (child?.upstream?.type !== "unix") return this.#answers.noReplica(req, this.#supervisor);
       // Read once: a concurrent request's failure can clear `child.upstream` while this one awaits the child.
       const { socketPath } = child.upstream;
       try {
-        return await this.#askChild(req, { child, socketPath, peer, trace });
+        return await this.#askChild(req, call, child, socketPath);
       } catch (error) {
-        if (ServerLimits.isPayloadTooLarge(error)) return ServerLimits.payloadTooLarge();
-        if (GatewayHttpProxy.#isUpstreamOpenFailure(error)) {
-          if (child.upstream)
-            this.#logger.error(`Child ${child.idx}/${child.role} upstream is unreachable (${socketPath}); restarting`);
-          this.#supervisor.scheduleRestart(child, child.proc, "upstream-open-failed");
-          //? Nothing was sent, so any method may go to another replica, unless the size limit already reads its body.
-          if (!retry || req.bodyUsed || req.body?.locked)
-            return GatewayHttpProxy.#unavailableResponse(req, "Federation child upstream is unreachable; restarting");
-          child = await this.#pickReadyFederationChild(req);
+        if (ServerLimits.isPayloadTooLarge(error)) return this.#answers.tooLarge();
+        const refusal = GatewayHttpProxy.#dialRefusalOf(error);
+        if (refusal) {
+          this.#supervisor.dialRefused(child, child.proc, { socketPath, isGone: refusal === "gone" });
+          //? Nothing was sent, so any method may go to another replica, unless part of its body was read by then.
+          if (call.body?.isSpent) return this.#answers.noReplica(req, this.#supervisor);
+          const other = dials === 1 ? this.#children.pickRenderingChild(child) : null;
+          if (!other) {
+            await Bun.sleep(Backoff.delay(dials, GatewayHttpProxy.#redial));
+            if (performance.now() >= deadline) return this.#answers.noReplica(req, this.#supervisor);
+          }
+          child = other ?? (await this.#pickReadyFederationChild(req, deadline));
+          dials += 1;
           continue;
         }
-        if (req.signal.aborted) return GatewayHttpProxy.#clientClosedResponse();
+        if (req.signal.aborted) return this.#answers.callerLeft();
         if (!GatewayHttpProxy.#isUpstreamMidFlightClose(error)) throw error;
         this.#logger.warn(
-          `Child ${child.idx}/${child.role} closed the connection mid-request (${req.method} ${new URL(req.url).pathname})`,
+          `Child ${child.idx}/${child.role} closed the connection mid-request (${GatewayHttpProxy.#nameOf(req)})`,
         );
         //? A read may be asked again, but once: a request that ends its replica would end every other one in turn.
-        const other = retry && GatewayHttpProxy.#isRead(req) ? this.#children.pickRenderingChild(child) : null;
-        if (!other) return GatewayHttpProxy.#badGatewayResponse(req);
+        const other = !isAskedAgain && GatewayHttpProxy.#isRead(req) ? this.#children.pickRenderingChild(child) : null;
+        if (!other) return this.#answers.replicaLost(req);
+        isAskedAgain = true;
         child = other;
       }
     }
@@ -122,29 +179,46 @@ export class GatewayHttpProxy {
     return req.method === "GET" || req.method === "HEAD";
   }
 
-  async #askChild(req: Request, { child, socketPath, peer, trace }: UpstreamHop): Promise<Response> {
+  static #nameOf(req: Request): string {
+    return `${req.method} ${new URL(req.url).pathname}`;
+  }
+
+  static #messageOf(error: unknown): string {
+    return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  }
+
+  async #askChild(
+    req: Request,
+    { body, peer, trace }: ProxiedCall,
+    child: ChildState,
+    socketPath: string,
+  ): Promise<Response> {
     const url = new URL(req.url);
     const upstreamUrl = `http://akan-child${url.pathname}${url.search}`;
     const headers = makeAkanChildProxyHeaders(req, child.idx, peer, trace);
+    headers.set(CallerHops.header, CallerHops.handedOn(req.headers, peer, this.#config.ownCallKey));
     child.metrics.activeRequests = (child.metrics.activeRequests ?? 0) + 1;
     child.metrics.totalRequests = (child.metrics.totalRequests ?? 0) + 1;
     const traced = isTraceEnabled();
     const hopStart = traced ? performance.now() : 0;
     const chunkedLimit = req.headers.has("content-length") ? null : this.#limits.bodyLimitOf(req);
+    const content = (await body?.content()) ?? null;
     try {
       const upstreamRes = await fetch(upstreamUrl, {
         unix: socketPath,
         method: req.method,
         headers,
-        body: GatewayHttpProxy.#isRead(req)
-          ? undefined
-          : chunkedLimit !== null && req.body
-            ? ServerLimits.limitBody(req.body, chunkedLimit)
-            : req.body,
+        body:
+          chunkedLimit !== null && content instanceof ReadableStream
+            ? ServerLimits.limitBody(content, chunkedLimit)
+            : content,
         signal: req.signal,
         redirect: "manual",
         decompress: false,
+        //? How long a handler may take is the replica's to say; Bun gives up after five minutes without a byte.
+        timeout: false,
       });
+      this.#supervisor.dialAnswered(child);
       return await this.#proxyResponse(req, upstreamRes);
     } finally {
       child.metrics.activeRequests = Math.max(0, (child.metrics.activeRequests ?? 1) - 1);
@@ -152,12 +226,12 @@ export class GatewayHttpProxy {
     }
   }
 
-  static #isUpstreamOpenFailure(error: unknown): boolean {
-    if (!error || typeof error !== "object") return false;
-    const candidate = error as { code?: unknown; message?: unknown };
-    if (typeof candidate.code === "string" && GatewayHttpProxy.#upstreamOpenFailureCodes.has(candidate.code))
-      return true;
-    return String(candidate.message ?? "").includes("FailedToOpenSocket");
+  static #dialRefusalOf(error: unknown): "gone" | "refused" | null {
+    if (!error || typeof error !== "object") return null;
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    if (typeof code === "string" && GatewayHttpProxy.#socketGoneCodes.has(code)) return "gone";
+    if (typeof code === "string" && GatewayHttpProxy.#dialRefusedCodes.has(code)) return "refused";
+    return String(message ?? "").includes("FailedToOpenSocket") ? "refused" : null;
   }
 
   // Child died mid-response: no restart from here, and a rethrow would be a raw 500 blamed on the in-flight URL.
@@ -168,30 +242,10 @@ export class GatewayHttpProxy {
     return String(candidate.message ?? "").includes("connection was closed");
   }
 
-  static #clientClosedResponse(): Response {
-    return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
-  }
-
-  static #badGatewayResponse(req: Request): Response {
-    const detail = "The replica closed the connection before it finished answering.";
-    if (req.headers.get("accept")?.includes("text/html")) {
-      return new Response(
-        GatewayStatusPage.html({
-          heading: "Backend dropped the connection",
-          detail,
-          note: "The replica is restarting — this page reloads itself as soon as it answers.",
-        }),
-        { status: 502, headers: GatewayStatusPage.headers("text/html; charset=utf-8") },
-      );
-    }
-    return new Response(detail, { status: 502, headers: GatewayStatusPage.headers("text/plain; charset=utf-8") });
-  }
-
   // Waits rather than 503s at once: a restarting replica is back within seconds, but a browser stays on a 503 page.
-  async #pickReadyFederationChild(req: Request): Promise<ChildState | null> {
+  async #pickReadyFederationChild(req: Request, deadline: number): Promise<ChildState | null> {
     const ready = this.#children.pickRenderingChild();
     if (ready?.upstream) return ready;
-    const deadline = performance.now() + this.#config.upstreamWaitMs;
     while (performance.now() < deadline) {
       if (this.#children.stopping || req.signal.aborted || this.#supervisor.crashLoopDetail()) return null;
       await Bun.sleep(50);
@@ -201,39 +255,46 @@ export class GatewayHttpProxy {
     return null;
   }
 
-  // Stays a 503 for ingress/CDN; the self-reloading HTML is for browser navigations a bare 503 would strand.
-  respondWithUnavailable(req: Request): Response {
-    const crashDetail = this.#supervisor.crashLoopDetail();
-    const page = crashDetail
-      ? {
-          heading: "Backend failed to start",
-          detail: crashDetail,
-          text: `Backend failed to start after ${GatewayConfig.devMaxChildBootFailures} boot attempts: ${crashDetail}`,
-          note: `The dev server stopped retrying after ${GatewayConfig.devMaxChildBootFailures} failed boots. Fix the error and save — this page reloads automatically.`,
-        }
-      : {
-          heading: "Backend is starting",
-          detail: "No healthy federation child is ready",
-          text: "No healthy federation child is ready",
-          note: "A replica is booting or restarting — this page reloads itself as soon as it answers.",
-        };
-    if (req.headers.get("accept")?.includes("text/html")) {
-      return new Response(GatewayStatusPage.html(page), {
-        status: 503,
-        headers: GatewayStatusPage.headers("text/html; charset=utf-8"),
-      });
+  //? An answer with a small declared body is in the hands of Bun and the kernel as it is returned; any other keeps its
+  //? place until the caller has read it.
+  #untilSent(req: Request, response: Response, { trace, caller, release }: AdmittedCall): Response | Promise<Response> {
+    const length = response.headers.get("content-length");
+    const isHandedOver = length !== null && Number(length) <= GatewayHttpProxy.#handedOverBytes;
+    if (!response.body || req.method === "HEAD" || isHandedOver) {
+      release();
+      return response;
     }
-    return GatewayHttpProxy.#unavailableResponse(req, page.text);
+    //? None for a replica's own call, which the page it is making waits for, for an event stream, which costs 20 KB, nor
+    //? for a write: it is done by now, and its caller would send it again.
+    const isFree =
+      this.#open.isOwnCall(caller) || GatewayHttpProxy.#isEventStream(response) || !GatewayHttpProxy.#isRead(req);
+    const place = isFree ? null : new AnswerPlace(this.#open.sending, caller);
+    const refusal = place?.claim(Number(length));
+    if (refusal) {
+      release();
+      void response.body.cancel().catch(() => undefined);
+      return this.#answers.busy(req, refusal === "address" ? "address_limit" : "answer_limit");
+    }
+    const ended = (failure?: { error: unknown }) => {
+      place?.over();
+      release();
+      if (!failure || req.signal.aborted) return;
+      this.#answers.count("answer_cut", response.status);
+      RequestTrace.run(trace, () =>
+        this.#logger.warn(
+          `The answer to ${GatewayHttpProxy.#nameOf(req)} was cut short: ${GatewayHttpProxy.#messageOf(failure.error)}`,
+        ),
+      );
+    };
+    const body = followedBody(response.body, ended, {
+      refusal: place ? (sentBytes) => place.refusal(sentBytes) : undefined,
+      isOnlyServed: length !== null,
+    });
+    return new Response(body, response);
   }
 
-  // JSON callers get the payload `HttpClient` restores into an `Err`; bare text would surface as a JSON parse error.
-  static #unavailableResponse(req: Request, detail: string): Response {
-    const headers = { "cache-control": "no-store" };
-    if (!req.headers.get("accept")?.includes("application/json")) return new Response(detail, { status: 503, headers });
-    return Response.json(
-      { error: "base.error.serverUnavailable", statusCode: 503, data: { status: 503 }, details: detail },
-      { status: 503, headers },
-    );
+  static #isEventStream(response: Response): boolean {
+    return response.headers.get("content-type")?.startsWith("text/event-stream") ?? false;
   }
 
   async #proxyResponse(req: Request, upstreamRes: Response): Promise<Response> {

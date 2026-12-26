@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { AkanError } from "akanjs/base";
 
+/** @internal */
 export class Ed25519Key {
   /** PEM (with `\n` escapes, as an env file holds one), a JWK, base64 SPKI DER, or a raw 32-byte base64url key. */
   static parsePublic(value: string, name: string): KeyObject {

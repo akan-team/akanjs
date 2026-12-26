@@ -19,6 +19,7 @@ import {
 import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
+import type { WorkspaceSourceFiles } from "@akanjs/devkit/quality/workspaceSourceFiles";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
 import { GitHooks } from "@akanjs/devkit/workspace/gitHooks";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
@@ -27,6 +28,7 @@ import { Ed25519Key } from "akanjs/server/ed25519Key";
 import { getLatestPackageVersion, getNpmRegistryUrl } from "../npmRegistry";
 import { MaintainabilityPaths } from "../workflows/maintainabilityPaths";
 import { WorkspaceDraft } from "./workspaceDraft";
+import { WorkspaceInstall } from "./workspaceInstall";
 
 //? No `tailwindcss`: the CLI compiles with its own copy, and an app's `@import "tailwindcss"` resolves to it.
 const defaultWorkspacePeerDependencies = new Set([
@@ -37,7 +39,7 @@ const defaultWorkspacePeerDependencies = new Set([
   "react-server-dom-webpack",
   "typescript",
 ]);
-const defaultWorkspaceTypeDependencies = { "@types/react": "^19.3.0", "@types/react-dom": "^19.3.0" } as const;
+const defaultWorkspaceTypeDependencies = { "@types/react": "^19.3.4", "@types/react-dom": "^19.3.0" } as const;
 
 /** High enough that a real cleanup pass sees every finding at once; `0` on the CLI lifts the cap entirely. */
 export const defaultMaxDiagnostics = 200;
@@ -173,7 +175,7 @@ export class WorkspaceRunner extends runner("workspace") {
     if (init) {
       const installSpinner = workspace.spinning("Installing dependencies with bun...");
       try {
-        await workspace.spawn("bun", ["install"]);
+        await new WorkspaceInstall(workspace).create();
       } catch (error) {
         installSpinner.fail(
           `Dependencies were not installed from ${normalizedRegistryUrl ?? getNpmRegistryUrl()}. Run the same command again to go on from here`,
@@ -343,7 +345,7 @@ export class WorkspaceRunner extends runner("workspace") {
   }
 
   /** The gates `lint` stops at one by one, run to the end so a caller can report every breach at once. */
-  async lintGateFailures(exec: Exec, fix: boolean) {
+  async lintGateFailures(exec: Exec, fix: boolean, sources?: WorkspaceSourceFiles) {
     const messages: string[] = [];
     for (const gate of [
       () => this.#enforceStyleContract(exec),
@@ -352,8 +354,10 @@ export class WorkspaceRunner extends runner("workspace") {
     ])
       await gate().catch((error: unknown) => messages.push(error instanceof Error ? error.message : String(error)));
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return { messages, maintainability: [] };
-    const contract = await this.maintainabilityContractOf(exec);
+    const contract = await this.maintainabilityContractOf(exec, sources);
     const failures = await contract.enforce({ fix });
+    const lostBaseline = failures.length ? await contract.lostBaselineNote() : null;
+    if (lostBaseline) messages.push(lostBaseline);
     const maintainability = MaintainabilityReport.entriesOf(
       contract.sysPath,
       failures,
@@ -362,9 +366,9 @@ export class WorkspaceRunner extends runner("workspace") {
     return { messages, maintainability };
   }
 
-  async maintainabilityContractOf(exec: SysExecutor | PkgExecutor) {
+  async maintainabilityContractOf(exec: SysExecutor | PkgExecutor, sources?: WorkspaceSourceFiles) {
     if (exec instanceof PkgExecutor)
-      return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: "pkg", name: exec.name });
+      return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: "pkg", name: exec.name }, [], sources);
     const libNames = new Set<string>();
     const visit = async (sys: SysExecutor) => {
       for (const libName of (await sys.scan({ write: false })).getScanResult().libDeps) {
@@ -374,9 +378,8 @@ export class WorkspaceRunner extends runner("workspace") {
       }
     };
     await visit(exec);
-    return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: exec.type, name: exec.name }, [
-      ...libNames,
-    ]);
+    const scope = { type: exec.type, name: exec.name };
+    return new MaintainabilityContract(exec.workspace.workspaceRoot, scope, [...libNames], sources);
   }
 
   // Agents trust the committed index, so a silent drift from the sources becomes a loud diagnostic here.
@@ -404,7 +407,9 @@ export class WorkspaceRunner extends runner("workspace") {
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return;
     const contract = await this.maintainabilityContractOf(exec);
     const failures = await contract.enforce({ fix });
-    if (failures.length) throw new Error(contract.describe(failures, WorkspaceRunner.#maintainabilityCommandsOf(exec)));
+    if (!failures.length) return;
+    const report = contract.describe(failures, WorkspaceRunner.#maintainabilityCommandsOf(exec));
+    throw new Error([report, await contract.lostBaselineNote()].filter(Boolean).join("\n"));
   }
 
   //? The workflows that replace a breach scaffold app and lib modules; none splits a package's code.

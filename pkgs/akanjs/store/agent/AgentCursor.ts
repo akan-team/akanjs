@@ -1,6 +1,6 @@
 import { ScreenFlash } from "./ScreenFlash";
 
-/** A plain DOM element, not a React one: it outlives route changes, exists once, and is created on first use. */
+/** @internal A plain DOM element, not a React one: it outlives route changes, exists once, and is created on first use. */
 export class AgentCursor {
   static readonly className = "akan-agent-cursor";
   /** Matches the transform transition in `akanjs/ui/styles.css`. */

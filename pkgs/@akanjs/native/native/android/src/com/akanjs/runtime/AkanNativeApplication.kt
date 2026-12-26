@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.util.Base64
+import android.util.Log
+import com.akanjs.generated.AkanNativeGeneratedPlugins
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
@@ -21,8 +23,18 @@ import org.json.JSONObject
 class AkanNativeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AkanNativeEnds.start(applicationContext)
         AkanNativeApp.context = applicationContext
         Thread { AkanNativeApp.cleanSessionFiles(applicationContext) }.start()
+        for ((id, launched) in AkanNativeGeneratedPlugins.launched) {
+            try {
+                launched(this)
+            } catch (e: Exception) {
+                Log.e(TAG, "plugin $id failed at launch", e)
+            } catch (e: LinkageError) { // an API this Android lacks, reached without a version check
+                Log.e(TAG, "plugin $id needs an API this Android version does not have", e)
+            }
+        }
     }
 }
 
@@ -55,8 +67,19 @@ object AkanNativeApp {
             }
             bundleSelections++
         }
+        val active = if (AkanNativeFeatures.UPDATES) AkanNativeUpdates.active else null
+        AkanNativeEnds.running(active?.bundle)
+        return active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
+    }
+
+    /**
+     * The folder of the bundle a page has confirmed, for the background page: never one on trial, which only a page on
+     * the screen may confirm. null: the APK's own. Counts as no launch.
+     */
+    fun confirmedRoot(): File? {
         if (!AkanNativeFeatures.UPDATES) return null
-        return AkanNativeUpdates.active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
+        AkanNativeUpdates.init(context)
+        return AkanNativeUpdates.confirmedRoot()
     }
 
     // ---------------------------------------------------------------- FileRefs (PL-7)

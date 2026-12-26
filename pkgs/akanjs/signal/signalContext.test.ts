@@ -5,7 +5,7 @@ import { buildEndpoint } from "./endpointInfo";
 import { Public } from "./guards";
 import { SignalContext } from "./signalContext";
 
-const req = new Request("http://akan-child/api/user/google");
+const arrives = () => new Request("http://akan-child/api/user/google");
 
 const contextOf = (request: Request | { ws: unknown; data: unknown[]; eventType: string }, type = "query") =>
   new SignalContext("contextKey", request as never, {
@@ -27,17 +27,18 @@ afterEach(() => {
 
 describe("SignalContext.isTrustedHop", () => {
   test("trusts nobody when no peer resolver is installed", () => {
-    expect(SignalContext.isTrustedHop(req)).toBe(false);
+    expect(SignalContext.isTrustedHop(arrives())).toBe(false);
   });
 
   test("trusts a unix socket and a peer the trusted proxy list covers, never a public peer", () => {
     SignalContext.setHttpPeerResolver(() => null);
-    expect(SignalContext.isTrustedHop(req)).toBe(true);
+    expect(SignalContext.isTrustedHop(arrives())).toBe(true);
 
     SignalContext.setHttpPeerResolver(() => ({ address: "10.0.0.2", port: 50_000 }));
-    expect(SignalContext.isTrustedHop(req)).toBe(true);
+    expect(SignalContext.isTrustedHop(arrives())).toBe(true);
 
     SignalContext.setHttpPeerResolver(() => ({ address: "203.0.113.9", port: 50_000 }));
+    const req = arrives();
     expect(SignalContext.isTrustedHop(req)).toBe(false);
     TrustedProxy.configure("203.0.113.0/24");
     expect(SignalContext.isTrustedHop(req)).toBe(true);
@@ -91,14 +92,26 @@ describe("SignalContext.getClientPort", () => {
     SignalContext.carryClientIp(rebuilt, original);
     expect(contextOf(rebuilt).getClientPort()).toBeNull();
   });
+});
 
-  test("reads a socket's recorded port only when its peer is trusted", () => {
-    const socketOf = (remoteAddress: string) => ({
-      ws: { remoteAddress, data: { headers: new Headers({ "x-forwarded-port": "443" }) } },
-      data: [],
-      eventType: "message",
-    });
-    expect(contextOf(socketOf("127.0.0.1"), "message").getClientPort()).toBe(443);
-    expect(contextOf(socketOf("198.51.100.7"), "message").getClientPort()).toBeNull();
+describe("the caller of a socket", () => {
+  const claims = { "x-real-ip": "203.0.113.9", "x-forwarded-port": "443" };
+  const callerOf = (peer: { address: string; port: number } | null | undefined, remoteAddress?: string) => {
+    const context = contextOf(
+      { ws: { remoteAddress, data: { headers: new Headers(claims), peer } }, data: [], eventType: "message" },
+      "message",
+    );
+    return [context.getClientIp(), context.getClientPort()];
+  };
+
+  test("is the one its handshake names, when a trusted peer or a unix socket brought it", () => {
+    expect(callerOf({ address: "127.0.0.1", port: 1 })).toEqual(["203.0.113.9", 443]);
+    expect(callerOf(null)).toEqual(["203.0.113.9", 443]);
+  });
+
+  test("is the handshake's own peer when that is not trusted, and nobody when it had none", () => {
+    expect(callerOf({ address: "::ffff:198.51.100.7", port: 1 })).toEqual(["198.51.100.7", null]);
+    expect(callerOf(undefined)).toEqual([null, null]);
+    expect(callerOf(undefined, "127.0.0.1")).toEqual([null, null]);
   });
 });

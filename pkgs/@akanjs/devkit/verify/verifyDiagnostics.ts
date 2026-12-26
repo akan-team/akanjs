@@ -9,7 +9,7 @@ import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
 import { NewName } from "../workflow/newName";
 
-export type VerifyStepName = "sync" | "lint" | "typecheck" | "server" | "build" | "ssr";
+export type VerifyStepName = "sync" | "lint" | "typecheck" | "native" | "server" | "build" | "ssr";
 
 export interface VerifyDiagnostic {
   step: VerifyStepName;
@@ -38,9 +38,20 @@ export class VerifyDiagnostics {
         col: record.col,
         code: record.code,
         severity: record.severity,
-        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message, ...(detail ? { detail } : {}) }),
+        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ??
+          VerifyDiagnostics.#handlerMiss(record.message) ?? { message, ...(detail ? { detail } : {}) }),
       };
     });
+  }
+
+  //? `endpoint()` names the key in the type it refuses with, at the end of a line that spells the whole builder out.
+  static #handlerMiss(message: string): { message: string; fix: string } | null {
+    const keys = new Set([...message.matchAll(/"([\w$]+) has no \.exec\(\)"/g)].map(([, key]) => key));
+    if (!keys.size) return null;
+    return {
+      message: `${[...keys].join(", ")}: declared with no .exec(), which also hides every other name of this signal`,
+      fix: "end each with .exec(…); only a pubsub may go without one",
+    };
   }
 
   //? TS cuts the dictionary's key union short (`... 47 more ...`), so the missing key is the only useful part.
@@ -168,6 +179,13 @@ export class VerifyDiagnostics {
 
   static readonly #prefix = /^\[([\w.-]+)\]\s*/;
   static readonly #location = /((?:apps|libs|pkgs)\/[^\s:()`'"]+\.[a-z]+)(?::(\d+)(?::(\d+))?)?/;
+
+  /** One for each line where every line names its own `[code]`, as a check of several files writes them; else one. */
+  static fromMessages(step: VerifyStepName, message: string): VerifyDiagnostic[] {
+    const lines = message.split("\n").filter((line) => line.trim());
+    const isList = lines.length > 1 && lines.every((line) => VerifyDiagnostics.#prefix.test(line));
+    return (isList ? lines : [message]).map((line) => VerifyDiagnostics.fromMessage(step, line));
+  }
 
   static fromMessage(step: VerifyStepName, message: string, code = `akan.${step}`): VerifyDiagnostic {
     const prefix: RegExpExecArray | null = VerifyDiagnostics.#prefix.exec(message);

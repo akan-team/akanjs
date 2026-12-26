@@ -29,6 +29,18 @@ describe("TrustedProxy.clientAddress", () => {
     expect(TrustedProxy.clientAddress(headers({ "x-real-ip": "203.0.113.9" }), undefined)).toBeNull();
   });
 
+  test("takes a trusted hop at its word that it cannot name the caller, and an untrusted one never", () => {
+    const unnamed = headers({ "x-real-ip": "unknown" });
+    for (const list of [null, "none"]) {
+      TrustedProxy.configure(list);
+      expect(TrustedProxy.clientAddress(unnamed, "127.0.0.1")).toBeNull();
+      expect(TrustedProxy.clientAddress(unnamed, null)).toBeNull();
+      expect(TrustedProxy.clientAddress(unnamed, "198.51.100.7")).toBe("198.51.100.7");
+      const chained = headers({ "x-real-ip": "unknown", "x-forwarded-for": "203.0.113.9" });
+      expect(TrustedProxy.clientAddress(chained, "127.0.0.1")).toBe("203.0.113.9");
+    }
+  });
+
   test("unwraps a mapped IPv4 peer", () => {
     expect(TrustedProxy.clientAddress(headers({}), "::ffff:198.51.100.7")).toBe("198.51.100.7");
   });
@@ -311,5 +323,49 @@ describe("TrustedProxy.isPrivateAddress", () => {
     expect(TrustedProxy.isPrivateAddress("203.0.113.9")).toBe(false);
     TrustedProxy.configure("none");
     expect(TrustedProxy.isPrivateAddress("10.1.2.3")).toBe(true);
+  });
+});
+
+describe("TrustedProxy.clientAddressBy", () => {
+  afterEach(() => TrustedProxy.reset());
+  const chain = headers({ "x-forwarded-for": "198.51.100.7, 203.0.113.9, 10.0.0.3", "x-real-ip": "198.51.100.66" });
+
+  test("reads the words of AKAN_TRUSTED_PROXIES for one answer, and leaves the server's list and verdicts alone", () => {
+    TrustedProxy.configure("203.0.113.0/24, 10.0.0.3");
+    const general = () => [
+      TrustedProxy.clientAddress(chain, "10.0.0.3"),
+      TrustedProxy.isTrusted("10.0.0.2"),
+      TrustedProxy.isListed("203.0.113.9"),
+    ];
+    expect(general()).toEqual(["198.51.100.7", false, true]);
+    expect(TrustedProxy.clientAddressBy("private", chain, "10.0.0.2")).toBe("203.0.113.9");
+    expect(TrustedProxy.clientAddressBy("10.0.0.2", chain, "10.0.0.2")).toBe("10.0.0.3");
+    expect(TrustedProxy.clientAddressBy("private, 203.0.113.0/24", chain, "10.0.0.2")).toBe("198.51.100.7");
+    expect(TrustedProxy.clientAddressBy("none", chain, "10.0.0.2")).toBe("10.0.0.2");
+    expect(TrustedProxy.clientAddressBy("*", chain, "203.0.113.1")).toBe("198.51.100.66");
+    expect(general()).toEqual(["198.51.100.7", false, true]);
+  });
+
+  test("trusts loopback alone by a list that names nothing, never the ranges an unset AKAN_TRUSTED_PROXIES means", () => {
+    for (const proxies of ["", " ", ",", undefined as unknown as string, "office"]) {
+      expect(TrustedProxy.clientAddressBy(proxies, chain, "10.0.0.2")).toBe("10.0.0.2");
+      expect(TrustedProxy.clientAddressBy(proxies, chain, "::1")).toBe("10.0.0.3");
+    }
+  });
+
+  test("reads a list once, and names a word it cannot read", () => {
+    const { lines, stop } = captureWarnings();
+    try {
+      for (let call = 0; call < 3; call += 1) TrustedProxy.clientAddressBy("10.0.0.2, ofice", chain, "10.0.0.2");
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('getClientIp({ proxies }) entry "ofice"');
+      //? More lists than are kept: each still gives its own answer.
+      for (let idx = 0; idx < 200; idx += 1) {
+        expect(TrustedProxy.clientAddressBy(`172.20.0.${idx}`, chain, `172.20.0.${idx}`)).toBe("10.0.0.3");
+        expect(TrustedProxy.clientAddressBy(`172.20.0.${idx}`, chain, "172.20.1.1")).toBe("172.20.1.1");
+      }
+    } finally {
+      stop();
+    }
   });
 });

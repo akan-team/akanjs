@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export interface LogQuery {
     minSev?: number;
     text?: string;
@@ -17,6 +18,7 @@ export interface LogQuery {
     limit?: number;
 }
 
+/** @internal */
 export declare class LogQueryMatcher {
     readonly query: LogQuery;
     constructor(query: LogQuery);

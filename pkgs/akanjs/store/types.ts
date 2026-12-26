@@ -33,6 +33,7 @@ export interface SetGetWritable<WritableState = any, State = WritableState> {
   get: () => State;
   pick: PickFunc<State>;
 }
+/** @internal */
 export interface SetPick<State = any> {
   set: (setState: Partial<State> | ((state: State) => void)) => void;
   pick: PickFunc<State>;

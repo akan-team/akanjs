@@ -47,6 +47,7 @@ class TreeSourceLister implements SourceLister {
 export class WorkspaceSourceFiles {
   readonly #workspaceRoot: string;
   readonly #lister: SourceLister;
+  readonly #lists = new Map<string, Promise<string[]>>();
   readonly #parsed = new Map<string, Promise<SourceFileInfo>>();
 
   constructor(workspaceRoot: string, lister: SourceLister = new DiskSourceLister(workspaceRoot)) {
@@ -69,8 +70,14 @@ export class WorkspaceSourceFiles {
   }
 
   async listAll(dirs: string[]) {
-    const files = new Set((await Promise.all(dirs.map((dir) => this.#lister.list(dir)))).flat());
+    const files = new Set((await Promise.all(dirs.map((dir) => this.#list(dir)))).flat());
     return [...files].sort(byCodeUnit);
+  }
+
+  #list(dir: string) {
+    const listed = this.#lists.get(dir) ?? this.#lister.list(dir);
+    this.#lists.set(dir, listed);
+    return listed;
   }
 
   async text(file: string) {
@@ -89,11 +96,15 @@ export class WorkspaceSourceFiles {
   async #parse(file: string): Promise<SourceFileInfo> {
     const content = await this.#lister.read(file);
     const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+    let sourceFile: ts.SourceFile | null = null;
     return {
       file,
       absolutePath: path.join(this.#workspaceRoot, file),
       content,
-      sourceFile: parseSource(file, content, scriptKind),
+      get sourceFile() {
+        sourceFile ??= parseSource(file, content, scriptKind);
+        return sourceFile;
+      },
     };
   }
 }

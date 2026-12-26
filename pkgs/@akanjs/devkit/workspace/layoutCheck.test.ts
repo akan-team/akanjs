@@ -39,6 +39,17 @@ describe("LayoutCheck", () => {
     ).toEqual([]);
   });
 
+  test("takes a file for each language in an app alone", async () => {
+    expect(await reportOf("app", ["lib/__locale/ja.json", "lib/__locale/pt-BR.json"])).toEqual([]);
+    expect(await reportOf("app", ["lib/__locale/ja.ts", "lib/__locale/ja/task.json"])).toEqual([
+      "apps/demo/lib/__locale/ja [akan.layout.lib-internal-folder] this folder holds one <lang>.json for each language",
+      "apps/demo/lib/__locale/ja.ts [akan.layout.lib-internal-folder] this folder holds one <lang>.json for each language",
+    ]);
+    expect(await reportOf("lib", ["lib/__locale/ja.json"])).toEqual([
+      "libs/demo/lib/__locale [akan.layout.lib-internal-folder] a lib's texts stay in its dictionaries; the app that adds a language or rewords a text holds the file",
+    ]);
+  });
+
   test("leaves alone the cache a type checker writes beside a tsconfig", async () => {
     const caches = ["tsconfig.tsbuildinfo", "tsconfig.bun-check.tsbuildinfo", "tsconfig.spec.bun-check.tsbuildinfo"];
     expect(await reportOf("app", ["tsconfig.json", ...caches])).toEqual([]);

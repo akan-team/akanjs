@@ -5,6 +5,7 @@ import type { CacheDatabase, QueryMethodPart } from "./database";
 import type { DataLoader } from "./dataLoader";
 import type { DocumentGroup, GroupOptions, LatestPerOptions } from "./documentGroup";
 import type {
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentQuery,
   DocumentScopeOptions,
@@ -101,10 +102,10 @@ export type Mdl<
   updateMany(
     query: _RawQuery,
     update: DocumentUpdateInput<_RawDoc>,
-    options?: DocumentScopeOptions & DocumentTouchOptions,
+    options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
   ): Promise<UpdateResult>;
   removeOne(query: _RawQuery): Promise<UpdateResult>;
-  removeMany(query: _RawQuery): Promise<UpdateResult>;
+  removeMany(query: _RawQuery, options?: DocumentBatchOptions): Promise<UpdateResult>;
   /** Deletes every row the query matches, removed ones too, and answers how many: no hook, cascade or undo. */
   purgeMany(query: _RawQuery, options?: DocumentPurgeOptions): Promise<number>;
   updateById(id: string, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;

@@ -45,6 +45,8 @@ export class McpSchemaCheck {
   }
 
   readonly #ajv = new Map<McpProtocolVersion, Ajv>();
+  /** What each tool listed so far says its result is. */
+  readonly #outputs = new Map<string, AnySchema | undefined>();
   /** Answers compared so far, by revision. */
   readonly checked = new Map<McpProtocolVersion, number>();
 
@@ -56,7 +58,7 @@ export class McpSchemaCheck {
     }
   }
 
-  /** The same routes, whose POST throws for an answer the revision's schema does not admit. */
+  /** The same routes, whose POST throws for an answer the revision's schema, or the tool's own, does not admit. */
   routes(routes: PostRoutes): PostRoutes {
     return Object.fromEntries(
       Object.entries(routes).map(([path, handlers]) => {
@@ -94,9 +96,23 @@ export class McpSchemaCheck {
     const definition = McpSchemaCheck.#results[String(asked.method)];
     if (!definition) return [`no result is defined for ${String(asked.method)}`];
     return [
+      ...this.#againstTool(asked, message.result as Message),
       ...this.#errors(version, isPrior ? "JSONRPCResponse" : "JSONRPCResultResponse", message),
       ...this.#errors(version, definition, message.result),
     ];
+  }
+
+  #againstTool(asked: Message, result: Message): string[] {
+    if (asked.method === "tools/list")
+      for (const tool of result.tools as { name: string; outputSchema?: AnySchema }[])
+        this.#outputs.set(tool.name, tool.outputSchema);
+    const name = (asked.params as Message | undefined)?.name;
+    const schema = asked.method === "tools/call" ? this.#outputs.get(String(name)) : undefined;
+    //? A router with `outputSchema: "none"` may answer after one that published a schema for the tool.
+    if (!schema || result.structuredContent === undefined) return [];
+    const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false });
+    if (ajv.validate(schema, result.structuredContent)) return [];
+    return [`${String(name)} breaks its outputSchema: ${ajv.errorsText()}`];
   }
 
   #errors(version: McpProtocolVersion, definition: string, value: unknown): string[] {

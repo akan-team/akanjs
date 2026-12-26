@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export interface DevSurface {
     readonly path: string;
     readonly gate: DevSurfaceGate;
@@ -10,8 +11,10 @@ export interface DevSurface {
     readonly productionSetting?: string;
 }
 
+/** @internal */
 export type DevSurfaceGate = "devBuild" | "devtools";
 
+/** @internal */
 export declare class DevSurfaces {
     static readonly all: readonly DevSurface[];
     static readonly reservedPrefixes: readonly string[];

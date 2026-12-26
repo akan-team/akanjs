@@ -24,6 +24,8 @@ export interface RouteRuntimeDictionaryFallback {
   line?: number;
   why: string;
   routes: string[];
+  //? The file those routes open by `import()`: they load every text once it opens, not before.
+  late?: string;
 }
 
 const count = (items: readonly unknown[], one: string, many = `${one}s`) =>
@@ -94,12 +96,12 @@ export class RouteRuntimeReport {
     ];
   }
 
-  static #dictionaryLines({ file, line, why, routes }: RouteRuntimeDictionaryFallback): string[] {
+  static #dictionaryLines({ file, line, why, routes, late }: RouteRuntimeDictionaryFallback): string[] {
     const more =
       routes.length > RouteRuntimeReport.shown ? `, and ${routes.length - RouteRuntimeReport.shown} more` : "";
     return [
       `  [dictionary] ${file}${line ? `:${line}` : ""} ${why}`,
-      `    ${count(routes, "route")} ${routes.length === 1 ? "loads" : "load"} every text of the page dictionary: ${routes.slice(0, RouteRuntimeReport.shown).join(", ")}${more}`,
+      `    ${count(routes, "route")} ${routes.length === 1 ? "loads" : "load"} every text of the page dictionary${late ? ` once ${late} opens` : ""}: ${routes.slice(0, RouteRuntimeReport.shown).join(", ")}${more}`,
     ];
   }
 

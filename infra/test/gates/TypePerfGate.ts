@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Gate, GateRow, Measurements } from "./gate";
+import type { Gate, GateReference, GateRow, Measurements } from "./gate";
 
 /**
  * How much work the type checker does on a fixed app: instantiations and types, read off `tsc --extendedDiagnostics`.
@@ -8,7 +8,6 @@ import type { Gate, GateRow, Measurements } from "./gate";
  */
 export class TypePerfGate implements Gate {
   readonly name = "type-perf";
-  readonly recordsBaseline = true;
   static readonly #tolerance = 1.05;
   readonly #root: string;
   readonly #app: string;
@@ -64,7 +63,11 @@ export class TypePerfGate implements Gate {
     };
   }
 
-  check(measured: Measurements, baseline: Measurements | undefined): GateRow[] {
+  toRecord(measured: Measurements) {
+    return measured;
+  }
+
+  check(measured: Measurements, { recorded: baseline }: GateReference): GateRow[] {
     const gated = (metric: "instantiations" | "types"): GateRow => {
       const recorded = baseline?.[metric] ?? null;
       return {

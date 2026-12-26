@@ -2,6 +2,7 @@ import { FailureCode } from "./failureCode";
 import { isRecord } from "./isRecord";
 import { MCP_LEGACY_PRIOR_VERSION } from "./mcpVersions";
 
+/** @internal */
 export interface McpWireRequest {
   jsonrpc: "2.0";
   id?: number;
@@ -9,17 +10,22 @@ export interface McpWireRequest {
   params?: unknown;
 }
 
+/** @internal */
 export interface McpWireAnswer {
   result?: Record<string, unknown>;
   error?: { code?: number; message?: string; data?: unknown };
 }
 
+/** @internal */
 export interface McpWireHeaders {
   token?: string | null;
   sessionId?: string;
+  /** The revision agreed on; before that, the one `initialize` asks for. */
+  version?: string;
   extra?: Record<string, string>;
 }
 
+/** @internal */
 export class McpWire {
   static readonly protocolVersion = MCP_LEGACY_PRIOR_VERSION;
 
@@ -39,12 +45,12 @@ export class McpWire {
     };
   }
 
-  static headers({ token, sessionId, extra }: McpWireHeaders = {}): Record<string, string> {
+  static headers({ token, sessionId, version, extra }: McpWireHeaders = {}): Record<string, string> {
     return {
       "content-type": "application/json",
       //? Streamable HTTP lets a server answer either way; a client that omits the SSE type gets a 406.
       accept: "application/json, text/event-stream",
-      "mcp-protocol-version": McpWire.protocolVersion,
+      "mcp-protocol-version": version ?? McpWire.protocolVersion,
       ...extra,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(sessionId ? { "mcp-session-id": sessionId } : {}),
@@ -68,10 +74,13 @@ export class McpWire {
     return isRecord(value) ? value : undefined;
   }
 
-  //? Matched by id, as a stream may carry other messages first; a request the server could not read errs under id null.
+  //? Matched by id, as a stream may carry other messages first; a request the server could not read errs under id null,
+  //? or under none.
   static #answers(message: Record<string, unknown> | undefined, id: number): boolean {
     if (!message || "method" in message) return false;
-    return message.id === id ? "result" in message || "error" in message : message.id === null && "error" in message;
+    return message.id === id
+      ? "result" in message || "error" in message
+      : (message.id ?? null) === null && "error" in message;
   }
 
   static #eventsOf(text: string): string[] {

@@ -137,7 +137,7 @@ export const RichInput = ({
         suppressContentEditableWarning
       />
       {draft ? null : (
-        <span className="pointer-events-none absolute inset-0 px-3 py-1.5 text-sm text-foreground/40 select-none pointer-coarse:text-base">
+        <span className="pointer-events-none absolute inset-0 px-3 py-1.5 text-sm text-foreground/60 select-none pointer-coarse:text-base">
           {placeholder}
         </span>
       )}

@@ -127,3 +127,90 @@ describe("a run that lasts past its next tick", () => {
     running.resolve();
   });
 });
+
+describe("the lease of a quick interval", () => {
+  const openLease = () => {
+    let lease: { owner: string; endsAt: number } | null = null;
+    /** What one server sees of the cache they share; it asks for nothing while its process stands `still`. */
+    const cacheOf = (still: () => Promise<void> = async () => undefined) => ({
+      acquireLease: async (_topic: string, _key: string, owner: string, ttlMs: number) => {
+        await still();
+        if (lease && lease.owner !== owner && lease.endsAt > Date.now()) return false;
+        lease = { owner, endsAt: Date.now() + ttlMs };
+        return true;
+      },
+      releaseLease: async () => undefined,
+    });
+    return { cacheOf, take: (owner: string | null) => (lease = owner ? { owner, endsAt: Infinity } : null) };
+  };
+
+  test("lasts while its server stands still for three seconds, so no other runs the job too", async () => {
+    const { cacheOf } = openLease();
+    let still = Promise.resolve();
+    let running = 0;
+    let overlap = 0;
+    const runs: string[] = [];
+    const [first, second] = [createScheduler(), createScheduler()];
+    Object.assign(first.scheduler, { cache: cacheOf(() => still) });
+    Object.assign(second.scheduler, { cache: cacheOf() });
+    for (const [name, { scheduler }] of Object.entries({ first, second }))
+      scheduler.registerInterval("poll", 100, async () => {
+        runs.push(name);
+        running += 1;
+        overlap = Math.max(overlap, running);
+        await Bun.sleep(12_000);
+        running -= 1;
+      });
+    await pass(150);
+    expect(runs).toEqual(["first"]);
+    const goesOn = Promise.withResolvers<void>();
+    still = goesOn.promise;
+    await pass(3_000);
+    goesOn.resolve();
+    await pass(20_000);
+    expect(overlap).toBe(1);
+    expect(runs.length).toBeGreaterThanOrEqual(2);
+    expect([...first.warnings, ...second.warnings].filter((line) => line.includes("another instance"))).toEqual([]);
+  });
+
+  test("ends with the period once the job is done, so another server takes over at the next one", async () => {
+    const { cacheOf } = openLease();
+    const runs: [name: string, at: number][] = [];
+    const startedAt = Date.now();
+    const [first, second] = [createScheduler(), createScheduler()];
+    for (const [name, { scheduler }] of Object.entries({ first, second })) {
+      Object.assign(scheduler, { cache: cacheOf() });
+      scheduler.registerInterval("poll", 100, async () => {
+        runs.push([name, Date.now() - startedAt]);
+        await Bun.sleep(runs.length === 2 ? 130 : 30);
+      });
+    }
+    await pass(450);
+    expect(runs).toEqual([
+      ["first", 100],
+      ["first", 200],
+      ["first", 400],
+    ]);
+    await first.scheduler.onDestroy();
+    await pass(100);
+    expect(runs.at(-1)).toEqual(["second", 500]);
+  });
+
+  test("is taken again after it lapsed while nobody else has it, and says once that another server has it", async () => {
+    const { cacheOf, take } = openLease();
+    const { scheduler, warnings } = createScheduler();
+    Object.assign(scheduler, { cache: cacheOf() });
+    const running = Promise.withResolvers<void>();
+    const lost = () => warnings.filter((line) => line.includes("interval:poll runs on another instance too"));
+    scheduler.registerInterval("poll", 100, async () => await running.promise);
+    await pass(100);
+    take(null);
+    await pass(2_000);
+    expect(lost()).toEqual([]);
+    take("another server");
+    await pass(10_000);
+    expect(lost()).toHaveLength(1);
+    running.resolve();
+    await pass(0);
+  });
+});

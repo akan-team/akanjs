@@ -22,9 +22,9 @@ const timedLayout = (name: string) =>
     );
   });
 
-const failingLayout = (fail: () => never) =>
+const failingLayout = (fail: () => never, afterMs: number) =>
   layout().render(async ({ children }) => {
-    await Bun.sleep(20);
+    if (afterMs) await Bun.sleep(afterMs);
     fail();
     return <section>{children}</section>;
   });
@@ -33,6 +33,21 @@ const failingPage = (message: string) =>
   page().render(async () => {
     throw new Error(message);
   });
+
+const failingLevels = (folder: string, afterMs: number): PagesContext => ({
+  [`./${folder}/redirected/_layout.tsx`]: async () => ({
+    default: failingLayout(() => router.redirect("/target"), afterMs),
+  }),
+  [`./${folder}/redirected/_index.tsx`]: async () => ({ default: failingPage("page below a redirect") }),
+  [`./${folder}/missing/_layout.tsx`]: async () => ({ default: failingLayout(() => router.notFound(), afterMs) }),
+  [`./${folder}/missing/_index.tsx`]: async () => ({ default: failingPage("page below a not-found") }),
+  [`./${folder}/broken/_layout.tsx`]: async () => ({
+    default: failingLayout(() => {
+      throw new Error("layout broke");
+    }, afterMs),
+  }),
+  [`./${folder}/broken/_index.tsx`]: async () => ({ default: failingPage("page below a failure") }),
+});
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () => ({
@@ -47,16 +62,8 @@ export const pages: PagesContext = {
       return <p>{`page ${start} ${at()}`}</p>;
     }),
   }),
-  "./redirected/_layout.tsx": async () => ({ default: failingLayout(() => router.redirect("/target")) }),
-  "./redirected/_index.tsx": async () => ({ default: failingPage("page below a redirect") }),
-  "./missing/_layout.tsx": async () => ({ default: failingLayout(() => router.notFound()) }),
-  "./missing/_index.tsx": async () => ({ default: failingPage("page below a not-found") }),
-  "./broken/_layout.tsx": async () => ({
-    default: failingLayout(() => {
-      throw new Error("layout broke");
-    }),
-  }),
-  "./broken/_index.tsx": async () => ({ default: failingPage("page below a failure") }),
+  ...failingLevels("at-once", 0),
+  ...failingLevels("later", 20),
   "./failing/_layout.tsx": async () => ({
     default: layout().render(async ({ children }) => {
       await Bun.sleep(20);

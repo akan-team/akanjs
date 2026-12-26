@@ -3,6 +3,7 @@ import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeJson } from "../test/testHelpers";
 import { WorkspaceVersionCheck } from "./workspaceVersionCheck";
+import { WorkspaceVersions } from "./workspaceVersions";
 
 const makeRoot = tempDirs("akan-version-check-");
 const argv = (...args: string[]) => ["bun", "akan", ...args];
@@ -74,7 +75,7 @@ describe("WorkspaceVersionCheck", () => {
     await mkdir(path.join(root, "node_modules"), { recursive: true });
     await symlink(path.join(root, "pkgs/akanjs"), path.join(root, "node_modules/akanjs"), "dir");
 
-    expect(WorkspaceVersionCheck.installedAkanVersion(root)).toBeNull();
+    expect(WorkspaceVersions.installedAkan(root)).toBeNull();
     expect(WorkspaceVersionCheck.warning("3.1.0", argv("sync", "demo"), root)).toBeNull();
   });
 

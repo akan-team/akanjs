@@ -159,8 +159,23 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Contacts & Calendar", ko: "연락처와 캘린더" }),
+            href: "/cheatsheet/mobile/contacts",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
+            href: "/cheatsheet/mobile/purchase",
+            audience: "both",
+          },
+          {
             name: l.trans({ en: "Widgets", ko: "위젯" }),
             href: "/cheatsheet/mobile/widgets",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Background", ko: "백그라운드" }),
+            href: "/cheatsheet/mobile/background",
             audience: "agent",
           },
           {

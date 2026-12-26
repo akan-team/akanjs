@@ -13,6 +13,7 @@ import {
   type WebProxyRunResult,
 } from "./types";
 
+/** @internal */
 export const copyBunRequestFields = (target: Request, source: Request): Request => {
   SignalContext.carryClientIp(target, source);
   HttpPeer.carry(target, source);
@@ -25,9 +26,13 @@ export const copyBunRequestFields = (target: Request, source: Request): Request 
       writable: true,
     });
   }
+  //? Read from the request Bun dispatched, whose cookies are the ones it writes into the answer.
+  if (target !== source && "cookies" in source)
+    Object.defineProperty(target, "cookies", { configurable: true, get: () => (source as Bun.BunRequest).cookies });
   return target;
 };
 
+/** @internal */
 export class WebProxyRunner {
   readonly #proxies: Array<{ proxy: WebProxy; matcher?: WebProxyMatcher }>;
 

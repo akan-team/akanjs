@@ -1,4 +1,5 @@
 import { modelNames } from "akanjs/common";
+import { localNamesOf } from "../transforms/moduleRecord";
 import { forEachChild, getModifiers, ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 
@@ -43,7 +44,7 @@ export class StoreSource {
 
   constructor({ file, sourceFile }: Pick<SourceFileInfo, "file" | "sourceFile">) {
     this.file = file;
-    this.#fetchNames = StoreSource.#fetchBindingsOf(sourceFile);
+    this.#fetchNames = localNamesOf(sourceFile, "fetch");
     for (const statement of sourceFile.statements) {
       if (!ts.isClassDeclaration(statement) || !statement.name) continue;
       const refName = StoreSource.#refNameOf(statement);
@@ -143,18 +144,5 @@ export class StoreSource {
       }
     }
     return undefined;
-  }
-
-  static #fetchBindingsOf(sourceFile: ts.SourceFile) {
-    const names = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      for (const element of bindings.elements)
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === "fetch")
-          names.add(element.name.text);
-    }
-    return names;
   }
 }

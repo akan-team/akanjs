@@ -17,6 +17,7 @@ import type { Account } from "akanjs/fetch";
 import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie } from "akanjs/fetch";
 import { readPageCookies, writePageCookie } from "../common/pageStorage";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
+import { waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
 import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
@@ -136,7 +137,7 @@ const sentAuthToken = (): string | undefined => {
     return (fetch.instance as { jwt?: string | null } | undefined)?.jwt ?? undefined;
   } catch {
     // No client runtime is registered yet, so nothing has been sent.
-    return undefined;
+    return waitingJwt();
   }
 };
 
@@ -180,6 +181,7 @@ export const getAccount = <AddData = unknown>(): Account<AddData> => {
   const jwt = getAuthToken() ?? bearerTokenOf(getHeader("authorization")) ?? getSessionClaims();
   return jwt && isOwnAuthToken(jwt) ? decodeJwtPayload<Account<AddData>>(jwt) : defaultAccount;
 };
+/** @internal */
 export interface GetOption {
   unauthorize: string;
 }
@@ -189,6 +191,8 @@ interface SetAuthOption {
 export interface AuthEventDetail {
   /** Another tab moved this one to another account, or signed it out: its stores still hold the records of the one before. */
   fromTab: boolean;
+  /** The person signed out. Without it nobody is signed in because the session ended by itself. */
+  signedOut?: boolean;
 }
 declare global {
   interface WindowEventMap {
@@ -197,11 +201,14 @@ declare global {
 }
 //? Kept, not read back when needed: another tab's sign-out has already changed the cookies this tab would read.
 let actingToken: string | undefined;
+let isSigningOut = false;
 export const heldToken = () => getAuthToken() ?? getSessionClaims();
 export const announceAuth = (detail: AuthEventDetail = { fromTab: false }) => {
   if (typeof window === "undefined") return;
   actingToken = heldToken();
-  window.dispatchEvent(new CustomEvent("akan:auth", { detail }));
+  const signedOut = isSigningOut;
+  isSigningOut = false;
+  window.dispatchEvent(new CustomEvent("akan:auth", { detail: { ...detail, ...(signedOut ? { signedOut } : {}) } }));
 };
 //? A socket authenticates at its handshake, so one opened before the server set the session cookies stays signed out.
 export const reopenSocket = () => {
@@ -326,6 +333,7 @@ export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
 /** Has the form drafts of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
 export const noteSignOut = () => {
   if (typeof window === "undefined") return;
+  isSigningOut = true;
   try {
     localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
   } catch {

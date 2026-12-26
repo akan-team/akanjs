@@ -240,6 +240,8 @@ class AkanNativeBridge(private val webView: WebView) {
         }
         try {
             plugin.handle(call)
+        } catch (e: AkanNativeNoWindow) {
+            call.reject(AkanNativeErrorCode.UNSUPPORTED, "$pluginId.$method needs a window on the screen")
         } catch (e: Exception) {
             Log.e(TAG, "$pluginId.$method failed", e)
             call.reject(AkanNativeErrorCode.INTERNAL, e.toString())
@@ -366,6 +368,14 @@ class AkanNativeBridge(private val webView: WebView) {
     }
 
     private fun host(call: AkanNativeCall) {
+        when (call.method) { // what an earlier run ended with (packages/core/src/ends.ts)
+            "ends" -> return AkanNativeEnds.read { call.resolve(JSONObject().put("ends", it)) }
+            "endsSent" -> {
+                val at = call.args.optJSONArray("at") ?: JSONArray()
+                AkanNativeEnds.sent((0 until at.length()).map(at::optLong))
+                return call.resolve()
+            }
+        }
         // AkanNativeFeatures.DEV is a constant: release builds (false) lose these methods and what only they
         // reach (AkanNativeVectors) in R8 (architecture review stage 6).
         if (!AkanNativeFeatures.DEV || !dev) return call.reject(AkanNativeErrorCode.NOT_FOUND, "unknown host method ${call.method}")

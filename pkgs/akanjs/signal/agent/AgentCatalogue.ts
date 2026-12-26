@@ -2,10 +2,13 @@ import { mcpBaseVerbOf, sliceNames } from "akanjs/common";
 import { GeneratedEndpoints } from "akanjs/fetch";
 import type { SerializedEndpoint, SerializedSignal, SerializedSlice } from "../types";
 
+/** @internal */
 export type AgentOrigin = "base" | "slice" | "endpoint";
 
+/** @internal */
 export type AgentBaseVerb = NonNullable<ReturnType<typeof mcpBaseVerbOf>>;
 
+/** @internal */
 export interface AgentCandidate {
   refName: string;
   key: string;
@@ -28,12 +31,13 @@ export interface AgentUndescribed {
   reason: string;
 }
 
+/** @internal */
 export interface AgentCatalogueOptions {
   resolveDescription?: (key: string) => string | undefined;
   excludeSignals?: string[];
 }
 
-/** The audience-independent half of a catalogue: enumeration, stable order, one name per entry, dictionary text. */
+/** @internal The audience-independent half of a catalogue: enumeration, stable order, one name per entry, dictionary text. */
 export class AgentCatalogue {
   /** Sorted, because clients cache a catalogue and an LLM prompt cache keys on its exact text. */
   static candidates(

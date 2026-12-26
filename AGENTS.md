@@ -35,11 +35,14 @@ by `akan agent install`; edit anything outside the markers freely.
   fails. Removing one lowers the section in the same change: `akan verify akanjs` writes it, and CI fails until it is
   committed. A new or changed code goes into the `errorCodes` guideline with `bun run error:codes`; the devkit test
   fails while it is stale.
+- CI compares the size of a build, a page and an agent document with the base's, and refuses a branch that adds much. A
+  growth on purpose has a line in a commit message, `Grows: server.js by 12 KB: <why>`; no recorded number changes
+  (`Sizes` in `pkgs/akanjs/CONTRIBUTING.md`). `bun run agent:budget` checks the documents after a guideline change.
 - `akan verify @akanjs/cli` lints and typechecks one package. Tests run with `bun run akan test <pkg> [files]` from
   the root, which also removes what they leave in the temp folder; never plain `bun test` from the root.
-- `apps/akan/public/llms/**` and `llms-full.txt` mirror the docs pages under `apps/akan/page/(docs)`. After changing
-  a docs page run `bun apps/akan/script/generateLlms.ts` (after `akan sync akan` in a fresh checkout) and commit the
-  result; CI's `Sync is clean` job fails while the mirror is behind. After a change to a sample run
+- The docs site serves `docs-search-index.json`, `llms.txt`, `llms-full.txt` and `llms/**` from `apps/akan/public`.
+  `bun run docs:files` writes them from `apps/akan/page/(docs)`: the deploy runs it, and so do you before you open the
+  search or the MCP tools of a local site. They are git-ignored; never commit one. After a change to a sample run
   `checkDocsSamples.ts`, which typechecks every one, and `checkDocsQuotes.ts` beside it. A name a changeset adds stands
   on a docs page or in `docsNamesAllowlist.json`, an `API-breaking:` one on the upgrade page: `checkDocsNames.ts --base <branch>`.
 - The managed block below, `.claude/rules/akan/`, `.cursor/rules/akan-*.mdc`, `.claude/skills/` and
@@ -47,7 +50,7 @@ by `akan agent install`; edit anything outside the markers freely.
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.
 
 <!-- akan:agent:start -->
-<!-- akan:agent:version 4.0.0 -->
+<!-- akan:agent:version 4.0.2 -->
 
 ## Workspace
 
@@ -203,7 +206,7 @@ as any other agent does before editing a match.
 | `{apps,libs}/**/*.{service,signal,document}.ts`, `{apps,libs}/**/srvkit/**` | `server.md` |
 | `{apps,libs}/**/*.tsx`, `{apps,libs}/**/page/**` | `ssr.md` |
 | `{apps,libs}/**/*.tsx`, `{apps,libs}/**/*.css`, `{apps,libs}/*/ui/Recipe/**` | `style.md` |
-| `{apps,libs}/**/*.{test,spec}.ts` | `test.md` |
+| `{apps,libs}/**/*.{test,spec}.{ts,tsx}` | `test.md` |
 | `{apps,libs}/**/*.{ts,tsx}` | `ts.md` |
 | `{apps,libs}/**/*.tsx` | `tsx.md` |
 

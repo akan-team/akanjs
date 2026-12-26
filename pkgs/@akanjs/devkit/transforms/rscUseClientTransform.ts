@@ -1,10 +1,9 @@
 import path from "node:path";
-import { parseSourceWithoutParents, ts } from "../util/typescript";
-import { isUseClient, loaderFor } from "./moduleSyntax";
+import { ModuleRecord } from "./moduleRecord";
+import { isUseClient } from "./moduleSyntax";
 
 const IMPLICIT_ROOT_LAYOUT_RE =
   /[/\\]\.akan[/\\]generated[/\\](?:implicit-root-layout|root-layouts[/\\][^/\\]*__root_layout)\.(tsx|ts|jsx|js)$/;
-const STAR_REEXPORT_HINT_RE = /\bexport\s*\*\s*from\b/;
 
 export interface UseClientTransformArgs {
   path: string;
@@ -17,32 +16,13 @@ export function toClientReferencePath(absPath: string, workspaceRoot: string): s
   return path.relative(path.resolve(workspaceRoot), path.resolve(absPath)).split(path.sep).join("/");
 }
 
-const starReexportSpecifiers = (source: string, filePath: string) =>
-  parseSourceWithoutParents(filePath, source)
-    .statements.filter(
-      (statement): statement is ts.ExportDeclaration & { moduleSpecifier: ts.StringLiteral } =>
-        ts.isExportDeclaration(statement) &&
-        !statement.exportClause &&
-        !statement.isTypeOnly &&
-        !!statement.moduleSpecifier &&
-        ts.isStringLiteral(statement.moduleSpecifier),
-    )
-    .map((statement) => statement.moduleSpecifier.text);
-
-//? The transpiler takes a text without its path, and says `input.tsx` of any it cannot parse.
-const inFile = (error: unknown, filePath: string) => {
-  for (const message of error instanceof AggregateError ? error.errors : [error]) {
-    const { position } = message as { position?: { file: string } | null };
-    if (position) position.file = filePath;
-  }
-  return error;
-};
-
 // `Bun.Transpiler.scan` reports no name through `export *`, so the server could register none of a star's names as
 // client references; they would be undefined in a server component. Refused as Next.js refuses it.
 export const scanUseClientExports = (source: string, filePath: string, workspaceRoot?: string): string[] => {
-  const stars =
-    isUseClient(source) && STAR_REEXPORT_HINT_RE.test(source) ? starReexportSpecifiers(source, filePath) : [];
+  const record = ModuleRecord.of(filePath, source);
+  const stars = (isUseClient(source) ? record.reexports : []).flatMap(({ isType, names, namespace, specifier }) =>
+    isType || names || namespace ? [] : [specifier],
+  );
   if (stars.length) {
     const file = workspaceRoot ? toClientReferencePath(filePath, workspaceRoot) : filePath;
     const listed = stars.slice(0, 3).map((specifier) => `\`export * from ${JSON.stringify(specifier)}\``);
@@ -52,11 +32,7 @@ export const scanUseClientExports = (source: string, filePath: string, workspace
         `declares, and a star re-export declares none. Re-export them by name — \`export { … } from ${JSON.stringify(stars[0])}\`.`,
     );
   }
-  try {
-    return new Bun.Transpiler({ loader: loaderFor(filePath) }).scan(source).exports;
-  } catch (error) {
-    throw inFile(error, filePath);
-  }
+  return [...record.exports];
 };
 
 /** `null` unless `source` is a `"use client"` module; the stub source is valid under loader `"ts"`. */

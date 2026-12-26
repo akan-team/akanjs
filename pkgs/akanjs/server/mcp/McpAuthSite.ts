@@ -1,5 +1,5 @@
 import { AppHosts } from "akanjs/common";
-import { ForwardedPrefix } from "../forwardedPrefix";
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import type { McpAuthResource } from "./McpAuth";
 
 export interface McpAuthSiteProps {
