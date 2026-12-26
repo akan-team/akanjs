@@ -33,25 +33,43 @@ const asked = (result: () => unknown) => {
   return request;
 };
 
-const objectStore = () => ({
-  getAll: () => asked(() => [...rows.values()]),
-  delete: (id: string) => asked(() => rows.delete(id)),
-  put: (row: Kept) =>
-    asked(() => {
-      if (isFull && row.files.length) throw new Error("QuotaExceededError");
-      rows.set(row.id, row);
-    }),
-});
+/** As in a browser, a row is written when its transaction ends, and that is when a full disk is found out. */
+const transaction = () => {
+  const written: Kept[] = [];
+  const deleted: string[] = [];
+  const own: { error: Error | null; oncomplete?: () => void; onabort?: () => void } = { error: null };
+  setTimeout(() => {
+    if (isFull && written.some(({ files }) => files.length)) {
+      own.error = new Error("QuotaExceededError");
+      own.onabort?.();
+      return;
+    }
+    for (const row of written) rows.set(row.id, row);
+    for (const id of deleted) rows.delete(id);
+    own.oncomplete?.();
+  });
+  const store = {
+    transaction: own,
+    getAll: () => asked(() => [...rows.values()]),
+    delete: (id: string) => asked(() => void deleted.push(id)),
+    put: (row: Kept) => asked(() => void written.push(row)),
+  };
+  return { objectStore: () => store };
+};
 
 beforeEach(() => {
   rows = new Map();
   isFull = false;
   host = installMockHost({ platform: "web" });
-  const localStorage = { getItem: () => null };
+  const window = {
+    localStorage: { getItem: () => null },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  };
   Object.assign(globals, {
-    window: { localStorage },
+    window,
     indexedDB: {
-      open: () => asked(() => ({ transaction: () => ({ objectStore }) })),
+      open: () => asked(() => ({ transaction })),
       databases: async () => [{ name: "akan-incoming" }],
     },
   });
@@ -191,6 +209,15 @@ describe("the worker", () => {
     expect(rows.size).toBe(0);
   });
 
+  test("tells a page that is open: a film is kept long after the page of the next share opened", async () => {
+    const heard = Promise.withResolvers<void>();
+    const stop = incoming.listen("changed", () => heard.resolve());
+    await workerOf(target)(target.action, { form: formOf([png("cat.png")]) });
+    await heard.promise;
+    expect((await incoming.list()).items).toHaveLength(1);
+    stop();
+  });
+
   test("names what it leaves out: another type, one too many, one there is no room for", async () => {
     const post = workerOf(target);
     const files = [
@@ -214,15 +241,58 @@ describe("the worker", () => {
     });
   });
 
+  test("one the browser could not read, which it hands over empty, is named and not kept", async () => {
+    const film = new File([], "film.png", { type: "image/png" });
+    await workerOf(target)(target.action, { form: formOf([png("cat.png"), film]) });
+    const { items } = await incoming.list();
+    expect(items[0]?.files.map(({ name }) => name)).toEqual(["cat.png"]);
+    expect(items[0]?.skipped).toEqual([{ name: "film.png", reason: "size" }]);
+  });
+
   test("holds a bounded number of shares, and nothing of an empty form", async () => {
     const post = workerOf(target);
     await post(target.action, { form: formOf([new File([], "")]) });
     expect(rows.size).toBe(0);
     for (let index = 0; index < 105; index++)
       await post(target.action, { form: formOf([], { "akan-share-text": `text ${index}` }) });
-    expect(rows.size).toBe(100);
+    expect(rows.size).toBe(101);
     await post(target.action, { form: formOf([], { "akan-share-text": "x".repeat(1_000_001) }) });
-    expect(rows.size).toBe(100);
+    expect(rows.size).toBe(101);
+  });
+
+  test("a share there is no place for is named, until there is one again", async () => {
+    const post = workerOf(target);
+    const share = (files: File[], text: string) =>
+      post(target.action, { form: formOf(files, { "akan-share-text": text }) });
+    for (let index = 0; index < 100; index++) await share([], `text ${index}`);
+    await share([], "one too many");
+    await share([png("cat.png")], "and another");
+    const { items } = await incoming.list();
+    expect(items.at(-1)).toMatchObject({
+      files: [],
+      skipped: [
+        { name: "text", reason: "size" },
+        { name: "cat.png", reason: "size" },
+      ],
+    });
+    expect(items.at(-1)?.text).toBeUndefined();
+    expect(items.filter(({ skipped }) => skipped.length)).toHaveLength(1);
+    await incoming.done({ id: items[0]?.id ?? "" });
+    await share([png("dog.png")], "in its place");
+    const later = (await incoming.list()).items.find(({ text }) => text === "in its place");
+    expect(later?.files).toHaveLength(1);
+  });
+
+  test("what nobody finished in seven days takes no room from a new share", async () => {
+    const old = { kind: "share", at: Date.now() - 8 * 24 * 60 * 60 * 1000, skipped: [] };
+    const large = Object.defineProperty(new Blob(["film"]), "size", { value: 499 * 1024 * 1024 });
+    rows.set("large", { ...old, id: "large", files: [{ name: "film.png", blob: large }] });
+    for (let index = 0; index < 100; index++) rows.set(`${index}`, { ...old, id: `${index}`, files: [] });
+    const cat = Object.defineProperty(png("cat.png"), "size", { value: 2 * 1024 * 1024 });
+    const form = formOf([]);
+    form.getAll = () => [cat];
+    await workerOf(target)(target.action, { form });
+    expect((await incoming.list()).items).toMatchObject([{ files: [{ name: "cat.png" }], skipped: [] }]);
   });
 
   test("a form it cannot read still opens the page", async () => {

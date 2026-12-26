@@ -150,6 +150,23 @@ describe("the inbox of a browser", () => {
     await expect(incoming.done({ id: "" })).rejects.toMatchObject({ code: "INVALID_ARGS" });
   });
 
+  test("another window of the app hears of it, and this one hears the others", async () => {
+    store([{ id: "one", at: Date.now(), text: "x" }]);
+    const other = new BroadcastChannel("akan-incoming");
+    const told = Promise.withResolvers<void>();
+    other.onmessage = () => told.resolve();
+    let changes = 0;
+    const heard = Promise.withResolvers<void>();
+    const stop = incoming.listen("changed", () => (++changes === 2 ? heard.resolve() : undefined));
+    await incoming.done({ id: "one" });
+    await told.promise;
+    expect(changes).toBe(1);
+    other.postMessage(null);
+    await heard.promise;
+    stop();
+    other.close();
+  });
+
   test("a browser opens the shared page itself, so none is left to open", async () => {
     store([{ id: "one", at: Date.now(), text: "x" }]);
     expect(await incoming.takeArrived()).toEqual({ count: 0 });
