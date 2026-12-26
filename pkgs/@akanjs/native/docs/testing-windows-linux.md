@@ -90,6 +90,7 @@ bun scripts/vm/windows.ts screenshot shot.png           # VM 화면을 Mac으로
   - `http://127.0.0.1:9222/json`의 `webSocketDebuggerUrl`에 `Runtime.evaluate`를 보내면 된다.
   - 브리지는 `window.__AKAN_NATIVE__.__runtime.transport.send({ v: 1, id, plugin, method, args })`로 부른다.
   - `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`는 듣지 않는다. wry가 자기 브라우저 인자를 넘기기 때문이다.
+  - 닫힌 앱을 알림 클릭으로 열 때는 터미널의 환경 변수가 전해지지 않는다. 이때는 사용자 환경 변수로 둔다(`setx AKAN_NATIVE_WEBVIEW2_DEBUG_PORT 9222`). 개발 빌드는 프로세스 환경에 없는 값을 사용자 환경 변수에서 읽는다. 끝나면 지운다.
 
 ## 업데이트(UP-1) 확인
 

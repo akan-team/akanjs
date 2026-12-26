@@ -631,7 +631,19 @@ const KIOSK_SCRIPT: &str = include_str!("kiosk.js");
 
 /// A test hook's variable, read by a dev build only.
 fn dev_env(name: &str) -> Option<String> {
-  dev_build().then(|| std::env::var(name).ok()).flatten()
+  dev_build().then(|| std::env::var(name).ok().or_else(|| user_env(name))).flatten()
+}
+
+/// A click on a notification starts the app with the environment Windows' own shell got when the user signed in. What the
+/// user's environment took in since then is in the registry alone.
+#[cfg(target_os = "windows")]
+fn user_env(name: &str) -> Option<String> {
+  win::registry::read_string(win::registry::HKEY_CURRENT_USER, "Environment", name).ok().flatten()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn user_env(_: &str) -> Option<String> {
+  None
 }
 
 /// Called by main.ts before it starts the plugin host Worker, so no other akan-native thread runs yet.
@@ -2912,6 +2924,9 @@ mod dev_build_tests {
     assert!(!super::dev_build());
     assert!(std::env::var_os("PATH").is_some());
     assert_eq!(super::dev_env("PATH"), None);
+    #[cfg(target_os = "windows")]
+    assert!(super::user_env("TEMP").is_some());
+    assert_eq!(super::dev_env("TEMP"), None);
     // Its callers pass shell.devtools, which a release build may carry.
     assert!(crate::dialog_args::TestAnswers::get(true).is_none());
   }

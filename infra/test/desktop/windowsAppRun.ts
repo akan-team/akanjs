@@ -82,6 +82,7 @@ export abstract class WindowsAppRun {
       await this.#tell("the picture", () => this.desk.person("picture", picture));
       await this.#tell("the windows", () => this.desk.person("windows"));
       await this.#tell("the processes of this run", () => this.desk.started());
+      await this.#tell("the app, ended for the next step", () => this.#end());
       return undefined;
     } finally {
       clearTimeout(limit);
@@ -105,6 +106,24 @@ export abstract class WindowsAppRun {
     return found.split(",").filter(Boolean).map(Number);
   }
 
+  async #commandLines(): Promise<string> {
+    return await this.desk.powershell(
+      `(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq '${this.program}' }).CommandLine -join '; '`,
+    );
+  }
+
+  async #kill(): Promise<void> {
+    const running = await this.processes();
+    if (running.length) await this.desk.powershell(`Get-Process -Id ${running.join(",")} | Stop-Process -Force`);
+  }
+
+  /** An app that no longer answers would fail every step after the one it stopped in. */
+  async #end(): Promise<string> {
+    const lines = await this.#commandLines();
+    await this.#kill();
+    return lines;
+  }
+
   protected async answers(): Promise<void> {
     await until("the app's page over DevTools", () => this.page.isLoaded(), 60_000);
   }
@@ -112,9 +131,7 @@ export abstract class WindowsAppRun {
   protected async quit(): Promise<void> {
     if ((await this.processes()).length === 0) return;
     await this.page.bridge("app", "exit").catch(() => undefined);
-    await until("the app to quit", async () => (await this.processes()).length === 0, 15_000).catch(async () => {
-      await this.desk.powershell(`Get-Process -Id ${(await this.processes()).join(",")} | Stop-Process -Force`);
-    });
+    await until("the app to quit", async () => (await this.processes()).length === 0, 15_000).catch(() => this.#kill());
   }
 
   protected async running(): Promise<void> {
@@ -213,6 +230,7 @@ export abstract class WindowsAppRun {
     WindowsAppRun.expect("the closed app's processes", await this.processes(), []);
     console.info(`   ${await this.desk.person("click", title)}`);
     await this.answers();
+    console.info(`   Windows started ${await this.#commandLines()}`);
     await this.page.listen();
     await this.#hearsClick(title);
   }
