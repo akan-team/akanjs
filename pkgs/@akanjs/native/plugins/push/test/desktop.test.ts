@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { desktopModuleProblems, pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
+import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
 import type { NativeRequest } from "../../../packages/desktop/src/notifications.ts";
 import type { SecretStore } from "../../../packages/desktop/src/secretStore.ts";
@@ -57,6 +58,9 @@ class Computer {
     if (op === "notify.delivered") return [...this.center.values()].map((item) => Computer.requestOf(item));
     if (op === "notify.removeDelivered") for (const id of args.ids as string[]) this.center.delete(id);
     if (op !== "notify.add") return null;
+    //? The shell's own rule: native/desktop/src/notify_id.rs.
+    if ((args.items as Item[]).some(({ id }) => !id || id.length > 64 || !Number.isNaN(Number(id))))
+      throw new AkanNativeError("INVALID_ARGS", "id must be an integer or a text");
     if (this.status !== 2) throw new Error("scheduling failed");
     await this.beforeShown?.();
     for (const item of args.items as Item[]) {
