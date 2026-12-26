@@ -1,4 +1,5 @@
 import type { Sys } from "../command";
+import { statementsIn } from "../util/moduleRecord";
 import { ts } from "../util/typescript";
 import { getSysRoot, moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import { sourceFileFor } from "./sourceAst";
@@ -17,15 +18,14 @@ export const ensureBaseTypeImport = (content: string, typeName: string) => {
 
 const valueNamesOf = (content: string) => {
   const names = new Set<string>();
-  for (const statement of sourceFileFor("source.ts", content).statements) {
-    if (ts.isImportDeclaration(statement)) {
-      const clause = statement.importClause;
-      if (!clause || clause.isTypeOnly) continue;
-      if (clause.name) names.add(clause.name.text);
-      const bindings = clause.namedBindings;
-      if (bindings && ts.isNamespaceImport(bindings)) names.add(bindings.name.text);
-      else for (const element of bindings?.elements ?? []) if (!element.isTypeOnly) names.add(element.name.text);
-    } else if (ts.isVariableStatement(statement)) {
+  const source = sourceFileFor("source.ts", content);
+  for (const { kind, isType, default: name, namespace, names: listed } of statementsIn(source)) {
+    if (kind !== "import" || isType) continue;
+    for (const local of [name, namespace]) if (local) names.add(local);
+    for (const item of listed ?? []) if (!item.isType) names.add(item.local);
+  }
+  for (const statement of source.statements) {
+    if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations)
         if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
     } else if (

@@ -1,6 +1,6 @@
+import { hasMacroImport } from "../util/moduleSyntax";
 import { getModifiers, parseSource, ts } from "../util/typescript";
 import { ExportReach } from "./exportReach";
-import { hasMacroImport } from "./moduleSyntax";
 import { ObjectModule } from "./objectModule";
 import { PartPurity } from "./partPurity";
 

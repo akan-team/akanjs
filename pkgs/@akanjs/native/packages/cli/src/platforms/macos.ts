@@ -31,6 +31,7 @@ import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
+import { localNetworkPlist } from "../lib/local-network.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { linkLibrary } from "../lib/macho.ts";
 import { INHERITED_SANDBOX, isProgram, sandboxEntitlements } from "../lib/macossandbox.ts";
@@ -234,7 +235,11 @@ export function macosInfoPlistEntries({
       usage,
       fillValues(manifest.macos?.infoPlist ?? {}, config.native?.values ?? {}, `plugin ${manifest.id}`),
     );
-  Object.assign(usage, permissionPlist(config.permissions, "macos", config.app.name)); // C8
+  Object.assign(
+    usage,
+    permissionPlist(config.permissions, "macos", config.app.name), // C8
+    localNetworkPlist(config.localNetwork, config.app.name),
+  );
   for (const key of Object.keys(usage)) if (config.usageDescriptions[key]) usage[key] = config.usageDescriptions[key]!;
   const app = (config.native?.macos?.infoPlist ?? {}) as Record<string, PlistValue>;
   return mergePlist(

@@ -29,7 +29,8 @@ export class WsCredentialRevocation {
   /**
    * Closes, on every server of the app, each socket whose credential carries one of the values under one of the
    * claims, with the code a client renews and reconnects on. Its frames already answer to the account middleware;
-   * what this ends is the broadcasts to the rooms it joined before.
+   * what this ends is the broadcasts to the rooms it joined before. A credential that is no JWT has one claim,
+   * `sha256`: the hex SHA-256 of its text, so an app that stores only the hash of a device's key can name its socket.
    */
   static revoke(claims: WsCredentialClaims) {
     if (!WsCredentialRevocation.#namesAny(claims)) return;
@@ -76,8 +77,8 @@ export class WsCredentialRevocation {
     const wanted = Object.entries(claims).map(([claim, values]) => [claim, new Set(values)] as const);
     return [...WsCredentialRevocation.#sockets.keys()].filter((ws) => {
       const token = AppWsData.of(ws).credentialToken();
-      const payload = token ? WsCredentialRevocation.#payloadOf(token) : null;
-      return !!payload && wanted.some(([claim, values]) => WsCredentialRevocation.#carries(payload, claim, values));
+      const held = token ? WsCredentialRevocation.#claimsOf(token) : null;
+      return !!held && wanted.some(([claim, values]) => WsCredentialRevocation.#carries(held, claim, values));
     });
   }
 
@@ -94,6 +95,14 @@ export class WsCredentialRevocation {
             payload,
           );
     return typeof value === "string" && values.has(value);
+  }
+
+  static #claimsOf(token: string): Record<string, unknown> {
+    return (
+      WsCredentialRevocation.#payloadOf(token) ?? {
+        sha256: new Bun.CryptoHasher("sha256").update(token).digest("hex"),
+      }
+    );
   }
 
   static #payloadOf(token: string): Record<string, unknown> | null {

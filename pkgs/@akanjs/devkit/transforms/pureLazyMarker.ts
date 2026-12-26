@@ -1,6 +1,6 @@
 import type { BunPlugin } from "bun";
+import { readModuleSource } from "../util/moduleSource";
 import { forEachChild, parseSource, ts } from "../util/typescript";
-import { readModuleSource } from "./moduleSource";
 
 //* A view inlines every module its loads reach, so a `lazy()` component that nothing renders (one of a barrel's, or
 //* of an `_overrides.tsx` manifest's) would still carry its chunk. `lazy()` only builds a component, so its call is

@@ -118,6 +118,21 @@ describe("Time in a zone of its own", () => {
     }
   });
 
+  test("is the app's `i18n.timeZone` where it names none", async () => {
+    process.env.AKAN_PUBLIC_TIME_ZONE = "America/New_York";
+    try {
+      const at = new Date("2026-12-24T15:42:00Z");
+      const html = await renderOnServer(<Time date={at} className="when" />);
+      expect(html).toContain(">2026-12-24 10:42<");
+      process.env.TZ = "Asia/Seoul";
+      const { errors, times, texts } = await visit(html, <Time date={at} className="when" />);
+      expect({ errors, times, texts }).toEqual({ errors: [], times: 1, texts: ["2026-12-24 10:42"] });
+      expect(textOf(<Time date={at} timeZone="Asia/Seoul" />)).toBe("2026-12-25 00:42");
+    } finally {
+      delete process.env.AKAN_PUBLIC_TIME_ZONE;
+    }
+  });
+
   test("follows its clocks over a change, and through the hour that comes twice", () => {
     const written = (at: string, timeZone: string) =>
       textOf(<Time date={new Date(at)} timeZone={timeZone} format="MM-DD HH:mm Z" />);

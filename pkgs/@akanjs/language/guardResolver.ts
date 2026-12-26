@@ -74,7 +74,7 @@ const aliasPattern = /^@(apps|libs)\/([^/]+)/;
 const maxMapDepth = 4;
 //? ES2022 lets an import name be any string (`import { "is(admin" as IsAdmin }`), which no declaration can carry.
 const identifierPattern = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
-const starExportPattern = /export\s*\*\s*from\s*["']([^"']+)["']/g;
+const starExportPattern = /export\s*[*/]/;
 const facetEntryPattern = new RegExp(
   `^((?:apps|libs)/[^/]+/(${barrelFacetDirs.map(escapeRegExp).join("|")}))/([^/]+)(?:/(.+))?$`,
 );
@@ -459,7 +459,7 @@ export class GuardResolver {
       const path = found.paths[idx] ?? "";
       for (const module of this.#barrelAt(path) ?? []) reach(module, module, ownerOf(module) ?? undefined);
       for (const fileName of this.#modulesAt(path))
-        for (const [, specifier = ""] of this.#source.readText(fileName)?.matchAll(starExportPattern) ?? [])
+        for (const specifier of this.#starSpecifiersIn(fileName, this.#source.readText(fileName) ?? ""))
           reach(specifier, this.pathOfSpecifier(fileName, specifier), this.ownerOfSpecifier(fileName, specifier));
     }
     return found;
@@ -561,13 +561,21 @@ export class GuardResolver {
   #starsIn(fileName: string, text: string) {
     const cached = this.#fileStars.get(fileName);
     if (cached) return cached;
-    const found: string[] = [];
-    for (const [, specifier = ""] of text.matchAll(starExportPattern)) {
-      const target = this.pathOfSpecifier(fileName, specifier);
-      if (target !== null) found.push(target);
-    }
+    const found = this.#starSpecifiersIn(fileName, text).flatMap(
+      (specifier) => this.pathOfSpecifier(fileName, specifier) ?? [],
+    );
     this.#fileStars.set(fileName, found);
     return found;
+  }
+
+  #starSpecifiersIn(fileName: string, text: string) {
+    if (!starExportPattern.test(text)) return [];
+    const { ts } = this.#source;
+    return this.#source.parse(fileName, text).statements.flatMap((statement) => {
+      if (!ts.isExportDeclaration(statement) || statement.exportClause || statement.isTypeOnly) return [];
+      const { moduleSpecifier: specifier } = statement;
+      return specifier && ts.isStringLiteral(specifier) ? [specifier.text] : [];
+    });
   }
 
   #modulesAt(path: string) {

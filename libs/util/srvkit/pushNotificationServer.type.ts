@@ -32,7 +32,8 @@ export interface PushNotificationMessage {
 
 export interface PushTarget {
   token: string;
-  provider: "apns" | "fcm";
+  // An `akan` token is a desktop app's, which `NotificationService.push()` reaches and this server does not.
+  provider: "apns" | "fcm" | "akan";
   // A stored device's own, which leaves browsers out of a silent push.
   platform?: string;
 }

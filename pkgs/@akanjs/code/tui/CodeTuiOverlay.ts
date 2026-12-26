@@ -1,6 +1,7 @@
 import type { CodeAgent } from "../agent/CodeAgent";
 import type { CodeSessionEntry } from "../agent/CodeSessionIndex";
 import type { CodeTranscript } from "../wire";
+import { CodeTuiApproval } from "./CodeTuiApproval";
 import { CodeTuiDiff } from "./CodeTuiDiff";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";
 import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
@@ -9,6 +10,8 @@ interface OverlayText {
   title: string;
   text: string;
   diff?: boolean;
+  /** Drawn as they are, in place of `text`: read as Markdown, a text could lose some of what it says. */
+  rows?: CodeTuiRow[];
 }
 
 export interface CodeTuiPickerItem {
@@ -35,6 +38,7 @@ export class CodeTuiOverlay {
   readonly #host: CodeTuiOverlayHost;
   #overlay: OverlayText | null = null;
   #overlayAt = 0;
+  #lines: { rows: CodeTuiRow[]; width: number; lines: CodeTuiLine[] } | null = null;
   #picker: { entries: CodeSessionEntry[]; at: number } | null = null;
   #genericPicker: CodeTuiPickerState | null = null;
 
@@ -59,9 +63,11 @@ export class CodeTuiOverlay {
     if (!overlay) return null;
     const room = Math.max(1, height - 3);
     const body = Math.max(8, width - 4);
-    const all = overlay.diff
-      ? CodeTuiLines.rows(CodeTuiDiff.diffRows(overlay.text), body, "diff")
-      : CodeTuiOverlay.#overlayRows(overlay.text, body);
+    const all = overlay.rows
+      ? this.#wrapped(overlay.rows, body)
+      : overlay.diff
+        ? CodeTuiLines.rows(CodeTuiDiff.diffRows(overlay.text), body, "diff")
+        : CodeTuiOverlay.#overlayRows(overlay.text, body);
     const first = Math.max(0, Math.min(this.#overlayAt, all.length - room));
     return {
       title: overlay.title,
@@ -70,6 +76,13 @@ export class CodeTuiOverlay {
       below: Math.max(0, all.length - first - room),
       selectable: false,
     };
+  }
+
+  // Kept between frames: a call can hold a whole file, and every key that scrolls it draws one.
+  #wrapped(rows: CodeTuiRow[], width: number) {
+    if (this.#lines?.rows !== rows || this.#lines.width !== width)
+      this.#lines = { rows, width, lines: CodeTuiLines.rows(rows, width, "rows") };
+    return this.#lines.lines;
   }
 
   #genericPickerBlock(width: number, height: number) {
@@ -233,7 +246,20 @@ export class CodeTuiOverlay {
     this.#host.render();
   }
 
+  /** The whole of the call that waits for an approval. */
+  openCall = () => {
+    const approval = this.#transcript.approval;
+    const rows = approval ? CodeTuiApproval.rows(approval) : [];
+    if (!approval || !rows.length) return;
+    this.#picker = null;
+    this.#genericPicker = null;
+    this.#overlay = { title: CodeTuiApproval.title(approval), text: "", rows };
+    this.#overlayAt = 0;
+    this.#host.render();
+  };
+
   dismiss() {
+    this.#lines = null;
     this.#overlay = null;
     this.#overlayAt = 0;
     this.#picker = null;

@@ -588,6 +588,61 @@ describe("CodeTui", () => {
     await harness.drawn("approved · bun test runs unasked until this session ends");
   });
 
+  test("v at an approval shows the whole call, and closing it leaves the question open", async () => {
+    const harness = mount();
+    await harness.ready();
+    const content = Array.from({ length: 60 }, (_, at) => `line ${at + 1} **bold**`).join("\n");
+    const request = {
+      approvalId: "a1",
+      toolCallId: "c0",
+      name: "write",
+      summary: "write a.ts",
+      policy: "writes",
+    } as const;
+    const input = [
+      { label: "path", text: "a.ts" },
+      { label: "content", text: content },
+    ];
+    harness.emit({ type: "approval", request: { ...request, input } });
+    await harness.drawn("… 50 more lines · v reads all of it");
+    await harness.drawn("y yes · n no · esc no · v read all of it");
+    await harness.press("v");
+    await harness.drawn("write a.ts  ▲0 ▼");
+    for (let at = 0; at < 8; at += 1) await harness.press(`${esc}[6~`);
+    await harness.drawn("│ line 60 **bold**");
+    await harness.press("y");
+    await harness.press("n");
+    expect(harness.agent.calls).toEqual([]);
+    await harness.press(esc);
+    await harness.drawn("… 50 more lines · v reads all of it");
+    expect(harness.agent.calls).toEqual([]);
+    await harness.press("y");
+    await eventually(() => expect(harness.agent.calls).toEqual(["approve:a1:true"]));
+  });
+
+  test("v does nothing at an approval whose title says it all, or whose engine sends no input", async () => {
+    const harness = mount();
+    await harness.ready();
+    const request = {
+      approvalId: "a1",
+      toolCallId: "c0",
+      name: "bash",
+      summary: "run: ls",
+      policy: "commands",
+    } as const;
+    harness.emit({ type: "approval", request });
+    await harness.drawn("approve? run: ls  [y/n]");
+    expect(harness.stdout.lastFrame).not.toContain("v read all");
+    await harness.press("v");
+    harness.emit({ type: "approval", request: { ...request, input: [{ label: "command", text: "ls" }] } });
+    await quiet();
+    expect(harness.stdout.lastFrame).not.toContain("v read all");
+    await harness.press("v");
+    await quiet();
+    expect(harness.stdout.lastFrame).toContain("approve? run: ls  [y/n]");
+    expect(harness.stdout.lastFrame).toContain("y yes · n no · esc no");
+  });
+
   test("an approval that does not offer it ignores a", async () => {
     const harness = mount();
     await harness.ready();

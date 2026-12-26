@@ -3,10 +3,10 @@ import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
 import { DateLocales } from "../transforms/dateLocales";
-import { readModuleSource } from "../transforms/moduleSource";
-import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { readModuleSource } from "../util/moduleSource";
+import { hasMacroImport, loaderFor } from "../util/moduleSyntax";
 import { allowsFastRefresh } from "./bundleDefine";
 import { CsrDevFactoryCheck } from "./csrDevFactoryCheck";
 import { CsrDevPaths } from "./csrDevPaths";
@@ -22,6 +22,7 @@ import type {
 import { DevBarrelImports } from "./devBarrelImports";
 import { DevRouteRuntime } from "./devRouteRuntime";
 import { RouteClientBuilder } from "./routeClientBuilder";
+import { ZonedDates } from "./zonedDates";
 
 interface OutputMetafile {
   outputs: Record<string, { entryPoint?: string; inputs: Record<string, unknown> }>;
@@ -210,7 +211,11 @@ export class CsrDevModuleCompiler {
         //? down, and Bun's cjs output keeps `import.meta.env` and spells `import.meta.url` as this disk's `file://` path.
         define: { ...this.#context.define, "import.meta": "__akanMeta" },
         optimizeImports: this.#context.optimizeImports,
-        plugins: [DateLocales.plugin(), this.#registryPlugin(vendor, misses, macroOutputs)],
+        plugins: [
+          DateLocales.plugin(),
+          ZonedDates.plugin(this.#paths.root),
+          this.#registryPlugin(vendor, misses, macroOutputs),
+        ],
       });
     } catch (error) {
       if (vendor && error instanceof AggregateError) return await this.#withoutFailed(files, error);

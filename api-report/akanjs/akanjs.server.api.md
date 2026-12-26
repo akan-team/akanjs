@@ -1861,6 +1861,35 @@ export declare class Semaphore {
     run<T>(task: () => Promise<T>): Promise<T>;
 }
 
+export interface SerialLineOptions {
+    timeout?: number;
+    end?: string;
+}
+
+export declare class SerialPort {
+    static list(): Promise<string[]>;
+    static open(path: string, options: SerialPortOptions): Promise<SerialPort>;
+    private constructor();
+    get readable(): AsyncIterable<Uint8Array>;
+    readLine({ timeout, end }?: SerialLineOptions): Promise<string>;
+    write(data: Uint8Array | string): Promise<void>;
+    close(): Promise<void>;
+    [Symbol.asyncDispose](): Promise<void>;
+}
+
+export declare class SerialPortError extends AkanError<SerialPortErrorCode> {
+}
+
+export type SerialPortErrorCode = "serialPortClosed" | "serialPortDenied" | "serialPortInUse" | "serialPortNoLine" | "serialPortNotFound" | "serialPortSettingRefused" | "serialPortUnplugged";
+
+export interface SerialPortOptions {
+    baudRate: number;
+    dataBits?: 5 | 6 | 7 | 8;
+    parity?: "even" | "none" | "odd";
+    stopBits?: 1 | 2;
+    flowControl?: "hardware" | "none" | "software";
+}
+
 export interface ServiceModule {
     service: ServiceModel;
     signal: ServiceSignal;

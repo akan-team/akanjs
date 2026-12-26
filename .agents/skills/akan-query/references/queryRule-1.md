@@ -89,7 +89,7 @@ this is the full contract behind them.
   seconds of an event (`count` moves with it); elsewhere call `refresh<Model><Slice>()` after the write that changes it.
 - **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
   by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
-  live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"`, and
+  live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"` (the zone defaults to `i18n.timeZone`), and
   `TimeZone.of(name).range("month", "2026-03")` of `akanjs/base` is the `{ from, to }` to filter by.
   `this.<Model>.latestPer(query, { by: "room", at: "createdAt" })` is the newest document of each value, one row read
   per value when an index holds `by` and then `at` after the fields the query pins. Pass a filter's own query:
@@ -157,7 +157,9 @@ this is the full contract behind them.
   `["status"]` for `true` compares a field only checked too.
 - **`this.change<Model>(id, (doc) => doc.take(n))` on a service loads, runs the function and saves, no other
   write to it in between**: checks and counts hold for two at once. The function returns the document and never
-  awaits. It stays locked to a transaction's end.
+  awaits: make a network call first, and check inside what it relied on. It stays locked to a transaction's end.
+- **A job takes its row before long work**: `updateOne({ id, status: "queued" }, { status: "running" })`, on only if
+  `modifiedCount`, then read, work and save the outcome.
 - A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.

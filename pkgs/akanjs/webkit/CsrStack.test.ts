@@ -4,6 +4,7 @@ import type { CsrNavigationPhase, History, Location, PathRoute } from "akanjs/cl
 import { ServerOrigin } from "../base/serverOrigin";
 import * as identity from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
 import { CsrStack } from "./CsrStack";
 
@@ -176,6 +177,27 @@ describe("CsrStack across a reload", () => {
     expect(CsrStack.restore(at(item, "g2"), locate)?.idx).toBe(1);
     expect(CsrGuards.admittedAccount(at(item, "g1"))).toBe("account");
     expect(CsrGuards.admittedAccount(at(item, "g2"))).toBeUndefined();
+  });
+
+  test("a page a deep link laid under the one it opened comes back still not made", () => {
+    CsrLaidPages.lay(at(item, "l1"));
+    CsrStack.save(historyOf([at(item, "l1"), at(item, "l2")]));
+    CsrLaidPages.reveal(historyOf([]), at(item, "l1"));
+    window.history.replaceState({ akanEntryId: "l2" }, "");
+
+    const restored = CsrStack.restore(at(item, "l2"), locate);
+    const history = historyOf(restored?.locations ?? []);
+    const keys = () =>
+      CsrStack.entriesOf({
+        history,
+        location: history.locations[1],
+        prevLocation: history.locations[0],
+        pendingLocation: null,
+        phase: "idle",
+      }).map(({ key, pageType }) => `${key}:${pageType}`);
+    expect(keys()).toEqual(["l2:current"]);
+    CsrLaidPages.reveal(history, history.locations[0]);
+    expect(keys()).toEqual(["l1:prev", "l2:current"]);
   });
 
   test("a stack the tab was not on is not restored", () => {

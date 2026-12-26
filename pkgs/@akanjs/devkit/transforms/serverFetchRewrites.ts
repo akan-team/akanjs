@@ -1,9 +1,9 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { readModuleSource } from "../util/moduleSource";
+import { hasMacroImport, loaderFor } from "../util/moduleSyntax";
 import { createScanner, ts } from "../util/typescript";
 import { MacroStandIn } from "./macroStandIn";
-import { readModuleSource } from "./moduleSource";
-import { hasMacroImport, loaderFor } from "./moduleSyntax";
 import { SignalDescriptors } from "./signalDescriptors";
 
 interface Token {

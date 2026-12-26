@@ -18,7 +18,10 @@ export interface ShareOptions {
 }
 
 export interface ShareResult {
-  /** False when the user closed the share sheet without choosing a target. */
+  /**
+   * False when the user closed the share sheet without choosing a target. Windows does not tell: true once its sheet has
+   * the content.
+   */
   completed: boolean;
   /**
    * What received the share, when the platform tells: the package name on Android, the activity type
@@ -30,8 +33,8 @@ export interface ShareResult {
 /**
  * The system share sheet: UIActivityViewController (iOS), the Android chooser, navigator.share
  * (web, and the desktop WebView: WKWebView on macOS, WebView2 on Windows). Linux has no share
- * sheet (WebKitGTK has no navigator.share): canShare() answers false and share() rejects
- * UNSUPPORTED. Closing the sheet resolves `{ completed: false }` rather than rejecting, as
+ * sheet (WebKitGTK has no navigator.share) and Windows none for apps before Windows 11 22H2:
+ * canShare() answers false and share() rejects UNSUPPORTED. Closing the sheet resolves `{ completed: false }` rather than rejecting, as
  * react-native Share does ("dismissedAction").
  */
 export interface ShareApi {

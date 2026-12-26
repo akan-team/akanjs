@@ -21,7 +21,8 @@ const USAGE_KEYS: Record<string, readonly string[]> = {
   contactsUsageDescription: ["NSContactsUsageDescription"],
   // iOS 11+ reads the AlwaysAndWhenInUse key; the Always key only serves iOS 10 and below.
   locationAlwaysUsageDescription: ["NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"],
-  locationWhenInUseUsageDescription: ["NSLocationWhenInUseUsageDescription"],
+  // macOS reads the second key only.
+  locationWhenInUseUsageDescription: ["NSLocationWhenInUseUsageDescription", "NSLocationUsageDescription"],
   microphoneUsageDescription: ["NSMicrophoneUsageDescription"],
   speechRecognitionUsageDescription: ["NSSpeechRecognitionUsageDescription"],
 };
@@ -48,12 +49,12 @@ interface AppPermission {
   web: readonly PermissionName[];
 }
 
-// barcode, microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
+// microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
 // recognition listens through the microphone, and WebKit refuses it without both usage texts.
 /** @internal */
 export const APP_PERMISSIONS = {
   barcode: {
-    plugins: [],
+    plugins: ["barcode"],
     usage: { cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes." },
     web: ["camera"],
   },
@@ -123,7 +124,7 @@ const WEB_PERMISSIONS: Record<PermissionName, WebPermission> = {
   },
   location: {
     usageName: "locationWhenInUseUsageDescription",
-    // macOS WKWebView has no geolocation permission hook, so web location stays unavailable there.
+    // macOS WKWebView has no geolocation permission hook before macOS 27: the geolocation plugin brings its own text.
     macos: false,
     android: ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
     androidFeatures: ["android.hardware.location", "android.hardware.location.gps"],

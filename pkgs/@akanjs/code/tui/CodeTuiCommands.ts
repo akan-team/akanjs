@@ -1,6 +1,6 @@
 import type { CodeAgent } from "../agent/CodeAgent";
 import type { CodeTranscript } from "../wire";
-import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
+import type { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import type { CodeTuiOverlay } from "./CodeTuiOverlay";
 
 export interface CodeTuiCommandContext {
@@ -203,7 +203,7 @@ export class CodeTuiCommands {
     {
       name: "peers",
       desc: "the other akan code sessions running here",
-      run: (ctx) => ctx.overlay.open("peers", CodeTuiCommandRunner.peerList(ctx.agent.peers())),
+      run: (ctx) => ctx.overlay.open("peers", ctx.runner.peerList()),
     },
     {
       name: "msg",

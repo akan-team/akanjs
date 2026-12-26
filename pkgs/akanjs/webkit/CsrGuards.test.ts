@@ -205,13 +205,11 @@ describe("CsrGuards", () => {
       const location = locationOf(async () => await answered);
       return { location, answer, entryId: location.entryId };
     };
-    const drawAhead = (entryId: string) =>
+    const drawAhead = (to: { entryId: string }) =>
       CsrPendingNavigation.begin(
         "http://localhost/en/other",
         { href: "http://localhost/en/here" } as never,
-        {
-          entryId,
-        } as never,
+        to as never,
         true,
       );
 
@@ -226,7 +224,7 @@ describe("CsrGuards", () => {
     csrLocation.replace({ akanEntryId: "entry-elsewhere" }, "/en/elsewhere");
     const headedBackRun = CsrGuards.of(headedBack.location);
     router.replace("/tapped-again");
-    drawAhead(headedBack.entryId);
+    drawAhead(headedBack.location);
     headedBack.answer();
     expect(await headedBackRun).toBe(true);
     CsrPendingNavigation.end();
@@ -235,7 +233,7 @@ describe("CsrGuards", () => {
     csrLocation.replace({ akanEntryId: left.entryId }, "/en/here");
     const leftRun = CsrGuards.of(left.location);
     router.replace("/tapped-away");
-    drawAhead("entry-tapped");
+    drawAhead({ entryId: "entry-tapped" });
     left.answer();
     await settle();
     csrLocation.replace({ akanEntryId: "entry-tapped" }, "/en/tapped");
@@ -246,7 +244,7 @@ describe("CsrGuards", () => {
     csrLocation.replace({ akanEntryId: dropped.entryId }, "/en/here");
     const droppedRun = CsrGuards.of(dropped.location);
     router.replace("/tapped-away");
-    drawAhead("entry-tapped");
+    drawAhead({ entryId: "entry-tapped" });
     dropped.answer();
     await settle();
     CsrPendingNavigation.end();

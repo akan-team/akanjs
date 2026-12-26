@@ -21,11 +21,12 @@ export const DOCKER_RUN_USER = "1000:1000";
 //? Bun as PID 1 never waits for a process re-parented to it, which stays defunct; `-s` reaps under another init too.
 export const DOCKER_INIT = ["tini", "-s", "--"];
 export const DOCKER_BASE_PACKAGES = ["ca-certificates", "tzdata", "tini"] as const;
-//? Every generated image runs these on its base; an image built with them is one `baseSetup: false` can start from.
-export const DOCKER_BASE_RUNS = [
+const dockerBaseRunsIn = (timeZone: string) => [
   `apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ${DOCKER_BASE_PACKAGES.join(" ")} && rm -rf /var/lib/apt/lists/*`,
-  "ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime",
+  `ln -sf /usr/share/zoneinfo/${timeZone} /etc/localtime`,
 ];
+//? Every generated image runs these on its base; an image built with them is one `baseSetup: false` can start from.
+export const DOCKER_BASE_RUNS = dockerBaseRunsIn("Asia/Seoul");
 //? The directories the server writes, its code staying read-only; an empty named volume mounted on one takes its owner.
 export const DOCKER_WRITE_DIRS = [
   "/workspace/sqlite",
@@ -85,6 +86,8 @@ export interface DockerfileParts {
   lockfile: boolean;
   /** Instructions the final stage opens with. */
   guard?: string;
+  /** `i18n.timeZone`, which the image's own clock keeps. */
+  timeZone?: string;
 }
 
 const dockerInstallScripts = (
@@ -106,7 +109,7 @@ const dockerInstallScripts = (
 const dockerfileSectionOf = (section: DockerfileSection, instructions: string[]) =>
   instructions.length ? [`${DOCKERFILE_MARK}${section}`, ...instructions] : [];
 
-export const dockerfileOf = (docker: DockerImageConfig, { env, lockfile, guard }: DockerfileParts) => {
+export const dockerfileOf = (docker: DockerImageConfig, { env, lockfile, guard, timeZone }: DockerfileParts) => {
   const { image, preRuns, postRuns, command, crossBuild, baseSetup } = docker;
   const install = dockerInstallScripts(docker, lockfile);
   return [
@@ -125,7 +128,7 @@ export const dockerfileOf = (docker: DockerImageConfig, { env, lockfile, guard }
     ...dockerfileSectionOf("base", [
       dockerImageScript(image),
       ...(guard ? [guard] : []),
-      ...(baseSetup ? dockerRunScripts(DOCKER_BASE_RUNS) : []),
+      ...(baseSetup ? dockerRunScripts(timeZone ? dockerBaseRunsIn(timeZone) : DOCKER_BASE_RUNS) : []),
       "ARG TARGETARCH",
     ]),
     ...dockerfileSectionOf("pre-runs", dockerRunScripts(preRuns)),

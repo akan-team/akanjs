@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import { StartRefusal } from "akanjs/server/lifecycle/startRefusal";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { createServerEnvPlugin } from "./serverEnvPlugin";
 
@@ -89,6 +90,49 @@ describe("createServerEnvPlugin", () => {
       "To run develop, build for it with `--env develop` (`akan build` or a desktop or mobile build), or AKAN_PUBLIC_ENV=develop in the shell or the workspace's .env.",
     );
   });
+
+  test.each([
+    { built: "the environment's own", name: "main", options: { secrets: "read" as const }, start: {} },
+    { built: "a profile's", name: "main.edge", options: { profile: "edge" }, start: {} },
+    {
+      built: "a carried profile's",
+      name: "main.edge",
+      options: { profiles: ["edge"] },
+      start: { AKAN_ENV_PROFILE: "edge" },
+    },
+  ])(
+    "a built env file that throws, $built, names itself, and one that loads leaves no name behind",
+    async ({ name, options, start }) => {
+      const root = await makeTempRoot();
+      const { envDir } = await writeApp(root);
+      await write(
+        path.join(envDir, `env.server.${name}.ts`),
+        'if (!process.env.SHOP_TOKEN) throw new Error("SHOP_TOKEN is not set");\nexport const env = {}; // the last line',
+      );
+      const entry = path.join(root, "apps/demo/main.ts");
+      await write(
+        entry,
+        `await import("./env/env.server").catch(() => undefined);\nconsole.info(String(globalThis[Symbol.for(${JSON.stringify(StartRefusal.envFileKey)})]));\n`,
+      );
+      const result = await Bun.build({
+        entrypoints: [entry],
+        outdir: path.join(root, "out"),
+        target: "bun",
+        minify: true,
+        plugins: [createServerEnvPlugin({ envDir, environment: "main", environments, ...options })],
+      });
+      const file = result.outputs.find((artifact) => artifact.kind === "entry-point")?.path ?? "";
+      const loadedWith = (variables: { [name: string]: string }) =>
+        Bun.spawnSync([process.execPath, file], {
+          env: { ...process.env, AKAN_PUBLIC_ENV: "main", ...start, ...variables },
+        })
+          .stdout.toString()
+          .trim();
+
+      expect(loadedWith({})).toBe(`apps/demo/env/env.server.${name}.ts`);
+      expect(loadedWith({ SHOP_TOKEN: "placeholder" })).toBe("undefined");
+    },
+  );
 
   test("a custom branch is its own environment", async () => {
     const { text } = await build(await makeTempRoot(), "qa");
@@ -358,7 +402,7 @@ describe("createServerEnvPlugin", () => {
       const proc = start({ AKAN_ENV_PROFILE: "desk", CLOUD_REGION: "seoul" });
       expect(proc.exitCode).not.toBe(0);
       expect(proc.stderr.toString()).toContain(
-        "AKAN_ENV_PROFILE=desk names a server env profile this build does not carry (it carries edge, kiosk).",
+        "AKAN_ENV_PROFILE names a server env profile this build does not carry (it carries edge, kiosk).",
       );
     });
 
@@ -386,7 +430,7 @@ describe("createServerEnvPlugin", () => {
         fallback: "kiosk-default",
       });
       expect(start({ AKAN_ENV_PROFILE: "desk" }).stderr.toString()).toContain(
-        "AKAN_ENV_PROFILE=desk names a server env profile this build does not carry (it carries runtime, edge, kiosk).",
+        "AKAN_ENV_PROFILE names a server env profile this build does not carry (it carries runtime, edge, kiosk).",
       );
       expect(reports).toEqual(
         expect.arrayContaining([

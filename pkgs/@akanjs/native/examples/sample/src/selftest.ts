@@ -35,6 +35,7 @@ import { haptics } from "@akanjs/native/plugins/haptics";
 import { http } from "@akanjs/native/plugins/http";
 import { keepAwake } from "@akanjs/native/plugins/keep-awake";
 import { keyboard } from "@akanjs/native/plugins/keyboard";
+import { discoverServices, localNetwork } from "@akanjs/native/plugins/local-network";
 import { localNotifications as ln } from "@akanjs/native/plugins/local-notifications";
 import { menu, type MenuClick, type MenuItem } from "@akanjs/native/plugins/menu";
 import { network } from "@akanjs/native/plugins/network";
@@ -47,6 +48,7 @@ import { share } from "@akanjs/native/plugins/share";
 import { singleInstance } from "@akanjs/native/plugins/single-instance";
 import { splashScreen } from "@akanjs/native/plugins/splash-screen";
 import { sqlite } from "@akanjs/native/plugins/sqlite";
+import { storeReview } from "@akanjs/native/plugins/store-review";
 import { toast } from "@akanjs/native/plugins/toast";
 import { tray } from "@akanjs/native/plugins/tray";
 import { updates } from "@akanjs/native/plugins/updates";
@@ -60,6 +62,9 @@ import {
   type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
+import { checkBarcode } from "./selftest-barcode.ts";
+import { checkExternalView } from "./selftest-external.ts";
+import { checkSaveToGallery } from "./selftest-pictures.ts";
 import { checkPrint } from "./selftest-print.ts";
 
 interface Result {
@@ -570,20 +575,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       return sides.join(" ");
     });
   }
-  await check("camera.saveToGallery rejects foreign URLs", async () => {
-    if (!camera.isSupported("saveToGallery")) return "UNSUPPORTED";
-    assert(
-      isAkanNativeError(
-        await camera.saveToGallery({ url: "https://example.com/x.jpg" }).then(
-          () => null,
-          (e) => e,
-        ),
-        "INVALID_ARGS",
-      ),
-      "expected INVALID_ARGS",
-    );
-    return camera.implementation("saveToGallery");
-  });
+  await check("camera.saveToGallery", checkSaveToGallery);
   await check("camera", async () => {
     const impl = camera.implementation("takePhoto");
     if (!camera.isSupported("checkPermission")) return impl;
@@ -933,10 +925,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     ]) {
       out.push(await settle(run()));
     }
-    assert(new Set(out).size === 1, out.join(","));
-    if (mobile) assert(out[0] === "resolved", "native haptics must resolve");
-    if (platform === "macos") assert(out[0] === "UNSUPPORTED", "no macOS implementation");
-    return `${out[0]} (${haptics.implementation("impact")})`;
+    const feedback = mobile || platform === "macos" ? "resolved" : "UNSUPPORTED";
+    const vibration = mobile ? "resolved" : "UNSUPPORTED";
+    const expected = platform === "web" ? Array(4).fill(out[0]) : [feedback, feedback, feedback, vibration];
+    assert(out.join() === expected.join(), out.join());
+    return `${out.join(", ")} (${haptics.implementation("impact")})`;
   });
 
   await check("dialog (validation only, dialogs need a user)", async () => {
@@ -1226,6 +1219,29 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       "bad timeout",
     );
     return `${p.location}${p.precise === null ? "" : p.precise ? ", precise" : ", approximate"} (${geolocation.implementation("getCurrentPosition")})`;
+  });
+
+  await check("local network permission", async () => {
+    const { access } = await localNetwork.checkPermission();
+    const told = { ios: ["unknown"], macos: ["unknown"], windows: ["granted"], linux: ["granted"] };
+    const states = platform === "android" || platform === "web" ? undefined : told[platform];
+    assert((states ?? ["granted", "denied", "prompt", "prompt-with-rationale", "unknown"]).includes(access), access);
+    return `${access} (${localNetwork.implementation("checkPermission")})`;
+  });
+
+  //? A type the config names would look on the network, and ask the person at a Mac.
+  await check("local services the config does not name", async () => {
+    const { code } = await new Promise<{ code: string }>((resolve) => {
+      const stop = discoverServices("_ipp._tcp", () => {}, {
+        onError: (error) => {
+          stop();
+          resolve(error);
+        },
+      });
+    });
+    const looks = ["android", "ios", "macos"].includes(platform);
+    assert(code === (looks ? "NOT_ALLOWED" : "UNSUPPORTED"), code);
+    return code;
   });
 
   await check("contacts", async () => {
@@ -1589,7 +1605,19 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(Number.isFinite(c.x) && Number.isFinite(c.y), "cursor");
     return `${ds.length} display(s), cursor on ${displayAt(c, ds)?.name}`;
   });
+  await check("external-view", checkExternalView);
   await check("print", checkPrint);
+  await check("barcode", checkBarcode);
+  await check("store review", async () => {
+    //? iOS shows its sheet in every development build, and macOS in one built with --sandbox.
+    if (platform === "ios" || platform === "macos") {
+      assert(storeReview.isSupported("request") && !storeReview.isSupported("openPage"), "a sheet and no page");
+      return "has the sheet; not asked here";
+    }
+    const refused = await rejects(storeReview.request());
+    assert(isAkanNativeError(refused, "UNSUPPORTED"), `expected UNSUPPORTED: ${refused}`);
+    return `UNSUPPORTED: ${refused.message}`;
+  });
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
       assert(isAkanNativeError(await rejects(volume.getVolume()), "UNSUPPORTED"), "expected UNSUPPORTED");

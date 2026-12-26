@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ModuleRecord } from "../transforms/moduleRecord";
+import { ModuleRecord } from "../util/moduleRecord";
 
 export class VendorImportScanner {
   readonly #specifiers: Set<string>;

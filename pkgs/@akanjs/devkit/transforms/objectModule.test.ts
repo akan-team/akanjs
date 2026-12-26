@@ -305,3 +305,25 @@ describe("ObjectModule: a module an importer may skip for the members it names",
     });
   });
 });
+
+describe("ObjectModule: the names a member file exports", () => {
+  const exportsOf = (source: string) => {
+    const { names, star } = ObjectModule.exportsOf(source, "Memo.Unit.tsx");
+    return { names: [...names].sort(), star };
+  };
+
+  test("come from a file that calls a macro too", () => {
+    const macro =
+      'import { built } from "./built" with { type: "macro" };\nexport const Card = () => <p>{built()}</p>;\n';
+    expect(exportsOf(macro)).toEqual({ names: ["Card"], star: false });
+  });
+
+  test("tell of an `export *` wherever it stands, and of none in a text", () => {
+    const names = ["Card"];
+    const card = "export const Card = () => null;";
+    for (const star of ['export * from "./parts";', "export*from'./parts';", 'export * /* all */ from "./parts";'])
+      expect([star, exportsOf(`import "./style";${star}${card}`)]).toEqual([star, { names, star: true }]);
+    for (const text of ['export type * from "./parts";', 'const sample = `\nexport * from "./parts";\n`;'])
+      expect([text, exportsOf(`${text}\n${card}`)]).toEqual([text, { names, star: false }]);
+  });
+});

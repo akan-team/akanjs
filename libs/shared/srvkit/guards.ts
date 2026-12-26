@@ -3,6 +3,7 @@ import { Err } from "../lib/dict";
 import type * as srv from "../lib/srv";
 import { isAgentCall } from "./agentCall";
 import { accountOf, hasRole, isAdmin, isPlatformAdmin, isStaff } from "./callerAccount";
+import { DesktopInbox } from "./desktopInbox";
 import { allow } from "./guards.helper";
 import { SignupToken } from "./signupToken";
 
@@ -130,6 +131,24 @@ export class SignupHolder implements Guard {
     if (!holderId) return false;
     const userId = context.getArg("userId");
     return userId === undefined || userId === null || userId === holderId;
+  }
+}
+
+// The socket's bearer is the key of the device whose hash is `token`, registered by `userId` and still signed in. Without
+// it, whoever names a room or reads a token out of the database gets that person's notifications.
+export class DesktopDevice implements Guard {
+  static name = "DesktopDevice";
+  static scope: GuardScope = "resource";
+  async canPass(context: SignalContext): Promise<boolean> {
+    if (context.transport !== "websocket") return false;
+    const userId = context.getArg<string>("userId");
+    const token = context.getArg<string>("token");
+    if (!userId || !token || !DesktopInbox.opens(DesktopDevice.#keyOf(context), token)) return false;
+    return await context.getService<srv.UserService>("user").isDesktopOfUser(userId, token);
+  }
+  static #keyOf(context: SignalContext) {
+    const { headers } = context.getWebSocketContext().ws.data as { headers?: Headers };
+    return headers?.get("authorization")?.replace(/^Bearer /i, "");
   }
 }
 

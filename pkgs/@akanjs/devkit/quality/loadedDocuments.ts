@@ -1,8 +1,8 @@
 import { capitalize, modelNames } from "akanjs/common";
 import { queryNames } from "akanjs/common/akanNames.ts";
 import { ts } from "../util/typescript";
-import { DocumentChanges } from "./documentChanges";
 import type { DocumentModels } from "./documentModels";
+import { Expressions } from "./expressions";
 import { WritePath } from "./writePath";
 
 /** A stored document, or a list of them, by the one call that read it. */
@@ -42,7 +42,7 @@ export class LoadedDocuments {
   }
 
   of(expression: ts.Expression): LoadedDocument | null {
-    const node = DocumentChanges.unwrap(expression);
+    const node = Expressions.unwrap(expression);
     const known = this.#found.get(node);
     if (known !== undefined) return known;
     this.#found.set(node, null);
@@ -152,7 +152,7 @@ export class LoadedDocuments {
     const index = name.elements.findIndex(
       (one) => ts.isBindingElement(one) && LoadedDocuments.#declares(one.name, text),
     );
-    const value = DocumentChanges.unwrap(initializer);
+    const value = Expressions.unwrap(initializer);
     const [given] =
       LoadedDocuments.isPropertyCall(value) && value.expression.name.text === "all" ? value.arguments : [];
     const list = given ?? value;

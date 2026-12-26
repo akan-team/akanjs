@@ -15,6 +15,7 @@ export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 export declare const APP_PERMISSIONS: {
     readonly barcode: {
         readonly plugins: readonly [
+            "barcode"
         ];
         readonly usage: {
             readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes.";
@@ -240,6 +241,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    localNetwork?: LocalNetworkConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;
@@ -277,6 +279,7 @@ export interface AppFeatures {
     updates: boolean;
     widgets: boolean;
     liveActivities: boolean;
+    localNetwork: boolean;
     incoming?: boolean;
     documents?: boolean;
     shortcuts?: boolean;
@@ -370,6 +373,11 @@ export interface IncomingShareConfig {
 export interface LiveActivitiesConfig {
     kinds: string[];
     frequentUpdates?: boolean;
+}
+
+export interface LocalNetworkConfig {
+    access?: boolean;
+    services?: string[];
 }
 
 export type LocalText = Record<string, string> | string;

@@ -93,11 +93,13 @@ export class SecretEnv {
 
   static #missingMessage(missing: string[], env: NodeJS.ProcessEnv) {
     const one = missing.length === 1;
+    const { AKAN_PUBLIC_APP_NAME: app = "", AKAN_PUBLIC_ENV: environment = "" } = env;
+    const reader = `${app || "this server"} reads from its process env${environment && ` in the ${environment} environment`}`;
     const subject = one
-      ? "1 secret env value this server reads from its process env is not set"
-      : `${missing.length} secret env values this server reads from its process env are not set`;
+      ? `1 secret env value ${reader} is not set`
+      : `${missing.length} secret env values ${reader} are not set`;
     const them = one ? "it" : "them";
-    const command = `akan secret-env ${env.AKAN_PUBLIC_APP_NAME || "<app>"} --env ${env.AKAN_PUBLIC_ENV || "<env>"}`;
+    const command = `akan secret-env ${app || "<app>"} --env ${environment || "<env>"}`;
     return `${subject}, so it does not start: ${missing.join(", ")}. Its build left the ${one ? "value" : "values"} out of the image. Set ${them} in the deployment's environment; \`${command}\` lists every name and writes the values from the env file.`;
   }
 }

@@ -118,6 +118,7 @@ export function createShellCalls(send: (id: number, json: string) => void, deadl
 interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
+  localServices?: string[];
   fileTypes?: FileType[];
   shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
@@ -638,6 +639,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       ),
       shell,
       deepLinkSchemes,
+      localServices: shellConfig.localServices ?? [],
       fileTypes,
       shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],

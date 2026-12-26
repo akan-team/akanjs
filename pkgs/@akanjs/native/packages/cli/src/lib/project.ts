@@ -17,6 +17,7 @@ import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
 import { checkIconAndSplash } from "./icon-splash.ts";
 import { incomingConfigProblems } from "./incoming.ts";
+import { localNetworkProblems } from "./local-network.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { mavenProblems } from "./maven-manifest.ts";
@@ -447,6 +448,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
   events: string[];
@@ -694,7 +696,7 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 /** deepLinks.domains, native.ios, native.android and native.resources (akanjs readiness O5). */
 function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]): void {
   checkDebugSuffixes(raw, problems);
-  problems.push(...widgetConfigProblems(raw.widgets));
+  problems.push(...widgetConfigProblems(raw.widgets), ...localNetworkProblems(raw.localNetwork));
   problems.push(...incomingConfigProblems(raw.incoming));
   const locales = raw.app?.locales;
   problems.push(...shortcutProblems(raw.shortcuts, Array.isArray(locales) ? locales : undefined));

@@ -12,6 +12,7 @@ import {
 } from "akanjs/common";
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { AkanAppConfig, AkanWorkers } from "../akanConfig";
+import { AppTimeZone } from "../akanConfig/appTimeZone";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
@@ -151,7 +152,7 @@ export class AppExecutor extends SysExecutor {
     return {
       ...process.env,
       ...this.#commandEnv(),
-      ...(this.#akanConfig ? AppPublicEnv.ofConfig(this.#akanConfig) : {}),
+      ...(this.#akanConfig ? AppExecutor.#configEnvOf(this.#akanConfig) : {}),
       ...env,
     };
   }
@@ -162,8 +163,11 @@ export class AppExecutor extends SysExecutor {
       AKAN_DATABASE_MODES: akanConfig.database.modes.join(","),
     };
   }
-  async getConfigPublicEnv() {
-    return AppPublicEnv.ofConfig(await this.getConfig());
+  async getConfigEnv() {
+    return AppExecutor.#configEnvOf(await this.getConfig());
+  }
+  static #configEnvOf(akanConfig: AkanAppConfig) {
+    return { ...AppPublicEnv.ofConfig(akanConfig), ...AppTimeZone.env(akanConfig.i18n) };
   }
   async publishCommandEnv(type: "build" | "start", { image }: { image?: Record<string, string> } = {}) {
     const akanConfig = await this.getConfig();

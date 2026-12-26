@@ -1,8 +1,9 @@
 import path from "node:path";
+import { ModuleRecord } from "../util/moduleRecord";
+import { isNodeModule, isUseClient } from "../util/moduleSyntax";
 import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { PackageEntry } from "./barrelAnalyzer";
 import { resolveModuleFile } from "./moduleResolution";
-import { importsHead, isNodeModule, isUseClient } from "./moduleSyntax";
 import {
   type ObjectImportCandidate as Candidate,
   ObjectImportEdits,
@@ -10,7 +11,7 @@ import {
   type ObjectMemberUse,
 } from "./objectImportEdits";
 import { type ObjectBarrels, type ObjectLookupRead, ObjectMemberLookup, type ObjectSource } from "./objectMemberLookup";
-import { ObjectModule, type ObjectModuleClause } from "./objectModule";
+import { type ObjectMemberImport, ObjectModule, type ObjectModuleClause } from "./objectModule";
 import { ObjectModuleAnalyzer } from "./objectModuleAnalyzer";
 
 export type ObjectKeepReason =
@@ -60,8 +61,6 @@ export interface ObjectMemberImportsOptions {
 
 const ASSIGN_OPERATOR_FIRST = ts.SyntaxKind.FirstAssignment;
 const ASSIGN_OPERATOR_LAST = ts.SyntaxKind.LastAssignment;
-const NAMED_IMPORT_RE = /\bimport\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'][^"']+["']/g;
-const IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/;
 
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -132,26 +131,24 @@ export class ObjectMemberImports {
   }
 
   async rewrite(source: string, importer: string): Promise<ObjectMemberRewrite | null> {
-    const locals = ObjectMemberImports.#candidateLocals(source);
-    if (locals.size === 0) return null;
-    const parse = (text: string) => parseSource(importer, text, ObjectModule.scriptKindOf(importer));
+    const written = ObjectMemberImports.#readImports(source, importer);
+    if (written.size === 0) return null;
     const read: ObjectLookupRead = { files: new Set(), barrels: new Set() };
     const objects = new Map<string, ObjectSource>();
-    for (const [local, candidate] of ObjectMemberImports.#importsOf(parse(importsHead(source)), locals)) {
-      const specifier = (candidate.declaration.moduleSpecifier as ts.StringLiteral).text;
+    for (const [local, { specifier, imported }] of written) {
       const file = await this.#resolve(specifier, importer);
       if (!file) continue;
       const facts = await this.#modules.facts(file);
-      const shape = facts?.objects.get(candidate.imported);
+      const shape = facts?.objects.get(imported);
       if (!facts || !shape) continue;
-      const objectSource = { file, object: candidate.imported, facts, shape };
+      const objectSource = { file, object: imported, facts, shape };
       if (!(await this.#lookup.namesFile(objectSource, read))) continue;
       read.files.add(file);
       objects.set(local, objectSource);
     }
     //? Few importers name an object module, so the whole text is parsed only for one that does.
     if (objects.size === 0) return null;
-    const sourceFile = parse(source);
+    const sourceFile = parseSource(importer, source, ObjectModule.scriptKindOf(importer));
     const candidates = ObjectMemberImports.#importsOf(sourceFile, new Set(objects.keys()));
     ObjectMemberImports.#classifyUses(sourceFile, candidates);
     const clientImporter = isUseClient(source);
@@ -349,24 +346,19 @@ export class ObjectMemberImports {
     return specifier.startsWith(".") || path.isAbsolute(specifier);
   }
 
-  static #candidateLocals(source: string): Set<string> {
-    const locals = new Set<string>();
-    for (const match of source.matchAll(NAMED_IMPORT_RE)) {
-      for (const raw of (match[1] ?? "").split(",")) {
-        const item = raw.trim();
-        if (!item || item.startsWith("type ")) continue;
-        const local =
-          item
-            .split(/\sas\s/)
-            .pop()
-            ?.trim() ?? "";
-        if (!IDENTIFIER_RE.test(local)) continue;
+  //? The names a member is read from, by the text alone: whether each is such a use is read off the tree below.
+  static #readImports(source: string, importer: string): Map<string, ObjectMemberImport> {
+    const read = new Map<string, ObjectMemberImport>();
+    for (const { kind, isType, hasAttributes, names, specifier } of ModuleRecord.of(importer, source).statements) {
+      if (kind !== "import" || isType || hasAttributes) continue;
+      for (const { imported, local, isType: isTypeName, isQuoted } of names ?? []) {
+        if (isTypeName || isQuoted) continue;
         const name = escapeRe(local);
         if (new RegExp(`(?<![\\w$.])${name}\\s*\\??\\.\\s*[A-Za-z_$]|=\\s*${name}(?![\\w$])`).test(source))
-          locals.add(local);
+          read.set(local, { specifier, imported });
       }
     }
-    return locals;
+    return read;
   }
 
   static #importsOf(sourceFile: ts.SourceFile, locals: Set<string>): Map<string, Candidate> {

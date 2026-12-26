@@ -31,6 +31,7 @@ import {
   insertLightProjectionField,
   insertSignalFactoryEntry,
   insertTemplateField,
+  inspectConstantStructure,
   InteractionScaffold,
   keyNameProblem,
   KeyRename,
@@ -287,7 +288,9 @@ export class PrimitiveScript extends script("primitive", [ModuleScript]) {
     if (
       nextConstantContentWithLight &&
       (input.type === "Int" || input.type === "Float") &&
-      !new RegExp(`import \\{[^}]*\\b${input.type}\\b[^}]*\\} from "akanjs/base";`).test(nextConstantContentWithLight)
+      !inspectConstantStructure(nextConstantContentWithLight, inputClassName, moduleClassName).baseImports.includes(
+        input.type,
+      )
     ) {
       diagnostics.push({
         severity: "error",

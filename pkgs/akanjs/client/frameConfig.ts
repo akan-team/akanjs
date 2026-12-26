@@ -7,7 +7,7 @@ import type {
   PageOverlayConfig,
   PageSafeAreaConfig,
   PageState,
-  ResponsiveInset,
+  ResponsiveValue,
   SsrRenderMode,
 } from "./csrTypes";
 import { transitionTypes } from "./transitionTypes";
@@ -24,11 +24,11 @@ export interface ResolvePageStateOptions {
   platform: DevicePlatform;
   deviceSafeArea: SafeAreaInsets;
   cssSafeArea?: SafeAreaInsets;
-  /** The viewport width in px a responsive inset resolves at; left out, it resolves at `base`. */
+  /** The viewport width in px a value per breakpoint resolves at; left out, it resolves at `base`. */
   width?: number;
 }
 
-/** Tailwind's default breakpoints in rem, the widths a `ResponsiveInset` keys on; `ui/styles.css` repeats them. */
+/** Tailwind's default breakpoints in rem, the widths a `ResponsiveValue` keys on; `ui/styles.css` repeats them. */
 export const insetBreakpoints = [
   ["sm", 40],
   ["md", 48],
@@ -69,6 +69,7 @@ export const breakpointQuery = (name: TailwindBreakpoint, { below = false }: { b
 
 const pageConfigKeys = new Set<keyof PageConfig>([
   "transition",
+  "previousPageStays",
   "safeArea",
   "topInset",
   "bottomInset",
@@ -121,12 +122,18 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
         `[route-convention] pageConfig.${key} in ${routeKey} must be a boolean.`,
       );
   }
-  if (pageConfig.transition !== undefined && !transitionTypes.includes(pageConfig.transition)) {
+  const { transition, previousPageStays } = pageConfig;
+  if (transition !== undefined && !isTransition(transition) && !isByBreakpoint(transition, isTransition)) {
     throw new ClientRouteError(
       "invalidPageConfig",
-      `[route-convention] unsupported pageConfig.transition "${pageConfig.transition}" in ${routeKey}`,
+      `[route-convention] unsupported pageConfig.transition ${JSON.stringify(transition)} in ${routeKey}: it is one of ${transitionTypes.join(", ")}, or { base, sm?, md?, lg?, xl?, "2xl"? } of them.`,
     );
   }
+  if (previousPageStays !== undefined && previousPageStays !== "untilDrawn" && !isNonNegative(previousPageStays))
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.previousPageStays in ${routeKey} must be a non-negative number of milliseconds or "untilDrawn".`,
+    );
   if (pageConfig.navbarMotion !== undefined && !navbarMotions.has(pageConfig.navbarMotion)) {
     throw new ClientRouteError(
       "invalidPageConfig",
@@ -175,36 +182,46 @@ const isValidPageCache = (value: unknown) => {
   return Array.isArray(tags) && tags.every((tag) => typeof tag === "string" && tag !== "");
 };
 
-const isInsetPx = (value: unknown): value is number =>
+const isNonNegative = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
-const responsiveInsetKeys = new Set<string>(["base", ...insetBreakpoints.map(([name]) => name)]);
+const isTransition = (value: unknown) => transitionTypes.some((type) => type === value);
+const valueKeys = new Set<string>(["base", ...insetBreakpoints.map(([name]) => name)]);
 
-const isValidInsetValue = (value: unknown): value is NonNullable<PageConfig["topInset"]> => {
-  if (typeof value === "boolean" || isInsetPx(value)) return true;
-  if (!isRecord(value) || !isInsetPx(value.base)) return false;
-  return Object.entries(value).every(([key, px]) => responsiveInsetKeys.has(key) && isInsetPx(px));
-};
+const isByBreakpoint = (value: unknown, isValid: (value: unknown) => boolean) =>
+  isRecord(value) &&
+  isValid(value.base) &&
+  Object.entries(value).every(([key, declared]) => valueKeys.has(key) && isValid(declared));
 
-const isResponsiveInset = (inset: PageConfig["topInset"]): inset is ResponsiveInset => isRecord(inset);
+const isValidInsetValue = (value: unknown) =>
+  typeof value === "boolean" || isNonNegative(value) || isByBreakpoint(value, isNonNegative);
 
-/** @internal The inset at each breakpoint, each one the nearest declared value at or below it. */
-export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in InsetBreakpoint]: number } => {
-  const base = isResponsiveInset(inset) ? inset.base : resolveInset(inset);
-  const values = { base } as { [bp in InsetBreakpoint]: number };
-  let current = base;
+const isResponsive = <Value>(value: Value | ResponsiveValue<Value> | undefined): value is ResponsiveValue<Value> =>
+  isRecord(value);
+
+/** @internal The value at each breakpoint, each one the nearest declared at or below it. */
+export const valuesByBreakpoint = <Value>(value: ResponsiveValue<Value>): { [bp in InsetBreakpoint]: Value } => {
+  const values = { base: value.base } as { [bp in InsetBreakpoint]: Value };
+  let current = value.base;
   for (const [name] of insetBreakpoints) {
-    current = (isResponsiveInset(inset) ? inset[name] : undefined) ?? current;
+    current = value[name] ?? current;
     values[name] = current;
   }
   return values;
 };
 
-/** @internal The inset in force at `width` px, assuming a 16px rem. */
-export const insetAt = (inset: PageConfig["topInset"], width?: number): number => {
-  if (!isResponsiveInset(inset)) return resolveInset(inset);
-  if (width === undefined) return inset.base;
-  return insetsByBreakpoint(inset)[breakpointAt(width)];
+//? The value in force at `width` px, assuming a 16px rem.
+const valueAt = <Value>(value: Value | ResponsiveValue<Value> | undefined, width?: number): Value | undefined => {
+  if (!isResponsive(value)) return value;
+  return width === undefined ? value.base : valuesByBreakpoint(value)[breakpointAt(width)];
 };
+
+/** @internal The inset at each breakpoint, each one the nearest declared value at or below it. */
+export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in InsetBreakpoint]: number } =>
+  valuesByBreakpoint(isResponsive(inset) ? inset : { base: resolveInset(inset) });
+
+/** @internal The inset in force at `width` px, assuming a 16px rem. */
+export const insetAt = (inset: PageConfig["topInset"], width?: number): number =>
+  resolveInset(valueAt<number | boolean>(inset, width));
 
 const validateSafeAreaConfig = (routeKey: string, safeArea?: PageSafeAreaConfig) => {
   if (safeArea === undefined || typeof safeArea === "boolean" || safeArea === "top" || safeArea === "bottom") return;
@@ -307,12 +324,14 @@ export const resolvePageState = ({
     deviceSafeArea,
     cssSafeArea,
   });
-  const transition = config.transition ?? "none";
-  const responsive = isResponsiveInset(config.topInset) || isResponsiveInset(config.bottomInset);
+  const transition = valueAt(config.transition, width) ?? "none";
+  const responsive = isResponsive(config.topInset) || isResponsive(config.bottomInset);
   const safeAreaEnv = platform === "web" ? resolveSafeAreaEnv(config.safeArea) : undefined;
   const overlay = resolveOverlay(config.overlay);
   return {
     transition,
+    ...(isResponsive(config.transition) ? { responsiveTransition: config.transition } : {}),
+    ...(config.previousPageStays === undefined ? {} : { previousPageStays: config.previousPageStays }),
     topSafeArea: safeArea.top,
     bottomSafeArea: safeArea.bottom,
     topInset: insetAt(config.topInset, width),
@@ -320,19 +339,17 @@ export const resolvePageState = ({
     ...(responsive
       ? {
           responsiveInset: {
-            top: isResponsiveInset(config.topInset) ? config.topInset : { base: resolveInset(config.topInset) },
-            bottom: isResponsiveInset(config.bottomInset)
-              ? config.bottomInset
-              : { base: resolveInset(config.bottomInset) },
+            top: isResponsive(config.topInset) ? config.topInset : { base: resolveInset(config.topInset) },
+            bottom: isResponsive(config.bottomInset) ? config.bottomInset : { base: resolveInset(config.bottomInset) },
           },
         }
       : {}),
     ...(safeAreaEnv ? { safeAreaEnv } : {}),
     ...(overlay ? { overlay } : {}),
     ...(config.navbarMotion ? { navbarMotion: config.navbarMotion } : {}),
-    gesture: explicitKeys.gesture
-      ? (config.gesture ?? false)
-      : transition === "none"
+    //? A plain "none" keeps the `gesture` the page asks for; by width, it is asked for where the page slides.
+    gesture:
+      transition === "none" && (!explicitKeys.gesture || isResponsive(config.transition))
         ? false
         : (config.gesture ?? false),
     cache: config.cache ?? false,
@@ -350,11 +367,9 @@ const resolveOverlay = (overlay?: PageOverlayConfig): { top: boolean; bottom: bo
   return undefined;
 };
 
-const resolveInset = (inset: PageConfig["topInset"]): number => {
+const resolveInset = (inset?: number | boolean): number => {
   if (inset === true) return DEFAULT_BOOLEAN_INSET;
-  if (inset === false || inset === undefined) return 0;
-  if (isResponsiveInset(inset)) return inset.base;
-  return inset;
+  return inset || 0;
 };
 
 //? A browser has no safe-area API for script, so a page that asks for one on the web is padded by `env()` itself.

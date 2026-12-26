@@ -327,8 +327,8 @@ export default page()
         type: "string",
         default: l.trans({ en: "the server's", ko: "서버의 시간대" }),
         desc: l.trans({
-          en: 'The zone a `cron` is read in, such as `"America/New_York"`. Unset, it is the server\'s own.',
-          ko: '`cron` 표현식을 읽는 시간대입니다. 예: `"America/New_York"`. 지정하지 않으면 서버의 시간대입니다.',
+          en: "The zone a `cron` is read in, such as `\"America/New_York\"`. Unset, it is the app's, or else the server's.",
+          ko: '`cron` 표현식을 읽는 시간대입니다. 예: `"America/New_York"`. 지정하지 않으면 앱의 시간대이고, 그것도 없으면 서버의 시간대입니다.',
         }),
       },
       {
@@ -1075,8 +1075,8 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: 'A `cron` reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes, until `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` names another.',
-                  ko: '`cron`은 컴퓨터의 시계를 읽습니다. `akan start`에서는 내 컴퓨터의 시간대를, `akan build`가 만드는 이미지에서는 한국 시간(`Asia/Seoul`)을 따르며, `akan.config.ts`의 `docker: { env: { TZ: "UTC" } }`로 바꿉니다.',
+                  en: "A `cron` keeps the app's `i18n.timeZone`. An app without one reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes.",
+                  ko: "`cron`은 앱의 `i18n.timeZone`을 따릅니다. 정하지 않은 앱은 컴퓨터의 시계를 읽습니다. `akan start`에서는 내 컴퓨터의 시간대이고, `akan build`가 만드는 이미지에서는 한국 시간(`Asia/Seoul`)입니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -1109,8 +1109,7 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
                     <>
                       <strong>A deployed cron runs on Korean time unless told otherwise.</strong> The image{" "}
                       <code>akan build</code> writes is set to <code>Asia/Seoul</code>. Name a <code>timeZone</code>, or
-                      set <code>{'docker: { env: { TZ: "UTC" } }'}</code> in <code>akan.config.ts</code> for the whole
-                      server.
+                      set <code>i18n.timeZone</code> in <code>akan.config.ts</code> for the whole app.
                     </>
                   ),
                   ko: (

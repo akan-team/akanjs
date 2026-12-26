@@ -36,7 +36,7 @@ export class DatabaseModes {
     if (isOneOf(DatabaseModes.all, mode)) return mode;
     throw new ConfigValueError(
       "invalidDatabaseMode",
-      `${source} must be one of ${DatabaseModes.all.join(", ")}, not "${value}"`,
+      `${source} must be one of ${DatabaseModes.all.join(", ")}, and it holds something else.`,
     );
   }
 

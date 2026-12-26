@@ -7,9 +7,9 @@ import {
   PrimitiveRegistry,
   type PrimitiveScalar,
 } from "akanjs/base";
-import { ConstantRegistry } from "./constantRegistry";
 import type { FieldProps } from "./fieldInfo";
 import { mapEntriesOf } from "./mapEntries";
+import type { ConstantCls } from "./via";
 
 /** @internal */
 export type CrystalizeFunc<Model> = (self: GetStateObject<Model>, isChild?: boolean) => Model;
@@ -63,7 +63,7 @@ const mapConverterOf = (props: FieldProps): Converter => {
         modelRef: of as FieldProps["modelRef"],
         isMap: false,
         isClass: !PrimitiveRegistry.has(of),
-        isScalar: PrimitiveRegistry.has(of) || ConstantRegistry.isScalar(of),
+        isScalar: PrimitiveRegistry.has(of) || (of as ConstantCls).modelType === "scalar",
         isArray: false,
         arrDepth: 0,
       })

@@ -128,6 +128,7 @@ describe("Data.QueryMaker", () => {
 
     await pickOption("By Title");
     expect(container.textContent).toContain("By Title");
+    await settleDebounce();
     expect(calls.queryMakerTestItemList).not.toHaveBeenCalled();
 
     await pickOption("Any");

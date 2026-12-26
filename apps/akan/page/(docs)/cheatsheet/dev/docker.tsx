@@ -41,8 +41,8 @@ export default page()
       {
         name: "Asia/Seoul",
         desc: l.trans({
-          en: 'Every `cron` and local date runs on Korean time, unless `docker: { env: { TZ: "UTC" } }` names another zone.',
-          ko: '`cron`과 현지 시각은 모두 한국 시간입니다. 다른 시간대는 `docker: { env: { TZ: "UTC" } }`처럼 정합니다.',
+          en: '`cron` and local dates run on Korean time, unless `i18n.timeZone` or `docker: { env: { TZ: "UTC" } }` names a zone.',
+          ko: '`cron`과 현지 시각은 한국 시간입니다. `i18n.timeZone`이나 `docker: { env: { TZ: "UTC" } }`로 바꿉니다.',
         }),
       },
       {

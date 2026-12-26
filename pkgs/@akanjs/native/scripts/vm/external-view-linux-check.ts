@@ -504,7 +504,6 @@ try {
     config: {
       ...sampleConfig,
       web: { dir: web },
-      plugins: [...(sampleConfig.plugins ?? []), "external-view"],
       capabilities: [
         {
           ...app0,

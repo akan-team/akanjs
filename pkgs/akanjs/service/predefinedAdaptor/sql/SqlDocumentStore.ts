@@ -17,16 +17,13 @@ import {
 } from "akanjs/document";
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
-import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
-import { AggregateReader } from "./AggregateReader";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
+import { DocumentReader } from "./DocumentReader";
 import { DocumentRowCodec } from "./DocumentRowCodec";
 import { DocumentWriter } from "./DocumentWriter";
-import { GroupedQuery } from "./GroupedQuery";
 import { LeadingNulls } from "./LeadingNulls";
-import type { ListReferee } from "./ListRace";
 import { ListReader } from "./ListReader";
 import { ListRoutes } from "./ListRoutes";
 import { MemberReads } from "./members/MemberReads";
@@ -35,7 +32,6 @@ import { PreparedStatements } from "./PreparedStatements";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
-import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
 import type {
@@ -46,7 +42,6 @@ import type {
   FindIdOptions,
   FindManyOptions,
   FindOneOptions,
-  ProjectedSqliteDocumentRow,
   PrunedIndex,
   SqlDialect,
   SqliteDocumentRow,
@@ -57,37 +52,24 @@ import type {
 } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
-import { decodeDateValue, quoteIdent } from "./values";
 import { WholeRead } from "./WholeRead";
 import { WriteListeners } from "./WriteListeners";
 
 const logger = new Logger("SqlDocumentStore");
-
-const isAccumulateCondition = (accumulate: object) => {
-  const keys = Object.keys(accumulate);
-  return keys.length > 0 && !keys.some((key) => key.startsWith("$"));
-};
 
 export class SqlDocumentStore {
   readonly schema: DocumentSchema;
   readonly table: string;
   readonly compiler: QueryCompiler;
   readonly updateCompiler: UpdateCompiler;
-  readonly #statements: PreparedStatements;
   readonly #tableSchema: SqlTableSchema;
   readonly #codec: DocumentRowCodec;
-  readonly #scope: QueryScope;
   readonly #rows: StoredRows;
   readonly #hydrator: DocumentHydrator;
-  readonly #wires: RowWires;
   readonly #writer: DocumentWriter;
   readonly #queryWriter: QueryWriter;
-  readonly #aggregates: AggregateQuery;
-  readonly #aggregateRows: AggregateReader;
-  readonly #groups: GroupedQuery;
+  readonly #reader: DocumentReader;
   readonly #writes: WriteListeners;
-  readonly #lists: ListReader;
-  readonly #members: MemberReads;
   #ensured: Promise<void> | null = null;
 
   constructor(
@@ -103,7 +85,7 @@ export class SqlDocumentStore {
     // Resolved per compile: the store exists before the adaptor's `onInit` builds the search index.
     this.compiler = new QueryCompiler(fields, dialect, this.table, () => this.owner.getSearchIndex());
     this.updateCompiler = new UpdateCompiler(fields, dialect);
-    this.#statements = new PreparedStatements(owner);
+    const statements = new PreparedStatements(owner);
     this.#writes = new WriteListeners({ owner, table: this.table, logger });
     this.#tableSchema = new SqlTableSchema({
       owner,
@@ -122,7 +104,7 @@ export class SqlDocumentStore {
       dialect.name === "sqlite"
         ? new WholeRead(schema, this.compiler, () => this.owner.liveShareOf?.(this.table))
         : null;
-    this.#scope = new QueryScope({
+    const scope = new QueryScope({
       table: this.table,
       compiler: this.compiler,
       dialect,
@@ -132,7 +114,6 @@ export class SqlDocumentStore {
     });
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
-    this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
     const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
     const unique = new UniqueKeys({
       table: this.table,
@@ -147,12 +128,11 @@ export class SqlDocumentStore {
       dialect,
       codec: this.#codec,
       rows: this.#rows,
-      scope: this.#scope,
+      scope,
       unique,
-      prepare: (sql) => this.#statements.of(sql, { isForWrite: true }),
+      prepare: (sql) => statements.of(sql, { isForWrite: true }),
       written: (doc, previous) => this.#writes.tell({ doc, previous }),
     });
-    this.#lists = new ListReader({ owner, prepare: (sql) => this.#statements.of(sql) });
     const { engine, tables } = this.#tableSchema.members;
     const memberRoutes = new MemberRoutes({
       engine,
@@ -160,34 +140,29 @@ export class SqlDocumentStore {
       isList: (path) => this.compiler.isArrayPath(path),
       ready: () => tables.ready(),
     });
-    const membersBy = (referee: ListReferee) =>
-      new MemberReads({ table: this.table, dialect, scope: this.#scope, routes: memberRoutes, referee });
-    this.#members = membersBy(this.#lists);
-    const writeReferee = new ListReader({
+    this.#reader = new DocumentReader({
       owner,
-      prepare: (sql) => this.#statements.of(sql, { isForWrite: true }),
+      store: this,
+      dialect,
+      codec: this.#codec,
+      rows: this.#rows,
+      scope,
+      statements,
+      sides: memberRoutes,
+      inherits: (key) => this.#hydrator.inherits(key),
     });
+    const referee = new ListReader({ owner, prepare: (sql) => statements.of(sql, { isForWrite: true }) });
     this.#queryWriter = new QueryWriter({
       owner,
       store: this,
       dialect,
-      scope: this.#scope,
-      referee: writeReferee,
-      members: membersBy(writeReferee),
+      scope,
+      referee,
+      members: new MemberReads({ table: this.table, dialect, scope, routes: memberRoutes, referee }),
       unique,
       written: () => this.#writes.tell(),
       indexes: listRoutes,
       sides: memberRoutes,
-    });
-    this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope, schema.indexes);
-    this.#aggregateRows = new AggregateReader(owner, this.#statements);
-    this.#groups = new GroupedQuery({
-      table: this.table,
-      dialect,
-      compiler: this.compiler,
-      scope: this.#scope,
-      schema,
-      fields,
     });
   }
 
@@ -251,21 +226,8 @@ export class SqlDocumentStore {
   }
 
   /** Up to `limit` stored rows after the id `after`, in id order and removed ones included. */
-  async exportRows(after: string, limit: number): Promise<TransferRow[]> {
-    const rows = await this.owner
-      .getConnection()
-      .prepare(
-        `SELECT "id", "createdAt", "updatedAt", "removedAt", "_doc" FROM ${quoteIdent(this.table)} WHERE "id" > ? ORDER BY "id" LIMIT ${Math.trunc(limit)}`,
-      )
-      .all<SqliteDocumentRow>(after);
-    const epoch = (value: unknown) => decodeDateValue(value)?.valueOf() ?? null;
-    return rows.map((row) => ({
-      id: row.id,
-      createdAt: epoch(row.createdAt) ?? 0,
-      updatedAt: epoch(row.updatedAt) ?? 0,
-      removedAt: epoch(row.removedAt),
-      _doc: JSON.parse(row._doc) as Record<string, unknown>,
-    }));
+  exportRows(after: string, limit: number): Promise<TransferRow[]> {
+    return this.#reader.exportRows(after, limit);
   }
 
   /** Rows as another database stored them: a taken id is replaced, and no hook runs or field is derived. */
@@ -333,57 +295,18 @@ export class SqlDocumentStore {
     return this.owner.transaction ? await this.owner.transaction(write) : await write();
   }
 
-  async find(query?: DocumentQuery, options: FindManyOptions = {}) {
-    const list = await this.#listOf(query, options);
-    const projection = this.#codec.resolveProjection(options.select);
-    if (projection) {
-      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
-      return this.#lists.map(rows, (row) =>
-        this.#rows.readAs(
-          this.#rows.withStoredRow(
-            this.hydrate(this.#codec.fromProjectedRow(row, projection), undefined, { track: false }),
-            { row, fields: projection },
-          ),
-          row,
-        ),
-      );
-    }
-    return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(list.star, list));
-  }
-
-  async #listOf(query: DocumentQuery | undefined, options: FindManyOptions, operation?: string) {
-    const list = this.#scope.listQuery(query, options, operation);
-    const found = await this.#members.list(query, options);
-    return found ? { ...list, ...found, race: null, deep: null } : list;
-  }
-
-  #documentsOf(rows: SqliteDocumentRow[]) {
-    return this.#lists.map(rows, (row) =>
-      this.#rows.readAs(
-        this.#rows.withStoredRow(this.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
-        row,
-      ),
-    );
+  find(query?: DocumentQuery, options: FindManyOptions = {}) {
+    return this.#reader.find(query, options);
   }
 
   textReader(light: Cls): DocumentTextReader | null {
     //? A store that overrides how it reads or builds a document answers with that document.
     const { find, hydrate } = SqlDocumentStore.prototype;
-    if (this.find !== find || this.hydrate !== hydrate) return null;
-    const wire = this.#wires.take(light);
-    if (!wire) return null;
-    return async (query, options = {}) => {
-      const list = await this.#listOf(query, options);
-      const text = wire.textOf(await this.#lists.read<ProjectedSqliteDocumentRow>(wire.columns, list));
-      if (text === null) this.#wires.rest(light);
-      return text;
-    };
+    return this.find === find && this.hydrate === hydrate ? this.#reader.textReader(light) : null;
   }
 
-  async findIds(query?: DocumentQuery, options: Omit<FindManyOptions, "select"> = {}) {
-    const list = await this.#listOf(query, options, "findIds");
-    const rows = await this.#lists.read<{ id: string }>(`${quoteIdent(this.table)}."id"`, list);
-    return rows.map((row) => row.id);
+  findIds(query?: DocumentQuery, options: Omit<FindManyOptions, "select"> = {}) {
+    return this.#reader.findIds(query, options);
   }
 
   async findOne(query?: DocumentQuery, options: FindOneOptions = {}) {
@@ -410,59 +333,25 @@ export class SqlDocumentStore {
     return this.findId(query, options);
   }
 
-  async count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
-    const found = await this.#members.matches(query, { ...options, isCount: true });
-    const row = await this.#aggregateRows.first<{ count: number }>(
-      this.#aggregates.count(query, { ...options, found }),
-    );
-    return row?.count ?? 0;
+  count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
+    return this.#reader.count(query, options);
   }
 
   /** The stored numbers at `path` added up over the live rows the query matches; 0 when none. */
-  async sum(path: string, query?: DocumentQuery) {
-    const found = await this.#members.matches(query);
-    const row = await this.#aggregateRows.first<{ total: number | string | null }>(
-      this.#aggregates.sum(path, query, { found }),
-    );
-    return Number(row?.total ?? 0);
+  sum(path: string, query?: DocumentQuery) {
+    return this.#reader.sum(path, query);
   }
 
-  async insight(query?: DocumentQuery) {
-    const insightFields = this.constant.insight[FIELD_META];
-    const result: DocumentRecord = {};
-    const accumulated: (AccumulatedField & { key: string })[] = [];
-    for (const [key, field] of Object.entries(insightFields)) {
-      const props = field.getProps();
-      result[key] = props.default;
-      if (!props.accumulate) continue;
-      const { $sum: sumPath, ...condition } = props.accumulate as { $sum?: unknown } & DocumentQuery;
-      //* `{ $sum: "<field>", ...condition }` adds the field up over the rows the condition also matches.
-      if (typeof sumPath === "string")
-        accumulated.push({ key, sum: sumPath, condition: Object.keys(condition).length ? condition : undefined });
-      else if (typeof props.accumulate === "object" && isAccumulateCondition(props.accumulate))
-        accumulated.push({ key, condition: props.accumulate as DocumentQuery });
-      else accumulated.push({ key });
-    }
-    if (!accumulated.length) return result;
-    const row = await this.#aggregateRows.first<Record<string, number | string | null>>(
-      this.#aggregates.insight(accumulated, query, {
-        found: await this.#members.matches(query, { isCount: AggregateQuery.onlyCounts(accumulated) }),
-      }),
-    );
-    accumulated.forEach(({ key }, idx) => {
-      result[key] = Number(row?.[`f${idx}`] ?? 0);
-    });
-    return result;
+  insight(query?: DocumentQuery) {
+    return this.#reader.insight(query);
   }
 
-  async group(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]> {
-    const { sql, params, rowOf } = this.#groups.group(query, options, await this.#members.matches(query));
-    return (await this.#statements.of(sql).all(...params)).map(rowOf);
+  group(query: DocumentQuery | undefined, options: GroupOptions): Promise<any[]> {
+    return this.#reader.group(query, options);
   }
 
-  async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
-    const { sql, params } = this.#groups.latestPer(query, options);
-    return this.#documentsOf(await this.#statements.of(sql).all<SqliteDocumentRow>(...params));
+  latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
+    return this.#reader.latestPer(query, options);
   }
 
   /** `track` buys `isModified()` with a deep clone of the row; only the read paths opt out. */

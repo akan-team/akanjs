@@ -10,7 +10,8 @@ export type TextPart = TextPlaceholder | string;
 export interface TextPlaceholder {
     name: string;
     written: string;
-    kind?: "count" | "number" | "plural";
+    kind?: "count" | "date" | "number" | "plural";
+    format?: string;
     forms?: Record<string, TextPart[]>;
 }
 

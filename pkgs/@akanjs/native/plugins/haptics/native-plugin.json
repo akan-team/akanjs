@@ -5,7 +5,9 @@
   "events": [],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": null,
+  "desktop": {
+    "macos": { "module": "./src/desktop.ts", "methods": ["impact", "notification", "selection"], "events": [] }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "HapticsPlugin",

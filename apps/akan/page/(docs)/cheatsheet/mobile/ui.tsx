@@ -522,6 +522,26 @@ export default page()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>It can follow the width.</strong> <code>{'{ base: "stack", lg: "none" }'}</code> slides on
+                      a phone and switches in place on a wide window. The width as the page moves decides: one that slid
+                      in leaves in place once the window is wide. Under a <code>keep</code> layout, a page switched in
+                      place also leaves in place.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>화면 너비를 따를 수 있습니다.</strong> <code>{'{ base: "stack", lg: "none" }'}</code>는
+                      폰에서는 밀려 들어오고 넓은 창에서는 제자리에서 바뀝니다. 움직이는 순간의 너비로 정해지므로, 밀려
+                      들어온 페이지도 창이 넓어졌다면 제자리에서 나갑니다. <code>keep</code> layout 아래에서 제자리에서
+                      바뀐 페이지는 나갈 때도 제자리에서 나갑니다.
+                    </>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>{l.trans({ en: "What each one looks like", ko: "전환별 모습" })}</Docs.SubSubTitle>
@@ -617,14 +637,16 @@ export default page()
                   en: (
                     <>
                       <strong>No animation, no drag.</strong> Left unwritten, a page whose <code>transition</code> is{" "}
-                      <code>none</code> gets <code>false</code>, because there is nothing for the drag to move.
+                      <code>none</code> gets <code>false</code>, because there is nothing for the drag to move. By
+                      width, the drag is on only where the page slides.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>애니메이션이 없으면 드래그도 없습니다.</strong> 적지 않았고 <code>transition</code>이{" "}
                       <code>none</code>
-                      이면 <code>false</code>입니다. 드래그로 움직일 애니메이션이 없기 때문입니다.
+                      이면 <code>false</code>입니다. 드래그로 움직일 애니메이션이 없기 때문입니다. 너비마다 다르게
+                      적었다면 밀려 들어오는 너비에서만 드래그가 됩니다.
                     </>
                   ),
                 })}
@@ -743,14 +765,23 @@ export default page()
               items={[
                 {
                   key: "transition",
-                  type: '"none" | "fade" | "bottomUp" | "stack" | "scaleOut"',
+                  type: '"none" | "fade" | "bottomUp" | "stack" | "scaleOut" | { base, sm?, md?, lg?, xl?, "2xl"? }',
                   default: l.trans({
                     en: "iOS stack · Android scaleOut · none on web and at depth ≤ 1",
                     ko: "iOS stack · Android scaleOut · 웹과 깊이 ≤ 1은 none",
                   }),
                   desc: l.trans({
-                    en: "The animation played when this route is entered.",
-                    ko: "이 라우트로 들어올 때 재생되는 애니메이션입니다.",
+                    en: "The animation this route comes in and leaves by, or one per breakpoint from its width up.",
+                    ko: "이 라우트가 들어오고 나갈 때의 애니메이션 하나, 또는 breakpoint마다 그 너비부터 쓸 애니메이션입니다.",
+                  }),
+                },
+                {
+                  key: "previousPageStays",
+                  type: 'number | "untilDrawn"',
+                  default: "2000",
+                  desc: l.trans({
+                    en: "With `none`: ms the page before stays usable while this one is drawn, then its loading view. `untilDrawn`: no limit.",
+                    ko: "`none`일 때, 이 페이지를 그리는 동안 이전 페이지를 쓸 수 있게 두는 시간(ms)입니다. 지나면 로딩 화면이 나오며, `untilDrawn`은 제한이 없습니다.",
                   }),
                 },
                 {
@@ -949,17 +980,18 @@ export default page()
                 {l.trans({
                   en: (
                     <>
-                      <strong>A move made mid-transition is not lost.</strong> Until a page that slides in shows, a
-                      newer move takes its place: a guard that refuses it redirects before it ever appears, and back
-                      cancels it. A move made while it slides runs once it has settled.
+                      <strong>A newer move takes the place of one under way.</strong> Until the next page shows, back
+                      cancels it, and a guard that refuses it redirects before it ever appears. A move made while a page
+                      slides runs once it has settled. A tab bar marks the move at once, and so does a <code>Link</code>{" "}
+                      with <code>pendingClassName</code>.
                     </>
                   ),
                   ko: (
                     <>
-                      <strong>전환 중에 한 이동도 사라지지 않습니다.</strong> 슬라이드로 들어오는 페이지가 보이기 전에는
-                      더 새로운 이동이 그 자리를 대신합니다. 그 페이지의 guard가 거절하면 페이지는 한 번도 보이지 않은
-                      채 redirect되고, 뒤로가기는 그 이동을 취소합니다. 슬라이드 도중에 한 이동은 전환이 끝난 뒤
-                      실행됩니다.
+                      <strong>더 새로운 이동이 진행 중인 이동을 대신합니다.</strong> 다음 페이지가 보이기 전이라면
+                      뒤로가기는 그 이동을 취소하고, guard가 거절하면 페이지는 한 번도 보이지 않은 채 redirect됩니다.
+                      슬라이드 도중에 한 이동은 전환이 끝난 뒤 실행됩니다. 탭 바와 <code>pendingClassName</code>을 준{" "}
+                      <code>Link</code>는 이동을 바로 표시합니다.
                     </>
                   ),
                 })}

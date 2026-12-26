@@ -95,5 +95,7 @@ What neither the `page` rule nor the `akan-page` skill says.
   file, `{ ...shared, devOnly: false }`.
 - `.config({ keep: true })` on a layout: a native app draws it once for its `transition: "none"` pages, so what it
   draws by the path goes in a `usePage()` component.
+- `transition` takes a value per width, `{ base: "stack", lg: "none" }`; where it is `none`, `previousPageStays` (ms,
+  `"untilDrawn"`) holds the page before.
 - The legacy shape — `export default async function Page` beside `pageConfig` / `head` / `Loading` exports — fails
   the build and the load. Migrate with the `workspaceRecipes` recipe "Migrating `page/` to the route chain".

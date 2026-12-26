@@ -68,6 +68,7 @@
     "./client/native/autostart": "./client/native/autostart.ts",
     "./client/native/background": "./client/native/background.ts",
     "./client/native/badge": "./client/native/badge.ts",
+    "./client/native/barcode": "./client/native/barcode.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
     "./client/native/browser": "./client/native/browser.ts",
     "./client/native/calendar": "./client/native/calendar.ts",
@@ -90,6 +91,7 @@
     "./client/native/keep-awake": "./client/native/keep-awake.ts",
     "./client/native/keyboard": "./client/native/keyboard.ts",
     "./client/native/live-activity": "./client/native/live-activity.ts",
+    "./client/native/local-network": "./client/native/local-network.ts",
     "./client/native/local-notifications": "./client/native/local-notifications.ts",
     "./client/native/media-session": "./client/native/media-session.ts",
     "./client/native/menu": "./client/native/menu.ts",
@@ -201,6 +203,11 @@
       "import": "./server/lifecycle/secretEnv.ts",
       "types": "./server/lifecycle/secretEnv.ts",
       "default": "./server/lifecycle/secretEnv.ts"
+    },
+    "./server/lifecycle/startRefusal": {
+      "import": "./server/lifecycle/startRefusal.ts",
+      "types": "./server/lifecycle/startRefusal.ts",
+      "default": "./server/lifecycle/startRefusal.ts"
     },
     "./server/lifecycle/hostPlatform": {
       "import": "./server/lifecycle/hostPlatform.ts",

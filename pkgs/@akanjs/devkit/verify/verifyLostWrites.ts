@@ -14,7 +14,7 @@ export class VerifyLostWrites {
     files: string[],
     sources = new WorkspaceSourceFiles(root),
   ): Promise<VerifyDiagnostic[]> {
-    const edited = files.filter((file) => LostWriteScanner.reads(file));
+    const edited = files.filter((file) => LostWriteScanner.saves(file));
     if (!edited.length) return [];
     const changed = await VerifyComments.linesSince("HEAD", root, edited);
     if (!changed) return [];

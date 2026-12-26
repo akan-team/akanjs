@@ -1,10 +1,12 @@
 import { claimRequestQuery, getRequestStore } from "../requestStorage";
 import { StaleReads } from "../staleReads";
+import { ReadRound } from "./readRound";
 
 interface InflightQuery {
   value: Promise<unknown>;
   controller: AbortController;
   waiters: number;
+  round: number;
 }
 
 export class InflightQueries {
@@ -26,7 +28,8 @@ export class InflightQueries {
   //? A joiner's copy is taken as the answer lands, before the caller that started it can change what it was handed.
   claim<T>(key: string, start: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal) {
     if (signal?.aborted) return Promise.reject(signal.reason);
-    const existing = this.#entries.get(key);
+    const sent = this.#entries.get(key);
+    const existing = sent?.round === ReadRound.current ? sent : undefined;
     const entry = existing ?? this.#start(key, start);
     entry.waiters += 1;
     const value = existing ? entry.value.then(this.#copy) : entry.value;
@@ -58,7 +61,12 @@ export class InflightQueries {
     const settle = () => {
       if (this.#entries.get(key) === entry) this.#entries.delete(key);
     };
-    const entry: InflightQuery = { value: start(controller.signal).finally(settle), controller, waiters: 0 };
+    const entry: InflightQuery = {
+      value: start(controller.signal).finally(settle),
+      controller,
+      waiters: 0,
+      round: ReadRound.current,
+    };
     //? Every waiter may leave before it settles, and the abort that follows would otherwise go unhandled.
     void entry.value.catch(() => undefined);
     this.#entries.set(key, entry);

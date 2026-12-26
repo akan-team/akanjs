@@ -168,4 +168,29 @@ describe("share web implementation", () => {
       URL.revokeObjectURL(url);
     }
   });
+
+  test("Windows before 11 22H2 has no sheet for an app: answered at once, not after Chromium's 30 s", async () => {
+    host = installMockHost({ platform: "windows", plugins: { share: "web" } });
+    const calls: ShareData[] = [];
+    stubNavigator("share", (data: ShareData) => {
+      calls.push(data);
+      return new Promise(() => {});
+    });
+    const windows = (platformVersion: string) =>
+      stubNavigator("userAgentData", { getHighEntropyValues: async () => ({ platformVersion }) });
+    for (const old of ["10.0.0", "14.0.0"]) {
+      windows(old);
+      expect(await share.canShare()).toEqual({ value: false });
+      expect(isAkanNativeError(await rejection(share.share({ text: "x" })), "UNSUPPORTED")).toBe(true);
+    }
+    windows("15.0.0");
+    calls.length = 0;
+    expect(await share.canShare()).toEqual({ value: true });
+    stubNavigator("share", async (data: ShareData) => void calls.push(data));
+    const pending = share.share({ text: "x" });
+    expect(calls).toEqual([{ text: "x" }]);
+    expect(await pending).toEqual({ completed: true });
+    stubNavigator("userAgentData", undefined);
+    expect(await share.canShare()).toEqual({ value: true });
+  });
 });

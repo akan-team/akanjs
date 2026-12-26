@@ -1,6 +1,6 @@
 import path from "node:path";
+import { readModuleSource } from "../util/moduleSource";
 import type { ModuleParts } from "./moduleParts";
-import { readModuleSource } from "./moduleSource";
 import type { AskedStatement } from "./partImports";
 import type { PartSource } from "./partModules";
 

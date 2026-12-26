@@ -1,4 +1,4 @@
-import { type CsrPageType, type CsrStackEntry, type Location, RouteDefinition, type RouteRender } from "akanjs/client";
+import { type CsrPageType, type CsrStackEntry, RouteDefinition, type RouteRender } from "akanjs/client";
 import { CsrSlide } from "./csrSlide";
 
 /** One page of the stack, drawn from the layer `from` of its chain down to its page. */
@@ -32,16 +32,17 @@ export class CsrKeptLayout {
   /** The layer indexes a kept layout ends at, each a cut between what is shared and what a page draws alone. */
   //? The frame's springs and the stack's slide move one container, so only a page that changes in place can sit beside
   //? another under one: a page that slides in, or a tab that took a pushed page's motion over, keeps its own chain.
-  static cutsOf(location: Location): number[] {
-    if (CsrSlide.motionOf(location) !== "none") return [];
-    return location.pathRoute.renderLayouts.flatMap((layout, index) => (layout.keep ? [index + 1] : []));
+  static cutsOf(entry: CsrStackEntry): number[] {
+    const cuts = entry.location.pathRoute.renderLayouts.flatMap((layout, index) => (layout.keep ? [index + 1] : []));
+    return cuts.length && CsrSlide.sharesLayout(entry) ? cuts : [];
   }
 
   static nodesOf(entries: CsrStackEntry[], from = 0): KeptNode[] {
     const nodes: KeptNode[] = [];
     const kept = new Map<string, KeptLayoutNode>();
+    if (from === 0) CsrSlide.seatOnly(entries);
     for (const entry of entries) {
-      const until = CsrKeptLayout.cutsOf(entry.location).find((cut) => cut > from);
+      const until = CsrKeptLayout.cutsOf(entry).find((cut) => cut > from);
       if (until === undefined) {
         nodes.push({ kind: "page", key: entry.key, from, lead: entry });
         continue;

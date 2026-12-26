@@ -8,6 +8,8 @@ export const codeAgentWireVersion = 1;
 export const codeAgentLabelChars = 200;
 /** Clip length of a tool result on the wire; the model's own copy is not clipped. */
 export const codeAgentOutputChars = 2_000;
+/** Room for the whole input of a call that waits for approval; what is longer is cut, and says by how much. */
+export const codeAgentCallChars = 100_000;
 
 export type CodeAgentEffort = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -114,15 +116,28 @@ export interface CodeAgentAnswer {
   text?: string;
 }
 
+/** One field of a call's input. Draw `label` apart from `text`: a text may well say what a label says. */
+export interface CodeAgentCallPart {
+  /** Where the field stands: `path`, `command`, `edits · 1 · newText`. */
+  label: string;
+  text: string;
+  /** Characters missing at the end of `text`, all fields together keeping to {@link codeAgentCallChars}. */
+  omitted?: number;
+  /** How many characters of the field draw nothing or turn text around; each stands in `text` as `⟨U+202E⟩`. */
+  written?: number;
+}
+
 export interface CodeAgentApprovalRequest {
   approvalId: string;
   toolCallId: string;
   name: string;
-  /** Rendered and clipped. */
+  /** A title, clipped: what an approval covers is the whole `input`. */
   summary: string;
   policy: CodeAgentApprovalPolicy;
   /** What an `approve` with `remember: "session"` covers: command names, or the very line. Absent when not offered. */
   remember?: string[];
+  /** The whole input, with nothing in it masked. Absent from an engine older than the field. */
+  input?: CodeAgentCallPart[];
 }
 
 /** A running `task` sub-agent; `tokens` is read when the frame is made, and a finished one leaves the list. */

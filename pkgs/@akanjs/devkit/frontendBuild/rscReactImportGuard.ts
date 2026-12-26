@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { ModuleRecord } from "../transforms/moduleRecord";
-import { readModuleSource } from "../transforms/moduleSource";
+import { ModuleRecord } from "../util/moduleRecord";
+import { readModuleSource } from "../util/moduleSource";
 import { type RscChainLink, RscImportGraph } from "./rscImportGraph";
 
 interface ReactImport {
