@@ -3,7 +3,8 @@
 //   bun scripts/vm/android-notices-check.ts [avd]
 //
 //   a button while the app runs             the page hears it once, and the notification goes
-//   two of one group, taken away            the line Android keeps for the group goes with them
+//   two of one group, one taken away, the   the line Android keeps for the group goes with the last of them
+//   other shown again in another group
 //   an answer typed after the app's process  starts the app, which hears button and text once, also when it is opened
 //   ended                                   again from its own task
 //   a tap on one with buttons               "tap", and none of its buttons counts any more
@@ -118,8 +119,10 @@ const shown = () =>
     .filter(([, name]) => name === appId)
     .map(([, , id, tag]) => `${tag === "null" ? "" : tag}|${id}`);
 const expectShown = async (expected: string[]) => {
-  await until(`tray of ${JSON.stringify(expected)}, not ${JSON.stringify(shown())}`, () =>
-    Bun.deepEquals(shown().sort(), expected.sort()),
+  await until(`tray of ${JSON.stringify(expected)}`, () => Bun.deepEquals(shown().sort(), expected.sort())).catch(
+    (error) => {
+      throw new Error(`${error}, but ${JSON.stringify(shown())}`);
+    },
   );
   console.info(`  the tray holds ${JSON.stringify(expected)}`);
 };
@@ -188,11 +191,13 @@ try {
   await expectHeard(['mute #1 "Pressed while it runs" {"chat":1}']);
   await expectShown([]);
 
-  step("two of one group, taken away");
+  step("two of one group, one taken away and one in another group");
   await show({ id: 2, title: "First", group: "chat-7" }, { id: 3, title: "Second", group: "chat-7" });
   await expectShown(["|2", "|3", "akan.group.chat-7|0"]);
   await ask("removeDelivered", { ids: [2] });
   await expectShown(["|3", "akan.group.chat-7|0"]);
+  await show({ id: 3, title: "Second", group: "chat-8" });
+  await expectShown(["|3", "akan.group.chat-8|0"]);
   await ask("removeAllDelivered");
   await expectShown([]);
 

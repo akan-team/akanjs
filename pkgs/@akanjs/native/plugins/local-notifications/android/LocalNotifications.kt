@@ -281,7 +281,10 @@ internal object LocalNotifications {
             .addExtras(extras)
             .apply { if (tap != null) setContentIntent(tap) }
         if (launch != null) LocalNotificationButtons.add(context, builder, item, launch)
-        if (item.group != null) builder.setGroup(AkanNativeNotices.groupKey(item.group)).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+        val group = item.group?.let(AkanNativeNotices::groupKey)
+        if (group != null) builder.setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+        // The one it takes the place of may be the last of another group, whose line would stay.
+        AkanNativeNotices.cancel(context) { it.tag == null && it.id == item.id && it.notification.group != group }
         manager.notify(item.id, builder.build())
         if (item.group != null) AkanNativeNotices.summarize(context, item.group, channel, ICON, null)
         LocalNotificationsPlugin.delivered(context, item)
