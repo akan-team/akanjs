@@ -2168,6 +2168,25 @@ describe("rscClient patch cache", () => {
     expect(document.title).toBe("/chest/b");
   });
 
+  test("a page is read again whole where a part of the layouts drawn last had failed", async () => {
+    framed("/attic/a", "attic");
+    await navigate("/attic/a");
+    const failed = `9:E${JSON.stringify({ digest: "AKAN_RENDER_ERROR", name: "Error", message: "Boom" })}\n`;
+    const broken = wholeResponseOf("/attic/b", "a broken attic", stateOf("/attic/b", "other layouts"));
+    served.set("/attic/b", async () => new Response(`${await broken.text()}${failed}`, { headers: broken.headers }));
+    await navigate("/attic/b");
+    served.set("/attic/a", (headers) =>
+      headers.has(AKAN_RSC_CURRENT_STATE_HEADER)
+        ? patchResponseOf("/attic/a", stateOf("/attic/a", "other layouts"))
+        : wholeResponseOf("/attic/a", "a mended attic", stateOf("/attic/a", "attic layouts")),
+    );
+    await later(16_000, async () => {
+      await navigate("/attic/a");
+      await waitFor(() => frameShown() !== "attic");
+    });
+    expect(frameShown()).toBe("a mended attic");
+  });
+
   test("a page whose line breaks as it is read again behind itself stays as it was", async () => {
     framed("/safe/a", "safe");
     framed("/safe/b", "safe");

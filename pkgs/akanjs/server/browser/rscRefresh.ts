@@ -23,7 +23,7 @@ const laysReread = (
 ): boolean => {
   const { caches, entries, parked, screen } = navigation;
   const { thenable } = patch.patchedNode;
-  if (!thenable) return false;
+  if (!thenable || caches.hasFailed(base.thenable)) return false;
   const laid = commitRscPatch(target, patch, {
     layBase: () => {
       setThenable(base.thenable);
@@ -71,7 +71,8 @@ export const refreshOf =
       console.warn(`[rscClient] ${target} stays as it was last rendered: ${String(error)}`);
       retry.failed();
     };
-    const under = replayed ? screen.left : null;
+    const { left } = screen;
+    const under = replayed && left && !caches.hasFailed(left.base.thenable) ? left : null;
     const asked: RscPageAsked = {
       buildId,
       replaceOnRedirect: () => true,

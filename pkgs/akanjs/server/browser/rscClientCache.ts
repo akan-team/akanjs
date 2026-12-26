@@ -115,6 +115,10 @@ export class RscClientCache<T extends object> {
     this.#failed.add(thenable);
   }
 
+  hasFailed(thenable: T): boolean {
+    return this.#failed.has(thenable);
+  }
+
   //? The fragment never reaches the server, so a page cached under one fragment is the payload of every other.
   pageOf(target: string): RscNavigationCacheNode<T> | undefined {
     const key = pageKeyOf(target);
