@@ -38,7 +38,7 @@ const defaultWorkspacePeerDependencies = new Set([
   "react-server-dom-webpack",
   "typescript",
 ]);
-const defaultWorkspaceTypeDependencies = { "@types/react": "^19.3.0", "@types/react-dom": "^19.3.0" } as const;
+const defaultWorkspaceTypeDependencies = { "@types/react": "^19.3.4", "@types/react-dom": "^19.3.0" } as const;
 
 /** High enough that a real cleanup pass sees every finding at once; `0` on the CLI lifts the cap entirely. */
 export const defaultMaxDiagnostics = 200;
