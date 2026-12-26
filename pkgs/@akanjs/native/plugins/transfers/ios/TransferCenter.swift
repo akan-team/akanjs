@@ -60,7 +60,7 @@ final class TransferCenter: NSObject, AccountKeeper {
         isRead = true
         for record in kept { records[record.id] = record }
         TransferRecord.dropStrayForms()
-        guard !records.isEmpty else { return }
+        // Without a record as well: the system may have started the app for one just forgotten, and waits for heardAll.
         _ = session
         // What ended meanwhile is told right after the session is made; only then is a transfer without a task a lost one.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { self.findLost() } }
@@ -68,6 +68,7 @@ final class TransferCenter: NSObject, AccountKeeper {
 
     private func findLost() {
         withTasks { tasks in
+            for task in tasks.values where self.work(of: task) == nil { task.cancel() }
             for record in self.records.values where record.end == nil && !record.paused {
                 for piece in record.left where tasks[piece.name] == nil { self.go(record, piece) }
             }
