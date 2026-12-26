@@ -42,6 +42,9 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
         let at: Double
         let every: String?
         let data: String?
+        /// LocalNotificationButtons.name
+        let category: String?
+        let group: String?
     }
 
     init(context: AkanNativePluginContext) {
@@ -55,10 +58,10 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
                 self?.events.received(Self.event(notification.request))
                 return [.banner, .list, .sound]
             },
-            // Tap on the notification (the default action). Kept by the shell until the page listens.
+            // Tap on the notification (the default action) or on a button. Kept by the shell until the page listens.
             didReceive: { [weak self] response in
                 guard let self, self.actionListening else { return false }
-                if response.actionIdentifier == UNNotificationDefaultActionIdentifier { self.events.action(Self.event(response.notification.request)) }
+                if response.actionIdentifier != UNNotificationDismissActionIdentifier { self.events.action(Self.press(response)) }
                 return true
             }
         ))
@@ -133,8 +136,16 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
                 guard let text = AkanNativeBridge.encode(object) else { return call.reject(.invalidArgs, "notifications[\(i)].data must be JSON") }
                 data = text
             }
-            items.append(Item(id: id, title: title, body: raw["body"] as? String ?? "", at: at, every: every, data: data))
+            var category: String?
+            if let buttons = raw["buttons"] {
+                guard let name = (buttons as? [[String: Any]]).flatMap(LocalNotificationButtons.name) else {
+                    return call.reject(.invalidArgs, "notifications[\(i)].buttons must be one to three of { id, title }")
+                }
+                category = name
+            }
+            items.append(Item(id: id, title: title, body: raw["body"] as? String ?? "", at: at, every: every, data: data, category: category, group: raw["group"] as? String))
         }
+        let categories = items.compactMap(\.category)
         let requests = items.map(Self.request)
         let ids = items.map { Int($0.id) }
         Task {
@@ -144,6 +155,7 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
             guard Self.state(status) == .granted else {
                 return call.reject(.permissionDenied, "notification permission is not granted (call requestPermission)")
             }
+            await LocalNotificationButtons.hold(categories)
             do {
                 for request in requests { try await center.add(request) }
                 call.resolve(["ids": ids])
@@ -159,6 +171,8 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
         content.title = item.title
         content.body = item.body
         content.sound = .default
+        if let category = item.category { content.categoryIdentifier = category }
+        if let group = item.group { content.threadIdentifier = group }
         var info: [String: Any] = [marker: 1, atKey: item.at]
         if let data = item.data { info[dataKey] = data }
         if let every = item.every { info[everyKey] = every }
@@ -237,6 +251,12 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
             event.data = object
         }
         return event
+    }
+
+    nonisolated private static func press(_ response: UNNotificationResponse) -> LocalNotificationsNotificationPress {
+        let e = event(response.notification.request)
+        let action = response.actionIdentifier == UNNotificationDefaultActionIdentifier ? "tap" : response.actionIdentifier
+        return LocalNotificationsNotificationPress(id: e.id, title: e.title, body: e.body, data: e.data, actionId: action, text: (response as? UNTextInputNotificationResponse)?.userText)
     }
 
     nonisolated private static func pending(_ request: UNNotificationRequest) -> LocalNotificationsPendingNotification {

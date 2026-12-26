@@ -30,6 +30,7 @@ mod routes;
 mod vectors;
 #[cfg(target_os = "macos")]
 mod notify;
+mod notify_buttons;
 mod notify_id;
 // The local notifications' schedule on Windows and Linux (win/notify.rs, linux/notify.rs), unit tested everywhere.
 #[cfg(any(test, not(target_os = "macos")))]
@@ -38,6 +39,9 @@ mod notify_schedule;
 #[cfg(any(test, not(target_os = "macos")))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod notify_kept;
+#[cfg(any(test, target_os = "windows"))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod notify_toast;
 #[cfg(target_os = "macos")]
 mod camera;
 #[cfg(target_os = "macos")]

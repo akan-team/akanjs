@@ -1,4 +1,4 @@
-import { definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
+import { definePlugin, type ListenOptions, type Plugin } from "../../../packages/core/src/index.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
 import { checkIds, normalizeSchedule } from "./schedule.ts";
 import { web } from "./web.ts";
@@ -13,6 +13,31 @@ export type Importance = "min" | "low" | "default" | "high";
 
 /** Any JSON object. It comes back unchanged in getPending, getDelivered and the events. */
 export type NotificationData = Record<string, unknown>;
+
+/** One text, or one for each language of the app: `{ en: "Snooze", ko: "나중에" }`, the first where the page's is missing. */
+export type NotificationButtonTitle = string | Record<string, string>;
+
+/** The buttons of a push (`push.register({ buttons })`) fit here too, one set of them. */
+export interface NotificationButton {
+  /** What the "action" event names. */
+  id: string;
+  title: NotificationButtonTitle;
+  /** Asks for a text first. Linux has no field for one: there the button only opens the app. */
+  input?: boolean;
+  /** Of a push's button. A local notification's opens the app, which asks to unlock the phone. */
+  locked?: boolean;
+  /** Of a push's button. A local notification's always opens the app. */
+  opens?: boolean;
+}
+
+export type NotificationButtons = readonly [NotificationButton, NotificationButton?, NotificationButton?];
+
+/** @internal A button as a host draws it, its title in one language. */
+export interface DrawnNotificationButton {
+  id: string;
+  title: string;
+  input?: boolean;
+}
 
 export interface NotificationRequest {
   /** 32-bit integer, unique within the app. Scheduling an id again replaces the earlier one. */
@@ -37,6 +62,13 @@ export interface NotificationRequest {
    * "default" channel ("Notifications", default importance). Ignored elsewhere.
    */
   channelId?: string;
+  /**
+   * Up to three buttons. One opens the app and arrives as "action" with its id. Browsers show none, and Linux where the
+   * desktop's notification server has none. On Windows a notification with buttons holds about 1 KB of `data`.
+   */
+  buttons?: NotificationButtons;
+  /** Kept together with the others of this group, pushes too, on phones and macOS. */
+  group?: string;
   data?: NotificationData;
 }
 
@@ -65,6 +97,19 @@ export interface NotificationEvent {
   title: string;
   body: string;
   data?: NotificationData;
+}
+
+/** @internal What a host sends; the page gets it as a NotificationAction. */
+export interface NotificationPress extends NotificationEvent {
+  /** "tap" for the notification itself, else the button's `id`. */
+  actionId: string;
+  /** What the person typed at a button with `input`. */
+  text?: string;
+}
+
+/** `actionId`, `text` and `message` are where a push's "action" has them, so that one handler takes both. */
+export interface NotificationAction extends NotificationPress {
+  message: NotificationEvent & { data: NotificationData };
 }
 
 export interface ChannelOptions {
@@ -100,14 +145,19 @@ export interface LocalNotificationsApi {
   requestPermission(args?: { provisional?: boolean }): Promise<{ display: PermissionState }>;
 }
 
-export interface LocalNotificationsEvents {
+/** @internal */
+export interface LocalNotificationsNativeEvents {
   /** A notification was shown while the app is in the foreground (web: while the page runs). */
   received: NotificationEvent;
   /**
-   * The user tapped a notification. A tap that launched or resumed the app before anything listened
+   * The user tapped a notification or one of its buttons. A tap that launched or resumed the app before anything listened
    * is delivered to the first listener (plugins.md C2).
    */
-  action: NotificationEvent;
+  action: NotificationPress;
+}
+
+export interface LocalNotificationsEvents extends LocalNotificationsNativeEvents {
+  action: NotificationAction;
 }
 
 export const METHODS = [
@@ -122,10 +172,17 @@ export const METHODS = [
   "requestPermission",
 ] as const;
 
-const raw = definePlugin<LocalNotificationsApi, LocalNotificationsEvents>("local-notifications", {
+const raw = definePlugin<LocalNotificationsApi, LocalNotificationsNativeEvents>("local-notifications", {
   methods: METHODS,
   events: ["received", "action"],
   web,
+});
+
+//? An installed app from before the buttons, which takes this page as an update, names no action.
+const actionOf = ({ actionId = "tap", ...press }: NotificationPress): NotificationAction => ({
+  ...press,
+  actionId,
+  message: { id: press.id, title: press.title, body: press.body, data: press.data ?? {} },
 });
 
 /** Runs the check synchronously so a rejected argument never reaches the host. */
@@ -151,8 +208,16 @@ function checked<A, R>(check: (args: unknown) => A, call: (args: A) => Promise<R
  */
 export const localNotifications: Plugin<LocalNotificationsApi, LocalNotificationsEvents> = Object.freeze({
   ...raw,
+  listen: <E extends keyof LocalNotificationsEvents>(
+    event: E,
+    listener: (data: LocalNotificationsEvents[E]) => void,
+    options?: ListenOptions,
+  ) =>
+    event === "action"
+      ? raw.listen("action", (press) => (listener as (data: NotificationAction) => void)(actionOf(press)), options)
+      : raw.listen("received", listener as (data: NotificationEvent) => void, options),
   schedule: checked(
-    (args) => normalizeSchedule(args, Date.now()),
+    (args) => normalizeSchedule(args, Date.now(), globalThis.document?.documentElement?.lang),
     (args) => raw.schedule(args),
   ),
   cancel: checked(
@@ -165,8 +230,8 @@ export const localNotifications: Plugin<LocalNotificationsApi, LocalNotification
   ),
 });
 
-/** Calls `handler` for every tapped notification while mounted, including the one that launched the app. */
-export function useNotificationAction(handler: (event: NotificationEvent) => void): void {
+/** Calls `handler` for every tapped notification or button while mounted, including the one that launched the app. */
+export function useNotificationAction(handler: (event: NotificationAction) => void): void {
   usePluginEvent(localNotifications, "action", handler);
 }
 
