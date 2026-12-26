@@ -37,6 +37,7 @@ const fakeApp = (plugins: AkanPlugin[] = [], routes: AkanRouteConfig[] = [], web
     getConfig: async () => ({
       i18n: { locales: ["en", "ko"] },
       api: { prefix: "/api", websocketPrefix: "/ws" },
+      images: { remotePatterns: [] },
       routes,
       assets: { pruneFonts: true, keepFonts: [], webOnly },
     }),
@@ -290,12 +291,15 @@ describe("NativeApp", () => {
       expect(release.web.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
     });
 
-    test("an update hands its page the server the target names, as the store build does", async () => {
+    test("an update hands its page the server the target names, as the store build does, and the build its calls name", async () => {
       const { root, nativeApp, packEnv } = await building(publicEnv, updates, {
         serverUrl: { main: "https://api.example.com" },
+        buildNum: 7,
       });
       await nativeApp.packUpdate("android", { out: path.join(root, "out") });
-      expect(packEnv).toEqual([{ PUBLIC_AKAN_SERVER_URL: "https://api.example.com" }]);
+      expect(packEnv).toEqual([
+        { PUBLIC_AKAN_SERVER_URL: "https://api.example.com", PUBLIC_AKAN_APP_BUILD: "1.0.0+7" },
+      ]);
       const bundle = await Bun.file(path.join(root, "out/bundle.json")).json();
       expect(bundle.web.serverUrl).toBe("https://api.example.com");
     });

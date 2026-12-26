@@ -265,9 +265,9 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `preferences` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
-| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()` | △ | ✓ | ✓ | ✓ |
+| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
 | `secure-storage`† | P2 ✓ | `get`, `set`, `remove` | – | ✓ | ✓ | ✓ |
-| `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (SQLiteRawStatement) |
+| `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
 
 - **clipboard**
@@ -301,6 +301,11 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 근거: Expo `expo-secure-store`†, Tauri stronghold
 - **sqlite**
   - 세 플랫폼 모두 OS에 SQLite가 있어서 의존성이 늘지 않는다: iOS `libsqlite3`, Android `android.database.sqlite`, 데스크톱 `bun:sqlite`.
+  - Android는 두 경로다. 15부터는 `SQLiteRawStatement`(`SqlRawEngineApi35.kt`), 10~14는 `SQLiteCursor`와 64MB `CursorWindow`(`SqlCursorEngine.kt`)이고, 문장 수·값 해석·트랜잭션·오류 코드는 `SqlConnection.kt` 하나를 함께 쓴다. 커서 경로는 문장을 한 번만 실행한다(커서가 창을 다시 채우면 `INSERT … RETURNING`이 두 번 실행된다).
+  - 다를 수밖에 없는 것: SQLite 버전(Android 10 3.22, 11 3.28, 12·13 3.32, 14 3.39 또는 3.42, 15 3.44, 16 3.50)과, 10~14에서 질의 하나가 돌려주는 양(64MB, 넘으면 INVALID_ARGS). 새 파일에서 앱의 첫 INSERT 전 `lastInsertId`는 Android만 1이다(`android_metadata` 행). Android 10의 SQLite 3.22는 `VACUUM`이 `lastInsertId`를 바꾼다.
+  - 문장의 종류(`BEGIN`·`COMMIT`·`ROLLBACK`, 트랜잭션 밖에서 돌 `PRAGMA`·`VACUUM` 등)는 앞의 공백·주석을 건너뛴 첫 단어로 정한다. Android의 `getSqlStatementType`은 14까지 글의 첫 세 글자를 보므로 주석이 앞에 있으면 틀린다. SQLite가 거절한 `COMMIT`과 `OR ROLLBACK`으로 스스로 끝낸 트랜잭션도 데스크톱과 같게 답한다.
+  - Android 15의 `SQLiteRawStatement.getColumnName`은 행이 있을 때만 답한다(16에서 고쳐졌다). 행이 없는 결과의 열 이름은 실행하지 않은 커서에서 읽는다.
+  - 같은 벡터 `plugins/sqlite/test/vectors/statements.json`을 데스크톱은 `bun test`로, Android는 연결된 기기나 에뮬레이터에서 `bun scripts/sqlite-vectors.ts`로 돌린다. 15 이상에서는 두 경로를 모두 돌린다.
   - 근거: Tauri sql
 
 ### 4.4 카메라·미디어
@@ -317,6 +322,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 저장 경로를 instance state에 남긴다 (C6).
   - 디코딩한 bitmap이 null이면 취소로 처리한다 (`:414-419`).
   - 갤러리 저장은 `MediaStore`에 `RELATIVE_PATH=DCIM`으로 한다 (`:608-640`).
+- **camera, file-picker: 앱이 끝난 뒤에 온 결과** (Android, C6)
+  - 호출의 `restoreKey`를 다이얼로그 키에 함께 저장하고, 새 프로세스에서 온 결과는 같은 키로 묻는 쪽에 한 시간 안에 한 번만 준다. 키에는 페이지가 정한 이름과 `__AKAN_NATIVE__.person`(로그인한 사람의 표시, akanjs가 넣는다)이 들어가므로 다른 사람에게는 가지 않는다. 이름이 없는 호출은 남기지 않는다.
+  - `useCamera`·`useFilePicker`는 이름이 없으면 주소를 쓴다. 이름 없는 훅이 둘 이상 떠 있으면 어느 쪽인지 알 수 없어 남기지 않고, 가져가는 것은 앱이 열린 뒤 화면을 건드리기 전에 뜬 훅뿐이다. 같은 주소의 다른 모달이 받는 일을 막는다.
+  - `saveFile`은 쓸 내용이 앱과 함께 사라져서 남기지 않는다. 메모리에만 두므로 가져가기 전에 앱이 다시 끝나면 잃는다.
+  - iOS와 데스크톱은 앱이 끝나면 다이얼로그도 끝나 결과가 오지 않는다. `isSupported("takeRestored")`는 false, 호출은 `UNSUPPORTED`다.
+
 - **camera: iOS 노하우**
   - swipe로 닫거나 popover 바깥을 눌러 닫으면 presentation delegate로 감지해 reject한다 (`capacitor-plugins/camera/…/CameraPlugin.swift:211-217`).
   - PHPicker는 권한이 필요 없다. Capacitor는 EXIF 때문에만 사진 권한을 묻는다 (`:425-445`).
@@ -399,7 +410,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android는 옵트인 FCM 모듈이다(Q-P1 결정). manifest `android.maven: ["com.google.firebase:firebase-messaging:25.1.3", "androidx.core:core:1.10.0"]`(고정 폐포, architecture.md "고정 Maven 라이브러리". core 1.10.0은 play-services-basement가 부르는 `PendingIntentCompat` 때문에 함께 고정한다. FCM 그래프만으로는 core가 1.9.0으로 풀려 R8이 멈춘다)와 `AkanNativeMessagingService`(`FirebaseMessagingService`). 앱 설정 `android.googleServices`의 google-services.json을 Gradle 플러그인 대신 CLI가 `res/values/google_services.xml`로 바꾼다(`lib/googleservices.ts`: google_app_id, gcm_defaultSenderId, google_api_key, project_id …, debug 접미사면 기본 id의 client). 파일이 없으면 `register()`가 `UNSUPPORTED`와 안내를 준다.
     - foreground 메시지는 페이지에 `received`로 가고, `setForegroundPresentation({ banner: true })`면 셸이 알림을 직접 띄운다. background의 notification 메시지는 FCM이 띄우고 탭하면 인텐트 extras로 들어와 `action`이 된다.
     - 권한은 local-notifications와 같다(33 미만은 요청 없이 `areNotificationsEnabled`).
-  - 웹과 데스크톱은 `UNSUPPORTED`다. akanjs 서버는 토큰의 `provider`로 APNs 발송기와 firebase-admin을 고른다(akanjs-change-requests.md).
+  - 웹과 데스크톱은 `UNSUPPORTED`다. akanjs 서버는 토큰의 `provider`로 APNs 발송기와 FCM 발송기를 고른다(akanjs-change-requests.md).
 - **badge**
   - iOS: `UNUserNotificationCenter.setBadgeCount`
   - macOS: dock badge label (`tao/src/platform_impl/macos/badge.rs:5`)
@@ -410,8 +421,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – | ✓ | ✓ |
-| `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason })` | – | – | ✓ | ✓ |
+| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
+| `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones } }) → { contacts: [{ id, name, phones: [{ number, label }] }] }` | – | – | ✓ | ✓ |
@@ -426,7 +437,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
   - 웹 쪽 위치 API는 보안 컨텍스트가 필요하다. https 계열 오리진을 쓰는 이유 중 하나다 (`dioxus/packages/desktop/src/protocol.rs:15-16`).
 - **biometric**
-  - iOS·macOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
+  - iOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
+  - macOS: 셸의 `LAContext`(`native/desktop/src/biometric.rs`). Touch ID에는 문구도 entitlement도 필요 없다. 프레임워크는 처음 부를 때 읽는다. `allowDeviceCredential`이면 Apple Watch와 암호도 받는다. 프롬프트는 `reason`을 "<앱>이(가) …하려고 합니다"라는 문장에 넣는다.
+  - Windows: Windows Hello(`win/biometric.rs`). `IUserConsentVerifierInterop`으로 앱 창 위에 띄운다(문서상 Windows 11부터, 없으면 `UNSUPPORTED`). Hello는 늘 PIN도 받으므로 `available`은 언제나 `false`이고 `allowDeviceCredential` 없이는 `UNSUPPORTED`다. 센서 종류는 `winbio.dll`에 묻는데 지문만 문서에 있어, 얼굴 카메라는 `none`으로 나올 수 있다.
+  - Linux: 앱이 사용자를 확인해 달라고 할 공통 API가 없어 `UNSUPPORTED`다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
 - **contacts**: 읽기만 한다. 추가와 macOS는 아직이다.
   - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
@@ -446,11 +460,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
 
 - **iap** (akanjs 준비 O6-3, 2026-09-27)
-  - API: `canMakePayments`, `getProducts({ ids, type? })`, `purchase({ productId, offerToken?, promotionalOffer?, accountId?, quantity? })`, `finish({ transactionId, consume? })`, `getUnfinished`, `getEntitlements`, `restore`, `manageSubscriptions`, 이벤트 `transaction`. 웹·데스크톱은 `UNSUPPORTED`.
+  - API: `canMakePayments`, `getProducts({ ids, type? })`, `purchase({ productId, offerToken?, replaces?, promotionalOffer?, accountId?, quantity? })`, `finish({ transactionId, consume? })`, `getUnfinished`, `getEntitlements`, `restore`, `manageSubscriptions`, 이벤트 `transaction`. 웹·데스크톱은 `UNSUPPORTED`.
   - 흐름: 상품 조회 → 구매 → `transaction.verification`을 서버가 검증 → `finish`(소모품은 consume, 나머지는 acknowledge). 구매 호출의 답이 아닌 거래(Ask to Buy 승인, 결제 대기 완료, 갱신, 환불, 다른 기기 구매)는 `transaction` 이벤트이고, 리스너가 붙기 전 것은 첫 리스너에게 간다(C2). 시작할 때 `getUnfinished()`로 남은 것을 처리한다.
   - 검증 데이터: iOS `{ jws, transactionId, originalTransactionId, appReceipt? }`(appReceipt는 verifyReceipt를 쓰는 옛 서버용), Android `{ purchaseToken, orderId, packageName, originalJson, signature }`. 거래 id는 iOS 거래 id, Android 구매 토큰(대기 중에는 orderId가 없다).
   - iOS: `Transaction.updates`를 플러그인 생성(앱 시작) 때부터 읽는다. `accountId`는 UUID여야 한다(appAccountToken). 프로모션 오퍼는 서버가 서명한 JWS(`promotionalOffer(_:compactJWS:)`, iOS 15까지 back-deploy). iOS 17+는 구매 확인을 창 scene에 띄운다. 상품 종류(consumable 등)를 그대로 알려 준다.
   - Android: BillingClient 하나, 연결이 끊겼으면 호출이 다시 연결한다(자동 재연결은 쓰지 않는다: Play 결제가 없는 기기에서 설정을 OK로 알리고 호출마다 3초 재시도 뒤 SERVICE_DISCONNECTED가 된다). 일회성 상품의 결제 대기를 켠다. 상품 종류는 `oneTime`과 `subscription`뿐이다(소모 여부는 앱이 `finish`에서 정한다). `accountId`는 obfuscatedAccountId(64자 이하).
+  - 요금제 변경: `purchase({ replaces: { transactionId, mode? } })`. 페이지는 이 호출을 `changePlan` 메서드로 보낸다. 인자만 더하면 전 바이너리가 무시하고 두 번째 구독을 팔기 때문이다. manifest `optional`이라 `nativeApi`는 그대로다. Android는 보유 구독에서 옛 토큰과 상품 id를 찾아 `SubscriptionProductReplacementParams`(Billing 8.1+)로 넘긴다. 같은 상품의 다른 요금제에서 `mode`가 없으면 아무것도 넘기지 않아 Play Console의 설정이 쓰인다. `startAtRenewal`(DEFERRED)의 새 구매는 갱신 때까지 옛 상품 id를 달고 온다. iOS는 같은 구독 그룹인지 확인하고 시점은 App Store가 정한다.
   - 오류: 사용자 취소 `CANCELLED`, 없는 상품 `NOT_FOUND`, 결제를 못 하는 기기 `UNSUPPORTED`, 이미 소유·잘못된 인자 `INVALID_ARGS`, 네트워크·서비스 `INTERNAL`.
 
 ## 5. 데스크톱 전용 플러그인
@@ -469,6 +484,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | `dock` | P3 ✓ | `setBadge({ label })`, `setProgress({ progress, state })`, `setVisible({ visible })`, `getState()` | TAO `set_badge_label`, `set_progress_bar`, `set_activation_policy` | 구현: Windows는 창마다 작업 표시줄 버튼(배지를 그린 overlay icon, `ITaskbarList3` 진행률, `DeleteTab`). Linux는 libunity 대신 `com.canonical.Unity.LauncherEntry` 신호를 GDBus로 보낸다(`<app id>.desktop`, 숫자 배지만) (`tauri/crates/tauri-runtime-wry/src/lib.rs:3527-3545`) | |
 | `screen` | P3 ✓ | `getDisplays() → [{ id, name, bounds, workArea, scale, primary }]`, `getCursorPoint()`, 이벤트 `change`, `useDisplays()` | TAO monitor. work area는 없어서 직접 구한다 | 구현: Windows `GetMonitorInfoW`의 rcWork, Linux GDK monitor의 workarea. 커서는 Windows `GetCursorPos`, Linux X11 seat pointer(Wayland는 `UNSUPPORTED`) | Electrobun Screen (`electrobun/package/src/sdks/main/proc/native.ts:3143-3258`) |
 | `volume` | P3 ✓ | `getVolume() → { level, muted, settable }`, `setVolume({ level })`, `setMuted({ muted })`, 이벤트 `change` | CoreAudio 기본 출력 장치의 virtual main volume('vmvc')과 mute, 변경은 property listener. HDMI·DisplayPort 오디오처럼 볼륨이 없는 장치는 `level: null`, `settable: false` | 구현: Windows 기본 렌더 엔드포인트의 `IAudioEndpointVolume`(작업 표시줄 슬라이더와 같은 값, 변경은 1초마다 다시 읽음), Linux는 `pactl`(PulseAudio, PipeWire 공용)과 `pactl subscribe`. 오디오 서버가 없으면 `NOT_FOUND`. Android는 미디어 볼륨(STREAM_MUSIC, 볼륨 키가 움직이는 값), 변경은 시스템 방송 `VOLUME_CHANGED_ACTION`·`STREAM_MUTE_CHANGED_ACTION`. 음량을 바꾸면 음소거가 풀리므로 원래 음소거를 되돌린다. 고정 볼륨 기기는 `settable: false` | 전광판·키오스크 요구(2026-09-29). Electrobun·Tauri에는 없다 |
+| `print` | ✓ | `open({ element, title })`, `printers() → { printers: [{ name, isDefault }] }`, `send({ element, title, paper, printer, copies })`, `toPdf({ element, title, paper }) → { file }`. `paper`는 밀리미터 | WKWebView의 `printOperationWithPrintInfo:`(macOS 11+). `open`은 창에 붙는 인쇄 시트, `toPdf`는 `NSPrintSaveJob`. 샌드박스 앱은 `com.apple.security.print`를 `native.macos.entitlements`에 직접 적는다 | 구현: Windows `open`은 페이지의 `window.print()`, `send`는 `ICoreWebView2_16::Print`(런타임 111+), `toPdf`는 `PrintToPdf`. Linux는 `WebKitPrintOperation`, `toPdf`는 GTK의 파일 프린터(`GtkPrintBackendFile`). 웹은 `open`만 된다. 한 요소만 인쇄할 때는 페이지가 나머지를 `@media print`로 감춘다 | 영수증·라벨을 묻지 않고 뽑는 키오스크 요구 |
 | `autostart` | P3 ✓ | `enable()`, `disable()`, `isEnabled() → { enabled, status }`, `openSettings()` | `SMAppService` | Windows Run 레지스트리, Linux `~/.config/autostart` | Tauri autostart |
 | `updates` | ✓ (UP-1·UP-2) | `getState`, `check`, `download`, `apply`, `notifyReady`, `reset`, 이벤트 `progress` (iOS·Android는 웹 번들, macOS는 앱) | | Windows는 예약 작업으로 적용한다 (`electrobun/package/src/sdks/main/core/WindowsUpdateTask.ts`) | Electrobun Updater bsdiff 체인 (`electrobun/package/src/sdks/main/core/Updater.ts:1235-1258`), Tauri updater 서명 |
 
@@ -539,7 +555,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | C1 | 권한 요청 이력 | Android 구현 | "요청한 적 없음"과 "영구 거부"를 구분한다(`permissionState`). 2026-09-26: 요청 전에 기록하고 지우지 않던 것을 고쳤다. 이제 답을 받은 뒤 거부만 기록하고 허용되면 지운다(겹친 요청의 취소, "이번만" 만료가 거짓 denied가 되지 않는다). `noBackupFilesDir/akan-native-permissions` 파일이라 기기 이전에 따라가지 않는다. 요청은 하나씩 처리한다(Android는 겹친 요청을 취소한다) |
 | C3 | Activity 콜백 전달 | Android 구현 | `onNewIntent`, `onConfigurationChanged`, `onActivityResult`(요청 코드 맵), `onRequestPermissionsResult` |
 | C4 | 자체 ContentProvider | Android 구현 | `AkanNativeFileProvider`, `captureTarget(name)`. 에뮬레이터 카메라 촬영 → 페이지 표시까지 확인 |
-| C6 | 프로세스 종료 대비 | Android 최소 구현 | 진행 중 요청을 `onSaveInstanceState`에 저장하고, 새 프로세스에서 결과가 오면 `onRestoredActivityResult(key, …)`로 넘긴다. 결과를 페이지에 전달하는 이벤트(C2 버퍼)는 이후 |
+| C6 | 프로세스 종료 대비 | Android 최소 구현 | 진행 중 요청을 `onSaveInstanceState`에 저장하고, 새 프로세스에서 결과가 오면 `onRestoredActivityResult(key, …)`로 넘긴다. camera와 file-picker는 그 결과로 호출을 마저 끝내 `AkanNativeRestored`에 두고, 페이지가 `takeRestored({ restoreKey })`로 한 번 가져간다 |
 | camera | manifest의 CAMERA | **선언하지 않음** | 선언하면 `ACTION_IMAGE_CAPTURE`가 SecurityException. `checkPermission`은 `granted` |
 | S3 | 뒤로가기 | Android 구현 | 히스토리가 있으면 `goBack()`. `app`의 `backButton`을 듣는 동안에는 셸이 뒤로가기를 페이지에 넘긴다(`setBackInterceptor`). 리스너도 히스토리도 없으면 콜백을 등록하지 않아 시스템의 predictive back이 유지된다. 에뮬레이터에서 확인 |
 | S4 | 딥링크 (custom scheme) | 3개 플랫폼 구현 | 설정 `deepLinks.schemes` → iOS·macOS `CFBundleURLTypes`, Android VIEW intent-filter. 실행 URL(`getLaunchUrl`)과 이후 URL(`urlOpen`)은 리스너가 붙을 때까지 버퍼링(C2). 2026-09-26: 실행 URL은 프로세스 동안 고정되고 첫 `urlOpen` 리스너에게도 한 번 전달된다. 버퍼는 App 범위(C11)다. Android(콜드·실행 중)와 macOS(`open akansample://…`)에서 확인. iOS는 `simctl openurl`의 확인창 때문에 자동 확인하지 못했다. universal/app links는 이후 |
@@ -579,7 +595,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 
 2026-09-25 `akan-native test all`(플러그인 20개): **web 32/32 · macOS 33/33 · iOS 32/32 · Android 32/32**.
 | secure-storage | P2 플러그인 | macOS·iOS·Android | iOS Keychain(`AfterFirstUnlockThisDeviceOnly`, 시뮬레이터도 `application-identifier` entitlement가 필요해 CLI가 링커로 넣는다), Android AndroidKeyStore AES-256-GCM(키가 사라지면 항목을 버림). macOS는 `security` CLI의 한계(ps 노출, stdin 128자·4KB 절단) 때문에 Keychain에 데이터 키 하나만 두고 값은 AES-GCM으로 암호화해 파일에 저장한다. 같은 사용자의 다른 프로세스가 `/usr/bin/security`로 키를 읽을 수 있다는 한계가 있다(Developer ID 서명 + Security.framework 직접 호출이 이후 과제) |
-| biometric | P2 플러그인 | iOS·Android | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. macOS는 네이티브 코드가 필요해 미지원 |
+| biometric | P2 플러그인 | iOS·Android·macOS·Windows | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. 데스크톱은 셸 op `biometric.*`이 코드만 돌려주고 뜻은 `src/desktop.ts`가 정한다 |
 | geolocation | P2 플러그인 | web·iOS·Android | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다. macOS는 WKWebView에 위치 권한 위임 API가 없어 미지원 |
 | 공통 | iOS entitlement | CLI | `swiftc -Xlinker -sectcreate __TEXT __entitlements`로 `application-identifier`를 넣는다(Xcode와 같은 방식, `codesign --entitlements`는 시뮬레이터에서 실행 실패) |
 
@@ -832,7 +848,7 @@ study-84의 아키텍처 검토 결정(메모: CI 보류, 나머지는 추천대
 | O6-1 keyboard | 구현 | `setResizeMode`(resize·none), `willShow`·`didShow`·`willHide`·`didHide`. Android에서 두 모드와 이벤트 확인, iOS는 수동 확인 필요 |
 | O1-2·O1-3 iPhone 빌드·서명·IPA | 구현, 서명 미확인 | iphoneos 빌드와 빌드 환경 키, 키체인 식별자(폐기된 것 제외, SHA-1로 서명), Xcode 프로파일 선택, 프로파일과 entitlements 대조, `embedded.mobileprovision`, codesign, devicectl 설치·실행, release의 .ipa(ditto). 컴파일과 단위 테스트까지 확인했고, 이 Mac에 프로파일이 없어 실제 서명·설치는 확인하지 못했다 |
 | O8 고정 AAR 장치 | 구현 | 잠금(FCM·Billing·둘 다, 69개), SHA-256 캐시, 자체 manifest 병합, 리소스 overlay와 R 클래스, 라이브러리 dex 캐시, R8 consumer 규칙과 aapt2 keep 규칙, 서비스 파일, `.so`. 시험 플러그인으로 debug·release·AAB를 에뮬레이터에서 실행 |
-| 남긴 것 | 이후 | sqlite의 Cursor 경로(사용자 결정으로 하지 않음), Play 업로드(O1-6), TestFlight 업로드. 순수 Kotlin Ed25519는 939ab15에서 구현. 사용자 확인: iOS 16 셀프 테스트, iPhone 서명·설치, iOS 키보드 모드는 끝(2026-09-27). API 29 셀프 테스트는 Google Play 이미지 대기 |
+| 남긴 것 | 이후 | sqlite의 Cursor 경로(2026-12-25 결정으로 구현, 4.3), Play 업로드(O1-6), TestFlight 업로드. 순수 Kotlin Ed25519는 939ab15에서 구현. 사용자 확인: iOS 16 셀프 테스트, iPhone 서명·설치, iOS 키보드 모드는 끝(2026-09-27). API 29 셀프 테스트는 Google Play 이미지 대기 |
 
 확인(2026-09-26): `bun test` 통과, 타입 검사, Kotlin(API 검사 0건)·Swift(iOS 16) 컴파일. 자가 테스트(현재 OS) **macOS 68/68 · Linux 68/68 · Windows 67/67 · Android 67/67 · iOS 66/66**.
 

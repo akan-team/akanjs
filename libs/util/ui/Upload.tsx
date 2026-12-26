@@ -7,9 +7,10 @@ import { BiFile, BiLoaderAlt, BiTrash } from "react-icons/bi";
 
 import { formatBytes } from "../common/formatBytes";
 import { useFileDrop } from "../webkit/useFileDrop";
+import { usePressBox } from "../webkit/usePressBox";
 import { badgeRecipe, buttonRecipe, tableRecipe } from "./Recipe";
 import { UploadImage, UploadImages } from "./UploadImage";
-import { EmptyUpload, Progress, warnUploadRejected } from "./UploadParts";
+import { EmptyUpload, Progress, useSending, warnUploadRejected } from "./UploadParts";
 
 const uploadStatusKeys = {
   active: "util.uploadStatusActive",
@@ -33,9 +34,10 @@ export const Upload = ({ className, onChange, multiple, accept, children, disabl
     disabled,
     onFiles: (files) => onChange?.(files),
   });
+  const box = usePressBox(openPicker);
   if (disabled) return <>{children}</>;
   return (
-    <div className={className} onClick={openPicker}>
+    <div className={className} {...box}>
       <input
         ref={inputRef}
         type="file"
@@ -62,13 +64,14 @@ interface FileProps {
 
 export const File = ({ className, uploadClassName, file, render, onChange, onRemove, disabled, accept }: FileProps) => {
   const { l } = usePage();
+  const { isSending, send } = useSending();
   const isUploading = file?.status === "uploading";
   const { isDragging, inputRef, openPicker, onInputChange, dropProps } = useFileDrop({
     accept,
     disabled: disabled || isUploading,
     onFiles: (files) => {
       const picked = files.item(0);
-      if (picked) void onChange?.(picked);
+      if (picked) void send(() => onChange?.(picked));
     },
     onReject: warnUploadRejected,
   });
@@ -79,10 +82,14 @@ export const File = ({ className, uploadClassName, file, render, onChange, onRem
       <button
         type="button"
         disabled={disabled}
+        aria-busy={isUploading || isSending || undefined}
         onClick={openPicker}
         {...dropProps}
         className={cn(
-          buttonRecipe({ variant: "default" }, "group relative flex size-full flex-col items-center border-2 py-5"),
+          buttonRecipe(
+            { variant: "default" },
+            "group relative flex size-full flex-col items-center border-2 border-border py-5",
+          ),
           uploadClassName,
           isDragging && !isUploading && "border-2 border-dashed border-success",
           isUploading && "hover:bg-muted",
@@ -106,11 +113,12 @@ export const File = ({ className, uploadClassName, file, render, onChange, onRem
             dndDesc={l("util.uploadFileDrop")}
           />
         )}
-        {isUploading ? (
+        {file?.status === "failed" ? <div className="text-sm text-destructive">{l("util.uploadFailed")}</div> : null}
+        {isUploading || isSending ? (
           <div className="absolute inset-0 flex items-center justify-center rounded-box backdrop-blur-lg">
             <div className="flex w-[30%] flex-col items-center justify-center gap-2">
               <BiLoaderAlt className="animate-spin text-lg" />
-              <Progress value={file.progress ?? 0} max={100} />
+              <Progress value={isUploading ? (file.progress ?? 0) : 0} max={100} />
             </div>
           </div>
         ) : null}
@@ -160,8 +168,11 @@ export const FileList = ({
   accept,
 }: FileListProps) => {
   const { l } = usePage();
+  const { isSending, send } = useSending();
   const remaining = maxCount === undefined ? undefined : Math.max(0, maxCount - fileList.length);
   const canAdd = !disabled && remaining !== 0;
+  //? A table grows with an uncut name; with no width of its own the name is cut to what the other columns leave.
+  const nameClassName = cn("w-full md:w-[50%]", !render && "max-w-0");
   const { isDragging, inputRef, openPicker, onInputChange, dropProps } = useFileDrop({
     accept,
     multiple,
@@ -170,8 +181,7 @@ export const FileList = ({
     onFiles: (files) => {
       const first = files.item(0);
       //? Several files stay a FileList: Field.Files tells a multi-pick apart with `instanceof FileList`.
-      if (files.length > 1) void onChange?.(files as unknown as File[]);
-      else if (first) void onChange?.(first);
+      if (first) void send(() => onChange?.(files.length > 1 ? (files as unknown as File[]) : first));
     },
     onReject: warnUploadRejected,
   });
@@ -190,10 +200,12 @@ export const FileList = ({
               <table className={tableRecipe({}, "size-full")}>
                 <tbody className="w-full">
                   <tr className="w-full">
-                    <td className="w-[70%] text-sm font-semibold md:w-[50%] md:text-base">
+                    <td className={cn("text-sm font-semibold md:text-base", nameClassName)}>
                       {l("util.uploadFileName")}
                     </td>
-                    <td className="text-center text-sm font-semibold md:text-base">{l("util.uploadFileSize")}</td>
+                    <td className="hidden text-center text-base font-semibold md:table-cell">
+                      {l("util.uploadFileSize")}
+                    </td>
                     <td className="text-center text-sm font-semibold md:text-base">{l("util.uploadFileStatus")}</td>
                     <td className="text-center text-sm font-semibold md:text-base">-</td>
                   </tr>
@@ -202,12 +214,15 @@ export const FileList = ({
                     const statusKey = uploadStatusKeys[file.status as keyof typeof uploadStatusKeys];
                     return (
                       <tr key={file.id} className={cn(isUploading ? "opacity-50" : "opacity-100")}>
-                        <td className="w-[70%] truncate text-xs md:w-[50%] md:text-sm">
+                        <td className={cn("truncate text-xs md:text-sm", nameClassName)}>
                           {render ? render(file) : file.filename}
+                          <span className="block text-muted-foreground md:hidden">{formatBytes(file.size)}</span>
                         </td>
-                        <td className="text-center text-xs md:text-sm">{formatBytes(file.size)}</td>
+                        <td className="hidden text-center text-sm md:table-cell">{formatBytes(file.size)}</td>
                         <td className="text-center align-middle text-xs md:text-sm">
-                          <div className={badgeRecipe({ variant: "info" }, "gap-1")}>
+                          <div
+                            className={badgeRecipe({ variant: file.status === "failed" ? "error" : "info" }, "gap-1")}
+                          >
                             {statusKey ? l(statusKey) : file.status}
                             {isUploading ? <BiLoaderAlt className="size-3 animate-spin" /> : null}
                           </div>
@@ -239,9 +254,11 @@ export const FileList = ({
               <div className="mx-2 border-t-2 border-border p-4">
                 <button
                   type="button"
+                  aria-busy={isSending || undefined}
                   onClick={openPicker}
                   className={buttonRecipe({ variant: "outline" }, "w-full px-2")}
                 >
+                  {isSending ? <BiLoaderAlt className="animate-spin" /> : null}
                   {l("util.uploadFilesClick")}
                 </button>
               </div>
@@ -251,9 +268,13 @@ export const FileList = ({
           <button
             type="button"
             disabled={!canAdd}
+            aria-busy={isSending || undefined}
             onClick={openPicker}
             className={cn(
-              buttonRecipe({ variant: "default" }, "group flex size-full flex-col items-center border-2 py-5"),
+              buttonRecipe(
+                { variant: "default" },
+                "group flex size-full flex-col items-center border-2 border-border py-5",
+              ),
               uploadClassName,
               isDragging && "border-2 border-dashed border-success",
             )}
@@ -264,6 +285,7 @@ export const FileList = ({
               desc={l("util.uploadFilesClick")}
               dndDesc={l("util.uploadFilesDrop")}
             />
+            {isSending ? <BiLoaderAlt className="animate-spin text-lg" /> : null}
           </button>
         )}
       </div>

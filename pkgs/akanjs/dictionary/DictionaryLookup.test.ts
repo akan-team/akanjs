@@ -64,6 +64,13 @@ describe("DictionaryLookup", () => {
     expect(new DictionaryLookup("en").text("")).toBeUndefined();
   });
 
+  test("a text the asked language lacks is the default locale's, and says so", () => {
+    const lookup = new DictionaryLookup("ko");
+    expect(lookup.find("user.signal.createUser")).toEqual({ text: "유저 생성", language: "ko" });
+    expect(lookup.find("user.signal.removeUser")).toEqual({ text: "Remove User", language: "en" });
+    expect(lookup.find("user.signal.gone")).toBeUndefined();
+  });
+
   test("selects the requested language and falls back to the first registered one", () => {
     expect(new DictionaryLookup("ko").text("user.signal.createUser")).toBe("유저 생성");
     expect(new DictionaryLookup("ja").language).toBe("en");

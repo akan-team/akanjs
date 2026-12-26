@@ -17,6 +17,7 @@ export class RedisEnvelope {
     revoke: 0x72,
     recheck: 0x61,
     mark: 0x6d,
+    pages: 0x70,
   } as const;
 
   static pack(

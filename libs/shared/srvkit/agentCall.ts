@@ -21,3 +21,12 @@ export const isAgentToken = (account: Partial<SerAccount> | null | undefined): b
  */
 export const isAgentCall = (context: SignalContext): boolean =>
   context.origin === "mcp" || isAgentToken(context.get<SerAccount>("account"));
+
+/**
+ * Which agent drives the call: `client` rides a token minted for an outside OAuth client (an MCP client, a runner),
+ * `assistant` is the app's own in-process loop, dispatched with origin `mcp` on an account that carries neither claim.
+ */
+export const agentKindOf = (context: SignalContext): "assistant" | "client" | null => {
+  if (!isAgentCall(context)) return null;
+  return isAgentToken(context.get<SerAccount>("account")) ? "client" : "assistant";
+};

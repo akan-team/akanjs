@@ -1325,6 +1325,12 @@ AKAN_LOG_MAX_FILES=100`}
               </li>
               <li>
                 {l.trans({
+                  en: "Two replicas and the gateway of an app with about 30 pages run in 512 MB, up to about 40 pages a second beside 20 slow downloads. Set 1 GB for twice that. 256 MB is too little for two replicas.",
+                  ko: "페이지가 30개쯤인 앱은 512MB에서 replica 2개와 gateway를 돌리며, 초당 40페이지쯤과 느린 다운로드 20개까지 감당합니다. 그 두 배라면 1GB를 줍니다. 256MB는 replica 2개에 부족합니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
                   en: "A page worker is replaced before the container runs out of memory. The workers of all replicas share 55% of it; `AKAN_RSC_WORKER_MAX_RSS_MB` sets a limit for each instead.",
                   ko: "컨테이너의 메모리가 바닥나기 전에 page worker를 교체합니다. 모든 replica의 worker가 컨테이너 메모리의 55%를 나눠 쓰며, `AKAN_RSC_WORKER_MAX_RSS_MB`로 worker마다 한도를 직접 정할 수 있습니다.",
                 })}

@@ -6,6 +6,7 @@ export type SignalDeclarationErrorCode =
   | "liveAlreadySet"
   | "invalidArgType"
   | "invalidArgOption"
+  | "invalidConcurrency"
   | "invalidErrors"
   | "invalidStream"
   | "baseMismatch"

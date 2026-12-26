@@ -18,6 +18,11 @@ export { createPageVeto, type PageVeto } from "./page-veto.ts";
  */
 export type EmitTarget = { window: number } | "focused";
 
+export interface RegisterFileOptions {
+  /** The file is a copy the plugin made for the page: `releaseFile` deletes it. Without it the file stays. */
+  temporary?: boolean;
+}
+
 export interface DesktopContext {
   app: AppInfo;
   /** The version a package's upgrade put in the place of this one since the app started, or null (replaced.ts). */
@@ -93,7 +98,7 @@ export interface DesktopContext {
   /** Pushes an event of this plugin to the pages that listen. Returns the windows reached. */
   emit(event: string, data?: unknown, target?: EmitTarget): number[];
   /** Serves a local file at /__akan_native/file/<id> for the rest of the session (PL-7). */
-  registerFile(path: string, mime: string): FileRef;
+  registerFile(path: string, mime: string, options?: RegisterFileOptions): FileRef;
   /**
    * Runs a native shell command on the main thread, e.g. shell("window.setTitle", { title }).
    * Window ops act on `args.window`; without it, on the calling window in a method call, else on
@@ -167,6 +172,18 @@ export interface DesktopServerStatus {
   readonly state: DesktopServerState;
   /** Every later change of `state`. Returns an unsubscribe function. */
   onState(listener: (state: DesktopServerState) => void): () => void;
+  /** What a migration of its server is recorded under: this run of the app, or the one it goes on from. */
+  readonly session: string;
+  /**
+   * From a plugin's setup, before the server starts: it goes on with what run `session` began, so the copy that run
+   * took of the database stays the one `takeBack` puts back.
+   */
+  resume(session: string | undefined): void;
+  /**
+   * For an app whose server migrates (desktop.server.migrate): ends the server for good and puts back the database as
+   * it was before run `session` migrated it. False when that run migrated nothing, or the app's server never migrates.
+   */
+  takeBack(session: string | undefined): Promise<boolean>;
 }
 
 /** Which page load ended. `id` is "" for a page that sends no document id (v1 callers, tests). */

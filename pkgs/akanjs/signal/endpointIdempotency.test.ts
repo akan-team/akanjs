@@ -271,11 +271,13 @@ describe("EndpointIdempotency", () => {
     });
     const cache = new ExpiringCache();
 
-    const first = await callWith(info, cache, { headers: device });
-    const repeat = await callWith(info, cache, { headers: device });
-    expect(first.headers.get("set-cookie")).toBe("jwt=session-1");
-    expect(repeat.headers.get("set-cookie")).toBe("jwt=session-2");
-    expect(runs).toBe(2);
+    for (const headers of [device, { "idempotency-key": crypto.randomUUID() }] as Record<string, string>[]) {
+      const before = runs;
+      const first = await callWith(info, cache, { headers });
+      const repeat = await callWith(info, cache, { headers });
+      expect(first.headers.get("set-cookie")).toBe(`jwt=session-${before + 1}`);
+      expect(repeat.headers.get("set-cookie")).toBe(`jwt=session-${before + 2}`);
+    }
     expect(cache.size).toBe(0);
   });
 
@@ -314,15 +316,86 @@ describe("EndpointIdempotency", () => {
     expect(runs).toBe(1);
   });
 
-  test("never deduplicates anonymous callers, so one's key cannot replay another's answer", async () => {
+  test("runs a signed-out call every time under a key another visitor may send too", async () => {
     let runs = 0;
     const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => `session-${++runs}`);
     const cache = new ExpiringCache();
-    const headers = { "idempotency-key": "signin:01012345678" };
-
-    expect(await (await callWith(info, cache, { headers })).json()).toBe("session-1");
-    expect(await (await callWith(info, cache, { headers })).json()).toBe("session-2");
+    const shared = [
+      "signin:01012345678",
+      Bun.randomUUIDv7(),
+      Bun.randomUUIDv5("order-1", "url"),
+      `${crypto.randomUUID()}x`,
+    ];
+    for (const key of shared) {
+      const before = runs;
+      const headers = { "idempotency-key": key };
+      expect(await (await callWith(info, cache, { headers })).json()).toBe(`session-${before + 1}`);
+      expect(await (await callWith(info, cache, { headers })).json()).toBe(`session-${before + 2}`);
+    }
     expect(cache.size).toBe(0);
+  });
+
+  test("runs a signed-out call once under a random UUID: a repeat hears that it was done, and never the answer", async () => {
+    let runs = 0;
+    const info = buildEndpoint
+      .mutation(String, { guards: [Public] })
+      .body("amount", Int)
+      .exec((amount) => `order-${++runs}-of-${amount}`);
+    const cache = new ExpiringCache();
+    const headers = { "idempotency-key": crypto.randomUUID() };
+    const order = async (amount: number, more: Record<string, string> = {}) =>
+      await callWith(info, cache, { headers: { ...headers, ...more }, body: { amount } });
+
+    expect(await (await order(3)).json()).toBe("order-1-of-3");
+    const repeat = await order(3);
+    expect(repeat.status).toBe(409);
+    const refusal = await repeat.text();
+    expect(JSON.parse(refusal)).toMatchObject({ error: "base.error.alreadyDone", statusCode: 409 });
+    expect(refusal).not.toContain("order-1-of-3");
+    expect(cache.values).toEqual(['{"done":true}']);
+
+    expect(await (await order(4)).json()).toBe("order-2-of-4");
+    expect(await (await order(3, { authorization: "Bearer device-a" })).json()).toBe("order-3-of-3");
+    expect(runs).toBe(3);
+  });
+
+  test("tells a signed-out repeat that the first still runs, and lets it run after a handler that threw", async () => {
+    let runs = 0;
+    const [begun, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(async () => {
+      if (++runs > 1) return "done";
+      begun.resolve();
+      await held.promise;
+      throw new Err.Conflict("base.error.changedMeanwhile");
+    });
+    const cache = new ExpiringCache();
+    const headers = { "idempotency-key": crypto.randomUUID() };
+    const call = async () => await callWith(info, cache, { headers });
+
+    const first = call();
+    await begun.promise;
+    expect(await (await call()).json()).toMatchObject({ error: "base.error.idempotencyInFlight" });
+    held.resolve();
+    expect(await (await first).json()).toMatchObject({ error: "base.error.changedMeanwhile" });
+    expect(await (await call()).json()).toBe("done");
+    expect(await (await call()).json()).toMatchObject({ error: "base.error.alreadyDone" });
+    expect(runs).toBe(2);
+  });
+
+  test("keeps nothing a signed-out call's answer said, also when it failed after the handler ran", async () => {
+    let runs = 0;
+    const info = buildEndpoint.mutation(IdempotencyTestAccount, { guards: [Public] }).exec(() => {
+      runs++;
+      return accountOf("gone");
+    });
+    const cache = new ExpiringCache();
+    const headers = { "idempotency-key": crypto.randomUUID() };
+
+    expect((await callWith(info, cache, { headers, live: accountLive })).status).toBe(404);
+    const repeat = await callWith(info, cache, { headers, live: accountLive });
+    expect(await repeat.json()).toMatchObject({ error: "base.error.alreadyDone" });
+    expect(cache.values).toEqual(['{"done":true}']);
+    expect(runs).toBe(1);
   });
 
   test("refuses a key it would have to drop, whoever sends it", async () => {

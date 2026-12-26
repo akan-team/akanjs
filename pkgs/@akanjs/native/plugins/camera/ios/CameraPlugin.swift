@@ -112,6 +112,10 @@ final class CameraPlugin: NSObject, CameraPluginSpec, UIImagePickerControllerDel
         }
     }
 
+    func takeRestored(_ args: CameraTakeRestoredArgs, _ reply: AkanNativeReply<CameraRestoredPhotos>) {
+        reply.reject(.unsupported, "iOS does not keep the camera or the photo picker when it ends the app")
+    }
+
     /// Adds a photo of this session to the library with add-only access
     /// (NSPhotoLibraryAddUsageDescription; capacitor-plugins/camera checks the key first as well).
     func saveToGallery(_ args: CameraSaveToGalleryArgs, _ reply: AkanNativeReply<Void>) {

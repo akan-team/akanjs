@@ -10,6 +10,7 @@ import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
 import type { AppInfo } from "../../core/src/boot.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
 import { packageEntry } from "./deeplinks.ts";
+import { keepCrashesHere } from "./crashUpload.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
 import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
@@ -59,6 +60,8 @@ interface ShellConfig {
   recovery?: "errorPage" | "reload";
   /** desktop.screenCapture (Windows): "auto" answers getDisplayMedia with the first screen. */
   screenCapture?: "picker" | "auto";
+  /** The app lists `location` or the geolocation plugin (Linux: its pages get the place). */
+  location?: boolean;
   /** desktop.window: the main window from its first frame, unless the launch phase says otherwise. */
   fullscreen?: boolean;
   skipTaskbar?: boolean;
@@ -102,6 +105,7 @@ function fail(message: string, error?: unknown): never {
 }
 
 export async function startMain(workerUrl: string): Promise<never> {
+  keepCrashesHere();
   const paths = resolvePaths();
   let shell: ShellConfig;
   let boot: string;
@@ -186,6 +190,7 @@ export async function startMain(workerUrl: string): Promise<never> {
     ...(acl ? { acl } : {}),
     ...(shell.recovery ? { recovery: shell.recovery } : {}),
     ...(shell.screenCapture ? { screenCapture: shell.screenCapture } : {}),
+    ...(shell.location ? { location: true } : {}),
     // Tests start the app without stealing focus from the user.
     activation: process.env.AKAN_NATIVE_ACTIVATION ?? "regular",
     // Only a dev build may load its pages from elsewhere.

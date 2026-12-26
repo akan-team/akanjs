@@ -45,6 +45,32 @@ struct AkanNativeUpdateDecision: Equatable {
     }
 }
 
+enum AkanNativeTrialVerdict: String {
+    case again, superseded, failed
+}
+
+/// kernel.ts TrialClock: the ms a release on trial has to confirm itself, counted while the app is in front, in all.
+struct AkanNativeTrialClock {
+    let timeout: Double
+    private var spent = 0.0
+    private var since: Double?
+
+    init(timeout: Double) {
+        self.timeout = timeout
+    }
+
+    mutating func run(_ now: Double) {
+        if since == nil { since = now }
+    }
+
+    mutating func stop(_ now: Double) {
+        if let since { spent += now - since }
+        since = nil
+    }
+
+    func left(_ now: Double) -> Double { max(0, timeout - spent - (since.map { now - $0 } ?? 0)) }
+}
+
 /// kernel.ts EnvelopeVerdict: whether a phone takes an envelope's manifest, or why not.
 enum AkanNativeEnvelopeVerdict: String {
     case open, untrusted, revoked, encoding, tooLarge = "too-large", signature
@@ -373,6 +399,15 @@ enum AkanNativeKernel {
         let bar = running.flatMap { revoked.contains($0.keyId) || revoke.contains($0.keyId) ? nil : $0.sequence } ?? 0
         let baseline = resetSequence && !revoke.isEmpty ? embedded : max(embedded, bar)
         return AkanNativeUpdateDecision(kind: sequence > baseline ? .take : .stale, baseline: baseline, revoke: revoke)
+    }
+
+    /// kernel.ts MAX_TRIAL_STARTS: the starts a release on trial has to confirm itself in.
+    static let maxTrialStarts = 3
+
+    /// kernel.ts trialVerdict: what a start does with a release that had `starts` on trial and confirmed itself in none.
+    static func trialVerdict(starts: Int, newer: Bool) -> AkanNativeTrialVerdict {
+        if starts >= maxTrialStarts { return .failed }
+        return newer ? .superseded : .again
     }
 
     /// kernel.ts updateManifestUrl: one envelope per channel and native API.
