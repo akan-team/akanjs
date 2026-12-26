@@ -163,9 +163,13 @@ export class NativeNavigation {
       return;
     }
     if (OpenSurfaces.closeForBack()) return;
-    if (this.options.historyIdx() > 0) {
+    const idx = this.options.historyIdx();
+    if (idx > 0) {
       backState.router.back();
-      void clientRouter.navigation().catch(() => this.options.onBackProgress?.({ phase: "cancelled", progress: 0 }));
+      const comeBack = () => this.options.onBackProgress?.({ phase: "cancelled", progress: 0 });
+      //? With a page still on its way, a back gives that move up and leaves the page on screen.
+      const comeBackIfShown = () => (this.options.historyIdx() === idx ? comeBack() : undefined);
+      void clientRouter.navigation().then(comeBackIfShown, comeBack);
       return;
     }
     if (this.#leavesApp(backState.path)) {

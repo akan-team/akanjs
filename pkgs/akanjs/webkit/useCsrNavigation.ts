@@ -39,8 +39,9 @@ import { useBroadcastSyncNavigation } from "./useSyncNavigation";
 //? layers are drawn: swapped at once, it showed each async layer's loading fallback for a frame or more, a flash on
 //? every first visit. A 300ms wait still flashed: a tab under an async layout drew past it on a phone, and the screen
 //? turned to the layout's fallback and back. The tab bar marks the press at once from the pending move, so the wait
-//? ends only at a page that never draws, which then swaps in with its fallbacks. A sliding page does not wait: held
-//? for its data, a tap paused before anything moved and still slid in with its fallbacks.
+//? ends only at a page that never draws, which then swaps in with its fallbacks; a page sets its own end to it with
+//? `previousPageStays`. A sliding page does not wait: held for its data, a tap paused before anything moved and still
+//? slid in with its fallbacks.
 const PAGE_DRAWN_TIMEOUT_MS = 2000;
 
 interface EntryWrite {
@@ -150,6 +151,7 @@ const commitWhenFrameReady = ({
     window.setTimeout(
       () => {
         setTransitionPageStateSnapshot(null);
+        CsrSlide.follow(latestPageStateByPath.current);
         setLocationState((current) => ({
           ...current,
           //? A replace slid out the entry it replaced; settled, the page under is the entry before, as after a push.
@@ -196,10 +198,12 @@ const commitWhenDrawn = (
   pendingNavigation: CsrRefs["pendingNavigation"],
   commit: () => void,
 ) => {
+  const { previousPageStays = PAGE_DRAWN_TIMEOUT_MS } = intent.to.pathRoute.pageState;
+  const waitMs = previousPageStays === "untilDrawn" ? Number.POSITIVE_INFINITY : previousPageStays;
   const waitUntilDrawn = () => {
     if (pendingNavigation.current !== intent) return;
     const elapsedMs = Date.now() - intent.createdAt;
-    if (!CsrPageReadiness.isDrawn(intent.to.entryId) && elapsedMs < PAGE_DRAWN_TIMEOUT_MS) {
+    if (!CsrPageReadiness.isDrawn(intent.to.entryId) && elapsedMs < waitMs) {
       window.setTimeout(waitUntilDrawn, 16);
       return;
     }
@@ -357,16 +361,14 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
       const toLocation = isOwnRewrite ? { ...target, entryId: replaced.to?.entryId } : landing;
       const scrollTop = pageContentRef.current?.scrollTop ?? 0;
-      const isStill = CsrSlide.settleMove(kind, fromLocation, toLocation);
-      const slides =
-        !isStill &&
-        CsrStack.keyOf(toLocation) !== CsrStack.keyOf(fromLocation) &&
-        shouldPrepareFrameTransition(href) &&
-        toLocation.pathRoute.pageState.transition !== "none";
+      //? By the route as it is now: a page a `cache` route keeps still has the one it was first opened with.
+      const isStill = CsrSlide.settleMove(kind, fromLocation, { ...toLocation, pathRoute: target.pathRoute });
+      const slides = !isStill && CsrStack.keyOf(toLocation) !== CsrStack.keyOf(fromLocation);
       const entry = { kind, href, toLocation, under, scrollTop, scrollToTop: options?.scrollToTop };
       const commitInPlace = () => {
         CsrStack.shown(toLocation);
-        writeEntry(nav, entry);
+        //? Read again: the visitor may have scrolled the page being left while the next one was read.
+        writeEntry(nav, { ...entry, scrollTop: pageContentRef.current?.scrollTop ?? 0 });
         settle(getPrevLocation());
       };
       const waiting = waitingNavigation.current;
@@ -445,7 +447,6 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       getPrevLocation,
       prevLocation,
       promotePendingSlots,
-      shouldPrepareFrameTransition,
       viewport,
     ],
   );
