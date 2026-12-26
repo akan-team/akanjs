@@ -101,11 +101,15 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   const check = async (name: string, fn: () => unknown) => {
     // When a platform times out, `akan-native test` shows the log tail: this names the check that hung.
     console.info(`selftest: ${name}`);
+    const { promise: tooLong, reject } = Promise.withResolvers<never>();
+    const limit = setTimeout(() => reject(new Error("did not end within a minute")), 60_000);
     try {
-      const detail = await fn();
+      const detail = await Promise.race([fn(), tooLong]);
       results.push({ name, ok: true, detail: detail === undefined ? undefined : String(detail) });
     } catch (error) {
       results.push({ name, ok: false, detail: String((error as Error)?.message ?? error) });
+    } finally {
+      clearTimeout(limit);
     }
   };
 
