@@ -462,6 +462,7 @@ export class AkanServer {
           wsPort: this.#listener.wsPort,
           webPending: this.#webHold?.hold.pending,
           hostedPaths: this.#listener.hosted?.paths,
+          unsignedMcp: this.mcpRouter?.unsigned,
         },
       );
     sendReady();

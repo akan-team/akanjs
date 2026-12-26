@@ -2,6 +2,7 @@ import { AkanError, type BackendEnv, getEnv } from "akanjs/base";
 import { Logger, MCP_FAILURE_META, type McpFailure } from "akanjs/common";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { CacheAdaptorRole, type InjectRegistry, type LiveRegistry } from "akanjs/service";
+import { HostContext } from "../../signal/hostContext";
 import {
   MCP_LEGACY_VERSION,
   MCP_META_CLIENT_CAPABILITIES,
@@ -93,6 +94,7 @@ export class McpRouter {
   readonly #shelves: McpSurface[];
   readonly #search: McpSearch | null;
   #document: McpDocument | null = null;
+  #unsigned: { path: string; tools: number } | undefined;
 
   constructor(props: McpRouterProps) {
     this.#props = props;
@@ -228,6 +230,11 @@ export class McpRouter {
       );
   }
 
+  /** For the server hosting this app, once `report` ran: guarded tools whose callers only that server can sign in. */
+  get unsigned(): { path: string; tools: number } | undefined {
+    return this.#unsigned;
+  }
+
   // Security: without `auth` no client can obtain a token for a guarded tool, and a forged one reads as anonymous.
   #reportUnverifiable(toolNames: string[]) {
     const { verify, resolve, authorizationServers } = this.#props.auth ?? {};
@@ -237,6 +244,13 @@ export class McpRouter {
       (document.findTool(name)?.endpoint.guards ?? []).some((guard) => guard !== "Public"),
     ).length;
     if (!guarded) return;
+    if (process.env[HostContext.tokenEnv]) {
+      this.#unsigned = { path: this.#root.path, tools: guarded };
+      McpRouter.logger.verbose(
+        `MCP publishes ${guarded} guarded tool(s) and issues no token for them: the server hosting this app signs their callers in.`,
+      );
+      return;
+    }
     const line = `MCP publishes ${guarded} guarded tool(s) but no authorization server is configured: a client cannot obtain a token for them, and a bearer token's signature is not checked here. Set \`auth.verify\` and \`auth.authorizationServers\` through option.setMcp (a module that issues tokens does this), or AKAN_MCP_AUTH_SERVERS.`;
     if (getEnv().operationMode === "local") McpRouter.logger.verbose(line);
     else McpRouter.logger.error(line);

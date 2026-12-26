@@ -3,10 +3,12 @@ import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
 import { EndpointCacheControl, serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
+import type { Guard, GuardScope } from "../signal/guard";
 import { Public } from "../signal/guards";
 import { HostContext } from "../signal/hostContext";
 import { internal } from "../signal/internal";
 import { serverSignal } from "../signal/serverSignal";
+import type { SignalContext } from "../signal/signalContext";
 import { DatabaseSignal } from "../signal/signalRegistry";
 import { slice } from "../signal/slice";
 import { AkanLib } from "./akanLib";
@@ -53,6 +55,14 @@ export class CrossItemService extends serve(crossItemDatabase, ({ plug }) => ({
 })) {}
 export const crossItemServiceModel = ServiceModel.fromModel(CrossItemService, crossItemConstant, crossItemDatabase);
 
+class HostNamed implements Guard {
+  static name = "HostNamed";
+  static scope: GuardScope = "account";
+  canPass(context: SignalContext): boolean {
+    return HostContext.of(context) !== null;
+  }
+}
+
 class CrossItemInternal extends internal(crossItemServiceModel, () => ({})) {}
 export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder) => ({
   revokeCrossSession: builder
@@ -85,6 +95,7 @@ export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder)
     .query(String, { guards: [Public] })
     .with(HostContext, { nullable: true })
     .exec((host) => (host as { role: string } | null)?.role ?? "none"),
+  crossForNamed: builder.query(String, { guards: [HostNamed] }).exec(() => "for the named"),
 })) {}
 export class CrossItemSlice extends slice(
   crossItemServiceModel,

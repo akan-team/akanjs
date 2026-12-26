@@ -18,6 +18,7 @@ interface BoundServer {
   wsPort?: number;
   webPending?: boolean;
   hostedPaths?: string[];
+  unsignedMcp?: Extract<AkanIpcMessage, { type: "ready" }>["unsignedMcp"];
 }
 
 export class ParentChannel {
@@ -79,7 +80,7 @@ export class ParentChannel {
       role: this.#owner.serverMode,
     } as const;
     if (!bound) return this.#send(self);
-    const { unix, port, wsPort, webPending, hostedPaths } = bound;
+    const { unix, port, wsPort, webPending, hostedPaths, unsignedMcp } = bound;
     this.#send({
       ...self,
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
@@ -88,6 +89,7 @@ export class ParentChannel {
       rscWorker: this.rscWorker(),
       ...(webPending ? { webPending } : {}),
       ...(hostedPaths ? { hostedPaths } : {}),
+      ...(unsignedMcp ? { unsignedMcp } : {}),
     });
   }
 

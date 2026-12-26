@@ -115,4 +115,7 @@ process.send?.({
   replicaIdx: 0,
   role: "all",
   upstream: { type: "unix", socketPath },
+  ...(process.env.HOSTED_FIXTURE_MCP_TOOLS
+    ? { unsignedMcp: { path: "/mcp", tools: Number(process.env.HOSTED_FIXTURE_MCP_TOOLS) } }
+    : {}),
 } satisfies AkanIpcMessage);

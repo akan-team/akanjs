@@ -1984,6 +1984,10 @@ declare class McpRouter {
     constructor(props: McpRouterProps);
     createRoutes(): HttpRoutes;
     report(): void;
+    get unsigned(): undefined | {
+        path: string;
+        tools: number;
+    };
     get document(): McpDocument;
     listFor(req: Request, { ui }?: {
         ui?: boolean;
