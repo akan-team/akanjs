@@ -10,7 +10,7 @@ import type {
   LibraryStart,
   RefreshRuntime,
 } from "./csrDevRuntimeTypes";
-import { csrModuleIdOf, providedNamespaceOf, reExport, toESM } from "./csrInterop";
+import { compiledFromEsm, csrModuleIdOf, providedNamespaceOf, reExport, toESM } from "./csrInterop";
 import { collectOutdated, disposeModules, type OutdatedPlan } from "./csrModuleGraph";
 import { ModuleRecord } from "./csrModuleRecord";
 import { exportEntriesOf, isRefreshComponent, refreshFamilyOf } from "./csrRefreshBoundary";
@@ -48,6 +48,7 @@ export class CsrDevRegistry implements CsrDevRuntimeApi {
     this.#markStarted = resolve;
   });
   readonly toESM = toESM;
+  readonly compiledFromEsm = compiledFromEsm;
   readonly reExport = reExport;
 
   constructor(host: CsrDevRuntimeHost) {
@@ -350,7 +351,7 @@ export class CsrDevRegistry implements CsrDevRuntimeApi {
     const signature = () => this.#refresh?.createSignatureFunctionForTransform() ?? ((type: unknown) => type);
     const importFromHere = (specifier: string) =>
       new Promise((resolve) => {
-        resolve(this.#surfaced(csrModuleIdOf(specifier), () => requireFromHere(specifier)));
+        resolve(toESM(this.#surfaced(csrModuleIdOf(specifier), () => requireFromHere(specifier))));
       });
     try {
       factory.call(record.exports, requireFromHere, record, record.exports, register, signature, importFromHere);

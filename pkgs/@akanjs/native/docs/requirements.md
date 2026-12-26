@@ -23,7 +23,7 @@
 | D5 | 네이티브 프로젝트 | **빌드할 때마다 생성**. 생성물은 편집하지 않는다 | 사용자 편집 파일과 재생성 파일 분리 (`notes/README.md §2.6`) |
 | D6 | 입력 형식 | **단일 HTML(JS 인라인) + `public/` 폴더** | |
 | D7 | 서드파티 플러그인 | **내부 규격(akan-native plugin spec)**을 지킨 것만 받는다 | |
-| D8 | 최소 OS | iOS 26 · macOS 26 · Android 15 (API 35) · Windows 11 · Linux GTK3 + WebKitGTK 4.1(2.40+) | WRY 기준 (`wry/Cargo.toml:54`). Linux 2.40은 IPC POST 본문(wry `linux-body`) 때문 |
+| D8 | 최소 OS | iOS 18.4 · macOS 15.4 · Android 10 (API 29, WebView 122) · Windows 11 · Linux GTK3 + WebKitGTK 4.1(2.40+) | iOS와 macOS는 같은 WebKit(Safari 18.4)이다. 근거와 바뀐 날은 architecture.md "최소 OS". Linux 2.40은 IPC POST 본문(wry `linux-body`) 때문 |
 | D9 | MVP 플랫폼 순서 | Web → macOS → iOS 시뮬레이터 → Android 에뮬레이터 | 개발 머신이 macOS |
 | D10 | MVP 테스트 환경 | iOS 26.5 시뮬레이터(iPhone 17 Pro), Android 에뮬레이터(`Pixel_10` AVD, Android 17 / API 37, WebView 153). 실기기와 Apple 개발자 서명은 이후 | |
 | D11 | 이름 | **akan-native** (CLI 명령 `akan-native`) | |

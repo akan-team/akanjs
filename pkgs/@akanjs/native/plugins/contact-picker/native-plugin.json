@@ -1,0 +1,24 @@
+{
+  "id": "contact-picker",
+  "apiVersion": 1,
+  "methods": ["pickContacts", "addContact"],
+  "events": [],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "methods": ["addContact"]
+  },
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "ContactPickerPlugin",
+    "frameworks": ["Contacts", "ContactsUI"],
+    "infoPlist": {
+      "NSContactsUsageDescription": "Use your contacts."
+    }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.contactpicker.ContactPickerPlugin"
+  }
+}

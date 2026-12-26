@@ -9,6 +9,7 @@ export interface IapApi {
     }>;
     getProducts(args: IapGetProductsArgs): Promise<IapGetProductsResult>;
     purchase(args: IapPurchaseArgs): Promise<IapPurchaseResult>;
+    changePlan(args: IapPurchaseArgs): Promise<IapPurchaseResult>;
     finish(args: IapFinishArgs): Promise<void>;
     getUnfinished(): Promise<IapTransactionsResult>;
     getEntitlements(): Promise<IapTransactionsResult>;
@@ -89,6 +90,7 @@ export interface IapPromotionalOffer {
 
 export interface IapPurchaseArgs {
     productId: string;
+    replaces?: IapReplacement;
     offerToken?: string;
     promotionalOffer?: IapPromotionalOffer;
     accountId?: string;
@@ -101,6 +103,13 @@ export interface IapPurchaseResult {
 }
 
 export type IapPurchaseStatus = "pending" | "purchased";
+
+export type IapReplaceMode = "chargeAtRenewal" | "chargeDifference" | "chargeFullPrice" | "creditTime" | "startAtRenewal";
+
+export interface IapReplacement {
+    transactionId: string;
+    mode?: IapReplaceMode;
+}
 
 export interface IapTransaction {
     id: string;
@@ -137,7 +146,7 @@ export interface IapVerification {
     signature?: string;
 }
 
-export declare const iap: import("akanjs/client/native.ts").Plugin<IapApi, IapEvents>;
+export declare const iap: Plugin<IapApi, IapEvents>;
 
 export declare function useIapTransaction(handler: (transaction: IapTransaction) => void): void;
 ```

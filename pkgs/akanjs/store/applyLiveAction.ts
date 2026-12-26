@@ -19,9 +19,11 @@ interface Insight {
   count: number;
 }
 
-/** Holds the list's delayed read while its room is open. */
+/** Holds the delayed reads of the list and of its counters while its room is open. */
 export interface LiveRereadSlot {
   open: LiveReread | null;
+  /** `null` too for an insight whose events tell every number. */
+  counters: LiveReread | null;
 }
 
 const liveWindowsOf =

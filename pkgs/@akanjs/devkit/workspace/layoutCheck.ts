@@ -2,6 +2,8 @@ import path from "node:path";
 import {
   capitalize,
   isInternalLibDir,
+  localeLibDir,
+  localeOfFile,
   moduleAbstractFileOf,
   type ModuleRole,
   moduleRolesOf,
@@ -56,10 +58,11 @@ export class LayoutCheck {
     const violations: LayoutViolation[] = [];
     const add = (relativePath: string, rule: LayoutRule, hint: string) =>
       violations.push({ path: path.posix.join(sysPath, relativePath), rule, hint });
-    const [root, lib, scalars, folders, ...facets] = await Promise.all([
+    const [root, lib, scalars, locales, folders, ...facets] = await Promise.all([
       ModuleLayout.entriesOf(sys.root),
       ModuleLayout.entriesOf(path.join(sys.root, "lib")),
       ModuleLayout.entriesOf(path.join(sys.root, "lib", scalarLibDir)),
+      ModuleLayout.entriesOf(path.join(sys.root, "lib", localeLibDir)),
       ModuleLayout.foldersOf(sys.root),
       ...barrelFacetDirs.map((facet) => ModuleLayout.entriesOf(path.join(sys.root, facet))),
     ]);
@@ -103,6 +106,20 @@ export class LayoutCheck {
         add(`lib/${dirname}`, "akan.layout.lib-internal-folder", "unsupported internal lib folder");
     for (const filename of scalars.files)
       add(`lib/${scalarLibDir}/${filename}`, "akan.layout.module-file", "unsupported module file");
+    if (sys.type === "lib" && lib.dirs.includes(localeLibDir))
+      add(
+        `lib/${localeLibDir}`,
+        "akan.layout.lib-internal-folder",
+        "a lib's texts stay in its dictionaries; the app that adds a language or rewords a text holds the file",
+      );
+    else
+      for (const name of [...locales.files, ...locales.dirs])
+        if (localeOfFile(`lib/${localeLibDir}/${name}`) === null)
+          add(
+            `lib/${localeLibDir}/${name}`,
+            "akan.layout.lib-internal-folder",
+            "this folder holds one <lang>.json for each language",
+          );
     for (const folder of folders) LayoutCheck.#checkModule(folder, add);
 
     return violations.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

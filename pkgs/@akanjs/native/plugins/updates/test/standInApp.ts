@@ -42,7 +42,14 @@ const done = (what: string): never => {
   process.stdout.write(JSON.stringify({ build: config.embeddedSequence, what, changes }));
   process.exit(0);
 };
-const gaveUp = { state: "gaveUp", ready: Promise.resolve(false), onState: () => () => {} };
+const gaveUp: DesktopServerStatus = {
+  state: "gaveUp",
+  ready: Promise.resolve(false),
+  onState: () => () => {},
+  session: "this start",
+  resume: () => undefined,
+  takeBack: () => Promise.resolve(false),
+};
 const root = dirname(dirname(app));
 const dispatcher = createDispatcher(
   [
@@ -57,7 +64,7 @@ const dispatcher = createDispatcher(
     app: { id: "dev.test.updates", name: "Test", version: "1.0.0" },
     appDataDir: join(root, "roaming"),
     appLocalDataDir: join(root, "local"),
-    server: existsSync(join(app, "resources", "server.json")) ? (gaveUp as unknown as DesktopServerStatus) : null,
+    server: existsSync(join(app, "resources", "server.json")) ? gaveUp : null,
     emit: () => {},
     registerFile: () => ({ url: "", mime: "", size: 0 }),
     onNativeEvent: () => () => {},

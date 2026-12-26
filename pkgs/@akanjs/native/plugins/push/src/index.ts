@@ -3,8 +3,9 @@ import { usePluginEvent } from "../../../packages/react/src/index.ts";
 
 // Remote notifications (akanjs readiness O6-2): APNs directly on iOS (no Firebase), Firebase Cloud
 // Messaging on Android (the pinned, opt-in FCM module: native/android/maven.lock.json). The server
-// sends to the token's provider: APNs with the app's .p8 key, FCM with firebase-admin. The web and
-// desktops have none (UNSUPPORTED). Android needs android.googleServices (google-services.json).
+// sends to the token's provider: APNs with the app's .p8 key, FCM with the project's service account.
+// The web and desktops have none (UNSUPPORTED). Android needs android.googleServices
+// (google-services.json).
 
 /** C1 permission states. Android reports "prompt-with-rationale" after one refusal. */
 export type PushPermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";

@@ -175,11 +175,6 @@ export default page()
             marks: onDemand,
           },
           {
-            name: "firebase-admin",
-            desc: l.trans({ en: "Push notifications, about 2 MiB.", ko: "푸시 알림용이며, 약 2 MiB입니다." }),
-            marks: onDemand,
-          },
-          {
             name: <span className="font-sans">{l.trans({ en: "An image encoder", ko: "이미지 인코더" })}</span>,
             desc: l.trans({
               en: "Heavy, and only the apps that process images need it.",
@@ -665,6 +660,24 @@ export const EditPanel = ({ open }: EditPanelProps) => {
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A lost connection leaves the page up.</strong> A part whose file could not be fetched
+                      shows <code>loading</code>, and appears once the server answers. If you put an error boundary
+                      around it, the boundary gets the error instead.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>연결이 끊겨도 페이지는 그대로입니다.</strong> 파일을 받지 못한 컴포넌트는{" "}
+                      <code>loading</code>을 보여 주다가, 서버가 응답하면 나타납니다. error boundary로 감쌌다면 그
+                      경계가 에러를 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
           <Docs.Alert type="warning">
@@ -675,7 +688,7 @@ export const EditPanel = ({ open }: EditPanelProps) => {
                     <code>loading</code> alone shows nothing.
                   </strong>{" "}
                   Without <code>suspense: true</code> or <code>ssr: false</code> the component has no boundary of its
-                  own, so the placeholder you passed is never rendered.
+                  own, so the placeholder you passed is not shown while it loads.
                 </span>
               ),
               ko: (
@@ -683,8 +696,8 @@ export const EditPanel = ({ open }: EditPanelProps) => {
                   <strong>
                     <code>loading</code>만으로는 아무것도 보이지 않습니다.
                   </strong>{" "}
-                  <code>suspense: true</code>나 <code>ssr: false</code>가 없으면 컴포넌트에 자기 경계가 없어서, 넘긴
-                  자리 표시가 한 번도 그려지지 않습니다.
+                  <code>suspense: true</code>나 <code>ssr: false</code>가 없으면 컴포넌트에 자기 경계가 없어서, 불러오는
+                  동안 넘긴 자리 표시가 보이지 않습니다.
                 </span>
               ),
             })}
