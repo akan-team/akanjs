@@ -363,7 +363,7 @@ const nativeFields = [
     key: "ios.push",
     type: "{ senderPhoto? }",
     en: "Draws the sender's photo on a push in place of the app icon; needs an App ID and a profile of its own.",
-    ko: "푸시에 앱 아이콘 대신 보낸 사람의 사진을 그리며, 전용 App ID와 프로파일이 필요합니다.",
+    ko: "푸시에 앱 아이콘 대신 보낸 사람의 사진을 그립니다. 전용 App ID와 프로파일이 필요합니다.",
   },
   {
     key: "android.sha256CertFingerprints",
