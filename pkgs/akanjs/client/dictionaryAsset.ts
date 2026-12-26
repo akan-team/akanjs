@@ -5,7 +5,7 @@ import { type Dictionary, TranslatorState } from "./translatorState";
 //? What a page file's snapshot is marked with: it holds every group, and a route's file adds nothing to it.
 const everyGroup = "*";
 const markOfPart = (part: string) => `import ${part}`;
-const markOfOtherBuild = "import";
+export const markOfOtherBuild = "import";
 //? By the locale's snapshot: read from the files merged, since a part file (the API descriptions) puts `signal` under
 //? modules whose texts it does not hold.
 const groupsBySnapshot = new WeakMap<object, Set<string>>();
@@ -23,26 +23,56 @@ export const keptDictionaryModule = async <Module = DictionaryModule>(url: strin
   return kept as Module;
 };
 
+interface AskedPage {
+  lang: string;
+  failed?: PromiseRejectedResult;
+  put: () => void;
+  finds: (group: string) => boolean;
+  textsOf: (part: string) => string[];
+}
+
 //? Its state is this module's: only the entry of a page or of a CSR bundle holds a copy.
 export class DictionaryAsset {
   //? One page file, or a route's files, comma-separated as the document and the RSC response name them.
   static async load(urls: string | null | undefined): Promise<void> {
     if (!urls) return;
+    const page = await DictionaryAsset.ask(urls);
+    page.put();
+    if (page.failed) throw page.failed.reason;
+  }
+
+  //? Another build's page file takes the texts of the screen away, so a caller may put it in later than it came.
+  static async ask(urls: string): Promise<AskedPage> {
     const seq = ++loadSeq;
     TranslatorState.get().loadSeq = seq;
-    const list = urls.split(",");
-    const loaded = await Promise.allSettled(list.map((url) => keptDictionaryModule(url)));
-    list.forEach((url, idx) => {
-      const result = loaded[idx];
-      if (result?.status === "fulfilled") DictionaryAsset.#apply(url, result.value, seq);
-    });
-    const failed = loaded.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
+    const loaded = await Promise.allSettled(
+      urls.split(",").map(async (url) => ({ url, file: await keptDictionaryModule(url) })),
+    );
+    const files = loaded.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const { lang = "", table = "" } = files[0]?.file ?? {};
+    const finds = (group: string) =>
+      TranslatorState.get().tableByLang.get(lang) === table && DictionaryAsset.holdsGroup(lang, group);
+    const isWhole = files.some(({ file }) => file.default && !file.groups && !file.part);
+    const late = Object.assign({}, ...files.map(({ file }) => file.late)) as Record<string, string[]>;
+    return {
+      lang,
+      failed: loaded.find((result) => result.status === "rejected"),
+      put: () => {
+        for (const { url, file } of files) DictionaryAsset.#apply(url, file, seq);
+      },
+      finds,
+      textsOf: (part) =>
+        isWhole || finds(everyGroup) || finds(markOfPart(part))
+          ? []
+          : (late[part] ?? lateByTable.get(table)?.[part]?.texts ?? []),
+    };
   }
 
   //? A route file asked for by a key the build did not count: merged only onto the build its locale already holds.
   static async add(url: string): Promise<boolean> {
-    return DictionaryAsset.#apply(url, await keptDictionaryModule(url), null);
+    //? One that is here goes in before the call returns, so nothing is drawn between it and what went in just before.
+    const kept = modules.get(url) as DictionaryModule | undefined;
+    return DictionaryAsset.#apply(url, kept ?? (await keptDictionaryModule(url)), null);
   }
 
   //* The texts a file opened by `import()` shows and its page left out, as the page's own list names their files.

@@ -159,7 +159,9 @@ describe("LateTexts", () => {
 
     expect([shown("lf", "memo.title"), shown("lf", "user.title")]).toEqual(["memo lf 2", "user lf 2"]);
     expect(shown("lf", "base.title")).toBe("base lf 1");
-    expect(asked.mock.calls).toEqual([[`${root}${currentTextsUrlOf("lf")}`, { cache: "no-store" }]]);
+    expect(asked.mock.calls).toEqual([
+      [`${root}${currentTextsUrlOf("lf")}`, { cache: "no-store", signal: expect.any(AbortSignal) }],
+    ]);
     expect(onLoaded).toHaveBeenCalledTimes(3);
   });
 
@@ -228,7 +230,7 @@ describe("LateTexts", () => {
       await pass(LateTexts.waitMs, 1);
       await pass(LateTexts.waitMs, 2);
       await pass(LateTexts.againMs.first, 2);
-      await pass(LateTexts.waitMs, 3);
+      await pass(LateTexts.waitMs, 2);
       await opened;
       expect(shown("lh", "memo.title")).toBe("memo lh 1");
     } finally {
@@ -334,5 +336,228 @@ describe("LateTexts", () => {
     fs.renameSync(fileOf("/away.js"), fileOf(next.urlOf("user")));
     await LateTexts.loadPage(next.pageOf("base"));
     expect(shown("li", "user.title")).toBe("user li 2");
+  });
+
+  test("a request for the newest texts ends once its server is silent, so no two are ever open", async () => {
+    const { pageOf, writeCurrent } = writeBuild("ls", "1", { silentPart: ["missing"] });
+    writeCurrent();
+    TranslatorState.get().activeLocale = "ls";
+    await DictionaryAsset.load(pageOf("base"));
+    const gone = spyOn(DictionaryAsset, "addPart").mockRejectedValue(new Error("gone"));
+    let openNow = 0;
+    const openAtOnce: number[] = [];
+    asked.mockImplementation(async (_url, init) => {
+      openAtOnce.push(++openNow);
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          openNow--;
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    });
+    jest.useFakeTimers();
+    try {
+      const opened = open("silentPart");
+      await turns();
+      for (const wait of [500, 1_000, 2_000])
+        for (const ms of [LateTexts.waitMs, wait]) {
+          jest.advanceTimersByTime(ms);
+          await turns();
+        }
+      expect(openAtOnce).toEqual([1, 1, 1, 1]);
+      asked.mockImplementation(served);
+      for (const ms of [LateTexts.waitMs, 4_000]) {
+        jest.advanceTimersByTime(ms);
+        await turns();
+      }
+      jest.useRealTimers();
+      await opened;
+      expect(shown("ls", "memo.title")).toBe("memo ls 1");
+    } finally {
+      jest.useRealTimers();
+      gone.mockRestore();
+    }
+  });
+
+  test("a part's own files that hang are not asked for again while they do", async () => {
+    const { pageOf } = writeBuild("lx", "1", { hungPart: ["memo"] });
+    TranslatorState.get().activeLocale = "lx";
+    await DictionaryAsset.load(pageOf("base"));
+    const own = Promise.withResolvers<void>();
+    const added = spyOn(DictionaryAsset, "addPart").mockReturnValue(own.promise);
+    asked.mockImplementation(refused);
+    jest.useFakeTimers();
+    try {
+      const opened = open("hungPart");
+      for (const wait of [500, 1_000, 2_000])
+        for (const ms of [LateTexts.waitMs, wait]) {
+          await turns();
+          jest.advanceTimersByTime(ms);
+        }
+      await turns();
+      expect([added.mock.calls.length, asked.mock.calls.length]).toEqual([1, 3]);
+      own.resolve();
+      await opened;
+    } finally {
+      jest.useRealTimers();
+      added.mockRestore();
+    }
+  });
+
+  test("a slow line that still brings the newest texts is waited for by every try, over the one request", async () => {
+    const { pageOf } = writeBuild("lw", "1", { slowPart: ["missing"] });
+    TranslatorState.get().activeLocale = "lw";
+    await DictionaryAsset.load(pageOf("base"));
+    const gone = spyOn(DictionaryAsset, "addPart").mockRejectedValue(new Error("gone"));
+    let line: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const signals: (AbortSignal | null | undefined)[] = [];
+    asked.mockImplementation((_url, init) => {
+      signals.push(init?.signal);
+      return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: (opened) => void (line = opened) })));
+    });
+    const texts = new TextEncoder().encode(JSON.stringify({ memo: { title: { t: "천천히" } } }));
+    jest.useFakeTimers();
+    try {
+      const opened = open("slowPart");
+      await turns();
+      for (const byte of texts) {
+        jest.advanceTimersByTime(LateTexts.waitMs - 1_000);
+        line?.enqueue(new Uint8Array([byte]));
+        await turns();
+      }
+      line?.close();
+      await turns();
+      jest.useRealTimers();
+      expect(signals).toHaveLength(1);
+      await opened;
+      expect(shown("lw", "memo.title")).toBe("천천히");
+    } finally {
+      jest.useRealTimers();
+      gone.mockRestore();
+    }
+  });
+
+  describe("on the way to a page of a newer build", () => {
+    //? A file that is asked for and does not come until `arrive`, as from a server that hangs on it.
+    const held = (url: string) => {
+      const gate = Promise.withResolvers<void>();
+      const askedFor = Promise.withResolvers<void>();
+      const name = `__AKAN_HELD_${Bun.hash(url)}`;
+      Object.assign(globalThis, { [name]: { gate: gate.promise, ask: askedFor.resolve } });
+      const file = fileOf(url);
+      fs.writeFileSync(file, `${name}.ask();\nawait ${name}.gate;\n${fs.readFileSync(file, "utf8")}`);
+      return { arrive: gate.resolve, asked: askedFor.promise };
+    };
+    const openOn = async (lang: string, late: Record<string, string[]>) => {
+      TranslatorState.get().activeLocale = lang;
+      await DictionaryAsset.load(writeBuild(lang, "1", late).pageOf("base"));
+      for (const part of Object.keys(late)) await open(part);
+      return writeBuild(lang, "2", late);
+    };
+    const titles = (lang: string) => ["base", "user"].map((group) => shown(lang, `${group}.title`));
+    const limits: (() => void)[] = [];
+    const withLimits = async (run: () => Promise<void>) => {
+      limits.length = 0;
+      const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+        pass: (value?: unknown) => void,
+        ms: number,
+        value?: unknown,
+      ) => {
+        if (ms === LateTexts.waitMs) limits.push(() => pass(value));
+        return 0;
+      }) as unknown as typeof setTimeout);
+      try {
+        await run();
+      } finally {
+        timers.mockRestore();
+      }
+    };
+    const passLimit = async () => {
+      for (const pass of limits.splice(0)) pass();
+      await turns();
+    };
+
+    test("the screen keeps its texts until those of the parts open on it are in, then takes all at once", async () => {
+      const next = await openOn("na", { shownPart: ["user"] });
+      const user = held(next.urlOf("user"));
+
+      const loading = LateTexts.loadPage(next.pageOf("base"));
+      await user.asked;
+      expect(titles("na")).toEqual(["base na 1", "user na 1"]);
+      user.arrive();
+      await loading;
+
+      expect(titles("na")).toEqual(["base na 2", "user na 2"]);
+    });
+
+    test("the page waits no longer than for a part, and texts that come later still go in", async () => {
+      const next = await openOn("nb", { hangingPart: ["user"] });
+      const user = held(next.urlOf("user"));
+      asked.mockImplementation(() => new Promise(() => undefined));
+
+      await withLimits(async () => {
+        const loading = LateTexts.loadPage(next.pageOf("base"));
+        await user.asked;
+        for (const waits of [1, 2]) {
+          expect(limits.length).toBeGreaterThan(0);
+          expect([waits, ...titles("nb")]).toEqual([waits, "base nb 1", "user nb 1"]);
+          await passLimit();
+        }
+        await loading;
+      });
+      expect(shown("nb", "base.title")).toBe("base nb 2");
+      expect(DictionaryAsset.holdsGroup("nb", "user")).toBe(false);
+
+      user.arrive();
+      for (let turn = 0; turn < 100 && !DictionaryAsset.holdsGroup("nb", "user"); turn++) await Bun.sleep(5);
+      expect(titles("nb")).toEqual(["base nb 2", "user nb 2"]);
+    });
+
+    test("a part whose own file is gone there takes the newest build's texts with the page", async () => {
+      const next = await openOn("nc", { lostPart: ["user"], keptPart3: ["memo"] });
+      next.drop("user");
+      const answer = Promise.withResolvers<Response>();
+      const isAsked = Promise.withResolvers<void>();
+      asked.mockImplementation(() => {
+        isAsked.resolve();
+        return answer.promise;
+      });
+
+      const loading = LateTexts.loadPage(next.pageOf("base"));
+      await isAsked.promise;
+      expect([...titles("nc"), shown("nc", "memo.title")]).toEqual(["base nc 1", "user nc 1", "memo nc 1"]);
+      answer.resolve(Response.json({ user: { title: { t: "user nc 3" } }, memo: { title: { t: "memo nc 3" } } }));
+      await loading;
+
+      expect([...titles("nc"), shown("nc", "memo.title")]).toEqual(["base nc 2", "user nc 3", "memo nc 2"]);
+    });
+
+    test("a page whose own file does not come leaves the screen the texts it has", async () => {
+      const next = await openOn("nd", { stayingPart: ["user"] });
+      next.drop("memo");
+
+      await expect(LateTexts.loadPage(`${next.pageOf("base")},${next.urlOf("memo")}`)).rejects.toThrow();
+
+      expect(titles("nd")).toEqual(["base nd 1", "user nd 1"]);
+    });
+
+    test("a part opened during the wait shows its texts on both pages", async () => {
+      const late = { waitedPart: ["user"], openedMeanwhile: ["memo"] };
+      TranslatorState.get().activeLocale = "ne";
+      await DictionaryAsset.load(writeBuild("ne", "1", late).pageOf("base"));
+      await open("waitedPart");
+      const next = writeBuild("ne", "2", late);
+      const user = held(next.urlOf("user"));
+
+      const loading = LateTexts.loadPage(next.pageOf("base"));
+      await user.asked;
+      await open("openedMeanwhile");
+      expect(shown("ne", "memo.title")).toBe("memo ne 1");
+      user.arrive();
+      await loading;
+      for (let turn = 0; turn < 100 && !DictionaryAsset.holdsGroup("ne", "memo"); turn++) await Bun.sleep(5);
+
+      expect([...titles("ne"), shown("ne", "memo.title")]).toEqual(["base ne 2", "user ne 2", "memo ne 2"]);
+    });
   });
 });

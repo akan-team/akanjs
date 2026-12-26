@@ -1,6 +1,6 @@
 import { getMountPath } from "akanjs/base";
 import { ClientRuntimeError } from "./clientRuntimeError";
-import { DictionaryAsset, keptDictionaryModule } from "./dictionaryAsset";
+import { DictionaryAsset, keptDictionaryModule, markOfOtherBuild } from "./dictionaryAsset";
 import { currentTextsUrlOf, lateTextsGlobal } from "./dictionaryTextGroup";
 import { goneTextsError, isOwnFetchFailure } from "./goneChunk";
 import { type Dictionary, TranslatorState } from "./translatorState";
@@ -11,7 +11,7 @@ export const waitMs = 10_000;
 export const againMs = { first: 500, longest: 8_000 };
 const opened = new Set<string>();
 const coming = new Map<string, Promise<void>>();
-const filling = new Map<string, Promise<unknown>>();
+const asking = new Map<string, Promise<unknown>>();
 
 //* The texts of a part a page opens by `import()`: the build leaves them off the page's own files, and that `import()`
 //* gives the part once they are in, so it is never drawn with its keys for texts.
@@ -39,8 +39,8 @@ const shownLangs = (): string[] => {
 const bring = async (part: string): Promise<void> => {
   let known: unknown;
   for (let wait = againMs.first; ; wait = Math.min(wait * 2, againMs.longest)) {
-    if (!(await failureOf(shownLangs().map((lang) => DictionaryAsset.addPart(lang, part))))) return;
-    const failure = (await Promise.all(shownLangs().map(failureToFill))).find(Boolean);
+    if (!(await failureOf(shownLangs().map((lang) => addPart(lang, part))))) return;
+    const failure = await failureOf(shownLangs().map(fill));
     if (!failure) return;
     //? A build from before that address, twice in a row: a rolling deploy may answer from it once.
     if (isOwnFetchFailure(failure) && isOwnFetchFailure(known)) throw failure;
@@ -49,30 +49,89 @@ const bring = async (part: string): Promise<void> => {
   }
 };
 
-//? However many parts lack their texts, one request brings them all.
-const failureToFill = async (lang: string): Promise<unknown> => {
-  const failing = filling.get(lang) ?? failureOf([fill(lang)]).finally(() => filling.delete(lang));
-  filling.set(lang, failing);
-  return await failing;
+//? However many parts lack their texts, and however often they ask: a second request to a server that hangs would hang too.
+const askedOnce = <Answer>(what: string, ask: () => Promise<Answer>): Promise<Answer> => {
+  const answer = (asking.get(what) as Promise<Answer> | undefined) ?? ask().finally(() => asking.delete(what));
+  asking.set(what, answer);
+  return answer;
 };
 
-//? Read as data, not as a module: a browser keeps a module that failed for the life of the page, and tells no 404.
+//? A module that failed once is asked for at a new address by each try, and no `import()` can be ended.
+const addPart = (lang: string, part: string): Promise<void> =>
+  askedOnce(`${TranslatorState.get().tableByLang.get(lang)} ${part}`, () => DictionaryAsset.addPart(lang, part));
+
 const fill = async (lang: string): Promise<void> => {
   if (DictionaryAsset.isFilled(lang)) return;
-  const url = `${getMountPath()}${currentTextsUrlOf(lang)}`;
-  const answer = await fetch(url, { cache: "no-store" });
-  if (answer.status === 404) throw goneTextsError(url, TranslatorState.get().tableByLang.get(lang));
-  if (!answer.ok) throw new ClientRuntimeError("dictionaryLate", `[dictionary] ${url} answered ${answer.status}`);
-  DictionaryAsset.fill(lang, (await answer.json()) as Dictionary);
+  const texts = await newestOf(lang);
+  if (!DictionaryAsset.isFilled(lang)) DictionaryAsset.fill(lang, texts);
 };
 
+const newestOf = (lang: string): Promise<Dictionary> => askedOnce(lang, () => askNewest(lang));
+
+//? Read as data, not as a module: a browser keeps a module that failed for the life of the page, and tells no 404.
+const askNewest = (lang: string): Promise<Dictionary> => {
+  const url = `${getMountPath()}${currentTextsUrlOf(lang)}`;
+  return unlessSilent(url, async (signal, heard) => {
+    const answer = await fetch(url, { cache: "no-store", signal });
+    if (answer.status === 404) throw goneTextsError(url, TranslatorState.get().tableByLang.get(lang));
+    if (!answer.ok) throw new ClientRuntimeError("dictionaryLate", `[dictionary] ${url} answered ${answer.status}`);
+    const reader = answer.body?.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      heard();
+      const piece = await reader?.read();
+      if (!piece || piece.done) return JSON.parse(text + decoder.decode()) as Dictionary;
+      text += decoder.decode(piece.value, { stream: true });
+    }
+  });
+};
+
+//? Counted from the last piece, not from the start: a slow line that still brings the texts is no server that hangs.
+const unlessSilent = <Answer>(url: string, ask: (signal: AbortSignal, heard: () => void) => Promise<Answer>) =>
+  new Promise<Answer>((resolve, reject) => {
+    const request = new AbortController();
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const end = () => {
+      reject(new ClientRuntimeError("dictionaryLate", `[dictionary] ${url} sent nothing for ${waitMs / 1_000} s`));
+      request.abort();
+    };
+    const heard = () => {
+      clearTimeout(silence);
+      silence = setTimeout(end, waitMs);
+    };
+    heard();
+    void ask(request.signal, heard)
+      .then(resolve, reject)
+      .finally(() => {
+        clearTimeout(silence);
+        request.abort();
+      });
+  });
+
 /** The texts a navigation's response names, with those of the parts already open where its locale lacks them. */
+//? In at one stroke, once all are here or the wait is over: the page still on the screen may draw again before that.
 export const loadPage = async (urls: string | null): Promise<void> => {
-  await DictionaryAsset.load(urls);
-  const [url] = urls?.split(",") ?? [];
-  if (!url || !opened.size) return;
-  const { lang } = await keptDictionaryModule(url);
-  if (await failureOf([...opened].map((part) => DictionaryAsset.addPart(lang, part)))) await failureToFill(lang);
+  if (!urls) return;
+  const page = await DictionaryAsset.ask(urls);
+  if (page.failed) throw page.failed.reason;
+  let isIn = false;
+  const here: (() => void)[] = [page.put];
+  const putIn = (put: () => void) => void (isIn ? put() : here.push(put));
+  const bringPart = async (part: string) => {
+    await Promise.all(page.textsOf(part).map((url) => keptDictionaryModule(url)));
+    putIn(() => void DictionaryAsset.addPart(page.lang, part).catch(() => undefined));
+  };
+  const bringNewest = async () => {
+    const texts = await newestOf(page.lang);
+    putIn(() => DictionaryAsset.fill(page.lang, texts));
+  };
+  const parts = new Set(opened);
+  if (parts.size && (await failureOf([...parts].map(bringPart))) && !page.finds(markOfOtherBuild))
+    await failureOf([bringNewest()]);
+  isIn = true;
+  for (const put of here) put();
+  for (const part of opened) if (!parts.has(part)) void bringPart(part).catch(() => undefined);
 };
 
 //* Why not all came, if so. Each is waited for: a part open no more, whose files are gone, keeps no other from its texts.
