@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAppPath } from "../../../packages/core/src/shortcuts.ts";
 import type { Shortcut } from "./index.ts";
@@ -39,10 +39,16 @@ export class KeptShortcuts {
     return this.#shortcuts;
   }
 
-  set(shortcuts: readonly Shortcut[]) {
-    this.#shortcuts = shortcuts.map(({ id, title, url }) => ({ id, title, url }));
+  set(shortcuts: readonly Shortcut[]): void {
+    if (shortcuts.length === 0) {
+      this.#shortcuts = [];
+      //? A full disk still deletes: an empty list written there would leave the last person's.
+      return rmSync(this.#file, { force: true });
+    }
+    const kept = shortcuts.map(({ id, title, url }) => ({ id, title, url }));
     const next = `${this.#file}.next`;
-    writeFileSync(next, JSON.stringify({ v: 1, shortcuts: this.#shortcuts }), { mode: 0o600 });
+    writeFileSync(next, JSON.stringify({ v: 1, shortcuts: kept }), { mode: 0o600 });
     renameSync(next, this.#file);
+    this.#shortcuts = kept;
   }
 }
