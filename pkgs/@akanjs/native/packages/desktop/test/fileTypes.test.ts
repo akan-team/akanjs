@@ -184,6 +184,24 @@ describe("file types on Windows", () => {
     expect(values.get("HKCU\\Software\\Classes\\.board|")).toBe("Other.board");
   });
 
+  test("a second start writes nothing for a name and a profile folder that reg.exe answers in another code page", async () => {
+    const { added, run } = registry();
+    const start = () =>
+      registerDeepLinks(app, [], {
+        platform: "win32",
+        exe: "C:\\Users\\민선\\AppData\\Local\\Sample\\sample.exe",
+        run: async (argv) => {
+          const { code, stdout } = await run(argv);
+          return { code, stdout: stdout.replace(/[^\0-\x7f]/g, "\ufffd") };
+        },
+        types: [{ ...board, name: "보드" }],
+      });
+    await start();
+    const first = added.length;
+    await start();
+    expect(added).toHaveLength(first);
+  });
+
   test("an own type is free when the app that opened it was removed and left its name behind", async () => {
     const { values, run } = registry({ "HKCU\\Software\\Classes\\.board|": "Gone.board" });
     await register(run);

@@ -97,6 +97,19 @@ describe("the background page of a desktop app", () => {
     expect(await next).toBe("failed");
   });
 
+  test("a page that asks again in the middle of its work has started over: the work failed, and the next gets a new one", async () => {
+    const app = start();
+    const work = run();
+    const next = run();
+    expect(await app.task(2)).toBeDefined();
+    expect(await app.task(2)).toBeUndefined();
+    expect(await work).toBe("failed");
+    expect(app.opened()).toBe(2);
+    const task = await app.task(3);
+    await app.call(3, "done", { id: task?.id, outcome: "new" });
+    expect(await next).toBe("new");
+  });
+
   test("goes with the person it is signed in as, and with it what it had of theirs", async () => {
     const owner = new DesktopAccountOwner(join(appDir, "account.json"));
     owner.set("ann", false);
