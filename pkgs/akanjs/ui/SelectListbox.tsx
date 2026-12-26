@@ -57,7 +57,7 @@ const DrawnOptionRow = <T,>({
         onClick={(e) => onPick(idx, (e.nativeEvent as PointerEvent).pointerType === "touch")}
       >
         {row ? (renderOption ? renderOption(row.value) : row.label) : (placeholder ?? l("base.noSelection"))}
-        <div className="absolute top-1/2 right-2 -translate-y-1/2 flex-wrap duration-200">
+        <div className="absolute inset-e-2 top-1/2 -translate-y-1/2 flex-wrap duration-200">
           <div className={cn("duration-200", isSelected ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0")}>
             <BiCheck />
           </div>

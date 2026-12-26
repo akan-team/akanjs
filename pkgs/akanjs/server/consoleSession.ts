@@ -45,6 +45,7 @@ const createScope = (context: Record<string, unknown>) =>
     },
   });
 
+/** @internal */
 export const isAkanConsoleInputComplete = (source: string) => {
   const trimmed = source.trim();
   if (!trimmed) return true;
@@ -57,6 +58,7 @@ export const isAkanConsoleInputComplete = (source: string) => {
   }
 };
 
+/** @internal */
 export const evaluateAkanConsoleInput = async (source: string, context: Record<string, unknown>) => {
   const trimmed = source.trim();
   if (!trimmed) return undefined;

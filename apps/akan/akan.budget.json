@@ -47,8 +47,10 @@
     "/:lang/cheatsheet/interface/form": 257,
     "/:lang/cheatsheet/interface/mcp": 257,
     "/:lang/cheatsheet/interface/webhook": 257,
+    "/:lang/cheatsheet/mobile/background": 257,
     "/:lang/cheatsheet/mobile/contacts": 257,
     "/:lang/cheatsheet/mobile/desktop-release": 257,
+    "/:lang/cheatsheet/mobile/incoming": 257,
     "/:lang/cheatsheet/mobile/links": 257,
     "/:lang/cheatsheet/mobile/purchase": 257,
     "/:lang/cheatsheet/mobile/push": 257,
@@ -138,10 +140,14 @@
     "/:lang/references/akanjs/client": 257,
     "/:lang/references/akanjs/common": 257,
     "/:lang/references/akanjs/constant": 257,
+    "/:lang/references/akanjs/dictionary": 257,
+    "/:lang/references/akanjs/document": 257,
     "/:lang/references/akanjs/errors": 257,
     "/:lang/references/akanjs/fetch": 257,
     "/:lang/references/akanjs/server": 257,
+    "/:lang/references/akanjs/service": 257,
     "/:lang/references/akanjs/signal": 257,
+    "/:lang/references/akanjs/store": 257,
     "/:lang/references/akanjs/webkit": 257,
     "/:lang/references/cli/agent": 257,
     "/:lang/references/cli/application": 257,
@@ -210,5 +216,8 @@
     "/:lang/v1/docs/tutorials/util": 255,
     "/:lang/v1/docs/tutorials/view": 255,
     "/:lang/websites": 200
+  },
+  "routeOpenedJsBrotliKB": {
+    "/:lang/websites": 5
   }
 }

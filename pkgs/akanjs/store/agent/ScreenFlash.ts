@@ -1,4 +1,4 @@
-/** Scrolls an element into view, then rings it once the scroll has landed. */
+/** @internal Scrolls an element into view, then rings it once the scroll has landed. */
 export class ScreenFlash {
   /** Defined in `akanjs/ui/styles.css`, so the flash follows the app's own theme tokens. */
   static readonly ringClass = "akan-agent-highlight";

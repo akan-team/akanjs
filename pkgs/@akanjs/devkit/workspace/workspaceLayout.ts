@@ -76,7 +76,7 @@ export const libFacetRootAllowedFiles = new Set<string>([...generatedLibFacetFil
 
 export const isAllowedLibFacetRootFile = (filename: string) => libFacetRootAllowedFiles.has(filename);
 
-const testSuffix = /\.(test|spec)(\.tsx?)$/;
+const testSuffix = /(?:\.ui)?\.(test|spec)(\.tsx?)$/;
 
 export const libFacetRootHintOf = (filename: string) =>
   testSuffix.test(filename)
@@ -88,7 +88,8 @@ export const moduleTestTargetOf = (filename: string) =>
   testSuffix.test(filename) ? filename.replace(testSuffix, "$2") : null;
 
 export const moduleTestHint =
-  "a module test is named after the one module file it covers (<model>.<role>.test.ts); add a describe block to " +
+  "a module test is named after the one module file it covers (<model>.<role>.test.ts, or <Model>.<Role>.ui.test.tsx " +
+  "where it draws a component); add a describe block to " +
   "that file's suite instead, or move a suite that drives several modules into srvkit/";
 
 export { barrelFacetDirs };

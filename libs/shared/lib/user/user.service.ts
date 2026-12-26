@@ -354,7 +354,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   // dormant → active; any other status is left as it is, so repeating the call moves no counter.
   async wakeUser(userId: string) {
     return await this.transaction(async () => {
-      const user = await this.getUser(userId);
+      const user = await this.userModel.holdUser(userId);
       if (user.status !== "dormant") return user;
       await this.userModel.setJourney(user.id, "returned");
       const awake = await user.set({ status: "active" }).save();
@@ -365,7 +365,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   // active → dormant.
   async dormantUser(userId: string) {
     return await this.transaction(async () => {
-      const user = await this.getUser(userId);
+      const user = await this.userModel.holdUser(userId);
       if (user.status !== "active") return user;
       const dormant = await user.set({ status: "dormant" }).save();
       await this.summaryService.moveValue("activeUser", "dormantUser");
@@ -389,7 +389,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   // restricted → active, only while the restriction that stands now has run out: an admin may have just moved its end.
   private async releaseIfOver(userId: string) {
     return await this.transaction(async () => {
-      const user = await this.getUser(userId);
+      const user = await this.userModel.holdUser(userId);
       if (user.status !== "restricted") return { user, restrictInfo: null };
       const restrictInfo = await this.userModel.getRestrictInfo(userId);
       if (restrictInfo && !cnst.RestrictInfo.isOver(restrictInfo)) return { user, restrictInfo };
@@ -532,7 +532,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   async restrictUser(userId: string, reason: string, until?: Dayjs | null) {
     const restricted = await this.transaction(async () => {
-      const user = await this.getUser(userId);
+      const user = await this.userModel.holdUser(userId);
       const previousStatus = user.status;
       const saved = await user.restrict(reason, until ?? null).save();
       if (previousStatus !== "restricted")
@@ -544,7 +544,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   async releaseUser(userId: string) {
     return await this.transaction(async () => {
-      const user = await this.getUser(userId);
+      const user = await this.userModel.holdUser(userId);
       const released = await user.release().save();
       await this.userModel.clearRestrictInfo(userId);
       await this.summaryService.moveValue("restrictedUser", "activeUser");

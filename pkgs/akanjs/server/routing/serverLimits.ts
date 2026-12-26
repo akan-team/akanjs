@@ -6,6 +6,7 @@ import { isDevHosted } from "./devBuild";
 
 type Env = Record<string, string | undefined>;
 
+/** @internal */
 export class ServerLimits {
   //? Bun caps idleTimeout at 255 s and checks it in ~4 s steps; 0 keeps a silent connection open for good.
   static readonly maxIdleSeconds = 255;

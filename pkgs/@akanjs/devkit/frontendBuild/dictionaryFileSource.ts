@@ -3,6 +3,13 @@ import { type AllDictionary, type Dictionary, Translator } from "akanjs/client";
 import { type TextPart, textPartsOf } from "akanjs/common/textParts";
 import type { App } from "../command";
 
+interface DictionaryPageList {
+  table: string;
+  later: string[];
+  late: Record<string, string[]>;
+  lateErrors: Record<string, string[]>;
+}
+
 const isCounted = (part: TextPart) => typeof part !== "string" && !!part.kind;
 
 //* What a dictionary file holds and how it is written: read by the page build (`DictionaryAssetBuilder`) and by the
@@ -90,5 +97,12 @@ export class DictionaryFileSource {
       part ? `export const part = ${JSON.stringify(part)};\n` : "",
     ];
     return `${lines.join("")}export default JSON.parse(${JSON.stringify(JSON.stringify(dictionary))});\n`;
+  }
+
+  //? What a page loads after its own files, none of it a text itself.
+  static listOf(lang: string, list: DictionaryPageList): string {
+    return Object.entries({ lang, ...list })
+      .map(([name, value]) => (Object.keys(value).length ? `export const ${name} = ${JSON.stringify(value)};\n` : ""))
+      .join("");
   }
 }

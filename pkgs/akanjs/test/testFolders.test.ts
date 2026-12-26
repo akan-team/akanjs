@@ -116,12 +116,14 @@ describe("removing a folder something of the test ran in", () => {
       /Bun\.(spawn|serve|listen)|spawnSync|new Database\(|[Ss]qlite|AkanServer|new AkanApp|HostedApps|RscWorker|LogControlSocket|LogWriter/;
     const removes = /\brm(Sync)?\([\w.#]+, \{ recursive: true, force: true\b/;
     const onWindows = ["pkgs/akanjs", "pkgs/@akanjs/devkit", "pkgs/@akanjs/cli", "pkgs/@akanjs/code"];
-    const tracked = Bun.spawnSync(["git", "ls-files", "-z", "--", ...onWindows], { cwd: root });
-    const files = tracked.stdout.toString().split("\0");
-    const own = files.filter((file) => /\.(test|spec|fixture)\.tsx?$/.test(file));
+    //? From the disk, not from git: the host that deploys the docs site gets the tree without its `.git`.
+    const tests = new Bun.Glob("**/*.{test,spec,fixture}.{ts,tsx}");
+    const own = onWindows
+      .flatMap((dir) => [...tests.scanSync({ cwd: path.join(root, dir) })].map((file) => path.join(dir, file)))
+      .filter((file) => !/[\\/](node_modules|dist)[\\/]/.test(file));
     expect(own.length).toBeGreaterThan(500);
     const removing = own.filter((file) => {
-      const text = existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), "utf8") : "";
+      const text = readFileSync(path.join(root, file), "utf8");
       return starts.test(text) && removes.test(text);
     });
     expect(removing, "remove the folder with TestFolders.remove or removeNow").toEqual([]);

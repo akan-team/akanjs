@@ -26,10 +26,12 @@ const settle = async () => {
 
 //? The spring runs on animation frames, so its result lands in real time, not in a few turns of the event loop.
 const springTo = async (done: () => boolean) => {
-  for (let elapsed = 0; elapsed < 3000 && !done(); elapsed += 16)
+  for (let elapsed = 0; !done(); elapsed += 16) {
+    if (elapsed >= 3000) throw new Error(`the spring never came there: ${done}`);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 16));
     });
+  }
 };
 
 const panelHolding = (text: string) => {

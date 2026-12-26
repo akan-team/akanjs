@@ -8,6 +8,7 @@ type OpenApiParameter = Record<string, unknown>;
 type OpenApiOperation = Record<string, unknown>;
 type OpenApiPathItem = Record<string, OpenApiOperation>;
 
+/** @internal */
 export interface OpenApiDocumentOptions {
   title?: string;
   version?: string;
@@ -20,6 +21,7 @@ export interface OpenApiDocumentOptions {
   includeNonStandardPaths?: boolean;
 }
 
+/** @internal */
 export interface OpenApiDocument {
   openapi: "3.1.0";
   info: {
@@ -62,6 +64,7 @@ const akanErrorSchema: JsonSchema = {
   required: ["error", "statusCode"],
 };
 
+/** @internal */
 export const createOpenApiDocument = (
   serializedSignal: Record<string, SerializedSignal>,
   options: OpenApiDocumentOptions = {},

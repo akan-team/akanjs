@@ -1,3 +1,4 @@
+/** @internal */
 export class Semaphore {
   readonly #limit: number;
   readonly #waiters: (() => void)[] = [];

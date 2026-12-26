@@ -55,14 +55,17 @@ const mergeOptions = (base: SignalTestOptions, over: SignalTestOptions): SignalT
   env: { ...base.env, ...over.env },
 });
 
+/** @internal */
 export const hasSignalTestContext = () => currentContext !== undefined || pendingContext !== undefined;
 
+/** @internal */
 export const getSignalTestContext = <Fetch = FetchProxy>() => {
   if (!currentContext)
     throw new Error("Signal test context is not initialized. Run through `akan test` or call setupSignalTestTarget().");
   return currentContext as SignalTestContext<Fetch>;
 };
 
+/** @internal */
 export const getSignalTestFetch = <Fetch = FetchProxy>() => getSignalTestContext<Fetch>().fetch;
 
 /**
@@ -93,6 +96,7 @@ export const configureSignalTest = (options: SignalTestOptions) => {
   configuredOptions = mergeOptions(configuredOptions, options);
 };
 
+/** @internal */
 export const terminateSignalTestContext = async () => {
   if (terminatingContext) return terminatingContext;
   const context = currentContext;
@@ -115,6 +119,7 @@ const importTestingEnv = async (type: "app" | "lib", name: string, targetModule:
     ? ((await import(`@apps/${name}/env/env.server.testing`)) as { env?: BackendEnv }).env
     : targetModule.env;
 
+/** @internal */
 export const setupSignalTestTarget = async <Fetch = FetchProxy>(
   {
     type = process.env.AKAN_TEST_TARGET_TYPE as "app" | "lib" | undefined,

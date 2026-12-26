@@ -30,6 +30,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import Menu from "./Menu";
 import Queued from "./Queued";
 import Steps from "./Steps";
+import { TurnCode } from "./TurnCode";
 import { useAccountBoundSession } from "./useAccountBoundSession";
 import { useChatAttachments } from "./useChatAttachments";
 import { type QueuedMessage, useChatQueue } from "./useChatQueue";
@@ -66,6 +67,7 @@ interface ChatBodyProps extends Omit<
   onUnread: (unread: number) => void;
 }
 
+// eslint-disable-next-line repo/no-physical-direction -- in the launcher's corner, whose side is a physical one
 const panelLayer = "fixed inset-0 sm:inset-auto sm:right-4 sm:bottom-4";
 //? Full screen on a phone, the panel lies under the status bar and the home indicator, so it keeps clear of both, and
 //? in an app its box ends where the page's does, so the keyboard ride measures the composer against it.
@@ -105,6 +107,9 @@ const useChatSession = (
     });
   const session = held.current;
   useAccountBoundSession(session === provided ? null : session);
+  useEffect(() => {
+    if (!runner) void TurnCode.preload();
+  }, []);
   const version = useSyncExternalStore(
     session.subscribe,
     () => session.version,
@@ -365,6 +370,30 @@ interface ChatPanelProps extends Pick<
   sticky: RefObject<boolean>;
 }
 
+const useKeptEnd = (listRef: ChatPanelProps["listRef"], sticky: ChatPanelProps["sticky"]) => {
+  //? The keyboard shortens the log with no new message, so a log read to its end is kept there as it shrinks.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const toEnd = () => {
+      if (sticky.current && !list.hasAttribute("data-akan-keyboard-glide")) list.scrollTop = list.scrollHeight;
+    };
+    const observer = new ResizeObserver(toEnd);
+    observer.observe(list);
+    //? So does a turn whose look is loaded late, as it grows. Only until the log is touched: a tool row that a person
+    //? opens at the end grows it too, and has to stay under the finger.
+    const late = new ResizeObserver(toEnd);
+    if (list.firstElementChild) late.observe(list.firstElementChild);
+    const leave = () => late.disconnect();
+    list.addEventListener("pointerdown", leave);
+    list.addEventListener("keydown", leave);
+    return () => {
+      observer.disconnect();
+      leave();
+    };
+  }, []);
+};
+
 const ChatPanel = ({
   bubbles,
   chrome,
@@ -393,16 +422,7 @@ const ChatPanel = ({
   sticky,
   title,
 }: ChatPanelProps) => {
-  //? The keyboard shortens the log with no new message, so a log read to its end is kept there as it shrinks.
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (sticky.current && !list.hasAttribute("data-akan-keyboard-glide")) list.scrollTop = list.scrollHeight;
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, []);
+  useKeptEnd(listRef, sticky);
   const clear = () => {
     files.clear();
     queue.take();

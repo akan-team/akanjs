@@ -43,10 +43,12 @@ const responseOf = (text: string) => new Response(rowOf(text), { headers: { "Con
 const shown = () => document.querySelector("main")?.textContent;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const waitFor = async (done: () => boolean) => {
-  for (let i = 0; i < 100 && !done(); i += 1)
+  for (let turn = 0; !done(); turn += 1) {
+    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${done}`);
     await act(async () => {
       await sleep(5);
     });
+  }
 };
 const navigate = async (href: string, options?: { shallow?: boolean; replace?: boolean }) => {
   await act(async () => {
@@ -1667,6 +1669,34 @@ export default { page: { title: { t: ${JSON.stringify(title)} } } };`,
     });
     expect(Translator.translateByLocale("ko", "page.title")).toBe("안내");
     expect(shown()).toBe("/ko/guide");
+  });
+
+  test("the texts of a move left for another page do not go in under it", async () => {
+    let openGate = () => {};
+    Object.assign(globalThis, { __dictGate: new Promise<void>((resolve) => (openGate = resolve)) });
+    const ownDictionaryOf = (build: string) => {
+      const file = path.join(dictionaryDir, `fr-${build}.js`);
+      const head = `export const lang = "fr"; export const table = "fr-${build}"; export const groups = ["page"];`;
+      const gate = build === "new" ? "await globalThis.__dictGate;" : "";
+      fs.writeFileSync(file, `${gate} ${head} export default { page: { title: { t: "${build}" } } };`);
+      return file;
+    };
+    served.set("/fr/own", withDictionary("/fr/own", ownDictionaryOf("own")));
+    served.set("/fr/next", withDictionary("/fr/next", ownDictionaryOf("new")));
+    served.set("/fr/other", withDictionary("/fr/other", ownDictionaryOf("own")));
+    await navigate("/fr/own");
+
+    await act(async () => {
+      const left = globalThis.__AKAN_RSC_NAVIGATE__?.("/fr/next");
+      await sleep(30);
+      await globalThis.__AKAN_RSC_NAVIGATE__?.("/fr/other");
+      openGate();
+      await left;
+      await sleep(30);
+    });
+
+    expect(shown()).toBe("/fr/other");
+    expect(Translator.translateByLocale("fr", "page.title")).toBe("own");
   });
 
   test("a refresh after a dictionary edit takes the new build's text", async () => {

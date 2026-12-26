@@ -1,4 +1,4 @@
-/** Bun reports EADDRINUSE as `code` on newer versions and only in the message on older ones; both count. */
+/** @internal Bun reports EADDRINUSE as `code` on newer versions and only in the message on older ones; both count. */
 export const isPortInUseError = (error: unknown): boolean => {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };

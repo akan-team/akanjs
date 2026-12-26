@@ -231,7 +231,8 @@ starts it without the rest of the CLI in about half the memory.
 ## The rest of the commands
 
 `/help` prints all of this list · `/new` starts a fresh session · `/resume [query]` opens the session picker ·
-`/diff` shows file changes since the last session checkpoint · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
+`/diff` shows file changes since the last session checkpoint · `/undo` takes back what this session changed since the
+last prompt, `/undo all` everybody's changes too · `/rewind [id] [all]` goes further back · `/redo` returns ·
 `/status` shows session cost, context and limits · `/tasks` lists running background tasks · `/hub` (`Alt+A`) opens
 the interactive sub-agent hub · `/plan [goal|off]` locks the session into read-only planning mode (writes restricted
 to `.akan/code/plans/*.md` until the plan is approved or `/plan off`) · `/review` asks the current session to

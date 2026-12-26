@@ -687,6 +687,7 @@ export interface WorkspaceConfig {
 
 export type AppConfig = AppConfigInput | ((app: AppConfigContext) => AppConfigInput);
 export type LibConfig = LibConfigInput | ((lib: LibConfigContext) => LibConfigInput);
+/** @internal */
 export type AkanConfigFile = object;
 
 export interface FileConventionScanResult {
@@ -715,6 +716,7 @@ export interface FileConventionScanSet {
 }
 export type FileConventionScanSets = { [key in keyof FileConventionScanResult]: FileConventionScanSet };
 
+/** @internal */
 export interface ScanResult {
   name: string;
   type: "app" | "lib";
@@ -727,21 +729,25 @@ export interface ScanResult {
   devDependencies: string[];
 }
 
+/** @internal */
 export interface AppScanResult extends ScanResult {
   akanConfig: AppConfigResult;
   routes: string[];
 }
 
+/** @internal */
 export interface LibScanResult extends ScanResult {
   akanConfig: LibConfigResult;
 }
 
+/** @internal */
 export interface PkgScanResult {
   name: string;
   pkgDeps: string[];
   dependencies: string[];
 }
 
+/** @internal */
 export interface WorkspaceScanResult {
   appNames: string[];
   libNames: string[];

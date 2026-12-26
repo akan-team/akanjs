@@ -838,21 +838,44 @@ akan code --rpc true`,
                   en: (
                     <>
                       <strong>
-                        <code>/undo</code> takes the files back to your last prompt.
+                        <code>/undo</code> takes back what this session changed since your last prompt,
                       </strong>{" "}
-                      <code>/rewind</code> picks an earlier one, and <code>/redo</code> returns until you send the next.
-                      Every change since then goes back, your own edits and another session's too, and the files are
-                      listed. Closing the full-screen session deletes its checkpoints.
+                      its commands included. What you or another program wrote stays: a file the agent changed after you
+                      goes back to how you left it, and is named. What you save while a command of the agent runs counts
+                      as the command&apos;s. <code>/undo all</code> takes your changes back too.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>
-                        <code>/undo</code>는 파일을 마지막 프롬프트 때로 되돌립니다.
+                        <code>/undo</code>는 마지막 프롬프트 뒤에 이 세션이 바꾼 것을 되돌립니다.
                       </strong>{" "}
-                      <code>/rewind</code>는 더 앞을 고르고, <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린
-                      것을 취소합니다. 내가 고친 것과 다른 세션이 고친 것까지 그 뒤의 변경이 모두 돌아가며, 그 파일들을
-                      보여 줍니다. 전체 화면 세션을 닫으면 체크포인트도 지워집니다.
+                      세션이 실행한 명령이 바꾼 것도 돌아갑니다. 내가 쓴 것과 다른 프로그램이 쓴 것은 남습니다. 내가
+                      고친 뒤에 에이전트가 또 고친 파일은 내가 둔 상태로 돌아가고 이름이 표시됩니다. 에이전트의 명령이
+                      도는 동안 저장한 것은 그 명령이 바꾼 것으로 칩니다. <code>/undo all</code>은 내가 고친 것까지
+                      되돌립니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>
+                        <code>/rewind</code> goes back to an earlier prompt,
+                      </strong>{" "}
+                      and <code>/redo</code> takes an undo back until you send the next prompt. Closing the full-screen
+                      session deletes its checkpoints.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>
+                        <code>/rewind</code>는 더 앞의 프롬프트로 돌아갑니다.
+                      </strong>{" "}
+                      <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린 것을 취소합니다. 전체 화면 세션을 닫으면
+                      체크포인트도 지워집니다.
                     </>
                   ),
                 })}

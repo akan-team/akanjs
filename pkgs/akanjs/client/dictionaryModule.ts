@@ -9,8 +9,12 @@ export interface DictionaryModule {
   table?: string;
   //? Set on a route's file, which holds these groups only; a page file, holding every group, has none.
   groups?: string[];
-  //? Files holding only the error texts of `groups`: nothing shows one before a call fails, so they load once idle.
+  //? Files holding only error texts the page may come to show: nothing shows one before a call fails, so they load once idle.
   later?: string[];
+  //? Set on a page's list, which holds no text itself: what its parts opened by `import()` load, by the id each asks by,
+  //? and the error texts of each, which load once idle too.
+  late?: Record<string, string[]>;
+  lateErrors?: Record<string, string[]>;
   //? Set on a part file (the API descriptions): it merges onto the build whose files name it in `parts`.
   part?: string;
 }

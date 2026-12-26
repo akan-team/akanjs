@@ -16,11 +16,14 @@ export class ServedPlaces {
   /** For `component` to wait with, until the part is there or fails with more than a lost file. */
   loadedIn(component: Component): Promise<void> {
     this.#places.add(ServedPlaces.#of(component));
-    this.#loaded ??= new Promise((resolve) =>
-      this.#code.subscribe(() => {
-        if (this.#code.module || !lostChunkOf(this.#code.failure?.error)) resolve();
-      }),
-    );
+    this.#loaded ??= new Promise((resolve) => {
+      const leave = this.#code.subscribe(() => {
+        if (!this.#code.module && lostChunkOf(this.#code.failure?.error)) return;
+        leave();
+        this.#loaded = null;
+        resolve();
+      });
+    });
     return this.#loaded;
   }
 

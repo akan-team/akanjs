@@ -1,6 +1,5 @@
 import path from "node:path";
 import { CliError } from "@akanjs/devkit/command";
-import { importedFilesOf } from "@akanjs/devkit/util/typescript";
 import type { GitChange } from "@akanjs/devkit/workspace/gitStatus";
 
 export type VerifyTargetType = "app" | "lib" | "pkg";
@@ -69,6 +68,8 @@ export class VerifyScope {
   static async #libImportsIn(workspaceRoot: string, dir: string) {
     const libs = new Set<string>();
     const cwd = path.join(workspaceRoot, dir);
+    //? Asked for here: a command that takes a name alone must not wait for the compiler.
+    const { importedFilesOf } = await import("@akanjs/devkit/util/typescript");
     for await (const file of new Bun.Glob("**/*.{ts,tsx}").scan({ cwd })) {
       if (/(^|[\\/])(node_modules|dist)[\\/]/.test(file)) continue;
       const text = await Bun.file(path.join(cwd, file)).text();

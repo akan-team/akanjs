@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { symlink } from "node:fs/promises";
 import path from "node:path";
 import { Executor, LibExecutor } from "@akanjs/devkit/executors";
+import { LibReleasedTree } from "@akanjs/devkit/library/libReleasedTree";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { createTempLib, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
@@ -30,6 +31,54 @@ const errorIn = (file: string | null): VerifyDiagnostic => ({
   message: "Module has no exported member 'Try'.",
 });
 
+const loadsOnMount = `"use client";
+import { useEffect } from "react";
+
+export const Loads = () => {
+  useEffect(() => {
+    void st.do.initTask();
+  }, []);
+  return null;
+};
+`;
+const unsettled = "// settles\nexport const settle = async () => 1;\nexport const run = () => {\n  settle();\n};\n";
+
+/** A library of `release` in a git repository, and what `akan verify` says of files in it. */
+const linted = async (name: string) => {
+  const { root, workspace } = await makeLib(name, release);
+  await symlink(path.resolve(import.meta.dir, "../../../../node_modules"), path.join(root, "node_modules"));
+  await writeText(
+    path.join(root, Linter.configFile),
+    'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n',
+  );
+  await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
+  const file = `libs/${name}/common/settle.ts`;
+  await writeText(path.join(root, ".gitignore"), "node_modules\n.akan\n**/akan.*.json\n");
+  const git = (...args: string[]) => new Executor("fixture", root).spawn("git", args);
+  await git("init", "--quiet");
+  const author = ["-c", "user.name=dev", "-c", "user.email=dev@example.com", "-c", "commit.gpgsign=false"];
+  await git(...author, "commit", "--quiet", "--allow-empty", "-m", "start");
+  const lib = LibExecutor.from(workspace, name);
+  const applications = new ApplicationRunner();
+  //? A temporary workspace has no akanjs for the library's barrels to resolve.
+  spyOn(applications, "typecheckLibrary").mockResolvedValue(undefined);
+  const results = async (files = [file]) => {
+    const changes = files.map((changed) => ({ code: "??", file: changed }));
+    const scope = VerifyScope.resolve(changes, { apps: [], libs: [name], pkgs: [] });
+    return (await new VerifyPipeline(workspace, new WorkspaceRunner(), applications).run(scope)).diagnostics;
+  };
+  return {
+    ...{ root, file, git, lib, results },
+    write: async (text: string, to = file) => await writeText(path.join(root, to), text),
+    stamp: async () => {
+      await lib.scan();
+      await new LibSource(lib).write(release);
+    },
+    warnings: async (files?: string[]) =>
+      (await results(files)).map(({ file: named, line, severity, code }) => `${named}:${line} ${severity} ${code}`),
+  };
+};
+
 describe("VerifyLibraries", () => {
   test("a type error in a library of an older release names its update, and one elsewhere does not", async () => {
     const { root, workspace } = await makeLib("late", release);
@@ -50,35 +99,65 @@ describe("VerifyLibraries", () => {
   });
 
   test("verify passes over the warnings in a library as released, and reports them once it is edited", async () => {
-    const { root, workspace } = await makeLib("quiet", release);
-    await symlink(path.resolve(import.meta.dir, "../../../../node_modules"), path.join(root, "node_modules"));
-    await writeText(
-      path.join(root, Linter.configFile),
-      'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n',
-    );
-    await writeText(path.join(root, FmtConfig.file), FmtConfig.block());
-    const file = "libs/quiet/common/settle.ts";
-    const text = "// settles\nexport const settle = async () => 1;\nexport const run = () => {\n  settle();\n};\n";
-    await writeText(path.join(root, ".gitignore"), "node_modules\n.akan\n**/akan.*.json\n");
-    const git = (...args: string[]) => new Executor("fixture", root).spawn("git", args);
-    await git("init", "--quiet");
-    const author = ["-c", "user.name=dev", "-c", "user.email=dev@example.com", "-c", "commit.gpgsign=false"];
-    await git(...author, "commit", "--quiet", "--allow-empty", "-m", "start");
-    await writeText(path.join(root, file), text);
-    const lib = LibExecutor.from(workspace, "quiet");
-    await lib.scan();
-    await new LibSource(lib).write(release);
-    const scope = VerifyScope.resolve([{ code: "??", file }], { apps: [], libs: ["quiet"], pkgs: [] });
-    const applications = new ApplicationRunner();
-    //? A temporary workspace has no akanjs for the library's barrels to resolve.
-    spyOn(applications, "typecheckLibrary").mockResolvedValue(undefined);
-    const warnings = async () => {
-      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applications).run(scope);
-      return result.diagnostics.map(({ code, line, severity }) => `${line} ${severity} ${code}`);
-    };
+    const { file, stamp, write, warnings } = await linted("quiet");
+    await write(unsettled);
+    await stamp();
 
     expect(await warnings()).toEqual([]);
-    await writeText(path.join(root, file), `${text}export const more = 1;\n`);
-    expect(await warnings()).toEqual(["4 warning typescript/no-floating-promises", "1 warning akan.comment.added"]);
+    await write(`${unsettled}export const more = 1;\n`);
+    expect(await warnings()).toEqual([
+      `${file}:4 warning typescript/no-floating-promises`,
+      `${file}:1 warning akan.comment.added`,
+    ]);
+  }, 60_000);
+
+  test("after an update verify names no comment the release wrote, and no warning in a file nobody edited", async () => {
+    const { file, git, lib, stamp, write, warnings } = await linted("merged");
+    const [edited, own, env, shown, changed] = [
+      ...["common/edited.ts", "common/own.ts", "env/env.server.example.ts"],
+      ...["ui/Shown.tsx", "ui/Changed.tsx"],
+    ].map((name) => `libs/merged/${name}`);
+    await write(unsettled, env);
+    await git("add", "libs/merged/env");
+    await stamp();
+    await write(unsettled);
+    await write(unsettled, edited);
+    for (const loads of [shown, changed]) await write(loadsOnMount, loads);
+    await git("add", "libs");
+    await new LibReleasedTree(lib).write({ sha: release.sha, tree: (await git("write-tree")).trim() });
+    const mine = `${unsettled}// mine\nexport const more = 1;\n`;
+    await write(mine, edited);
+    await write("// also mine\nexport const own = 1;\n", own);
+    await write(`${loadsOnMount}export const more = 1;\n`, changed);
+
+    const files = [file, edited, own, shown, changed];
+    expect((await warnings(files)).filter((warning) => warning.includes("akan.ssr"))).toEqual([
+      `${changed}:6 warning akan.ssr.client-mount-load`,
+    ]);
+    expect(await warnings([file, edited, own])).toEqual([
+      `${edited}:4 warning typescript/no-floating-promises`,
+      `${edited}:6 warning akan.comment.added`,
+      `${own}:1 warning akan.comment.added`,
+    ]);
+    expect(await warnings([env])).toContain(`${env}:4 warning typescript/no-floating-promises`);
+  }, 60_000);
+
+  test("verify names the line that brings an ignored baseline into git", async () => {
+    const { root, file, stamp, write, results } = await linted("lost");
+    await stamp();
+    await write("{}\n", "libs/lost/akan.baseline.json");
+    const messages = async () => (await results([file])).map(({ step, code, message }) => [step, code, message]);
+    expect(await messages()).toEqual([
+      [
+        "sync",
+        "akan.file.ignored",
+        expect.stringMatching(
+          /^libs\/lost\/akan\.baseline\.json is ignored by git .* add !akan\.baseline\.json as a line/,
+        ),
+      ],
+    ]);
+    await write("node_modules\n.akan\n**/akan.*.json\n!akan.baseline.json\n", ".gitignore");
+    expect(await messages()).toEqual([]);
+    expect(await Bun.file(path.join(root, file)).exists()).toBe(true);
   }, 60_000);
 });

@@ -17,6 +17,7 @@ export interface BreakpointWatchProps {
 //? screen's breakpoint in the cookie the next server render reads, and asks for the route again when the screen is not
 //? what it was drawn for: a first visit the server guessed wrong, a window resized, a device turned, a parked page
 //? shown again. An unchanged answer asks no more.
+/** @internal */
 export const BreakpointWatch = ({ drawn, scope }: BreakpointWatchProps) => {
   const { activity } = usePageActivityState();
   const drawnKey = JSON.stringify(drawn);

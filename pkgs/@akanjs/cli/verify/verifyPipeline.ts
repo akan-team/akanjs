@@ -23,6 +23,7 @@ import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
+import { IgnoredLayerPaths } from "@akanjs/devkit/workspace/ignoredLayerPaths";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
@@ -80,6 +81,7 @@ export class VerifyPipeline {
         recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
       );
     const synced = !this.#failed("sync");
+    if (!lintOnly && synced) this.#diagnostics.push(...(await this.#ignoredByGit(systems)));
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
     for (const target of edited.filter((target) => target.type !== "pkg"))
@@ -191,6 +193,17 @@ export class VerifyPipeline {
     return { diagnostics: [] };
   }
 
+  //? The steps log nowhere, so what a sync warns of is told here.
+  async #ignoredByGit(targets: VerifyTarget[]): Promise<VerifyDiagnostic[]> {
+    const libs = this.#apps.flatMap((app) => app.libs).map((name) => `libs/${name}`);
+    const dirs = [...new Set([...targets.map((target) => target.dir), ...libs])];
+    const ignored = await IgnoredLayerPaths.of(this.#root, ...dirs.map((dir) => path.join(this.#root, dir)));
+    return IgnoredLayerPaths.hintsOf(ignored).map((hint) => ({
+      ...VerifyDiagnostics.fromMessage("sync", hint, "akan.file.ignored"),
+      severity: "warning",
+    }));
+  }
+
   /** What the whole branch did, committed or not, to the rows and the builds that outlive it. */
   async #sinceForkPoint(): Promise<VerifyDiagnostic[]> {
     if (!this.#apps.length) return [];
@@ -249,8 +262,11 @@ export class VerifyPipeline {
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
     const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
-    if (full && target.files.length && !isReleased)
-      this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    if (full && target.files.length && !isReleased) {
+      const own =
+        target.type === "lib" ? await VerifyLibraries.ownLines(this.#workspace, target.name, target.files) : null;
+      this.#comments.push(...(await VerifyComments.found(this.#root, target.files, own)));
+    }
     const diagnostics = [
       ...formatted.diagnostics,
       ...found,
@@ -259,7 +275,11 @@ export class VerifyPipeline {
       ...(full ? await this.#unreadSignals(target) : []),
     ];
     return {
-      diagnostics: isReleased ? diagnostics.filter(({ severity }) => severity === "error") : diagnostics,
+      diagnostics: isReleased
+        ? diagnostics.filter(({ severity }) => severity === "error")
+        : target.type === "lib"
+          ? await VerifyLibraries.ownWarnings(this.#workspace, target.name, diagnostics)
+          : diagnostics,
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
   }
@@ -385,7 +405,10 @@ export class VerifyPipeline {
       .filter((target) => target.type !== "pkg" && target.files.some((file) => file.endsWith(".tsx")))
       .map((target) => target.dir);
     const warnings = await new AkanQualityScanner().scanSsr(this.#root, dirs);
-    return { diagnostics: VerifyDiagnostics.fromQuality(warnings, scope.changedFiles) };
+    let diagnostics = VerifyDiagnostics.fromQuality(warnings, scope.changedFiles);
+    for (const { type, name } of scope.targets)
+      if (type === "lib") diagnostics = await VerifyLibraries.ownWarnings(this.#workspace, name, diagnostics);
+    return { diagnostics };
   }
 
   #execOf(target: VerifyTarget) {

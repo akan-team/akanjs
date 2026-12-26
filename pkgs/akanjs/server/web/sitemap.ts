@@ -4,6 +4,7 @@ import type { RouteSeedEntry } from "../artifact";
 import { localeAlternatePaths } from "../shared/localeAlternates";
 import { isClosedToCrawlers } from "./robots";
 
+/** @internal */
 export interface DefaultSitemapOptions {
   origin: string;
   basePath?: string | null;
@@ -17,6 +18,7 @@ export interface SitemapUrl {
   alternates?: Record<string, string>;
 }
 
+/** @internal */
 export function createSitemapXml(urls: (string | SitemapUrl)[]): string {
   const byUrl = new Map(urls.map((entry) => (typeof entry === "string" ? [entry, {}] : [entry.url, entry.alternates])));
   const lines = [
@@ -37,10 +39,12 @@ export function createSitemapXml(urls: (string | SitemapUrl)[]): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** @internal */
 export function createDefaultSitemapXml(options: DefaultSitemapOptions): string {
   return createSitemapXml(defaultSitemapOf(options));
 }
 
+/** @internal */
 export function createDefaultSitemapUrls(options: DefaultSitemapOptions): string[] {
   return defaultSitemapOf(options).map(({ url }) => url);
 }
@@ -58,6 +62,7 @@ function defaultSitemapOf({ origin, basePath, entries, i18n }: DefaultSitemapOpt
   });
 }
 
+/** @internal */
 export function getSitemapBasePath(
   pathname: string,
   basePaths: readonly string[],

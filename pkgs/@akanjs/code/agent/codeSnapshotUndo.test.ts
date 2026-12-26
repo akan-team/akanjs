@@ -51,7 +51,7 @@ describe("a file the checkpoint left out", () => {
       write("agent.ts", "by the agent\n");
       write("mine-new.ts", "by the agent\n");
       chmodSync(at("locked.txt"), 0o644);
-      const result = await store.stageRevertAsync();
+      const result = await store.stageRevertAsync(undefined, { all: true });
       expect(result).toMatchObject({ restored: ["agent.ts", "mine-new.ts"], deleted: [], failed: [] });
       expect([read("agent.ts"), read("mine-new.ts"), read("locked.txt")]).toEqual([
         "committed\n",
@@ -78,7 +78,10 @@ describe("a file the checkpoint left out", () => {
       write("agent.ts", "by the agent\n");
       write("grown.ts", "by the agent\n");
       chmodSync(at("locked.ts"), 0o644);
-      expect(await store.stageRevertAsync()).toMatchObject({ restored: ["agent.ts", "grown.ts"], deleted: [] });
+      expect(await store.stageRevertAsync(undefined, { all: true })).toMatchObject({
+        restored: ["agent.ts", "grown.ts"],
+        deleted: [],
+      });
       expect([read("mine.ts"), read("locked.ts")]).toEqual(["not committed\n", "locked again\n"]);
       expect(read("grown.ts")).toBe(large);
       await store.dispose();
@@ -108,7 +111,10 @@ describe("a file the checkpoint left out", () => {
       expect(existsSync(seen)).toBe(true);
       write("saving.ts", "mine\n");
       write("mine-new.ts", "by the agent\n");
-      expect(await store.stageRevertAsync()).toMatchObject({ restored: ["mine-new.ts"], deleted: [] });
+      expect(await store.stageRevertAsync(undefined, { all: true })).toMatchObject({
+        restored: ["mine-new.ts"],
+        deleted: [],
+      });
       expect([read("saving.ts"), read("mine-new.ts")]).toEqual(["mine\n", "mine\n"]);
       await store.dispose();
     },
@@ -126,7 +132,10 @@ describe("a file the checkpoint left out", () => {
     write(".gitignore", "\n");
     rmSync(at("notes/.gitignore"));
     write("new.ts", "by the agent\n");
-    expect(await store.stageRevertAsync()).toMatchObject({ restored: [".gitignore"], deleted: ["new.ts"] });
+    expect(await store.stageRevertAsync(undefined, { all: true })).toMatchObject({
+      restored: [".gitignore"],
+      deleted: ["new.ts"],
+    });
     expect([".env", "local/plan.md", "notes/idea.md", "notes/old/idea.md"].map(read)).toEqual([
       "KEY=1\n",
       "plan\n",
@@ -147,7 +156,7 @@ describe("a file the checkpoint left out", () => {
     write("big.bin", "small now\n");
     rmSync(at("also-big.bin"));
     write("download.bin", large);
-    const undone = await store.stageRevertAsync();
+    const undone = await store.stageRevertAsync(undefined, { all: true });
     expect(undone).toMatchObject({ restored: [".gitignore"], deleted: [], failed: [] });
     expect(undone?.leftOut.toSorted()).toEqual([".env", "also-big.bin", "big.bin", "download.bin"]);
     expect([read(".env"), read("big.bin"), read("download.bin")]).toEqual(["KEY=agent\n", "small now\n", large]);
@@ -165,7 +174,7 @@ describe("a file the checkpoint left out", () => {
       write("saved.tmp", "saved again\n");
       renameSync(at("saved.tmp"), at(file));
     }
-    const undone = await store.stageRevertAsync();
+    const undone = await store.stageRevertAsync(undefined, { all: true });
     expect(undone).toMatchObject({ restored: [".gitignore"], deleted: [] });
     expect(undone?.leftOut.toSorted()).toEqual(replaced.toSorted());
     expect(replaced.map(read)).toEqual(replaced.map(() => "saved again\n"));
@@ -181,7 +190,7 @@ describe("a file the checkpoint left out", () => {
     renameSync(at(".env"), at("settings.txt"));
     renameSync(at("local/plan.md"), at("plan.md"));
     write("new.ts", "by the agent\n");
-    const undone = await store.stageRevertAsync();
+    const undone = await store.stageRevertAsync(undefined, { all: true });
     expect(undone).toMatchObject({ restored: [], deleted: ["new.ts"] });
     expect(undone?.leftOut.toSorted()).toEqual(["plan.md", "settings.txt"]);
     expect([read("settings.txt"), read("plan.md")]).toEqual(["KEY=1\n", "the only copy of a plan\n"]);
@@ -196,7 +205,7 @@ describe("a file the checkpoint left out", () => {
       await store.captureAsync("one");
       write("agent.ts", "by the agent\n");
       chmodSync(at("mine-new.ts"), 0o000);
-      expect((await store.stageRevertAsync())?.restored).toEqual(["agent.ts", "mine-new.ts"]);
+      expect((await store.stageRevertAsync(undefined, { all: true }))?.restored).toEqual(["agent.ts", "mine-new.ts"]);
       chmodSync(at("mine-new.ts"), 0o644);
       expect(await store.redoAsync()).toMatchObject({ restored: ["agent.ts"], deleted: [] });
       expect(read("mine-new.ts")).toBe("mine\n");
@@ -219,7 +228,7 @@ describe("what the checkpoint holds", () => {
     write("edited-too.ts", `${lines}by the agent\n`);
     renameSync(at("kept.ts"), at("kept.bak"));
     write("kept.ts", "rewritten\n");
-    const undone = await store.stageRevertAsync();
+    const undone = await store.stageRevertAsync(undefined, { all: true });
     expect(undone?.deleted).toEqual(["edited-too.ts", "kept.bak", "renamed.ts"]);
     expect(undone?.restored).toEqual(["agent.ts", "edited.ts", "kept.ts"]);
     expect(undone?.leftOut).toEqual([]);
@@ -236,7 +245,9 @@ describe("what the checkpoint holds", () => {
       await store.captureAsync("one");
       write(":odd.ts", "by the agent\n");
       write("page/[id]/_index.tsx", "by the agent\n");
-      expect(await store.stageRevertAsync()).toMatchObject({ restored: [":odd.ts", "page/[id]/_index.tsx"] });
+      expect(await store.stageRevertAsync(undefined, { all: true })).toMatchObject({
+        restored: [":odd.ts", "page/[id]/_index.tsx"],
+      });
       expect([read(":odd.ts"), read("page/[id]/_index.tsx")]).toEqual(["mine\n", "mine\n"]);
       await store.dispose();
     },
@@ -256,12 +267,12 @@ describe("a file an undo cannot write", () => {
       write("agent.ts", "by the agent\n");
       write("new.ts", "by the agent\n");
       chmodSync(at("held"), 0o555);
-      const undone = await store.stageRevertAsync();
+      const undone = await store.stageRevertAsync(undefined, { all: true });
       chmodSync(at("held"), 0o755);
       expect(undone).toMatchObject({ restored: ["agent.ts"], deleted: ["new.ts"], leftOut: [] });
       expect(undone?.failed.toSorted()).toEqual(["held/a.ts", "held/new.ts"]);
       expect(read("held/a.ts")).toBe("by the agent\n");
-      expect(await store.stageRevertAsync("snap-1")).toMatchObject({
+      expect(await store.stageRevertAsync("snap-1", { all: true })).toMatchObject({
         restored: ["held/a.ts"],
         deleted: ["held/new.ts"],
         failed: [],
@@ -280,7 +291,10 @@ describe("a file an undo cannot write", () => {
     mkdirSync(at("mine.ts"));
     renameSync(at(".env"), at("mine.ts/.env"));
     write("agent.ts", "by the agent\n");
-    expect(await store.stageRevertAsync()).toMatchObject({ restored: ["agent.ts"], failed: ["mine.ts"] });
+    expect(await store.stageRevertAsync(undefined, { all: true })).toMatchObject({
+      restored: ["agent.ts"],
+      failed: ["mine.ts"],
+    });
     expect(read("mine.ts/.env")).toBe("KEY=1\n");
     await store.dispose();
   }, 60_000);

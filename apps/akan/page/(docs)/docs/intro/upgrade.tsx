@@ -963,6 +963,16 @@ export default page()
       },
     ];
 
+    const importRows = [
+      {
+        name: 'import X from "package"',
+        desc: l.trans({
+          en: "`X` is a CommonJS package's `default` in a build too. Read `X`, not `X.default`, and import its other exports by name.",
+          ko: "빌드에서도 `X`는 CommonJS 패키지의 `default`입니다. `X.default` 대신 `X`를 쓰고, 다른 export는 이름으로 import합니다.",
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1510,6 +1520,45 @@ await to.deposit(amount).save({ refuseOverwrite: true });`}
               language="sql"
               code={`DELETE FROM "_akan_meta" WHERE "key" LIKE 'search:ref:%'`}
             />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-1" title={l.trans({ en: "From 4.0.1 To 4.0.2", ko: "4.0.1에서 4.0.2로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.1 To 4.0.2", ko: "4.0.1에서 4.0.2로" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "No check finds this one. Look at every default import of a CommonJS package that you read other exports from.",
+                ko: "어떤 검사도 찾아 주지 않습니다. CommonJS 패키지를 기본 import로 받아 다른 export까지 읽는 곳을 모두 살펴봅니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
+              items={importRows}
+            />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Names marked @internal", ko: "@internal로 표시한 이름" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>akanjs</code> also exports names only the framework itself needs. Your editor now shows{" "}
+                    <code>@internal</code> when you point at one. They still work, but a patch may change one and a
+                    major may drop it. If your app needs one, open an issue, so that it gets a page instead.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>akanjs</code>는 프레임워크 자신만 쓰는 이름도 export합니다. 이제 에디터에서 그런 이름에
+                    마우스를 올리면 <code>@internal</code>이 보입니다. 지금도 동작하지만, 패치에서 바뀌거나 메이저에서
+                    없어질 수 있습니다. 앱에 꼭 필요하다면 이슈로 알려 주세요. 문서를 갖춘 이름으로 만들겠습니다.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

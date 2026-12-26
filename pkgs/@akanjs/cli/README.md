@@ -140,9 +140,10 @@ artifact is built last and is not overwritten by the root `akan` bootstrap scrip
 npm takes the packages only from CI, with npm provenance, through `.github/workflows/npm-publish.yml`. Each push to the
 `rc` branch runs the CI suite, then publishes the next `<version>-rc.N` of the version the pending changesets will
 release. A dispatch of the same workflow on `main` publishes the stable release that commit carries under `latest`,
-creates the GitHub release from its changelog entry and asks CI to release the editor extension. Either way the commit
-is tagged `v<version>` once the registry serves every package of it: npm can show them up to an hour apart, so the tag,
-not the publish step, says the version installs.
+creates the GitHub release from its changelog entry and asks CI to release the editor extension. One on
+`release/<major>.x` publishes a fix for that earlier major under `latest-<major>`. Either way the commit is tagged
+`v<version>` once the registry serves every package of it: npm can show them up to an hour apart, so the tag, not the
+publish step, says the version installs.
 
 `akan check-release` says whether the current commit can be a stable release, and `akan deploy-akan --registry npm
 --pack-to <dir>` packs what the workflow would publish. `akan deploy-akan --registry local` publishes to a local

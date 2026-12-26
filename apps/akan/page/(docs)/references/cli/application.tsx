@@ -1740,14 +1740,20 @@ akan test util --coverage`,
               <>
                 <div>
                   {l.trans({
-                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.",
-                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 불러오는 파일 수와 함께 보여 줍니다.",
+                    en: "The build measures the JavaScript each server route loads first: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.",
+                    ko: "빌드는 서버 라우트마다 처음에 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 불러오는 파일 수와 함께 보여 줍니다.",
                   })}
                 </div>
                 <div className="mt-2">
                   {l.trans({
-                    en: "A route more than the larger of 1% and 4KB over its `routeJsBrotliKB` entry in `akan.budget.json` is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.",
-                    ko: "`akan.budget.json`의 `routeJsBrotliKB` 항목을 1%와 4KB 중 큰 값보다 더 넘는 라우트는 초과입니다. 이 여유분은 빌드가 박아 넣는 공개 env 값을 흡수하므로, 한 `--env`로 기록한 예산이 다른 환경에서도 맞습니다.",
+                    en: "A second number stands beside it: what the route opens by itself with `import()` once it has started, such as a lazy part it draws at once or a module an effect loads. The build reads it from the source, so what stands behind an `if` stays out, as does what an event handler or a third-party package opens.",
+                    ko: "그 옆에는 라우트가 시작한 뒤 `import()`로 스스로 여는 양이 따로 나옵니다. 바로 그려지는 지연 로딩 부품이나 이펙트가 불러오는 모듈이 여기에 듭니다. 빌드가 소스를 읽어 구하므로 `if` 뒤에 있는 것은 이 수치에 들지 않고, 이벤트 핸들러나 서드파티 패키지가 여는 것도 빠집니다.",
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "`akan.budget.json` holds both: `routeJsBrotliKB` for what a route loads first, and `routeOpenedJsBrotliKB` for what it opens, where a route without an entry opens nothing. A route more than the larger of 1% and 4KB over either is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.",
+                    ko: "`akan.budget.json`은 둘을 모두 담습니다. `routeJsBrotliKB`는 라우트가 처음에 불러오는 양이고, `routeOpenedJsBrotliKB`는 스스로 여는 양이며 항목이 없는 라우트는 아무것도 열지 않는 것으로 봅니다. 둘 중 하나라도 1%와 4KB 중 큰 값보다 더 넘는 라우트는 초과입니다. 이 여유분은 빌드가 박아 넣는 공개 env 값을 흡수하므로, 한 `--env`로 기록한 예산이 다른 환경에서도 맞습니다.",
                   })}
                 </div>
                 <div className="mt-2">
