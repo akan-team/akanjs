@@ -17,6 +17,9 @@
     "agent:mcp:apply": "akan mcp-install all --mode apply --force",
     "agent:workflows": "akan workflow list"
   },
+  "akan": {
+    "typechecker": "bun"
+  },
   "dependencies": {},
   "devDependencies": {},
   "patchedDependencies": {}

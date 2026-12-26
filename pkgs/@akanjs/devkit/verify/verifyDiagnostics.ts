@@ -6,6 +6,7 @@ import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
 import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
+import { BunOnlyErrors } from "../typecheck/bunOnlyErrors";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
 import { NewName } from "../workflow/newName";
 
@@ -41,6 +42,21 @@ export class VerifyDiagnostics {
         ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message, ...(detail ? { detail } : {}) }),
       };
     });
+  }
+
+  static fromBunOnly(records: TypecheckRecord[]): VerifyDiagnostic[] {
+    if (!records.length) return [];
+    const said: VerifyDiagnostic = {
+      step: "typecheck",
+      file: "package.json",
+      line: 0,
+      col: 0,
+      code: "akan.typechecker",
+      severity: "warning",
+      message: `tsc passes and \`bun check\` (TypeScript 7) does not: the typecheck warnings here fail from ${BunOnlyErrors.refusedFrom} on.`,
+      fix: `mend them, ${BunOnlyErrors.wayBack}`,
+    };
+    return [said, ...VerifyDiagnostics.fromTypecheck(records)];
   }
 
   //? TS cuts the dictionary's key union short (`... 47 more ...`), so the missing key is the only useful part.

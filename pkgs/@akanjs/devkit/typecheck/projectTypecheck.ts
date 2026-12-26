@@ -4,6 +4,7 @@ import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { BunChecker } from "./bunChecker";
 import { BunCheckOutput } from "./bunCheckOutput";
+import { BunOnlyErrors } from "./bunOnlyErrors";
 import type { TypecheckRecord } from "./typeChecker";
 import { TypecheckFailure } from "./typecheckFailure";
 
@@ -57,27 +58,26 @@ export class ProjectTypecheck {
     await Bun.write(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
     const buildInfo = path.join(this.typecheckDir, `${name}.tsbuildinfo`);
     if (clean) for (const file of [buildInfo, BunChecker.buildInfoOf(buildInfo)]) await rm(file, { force: true });
-    await this.check(tsconfigPath, report);
-    return tsconfigPath;
+    return await this.check(tsconfigPath, report);
   }
 
   //? The project's own tsconfig, not one extending it from the cache folder: there the default `include` would
   //? resolve from that folder, which holds no source.
   async checkIncremental(tsconfigPath: string, cacheDir: string, report: "pretty" | "records" = "pretty") {
     await mkdir(cacheDir, { recursive: true });
-    await this.check(tsconfigPath, report, path.join(cacheDir, "tsconfig.tsbuildinfo"));
+    return await this.check(tsconfigPath, report, path.join(cacheDir, "tsconfig.tsbuildinfo"));
   }
 
   //? `bun` is `bun check`, which follows TypeScript 7 whatever `typescript` the workspace installs.
-  async #checker(): Promise<"tsc" | "bun"> {
+  async #checker(): Promise<"tsc" | "bun" | null> {
     const { AKAN_TYPECHECKER: named } = this.env;
     const checker = named || (await this.#workspaceChecker());
-    if (!checker || checker === "bun") return "bun";
-    if (checker === "tsc") return "tsc";
+    if (!checker) return null;
+    if (checker === "bun" || checker === "tsc") return checker;
     const where = named ? "AKAN_TYPECHECKER" : "`akan.typechecker` of the workspace's package.json";
     throw new CliError(
       "usage",
-      `${where} is ${JSON.stringify(checker)}; it takes "bun" (used when neither is set) or "tsc".`,
+      `${where} is ${JSON.stringify(checker)}; it takes "bun" or "tsc". With neither set, \`bun check\` runs first and tsc decides where it fails.`,
     );
   }
 
@@ -87,8 +87,29 @@ export class ProjectTypecheck {
     return ((await manifest.json()) as { akan?: { typechecker?: unknown } }).akan?.typechecker;
   }
 
-  async check(tsconfigPath: string, report: "pretty" | "records" = "pretty", tsBuildInfoFile?: string) {
-    if ((await this.#checker()) === "bun") return await this.#checkWithBun(tsconfigPath, report, tsBuildInfoFile);
+  async check(
+    tsconfigPath: string,
+    report: "pretty" | "records" = "pretty",
+    tsBuildInfoFile?: string,
+  ): Promise<TypecheckRecord[]> {
+    const checker = await this.#checker();
+    if (!checker) return await this.#checkWithEither(tsconfigPath, report, tsBuildInfoFile);
+    if (checker === "bun") await this.#checkWithBun(tsconfigPath, report, tsBuildInfoFile);
+    else await this.#checkWithTsc(tsconfigPath, report, tsBuildInfoFile);
+    return [];
+  }
+
+  //? A workspace that chose no checker passed under tsc before, so what TypeScript 7 alone refuses stops no build of it.
+  async #checkWithEither(tsconfigPath: string, report: "pretty" | "records", tsBuildInfoFile?: string) {
+    const found = await new BunChecker(this.workspaceRoot, this.env)
+      .check(tsconfigPath, tsBuildInfoFile)
+      .catch((error: unknown) => [BunOnlyErrors.unfinished(error)]);
+    const bunOnly = BunOnlyErrors.of(found);
+    if (bunOnly.length) await this.#checkWithTsc(tsconfigPath, report, tsBuildInfoFile);
+    return bunOnly;
+  }
+
+  async #checkWithTsc(tsconfigPath: string, report: "pretty" | "records", tsBuildInfoFile?: string) {
     const command = [process.execPath, await ProjectTypecheck.workerEntry(this.workspaceRoot)];
     const { stdout, stderr, exitCode, signalCode } = await BoundedChild.run(command, {
       name: "The type check",

@@ -57,6 +57,22 @@ const brokenPackage = async () => {
   return { root, workspace };
 };
 
+//? TypeScript 6 infers the item's literal union here, and TypeScript 7 falls back to the constraint.
+const refusedByTypeScript7 = `type Platform = "android" | "linux";
+type Items<I> = { label: string; value: I; disabled?: boolean }[] | readonly I[] | I[];
+interface Choice<I, Nullable extends boolean> {
+  items: Items<I>;
+  value: I | null;
+  nullable?: Nullable;
+  onChange: (value: Nullable extends true ? I | null : I) => void;
+}
+const choose = <I extends string | number | boolean | null, Nullable extends boolean = false>(
+  choice: Choice<I, Nullable>,
+) => choice;
+export const chooser = (platforms: Platform[], platform: Platform | null, set: (value: Platform | null) => void) =>
+  choose({ items: platforms.map((value) => ({ label: value, value })), value: platform, onChange: set });
+`;
+
 describe("VerifyPipeline", () => {
   test("runs at most four targets at once, fewer on a machine with under 16 GiB of memory", () => {
     const gib = 2 ** 30;
@@ -98,6 +114,31 @@ describe("VerifyPipeline", () => {
     } finally {
       if (shellChecker === undefined) delete process.env.AKAN_TYPECHECKER;
       else process.env.AKAN_TYPECHECKER = shellChecker;
+    }
+  }, 60_000);
+
+  test("passes a workspace that names no checker on what tsc passes, naming what bun check alone refuses", async () => {
+    const { root, workspace } = await brokenPackage();
+    await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), refusedByTypeScript7);
+    const scope = VerifyScope.resolve([{ code: " M", file: "pkgs/@sample/tool/index.ts" }], {
+      apps: [],
+      libs: [],
+      pkgs: ["@sample/tool"],
+    });
+    const shellChecker = process.env.AKAN_TYPECHECKER;
+    delete process.env.AKAN_TYPECHECKER;
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+
+      expect(result.ok).toBe(true);
+      expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+        expect.stringMatching(
+          /^package\.json warning akan\.typechecker tsc passes .*"typechecker": "tsc" }.*package\.json$/,
+        ),
+        expect.stringMatching(/^pkgs\/@sample\/tool\/index\.ts:\d+:\d+ warning TS2322 .*Platform \| null/),
+      ]);
+    } finally {
+      if (shellChecker !== undefined) process.env.AKAN_TYPECHECKER = shellChecker;
     }
   }, 60_000);
 
@@ -265,7 +306,7 @@ describe("VerifyPipeline", () => {
     );
     const builds: unknown[] = [];
     const applicationRunner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
         return {
@@ -306,7 +347,7 @@ describe("VerifyPipeline", () => {
     await writeText(path.join(root, changed), source);
     await writeText(path.join(root, "apps/demo/ui/Untouched.tsx"), source.replace("Photo", "Untouched"));
     const applicationRunner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async () => ({ artifactDir: path.join(root, "dist/none") }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
@@ -342,7 +383,7 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
       git("add", "apps");
       expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
       await writeText(path.join(root, changed), signalOf("pauseInvoice"));
-      const runner = { typecheck: async () => undefined, build: async () => ({ artifactDir: root }) };
+      const runner = { typecheck: async () => [], build: async () => ({ artifactDir: root }) };
       const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
       const linesOf = async (lintOnly: boolean) => {
         const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
@@ -362,7 +403,7 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
 
   test("a native folder that cannot be read is a line of the report, for an app that has a native section", async () => {
     serverStarts();
-    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+    const applicationRunner = { typecheck: async () => [] } as unknown as ApplicationRunner;
     const nativeLinesOf = async (config: string) => {
       const { root, workspace } = await createTempApp("demo");
       await linted(root);
@@ -397,7 +438,7 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
       text: await Bun.file(path.join(root, changed)).text(),
     });
     const applicationRunner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async () => ({ artifactDir: root, runtimeWarnings: [warning] }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
@@ -438,7 +479,7 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     git("add", "apps", "libs");
     expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
     await writeText(path.join(root, changed), constantOf("alias: field(String),"));
-    const runner = { typecheck: async () => undefined, typecheckLibrary: async () => undefined };
+    const runner = { typecheck: async () => [], typecheckLibrary: async () => [] };
     const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: ["util"], pkgs: [] });
     const linesOf = async (lintOnly: boolean) =>
       VerifyReport.text(
@@ -497,7 +538,10 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
           },
         ]);
       },
-      typecheckLibrary: async (lib: { name: string }) => await typecheck(lib.name),
+      typecheckLibrary: async (lib: { name: string }) => {
+        await typecheck(lib.name);
+        return [];
+      },
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
         return {};
@@ -539,8 +583,8 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     await writeText(path.join(root, "libs/util/index.ts"), "export const port = 8282;\n");
     const builds: unknown[] = [];
     const applicationRunner = {
-      typecheck: async () => undefined,
-      typecheckLibrary: async () => undefined,
+      typecheck: async () => [],
+      typecheckLibrary: async () => [],
       build: async (_app: unknown, options: unknown) => builds.push(options),
     } as unknown as ApplicationRunner;
     const names = { apps: ["demo"], libs: ["util"], pkgs: [] };
