@@ -169,7 +169,7 @@ steps are the same with that branch in place of `main`, down to `gh workflow run
   as the latest one, and the editor extension is not released again.
 - The run refuses a version of another major, one below what npm already has of that major, and a major that still is
   npm's `latest`. On `main` it refuses a version below `latest`.
-- It runs the workflow and the tooling of that branch. One cut from a tag before 4.0.1 first needs these from `main`:
+- It runs the workflow and the tooling of that branch. One cut from a tag before 4.0.2 first needs these from `main`:
   `npm-publish.yml`, the branches `ci.yml` runs on, and `pkgs/@akanjs/cli/maintainer` with its line in
   `commandModules.ts`.
 - An earlier major has no rc. `--registry local` below takes a test build of the branch.
