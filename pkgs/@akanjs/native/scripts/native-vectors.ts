@@ -397,6 +397,68 @@ fun main() {
   );
 }
 
+/** Answers to a push on their way to the server, several in one job service (PushAnswerTries.kt). */
+async function kotlinAnswers(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "answers", "AnswersMain.kt");
+  mkdirSync(join(work, "answers"), { recursive: true });
+  writeFileSync(
+    main,
+    `package com.akanjs.plugins.push
+
+import kotlin.system.exitProcess
+
+fun main() {
+    val running = PushAnswerTries.Running()
+    val waits = longArrayOf(0, 0, 0)
+    fun tells(vararg statuses: Int): Pair<Boolean, Int> {
+        var posts = 0
+        return PushAnswerTries(waits) { statuses[posts++] }.isTaken() to posts
+    }
+    fun begin(job: Int, post: () -> Int = { 200 }) = running.begin(job, PushAnswerTries(waits, post))
+    val cases = listOf<Triple<String, Any, Any>>(
+        Triple("taken at once", tells(200), true to 1),
+        Triple("not reached, then still at it", tells(0, 425, 204), true to 3),
+        Triple("refused", tells(409), false to 1),
+        Triple("never reached", tells(0, 503, 404), false to 3),
+        Triple("one that is stopped leaves the others", run {
+            val (first, second) = listOf(begin(1), begin(2))
+            running.stop(1)
+            listOf(first.isTaken(), running.end(1, first), second.isTaken(), running.end(2, second))
+        }, listOf(false, false, true, true)),
+        Triple("one that is begun again", run {
+            begin(1)
+            running.stop(1)
+            begin(1).let { listOf(it.isTaken(), running.end(1, it)) }
+        }, listOf(true, true)),
+        Triple("one that is stopped between two tries", run {
+            begin(1) { running.stop(1); 0 }.let { listOf(it.isTaken(), running.end(1, it)) }
+        }, listOf(false, false)),
+        Triple("the end of an old one leaves the new one of its number", run {
+            val old = begin(1)
+            val new = begin(1)
+            running.end(1, old)
+            running.stop(1)
+            running.end(1, new)
+        }, false),
+    )
+    val wrong = cases.filter { (_, got, wanted) -> got != wanted }
+    for ((name, got, wanted) in wrong) println("FAIL answers: $name: $got, not $wanted")
+    println("kotlin push answers: \${cases.size - wrong.size}/\${cases.size}")
+    exitProcess(if (wrong.isEmpty()) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "answers", "answers.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/push/android/PushAnswerTries.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.plugins.push.AnswersMainKt"], env)
+  );
+}
+
 /** The sqlite plugin's refusals (SqlStatements.swift, SqlStatements.kt) over plugins/sqlite/test/vectors/refused.json. */
 const sqliteCases = (
   (await Bun.file(join(REPO, "plugins/sqlite/test/vectors/refused.json")).json()) as {
@@ -697,6 +759,7 @@ try {
       (await kotlinSeries()) &&
       (await kotlinRestored()) &&
       (await kotlinPress()) &&
+      (await kotlinAnswers()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
       (await kotlinBluetooth(run, work)) &&
