@@ -28,7 +28,7 @@ thread_local! {
   static CURRENT: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
-fn context() -> Result<Retained<AnyObject>, String> {
+pub fn context() -> Result<Retained<AnyObject>, String> {
   let class = AnyClass::get(c"LAContext").or_else(|| {
     let bundle_class = AnyClass::get(c"NSBundle")?;
     let path = NSString::from_str("/System/Library/Frameworks/LocalAuthentication.framework");

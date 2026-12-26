@@ -1,18 +1,24 @@
 {
   "id": "secure-storage",
   "apiVersion": 1,
-  "methods": ["get", "set", "remove", "keys", "clear"],
+  "methods": ["get", "set", "remove", "keys", "clear", "setLocked", "getLocked"],
+  "optional": ["setLocked", "getLocked"],
   "events": [],
   "codegen": true,
   "web": null,
-  "desktop": "./src/desktop.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "windows": ["setLocked", "getLocked"], "linux": ["setLocked", "getLocked"] }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "SecureStoragePlugin",
+    "methods": ["get", "set", "remove", "keys", "clear"],
     "frameworks": ["Security"]
   },
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.akanjs.plugins.securestorage.SecureStoragePlugin"
+    "class": "com.akanjs.plugins.securestorage.SecureStoragePlugin",
+    "methods": ["get", "set", "remove", "keys", "clear"]
   }
 }
