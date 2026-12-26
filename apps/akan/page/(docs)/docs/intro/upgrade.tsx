@@ -1175,6 +1175,16 @@ export default page()
       },
     ];
 
+    const nextRows = [
+      {
+        name: "fetch.add<Model>Files",
+        desc: l.trans({
+          en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
+          ko: '`fetch.uploadFiles(fileList, "<model>", parentId?)`를 씁니다. 4.0.1보다 오래된 `libs/shared`도 부르니 함께 올립니다.',
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1805,6 +1815,18 @@ export default migration("Count each vote under its whole key").apply(async ({ t
     return { votes: Object.fromEntries(votes) };
   });
 });`}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-2" title={l.trans({ en: "From 4.0.2 To 4.0.3", ko: "4.0.2에서 4.0.3으로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.2 To 4.0.3", ko: "4.0.2에서 4.0.3으로" })}</Docs.Title>
+          <Docs.Description>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What to do", ko: "할 일" })}
+              items={nextRows}
             />
           </Docs.Description>
         </Scroll.Slide>
