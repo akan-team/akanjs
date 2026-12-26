@@ -16,7 +16,8 @@
     "events": ["token", "received", "action"],
     "frameworks": ["UserNotifications"],
     "infoPlist": { "UIBackgroundModes": ["remote-notification"] },
-    "entitlements": { "aps-environment": "development" }
+    "entitlements": { "aps-environment": "development" },
+    "privacyApis": { "UserDefaults": ["CA92.1"] }
   },
   "android": {
     "sources": ["android/*.kt"],

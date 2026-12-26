@@ -195,7 +195,7 @@ describe("a push with buttons, at stand-ins for Apple and Google", () => {
     ];
     const targets = answering.map((each) => ({ ...each, draws: ["answers", ...draws], ticket: ticketOf(each.token) }));
     await server.sendEach([...targets, ...drawing, ...old], { ...push, buttons: "chat" });
-    const wordOf = (token: string) => {
+    const wordOf = (token: string): { ticket?: string; category?: string } => {
       const { data, aps } = sent.get(token) ?? {};
       return { ticket: data?.["akan.ticket"] ?? (sent.get(token) as never)?.["akan.ticket"], category: aps?.category };
     };
