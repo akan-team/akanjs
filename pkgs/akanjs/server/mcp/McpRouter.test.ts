@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
+import { Logger, type LogRecord } from "akanjs/common";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
 import { MCP_LEGACY_PRIOR_VERSION, MCP_LEGACY_VERSION, MCP_MODERN_VERSION } from "../../signal/mcp";
 import { McpRouter } from "./McpRouter";
@@ -16,7 +17,7 @@ process.env.AKAN_PUBLIC_OPERATION_MODE = "local";
 type Routes = Record<string, Record<string, (req: Request) => Promise<Response> | Response>>;
 type RouterProps = Partial<ConstructorParameters<typeof McpRouter>[0]>;
 
-const routes = (props: RouterProps = {}) =>
+const routerOf = (props: RouterProps = {}) =>
   new McpRouter({
     registry: getDefaultInjectRegistry(),
     live: getDefaultLiveRegistry(),
@@ -24,7 +25,9 @@ const routes = (props: RouterProps = {}) =>
     env: {},
     instructions: "Domain tools.",
     ...props,
-  }).createRoutes() as Routes;
+  });
+
+const routes = (props: RouterProps = {}) => routerOf(props).createRoutes() as Routes;
 
 const post = async (body: object, init: RequestInit = {}, handlers: Routes[string] = routes()["/mcp"]) => {
   const req = new Request("http://127.0.0.1:8080/mcp", {
@@ -529,5 +532,61 @@ describe("McpRouter search", () => {
   test("leaves the names findTools and readTool to the endpoints when search is off", async () => {
     const { json } = await post(findTools(1));
     expect(json.error?.message).toBe("Unknown tool: findTools.");
+  });
+});
+
+describe("McpRouter start report", () => {
+  const reportOf = (router: McpRouter) => {
+    const records: LogRecord[] = [];
+    const stop = Logger.addSink(({ record }) => void records.push(record));
+    try {
+      router.report();
+    } finally {
+      stop();
+    }
+    expect([...new Set(records.map(({ name }) => name))]).toEqual(["McpRouter"]);
+    return records.map(({ level, message }) => `${level} ${message}`);
+  };
+
+  test("tells the catalogue first, then the options that leave a client worse off", () => {
+    expect(reportOf(routerOf())).toEqual([
+      "debug MCP catalogue: tools=0 resourceTemplates=0 · listing 0B",
+      "debug MCP rate limit: 120 calls / 60s, 8 in flight, per caller",
+      "warn MCP is enabled but published nothing. Every candidate was refused; see the reasons below.",
+    ]);
+    expect(
+      reportOf(routerOf({ readOnly: true, rateLimit: false, outputSchema: "none", legacyTextBlock: false })),
+    ).toEqual([
+      "debug MCP catalogue: tools=0 resourceTemplates=0 (read-only deployment) · listing 0B",
+      "warn MCP rate limit is off: an authenticated agent may call tools as fast as it likes.",
+      expect.stringMatching(/^warn `outputSchema: "none"` keeps the text block on/),
+      expect.stringMatching(/^warn MCP is enabled but published nothing/),
+    ]);
+  });
+
+  test("names the eight signals that cost a listing most, and warns about a listing past a megabyte", () => {
+    const router = routerOf();
+    const bySignal = Array.from({ length: 10 }, (_, idx) => ({ refName: `s${idx}`, entries: idx, bytes: 500 * idx }));
+    Object.defineProperty(router.document, "listingCost", { value: { bytes: 1_100 * 1024, bySignal } });
+    const lines = reportOf(router);
+    expect(lines[0]).toEndWith("listing 1100KB");
+    expect(lines[1]).toBe(
+      "debug MCP catalogue cost: s0 0/0B · s1 1/500B · s2 2/1000B · s3 3/1KB · s4 4/2KB · s5 5/2KB · s6 6/3KB · s7 7/3KB · +2 more",
+    );
+    expect(lines.find((line) => line.startsWith("warn MCP listing is 1100KB"))).toContain("Narrow it with");
+  });
+
+  test("a catalogue that cannot be built is a warning at the start, and a failure of the request that needs it", async () => {
+    const broken: RouterProps = {
+      live: new Proxy(getDefaultLiveRegistry(), {
+        get: () => {
+          throw new Error("no registry");
+        },
+      }),
+      shelves: { runner: { endpoints: ["nowhere"] } },
+    };
+    expect(reportOf(routerOf(broken))).toEqual(["warn MCP catalogue could not be built at boot: no registry"]);
+    const { json } = await post(rpc("tools/list"), {}, routes(broken)["/mcp"]);
+    expect(json.error).toMatchObject({ message: "Internal server error.", data: { code: "internalError" } });
   });
 });
