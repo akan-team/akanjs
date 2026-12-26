@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { type Barcode, type BarcodeFormat, barcodeFormats } from "./barcodeFormats";
 import { BarcodeReader } from "./BarcodeReader";
 import { CameraScan } from "./CameraScan";
+import { scanOnIos } from "./scanOnIos";
 
 export interface BarcodeOptions {
   /** The codes to read, all of them when left out. Naming the ones you print is faster and misreads less. */
@@ -32,11 +33,17 @@ export const useBarcode = () => {
   const hasCamera = async () => await CameraScan.hasCamera();
 
   /** The first code the camera sees, or `null` when the person closed the screen or another page came. */
-  const scan = async ({ formats }: BarcodeOptions = {}): Promise<Barcode | null> => {
+  const scan = async ({ formats = barcodeFormats }: BarcodeOptions = {}): Promise<Barcode | null> => {
     const { current: openedOn } = pageRef;
-    const [{ createRoot }, { ScanScreen }] = await Promise.all([import("react-dom/client"), import("./ScanScreen")]);
-    if (openedOn === null || pageRef.current !== openedOn) return null;
+    if (openedOn === null) return null;
     closeRef.current?.();
+    const closing = new AbortController();
+    const abort = () => closing.abort();
+    closeRef.current = abort;
+    const found = await scanOnIos(formats, closing.signal);
+    if (found !== undefined) return found;
+    const [{ createRoot }, { ScanScreen }] = await Promise.all([import("react-dom/client"), import("./ScanScreen")]);
+    if (closing.signal.aborted || pageRef.current !== openedOn) return null;
     return await new Promise((resolve) => {
       const host = document.body.appendChild(document.createElement("div"));
       const root = createRoot(host);
