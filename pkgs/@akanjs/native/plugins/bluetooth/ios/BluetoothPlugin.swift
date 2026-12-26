@@ -131,7 +131,8 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
         finds = BluetoothFinds()
     }
 
-    private static var now: Double { ProcessInfo.processInfo.systemUptime * 1000 }
+    private static let began = SuspendingClock.now
+    private static var now: Double { began.duration(to: .now) / .milliseconds(1) }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let id = peripheral.identifier.uuidString
