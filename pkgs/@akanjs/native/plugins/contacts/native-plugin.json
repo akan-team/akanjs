@@ -5,7 +5,12 @@
   "events": [],
   "codegen": true,
   "web": null,
-  "desktop": null,
+  "desktop": { "macos": "./src/desktop.ts" },
+  "macos": {
+    "infoPlist": {
+      "NSContactsUsageDescription": "Use your contacts."
+    }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "ContactsPlugin",

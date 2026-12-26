@@ -61,6 +61,8 @@ import {
   type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
+import { checkExternalView } from "./selftest-external.ts";
+import { checkSaveToGallery } from "./selftest-pictures.ts";
 import { checkPrint } from "./selftest-print.ts";
 
 interface Result {
@@ -571,20 +573,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       return sides.join(" ");
     });
   }
-  await check("camera.saveToGallery rejects foreign URLs", async () => {
-    if (!camera.isSupported("saveToGallery")) return "UNSUPPORTED";
-    assert(
-      isAkanNativeError(
-        await camera.saveToGallery({ url: "https://example.com/x.jpg" }).then(
-          () => null,
-          (e) => e,
-        ),
-        "INVALID_ARGS",
-      ),
-      "expected INVALID_ARGS",
-    );
-    return camera.implementation("saveToGallery");
-  });
+  await check("camera.saveToGallery", checkSaveToGallery);
   await check("camera", async () => {
     const impl = camera.implementation("takePhoto");
     if (!camera.isSupported("checkPermission")) return impl;
@@ -934,10 +923,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     ]) {
       out.push(await settle(run()));
     }
-    assert(new Set(out).size === 1, out.join(","));
-    if (mobile) assert(out[0] === "resolved", "native haptics must resolve");
-    if (platform === "macos") assert(out[0] === "UNSUPPORTED", "no macOS implementation");
-    return `${out[0]} (${haptics.implementation("impact")})`;
+    const feedback = mobile || platform === "macos" ? "resolved" : "UNSUPPORTED";
+    const vibration = mobile ? "resolved" : "UNSUPPORTED";
+    const expected = platform === "web" ? Array(4).fill(out[0]) : [feedback, feedback, feedback, vibration];
+    assert(out.join() === expected.join(), out.join());
+    return `${out.join(", ")} (${haptics.implementation("impact")})`;
   });
 
   await check("dialog (validation only, dialogs need a user)", async () => {
@@ -1613,6 +1603,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(Number.isFinite(c.x) && Number.isFinite(c.y), "cursor");
     return `${ds.length} display(s), cursor on ${displayAt(c, ds)?.name}`;
   });
+  await check("external-view", checkExternalView);
   await check("print", checkPrint);
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
