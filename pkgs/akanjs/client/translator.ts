@@ -51,15 +51,24 @@ export class Translator {
   static translateByLocale(lang: string, key: string, param?: Record<string, string | number>): string {
     const own = Translator.#lookup(lang, key);
     const late = own === undefined ? TranslatorState.get().groups?.missed(lang, key) : undefined;
-    const found = own ?? Translator.#lookupDefault(lang, key) ?? (late ? Translator.#lookup(lang, late) : undefined);
+    const found =
+      own ??
+      Translator.#lookupFormer(lang, key) ??
+      Translator.#lookupDefault(lang, key) ??
+      (late ? Translator.#lookup(lang, late) : undefined);
     return interpolateTranslation(found?.t ?? (late === "" ? late : key), param, found?.lang ?? lang);
   }
   //? For text shown once, such as a toast: `null` when the key's group is in, else a promise settling once it is.
   static ready(lang: string, key: string): Promise<boolean> | null {
     return TranslatorState.get().groups?.pending(lang, key) ?? null;
   }
-  static #lookup(lang: string, key: string) {
-    const dictionary = TranslatorState.get().langDictionaryMap.get(lang);
+  //? In development only while the key's group is on its way: a text taken out of a dictionary is to show as missing.
+  static #lookupFormer(lang: string, key: string) {
+    const former = TranslatorState.get().formerByLang.get(lang);
+    if (!former || (process.env.NODE_ENV !== "production" && !Translator.ready(lang, key))) return undefined;
+    return Translator.#lookup(lang, key, former);
+  }
+  static #lookup(lang: string, key: string, dictionary = TranslatorState.get().langDictionaryMap.get(lang)) {
     if (!dictionary) return undefined;
     const node = pathGetLoose(key, dictionary, ".") as { t?: unknown; "@lang"?: string } | null;
     //? `@lang` is on a text the build took from another locale, whose rules count it (`DictionaryFileSource`).

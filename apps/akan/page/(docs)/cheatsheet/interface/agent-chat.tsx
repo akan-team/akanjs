@@ -477,6 +477,22 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Load the default late.</strong> A manifest is on every page of its route, and{" "}
+            <code>DefaultSteps</code> brings the bubbles and the markdown. Draw it through <code>lazy()</code> from{" "}
+            <code>akanjs/webkit</code> once there are messages, and it comes with the chat.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>기본 구현은 늦게 불러오세요.</strong> 매니페스트는 그 라우트의 모든 페이지에 실리고,{" "}
+            <code>DefaultSteps</code>는 말풍선과 마크다운을 함께 가져옵니다. 메시지가 있을 때만{" "}
+            <code>akanjs/webkit</code>의 <code>lazy()</code>로 그리면 채팅과 함께 받습니다.
+          </>
+        ),
+      }),
     ];
 
     const cardSteps = [

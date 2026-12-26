@@ -163,6 +163,7 @@ Only on `rootLayout()`, before `.param()` and `.search()`:
 .theme(theme: string)
 .reconnect(on?: boolean)
 .wsConnect(on?: boolean)
+.notices(notices: PageNotices)
 .layoutStyle(style: "mobile" | "web")
 .viewport(viewport: RouteViewport)
 ```

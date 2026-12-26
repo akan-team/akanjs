@@ -247,6 +247,16 @@ const chainStages = [
         ko: "true면 로드 후 WebSocket을 연결하고, false면 fetch.instance.connect()를 기다립니다. 선언하지 않으면 첫 구독이나 메시지에서 엽니다.",
       },
       {
+        name: ".notices",
+        args: "({ … })",
+        page: false,
+        layout: false,
+        rootLayout: true,
+        required: false,
+        en: "What an open page says after a deploy and on a lost line; unset, it asks before a reload would clear typed text.",
+        ko: "배포 뒤나 연결이 끊겼을 때 열려 있던 페이지가 띄우는 알림입니다. 선언하지 않으면 새로고침으로 입력한 내용이 사라질 때만 먼저 묻습니다.",
+      },
+      {
         name: ".layoutStyle",
         args: "(style)",
         page: false,
@@ -673,8 +683,8 @@ export default rootLayout()
           />
           <div>
             {l.trans({
-              en: "Each of these is one row of the Chain Stages table above, and only .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .layoutStyle() and .viewport() are exclusive to this file. Everything else here — .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render() — is the ordinary layout surface.",
-              ko: "여기 쓰인 단계는 모두 위의 Chain Stages 표에 한 행씩 있으며, 이 파일에만 있는 것은 .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .layoutStyle(), .viewport() 일곱 개뿐입니다. 나머지 .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render()는 일반 layout에도 있는 단계입니다.",
+              en: "Each of these is one row of the Chain Stages table above, and only .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .notices(), .layoutStyle() and .viewport() are exclusive to this file. Everything else here — .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render() — is the ordinary layout surface.",
+              ko: "여기 쓰인 단계는 모두 위의 Chain Stages 표에 한 행씩 있으며, 이 파일에만 있는 것은 .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .notices(), .layoutStyle(), .viewport() 여덟 개뿐입니다. 나머지 .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render()는 일반 layout에도 있는 단계입니다.",
             })}
           </div>
         </Scroll.Slide>

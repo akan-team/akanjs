@@ -2673,6 +2673,7 @@ interface ProviderProps {
     layoutStyle?: "mobile" | "web";
     reconnect?: boolean;
     wsConnect?: boolean;
+    notices?: PageNotices;
     allDictionary?: Record<string, Record<string, Record<string, unknown>>>;
     of: (props: unknown) => ReactNode | null;
 }

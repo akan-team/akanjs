@@ -1,11 +1,13 @@
 import path from "node:path";
 import type { Dictionary } from "akanjs/client";
+import { currentTextsUrlOf } from "akanjs/client/dictionaryTextGroup";
 import type { AkanI18nConfig } from "akanjs/common";
 import type { DictAsset } from "akanjs/server/buildContract";
 import type { App } from "../command";
 import { DictionaryTextKinds } from "../routeAnalysis/dictionaryTextKinds";
 import { DictionaryFileSource } from "./dictionaryFileSource";
 import { type DictionaryPack as RoutePack, DictionaryPacking } from "./dictionaryPacking";
+import { type DictionaryLatePart, type DictionaryPageList, DictionaryPageLists } from "./dictionaryPageLists";
 import { DictionaryTextGroups } from "./dictionaryTextGroups";
 import { dictionaryBrotliBytesOf, dictionaryServedBytesOf } from "./precompressArtifacts";
 
@@ -14,6 +16,8 @@ export interface DictionaryAssetBuildOptions {
   splitApi?: boolean;
   /** The groups each route can show; a route left out loads the whole page file. */
   routes?: ReadonlyMap<string, readonly string[]>;
+  /** The files opened by `import()`, by the id they ask by: a route's files leave out what only these show. */
+  late?: ReadonlyMap<string, DictionaryLatePart>;
   /** Development: one file per group, as each route's groups are read when it builds. */
   everyGroupAlone?: boolean;
 }
@@ -27,8 +31,10 @@ export interface DictionaryAssets {
 }
 
 interface LocalePack extends RoutePack {
-  //? Files no route's list holds, which the files of their modules' labels name for later.
-  laterParts: string[][];
+  //? Every file by its groups: those routes load by themselves, then those only a page's list names.
+  files: string[][];
+  lists: DictionaryPageList[];
+  listByRoute: Record<string, number>;
 }
 
 interface LocalePages {
@@ -60,7 +66,7 @@ export class DictionaryAssetBuilder {
 
   async buildAll(
     i18n: AkanI18nConfig,
-    { splitApi = false, routes, everyGroupAlone = false }: DictionaryAssetBuildOptions = {},
+    { splitApi = false, routes, late, everyGroupAlone = false }: DictionaryAssetBuildOptions = {},
   ): Promise<DictionaryAssets> {
     const allDictionary = await DictionaryFileSource.loadAll(this.#app);
     if (!allDictionary) return { assets: {} };
@@ -70,10 +76,11 @@ export class DictionaryAssetBuilder {
       return { lang, ...split, texts: DictionaryTextGroups.of(split.page) };
     });
     const groups = [...new Set(locales.flatMap(({ texts }) => Object.keys(texts)))].sort();
+    const sizing = locales.find(({ lang }) => lang === i18n.defaultLocale) ?? locales[0];
     const shown = new Map(
-      [...(routes ?? [])].map(([routeId, held]) => [routeId, DictionaryTextKinds.expand(held, groups)] as const),
+      [...(routes ?? [])].map(([id, held]) => [id, DictionaryTextKinds.expand(held, groups)] as const),
     );
-    const packed = shown.size ? DictionaryAssetBuilder.#pack(shown, locales, i18n.defaultLocale, groups) : null;
+    const packed = shown.size && sizing ? DictionaryAssetBuilder.#pack(shown, sizing, groups) : null;
     if (packed?.wholeRoutes.length)
       this.#app.verbose(
         `[dictionary] ${packed.wholeRoutes.length} route(s) load the whole page dictionary: their own files would not be smaller. Routes: ${packed.wholeRoutes.join(", ")}`,
@@ -82,13 +89,32 @@ export class DictionaryAssetBuilder {
       this.#app.verbose(
         `[dictionary] ${packed.ownParts.length} file(s) hold the texts of a route past its ${DictionaryPacking.bound} files`,
       );
+    const { apiGroup } = DictionaryAssetBuilder;
+    const hasApi = !!groups.length && locales.every(({ api }) => Object.keys(api).length > 0);
+    const apiOf = (id: string) => (hasApi && routes?.get(id)?.includes(apiGroup) ? [apiGroup] : []);
+    const measured = !!packed && Object.keys(packed.partsByRoute).length > 0;
     const pack: LocalePack | null =
-      packed && Object.keys(packed.partsByRoute).length
-        ? packed
+      measured && sizing
+        ? DictionaryAssetBuilder.#withLists(packed, { shown, late, groups, sizing, apiOf, hasApi })
         : everyGroupAlone
-          ? { parts: groups.map((group) => [group]), ownParts: [], laterParts: [], partsByRoute: {} }
+          ? {
+              parts: groups.map((group) => [group]),
+              ownParts: [],
+              partsByRoute: {},
+              files: groups.map((group) => [group]),
+              lists: [],
+              listByRoute: {},
+            }
           : null;
-    const measured = !!packed && pack === packed;
+    const apiFile = pack && hasApi ? pack.files.length + pack.lists.length : null;
+    const filesOf = (id: string) => {
+      const list = pack?.listByRoute[id];
+      return [
+        ...(pack?.partsByRoute[id] ?? []),
+        ...(apiFile !== null && apiOf(id).length ? [apiFile] : []),
+        ...(pack && list !== undefined ? [pack.files.length + list] : []),
+      ];
+    };
     const assets = await Promise.all(locales.map((locale) => this.#writeLocale(locale, pack, measured)));
     const files = assets.flatMap(([, asset]) => [
       asset,
@@ -97,14 +123,12 @@ export class DictionaryAssetBuilder {
     ]);
     this.#app.verbose(`[base-artifact] dictionaries -> ${files.map((asset) => asset.relPath).join(", ")}`);
     if (!pack?.parts.length) return { assets: Object.fromEntries(assets) };
-    const { apiPart, apiGroup } = DictionaryAssetBuilder;
-    const fileCount = pack.parts.length + pack.ownParts.length + pack.laterParts.length;
-    const apiFile = assets.every(([, asset]) => asset.parts?.[apiPart]) ? fileCount : null;
     if (!everyGroupAlone || routes?.size) {
-      const withApi = (routeId: string, files: number[]) =>
-        apiFile !== null && routes?.get(routeId)?.includes(apiGroup) ? [...files, apiFile] : files;
-      const routed = Object.entries(pack.partsByRoute).map(([routeId, files]) => [routeId, withApi(routeId, files)]);
-      return { assets: Object.fromEntries(assets), routes: Object.fromEntries(routed) };
+      const routed = Object.keys(pack.partsByRoute);
+      return {
+        assets: Object.fromEntries(assets),
+        routes: Object.fromEntries(routed.map((routeId) => [routeId, filesOf(routeId)])),
+      };
     }
     const groupFiles = Object.fromEntries(groups.map((group, idx) => [group, idx]));
     return {
@@ -114,40 +138,66 @@ export class DictionaryAssetBuilder {
   }
 
   //? Sized on the default locale, whose texts every other locale's fill from: the same files hold the same groups.
-  static #pack(
-    routes: ReadonlyMap<string, readonly string[]>,
-    locales: LocalePages[],
-    defaultLocale: string,
-    groups: string[],
-  ) {
-    const { lang = defaultLocale, texts: sizing = {} } =
-      locales.find((locale) => locale.lang === defaultLocale) ?? locales[0] ?? {};
+  static #pack(routes: ReadonlyMap<string, readonly string[]>, { lang, texts }: LocalePages, groups: string[]) {
     //? The exports a file carries are counted too, its table's name at its longest: the build's names are not known yet.
     const table = `${DictionaryAssetBuilder.urlPrefix}/${lang}-groups-${"x".repeat(13)}.js`;
     const servedBytesOf = (held: readonly string[]) => {
-      const texts = DictionaryTextGroups.assemble(sizing, held);
       const whole = held.length === groups.length;
       const exports = whole ? { table } : { table, groups: [...held] };
-      return dictionaryBrotliBytesOf(DictionaryAssetBuilder.source(lang, texts, undefined, exports));
+      const source = DictionaryAssetBuilder.source(
+        lang,
+        DictionaryTextGroups.assemble(texts, held),
+        undefined,
+        exports,
+      );
+      return dictionaryBrotliBytesOf(source);
     };
-    const bytesOf = (group: string) => JSON.stringify(sizing[group] ?? {}).length;
-    const pack = DictionaryPacking.packUnderWhole(routes, bytesOf, groups, servedBytesOf);
-    return { ...pack, laterParts: DictionaryAssetBuilder.#laterPartsOf([...pack.parts, ...pack.ownParts], groups) };
+    return DictionaryPacking.packUnderWhole(routes, DictionaryAssetBuilder.#bytesIn(texts), groups, servedBytesOf);
   }
 
-  //? Errors a route shows are packed with that route's other texts, a file no other page is to load later: the pages
-  //? holding their modules' labels without them get them in a file of their own, one per file of labels.
-  static #laterPartsOf(packed: readonly string[][], known: readonly string[]): string[][] {
-    const { isLabels, isOf, named } = DictionaryTextKinds;
-    const apart = new Set(packed.filter((groups) => groups.every((group) => isOf(group, "error"))).flat());
-    return packed.flatMap((groups) => {
-      const errors = groups
-        .filter(isLabels)
-        .map((group) => named(group, "error"))
-        .filter((group) => known.includes(group) && !groups.includes(group) && !apart.has(group));
-      for (const group of errors) apart.add(group);
-      return errors.length ? [errors] : [];
+  static #bytesIn(texts: Dictionary) {
+    return (group: string) => JSON.stringify(texts[group] ?? {}).length;
+  }
+
+  static #withLists(
+    pack: RoutePack,
+    {
+      shown,
+      late = new Map(),
+      groups,
+      sizing,
+      apiOf,
+      hasApi,
+    }: {
+      shown: ReadonlyMap<string, readonly string[]>;
+      late?: ReadonlyMap<string, DictionaryLatePart>;
+      groups: string[];
+      sizing: LocalePages;
+      apiOf: (id: string) => string[];
+      hasApi: boolean;
+    },
+  ): LocalePack {
+    const { apiGroup } = DictionaryAssetBuilder;
+    const own = [...pack.parts, ...pack.ownParts];
+    const routes = Object.entries(pack.partsByRoute).map(([id, held]) => {
+      const has = new Set([...held.flatMap((idx) => own[idx] ?? []), ...apiOf(id)]);
+      return [id, { shown: shown.get(id) ?? [], held: has }] as const;
     });
+    const { lists, listByRoute } = new DictionaryPageLists({
+      routes: new Map(routes),
+      parts: late,
+      known: groups,
+      bytesOf: DictionaryAssetBuilder.#bytesIn(sizing.texts),
+      ...(hasApi ? { alone: apiGroup } : {}),
+    }).build();
+    const written = new Set([apiGroup, ...own.map(String)]);
+    const named = lists.flatMap((list) => [
+      ...list.errors,
+      ...Object.values(list.late).flatMap((files) => files ?? []),
+      ...Object.values(list.lateErrors).flat(),
+    ]);
+    const files = [...own, ...named.filter((held) => !written.has(String(held)) && !!written.add(String(held)))];
+    return { ...pack, files, lists, listByRoute };
   }
 
   async #writeLocale(
@@ -155,8 +205,8 @@ export class DictionaryAssetBuilder {
     pack: LocalePack | null,
     measured: boolean,
   ): Promise<readonly [string, DictAsset]> {
-    const { source, apiPart } = DictionaryAssetBuilder;
-    const packed = pack?.parts.length ? [...pack.parts, ...pack.ownParts, ...pack.laterParts] : null;
+    const { source, apiPart, apiGroup } = DictionaryAssetBuilder;
+    const packed = pack?.files.length ? pack.files : null;
     const apiSource = source(lang, api, undefined, packed ? { part: apiPart } : {});
     const apiAsset = Object.keys(api).length ? await this.#write(`${lang}-api`, apiSource) : null;
     const parts = apiAsset ? { [apiPart]: apiAsset.url } : undefined;
@@ -172,7 +222,7 @@ export class DictionaryAssetBuilder {
         undefined,
         measured,
       );
-    const laterFiles = DictionaryAssetBuilder.#laterFilesOf(packed);
+    const laterFiles = measured ? [] : DictionaryAssetBuilder.#laterFilesOf(packed);
     const errorFiles = new Map(
       await Promise.all(
         [...new Set(laterFiles.flat())].map(async (idx) => [idx, await writeFile(packed[idx] ?? [], idx)] as const),
@@ -189,16 +239,44 @@ export class DictionaryAssetBuilder {
           ),
       ),
     );
-    const files = apiAsset ? [...groupFiles, apiAsset] : groupFiles;
     //? A route's own file holds groups a shared file holds too: a group missed is fetched from the shared one.
     const groupIndex = Object.fromEntries(pack.parts.flatMap((groups, idx) => groups.map((group) => [group, idx])));
-    const tableSource = `export const lang = ${JSON.stringify(lang)};\nexport const files = ${JSON.stringify(files.map(({ url }) => url))};\nexport default ${JSON.stringify(groupIndex)};\n`;
+    const shared = groupFiles.slice(0, pack.parts.length).map(({ url }) => url);
+    const tableSource = `export const lang = ${JSON.stringify(lang)};\nexport const files = ${JSON.stringify(shared)};\nexport default ${JSON.stringify(groupIndex)};\n`;
     const tableAsset = await this.#write(lang, tableSource, tableName);
     const whole = await this.#write(lang, source(lang, page, parts, { table }), undefined, measured);
+    const urlByGroups = new Map([
+      ...(apiAsset ? [[apiGroup, apiAsset.url] as const] : []),
+      ...packed.map((groups, idx) => [String(groups), groupFiles[idx]?.url ?? ""] as const),
+    ]);
+    const urlsOf = (files: string[][]) => files.map((groups) => urlByGroups.get(String(groups)) ?? "");
+    const urlsByPart = (files: Record<string, string[][] | null>) =>
+      Object.fromEntries(Object.entries(files).map(([part, held]) => [part, held ? urlsOf(held) : [whole.url]]));
+    const lists = await Promise.all(
+      pack.lists.map(({ errors, late, lateErrors }, idx) =>
+        this.#write(
+          `${lang}-list-${idx}`,
+          DictionaryFileSource.listOf(lang, {
+            table,
+            later: urlsOf(errors),
+            late: urlsByPart(late),
+            lateErrors: urlsByPart(lateErrors),
+          }),
+          undefined,
+          measured,
+        ),
+      ),
+    );
+    //? Rewritten by each build at an address none changes, with the texts themselves: a cache may hold it and no longer
+    //? have a file it named.
+    if (pack.lists.some(({ late }) => Object.keys(late).length))
+      await this.#write(lang, JSON.stringify(page), path.basename(currentTextsUrlOf(lang)));
+    const files = [...groupFiles, ...lists, ...(apiAsset ? [apiAsset] : [])];
     return [lang, { ...whole, ...withParts, routeParts: { table: tableAsset, files } }];
   }
 
-  //? Per file, the files holding only errors, and one of a module whose labels it holds.
+  //? Development, whose routes have no list: per file, the files holding only errors, and one of a module whose labels it
+  //? holds.
   static #laterFilesOf(packed: readonly string[][]): number[][] {
     const { isOf, named } = DictionaryTextKinds;
     const isErrors = packed.map((groups) => groups.every((group) => isOf(group, "error")));

@@ -22,9 +22,19 @@ interface LinkFixture {
   external?: string[];
   /** A folder under the temporary one to build in. */
   under?: string;
+  /** The id each file opened by `import()` asks for its texts by. */
+  lateTexts?: Record<string, string>;
 }
 
-const link = async ({ files, routes, late = [], minify = true, external = [], under = "" }: LinkFixture) => {
+const link = async ({
+  files,
+  routes,
+  late = [],
+  minify = true,
+  external = [],
+  under = "",
+  lateTexts = {},
+}: LinkFixture) => {
   const base = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
   roots.push(base);
   const root = path.join(base, under);
@@ -67,7 +77,14 @@ const link = async ({ files, routes, late = [], minify = true, external = [], un
       return held ? [[file, held] as const] : [];
     }),
   );
+  const idByModule = new Map(Object.entries(lateTexts).map(([name, id]) => [source(name), id]));
   const linked = await ClientChunkLinker.link({
+    lateTexts: new Map(
+      [...outputs].flatMap(([file, { entryPoint }]) => {
+        const id = entryPoint ? idByModule.get(absOf(entryPoint)) : undefined;
+        return id ? [[file, id] as const] : [];
+      }),
+    ),
     builtDir,
     outdir,
     outputs,
@@ -251,6 +268,49 @@ describe("ClientChunkLinker", () => {
     expect([...loaded].filter((file) => texts.get(file)?.includes('"pkg/store"'))).toEqual([]);
   });
 
+  for (const minify of [true, false])
+    test(`an import() gives its module once its texts are in too, however often it is opened${minify ? "" : ", unminified"}`, async () => {
+      const { run } = await link({
+        files: {
+          "page.js":
+            'export const openMemo = async () => (await import("./memo.js")).memo();\nexport const openPlain = () => import("./plain.js").then(({ plain }) => plain);\n',
+          "memo.js":
+            'log.push("memo runs");\nexport const memo = () => import("./inner.js").then(({ inner }) => "memo " + inner);\nexport const again = () => import("./memo.js");\n',
+          "inner.js": 'export const inner = "inner";\n',
+          "plain.js": 'export const plain = "plain";\n',
+        },
+        routes: { "/a": ["page.js#openMemo", "page.js#openPlain"] },
+        lateTexts: { "memo.js": "memoId", "inner.js": "innerId" },
+        minify,
+      });
+
+      const said = await run(
+        ["page.js#openMemo", "page.js#openPlain"],
+        `const gates = {};
+globalThis.__AKAN_LATE_TEXTS__ = (id) => new Promise((resolve) => { log.push("asks " + id); gates[id] = () => { log.push("texts of " + id); resolve(); }; });
+const until = async (read) => { while (!read()) await new Promise((resolve) => setTimeout(resolve, 0)); };
+const opened = m0().then((text) => log.push(text));
+await until(() => gates.memoId && log.includes("memo runs"));
+gates.memoId();
+await until(() => gates.innerId);
+gates.innerId();
+await opened;
+log.push(await m1());
+delete globalThis.__AKAN_LATE_TEXTS__;
+log.push(await m0());`,
+      );
+
+      expect(said.filter((line) => line !== "memo runs")).toEqual([
+        "asks memoId",
+        "texts of memoId",
+        "asks innerId",
+        "texts of innerId",
+        "memo inner",
+        "plain",
+        "memo inner",
+      ]);
+    });
+
   test("a joined chunk finds a chunk outside it whose path has a backslash", async () => {
     const names = ["l0", "l1", "l2", "l3"];
     const { run, linked, builtCount } = await link({
@@ -320,6 +380,37 @@ describe("ClientChunkLinker", () => {
     );
     const shared = Bun.pathToFileURL(sharedOf(linked.outputs)).href;
     expect(asked).toEqual([shared, shared, "one,two"]);
+  });
+
+  test("a part asks for its files and its texts at once, and is there when both are, whichever comes last", async () => {
+    const { run } = await link({
+      files: {
+        "part.js": 'log.push("part runs");\nexport const part = "part";\n',
+        "page.js": 'export const open = () => import("./part.js").then(({ part }) => part);\n',
+      },
+      routes: { "/a": ["page.js#open"] },
+      lateTexts: { "part.js": "partId" },
+    });
+
+    const said = await run(
+      ["page.js#open"],
+      `const gates = {};
+const gate = (name) => new Promise((resolve) => { log.push("asks for " + name); gates[name] = resolve; });
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+globalThis.__AKAN_LATE__ = async (chunk, rows, file, load) => { await gate("files"); return await load(); };
+globalThis.__AKAN_LATE_TEXTS__ = (id) => gate("texts of " + id);
+for (const order of [["files", "texts of partId"], ["texts of partId", "files"]]) {
+  const opened = m0().then((part) => log.push(part));
+  for (const name of order) { gates[name](); log.push(name + " in"); await settled(); }
+  await opened;
+}`,
+    );
+
+    const asks = ["asks for texts of partId", "asks for files"];
+    expect(said).toEqual([
+      ...[...asks, "files in", "part runs", "texts of partId in", "part"],
+      ...[...asks, "texts of partId in", "files in", "part"],
+    ]);
   });
 
   test("a lazy chunk is told of another bundle's files it needs by name, without those its opener imports", async () => {
@@ -439,6 +530,32 @@ describe("ClientChunkLinker", () => {
     expect(after[0]).not.toBe(before[0] ?? "");
     expect(after[1]).not.toBe(before[1] ?? "");
     expect(after[2]).toBe(before[2] ?? "");
+  });
+
+  test("a file Bun leaves nothing in, as it only re-exports, is joined to none and loaded by no page", async () => {
+    const { linked, filesOf } = await link({
+      files: {
+        "button.js": "export const Button = () => 'button';\n",
+        "boot.js": says("boot"),
+        "kit.js": 'import "./boot.js";\nexport { Button } from "./button.js";\n',
+        "other.js":
+          'import "./boot.js";\nimport { Button } from "./button.js";\nexport const Other = () => Button();\n',
+        "extra.js": "export const Extra = 1;\n",
+      },
+      routes: {
+        "/kit": ["kit.js#Button"],
+        "/kits": ["kit.js#Button", "extra.js#Extra"],
+        "/other": ["other.js#Other"],
+      },
+    });
+    const isEmpty = async (file: string) => (await Bun.file(file).text()).trim() === "";
+    const written = [...linked.outputs.keys()];
+    const emptiness = await Promise.all(written.map(isEmpty));
+    const empty = written.filter((_file, index) => emptiness[index]);
+    const loaded = ["kit.js#Button", "extra.js#Extra", "other.js#Other"].flatMap((reference) => filesOf([reference]));
+
+    expect(empty).toHaveLength(1);
+    expect(loaded).not.toContain(empty[0] ?? "");
   });
 
   test("a component no route loads first is in no file a route loads", async () => {
