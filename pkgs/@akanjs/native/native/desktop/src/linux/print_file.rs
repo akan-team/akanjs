@@ -95,15 +95,19 @@ unsafe fn print(id: u64, dialog: *mut c_void, title: &CString, path: &CString) -
     return Err("NOT_FOUND: no printer was picked".into());
   }
   let settings: gtk::PrintSettings = from_glib_full(gtk_print_unix_dialog_get_settings(dialog));
-  let mut parts = vec![settings.clone()];
+  let mut parts = Vec::new();
   if settings.print_pages() == gtk::PrintPages::Ranges {
     //? GTK leaves a range to the app's own drawing, and of several it tells CUPS the first alone: each is a job.
     //? CUPS counts from 1.
-    let ranges = settings.page_ranges();
-    parts = ranges.iter().filter_map(|_| settings.copy()).collect();
-    for (part, range) in parts.iter().zip(&ranges) {
+    for range in settings.page_ranges() {
+      let part = settings.copy().ok_or("INTERNAL: GTK did not copy the print settings")?;
       part.set("cups-page-ranges", Some(&format!("{}-{}", range.start() + 1, range.end() + 1)));
+      parts.push(part);
     }
+  }
+  // "Pages" with an empty field is no range: the whole file is printed.
+  if parts.is_empty() {
+    parts.push(settings);
   }
   let page_setup = gtk_print_unix_dialog_get_page_setup(dialog);
   let mut jobs: Vec<glib::Object> = Vec::new();
