@@ -609,6 +609,31 @@ fn a_device_that_bluez_drops_is_lost() {
   });
 }
 
+/// The person removes the device in the settings: BlueZ frees its Connect without an answer.
+#[test]
+fn a_device_that_bluez_forgets_while_it_connects_is_out_of_reach() {
+  world(|bus| {
+    bus.op("open", "");
+    bus.holds("Connect");
+    bus.strap("connect", "", "");
+    bus.drop_object(STRAP);
+    assert_eq!(bus.said(), [format!("2 {OUT_OF_REACH}")]);
+    assert_eq!(bus.asked(), ["Connect"]);
+  });
+}
+
+#[test]
+fn a_device_that_bluez_forgets_as_its_connection_ends_is_looked_for() {
+  world(|bus| {
+    bus.connected();
+    bus.holds("Disconnect");
+    bus.strap("cancel", "", "");
+    bus.strap("connect", "", "");
+    bus.drop_object(STRAP);
+    assert_eq!(bus.asked(), ["Disconnect", "filter []", "StartDiscovery"]);
+  });
+}
+
 #[test]
 fn a_new_connection_waits_for_the_end_of_the_last() {
   world(|bus| {

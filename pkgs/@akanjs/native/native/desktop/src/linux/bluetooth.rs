@@ -667,7 +667,10 @@ fn removed(_path: &str, news: &Variant) {
       radio.leaving.remove(&path);
       if let Some(id) = radio.device_at(&path) {
         radio.lose(&id);
+        // BlueZ leaves the Connect of a device it forgets without an answer.
+        radio.end(&id, OUT_OF_REACH);
       }
+      radio.look();
     }
     if has(SERVICE) || has(CHARACTERISTIC) {
       radio.settle(&path);
