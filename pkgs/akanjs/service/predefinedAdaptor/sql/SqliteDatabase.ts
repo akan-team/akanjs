@@ -24,7 +24,7 @@ import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteDisk } from "./SqliteDisk";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
-import { closeFile, isWal, mainFileOf } from "./sqliteMain";
+import { closeFile, isWal, mainFileOf, renameTable } from "./sqliteMain";
 import type { SqliteIndex } from "./SqliteSampler";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
@@ -355,6 +355,10 @@ export class SqliteDatabase
 
   async disk() {
     return await SqliteDisk.of(this.#db);
+  }
+
+  async renameTable(from: string, to: string) {
+    await this.#line.outwait(() => renameTable(this.#db, from, to), this.#wait());
   }
 
   //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.

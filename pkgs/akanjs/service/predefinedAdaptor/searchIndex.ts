@@ -3,6 +3,7 @@ import { Logger } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
 import type { DatabaseModel, DocumentQuery } from "akanjs/document";
+import { DatabaseUnavailableError } from "../databaseUnavailableError";
 import { DocumentStoreError } from "../documentStoreError";
 import { SqliteFailure } from "./sql/driver/sqliteFailure";
 import { BackfillPace } from "./sql/search/backfillPace";
@@ -34,6 +35,7 @@ const LOCK_META_PREFIX = "search:lock:";
 const CLAIM_TTL_MS = 30_000;
 const LOOK_MS = 3000;
 const RETRY_MS = 60_000;
+const MOST_REFUSALS = 3;
 // One long statement, in which nothing is renewed.
 const OPTIMIZE_TTL_MS = 10 * 60_000;
 const ANALYZED_ROWS = 5000;
@@ -98,6 +100,7 @@ export class SearchIndex {
   /** Whether searches read the index of an earlier release or setting, which every write keeps whole. */
   #keepsEarlier = false;
   #askedAt = 0;
+  #refusals = 0;
   readonly #models = new Map<string, SearchedModel>();
   readonly #scopePaths = new Map<string, readonly string[]>();
   // Only a mirror this process saw whole may be read by scope: a row not yet rewritten names none.
@@ -347,34 +350,45 @@ export class SearchIndex {
         }
       }
       //? A start asks for one ref after another, and one that comes later is written again for its scope.
-      if (performance.now() - this.#askedAt >= LOOK_MS)
-        await this.#changeOver().catch(async (error: unknown) => {
-          this.#askedAt = performance.now() + RETRY_MS;
-          if (this.#isClosed) return;
-          this.#logger.warn(`The new search index is tried again: ${error instanceof Error ? error.message : error}`);
-          await this.#giveRoomBack(error);
-        });
+      if (performance.now() - this.#askedAt >= LOOK_MS) await this.#changeOver();
     }
     this.#watch = null;
   }
 
-  /** Has the new index take the place of the one searches read, once no process writes a ref into it any more. */
   async #changeOver() {
+    try {
+      await this.#replace();
+    } catch (error) {
+      this.#askedAt = performance.now() + RETRY_MS;
+      if (this.#isClosed) return;
+      const why = error instanceof Error ? error.message : String(error);
+      //? Only a lock or a disk changes by itself, and each try drops the whole index in place before that is taken back.
+      if (!DatabaseUnavailableError.is(error) && ++this.#refusals >= MOST_REFUSALS)
+        return await this.#giveUp(`It could not be put in place (${why})`);
+      this.#logger.warn(`The new search index is tried again: ${why}`);
+      await this.#giveRoomBack(error);
+    }
+  }
+
+  /** Has the new index take the place of the one searches read, once no process writes a ref into it any more. */
+  async #replace() {
     const hash = this.#replacedBy;
     const { replacement } = this.#engine;
     if (!hash || !replacement) return;
     const isInPlace = await this.#inTurn(async () => {
-      if (!(await replacement.isOpen())) return true;
+      const begun = await replacement.begunFor(hash);
+      if (!begun) return true;
       if (this.#isClosed || this.#pending.size || (await this.#isAnyClaimed())) return false;
       if (!(await this.#renewLock(REPLACE_LOCK_REF)) && !(await this.#claimLock(REPLACE_LOCK_REF))) return false;
       try {
         if (!(await StatementProbe.unplanned(async () => await this.#copyRest(replacement)))) return false;
-        await this.#withSchemaLock(async () => {
-          if (!(await replacement.isOpen())) return;
+        return await this.#withSchemaLock(async () => {
+          //? A start with another setting begins it anew meanwhile, and that one lacks what was copied before.
+          if ((await replacement.begunFor(hash)) !== begun) return false;
           await replacement.takePlace();
           await this.#owner.setMeta(SCHEMA_META_KEY, hash);
+          return true;
         });
-        return true;
       } finally {
         await this.#releaseLock(REPLACE_LOCK_REF);
       }
@@ -411,16 +425,20 @@ export class SearchIndex {
   async #giveRoomBack(error?: unknown) {
     const { replacement } = this.#engine;
     if (!this.#replacedBy || !replacement) return;
-    if (!(error ? SqliteFailure.isFull(error) : await replacement.isCramped())) return;
+    if (error ? SqliteFailure.isFull(error) : await replacement.isCramped())
+      await this.#giveUp("The disk is nearly full");
+  }
+
+  async #giveUp(why: string) {
     //? On a disk without a single page left this is refused as well: the step after the next failure comes back to it.
-    const isGiven = await this.#withSchemaLock(async () => await replacement.drop()).then(
+    const isGiven = await this.#withSchemaLock(async () => await this.#engine.replacement?.drop()).then(
       () => true,
       () => false,
     );
     if (!isGiven) return;
     this.#replacedBy = null;
     this.#logger.warn(
-      "The disk is nearly full, so the new search index is given up. Searches go on with the one in place; the next start looks again",
+      `${why}, so the new search index is given up. Searches go on with the one in place; the next start looks again`,
     );
   }
 

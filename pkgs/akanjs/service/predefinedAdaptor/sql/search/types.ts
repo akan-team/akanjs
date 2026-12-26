@@ -23,6 +23,8 @@ export interface SearchIndexOwner {
   patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
   /** What the file system of the database has free for it and how much the database takes; null where it is not told. */
   disk?(): Promise<{ free: number; held: number } | null>;
+  /** Renames a table, also where a view or a trigger of the app's own names what is gone. */
+  renameTable?(from: string, to: string): Promise<void>;
   /** The open transaction the caller is in. */
   transactionKey?(): object | undefined;
 }
@@ -53,6 +55,8 @@ export interface IndexRoom {
 /** An index that is filled beside the one in place, and takes its place once it holds every row of the mirror. */
 export interface IndexReplacement {
   isOpen(): Promise<boolean>;
+  /** What tells the open one, begun for `hash`, from one that was begun anew for the same; null where none is. */
+  begunFor(hash: string): Promise<string | null>;
   drop(): Promise<void>;
   /** Whether the disk has so little left that whatever else is written to it needs the rest. */
   isCramped(): Promise<boolean>;

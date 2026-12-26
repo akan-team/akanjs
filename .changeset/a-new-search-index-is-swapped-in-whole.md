@@ -10,4 +10,4 @@ A server that stops on a full disk now closes its SQLite files, the database as 
 
 On Postgres, when a model's search index is written again, a search trigger that has the right name and does something else is now replaced as well. Before, it was recognised by its name alone.
 
-API-compatible: `SqliteDatabase` has the new methods `patiently` and `disk` and `PostgresDatabase` a new method `holdsTriggers`. `SearchEngine` and `SearchIndexOwner`, whose members changed, are exported by no package entry, and no app passes an engine of its own.
+API-compatible: `SqliteDatabase` has the new methods `patiently`, `disk` and `renameTable` and `PostgresDatabase` a new method `holdsTriggers`. `SearchEngine` and `SearchIndexOwner`, whose members changed, are exported by no package entry, and no app passes an engine of its own.

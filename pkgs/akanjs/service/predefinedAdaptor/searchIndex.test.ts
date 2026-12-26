@@ -814,7 +814,7 @@ describe("SearchIndex reconcile", () => {
       db.run(`DROP TABLE "search_fts"`);
       db.run(statements.sql.replace("search_fts_next", "search_fts"));
       db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
-      await owner.setMeta("search:schema", owner.getMeta("search:next") ?? "");
+      await owner.setMeta("search:schema", owner.getMeta("search:next")?.split(":")[0] ?? "");
 
       const next = await build();
       expect(tables()).toEqual(["search_fts"]);

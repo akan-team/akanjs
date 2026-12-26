@@ -62,6 +62,11 @@ export class FtsTable {
     await this.#execute(`DROP TABLE IF EXISTS ${quoteIdent(this.name)}`);
   }
 
+  async rename(to: string) {
+    if (this.#owner.renameTable) await this.#owner.renameTable(this.name, to);
+    else await this.#execute(`ALTER TABLE ${quoteIdent(this.name)} RENAME TO ${quoteIdent(to)}`);
+  }
+
   async rebuild() {
     await this.#execute(`INSERT INTO ${quoteIdent(this.name)}(${quoteIdent(this.name)}) VALUES('rebuild')`);
   }

@@ -45,19 +45,24 @@ export class FtsReplacement implements IndexReplacement {
     return (await this.table.columns()).length > 0;
   }
 
+  async begunFor(hash: string) {
+    const mark = await this.#owner.getMeta(REPLACEMENT_META_KEY);
+    return mark?.startsWith(hash) && (await this.isOpen()) ? mark : null;
+  }
+
   /** Goes on with the one an earlier start left for the same `hash`, or begins it where there is room. */
   async open(hash: string): Promise<IndexRoom> {
     //? The fill writes every row for its scope, which the index in place does not hold: it would write each one anew.
     const columns = await this.#current.columns();
     await this.#current.dropTriggers();
     await this.#current.createTriggers({ columns, isFilling: true, isNarrow: true });
-    const isBegun = (await this.#owner.getMeta(REPLACEMENT_META_KEY)) === hash && (await this.isOpen());
+    const isBegun = !!(await this.begunFor(hash));
     if (!isBegun) await this.drop();
     const room = { needed: isBegun ? 0 : await this.#neededBytes(), ...(await this.#disk()) };
     if (!isBegun && !FtsReplacement.isEnough(room)) return room;
     if (!isBegun) {
       await this.table.create(this.#options.columns, this.#options.tokenizer);
-      await this.#owner.setMeta(REPLACEMENT_META_KEY, hash);
+      await this.#owner.setMeta(REPLACEMENT_META_KEY, `${hash}:${crypto.randomUUID()}`);
     }
     await this.table.createTriggers({ isFilling: true });
     return room;
@@ -128,9 +133,7 @@ export class FtsReplacement implements IndexReplacement {
   async takePlace() {
     await this.table.dropTriggers();
     await this.#current.drop();
-    await this.#owner
-      .getConnection()
-      .execute(`ALTER TABLE ${quoteIdent(this.table.name)} RENAME TO ${quoteIdent(this.#current.name)}`);
+    await this.table.rename(this.#current.name);
     await this.#current.createTriggers();
     await this.#current.noteTriggers();
     await this.#forget();

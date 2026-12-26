@@ -2109,6 +2109,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
         free: number;
         held: number;
     }>;
+    renameTable(from: string, to: string): Promise<void>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
     narrowsByIndex(sql: string): Promise<boolean>;
@@ -2804,6 +2805,7 @@ interface IndexColumn {
 
 interface IndexReplacement {
     isOpen(): Promise<boolean>;
+    begunFor(hash: string): Promise<null | string>;
     drop(): Promise<void>;
     isCramped(): Promise<boolean>;
     lacking(after: number, limit: number): Promise<null | {
@@ -3148,6 +3150,7 @@ interface SearchIndexOwner {
         free: number;
         held: number;
     }>;
+    renameTable?(from: string, to: string): Promise<void>;
     transactionKey?(): object | undefined;
 }
 
