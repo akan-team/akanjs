@@ -38,6 +38,13 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
   ],
   bluetooth: [
     {
+      platforms: ["windows"],
+      state: "partly",
+      en: "a preview; it asks in English before it pairs",
+      ko: "미리 보기. 페어링할지는 영어로 묻습니다",
+    },
+    { platforms: ["linux"], state: "partly", en: "a preview, with BlueZ", ko: "미리 보기. BlueZ가 필요합니다" },
+    {
       platforms: ["web"],
       state: "partly",
       en: "Chrome and Edge, with a device the person picks",

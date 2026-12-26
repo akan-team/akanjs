@@ -31,7 +31,6 @@ internal object ButtonNotification {
     private const val SHOW = "gcm.n.e"
     /** The tray keeps one for half a second after the answer whatever is posted. */
     private const val TRAY_MS = 1_000L
-    private const val RETURNED = "/not-sent"
     private val SHOWN = mapOf("title" to "gcm.n.title", "body" to "gcm.n.body", "tag" to "gcm.n.tag", "image" to "gcm.n.image")
 
     fun whole(message: RemoteMessage): RemoteMessage? {
@@ -87,10 +86,10 @@ internal object ButtonNotification {
         }, TRAY_MS)
     }
 
-    /** An answer nobody took, with its buttons to press again. A newer push may hold the slot by now, so it takes one of its own. */
+    /** An answer nobody took, with its buttons to press again. */
     fun giveBack(context: Context, message: RemoteMessage, slot: String, says: String) {
         val channel = PushLook(context).channelAway(message.notification?.channelId)
-        draw(context, message, channel, null, if (slot.endsWith(RETURNED)) slot else slot + RETURNED, says)
+        draw(context, message, channel, null, PushAnswerTries.slotBack(slot, message.messageId.orEmpty()), says)
     }
 
     fun draw(context: Context, message: RemoteMessage, channel: String, picture: Bitmap?, slot: String = slotOf(message), says: String? = null) {

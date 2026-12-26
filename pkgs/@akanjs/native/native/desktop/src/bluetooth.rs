@@ -8,6 +8,7 @@
 //!   bluetooth.forget  → null; the devices of the scans so far are let go
 //!   bluetooth.connect {id} → null once it is connected, however long that takes. A connection it had ends first
 //!   bluetooth.cancel {id} → null
+//!   bluetooth.pair {id} → null once the device is paired. Here at once: macOS asks when a protected value is read
 //!   bluetooth.discover {id} → {"name", "services": BluetoothService[]} of plugins/bluetooth/src/index.ts; ends the calls
 //!                      that wait, which new services leave without an answer
 //!   bluetooth.read {id, service, characteristic} → {"value"}
@@ -16,7 +17,8 @@
 //!   bluetooth.notify {id, service, characteristic, on} → null once the device agreed
 //! Events of type "bluetooth": {"event":"state","authorization","state"}, {"event":"found","id","name","rssi","services"},
 //! {"event":"value","id","service","characteristic","value"}, {"event":"changed","id"} when the device has other services,
-//! and {"event":"lost","id","code","message"}, which comes before the answers of the calls it ends.
+//! {"event":"scanError","code","message"} when the system ended the scan (Windows), and {"event":"lost","id","code",
+//! "message"}, which comes before the answers of the calls it ends.
 //! UUIDs cross whole and in lower case, values as base64.
 
 use std::{
@@ -631,6 +633,7 @@ pub fn shell_op(id: u64, json_text: &str) -> bool {
       with_radio(|radio| cancel(radio, device));
       now(Ok("null".into()))
     }
+    "bluetooth.pair" => now(Ok("null".into())),
     "bluetooth.discover" => later(discover(id, device)),
     "bluetooth.read" => later(read(id, device, &key())),
     "bluetooth.room" => now(room(device, flag("response"))),
