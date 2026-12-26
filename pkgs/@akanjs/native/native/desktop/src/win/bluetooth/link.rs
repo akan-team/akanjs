@@ -23,7 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
   EnumThreadWindows, IsWindowVisible, MessageBoxW, PostMessageW, IDOK, MB_ICONQUESTION, MB_OK, MB_OKCANCEL, MB_SETFOREGROUND, MB_TASKMODAL, MESSAGEBOX_STYLE, WM_CLOSE,
 };
 
-use super::{answer, done, found, own_name, uuid_of, with_radio, with_turn};
+use super::{answer, done, found, own_name, uuid_of, with_radio, with_turn, NOT_READY};
 use crate::bluetooth_calls::{self as calls, Asked, Offer, LOST, NOT_PAIRED, OUT_OF_REACH};
 
 pub(super) enum Step {
@@ -90,7 +90,9 @@ const GENERIC_ACCESS: GUID = GUID::from_u128(0x0000_1800_0000_1000_8000_0080_5f9
 const AGAIN: Duration = Duration::from_secs(1);
 /// How long the person may think about a pairing: as long as BlueZ waits for the desktop.
 const PATIENCE: Duration = Duration::from_secs(60);
-const RO_E_CLOSED: HRESULT = HRESULT(0x8000_0013_u32 as i32);
+/// What a call throws whose device goes meanwhile: RO_E_CLOSED, and of Win32 ERROR_DEVICE_NOT_AVAILABLE, ERROR_CANCELLED and
+/// ERROR_DEVICE_NOT_CONNECTED.
+const GONE: [HRESULT; 4] = [HRESULT(0x8000_0013_u32 as i32), NOT_READY, HRESULT(0x8007_04c7_u32 as i32), HRESULT(0x8007_048f_u32 as i32)];
 const E_ACCESSDENIED: HRESULT = HRESULT(0x8007_0005_u32 as i32);
 /// E_BLUETOOTH_ATT_…: the lowest byte is the error the device answered.
 const ATT: i32 = 0x8065_0000_u32 as i32;
@@ -103,7 +105,7 @@ fn att_error(code: u8) -> String {
 
 fn message(error: &Error) -> String {
   let code = error.code();
-  if code == RO_E_CLOSED {
+  if GONE.contains(&code) {
     return LOST.into();
   }
   if code.0 & !0xff == ATT {
@@ -514,7 +516,9 @@ mod tests {
     assert_eq!(att_error(0x05), "PERMISSION_DENIED: the device answered with ATT error 0x05");
     assert_eq!(att_error(0x80), "INTERNAL: the device answered with ATT error 0x80");
     assert_eq!(message(&Error::from_hresult(HRESULT(0x8065_000f_u32 as i32))), att_error(0x0f));
-    assert_eq!(message(&Error::from_hresult(RO_E_CLOSED)), LOST);
+    for gone in GONE {
+      assert_eq!(message(&Error::from_hresult(gone)), LOST);
+    }
     assert!(message(&Error::from_hresult(E_ACCESSDENIED)).starts_with("PERMISSION_DENIED: "));
     assert!(message(&Error::from_hresult(HRESULT(0x8000_ffff_u32 as i32))).starts_with("INTERNAL: "));
     let none = || Err(Error::empty());
