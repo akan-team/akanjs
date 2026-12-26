@@ -1374,6 +1374,20 @@ describe("router", () => {
     expect(warnings[1]).toContain("router.replace");
     for (const warning of warnings) expect(warning).toContain("router.redirect()");
   });
+
+  test("a shallow move a component makes as the server draws it is warned of like any other", async () => {
+    envState.side = "server";
+    const { router } = await import("./router");
+    router.init({ type: "ssr", side: "server", lang: "en" });
+
+    router.push("/users?peek=1", { shallow: true });
+    router.replace("/users?peek=2", { shallow: true });
+
+    expect(warnings).toEqual([
+      expect.stringContaining("/en/users?peek=1"),
+      expect.stringContaining("/en/users?peek=2"),
+    ]);
+  });
 });
 
 describe("router backOrReplace", () => {
