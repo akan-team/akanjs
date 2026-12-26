@@ -1200,6 +1200,12 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       assert(isAkanNativeError(await rejects(read()), "UNSUPPORTED"), "expected UNSUPPORTED");
       return "UNSUPPORTED";
     }
+    if (!(await biometric.isAvailable()).deviceCredential) {
+      const refused = await rejects(secureStorage.setLocked({ key, value: "one" }));
+      assert(isAkanNativeError(refused, "PERMISSION_DENIED"), `kept without a screen lock: ${refused}`);
+      assert((await read()).value === null, "read what was refused");
+      return "PERMISSION_DENIED without a screen lock";
+    }
     //? Only what asks nobody: reading a kept one shows the system's prompt.
     await secureStorage.setLocked({ key, value: "one" });
     await secureStorage.setLocked({ key, value: "two" });

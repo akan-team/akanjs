@@ -97,14 +97,16 @@ const IOS_OWNED_KEYS = [
 
 /**
  * swiftc conditions for the shell's optional parts: AKAN_NATIVE_DEV (the self-test's $host methods and
- * shared vectors) and AKAN_NATIVE_UPDATES (web bundle updates, AkanNativeUpdates.swift). Code outside a condition
+ * shared vectors) and AKAN_NATIVE_UPDATES (web bundle updates, AkanNativeUpdates.swift). AKAN_NATIVE_BIOMETRIC is the
+ * same for secure-storage's guarded secrets, whose Face ID text the biometric plugin brings. Code outside a condition
  * reaches these parts only under it (architecture review stage 6; Capacitor #8436, #8580: an
  * optional part that is still referenced breaks the builds without it).
  */
-export function shellFeatureFlags(features: { dev: boolean; updates: boolean }): string[] {
+export function shellFeatureFlags(features: { dev: boolean; updates: boolean; plugins: string[] }): string[] {
   return [
     ...(features.dev ? ["-D", "AKAN_NATIVE_DEV"] : []),
     ...(features.updates ? ["-D", "AKAN_NATIVE_UPDATES"] : []),
+    ...(features.plugins.includes("biometric") ? ["-D", "AKAN_NATIVE_BIOMETRIC"] : []),
   ];
 }
 
@@ -319,6 +321,7 @@ async function compileShell(
     ...shellFeatureFlags({
       dev: ctx.dev,
       updates: usesUpdates(config, plugins),
+      plugins: plugins.map(({ plugin }) => plugin.manifest.id),
     }),
     ...libraries.search,
     ...libraries.link,
@@ -763,7 +766,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
         { echo: false },
       );
     const shell = await compile("AkanNativeCheck", [
-      ...shellFeatureFlags({ dev: true, updates: true }),
+      ...shellFeatureFlags({ dev: true, updates: true, plugins: resolved.map((plugin) => plugin.manifest.id) }),
       ...search,
       ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
       ...plugins.flatMap((p) => p.sources),
