@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackendEnv } from "akanjs/base";
 import { AppHosts, TrustedProxy } from "akanjs/common";
+import { ForwardedPrefix } from "../signal/forwardedPrefix";
 import { HttpPeer } from "../signal/httpPeer";
 import type { OpenApiDocument } from "../signal/openapi";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
 import { TestPort } from "../test/testPort";
-import { ForwardedPrefix } from "./forwardedPrefix";
 import { OpenApiClient } from "./openApiClient.fixture";
 
 setTestEnv("apiTest");

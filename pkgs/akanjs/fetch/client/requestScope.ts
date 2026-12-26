@@ -1,5 +1,6 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
 import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { TraceContext } from "../../common/TraceContext";
 import { SessionCookie } from "../sessionCookie";
 import { LiveReads } from "./liveReads";
 
@@ -57,6 +58,14 @@ export const originFromEnv = () => {
   } catch {
     return "";
   }
+};
+
+//? Whether a call there reaches this very server over loopback, and passes no proxy or other machine on its way.
+const isSelfOrigin = (origin: string) =>
+  /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(origin) && sameOrigin(origin, originFromEnv());
+export const ownCallHeaders = (origin: string | undefined): Record<string, string> => {
+  const mark = origin && isSelfOrigin(origin) ? TraceContext.ownCall() : undefined;
+  return mark ? { [TraceContext.ownCallHeader]: mark } : {};
 };
 
 //? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.

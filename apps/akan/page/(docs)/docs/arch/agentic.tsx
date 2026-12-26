@@ -1844,8 +1844,8 @@ export const AgentDefaults = () => null;`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow and timeoutMs for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
-                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
+                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs and fileOrigins for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
+                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs, fileOrigins를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
               })}
             </div>
             <div>

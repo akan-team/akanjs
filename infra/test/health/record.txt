@@ -147,6 +147,7 @@ pkgs/@akanjs/code/agent/CodeAgentProxy.ts
 pkgs/@akanjs/code/agent/CodeAgentUi.ts
   casts 1
 pkgs/@akanjs/code/agent/codeAgentCommandLine.test.ts
+pkgs/@akanjs/code/agent/codeCommandJudge.test.ts
   suppressions 1
 pkgs/@akanjs/code/agent/consoleToStderr.ts
   casts 1

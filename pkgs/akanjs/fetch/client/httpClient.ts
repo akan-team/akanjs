@@ -21,7 +21,7 @@ import {
   type RestoredError,
   restoreRemoteError,
 } from "./remoteError";
-import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS } from "./requestScope";
+import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders } from "./requestScope";
 import { unansweredRead } from "./unansweredRead";
 
 export interface HttpClientOptions {
@@ -125,9 +125,13 @@ export class HttpClient {
     const traceparent = TraceContext.outbound();
     return traceparent ? { traceparent } : {};
   }
-  static callerHeaders(ownOrigin: boolean): Record<string, string> {
+  static callerHeaders(ownOrigin: boolean, origin?: string): Record<string, string> {
     const asksForTokens = ownOrigin && !HttpClient.#isServerRenderedPage();
-    return { ...HttpClient.traceHeaders(), ...(asksForTokens ? sessionTokenContract.makeHeaders() : {}) };
+    return {
+      ...HttpClient.traceHeaders(),
+      ...ownCallHeaders(origin),
+      ...(asksForTokens ? sessionTokenContract.makeHeaders() : {}),
+    };
   }
   static #isServerRenderedPage() {
     try {
