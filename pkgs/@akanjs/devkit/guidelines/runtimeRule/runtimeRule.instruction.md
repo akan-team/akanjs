@@ -872,6 +872,9 @@ desktop app keeps the time while it runs, with `native.desktop.quitOnLastWindowC
 With `native.background: ["location"]` beside `permissions: ["location"]`, `track` (`akanjs/client/native/track`) writes the
 user's way to a file behind other apps: `start({ title, distance })` on the screen, `point` to draw, `points({ after })`
 for what came without the page, `stop()`. The `positions` handler gets the new ones about once a minute.
+`native.background: ["places"]` wakes the `place` handler (`{ id, event: "enter" | "leave", at }`) at the 20 places of
+`places.set()` (`akanjs/client/native/places`), on Android up to half an hour late. It needs the "always" permission in two steps and the app's
+own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
 What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them

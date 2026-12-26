@@ -94,6 +94,7 @@
     "./client/native/menu": "./client/native/menu.ts",
     "./client/native/network": "./client/native/network.ts",
     "./client/native/opener": "./client/native/opener.ts",
+    "./client/native/places": "./client/native/places.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
     "./client/native/print": "./client/native/print.ts",
     "./client/native/push": "./client/native/push.ts",

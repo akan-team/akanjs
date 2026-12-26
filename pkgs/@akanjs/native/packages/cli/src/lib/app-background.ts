@@ -7,7 +7,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "location" | "schedule" | "transfers";
+export type AppBackgroundName = "audio" | "location" | "places" | "schedule" | "transfers";
 
 /** @internal */
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
@@ -28,6 +28,15 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
       ios: "App Review (2.5.4) asks why the app needs the location background mode: say in the review notes what its user starts, and where.",
       android:
         "Play Console > App content > Foreground service permissions asks for the location service: what the user starts, and a video of it.",
+    },
+  },
+  places: {
+    plugins: ["account", "background", "places"],
+    backgroundModes: [],
+    duties: {
+      ios: "App Review asks why the app needs the location at all times: say in the review notes what happens at a place, and show it.",
+      android:
+        "Play Console > App content > Location permissions asks for the background location: a form, a video, a notice in the app before the question, and a privacy policy that names it. Google refuses it where the app works without.",
     },
   },
   schedule: { plugins: ["account", "background", "schedule"], backgroundModes: [], duties: {} },

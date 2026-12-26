@@ -55,10 +55,12 @@ type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 export class NativeConfig {
   //? Also bounds the links the shell hands to the OS; on mobile, openExternalUrl sends http(s) to the browser plugin.
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
+  static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
     transfer: ["transfers", '`native.background: ["transfers"]`'],
     positions: ["track", '`native.background: ["location"]`'],
+    place: ["places", '`native.background: ["places"]`'],
     schedule: ["schedule", '`native.background: ["schedule"]`'],
   };
   static build({
@@ -196,14 +198,22 @@ export class NativeConfig {
     });
   }
 
-  static #background({ name, background = [], permissions = [] }: AkanNativeTarget) {
+  static #background({ name, background = [], permissions = [], ios }: AkanNativeTarget) {
     const unknown = background.filter((part) => !Object.hasOwn(APP_BACKGROUND, part));
     if (unknown.length)
       throw new Error(
         `Native target '${name}': native.background holds ${unknown.map((part) => `"${part}"`).join(", ")}; it takes ${Object.keys(APP_BACKGROUND).join(", ")}.`,
       );
-    if (background.includes("location") && !permissions.includes("location"))
-      throw new Error(`Native target '${name}': native.background "location" needs native.permissions: ["location"].`);
+    const located = background.find((part) => part === "location" || part === "places");
+    if (located && !permissions.includes("location"))
+      throw new Error(
+        `Native target '${name}': native.background "${located}" needs native.permissions: ["location"].`,
+      );
+    //? The text the location permission brings says nothing of an app that asks for "always": Apple refuses such an app.
+    if (background.includes("places") && !ios?.infoPlist?.[NativeConfig.#alwaysText])
+      throw new Error(
+        `Native target '${name}': native.background "places" needs native.ios.infoPlist.${NativeConfig.#alwaysText}, your own words for why the app asks for the location at all times.`,
+      );
     return background;
   }
 
