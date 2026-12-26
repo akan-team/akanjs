@@ -272,6 +272,26 @@ describe("Desktop push", () => {
     expect(deviceTokens.map(({ token }) => token)).toEqual([desktop.token]);
   });
 
+  it("lets no desktop in whose session ran out, though its token is still kept", async () => {
+    const { agent, desktop } = await setup();
+    const { user } = agent;
+    const expiresAt = dayjs().add(2, "second");
+    const session = await userService.userModel.createRefreshSession(
+      user.id,
+      hashToken(createOpaqueToken()),
+      expiresAt.toDate(),
+    );
+    const brief = new TestDesktop(user.id);
+    opened.push(brief);
+    const stored = { ...brief.deviceToken, sessionId: session.id };
+    expect(await userService.userModel.addNotiDeviceToken(user.id, stored)).toBe(true);
+    await brief.open();
+    expect(await brief.join()).toMatchObject({ type: "sub", subscribe: true });
+    await Bun.sleep(Math.max(0, expiresAt.valueOf() - Date.now()) + 1_100);
+    expect(await brief.ask("waitingDesktopMessages", [user.id, brief.token])).toMatchObject({ statusCode: 403 });
+    expect(await desktop.comeBack()).toEqual([]);
+  });
+
   it("closes a desktop once the transaction that took it off has ended, and not when that one fails", async () => {
     const { agent, desktop } = await setup();
     await push(agent.user.id, "kept");
