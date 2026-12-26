@@ -1,7 +1,6 @@
 ---
 "@akanjs/devkit": patch
 "@akanjs/cli": patch
-"akanjs": patch
 "create-akan-workspace": patch
 ---
 
@@ -15,5 +14,4 @@ A second `akan start` of an app that already runs leaves the running server's fi
 after it had emptied the build folder of that server, which then answered 500 or lost its scripts until a restart.
 
 `akan install-library shared` in a workspace without `util` names the library that is missing. Without an Android SDK,
-`akan build-android` says what to install instead of naming a command that does not exist. A built app that publishes
-guarded MCP tools and has no sign-in for them starts with a warning instead of an error.
+`akan build-android` says what to install instead of naming a command that does not exist.
