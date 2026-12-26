@@ -31,7 +31,7 @@ class Versions {
       const at = kept ? path.resolve(kept) : path.join(temp.TMPDIR ?? "", "versions");
       if (!(await Bun.file(path.join(at, "new/dist/apps/sides/main.js")).exists())) {
         console.info(`Building the app with ${release} and with this tree`);
-        await SidesWorkspace.makeBoth(at, release);
+        await SidesWorkspace.makeAll(at, release);
       }
       try {
         for (const file of files)
