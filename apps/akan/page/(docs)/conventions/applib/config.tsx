@@ -803,7 +803,7 @@ export default config;`}
                 },
                 {
                   key: "permissions",
-                  type: '("barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech")[]',
+                  type: '("barcode" | "camera" | "contacts" | "location" | "microphone" | "nfc" | "push" | "speech")[]',
                   default: "[]",
                   desc: l.trans({
                     en: "Native permissions. Each one turns on the matching plugin's native setup.",

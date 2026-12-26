@@ -443,7 +443,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 |---|---|---|---|---|---|---|
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
-| `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
+| `nfc` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| unsupported }`, `readTag({ message }) → { records: [{ type: url \| text \| mime \| other, … }] }`, `writeTag({ message, records })` | △ | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
@@ -492,7 +492,14 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 종류는 설정 `localNetwork.services`에 있어야 한다. 없으면 어느 플랫폼에서든 `NOT_ALLOWED`다.
   - Android 에뮬레이터 안에서 보낸 멀티캐스트는 호스트의 실제 네트워크로 나간다. 가짜 서비스는 맥에서 `dns-sd -i lo0 -R`로 알린다(`-lo`로 알린 것은 `NWBrowser`가 보지 못한다).
   - Google Play는 2027-08-25부터 target 37 이상 앱에 이 권한이 필요한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
-- **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.
+- **nfc**: NDEF 태그 읽기와 쓰기. 실제 폰과 태그로는 아직 확인하지 못했다. 데스크톱은 없다(`UNSUPPORTED`). 카드 흉내(HCE), ISO 7816 명령, 결제 카드는 다루지 않는다.
+  - 한 번의 읽기·쓰기가 거치는 단계는 리더를 모르는 `TagTask`가 정하고, TS·Swift·Kotlin 셋이 같다. `test/vectors/task.json`을 `bun test`와 `scripts/nfc-vectors.ts`(`native-vectors.ts`가 부른다)가 셋에 돌린다. 하나를 고치면 셋을 고친다.
+  - 레코드는 형식 번호, 타입, base64 payload 그대로 브리지를 건넌다. 메시지는 시스템이 나누고, payload를 읽는 곳은 `src/ndef.ts` 하나다.
+  - iOS: `NFCNDEFReaderSession`. 시스템 시트가 뜨고 60초 뒤나 앱이 화면을 떠날 때 끝난다. entitlement `com.apple.developer.nfc.readersession.formats` = `["TAG"]`이므로 App ID에 NFC Tag Reading을 켜야 서명된다. iPad와 시뮬레이터에는 NFC가 없다. 앞 세션의 시트가 닫히는 중이면 새 세션이 "system busy"로 끝나므로 0.5초 간격으로 다시 연다. 포맷되지 않은 태그는 포맷하지 못한다.
+  - Android: `enableReaderMode`. 시트가 없어 `message`를 주면 대화상자를 띄운다. 끝낼 때 `NfcAdapter.ignore`를 먼저 부른다. 부르지 않으면 폰에 닿아 있는 태그를 시스템이 새로 찾아 그 주소를 앱 위에 연다.
+  - 쓰는 중에 페이지가 떠나면 쓰기가 끝난 뒤에 세션을 닫는다. 중간에 끊긴 태그는 아무도 읽지 못한다. 쓰기를 시작한 뒤 끝내지 못했으면 `CANCELLED`·`TIMEOUT`에 `reason: unfinished`가 붙는다.
+  - 자리에 있으면서 거절하는 태그(암호, 자체 키를 쓰는 카드, 깨진 데이터)는 세 번 시도하고 `readOnly`나 `notNdef`로 답한다. 떠난 태그는 다시 댈 때까지 기다린다.
+  - 브라우저: Android의 Chrome만 Web NFC가 있다(<https://w3c.github.io/web-nfc/>). Chrome은 읽기 전용, 용량 부족, 너무 일찍 떨어진 태그를 모두 `NetworkError`로 알려 주어 구별할 수 없다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
 
 ### 4.8 스토어·결제·계정
