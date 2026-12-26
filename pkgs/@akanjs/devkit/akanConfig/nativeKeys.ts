@@ -25,7 +25,7 @@ export const nativeKeys = {
     "android",
     "desktop",
   ],
-  ios: ["indexPath", "teamId", "infoPlist", "entitlements", "privacy", "files", "hideFormAccessoryBar"],
+  ios: ["indexPath", "teamId", "infoPlist", "entitlements", "privacy", "files", "hideFormAccessoryBar", "push"],
   android: [
     "indexPath",
     "sha256CertFingerprints",

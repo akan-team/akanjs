@@ -175,6 +175,7 @@ export interface AkanNativeIosConfig {
     privacy?: AkanNativeConfig["privacy"];
     files?: Record<string, string>;
     hideFormAccessoryBar?: boolean;
+    push?: NonNullable<AkanNativeConfig["push"]>["ios"];
 }
 
 export interface AkanNativeSettings {

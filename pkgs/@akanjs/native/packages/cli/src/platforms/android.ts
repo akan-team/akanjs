@@ -517,6 +517,7 @@ export function pushResources(res: string, config: Pick<ResolvedConfig, "push">,
       meta("com.google.firebase.messaging.default_notification_color", "resource", "@color/akan_native_push_color"),
     );
   }
+  if (settings.senderPhoto) out.push(meta("com.akanjs.push.sender_photo", "value", "true"));
   return out;
 }
 
