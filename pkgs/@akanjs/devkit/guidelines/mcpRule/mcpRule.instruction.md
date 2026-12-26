@@ -160,7 +160,8 @@ export default page()
   scalar return has no structured half at all: it ships as the value itself, not as JSON.
 - **An `outputSchema` names no `hidden`, `secret`, or `visual` field.** Every response has the first two stripped,
   so publishing them promises a property no answer can carry — and on a model like `user` the names are the leak.
-  Your *input* schema keeps all three: they are legal to send, and the same model describes a request body.
+  Your *input* schema keeps all three: they are legal to send, and the same model describes a request body. It also
+  lists an enum's values, where an `outputSchema` only describes them: a stored row may hold a value taken out since.
 - **A `field.visual` is stripped from every MCP result.** It is the marker for a field the page renders and no
   question is answered from — a blur placeholder, a rendered HTML body — and it is cost rather than secrecy, so
   nothing is refused over one. The strip happens in the MCP dispatcher rather than in `resolveReturn`, which every
@@ -702,8 +703,8 @@ at every event.
   answers it with an error saying it may still finish; a resume does not run it again, and the endpoint runs on with
   its outcome unreported. There is no preamble unless `preamble` gives one; with no `instructions` either, a short
   neutral prompt stands in, as each adaptor's own fallback is about a screen. `compact { at, keep }` summarizes the
-  head, and a tool result is capped at 20,000 characters as the browser caps it. Without `ip`, an ip-scoped
-  `rateLimit` counts its calls by the account.
+  head from up to a quarter of `at`, and a tool result is capped at 20,000 characters as the browser caps it. Without
+  `ip`, an ip-scoped `rateLimit` counts its calls by the account.
 - **A refusal for length.** With `compact` set, a round whose call fails as `agent.error.contextOverflow` compacts
   regardless of `at` and asks once more, as one round; a second refusal, or nothing to cut, ends the run with the
   error. An adaptor with its own size cap throws that error with `{ limit, requested }` in its own unit, bytes
@@ -712,7 +713,8 @@ at every event.
 ## Calling Another Server — `remotes`
 
 The other direction: an agent running here calls another server's `/mcp` as the signed-in user. Any akan app is such a
-server already, and so is any MCP server that speaks OAuth 2.1 with dynamic registration.
+server already, and so is any MCP server of a revision from `2025-06-18` to `2026-07-28` that speaks OAuth 2.1 with
+dynamic registration.
 
 ```ts
 // lib/option.ts — off by default, since it lets a signed-in user make this server call an address they name

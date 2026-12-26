@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { layout, page } from "../../client/route/routeBuilders";
 import { headers } from "../../fetch";
 import { RouteCacheTally } from "../shared/routeCacheTally";
+import { generatedRootLayoutOf } from "./generatedRootLayout.fixture";
 import type { PagesContext } from "./routeTreeBuilder";
 
 export const pages: PagesContext = {
@@ -36,6 +37,12 @@ export const pages: PagesContext = {
       .search("utm_source", String)
       .render(({ utm_source }) => <p>{`source=${utm_source ?? "-"}`}</p>),
   }),
+  "./(promo)/__root_layout.tsx": generatedRootLayoutOf(
+    layout()
+      .search("utm_source", String)
+      .render(({ children, utm_source }) => <div data-source={utm_source ?? "-"}>{children}</div>),
+  ),
+  "./(promo)/sale.tsx": async () => ({ default: page().render(() => <p>sale body</p>) }),
   "./tally.tsx": async () => ({
     default: page().render(() => {
       const { hit, miss } = RouteCacheTally.snapshot().rsc;

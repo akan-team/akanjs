@@ -20,6 +20,7 @@ import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import { SignalResolver } from "../resolver";
 import type { HttpRoutes, SignalRouteOptions, WebsocketRoutes } from "../routeTypes";
 import { AppWsData } from "./appWsData";
+import type { ArrivingBody } from "./arrivingBody";
 import { DevSurfacePolicy } from "./devSurfacePolicy";
 import type { HostAllowlist } from "./hostAllowlist";
 import { ServerLimits } from "./serverLimits";
@@ -38,6 +39,8 @@ export interface HmrStateSource {
   };
   /** The browser runtimes dev pages are served with; a tab running others reloads onto them. */
   hmrRuntime?: string;
+  /** What a hello waits for: until then this server runs another pages build than the open tabs. */
+  replay?: () => Promise<void> | null;
   /** Called before each hello: brings what the state says about the dev registries up to what is on disk. */
   refresh?: () => void;
   /** Sent right after hello: the build statuses failing now, which the socket connected too late to hear. */
@@ -54,6 +57,8 @@ export interface ApiRouteInputs {
   routeOptions?: Record<string, SignalRouteOptions>;
   renderEnvRoutes: HttpRoutes;
   hostedRoutes?: HttpRoutes;
+  /** What a socket over the server's caps is answered instead of its upgrade. */
+  refuseAppWs?: (req: Request) => Response | null;
   upgradeAppWs: (req: Request, data: AppWsData) => boolean;
   webProxyRunner?: WebProxyRunner | null;
   hostAllowlist?: HostAllowlist | null;
@@ -88,6 +93,7 @@ export class ApiRouter {
     routeOptions,
     renderEnvRoutes,
     hostedRoutes,
+    refuseAppWs,
     upgradeAppWs,
     webProxyRunner,
     hostAllowlist,
@@ -123,6 +129,8 @@ export class ApiRouter {
         } catch {
           return new Response("Forbidden", { status: 403 });
         }
+        const refused = WsUpgrade.isRequested(req) ? refuseAppWs?.(req) : null;
+        if (refused) return refused;
         const upgraded = upgradeAppWs(req, AppWsData.fromRequest(req));
         if (upgraded) return;
         if (!WsUpgrade.isRequested(req)) return WsUpgrade.required();
@@ -180,24 +188,10 @@ export class ApiRouter {
         // HMR and app sockets share this upgrade; HMR ones are tagged `kind: "akan-hmr"` at upgrade time.
         const data = ws.data as WsTaggedData | undefined;
         if (data?.kind === "akan-hmr" && hmrHub && hmrState) {
-          hmrHub.attach(ws as Bun.ServerWebSocket<HmrWsData>);
-          hmrState.refresh?.();
-          const errors = hmrState.errors?.() ?? [];
-          ws.send(
-            JSON.stringify({
-              type: "hello",
-              buildId: hmrState.state.buildId,
-              cssAssets: hmrState.state.cssAssets,
-              csrGeneration: hmrState.state.csrGeneration,
-              ssrGeneration: hmrState.state.ssrGeneration,
-              ssrEpoch: hmrState.state.ssrEpoch,
-              dictionaryStamp: hmrState.state.dictionaryStamp,
-              startedAt: performance.timeOrigin,
-              hmrRuntime: hmrState.hmrRuntime,
-              ...(hmrState.errors ? { failingPhases: errors.map((status) => status.phase) } : {}),
-            }),
-          );
-          for (const status of errors) ws.send(JSON.stringify(status));
+          const greet = () => ApiRouter.#greetTab(ws as Bun.ServerWebSocket<HmrWsData>, hmrHub, hmrState);
+          const replay = hmrState.replay?.();
+          if (replay) void replay.then(() => (ws.readyState === WebSocket.OPEN ? greet() : undefined));
+          else greet();
           return;
         }
         SignalResolver.handleWsOpen(ws, registry);
@@ -277,6 +271,28 @@ export class ApiRouter {
         SignalResolver.handleWsClose(ws, registry, live);
       },
     };
+  }
+
+  static #greetTab(ws: Bun.ServerWebSocket<HmrWsData>, hub: HmrWsHub, source: HmrStateSource): void {
+    hub.attach(ws);
+    source.refresh?.();
+    const { state } = source;
+    const errors = source.errors?.() ?? [];
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        buildId: state.buildId,
+        cssAssets: state.cssAssets,
+        csrGeneration: state.csrGeneration,
+        ssrGeneration: state.ssrGeneration,
+        ssrEpoch: state.ssrEpoch,
+        dictionaryStamp: state.dictionaryStamp,
+        startedAt: performance.timeOrigin,
+        hmrRuntime: source.hmrRuntime,
+        ...(source.errors ? { failingPhases: errors.map((status) => status.phase) } : {}),
+      }),
+    );
+    for (const status of errors) ws.send(JSON.stringify(status));
   }
 
   static #frameOf(message: string | Buffer): WebsocketReqData {
@@ -405,10 +421,25 @@ export class ApiRouter {
           : ApiRouter.#mapRoute(
               route,
               (handler) => (req, server?: Bun.Server<unknown>) =>
-                server ? ServerLimits.holdOpen(server, req, idleTimeout, () => handler(req)) : handler(req),
+                server
+                  ? ServerLimits.holdOpen(server, req, idleTimeout, (body) =>
+                      body ? ApiRouter.#handReceived(req, body, handler) : handler(req),
+                    )
+                  : handler(req),
             ),
       ]),
     );
+  }
+
+  static async #handReceived(req: Request, body: ArrivingBody, handler: RouteHandler) {
+    let received: Request;
+    try {
+      received = await body.request();
+    } catch {
+      //? The caller left, or sent nothing until its connection was closed: no one is there to read an answer.
+      return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
+    }
+    return await handler(copyBunRequestFields(received, req));
   }
 
   static #guardHosts(routes: NonNullHttpRoutes, allowlist: HostAllowlist): NonNullHttpRoutes {

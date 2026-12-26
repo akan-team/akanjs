@@ -45,6 +45,7 @@ interface PushNotificationSwitchProps {
 }
 
 export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProps) => {
+  const { l } = usePage();
   const pushNotification = usePushNotification();
   const deviceToken = st.use.deviceToken();
   const pushRegistered = st.use.pushRegistered();
@@ -81,9 +82,12 @@ export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProp
     .arg("on", Boolean)
     .exec(toggle);
   return (
-    <div className={className}>
-      <Switch checked={checked} onChange={toggle} />
-    </div>
+    <Switch
+      className={className}
+      aria-label={l.trans({ en: "Push notifications", ko: "푸시 알림" })}
+      checked={checked}
+      onChange={toggle}
+    />
   );
 };
 
@@ -94,6 +98,7 @@ interface AdminFieldProps {
   isValid: (value: string) => boolean;
   onSave: (value: string) => Promise<void>;
   renderInput: (input: {
+    "aria-label": string;
     value: string;
     disabled: boolean;
     onChange: (value: string) => void;
@@ -101,6 +106,7 @@ interface AdminFieldProps {
   }) => ReactNode;
 }
 const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: AdminFieldProps) => {
+  const { l } = usePage();
   const [draft, setDraft] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const canSave = !isSaving && draft !== null && draft !== saved && isValid(draft);
@@ -118,6 +124,7 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
     <div className={cn("flex items-center gap-2", className)}>
       <span className="w-24">{label}</span>
       {renderInput({
+        "aria-label": label,
         value: draft ?? saved ?? "",
         disabled: draft === null || isSaving,
         onChange: setDraft,
@@ -126,6 +133,7 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
       {draft === null ? (
         <button
           type="button"
+          aria-label={l("base.edit")}
           className={buttonRecipe({ variant: "default" })}
           onClick={() => {
             setDraft(saved ?? "");
@@ -135,11 +143,18 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
         </button>
       ) : (
         <>
-          <button type="button" className={buttonRecipe({ variant: "primary" })} disabled={!canSave} onClick={save}>
+          <button
+            type="button"
+            aria-label={l("base.save")}
+            className={buttonRecipe({ variant: "primary" })}
+            disabled={!canSave}
+            onClick={save}
+          >
             <AiOutlineSave />
           </button>
           <button
             type="button"
+            aria-label={l("base.cancel")}
             className={buttonRecipe({ variant: "outline" })}
             disabled={isSaving}
             onClick={() => {

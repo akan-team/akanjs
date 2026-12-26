@@ -1,4 +1,5 @@
 import { csrLocation } from "../../client/csrLocation";
+import { PageArrival } from "../../client/pageArrival";
 
 const RESTORE_WINDOW_MS = 2000;
 const FRAGMENT_WAIT_MS = 10_000;
@@ -33,6 +34,7 @@ export class RscScrollRestoration {
     this.#key = entry.key ?? RscScrollRestoration.#mintKey();
     this.#idx = entry.idx ?? 0;
     this.#shownIdx = this.#idx;
+    PageArrival.watch(window.location.pathname);
     //? The browser restores no manual entry, so a reload or a document load back into one reads the offset from its state.
     window.addEventListener("scroll", () => this.#schedulePersist(), { passive: true });
     window.addEventListener("pagehide", () => {
@@ -43,6 +45,7 @@ export class RscScrollRestoration {
   //? `router.canGoBack()` reads the index off the entry, so a push records one step past the entry it leaves.
   pushEntry(): { key: string; idx: number } {
     this.#settle();
+    PageArrival.leave(this.#key);
     this.#manual = true;
     window.history.scrollRestoration = "manual";
     this.#positions.set(this.#key, window.scrollY);
@@ -55,11 +58,18 @@ export class RscScrollRestoration {
   replaceEntry(): { key: string; idx: number; scrollY?: number } {
     const { scrollY } = RscScrollRestoration.#entryOf(window.history.state);
     this.#idx = this.#liveIdx();
+    PageArrival.leave();
     return { key: this.#key, idx: this.#idx, ...(scrollY === undefined ? {} : { scrollY }) };
   }
 
   get entryIdx() {
     return this.#liveIdx();
+  }
+
+  /** A move drew the page of the entry it wrote. */
+  arrived() {
+    PageArrival.arrive(window.location.pathname, this.#key);
+    PageArrival.say();
   }
 
   /** The page on screen is the one of the entry at `idx`. */
@@ -81,6 +91,7 @@ export class RscScrollRestoration {
 
   traverseTo(state: unknown): number | undefined {
     this.#settle();
+    PageArrival.leave(this.#key);
     this.#positions.set(this.#key, window.scrollY);
     const entry = RscScrollRestoration.#entryOf(state);
     if (entry.key) {

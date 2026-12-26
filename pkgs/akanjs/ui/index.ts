@@ -28,13 +28,8 @@ export {
 export { Agent } from "./Agent";
 export { type ApprovalProps, DefaultApproval } from "./Agent/Approval";
 export { Chips as AgentAttachments, type ChipsProps as AgentAttachmentsProps } from "./Agent/Attach";
-export {
-  type AgentBuiltin,
-  type AgentSessionSetup,
-  agentSessionOf,
-  type BuiltinOption,
-  type PersistOption,
-} from "./Agent/agentSessionOf";
+export { type AgentBuiltin, type AgentSessionSetup, agentSessionOf, type BuiltinOption } from "./Agent/agentSessionOf";
+export type { PersistOption } from "./Agent/agentTranscripts";
 export {
   type AttachLimits,
   type AttachReader,
@@ -143,6 +138,7 @@ export { SelectLanguage } from "./System/SelectLanguage";
 export { DevModeToggle, ThemeToggle } from "./System/ThemeToggle";
 export { Tab } from "./Tab";
 export { Table } from "./Table";
+export { Time, type TimeProps } from "./Time";
 export {
   DefaultToast,
   DefaultToastItem,

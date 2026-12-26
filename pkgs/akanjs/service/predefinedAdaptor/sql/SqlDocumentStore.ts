@@ -2,7 +2,6 @@ import { type Cls, dayjs, FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
-  baseDocumentColumns,
   type DatabaseModel,
   type DocumentPurgeOptions,
   type DocumentQuery,
@@ -15,6 +14,7 @@ import {
   type LatestPerOptions,
   NoDocumentError,
 } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
 import { DeclaredIndexes } from "./DeclaredIndexes";
@@ -33,7 +33,6 @@ import { PreparedStatements } from "./PreparedStatements";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
-import { RowImport } from "./RowImport";
 import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
@@ -57,9 +56,11 @@ import type {
 } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
-import { assertStorableJson, decodeDateValue, quoteIdent } from "./values";
+import { decodeDateValue, quoteIdent } from "./values";
 import { WholeRead } from "./WholeRead";
 import { WriteListeners } from "./WriteListeners";
+
+const logger = new Logger("SqlDocumentStore");
 
 const isAccumulateCondition = (accumulate: object) => {
   const keys = Object.keys(accumulate);
@@ -86,14 +87,13 @@ export class SqlDocumentStore {
   readonly #lists: ListReader;
   readonly #members: MemberReads;
   #ensured: Promise<void> | null = null;
-  static readonly #logger = new Logger("SqlDocumentStore");
 
   constructor(
     private readonly owner: DocumentDatabaseOwner,
     readonly constant: ConstantModel,
     readonly database: DatabaseModel,
     schema: DocumentSchema,
-    private readonly dialect: SqlDialect = new SqliteDialect(),
+    dialect: SqlDialect = new SqliteDialect(),
   ) {
     this.schema = schema;
     this.table = database.refName;
@@ -101,7 +101,6 @@ export class SqlDocumentStore {
     // Resolved per compile: the store exists before the adaptor's `onInit` builds the search index.
     this.compiler = new QueryCompiler(fields, dialect, this.table, () => this.owner.getSearchIndex());
     this.updateCompiler = new UpdateCompiler(fields, dialect);
-    const logger = SqlDocumentStore.#logger;
     this.#statements = new PreparedStatements(owner);
     this.#writes = new WriteListeners({ owner, table: this.table, logger });
     this.#tableSchema = new SqlTableSchema({
@@ -133,7 +132,13 @@ export class SqlDocumentStore {
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
     const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
-    const unique = new UniqueKeys({ table: this.table, dialect, declared });
+    const unique = new UniqueKeys({
+      table: this.table,
+      schema,
+      dialect,
+      declared,
+      compiler: this.compiler,
+    });
     this.#writer = new DocumentWriter({
       owner,
       store: this,
@@ -231,6 +236,10 @@ export class SqlDocumentStore {
     return await this.#writer.update(id, patch, options);
   }
 
+  async change(id: string, change: (doc: DocumentRecord) => unknown) {
+    return await this.#writer.change(id, change);
+  }
+
   async remove(id: string) {
     return this.update(id, { removedAt: dayjs() }, { runSaveHooks: false, crudType: "remove" });
   }
@@ -255,15 +264,7 @@ export class SqlDocumentStore {
 
   /** Rows as another database stored them: a taken id is replaced, and no hook runs or field is derived. */
   async importRows(rows: TransferRow[]) {
-    const write = async () =>
-      await RowImport.write(
-        this.owner.getConnection(),
-        { name: this.table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
-        rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), this.table) })),
-        { _doc: this.dialect.docValuePlaceholder() },
-      );
-    if (this.owner.transaction) await this.owner.transaction(write);
-    else await write();
+    await this.#writer.importRows(rows);
     await this.#writes.tell();
   }
 
@@ -461,8 +462,11 @@ export class SqlDocumentStore {
     return this.#hydrator.hydrate(data, originalData, { track });
   }
 
+  //? Without its stand-ins, so whoever deserializes the text can tell what the row lacks too.
   serialize(doc: DocumentRecord) {
-    return JSON.stringify(this.#codec.toRow(doc));
+    const unset = UnsetFields.of(doc);
+    const stored = unset.length ? { ...doc, ...Object.fromEntries(unset.map((field) => [field, undefined])) } : doc;
+    return JSON.stringify(this.#codec.toRow(stored));
   }
 
   deserialize(text: string) {
