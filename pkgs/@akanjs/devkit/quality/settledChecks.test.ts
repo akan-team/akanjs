@@ -168,7 +168,7 @@ ${step("cancel()", 'this.status = "cancelled";')}`,
 
   test("and is named where the step writes another", async () => {
     expect(await mayUse('this.set({ image: image ?? "none" });')).toHaveLength(1);
-    expect(await mayUse("this.set({ image: `${image}.png` });")).toHaveLength(1);
+    expect(await mayUse('this.set({ image: image + ".png" });')).toHaveLength(1);
     expect(await mayUse("this.set({ image });", "orderId")).toHaveLength(1);
   });
 });
