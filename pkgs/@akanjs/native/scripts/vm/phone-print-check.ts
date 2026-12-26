@@ -3,7 +3,7 @@
 //   bun scripts/vm/phone-print-check.ts ios|android [simulator or avd]
 //
 // The sample prints one element of a scrolling page, then the page. An iPhone writes both with toPdf. On Android the
-// print dialog saves both with "Save as PDF", pressed through uiautomator. The element's PDF must hold its lines and
+// print dialog saves both with "Save as PDF", pressed through uiautomator, and then a PDF the app has. The element's PDF must hold its lines and
 // nothing else of the page, on white paper although the phone is in night mode (Android prints backgrounds, iOS does
 // not). Printing to a printer is tried by hand. macOS reads a PDF with PDFKit, Linux needs poppler-utils.
 
@@ -121,13 +121,14 @@ const said = (name: string) => new RegExp(`AKAN_NATIVE_PRINT_PROBE ${name} (.*)`
 try {
   await until("the app", () => /logs below/.test(log), 900_000);
   const pages: Record<string, string> = {};
-  for (const name of ["element", "page"]) {
+  for (const name of ["element", "page", ...(platform === "android" ? ["file"] : [])]) {
     if (platform === "android") pages[name] = await saveAsPdf(name);
     const answer = await until(`the page's answer for the ${name}`, () => said(name));
     pages[name] ??= writtenByPhone(name);
     console.info(`${name}: ${answer}, ${pages[name]?.length} characters`);
   }
-  const { element = "", page = "" } = pages;
+  const { element = "", page = "", file } = pages;
+  if (file !== undefined && file.trim() !== "Invoice 7") throw new Error(`the PDF is not on paper as it is: ${file}`);
   const lines = ["Receipt 1042", "Line 1\n", "Line 30"];
   const missing = lines.filter((line) => !element.includes(line));
   if (missing.length) throw new Error(`the element lacks ${JSON.stringify(missing)}:\n${element}`);

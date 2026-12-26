@@ -1,7 +1,8 @@
 {
   "id": "print",
   "apiVersion": 1,
-  "methods": ["open", "printers", "send", "toPdf"],
+  "methods": ["open", "openFile", "printers", "send", "sendFile", "sendRaw", "toPdf"],
+  "optional": ["openFile", "sendFile", "sendRaw"],
   "events": [],
   "codegen": true,
   "web": "./src/web.ts",
@@ -9,11 +10,11 @@
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "PrintPlugin",
-    "methods": ["open", "toPdf"]
+    "methods": ["open", "openFile", "toPdf"]
   },
   "android": {
     "sources": ["android/*.kt"],
     "class": "com.akanjs.plugins.print.PrintPlugin",
-    "methods": ["open"]
+    "methods": ["open", "openFile"]
   }
 }

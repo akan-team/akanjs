@@ -4,7 +4,7 @@ import WebKit
 /// AirPrint's sheet, and a PDF drawn by the same formatter: the web view lays the page out for paper, `@media print`
 /// included. The page has left only the element on paper and waited for its pictures (src/job.ts), and it stays so until
 /// the answer.
-/// - printers, send: refused in the manifest. iOS shows its progress over the app even for a printer picked before.
+/// - printers, send, sendFile, sendRaw: refused in the manifest. iOS shows its progress over the app even for a printer picked before.
 /// Arguments arrive decoded and checked by the generated PrintPluginSpec (PL-10).
 final class PrintPlugin: PrintPluginSpec {
     static let id = "print"
@@ -25,26 +25,43 @@ final class PrintPlugin: PrintPluginSpec {
     }
 
     func open(_ args: PrintOpenJob, _ reply: AkanNativeReply<Void>) {
-        if state == .closing { return waiting.append { [weak self] in self?.open(args, reply) } }
+        guard let webView = context.webView else { return reply.reject(.internalError, "there is no page to print") }
+        show(args.title ?? webView.title, reply) { sheet in
+            let formatter = webView.viewPrintFormatter()
+            let margin = Self.margin * Self.pointsPerMm
+            formatter.perPageContentInsets = UIEdgeInsets(top: margin, left: margin, bottom: margin, right: margin)
+            sheet.printFormatter = formatter
+        }
+    }
+
+    func openFile(_ args: PrintOpenFileJob, _ reply: AkanNativeReply<Void>) {
+        guard let pdf = Data(base64Encoded: args.data), UIPrintInteractionController.canPrint(pdf) else {
+            return reply.reject(.invalidArgs, "iOS cannot print this PDF")
+        }
+        show(args.title, reply) { $0.printingItem = pdf }
+    }
+
+    private func show(_ title: String?, _ reply: AkanNativeReply<Void>, _ fill: @escaping (UIPrintInteractionController) -> Void) {
+        if state == .closing { return waiting.append { [weak self] in self?.show(title, reply, fill) } }
         guard !reply.call.isCancelled else { return }
         guard state == .none else { return reply.reject(.cancelled, "a print sheet is already open") }
         guard UIPrintInteractionController.isPrintingAvailable else {
             return reply.reject(.unsupported, "this device cannot print")
         }
-        guard let webView = context.webView, let window = webView.window else {
+        guard let window = context.webView?.window else {
             return reply.reject(.internalError, "there is no window to print from")
         }
-        let formatter = webView.viewPrintFormatter()
-        let margin = Self.margin * Self.pointsPerMm
-        formatter.perPageContentInsets = UIEdgeInsets(top: margin, left: margin, bottom: margin, right: margin)
         let info = UIPrintInfo.printInfo()
-        info.jobName = args.title ?? webView.title ?? ""
+        info.jobName = title ?? ""
         let sheet = UIPrintInteractionController.shared
         sheet.printInfo = info
-        sheet.printFormatter = formatter
-        let ended: UIPrintInteractionController.CompletionHandler = { [weak self] _, _, error in
+        fill(sheet)
+        let ended: UIPrintInteractionController.CompletionHandler = { [weak self] sheet, _, error in
+            // The shared controller would keep the PDF, or the page's formatter, until the next job.
+            sheet.printingItem = nil
+            sheet.printFormatter = nil
             self?.sheetEnded()
-            if let error { return reply.reject(.internalError, "iOS did not print the page: \(error.localizedDescription)") }
+            if let error { return reply.reject(.internalError, "iOS did not print this: \(error.localizedDescription)") }
             reply.resolve()
         }
         let middle = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 0, height: 0)
