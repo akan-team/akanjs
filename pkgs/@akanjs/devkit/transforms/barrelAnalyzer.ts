@@ -3,7 +3,8 @@ import path from "node:path";
 import { Logger } from "akanjs/common";
 import { ModuleRecord } from "./moduleRecord";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
-import type { NamedItem } from "./moduleSyntax";
+import { readModuleSource } from "./moduleSource";
+import { isUseClient, type NamedItem } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
   subpath: string;
@@ -37,6 +38,8 @@ export interface BarrelAnalyzerOptions {
 interface BarrelWalk {
   visited: Set<string>;
   read: Set<string>;
+  /** The subpaths of the `"use client"` files read so far. */
+  client: Set<string>;
   following: Set<string>;
 }
 
@@ -96,7 +99,8 @@ export class BarrelAnalyzer {
       const map: BarrelExportMap = new Map();
       const read = new Set<string>();
       this.#read.set(pkgName, read);
-      await this.#walk(pkg.entryFile, pkg, map, { visited: new Set(), read, following: new Set([pkg.entryFile]) });
+      const following = new Set([pkg.entryFile]);
+      await this.#walk(pkg.entryFile, pkg, map, { visited: new Set(), read, client: new Set(), following });
       return map;
     } catch (err) {
       this.#logger.error(`analyze failed for ${pkgName}: ${(err as Error).message}`);
@@ -110,9 +114,12 @@ export class BarrelAnalyzer {
     walk.read.add(absFile);
     const file = Bun.file(absFile);
     if (!(await file.exists())) return;
-    const record = ModuleRecord.ofFile(absFile);
+    const source = readModuleSource(absFile);
+    const record = ModuleRecord.of(absFile, source);
     const currentSubpath = this.#subpathFor(pkg, absFile);
     if (!currentSubpath) return;
+    const useClient = isUseClient(source);
+    if (useClient) walk.client.add(currentSubpath);
 
     // The record leaves out the names behind `export *`, so star re-exports are walked below.
     const authoritative = this.#exportedBy(record, absFile);
@@ -123,9 +130,11 @@ export class BarrelAnalyzer {
     const attribute = (items: NamedItem[], subpath: string, source?: BarrelExportMap | null) => {
       for (const item of items) {
         if (item.isType || item.imported === "default" || !authoritative.has(item.local)) continue;
+        const target = source?.get(item.imported) ?? { subpath, originalName: item.imported };
+        //? Only the file passing the name on makes it client code: imported from its own file, it would run on the server.
+        if (useClient && !walk.client.has(target.subpath)) continue;
         attributed.add(item.local);
-        if (map.has(item.local)) continue;
-        map.set(item.local, source?.get(item.imported) ?? { subpath, originalName: item.imported });
+        if (!map.has(item.local)) map.set(item.local, target);
       }
     };
 
@@ -176,7 +185,7 @@ export class BarrelAnalyzer {
     if (walk.following.has(absFile)) return null;
     const map: BarrelExportMap = new Map();
     const following = new Set([...walk.following, absFile]);
-    await this.#walk(absFile, pkg, map, { visited: new Set(), read: walk.read, following });
+    await this.#walk(absFile, pkg, map, { ...walk, visited: new Set(), following });
     return map;
   }
 

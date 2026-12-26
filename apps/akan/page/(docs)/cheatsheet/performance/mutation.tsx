@@ -595,6 +595,25 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>
+              A path into a <code>Map</code> takes any key
+            </strong>{" "}
+            when the <code>Map</code> holds single values, dots included. In one of objects, change a key that has a dot
+            through the document and <code>save()</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              단일 값을 담는 <code>Map</code>의 경로에는 점이 든 key까지 어떤 key든 쓸 수 있습니다.
+            </strong>{" "}
+            객체를 담는 <code>Map</code>에서 점이 든 key는 문서에서 바꾸고 <code>save()</code>합니다.
+          </>
+        ),
+      }),
     ];
 
     const tipNotes = [

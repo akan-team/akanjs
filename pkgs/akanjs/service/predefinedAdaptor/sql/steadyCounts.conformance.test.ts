@@ -40,6 +40,13 @@ const describeDriver = (kind: SqlDriverKind) => {
     });
 
     test("answers from the last count while nothing is written, each set of params from its own", async () => {
+      //? A count the event loop held up looks cheap to SQLite, which keeps the answer of a costly one alone.
+      for (let asked = 0, before = -1; before !== reads; asked++) {
+        expect(asked).toBeLessThan(20);
+        before = reads;
+        await count();
+      }
+      reads = 0;
       expect([await count(), await count(), await count(driver, 1), await count()]).toEqual(Array(4).fill(rows / 2));
       if (kind === "postgres") expect(reads).toBe(0);
       else expect(reads).toBe(1);

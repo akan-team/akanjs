@@ -25,8 +25,14 @@ export interface ChildState {
   webPending?: boolean;
   hostedPaths?: string[];
   metrics: AkanMetricsReport;
-  /** Monotonic (`performance.now()`) so sleep/wake wall-clock jumps cannot fake a health timeout. */
+  /** Monotonic (`performance.now()`), as are the times below, so a wall-clock jump cannot fake an age. */
   lastPongAtMono?: number;
+  /** Sent since the last pong. */
+  unansweredPings: number;
+  /** The run of refused dials it is in; unset once it answers one. */
+  refused?: { sinceMono: number; lastMono: number };
+  startedAtMono: number;
+  slowStartWarnings: number;
   restart: RestartSchedule;
   restartCount: number;
   restartPending: boolean;

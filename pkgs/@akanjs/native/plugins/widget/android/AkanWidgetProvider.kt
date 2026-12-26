@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
 import android.widget.RemoteViews
 
 /** The receiver of every widget kind: the build generates one empty subclass per kind (com.akanjs.generated). */
@@ -62,7 +63,12 @@ open class AkanWidgetProvider : AppWidgetProvider() {
                 AkanWidgetRenderer(context, AkanWidgetStore.data(context, kind), id, kind, component)
                     .root(template, family(manager, id))
             }
-            manager.updateAppWidget(id, views)
+            try {
+                manager.updateAppWidget(id, views)
+            } catch (e: IllegalArgumentException) {
+                //? At target API 37 a widget whose pictures take too much memory is refused: the old one stays.
+                Log.e("AkanNative", "widget: Android refused $kind", e)
+            }
         }
     }
 }

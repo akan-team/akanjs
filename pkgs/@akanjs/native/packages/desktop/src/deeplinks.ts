@@ -17,7 +17,7 @@
 //   URL of one of the app's schemes counts as a link (the same rule as deep-link's
 //   handle_cli_arguments): other command lines stay command lines.
 
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { appLauncher } from "./relaunch.ts";
@@ -73,6 +73,12 @@ export function desktopEntry(
   ].join("\n");
 }
 
+/**
+ * The launcher entry of a .deb, in /usr/share/applications. It is not `<app id>.desktop`: a desktop looks for that name
+ * in the person's folder first, where an AppImage that ran leaves a hidden one, and the package would be in no menu.
+ */
+export const packageEntry = (id: string): string => `${id}.deb.desktop`;
+
 /** The entry at `path` when install.sh made it: its Categories, and whether it starts `exe`; null for any other. */
 function launcherEntry(path: string, exe: string): { categories: string; startsExe: boolean } | null {
   if (!existsSync(path)) return null;
@@ -105,7 +111,31 @@ export function withDefaults(list: string, desktopFile: string, schemes: readonl
   return `${lines.join("\n")}\n`;
 }
 
+/** The desktop file mimeapps.list sets for a scheme's links, or undefined. */
+function defaultOf(list: string, scheme: string): string | undefined {
+  const [, afterHeader = ""] = list.split(/^\[Default Applications\]\s*$/m);
+  const [defaults = ""] = afterHeader.split(/^\[/m);
+  for (const line of defaults.split("\n")) {
+    const [key = "", value = ""] = line.split("=", 2);
+    if (key.trim() === `x-scheme-handler/${scheme}`) return value.split(";", 1)[0]?.trim();
+  }
+  return undefined;
+}
+
 const xdg = (value: string | undefined, fallback: string) => (value?.startsWith("/") ? value : fallback);
+
+/** What this app keeps in the user's own folders for its launcher entry and its links. */
+function userFiles(id: string, env: Env, home: string) {
+  const dataHome = xdg(env.XDG_DATA_HOME, join(home, ".local", "share"));
+  const theme = join(dataHome, "icons", "hicolor");
+  return {
+    applications: join(dataHome, "applications"),
+    file: `${id}.desktop`,
+    theme,
+    icon: join(theme, "256x256", "apps", `${id}.png`),
+    defaults: join(xdg(env.XDG_CONFIG_HOME, join(home, ".config")), "mimeapps.list"),
+  };
+}
 
 function writeIfChanged(path: string, text: string): boolean {
   if (existsSync(path) && readFileSync(path, "utf8") === text) return false;
@@ -115,10 +145,8 @@ function writeIfChanged(path: string, text: string): boolean {
 }
 
 /** Copies the app's icon into the user's hicolor theme as <app id>.png; false without one. */
-function installIcon(dataHome: string, id: string, icon: string | undefined): boolean {
+function installIcon(theme: string, target: string, icon: string | undefined): boolean {
   if (!icon || !existsSync(icon)) return false;
-  const theme = join(dataHome, "icons", "hicolor");
-  const target = join(theme, "256x256", "apps", `${id}.png`);
   const bytes = readFileSync(icon);
   if (existsSync(target) && readFileSync(target).equals(bytes)) return true;
   mkdirSync(dirname(target), { recursive: true });
@@ -135,24 +163,45 @@ async function registerLinux(
   schemes: readonly string[],
   { env, home, runner, icon }: { env: Env; home: string; runner: Runner; icon?: string },
 ): Promise<void> {
-  const file = `${app.id}.desktop`;
-  const dataHome = xdg(env.XDG_DATA_HOME, join(home, ".local", "share"));
-  const applications = join(dataHome, "applications");
+  const { applications, file, theme, icon: target, defaults } = userFiles(app.id, env, home);
   const launcher = launcherEntry(join(applications, file), exe);
   if (!schemes.length && !launcher?.startsExe) return;
   const entry = desktopEntry(app.name, exe, schemes, {
     id: app.id,
-    icon: installIcon(dataHome, app.id, icon),
+    icon: installIcon(theme, target, icon),
     categories: launcher?.categories,
   });
   const entryChanged = writeIfChanged(join(applications, file), entry);
   if (schemes.length) {
-    const listPath = join(xdg(env.XDG_CONFIG_HOME, join(home, ".config")), "mimeapps.list");
-    const list = existsSync(listPath) ? readFileSync(listPath, "utf8") : "";
-    writeIfChanged(listPath, withDefaults(list, file, schemes));
+    const list = existsSync(defaults) ? readFileSync(defaults, "utf8") : "";
+    writeIfChanged(defaults, withDefaults(list, file, schemes));
   }
   // The MIME cache of that folder (desktop-file-utils); the defaults above work without it.
   if (entryChanged) await runner(["update-desktop-database", applications]).catch(() => undefined);
+}
+
+/**
+ * An app from a .deb, started: what an AppImage or a plain folder of it left in the user's folder goes, and the links it
+ * held come to the package. The entry install.sh made is an install of its own, which uninstall.sh removes.
+ */
+export async function claimForPackage(
+  id: string,
+  schemes: readonly string[],
+  options: { platform?: NodeJS.Platform; env?: Env; home?: string; run?: Runner } = {},
+): Promise<void> {
+  if ((options.platform ?? process.platform) !== "linux") return;
+  const { applications, file, icon, defaults } = userFiles(id, options.env ?? process.env, options.home ?? homedir());
+  const entry = join(applications, file);
+  const text = existsSync(entry) ? readFileSync(entry, "utf8").split(/\r?\n/) : [];
+  if (text.includes(INSTALLED_MARKER)) return;
+  if (text.includes("NoDisplay=true")) {
+    rmSync(entry);
+    rmSync(icon, { force: true });
+    await (options.run ?? run)(["update-desktop-database", applications]).catch(() => undefined);
+  }
+  const list = existsSync(defaults) ? readFileSync(defaults, "utf8") : "";
+  const held = schemes.filter((scheme) => defaultOf(list, scheme) === file);
+  if (held.length) writeIfChanged(defaults, withDefaults(list, packageEntry(id), held));
 }
 
 /** The value of a registry key's default (or named) value, or null. */

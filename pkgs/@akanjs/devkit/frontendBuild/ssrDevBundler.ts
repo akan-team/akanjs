@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { localeOfFile } from "akanjs/common";
 import { SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex } from "../artifact/routeSeedIndex";
@@ -112,7 +113,8 @@ export class SsrDevBundler extends DevRegistryBundler {
   //? The client runtime of an SSR page inlines no dictionary (`lib/usePage.ts` reads one only when rendering csr), so
   //? a dictionary save is none of this registry's business.
   override isMetadataFile(file: string): boolean {
-    return super.isMetadataFile(file) && !file.endsWith(".dictionary.ts") && path.basename(file) !== "dict.ts";
+    const isText = file.endsWith(".dictionary.ts") || path.basename(file) === "dict.ts" || localeOfFile(file) !== null;
+    return super.isMetadataFile(file) && !isText;
   }
 
   // Run first in the tab, before any client module the payload names: the store registry must exist by then.

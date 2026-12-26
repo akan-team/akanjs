@@ -131,19 +131,19 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ plug }) => 
 })) {
   async processIcecreamOrder(icecreamOrderId: string) { // [!code collapse:16]
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.process().save();
+    return await icecreamOrder.process().save({ refuseOverwrite: true });
   }
   async serveIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.serve().save();
+    return await icecreamOrder.serve().save({ refuseOverwrite: true });
   }
   async finishIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.finish().save();
+    return await icecreamOrder.finish().save({ refuseOverwrite: true });
   }
   async cancelIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.cancel().save();
+    return await icecreamOrder.cancel().save({ refuseOverwrite: true });
   }
 }`}
             />
@@ -249,19 +249,19 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ plug }) => 
 })) {
   async processIcecreamOrder(icecreamOrderId: string) { // [!code collapse:16]
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.process().save();
+    return await icecreamOrder.process().save({ refuseOverwrite: true });
   }
   async serveIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.serve().save();
+    return await icecreamOrder.serve().save({ refuseOverwrite: true });
   }
   async finishIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.finish().save();
+    return await icecreamOrder.finish().save({ refuseOverwrite: true });
   }
   async cancelIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.cancel().save();
+    return await icecreamOrder.cancel().save({ refuseOverwrite: true });
   }
   async warnIcecreamMeltingAll() { // [!code ++:7]
     const servedIcecreamOrders = await this.icecreamOrderModel.listByStatuses(["served"]);

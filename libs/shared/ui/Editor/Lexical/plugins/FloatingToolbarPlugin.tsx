@@ -14,12 +14,15 @@ import {
   KEY_MODIFIER_COMMAND,
   type TextFormatType,
 } from "lexical";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { EditorFeatureKey } from "../feature";
-import { editorOverlayLayer, useSelectionAnchor } from "../selectionAnchor";
+import { editorOverlayLayer } from "../overlayLayer";
+import type { EditorSelectionAction } from "../plugin";
+import { useSelectionAnchor } from "../selectionAnchor";
 import { formatFeatures, type GuardedFormat } from "../textFormat";
 import type { ToolbarState } from "./floatingToolbarPlugin.type";
+import { isLinkKey, toolbarGap, toolbarTopOf } from "./floatingToolbarPlugin.util";
 
 const marks = [
   { format: "bold", label: "B", title: "shared.editor-bold" },
@@ -40,7 +43,11 @@ type Mark = (typeof marks)[number];
  * Each control is gated on the feature it applies, so a field given none of them renders no toolbar
  * at all and the caller never has to switch `toolbar` off by hand to match its `features`.
  */
-export const FloatingToolbarPlugin = ({ features }: { features: ReadonlySet<EditorFeatureKey> }) => {
+interface FloatingToolbarPluginProps {
+  features: ReadonlySet<EditorFeatureKey>;
+  actions: readonly EditorSelectionAction[];
+}
+export const FloatingToolbarPlugin = ({ features, actions }: FloatingToolbarPluginProps) => {
   const [editor] = useLexicalComposerContext();
   const [linkEditing, setLinkEditing] = useState(false);
   const shownMarks = useMemo(() => marks.filter((mark) => features.has(formatFeatures[mark.format])), [features]);
@@ -79,7 +86,7 @@ export const FloatingToolbarPlugin = ({ features }: { features: ReadonlySet<Edit
       editor.registerCommand(
         KEY_MODIFIER_COMMAND,
         (event: KeyboardEvent) => {
-          if (!canLink || event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return false;
+          if (!canLink || !isLinkKey(event)) return false;
           const selection = $getSelection();
           if (!$isRangeSelection(selection) || selection.isCollapsed()) return false;
           event.preventDefault();
@@ -91,13 +98,14 @@ export const FloatingToolbarPlugin = ({ features }: { features: ReadonlySet<Edit
     [editor, canLink],
   );
 
-  if (!state || (!shownMarks.length && !canLink)) return null;
+  if (!state || (!shownMarks.length && !canLink && !actions.length)) return null;
 
   return createPortal(
     <FloatingToolbar
       state={state}
       marks={shownMarks}
       canLink={canLink}
+      actions={actions}
       linkEditing={linkEditing}
       onToggleMark={(format) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)}
       onStartLinkEdit={() => setLinkEditing(true)}
@@ -122,6 +130,7 @@ interface FloatingToolbarProps {
   state: ToolbarState;
   marks: readonly Mark[];
   canLink: boolean;
+  actions: readonly EditorSelectionAction[];
   linkEditing: boolean;
   onToggleMark: (format: TextFormatType) => void;
   onStartLinkEdit: () => void;
@@ -130,13 +139,11 @@ interface FloatingToolbarProps {
   onRemoveLink: () => void;
 }
 
-const toolbarHeight = 40;
-const toolbarGap = 8;
-
 export const FloatingToolbar = ({
   state,
   marks,
   canLink,
+  actions,
   linkEditing,
   onToggleMark,
   onStartLinkEdit,
@@ -148,9 +155,7 @@ export const FloatingToolbar = ({
   const [invalid, setInvalid] = useState(false);
   const { l } = usePage();
 
-  // Above the selection, or below it when the selection sits at the top of the viewport.
-  const above = state.rect.top - toolbarHeight - toolbarGap;
-  const top = above >= toolbarGap ? above : state.rect.bottom + toolbarGap;
+  const top = toolbarTopOf(state.rect, globalThis.matchMedia?.("(pointer: coarse)").matches === true);
   const center = state.rect.left + state.rect.width / 2;
 
   // Its width is known only once drawn, so the horizontal clamp lands after layout and before paint.
@@ -164,6 +169,7 @@ export const FloatingToolbar = ({
   return (
     <div
       ref={ref}
+      data-editor-overlay=""
       className={cn(
         "fixed flex items-center gap-1 rounded-md border border-foreground/10 bg-background p-1 shadow-lg",
         editorOverlayLayer,
@@ -222,6 +228,14 @@ export const FloatingToolbar = ({
             >
               {l("shared.editor-unlink")}
             </button>
+          ) : null}
+          {actions.length ? (
+            <>
+              {marks.length || canLink ? <span className="mx-1 h-5 w-px bg-foreground/20" /> : null}
+              {actions.map((action) => (
+                <Fragment key={action.key}>{action.render()}</Fragment>
+              ))}
+            </>
           ) : null}
         </>
       )}
