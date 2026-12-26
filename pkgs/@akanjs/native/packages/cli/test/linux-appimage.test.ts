@@ -5,9 +5,14 @@ import { appRun, desktopEntry } from "../src/platforms/linux-appimage.ts";
 // CLI-9: a Linux AppImage of the app folder.
 
 describe("the Linux AppImage", () => {
-  test("its launcher entry names the app, its icon, the window it matches and the link schemes it opens", () => {
+  test("its launcher entry names the app, its icon, the window it matches and what it opens", () => {
     expect(
-      desktopEntry({ id: "com.acme.board", name: "Board\nSign", fileName: "board", schemes: ["board", "board-dev"] }),
+      desktopEntry({
+        id: "com.acme.board",
+        name: "Board\nSign",
+        fileName: "board",
+        mimeTypes: "x-scheme-handler/board;image/png;",
+      }),
     ).toBe(
       [
         "[Desktop Entry]",
@@ -18,11 +23,11 @@ describe("the Linux AppImage", () => {
         "StartupWMClass=com.acme.board",
         "Terminal=false",
         "Categories=Utility;",
-        "MimeType=x-scheme-handler/board;x-scheme-handler/board-dev;",
+        "MimeType=x-scheme-handler/board;image/png;",
         "",
       ].join("\n"),
     );
-    expect(desktopEntry({ id: "com.acme.board", name: "Board", fileName: "board", schemes: [] })).not.toContain(
+    expect(desktopEntry({ id: "com.acme.board", name: "Board", fileName: "board", mimeTypes: "" })).not.toContain(
       "MimeType",
     );
   });

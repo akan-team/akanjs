@@ -72,10 +72,17 @@ export interface NativeSsoPolicy {
 export interface UploadOptions {
   // An uploaded picture loses the place it was taken, since anyone who has a file's address may open it; true keeps it.
   keepPhotoPlace?: boolean;
+  // The largest file sent in parts (`startFileUpload`, `st.do.sendFileInParts`), 2 GB unless set and 15 GB at most.
+  // `addFiles` keeps its 100 MB.
+  maxFileBytes?: number;
+  // How long a file sent in parts may take, in hours: 24 unless set, 168 at most.
+  keyHours?: number;
 }
 
 export interface UploadPolicy {
   keepPhotoPlace: boolean;
+  maxFileBytes: number;
+  keyHours: number;
 }
 
 export type ModulesOptions = LibOptions & {
@@ -121,7 +128,13 @@ export const option = new AkanOption<ModulesOptions>()
         callbackSchemes: options.nativeSso?.callbackSchemes ?? [getEnv().appName],
         primaryHostFor: options.nativeSso?.primaryHostFor ?? [],
       } satisfies NativeSsoPolicy,
-      uploadPolicy: { keepPhotoPlace: options.upload?.keepPhotoPlace ?? false } satisfies UploadPolicy,
+      uploadPolicy: {
+        keepPhotoPlace: options.upload?.keepPhotoPlace ?? false,
+        //? A file goes in 1000 parts at the most, and the server takes no part past 16 MB (`ServerLimits`).
+        maxFileBytes: Math.min(options.upload?.maxFileBytes ?? 2 * 1024 ** 3, 15 * 1024 ** 3),
+        //? A sign-out is remembered for seven days, so a key that lived longer would come back to life after it.
+        keyHours: Math.min(options.upload?.keyHours ?? 24, 7 * 24),
+      } satisfies UploadPolicy,
     };
   })
   //? The framework keys `by: "account"` on the token's own id, so every session of one person would count apart.

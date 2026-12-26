@@ -1,0 +1,20 @@
+{
+  "id": "media-session",
+  "apiVersion": 1,
+  "methods": ["update", "stop"],
+  "events": ["action"],
+  "codegen": true,
+  "web": null,
+  "ios": null,
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.mediasession.MediaSessionPlugin",
+    "pageScript": "./src/page.ts",
+    "permissions": [
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "android.permission.WAKE_LOCK"
+    ],
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.mediasession.MediaPlaybackService\" android:exported=\"false\" android:foregroundServiceType=\"mediaPlayback\" />"
+  }
+}

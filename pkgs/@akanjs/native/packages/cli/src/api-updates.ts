@@ -87,7 +87,7 @@ export function packUpdate(
       nativeApi: info.nativeApi.hash,
       sequence: 0,
       bundle: "",
-      files: writeWebBundle(out, ctx.webDir, ctx.html, ctx.env),
+      files: writeWebBundle(out, ctx.webDir, ctx.pages, ctx.env),
     });
     writeFileSync(join(out, PACK_TEMPLATE), `${JSON.stringify(manifest, null, 2)}\n`);
     return { manifest, out };

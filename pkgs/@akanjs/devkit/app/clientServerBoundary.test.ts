@@ -39,6 +39,8 @@ describe("ClientServerBoundary", () => {
       "env/env.server.ts",
       "main.ts",
       "client.ts",
+      "background.ts",
+      "lib/book/background.ts",
     ];
     for (const file of files)
       expect([file, ClientServerBoundary.isClientFile(file)]).toEqual([file, covered(`apps/a/${file}`)]);

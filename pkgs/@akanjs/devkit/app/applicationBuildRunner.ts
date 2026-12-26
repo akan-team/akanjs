@@ -306,6 +306,7 @@ export class ApplicationBuildRunner {
     return await typecheck.run(
       [
         "../../main.ts",
+        "../../background.ts",
         "../../server.ts",
         "../../client.ts",
         "../../page/**/*.ts",

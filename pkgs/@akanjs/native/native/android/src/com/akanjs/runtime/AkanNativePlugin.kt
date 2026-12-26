@@ -2,6 +2,7 @@
 package com.akanjs.runtime
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -278,13 +279,24 @@ internal class AkanNativePermissionHistory(context: android.content.Context) {
     }
 }
 
+/** Something that needs the screen was asked for in the background page. */
+class AkanNativeNoWindow(what: String) : IllegalStateException("$what needs a window on the screen")
+
 /** What the shell offers to a plugin. */
 class AkanNativePluginContext internal constructor(
     val pluginId: String,
-    val activity: Activity,
+    /** The application, there in the background page too: for whatever needs no window. */
+    val app: Context,
+    private val window: Activity?,
     val webView: WebView,
     private val host: Host,
 ) {
+    /** false in the background page (background plugin), where only plugins with `windowless` in their manifest run. */
+    val hasWindow: Boolean get() = window != null
+
+    /** The call is answered with UNSUPPORTED when it has none. */
+    val activity: Activity get() = window ?: throw AkanNativeNoWindow(pluginId)
+
     internal interface Host {
         fun emit(plugin: String, event: String, data: Any?)
         fun registerFile(file: File, mime: String): JSONObject

@@ -54,7 +54,7 @@ describe("WebSurfaceParts", () => {
     const { context, parts } = partsOf();
     const ask = (pathname: string) => {
       const url = new URL(`http://localhost${pathname}`);
-      return parts.image(new Request(url), url);
+      return parts.answer(new Request(url), url);
     };
 
     expect(ask("/en/docs")).toBeNull();

@@ -39,7 +39,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Arguments arrive decoded and type-checked by the generated SecureStoragePluginSpec (PL-10).
  */
 class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePluginSpec {
-    private val prefs = context.activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = context.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-secure-storage") }
     private var key: SecretKey? = null // worker thread only
 

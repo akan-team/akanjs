@@ -14,6 +14,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/lib/share-extension.ts";
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 
@@ -45,6 +46,54 @@ const KOTLIN = [
   "AkanNativeEndRules.kt",
   "AkanNativeVectors.kt",
 ].map((f) => join(REPO, "native/android/src/com/akanjs/runtime", f));
+
+/** The incoming plugin's reading of a shared text (SharedText.kt) over plugins/incoming/test/vectors/shared-text.json. */
+async function kotlinSharedText(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const { texts, types, opened } = (await Bun.file(
+    join(REPO, "plugins/incoming/test/vectors/shared-text.json"),
+  ).json()) as {
+    texts: { in: string; text: string | null; url: string | null }[];
+    types: { accepts: string[]; mime: string; taken: boolean }[];
+    opened: { name: string; reported: string; type: string | null }[];
+  };
+  const k = (v: string | null) => (v === null ? "null" : JSON.stringify(v).replace(/\$/g, "\\$"));
+  const main = join(work, "incoming", "SharedTextMain.kt");
+  mkdirSync(join(work, "incoming"), { recursive: true });
+  writeFileSync(
+    main,
+    `import com.akanjs.plugins.incoming.SharedText
+import kotlin.system.exitProcess
+
+fun main() {
+    val texts = listOf<Pair<String, Pair<String?, String?>>>(
+${texts.map((c) => `        ${k(c.in)} to (${k(c.text)} to ${k(c.url)}),`).join("\n")}
+    )
+    val types = listOf<Triple<List<String>, String, Boolean>>(
+${types.map((c) => `        Triple(listOf(${c.accepts.map(k).join(", ")}), ${k(c.mime)}, ${c.taken}),`).join("\n")}
+    )
+    val kinds = listOf("application/vnd.example.board" to listOf("board"), "image/*" to listOf("png", "jpg"))
+    val opened = listOf<Triple<String, String, String?>>(
+${opened.map((c) => `        Triple(${k(c.name)}, ${k(c.reported)}, ${k(c.type)}),`).join("\n")}
+    )
+    val wrong = texts.filter { (shared, parts) -> SharedText.split(shared) != parts }.map { "$it, not \${SharedText.split(it.first)}" } +
+        types.filter { (accepts, mime, taken) -> SharedText.takesType(accepts, mime) != taken }.map { it.toString() } +
+        opened.filter { (name, reported, type) -> SharedText.openedType(kinds, name, reported) != type }.map { it.toString() }
+    wrong.forEach { println("FAIL shared text $it") }
+    println("kotlin shared text: \${texts.size + types.size + opened.size - wrong.size}/\${texts.size + types.size + opened.size}")
+    exitProcess(if (wrong.isEmpty()) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "incoming", "incoming.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/incoming/android/SharedText.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "SharedTextMainKt"], env)
+  );
+}
 
 function swift(): boolean {
   writeFileSync(join(work, "AkanNativeVectorData.swift"), swiftVectorData(true));
@@ -143,6 +192,23 @@ exit(failed == 0 ? 0 : 1)
   return (
     run(["xcrun", "swiftc", "-swift-version", "6", join(REPO, "plugins/http/ios/HttpUrl.swift"), main, "-o", exe]) &&
     run([exe])
+  );
+}
+
+/** The same shared texts in Swift, and all of the iPhone's share extension but its screen. */
+function swiftIncoming(): boolean {
+  const exe = join(work, "swift-incoming");
+  const sources = shareExtensionSources().filter((file) => !file.endsWith("AkanShareController.swift"));
+  const test = join(REPO, "plugins/incoming/test");
+  return (
+    run(["xcrun", "swiftc", "-swift-version", "6", ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
+    run([
+      exe,
+      join(test, "vectors/shared-text.json"),
+      shareActivationRule({ text: true, links: true, files: ["image/*", "application/pdf"] }),
+      shareActivationRule({ links: true }),
+      shareActivationRule({ files: ["image/*"] }),
+    ])
   );
 }
 
@@ -504,8 +570,10 @@ exit(failed == 0 ? 0 : 1)
 const which = process.argv[2];
 let ok = true;
 try {
+  if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && ok;
+  if (!which || which === "swift")
+    ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && swiftIncoming() && ok;
   if (!which || which === "kotlin")
     ok =
       (await kotlin()) &&

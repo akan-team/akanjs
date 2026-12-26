@@ -11,7 +11,7 @@ import com.akanjs.runtime.AkanNativeVoidReply
  * Arguments arrive decoded and checked by the generated PreferencesPluginSpec (PL-10).
  */
 class PreferencesPlugin(context: AkanNativePluginContext) : PreferencesPluginSpec {
-    private val prefs = context.activity.getSharedPreferences("akan-native.preferences", Context.MODE_PRIVATE)
+    private val prefs = context.app.getSharedPreferences("akan-native.preferences", Context.MODE_PRIVATE)
 
     override fun get(args: PreferencesGetArgs, reply: AkanNativeReply<PreferencesGetResult>) {
         if (valid(args.key, reply)) reply.resolve(PreferencesGetResult(value = prefs.getString(args.key, null)))

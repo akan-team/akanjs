@@ -37,6 +37,8 @@ export interface PushMessage {
   body?: string;
   /** The payload's own keys: APNs userInfo without "aps", FCM data. */
   data: Record<string, unknown>;
+  /** It arrived earlier, in an app with a `push` handler in its `background.ts` that could not take it then. */
+  late?: boolean;
 }
 
 export interface PushAction {

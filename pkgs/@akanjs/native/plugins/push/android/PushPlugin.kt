@@ -1,6 +1,9 @@
 package com.akanjs.plugins.push
 
 import android.Manifest
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -12,12 +15,15 @@ import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.RemoteMessage
+import com.akanjs.runtime.AkanNativeBackground
+import com.akanjs.runtime.AkanNativeBackgroundWork
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePermission
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
 import java.lang.ref.WeakReference
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
@@ -31,6 +37,9 @@ import kotlin.concurrent.thread
  *   the first listener (C2).
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
  *   notification of our own whose tap works the same way.
+ * - With no page in front a message goes to the app's background page, if that has a handler for it, in a job: Firebase
+ *   leaves its service only seconds. What the handler could not take is told as `late` to the next page in front
+ *   that listens.
  * - POST_NOTIFICATIONS is asked for on Android 13+; before, notifications are allowed unless turned off.
  */
 class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec {
@@ -38,6 +47,21 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     private val events = PushEvents(context)
     private val manager = app.getSystemService(NotificationManager::class.java)
     private val listening = HashSet<String>()
+    private var visible = true // the shell creates plugins while the activity is being resumed
+
+    private val lifecycle = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            visible = true
+            tellKept()
+        }
+
+        override fun onActivityStopped(activity: Activity) { visible = false }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
+    }
 
     private val look = PushLook(app)
 
@@ -45,9 +69,11 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         Router.plugin = WeakReference(this)
         tapOf(context.activity.intent)?.let(Router.pendingActions::add)
         look.createConfiguredChannel()
+        context.activity.registerActivityLifecycleCallbacks(lifecycle)
     }
 
     override fun destroy() {
+        context.activity.unregisterActivityLifecycleCallbacks(lifecycle)
         if (Router.plugin?.get() === this) Router.plugin = null
     }
 
@@ -128,6 +154,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
 
     override fun startListening(event: String) {
         listening.add(event)
+        if (event == "received") tellKept()
         if (event == "action") {
             for (action in Router.pendingActions) events.action(action)
             Router.pendingActions.clear()
@@ -140,14 +167,27 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         listening.remove(event)
     }
 
+    private fun tellKept() {
+        if (!visible || "received" !in listening) return
+        for (kept in AkanNativeBackground.page?.takeKept(PUSH).orEmpty()) {
+            val data = kept.optJSONObject("data") ?: JSONObject()
+            events.received(PushMessage(id = text(kept, "id"), title = text(kept, "title"), body = text(kept, "body"), data = data.keys().asSequence().associateWith { data.get(it) }, late = true))
+        }
+    }
+
     private fun tokenChanged(token: String) {
         if ("token" in listening) events.token(PushToken(token = token, provider = PushProvider.FCM, platform = PushTokenPlatform.ANDROID))
         else Router.keepToken(app, token)
     }
 
-    private fun received(message: RemoteMessage) {
+    private fun text(json: JSONObject, key: String): String? = if (json.isNull(key)) null else json.optString(key)
+
+    private val hears get() = "received" in listening && inFront()
+
+    /** [tell]: false when the background page is told instead. */
+    private fun received(message: RemoteMessage, tell: Boolean) {
         val notification = message.notification
-        if ("received" in listening) events.received(PushMessage(id = message.messageId, title = notification?.title, body = notification?.body, data = message.data))
+        if (tell && "received" in listening) events.received(messageOf(message))
         if (notification != null && Router.showInFront && !Router.excepted(message.data)) showInFront(message, notification)
     }
 
@@ -235,8 +275,24 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         fun message(context: Context, message: RemoteMessage) {
             main.post {
                 val target = plugin?.get()
-                if (target != null) target.received(message) else Log.i("AkanNative", "push: message ${message.messageId} arrived without a page")
+                val away = if (target?.hears == true) null else AkanNativeBackground.pageFor(PUSH)
+                away?.post(AkanNativeBackgroundWork(PUSH, messageOf(message).toAkanNative()), network = true)
+                if (target != null) target.received(message, tell = away == null)
+                else if (away == null) Log.i("AkanNative", "push: message ${message.messageId} arrived without a page")
             }
+        }
+    }
+
+    private companion object {
+        const val PUSH = "push"
+
+        fun messageOf(message: RemoteMessage) =
+            PushMessage(id = message.messageId, title = message.notification?.title, body = message.notification?.body, data = message.data)
+
+        fun inFront(): Boolean {
+            val info = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(info)
+            return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         }
     }
 }

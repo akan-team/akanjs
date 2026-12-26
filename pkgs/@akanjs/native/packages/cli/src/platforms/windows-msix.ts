@@ -13,7 +13,9 @@
 
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { FileType } from "../../../core/src/fileTypes.ts";
 import { STARTUP_TASK, toastActivator } from "../../../desktop/src/msix.ts";
+import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { iconArt } from "../lib/icons.ts";
 import { blank, drawOver, resize } from "../lib/image.ts";
@@ -37,6 +39,7 @@ export interface MsixManifest extends MsixIdentity {
   exe: string;
   locales: readonly string[];
   schemes: readonly string[];
+  fileTypes: readonly Pick<FileType, "name" | "extensions">[];
   /** The name of the StartupTask of an app that can start at login. */
   startupTask?: string;
   /** The COM class a click on a notification calls, in an app that shows some. */
@@ -50,6 +53,18 @@ const extensions = (app: MsixManifest): string => {
       (scheme) => `        <uap3:Extension Category="windows.protocol">
           <uap3:Protocol Name="${escapeXml(scheme)}" Parameters="&quot;%1&quot;"/>
         </uap3:Extension>
+`,
+    ),
+    //? The name is the package's own for the group, in lower case and without a space.
+    ...app.fileTypes.map(
+      ({ name, extensions: endings }, i) => `        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="type${i}" MultiSelectModel="Document" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>${escapeXml(name)}</uap:DisplayName>
+            <uap:SupportedFileTypes>
+${endings.map((ending) => `              <uap:FileType>.${ending}</uap:FileType>`).join("\n")}
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
 `,
     ),
     ...(app.startupTask
@@ -191,6 +206,7 @@ export async function buildMsix(ctx: BuildContext, dir: string): Promise<string>
       exe: `${app.fileName}.exe`,
       locales: app.locales,
       schemes: config.deepLinks.schemes,
+      fileTypes: documentTypes(config.incoming?.documents),
       ...(uses("autostart") ? { startupTask: STARTUP_TASK } : {}),
       ...(uses("local-notifications") || uses("push") ? { toastActivator: toastActivator(app.id) } : {}),
     }),

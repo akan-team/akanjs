@@ -266,7 +266,7 @@ final class GeolocationPlugin: NSObject, GeolocationPluginSpec, CLLocationManage
     }
 }
 
-private extension GeolocationPosition {
+extension GeolocationPosition {
     /// A CLLocation reduced to Sendable values where the delegate call arrives.
     init(_ location: CLLocation) {
         let vertical = location.verticalAccuracy > 0

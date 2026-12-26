@@ -135,6 +135,13 @@ jobs:
         run: bun run runAkan typecheck util && bun run runAkan typecheck shared
         env:
           AKAN_TYPECHECKER: tsc
+      # The env files a checkout lacks are no hindrance: the sync each check starts with writes them with defaults that type-check.
+      - name: Typecheck each app with its tests
+        if: ${{ !cancelled() }}
+        run: |
+          red=0
+          for app in akan minimal groupedroot; do bun run runAkan typecheck "$app" || red=1; done
+          exit "$red"
 
   packages:
     name: Packed packages
@@ -436,7 +443,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      # --fast skips the typecheck, which fails on the empty env files a fresh checkout seeds; the size gates read only bundles.
+      # --fast skips the typecheck, which the typecheck job does; the size gates read only bundles.
       # The metafile lets a failing entry of the size gate list the inputs that put the most bytes into it.
       - run: bun run runAkan build minimal --fast
         env:

@@ -29,8 +29,16 @@ final class AkanNativeAppDelegate: UIResponder, UIApplicationDelegate {
     /// A push with content-available (a silent push, or one the app handles in the background).
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        let handled = AkanNativeRemoteNotifications.shared.received(userInfo)
-        completionHandler(handled ? .newData : .noData)
+        let remote = AkanNativeRemoteNotifications.shared
+        let inFront = application.applicationState != .background
+        if inFront, remote.received(userInfo) { return completionHandler(.newData) }
+        if remote.away?(userInfo, completionHandler) == true { return }
+        completionHandler(!inFront && remote.received(userInfo) ? .newData : .noData)
+    }
+
+    /// The system finished transfers of a background URLSession while the app was not running or suspended.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        AkanNativeAppServices.shared.sessionHandlers[identifier] = completionHandler
     }
 
     /// The scene delegate is given in code, not by class name in Info.plist (swiftc does not
@@ -70,6 +78,8 @@ final class AkanNativeAppServices {
     private(set) var bundleSelections = 0
     /// Windows (view controllers) made in this process.
     var windows = 0
+    /// By URLSession identifier: the plugin that owns the session calls it once it has heard every event.
+    var sessionHandlers: [String: () -> Void] = [:]
     private var started = false
     private var bundleChosen = false
 
@@ -90,10 +100,10 @@ final class AkanNativeSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // A cold start by URL delivers it here, not to openURLContexts (react-native RCTReactNativeFactory.mm);
         // a universal link (deepLinks.domains) comes as a browsing-web user activity instead.
         let universal = connectionOptions.userActivities.first { $0.activityType == NSUserActivityTypeBrowsingWeb }?.webpageURL
-        let url = connectionOptions.urlContexts.first?.url ?? universal
-        guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(url) }
+        let urls = connectionOptions.urlContexts.map(\.url) + [universal].compactMap { $0 }
+        guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(urls.first) }
         show(in: windowScene)
-        AkanNativeLinks.shared.connected(url.flatMap { claimed($0) ? nil : $0 })
+        AkanNativeLinks.shared.connected(urls.filter { !claimed($0) }.first)
     }
 
     /// Whether a plugin took the link as its own answer (AkanNativePlugin.claimsLink).
@@ -201,6 +211,8 @@ final class AkanNativeRemoteNotifications {
     private var onRegistration: [ObjectIdentifier: (Result<Data, any Error>) -> Void] = [:]
     /// The window whose plugin takes background deliveries (the latest); returns whether it took one.
     private var receiver: (owner: ObjectIdentifier, take: ([AnyHashable: Any]) -> Bool)?
+    /// Set at launch by the push plugin, for a push no page in front takes: false when the app has no background page.
+    var away: (([AnyHashable: Any], @escaping (UIBackgroundFetchResult) -> Void) -> Bool)?
 
     func registered(_ result: Result<Data, any Error>) {
         lastRegistration = result

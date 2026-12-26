@@ -240,6 +240,8 @@ class AkanNativeBridge(private val webView: WebView) {
         }
         try {
             plugin.handle(call)
+        } catch (e: AkanNativeNoWindow) {
+            call.reject(AkanNativeErrorCode.UNSUPPORTED, "$pluginId.$method needs a window on the screen")
         } catch (e: Exception) {
             Log.e(TAG, "$pluginId.$method failed", e)
             call.reject(AkanNativeErrorCode.INTERNAL, e.toString())

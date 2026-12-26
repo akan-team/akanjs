@@ -1081,6 +1081,7 @@ export interface WebAppManifest {
     icons?: WebAppManifestIcon[];
     categories?: string[];
     screenshots?: WebAppManifestIcon[];
+    fileHandlers?: WebAppManifestFileHandler[];
     [key: string]: unknown;
 }
 
@@ -3447,6 +3448,14 @@ interface ViewWrapperProps {
     modelId: string;
     modal?: null | string;
     resets?: null | string[];
+}
+
+interface WebAppManifestFileHandler {
+    action: string;
+    accept: {
+        [mime: string]: string | string[];
+    };
+    [key: string]: unknown;
 }
 
 interface WebSocketEndpointsProps {

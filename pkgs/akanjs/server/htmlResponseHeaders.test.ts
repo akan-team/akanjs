@@ -40,6 +40,7 @@ import { RouteCacheTally } from "./shared/routeCacheTally";
 import { SsrInlineScripts } from "./shared/ssrInlineScripts";
 import { HtmlResultCache } from "./web/htmlResultCache";
 import { RscWorker } from "./web/rscWorkerHost";
+import { SharedLinkPage } from "./web/sharedLinkPage";
 import { createSubRouteIndexResponse, createSystemPageResponse } from "./web/systemPages";
 import { WebCsrSurface } from "./web/webCsrSurface";
 import { WebDocumentRoute } from "./web/webDocumentRoute";
@@ -418,6 +419,14 @@ const responseClasses: Record<string, { env: typeof production; scripts: number;
     scripts: 0,
     get: async () => OAuthErrors.page(400, "Invalid request", "x"),
   },
+  "the page that takes what another app shares": {
+    env: production,
+    scripts: 1,
+    get: async () => {
+      const request = new Request("http://localhost/en?akan-share-text=x");
+      return SharedLinkPage.answer(request, new URL(request.url)) ?? new Response(null, { status: 599 });
+    },
+  },
 };
 
 describe("HTML response classes", () => {
@@ -594,6 +603,13 @@ describe("HTML response classes", () => {
         "reporting-endpoints": 'akan-csp="/_akan/csp-report"',
         "x-content-type-options": "nosniff",
         "x-frame-options": "SAMEORIGIN",
+      },
+      "the page that takes what another app shares": {
+        "cache-control": "no-store",
+        "content-security-policy":
+          "default-src 'none'; script-src 'sha256-<script of this page>'; frame-ancestors 'none'; base-uri 'none'",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
       },
       "the devtools unlock page": {
         "cache-control": "no-store",
@@ -872,6 +888,7 @@ describe("HTML response classes", () => {
       "oauth/OAuthErrors.ts",
       "remote/RemoteSource.ts",
       "routing/webSurfaceHold.ts",
+      "web/sharedLinkPage.ts",
       "web/systemPages.tsx",
       "web/webRouteContext.ts",
     ]);

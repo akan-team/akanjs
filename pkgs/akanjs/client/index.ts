@@ -1,3 +1,11 @@
+export {
+  type BackgroundEvent,
+  type BackgroundHandlers,
+  type BackgroundKind,
+  type BackgroundResult,
+  type BackgroundRun,
+  background,
+} from "./background";
 export { BreakpointWatch } from "./BreakpointWatch";
 export { ClientRouteError, type ClientRouteErrorCode } from "./clientRouteError";
 export {
@@ -241,9 +249,10 @@ export { scriptHashes, scriptNonce } from "./scriptPolicy";
 export { serverKeyOf } from "./serverKey";
 export { type SetServerOriginOption, setServerOrigin } from "./serverOrigin";
 export { sharedContext } from "./sharedContext";
+export { shareTarget } from "./shareTarget";
 export { type ShellMessage, ShellState, type ShellStateValue } from "./shellState";
 export { secretStorage, storage } from "./storage";
-export { type TransitionType, transitionTypes } from "./transitionTypes";
+export { isClosingTransition, type TransitionType, transitionTypes } from "./transitionTypes";
 export { type AllDictionary, type Dictionary, Translator } from "./translator";
 export {
   type DataAction,

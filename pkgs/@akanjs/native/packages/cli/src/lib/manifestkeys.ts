@@ -22,6 +22,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "scope",
     "defaultScope",
     "dependencies",
+    "windowless",
   ],
   ios: [
     "methods",
@@ -53,6 +54,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "minSdk",
     "launched",
     "res",
+    "pageScript",
   ],
   desktop: ["methods", "events", "web", "module", "unsupported"],
   macos: ["infoPlist"],

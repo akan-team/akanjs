@@ -1,0 +1,18 @@
+{
+  "id": "account",
+  "apiVersion": 1,
+  "methods": ["set", "left"],
+  "events": [],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "AccountPlugin",
+    "privacyApis": { "UserDefaults": ["CA92.1"] }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.account.AccountPlugin"
+  }
+}

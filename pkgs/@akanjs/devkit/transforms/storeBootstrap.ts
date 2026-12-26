@@ -54,7 +54,7 @@ export class StoreBootstrap {
     specifier: string,
     exports: BarrelExportMap,
     names: string[] = [],
-    { perModule = false }: { perModule?: boolean } = {},
+    { perModule = false, stores = true }: { perModule?: boolean; stores?: boolean } = {},
   ): string[] | null {
     if (!/^@(?:apps|libs)\/[^/]+\/client$/.test(specifier)) return null;
     const page = exports.get("usePage");
@@ -65,7 +65,7 @@ export class StoreBootstrap {
       return [specifier];
     const pageOnly = perModule || (names.length > 0 && names.every((name) => PAGE_ONLY_NAMES.has(name)));
     if (pageOnly && page.subpath !== descriptors.subpath) return [page.subpath];
-    return [...new Set([descriptors.subpath, store.subpath])];
+    return stores ? [...new Set([descriptors.subpath, store.subpath])] : [descriptors.subpath];
   }
 
   static #lines(specifiers: string[]): string[] {

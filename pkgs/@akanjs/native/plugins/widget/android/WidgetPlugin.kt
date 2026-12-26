@@ -14,12 +14,12 @@ import org.json.JSONObject
  * `widgets.kinds` entry; setTemplate and setData store what it draws and redraw the kind's placed widgets.
  */
 class WidgetPlugin(private val context: AkanNativePluginContext) : WidgetPluginSpec {
-    private val app: Context = context.activity.applicationContext
+    private val app: Context = context.app
     private val events = WidgetEvents(context)
     private var listening = false
 
     init {
-        instance = WeakReference(this)
+        if (context.hasWindow) instance = WeakReference(this)
     }
 
     override fun startListening(event: String) {
@@ -101,7 +101,7 @@ class WidgetPlugin(private val context: AkanNativePluginContext) : WidgetPluginS
         /** A tap the provider queued while the app runs: the page hears it now, not at its next listen. */
         fun tapped() {
             val plugin = instance?.get() ?: return
-            plugin.context.activity.runOnUiThread { plugin.drain() }
+            plugin.context.runOnMain { plugin.drain() }
         }
     }
 }

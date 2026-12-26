@@ -72,6 +72,16 @@ object AkanNativeApp {
         return active?.let { AkanNativeUpdates.bundleDirectory(it.bundle) }
     }
 
+    /**
+     * The folder of the bundle a page has confirmed, for the background page: never one on trial, which only a page on
+     * the screen may confirm. null: the APK's own. Counts as no launch.
+     */
+    fun confirmedRoot(): File? {
+        if (!AkanNativeFeatures.UPDATES) return null
+        AkanNativeUpdates.init(context)
+        return AkanNativeUpdates.confirmedRoot()
+    }
+
     // ---------------------------------------------------------------- FileRefs (PL-7)
 
     private val files = ConcurrentHashMap<String, Pair<File, String>>()

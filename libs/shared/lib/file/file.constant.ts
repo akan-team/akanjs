@@ -1,6 +1,7 @@
 import { formatBytes } from "@libs/util/common";
 import { dayjs, enumOf, ID, Int } from "akanjs/base";
 import { type ProtoFile, via } from "akanjs/constant";
+import { FileParts } from "../__scalar/fileParts/fileParts.constant";
 
 export class FileStatus extends enumOf("fileStatus", ["active", "uploading", "failed"] as const) {}
 
@@ -21,6 +22,9 @@ export class FileObject
     progress: field(Int).optional(),
     status: field(FileStatus, { default: "uploading" }),
     uploader: field.hidden(ID).optional(), // user whose session uploaded it; empty for admin, server-side and older files
+    parts: field.hidden(FileParts).optional(), // only of a file sent in parts
+    partsUntil: field.hidden(Date).optional(), // end of its upload key
+    joiningUntil: field.hidden(Date).optional(), // the instance putting the parts together has it to itself until then
   }))
   implements ProtoFile {}
 

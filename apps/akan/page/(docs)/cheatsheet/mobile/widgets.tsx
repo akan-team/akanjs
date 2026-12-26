@@ -166,14 +166,14 @@ export default page()
                   en: (
                     <span>
                       <strong>A device build needs an App Group.</strong> Add <code>group.&lt;bundle id&gt;</code> (or{" "}
-                      <code>widgets.appGroup</code>) to the App IDs of the app and of{" "}
+                      <code>native.appGroup</code>) to the App IDs of the app and of{" "}
                       <code>&lt;bundle id&gt;.widgets</code>, with a profile for each.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>기기 빌드에는 App Group이 필요합니다.</strong> 앱과 <code>&lt;bundle id&gt;.widgets</code>{" "}
-                      App ID에 <code>group.&lt;bundle id&gt;</code>(또는 <code>widgets.appGroup</code>)를 추가하고 각각
+                      App ID에 <code>group.&lt;bundle id&gt;</code>(또는 <code>native.appGroup</code>)를 추가하고 각각
                       프로파일을 만듭니다.
                     </span>
                   ),

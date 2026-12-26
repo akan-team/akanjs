@@ -40,6 +40,7 @@ export interface PushMessage {
     title?: string;
     body?: string;
     data: Record<string, unknown>;
+    late?: boolean;
 }
 
 export type PushPermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
