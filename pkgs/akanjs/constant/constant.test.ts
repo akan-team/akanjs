@@ -510,6 +510,25 @@ describe("ConstantRegistry", () => {
     expect(sent.byTeam).toEqual({ a: ["x", "y"] });
   });
 
+  test("serializes a map inside a map's values, which JSON would write as an empty object", () => {
+    class Tally extends via((f) => ({ counts: f(Map, { of: Int }), at: f(Date) })) {}
+    ConstantRegistry.buildScalar("tally", Tally, { Tally });
+    const Board = via((f) => ({
+      tallies: f(Map, { of: Tally as unknown as typeof PrimitiveScalar }),
+      rounds: f(Map, { of: [Tally as unknown as typeof PrimitiveScalar] }),
+      days: f(Map, { of: Date }),
+    }));
+    const at = "2026-01-02T03:04:05.000Z";
+    const tally = () => ({ counts: new Map([["a", 1]]), at: dayjs(at) });
+    const wire = { counts: { a: 1 }, at };
+    const board = { tallies: new Map([["x", tally()]]), rounds: new Map([["x", [tally()]]]), days: new Map() };
+    const sent = { tallies: { x: wire }, rounds: { x: [wire] }, days: {} };
+
+    for (const value of [board, new Board(board as never)])
+      for (const type of ["object", "input"] as const)
+        expect(JSON.parse(JSON.stringify(serialize(Board, 0, value, type, {})))).toEqual(sent);
+  });
+
   test("serializes a map that toJSON made a plain object, as a stored relation's document is read", () => {
     const Room = via((f) => ({ reads: f(Map, { of: Int }) }));
 
