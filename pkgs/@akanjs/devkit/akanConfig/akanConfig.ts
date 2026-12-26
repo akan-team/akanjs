@@ -429,6 +429,7 @@ export class AkanAppConfig implements AppConfigResult {
     check(settings.desktop?.msix, nativeKeys.msix, `${where}.desktop.msix`, "msix");
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
+    check(settings.localNetwork, nativeKeys.localNetwork, `${where}.localNetwork`, "localNetwork");
     check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
     check(

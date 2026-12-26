@@ -174,6 +174,14 @@ export default page()
         }),
       },
       {
+        key: "localNetwork",
+        type: "{ access?: boolean }",
+        desc: l.trans({
+          en: "`access: true` for an app that connects to devices or a server on the same network.",
+          ko: "같은 네트워크의 기기나 서버에 연결하는 앱은 `access: true`로 둡니다.",
+        }),
+      },
+      {
         key: "indexPath",
         type: "string",
         default: "/",
@@ -509,6 +517,14 @@ export default page()
             desc: l.trans({
               en: "Opens the user's calendar with a filled-in event, with no permission.",
               ko: "권한 없이 내용을 채운 일정을 사용자의 캘린더에 엽니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "local-network",
+            desc: l.trans({
+              en: "Asks whether the app may reach the local network. Brought by `localNetwork`.",
+              ko: "로컬 네트워크를 써도 되는지 묻습니다. `localNetwork`가 가져옵니다.",
             }),
             marks: byName,
           },

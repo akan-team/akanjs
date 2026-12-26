@@ -164,6 +164,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Local Network", ko: "로컬 네트워크" }),
+            href: "/cheatsheet/mobile/local-network",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
             href: "/cheatsheet/mobile/purchase",
             audience: "both",

@@ -82,7 +82,8 @@ describe("what the page is told a phone can do (PL-4)", () => {
     for (const { plugin } of asking) {
       const { declarations } = readPluginSpec(plugin.dir);
       const type = [...declarations.values()].find((d) => d.name.endsWith("PermissionState"));
-      const listed = type?.kind === "alias" && type.type.kind === "literal" ? [...type.type.values] : [];
+      const values = type?.kind === "alias" && type.type.kind === "literal" ? type.type.values : [];
+      const listed = values.filter((state) => state !== "unknown"); // iOS's answer where it tells none
       expect(listed.sort(), plugin.manifest.id).toEqual([...states].sort());
     }
   });

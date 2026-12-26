@@ -1,0 +1,17 @@
+{
+  "id": "local-network",
+  "apiVersion": 1,
+  "methods": ["checkPermission", "requestPermission"],
+  "events": [],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "LocalNetworkPlugin"
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.localnetwork.LocalNetworkPlugin"
+  }
+}

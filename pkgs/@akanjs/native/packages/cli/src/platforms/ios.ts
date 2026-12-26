@@ -37,6 +37,7 @@ import {
   type SigningQuery,
 } from "../lib/iossigning.ts";
 import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
+import { localNetworkPlist } from "../lib/local-network.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { iosNameProblems } from "../lib/names.ts";
 import {
@@ -203,11 +204,15 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   writeFileSync(
     join(appPath, "Info.plist"),
     toPlist(
-      iosInfoPlist(plugins, config.usageDescriptions, permissionPlist(config.permissions, "ios", config.app.name), {
-        base,
-        app: config.native?.ios?.infoPlist,
-        owned: IOS_OWNED_KEYS,
-      }),
+      iosInfoPlist(
+        plugins,
+        config.usageDescriptions,
+        {
+          ...permissionPlist(config.permissions, "ios", config.app.name),
+          ...localNetworkPlist(config.localNetwork, config.app.name),
+        },
+        { base, app: config.native?.ios?.infoPlist, owned: IOS_OWNED_KEYS },
+      ),
     ),
   );
   // O5-3: the app's files for the bundle (sounds, fonts, …) at their logical places.

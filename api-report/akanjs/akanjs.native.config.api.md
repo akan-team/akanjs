@@ -3,7 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.19.0";
+export declare const API_VERSION = "0.20.0";
 
 /** @internal */
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
@@ -237,6 +237,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    localNetwork?: LocalNetworkConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -255,6 +256,7 @@ export interface AppFeatures {
     updates: boolean;
     widgets: boolean;
     liveActivities: boolean;
+    localNetwork: boolean;
 }
 
 /** @internal */
@@ -325,6 +327,10 @@ export interface DmgConfig {
 export interface LiveActivitiesConfig {
     kinds: string[];
     frequentUpdates?: boolean;
+}
+
+export interface LocalNetworkConfig {
+    access?: boolean;
 }
 
 export type NativeValue = NativeValue[] | boolean | number | string | {
