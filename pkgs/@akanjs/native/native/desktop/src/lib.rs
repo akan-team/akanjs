@@ -2086,8 +2086,11 @@ impl Windows {
         }
         let has_pid: bool = msg_send![wk, respondsToSelector: sel!(_webProcessIdentifier)];
         let pid: i32 = if has_pid { msg_send![wk, _webProcessIdentifier] } else { 0 };
-        if pid > 0 && kill(pid, 9) == 0 {
-          return Ok("null".into());
+        if pid > 0 {
+          return match kill(pid, 9) {
+            0 => Ok("null".into()),
+            _ => Err("UNSUPPORTED: the App Sandbox does not let the app end its page's process".into()),
+          };
         }
         let can: bool = msg_send![wk, respondsToSelector: sel!(_killWebContentProcess)];
         if !can {

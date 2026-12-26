@@ -389,6 +389,7 @@ export interface MacosBuild {
     signing?: MacosSigning;
     notarize?: MacosNotarization;
     dmg?: boolean;
+    sandbox?: boolean;
     pkg?: boolean;
     pkgSigning?: MacosSigning;
 }

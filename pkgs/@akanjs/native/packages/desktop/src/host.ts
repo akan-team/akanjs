@@ -148,6 +148,8 @@ interface HostBoot {
 interface HostCounters {
   /** Web content processes that ended (the self-test's $host.gone). */
   gone: number;
+  /** Why the shell did not end the page's process as $host.crash asked. */
+  crashRefused?: string;
   /** $host.hang calls that were cancelled (the self-test's cancel check). */
   cancels: number;
 }
@@ -231,14 +233,14 @@ function hostBuiltins(host: {
         // Dev builds: ends this window's web content process (N2); the shell loads the page again.
         setTimeout(
           () =>
-            void shell("webview.crashForTest", { window }).catch((e: unknown) =>
-              console.error("[akan-native] crash for test:", e),
-            ),
+            void shell("webview.crashForTest", { window }).catch((e: unknown) => {
+              counters.crashRefused = String(e);
+            }),
           100,
         );
         return;
       }
-      if (req.method === "gone" && boot.dev) return { count: counters.gone };
+      if (req.method === "gone" && boot.dev) return { count: counters.gone, refused: counters.crashRefused };
       // Dev builds: a burst of coalescing $host.tick events, then the answer (the coalesce check).
       if (req.method === "burst" && boot.dev) {
         const count = Number((req.args as { count?: number } | undefined)?.count ?? 0);

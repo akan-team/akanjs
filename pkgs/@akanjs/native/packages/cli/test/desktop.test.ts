@@ -5,7 +5,13 @@ import { join } from "node:path";
 import type { AkanNativeConfig } from "../src/api.ts";
 import { type BuildProfile, prepare } from "../src/lib/prepare.ts";
 import { projectFromConfig } from "../src/lib/project.ts";
-import { markPackaged, NATIVE_DIR, shellSourceDigest, writeDesktopResources } from "../src/platforms/desktop.ts";
+import {
+  markPackaged,
+  markSandboxed,
+  NATIVE_DIR,
+  shellSourceDigest,
+  writeDesktopResources,
+} from "../src/platforms/desktop.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-desktop-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -99,6 +105,10 @@ describe("desktop resources", () => {
     writeFileSync(file, JSON.stringify({ v: 1, app: { id: "dev.test" }, plugins: {} }));
     markPackaged(file, "deb");
     expect(read()).toEqual({ v: 1, app: { id: "dev.test", packagedAs: "deb" }, plugins: {} });
+
+    writeFileSync(file, JSON.stringify(boot(["getState", "check", "download", "apply", "setChannel", "reset"], {})));
+    markSandboxed(file);
+    expect(read()).toEqual(boot(["getState", "check", "reset"], { sandboxed: true }));
   });
 
   test("the page knows an app nobody attends, which asks no question", async () => {

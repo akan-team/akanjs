@@ -28,6 +28,7 @@ export const BOOLEAN_FLAGS = [
   "installer",
   "sign",
   "notarize",
+  "sandbox",
 ];
 
 /** Flags of every build: the app, the env mode (.env.<mode>), the profile, the web build. */
@@ -45,12 +46,13 @@ export const BUILD_FLAGS = [
   "arch",
   "sign",
   "notarize",
+  "sandbox",
 ];
 /** Flags of launching a build (web server, simulators, emulators). */
 export const LAUNCH_FLAGS = ["port", "host", "open", "headless", "device", "avd"];
 
-export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--package <deb|pkg|msix>] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
-export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>]`;
+export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--package <deb|pkg|msix>] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize] [--sandbox]`;
+export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>] [--sandbox]`;
 
 /** What `--package` makes on each platform. */
 const PACKAGES: Partial<Record<TargetPlatform, string>> = { linux: "deb", macos: "pkg", windows: "msix" };
@@ -125,6 +127,8 @@ export async function buildOptionsFromArgs(
       "--package is deb for linux (Debian and Ubuntu), pkg for macos (what device management installs) and msix for windows (the Microsoft Store and device management)",
       2,
     );
+  if (args.flags.sandbox === true && platform !== "macos")
+    throw new CliError("--sandbox is for macos: it signs the app for the App Sandbox, to try it in there", 2);
   const distribution = requestedDistribution(platform, profile, {
     sign: args.flags.sign === true,
     notarize: args.flags.notarize === true,
@@ -174,6 +178,7 @@ export async function buildOptionsFromArgs(
               ...distribution.macos,
               ...(args.flags.installer === true ? { dmg: true } : {}),
               ...(packageAs === "pkg" ? { pkg: true } : {}),
+              ...(args.flags.sandbox === true ? { sandbox: true } : {}),
             },
           }
         : {}),
