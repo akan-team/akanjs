@@ -502,10 +502,10 @@ export default page()
             desc: l.trans({
               en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
               ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
-              }),
-              marks: byName,
-            },
-            {
+            }),
+            marks: byName,
+          },
+          {
             name: "sqlite",
             desc: l.trans({
               en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
