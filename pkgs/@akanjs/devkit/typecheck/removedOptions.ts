@@ -10,27 +10,27 @@ interface DeclaredOption {
   value: unknown;
 }
 
-//? `bun check` blames the tsconfig it was handed for an option one above it sets, and words the `paths` that replace
-//? `baseUrl` from there: for an app that is a generated file nobody edits.
+//? `bun check` and `bun lint` blame the project's tsconfig for an option one above it sets, and `bun check` words the
+//? `paths` that replace `baseUrl` from there: for an app that is a generated file nobody edits.
 export class RemovedOptions {
   static readonly #removed = /^Option '(\w+)(?:=[^']*)?' has been removed/;
-  static readonly #pathsHint = /("paths": \{"\*": \[")([^"]*)\/\*("\]\})/;
-  static readonly #barePath = "TS5090";
+  static readonly #barePath = /^Non-relative paths are not allowed/;
 
   static placed(record: TypecheckRecord, root: string): TypecheckRecord[] {
     if (!record.file) return [record];
     const blamed = path.join(root, record.file);
-    if (record.code === RemovedOptions.#barePath) return RemovedOptions.#barePathsOf(record, blamed, root);
+    if (RemovedOptions.#barePath.test(record.message)) return RemovedOptions.#barePathsOf(record, blamed, root);
     const [, option] = record.message.match(RemovedOptions.#removed) ?? [];
     const declared = option ? RemovedOptions.#declaredIn(blamed, option) : null;
     if (!declared) return [record];
-    const message = record.message.replace(
-      RemovedOptions.#pathsHint,
-      (_, before: string, from: string, after: string) =>
-        `${before}${RemovedOptions.#relative(declared.file, path.resolve(path.dirname(blamed), from))}/*${after}`,
-    );
+    const message = option === "baseUrl" ? RemovedOptions.#withPaths(record.message, declared) : record.message;
     const { line, col } = declared;
     return [{ ...record, file: RemovedOptions.#nameOf(root, declared.file), line, col, message }];
+  }
+
+  static #withPaths(message: string, { file, value }: DeclaredOption) {
+    const from = RemovedOptions.#relative(file, path.resolve(path.dirname(file), String(value)));
+    return `${message.split("\n")[0]}\n  Use '"paths": {"*": ["${from}/*"]}' instead.`;
   }
 
   //? Each path is resolved from `baseUrl` as long as one is set, and from the tsconfig itself once it is gone.
