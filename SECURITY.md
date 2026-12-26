@@ -17,5 +17,8 @@ extension and the files under `infra/`.
 
 ## Which versions get fixes
 
-Today fixes, security fixes included, go into the newest 4.x release line only, which npm tags `latest`. An app on an
-older version gets a fix by upgrading; the [upgrade page](https://akanjs.com/docs/intro/upgrade) lists what changes.
+Fixes, security fixes included, go into the newest 4.x release, which npm tags `latest`. An app on an older version gets
+a fix by upgrading; the [upgrade page](https://akanjs.com/docs/intro/upgrade) lists what changes.
+
+No earlier major has a promised period of fixes. When one gets a security fix all the same, the advisory names its
+version, and npm tags it `latest-<major>`: `latest-3` is the newest 3.x. `latest` never moves back to it.

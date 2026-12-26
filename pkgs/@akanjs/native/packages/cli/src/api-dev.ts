@@ -1,4 +1,5 @@
 import { cpSync, mkdirSync, rmSync, watch } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import type { DesktopOs } from "../../core/src/boot.ts";
 import type { AkanNativeConfig } from "./config.ts";
@@ -90,34 +91,82 @@ function projectOf(options: DevOptions, config: AkanNativeConfig): Project {
   }
 }
 
-function watchApp(
+const LOOK_EVERY_MS = 2000;
+const SETTLED_AFTER_MS = 200;
+
+/** Each accepted file of the app, with the time and size it was last written with. */
+async function filesOf(appDir: string, recursive: boolean, accept: (name: string) => boolean) {
+  const files = new Map<string, string>();
+  const walk = async (folder: string): Promise<void> => {
+    for (const entry of await readdir(join(appDir, folder), { withFileTypes: true }).catch(() => [])) {
+      const name = folder + entry.name;
+      if (!accept(name)) continue;
+      if (entry.isDirectory()) {
+        if (recursive) await walk(`${name}/`);
+        continue;
+      }
+      const written = await lstat(join(appDir, name)).catch(() => null);
+      if (written) files.set(name, `${written.mtimeMs} ${written.size}`);
+    }
+  };
+  await walk("");
+  return files;
+}
+
+/**
+ * Tells what was saved since it was called, from `start` on. The files themselves say what changed, and a report of the
+ * system only makes this look at once: a busy macOS reports a save seconds late, reports what was written shortly before
+ * the watch began, and reports nothing of what was written just after.
+ */
+async function watchApp(
   appDir: string,
   recursive: boolean,
-  accept: (rel: string, path: string) => boolean,
-  onChange: (files: string[]) => Promise<void>,
-): { close(): void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let queue: Promise<void> = Promise.resolve();
-  const changed = new Set<string>();
+  accept: (name: string) => boolean,
+  onChange: (names: string[]) => Promise<void>,
+): Promise<{ start(): void; close(): void }> {
+  let known = await filesOf(appDir, recursive, accept);
+  let reported = true;
+  let closed = false;
+  let wake = () => {};
   const watcher = watch(appDir, { recursive }, (_event, file) => {
-    if (!file) return;
-    const path = resolve(appDir, file);
-    const rel = relative(appDir, path).split(sep).join("/");
-    if (!accept(rel, path)) return;
-    changed.add(rel);
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      queue = queue.then(() => {
-        const files = [...changed];
-        changed.clear();
-        return onChange(files);
-      });
-    }, 200);
+    if (!file || !accept(relative(appDir, resolve(appDir, file)).split(sep).join("/"))) return;
+    reported = true;
+    wake();
   });
+  const reportOrTime = () =>
+    new Promise<void>((next) => {
+      if (reported || closed) return next();
+      const timer = setTimeout(next, LOOK_EVERY_MS);
+      wake = () => {
+        clearTimeout(timer);
+        next();
+      };
+    });
+  const newlyChanged = async () => {
+    const files = await filesOf(appDir, recursive, accept);
+    const written = [...files].filter(([name, last]) => known.get(name) !== last).map(([name]) => name);
+    const gone = [...known.keys()].filter((name) => !files.has(name) && accept(name));
+    known = files;
+    return [...written, ...gone];
+  };
+  const run = async () => {
+    while (!closed) {
+      await reportOrTime();
+      reported = false;
+      const changed = new Set<string>();
+      for (let more = await newlyChanged(); more.length; more = await newlyChanged()) {
+        for (const name of more) changed.add(name);
+        await Bun.sleep(SETTLED_AFTER_MS);
+      }
+      if (changed.size && !closed) await onChange([...changed]);
+    }
+  };
   return {
+    start: () => void run(),
     close() {
+      closed = true;
       watcher.close();
-      clearTimeout(timer);
+      wake();
     },
   };
 }
@@ -229,19 +278,12 @@ export async function gatewaySession(options: DevOptions, warnings: string[]): P
     await start();
     return result;
   };
-  let build: BuildResult;
-  try {
-    build = await launch();
-  } catch (error) {
-    gateway.stop();
-    throw error;
-  }
   const sink = options.log;
   const watcher = options.watch
-    ? watchApp(
+    ? await watchApp(
         appDir,
         false,
-        (rel) => CONFIG_FILE.test(rel),
+        (name) => CONFIG_FILE.test(name),
         (files) =>
           task({ log: sink, signal: options.signal }, async () => {
             log.step(`changed: ${files.join(", ")}, rebuilding`);
@@ -255,6 +297,15 @@ export async function gatewaySession(options: DevOptions, warnings: string[]): P
           }).catch(() => {}),
       )
     : undefined;
+  let build: BuildResult;
+  try {
+    build = await launch();
+  } catch (error) {
+    watcher?.close();
+    gateway.stop();
+    throw error;
+  }
+  watcher?.start();
   return {
     gateway: gateway.url,
     build,
@@ -370,14 +421,15 @@ export async function liveSession(options: DevOptions, warnings: string[]): Prom
     state.ctx = ctx;
   };
 
-  const { result: build, webDir } = await launch(false);
+  let webDir = "";
+  const appDir = resolve(options.appDir);
   const sink = options.log;
   const watcher = options.watch
-    ? watchApp(
-        resolve(options.appDir),
+    ? await watchApp(
+        appDir,
         true,
         // The SPA build writes web.dir: watching it would loop.
-        (rel, path) => !(IGNORED.test(rel) || path === webDir || path.startsWith(webDir + sep)),
+        (name) => !IGNORED.test(name) && !(webDir && `${join(appDir, name)}${sep}`.startsWith(webDir + sep)),
         (files) =>
           task({ log: sink, signal: options.signal }, async () => {
             log.step(`changed: ${files.slice(0, 3).join(", ")}${files.length > 3 ? ` +${files.length - 3}` : ""}`);
@@ -393,6 +445,12 @@ export async function liveSession(options: DevOptions, warnings: string[]): Prom
           }).catch(() => {}),
       )
     : undefined;
+  const { result: build, webDir: builtInto } = await launch(false).catch((error: unknown) => {
+    watcher?.close();
+    throw error;
+  });
+  webDir = builtInto;
+  watcher?.start();
   return {
     ...(url ? { url } : {}),
     build,

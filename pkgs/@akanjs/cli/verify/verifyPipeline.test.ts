@@ -3,14 +3,18 @@ import { mkdir, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
+import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
+import { LibExecutor } from "@akanjs/devkit/executors";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
 import { createTempApp, createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { VerifyDiagnostics } from "@akanjs/devkit/verify/verifyDiagnostics";
 import { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyPipeline } from "./verifyPipeline";
 import { VerifyReport } from "./verifyReport";
 import { VerifyScope } from "./verifyScope";
@@ -187,6 +191,29 @@ describe("VerifyPipeline", () => {
     expect(await linesOf()).toEqual([listed]);
   }, 60_000);
 
+  test("says that types went unchecked after a sync that failed, with a line for each page it refused", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    await linted(root);
+    for (const name of ["about", "team"])
+      await writeText(
+        path.join(root, `apps/demo/page/${name}.tsx`),
+        "export default function Page() {\n  return null;\n}\n",
+      );
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/page/about.tsx" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+
+    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+
+    const [header, ...lines] = VerifyReport.text(result).split("\n");
+    expect(header).toMatch(/sync 2 errors .* typecheck skipped · server skipped · build skipped/);
+    expect(lines[0]).toStartWith("apps/demo/page/about.tsx ");
+    expect(lines[1]).toStartWith("apps/demo/page/team.tsx ");
+    expect(lines[1]).toContain(" route-convention apps/demo/page/team.tsx has no route chain as its default export");
+  }, 60_000);
+
   test("renames a module file's #private methods and drops a legacy-class warning the app's CSS defines", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);
@@ -224,10 +251,11 @@ describe("VerifyPipeline", () => {
     await writeText(path.join(root, changed), "export const value = 1;\n");
     const budgetPath = path.join(root, "apps/demo", RouteJsBudget.fileName);
     await writeJson(budgetPath, { routeJsBrotliKB: { "/:lang": 120 } });
+    const opened = { files: 0, brotliBytes: 0 };
     const { warnings } = await RouteJsBudget.check(
       [
-        { routeId: "/:lang", files: 1, rawBytes: 300_000, brotliBytes: 128_000 },
-        { routeId: "/:lang/new", files: 1, rawBytes: 3_000, brotliBytes: 1_000 },
+        { routeId: "/:lang", files: 1, rawBytes: 300_000, brotliBytes: 128_000, opened },
+        { routeId: "/:lang/new", files: 1, rawBytes: 3_000, brotliBytes: 1_000, opened },
       ],
       { mode: "report", app: "demo", budgetPath, source: "apps/demo/akan.budget.json", environment: "local" },
     );
@@ -264,6 +292,29 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test("warns of the drivers of each app it verifies, which fails nothing", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/common/value.ts"), "export const value = 1;\n");
+    const warning = VerifyDiagnostics.fromMessage("server", "bullmq 6.9.2 is newer", VerifyDrivers.code);
+    const found = spyOn(VerifyDrivers, "found").mockResolvedValue([{ ...warning, severity: "warning" }]);
+    spies.push(found);
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/common/value.ts" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+
+    const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner);
+    const result = await pipeline.run(scope, { build: false });
+
+    expect(found.mock.calls.map(([apps]) => apps.map(({ name }) => name))).toEqual([["demo"]]);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics.map(({ code }) => code)).toEqual([VerifyDrivers.code]);
+  }, 60_000);
+
   test("warns of a changed component's class that the app's stylesheet makes no CSS of", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
@@ -283,6 +334,71 @@ describe("VerifyPipeline", () => {
 
     expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
       'apps/demo/ui/Photo.tsx:1:50 warning akan.style.no-css "aspect-1" reads as a Tailwind class, but apps/demo makes no CSS of it fix: correct the name, declare its token in page/styles.css, or drop it',
+    ]);
+  }, 60_000);
+
+  test.each([
+    ["warns of an endpoint a branch took from the installed builds of a native app", "{ native: {} }", 1],
+    ["says nothing of the endpoints of an app that declares no native", "{}", 0],
+  ])(
+    "%s",
+    async (_, config, count) => {
+      const { root, workspace } = await createTempApp("demo");
+      serverStarts();
+      await linted(root);
+      const changed = "apps/demo/lib/_pay/pay.signal.ts";
+      const signalOf = (name: string) => `import { endpoint, Public } from "akanjs/signal";
+
+export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
+  ${name}: mutation(Boolean, { guards: [Public] }).exec(() => true),
+})) {}
+`;
+      await writeText(path.join(root, "apps/demo/akan.config.ts"), `export default ${config};\n`);
+      await writeText(path.join(root, changed), signalOf("holdInvoice"));
+      const git = (...args: string[]) =>
+        Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+      git("init", "-q", "-b", "main");
+      git("add", "apps");
+      expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
+      await writeText(path.join(root, changed), signalOf("pauseInvoice"));
+      const runner = { typecheck: async () => undefined, build: async () => ({ artifactDir: root }) };
+      const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+      const linesOf = async (lintOnly: boolean) => {
+        const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
+        const text = VerifyReport.text(await pipeline.run(scope, { lintOnly }));
+        return text.split("\n").filter((line) => line.includes("old-build"));
+      };
+
+      expect(await linesOf(false)).toEqual(
+        [
+          `${changed}:4 warning akan.endpoint.old-build installed builds of demo may still call fetch.holdInvoice, which is gone fix: keep it beside the new one, marked \`@deprecated\`, until the request log shows no call of it`,
+        ].slice(0, count),
+      );
+      expect(await linesOf(true)).toEqual([]);
+    },
+    60_000,
+  );
+
+  test("a native folder that cannot be read is a line of the report, for an app that has a native section", async () => {
+    serverStarts();
+    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+    const nativeLinesOf = async (config: string) => {
+      const { root, workspace } = await createTempApp("demo");
+      await linted(root);
+      const changed = "apps/demo/common/value.ts";
+      await writeText(path.join(root, changed), "export const value = 1;\n");
+      await writeText(path.join(root, "apps/demo/akan.config.ts"), `export default { ${config} };\n`);
+      await writeText(path.join(root, "apps/demo/native/helpers/notes.md"), "notes");
+      const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+      const { diagnostics } = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(scope, {
+        build: false,
+      });
+      return diagnostics.filter(({ step }) => step === "native").map(({ message }) => message);
+    };
+
+    expect(await nativeLinesOf("")).toEqual([]);
+    expect(await nativeLinesOf("native: {}")).toEqual([
+      expect.stringContaining("apps/demo/native/helpers has no native-plugin.json"),
     ]);
   }, 60_000);
 
@@ -309,6 +425,107 @@ describe("VerifyPipeline", () => {
 
     expect(result.diagnostics.filter(({ code }) => code === "akan.runtime.whole")).toMatchObject([
       { step: "lint", file: changed, line: 2, severity: "warning", message: expect.stringContaining("kept in `list`") },
+    ]);
+  }, 60_000);
+
+  test("warns of a stored field that changed with no migration, for a lib's model once per app that uses it", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const constantOf = (fields: string) => `import { via } from "akanjs/constant";
+
+export class MemberInput extends via((field) => ({
+  ${fields}
+})) {}
+
+export class MemberObject extends via(MemberInput, (field) => ({})) {}
+
+export class LightMember extends via(MemberObject, ["id"] as const, (resolve) => ({})) {}
+
+export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
+`;
+    const changed = "libs/util/lib/member/member.constant.ts";
+    await writeText(path.join(root, changed), constantOf("nick: field(String),"));
+    await writeText(path.join(root, "apps/demo/main.ts"), 'import { util } from "@libs/util";\nutil();\n');
+    await writeText(path.join(root, "libs/util/index.ts"), "export const util = () => undefined;\n");
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    git("add", "apps", "libs");
+    expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
+    await writeText(path.join(root, changed), constantOf("alias: field(String),"));
+    const runner = { typecheck: async () => undefined, typecheckLibrary: async () => undefined };
+    const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: ["util"], pkgs: [] });
+    const linesOf = async (lintOnly: boolean) =>
+      VerifyReport.text(
+        await new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner).run(scope, {
+          lintOnly,
+        }),
+      )
+        .split("\n")
+        .filter((line) => line.includes("akan.migration"));
+
+    expect(await linesOf(false)).toEqual([
+      `${changed}:4 warning akan.migration.missing Member.nick is gone and alias is new: stored rows keep the old name fix: if renamed, akan create-migration renameMemberNick demo`,
+    ]);
+    expect(await linesOf(true)).toEqual([]);
+
+    await writeText(path.join(root, "apps/demo/script/migration/202601010000_renameMemberNick.ts"), "export {};\n");
+    expect(await linesOf(false)).toEqual([]);
+  }, 60_000);
+
+  test("warns of a changed method whose save can lose a write, in a line that shows the whole call to write instead", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const service = "apps/demo/lib/order/order.service.ts";
+    await writeText(
+      path.join(root, "apps/demo/lib/order/order.document.ts"),
+      `export class Order extends by(cnst.Order) {
+  process() {
+    if (this.status !== "active") throw new Err("order.error.notActive");
+    this.status = "processing";
+    return this;
+  }
+}
+`,
+    );
+    await writeText(
+      path.join(root, service),
+      `export class OrderService extends serve(db.order, () => ({})) {
+  async processOrder(orderId: string) {
+    const order = await this.getOrder(orderId);
+    return await order.process().save();
+  }
+}
+`,
+    );
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    const commit = ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "--allow-empty", "-m", "release"];
+    expect(git(...commit).exitCode).toBe(0);
+    const runner = {
+      typecheck: async () => undefined,
+      build: async () => ({ artifactDir: root, runtimeWarnings: [] }),
+    };
+    const scope = VerifyScope.resolve([{ code: "??", file: service }], { apps: ["demo"], libs: [], pkgs: [] });
+
+    const result = await new VerifyPipeline(
+      workspace,
+      new WorkspaceRunner(),
+      runner as unknown as ApplicationRunner,
+    ).run(scope);
+
+    expect(
+      VerifyReport.text(result)
+        .split("\n")
+        .filter((line) => line.includes("akan.save")),
+    ).toEqual([
+      `${service}:4 warning akan.save.lost-write order.process() checks status before it writes it, so of two at once one is lost fix: this.changeOrder(orderId, (order) => order.process())`,
     ]);
   }, 60_000);
 
@@ -404,6 +621,9 @@ describe("VerifyPipeline", () => {
       );
 
     const lib = await run("libs/util/index.ts");
+    const freshness = (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    expect(freshness.status).toBe("fresh");
+    expect(freshness.targets?.map(({ target }) => target)).toEqual(lib.targets.toSorted());
     expect(check.mock.calls.map(([app]) => app.name)).toEqual(["demo"]);
     expect(lib.ok).toBe(false);
     expect(VerifyReport.text(lib).split("\n").slice(1)).toEqual([
@@ -419,5 +639,36 @@ describe("VerifyPipeline", () => {
       build: "skip",
     });
     expect(builds).toEqual([]);
+  }, 60_000);
+
+  test("leaves a failed sync on record for the target it failed for, beside the ones that passed", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/main.ts"), "export const port = 8282;\n");
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    await mkdir(path.join(root, "libs/util/lib/__scalar"), { recursive: true });
+    const scan = spyOn(LibExecutor.prototype, "scan").mockRejectedValue(new Error("libs/util cannot be read"));
+    const applicationRunner = { build: async () => ({}) } as unknown as ApplicationRunner;
+    const changed = ["libs/util/index.ts", "apps/demo/main.ts"].map((file) => ({ code: "??", file }));
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(
+        VerifyScope.resolve(changed, { apps: ["demo"], libs: ["util"], pkgs: [] }),
+      );
+      expect(result.steps.find((step) => step.name === "sync")?.status).toBe("fail");
+    } finally {
+      scan.mockRestore();
+    }
+
+    expect((await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for util at "),
+      refreshCommand: "akan sync util",
+      targets: [
+        { target: "demo", status: "fresh" },
+        { target: "util", status: "stale" },
+      ],
+    });
   }, 60_000);
 });

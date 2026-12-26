@@ -170,7 +170,7 @@ async openTicket(ticketId: string) {
   const ticket = await this.getTicket(ticketId);
   if (ticket.status !== "active") throw new Error("ticket is not active"); // [!code --]
   if (ticket.status !== "active") throw new Err("ticket.error.notActive"); // [!code ++]
-  return await ticket.open().save();
+  return await ticket.open().save({ refuseOverwrite: true });
 }`,
           },
           {
@@ -780,6 +780,28 @@ async refreshStock() {
         write: l.trans({
           en: "The change its message asks for, in the file it names.",
           ko: "메시지가 가리키는 파일에서, 메시지가 말하는 변경.",
+        }),
+      },
+      {
+        code: "akan.server.long-index",
+        refuses: l.trans({
+          en: "A warning, in an app with `cluster` mode: an indexed `String` that nothing keeps short enough for Postgres.",
+          ko: "`cluster` 모드가 있는 앱의 경고: Postgres 인덱스에 들어갈 만큼 짧다는 보장이 없는 `String`.",
+        }),
+        write: l.trans({
+          en: "The `maxlength` its message names.",
+          ko: "메시지가 말하는 `maxlength`.",
+        }),
+      },
+      {
+        code: "akan.database.driver",
+        refuses: l.trans({
+          en: "A warning: `bullmq`, `ioredis` or `postgres` of a newer major than Akan.js works with.",
+          ko: "경고: Akan.js가 지원하는 것보다 새 메이저 버전인 `bullmq`, `ioredis`, `postgres`.",
+        }),
+        write: l.trans({
+          en: "The `bun add` its message ends with.",
+          ko: "메시지 끝에 나오는 `bun add` 명령.",
         }),
       },
     ];

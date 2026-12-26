@@ -5,6 +5,7 @@ import type { Logger } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { HostContext } from "../../signal/hostContext";
+import { OwnCall } from "../../signal/ownCall";
 import { GatewayConfig } from "../gateway/gatewayConfig";
 import { ChildProcess } from "../lifecycle/childProcess";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
@@ -66,6 +67,7 @@ export class HostedApp {
   #starting: Promise<void> | null = null;
   #stopping: Promise<void> | null = null;
   #ready: ((message: Extract<AkanIpcMessage, { type: "ready" }>) => void) | null = null;
+  #unsignedMcp: Extract<AkanIpcMessage, { type: "ready" }>["unsignedMcp"];
   #open = 0;
   #idleTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #retry = new RestartSchedule({ min: HostedApp.minRetryMs, max: HostedApp.maxRetryMs });
@@ -112,6 +114,10 @@ export class HostedApp {
 
   get pid(): number | null {
     return this.#child?.pid ?? null;
+  }
+
+  get unsignedMcp() {
+    return this.#unsignedMcp;
   }
 
   get open(): number {
@@ -267,7 +273,7 @@ export class HostedApp {
       const startedAt = performance.now();
       child = this.#spawn(entry, socketPath);
       this.#booting = child;
-      const { upstream } = await this.#untilReady(child);
+      const { upstream, unsignedMcp } = await this.#untilReady(child);
       if (upstream?.type !== "unix")
         throw new HostedAppError(
           "hostedAppStartFailed",
@@ -276,6 +282,7 @@ export class HostedApp {
       this.#retry.reset();
       this.#child = child;
       this.#socketPath = socketPath;
+      this.#unsignedMcp = unsignedMcp;
       const startMs = performance.now() - startedAt;
       this.#wake.started(startMs);
       this.#logger.verbose(`Hosted app "${this.name}" started in ${startMs.toFixed(0)}ms (pid ${child.pid})`);
@@ -309,6 +316,8 @@ export class HostedApp {
       cwd: path.resolve(this.#spec.dir),
       env: ChildProcess.env({
         ...this.#spec.env,
+        //? A spec may hand on this process's whole env, and with it the key a gateway gave this server, not the app.
+        [OwnCall.keyEnv]: undefined,
         AKAN_CHILD_SOCKET: socketPath,
         [HostContext.tokenEnv]: this.token,
       }),

@@ -52,11 +52,11 @@ export const Navbar = ({
     });
   }, [registerFrameSlot, height, path]);
   const bar = (
-    <div className={cn("flex size-full items-center gap-2 px-5", back && "pl-14", className)}>
+    <div className={cn("flex size-full items-center gap-2 px-5", back && "ps-14", className)}>
       {left ? <div className="flex shrink-0 items-center gap-1">{left}</div> : null}
       {title ? <div className="min-w-0 flex-1 truncate text-base font-semibold">{title}</div> : null}
       {children}
-      {right ? <div className="ml-auto flex shrink-0 items-center gap-1">{right}</div> : null}
+      {right ? <div className="ms-auto flex shrink-0 items-center gap-1">{right}</div> : null}
     </div>
   );
   const backButton =

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { AkanError } from "akanjs/base";
 import { Scheduler } from "./schedule.adaptor";
 
 const opened: Scheduler[] = [];
@@ -36,9 +37,14 @@ describe("the time zone of a cron", () => {
     expect(await nextOf("0 0 * * *")).toBe(midnight.toISOString().slice(11));
   });
 
-  test("stops the boot when nobody knows it", () => {
-    expect(() =>
-      createScheduler().registerCron("settle", "0 0 * * *", async () => undefined, { timeZone: "Asia/Seul" }),
-    ).toThrow("unknown time zone 'Asia/Seul'");
+  test.each(["Asia/Seul", "+09:00", ""])("stops the boot when nobody knows it: %p", (timeZone) => {
+    let refused: unknown;
+    try {
+      createScheduler().registerCron("settle", "0 0 * * *", async () => undefined, { timeZone });
+    } catch (error) {
+      refused = error;
+    }
+    expect(AkanError.is(refused, "unknownTimeZone")).toBe(true);
+    expect(String(refused)).toContain(`Schedule settle: "${timeZone}" is not a time zone`);
   });
 });

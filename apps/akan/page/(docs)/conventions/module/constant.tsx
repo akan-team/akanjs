@@ -340,8 +340,8 @@ export default page()
         key: "accumulate",
         type: l.trans({ en: "query object", ko: "쿼리 객체" }),
         desc: l.trans({
-          en: "Insight fields only: the condition this counter counts. `{}` counts every match.",
-          ko: "Insight 필드에만 씁니다. 이 카운터가 셀 조건이며, `{}`는 매치 전부를 셉니다.",
+          en: 'Insight fields only: the condition this counter counts. `{}` counts every match, `{ $sum: "price" }` adds a field up.',
+          ko: 'Insight 필드에만 씁니다. 이 카운터가 셀 조건이며, `{}`는 매치 전부를 세고 `{ $sum: "price" }`는 field를 더합니다.',
         }),
       },
     ];

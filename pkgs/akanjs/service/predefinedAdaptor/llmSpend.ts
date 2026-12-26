@@ -1,5 +1,6 @@
 import type { LlmUsage } from "./llm.adaptor";
 
+/** @internal */
 export interface LlmSpent {
   usage?: LlmUsage;
   model?: string;
@@ -8,6 +9,7 @@ export interface LlmSpent {
 }
 
 //? A turn that fails after the provider began answering was still billed for its prompt, so the counts ride the error.
+/** @internal */
 export class LlmSpend {
   //? Errs high: English and code run near four bytes a token, and a Hangul syllable, three bytes, near one token.
   static readonly bytesPerToken = 3;

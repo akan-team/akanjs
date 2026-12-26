@@ -9,9 +9,9 @@ import { useLiveValue } from "../../../packages/react/src/index.ts";
  * `akan-native update publish <platform>` and signed with the key of `akan-native update keygen`.
  *
  * A new bundle first runs on trial: the app calls notifyReady() once it works. A trial that does
- * not confirm within `updates.readyTimeout` (akan-native.config.ts, default 10 s), or that crashes and is
- * launched again, is rolled back to the previous bundle. On a desktop app that carries a server, the
- * trial also waits for that server to answer and stay up.
+ * not confirm within `updates.readyTimeout` (akan-native.config.ts, default 10 s; on a phone only the time in
+ * front counts) is rolled back to the previous bundle. So is one that ended before that, closed or crashed, in
+ * three starts. On a desktop app that carries a server, the trial also waits for that server to answer and stay up.
  */
 export interface UpdateState {
   /** The downloaded bundle running now; null = the one inside the app. */

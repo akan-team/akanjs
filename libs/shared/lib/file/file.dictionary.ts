@@ -168,6 +168,10 @@ export const dictionary = modelDictionary(["en", "ko"])
     ],
     fileEmpty: ["{filename} is empty.", "{filename} 파일이 비어 있습니다."],
     fileReadFailed: ["Failed to read the file data of {filename}", "{filename} 파일 데이터를 읽지 못했습니다"],
+    filesNotErased: [
+      "The storage still holds some of these files: {fileIds}",
+      "저장소에 아직 남아 있는 파일이 있습니다: {fileIds}",
+    ],
     fileTooLarge: [
       "{filename} is larger than the {maxSize}MB upload limit.",
       "{filename} 파일이 업로드 상한 {maxSize}MB를 넘습니다.",
@@ -175,5 +179,8 @@ export const dictionary = modelDictionary(["en", "ko"])
   })
   .translate({
     notSent: ["A file could not be sent. Please send it again.", "보내지 못한 파일이 있습니다. 다시 보내 주세요."],
-    maxFilesExceeded: ["Up to {max} files can be attached here.", "여기에는 파일을 {max}개까지 올릴 수 있습니다."],
+    maxFilesExceeded: [
+      "Up to {max, plural, one {# file} other {# files}} can be attached here.",
+      "여기에는 파일을 {max}개까지 올릴 수 있습니다.",
+    ],
   });

@@ -451,8 +451,8 @@ export default page()
       {
         name: "{ idempotencyKey }",
         desc: l.trans({
-          en: "Runs a mutation once per key and signed-in caller, however often it is sent. With no session, it is never retried.",
-          ko: "로그인한 호출자가 같은 키로 보낸 mutation은 몇 번을 보내도 한 번만 실행됩니다. 세션이 없으면 재시도하지 않습니다.",
+          en: "Runs a mutation once per key and caller. Signed out, use a random UUID; a repeat gets `base.error.alreadyDone`.",
+          ko: "같은 호출자가 같은 키로 보낸 mutation은 한 번만 실행됩니다. 로그아웃 상태면 무작위 UUID를 쓰고, 다시 보내면 `base.error.alreadyDone`을 받습니다.",
         }),
       },
       {

@@ -50,7 +50,7 @@ describe("DictionaryAsset", () => {
     expect(Translator.translateByLocale("ko", "app.title")).toBe("옛 제목");
   });
 
-  test("imports a module whose first fetch failed again under a fresh URL", async () => {
+  test("imports a module whose first fetch failed again under a fresh URL, and once it came asks for it no more", async () => {
     const url = path.join(root, "ja-flaky.js");
     fs.writeFileSync(
       url,
@@ -63,6 +63,9 @@ export default { app: { title: { t: "再試行" } } };`,
     await DictionaryAsset.load(url);
 
     expect(Translator.translateByLocale("ja", "app.title")).toBe("再試行");
+
+    await DictionaryAsset.load(url);
+    expect((globalThis as { __dictFlaky?: number }).__dictFlaky).toBe(2);
   });
 
   test("resolves at once for a page without a dictionary", async () => {
@@ -130,10 +133,10 @@ export default ${JSON.stringify(dictionary)};`,
       const base = writePart("xc", table, { base: "Base" });
       const memo = writePart("xc", table, { memo: "Memo" });
       const user = writePart("xc", table, { user: "User" });
-      await DictionaryAsset.load([base, memo]);
+      await DictionaryAsset.load(`${base},${memo}`);
       const before = evaluations();
 
-      await DictionaryAsset.load([base, user]);
+      await DictionaryAsset.load(`${base},${user}`);
 
       expect(evaluations() - before).toBe(1);
       expect(Translator.translateByLocale("xc", "memo")).toBe("Memo");
@@ -191,8 +194,8 @@ export const table = ${JSON.stringify(path.join(root, "xi-table.js"))}; export c
 export default { memo: { t: "Memo", signal: { getMemo: { t: "Get memo" } } } };`,
       );
 
-      await DictionaryAsset.load([memo, api]);
-      await DictionaryAsset.load([memo, stale]);
+      await DictionaryAsset.load(`${memo},${api}`);
+      await DictionaryAsset.load(`${memo},${stale}`);
 
       expect(Translator.translateByLocale("xi", "memo")).toBe("Memo");
       expect(Translator.translateByLocale("xi", "memo.signal.getMemo")).toBe("Get memo");
@@ -205,14 +208,14 @@ export default { memo: { t: "Memo", signal: { getMemo: { t: "Get memo" } } } };`
       const base = writePart("xh", table, { base: "Base" });
       const late = path.join(root, `xh-late-${++moduleSeq}.js`);
 
-      await expect(DictionaryAsset.load([base, late])).rejects.toThrow();
+      await expect(DictionaryAsset.load(`${base},${late}`)).rejects.toThrow();
       expect(Translator.translateByLocale("xh", "base")).toBe("Base");
       fs.writeFileSync(
         late,
         `export const lang = "xh"; export const table = ${JSON.stringify(table)}; export const groups = ["memo"];
 export default { memo: { t: "Memo" } };`,
       );
-      await DictionaryAsset.load([base, late]);
+      await DictionaryAsset.load(`${base},${late}`);
 
       expect(Translator.translateByLocale("xh", "memo")).toBe("Memo");
     });

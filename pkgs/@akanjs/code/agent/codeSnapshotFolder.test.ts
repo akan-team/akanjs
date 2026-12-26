@@ -55,7 +55,7 @@ describe("a checkpoint store", () => {
     await first.dispose();
     expect(readdirSync(stores)).toHaveLength(1);
     await writeText(file, "export const a = 2;\n");
-    expect((await second.stageRevertAsync())?.restored).toEqual(["a.ts"]);
+    expect((await second.stageRevertAsync(undefined, { all: true }))?.restored).toEqual(["a.ts"]);
     expect(readFileSync(file, "utf8")).toBe("export const a = 1;\n");
     expect(await first.captureAsync("late")).toBeUndefined();
     await second.dispose();
@@ -79,7 +79,7 @@ describe("a checkpoint store", () => {
     const store = new CodeSnapshotStore(work, stores);
     await store.captureAsync("one");
     await Promise.all(files.map((file) => writeText(file, "after\n")));
-    const undone = store.stageRevertAsync();
+    const undone = store.stageRevertAsync(undefined, { all: true });
     //? A file that is being replaced cannot be opened on Windows for a moment.
     const isBack = async (file: string) =>
       (await Bun.file(file)

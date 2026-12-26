@@ -292,7 +292,8 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
 
   async #rewrite(content: string, absPath: string): Promise<string> {
     const rewritten = await this.#rewriteBarrels(content, absPath);
-    return (await this.#narrowObjects(rewritten, absPath)) ?? rewritten;
+    const narrowed = await this.#narrowObjects(rewritten, absPath);
+    return narrowed === null ? rewritten : await this.#rewriteBarrels(narrowed, absPath);
   }
 
   async #rewriteBarrels(content: string, absPath: string): Promise<string> {

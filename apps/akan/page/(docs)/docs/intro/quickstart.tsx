@@ -125,6 +125,14 @@ export default page()
 akan create-workspace myorg --app myapp
 cd myorg`}
           />
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A global akan runs the CLI of the workspace you are in, so one install serves workspaces of any release.",
+                ko: "전역 akan은 지금 있는 워크스페이스의 CLI를 실행하므로, 한 번 설치하면 어떤 릴리스의 워크스페이스에서도 씁니다.",
+              })}
+            </div>
+          </Docs.Description>
         </Scroll.Slide>
         <Divider />
 

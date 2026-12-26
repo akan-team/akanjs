@@ -29,6 +29,7 @@ export class AkanNotFoundError extends AkanError<"notFound"> {
 }
 
 //? Raised below a route after the first byte, a not-found or redirect is the host's to answer; its subtree draws nothing.
+/** @internal */
 export const isRouteControl = (error: unknown) => {
   const digest = (error as { digest?: unknown } | null)?.digest;
   return digest === "AKAN_NOT_FOUND" || (typeof digest === "string" && digest.startsWith("AKAN_REDIRECT"));

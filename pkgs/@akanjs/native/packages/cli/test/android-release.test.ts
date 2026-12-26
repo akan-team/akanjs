@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AkanNativeConfig, validateConfig } from "../src/api.ts";
+import { buildBundleArguments } from "../src/lib/apk.ts";
 import type { BuildContext } from "../src/lib/prepare.ts";
 import { androidAppId } from "../src/platforms/android.ts";
 
@@ -51,6 +52,22 @@ describe("Android release options", () => {
     ).toEqual([]);
     expect(validateConfig({ ...base, android: { googleServices: 42 as unknown as string } }, { appDir: dir })).toEqual([
       expect.stringContaining("android.googleServices must be a path"),
+    ]);
+  });
+
+  test("a release's App Bundle carries the R8 mapping where Play looks for it, a debug build none", () => {
+    expect(buildBundleArguments("obj/base.zip", "out/shop.aab", "obj/mapping.txt")).toEqual([
+      "build-bundle",
+      "--modules=obj/base.zip",
+      "--output=out/shop.aab",
+      "--metadata-file=com.android.tools.build.obfuscation/proguard.map:obj/mapping.txt",
+      "--overwrite",
+    ]);
+    expect(buildBundleArguments("obj/base.zip", "out/shop.aab", null)).toEqual([
+      "build-bundle",
+      "--modules=obj/base.zip",
+      "--output=out/shop.aab",
+      "--overwrite",
     ]);
   });
 });

@@ -2,6 +2,7 @@ import { hkdfSync, randomBytes } from "node:crypto";
 
 //? Every replica that answers for the app holds the same model API key and nobody outside does, so it stands for the
 //? app's servers together. Used only through a one-way derivation with a label of its own, never as a key itself.
+/** @internal */
 export class AgentSecret {
   //? A gateway that checks no key is given a word such as `none`, which anybody would guess.
   static readonly minLength = 32;

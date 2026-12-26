@@ -11,6 +11,7 @@ export interface ServerPolicyResult {
   problems: string[];
 }
 
+/** @internal */
 export const WATCHDOG_DEFAULTS = { intervalMs: 10_000, failures: 3 } as const;
 
 const WATCHDOG_PROBLEM = "watchdog must be { intervalMs, failures }, both whole numbers from 1";
@@ -29,6 +30,7 @@ export function serverPolicyOf(raw: { restart?: unknown; watchdog?: unknown }): 
   return { policy, problems };
 }
 
+/** @internal */
 export function serverPolicyOfSetting(raw: { restart?: unknown; watchdog?: unknown }): ServerPolicyResult {
   const { restart, watchdog } = raw;
   if (watchdog === undefined || watchdog === false) return serverPolicyOf({ restart });

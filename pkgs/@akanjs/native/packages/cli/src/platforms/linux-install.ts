@@ -331,7 +331,7 @@ if [ "$FOUND" = 1 ]; then
     fail "$APP could not be removed"
   # The updater's downloads and its record of this install (a trial, its strikes), as the Windows uninstaller removes
   # them: an install made later is not this one.
-  rm -rf "$DATA/akan-native-updates" "$DATA/akan-native-updates-debug" || :
+  rm -rf "$DATA/akan-native-updates" "$DATA/akan-native-updates-debug" "$DATA/akan-native-ends" || :
 
   if [ -f "$ENTRY" ] && { grep -q -x -F '${INSTALLED_MARKER}' "$ENTRY" || starts_install "$ENTRY"; }; then
     rm -f "$ENTRY"

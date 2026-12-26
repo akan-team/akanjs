@@ -48,7 +48,7 @@ export interface PromptMessage {
   content: PromptContent;
 }
 
-/** A bare string is wrapped into one user message. */
+/** @internal A bare string is wrapped into one user message. */
 export type PromptResult = string | PromptMessage[];
 
 /** Structural, so the framework does not depend on the lib's `File` model. */

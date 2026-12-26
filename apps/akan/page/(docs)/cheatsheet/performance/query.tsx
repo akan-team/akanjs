@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -311,8 +312,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "nested path", ko: "중첩 경로" })}</span>,
         desc: l.trans({
-          en: "A dotted key reaches into a nested object.",
-          ko: "점으로 이은 key로 중첩 객체 안을 봅니다.",
+          en: "A dotted key reaches into a nested object, a `Map` or a list. The next table says how far.",
+          ko: "점으로 이은 key로 중첩 객체나 `Map`, 리스트 안을 봅니다. 어디까지 닿는지는 다음 표에 있습니다.",
         }),
         example: sqlOf(`{ "profile.city": "Seoul" }`, `json_extract(_doc, '$.profile.city') = ?`),
       },
@@ -331,6 +332,44 @@ export default page()
           ko: "직접 쓴 SQL 조각입니다. 괄호로 감싸져 그대로 들어가므로, 쓰는 데이터베이스의 문법으로 씁니다.",
         }),
         example: sqlOf(`q.raw("json_extract(_doc, '$.score') > ?", [minScore])`, `(json_extract(_doc, '$.score') > ?)`),
+      },
+    ];
+
+    const reachRows = [
+      {
+        name: "profile.city",
+        desc: l.trans({
+          en: "A field of an object. A filter and a write reach it.",
+          ko: "객체의 field입니다. 필터와 쓰기 모두 닿습니다.",
+        }),
+      },
+      {
+        name: "tags.0",
+        desc: l.trans({
+          en: "The first element of a list, for a filter, a sort or a sum. A write is refused with `invalidQuery`.",
+          ko: "리스트의 첫 요소입니다. 필터, 정렬, 합계에 쓸 수 있고, 쓰기는 `invalidQuery`로 거부됩니다.",
+        }),
+      },
+      {
+        name: "items.kind",
+        desc: l.trans({
+          en: "Below a list, an id or a single value a filter finds nothing. A write or an upsert's filter is `invalidQuery`.",
+          ko: "리스트나 id, 단일 값의 아래에서 필터는 값을 찾지 못합니다. 쓰기와 upsert의 필터는 `invalidQuery`로 거부됩니다.",
+        }),
+      },
+      {
+        name: "votes.a.b",
+        desc: l.trans({
+          en: "In a `Map` of single values, all after `votes` is one key, dots included.",
+          ko: "단일 값을 담는 `Map`에서는 `votes` 뒤 전체가 점까지 포함해 하나의 key입니다.",
+        }),
+      },
+      {
+        name: "prices.kr.amount",
+        desc: l.trans({
+          en: "In a `Map` of objects, a field of the object under `kr`. One it does not declare is `invalidQuery`.",
+          ko: "객체를 담는 `Map`에서는 `kr`에 있는 객체의 field입니다. 선언하지 않은 field면 `invalidQuery`입니다.",
+        }),
       },
     ];
 
@@ -848,7 +887,9 @@ export class TaskService extends serve(db.task, () => ({})) {
     // → [{ key: { status: "done" }, count: 12, sum: { hours: 40 }, min: {}, max: { updatedAt: Dayjs } }, …]
   }
   async tallyByDay(projectId: string) {
-    return await this.Task.group(this.queryInProject(projectId), { day: { of: "createdAt", utcOffset: 540 } });
+    return await this.Task.group(this.queryInProject(projectId), {
+      day: { of: "createdAt", timeZone: "Europe/Paris" },
+    });
     // → [{ day: "2026-01-05", count: 3, … }, …]
   }
   async newestOfEach(projectIds: string[]) {
@@ -863,16 +904,41 @@ export class TaskService extends serve(db.task, () => ({})) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Groups are made by a text, number, boolean or relation.</strong> A date is grouped with{" "}
-                      <code>day</code>, whose <code>utcOffset</code> is in minutes: 540 cuts days at midnight in Seoul.
-                      Rows without a value form a group whose key is <code>null</code>.
+                      <strong>Groups are made by a text, number, boolean or relation.</strong> Rows without a value form
+                      a group whose key is <code>null</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 날짜는 <code>day</code>로 묶고,{" "}
-                      <code>utcOffset</code>은 분 단위입니다. 540이면 서울의 자정을 기준으로 날짜가 바뀝니다. 값이 없는
-                      행은 key가 <code>null</code>인 그룹이 됩니다.
+                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 값이 없는 행은 key가{" "}
+                      <code>null</code>인 그룹이 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A date is grouped into days with</strong> <code>day</code>. A <code>timeZone</code> cuts
+                      them where its clocks say midnight, on the days they move too. <code>utcOffset</code>, in minutes,
+                      keeps one offset all year. With neither they are UTC days.{" "}
+                      <Link href="/references/akanjs/base#TimeZone" className="text-primary">
+                        TimeZone
+                      </Link>{" "}
+                      gives the bounds of a day, week, month or year there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>날짜는</strong> <code>day</code>로 하루씩 묶습니다. <code>timeZone</code>을 지정하면
+                      그곳의 시계가 자정일 때 날짜가 바뀌고, 서머타임으로 시계가 바뀌는 날도 맞게 나뉩니다.{" "}
+                      <code>utcOffset</code>은 일 년 내내 같은 시차를 분으로 지정합니다. 둘 다 없으면 UTC 날짜입니다. 그
+                      시간대의 하루, 한 주, 한 달, 한 해의 경계는{" "}
+                      <Link href="/references/akanjs/base#TimeZone" className="text-primary">
+                        TimeZone
+                      </Link>
+                      으로 구합니다.
                     </span>
                   ),
                 })}
@@ -1126,6 +1192,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                 />
               </div>
             ))}
+            <Docs.SubSubTitle>{l.trans({ en: "What A Path Reaches", ko: "경로가 닿는 곳" })}</Docs.SubSubTitle>
+            <Docs.IntroTable type={l.trans({ en: "Path", ko: "경로" })} items={reachRows} />
             <Docs.SubSubTitle>
               {l.trans({ en: "Why A JSON Document?", ko: "왜 JSON document인가요?" })}
             </Docs.SubSubTitle>
@@ -1329,6 +1397,27 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
                       <code>{"schema.index({ removedAt: 1, dueAt: 1 })"}</code>이 있으면 <code>dueAt</code>이 지난 것을{" "}
                       <code>createdAt</code> 순으로 볼 때, 맞는 행이 하나도 없든 전부이든 두 인덱스 중 더 짧은 쪽으로
                       읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A sum reads an index that holds its field.</strong> For an insight with{" "}
+                      <code>{'accumulate: { $sum: "price" }'}</code>, put every field it names into one index, the added
+                      one last: with <code>{"schema.index({ removedAt: 1, status: 1, price: 1 })"}</code> SQLite adds up
+                      without opening a document.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>합계는 그 field가 든 인덱스에서 읽습니다.</strong>{" "}
+                      <code>{'accumulate: { $sum: "price" }'}</code>가 있는 insight라면, 거기 나오는 field를 모두 한
+                      인덱스에 넣고 더할 field를 맨 뒤에 둡니다.{" "}
+                      <code>{"schema.index({ removedAt: 1, status: 1, price: 1 })"}</code>이 있으면 SQLite는 document를
+                      열지 않고 더합니다.
                     </span>
                   ),
                 })}

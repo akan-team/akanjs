@@ -1,4 +1,6 @@
 import { AbortSignals } from "./abortSignals";
+import { HomeRedirects } from "./homeRedirects";
+import { OutsideCalls } from "./OutsideCalls";
 import { OutsideRefusal } from "./outsideRefusal";
 import { isJsonContentType } from "./requestOrigin";
 import { trimTrailingSlashes } from "./trimSlashes";
@@ -7,6 +9,8 @@ export interface RestClientOptions {
   baseUrl?: string;
   headers?: HeadersInit;
   timeout?: number;
+  /** A fixed word for the service. On a server its calls are then measured as `outsideCall(name, …)` measures one. */
+  name?: string;
 }
 
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {
@@ -18,12 +22,14 @@ export class RestClient {
   readonly baseUrl: string;
   readonly headers: Headers;
   readonly timeout: number | undefined;
+  readonly name: string | undefined;
 
   constructor(options: string | RestClientOptions = {}) {
     const normalized = typeof options === "string" ? { baseUrl: options } : options;
     this.baseUrl = trimTrailingSlashes(normalized.baseUrl ?? "");
     this.headers = new Headers(normalized.headers);
     this.timeout = normalized.timeout;
+    this.name = normalized.name;
   }
 
   async get<Returns>(url: string, options?: RestRequestOptions): Promise<Returns> {
@@ -53,15 +59,16 @@ export class RestClient {
     const timeout = options.timeout ?? this.timeout;
     const { signal, dispose } = AbortSignals.join([options.signal, timeout ? AbortSignal.timeout(timeout) : undefined]);
     try {
-      const response = await fetch(address, {
-        ...options,
-        method,
-        ...body,
-        headers: this.#makeHeaders(headers, options.headers),
-        signal,
+      return await OutsideCalls.observed(this.name, async () => {
+        const response = await this.#send(address, RestClient.#merged(headers, options.headers), {
+          ...options,
+          method,
+          ...body,
+          signal,
+        });
+        if (!response.ok) throw await RestClient.#refusalOf(method, address, response);
+        return await RestClient.#answerOf<Returns>(response);
       });
-      if (!response.ok) throw await RestClient.#refusalOf(method, address, response);
-      return await RestClient.#answerOf<Returns>(response);
     } finally {
       dispose();
     }
@@ -84,8 +91,20 @@ export class RestClient {
     return `${this.baseUrl}${url.startsWith("/") ? url : `/${url}`}`;
   }
 
-  #makeHeaders(...headersList: Array<HeadersInit | undefined>) {
-    const headers = new Headers(this.headers);
+  //? Security: the shared headers may hold a key, and an address may come from elsewhere, such as an answer's "next"
+  //? link, so they stay with the server of `baseUrl`. A redirect out of it is followed here, as `fetch` drops
+  //? `authorization` there but no key of another name. A browser hides where a redirect leads, so there `fetch` follows.
+  async #send(url: string, named: Headers, init: RequestInit): Promise<Response> {
+    const home = this.baseUrl || url;
+    if (!HomeRedirects.isWithin(home, url)) return await fetch(url, { ...init, headers: named });
+    const headers = RestClient.#merged(this.headers, named);
+    const isFollowed = (init.redirect ?? "follow") === "follow" && typeof window === "undefined";
+    if (!isFollowed || [...this.headers].length === 0) return await fetch(url, { ...init, headers });
+    return await HomeRedirects.fetch(url, { ...init, headers }, { home, outside: named });
+  }
+
+  static #merged(...headersList: Array<HeadersInit | undefined>) {
+    const headers = new Headers();
     for (const headerList of headersList) {
       new Headers(headerList).forEach((value, key) => {
         headers.set(key, value);

@@ -25,5 +25,5 @@ const stAgentic: StAgentic = {
   focus: focusField,
 };
 
-/** Idempotent — `StoreRegistry.build` runs once per merged root, always onto the one instance. */
+/** @internal Idempotent — `StoreRegistry.build` runs once per merged root, always onto the one instance. */
 export const attachAgentic = <T extends object>(instance: T): T & StAgentic => Object.assign(instance, stAgentic);

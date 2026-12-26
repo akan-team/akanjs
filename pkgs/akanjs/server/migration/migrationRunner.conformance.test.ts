@@ -389,6 +389,211 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(Number(lease?.count)).toBe(0);
     });
 
+    test("a refused run is told how long a killed one keeps the lock, and list tells what that one left", async () => {
+      const { driver, table, ledger, runnerOf } = await open();
+      const connection = () => driver.database.getConnection();
+      await seed(table, [["a1", { name: "Kenny" }]]);
+      const runner = runnerOf([entryOf("m1", assignOrg)]);
+      const statusOf = async () => (await runner.list())[0]?.status;
+      const holdSince = async (agoMs: number) => {
+        await connection().prepare(`DELETE FROM "_akan_meta" WHERE "key" = ?`).run(MigrationLock.key);
+        await connection()
+          .prepare(`INSERT INTO "_akan_meta" ("key", "value", "updatedAt") VALUES (?, ?, ?)`)
+          .run(MigrationLock.key, "a killed run", Date.now() - agoMs);
+      };
+      await ledger.insert({
+        id: "killed-run",
+        migrationId: "m1",
+        kind: "apply",
+        status: "running",
+        target: null,
+        checksum: "c1",
+        buildId: null,
+        params: null,
+        planHash: null,
+        summary: null,
+        actor: null,
+        checkpoint: null,
+        startedAt: Date.now() - 20_000,
+        finishedAt: null,
+        error: null,
+      });
+      await new MigrationChangeLog("killed-run", connection).append({
+        table: tableName,
+        id: "a1",
+        op: "update",
+        before: {},
+        after: {},
+      });
+
+      await holdSince(20_000);
+      const refusal = await runner.apply("m1", { fallbackOrg: "o9" }).then(
+        () => "",
+        (error: unknown) => MigrationError.messageOf(error),
+      );
+      expect(refusal).toMatch(/if none is at work, one was killed: try again in (39|40)s/);
+      expect(await statusOf()).toBe("pending");
+      expect(await runnerOf([]).uncarried()).toEqual([]);
+
+      await holdSince(MigrationLock.ttlMs + 1_000);
+      expect(await statusOf()).toBe("partial");
+      expect(await runnerOf([]).uncarried()).toMatchObject([{ id: "m1", status: "partial", runId: "killed-run" }]);
+    });
+
+    test("a release that does not carry an applied migration names it, until it is rolled back", async () => {
+      const { table, runnerOf } = await open();
+      await seed(table, [["a1", { name: "Kenny" }]]);
+      const newer = runnerOf([entryOf("m1", assignOrg)]);
+      const older = runnerOf([]);
+      expect(await older.uncarried()).toEqual([]);
+      const { runId } = await newer.apply("m1", { fallbackOrg: "o9" });
+      expect(await newer.uncarried()).toEqual([]);
+      expect(await older.uncarried()).toEqual([
+        { id: "m1", status: "applied", runId, startedAt: expect.any(Number), buildId: "build-1" },
+      ]);
+      const listed = await MigrationCommand.run(older, MigrationCommand.parse(["list"]));
+      expect(listed.uncarried).toHaveLength(1);
+      expect(MigrationCommand.render(listed, false)).toMatch(
+        /Applied here and not in this release: m1 \(\d{4}-\d\d-\d\d \d\d:\d\d UTC, build build-1\)\./,
+      );
+      await older.rollback("m1");
+      expect(await older.uncarried()).toEqual([]);
+      expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" } });
+    });
+
+    test("a release that does not carry a migration cut off part way names it too, and can take it back", async () => {
+      const { table, runnerOf } = await open();
+      const ids = idsOf(25);
+      await seed(
+        table,
+        ids.map((id) => [id, { title: id }]),
+      );
+      let seenNum = 0;
+      const cut = migration("title becomes heading")
+        .config({ transaction: false, batchSize: 5 })
+        .apply(async ({ table }) => {
+          await table(tableName).rewrite(
+            ({ _doc }) => {
+              if (++seenNum > 12) throw new Error("cut off");
+              return { heading: _doc.title, title: undefined };
+            },
+            { where: { title: { $ne: null } } },
+          );
+        });
+      await expect(runnerOf([entryOf("m1", cut)]).apply("m1")).rejects.toThrow("cut off");
+      expect(await table.count({ heading: { $ne: null } })).toBe(10);
+
+      const older = runnerOf([]);
+      const listed = MigrationCommand.render(
+        await MigrationCommand.run(older, MigrationCommand.parse(["list"])),
+        false,
+      );
+      expect(listed).toContain("Applied in part here and not in this release: m1 (");
+      expect(listed).toContain("rollback <id>");
+      expect((await older.rollback("m1")).runs).toMatchObject([{ reverted: 10, skipped: [] }]);
+      expect(await older.uncarried()).toEqual([]);
+      expect(await table.count({ title: { $ne: null } })).toBe(25);
+    });
+
+    test("a rollback counts the rows the app added since the migration began, which keep their shape", async () => {
+      const { driver, table, runnerOf } = await open();
+      const removals = await createModelTable(driver, "removedConf");
+      await seed(table, [
+        ["a1", { title: "One" }],
+        ["a2", { heading: "Already new" }],
+      ]);
+      await seed(removals, [["b1", { title: "Gone" }]]);
+      let isCut = true;
+      const store = async (to: RawDocumentTable, id: string, _doc: Record<string, unknown>) =>
+        await to.insert({ id, createdAt: Date.now(), updatedAt: Date.now(), removedAt: null, _doc });
+      const renamed = migration("title becomes heading")
+        .config({ transaction: false })
+        .apply(async ({ table: tableOf }) => {
+          const cards = tableOf(tableName);
+          await tableOf("removedConf").remove("b1");
+          await cards.rewrite(({ _doc }) => ({ heading: _doc.title, title: undefined }), {
+            where: { title: { $ne: null } },
+          });
+          if (isCut) throw new Error("cut off");
+          await cards.insert({ heading: "Of the migration" });
+        });
+      const runner = runnerOf([entryOf("m1", renamed)]);
+      const startedAt = Date.now();
+      expect(await codeOf(runner.apply("m1"))).toBe("failed");
+      isCut = false;
+      await store(table, "a3", { title: "Between, by the older release" });
+      await runner.apply("m1");
+      await store(table, "a4", { heading: "By the newer release" });
+      await store(table, "a5", { heading: "By the newer release" });
+      await store(removals, "b2", { title: "Added, but nothing here was reshaped" });
+
+      const { runs, added } = await runnerOf([]).rollback("m1");
+      expect(runs).toMatchObject([
+        { reverted: 2, skipped: [] },
+        { reverted: 2, skipped: [] },
+      ]);
+      expect(added).toEqual([{ table: tableName, rows: 2, since: expect.any(Number) }]);
+      const since = added[0]?.since ?? 0;
+      expect(since).toBeGreaterThanOrEqual(startedAt);
+      const found = await table.find({ createdAt: { $gte: since }, heading: { $ne: null } });
+      expect(found.map(({ id }) => id)).toEqual(["a4", "a5"]);
+      expect(await table.count({ title: { $ne: null } })).toBe(2);
+    });
+
+    test("a rollback of its own that reshapes an added row does not call it left, nor when it is run again", async () => {
+      const { table, runnerOf } = await open();
+      await seed(table, [["a1", { title: "One" }]]);
+      let isCut = true;
+      const renamed = migration("title becomes heading")
+        .config({ transaction: false })
+        .apply(async ({ table }) => {
+          await table(tableName).rewrite(({ _doc }) => ({ heading: _doc.title, title: undefined }));
+        })
+        .rollback(async ({ table }, changes) => {
+          await changes.revertAll();
+          await table(tableName).rewrite(
+            ({ _doc }) => (_doc.keeps ? null : { title: _doc.heading, heading: undefined }),
+            {
+              where: { heading: { $ne: null } },
+            },
+          );
+          if (isCut) throw new Error("cut off");
+        });
+      const runner = runnerOf([entryOf("m1", renamed)]);
+      await runner.apply("m1");
+      for (const [id, keeps] of [
+        ["a2", false],
+        ["a3", true],
+      ] as const)
+        await table.insert({
+          id,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          removedAt: null,
+          _doc: { heading: "Newer", keeps },
+        });
+
+      expect(await codeOf(runner.rollback("m1"))).toBe("failed");
+      isCut = false;
+      expect(await runner.rollback("m1")).toMatchObject({ added: [{ table: tableName, rows: 1 }] });
+      expect((await table.find({ heading: { $ne: null } })).map(({ id }) => id)).toEqual(["a3"]);
+    });
+
+    test("a rollback finds no row added when there is none, and a date kept as text is none", async () => {
+      const { driver, table, runnerOf } = await open();
+      await seed(table, [
+        ["a1", { name: "Kenny", org: "o1" }],
+        ["a2", { name: "Jane" }],
+      ]);
+      if (kind === "sqlite")
+        await driver.database
+          .getConnection()
+          .execute(`UPDATE "${tableName}" SET "createdAt" = '2020-01-01T00:00:00.000Z' WHERE "id" = 'a1'`);
+      const runner = runnerOf([entryOf("m1", assignOrg)]);
+      await runner.apply("m1", { fallbackOrg: "o9" });
+      expect(await runner.rollback("m1")).toMatchObject({ runs: [{ reverted: 1 }], added: [] });
+    });
+
     test("outside one transaction each batch commits with its checkpoint, and the next apply resumes after it", async () => {
       const { table, ledger, runnerOf } = await open();
       const ids = idsOf(25);
@@ -461,6 +666,32 @@ const describeDriver = (kind: SqlDriverKind) => {
       await runner.apply("m1");
       expect(await table.get("a1")).toMatchObject({ _doc: { name: "Kenny", org: "o9" } });
       expect(await store.count({})).toBe(1);
+    });
+
+    test("check counts the rows without a required field, with null in it, and removed ones", async () => {
+      const { driver } = await open();
+      const run = async () =>
+        await MigrationCommand.run(
+          new MigrationRunner([], { database: driver.database }),
+          MigrationCommand.parse(["check"]),
+        );
+      expect(await run()).toEqual({ ok: true, action: "check", fields: [] });
+
+      const rows = await createModelTable(driver, searchConfDatabase.refName);
+      await seed(rows, [["a1", { headline: "whole" }]]);
+      expect(await run()).toEqual({ ok: true, action: "check", fields: [] });
+
+      await seed(rows, [
+        ["a2", { title: "an earlier name" }],
+        ["a3", { headline: null }],
+        ["a4", {}, T0],
+      ]);
+      expect(await run()).toEqual({
+        ok: true,
+        action: "check",
+        fields: [{ table: "searchConf", field: "headline", missing: 3, rows: 4 }],
+      });
+      expect(driver.database.stores()).toEqual([]);
     });
 
     test("indexes lists what the boot kept of an earlier release's indexes, and prune-indexes drops it", async () => {
@@ -847,7 +1078,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.get("a1")).toMatchObject({ _doc: { name: "Kenny" } });
       await markA3("update");
       const [resumed] = (await runner.rollback("m1")).runs;
-      expect(resumed).toMatchObject({ reverted: 1, skipped: [] });
+      expect(resumed).toMatchObject({ reverted: 3, skipped: [] });
       expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" }, a3: { name: "Eve" } });
       expect((await runner.list())[0]?.status).toBe("pending");
     });
@@ -1018,7 +1249,11 @@ const describeDriver = (kind: SqlDriverKind) => {
 
         expect(await codeOf(runner.apply("m1"))).toBe("failed");
         expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" }, a2: { name: "Jane", org: "live" } });
-        expect((await ledger.runsOf("m1"))[0]?.error).toContain("could not serialize");
+        const told = (await ledger.runsOf("m1"))[0]?.error;
+        expect(told).toStartWith(
+          "m1 changed nothing: the app wrote to a row before the migration reached it (could not",
+        );
+        expect(told).toContain(".config({ transaction: false })");
       },
     );
   });

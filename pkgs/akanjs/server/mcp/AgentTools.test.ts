@@ -22,6 +22,7 @@ import {
   serve,
   ServiceModel,
 } from "akanjs/service";
+import { CallerHops } from "../../signal/callerHops";
 import { endpoint } from "../../signal/endpoint";
 import { Exception } from "../../signal/exception";
 import type { Guard, GuardScope } from "../../signal/guard";
@@ -30,7 +31,7 @@ import { internal } from "../../signal/internal";
 import { CallerAccount, type InternalArg, Ip, Machine, Req } from "../../signal/internalArg";
 import { middleware } from "../../signal/middleware";
 import { serverSignal } from "../../signal/serverSignal";
-import type { SignalContext } from "../../signal/signalContext";
+import { SignalContext } from "../../signal/signalContext";
 import { ServiceSignal, SignalRegistry } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
 import { TestFolders } from "../../test/testFolders";
@@ -83,6 +84,12 @@ class ArgReadingGuard implements Guard {
   }
 }
 
+class IpByOffice implements InternalArg<string | null> {
+  getArg(context: SignalContext) {
+    return context.getClientIp({ proxies: "10.0.0.2" });
+  }
+}
+
 class Origin implements InternalArg<string> {
   getArg(context: SignalContext) {
     return context.origin;
@@ -122,6 +129,10 @@ class ToolsEndpoint extends endpoint(serverResolverTestServiceModel, (builder) =
   callerIp: builder
     .query(String, { guards: [Public], nullable: true })
     .with(Ip, { nullable: true })
+    .exec((ip) => ip),
+  callerIpByOffice: builder
+    .query(String, { guards: [Public], nullable: true })
+    .with(IpByOffice, { nullable: true })
     .exec((ip) => ip),
   callerMachine: builder
     .query(String, { guards: [Public], nullable: true })
@@ -418,6 +429,17 @@ describe("AgentTools", () => {
     const forwarded = { "x-forwarded-for": "198.51.100.1", "x-real-ip": "198.51.100.1" };
     expect((await call(ann, "callerIp", {}, { ip: "203.0.113.9", headers: forwarded })).result).toBe("203.0.113.9");
     expect((await call(ann, "callerIp", {}, { headers: forwarded })).result).toBeNull();
+  });
+
+  test("knows no address by another proxy list, since no peer brought the call", async () => {
+    const hops = CallerHops.from(new Headers(), { address: "203.0.113.9" });
+    const headers = { "x-forwarded-for": "203.0.113.9", [CallerHops.header]: CallerHops.sealed(hops) };
+    SignalContext.setHttpPeerResolver(() => null);
+    try {
+      expect((await call(ann, "callerIpByOffice", {}, { ip: "203.0.113.9", headers })).result).toBeNull();
+    } finally {
+      SignalContext.setHttpPeerResolver(null);
+    }
   });
 
   test("spends the endpoint's own rate limit, per pinned ip", async () => {

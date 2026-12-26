@@ -12,7 +12,7 @@ export const DevModeToggle = () => {
   const devMode = st.use.devMode({ agent: false });
   return (
     <div className="flex cursor-pointer items-center">
-      <span className="mr-2 text-sm whitespace-nowrap">{l("base.devMode")}</span>
+      <span className="me-2 text-sm whitespace-nowrap">{l("base.devMode")}</span>
       <Switch
         aria-label={l("base.devMode")}
         checked={devMode}

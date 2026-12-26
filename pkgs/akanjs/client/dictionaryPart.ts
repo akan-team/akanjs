@@ -67,7 +67,7 @@ export class DictionaryPart {
     if (DictionaryPart.has(lang, key)) return true;
     const { mergedByDictionary } = DictionaryPart.#state();
     const current = langDictionaryMap.get(lang) ?? {};
-    const next = DictionaryPart.#mergeNode(current, dict) as Dictionary;
+    const next = DictionaryPart.mergeNode(current, dict) as Dictionary;
     mergedByDictionary.set(next, new Set(mergedByDictionary.get(current)).add(key));
     langDictionaryMap.set(lang, next);
     return true;
@@ -98,13 +98,13 @@ export class DictionaryPart {
   }
 
   //? Copies along the merged path only: the snapshot's own objects stay as imported, for a later replace to reuse.
-  static #mergeNode(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
+  static mergeNode(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
     const next = { ...target };
     for (const [key, value] of Object.entries(source)) {
       const current = next[key];
       next[key] =
         DictionaryPart.#isNode(current) && DictionaryPart.#isNode(value)
-          ? DictionaryPart.#mergeNode(current, value)
+          ? DictionaryPart.mergeNode(current, value)
           : value;
     }
     return next;

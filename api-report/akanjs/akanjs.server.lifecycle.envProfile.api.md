@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare class EnvProfile {
     static readonly key = "AKAN_ENV_PROFILE";
     static readonly carriedKey = "AKAN_BUILD_ENV_PROFILES";

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ts } from "../util/typescript";
 import { GitRevision } from "../workspace/gitRevision";
+import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
 import { BareErrorScanner } from "./bareErrorScanner";
 import { ComponentSizeScanner } from "./componentSizeScanner";
 import { ComponentWriteChainScanner } from "./componentWriteChainScanner";
@@ -166,10 +167,16 @@ export class MaintainabilityContract {
   readonly #scope: MaintainabilityScope;
   readonly #libNames: string[];
   #tree: ReadonlyMap<string, string> | null = null;
-  #sources: WorkspaceSourceFiles | null = null;
+  #sources: WorkspaceSourceFiles | null;
 
-  constructor(workspaceRoot: string, scope: MaintainabilityScope, libNames: string[] = []) {
+  constructor(
+    workspaceRoot: string,
+    scope: MaintainabilityScope,
+    libNames: string[] = [],
+    sources: WorkspaceSourceFiles | null = null,
+  ) {
     this.#workspaceRoot = workspaceRoot;
+    this.#sources = sources;
     this.#git = new GitRevision(workspaceRoot);
     this.#scope = scope;
     this.#libNames = libNames.filter((libName) => scope.type === "app" || libName !== scope.name);
@@ -262,6 +269,20 @@ export class MaintainabilityContract {
     if (!next.isEmpty) await writeFile(this.baselinePath, next.stringify());
     else if (exists) await rm(this.baselinePath, { force: true });
     return { result: next.isEmpty ? (exists ? "removed" : "clean") : "written", violations };
+  }
+
+  /** What to do about a baseline git ignores, or null when it does not. */
+  async ignoredBaselineHint() {
+    const [ignored] = await IgnoredLayerPaths.among(this.#workspaceRoot, [
+      `${this.sysPath}/${MaintainabilityBaseline.fileName}`,
+    ]);
+    return ignored ? IgnoredLayerPaths.hintOf(ignored) : null;
+  }
+
+  /** Why a baseline recorded in another checkout is not in this one, or null when git does not keep it from here. */
+  async lostBaselineNote() {
+    const hint = existsSync(this.baselinePath) ? null : await this.ignoredBaselineHint();
+    return hint && `If another checkout recorded these, its baseline does not reach this one: ${hint}.`;
   }
 
   describe(failures: MaintainabilityFailure[], commands?: MaintainabilityCommands) {

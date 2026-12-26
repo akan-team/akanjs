@@ -58,6 +58,11 @@ const base: LintConfig = {
         "akan/no-raw-palette-class": "error",
       },
     },
+    {
+      files: ["pkgs/akanjs/ui/**/*.ts", "pkgs/akanjs/ui/**/*.tsx"],
+      excludeFiles: testFiles,
+      rules: { "repo/no-physical-direction": "error" },
+    },
     { files: legacyDocs, rules: { ...everyAkanRuleOff, "react-hooks/rules-of-hooks": "off" } },
   ],
 };

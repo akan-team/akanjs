@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { authTokenKey } from "akanjs/common";
 import { HostContext } from "../../signal/hostContext";
+import { HttpPeer } from "../../signal/httpPeer";
 import { AppWsData } from "./appWsData";
 
 Object.assign(process.env, {
@@ -76,12 +77,16 @@ describe("AppWsData", () => {
     expect(handshake().credentialExpiresAt()).toBeNull();
   });
 
-  test("falls back to the socket peer only when nothing proxied the handshake", () => {
-    const data = handshake();
-    const peer = { remoteAddress: "::ffff:198.51.100.7" } as Bun.ServerWebSocket<unknown>;
-
-    expect(data.ip).toBeNull();
-    expect(data.ipOf(peer)).toBe("198.51.100.7");
+  test("keeps the peer of the handshake, which tells a unix socket from a caller no address was read of", () => {
+    expect(handshake().ip).toBeNull();
+    try {
+      for (const peer of [{ address: "::ffff:198.51.100.7", port: 50_000 }, null, undefined]) {
+        HttpPeer.resolver = () => peer;
+        expect(handshake({ "x-real-ip": "203.0.113.10" }).peer).toEqual(peer);
+      }
+    } finally {
+      HttpPeer.resolver = null;
+    }
   });
 
   test("mints one socketId per connection and keeps it across a credential swap", () => {

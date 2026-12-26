@@ -110,8 +110,8 @@ describe("akan.ssr.render-mutation", () => {
     expect(renderOf(`fetch.updateItem(itemId, { title: "x", duringRender: true })`)).toBe(1);
     expect(renderOf(`fetch.updateItem(itemId, { title: "x" }, { duringRender: true })`)).toBe(0);
     expect(renderOf(`fetch.mergeItem(itemId, {}, { duringRender: true } as const)`)).toBe(0);
-    expect(renderOf(`fetch.addItemFiles([], { duringRender: true })`)).toBe(1);
-    expect(renderOf(`fetch.addItemFiles([], undefined, { duringRender: true })`)).toBe(0);
+    expect(renderOf(`fetch.uploadFiles([], "item", { duringRender: true })`)).toBe(1);
+    expect(renderOf(`fetch.uploadFiles([], "item", undefined, { duringRender: true })`)).toBe(0);
     expect(renderOf(`fetch.createItem({ duringRender: true })`)).toBe(1);
     expect(renderOf(`fetch.approveItem(itemId, { "duringRender": true })`)).toBe(0);
     expect(renderOf(`fetch.approveItem(itemId, { duringRender: undefined })`)).toBe(1);

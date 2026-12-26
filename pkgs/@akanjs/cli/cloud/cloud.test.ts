@@ -191,7 +191,12 @@ describe("CloudScript", () => {
     const script = CommandContainer.get(AkanReleaseScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
-    const stableRelease = { version: "4.0.0", sha: "0123456789abcdef0123456789abcdef01234567", notes: "### Major" };
+    const stableRelease = {
+      version: "4.0.0",
+      sha: "0123456789abcdef0123456789abcdef01234567",
+      notes: "### Major",
+      tag: "latest",
+    };
     script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
     script.akanReleaseRunner.checkRelease = async () => {
       recorder.record("checkRelease");
@@ -677,7 +682,7 @@ describe("CloudRunner", () => {
     globalThis.fetch = fetchMock as never;
     const { files, workspace, recorder } = createVersionedWorkspace("3.1.2");
     const refusal =
-      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release.";
+      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release (`--ref release/<major>.x` for a fix of an earlier major).";
 
     try {
       for (const prerelease of ["rc", null]) {

@@ -17,7 +17,6 @@ import {
   type LoggingAdaptor,
   LoggingAdaptorRole,
   OpenaiLlm,
-  PostgresDatabase,
   type QueueAdaptor,
   QueueAdaptorRole,
   RedisCache,
@@ -77,12 +76,16 @@ export const collectPredefinedDependencies = (adaptors: PredefinedAdaptor): Adap
   return [...collectAdaptors(Object.values(adaptors))].filter((adaptor) => !roles.has(adaptor));
 };
 
+//? By its file: an `import()` of the barrel puts everything the barrel names in the chunk.
+const loadPostgresDatabase = async () =>
+  (await import("../../service/predefinedAdaptor/sql/PostgresDatabase")).PostgresDatabase;
+
 // multiple: one SQLite WAL file on a shared host volume, the rest on Redis.
-export const getPredefinedAdaptor = (mode: DatabaseMode = "single"): PredefinedAdaptor => {
+export const getPredefinedAdaptor = async (mode: DatabaseMode = "single"): Promise<PredefinedAdaptor> => {
   if (DatabaseModes.parse(mode, "The database mode") === "single") return predefinedAdaptor;
   return {
     ...predefinedAdaptor,
-    database: mode === "cluster" ? PostgresDatabase : SqliteDatabase,
+    ...(mode === "cluster" ? { database: await loadPostgresDatabase() } : {}),
     cache: RedisCache,
     queue: BullQueue,
     websocket: WebSocketRedisAdaptor,
@@ -108,7 +111,11 @@ export const resolveDatabaseMode = (): DatabaseMode => {
   if (missing.length)
     throw new AkanError(
       "invalidConfig",
-      `The ${mode} database mode imports ${missing.join(", ")}, which this build does not carry. Declare "${mode}" in database.modes of akan.config.ts: akan build bundles the drivers of every declared mode, and akan start installs them.`,
+      `The ${mode} database mode imports ${missing.join(", ")}, ${
+        process.env.AKAN_DATABASE_MODES?.trim()
+          ? `not installed here. In the workspace run \`akan start\`, which offers to install the versions Akan.js works with; beside a build run \`bun install\` in its folder.`
+          : `which this build does not carry. Declare "${mode}" in database.modes of akan.config.ts: akan build bundles the drivers of every declared mode, and akan start installs them.`
+      }`,
     );
   return mode;
 };

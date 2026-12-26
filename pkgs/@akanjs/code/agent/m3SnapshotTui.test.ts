@@ -34,12 +34,12 @@ describe("CodeSnapshotStore", () => {
     expect(patch).toContain("+export const a = 3;");
     expect(patch).toContain("+export const b = 3;");
 
-    const undo1 = await store.stageRevertAsync();
+    const undo1 = await store.stageRevertAsync(undefined, { all: true });
     expect(undo1?.checkpointId).toBe("snap-2");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 2;\n");
     expect(existsSync(path.join(work, "b.ts"))).toBe(false);
 
-    const undo2 = await store.stageRevertAsync();
+    const undo2 = await store.stageRevertAsync(undefined, { all: true });
     expect(undo2?.checkpointId).toBe("snap-1");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 1;\n");
     expect(store.canRedo).toBe(true);
@@ -72,7 +72,7 @@ describe("an undo in a folder that ignores nothing", () => {
     await store.captureAsync("one");
     writeFileSync(record, "first\nsecond\n");
     writeFileSync(path.join(work, "a.ts"), "2\n");
-    expect((await store.stageRevertAsync())?.restored).toEqual(["a.ts"]);
+    expect((await store.stageRevertAsync(undefined, { all: true }))?.restored).toEqual(["a.ts"]);
     expect(readFileSync(record, "utf8")).toBe("first\nsecond\n");
     await store.dispose();
   });

@@ -43,7 +43,7 @@ export class BackgroundPageBuilder {
     const entry = path.join(generatedDir, "background.entry.ts");
     const result = await Bun.build({
       ...options,
-      plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(this.#app, { stores: false })],
+      plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(this.#app, this.#target, { stores: false })],
       entrypoints: [entry],
       files: { [entry]: this.#entryOf(source) },
       root: generatedDir,

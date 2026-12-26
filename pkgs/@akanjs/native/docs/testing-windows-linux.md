@@ -31,8 +31,17 @@ bun scripts/vm/linux.ts --shell        # 컨테이너 안의 셸
   - 빈 비밀번호로 잠금을 푼 gnome-keyring. 로그인 키링이 "default" 컬렉션이 된다.
     - 비밀번호는 한 줄(개행 포함)로 넘긴다. 개행이 없으면 로그인 키링이 생기지 않고, 비밀을 저장하면 오지 않을 비밀번호 창을 기다린다.
 - 가상 화면 조작: 이미지에 `xdotool`(클릭·키)과 ImageMagick `import`(화면 캡처)가 있다. 예: `xdotool mousemove 900 400 click 3; import -window root /tmp/shot.png`. 창 관리자가 없으므로 창 위치는 `xdotool windowmove`로 정한다.
+- PipeWire 카메라: `/dev/video*`가 없는 컨테이너에서는 `gst-launch-1.0 videotestsrc is-live=true ! … ! pipewiresink mode=provide`를 `media.class=Video/Source` 노드로 띄운다. PipeWire 1.6 전에는 읽던 쪽이 끊으면 이 카메라도 끝난다. WebKitGTK는 카메라를 열면서 한 번 끊었다 다시 이으므로, Debian 13의 1.4.2에서는 페이지 프로세스가 거의 매번 죽는다(architecture.md, 카메라 권한 요청). `trixie-backports`의 PipeWire를 쓰거나, 읽는 쪽이 끊겨도 남는 노드를 쓴다.
 - 이미지는 Dockerfile의 해시를 라벨로 가진다. Dockerfile이 바뀌면 `linux.ts`가 다시 빌드한다.
 - 화면을 직접 보고 싶으면: UTM에 Ubuntu 24.04 데스크톱 VM을 만들어 같은 명령을 실행하면 된다. 그 VM에 필요한 패키지는 Dockerfile의 apt 목록과 같다.
+
+## GitHub 호스트 러너 (Linux, Windows)
+
+`nightly-e2e.yml`의 `native-selftest`가 두 OS의 호스트 러너에서 샘플 앱을 빌드하고 셀프테스트를 돌린다. 브랜치에서 하나만 돌리려면 워크플로를 수동 실행하고 `suites`에 `native-selftest`를 적는다.
+
+- 실행 파일은 `scripts/hosted/selftest.ts`다. 러너의 설정을 바꾸므로 GitHub Actions 밖에서는 멈춘다.
+- 러너에 없는 것(프린터 등)은 `scripts/hosted/fixtures/<이름>.ts`가 만든다. `prepare()`가 답한 `AKAN_NATIVE_PUBLIC_*` 값은 셀프테스트의 `env`로 들어가고, `verify()`는 페이지가 스스로 볼 수 없는 결과를 앱이 끝난 뒤에 확인한다.
+- Linux 세션(Xvfb, D-Bus, 키링, 브라우저)은 `scripts/vm/linux-session.ts`로 컨테이너와 같이 쓴다. apt 목록은 `scripts/hosted/packages.txt`다.
 
 ## Windows: VM
 
