@@ -1,5 +1,5 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
-import type { ModelPathRef } from "../../../../document/modelPath";
+import { ModelPath, type ModelPathRef } from "../../../../document/modelPath";
 import type { CreateIndexProps, IndexedSum, SqlDialect, SqlFrag } from "../types";
 import { encodeSqlValue, halvedSql, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
 
@@ -199,13 +199,19 @@ export class SqliteDialect implements SqlDialect {
           : { sql: "json_each.value IS ?", params: [encodeSqlValue(value)] };
         return {
           // `json()` outside the subquery: SQLite 3.54 drops the JSON subtype there, and the array is stored as text.
-          sql: `json_set(${acc}, ${p}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE NOT (${isElement.sql}))))`,
+          sql: `json_set(${acc}, ${this.#openPath(path)}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE NOT (${isElement.sql}))))`,
           params: isElement.params,
         };
       }
       case "setOnInsert":
         return { sql: acc, params: [] };
     }
+  }
+  // For what takes something away: `json_set` would make the object above it where there is none.
+  #openPath(path: ModelPathRef) {
+    const above = ModelPath.stepsOf(path).slice(0, -1);
+    if (!above.length) return this.#path(path);
+    return `CASE json_type(${this.docColumn()}, ${this.#path(above)}) WHEN 'object' THEN ${this.#path(path)} ELSE '$[0]' END`;
   }
   // `json_set` makes a parent that is missing and does nothing under one that is `null`. No object has a `$[0]`.
   openParents(parents: ModelPathRef[]) {
