@@ -32,6 +32,7 @@ thread_local! {
   static SAID: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
   static BUS_OF_SHELL: RefCell<Option<gio::DBusConnection>> = const { RefCell::new(None) };
   static SCRIPT: RefCell<Script> = RefCell::default();
+  static HAS_RADIO: Cell<bool> = const { Cell::new(true) };
 }
 
 pub(super) mod system {
@@ -46,6 +47,10 @@ pub(super) mod system {
 
   pub fn bus_ends_the_app() -> bool {
     BUS_OF_SHELL.with_borrow(|bus| bus.as_ref().is_some_and(gio::DBusConnection::exits_on_close))
+  }
+
+  pub fn has_radio() -> bool {
+    HAS_RADIO.get()
   }
 
   pub fn push_event(json: &str) {
@@ -67,11 +72,11 @@ fn long(uuid: &str) -> String {
   format!("0000{uuid}-0000-1000-8000-00805f9b34fb")
 }
 
-fn config(denied: bool) -> String {
+fn config(denied: bool, services: &str) -> String {
   let deny = if denied { r#"<deny send_destination="org.bluez"/>"# } else { "" };
   format!(
     r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth>
+<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth><servicedir>{services}</servicedir>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/>{deny}</policy></busconfig>"#
   )
 }
@@ -83,7 +88,8 @@ fn connection(address: &str) -> gio::DBusConnection {
 
 struct Bus {
   daemon: Child,
-  file: std::path::PathBuf,
+  /// Its configuration, and the programs it may start.
+  folder: std::path::PathBuf,
   context: glib::MainContext,
   bluez: gio::DBusConnection,
   owner: Option<gio::OwnerId>,
@@ -95,19 +101,21 @@ impl Drop for Bus {
     RADIO.set(None);
     BUS_OF_SHELL.set(None);
     SCRIPT.set(Script::default());
+    HAS_RADIO.set(true);
     let _ = self.daemon.kill();
     let _ = self.daemon.wait();
-    let _ = std::fs::remove_file(&self.file);
+    let _ = std::fs::remove_dir_all(&self.folder);
   }
 }
 
 /// Runs a test with a bus, and BlueZ on it where `runs`.
 fn with_bus(denied: bool, runs: bool, test: impl FnOnce(&mut Bus)) {
   static NEXT: AtomicU32 = AtomicU32::new(0);
-  let file = std::env::temp_dir().join(format!("akan-native-bluez-{}-{}.conf", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-  std::fs::write(&file, config(denied)).unwrap();
+  let folder = std::env::temp_dir().join(format!("akan-native-bluez-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+  std::fs::create_dir(&folder).unwrap();
+  std::fs::write(folder.join("bus.conf"), config(denied, &folder.display().to_string())).unwrap();
   let mut daemon = Command::new("dbus-daemon")
-    .arg(format!("--config-file={}", file.display()))
+    .arg(format!("--config-file={}", folder.join("bus.conf").display()))
     .args(["--nofork", "--print-address=1"])
     .stdout(Stdio::piped())
     .stderr(Stdio::null())
@@ -120,7 +128,7 @@ fn with_bus(denied: bool, runs: bool, test: impl FnOnce(&mut Bus)) {
   own
     .with_thread_default(move || {
       BUS_OF_SHELL.set(Some(connection(address.trim())));
-      let mut bus = Bus { daemon, file, context, bluez: connection(address.trim()), owner: None, calls: Cell::new(0) };
+      let mut bus = Bus { daemon, folder, context, bluez: connection(address.trim()), owner: None, calls: Cell::new(0) };
       if runs {
         bus.start();
       }
@@ -366,6 +374,27 @@ fn without_bluez_the_computer_has_no_bluetooth_until_it_comes() {
     assert_eq!(bus.said(), [r#"{"event":"state","authorization":3,"state":5}"#]);
     assert_eq!(last(bus.op("state", "")), STATE_ON);
   });
+}
+
+/// The bus waits 25 seconds for a BlueZ that systemd does not start.
+#[test]
+fn a_bluez_that_is_there_and_does_not_start_is_no_bluetooth() {
+  with_bus(false, false, |bus| {
+    std::fs::write(bus.folder.join("org.bluez.service"), "[D-BUS Service]\nName=org.bluez\nExec=/bin/sleep 30\n").unwrap();
+    HAS_RADIO.set(false);
+    assert_eq!(last(bus.op("open", "")), STATE_NONE);
+    HAS_RADIO.set(true);
+    assert_eq!(bus.op("state", ""), Vec::<String>::new());
+    assert_eq!(last(bus.waits()), STATE_NONE);
+  });
+}
+
+#[test]
+fn a_bluez_that_systemd_does_not_have_or_may_not_start_is_missing() {
+  for name in ["org.freedesktop.systemd1.NoSuchUnit", "org.freedesktop.systemd1.UnitMasked", "org.freedesktop.DBus.Error.Spawn.ExecFailed"] {
+    assert!(is_missing(name));
+  }
+  assert!(!is_missing("org.freedesktop.DBus.Error.NoReply"));
 }
 
 #[test]

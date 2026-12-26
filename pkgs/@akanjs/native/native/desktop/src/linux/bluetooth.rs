@@ -30,7 +30,8 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const BUS: &str = "org.freedesktop.DBus";
 /// GDBus: no time limit. BlueZ has its own, and the plugin gives up by `cancel`.
 const FOREVER: i32 = i32::MAX;
-const START_MS: i32 = 10_000;
+/// How long BlueZ may take over what needs no device.
+const ANSWER_MS: i32 = if cfg!(test) { 1_500 } else { 10_000 };
 /// BlueZ tells of new services object by object.
 const SETTLE: Duration = Duration::from_millis(if cfg!(test) { 1_500 } else { 300 });
 /// How long one `connect` looks for a device that BlueZ does not know, and how long a device may take to tell its services.
@@ -44,6 +45,10 @@ mod system {
 
   pub(super) fn bus() -> Result<gio::DBusConnection, glib::Error> {
     gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE)
+  }
+
+  pub(super) fn has_radio() -> bool {
+    std::path::Path::new("/sys/class/bluetooth").is_dir()
   }
 }
 
@@ -132,8 +137,14 @@ fn error_of(error: &glib::Error) -> (String, String) {
   named.map_or_else(|| (String::new(), message.to_string()), |(name, text)| (name.to_string(), text.to_string()))
 }
 
+fn is_late(error: &glib::Error) -> bool {
+  error.matches(gio::IOErrorEnum::TimedOut)
+}
+
+/// It is not installed, or the person has switched it off in systemd.
 fn is_missing(name: &str) -> bool {
-  name == "org.freedesktop.DBus.Error.ServiceUnknown" || name == "org.freedesktop.DBus.Error.NameHasNoOwner" || name.starts_with("org.freedesktop.DBus.Error.Spawn.")
+  let none = ["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner"];
+  none.contains(&name) || ["org.freedesktop.DBus.Error.Spawn.", "org.freedesktop.systemd1."].iter().any(|of| name.starts_with(of))
 }
 
 /// What a device's refusal is to the plugin, after bluez's src/gatt-client.c (create_gatt_dbus_error).
@@ -204,7 +215,9 @@ impl Radio {
     }
     self.loading = true;
     let of = glib::VariantTy::new("(a{oa{sa{sv}}})").ok();
-    self.bus.call(Some(NAME), "/", MANAGER, "GetManagedObjects", None, of, gio::DBusCallFlags::NONE, START_MS, gio::Cancellable::NONE, loaded);
+    // Without a radio systemd starts no BlueZ (the condition of its unit), and the bus would wait 25 seconds for it.
+    let flags = if system::has_radio() { gio::DBusCallFlags::NONE } else { gio::DBusCallFlags::NO_AUTO_START };
+    self.bus.call(Some(NAME), "/", MANAGER, "GetManagedObjects", None, of, flags, ANSWER_MS, gio::Cancellable::NONE, loaded);
   }
 
   fn state(&self) -> u8 {
@@ -590,11 +603,12 @@ fn read_json(method: &str, value: &Variant) -> String {
 fn loaded(answer: Result<Variant, glib::Error>) {
   with_radio(|radio| {
     radio.loading = false;
+    let late = answer.as_ref().err().is_some_and(is_late);
     let error = answer.as_ref().err().map(error_of);
     radio.loaded = answer.is_ok();
     radio.denied = error.as_ref().is_some_and(|(name, _)| name == "org.freedesktop.DBus.Error.AccessDenied");
     radio.objects = answer.map(|all| Objects::all(&all)).unwrap_or_default();
-    let failed = error.filter(|(name, _)| !radio.denied && !is_missing(name)).map(|(_, text)| format!("INTERNAL: BlueZ did not answer: {text}"));
+    let failed = error.filter(|(name, _)| !radio.denied && !late && !is_missing(name)).map(|(_, text)| format!("INTERNAL: BlueZ did not answer: {text}"));
     if failed.is_none() {
       radio.refresh();
     }
