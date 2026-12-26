@@ -1,6 +1,7 @@
 import { tryParseRouteModuleKey } from "akanjs/common";
 import type { PageEntry } from "../artifact/implicitRootLayout";
 import { type RouteChainStage, RouteSourceValidator } from "../routeAnalysis/routeSourceValidator";
+import { statementsIn } from "../transforms/moduleRecord";
 import { getModifiers, parseSource, ts } from "../util/typescript";
 
 type LiteralValue = string | number | boolean | LiteralObject;
@@ -83,14 +84,12 @@ export class CsrRouteDeclarationReader {
 
   //? A local `page` is not the builder, and what its chain returns is not known from here.
   static #imports(sourceFile: ts.SourceFile, name: string) {
-    return sourceFile.statements.some((statement) => {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) return false;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) return false;
-      return bindings.elements.some(
-        (element) => !element.isTypeOnly && !element.propertyName && element.name.text === name,
-      );
-    });
+    return statementsIn(sourceFile).some(
+      ({ kind, isType, names }) =>
+        kind === "import" &&
+        !isType &&
+        names?.some((item) => !item.isType && item.local === name && item.imported === name),
+    );
   }
 
   //? `.param()`, `.search()` and `.breakpoint()` alone add to `RouteDefinition.args`. A repeated name, `lang`, or an

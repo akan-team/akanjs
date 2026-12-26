@@ -1,6 +1,7 @@
 import path from "node:path";
 import { RuntimeSource } from "../routeAnalysis/runtimeSource";
 import { RuntimeUse } from "../routeAnalysis/runtimeUse";
+import { ModuleRecord, type ModuleStatement, statementsIn } from "../transforms/moduleRecord";
 import { readModuleSource } from "../transforms/moduleSource";
 import type { RouteRuntime } from "../transforms/routeRuntime";
 import { forEachChild, parseSource, ts } from "../util/typescript";
@@ -23,6 +24,8 @@ const generatedFile = /^(?:apps|libs)\/[^/]+\/(?:(?:server|client)\.ts$|lib\/[^/
 const storeFile = /\.store\.ts$/;
 const handoffName = /\b(?:init|view|edit)[A-Z]|\bget[A-Z]\w*(?:Init|View|Edit)\b|\bslice\b/;
 const handoffMember = /^(?:(?:init|view|edit)[A-Z]|get[A-Z]\w*(?:Init|View|Edit)$|slice$)/;
+const handoffRead = /\bfetch\s*\??\.\s*(?:(?:init|view|edit)[A-Z]|get[A-Z]\w*(?:Init|View|Edit)\b|slice\b)/;
+const fetchExport = /\bexport\s*\{[^}]*\bfetch\b/;
 
 //? Only `fetch.init<Model>`, `view<Model>`, `edit<Model>`, their `get` forms and `fetch.slice` build a handoff object.
 export class RouteHandoffs {
@@ -79,21 +82,33 @@ export class RouteHandoffs {
 
   //? The server barrel's `fetch` hands the same references over, and the analysis reads only a client barrel's.
   static #serverFetchLineOf(fileName: string, text: string): number | null {
-    if (!text.includes("fetch") || !handoffName.test(text)) return null;
+    const record = ModuleRecord.of(fileName, text);
+    const passedOn = record.reexports.find(
+      (statement) =>
+        RouteHandoffs.#isServerBarrel(statement) && (!statement.names || !!RouteHandoffs.#fetchIn(statement)),
+    );
+    if (passedOn) return passedOn.line;
+    if (!text.includes("fetch") || !(handoffName.test(text) || fetchExport.test(text))) return null;
+    const loaded = handoffRead.test(text)
+      ? record.dynamicImports.find(({ specifier }) => serverFetchSource.test(specifier))
+      : undefined;
+    if (loaded) return loaded.line;
     const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const source = parseSource(fileName, text, kind);
-    for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const clause = statement.importClause;
-      if (!clause || clause.isTypeOnly || !serverFetchSource.test(statement.moduleSpecifier.text)) continue;
-      const bindings = clause.namedBindings;
-      if (!bindings) continue;
-      const line = source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1;
-      if (ts.isNamespaceImport(bindings)) return line;
-      const taken = bindings.elements.find((el) => !el.isTypeOnly && (el.propertyName ?? el.name).text === "fetch");
-      if (taken && RouteHandoffs.#handsOver(source, taken.name.text)) return line;
-    }
-    return null;
+    const imported = statementsIn(source).find((statement) => {
+      if (statement.kind !== "import" || !RouteHandoffs.#isServerBarrel(statement)) return false;
+      const taken = RouteHandoffs.#fetchIn(statement);
+      return !!statement.namespace || (!!taken && RouteHandoffs.#handsOver(source, taken.local));
+    });
+    return imported?.line ?? null;
+  }
+
+  static #isServerBarrel({ isType, specifier }: ModuleStatement) {
+    return !isType && serverFetchSource.test(specifier);
+  }
+
+  static #fetchIn({ names }: ModuleStatement) {
+    return names?.find(({ imported, isType }) => !isType && imported === "fetch");
   }
 
   //? Text alone took `ips.slice(0, 1)` in a service that calls an endpoint for a slice handed over, on every route.

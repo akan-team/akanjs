@@ -20,9 +20,7 @@ export function toClientReferencePath(absPath: string, workspaceRoot: string): s
 // client references; they would be undefined in a server component. Refused as Next.js refuses it.
 export const scanUseClientExports = (source: string, filePath: string, workspaceRoot?: string): string[] => {
   const record = ModuleRecord.of(filePath, source);
-  const stars = (isUseClient(source) ? record.reexports : []).flatMap(({ isType, names, namespace, specifier }) =>
-    isType || names || namespace ? [] : [specifier],
-  );
+  const stars = isUseClient(source) ? record.stars : [];
   if (stars.length) {
     const file = workspaceRoot ? toClientReferencePath(filePath, workspaceRoot) : filePath;
     const listed = stars.slice(0, 3).map((specifier) => `\`export * from ${JSON.stringify(specifier)}\``);
