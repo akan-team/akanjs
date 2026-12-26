@@ -9,6 +9,7 @@ import { by, type DatabaseCls, DatabaseRegistry, from, into, type SchemaOf } fro
 import { adapt, serve, type Service, ServiceModel, SqlDocumentStore } from "akanjs/service";
 import type { DocumentDatabaseOwner } from "../../service/predefinedAdaptor/sql/types";
 import { endpoint } from "../../signal/endpoint";
+import type { EndpointBuilder } from "../../signal/endpointInfo";
 import { Public } from "../../signal/guards";
 import { internal } from "../../signal/internal";
 import { serverSignal } from "../../signal/serverSignal";
@@ -63,9 +64,12 @@ const checkAndBoot = async (parts: Partial<Pick<AkanLibProps, "databases" | "ser
   return { problems, refusal };
 };
 
-const serviceModule = (Service: Parameters<typeof ServiceModel.from>[0]): ServiceModule => {
+const serviceModule = (
+  Service: Parameters<typeof ServiceModel.from>[0],
+  build: EndpointBuilder = () => ({}),
+): ServiceModule => {
   const service = ServiceModel.from(Service);
-  class Endpoint extends endpoint(service, () => ({})) {}
+  class Endpoint extends endpoint(service, build) {}
   class Internal extends internal(service, () => ({})) {}
   class Signal extends serverSignal(Endpoint, Internal) {}
   return { service, signal: new ServiceSignal(Internal, Endpoint, Signal) };
@@ -191,6 +195,37 @@ describe("StartCheck", () => {
       },
     ]);
     expect(refusal).toContain('Service "startCheckAbsent" is not registered');
+  });
+
+  test("names every endpoint without a handler in every signal at once, as the boot refuses them", async () => {
+    class ReadService extends serve("startCheckRead" as const, () => ({})) {}
+    class WriteService extends serve("startCheckWrite" as const, () => ({})) {}
+    const option = { guards: [Public] };
+    const { problems, refusal } = await checkAndBoot({
+      services: [
+        serviceModule(ReadService, ({ query, pubsub }) => ({
+          readOne: query(String, option),
+          readAll: query(String, option),
+          readRoom: pubsub(String, option).room("roomId", String),
+        })),
+        serviceModule(WriteService, ({ mutation, message }) => ({
+          writeOne: mutation(String, option),
+          writeSoon: message(String, option),
+          writeAll: mutation(String, option).exec(() => "written"),
+        })),
+      ],
+    });
+
+    const messageOf = (keys: string) =>
+      `${keys}: declared with no .exec(). Add the handler; only a pubsub may go without one.`;
+    const reads = messageOf("readOne, readAll");
+    const writes = messageOf("writeOne, writeSoon");
+    expect(problems).toEqual([
+      { message: reads, source: { refName: "startCheckRead", layer: "signal" } },
+      { message: writes, source: { refName: "startCheckWrite", layer: "signal" } },
+    ]);
+    expect(refusal).toContain(reads);
+    expect(refusal).toContain(writes);
   });
 
   test("names the way round a cycle of services takes", async () => {
