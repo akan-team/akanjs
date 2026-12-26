@@ -2,6 +2,7 @@
 
 import type { Platform } from "../../core/src/boot.ts";
 
+export { CARRIED_SERVER } from "../../core/src/acl.ts";
 export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
 export { API_VERSION } from "./lib/api-version.ts";
 export {

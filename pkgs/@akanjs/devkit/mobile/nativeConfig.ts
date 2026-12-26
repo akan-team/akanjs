@@ -18,6 +18,7 @@ import {
   appPermissionSettings,
   appPlugins,
   type CapabilityPermission,
+  CARRIED_SERVER,
   connectUrls,
   folderFileName,
 } from "akanjs/native/config";
@@ -308,12 +309,13 @@ export class NativeConfig {
     { openUrls, csp, carried }: { openUrls: readonly string[]; csp: AppPolicy; carried: boolean },
     warnings: string[],
   ) {
-    const transfers = connectUrls(csp);
-    //? The page reaches the server its app carries with fetch.
-    const http = carried ? transfers.filter((url) => url !== NativeConfig.#carriedServer) : transfers;
+    const listed = connectUrls(csp);
+    const isCarried = (url: string) => carried && url === NativeConfig.#carriedServer;
     const servers = new Map([
-      ["http", http],
-      ["transfers", transfers],
+      //? The page reaches the server its app carries with fetch.
+      ["http", listed.filter((url) => !isCarried(url))],
+      //? The page's policy is written into the build and has to allow every port the carried server may get.
+      ["transfers", listed.map((url) => (isCarried(url) ? CARRIED_SERVER : url))],
     ]);
     const refused = pluginIds.filter((id) => servers.get(id)?.length === 0);
     if (refused.length)
