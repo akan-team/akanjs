@@ -197,7 +197,7 @@ describe("NativeConfig.build", () => {
       }).config;
 
     const config = urls();
-    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "transfers"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "transfers"]);
     expect(config.native).toBeUndefined();
     const allowed = (csp?: AkanNativeTarget["csp"]) =>
       urls(csp).capabilities?.[0]?.permissions.flatMap((permission) =>

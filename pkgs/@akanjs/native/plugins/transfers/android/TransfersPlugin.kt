@@ -46,7 +46,7 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
     }
 
     override fun upload(args: TransfersUploadOptions, reply: AkanNativeReply<TransfersUploadResult>) {
-        val plan = checked(reply.call, "upload to") { TransferPlan(args) } ?: return
+        val plan = checked(reply.call, "upload to") { TransferPlan(args).apply { checkParts(location(activity).length()) } } ?: return
         if (!plan.location(activity).isFile) return reply.reject(AkanNativeErrorCode.NOT_FOUND, "${plan.file.path} is no file in ${plan.file.base.json}")
         reply.resolve(TransfersUploadResult(start(plan, args.toAkanNative(), reply.call)))
     }
@@ -63,7 +63,8 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
     override fun list(reply: AkanNativeReply<TransfersListResult>) = reply.resolve(TransfersListResult(transfers.list().map { it.listed }))
     override fun pause(args: TransfersPauseArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.pause(activity, it) }
     override fun resume(args: TransfersResumeArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.resume(activity, it) }
-    override fun cancel(args: TransfersCancelArgs, reply: AkanNativeVoidReply) = with(args.id, reply) { transfers.cancel(activity, it) }
+    override fun cancel(args: TransfersCancelArgs, reply: AkanNativeVoidReply) =
+        if (transfers.forgetLost(args.id)) reply.resolve() else with(args.id, reply) { transfers.cancel(activity, it) }
 
     private fun with(id: String, reply: AkanNativeVoidReply, work: (TransferRecord) -> Unit) {
         work(transfers.underWay(id) ?: return reply.reject(AkanNativeErrorCode.NOT_FOUND, "no transfer $id is under way"))

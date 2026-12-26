@@ -52,6 +52,11 @@ export type TransferMethod = "POST" | "PUT";
 
 export type TransferNetwork = "any" | "unmetered";
 
+export interface TransferParts {
+    size: number;
+    field: string;
+}
+
 export interface TransferProgress {
     id: string;
     bytes: number;
@@ -60,7 +65,7 @@ export interface TransferProgress {
 
 export type TransferResult = "cancelled" | "done" | "failed";
 
-export type TransferState = "paused" | "running" | "waiting";
+export type TransferState = "failed" | "paused" | "running" | "waiting";
 
 export type Transfers = Plugin<TransfersApi, TransfersEvents>;
 
@@ -96,6 +101,8 @@ export interface UploadOptions {
     headers?: Record<string, string>;
     from: TransferFile;
     form?: TransferForm;
+    parts?: TransferParts;
+    forget?: boolean;
     network?: TransferNetwork;
     title?: string;
 }

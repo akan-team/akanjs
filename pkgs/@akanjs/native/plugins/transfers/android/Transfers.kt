@@ -60,7 +60,19 @@ object Transfers {
         return record.id
     }
 
-    fun list() = ordered().filter { it.end == null }
+    fun list() = ordered().filter { it.end == null || it.lost }
+
+    /** Whether it was one that is kept only to be told. */
+    fun forgetLost(id: String): Boolean {
+        val record = records[id]?.takeIf { it.lost } ?: return false
+        forget(record)
+        return true
+    }
+
+    private fun forget(record: TransferRecord) {
+        records.remove(record.id)
+        record.forget()
+    }
 
     fun underWay(id: String?) = id?.let(records::get)?.takeIf { it.end == null }
 
@@ -136,6 +148,8 @@ object Transfers {
             record.end = end
         }
         record.part.delete()
+        if (record.plan.forget) app?.let { record.plan.location(it).takeIf(File::isFile)?.delete() }
+        if (record.plan.forget && !record.lost) return forget(record)
         record.save()
         main.post { tell() }
     }
@@ -145,9 +159,9 @@ object Transfers {
         val page = page?.takeIf { it.visible } ?: return
         for (record in ordered()) {
             val end = record.end ?: continue
+            if (record.lost) continue
             if (!page.end(end)) return
-            records.remove(record.id)
-            record.forget()
+            forget(record)
         }
     }
 

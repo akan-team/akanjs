@@ -3,6 +3,14 @@ import Foundation
 /// One transfer, kept as a file of its own until a page heard its end.
 @MainActor
 final class TransferRecord {
+    /// One request of it: a download and a whole upload have a single one, an upload in parts one for each.
+    struct Piece {
+        let index: Int
+        let cut: Range<Int>?
+        let name: String
+        let body: URL
+    }
+
     static let folder: URL = {
         var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("akan-native-transfers", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -22,9 +30,13 @@ final class TransferRecord {
     var bytes = 0.0
     var total: Double?
     var tries = 0
+    /// The pieces that arrived.
+    var sent: Set<Int> = []
+    private let length: Int
     var end: TransfersTransferEnd?
 
-    init(plan: TransferPlan, options: [String: Any], scope: AkanNativeScope?) {
+    init(plan: TransferPlan, options: [String: Any], scope: AkanNativeScope?, length: Int = 0) {
+        self.length = length
         id = UUID().uuidString.lowercased()
         created = Date()
         self.plan = plan
@@ -47,12 +59,22 @@ final class TransferRecord {
         bytes = json["bytes"] as? Double ?? 0
         total = json["total"] as? Double
         tries = json["tries"] as? Int ?? 0
+        sent = Set(json["sent"] as? [Int] ?? [])
+        length = json["length"] as? Int ?? 0
         end = json["end"].flatMap { try? TransfersTransferEnd(akanNative: $0, at: "end") }
     }
 
+    private static var files: [URL] { (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] }
+
+    /// Forms of an upload whose app ended while they were written, together as large as the file: nothing would send them.
+    static func dropStrayForms(keeping ids: Set<String>) {
+        for file in files where file.pathExtension == "form" && !ids.contains(String(file.lastPathComponent.prefix { $0 != "#" && $0 != "." })) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     static func all() -> [TransferRecord] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "json" }.compactMap { file in
+        files.filter { $0.pathExtension == "json" }.compactMap { file in
             guard let data = try? Data(contentsOf: file), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let record = TransferRecord(json)
             else {
@@ -64,13 +86,19 @@ final class TransferRecord {
         }
     }
 
+    /// Nobody waits for its end, but the person has to hear that it was refused.
+    var lost: Bool { plan.forget && end?.result == .failed }
+
     var boundary: String { "akan-\(id)" }
-    /// What an upload sends: the file itself, or the form around it.
-    var body: URL { plan.form == nil ? plan.location : Self.folder.appendingPathComponent("\(id).form") }
+    private(set) lazy var pieces: [Piece] = ((try? plan.cuts(of: length)) ?? [nil]).enumerated().map { index, cut in
+        let name = cut == nil ? id : "\(id)#\(index)"
+        return Piece(index: index, cut: cut, name: name, body: plan.isForm ? Self.folder.appendingPathComponent("\(name).form") : plan.location)
+    }
+    var left: [Piece] { pieces.filter { !sent.contains($0.index) } }
     private var file: URL { Self.folder.appendingPathComponent("\(id).json") }
 
     func save() {
-        var json: [String: Any] = ["id": id, "created": created.timeIntervalSince1970, "kind": plan.kind.rawValue, "options": options, "paused": paused, "bytes": bytes, "tries": tries]
+        var json: [String: Any] = ["id": id, "created": created.timeIntervalSince1970, "kind": plan.kind.rawValue, "options": options, "paused": paused, "bytes": bytes, "tries": tries, "sent": Array(sent), "length": length]
         if let total { json["total"] = total }
         if let end { json["end"] = end.akanNativeJSON }
         if let scope {
@@ -82,12 +110,14 @@ final class TransferRecord {
         try? data.write(to: file, options: .atomic)
     }
 
-    func dropBody() {
-        if plan.form != nil { try? FileManager.default.removeItem(at: body) }
+    func dropBodies() {
+        for piece in pieces { dropBody(piece) }
     }
 
+    func dropBody(_ piece: Piece) { if plan.isForm { try? FileManager.default.removeItem(at: piece.body) } }
+
     func forget() {
-        dropBody()
+        dropBodies()
         try? FileManager.default.removeItem(at: file)
     }
 
@@ -96,6 +126,6 @@ final class TransferRecord {
     }
 
     var listed: TransfersTransfer {
-        TransfersTransfer(id: id, kind: plan.kind, url: plan.url, file: plan.file, state: paused ? .paused : bytes > 0 ? .running : .waiting, bytes: bytes, total: total)
+        TransfersTransfer(id: id, kind: plan.kind, url: plan.url, file: plan.file, state: lost ? .failed : paused ? .paused : bytes > 0 ? .running : .waiting, bytes: bytes, total: total)
     }
 }

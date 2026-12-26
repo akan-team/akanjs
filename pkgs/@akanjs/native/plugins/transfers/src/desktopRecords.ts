@@ -14,10 +14,15 @@ export interface TransferRecord extends TransferPlan {
   state: TransferState;
   bytes: number;
   total: number | null;
+  /** Parts that arrived. */
+  sent: number;
   /** The ETag or date of the file a download began with: a server that has another one by now sends it all again. */
   validator: string | null;
   end: Pick<TransferEnd, "result" | "status" | "error" | "body"> | null;
 }
+
+/** Nobody waits for its end, but the person has to hear that it was refused. */
+export const isLost = ({ forget, end }: TransferRecord) => forget && end?.result === "failed";
 
 /** One file for each transfer, so that a write of one never tears another. */
 export class DesktopRecords {
@@ -54,6 +59,7 @@ export class DesktopRecords {
       state: "waiting",
       bytes: 0,
       total: null,
+      sent: 0,
       validator: null,
       end: null,
     };

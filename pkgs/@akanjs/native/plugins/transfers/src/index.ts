@@ -7,7 +7,8 @@ export type TransferNetwork = "any" | "unmetered";
 export type TransferKind = "download" | "upload";
 export type TransferMethod = "POST" | "PUT";
 /** `waiting`: for a network, or for the next try. */
-export type TransferState = "waiting" | "running" | "paused";
+/** `failed` is only an upload with `forget`, which stays in `list()` until it is cancelled. */
+export type TransferState = "waiting" | "running" | "paused" | "failed";
 export type TransferResult = "done" | "failed" | "cancelled";
 
 /** A file in the folders of the filesystem plugin (`data`, `cache`), its path relative to them. */
@@ -42,6 +43,14 @@ export interface TransferForm {
   fields?: Record<string, string>;
 }
 
+/** Cuts the file: each part is a form of its own, and a lost line repeats one part and not the file. */
+export interface TransferParts {
+  /** Bytes of every part but the last; at most 1,000 parts. */
+  size: number;
+  /** The form field that says which part it is, from 0. */
+  field: string;
+}
+
 export interface UploadOptions {
   url: string;
   /** Default POST. */
@@ -50,6 +59,16 @@ export interface UploadOptions {
   /** Has to stay as it is until the transfer ends. */
   from: TransferFile;
   form?: TransferForm;
+  /**
+   * Needs `form`. The server has to take a part twice, and parts in any order: iOS sends several at once. A part
+   * answered with 408, 425, 429 or 500 and above is sent again; any other refusal ends the upload.
+   */
+  parts?: TransferParts;
+  /**
+   * For a server that knows how it went: `from` is deleted once it ends, and no `end` is told. One the server refused
+   * stays in `list()` as `failed` until it is cancelled, so that the app can tell the person.
+   */
+  forget?: boolean;
   /** Default any. */
   network?: TransferNetwork;
   /** See `DownloadOptions.title`. */
@@ -92,7 +111,7 @@ export interface TransferEnd {
  * background, Android jobs, desktop Bun while the app runs). A browser has no way to do it: UNSUPPORTED.
  *
  * - A lost network is waited for, up to seven days. A download goes on where it stopped if the server knows ranges; an
- *   upload starts over.
+ *   upload starts over, one in `parts` with the part it was at.
  * - iOS ends a transfer when the user swipes the app away; it goes on at the next start.
  * - The headers are kept on the device until the transfer ends: no key in them that outlives it by much.
  * - Redirects: a download follows them, and each has to be inside the app's scope. Android and desktop take a redirected
@@ -103,11 +122,11 @@ export interface TransferEnd {
 export interface TransfersApi {
   download(options: DownloadOptions): Promise<{ id: string }>;
   upload(options: UploadOptions): Promise<{ id: string }>;
-  /** What has not ended yet, the oldest first. */
+  /** What has not ended yet, and what is `failed`, the oldest first. */
   list(): Promise<{ transfers: Transfer[] }>;
   pause(options: { id: string }): Promise<void>;
   resume(options: { id: string }): Promise<void>;
-  /** Ends it with an `end` whose result is `cancelled`. */
+  /** Ends it with an `end` whose result is `cancelled`; one that is `failed` only leaves `list()`. */
   cancel(options: { id: string }): Promise<void>;
 }
 

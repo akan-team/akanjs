@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import { errorMessage } from "../../../packages/core/src/errors.ts";
@@ -6,8 +6,8 @@ import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createScopedPaths, type Dirs } from "../../filesystem/src/desktopPath.ts";
 import { checkScope } from "../../http/src/common.ts";
-import { checkPlan, PATIENCE } from "./common.ts";
-import { DesktopRecords, type TransferRecord } from "./desktopRecords.ts";
+import { checkPlan, MAX_PARTS, PATIENCE } from "./common.ts";
+import { DesktopRecords, isLost, type TransferRecord } from "./desktopRecords.ts";
 import { attempt, type Outcome, writeForm } from "./desktopRequest.ts";
 import type { Transfer, TransferEnd, TransferKind } from "./index.ts";
 
@@ -58,8 +58,10 @@ export class DesktopTransfers {
       throw invalidArgs(`${plan.file.path} is a folder in ${plan.file.base}`);
     if (kind === "upload" && !(exists && statSync(path).isFile()))
       throw new AkanNativeError("NOT_FOUND", `${plan.file.path} is no file in ${plan.file.base}`);
+    if (plan.parts && statSync(path).size > plan.parts.size * MAX_PARTS)
+      throw invalidArgs(`parts of ${plan.parts.size} bytes make more than ${MAX_PARTS} parts of ${plan.file.path}`);
     const record = this.#records.add(plan, ctx.scope);
-    await writeForm(record, this.#records.bodyOf(record), path);
+    if (!plan.parts) await writeForm(record, this.#records.bodyOf(record), path);
     this.#records.save(record);
     void this.#run(record);
     return { id: record.id };
@@ -68,8 +70,11 @@ export class DesktopTransfers {
   list(): Transfer[] {
     return this.#records
       .all()
-      .filter(({ end }) => !end)
-      .map(({ id, kind, url, file, state, bytes, total }) => ({ id, kind, url, file, state, bytes, total }));
+      .filter((record) => !record.end || isLost(record))
+      .map((record) => {
+        const { id, kind, url, file, bytes, total } = record;
+        return { id, kind, url, file, state: record.end ? "failed" : record.state, bytes, total };
+      });
   }
 
   pause(args: unknown) {
@@ -89,6 +94,8 @@ export class DesktopTransfers {
   }
 
   cancel(args: unknown) {
+    const lost = this.#records.all().find((record) => record.id === checkObject(args).id && isLost(record));
+    if (lost) return this.#records.forget(lost);
     const record = this.#named(args);
     this.#stop(record);
     this.#finish(record, { result: "cancelled" });
@@ -98,7 +105,7 @@ export class DesktopTransfers {
   tell(emit: (end: TransferEnd) => number[] | void = (end) => this.#ctx.emit("end", end)) {
     for (const record of this.#records.all()) {
       const { id, kind, url, file, end } = record;
-      if (end && emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
+      if (end && !isLost(record) && emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
     }
   }
 
@@ -125,9 +132,19 @@ export class DesktopTransfers {
     this.#running.delete(record.id);
   }
 
+  async #dropSource(record: TransferRecord) {
+    try {
+      rmSync((await this.#place(record.file)).path, { force: true });
+    } catch (error) {
+      console.warn(`[akan-native] transfers: ${record.file.path} stays: ${errorMessage(error)}`);
+    }
+  }
+
   #finish(record: TransferRecord, end: Outcome) {
     record.end = end;
     this.#records.dropBody(record);
+    if (record.forget) void this.#dropSource(record);
+    if (record.forget && !isLost(record)) return this.#records.forget(record);
     this.#records.save(record);
     this.tell();
   }
@@ -160,7 +177,7 @@ export class DesktopTransfers {
           this.#running.delete(record.id);
           return this.#finish(record, { result: "failed", error: errorMessage(error) });
         }
-        if (record.kind === "download" && record.bytes > before) pause = this.#options.retryAfter;
+        if ((record.kind === "download" || record.parts) && record.bytes > before) pause = this.#options.retryAfter;
         record.state = "waiting";
         this.#records.save(record);
         await new Promise<void>((resolve) => {
