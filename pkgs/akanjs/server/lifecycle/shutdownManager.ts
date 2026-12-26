@@ -1,6 +1,7 @@
 import type { Logger } from "akanjs/common";
 import { ErrorReporting } from "../../signal/errorReporting";
 import { reportedTraceOf } from "../../signal/trace";
+import { ProcessExit } from "./processExit";
 import { StartGuard } from "./startGuard";
 
 export class ShutdownManager {
@@ -14,10 +15,10 @@ export class ShutdownManager {
         logger.debug(`Received ${signal}, starting graceful shutdown...`);
         try {
           await shutdown(signal);
-          process.exit(0);
+          ProcessExit.with(0);
         } catch (error) {
           logger.error(`Failed to shutdown gracefully: ${error instanceof Error ? error.message : String(error)}`);
-          process.exit(1);
+          ProcessExit.with(1);
         }
       });
     }
@@ -27,7 +28,7 @@ export class ShutdownManager {
       ErrorReporting.report(error, { source: "process", ...reportedTraceOf() });
       await shutdown().catch(() => undefined);
       await ErrorReporting.flush();
-      process.exit(1);
+      ProcessExit.with(1);
     });
 
     process.on("unhandledRejection", async (reason) => {
@@ -36,7 +37,7 @@ export class ShutdownManager {
       if (!ShutdownManager.#isFatalUnhandledRejection()) return;
       await shutdown().catch(() => undefined);
       await ErrorReporting.flush();
-      process.exit(1);
+      ProcessExit.with(1);
     });
   }
 

@@ -135,6 +135,14 @@ export default page()
             }),
             marks: { label: false, tool: false, slot: true },
           },
+          {
+            name: "Scanner",
+            desc: l.trans({
+              en: "The camera in the page, reading barcodes and QR codes. `useBarcode` does it without a component.",
+              ko: "페이지 안의 카메라로 바코드와 QR 코드를 읽습니다. `useBarcode`는 컴포넌트 없이 읽습니다.",
+            }),
+            marks: { label: false, tool: false, slot: false },
+          },
         ],
       },
       {
@@ -1211,6 +1219,120 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
 };`,
       },
       {
+        name: "Scanner",
+        desc: l.trans({
+          en: "Shows the camera and calls `onScan` with each code it reads. It comes from `akanjs/ui/Barcode`, and `className` gives it a size. The camera is off while the page is hidden, covered or gone. Install the decoder with `bun add zxing-wasm`; only a page that scans loads it, about 440 KB once compressed.",
+          ko: "카메라를 보여 주고, 코드를 읽을 때마다 `onScan`을 부릅니다. `akanjs/ui/Barcode`에서 가져오고, 크기는 `className`으로 정합니다. 페이지가 숨겨지거나 가려지거나 사라지면 카메라가 꺼집니다. 디코더는 `bun add zxing-wasm`으로 설치하며, 스캔하는 페이지만 압축 기준 약 440KB를 받습니다.",
+        }),
+        props: [
+          {
+            name: "onScan",
+            type: "({ value, format }) => void",
+            desc: l.trans({
+              en: "Called once per code, and again after the code was out of sight for two seconds.",
+              ko: "코드마다 한 번 불리고, 그 코드가 2초 동안 보이지 않다가 다시 보이면 또 불립니다.",
+            }),
+          },
+          {
+            name: "formats",
+            type: "BarcodeFormat[]",
+            default: "every format",
+            desc: l.trans({
+              en: "What to read, such as `qr_code`, `code_128` or `ean_13`. Naming yours is faster and misreads less.",
+              ko: "`qr_code`, `code_128`, `ean_13`처럼 읽을 종류입니다. 쓰는 것만 적으면 더 빠르고 덜 틀립니다.",
+            }),
+          },
+          {
+            name: "onDenied",
+            type: "() => void",
+            desc: l.trans({
+              en: "Called when the camera is refused, to offer typing instead. The component already says why it is empty.",
+              ko: "카메라가 거부되면 불리며, 직접 입력하는 길을 보여 줄 때 씁니다. 이유는 컴포넌트가 이미 알려 줍니다.",
+            }),
+          },
+          {
+            name: "children",
+            type: "ReactNode",
+            desc: l.trans({
+              en: "Drawn over the picture, such as a frame to aim with.",
+              ko: "카메라 화면 위에 그립니다. 조준용 테두리 같은 것을 둡니다.",
+            }),
+          },
+          {
+            name: "useBarcode().scan",
+            type: "({ formats? }?) => Promise<Barcode | null>",
+            desc: l.trans({
+              en: "Opens the camera over the whole page and resolves the first code, or `null` once it is closed or another page opens.",
+              ko: "카메라를 전체 화면으로 열어 첫 코드를 돌려주고, 닫거나 다른 페이지로 넘어가면 `null`을 돌려줍니다.",
+            }),
+          },
+          {
+            name: "useBarcode().read",
+            type: "(picture: Blob, { formats? }?) => Promise<Barcode[]>",
+            desc: l.trans({
+              en: "Every code in a picture, such as one chosen from the album. It needs no camera and no permission.",
+              ko: "앨범에서 고른 사진 같은 그림 속 코드를 모두 읽습니다. 카메라도 권한도 필요 없습니다.",
+            }),
+          },
+          {
+            name: "useBarcode().hasCamera",
+            type: "() => Promise<boolean>",
+            desc: l.trans({
+              en: "Whether this device has a camera the page can ask for, to hide a scan button that could not work.",
+              ko: "페이지가 요청할 수 있는 카메라가 있는지 알려 줍니다. 쓸 수 없는 스캔 버튼을 숨길 때 씁니다.",
+            }),
+          },
+        ],
+        notes: [
+          l.trans({
+            en: (
+              <>
+                <strong>A code is a stranger's text.</strong> Nothing is opened for you. Check that a scanned address is
+                your own before you go to it, and let the server judge a ticket.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>코드는 모르는 사람이 쓴 글입니다.</strong> 저절로 열리는 것은 없습니다. 읽은 주소로 옮겨 가기
+                전에 내 주소인지 확인하고, 티켓이 유효한지는 서버가 판단하게 하세요.
+              </>
+            ),
+          }),
+          l.trans({
+            en: (
+              <>
+                <strong>The camera has to be allowed.</strong> An app names{" "}
+                <code>{'native: { permissions: ["barcode"] }'}</code>, and a web page needs <code>https</code>.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>카메라를 허용해 두어야 합니다.</strong> 앱에는{" "}
+                <code>{'native: { permissions: ["barcode"] }'}</code>를 적고, 웹 페이지는 <code>https</code>여야 합니다.
+              </>
+            ),
+          }),
+        ],
+        codeTitle: "apps/koyo/ui/TicketGate.tsx",
+        code: `"use client";
+import { Scanner } from "akanjs/ui/Barcode";
+
+interface TicketGateProps {
+  onTicket: (code: string) => void;
+}
+export const TicketGate = ({ onTicket }: TicketGateProps) => {
+  return (
+    <Scanner
+      className="aspect-square w-full rounded-xl"
+      formats={["qr_code"]}
+      onScan={({ value }) => onTicket(value)}
+    >
+      <div className="absolute inset-12 rounded-2xl border-4 border-white/80" />
+    </Scanner>
+  );
+};`,
+      },
+      {
         name: "Button",
         desc: l.trans({
           en: "The one button primitive. A synchronous `onClick` renders a plain button; returning a promise puts the same button through loading, success or error, and blocks repeat clicks meanwhile. There is no separate async button to choose.",
@@ -1229,8 +1351,8 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
             name: "onSuccess",
             type: "(result) => void",
             desc: l.trans({
-              en: "Called with the result after a 0.7 s success check, unless the person has moved to another page.",
-              ko: "성공 체크 표시가 0.7초 보인 뒤 결과와 함께 호출됩니다. 그사이 다른 페이지로 옮겨 갔으면 호출되지 않습니다.",
+              en: "Called with the result after a 0.7 s success check, unless the page has changed by then, by the click itself too.",
+              ko: "성공 체크 표시가 0.7초 보인 뒤 결과와 함께 호출됩니다. 그사이 페이지가 바뀌었으면, 클릭이 직접 옮긴 때에도 호출되지 않습니다.",
             }),
           },
           {

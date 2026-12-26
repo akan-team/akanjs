@@ -2,14 +2,27 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { ReactFont, ReactFontSubset } from "akanjs/client";
 import type { App } from "../command";
+import { COMMON_HANGUL, FREQUENT_HANGUL } from "./hangulLetters";
 
 const DEFAULT_FONT_SUBSETS: ReactFontSubset[] = ["latin"];
+const HAN_SLICE_LETTERS = 500;
+//? Written exactly, the ranges of KS X 1001's 4,888 Han letters add 30 KB to the stylesheet; joined, ten short ones.
+const HAN_RANGE_GAP = 256;
+
+export interface FontSlice {
+  text: string;
+  /** How far apart two letters may be for the file's `unicode-range` to cover what lies between them. */
+  rangeGap: number;
+}
 
 /** The letters each font of an app keeps: its `subsets`, its `subsetText` and `subsetFiles`, and the app's own source. */
 export class FontLetters {
   static #ksX1001Text: string | null = null;
   //? A browser draws these itself: where text is cut short, at a soft hyphen, around a `<q>` and over a password.
   static readonly #browserText = "…\u00ad“”‘’●";
+  //? Korean chat writes these alone, as in ㅋㅋ and ㅠㅠ.
+  static readonly #jamo = FontLetters.#rangeText(0x3131, 0x3163);
+  static readonly #commonSymbols = "♥♡★☆♪♬→←↑↓※《》「」『』【】～、。！？℃①②③④⑤■□○▲△▼▽◆◇㎡㎥㎏㎎㎜㎝㎞㎖ℓ㎢㈜";
   readonly #app: App;
   #auto: Promise<string> | null = null;
 
@@ -21,22 +34,45 @@ export class FontLetters {
     return font.subsets ?? DEFAULT_FONT_SUBSETS;
   }
 
-  // The likely letters first, then the rest; one text when either side is empty.
-  async split(font: ReactFont, drawn: Set<number> | null): Promise<string[]> {
+  // The letters most pages show first, then the rest by script; no slice but the first depends on the app.
+  async split(font: ReactFont, drawn: Set<number> | null): Promise<FontSlice[]> {
     const subsetText = await this.of(font);
-    const likely = new Set([
+    const first = new Set([
       ...FontLetters.#rangeText(0x20, 0x7e),
+      ...FontLetters.#rangeText(0xa0, 0xff),
       ...FontLetters.#browserText,
-      ...(await this.auto()),
+      ...FontLetters.#jamo,
+      ...FontLetters.#commonSymbols,
+      ...COMMON_HANGUL,
+      ...(FontLetters.subsetsOf(font).includes("auto") ? await this.auto() : []),
       ...(await this.#declared(font)),
     ]);
-    const first: string[] = [];
-    const rest: string[] = [];
+    const frequent = new Set(FREQUENT_HANGUL);
+    const isLatinApart = FontLetters.subsetsOf(font).includes("latin-ext");
+    const slices = { first: "", frequent: "", hangul: "", latin: "", symbols: "", kana: "", han: "" };
     for (const char of new Set(subsetText)) {
-      if (drawn && !drawn.has(char.codePointAt(0) ?? 0)) continue;
-      (likely.has(char) ? first : rest).push(char);
+      const code = char.codePointAt(0) ?? 0;
+      if (drawn && !drawn.has(code)) continue;
+      if (first.has(char)) slices.first += char;
+      else if (frequent.has(char)) slices.frequent += char;
+      else if (code >= 0xac00 && code <= 0xd7a3) slices.hangul += char;
+      else if (isLatinApart && code <= 0x024f) slices.latin += char;
+      else if (/\p{Script=Han}/u.test(char)) slices.han += char;
+      else if ((code >= 0x3040 && code <= 0x30ff) || code >= 0xff00) slices.kana += char;
+      else slices.symbols += char;
     }
-    return first.length && rest.length ? [first.join(""), rest.join("")] : [subsetText];
+    const { han, ...exact } = slices;
+    return [...Object.values(exact).map((text) => ({ text, rangeGap: 1 })), ...FontLetters.#hanSlices(han)].filter(
+      ({ text }) => text,
+    );
+  }
+
+  static #hanSlices(han: string): FontSlice[] {
+    const letters = [...han].sort();
+    return Array.from({ length: Math.ceil(letters.length / HAN_SLICE_LETTERS) }, (_, idx) => ({
+      text: letters.slice(idx * HAN_SLICE_LETTERS, (idx + 1) * HAN_SLICE_LETTERS).join(""),
+      rangeGap: HAN_RANGE_GAP,
+    }));
   }
 
   async of(font: ReactFont) {

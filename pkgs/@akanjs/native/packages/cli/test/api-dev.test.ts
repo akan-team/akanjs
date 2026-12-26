@@ -39,6 +39,9 @@ async function until(check: () => boolean, ms = 10_000): Promise<void> {
   }
 }
 
+const changesIn = (events: LogEvent[]) =>
+  events.filter(({ level, message }) => level === "step" && message.startsWith("changed: ")).map((e) => e.message);
+
 describe("akan-native dev as a command line over api.dev", () => {
   test("flags become dev options: --upstream implies hmr, --avd is the android device, --lan only with hmr", async () => {
     const dir = app("flags");
@@ -99,12 +102,49 @@ describe("api.dev without hmr", () => {
       writeFileSync(join(dir, "web", "index.html"), page("third"));
       writeFileSync(join(dir, "notes.txt"), "changed");
       await until(() => events.some((e) => e.level === "ok" && e.message.startsWith("updated in")));
-      expect(events.filter((e) => e.level === "step").map((e) => e.message)).toContain("changed: notes.txt");
+      expect(changesIn(events)).toEqual(["changed: notes.txt"]);
       expect(await (await fetch(session.url ?? "")).text()).toContain("third");
+
+      rmSync(join(dir, "notes.txt"));
+      await until(() => changesIn(events).length === 2);
+      expect(changesIn(events)).toEqual(["changed: notes.txt", "changed: notes.txt"]);
     } finally {
       await session.stop();
     }
     expect(await session.exited).toBe(0);
+  }, 30_000);
+
+  test("what is saved while the first build runs rebuilds it, and what the build wrote does not", async () => {
+    const dir = app("live-early");
+    const saved = JSON.stringify(join(dir, "notes.txt"));
+    writeFileSync(
+      join(dir, "build.ts"),
+      `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+await Bun.sleep(300);
+const notes = existsSync(${saved}) ? readFileSync(${saved}, "utf8") : "none";
+if (notes === "none") writeFileSync(${saved}, "saved");
+writeFileSync("web/index.html", ${JSON.stringify(page("notes: ?"))}.replace("?", notes));
+`,
+    );
+    const events: LogEvent[] = [];
+    const session = await dev({
+      appDir: dir,
+      config: { ...webConfig, web: { dir: "web", build: "bun build.ts" } },
+      platform: "web",
+      envFiles: false,
+      hmr: false,
+      port: 0,
+      watch: true,
+      log: (event) => events.push(event),
+    });
+    try {
+      expect(await (await fetch(session.url ?? "")).text()).toContain("notes: none");
+      await until(() => events.some((e) => e.level === "ok" && e.message.startsWith("updated in")));
+      expect(changesIn(events)).toEqual(["changed: notes.txt"]);
+      expect(await (await fetch(session.url ?? "")).text()).toContain("notes: saved");
+    } finally {
+      await session.stop();
+    }
   }, 30_000);
 
   test("an upstream needs the gateway", async () => {
@@ -121,6 +161,31 @@ describe("api.dev without hmr", () => {
 });
 
 describe("api.dev with hmr", () => {
+  test("web: a saved .env updates the page's env, another file does not", async () => {
+    const dir = app("gateway-env");
+    const events: LogEvent[] = [];
+    const session = await dev({
+      appDir: dir,
+      config: webConfig,
+      platform: "web",
+      skipWebBuild: true,
+      envFiles: false,
+      upstream: "http://127.0.0.1:9",
+      port: 0,
+      watch: true,
+      log: (event) => events.push(event),
+    });
+    try {
+      writeFileSync(join(dir, "notes.txt"), "changed");
+      writeFileSync(join(dir, "web", ".env"), "A=1");
+      writeFileSync(join(dir, ".env"), "A=1");
+      await until(() => events.some((e) => e.level === "ok" && e.message.startsWith("updated")));
+      expect(changesIn(events)).toEqual(["changed: .env, rebuilding"]);
+    } finally {
+      await session.stop();
+    }
+  }, 30_000);
+
   test("web: the gateway proxies the upstream and serves init.js on localhost", async () => {
     const upstream = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(page("upstream")) });
     const session = await dev({

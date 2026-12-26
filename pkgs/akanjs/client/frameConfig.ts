@@ -82,6 +82,8 @@ const pageConfigKeys = new Set<keyof PageConfig>([
 //* Read by the build off the source file, never merged into a page's runtime state — keep it out of
 //* `pageConfigKeys` so `mergePageConfigs` cannot leak it down the layout chain.
 const buildPageConfigKeys = new Set<keyof PageConfig>(["devOnly"]);
+//* Read by the page worker alone, which adds up the tags of a page and its layouts instead of taking the nearest.
+const serverPageConfigKeys = new Set<keyof PageConfig>(["pageCache"]);
 //* A layout's own, read off its module by the route table: a page under it is not a layout that keeps.
 const layerPageConfigKeys = new Set<keyof PageConfig>(["keep"]);
 const ssrRenderModes = new Set<SsrRenderMode>(["stream", "block", "static"]);
@@ -96,7 +98,7 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
     throw new ClientRouteError("invalidPageConfig", `[route-convention] pageConfig in ${routeKey} must be an object.`);
   const pageConfig = config as PageConfig;
   for (const key of Object.keys(pageConfig)) {
-    const known = [pageConfigKeys, buildPageConfigKeys, layerPageConfigKeys].some((keys) =>
+    const known = [pageConfigKeys, buildPageConfigKeys, serverPageConfigKeys, layerPageConfigKeys].some((keys) =>
       keys.has(key as keyof PageConfig),
     );
     if (!known) {
@@ -152,7 +154,19 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
       "invalidPageConfig",
       `[route-convention] pageConfig.overlay in ${routeKey} must be a boolean, "top" or "bottom".`,
     );
+  if (pageConfig.pageCache !== undefined && !isValidPageCache(pageConfig.pageCache))
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.pageCache in ${routeKey} must be { ttl?, tags? }: milliseconds above 0, and a list of names.`,
+    );
   validateSafeAreaConfig(routeKey, pageConfig.safeArea);
+};
+
+const isValidPageCache = (value: unknown) => {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "ttl" && key !== "tags")) return false;
+  const { ttl, tags = [] } = value;
+  if (ttl !== undefined && !(typeof ttl === "number" && Number.isFinite(ttl) && ttl > 0)) return false;
+  return Array.isArray(tags) && tags.every((tag) => typeof tag === "string" && tag !== "");
 };
 
 const isInsetPx = (value: unknown): value is number =>

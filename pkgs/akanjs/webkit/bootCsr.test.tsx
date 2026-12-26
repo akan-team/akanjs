@@ -161,6 +161,7 @@ const installWindow = ({
     body,
     documentElement: { lang: "en" },
     getElementById: (id: string) => (root && id === "root" ? ({ nodeType: 1 } as HTMLElement) : null),
+    title: "test",
   } as unknown as Document;
   const window = {
     document,

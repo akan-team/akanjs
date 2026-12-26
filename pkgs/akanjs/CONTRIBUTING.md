@@ -82,6 +82,16 @@ above and below it, and `bun run health --tidy` drops such paths at a moment wit
 
 How large a file, a function and a class may be is held by `akan lint` and each package's `akan.baseline.json`.
 
+## Coverage
+
+The Coverage job of CI merges the reports of every suite, of the processes the suites start and of the Postgres and
+Redis run into one table, in the summary of the run. On a pull request it is red when tests run less than half of the
+code the change adds to a file, counted from 20 new lines on. A line that only moved is not new.
+
+When it is red, add a test that runs the lines it names. Code that no machine of CI can run, such as a build with Xcode,
+goes into `CoverageFloor.elsewhere` with what does run it. `bun infra/test/runCoverage.ts` prints the table for the
+reports that `akan test <package> --coverage` left in `local/coverage`.
+
 ## Public API
 
 `api-report/akanjs/` at the repository root records the public API of `akanjs`, one report per entry point, as its

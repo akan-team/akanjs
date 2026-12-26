@@ -11,9 +11,11 @@ import {
   type SystemPageKind,
   type SystemPageOptions,
 } from "../shared/systemPageDocument";
+import { type Unready, UnreadyAnswer } from "../shared/unready";
 
 export interface SystemPageResponseOptions extends SystemPageOptions {
   method?: string;
+  unready?: Unready | null;
 }
 
 export interface SubRouteIndexResponseOptions extends SubRouteIndexOptions {
@@ -22,15 +24,17 @@ export interface SubRouteIndexResponseOptions extends SubRouteIndexOptions {
 
 export { getSystemPageHomeHref } from "../shared/systemPageDocument";
 
-export async function createSystemPageResponse(options: SystemPageResponseOptions): Promise<Response> {
+export async function createSystemPageResponse({ unready, ...options }: SystemPageResponseOptions): Promise<Response> {
   const scriptNonce = options.script ? ScriptPolicy.createNonce() : undefined;
-  return await renderDocumentResponse({
+  const response = await renderDocumentResponse({
     status: SYSTEM_PAGE_COPY[options.kind].status,
     method: options.method,
     scripts: { nonce: scriptNonce },
     document: () => createSystemPageDocument({ ...options, scriptNonce }),
     fallbackText: () => createSystemPageFallbackText(options.kind, options.lang),
   });
+  UnreadyAnswer.name(response.headers, unready);
+  return response;
 }
 
 export async function createSubRouteIndexResponse(options: SubRouteIndexResponseOptions): Promise<Response> {

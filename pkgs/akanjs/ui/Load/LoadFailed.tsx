@@ -5,14 +5,15 @@ import { pageLocale } from "../../client/makePageProto";
 interface LoadFailedProps {
   error: unknown;
   onRetry?: () => void;
+  retryText?: "base.retry" | "base.refresh";
 }
-export const LoadFailed = ({ error, onRetry }: LoadFailedProps) => {
+export const LoadFailed = ({ error, onRetry, retryText = "base.retry" }: LoadFailedProps) => {
   const lang = pageLocale();
   return (
     <div role="alert" className="flex w-full flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm">
-      <p className="text-foreground/55">{Translator.translateByLocale(lang, "base.loadFailed")}</p>
+      <p className="text-foreground/60">{Translator.translateByLocale(lang, "base.loadFailed")}</p>
       {process.env.NODE_ENV === "production" ? null : (
-        <p className="max-w-md font-mono text-xs break-words text-foreground/40">
+        <p className="max-w-md font-mono text-xs break-words text-foreground/60">
           {error instanceof Error ? error.message : String(error)}
         </p>
       )}
@@ -22,7 +23,7 @@ export const LoadFailed = ({ error, onRetry }: LoadFailedProps) => {
           onClick={onRetry}
           className="rounded-field border border-border px-3 py-1.5 text-xs font-medium text-foreground/70"
         >
-          {Translator.translateByLocale(lang, "base.retry")}
+          {Translator.translateByLocale(lang, retryText)}
         </button>
       ) : null}
     </div>
