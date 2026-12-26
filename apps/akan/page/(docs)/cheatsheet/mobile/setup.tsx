@@ -1999,9 +1999,9 @@ export const usePrintOrder = () => ({
                 en: (
                   <span>
                     A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
-                    <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
-                    one brings an outside library or an iOS extension, <code>native.plugins</code> has to name it.
+                    <code>{"native/<id>/"}</code> folder. Every target ships it unlisted, and its manifest says what
+                    runs on each platform. A lib's plugins reach the apps that depend on it. Where one brings an outside
+                    library or an iOS extension, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
@@ -2204,7 +2204,7 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A preview of your files, a custom keyboard or a filter for push texts is an app extension: a small program of its own that iOS starts without your app. Your plugin brings it in Swift with `ios.extensions`, and may bring nothing else. It has no page, and what it does, its memory and its review are your app's own responsibility.",
+                  en: "A preview of your files, a custom keyboard or a filter for push texts is an app extension: a small program of its own that iOS starts without your app. Your plugin brings it in Swift with `ios.extensions`, and may bring nothing else. It has no page. What it does, its memory and its review are your app's responsibility.",
                   ko: "내 파일의 미리보기, 키보드, 푸시 문구를 바꾸는 필터는 앱 확장입니다. 앱 없이 iOS가 따로 켜는 작은 프로그램입니다. 플러그인이 `ios.extensions`에 적어 Swift로 가져오고, 확장만 있는 플러그인도 됩니다. 페이지는 없으며, 하는 일과 메모리, 심사는 앱의 책임입니다.",
                 })}
               </Docs.CodeText>
