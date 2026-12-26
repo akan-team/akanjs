@@ -324,6 +324,12 @@ fn folder(view: &str) -> String {
   format!("{:08x}", (hash >> 32) as u32 ^ hash as u32)
 }
 
+/// wry numbers a webview without an id from 1, as the shell numbers its windows, and on macOS keeps the page's
+/// `app://` handler under that id: a view with a window's number would leave the window's page without answers.
+fn webview_id(view: &str) -> String {
+  format!("external-{}", folder(view))
+}
+
 /// Stable across builds (std's hasher is not): the same view id finds the same macOS data store every launch.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn store_id(view: &str) -> [u8; 16] {
@@ -738,7 +744,9 @@ fn build(
   let allow = Rc::new(RefCell::new(opts.allow.clone()));
   let live = Rc::new(Cell::new(true));
   let (view_id, window_id, loaded) = (opts.view.clone(), opts.window, live.clone());
+  let webview_id = webview_id(&opts.view);
   let mut builder = WebViewBuilder::new_with_web_context(&mut context)
+    .with_id(&webview_id)
     .with_url(&opts.url)
     .with_bounds(rect(opts.bounds, inner))
     // WebView2 paints a new view white until the remote page's first frame; the app's backgroundColor covers that gap.
@@ -841,7 +849,7 @@ fn build(
 
 #[cfg(target_os = "macos")]
 mod platform {
-  use wry::WebView;
+  use wry::{WebView, WebViewExtMacOS};
 
   use super::Reply;
 
@@ -859,7 +867,10 @@ mod platform {
     Err(NO_MUTE.into())
   }
 
-  pub(super) fn cdp(_webview: &WebView, method: &str, _params: &str, reply: Reply) {
+  pub(super) fn cdp(webview: &WebView, method: &str, _params: &str, reply: Reply) {
+    if method == "Page.captureScreenshot" {
+      return crate::snapshot::capture(&webview.webview(), move |answer| reply.send(answer));
+    }
     reply.send(Err(format!("UNSUPPORTED: {method} reaches no view on macOS")));
   }
 
@@ -1151,6 +1162,13 @@ mod tests {
     assert_eq!(bounds(r#"{"bounds":{"x":-20,"y":0,"width":30.5,"height":10}}"#), Ok(Bounds::At { x: -20.0, y: 0.0, width: 30.5, height: 10.0 }));
     for bad in [r#"{"bounds":{"x":0,"y":0,"width":3e9,"height":10}}"#, r#"{"bounds":{"x":-2e9,"y":0,"width":30,"height":10}}"#, r#"{"bounds":{"x":0,"y":0,"width":0,"height":10}}"#] {
       assert!(bounds(bad).is_err(), "{bad}");
+    }
+  }
+
+  #[test]
+  fn a_view_is_never_named_as_a_window() {
+    for view in ["board", "1", "2", ""] {
+      assert!(webview_id(view).parse::<u32>().is_err(), "{view}");
     }
   }
 

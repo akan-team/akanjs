@@ -1,4 +1,5 @@
 import { GENERATED_ROOT_LAYOUT_EXPORTS, getRouteExports } from "akanjs/common";
+import { ModuleRecord } from "../util/moduleRecord";
 import { getModifiers, parseSource, ts } from "../util/typescript";
 import { DevOnlyConfig } from "./devOnlyConfig";
 
@@ -65,38 +66,11 @@ export class RouteSourceValidator {
       exported.add(name);
     };
 
-    for (const statement of sourceFile.statements) {
-      if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) continue;
-      if (ts.isExportDeclaration(statement)) {
-        if (statement.isTypeOnly) continue;
-        const clause = statement.exportClause;
-        if (!clause) throw new Error(`[route-convention] export * is not allowed in route modules: ${filePath}`);
-        if (ts.isNamedExports(clause)) {
-          for (const element of clause.elements) {
-            if (element.isTypeOnly) continue;
-            assertExport(element.name.text);
-          }
-        }
-        continue;
-      }
-      const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
-      const isExported = modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-      if (!isExported) continue;
-      const isDefault = modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ?? false;
-      if (isDefault) {
-        assertExport("default");
-        continue;
-      }
-      if (ts.isVariableStatement(statement)) {
-        for (const declaration of statement.declarationList.declarations) {
-          if (ts.isIdentifier(declaration.name)) assertExport(declaration.name.text);
-        }
-        continue;
-      }
-      const name = (statement as unknown as { name?: ts.Node }).name;
-      if (name && ts.isIdentifier(name)) {
-        assertExport(name.text);
-      }
+    if (sourceFile.statements.some((statement) => RouteSourceValidator.#exportsByName(statement))) {
+      const record = ModuleRecord.of(filePath, source);
+      if (record.stars.length)
+        throw new Error(`[route-convention] export * is not allowed in route modules: ${filePath}`);
+      for (const name of RouteSourceValidator.#exportedNames(record)) assertExport(name);
     }
     if (exported.has("head") && exported.has("generateHead")) {
       throw new Error(`[route-convention] head and generateHead cannot both be exported in ${filePath}`);
@@ -127,6 +101,24 @@ export class RouteSourceValidator {
         guarded: chain.guarded,
       },
     };
+  }
+
+  //? Nearly every page has `export default` alone, and reading the names of each took a third of this check.
+  static #exportsByName(statement: ts.Statement) {
+    return (
+      ts.isExportDeclaration(statement) ||
+      (ts.canHaveModifiers(statement) &&
+        !!getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword))
+    );
+  }
+
+  //? A page that does not parse is refused by the bundler, which says where.
+  static #exportedNames(record: ModuleRecord): Iterable<string> {
+    try {
+      return record.exports;
+    } catch {
+      return [];
+    }
   }
 
   // Read off the source because the build enumerates routes without importing them.

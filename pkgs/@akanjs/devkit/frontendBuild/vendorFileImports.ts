@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import { ModuleRecord } from "../transforms/moduleRecord";
+import { ModuleRecord } from "../util/moduleRecord";
 import { VendorNarrowing } from "./vendorNarrowing";
 import { VENDOR_SPECIFIERS, type VendorSpecifier } from "./vendorSpecifiers";
 

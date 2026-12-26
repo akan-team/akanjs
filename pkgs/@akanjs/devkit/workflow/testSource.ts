@@ -1,15 +1,15 @@
 import { lineIndentAt, lineStartAt, spliceText } from "../transforms/sourceText";
 import { ts } from "../util/typescript";
 import { expressionName, factoryArrowOf, sourceFileFor } from "./sourceAst";
-import { ensureNamedImport, findNamedImport } from "./sourceImports";
+import { ensureNamedImport, importedValuesOf } from "./sourceImports";
 
 export const appendTopLevelTestCases = (
   content: string,
   describeTitle: string,
   render: (itName: string, indent: string) => string[],
 ) => {
-  const bunImport = findNamedImport(sourceFileFor("test.ts", content), "bun:test", { valueOnly: true });
-  const itName = !bunImport?.names.includes("it") && bunImport?.names.includes("test") ? "test" : "it";
+  const runners = importedValuesOf(sourceFileFor("test.ts", content), "bun:test");
+  const itName = !runners.includes("it") && runners.includes("test") ? "test" : "it";
   const imported = ensureNamedImport(content, "bun:test", itName);
   const source = sourceFileFor("test.ts", imported);
   const body = source.statements.flatMap((statement) => {

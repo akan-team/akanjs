@@ -11,6 +11,11 @@ export const loaderFor = (absPath: string): "ts" | "tsx" | "js" | "jsx" => {
   return "js";
 };
 
+//? `<T>(value: T) => …` in a `.ts` file is a tag to the tsx loader, and a `.js` file may hold tags the js loader refuses.
+export const scanLoaderFor = (absPath: string): "ts" | "tsx" => (absPath.endsWith(".ts") ? "ts" : "tsx");
+
+export const importCall = /\bimport\s*(?:\/\*[^]*?\*\/\s*)?\(/;
+
 const whitespace = /\s/;
 
 const triviaEnd = (source: string, from: number): number => {

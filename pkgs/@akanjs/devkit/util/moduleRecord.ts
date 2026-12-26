@@ -1,6 +1,6 @@
-import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 import { readModuleSource } from "./moduleSource";
-import { importsHead, loaderFor, type NamedItem } from "./moduleSyntax";
+import { importCall, importsHead, loaderFor, type NamedItem, scanLoaderFor } from "./moduleSyntax";
+import { forEachChild, parseSourceWithoutParents, ts } from "./typescript";
 
 export interface ModuleName extends NamedItem {
   /** Written as a string: `"a-b" as c`. */
@@ -37,11 +37,11 @@ export interface DynamicImport {
 interface RecordParts {
   statements?: ModuleStatement[];
   dynamicImports?: DynamicImport[];
+  followed?: Bun.Import[];
   exports?: ReadonlySet<string>;
 }
 
 const scriptKinds = { ts: ts.ScriptKind.TS, tsx: ts.ScriptKind.TSX, js: ts.ScriptKind.JS, jsx: ts.ScriptKind.JSX };
-const importCall = /\bimport\s*(?:\/\*[^]*?\*\/\s*)?\(/;
 
 // `Transpiler.scan` has no file path to resolve a macro import from, so a module calling one fails as "Parse error".
 const macroAttribute = /\swith\s*\{\s*type\s*:\s*["']macro["']\s*\}/g;
@@ -91,12 +91,25 @@ export class ModuleRecord {
     return this.statements.filter(({ kind }) => kind === "export");
   }
 
+  /** The modules `export * from "x"` passes every value of on. */
+  get stars(): readonly string[] {
+    return this.reexports.flatMap(({ isType, names, namespace, specifier }) =>
+      isType || names || namespace ? [] : [specifier],
+    );
+  }
+
   /** Every `import("x")` of a written specifier, wherever it stands. */
   get dynamicImports(): readonly DynamicImport[] {
     this.#parts.dynamicImports ??= importCall.test(this.#source)
       ? detached(dynamicImportsIn(this.#parsed(this.#source)))
       : [];
     return this.#parts.dynamicImports;
+  }
+
+  /** What a bundler follows, by Bun's own scan: no type, and `import()` too. Throws for a file that does not parse. */
+  get followed(): readonly Bun.Import[] {
+    this.#parts.followed ??= ModuleRecord.#transpilers[scanLoaderFor(this.#file)].scanImports(this.#source);
+    return this.#parts.followed;
   }
 
   /** The names that exist when the module runs, `export *` left out. Throws for a file that does not parse. */

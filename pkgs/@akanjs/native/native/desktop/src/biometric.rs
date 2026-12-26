@@ -4,8 +4,6 @@
 //!                            {"code": LAError.Code or 0, "message"}
 //!   biometric.cancel       → takes the prompt away (the call it belongs to was given up)
 //! The plugin turns the codes into its own (plugins/biometric/src/desktop.ts), and lets one prompt ask at a time.
-//!
-//! LocalAuthentication is loaded by the first of these ops, not linked: an app without the plugin carries none of it.
 
 use std::cell::RefCell;
 
@@ -13,11 +11,11 @@ use block2::RcBlock;
 use objc2::{
   msg_send,
   rc::Retained,
-  runtime::{AnyClass, AnyObject, Bool},
+  runtime::{AnyObject, Bool},
 };
 use objc2_foundation::NSString;
 
-use crate::json;
+use crate::{frameworks, json};
 
 /// LAPolicy: biometrics only, and biometrics, an Apple Watch or the password.
 const BIOMETRICS: isize = 1;
@@ -29,14 +27,7 @@ thread_local! {
 }
 
 fn context() -> Result<Retained<AnyObject>, String> {
-  let class = AnyClass::get(c"LAContext").or_else(|| {
-    let bundle_class = AnyClass::get(c"NSBundle")?;
-    let path = NSString::from_str("/System/Library/Frameworks/LocalAuthentication.framework");
-    let bundle: Option<Retained<AnyObject>> = unsafe { msg_send![bundle_class, bundleWithPath: &*path] };
-    let _: Bool = unsafe { msg_send![&*bundle?, load] };
-    AnyClass::get(c"LAContext")
-  });
-  let class = class.ok_or("INTERNAL: LocalAuthentication cannot be loaded")?;
+  let class = frameworks::class(c"LAContext", "LocalAuthentication")?;
   Ok(unsafe { msg_send![class, new] })
 }
 

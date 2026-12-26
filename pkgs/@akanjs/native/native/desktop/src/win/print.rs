@@ -3,6 +3,7 @@
 //!   print.open     → null: the page may open the dialog itself (plugins/print/src/index.ts)
 //!   print.send     {printer?,paper?,copies} → null when the spooler has the job
 //!   print.pdf      {path,paper?} → null when the file is written
+//!   print.openFile, print.sendFile, print.raw → print_file.rs
 //!
 //! WebView2 names a job after the document's title, which the page sets for the job.
 
@@ -36,6 +37,11 @@ pub fn async_op(id: u64, json_text: &str, windows: &crate::Windows) -> bool {
       crate::reply(id, Err("NOT_ALLOWED: an app nobody attends (desktop.recovery \"reload\") opens no print dialog".into()));
     }
     "print.open" => crate::reply(id, Ok("null".into())),
+    "print.openFile" | "print.sendFile" | "print.raw" => {
+      if let Err(e) = super::print_file::run(id, op, &cmd, windows) {
+        crate::reply(id, Err(e));
+      }
+    }
     _ => {
       if let Err(e) = run(id, op, &cmd, windows) {
         crate::reply(id, Err(e));
@@ -65,7 +71,7 @@ fn printers() -> Result<Vec<(String, bool)>, String> {
   Ok(names.map(|name| (name.clone(), Some(&name) == default.as_ref())).collect())
 }
 
-fn default_printer() -> Option<String> {
+pub fn default_printer() -> Option<String> {
   let mut length = 0u32;
   let _ = unsafe { GetDefaultPrinterW(None, &mut length) };
   let mut name = vec![0u16; length as usize];

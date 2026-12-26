@@ -185,7 +185,8 @@ export class CodeTuiCommandRunner {
     this.#host.leave({ id, notice });
   }
 
-  static peerList(peers: { id: string; name: string; cwd: string }[]) {
+  peerList() {
+    const peers = this.#agent.peers();
     if (!peers.length) return "No other akan code session is running in this workspace.";
     const column = Math.max(...peers.map((peer) => peer.name.length)) + 2;
     const rows = peers.map((peer) => `${peer.name.padEnd(column)}${peer.id.slice(0, 8)}  ${peer.cwd}`);
@@ -195,11 +196,7 @@ export class CodeTuiCommandRunner {
   message(argument: string) {
     const [target, ...rest] = argument.split(" ");
     const text = rest.join(" ").trim();
-    if (!target || !text)
-      return this.#overlay.open(
-        "msg",
-        `Usage: /msg <peer> <text>\n\n${CodeTuiCommandRunner.peerList(this.#agent.peers())}`,
-      );
+    if (!target || !text) return this.#overlay.open("msg", `Usage: /msg <peer> <text>\n\n${this.peerList()}`);
     try {
       const peer = this.#agent.send(target, text);
       this.#host.say(`sent to ${peer.name}`);

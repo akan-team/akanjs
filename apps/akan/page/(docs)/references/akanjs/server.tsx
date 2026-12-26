@@ -1297,8 +1297,8 @@ void run();`}
                 </div>
                 <div className="text-sm text-foreground/70">
                   {l.trans({
-                    en: "Spawns each replica and restarts one that crashes, waiting 1s, 2s, 4s… up to 30s.",
-                    ko: "replica를 자식 프로세스로 띄우고, 죽으면 1초, 2초, 4초… 최대 30초 간격으로 다시 띄웁니다.",
+                    en: "Spawns each replica and restarts one that crashes, waiting 1s, 2s, 4s… up to 30s. One that refuses to start, for a missing env value or the like, ends the gateway with 1.",
+                    ko: "replica를 자식 프로세스로 띄우고, 죽으면 1초, 2초, 4초… 최대 30초 간격으로 다시 띄웁니다. 빠진 env 값 같은 이유로 replica가 시작을 거부하면 gateway도 1로 종료합니다.",
                   })}
                 </div>
               </div>

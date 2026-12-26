@@ -7,6 +7,7 @@ import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import type { BuilderMessage } from "../artifact";
 import { ChildProcess } from "../lifecycle/childProcess";
 import { hasPosixSignals } from "../lifecycle/hostPlatform";
+import { StartRefusal } from "../lifecycle/startRefusal";
 import { UnixSocketPath, UnixSocketPathTooLongError } from "../lifecycle/unixSocketPath";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import type { DevHostChannel } from "./devHostChannel";
@@ -66,10 +67,8 @@ export class ChildSupervisor {
     try {
       await UnixSocketPath.prepare(runtimeDir, this.#config.childSocketName(replica.total - 1));
     } catch (error) {
-      if (error instanceof UnixSocketPathTooLongError) {
-        this.#logger.error(error.message);
+      if (error instanceof UnixSocketPathTooLongError)
         this.#host.reportBackendBuildStatus({ ok: false, message: error.message });
-      }
       throw error;
     }
     await mkdir(runtimeDir, { recursive: true });
@@ -93,7 +92,7 @@ export class ChildSupervisor {
     const role = this.#config.roleOf(idx);
     const upstream = this.#config.childUpstreamOf(idx, role);
     //? Windows drops an ipc message sent right before `process.exit`; exit from its send callback.
-    const childCode = `import(${JSON.stringify(path.resolve(this.#config.serverPath))}).then((mod)=>{ const server = mod.server ?? mod.app; if (!server?.start) throw new Error("server.ts must export server or app with start()"); return server.start({ listen: process.env.SERVER_MODE !== "batch" }).then(()=>{ void mod.migrations?.tellPending?.(server); }); }).catch((error)=>{ const exit = () => process.exit(1); setTimeout(exit, 2000); if (!process.send) return exit(); process.send({ type: "error", message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined, pid: process.pid }, undefined, undefined, exit); });`;
+    const childCode = `import(${JSON.stringify(path.resolve(this.#config.serverPath))}).then((mod)=>{ const server = mod.server ?? mod.app; if (!server?.start) throw new Error("server.ts must export server or app with start()"); return server.start({ listen: process.env.SERVER_MODE !== "batch" }).then(()=>{ void mod.migrations?.tellPending?.(server); }); }).catch((error)=>{ const exit = () => process.exit(1); setTimeout(exit, 2000); if (!process.send) return exit(); process.send({ type: "error", ...(${StartRefusal.read})(error), pid: process.pid }, undefined, undefined, exit); });`;
     const proc: Bun.Subprocess<"ignore", "pipe", "pipe"> = Bun.spawn(ChildProcess.pathBunCommand("-e", childCode), {
       cwd: process.cwd(),
       env: {

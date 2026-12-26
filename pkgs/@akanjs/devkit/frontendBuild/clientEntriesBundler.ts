@@ -4,9 +4,9 @@ import type { SsrManifest, SsrManifestEntry } from "akanjs/server/buildContract"
 import type { BunPlugin } from "bun";
 import { DateLocales } from "../transforms/dateLocales";
 import { ModuleParts } from "../transforms/moduleParts";
-import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { RuntimeImports } from "../transforms/runtimeImports";
+import { readModuleSource } from "../util/moduleSource";
 import { BuildMetafile } from "./buildMetafile";
 import { BuildTarget } from "./buildTarget";
 import { allowsFastRefresh } from "./bundleDefine";

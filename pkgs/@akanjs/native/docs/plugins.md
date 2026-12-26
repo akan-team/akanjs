@@ -230,7 +230,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `keyboard` | P0 ✓ | (구현됨) | ✓ | – | ✓ | ✓ |
-| `haptics` | P1 ✓ | `impact({ style: light \| medium \| heavy \| soft \| rigid })`, `notification({ type: success \| warning \| error })`, `selection()`, `vibrate({ duration })` | △ | – | ✓ | ✓ |
+| `haptics` | P1 ✓ | `impact({ style: light \| medium \| heavy \| soft \| rigid })`, `notification({ type: success \| warning \| error })`, `selection()`, `vibrate({ duration })` | △ | ✓ (`vibrate` 없음) | ✓ | ✓ |
 | `dialog` | P1 ✓ | `alert`, `confirm`, `prompt`, `actionSheet({ title, options }) → { index, cancelled }` | ✓ | ✓ | ✓ | ✓ |
 | `toast` | P3 ✓ | `show({ text, duration: short \| long, position: top \| center \| bottom })` | ✓ (DOM) | `web` (DOM) | `web` (DOM) | ✓ |
 
@@ -246,7 +246,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 근거: Tauri haptics의 함수 4개(`tauri-plugins-workspace/plugins/haptics/guest-js/index.ts`)
   - iOS: `UIImpactFeedbackGenerator`, `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`. RN Vibration은 iOS에서 시간을 무시한다 (`react-native/…/RCTVibration.mm:23-47`). 그래서 진동이 아니라 햅틱 API로 만든다.
   - Android: `VibratorManager`(API 31) + `VibrationEffect.createPredefined`, `VIBRATE` 권한(normal)
-  - macOS: `NSHapticFeedbackManager` (트랙패드만)
+  - macOS: 셸의 `NSHapticFeedbackManager`(`native/desktop/src/haptics.rs`). Force Touch 트랙패드에 손가락이 닿아 있을 때만 느껴지고, 무늬가 셋뿐이라 light·soft, medium·rigid가 같다. 시간을 정하는 진동은 없어 `vibrate`는 `UNSUPPORTED`다.
+  - Windows: 2026년 3월에 나온 API가 아직 쓰는 바인딩에 없다. Linux: 앱이 부를 것이 없다. 둘 다 `UNSUPPORTED`.
   - Web: `navigator.vibrate` (지원하는 브라우저만)
 - **dialog**
   - Capacitor의 dialog와 action-sheet를 합친 것이다. 데스크톱 message box도 여기서 맡는다 (Electrobun `showMessageBox`, `electrobun/package/src/sdks/main/core/Utils.ts:284`).
@@ -312,9 +313,13 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` | ✓ | ✓ |
+| `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` (`saveToGallery`는 네이티브) | ✓ | ✓ |
 | 바코드 | 구현됨 (Q-P2) | 플러그인 없음: `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | ✓ | `web` | `web` | `web` |
 
+- **camera: 데스크톱의 `saveToGallery`**
+  - 사용자의 사진 폴더에 `<앱 이름> 2026-12-27 15.04.09.jpg`로 저장하고, 같은 이름이 있으면 번호를 붙인다. 폴더는 macOS `~/Pictures`, Windows `FOLDERID_Pictures`(OneDrive가 옮긴 곳도), Linux `XDG_PICTURES_DIR`다.
+  - 페이지가 사진을 읽어 `data:` URL로 보낸다. 웹 구현의 `takePhoto`는 `blob:` URL을 주는데, 그것은 페이지만 읽을 수 있다.
+  - `--sandbox`로 빌드한 Mac 앱에는 `com.apple.security.assets.pictures.read-write`가 필요하고, 없으면 `PERMISSION_DENIED`다.
 - **camera: M4 전에 확인할 것**
   - Android에서 manifest에 `CAMERA`를 선언하면 `ACTION_IMAGE_CAPTURE` intent를 쓸 때도 그 권한이 필요하다. 선언하지 않으면 권한 없이 intent가 동작한다 (`capacitor-plugins/camera/…/CameraPlugin.java:200-215`). 아키텍처 §6 예시 manifest가 `CAMERA`를 선언하고 있으므로 intent 방식과 맞춰 본다.
 - **camera: Android 노하우**
@@ -354,7 +359,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 플랫폼별 구현
     - iOS: `UIActivityViewController`
     - Android: `ACTION_SEND` / `ACTION_SEND_MULTIPLE` + `createChooser`
-    - macOS: `NSSharingServicePicker`
+    - macOS, Windows: WebView의 `navigator.share`. Windows는 공유 창에 내용을 넘기면 `completed: true`이고, 사용자가 무엇을 골랐는지는 알려 주지 않는다. 앱에 공유 창이 열리는 것은 Windows 11 22H2부터라(<https://github.com/MicrosoftEdge/WebView2Feedback/issues/1038>), 그 전에는 `canShare`가 false이고 `share`는 `UNSUPPORTED`다.
     - Web: `navigator.share`
   - Android에서 어느 앱을 골랐는지는 `createChooser(..., IntentSender)`로 받는다. akan-native는 명시적 intent와 `RECEIVER_NOT_EXPORTED`로 받는다 (`capacitor-plugins/share/…/SharePlugin.java:141-161`).
   - Android 대상 앱은 성공해도 `RESULT_CANCELED`를 돌려주는 경우가 많다. `onStop`까지 갔는지로 취소를 판단한다 (`:76-87, 215-219`).
@@ -422,11 +427,11 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
+| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| prompt \| denied \| unsupported }`, `scanDevices({ services, onError }, onDevices)`, `pickDevice({ services, optionalServices })` → `BluetoothDevice \| null`(브라우저), `connectDevice(id, { reconnect, bond })` → `services`·`read`·`write`·`subscribe`·`onState`·`disconnect` | △ | – | ✓ | ✓ |
-| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
+| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
 | `local-network` | ✓(권한) | `checkPermission`·`requestPermission` → `{ access: granted \| denied \| prompt \| prompt-with-rationale \| unknown }`, `pickService({ type })` → `LocalService \| null`(Android), `discoverServices(type, onServices, { onError })`(Android·iOS·macOS) | △ | ✓ | ✓ | ✓ |
@@ -434,7 +439,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 - **geolocation**
   - WebView의 `navigator.geolocation`
     - Android: `onGeolocationPermissionsShowPrompt`를 연결하면 동작한다 (S6).
-    - iOS·macOS: WKWebView에는 위치 권한을 위임하는 공개 API가 없다. WRY도 지원하지 않는다 (`wry/src/permissions.rs:18`). 그래서 `CLLocationManager`로 네이티브 구현한다.
+    - iOS·macOS: WKWebView에는 위치 권한을 위임하는 공개 API가 없다. WRY도 지원하지 않는다 (`wry/src/permissions.rs:18`). 그래서 `CLLocationManager`로 네이티브 구현한다. macOS 27부터는 `WKUIDelegate`에 공개 API가 있다.
+    - macOS(`native/desktop/src/location.rs`): 문구 키가 iOS와 다르다. `NSLocationUsageDescription`만 읽으므로 앱이 적은 `locationWhenInUseUsageDescription`을 두 키에 모두 넣는다. entitlement는 문구에서 나온다.
   - Android 네이티브 구현
     - Capacitor와 Tauri는 Play Services Fused Location을 쓴다 (`tauri-plugins-workspace/plugins/geolocation/android/build.gradle.kts`). akan-native는 `LocationManager.FUSED_PROVIDER`를 쓴다.
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
@@ -453,8 +459,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Windows: Windows Hello(`win/biometric.rs`). `IUserConsentVerifierInterop`으로 앱 창 위에 띄운다(문서상 Windows 11부터, 없으면 `UNSUPPORTED`). Hello는 늘 PIN도 받으므로 `available`은 언제나 `false`이고 `allowDeviceCredential` 없이는 `UNSUPPORTED`다. 센서 종류는 `winbio.dll`에 묻는데 지문만 문서에 있어, 얼굴 카메라는 `none`으로 나올 수 있다.
   - Linux: 앱이 사용자를 확인해 달라고 할 공통 API가 없어 `UNSUPPORTED`다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
-- **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. macOS는 아직이다.
-  - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
+- **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. Windows는 패키지로 설치한 앱에만 주소록을 주고 Linux에는 공통 주소록이 없어 `UNSUPPORTED`다.
+  - iOS, macOS(`native/desktop/src/contacts.rs`): `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
   - Android: `ContactsContract`와 `READ_CONTACTS`. 연락처, 전화번호, 이메일을 한 번씩 쿼리해 메모리에서 합친다. Google Play는 2027-01-27부터 target 37 이상 앱에 선택기로 부족한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
   - 이메일은 `projection.emails`가 true일 때만 읽는다. 그 전에 나온 셸은 이 필드를 빼고 답한다.
   - 번호는 주소록에 적힌 그대로다(정규화하지 않는다).
@@ -518,7 +524,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | `dock` | P3 ✓ | `setBadge({ label })`, `setProgress({ progress, state })`, `setVisible({ visible })`, `getState()` | TAO `set_badge_label`, `set_progress_bar`, `set_activation_policy` | 구현: Windows는 창마다 작업 표시줄 버튼(배지를 그린 overlay icon, `ITaskbarList3` 진행률, `DeleteTab`). Linux는 libunity 대신 `com.canonical.Unity.LauncherEntry` 신호를 GDBus로 보낸다(`<app id>.desktop`, 숫자 배지만) (`tauri/crates/tauri-runtime-wry/src/lib.rs:3527-3545`) | |
 | `screen` | P3 ✓ | `getDisplays() → [{ id, name, bounds, workArea, scale, primary }]`, `getCursorPoint()`, 이벤트 `change`, `useDisplays()` | TAO monitor. work area는 없어서 직접 구한다 | 구현: Windows `GetMonitorInfoW`의 rcWork, Linux GDK monitor의 workarea. 커서는 Windows `GetCursorPos`, Linux X11 seat pointer(Wayland는 `UNSUPPORTED`) | Electrobun Screen (`electrobun/package/src/sdks/main/proc/native.ts:3143-3258`) |
 | `volume` | P3 ✓ | `getVolume() → { level, muted, settable }`, `setVolume({ level })`, `setMuted({ muted })`, 이벤트 `change` | CoreAudio 기본 출력 장치의 virtual main volume('vmvc')과 mute, 변경은 property listener. HDMI·DisplayPort 오디오처럼 볼륨이 없는 장치는 `level: null`, `settable: false` | 구현: Windows 기본 렌더 엔드포인트의 `IAudioEndpointVolume`(작업 표시줄 슬라이더와 같은 값, 변경은 1초마다 다시 읽음), Linux는 `pactl`(PulseAudio, PipeWire 공용)과 `pactl subscribe`. 오디오 서버가 없으면 `NOT_FOUND`. Android는 미디어 볼륨(STREAM_MUSIC, 볼륨 키가 움직이는 값), 변경은 시스템 방송 `VOLUME_CHANGED_ACTION`·`STREAM_MUTE_CHANGED_ACTION`. 음량을 바꾸면 음소거가 풀리므로 원래 음소거를 되돌린다. 고정 볼륨 기기는 `settable: false` | 전광판·키오스크 요구(2026-09-29). Electrobun·Tauri에는 없다 |
-| `print` | ✓ | `open({ element, title })`, `printers() → { printers: [{ name, isDefault }] }`, `send({ element, title, paper, printer, copies })`, `toPdf({ element, title, paper }) → { file }`. `paper`는 밀리미터 | WKWebView의 `printOperationWithPrintInfo:`(macOS 11+). `open`은 창에 붙는 인쇄 시트, `toPdf`는 `NSPrintSaveJob`. 샌드박스 앱은 `com.apple.security.print`를 `native.macos.entitlements`에 직접 적는다 | 구현: Windows `open`은 페이지의 `window.print()`, `send`는 `ICoreWebView2_16::Print`(런타임 111+), `toPdf`는 `PrintToPdf`. Linux는 `WebKitPrintOperation`, `toPdf`는 GTK의 파일 프린터(`GtkPrintBackendFile`). 웹은 `open`만 된다. 한 요소만 인쇄할 때는 페이지가 나머지를 `@media print`로 감춘다 | 영수증·라벨을 묻지 않고 뽑는 키오스크 요구 |
+| `print` | ✓ | `open({ element, title })`, `printers() → { printers: [{ name, isDefault }] }`, `send({ element, title, paper, printer, copies })`, `toPdf({ element, title, paper }) → { file }`, `sendRaw({ printer, data, title })`. `open`과 `send`에 `file`(PDF의 바이트·Blob·FileRef)을 주면 페이지 대신 그 PDF를 인쇄한다. `paper`는 밀리미터 | WKWebView의 `printOperationWithPrintInfo:`(macOS 11+). `open`은 창에 붙는 인쇄 시트, `toPdf`는 `NSPrintSaveJob`. 샌드박스 앱은 `com.apple.security.print`를 `native.macos.entitlements`에 직접 적는다. PDF는 PDFKit의 `printOperationForPrintInfo:`(처음 쓸 때 불러온다), `sendRaw`는 `lp -o raw`. `lp`는 CUPS의 큐 이름을 받으므로 화면의 이름(`Office Printer`)을 `PMPrinterGetID`로 바꾼다 | 구현: Windows `open`은 페이지의 `window.print()`, `send`는 `ICoreWebView2_16::Print`(런타임 111+), `toPdf`는 `PrintToPdf`. Linux는 `WebKitPrintOperation`, `toPdf`는 GTK의 파일 프린터(`GtkPrintBackendFile`). **iOS**: `open`은 AirPrint 시트(`UIPrintInteractionController`), `toPdf`는 같은 `viewPrintFormatter`를 `UIPrintPageRenderer`로 그린다. 용지를 주지 않으면 지역에 따라 A4나 Letter에 여백 12.7mm. `printers`·`send`는 없다(전에 고른 프린터로 보내도 iOS가 진행 창을 띄운다). **Android**: `open`만 된다. `WebView.createPrintDocumentAdapter`를 `PrintManager`에 넘기고, `onFinish`에 답한다. 용지를 바꿀 때마다 페이지를 다시 그리므로 그때까지 페이지는 인쇄할 모습 그대로다. `toPdf`에 필요한 콜백은 생성자가 숨겨져 있다. 웹은 `open`만 된다. **PDF와 원시 바이트**: `file`은 메서드 `openFile`·`sendFile`로 간다. 인자만 더하면 전 바이너리가 무시하고 페이지를 인쇄하기 때문이다(manifest의 `optional`). 호스트가 FileRef를 찾지 못하므로 페이지가 바이트를 읽어 base64로 보낸다. Windows에는 PDF를 받는 프린터가 없어 `Windows.Data.Pdf`로 300dpi까지 그려 GDI로 찍고, `sendRaw`는 스풀러의 `RAW` 작업이다. Linux의 `openFile`은 GTK의 인쇄 대화상자와 `GtkPrintJob`이다(Print portal을 쓰지 않은 이유: 페이지의 `open`과 같은 대화상자이고, 새 의존성도 포털 서비스도 필요 없다). GTK는 페이지 범위가 여럿이면 CUPS에 첫 범위만 알리므로 범위마다 작업을 하나씩 보낸다. `sendFile`·`sendRaw`는 `lp`이고, 없으면 `UNSUPPORTED`다. Android는 파일을 그대로 넘기는 `PrintDocumentAdapter`, iOS는 `printingItem`. 한 요소만 인쇄할 때는 페이지가 나머지를 `@media print`로 감춘다. 앱에서는 그 전에 그림과 글꼴을 5초까지 기다리고 `loading="lazy"`인 그림도 부른다. 셸은 기다리지 않기 때문이다. 폰의 PDF를 읽어 보는 확인: `scripts/vm/phone-print-check.ts` | 영수증·라벨을 묻지 않고 뽑는 키오스크 요구 |
 | `autostart` | P3 ✓ | `enable()`, `disable()`, `isEnabled() → { enabled, status }`, `openSettings()` | `SMAppService` | Windows Run 레지스트리(.msix는 `StartupTask`), Linux `~/.config/autostart` | Tauri autostart |
 | `updates` | ✓ (UP-1·UP-2) | `getState`, `check`, `download`, `apply`, `notifyReady`, `reset`, 이벤트 `progress` (iOS·Android는 웹 번들, macOS는 앱) | | Windows는 예약 작업으로 적용한다 (`electrobun/package/src/sdks/main/core/WindowsUpdateTask.ts`) | Electrobun Updater bsdiff 체인 (`electrobun/package/src/sdks/main/core/Updater.ts:1235-1258`), Tauri updater 서명 |
 
@@ -600,7 +606,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | clipboard | P1 플러그인 | 4개 플랫폼 | macOS는 `pbcopy`/`pbpaste`(Finder에서 띄운 앱은 `LANG`이 없어 UTF-8 로캘을 강제). iOS는 붙여넣기 프롬프트 거절을 PERMISSION_DENIED로, Android는 창 포커스가 없으면(Android 10+) PERMISSION_DENIED로 알린다 |
 | opener | P1 플러그인 | 4개 플랫폼 | http·https·mailto·tel만 허용(Tauri 기본 목록). macOS `open -u`, `canOpenUrl`은 LaunchServices. Android `canOpenUrl`은 `<queries>`가 필요해 UNSUPPORTED(CLI는 이제 `android.manifestXml`을 지원) |
 | share | P1 플러그인 | 4개 플랫폼 | iOS UIActivityViewController(iPad popover), Android chooser + 선택 결과 콜백, 파일은 `context.file(ref)` → 셸 ContentProvider로 복사해 read grant. macOS는 WKWebView의 `navigator.share`("web") |
-| haptics | P1 플러그인 | web·iOS·Android | iOS generator 재사용 + Core Haptics 엔진 하나(vibrate), Android composition/predefined + `USAGE_TOUCH`. macOS는 네이티브 코드가 필요해 미지원 |
+| haptics | P1 플러그인 | web·iOS·Android·macOS | iOS generator 재사용 + Core Haptics 엔진 하나(vibrate), Android composition/predefined + `USAGE_TOUCH`. macOS는 `NSHapticFeedbackManager`의 무늬 셋 |
 | device | P1 플러그인 | 4개 플랫폼 | iOS 시뮬레이터 모델은 `SIMULATOR_MODEL_IDENTIFIER`. WKWebView의 `navigator.language`가 사용자 첫 언어와 달라(`en-US` vs `en-KR`) `getLanguage`를 추가 |
 | network | P1 플러그인 | 4개 플랫폼 | Android는 `INTERNET`+`VALIDATED`일 때만 connected, Wi-Fi→셀룰러 전환 때 1초 유예로 순간 오프라인을 거른다(에뮬레이터 확인). iOS `NWPathMonitor`는 필요할 때만 돈다 |
 | 공통 | FileRef → 파일 | iOS·Android 구현 | `context.file("/__akan_native/file/<id>")`로 등록된 파일을 다시 얻는다(share가 사용) |
@@ -610,7 +616,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | 공통 | Android 늦은 응답 | 수정 | 페이지 재로드 뒤 플러그인이 응답하면 닫힌 포트에 `postMessage`해 `IllegalStateException`으로 앱이 죽던 문제. 이제 버린다(dialog 에이전트가 재현) |
 
 2026-09-25 `akan-native test all`(플러그인 13개): **web 23/23 · macOS 24/24 · iOS 23/23 · Android 23/23**.
-| camera P2 | `pickImages`, `saveToGallery` | 4개 플랫폼 | iOS PHPicker(선택 수 제한, 권한 불필요), 저장은 add-only 권한 + `NSPhotoLibraryAddUsageDescription` 확인 후 `PHAssetCreationRequest`. Android Photo Picker(`EXTRA_PICK_IMAGES_MAX`), 저장은 MediaStore `DCIM/` + `IS_PENDING`(권한 불필요). 에뮬레이터에서 촬영 → 갤러리 저장까지 확인(MediaStore 행 `owner_package_name=com.akanjs.sample`). web은 `<input multiple>`, 저장은 UNSUPPORTED |
+| camera P2 | `pickImages`, `saveToGallery` | 4개 플랫폼 | iOS PHPicker(선택 수 제한, 권한 불필요), 저장은 add-only 권한 + `NSPhotoLibraryAddUsageDescription` 확인 후 `PHAssetCreationRequest`. Android Photo Picker(`EXTRA_PICK_IMAGES_MAX`), 저장은 MediaStore `DCIM/` + `IS_PENDING`(권한 불필요). 에뮬레이터에서 촬영 → 갤러리 저장까지 확인(MediaStore 행 `owner_package_name=com.akanjs.sample`). web은 `<input multiple>`, 저장은 UNSUPPORTED이고 데스크톱 셸에서는 사진 폴더에 쓴다 |
 | D3 | 창 드래그 영역 | 구현 | `data-akan-native-drag-region`("deep"/"false"), Tauri `drag.js`와 같은 규칙. mousedown → `window.startDragging`(TAO `drag_window`), 더블클릭 → 최대화 전환(macOS는 mouseup). window 플러그인을 import하면 켜진다. 실제 마우스 드래그는 사람이 확인해야 한다 |
 | keep-awake | P2 플러그인 | 4개 플랫폼 | iOS `isIdleTimerDisabled`, Android `FLAG_KEEP_SCREEN_ON`, web Wake Lock(visibilitychange 때 다시 요청), macOS `/usr/bin/caffeinate -d -i -w <pid>`(앱이 끝나면 같이 끝남). `useKeepAwake`는 보유자를 세어 컴포넌트끼리 풀어 버리지 않는다 |
 | screen-orientation | P2 플러그인 | web·iOS·Android | iOS는 scene의 실제 방향을 읽고(잠금 중 Capacitor의 기기 방향 읽기 오류 회피) 셸 훅 `AkanNativeViewController.orientationLock`으로 고정한다. Android는 `requestedOrientation` + `DisplayListener`(180° 회전 감지). Android 16+의 600dp 이상 화면은 UNSUPPORTED |
@@ -630,7 +636,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 2026-09-25 `akan-native test all`(플러그인 20개): **web 32/32 · macOS 33/33 · iOS 32/32 · Android 32/32**.
 | secure-storage | P2 플러그인 | macOS·iOS·Android | iOS Keychain(`AfterFirstUnlockThisDeviceOnly`, 시뮬레이터도 `application-identifier` entitlement가 필요해 CLI가 링커로 넣는다), Android AndroidKeyStore AES-256-GCM(키가 사라지면 항목을 버림). macOS는 `security` CLI의 한계(ps 노출, stdin 128자·4KB 절단) 때문에 Keychain에 데이터 키 하나만 두고 값은 AES-GCM으로 암호화해 파일에 저장한다. 같은 사용자의 다른 프로세스가 `/usr/bin/security`로 키를 읽을 수 있다는 한계가 있다(Developer ID 서명 + Security.framework 직접 호출이 이후 과제) |
 | biometric | P2 플러그인 | iOS·Android·macOS·Windows | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. 데스크톱은 셸 op `biometric.*`이 코드만 돌려주고 뜻은 `src/desktop.ts`가 정한다 |
-| geolocation | P2 플러그인 | web·iOS·Android | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다. macOS는 WKWebView에 위치 권한 위임 API가 없어 미지원 |
+| geolocation | P2 플러그인 | web·iOS·Android·macOS | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), macOS도 같은 CoreLocation, Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다 |
 | 공통 | iOS entitlement | CLI | `swiftc -Xlinker -sectcreate __TEXT __entitlements`로 `application-identifier`를 넣는다(Xcode와 같은 방식, `codesign --entitlements`는 시뮬레이터에서 실행 실패) |
 
 2026-09-25 `akan-native test all`(플러그인 23개): **web 35/35 · macOS 36/36 · iOS 35/35 · Android 35/35**.
@@ -680,7 +686,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 
 2026-09-25 다중 창·S9·D8·D9 뒤 `akan-native test all`(플러그인 27개): **web 41/41 · macOS 42/42 · iOS 41/41 · Android 41/41**, `bun test` 291 pass, `cargo test` 11 pass.
 | 공통 | 데스크톱 SIGTERM | 수정 | main이 `akan_native_run` 안에 있는 동안 Bun Worker는 신호 핸들러를 받지 못해서(확인), SIGTERM(`akan-native run`·`akan-native test` 중지, `kill`, launchd)이면 `onQuit` 훅 없이 죽었다. 셸이 libc `signal`·`pipe`를 직접 선언해(crate 없음) 핸들러는 파이프에 1바이트만 쓰고, 스레드가 `signal` 이벤트로 바꿔 호스트가 veto 없이 `lifecycle.quit`(훅 → 종료)을 탄다. 두 번째 SIGTERM, Worker가 이벤트를 가져가지 않음(2초), 5초 안에 끝나지 않음이면 바로 종료(143). 확인: SIGTERM 후 0.03초에 exit 0, single-instance 소켓 삭제, window-state 저장. `akan-native test macos` 뒤 남는 소켓 없음 |
-| C8 | 권한 전용 선언 | CLI · Android 셸 | 앱 설정 `permissions: { camera, microphone, location, speech }`(값은 `true` 또는 사용자에게 보일 문구). iOS: `NSCameraUsageDescription`·`NSMicrophoneUsageDescription`·`NSLocationWhenInUseUsageDescription`·`NSSpeechRecognitionUsageDescription`. macOS: 위치를 뺀 셋(WKWebView에 위치 위임 API가 없다), 그 위에 앱의 `native.macos.infoPlist`. Android: `CAMERA`, `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`(Capacitor WebRTC와 같음), `ACCESS_COARSE/FINE_LOCATION`, speech는 없음(WebView에 음성 인식이 없다), 그리고 Play가 하드웨어를 필수로 보지 않게 `uses-feature required="false"`. 우선순위: 플러그인 문구 < 앱 `permissions` < `usageDescriptions`. dioxus `[permissions]`를 참고해 웹 API에 필요한 네 가지만 받는다(나머지는 플러그인이 선언) |
+| C8 | 권한 전용 선언 | CLI · Android 셸 | 앱 설정 `permissions: { camera, microphone, location, speech }`(값은 `true` 또는 사용자에게 보일 문구). iOS: `NSCameraUsageDescription`·`NSMicrophoneUsageDescription`·`NSLocationWhenInUseUsageDescription`·`NSSpeechRecognitionUsageDescription`. macOS: 위치를 뺀 셋(WKWebView에 위치 위임 API가 없어 geolocation 플러그인이 문구를 가져온다), 그 위에 앱의 `native.macos.infoPlist`. Android: `CAMERA`, `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`(Capacitor WebRTC와 같음), `ACCESS_COARSE/FINE_LOCATION`, speech는 없음(WebView에 음성 인식이 없다), 그리고 Play가 하드웨어를 필수로 보지 않게 `uses-feature required="false"`. 우선순위: 플러그인 문구 < 앱 `permissions` < `usageDescriptions`. dioxus `[permissions]`를 참고해 웹 API에 필요한 네 가지만 받는다(나머지는 플러그인이 선언) |
 | S6 (보강) | Android 웹 위치 | Android 셸 | `onGeolocationPermissionsShowPrompt`가 없어 `navigator.geolocation`이 항상 거부되던 것을, 앱 오리진 + manifest에 위치 권한이 있을 때 런타임 권한을 요청하도록 했다(대략적 위치만 허용해도 허용). 에뮬레이터에서 `permissions.location`만 선언한 앱의 `getCurrentPosition` 성공 확인 |
 | camera (보강) | 앱이 CAMERA를 선언한 경우 | Android | C8 `permissions.camera`로 CAMERA가 manifest에 있으면 촬영 intent가 권한 전까지 SecurityException을 내므로, 플러그인이 먼저 CAMERA를 요청하고 `checkPermission`도 실제 상태를 보고한다. 선언이 없으면 예전처럼 권한 없이 동작. 확인: 선언 + 권한 부여 → 카메라 앱 열림 → 뒤로 → CANCELLED |
 

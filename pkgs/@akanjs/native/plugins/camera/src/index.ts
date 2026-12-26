@@ -1,15 +1,19 @@
 // A namespace import: under React Server Components (react-server) react has no hooks, and named
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
+import { bytesToBase64, invalidArgs, isOneOf } from "../../../packages/core/src/args.ts";
+import { DESKTOP_OSES } from "../../../packages/core/src/boot.ts";
 import {
   AkanNativeError,
   type CallOptions,
   definePlugin,
   type FileRef,
+  platform,
   type Plugin,
 } from "../../../packages/core/src/index.ts";
 import { markedOptions, restoreMark } from "../../../packages/core/src/restored.ts";
 import { useRestoreKey } from "../../../packages/react/src/index.ts";
+import { isFileRef } from "../../file-picker/src/common.ts";
 import { web } from "./web.ts";
 
 /** "prompt-with-rationale" is Android's: asked and refused once, so the app should explain before asking again. */
@@ -71,7 +75,10 @@ export interface CameraApi {
   takePhoto(options?: TakePhotoOptions): Promise<Photo>;
   /** Picks existing images from the library; no permission needed on iOS and Android. */
   pickImages(options?: PickImagesOptions): Promise<{ photos: Photo[] }>;
-  /** Saves a photo (a FileRef URL from this app) to the device's photo library. */
+  /**
+   * Saves a photo of this app (the `url` a plugin gave) to the device's photo library, or on a desktop to the user's
+   * Pictures folder, named after the app and the time. Browsers: UNSUPPORTED.
+   */
   saveToGallery(args: { url: string }): Promise<void>;
   checkPermission(): Promise<{ camera: PermissionState }>;
   requestPermission(): Promise<{ camera: PermissionState }>;
@@ -91,12 +98,29 @@ const handle = definePlugin<CameraApi>("camera", {
 
 const keepsResults = () => handle.isSupported("takeRestored");
 
+/** A desktop's photo is a blob: URL as often as a FileRef, and only the page can read one: it sends the bytes. */
+async function inlined(url: unknown): Promise<string> {
+  if (typeof url !== "string" || !(url.startsWith("blob:") || isFileRef(url)))
+    throw invalidArgs("url must be a photo of this app");
+  const response = await fetch(url).catch((cause: unknown) => {
+    throw new AkanNativeError("NOT_FOUND", `could not read ${url}`, { cause });
+  });
+  if (!response.ok) throw new AkanNativeError("NOT_FOUND", `could not read ${url} (${response.status})`);
+  const photo = await response.blob();
+  if (!photo.type.startsWith("image/")) throw invalidArgs(`url is no photo (${photo.type || "no type"})`);
+  return `data:${photo.type.split(";")[0]};base64,${bytesToBase64(new Uint8Array(await photo.arrayBuffer()))}`;
+}
+
 export const camera: Plugin<CameraApi> = Object.freeze({
   ...handle,
   takePhoto: (options?: TakePhotoOptions, call?: CallOptions): Promise<Photo> =>
     handle.takePhoto(markedOptions(options, keepsResults()), call ?? {}),
   pickImages: (options?: PickImagesOptions, call?: CallOptions): Promise<{ photos: Photo[] }> =>
     handle.pickImages(markedOptions(options, keepsResults()), call ?? {}),
+  saveToGallery: async (args: { url: string }, call?: CallOptions): Promise<void> => {
+    const toFolder = isOneOf(DESKTOP_OSES, platform) && handle.implementation("saveToGallery") === "native";
+    return handle.saveToGallery(toFolder ? { url: await inlined(args?.url) } : args, call ?? {});
+  },
   takeRestored: ({ restoreKey }: TakeRestoredArgs, call?: CallOptions): Promise<RestoredPhotos> =>
     handle.takeRestored({ restoreKey: restoreMark(restoreKey) }, call ?? {}),
 });

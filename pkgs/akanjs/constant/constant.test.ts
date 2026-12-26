@@ -37,6 +37,7 @@ import {
   serialize,
   serializeValue,
   via,
+  withSharedInstances,
 } from ".";
 
 const Role = enumOf("ConstantTestRole", ["admin", "user"] as const);
@@ -422,6 +423,14 @@ describe("ConstantRegistry", () => {
     expect(ConstantRegistry.value.get("statusLabel")).toBe("active");
   });
 
+  test("a class nobody registered has no name, and asking for one is refused unless it may be missing", () => {
+    class Unregistered extends via((field) => ({ name: field(String) })) {}
+    expect(ConstantRegistry.has(Unregistered)).toBe(false);
+    expect(ConstantRegistry.getRefName(Unregistered, { allowEmpty: true })).toBeUndefined();
+    expect(() => ConstantRegistry.getRefName(Unregistered)).toThrow("No ref name for modelRef: Unregistered");
+    expect(() => ConstantRegistry.getModelName(Unregistered)).toThrow("No ref name for modelRef: Unregistered");
+  });
+
   test("records which app or lib registered each entry, first registrant first", () => {
     class OriginLibStatus extends enumOf("originLibStatus", ["on", "off"] as const) {}
     const OriginLibModel = via((field) => ({ name: field(String) }));
@@ -749,6 +758,20 @@ describe("serialize, deserialize, purify, and immerify", () => {
       convertFn: (value) => new TeamFull(value as never),
     }) as unknown as { owner: object }[];
     expect(later[0].owner).not.toBe(teams[0].owner);
+  });
+
+  test("two scalars in one map stay apart though their `id` is the same, which names no document", () => {
+    const Seat = via((field) => ({ id: field(String), row: field(Int) }));
+    const Hall = via((field) => ({ seats: field(Map, { of: Seat }) }));
+    ConstantRegistry.buildScalar("constantTestSeat", Seat, {});
+    ConstantRegistry.buildScalar("constantTestHall", Hall, {});
+    const { seats } = withSharedInstances(
+      () => new Hall({ seats: new Map([1, 2].map((row) => [`s${row}`, { id: "aisle", row }])) } as never),
+    );
+    expect([...seats.values()].map((seat) => [seat.id, seat.row])).toEqual([
+      ["aisle", 1],
+      ["aisle", 2],
+    ]);
   });
 
   test("keeps an already-crystalized relation instead of copying it", () => {

@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { EnvProfile } from "akanjs/server/lifecycle/envProfile";
+import { StartRefusal } from "akanjs/server/lifecycle/startRefusal";
 import type { BunPlugin, OnLoadResult } from "bun";
 import { SecretEnvDeclaration } from "./secretEnvDeclaration";
 import { ServerEnvProfile } from "./serverEnvProfile";
@@ -33,16 +34,24 @@ const ORIGINAL_PREFIX = `${ORIGINAL_NAMESPACE}:`;
 //? Bun keys a module by its path whatever its namespace, so the file as written needs a path of its own.
 const ORIGINAL_SUFFIX = ".original";
 
+//? An `AkanError` to `AkanApp`, which knows one by its marker, made without importing the class: a lib's env file may
+//? have no akanjs beside it.
+const refusalOf = (code: string, message: string) =>
+  `Object.assign(new Error(${JSON.stringify(message)}), { code: ${JSON.stringify(code)}, [Symbol.for("akan.error")]: true })`;
+
 //? Only the env the server starts on is evaluated: the environment's own file may not load without its variables.
 const selectorOf = (file: string, exports: string[], carried: { [profile: string]: string }, base?: string) => {
   const names = Object.keys(carried);
   const all = [...(base ? [base] : []), ...names];
-  const refusal = ` names a server env profile this build does not carry (it carries ${all.join(", ")}).`;
+  const refusal = refusalOf(
+    "envProfileUnbuilt",
+    `${EnvProfile.key} names a server env profile this build does not carry (it carries ${all.join(", ")}).`,
+  );
   const named = `process.env.${EnvProfile.key}`;
   return [
     `const profile = ${base ? `${named} === ${JSON.stringify(base)} ? undefined : ${named}` : named};`,
     `const carried = { ${names.map((name) => `${JSON.stringify(name)}: () => ${carried[name]}`).join(", ")} };`,
-    `if (profile && !Object.hasOwn(carried, profile)) throw new Error("${EnvProfile.key}=" + profile + ${JSON.stringify(refusal)});`,
+    `if (profile && !Object.hasOwn(carried, profile)) throw ${refusal};`,
     `const picked = profile ? carried[profile]() : require(${JSON.stringify(`${ORIGINAL_PREFIX}${file}`)});`,
     ...exports.map((name) =>
       name === "default" ? "export default picked.default;" : `export const ${name} = picked[${JSON.stringify(name)}];`,
@@ -70,6 +79,14 @@ export const createServerEnvPlugin = ({
   const carriedNames = profiles.filter((name) => name !== profile);
   const libEnvs = new Map<string, Promise<OnLoadResult>>();
   const libSelectors = new Map<string, Promise<OnLoadResult>>();
+  const root = path.resolve(existsSync(envDir) ? realpathSync.native(envDir) : envDir, "../../..");
+  //? On the file's first line, so the lines the bundler names in it stay its own. A throw leaves the name standing.
+  const named = async (file: string, source: Promise<OnLoadResult>): Promise<OnLoadResult> => {
+    const { loader, contents } = (await source) as { loader: "ts" | "js"; contents: string };
+    const loading = `globalThis[Symbol.for(${JSON.stringify(StartRefusal.envFileKey)})]`;
+    const label = path.relative(root, file).replaceAll("\\", "/");
+    return { loader, contents: `${loading} = ${JSON.stringify(label)}; ${contents}\n;${loading} = undefined;\n` };
+  };
   const once = (
     cache: Map<string, Promise<OnLoadResult>>,
     file: string,
@@ -83,13 +100,11 @@ export const createServerEnvPlugin = ({
     onLibEnv?.(file, { profile: profile ?? "", profileFile, stripped });
     return { loader, contents };
   };
+  const profileFileOf = (file: string, name: string) =>
+    path.join(path.dirname(file), ServerEnvProfile.fileName(environment, name));
   const inPlace = async (file: string, name: string): Promise<OnLoadResult> => ({
     loader: "ts",
-    contents: await ServerEnvProfile.sourceInPlaceOf(
-      path.join(path.dirname(file), ServerEnvProfile.fileName(environment, name)),
-      file,
-      name,
-    ),
+    contents: await ServerEnvProfile.sourceInPlaceOf(profileFileOf(file, name), file, name),
   });
   const exportsOf = async (file: string) =>
     new Bun.Transpiler({ loader: "ts" }).scan(await Bun.file(file).text()).exports;
@@ -110,12 +125,7 @@ export const createServerEnvPlugin = ({
     contents: selectorOf(
       file,
       await exportsOf(file),
-      Object.fromEntries(
-        carriedNames.map((name) => [
-          name,
-          `require(${JSON.stringify(path.join(path.dirname(file), ServerEnvProfile.fileName(environment, name)))})`,
-        ]),
-      ),
+      Object.fromEntries(carriedNames.map((name) => [name, `require(${JSON.stringify(profileFileOf(file, name))})`])),
       profile,
     ),
   });
@@ -134,7 +144,8 @@ export const createServerEnvPlugin = ({
     name: "akan-server-env",
     setup(build) {
       //* The environment's own file never enters a profile's bundle: its contents are the profile file's.
-      if (profile && !carriedNames.length) build.onLoad({ filter: own }, (args) => inPlace(args.path, profile));
+      if (profile && !carriedNames.length)
+        build.onLoad({ filter: own }, (args) => named(profileFileOf(args.path, profile), inPlace(args.path, profile)));
       if (others.length)
         build.onLoad({ filter }, async (args) => {
           const name = path.basename(args.path, ".ts").slice("env.server.".length);
@@ -143,7 +154,7 @@ export const createServerEnvPlugin = ({
           return {
             loader: "js",
             contents: [
-              `const refuse = () => { throw new Error(${JSON.stringify(message)}); };`,
+              `const refuse = () => { throw ${refusalOf("serverEnvUnbuilt", message)}; };`,
               "const unbuilt = new Proxy({}, { get: refuse, has: refuse, ownKeys: refuse, getOwnPropertyDescriptor: refuse });",
               `export { ${exports.map((exported) => `unbuilt as ${JSON.stringify(exported)}`).join(", ")} };`,
             ].join("\n"),
@@ -158,24 +169,29 @@ export const createServerEnvPlugin = ({
         build.onResolve({ filter: /^\.{1,2}[\\/]/, namespace: ORIGINAL_NAMESPACE }, (args) => ({
           path: Bun.resolveSync(args.path, path.dirname(args.importer)),
         }));
-        build.onLoad({ filter: /.*/, namespace: ORIGINAL_NAMESPACE }, (args) =>
-          base(args.path.slice(0, -ORIGINAL_SUFFIX.length)),
+        build.onLoad({ filter: /.*/, namespace: ORIGINAL_NAMESPACE }, (args) => {
+          const file = args.path.slice(0, -ORIGINAL_SUFFIX.length);
+          return named(profile && own.test(file) ? profileFileOf(file, profile) : file, base(file));
+        });
+        const carriedFiles = carriedNames.map((name) => escapeRegExp(ServerEnvProfile.fileName(environment, name)));
+        build.onLoad({ filter: new RegExp(`[\\\\/]env[\\\\/](?:${carriedFiles.join("|")})$`) }, async (args) =>
+          named(args.path, Promise.resolve({ loader: "ts", contents: await Bun.file(args.path).text() })),
         );
         build.onLoad({ filter: own }, (args) => ownSelector(args.path));
         build.onLoad({ filter: ServerEnvProfile.envFilePattern }, (args) => {
-          return isAppEnv(args.path) ? original(args.path) : once(libSelectors, args.path, libSelector);
+          return isAppEnv(args.path)
+            ? named(args.path, original(args.path))
+            : once(libSelectors, args.path, libSelector);
         });
       }
       //? After the stubs, which take the other environments' files first; `env.server.ts` itself is the env file where
       //? a pipeline copies one over the switch.
-      if (secrets && !profile)
-        build.onLoad({ filter: ServerEnvProfile.envModulePattern }, (args) =>
-          SecretEnvDeclaration.source(args.path, secrets),
-        );
+      if (!profile)
+        build.onLoad({ filter: ServerEnvProfile.envModulePattern }, (args) => named(args.path, original(args.path)));
       //? Last: the app's own env files above are taken by the handlers before it, which match them first.
       if (profile && !carriedNames.length)
         build.onLoad({ filter: ServerEnvProfile.envFilePattern }, (args) =>
-          isAppEnv(args.path) ? original(args.path) : once(libEnvs, args.path, libEnv),
+          named(args.path, isAppEnv(args.path) ? original(args.path) : once(libEnvs, args.path, libEnv)),
         );
     },
   };

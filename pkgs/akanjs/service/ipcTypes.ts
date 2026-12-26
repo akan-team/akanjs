@@ -279,7 +279,16 @@ export type AkanIpcMessage =
   /** Desktop server → the shell that started it: one of its secrets in the OS credential store (NativeSecret). */
   | { type: "secret.request"; id: string; op: "get" | "set" | "remove"; key: string; value?: string }
   | { type: "secret.answer"; id: string; value?: string | null; error?: string }
-  | { type: "error"; message: string; stack?: string; pid?: number };
+  /** A replica whose start failed; `codes` and `envFile` as in `StartFailure`. */
+  | {
+      type: "error";
+      message: string;
+      name?: string;
+      stack?: string;
+      codes?: (string | null)[];
+      envFile?: string;
+      pid?: number;
+    };
 
 /** @internal */
 export const sendAkanIpc = (message: AkanIpcMessage) => {

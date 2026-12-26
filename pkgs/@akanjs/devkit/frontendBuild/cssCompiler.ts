@@ -5,7 +5,8 @@ import type { App } from "../command";
 import { BarrelAnalyzer } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { hasModuleExt, resolveFileCandidate } from "../transforms/moduleResolution";
-import { isNodeModule } from "../transforms/moduleSyntax";
+import { ModuleRecord } from "../util/moduleRecord";
+import { isNodeModule } from "../util/moduleSyntax";
 import { CsrEntryFiles } from "./csrEntryFiles";
 import { CssBlockParser } from "./cssBlockParser";
 import { CssCandidateCache } from "./cssCandidateCache";
@@ -34,7 +35,6 @@ interface CompiledStylesheet {
 
 export class CssCompiler {
   #logger = new Logger("CssCompiler");
-  #transpiler = new Bun.Transpiler({ loader: "tsx" });
   #app: App;
   #cssImportResolver: CssImportResolver | null = null;
   constructor(app: App) {
@@ -173,9 +173,9 @@ export class CssCompiler {
         }
       }
 
-      let imports: Bun.Import[];
+      let imports: readonly Bun.Import[];
       try {
-        imports = this.#transpiler.scanImports(source);
+        imports = ModuleRecord.of(filePath, source).followed;
       } catch {
         continue;
       }

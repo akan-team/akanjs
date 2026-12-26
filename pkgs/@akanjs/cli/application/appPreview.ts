@@ -114,10 +114,6 @@ export class AppPreview {
     }
   }
 
-  static render(report: AppPreviewReport) {
-    return PreviewReport.render(report);
-  }
-
   static stepsOf(click: OrderedValue[] = [], type: OrderedValue[] = []): PreviewStep[] {
     const clicks = click.map(({ at, value }) => ({ at, step: { action: "click" as const, selector: value } }));
     const typed = type.map(({ at, value }) => ({ at, step: AppPreview.#typeStep(value) }));

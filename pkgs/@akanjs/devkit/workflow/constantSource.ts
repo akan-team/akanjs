@@ -10,7 +10,7 @@ import {
   propertyName,
   sourceFileFor,
 } from "./sourceAst";
-import { findNamedImport } from "./sourceImports";
+import { importedValuesOf } from "./sourceImports";
 
 interface ArrayInsertionLocator {
   arrayEnd: number;
@@ -118,7 +118,6 @@ export const inspectConstantStructure = (
   const source = sourceFileFor("constant.ts", content);
   const inputObject = findConstantInputObject(source, className);
   const lightProjection = findLightProjectionArray(source, moduleClassName);
-  const baseImport = findNamedImport(source, "akanjs/base");
   const fields: AkanConstantFieldStructure[] = [];
   if (inputObject) {
     const visit = (node: ts.Node) => {
@@ -148,7 +147,7 @@ export const inspectConstantStructure = (
     builderName: viaBuilderParameterName(content, className),
     fields,
     lightProjectionFields: lightProjection?.fields ?? [],
-    baseImports: baseImport?.names ?? [],
+    baseImports: importedValuesOf(source, "akanjs/base"),
   };
 };
 

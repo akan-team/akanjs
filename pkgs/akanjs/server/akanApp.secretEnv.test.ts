@@ -3,9 +3,9 @@ import { closeSync, openSync } from "node:fs";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AkanError } from "../base/akanError";
 import { TestFolders } from "../test/testFolders";
 import { AkanApp } from "./akanApp";
+import { ProcessExit } from "./lifecycle/processExit";
 
 const sentinel = "sentinel-7b1e44-value";
 const secretEnvModule = path.join(import.meta.dir, "lifecycle/secretEnv.ts");
@@ -76,24 +76,20 @@ test("a gateway whose deployment left a secret env value unset refuses before it
   Object.assign(process.env, { AKAN_ENV_NAMES: "FIXTURE__TOKEN,FIXTURE__SET", FIXTURE__SET: sentinel });
   const spawned = spyOn(Bun, "spawn");
   const served = spyOn(Bun, "serve");
+  const exited = spyOn(ProcessExit, "with").mockImplementation(() => undefined);
   const app = new AkanApp(serverPath, { replica: 1, runtimeDir: path.join(root, "runtime"), port: 0 });
+  const said = spyOn(app.logger, "error").mockImplementation(() => undefined);
   try {
-    const failure = await app.start().then(
-      () => null,
-      (error: unknown) => error,
-    );
-    expect(AkanError.is(failure, "secretEnvMissing")).toBe(true);
-    expect((failure as AkanError).message).toStartWith(
-      "1 secret env value this server reads from its process env is not set, so it does not start: FIXTURE__TOKEN.",
-    );
-    expect(`${(failure as AkanError).message}`).not.toContain(sentinel);
+    await app.start();
+    expect(exited.mock.calls).toEqual([[1]]);
+    expect(said.mock.calls).toEqual([[expect.stringContaining("is not set, so it does not start: FIXTURE__TOKEN.")]]);
+    expect(JSON.stringify(said.mock.calls)).not.toContain(sentinel);
     expect(spawned).not.toHaveBeenCalled();
     expect(served).not.toHaveBeenCalled();
     expect(await bootsOf(bootsPath)).toEqual([]);
   } finally {
     await app.stop();
-    spawned.mockRestore();
-    served.mockRestore();
+    for (const spied of [spawned, served, exited, said]) spied.mockRestore();
   }
 }, 20_000);
 
@@ -142,9 +138,7 @@ test("a server that runs in one process exits non-zero before it loads the serve
   try {
     expect(await run({})).not.toBe(0);
     const refused = await readFile(outputPath, "utf8");
-    expect(refused).toContain(
-      "1 secret env value this server reads from its process env is not set, so it does not start: FIXTURE__TOKEN.",
-    );
+    expect(refused).toContain("is not set, so it does not start: FIXTURE__TOKEN.");
     expect(refused).not.toContain("server module loaded");
     expect(refused).not.toContain(sentinel);
     expect(await run({ FIXTURE__TOKEN: sentinel })).toBe(0);
@@ -182,7 +176,7 @@ test("a server started on an env profile its build carries owes none of the secr
     expect(await run({ AKAN_ENV_PROFILE: "desk" })).not.toBe(0);
     const refused = await readFile(outputPath, "utf8");
     expect(refused).toContain(
-      "AKAN_ENV_PROFILE=desk names a server env profile this server was not built with (it carries edge)",
+      "AKAN_ENV_PROFILE names a server env profile this server was not built with (it carries edge)",
     );
     expect(refused).not.toContain("server module loaded");
     expect(await run({ AKAN_ENV_PROFILE: "edge" })).toBe(0);

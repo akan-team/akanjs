@@ -178,7 +178,8 @@ work runs, and the rest is refused with a sentence naming the option that allows
 - `gh` that reads (`gh pr view`), `docker ps` and `docker logs`.
 
 An approval for a shell command reads `approve? run: <command>  [y/n/a]`. `y` runs it once, `n` or esc refuses
-it, and `a` runs it and stops asking until the session ends. For ordinary work `a` remembers the program, and what it
+it, and `a` runs it and stops asking until the session ends. `v` opens all of a call the prompt shows only the start
+of: a long command, or what a `write` or an `edit` changes. For ordinary work `a` remembers the program, and what it
 runs: allowing `git status` leaves `git diff` asked about, `bun run build` leaves `bun run seed`, `gh pr view` leaves
 `gh pr merge`, and `python3 script/a.py` leaves `python3 script/b.py`. For anything else `a` remembers that exact line:
 allowing `python3 -c 'print(1)'` allows no other `python3 -c`. A package script that is not ordinary work is asked about

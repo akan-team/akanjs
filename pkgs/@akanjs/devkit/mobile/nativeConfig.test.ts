@@ -195,6 +195,7 @@ describe("NativeConfig.build", () => {
           "Portal Admin requires access to the location to get the user's location.",
         NSLocationAlwaysUsageDescription: "Portal Admin requires access to the location to get the user's location.",
         NSLocationWhenInUseUsageDescription: "Portal Admin requires access to the location to get the user's location.",
+        NSLocationUsageDescription: "Portal Admin requires access to the location to get the user's location.",
         NSContactsUsageDescription: "Portal Admin requires access to the contacts to find people you know.",
         NSMicrophoneUsageDescription: "Portal Admin requires access to the microphone to recognize speech.",
         NSSpeechRecognitionUsageDescription: "Portal Admin requires speech recognition to turn speech into text.",

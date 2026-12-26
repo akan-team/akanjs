@@ -134,6 +134,7 @@ export class CodeTui {
           toggle: this.#question.toggle,
           answerConfirm: this.#question.answerConfirm,
           allowForSession: this.#question.allowForSession,
+          readCall: this.#overlay.openCall,
           cancel: this.#cancel,
           interrupt: this.#interrupt,
           palette: () => this.#runner.palette(),

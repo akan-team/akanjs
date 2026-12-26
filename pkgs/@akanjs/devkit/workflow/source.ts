@@ -45,6 +45,7 @@ export {
   ensureEnumImport,
   ensureImportDeclaration,
   ensureNamedImport,
+  ensureNamespaceImport,
 } from "./sourceImports";
 export { insertTemplateField } from "./templateSource";
 export { appendTopLevelTestCases } from "./testSource";

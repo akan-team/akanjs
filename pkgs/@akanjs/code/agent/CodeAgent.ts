@@ -170,6 +170,7 @@ export class CodeAgent {
       profile,
       allowed: this.#gate.allowed,
       workspaceRoot: () => this.#paths.workspaceRoot,
+      cwd: () => this.#paths.cwd,
       emit,
       prompt,
       onAwaiting: () => this.#mapper.noteOutcome("awaiting"),

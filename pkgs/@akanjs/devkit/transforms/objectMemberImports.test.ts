@@ -104,6 +104,28 @@ describe("ObjectMemberImports", () => {
     expect(result?.contents).not.toContain("Memo.Template");
   });
 
+  test("reads an import list however it is written, and no import that only looks like one", async () => {
+    const { fileOf, rewrite } = await writeObjects();
+    const use = "export const Page = () => <Memo.Zone.View />;";
+    const member = `import { View as Memo$Zone$View } from ${written(fileOf("lib/memo/Memo.Zone.tsx"))};`;
+
+    for (const list of [
+      'import { Memo } from "../lib/memo";',
+      'import{Memo}from"../lib/memo";',
+      'import {\n  // one, two\n  Memo,\n} from "../lib/memo";',
+      'import { /* the { module } */ Memo } from /* its index */ "../lib/memo";',
+    ])
+      expect([list, (await rewrite([list, use]))?.contents]).toEqual([list, expect.stringContaining(member)]);
+    for (const list of [
+      'const sample = `\nimport { Memo } from "../lib/memo";\n`;',
+      '// import { Memo } from "../lib/memo";',
+      'import type { Memo } from "../lib/memo";',
+      'import { type Memo } from "../lib/memo";',
+      'import { Memo } from "../lib/memo" with { type: "macro" };',
+    ])
+      expect([list, await rewrite([list, use])]).toEqual([list, null]);
+  });
+
   test("reads a destructured part, a framework member, a member one level down and a type use", async () => {
     const { fileOf, rewrite } = await writeObjects();
 

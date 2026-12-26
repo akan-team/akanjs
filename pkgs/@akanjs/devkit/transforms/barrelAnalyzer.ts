@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { ModuleRecord } from "./moduleRecord";
+import { ModuleRecord } from "../util/moduleRecord";
+import { readModuleSource } from "../util/moduleSource";
+import { isUseClient, type NamedItem } from "../util/moduleSyntax";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
-import { readModuleSource } from "./moduleSource";
-import { isUseClient, type NamedItem } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
   subpath: string;

@@ -37,17 +37,12 @@ import { UiError } from "../uiError";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
-import {
-  QueryMakerArgs,
-  QueryMakerKey,
-  type QueryMakerState,
-  type ResolvedQuerySetting,
-  resolveQuerySetting,
-  useQueryMaker,
-} from "./QueryMaker";
+import { QueryMakerKey } from "./QueryMakerKey";
+import { QueryMakerArgs } from "./RefPicker";
 import SliceEditModal from "./SliceEditModal";
 import DataTableList from "./TableList";
 import { useFirstLoad } from "./useFirstLoad";
+import { type QueryMakerState, type ResolvedQuerySetting, resolveQuerySetting, useQueryMaker } from "./useQueryMaker";
 import { useViewModal } from "./useViewModal";
 import ViewActions from "./ViewActions";
 import "../modelRuntime";

@@ -14,8 +14,8 @@ import { definePlugin, type FileRef } from "../../../packages/core/src/index.ts"
  *
  * Windows has every method. Linux has every method and sends no `consoleMessage`; there the visible view shown last
  * also holds the keyboard focus inside its window, so the user's own keys reach it, until a click on the page takes the
- * focus or the view is hidden or closed. macOS (14 or later, for its separate profile) has all but `sendKey`,
- * `setMuted` and `capture`, and sends no `loadFailed` or `consoleMessage`. iOS and Android: UNSUPPORTED.
+ * focus or the view is hidden or closed. macOS (14 or later, for its separate profile) has all but `sendKey`
+ * and `setMuted`, and sends no `loadFailed` or `consoleMessage`. iOS and Android: UNSUPPORTED.
  */
 export type ExternalViewBounds = "fill" | { x: number; y: number; width: number; height: number };
 
@@ -95,7 +95,7 @@ export interface ExternalViewApi {
   setMuted(args: { id: string; muted: boolean }): Promise<void>;
   /** Clears the view's cookies, storage and cache; the app's own stay. */
   clearData(args: { id: string }): Promise<void>;
-  /** A PNG of the view's content (not the screen), kept until its next capture or the next launch. Not on macOS. */
+  /** A PNG of the view's content (not the screen), kept until its next capture or the next launch. */
   capture(args: { id: string }): Promise<FileRef & { width?: number; height?: number }>;
 }
 

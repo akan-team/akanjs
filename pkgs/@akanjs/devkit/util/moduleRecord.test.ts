@@ -41,6 +41,17 @@ const forms: [form: string, source: string, statements: string[], exports?: stri
     ["b"],
   ],
   ["a star", `export * from "./a";`, ["export - from ./a"]],
+  [
+    "comments between the words",
+    `import /* a */ "./a";\nexport /* b */ * /* b */ from /* b */ "./b";`,
+    ["import - from ./a", "export - from ./b"],
+  ],
+  [
+    "several statements on one line",
+    `import { a } from "./a"; import "./b"; export * from "./c"; export const d = a;`,
+    ["import {a>a} from ./a", "import - from ./b", "export - from ./c"],
+    ["d"],
+  ],
   ["a star of types", `export type * from "./a";`, ["type export - from ./a"]],
   ["a named star", `export * as a from "./a";`, ["export *>a from ./a"], ["a"]],
   ["a re-exported list", `export { a, b as c } from "./a";`, ["export {a>a,b>c} from ./a"], ["a", "c"]],
@@ -88,6 +99,11 @@ describe("ModuleRecord", () => {
     expect(record.statements.map(spelled)).toEqual(statements);
     expect([...record.exports].sort()).toEqual(exports);
     expect(record.dynamicImports.map(({ specifier }) => specifier)).toEqual(dynamic);
+    const values = statements
+      .filter((each) => !/^type |^\w+ \{type [^,]*\} /.test(each))
+      .map((each) => each.split(" from ")[1]);
+    expect(record.followed.map((each) => each.path)).toEqual([...values, ...dynamic]);
+    expect(record.stars).toEqual(statements.flatMap((each) => /^export - from (.*)$/.exec(each)?.[1] ?? []));
   });
 
   test("a statement knows where it stands, where its specifier stands and the comments above it", () => {
@@ -115,9 +131,21 @@ describe("ModuleRecord", () => {
     expect(ModuleRecord.of("/demo/a.ts", `${source}\n`).statements).not.toBe(statements);
   });
 
+  test("a generic arrow function is no tag in a `.ts` file, and a `.js` file may hold tags", () => {
+    const source = 'import { a } from "./a";\nexport const b = <T>(value: T) => [a, value];\n';
+    const record = ModuleRecord.of("/demo/file.ts", source);
+    expect(record.followed.map(({ path }) => path)).toEqual(["./a"]);
+    expect([...record.exports]).toEqual(["b"]);
+    const tag = 'import { a } from "./a";\nexport const b = <p>{a}</p>;\n';
+    expect(ModuleRecord.of("/demo/file.js", tag).followed[0]?.path).toBe("./a");
+    const typed = 'import { a } from "./a";\nexport const b: string = a;\n';
+    expect(ModuleRecord.of("/demo/file.mts", typed).followed.map(({ path }) => path)).toEqual(["./a"]);
+  });
+
   test("a file that does not parse keeps the imports before its fault, and its exports throw", () => {
     const record = ModuleRecord.of("/demo/broken.ts", 'import { a } from "./a";\nexport const b = {{;\n');
     expect(record.statements.map(spelled)).toEqual(["import {a>a} from ./a"]);
     expect(() => record.exports).toThrow();
+    expect(() => record.followed).toThrow();
   });
 });
