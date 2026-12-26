@@ -1,11 +1,10 @@
 import { rename, rm } from "node:fs/promises";
-import type { CloudFrontClient } from "@aws-sdk/client-cloudfront";
 import { Logger } from "akanjs/common";
 import { S3Client } from "bun";
 import { Err } from "../../lib/dict";
+import { AwsSigner } from "./awsSigner";
 import { ensureReadableStreamReady } from "./ensureReadableStreamReady";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
-import { S3Signer } from "./s3Signer";
 import type {
   CopyRequest,
   DownloadRequest,
@@ -19,28 +18,45 @@ import type {
 } from "./type";
 import { writeReadableStreamToFile } from "./writeReadableStreamToFile";
 
-type CloudFrontSdk = typeof import("@aws-sdk/client-cloudfront");
-
-let cloudFrontLoad: Promise<CloudFrontSdk> | null = null;
-
-function loadCloudFront(): Promise<CloudFrontSdk> {
-  cloudFrontLoad ??= import("@aws-sdk/client-cloudfront");
-  return cloudFrontLoad;
-}
-
 export class ObjectStorageApi implements StorageBackend {
   static readonly #quietMs = 20_000;
   //? The server copies up to 5 GB before it answers, and some of them say nothing until then.
   static readonly #copyMs = 300_000;
+  //? CloudFront belongs to no region: one address and one signing region serve all of a part of AWS.
+  static readonly #edges = {
+    world: { origin: "https://cloudfront.amazonaws.com", region: "us-east-1" },
+    china: { origin: "https://cloudfront.cn-northwest-1.amazonaws.com.cn", region: "cn-northwest-1" },
+    sovereignEurope: { origin: "https://cloudfront.amazonaws.eu", region: "eusc-de-east-1" },
+  };
+  static readonly #edgeRetryDelaysMs = [100, 500];
+  //? CloudFront throttles with a 400, told by its code alone. These are the codes AWS's own client tries again.
+  static readonly #passingReasons = [
+    "BandwidthLimitExceeded",
+    "EC2ThrottledException",
+    "LimitExceededException",
+    "PriorRequestNotComplete",
+    "ProvisionedThroughputExceededException",
+    "RequestLimitExceeded",
+    "RequestThrottled",
+    "RequestThrottledException",
+    "RequestTimeout",
+    "RequestTimeoutException",
+    "SlowDown",
+    "ThrottledException",
+    "Throttling",
+    "ThrottlingException",
+    "TimeoutError",
+    "TooManyRequestsException",
+    "TransactionInProgressException",
+  ];
   readonly logger = new Logger("ObjectStorageApi");
   readonly root: string;
   readonly bucket: string;
   readonly urlPrefix: string;
   readonly service: "s3" | "minio" | "r2" | "naver" | (string & {});
   readonly #s3: S3Client;
-  readonly #signer: S3Signer;
-  readonly #credentials: { accessKeyId: string; secretAccessKey: string };
-  #cloudFrontLoad: Promise<CloudFrontClient> | null = null;
+  readonly #signer: AwsSigner;
+  readonly #edge: { origin: string; signer: AwsSigner } | null = null;
   readonly distributionId: string | null = null;
   readonly host: string | null;
   readonly region: string;
@@ -64,10 +80,17 @@ export class ObjectStorageApi implements StorageBackend {
               : options.endpoint;
     if (!endpoint && this.service !== "s3") throw new Err("util.error.invalidServiceType");
     const region = this.service === "r2" ? "auto" : options.region;
-    this.#credentials = { accessKeyId: options.accessKey, secretAccessKey: options.secretAccessKey };
-    this.#signer = new S3Signer({ accessKey: options.accessKey, secretAccessKey: options.secretAccessKey, region });
+    this.#signer = new AwsSigner({ ...options, region });
+    if (options.distributionId) {
+      const edge = ObjectStorageApi.#edgeOf(options.region);
+      this.#edge = {
+        origin: process.env.AWS_ENDPOINT_URL_CLOUDFRONT ?? process.env.AWS_ENDPOINT_URL ?? edge.origin,
+        signer: new AwsSigner({ ...options, region: edge.region }, "cloudfront"),
+      };
+    }
     this.#s3 = new S3Client({
-      ...this.#credentials,
+      accessKeyId: options.accessKey,
+      secretAccessKey: options.secretAccessKey,
       bucket: options.bucket,
       region,
       ...(endpoint ? { endpoint } : {}),
@@ -305,14 +328,15 @@ export class ObjectStorageApi implements StorageBackend {
     const url = new URL(query ? `${address}?${query}` : address);
     //? A URL folds `..` away, so it would ask about another object than the key names.
     if (!address.endsWith(url.pathname)) throw new Err("util.error.storageRequestFailed", { reason: "InvalidKey" });
+    return await ObjectStorageApi.#ask(url, { method, headers: this.#signer.headersOf(method, url, { headers }) }, ms);
+  }
+  static async #ask(url: URL, init: RequestInit, ms = ObjectStorageApi.#quietMs) {
     const signal = AbortSignal.timeout(ms);
     const failed = (error: unknown): never => {
       if (signal.aborted) throw ObjectStorageApi.#unanswered(ms);
       throw error;
     };
-    const response = await fetch(url, { method, headers: this.#signer.headersOf(method, url, headers), signal }).catch(
-      failed,
-    );
+    const response = await fetch(url, { ...init, signal }).catch(failed);
     const text = await response.text().catch(failed);
     //? A copy that fails on its way is answered 200 with the error in the body.
     if (response.ok && !/<Error>/.test(text)) return text;
@@ -392,12 +416,6 @@ export class ObjectStorageApi implements StorageBackend {
     } while (continuationToken);
     return null;
   }
-  #getCloudFront(): Promise<CloudFrontClient> {
-    this.#cloudFrontLoad ??= loadCloudFront().then(
-      ({ CloudFrontClient }) => new CloudFrontClient({ region: this.region, credentials: this.#credentials }),
-    );
-    return this.#cloudFrontLoad;
-  }
   //? CloudFront holds a file under the path it was asked by: as the address here spells it, or with `+`, `@` and their
   //? like left plain, as addresses were handed out before.
   #edgePathsOf(Key: string) {
@@ -405,24 +423,41 @@ export class ObjectStorageApi implements StorageBackend {
     return [pathname, pathname.replace(/%(2[46BC]|3[ABD]|40)/g, decodeURIComponent)];
   }
   async invalidateObjects(keys: string[]) {
-    if (!this.distributionId) throw new Err("util.error.cloudFrontNotInitialized");
+    if (!this.#edge) throw new Err("util.error.cloudFrontNotInitialized");
     if (!keys.length) return;
-    const { CreateInvalidationCommand } = await loadCloudFront();
-    const cloudFront = await this.#getCloudFront();
+    const { origin, signer } = this.#edge;
+    const url = new URL(`/2020-05-31/distribution/${this.distributionId}/invalidation`, origin);
     const paths = [...new Set(keys.flatMap((key) => this.#edgePathsOf(`${this.root}/${key}`)))];
-    await cloudFront.send(
-      new CreateInvalidationCommand({
-        DistributionId: this.distributionId,
-        InvalidationBatch: {
-          Paths: {
-            Quantity: paths.length,
-            Items: paths,
-          },
-          CallerReference: crypto.randomUUID(),
-        },
-      }),
-      { abortSignal: AbortSignal.timeout(ObjectStorageApi.#quietMs) },
-    );
+    const items = paths.map((path) => `<Path>${path.replaceAll("&", "&amp;")}</Path>`).join("");
+    const body = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/">',
+      `<Paths><Quantity>${paths.length}</Quantity><Items>${items}</Items></Paths>`,
+      `<CallerReference>${crypto.randomUUID()}</CallerReference></InvalidationBatch>`,
+    ].join("");
+    await ObjectStorageApi.#askEdge(url, signer, body);
+  }
+  static #edgeOf(region: string) {
+    if (region.startsWith("cn-")) return ObjectStorageApi.#edges.china;
+    return region.startsWith("eusc-") ? ObjectStorageApi.#edges.sovereignEurope : ObjectStorageApi.#edges.world;
+  }
+  //? CloudFront answers a CallerReference it knows with the invalidation it already made, so a second try adds none.
+  static async #askEdge(url: URL, signer: AwsSigner, body: string) {
+    for (const delayMs of [...ObjectStorageApi.#edgeRetryDelaysMs, null]) {
+      const headers = signer.headersOf("POST", url, { headers: { "content-type": "application/xml" }, body });
+      try {
+        await ObjectStorageApi.#ask(url, { method: "POST", headers, body });
+        return;
+      } catch (error) {
+        if (delayMs === null || !ObjectStorageApi.#isPassing(error)) throw error;
+        await Bun.sleep(delayMs);
+      }
+    }
+  }
+  static #isPassing(error: unknown) {
+    if (!(error instanceof Err)) return true;
+    const { status = 0, reason = "" } = (error.data ?? {}) as { status?: number; reason?: string };
+    return status === 429 || status >= 500 || ObjectStorageApi.#passingReasons.includes(reason);
   }
   async makePublic(path: string) {
     return await this.#setAcl(path, "public-read");

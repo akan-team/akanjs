@@ -1,21 +1,30 @@
 import { createHash, createHmac } from "node:crypto";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 
-//? Bun's S3 client can neither copy an object nor read or set its ACL. Those requests carry no body and are signed here:
+//? Bun's S3 client can neither copy an object nor read or set its ACL, and AWS's own for CloudFront brings 33 packages:
 //? https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html
-export class S3Signer {
-  static readonly #emptyBodyHash = createHash("sha256").digest("hex");
+export class AwsSigner {
   readonly #credentials: Pick<ObjectStorageOptions, "accessKey" | "secretAccessKey" | "region">;
+  readonly #service: "s3" | "cloudfront";
 
-  constructor(credentials: Pick<ObjectStorageOptions, "accessKey" | "secretAccessKey" | "region">) {
+  constructor(
+    credentials: Pick<ObjectStorageOptions, "accessKey" | "secretAccessKey" | "region">,
+    service: "s3" | "cloudfront" = "s3",
+  ) {
     this.#credentials = credentials;
+    this.#service = service;
   }
 
-  headersOf(method: string, address: URL, headers: Record<string, string> = {}, now = new Date()) {
+  headersOf(
+    method: string,
+    address: URL,
+    { headers = {}, body = "", now = new Date() }: { headers?: Record<string, string>; body?: string; now?: Date } = {},
+  ) {
     const { accessKey, secretAccessKey, region } = this.#credentials;
     const at = now.toISOString().replace(/[-:]|\.\d+/g, "");
-    const scope = `${at.slice(0, 8)}/${region}/s3/aws4_request`;
-    const sent = { ...headers, "x-amz-content-sha256": S3Signer.#emptyBodyHash, "x-amz-date": at };
+    const scope = `${at.slice(0, 8)}/${region}/${this.#service}/aws4_request`;
+    const bodyHash = createHash("sha256").update(body).digest("hex");
+    const sent = { ...headers, "x-amz-content-sha256": bodyHash, "x-amz-date": at };
     const signed = Object.entries({ ...sent, host: address.host }).sort(([a], [b]) => (a < b ? -1 : 1));
     const names = signed.map(([name]) => name).join(";");
     const query = [...address.searchParams]
@@ -29,7 +38,7 @@ export class S3Signer {
       ...signed.map(([name, value]) => `${name}:${value}`),
       "",
       names,
-      S3Signer.#emptyBodyHash,
+      bodyHash,
     ].join("\n");
     const hash = createHash("sha256").update(request).digest("hex");
     const key = scope
