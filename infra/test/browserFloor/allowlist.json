@@ -11,11 +11,6 @@
       "reason": "The handle comes from showSaveFilePicker, which no browser without createWritable has."
     },
     {
-      "name": "Navigator.share",
-      "within": "InvalidStateError",
-      "reason": "The share plugin asks webShareAvailable() before it calls this, and answers UNSUPPORTED without it."
-    },
-    {
       "name": "Iterator.from",
       "within": "finalized_",
       "reason": "Immer tests typeof Iterator?.from once, at the top of its module, and answers a plain iterator without it."

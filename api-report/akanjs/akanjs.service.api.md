@@ -925,6 +925,7 @@ export interface DatabaseAdaptor {
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey?(): object | undefined;
+    holdWrite?(write: () => Promise<void>): () => Promise<void>;
     getSearchIndex(): SearchIndex | null;
     openInsight?(): Promise<InsightSession>;
 }
@@ -949,10 +950,10 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
     __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
-    __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
+    __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
-    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
+    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions & DocumentBatchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
     __listIds(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<string[]>;
@@ -1050,12 +1051,12 @@ export interface DocumentStore {
         modifiedCount: number;
         upsertedId: null | string;
     }>;
-    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<{
+    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
     }>;
-    removeManyByQuery(query: DocumentQuery): Promise<{
+    removeManyByQuery(query: DocumentQuery, options?: DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
@@ -1578,6 +1579,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
+    holdWrite(write: () => Promise<void>): () => Promise<void>;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     schemaName(): string;
     hasTable(table: string): Promise<boolean>;
@@ -2111,12 +2113,12 @@ export declare class SqlDocumentStore {
         modifiedCount: number;
         upsertedId: any;
     }>;
-    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<{
+    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
     }>;
-    removeManyByQuery(query: DocumentQuery): Promise<{
+    removeManyByQuery(query: DocumentQuery, options?: DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
@@ -2186,7 +2188,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
-    narrowsByIndex(sql: string): Promise<boolean>;
+    narrowsByIndex(sql: string, terms?: number): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
@@ -2651,6 +2653,7 @@ declare const AgentService_base: import("./serve").ServiceCls<"agent", {}, {
 }>;
 
 interface AkanSqlStatement {
+    readonly heldMs?: number;
     run(...params: unknown[]): Promise<unknown>;
     get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
     all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
@@ -2878,7 +2881,7 @@ interface DocumentDatabaseOwner {
     hasTable?(table: string): Promise<boolean>;
     schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
-    narrowsByIndex?(sql: string): Promise<boolean>;
+    narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;
@@ -2930,6 +2933,12 @@ type FindOneOptions = DocumentScopeOptions & {
 };
 
 type GetFieldValue<ValueRef, ExplicitType, MapValue = never> = unknown extends ExplicitType ? FieldToValue<ValueRef, MapValue> : ExplicitType;
+
+declare class HeldWrites {
+    constructor(within: (write: Write) => Promise<void>);
+    add(write: Write): void;
+    send(): Promise<void>;
+}
 
 interface IndexColumn {
     path: string;
@@ -3170,6 +3179,7 @@ interface PostgresPoolProps {
 interface PostgresSessionLink {
     session: TransactionSql;
     transaction: TransactionContext;
+    isAhead?: boolean;
 }
 
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
@@ -3435,6 +3445,8 @@ interface TransactionContext {
     closed?: boolean;
     failure?: unknown;
     line?: PostgresLine;
+    held?: HeldWrites;
+    root?: TransactionContext;
 }
 
 type TurnStop = "end" | "length" | "toolUse";
@@ -3479,6 +3491,8 @@ type WorkerLike = AkanWorker & BullEmitter & {
     on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
+
+type Write = () => Promise<void>;
 
 type WriteHookOptions = DocumentTouchOptions & {
     runSaveHooks?: boolean;

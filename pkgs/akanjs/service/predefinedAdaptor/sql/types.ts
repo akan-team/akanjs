@@ -2,6 +2,7 @@ import type { Cls, PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type {
   DatabaseModel,
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentQuery,
   DocumentQueryNode,
@@ -93,10 +94,11 @@ export interface DocumentStore {
   updateManyByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options?: DocumentScopeOptions & DocumentTouchOptions,
+    options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeManyByQuery(
     query: DocumentQuery,
+    options?: DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeOneByQuery(
     query: DocumentQuery,
@@ -140,6 +142,8 @@ export interface SqlResultRows<Row = Record<string, unknown>> {
 }
 
 export interface AkanSqlStatement {
+  /** How long the last call held the event loop, without its wait for other writers, where the driver tells it. */
+  readonly heldMs?: number;
   run(...params: unknown[]): Promise<unknown>;
   get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
   all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
@@ -172,6 +176,11 @@ export interface DatabaseAdaptor {
   afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
   /** The open transaction the caller runs in, as an identity: work batched across callers must not cross it. */
   transactionKey?(): object | undefined;
+  /**
+   * Has `write` wait inside the open transaction, for a caller that sends many at once: it is done before anything else
+   * is asked there, or when the function returned is called. Left out where a statement costs no way there and back.
+   */
+  holdWrite?(write: () => Promise<void>): () => Promise<void>;
   // `null` without text search; declared so a service can `suspend`/`resume` around a bulk import without casting.
   getSearchIndex(): SearchIndex | null;
   openInsight?(): Promise<InsightSession>;
@@ -286,8 +295,11 @@ export interface DocumentDatabaseOwner {
   schemaName?(): string;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;
-  /** Whether `sql` reads one table, through an index that narrows it by more than whether a row is live. */
-  narrowsByIndex?(sql: string): Promise<boolean>;
+  /**
+   * Whether `sql` reads one table, through an index that narrows it by more than whether a row is live, and answers at
+   * least `terms` of its comparisons.
+   */
+  narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;

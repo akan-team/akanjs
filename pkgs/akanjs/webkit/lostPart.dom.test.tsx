@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { act, Activity, Component, type ReactNode, type Ref, Suspense, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { watchChunkFetches } from "../client/goneChunk";
+import { goneChunkKeyOf, goneTextsError, watchChunkFetches } from "../client/goneChunk";
+import type { AwaitedPart } from "../client/pageNotices";
 import { StreamBoundary } from "../ui/Load/StreamBoundary";
 import { lazy } from "./lazy";
 import { LazyPart } from "./lazyPart";
@@ -193,6 +194,44 @@ describe("a lazy piece whose script was lost", () => {
     expect([box.textContent, told.length, typedIn(box)]).toEqual(["20part", 1, "typed before"]);
   });
 
+  test("the notices hear of a part that waits, of one whose file is gone, and of a gone one that came back", async () => {
+    const awaited = new Set<AwaitedPart>();
+    const asks: unknown[] = [];
+    globalThis.__AKAN_PART_NOTICES__ = awaited;
+    globalThis.__AKAN_ASK_RELOAD__ = (reload) => !asks.push(reload);
+    try {
+      answerWith(503);
+      const { file, Part } = lostPart();
+      await draw(<Part />);
+      const [part, ...others] = awaited;
+      expect([part?.isAwaited, others]).toEqual([true, []]);
+      answerWith(404);
+      for (let i = 0; i < 3; i++) await lineIsBack();
+      expect([part?.isAwaited, asks]).toEqual([false, []]);
+
+      answerWith(200);
+      file.isBack = true;
+      await lineIsBack();
+      expect([part?.isAwaited, asks]).toEqual([false, [null]]);
+    } finally {
+      globalThis.__AKAN_PART_NOTICES__ = undefined;
+      globalThis.__AKAN_ASK_RELOAD__ = undefined;
+    }
+  });
+
+  test("a part whose first fetch hangs is waited for before React draws anything in its place", async () => {
+    const awaited = new Set<AwaitedPart>();
+    globalThis.__AKAN_PART_NOTICES__ = awaited;
+    const file = Promise.withResolvers<{ default: typeof Body }>();
+    const Part = lazy(() => file.promise, { suspense: true });
+    await draw(<Part />);
+    expect([...awaited].map(({ isAwaited }) => isAwaited)).toEqual([true]);
+
+    await act(async () => file.resolve({ default: Body }));
+    expect([...awaited].map(({ isAwaited }) => isAwaited)).toEqual([false]);
+    globalThis.__AKAN_PART_NOTICES__ = undefined;
+  });
+
   test("a script that was lost and then is gone is told to the page a second time", async () => {
     answerWith(503);
     const { Part } = lostPart();
@@ -262,6 +301,20 @@ describe("a lazy piece whose script was lost", () => {
     const before = asked;
     for (let i = 0; i < 3; i++) await lineIsBack();
     expect([box.textContent, file.tries, asked - before]).toEqual(["next", 2, 0]);
+  });
+
+  test("a part whose texts a deploy took keeps its place as one whose script is gone does, and opens if they come back", async () => {
+    answerWith(404);
+    const { file, Part } = lostPart({ loading: () => <i>loading</i> });
+    file.error = () => goneTextsError("/_akan/dict/en.json");
+    const box = await draw(<Part />);
+    expect([box.textContent, told.length]).toEqual(["loading", 1]);
+    expect(await goneChunkKeyOf(told[0])).toContain("/_akan/dict/en.json");
+
+    answerWith(200);
+    file.isBack = true;
+    await lineIsBack();
+    expect([box.textContent, told.length]).toEqual(["part", 1]);
   });
 
   test("a part that is drawn nowhere any more is not asked for, and is when it is drawn again", async () => {

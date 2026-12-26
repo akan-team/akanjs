@@ -67,7 +67,7 @@ export default { memo: { signal: { createMemo: { desc: { t: "Creates a memo" } }
         .readFileSync(base, "utf8")
         .replace("export const groups", `export const parts = ${JSON.stringify({ api })};\nexport const groups`),
     );
-    await DictionaryAsset.load([base, api]);
+    await DictionaryAsset.load(`${base},${api}`);
 
     expect(Translator.translateByLocale("yh", "memo.signal.createMemo.desc")).toBe("Creates a memo");
     const ready = Translator.ready("yh", "memo.modelName");
@@ -110,7 +110,7 @@ export default { base: { t: "Base" } };`,
     const [base] = writeBuild("yf", { base: "Base", memo: "Memo" });
     await DictionaryAsset.load(base);
     let renders = 0;
-    const stop = DictionaryGroups.onMerged(() => renders++);
+    DictionaryGroups.install(() => renders++);
     const reports = spyOn(console, "error").mockImplementation(() => undefined);
     try {
       Translator.translateByLocale("yf", "memo.modelName");
@@ -124,7 +124,7 @@ export default { base: { t: "Base" } };`,
       expect(messages[0]).toContain(`"memo.modelName" was shown on a route whose dictionary files leave out "memo"`);
       expect(messages[0]).toContain("was not counted for this route in its last build");
     } finally {
-      stop();
+      DictionaryGroups.install(() => undefined);
       reports.mockRestore();
     }
   });

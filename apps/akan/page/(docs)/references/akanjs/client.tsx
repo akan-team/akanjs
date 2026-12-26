@@ -522,6 +522,14 @@ export default page()
             }),
             marks: onRoot,
           },
+          {
+            name: ".notices(obj)",
+            desc: l.trans({
+              en: "What a page says of a newer version and of a lost line.",
+              ko: "새 버전이 나왔을 때와 연결이 끊겼을 때 페이지가 띄우는 알림입니다.",
+            }),
+            marks: onRoot,
+          },
         ],
       },
     ];
@@ -635,6 +643,15 @@ export default page()
         desc: l.trans({
           en: "Unset, the websocket opens at the first subscribe or message, or on load while `.reconnect()` is on. `true` connects on load. With `false`, call `fetch.instance.connect()` before subscribing.",
           ko: "선언하지 않으면 첫 구독이나 메시지에서 websocket을 열고, `.reconnect()`가 켜져 있으면 로드 시 엽니다. `true`면 로드 시 연결합니다. `false`라면 구독 전에 `fetch.instance.connect()`를 부릅니다.",
+        }),
+      },
+      {
+        key: ".notices({ newVersion?, lineLost? })",
+        type: '{ newVersion?: "whenTyped" | "always" | "never"; lineLost?: boolean }',
+        default: '{ newVersion: "whenTyped", lineLost: true }',
+        desc: l.trans({
+          en: "Says when a deploy or a failed page needs a reload: `whenTyped` asks before losing typed text, `never` shows no toast.",
+          ko: "배포나 페이지 실패로 새로고침이 필요할 때의 알림입니다. `whenTyped`는 입력한 내용이 사라질 때만 묻고, `never`는 토스트를 띄우지 않습니다.",
         }),
       },
     ];
@@ -2086,6 +2103,23 @@ export default layout()
                     <span>
                       <strong>인자가 없으면 켜짐입니다.</strong> 인자 없이 부른 <code>.reconnect()</code>와{" "}
                       <code>.wsConnect()</code>는 <code>true</code>입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Work outside a field is not counted.</strong> A drawing or a picked date held only in a
+                      component's state is lost without a question. Keep it in a store form, or set{" "}
+                      <code>newVersion: "always"</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>입력 필드 밖의 작업은 세지 않습니다.</strong> 그림이나 고른 날짜처럼 컴포넌트 state에만
+                      있는 내용은 묻지 않고 사라집니다. store 폼에 두거나 <code>newVersion: "always"</code>로 정합니다.
                     </span>
                   ),
                 })}

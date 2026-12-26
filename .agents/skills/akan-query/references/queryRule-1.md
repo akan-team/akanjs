@@ -122,8 +122,8 @@ this is the full contract behind them.
 - **`purge<Filter>(...)` / `purgeMany(query)` is the one hard delete**, for data you mean to lose, such as logs past
   their retention. It deletes every row the query matches, removed rows too (`{ removedAt: q.lt(cutoff) }` clears old
   removals), and returns the count. The search mirror's rows go with each row, and it runs no hook, cascade or live
-  event and has no undo. A trailing `{ limit: n }` (`purgeMany(query, { limit })`) caps one call at `n` rows, for a
-  sweep that deletes a slice per run. It deletes 1,000 rows per statement and refuses `q.search()` and a query empty in shape —
+  event and has no undo. A trailing `{ limit: n }` (`purgeMany(query, { limit })`) caps one call at `n` rows.
+  It refuses `q.search()` and a query empty in shape —
   `{}` (a fallen-through `q.when` builds one), a `q.all()` of only those or nothing, a `q.any()` holding one or
   nothing — but not a condition that happens to match every row: `{ id: q.notOneOf([]) }` deletes them all.
 - **`{ withRemoved: true }` reaches removed rows**: the third argument of `find` / `findOne` / `findById`
@@ -141,6 +141,9 @@ this is the full contract behind them.
   `find` stops every request until it ends; between two batches the others run. The rows are those that matched at the
   start, in the find's order and as they are when read; one removed since is left out. The whole read takes about twice
   as long: a total wants an aggregate, and a list of a few hundred rows a plain `find`.
+- **`{ batches: true }`, last in `updateMany`, `removeMany`, `remove<Filter>` or `.set()`**, lets others in during a
+  write of tens of thousands. Each batch is stored alone: after a stop run it again, so its rows must leave the filter.
+  Never in a transaction.
 - The facade spells `Many`/`One` out on its writes (`updateOne` / `updateMany` / `removeOne` / `removeMany`); only
   the count was shortened to `count(query)`.
 - **`updateById(id, update)` and `removeById(id)` are those same query-level writes narrowed to one id, not the

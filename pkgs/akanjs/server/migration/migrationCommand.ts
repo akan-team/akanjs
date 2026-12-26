@@ -3,6 +3,7 @@ import type { UndeclaredIndex } from "akanjs/service";
 import { isOneOf } from "../../base/isOneOf";
 import { MigrationError, type MigrationErrorCode } from "./migrationError";
 import type { MigrationListItem, MigrationMissingField, MigrationRunner, UncarriedMigration } from "./migrationRunner";
+import type { MigrationAddedRows } from "./rowsAddedSince";
 import { UncarriedRuns } from "./uncarriedRuns";
 
 /** @internal */
@@ -172,7 +173,23 @@ export class MigrationCommand {
       return MigrationCommand.#renderMissing(result.fields as MigrationMissingField[]);
     if (result.ok && result.action === "indexes")
       return MigrationCommand.#renderIndexes(result.indexes as UndeclaredIndex[]);
-    return JSON.stringify(result, null, 2);
+    const said = JSON.stringify(result, null, 2);
+    if (result.ok && result.action === "rollback")
+      return [said, ...MigrationCommand.#renderAdded(result.added as MigrationAddedRows[] | undefined)].join("\n");
+    return said;
+  }
+
+  static #renderAdded(added: MigrationAddedRows[] = []) {
+    if (!added.length) return [];
+    return [
+      "Added since the migration began, and left in the shape they were stored in:",
+      ...added.map(
+        ({ table, rows, since }) =>
+          `  ${table}  ${rows} ${rows === 1 ? "row" : "rows"}, with a createdAt from ${new Date(since).toISOString()} on`,
+      ),
+      "A release from before the migration may read their new fields as empty.",
+      "Not counted: rows stored in the new shape before the migration was applied.",
+    ];
   }
 
   static #renderList(items: MigrationListItem[]) {

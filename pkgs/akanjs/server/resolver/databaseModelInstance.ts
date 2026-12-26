@@ -6,6 +6,7 @@ import {
   type DatabaseModel,
   type DataInputOf,
   type DataLoader,
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   type DocumentSchema,
   type DocumentTouchOptions,
@@ -34,7 +35,7 @@ import { ListRows, type RowsFn } from "./listRows";
 import { missedById, modelFacadeOf } from "./modelFacade";
 import { addDeclaredLoaders, forgetWritten, idLoaderOf } from "./modelLoaders";
 import { schemaListenerOf } from "./modelSchema";
-import { timedQuery, touchArgs } from "./timedQuery";
+import { manyArgs, type ManyWriteOptions, timedQuery, touchArgs } from "./timedQuery";
 
 const modelQueryOptionsOf = (database: DatabaseModel) => {
   const modelName = database.refName;
@@ -201,8 +202,8 @@ export const databaseModelInstanceOf = (
     async __remove(id: string) {
       return await timedQuery(modelName, "remove", () => this.__store.remove(id));
     }
-    async __removeMany(query: QueryOf<any>) {
-      return await timedQuery(modelName, "removeMany", () => this.__store.removeManyByQuery(query));
+    async __removeMany(query: QueryOf<any>, ...options: [DocumentBatchOptions?]) {
+      return await timedQuery(modelName, "removeMany", () => this.__store.removeManyByQuery(query, ...options));
     }
     async __removeOne(query: QueryOf<any>) {
       return await timedQuery(modelName, "removeOne", () => this.__store.removeOneByQuery(query));
@@ -210,9 +211,9 @@ export const databaseModelInstanceOf = (
     async __purgeMany(query: QueryOf<any>, options?: DocumentPurgeOptions) {
       return await timedQuery(modelName, "purgeMany", () => this.__store.purgeManyByQuery(query, options));
     }
-    async __updateMany(query: QueryOf<any>, update: DocumentUpdateInput, options?: DocumentTouchOptions) {
-      const touch = touchArgs(options);
-      return await timedQuery(modelName, "updateMany", () => this.__store.updateManyByQuery(query, update, ...touch));
+    async __updateMany(query: QueryOf<any>, update: DocumentUpdateInput, options?: ManyWriteOptions) {
+      const given = manyArgs(options);
+      return await timedQuery(modelName, "updateMany", () => this.__store.updateManyByQuery(query, update, ...given));
     }
     async __updateOne(query: QueryOf<any>, update: DocumentUpdateInput, options?: DocumentTouchOptions) {
       const touch = touchArgs(options);

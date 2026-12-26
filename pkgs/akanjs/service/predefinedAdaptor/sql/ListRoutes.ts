@@ -7,7 +7,7 @@ import {
   type DocumentSchema,
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
-import { type Condition, type Conjunct, FilterParts } from "./FilterParts";
+import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
 import { IndexOrder } from "./IndexOrder";
 import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
@@ -38,6 +38,8 @@ export interface IndexRoute {
   rest: DocumentQuery;
   /** Whether it reads the rows of one value of each field. */
   isExact: boolean;
+  /** How many comparisons `held` makes on the columns of the index. */
+  terms: number;
 }
 
 export interface Routes {
@@ -171,24 +173,25 @@ export class ListRoutes {
     const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
     const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const written = new Set<Written>(conditions);
+    const isLive = columns.includes("removedAt");
     //? SQLite reads a partial index only for a filter that names its condition with the same literals.
     const predicate = where && compileIndexPredicate(this.#compiler, where);
     const known = predicate ? inlineParams(predicate.where, predicate.params) : null;
     const read = (queries: DocumentQuery[]): SqlFrag => {
-      const isLive = columns.includes("removedAt") && documentQueryHelper.empty("removedAt");
-      const { where: sql, params } = this.#compiler.compile(documentQueryHelper.all(isLive, ...queries));
+      const { where: sql, params } = this.#compiler.compile(
+        documentQueryHelper.all(isLive && documentQueryHelper.empty("removedAt"), ...queries),
+      );
       return { sql: known ? `${sql} AND ${known}` : sql, params };
     };
-    const answered = new Set<Conjunct>(conditions);
     const split = columns.find((column) => held.get(column)?.stretches);
     const others = conditions.flatMap(({ path, query }) => (path === split ? [] : [query]));
     return {
       paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
       known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
-      rest: documentQueryHelper.all(
-        ...conjuncts.filter((part) => !answered.has(part)).map(({ query: written }) => written),
-      ),
+      rest: documentQueryHelper.all(...conjuncts.filter((part) => !written.has(part)).map(({ query }) => query)),
+      terms: Number(isLive) + conditions.reduce((sum, { node }) => sum + (node.op === "between" ? 2 : 1), 0),
       held: read(conditions.map(({ query }) => query)),
       order: columns.some((column) => held.get(column)?.hold === "several")
         ? null

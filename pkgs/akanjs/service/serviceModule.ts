@@ -5,8 +5,10 @@ import {
   type DatabaseModel,
   type DataInputOf,
   type Doc,
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   documentQueryHelper,
+  type DocumentTouchOptions,
   type FilterInfo,
   type FindQueryOption,
   type ListQueryOption,
@@ -177,6 +179,8 @@ export class ServiceModel<
     };
     const purgeOptionsOf = (queryOption: Record<string, unknown>): [] | [DocumentPurgeOptions] =>
       queryOption.limit === undefined ? [] : [{ limit: Number(queryOption.limit) }];
+    const batchOptionsOf = (queryOption: Record<string, unknown>): [] | [DocumentBatchOptions] =>
+      queryOption.batches ? [{ batches: true }] : [];
     const names = queryNames(queryKey);
     return {
       [names.list]: async function (this: DatabaseService, ...args: any) {
@@ -214,7 +218,8 @@ export class ServiceModel<
       },
       [names.query]: (...args: any) => queryOf(args),
       [names.remove]: async function (this: DatabaseService, ...args: any) {
-        return this.__removeMany(queryOf(args));
+        const { query, queryOption } = dataOf(args);
+        return this.__removeMany(query, ...batchOptionsOf(queryOption));
       },
       [names.removeOne]: async function (this: DatabaseService, ...args: any) {
         return this.__removeOne(queryOf(args));
@@ -223,7 +228,10 @@ export class ServiceModel<
         const { query, queryOption } = dataOf(args);
         return this.__purgeMany(query, ...purgeOptionsOf(queryOption));
       },
-      [names.update]: function (this: DatabaseService, ...args: any): UpdateChain {
+      [names.update]: function (
+        this: DatabaseService,
+        ...args: any
+      ): UpdateChain<any, DocumentTouchOptions & DocumentBatchOptions> {
         const query = queryOf(args);
         return { set: (...set) => this.__updateMany(query, ...set) };
       },

@@ -1062,6 +1062,7 @@ describe("WebRouter dictionary assets", () => {
         "base-artifact.json": "{}",
         "dict/en-abc.js": 'export const lang = "en";',
         "dict/en-abc.js.br": brotliCompressSync('export const lang = "en";'),
+        "dict/en.json": "{}",
       },
       run,
     );
@@ -1085,6 +1086,9 @@ describe("WebRouter dictionary assets", () => {
         expect(brotliDecompressSync(new Uint8Array(await res.arrayBuffer())).toString()).toBe(
           'export const lang = "en";',
         );
+        const current = await route(new Request("https://example.test/_akan/dict/en.json"));
+        expect(current.headers.get("Cache-Control")).toBe("no-cache");
+        expect(current.headers.get("Content-Type")).toStartWith("application/json");
         expect((await route(new Request("https://example.test/_akan/dict/en-gone.js"))).status).toBe(404);
         expect((await route(new Request("https://example.test/_akan/dict/..%2Fbase-artifact.json"))).status).toBe(404);
       }),
