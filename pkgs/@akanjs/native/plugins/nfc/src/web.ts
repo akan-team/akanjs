@@ -25,12 +25,12 @@ export interface WebNfcReader extends EventTarget {
 type WebNfc = new () => WebNfcReader;
 
 const LIMIT_MS = 60_000;
-let isBusy = false;
+const TRIES = 3;
+let current: { ends: AbortSignal; over: Promise<void> } | null = null;
 
 const nfc = () => (globalThis as { NDEFReader?: WebNfc }).NDEFReader;
 
-const useless = (reason: NfcReason, message: string) =>
-  new AkanNativeError("NOT_FOUND", message, { data: { reason } });
+const useless = (reason: NfcReason, message: string) => new AkanNativeError("NOT_FOUND", message, { data: { reason } });
 
 /** The browser's radio for one tag, until it is done, the time is over or the page gives up. */
 const withReader = async <T>(
@@ -38,19 +38,24 @@ const withReader = async <T>(
   signal: AbortSignal | undefined,
   work: (reader: WebNfcReader, signal: AbortSignal) => Promise<T>,
 ): Promise<T> => {
-  if (isBusy) throw new AkanNativeError("CANCELLED", "another tag is being read or written");
-  isBusy = true;
-  const over = new AbortController();
-  const ends = AbortSignal.any([over.signal, AbortSignal.timeout(LIMIT_MS), ...(signal ? [signal] : [])]);
+  while (current?.ends.aborted) await current.over;
+  if (current) throw new AkanNativeError("CANCELLED", "another tag is being read or written");
+  const done = new AbortController();
+  const ends = AbortSignal.any([done.signal, AbortSignal.timeout(LIMIT_MS), ...(signal ? [signal] : [])]);
+  const { promise: over, resolve: leave } = Promise.withResolvers<void>();
+  current = { ends, over };
   try {
     const reader = new Reader();
     await reader.scan({ signal: ends }).catch((error: unknown) => {
       throw errorName(error) === "NotReadableError" ? useless("off", "NFC is switched off") : error;
     });
     return await work(reader, ends);
+  } catch (error) {
+    throw ends.aborted ? ends.reason : error;
   } finally {
-    isBusy = false;
-    over.abort();
+    current = null;
+    done.abort();
+    leave();
   }
 };
 
@@ -69,7 +74,7 @@ const rawOf = ({ recordType, mediaType, lang, encoding, data }: WebNfcRecord): R
   if (recordType === "absolute-url") return { format: FORMAT.absoluteUrl, type: bytesToBase64(bytes), payload: "" };
   if (recordType === "mime") return { format: FORMAT.mime, type: base64(mediaType ?? ""), payload: payload() };
   if (recordType === "text") {
-    const language = new TextEncoder().encode(lang ?? "");
+    const language = new TextEncoder().encode(lang ?? "").subarray(0, 63);
     const status = language.length | (encoding?.startsWith("utf-16") ? 0x80 : 0);
     return { format: FORMAT.wellKnown, type: base64("T"), payload: payload(status, ...language) };
   }
@@ -109,12 +114,17 @@ const writeWith =
   (Reader: WebNfc): NfcApi["writeTag"] =>
   async ({ records }, ctx?: { signal?: AbortSignal }) =>
     await withReader(Reader, ctx?.signal, async (reader, signal) => {
-      try {
-        await reader.write({ records: writeOf(records) }, { signal });
-      } catch (error) {
-        // The radio answered scan() already, so this is about the tag.
-        if (errorName(error) === "NotSupportedError") throw useless("notNdef", "the tag takes no NDEF data");
-        throw error;
+      const message = { records: writeOf(records) };
+      for (let left = TRIES; ; left--) {
+        try {
+          return await reader.write(message, { signal });
+        } catch (error) {
+          const name = errorName(error);
+          // The radio answered scan() already, so this is about the tag.
+          if (name === "NotSupportedError") throw useless("notNdef", "the tag takes no NDEF data");
+          if (name !== "NetworkError") throw error;
+          if (left === 1) throw useless("readOnly", "the tag is read-only, too small, or moved away too early");
+        }
       }
     });
 

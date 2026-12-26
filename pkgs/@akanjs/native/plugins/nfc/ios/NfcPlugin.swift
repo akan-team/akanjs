@@ -7,7 +7,7 @@ final class NfcPlugin: NSObject, NfcPluginSpec {
 
     private static let usage = "NFCReaderUsageDescription"
     private var current: TagSession?
-    private var next: (() -> Void)?
+    private var waiting: [() -> Void] = []
 
     init(context: AkanNativePluginContext) {}
 
@@ -16,7 +16,7 @@ final class NfcPlugin: NSObject, NfcPluginSpec {
     }
 
     func readTag(_ args: NfcReadTagArgs, _ reply: AkanNativeReply<NfcReadTagResult>) {
-        start(args.message, nil, reply) { records in reply.resolve(NfcReadTagResult(records: records.map(Self.raw))) }
+        start(args.message, nil, reply) { records in reply.resolve(NfcReadTagResult(records: records)) }
     }
 
     func writeTag(_ args: NfcWriteTagArgs, _ reply: AkanNativeReply<Void>) {
@@ -25,33 +25,37 @@ final class NfcPlugin: NSObject, NfcPluginSpec {
         start(args.message, NFCNDEFMessage(records: records), reply) { _ in reply.resolve() }
     }
 
-    private func start<T>(_ message: String?, _ writing: NFCNDEFMessage?, _ reply: AkanNativeReply<T>, _ resolve: @escaping ([NFCNDEFPayload]) -> Void) {
+    private func start<T>(_ message: String?, _ writing: NFCNDEFMessage?, _ reply: AkanNativeReply<T>, _ resolve: @escaping ([NfcRawRecord]) -> Void) {
         guard NFCNDEFReaderSession.readingAvailable else { return reply.reject(.unsupported, "this device has no NFC") }
         guard Bundle.main.object(forInfoDictionaryKey: Self.usage) != nil else { // the system ends the app without it
             return reply.reject(.internalError, "Info.plist has no \(Self.usage)")
         }
         if let current {
-            guard current.isClosing, next == nil else { return reply.reject(.cancelled, "another tag is being read or written") }
-            next = { [weak self] in if !reply.isCancelled { self?.start(message, writing, reply, resolve) } }
+            guard current.isClosing else { return reply.reject(.cancelled, "another tag is being read or written") }
+            waiting.append { [weak self] in if !reply.isCancelled { self?.start(message, writing, reply, resolve) } }
             return
         }
-        let session = TagSession(writing: writing) { [weak self] failure, records in
-            self?.current = nil
+        let session = TagSession(message: message, writing: writing) { [weak self] failure, records in
             if let failure {
                 reply.reject(AkanNativeErrorCode(rawValue: failure.code.rawValue) ?? .internalError, failure.message, data: failure.reason.map { ["reason": $0] })
             } else {
                 resolve(records)
             }
-            let waiting = self?.next
-            self?.next = nil
-            waiting?()
+            self?.ended()
         }
         current = session
         reply.onCancel { session.close() }
-        session.start(message)
+        session.start()
     }
 
-    private static func raw(_ record: NFCNDEFPayload) -> NfcRawRecord {
+    private func ended() {
+        current = nil
+        let calls = waiting
+        waiting = []
+        for call in calls { call() }
+    }
+
+    nonisolated static func raw(_ record: NFCNDEFPayload) -> NfcRawRecord {
         NfcRawRecord(format: Double(record.typeNameFormat.rawValue), type: record.type.base64EncodedString(), payload: record.payload.base64EncodedString())
     }
 

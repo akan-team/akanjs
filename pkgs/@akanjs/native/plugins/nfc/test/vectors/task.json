@@ -6,11 +6,18 @@
     },
     {
       "name": "a read-only tag is read too",
-      "steps": [["found 1", "open"], ["opened readOnly 137", "read"], ["moved", "done ok"]]
+      "steps": [
+        ["found 1", "open"],
+        ["opened readOnly 137", "read"],
+        ["moved", "done ok"]
+      ]
     },
     {
       "name": "an unformatted tag reads as an empty one",
-      "steps": [["found 1", "open"], ["opened blank 0", "done ok"]]
+      "steps": [
+        ["found 1", "open"],
+        ["opened blank 0", "done ok"]
+      ]
     },
     {
       "name": "a card without NDEF ends it",
@@ -18,7 +25,11 @@
     },
     {
       "name": "several tags at once: it looks again until there is one",
-      "steps": [["found 2", "again"], ["found 3", "again"], ["found 1", "open"]]
+      "steps": [
+        ["found 2", "again"],
+        ["found 3", "again"],
+        ["found 1", "open"]
+      ]
     },
     {
       "name": "a tag that leaves too early is waited for",
@@ -36,13 +47,7 @@
     },
     {
       "name": "a tag that came back before the first one was given up is not missed",
-      "steps": [
-        ["found 1", "open"],
-        ["opened writable 137", "read"],
-        ["found 1"],
-        ["lost", "open"],
-        ["lost", "again"]
-      ]
+      "steps": [["found 1", "open"], ["opened writable 137", "read"], ["found 1"], ["lost", "open"], ["lost", "again"]]
     },
     {
       "name": "several tags while one is read count as none",
@@ -69,22 +74,36 @@
     {
       "name": "a tag is written",
       "needed": 100,
-      "steps": [["found 1", "open"], ["opened writable 100", "write"], ["moved", "done ok"]]
+      "steps": [
+        ["found 1", "open"],
+        ["opened writable 100", "write"],
+        ["moved", "done ok"]
+      ]
     },
     {
       "name": "an unformatted tag is formatted, whatever it holds",
       "needed": 100,
-      "steps": [["found 1", "open"], ["opened blank 0", "write"], ["moved", "done ok"]]
+      "steps": [
+        ["found 1", "open"],
+        ["opened blank 0", "write"],
+        ["moved", "done ok"]
+      ]
     },
     {
       "name": "a tag that is too small is not begun",
       "needed": 138,
-      "steps": [["found 1", "open"], ["opened writable 137", "done NOT_FOUND tooSmall"]]
+      "steps": [
+        ["found 1", "open"],
+        ["opened writable 137", "done NOT_FOUND tooSmall"]
+      ]
     },
     {
       "name": "a read-only tag is not written",
       "needed": 1,
-      "steps": [["found 1", "open"], ["opened readOnly 137", "done NOT_FOUND readOnly"]]
+      "steps": [
+        ["found 1", "open"],
+        ["opened readOnly 137", "done NOT_FOUND readOnly"]
+      ]
     },
     {
       "name": "a write that broke off is done anew, with the next tag looked at like the first",
@@ -96,6 +115,81 @@
         ["found 1", "open"],
         ["opened writable 48", "done NOT_FOUND tooSmall"]
       ]
+    },
+    {
+      "name": "a tag that stays and refuses the records is tried three times",
+      "needed": 100,
+      "steps": [
+        ["refused"],
+        ["found 1", "open"],
+        ["opened writable 137", "write"],
+        ["refused", "open"],
+        ["opened writable 137", "write"],
+        ["refused", "open"],
+        ["opened writable 137", "write"],
+        ["refused", "done NOT_FOUND readOnly"],
+        ["refused"]
+      ]
+    },
+    {
+      "name": "a card with keys of its own cannot be formatted",
+      "needed": 100,
+      "steps": [
+        ["found 1", "open"],
+        ["opened blank 0", "write"],
+        ["refused", "open"],
+        ["opened blank 0", "write"],
+        ["refused", "open"],
+        ["opened blank 0", "write"],
+        ["refused", "done NOT_FOUND notNdef"]
+      ]
+    },
+    {
+      "name": "a tag that went away and came back has its three tries anew",
+      "needed": 100,
+      "steps": [
+        ["found 1", "open"],
+        ["opened writable 137", "write"],
+        ["refused", "open"],
+        ["refused", "open"],
+        ["lost", "again"],
+        ["found 1", "open"],
+        ["opened writable 137", "write"],
+        ["refused", "open"],
+        ["opened writable 137", "write"],
+        ["moved", "done ok"]
+      ]
+    },
+    {
+      "name": "a tag whose data nobody can read",
+      "steps": [
+        ["found 1", "open"],
+        ["opened writable 137", "read"],
+        ["refused", "open"],
+        ["opened writable 137", "read"],
+        ["refused", "open"],
+        ["refused", "done NOT_FOUND notNdef"]
+      ]
+    },
+    {
+      "name": "the person gives up after a write broke off: the tag may hold nothing now",
+      "needed": 100,
+      "steps": [
+        ["found 1", "open"],
+        ["opened writable 137", "write"],
+        ["lost", "again"],
+        ["closed", "done CANCELLED unfinished"]
+      ]
+    },
+    {
+      "name": "the time is over in the middle of a write",
+      "needed": 100,
+      "steps": [["found 1", "open"], ["opened writable 137", "write"], ["late", "done TIMEOUT unfinished"], ["moved"]]
+    },
+    {
+      "name": "closed before the write began: the tag is as it was",
+      "needed": 100,
+      "steps": [["found 1", "open"], ["closed", "done CANCELLED -"], ["opened writable 137"]]
     }
   ]
 }

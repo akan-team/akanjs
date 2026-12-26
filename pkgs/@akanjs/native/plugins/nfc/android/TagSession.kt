@@ -29,8 +29,11 @@ internal class TagSession(
     private var sheet: AlertDialog? = null
     private var tag: Tag? = null
     private var ndef: Ndef? = null
-    private var writer: TagTechnology? = null
     private var records = emptyList<NdefRecord>()
+    private var outcome: TagFailure? = null
+    private var isWriting = false
+    var isClosing = false
+        private set
 
     /** [last]: the tag of the session before, which the system still ignores while it lies at the phone. */
     fun start(message: String?, last: Tag?) {
@@ -57,8 +60,10 @@ internal class TagSession(
 
     override fun onTagDiscovered(found: Tag) {
         main.post {
-            tag = found
-            task.found(1)
+            if (!isClosing) {
+                tag = found
+                task.found(1)
+            }
         }
     }
 
@@ -66,7 +71,7 @@ internal class TagSession(
     override fun again() {}
 
     override fun open() {
-        val found = tag ?: return
+        val found = tag ?: return task.lost()
         val known = Ndef.get(found)
         ndef = known
         when {
@@ -86,34 +91,37 @@ internal class TagSession(
         val known = ndef
         val blank = if (known == null) tag?.let(NdefFormatable::get) else null
         val used: TagTechnology = known ?: blank ?: return task.lost()
-        writer = used
+        isWriting = true
         radio.execute {
             val end = try {
                 used.connect()
                 known?.writeNdefMessage(message) ?: blank?.format(message)
                 task::moved
-            } catch (_: IOException) {
-                task::lost
-            } catch (_: SecurityException) { // the tag has left, and another one came
-                task::lost
-            } catch (_: IllegalStateException) {
-                task::lost
+            } catch (_: IOException) { // for a tag that left and for one that refuses alike
+                if (isThere(used)) task::refused else task::lost
             } catch (_: FormatException) {
                 { fail(TagFailure.NOT_NDEF) }
+            } catch (_: RuntimeException) { // SecurityException: the tag has left, and another one came
+                task::lost
             }
-            quietly(used)
+            quietly { used.close() }
             main.post {
-                writer = null
-                end()
+                isWriting = false
+                if (isClosing) finish() else end()
             }
         }
     }
 
     override fun done(failure: TagFailure?) {
+        outcome = failure
+        isClosing = true
         main.removeCallbacks(late)
         sheet?.setOnDismissListener(null)
         sheet?.dismiss()
-        writer?.let(::quietly)
+        if (!isWriting) finish() // a write under way ends first: cut off, it leaves a tag nobody can read
+    }
+
+    private fun finish() {
         radio.shutdown()
         try {
             // Without it the system looks anew, finds the tag at the phone and opens its address over the app.
@@ -121,13 +129,17 @@ internal class TagSession(
             adapter.disableReaderMode(activity)
         } catch (_: RuntimeException) { // the activity is gone, and its reader mode with it
         }
-        answer(failure, records, tag)
+        answer(outcome, records, tag)
     }
 
-    private fun quietly(used: TagTechnology) = try {
-        used.close()
+    private fun isThere(used: TagTechnology) = quietly { used.isConnected } == true
+
+    private fun <T> quietly(step: () -> T): T? = try {
+        step()
     } catch (_: IOException) {
-    } catch (_: SecurityException) {
+        null
+    } catch (_: RuntimeException) {
+        null
     }
 
     private companion object {

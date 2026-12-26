@@ -31,8 +31,11 @@ export interface WriteTagOptions extends ReadTagOptions {
   records: WritableRecord[];
 }
 
-/** Why a tag was no use, as `error.data.reason` of a NOT_FOUND. */
-export type NfcReason = "off" | "notNdef" | "readOnly" | "tooSmall";
+/**
+ * What was wrong, as `error.data.reason`. "unfinished" comes with CANCELLED and TIMEOUT in an app: a write had begun, and
+ * the tag may hold nothing now. The others come with NOT_FOUND.
+ */
+export type NfcReason = "off" | "notNdef" | "readOnly" | "tooSmall" | "unfinished";
 
 export interface NfcApi {
   getState(): Promise<{ state: NfcState }>;
@@ -44,9 +47,10 @@ const plugin = definePlugin<NfcApi>("nfc", { methods: ["getState", "readTag", "w
 
 export interface Nfc extends Omit<Plugin<NfcApi>, "readTag" | "writeTag"> {
   /**
-   * Waits for one tag and reads it. An empty tag has no records. Rejects CANCELLED when the person closes the sheet,
-   * TIMEOUT after 60 seconds, and NOT_FOUND with an NfcReason in `error.data.reason`. Without a `message` Android shows
-   * nothing, and a browser never does: draw something yourself there, and end the wait with a `signal`.
+   * Waits for one tag and reads it. What it holds is a stranger's: check an address before you open it. An empty tag has
+   * no records. Rejects CANCELLED when the person closes the sheet, TIMEOUT after 60 seconds, and NOT_FOUND with an
+   * NfcReason in `error.data.reason`. Without a `message` Android shows nothing, and a browser never does: draw something
+   * yourself there, and end the wait with a `signal`.
    */
   readTag(options?: ReadTagOptions, call?: CallOptions): Promise<{ records: NfcRecord[] }>;
   /** Waits for one tag and writes it. A tag that moves away too early is written when it is held to the phone again. */

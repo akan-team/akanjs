@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
+import { kotlinNfc, swiftNfc } from "./nfc-vectors.ts";
 
 const REPO = resolve(import.meta.dir, "..");
 const work = join(tmpdir(), `akan-native-native-vectors-${process.pid}`);
@@ -505,7 +506,8 @@ const which = process.argv[2];
 let ok = true;
 try {
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && ok;
+  if (!which || which === "swift")
+    ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && swiftNfc(run, work) && ok;
   if (!which || which === "kotlin")
     ok =
       (await kotlin()) &&
@@ -514,6 +516,7 @@ try {
       (await kotlinRestored()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
+      (await kotlinNfc(run, work)) &&
       ok;
 } finally {
   rmSync(work, { recursive: true, force: true });

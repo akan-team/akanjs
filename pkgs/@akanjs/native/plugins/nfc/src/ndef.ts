@@ -70,8 +70,10 @@ const pageLanguage = () => (typeof document === "undefined" ? "" : document.docu
 
 const encodeUrl = (url: string): RawRecord => {
   if (!URL.canParse(url)) throw new AkanNativeError("INVALID_ARGS", `"${url}" is not a whole address`);
-  const start = URL_STARTS.reduce((best, each, at) =>
-    url.startsWith(each) && each.length > (URL_STARTS[best] ?? "").length ? at : best, 0);
+  const start = URL_STARTS.reduce(
+    (best, each, at) => (url.startsWith(each) && each.length > (URL_STARTS[best] ?? "").length ? at : best),
+    0,
+  );
   return raw(FORMAT.wellKnown, "U", withFirst(start, utf8(url.slice((URL_STARTS[start] ?? "").length))));
 };
 
@@ -110,7 +112,7 @@ const decodeText = (payload: Uint8Array): NfcRecord | null => {
 const decode = ({ format, type, payload }: RawRecord): NfcRecord | null => {
   const name = textOf(base64ToBytes(type));
   const data = base64ToBytes(payload);
-  const start = URL_STARTS[data[0] ?? 0];
+  const start = data[0] === undefined ? undefined : URL_STARTS[data[0]];
   if (format === FORMAT.empty) return null;
   if (format === FORMAT.absoluteUrl) return { type: "url", url: name };
   if (format === FORMAT.mime) return { type: "mime", mime: name, data };

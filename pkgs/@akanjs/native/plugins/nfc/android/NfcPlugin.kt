@@ -10,19 +10,18 @@ import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
+import org.json.JSONObject
 
 /** NfcAdapter's reader mode. android.permission.NFC is granted at install, and the system draws no sheet. */
 class NfcPlugin(private val context: AkanNativePluginContext) : NfcPluginSpec {
-    private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(context.activity)
+    private val adapter: NfcAdapter? by lazy { NfcAdapter.getDefaultAdapter(context.activity) }
     private var current: TagSession? = null
+    private var waiting = emptyList<() -> Unit>()
     private var last: Tag? = null
 
     override fun getState(reply: AkanNativeReply<NfcGetStateResult>) {
-        val state = when {
-            adapter == null -> NfcState.UNSUPPORTED
-            isOn(adapter) -> NfcState.ON
-            else -> NfcState.OFF
-        }
+        val adapter = adapter
+        val state = if (adapter == null) NfcState.UNSUPPORTED else if (isOn(adapter)) NfcState.ON else NfcState.OFF
         reply.resolve(NfcGetStateResult(state = state))
     }
 
@@ -44,16 +43,27 @@ class NfcPlugin(private val context: AkanNativePluginContext) : NfcPluginSpec {
 
     private fun start(message: String?, writing: NdefMessage?, reply: AkanNativeReply<*>, resolve: (List<NdefRecord>) -> Unit) {
         val adapter = adapter ?: return reply.reject(AkanNativeErrorCode.UNSUPPORTED, "this device has no NFC")
-        if (current != null) return reply.reject(AkanNativeErrorCode.CANCELLED, "another tag is being read or written")
+        current?.let { running ->
+            if (!running.isClosing) return reply.reject(AkanNativeErrorCode.CANCELLED, "another tag is being read or written")
+            waiting += { if (!reply.isCancelled) start(message, writing, reply, resolve) }
+            return
+        }
         val session = TagSession(context.activity, adapter, writing) { failure, records, tag ->
-            current = null
             last = tag
             if (failure == null) resolve(records)
-            else reply.reject(failure.code.json, failure.message, failure.reason?.let { mapOf("reason" to it) })
+            else reply.reject(failure.code.json, failure.message, failure.reason?.let { JSONObject().put("reason", it) })
+            ended()
         }
         current = session
         reply.onCancel { session.close() }
         if (isOn(adapter)) session.start(message, last) else session.fail(TagFailure.OFF)
+    }
+
+    private fun ended() {
+        current = null
+        val calls = waiting
+        waiting = emptyList()
+        for (call in calls) call()
     }
 
     private fun isOn(adapter: NfcAdapter) = adapter.isEnabled && (Build.VERSION.SDK_INT < 35 || Api35.canRead(adapter))

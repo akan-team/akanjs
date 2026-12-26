@@ -15,8 +15,8 @@ struct TagFailure: Equatable {
     let message: String
     var reason: String?
 
-    static let closed = TagFailure(code: .cancelled, message: "closed before a tag was found")
-    static let late = TagFailure(code: .timeout, message: "no tag within 60 seconds")
+    static let closed = TagFailure(code: .cancelled, message: "closed before the tag was done")
+    static let late = TagFailure(code: .timeout, message: "no tag was done within 60 seconds")
     static let off = TagFailure(code: .notFound, message: "NFC is switched off", reason: "off")
     static let notNdef = TagFailure(code: .notFound, message: "the tag takes no NDEF data", reason: "notNdef")
     static let readOnly = TagFailure(code: .notFound, message: "the tag is read-only", reason: "readOnly")
@@ -30,7 +30,7 @@ enum TagForm: String {
     case none, blank, readOnly, writable
 }
 
-/// What a task asks of the reader. Each request ends with the call to the task named beside it, or with `lost`.
+/// What a task asks of the reader. Each request ends with the call to the task named beside it, or with `lost` or `refused`.
 @MainActor
 protocol TagDriver: AnyObject {
     /// `found`, for a tag that comes from now on.
@@ -49,11 +49,16 @@ protocol TagDriver: AnyObject {
 final class TagTask {
     private enum Phase { case looking, opening, moving, over }
 
+    private static let tries = 3
+
     weak var driver: (any TagDriver)?
     /// The bytes to write, nil to read.
     private let needed: Int?
     private var phase = Phase.looking
+    private var form = TagForm.none
     private var isNextThere = false
+    private var refusals = 0
+    private var isTorn = false
 
     init(needed: Int?) { self.needed = needed }
 
@@ -61,7 +66,7 @@ final class TagTask {
         if phase != .looking {
             isNextThere = count == 1
         } else if count == 1 {
-            open()
+            openFirst()
         } else {
             driver?.again()
         }
@@ -69,6 +74,7 @@ final class TagTask {
 
     func opened(_ form: TagForm, _ capacity: Int) {
         guard phase == .opening else { return }
+        self.form = form
         if form == .none { return ended(.notNdef) }
         guard let needed else {
             if form == .blank { return ended(nil) }
@@ -79,6 +85,7 @@ final class TagTask {
         if form == .readOnly { return ended(.readOnly) }
         if form == .writable, capacity < needed { return ended(.tooSmall(capacity, needed)) }
         phase = .moving
+        isTorn = true
         driver?.write()
     }
 
@@ -89,15 +96,30 @@ final class TagTask {
     /// The tag went away too early: the person holds it to the phone once more.
     func lost() {
         guard phase == .opening || phase == .moving else { return }
-        if isNextThere { return open() }
+        if isNextThere { return openFirst() }
         phase = .looking
         driver?.again()
+    }
+
+    /// The tag is still there and did not do it: a password, a card with keys of its own, damaged data. Tried three times.
+    func refused() {
+        guard phase == .opening || phase == .moving else { return }
+        refusals += 1
+        if refusals < Self.tries { return open() }
+        ended(phase == .moving && needed != nil && form == .writable ? .readOnly : .notNdef)
     }
 
     func ended(_ failure: TagFailure?) {
         guard phase != .over else { return }
         phase = .over
-        driver?.done(failure)
+        var told = failure
+        if isTorn, failure != nil, failure?.reason == nil { told?.reason = "unfinished" }
+        driver?.done(told)
+    }
+
+    private func openFirst() {
+        refusals = 0
+        open()
     }
 
     private func open() {

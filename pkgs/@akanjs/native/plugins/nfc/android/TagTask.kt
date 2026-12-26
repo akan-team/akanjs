@@ -9,8 +9,8 @@ internal data class TagFailure(val code: Code, val message: String, val reason: 
     }
 
     companion object {
-        val CLOSED = TagFailure(Code.CANCELLED, "closed before a tag was found")
-        val LATE = TagFailure(Code.TIMEOUT, "no tag within 60 seconds")
+        val CLOSED = TagFailure(Code.CANCELLED, "closed before the tag was done")
+        val LATE = TagFailure(Code.TIMEOUT, "no tag was done within 60 seconds")
         val OFF = TagFailure(Code.NOT_FOUND, "NFC is switched off", "off")
         val NOT_NDEF = TagFailure(Code.NOT_FOUND, "the tag takes no NDEF data", "notNdef")
         val READ_ONLY = TagFailure(Code.NOT_FOUND, "the tag is read-only", "readOnly")
@@ -28,7 +28,7 @@ internal enum class TagForm(val json: String) {
     WRITABLE("writable"),
 }
 
-/** What a task asks of the reader. Each request ends with the call to the task named beside it, or with `lost`. */
+/** What a task asks of the reader. Each request ends with the call to the task named beside it, or with `lost` or `refused`. */
 internal interface TagDriver {
     /** `found`, for a tag that comes from now on. */
     fun again()
@@ -54,16 +54,20 @@ internal class TagTask(private val driver: TagDriver, private val needed: Int?) 
     private enum class Phase { LOOKING, OPENING, MOVING, OVER }
 
     private var phase = Phase.LOOKING
+    private var form = TagForm.NONE
     private var isNextThere = false
+    private var refusals = 0
+    private var isTorn = false
 
     fun found(count: Int) {
         if (phase != Phase.LOOKING) isNextThere = count == 1
-        else if (count == 1) open()
+        else if (count == 1) openFirst()
         else driver.again()
     }
 
     fun opened(form: TagForm, capacity: Int) {
         if (phase != Phase.OPENING) return
+        this.form = form
         when {
             form == TagForm.NONE -> ended(TagFailure.NOT_NDEF)
             needed == null && form == TagForm.BLANK -> ended(null)
@@ -75,6 +79,7 @@ internal class TagTask(private val driver: TagDriver, private val needed: Int?) 
             form == TagForm.WRITABLE && capacity < needed -> ended(TagFailure.tooSmall(capacity, needed))
             else -> {
                 phase = Phase.MOVING
+                isTorn = true
                 driver.write()
             }
         }
@@ -87,20 +92,39 @@ internal class TagTask(private val driver: TagDriver, private val needed: Int?) 
     /** The tag went away too early: the person holds it to the phone once more. */
     fun lost() {
         if (phase != Phase.OPENING && phase != Phase.MOVING) return
-        if (isNextThere) return open()
+        if (isNextThere) return openFirst()
         phase = Phase.LOOKING
         driver.again()
+    }
+
+    /** The tag is still there and did not do it: a password, a card with keys of its own, damaged data. Tried three times. */
+    fun refused() {
+        if (phase != Phase.OPENING && phase != Phase.MOVING) return
+        refusals++
+        if (refusals < TRIES) return open()
+        val isLocked = phase == Phase.MOVING && needed != null && form == TagForm.WRITABLE
+        ended(if (isLocked) TagFailure.READ_ONLY else TagFailure.NOT_NDEF)
     }
 
     fun ended(failure: TagFailure?) {
         if (phase == Phase.OVER) return
         phase = Phase.OVER
-        driver.done(failure)
+        val isUnfinished = failure != null && failure.reason == null && isTorn
+        driver.done(if (isUnfinished) failure.copy(reason = "unfinished") else failure)
+    }
+
+    private fun openFirst() {
+        refusals = 0
+        open()
     }
 
     private fun open() {
         phase = Phase.OPENING
         isNextThere = false
         driver.open()
+    }
+
+    private companion object {
+        const val TRIES = 3
     }
 }
