@@ -18,8 +18,8 @@ does both, and its `planOf` answers the plan a member may use now. A subscriptio
 older one's `key` as `replacesKey`: end what that one opened. A plan change that waits for the renewal names the plan to
 come as `nextProductId`. A purchase of several products at once is refused with `util.error.receiptHoldsSeveral`.
 
-`usePurchase` cannot change a plan on Google Play yet. Buying another one there starts a second subscription beside the
-first, so sell a plan only to somebody who has none.
+To move a subscriber to another plan on Google Play, name the old subscription in `replaces`. Bought without it, the new
+plan starts beside the first one and both are charged.
 
 `usePurchase` answers `"purchased"` for a purchase the server accepted, also when the store does not take the phone's own
 last call. It threw before, although the buyer had paid and had the goods. A purchase left unfinished that way still comes back,
