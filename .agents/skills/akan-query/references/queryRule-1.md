@@ -157,7 +157,9 @@ this is the full contract behind them.
   `["status"]` for `true` compares a field only checked too.
 - **`this.change<Model>(id, (doc) => doc.take(n))` on a service loads, runs the function and saves, no other
   write to it in between**: checks and counts hold for two at once. The function returns the document and never
-  awaits. It stays locked to a transaction's end.
+  awaits: make a network call first, and check inside what it relied on. It stays locked to a transaction's end.
+- **A job takes its row before long work**: `updateOne({ id, status: "queued" }, { status: "running" })`, on only if
+  `modifiedCount`, then read, work and save the outcome.
 - A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.

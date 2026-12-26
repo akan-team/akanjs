@@ -520,9 +520,10 @@ akan quality baseline`,
       },
       {
         name: "akan.save.lost-write",
+        href: "#lost-write",
         desc: l.trans({
-          en: "A plain `save()` after a check of a field, or of a value made from the old one: of two at once, one is lost.",
-          ko: "필드를 확인한 뒤나 이전 값으로 만든 값을 그냥 `save()`하는 곳입니다. 동시에 두 번이면 하나가 사라집니다.",
+          en: "A plain `save()` that can replace what another request saved since the row was read. The next section has the cases.",
+          ko: "행을 읽은 뒤 다른 요청이 저장한 내용을 그냥 부른 `save()`가 덮어쓸 수 있는 곳입니다. 다음 섹션에 경우별로 정리했습니다.",
         }),
       },
       {
@@ -539,6 +540,71 @@ akan quality baseline`,
           en: "The seven render-balance rules, listed in the next section.",
           ko: "렌더 비율 규칙 일곱 개로, 다음 섹션에 정리돼 있습니다.",
         }),
+      },
+    ];
+
+    const lostWriteCases: IntroItem[] = [
+      {
+        name: l.trans({ en: "A check first", ko: "확인한 뒤 저장" }),
+        desc: l.trans({
+          en: "A field is checked, then written: a status step, or a refund only the first time. Two at once both pass.",
+          ko: "필드를 확인한 뒤 바꿉니다. 상태를 넘기는 단계나 처음 한 번만 하는 환불이 그렇습니다. 동시에 온 두 요청이 모두 통과합니다.",
+        }),
+        example: "await order.pay().save();",
+      },
+      {
+        name: l.trans({ en: "A value from the old one", ko: "이전 값으로 만든 값" }),
+        desc: l.trans({
+          en: "A count, a sum, a list with one more entry, an on/off switch.",
+          ko: "개수, 합계, 항목을 하나 더한 목록, 켜고 끄는 값입니다.",
+        }),
+        example: "await product.set({ stock: product.stock - 1 }).save();",
+      },
+      {
+        name: l.trans({ en: "A wait in between", ko: "읽기와 저장 사이의 대기" }),
+        desc: l.trans({
+          en: "The row is read, an adapter or `fetch` is waited for, then the row is saved. Another save has long to come in.",
+          ko: "행을 읽고, 어댑터나 `fetch`를 기다린 다음 저장합니다. 그 사이에 다른 저장이 끼어들 시간이 가장 깁니다.",
+        }),
+        example:
+          "const order = await this.getOrder(id);\nconst files = await this.storageApi.download(order.url);\nawait order.attach(files).save();",
+      },
+    ];
+
+    const safeWrites: IntroItem[] = [
+      {
+        name: "change<Model>(id, change)",
+        desc: l.trans({
+          en: "One row: a step, a count, a list. `change` returns the document and waits for nothing.",
+          ko: "행 하나를 바꿀 때 씁니다. 상태, 개수, 목록이 그렇습니다. `change`는 document를 반환하고 아무것도 기다리지 않습니다.",
+        }),
+        example: "await this.changeOrder(id, (order) => order.pay());",
+      },
+      {
+        name: "this.transaction(async () => …)",
+        desc: l.trans({
+          en: "Several rows, or other writes the old value decides on. Take each row with `change<Model>` inside.",
+          ko: "여러 행을 함께 바꾸거나, 이전 값에 따라 다른 쓰기도 할 때 씁니다. 안에서도 행마다 `change<Model>`로 바꿉니다.",
+        }),
+        example:
+          "await this.transaction(async () => {\n  await this.changeOrder(id, (order) => order.pay());\n  await this.pointService.changePoint(pointId, (point) => point.add(10));\n});",
+      },
+      {
+        name: "updateOne(filter, update)",
+        desc: l.trans({
+          en: "A job that works for long: take the row by its old status first, go on only if one changed, and save the outcome after.",
+          ko: "오래 걸리는 작업입니다. 먼저 이전 상태를 조건으로 행을 차지하고, 한 행이 바뀌었을 때만 이어 가서 결과를 저장합니다.",
+        }),
+        example:
+          'const { modifiedCount } = await this.orderModel.Order.updateOne(\n  { id, status: "queued" },\n  { status: "running" },\n);\nif (!modifiedCount) return null;',
+      },
+      {
+        name: "save({ refuseOverwrite: true })",
+        desc: l.trans({
+          en: "The later save should fail, with `base.error.changedMeanwhile`. It also settles a warning you know to be harmless.",
+          ko: "나중 저장이 실패해야 할 때 씁니다. `base.error.changedMeanwhile`을 던집니다. 문제없다고 아는 경고도 이렇게 정리합니다.",
+        }),
+        example: "await order.pay().save({ refuseOverwrite: true });",
       },
     ];
 
@@ -975,6 +1041,78 @@ Suggested quality rules:
                   ko: (
                     <span>
                       <strong>짧은 본문은 비교하지 않습니다.</strong> 공백을 줄인 뒤 80자 이상인 본문만 중복으로 봅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="lost-write" title={l.trans({ en: "Saves That Lose A Write", ko: "변경을 잃는 저장" })}>
+          <Docs.Title>{l.trans({ en: "Saves That Lose A Write", ko: "변경을 잃는 저장" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>akan.save.lost-write</code> names three kinds of plain <code>save()</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>akan.save.lost-write</code>는 그냥 부른 <code>save()</code> 가운데 세 가지를 알려 줍니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Kind", ko: "종류" })}
+              descLabel={l.trans({ en: "What it looks like", ko: "이런 코드입니다" })}
+              items={lostWriteCases}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "What To Write Instead", ko: "대신 쓸 것" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "The warning's `fix:` line gives the call with your own names. Which one fits:",
+                ko: "경고의 `fix:` 줄에 내 코드의 이름으로 쓴 호출이 나옵니다. 경우에 맞는 것을 고르세요:",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "Write", ko: "쓰기" })}
+              descLabel={l.trans({ en: "Fits", ko: "맞는 경우" })}
+              items={safeWrites}
+            />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A network call never goes inside.</strong> Make the call first, then read the row again
+                      inside and check there that it is still as the call needed it.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>네트워크 호출은 안에 넣지 않습니다.</strong> 먼저 호출하고, 안에서 행을 다시 읽어 호출할
+                      때와 같은 상태인지 확인합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Not named, as nothing is lost:</strong> a check of a field no code empties, a row taken by{" "}
+                      <code>updateOne</code> first, and a value the caller gave.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>잃는 것이 없으면 알리지 않습니다.</strong> 비우는 코드가 없는 필드를 확인할 때, 먼저{" "}
+                      <code>updateOne</code>으로 차지한 행일 때, 호출한 쪽이 준 값을 그대로 쓸 때가 그렇습니다.
                     </span>
                   ),
                 })}
