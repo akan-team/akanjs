@@ -44,6 +44,8 @@ export interface MsixManifest extends MsixIdentity {
   startupTask?: string;
   /** The COM class a click on a notification calls, in an app that shows some. */
   toastActivator?: string;
+  /** Whether the app talks to Bluetooth devices, which the Store tells whoever installs it. */
+  bluetooth?: boolean;
 }
 
 const extensions = (app: MsixManifest): string => {
@@ -123,7 +125,7 @@ ${declared ? `      <Extensions>\n${declared}      </Extensions>\n` : ""}    </A
   </Applications>
   <Capabilities>
     <rescap:Capability Name="runFullTrust"/>
-  </Capabilities>
+${app.bluetooth ? '    <DeviceCapability Name="bluetooth"/>\n' : ""}  </Capabilities>
 </Package>
 `;
 };
@@ -214,6 +216,7 @@ export async function buildMsix(ctx: BuildContext, dir: string): Promise<string>
       fileTypes: documentTypes(config.incoming?.documents),
       ...(plugins.some(({ manifest }) => manifest.id === "autostart") ? { startupTask: STARTUP_TASK } : {}),
       ...(activator ? { toastActivator: activator } : {}),
+      bluetooth: plugins.some(({ manifest }) => manifest.id === "bluetooth"),
     }),
   );
 

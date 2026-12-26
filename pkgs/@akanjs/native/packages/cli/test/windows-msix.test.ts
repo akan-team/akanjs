@@ -53,7 +53,15 @@ describe("an .msix's manifest", () => {
   });
 
   test("declares nothing of a feature the app does not use", () => {
-    expect(msixManifest(board)).not.toMatch(/<Extensions|protocol|fileType|startupTask|comServer|toast/i);
+    expect(msixManifest(board)).not.toMatch(/<Extensions|protocol|fileType|startupTask|comServer|toast|bluetooth/i);
+  });
+
+  test("declares Bluetooth after the capability of every app, as the schema has them", () => {
+    const manifest = msixManifest({ ...board, bluetooth: true });
+    expect(manifest.match(/<Capabilities>[\s\S]+<\/Capabilities>/)?.[0].match(/<\S+ Name="[^"]+"/g)).toEqual([
+      '<rescap:Capability Name="runFullTrust"',
+      '<DeviceCapability Name="bluetooth"',
+    ]);
   });
 
   test("declares the app's links and file types, its start at login, off until it asks, and the class a notification calls", () => {
