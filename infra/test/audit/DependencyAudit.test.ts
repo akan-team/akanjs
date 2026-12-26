@@ -73,6 +73,15 @@ describe("DependencyAudit", () => {
     );
   });
 
+  it("caps how many packages shared and util bring to an app", async () => {
+    const root = path.resolve(import.meta.dir, "../../..");
+    const libraries = await Promise.all(
+      DependencyAudit.copiedLibraries.map((dir) => Bun.file(path.join(root, dir, "package.json")).json()),
+    );
+    const brought = new DependencyAudit(await Bun.file(path.join(root, "bun.lock")).text(), [], libraries);
+    expect(brought.runtimePackages.size).toBeLessThanOrEqual(660);
+  });
+
   it("merges the advisory entries one GHSA id has for several version lines", () => {
     const findings = audit.findings({
       shared: [advisory("GHSA-two", "high", ">=2.0.0 <2.0.1", 1), advisory("GHSA-two", "high", "<1.0.1", 2)],

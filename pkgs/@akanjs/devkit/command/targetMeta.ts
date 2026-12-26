@@ -42,7 +42,7 @@ export interface TargetOption {
   desc?: string;
   runsOnWorkspaceRoot?: boolean;
   stdio?: boolean;
-  /** Its stdout carries only a protocol's messages, so a failure is printed to stderr. */
+  /** Its stdout carries only what a program reads, so a failure is printed to stderr. */
   protocol?: boolean;
   failureExitCode?: number;
   /** The exit of a `usage` or `unknownTarget` failure, for a command whose 2 already answers something else. */

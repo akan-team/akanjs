@@ -120,7 +120,7 @@ describe("the commands a CLI of another major.minor refuses", () => {
       ]);
       expect([name, readsOnly(name, { mode: "apply" })]).toEqual([name, false]);
     }
-    for (const action of ["list", "plan", "verify", "indexes"])
+    for (const action of ["list", "plan", "verify", "check", "indexes"])
       expect([action, readsOnly("migrate", { action })]).toEqual([action, true]);
     for (const action of ["apply", "rollback", "prune-indexes"])
       expect([action, readsOnly("migrate", { action })]).toEqual([action, false]);

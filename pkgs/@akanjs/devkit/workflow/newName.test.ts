@@ -69,6 +69,7 @@ const render = (template: Template, type: string, names: Names, model: string) =
     type,
     name: "zzapp",
     migrations: [],
+    localeTexts: {},
     database: modulesOf(names.database),
     service: modulesOf(names.service),
     scalar: modulesOf(names.scalar),

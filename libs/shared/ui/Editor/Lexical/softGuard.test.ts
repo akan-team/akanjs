@@ -36,6 +36,19 @@ describe("hasEditorContent", () => {
       expect(hasEditorContent(empty)).toBe(false);
   });
 
+  test("is false for the blank blocks an editor saves a field left empty as", () => {
+    const paragraph = (children: unknown[]) => ({ type: "paragraph", version: 1, children });
+    const docOf = (...blocks: unknown[]) => ({ root: { type: "root", version: 1, children: blocks } });
+    expect(hasEditorContent(docOf(paragraph([])))).toBe(false);
+    expect(hasEditorContent(docOf(paragraph([]), paragraph([{ type: "linebreak", version: 1 }])))).toBe(false);
+    expect(hasEditorContent(docOf(paragraph([{ type: "text", version: 1, text: "  " }])))).toBe(false);
+    expect(hasEditorContent(docOf({ type: "heading", tag: "h1", version: 1, children: [] }))).toBe(false);
+    expect(hasEditorContent(docOf(null))).toBe(true);
+    expect(hasEditorContent(docOf(paragraph([]), paragraph([{ type: "text", version: 1, text: "body" }])))).toBe(true);
+    expect(hasEditorContent(docOf(paragraph([{ type: "image", version: 1, src: "a.png" }])))).toBe(true);
+    expect(hasEditorContent(docOf({ type: "horizontalrule", version: 1 }))).toBe(true);
+  });
+
   test("is true for a document and for plain text", () => {
     expect(hasEditorContent(RichEditor.contentFromText("body"))).toBe(true);
     expect(hasEditorContent("body an agent wrote")).toBe(true);

@@ -23,7 +23,7 @@ const makeServed = async (name: string) => {
   const app = `apps/${name}-served`;
   const service = `${app}/lib/task/task.service.ts`;
   await commit(mirror.wsRoot, "five lines", { [service]: "one\ntwo\nthree\nfour\nfive\n" });
-  const push = async (overwrite?: string) => await subspace.push("develop", { verify: false, overwrite });
+  const push = async (replace?: string) => await subspace.push("develop", { verify: false, replace });
   expect((await push()).outcome).toBe("pushed");
   await git(customer, ["pull", "--quiet", "origin", "develop"]);
   const customerPush = async (subject: string, files: Files) => {
@@ -49,7 +49,7 @@ describe("a push never undoes what the customer committed", () => {
     expect(result.undone).toEqual([service, `${app}/lib/task/task.store.ts`]);
     expect(result.reason).toContain("customer hotfix");
     expect(result.reason).toContain("akan subspace pull acme");
-    expect(result.reason).toContain(`akan subspace push acme --overwrite ${tip.slice(0, 12)}`);
+    expect(result.reason).toContain(`akan subspace push acme --replace ${tip.slice(0, 12)}`);
     expect(await headOf(bareRoot, "develop")).toBe(tip);
     expect((await subspace.status("develop")).anchor.incoming.map(({ subject }) => subject)).toEqual([
       "customer hotfix",
@@ -211,7 +211,7 @@ describe("a push never undoes what the customer committed", () => {
     expect(await showOf(bareRoot, `${lib}/common/helper.ts`)).toContain("99");
   });
 
-  test("--overwrite takes the newest commit alone, so a later one is never dropped unseen", async () => {
+  test("--replace takes the newest commit alone, so a later one is never dropped unseen", async () => {
     const { wsRoot, bareRoot, customerPush, push, service, app } = await makeServed("named");
     const seen = await customerPush("seen", { [service]: "one\ntwo\nTHREE\nfour\nfive\n" });
     const tip = await customerPush("not seen", { [`${app}/lib/task/task.store.ts`]: "export {};\n" });
@@ -219,7 +219,7 @@ describe("a push never undoes what the customer committed", () => {
 
     const stale = await push(seen.slice(0, 12));
     expect(stale.outcome).toBe("refused");
-    expect(stale.reason).toContain(`--overwrite ${tip.slice(0, 12)}`);
+    expect(stale.reason).toContain(`--replace ${tip.slice(0, 12)}`);
     expect(await headOf(bareRoot, "develop")).toBe(tip);
 
     const result = await push(tip.slice(0, 12));
@@ -299,7 +299,7 @@ describe("a push never undoes what the customer committed", () => {
     expect(result.reason).toContain("never received a push");
     expect(await headOf(bareRoot, "develop")).toBe(tip);
 
-    expect((await subspace.push("develop", { verify: false, overwrite: tip })).outcome).toBe("pushed");
+    expect((await subspace.push("develop", { verify: false, replace: tip })).outcome).toBe("pushed");
     expect(await showOf(bareRoot, "README.md")).toBe("subspace\n");
   });
 

@@ -4,23 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackendEnv } from "akanjs/base";
 import { AppHosts, TrustedProxy } from "akanjs/common";
+import { ForwardedPrefix } from "../signal/forwardedPrefix";
 import { HttpPeer } from "../signal/httpPeer";
 import type { OpenApiDocument } from "../signal/openapi";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
-import { ForwardedPrefix } from "./forwardedPrefix";
+import { TestPort } from "../test/testPort";
 import { OpenApiClient } from "./openApiClient.fixture";
 
 setTestEnv("apiTest");
 const { AkanServer } = await import("./akanServer");
 const { createApiLib } = await import("./openApiApp.fixture");
-
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
 
 let dir: string;
 let server: InstanceType<typeof AkanServer>;
@@ -28,7 +22,7 @@ let origin: string;
 let client: OpenApiClient;
 
 const boot = async (name: string, named: { serverHttpUri?: string } = {}) => {
-  const port = freePort();
+  const port = TestPort.next();
   process.env.PORT = String(port);
   const env = {
     workspaceRoot: dir,

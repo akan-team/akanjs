@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Doc } from "yjs";
+import type * as Y from "yjs";
 
-import { type ProviderFactory, type UserState, YjsRelayProvider } from "./yjsRelayProvider";
+import { type ProviderFactory, type UserState, type Yjs, YjsRelayProvider } from "./yjsRelayProvider";
 import { YjsRelayRoom, type YjsRelayTransport } from "./yjsRelayRoom";
 
 export interface YjsRelay {
@@ -18,7 +18,8 @@ export interface YjsRelay {
    * server: when that client leaves, the next lowest takes over on its own.
    */
   isLeader: boolean;
-  providerFactory: ProviderFactory;
+  /** Null until the room is joined, since yjs is downloaded beside the join rather than with the page. */
+  providerFactory: ProviderFactory | null;
   /** Peers currently on this document, by their yjs client id. */
   peers: UserState[];
   /**
@@ -28,7 +29,7 @@ export interface YjsRelay {
    * instead of round-tripping through the server: the relay already carries the whole document, so the field
    * merges with the same rules as the body and needs no debounce.
    */
-  doc: Doc | null;
+  doc: Y.Doc | null;
 }
 
 /**
@@ -38,11 +39,17 @@ export interface YjsRelay {
  * per document may say yes — so the join happens here rather than inside the provider's `connect`.
  */
 export const useYjsRelay = (id: string, transport: YjsRelayTransport, enabled = true): YjsRelay => {
-  const [joined, setJoined] = useState<{ id: string; state: string; seed: boolean; room: YjsRelayRoom } | null>(null);
+  const [joined, setJoined] = useState<{
+    id: string;
+    state: string;
+    seed: boolean;
+    room: YjsRelayRoom;
+    yjs: Yjs;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   const [peers, setPeers] = useState<UserState[]>([]);
   const [isLeader, setIsLeader] = useState(true);
-  const [doc, setDoc] = useState<Doc | null>(null);
+  const [doc, setDoc] = useState<Y.Doc | null>(null);
 
   useEffect(() => {
     if (!enabled || !id) return;
@@ -50,8 +57,8 @@ export const useYjsRelay = (id: string, transport: YjsRelayTransport, enabled = 
     const room = new YjsRelayRoom(id, transport);
     void (async () => {
       try {
-        const { state, seed } = await room.join();
-        if (!cancelled) setJoined({ id, state, seed, room });
+        const [{ state, seed }, yjs] = await Promise.all([room.join(), import("yjs")]);
+        if (!cancelled) setJoined({ id, state, seed, room, yjs });
       } catch {
         room.close();
         if (!cancelled) setFailed(true);
@@ -66,13 +73,15 @@ export const useYjsRelay = (id: string, transport: YjsRelayTransport, enabled = 
     };
   }, [id, enabled]);
 
-  const providerFactory = useMemo<ProviderFactory>(() => {
+  const providerFactory = useMemo<ProviderFactory | null>(() => {
+    if (!joined) return null;
+    const { yjs } = joined;
     return (docId, docMap) => {
-      const sharedDoc = docMap.get(docId) ?? new Doc();
+      const sharedDoc = docMap.get(docId) ?? new yjs.Doc();
       docMap.set(docId, sharedDoc);
-      const ownJoin = joined?.id === docId ? joined : null;
+      const ownJoin = joined.id === docId ? joined : null;
       const room = ownJoin?.room ?? new YjsRelayRoom(docId, transport);
-      const provider = new YjsRelayProvider(sharedDoc, docId, transport, room, ownJoin?.state ?? "");
+      const provider = new YjsRelayProvider(yjs, sharedDoc, docId, transport, room, ownJoin?.state ?? "");
       // Handed out only once synced: a write before connect() reaches no update listener, and yjs parks every
       // later update of this client behind that gap — on the server and on every peer.
       provider.on("sync", () => {
@@ -84,7 +93,7 @@ export const useYjsRelay = (id: string, transport: YjsRelayTransport, enabled = 
       });
       return provider;
     };
-  }, [joined?.id, joined?.state, joined?.room]);
+  }, [joined]);
 
   return {
     ready: !!joined && joined.id === id,

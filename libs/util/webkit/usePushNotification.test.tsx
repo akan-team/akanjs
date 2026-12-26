@@ -24,6 +24,7 @@ const stored = new Map<string, string>();
 const deepLinks: string[] = [];
 const swMessageListeners: Array<(event: { data: unknown }) => void> = [];
 let firebaseImports = 0;
+const tabs: ((payload: { messageId: string; notification: object; data?: object }) => void)[] = [];
 
 beforeAll(() => {
   mock.module("react", () => ({
@@ -68,14 +69,14 @@ beforeAll(() => {
       },
     },
   }));
-  mock.module("firebase/app", () => {
+  mock.module("@firebase/app", () => {
     firebaseImports += 1;
     return { getApps: () => [], initializeApp: () => ({}) };
   });
-  mock.module("firebase/messaging", () => ({
+  mock.module("@firebase/messaging", () => ({
     getMessaging: () => ({}),
     getToken: async () => "",
-    onMessage: () => undefined,
+    onMessage: (_messaging: unknown, listener: (typeof tabs)[number]) => void tabs.push(listener),
   }));
 });
 
@@ -123,6 +124,8 @@ afterEach(() => {
   deepLinks.length = 0;
   swMessageListeners.length = 0;
   firebaseImports = 0;
+  tabs.length = 0;
+  Reflect.deleteProperty(globalThis, "Notification");
   pushGlobals.__AKAN_PUSH_WEB_CLICK__ = undefined;
   pushGlobals.__AKAN_PUSH_FOREGROUND__ = undefined;
   pushGlobals.__AKAN_CLIENT_ENV__ = undefined;
@@ -382,5 +385,29 @@ describe("usePushNotification", () => {
       expect(await push.enable()).toEqual({ failure: "failed" });
       expect(prompts).toEqual(["granted"]);
     });
+  });
+
+  test("draws one push once however many tabs are open, with a tag or without", async () => {
+    const tray = new Map<string, string>();
+    const showNotification = async (title: string, { tag }: { tag?: string }) =>
+      void tray.set(tag ?? `untagged ${tray.size}`, title);
+    for (let tab = 0; tab < 3; tab += 1) {
+      installWindow();
+      pushGlobals.__AKAN_PUSH_FOREGROUND__ = undefined;
+      pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
+      Object.assign(globalThis.window, { Notification: { permission: "granted" } });
+      Object.defineProperty(globalThis, "Notification", { value: { permission: "granted" }, configurable: true });
+      Object.assign(globalThis.navigator.serviceWorker, { getRegistration: async () => ({ showNotification }) });
+      const { initPushNotificationClickBridge } = await import("./usePushNotification");
+      expect(await initPushNotificationClickBridge()).toBe(true);
+    }
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) tab({ messageId: "m1", notification: { title: "sign in, please" } });
+    expect([...tray.values()]).toEqual(["sign in, please"]);
+    for (const tab of tabs) tab({ messageId: "m2", notification: { title: "a line" }, data: { tag: "channel:a" } });
+    expect([...tray]).toEqual([
+      ["m1", "sign in, please"],
+      ["channel:a", "a line"],
+    ]);
   });
 });
