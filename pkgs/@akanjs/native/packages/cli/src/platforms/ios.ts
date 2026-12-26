@@ -49,8 +49,8 @@ import {
 } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
 import {
-  NOTIFICATIONS_MODULE,
   notificationExtensionSources,
+  NOTIFICATIONS_MODULE,
   senderEntitlements,
   senderEntries,
 } from "../lib/notification-extension.ts";
@@ -441,13 +441,7 @@ async function signForDevice(
   const profilesOf = profileSource(fromApp(signing?.provisioningProfiles));
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
-      ...iosEntitlements(
-        iosAppId(ctx),
-        plugins,
-        config.deepLinks.domains,
-        appEntitlements(ctx),
-        profile.teamId,
-      ),
+      ...iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx), profile.teamId),
       "com.apple.developer.team-identifier": profile.teamId,
       "get-task-allow": profile.kind === "development",
       ...(profile.entitlements["beta-reports-active"] === true ? { "beta-reports-active": true } : {}),

@@ -24,8 +24,7 @@ export const notificationExtensionSources = () =>
 
 /** What iOS runs for a push before showing it, which puts the sender's photo on it. */
 export function notificationExtension(pluginIds: ReadonlySet<string>): IosExtension {
-  if (!pluginIds.has("push"))
-    throw new CliError('push.ios.senderPhoto needs the push plugin: add "push" to plugins');
+  if (!pluginIds.has("push")) throw new CliError('push.ios.senderPhoto needs the push plugin: add "push" to plugins');
   return {
     id: "notification",
     name: "Notifications",
