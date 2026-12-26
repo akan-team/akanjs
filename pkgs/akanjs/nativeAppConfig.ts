@@ -308,6 +308,12 @@ export interface AkanNativeSettings {
   /** `access: true` for an app that reaches devices on the network it is on: brings the `local-network` plugin. */
   localNetwork?: AkanNativeConfig["localNetwork"];
   /**
+   * The kinds of health data the app may ask to `read` and to `write` (iOS, Android 14 and newer), and the `page`, a
+   * route of this app, that says what it does with them: Android opens it from its permission screens. Brings the
+   * `health` plugin (`akanjs/client/native/health`). A kind the installed app does not name needs a store release.
+   */
+  health?: AkanNativeConfig["health"];
+  /**
    * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
    * manifest entries and in an Android library's manifest. Anyone who has the app can read them.
    */

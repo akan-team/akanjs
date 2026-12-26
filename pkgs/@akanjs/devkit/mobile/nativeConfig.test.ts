@@ -548,6 +548,28 @@ describe("NativeConfig.build", () => {
     expect(build({ access: false }).plugins).not.toContain("local-network");
   });
 
+  test("health reaches the runtime with its plugin, and a release says what the stores ask of it", () => {
+    const build = (health?: AkanNativeTarget["health"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...minimalTarget, ...(health ? { health } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      }).config;
+    const health: AkanNativeTarget["health"] = { read: ["steps"], write: ["weight"], page: "/privacy" };
+    expect(build(health).health).toEqual(health);
+    expect(build(health).plugins).toEqual([...(build().plugins ?? []), "health"]);
+    expect(build(health).capabilities?.[0]?.permissions).toContain("health:default");
+    expect(JSON.stringify(build())).not.toMatch(/health/i);
+    const duties = (platform: "ios" | "android" | "windows") =>
+      NativeConfig.storeDuties({ ...minimalTarget, health }, platform);
+    expect(duties("ios")).toEqual([expect.stringMatching(/^health: App Review.*privacy policy.*advertising/)]);
+    expect(duties("android")).toEqual([expect.stringMatching(/^health: Play Console.*declaration.*advertising/)]);
+    expect(duties("windows")).toEqual([]);
+  });
+
   test("widgets reach the runtime with the widget plugin, which ships only then", () => {
     const build = (widgets?: AkanNativeTarget["widgets"]) =>
       NativeConfig.build({

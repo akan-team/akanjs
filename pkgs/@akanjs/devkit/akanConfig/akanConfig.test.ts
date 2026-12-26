@@ -1311,6 +1311,7 @@ describe("AkanAppConfig", () => {
       Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["localNetwork"]>, typeof nativeKeys.localNetwork>,
+      Unlisted<NonNullable<AkanNativeSettings["health"]>, typeof nativeKeys.health>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["incoming"]>, typeof nativeKeys.incoming>,
       Unlisted<NonNullable<NonNullable<AkanNativeSettings["incoming"]>["share"]>, typeof nativeKeys.incomingShare>,
@@ -1326,6 +1327,7 @@ describe("AkanAppConfig", () => {
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
     ] extends [
+      never,
       never,
       never,
       never,

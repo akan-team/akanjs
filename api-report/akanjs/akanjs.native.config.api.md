@@ -263,6 +263,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;
@@ -301,6 +302,7 @@ export interface AppFeatures {
     widgets: boolean;
     liveActivities: boolean;
     localNetwork: boolean;
+    health?: boolean;
     incoming?: boolean;
     documents?: boolean;
     shortcuts?: boolean;
@@ -370,6 +372,19 @@ export interface DmgConfig {
         y: number;
     };
 }
+
+/** @internal */
+export declare const HEALTH_DUTIES: Record<"android" | "ios", string>;
+
+export interface HealthConfig {
+    read?: HealthReadType[];
+    write?: HealthWriteType[];
+    page: string;
+}
+
+export type HealthReadType = "heartRate" | "sleep" | "steps" | HealthWriteType;
+
+export type HealthWriteType = "weight" | "workouts";
 
 export interface IncomingConfig {
     share?: IncomingShareConfig;

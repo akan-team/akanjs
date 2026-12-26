@@ -159,6 +159,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;

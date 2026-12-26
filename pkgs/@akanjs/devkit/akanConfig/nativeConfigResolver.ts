@@ -107,6 +107,10 @@ export class NativeConfigResolver {
           throw new Error(
             `${where}.incoming in ${configPath} has no page: name the route that shows what arrived, such as "/incoming".`,
           );
+        if (merged.health && !merged.health.page?.startsWith("/"))
+          throw new Error(
+            `${where}.health in ${configPath} has no page: name the route that says what the app does with health data, such as "/privacy".`,
+          );
         if (merged.incoming && !merged.incoming.share && !merged.incoming.documents)
           throw new Error(`${where}.incoming in ${configPath} takes nothing: set share, documents or both.`);
         NativeFileSettings.assert(own ?? {}, where, configPath);
@@ -222,6 +226,7 @@ export class NativeConfigResolver {
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
     check(settings.localNetwork, nativeKeys.localNetwork, `${where}.localNetwork`, "localNetwork");
+    check(settings.health, nativeKeys.health, `${where}.health`, "health");
     check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
     check(settings.incoming, nativeKeys.incoming, `${where}.incoming`, "incoming");
     check(settings.incoming?.share, nativeKeys.incomingShare, `${where}.incoming.share`, "incomingShare");

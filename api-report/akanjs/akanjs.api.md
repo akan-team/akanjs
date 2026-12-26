@@ -207,6 +207,7 @@ export interface AkanNativeSettings {
     background?: NativeBackground[];
     plugins?: string[];
     localNetwork?: AkanNativeConfig["localNetwork"];
+    health?: AkanNativeConfig["health"];
     values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
     updates?: Partial<AkanNativeUpdatesConfig>;

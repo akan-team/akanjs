@@ -199,6 +199,12 @@ click; Safari and Firefox have none of it. A preview.
 `akanjs/client/native/nfc`, on phones and in Chrome on Android. A record is a `url`, a `text`, a `mime` or an `other`, and
 `error.data.reason` names a refusal. The App ID needs NFC Tag Reading. A preview.
 
+**Health data is the page's**: `native.health: { read: ["steps", "sleep"], write: ["weight"], page: "/privacy" }`, `page`
+being the route that says what the app does with it. From `akanjs/client/native/health`, on iOS and Android 14+:
+`requestAccess()`, `readDaily({ type, from, to })` by ISO day, `readSamples`, and `writeSamples` with the app's own `key`.
+A refused read is an empty list, never an error; skip samples with `own: true` when adding the app's records. Never log a
+value. A preview.
+
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,
 `defineDesktopPlugin` from `akanjs/native/desktop`), Kotlin and Swift. Every mobile and desktop target ships it; a

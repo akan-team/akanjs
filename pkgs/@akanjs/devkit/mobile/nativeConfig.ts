@@ -20,6 +20,7 @@ import {
   type CapabilityPermission,
   connectUrls,
   folderFileName,
+  HEALTH_DUTIES,
 } from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
 import { type NativePlatform, resolveAppId } from "./mobileTarget";
@@ -116,6 +117,7 @@ export class NativeConfig {
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
         localNetwork: !!(target.localNetwork?.access || target.localNetwork?.services?.length),
+        health: !!target.health,
         incoming: !!target.incoming,
         documents: !!target.incoming?.documents?.length,
         shortcuts: !!target.shortcuts?.length || listed.includes("shortcuts"),
@@ -196,6 +198,7 @@ export class NativeConfig {
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(target.localNetwork ? { localNetwork: target.localNetwork } : {}),
+      ...(target.health ? { health: target.health } : {}),
       ...(target.incoming
         ? {
             incoming: NativeConfig.#compact<NonNullable<AkanNativeConfig["incoming"]>>({
@@ -221,13 +224,14 @@ export class NativeConfig {
     return { config, warnings };
   }
 
-  /** What the stores ask of a release that carries the target's `background`. */
+  /** What the stores ask of a release that carries the target's `background` or its `health`. */
   static storeDuties(target: AkanNativeTarget, platform: NativePlatform) {
     if (platform !== "ios" && platform !== "android") return [];
-    return NativeConfig.#background(target).flatMap((name) => {
+    const background = NativeConfig.#background(target).flatMap((name) => {
       const duty = APP_BACKGROUND[name].duties[platform];
       return duty ? [`background "${name}": ${duty}`] : [];
     });
+    return [...background, ...(target.health ? [`health: ${HEALTH_DUTIES[platform]}`] : [])];
   }
 
   static #background({ name, background = [], permissions = [], ios }: AkanNativeTarget) {
