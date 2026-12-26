@@ -109,6 +109,51 @@ export default page()
       },
     ];
 
+    const shortcutItems = [
+      {
+        key: "id",
+        type: "string",
+        desc: l.trans({
+          en: "Your own name for it. Keep it: a person's automations on an iPhone go by it.",
+          ko: "직접 정하는 이름입니다. iPhone에서 사용자가 만든 자동화가 이 이름을 쓰므로 바꾸지 않습니다.",
+        }),
+      },
+      {
+        key: "title",
+        type: "string | { en, ko, … }",
+        desc: l.trans({
+          en: "One text, or one per language of the app.",
+          ko: "글 하나, 또는 앱의 언어별 글입니다.",
+        }),
+      },
+      {
+        key: "url",
+        type: "string",
+        desc: l.trans({ en: "A route of the app, such as `/note/new`.", ko: "앱의 경로입니다. 예: `/note/new`." }),
+      },
+      {
+        key: "icon.image",
+        type: "string?",
+        desc: l.trans({
+          en: "A square PNG for Android. An iPhone draws its shape in one color when there is no `symbol`.",
+          ko: "Android가 쓰는 정사각형 PNG입니다. `symbol`이 없으면 iPhone은 그 모양만 한 가지 색으로 그립니다.",
+        }),
+      },
+      {
+        key: "icon.symbol",
+        type: "string?",
+        desc: l.trans({ en: "An SF Symbol for the iPhone.", ko: "iPhone이 쓰는 SF Symbol입니다." }),
+      },
+      {
+        key: "phrases",
+        type: "{ en: string[], … }?",
+        desc: l.trans({
+          en: "What a person says to Siri, or finds in Spotlight. Each names the app once, as `{app}`. iPhone only.",
+          ko: "Siri에 하는 말이며 Spotlight에도 나옵니다. 문장마다 앱 이름을 `{app}`으로 한 번 넣습니다. iPhone 전용입니다.",
+        }),
+      },
+    ];
+
     const platformColumns = [
       { key: "ios", label: "iOS" },
       { key: "android", label: "Android" },
@@ -564,6 +609,139 @@ export default config;`}
                 ),
               })}
             </Docs.Alert>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="icon-shortcuts" title={l.trans({ en: "Shortcuts On The Icon", ko: "아이콘 바로가기" })}>
+          <Docs.Title>{l.trans({ en: "Shortcuts On The Icon", ko: "아이콘 바로가기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>native.shortcuts</code> puts screens of the app on its icon: a long press on a phone, a right
+                    click on the Mac's Dock, the Windows taskbar or a Linux launcher. A chosen one opens its{" "}
+                    <code>url</code> as a deep link does, so the same guards decide.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>native.shortcuts</code>는 앱의 화면을 아이콘에 올립니다. 폰에서는 길게 누르고, Mac의 Dock,
+                    Windows 작업 표시줄, Linux 실행 메뉴에서는 오른쪽 클릭합니다. 고르면 딥 링크처럼 <code>url</code>이
+                    열리며, 같은 guard가 판단합니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  shortcuts: [
+    {
+      id: "compose",
+      title: { en: "New note", ko: "새 메모" },
+      icon: { image: "public/compose.png", symbol: "square.and.pencil" },
+      url: "/note/new",
+      phrases: { en: ["New note in {app}"], ko: ["{app}에서 새 메모"] },
+    },
+  ],
+},`}
+            />
+            <Docs.OptionTable items={shortcutItems} />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A page adds its own, such as recent chats. Each call replaces the page's earlier ones, and they go
+                    when the person signs out:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    최근 대화처럼 페이지가 아는 항목은 페이지에서 넣습니다. 부를 때마다 페이지가 넣었던 항목을 바꾸며,
+                    로그아웃하면 사라집니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/chat/Chat.Util.tsx"
+              code={`import { shortcuts } from "akanjs/client/native/shortcuts";
+
+if (shortcuts.isSupported("set"))
+  await shortcuts.set({ shortcuts: chats.map(({ id, name }) => ({ id, title: name, url: \`/chat/\${id}\` })) });`}
+            />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A phone shows about four.</strong> Yours come first, then the page's. An app that lists
+                      none and calls <code>set</code> names <code>{'plugins: ["shortcuts"]'}</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>폰은 네 개쯤 보여 줍니다.</strong> 설정에 적은 것이 먼저, 페이지가 넣은 것이 다음입니다.
+                      설정에 적지 않고 <code>set</code>만 쓰는 앱은 <code>{'plugins: ["shortcuts"]'}</code>를 적습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Each desktop has its limit.</strong> The Mac shows them while the app runs, and Windows
+                      after its first start. On Linux, and in an <code>.msix</code>, the page cannot add any; the{" "}
+                      <code>.msix</code> shows none at all.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>데스크톱마다 제약이 있습니다.</strong> Mac은 앱이 실행 중일 때, Windows는 한 번 실행한
+                      뒤부터 보여 줍니다. Linux와 <code>.msix</code>에서는 페이지가 넣지 못하며, <code>.msix</code>는
+                      아예 보여 주지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Try a phrase on a real iPhone.</strong> The simulator lists it, but answers "Couldn't find
+                      shortcut": iOS runs a phrase only for an app signed by a team.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>phrases는 실제 iPhone에서 시험합니다.</strong> 시뮬레이터는 항목을 보여 주지만 실행하면
+                      "Couldn't find shortcut"라고 답합니다. iOS는 팀이 서명한 앱의 것만 실행합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The list needs a new build in the store.</strong> A web update does not change it. An
+                      installed web app lists its own as <code>shortcuts</code> in <code>.manifest()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>목록을 바꾸면 스토어에 새 빌드를 냅니다.</strong> 웹 업데이트로는 바뀌지 않습니다. 설치한
+                      웹 앱은 <code>.manifest()</code>의 <code>shortcuts</code>에 따로 적습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

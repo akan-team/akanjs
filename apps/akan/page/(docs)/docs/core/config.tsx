@@ -266,6 +266,12 @@ const nativeFields = [
     ko: "다른 앱이 이 앱에 공유할 수 있는 것(iPhone, Android), 이 앱으로 여는 파일(모든 플랫폼), 그것을 보여 줄 경로입니다.",
   },
   {
+    key: "shortcuts",
+    type: "{ id, title, url, icon?: { image?, symbol? }, phrases? }[]",
+    en: "What the app's icon offers by a long press or a right click, each a route of the app; phrases teach it to Siri.",
+    ko: "앱 아이콘을 길게 누르거나 오른쪽 클릭하면 나오는 항목입니다. 저마다 앱의 경로를 열고, phrases는 Siri에 알려 줄 말입니다.",
+  },
+  {
     key: "appGroup",
     type: "string",
     en: "The iOS App Group the app shares with its widgets and its share sheet entry. Default group.<appId>.",
