@@ -89,7 +89,7 @@ export interface LiveValue<T> {
 export interface NativePushToken {
     token: string;
     provider: PushProvider;
-    platform: "android" | "ios";
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
 }
 
 export interface Photo extends FileRef {
