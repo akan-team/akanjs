@@ -58,6 +58,7 @@ export class RouteRun {
   #hasSentOn = false;
   #redirectedAt: number | null = null;
   #isCounted = false;
+  #isUnderWay = false;
 
   constructor({ entryId, isInFront, isAside = false }: RouteRunOption) {
     this.entryId = entryId;
@@ -86,6 +87,8 @@ export class RouteRun {
     RouteRun.#calling = this;
     RouteRun.#running.add(this);
     let isGoingOn = false;
+    //? Queued before the body's first `await` can be: until then it has asked for nothing but what it calls itself.
+    queueMicrotask(() => (this.#isUnderWay = true));
     try {
       const result = body();
       if (isThenable(result)) {
@@ -166,15 +169,15 @@ export class RouteRun {
     const ended: RouteRun[] = [];
     let settle: () => void = () => undefined;
     const running = new Set(RouteRun.#running);
+    const underWay = new Set([...running].filter((run) => run.#isUnderWay));
     const move = { running, ended, decided: new Promise<void>((resolve) => (settle = resolve)) };
     RouteRun.#undecided.add(move);
     setTimeout(() => {
       RouteRun.#undecided.delete(move);
-      const main = ended.filter((run) => !run.#isAside);
-      decide(
-        main.length ? main : ended,
-        [...running].filter((run) => !run.#isAside && RouteRun.#running.has(run)),
-      );
+      const callers = ended.filter((run) => underWay.has(run));
+      const main = callers.filter((run) => !run.#isAside);
+      const isOther = (run: RouteRun) => !run.#isAside && (RouteRun.#running.has(run) || !underWay.has(run));
+      decide(main.length ? main : callers, [...running].filter(isOther));
       settle();
     }, 0);
   }

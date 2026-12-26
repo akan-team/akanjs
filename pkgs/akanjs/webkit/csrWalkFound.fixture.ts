@@ -391,4 +391,19 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "shallow", query: "q=1" },
     ],
   },
+  "a back to a page a link laid, which leaves by itself over a page its route keeps": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "b", transition: "stack", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "none", cache: true },
+      { name: "d", transition: "stack", stackOn: "/a" },
+    ],
+    moves: [
+      { after: "rest", does: "replace", to: "/c?q=1" },
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "browserBack" },
+      { after: "rest", does: "link", to: "/d" },
+    ],
+  },
 };
