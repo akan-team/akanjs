@@ -40,8 +40,8 @@ async function isPlaceholderTile(url: string): Promise<boolean> {
   return blob.size === placeholderSize;
 }
 
-function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement | null> {
+  return new Promise<HTMLImageElement | null>((resolve) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
@@ -50,7 +50,7 @@ function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Failed to load image"));
+      resolve(null);
     };
     img.src = url;
   });
@@ -94,6 +94,7 @@ async function getFallbackDataUrl(x: number, y: number, z: number, depth = 0): P
     }
     const parentBlob = await fetchTileBlob(parentUrl);
     const parentImg = await loadImageFromBlob(parentBlob);
+    if (!parentImg) return null;
     return cropAndScale(parentImg, quadX, quadY);
   } catch {
     return null;

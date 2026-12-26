@@ -1,4 +1,5 @@
 import {
+  type AppBuild,
   bearerTokenOf,
   clientAddressFromHeaders,
   clientPortFromHeaders,
@@ -10,6 +11,7 @@ import {
   websocketCredentialContract,
 } from "akanjs/common";
 
+import { appBuildContract } from "../../common/appBuild";
 import { HostContext } from "../../signal/hostContext";
 import { RequestTrace } from "../../signal/requestTrace";
 
@@ -26,6 +28,7 @@ export class AppWsData {
     }
     const data = new AppWsData(headers);
     data.host = HostContext.read(req.headers);
+    data.appBuild = appBuildContract.read(new URL(req.url).searchParams.get(appBuildContract.socketParam));
     return data;
   }
   static of(ws: Bun.ServerWebSocket<unknown>): AppWsData {
@@ -46,6 +49,7 @@ export class AppWsData {
   account?: unknown;
   /** What this app's host said about the caller at the handshake (`HostContext`); `null` for none. */
   host: unknown = null;
+  appBuild: AppBuild | null = null;
   // Per-connection, process-local (a reconnect gets a new one): never a caller identity; survives credential swaps.
   socketId: string;
   /** The handshake's trace: every frame of the socket is a span of its own under this one id. */

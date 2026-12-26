@@ -50,8 +50,11 @@ export const ExcalidrawComponent = ({
   const [module, setModule] = useState<ExcalidrawModule | null>(null);
   const [preview, setPreview] = useState<string | null>(initialPreview ?? null);
   const latestSceneRef = useRef<ExcalidrawScene>(scene);
+  //? Excalidraw is over a megabyte: a drawing with a stored preview shows that and loads it only when opened.
+  const needsModule = open || (!initialPreview && scene.elements.length > 0);
 
   useEffect(() => {
+    if (!needsModule) return;
     const id = "excalidraw-public-css";
     if (document.getElementById(id)) return;
     const link = document.createElement("link");
@@ -59,9 +62,10 @@ export const ExcalidrawComponent = ({
     link.rel = "stylesheet";
     link.href = "/libs/shared/excalidraw.css";
     document.head.appendChild(link);
-  }, []);
+  }, [needsModule]);
 
   useEffect(() => {
+    if (!needsModule) return;
     let mounted = true;
     void import("@excalidraw/excalidraw").then((nextModule) => {
       if (mounted) setModule(nextModule);
@@ -69,7 +73,7 @@ export const ExcalidrawComponent = ({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [needsModule]);
 
   useEffect(() => {
     latestSceneRef.current = scene;
@@ -115,6 +119,7 @@ export const ExcalidrawComponent = ({
   };
 
   const saveScene = useCallback(async () => {
+    if (!module) return;
     try {
       const uploadFn = upload.canUpload
         ? async (file: File) => {
@@ -125,7 +130,7 @@ export const ExcalidrawComponent = ({
         : undefined;
       const latest = latestSceneRef.current;
       const sanitized = await sanitizeSceneFiles({ ...latest, files: toStorableFiles(latest.files) }, uploadFn);
-      const nextPreview = module ? await renderPreview(module, sanitized) : null;
+      const nextPreview = await renderPreview(module, sanitized);
       updateNodeByKey(editor, nodeKey, (node) => {
         if ($isExcalidrawNode(node)) {
           node.setScene(sanitized);
@@ -229,16 +234,22 @@ export const ExcalidrawModal = ({ module, scene, onChange, onCancel, onSave }: E
   // or overflow-clipped ancestor (editor card / page layout) would otherwise
   // trap `position: fixed` and shrink the modal, letting Excalidraw's own
   // toolbars cover the Save/Cancel header. Same pattern as CalloutPlugin.
+  // Excalidraw portals dialogs and tooltips to <body> at z 1000/1001 from an unlayered :root rule, so body lifts them.
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex flex-col bg-background text-foreground">
-      <div className="relative z-10 flex items-center justify-between border-b border-foreground/10 bg-background px-4 py-3">
+    <div className="fixed inset-0 z-[9999] flex flex-col bg-background pb-[var(--akan-bottom-safe-area,0px)] text-foreground [body:has(&)]:[--zIndex-modal:10000] [body:has(&)]:[--zIndex-popup:10001]">
+      <div className="relative z-10 flex items-center justify-between border-b border-foreground/10 bg-background px-4 pt-[calc(var(--akan-top-safe-area,0px)+0.75rem)] pb-3">
         <div className="font-semibold">{l("shared.editor-editExcalidraw")}</div>
         <div className="flex gap-2">
           <button type="button" className={buttonRecipe({ size: "sm", variant: "ghost" })} onClick={onCancel}>
             {l("shared.editor-cancel")}
           </button>
-          <button type="button" className={buttonRecipe({ size: "sm", variant: "primary" })} onClick={onSave}>
+          <button
+            type="button"
+            className={buttonRecipe({ size: "sm", variant: "primary" })}
+            disabled={!module}
+            onClick={onSave}
+          >
             {l("shared.editor-save")}
           </button>
         </div>

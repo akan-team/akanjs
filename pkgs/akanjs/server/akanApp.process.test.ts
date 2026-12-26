@@ -207,6 +207,18 @@ test("a queued job wakes the batch replicas, and no traffic replica", async () =
   expect(federation.sent).toEqual([]);
 });
 
+test("hands pages a replica dropped to every other that serves them, those of a batch replica included", async () => {
+  const [first, second, batch] = (await startGateway({ replica: "2,1,0" })).children;
+  const byBatch: AkanIpcMessage = { type: "pages.drop", drop: { tags: ["blog"] }, origin: "batch" };
+  const byFirst: AkanIpcMessage = { type: "pages.drop", drop: { paths: ["/about"] }, origin: "first" };
+  batch.say(byBatch);
+  first.say(byFirst);
+
+  expect(first.sent).toEqual([byBatch]);
+  expect(second.sent).toEqual([byBatch, byFirst]);
+  expect(batch.sent).toEqual([]);
+});
+
 test("hands every replica that follows a model its changes and marks in one order, the writer only where its own stands", async () => {
   const [first, second, batch] = (await startGateway({ replica: "2,1,0" })).children;
   first.say({ type: "live.models", models: ["ticket"] });

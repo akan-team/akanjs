@@ -347,11 +347,12 @@ describe("GithubApp", () => {
   describe("getInstallation", () => {
     test("reads the installation's account with the App's own JWT", async () => {
       const calls = githubStandIn(() =>
-        json(200, { id: 7, account: { login: "acme", type: "Organization" }, target_type: "Organization" }),
+        json(200, { id: 7, account: { login: "acme", id: 900, type: "Organization" }, target_type: "Organization" }),
       );
       expect(await githubAppOf().getInstallation("7")).toEqual({
         id: "7",
         accountLogin: "acme",
+        accountId: "900",
         accountType: "Organization",
       });
       expect(calls[0]?.url.href).toBe("https://api.github.com/app/installations/7");
@@ -969,5 +970,69 @@ describe("GithubApp in a pull request preview", () => {
 
     await githubAppOf().createBranch({ ...repoRef, branch: "t/SHOP-7", sha });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("code reads", () => {
+  const repoRef = { owner: "o", repo: "r", accessToken: "tok" };
+
+  test("reads a file by an encoded path and refuses a path that would leave it", async () => {
+    const calls = githubStandIn(() =>
+      json(200, { name: "a b.ts", type: "file", encoding: "base64", content: Buffer.from("x").toString("base64") }),
+    );
+    const app = githubAppOf();
+
+    expect(await app.readRepositoryFile({ ...repoRef, path: "apps/web/a b.ts", ref: "main" })).toEqual({ text: "x" });
+    expect(calls[0]?.url.pathname).toBe("/repos/o/r/contents/apps/web/a%20b.ts");
+    expect(calls[0]?.url.searchParams.get("ref")).toBe("main");
+    for (const path of ["apps/../../orgs/x", "a/./b", "a//b", "a?ref=x", "a#b", "a%2e%2e/b", "", " ", "//"])
+      await expect(app.readRepositoryFile({ ...repoRef, path })).rejects.toThrow("util.error.githubInvalidName");
+    const startedAt = performance.now();
+    for (const path of [`x${"/".repeat(100_000)}a`, `x${"/".repeat(997)}a`, "/".repeat(1_000)])
+      await expect(app.readRepositoryFile({ ...repoRef, path })).rejects.toThrow("util.error.githubInvalidName");
+    expect(performance.now() - startedAt).toBeLessThan(500);
+    expect(calls).toHaveLength(1);
+    await app.readRepositoryFile({ ...repoRef, path: " //apps/web/a.ts/ " });
+    expect(calls[1]?.url.pathname).toBe("/repos/o/r/contents/apps/web/a.ts");
+  });
+
+  test("maps a recursive tree and a commit's diff, a missing patch left out", async () => {
+    const answers = [
+      json(200, {
+        truncated: false,
+        tree: [
+          { path: "apps", type: "tree" },
+          { path: "apps/a.ts", type: "blob", size: 3 },
+        ],
+      }),
+      json(200, {
+        sha: "c".repeat(40),
+        commit: { message: "Fix\n\nbody", author: { name: "dev", date: "2026-11-15T00:00:00Z" } },
+        files: [
+          { filename: "apps/a.ts", status: "modified", additions: 1, deletions: 2, patch: "@@ -1 +1 @@" },
+          { filename: "logo.png", status: "added" },
+        ],
+      }),
+    ];
+    const calls = githubStandIn(() => answers.shift() ?? json(500, {}));
+    const app = githubAppOf();
+
+    expect(await app.getRepositoryTree({ ...repoRef, ref: "main" })).toEqual({
+      isTruncated: false,
+      entries: [
+        { path: "apps", type: "dir" },
+        { path: "apps/a.ts", type: "file", size: 3 },
+      ],
+    });
+    expect(calls[0]?.url.pathname).toBe("/repos/o/r/git/trees/main");
+    expect(await app.getCommitDiff({ ...repoRef, sha: "c".repeat(40) })).toEqual({
+      status: "commit",
+      commits: [{ sha: "c".repeat(40), message: "Fix\n\nbody", author: "dev", at: "2026-11-15T00:00:00Z" }],
+      files: [
+        { path: "apps/a.ts", status: "modified", additions: 1, deletions: 2, patch: "@@ -1 +1 @@" },
+        { path: "logo.png", status: "added", additions: 0, deletions: 0 },
+      ],
+      isCut: false,
+    });
   });
 });

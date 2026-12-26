@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { DocumentSchema } from "akanjs/document";
 import { DuplicateKeyError } from "../../duplicateKeyError";
 import type { DeclaredIndexes } from "./DeclaredIndexes";
 import { PostgresDialect } from "./dialect/postgres";
 import { PostgresAkanClient } from "./driver/postgres";
 import { PostgresTransaction } from "./PostgresTransaction";
+import { QueryCompiler } from "./QueryCompiler";
 import { RefusingPostgres } from "./refusingPostgres.fixture";
 import type { TransactionContext } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
@@ -23,7 +25,9 @@ describe("a duplicate inside a transaction of Postgres", () => {
         return [{ name: "account_email_unique", aside: "", props: { columns: [{ path: "email" }] } }];
       },
     } as unknown as DeclaredIndexes;
-    unique = new UniqueKeys({ table: "account", dialect: new PostgresDialect(), declared });
+    const dialect = new PostgresDialect();
+    const compiler = new QueryCompiler({}, dialect, "account", () => null);
+    unique = new UniqueKeys({ table: "account", schema: new DocumentSchema(), dialect, declared, compiler });
   });
   afterEach(async () => {
     await server.close();

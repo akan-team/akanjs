@@ -82,6 +82,31 @@ const textDoc = (children: object[]) => ({
   root: { type: "root", version: 1, children: [{ type: "paragraph", version: 1, children }] },
 });
 
+describe("RichEditor.withMentionImages", () => {
+  const withImage = { ...mention("user", "u2", "mina"), imageUrl: "/api/mina.png" };
+  const content = doc({
+    type: "paragraph",
+    children: [mention("user", "u1", "hana"), withImage, mention("ticket", "t1", "Crash")],
+  });
+
+  it("lists only the mentions that carry no avatar snapshot", () => {
+    expect(RichEditor.imagelessMentions(content)).toEqual([
+      { refName: "user", refId: "u1" },
+      { refName: "ticket", refId: "t1" },
+    ]);
+  });
+
+  it("fills an imageless mention and keeps a snapshot it already has", () => {
+    const images: { [key: string]: string } = { "user:u1": "/api/hana.png", "user:u2": "/api/other.png" };
+    const filled = RichEditor.withMentionImages(content, ({ refName, refId }) => images[`${refName}:${refId}`]);
+    const [hana, mina, ticket] = (filled.root.children[0] as { children: unknown[] }).children;
+    expect(hana).toMatchObject({ refId: "u1", imageUrl: "/api/hana.png" });
+    expect(mina).toMatchObject({ refId: "u2", imageUrl: "/api/mina.png" });
+    expect(ticket).not.toHaveProperty("imageUrl");
+    expect(RichEditor.imagelessMentions(filled)).toEqual([{ refName: "ticket", refId: "t1" }]);
+  });
+});
+
 describe("RichEditor.extractTextFromContent", () => {
   /* 사람이 읽는 자리(미리보기·검색)는 누가 불렸는지 보이는 편이 낫다 — 멘션은 글자로 남는다. */
   it("멘션을 그대로 둔다", () => {
@@ -160,5 +185,24 @@ describe("RichEditor.contentFromMarkdown", () => {
     expect(RichEditor.extractTextFromContent(RichEditor.contentFromMarkdown("```ts\nconst a = 1;"))).toContain(
       "const a = 1;",
     );
+  });
+});
+
+describe("RichEditor.fileIdsOf", () => {
+  it("collects the files a body embeds, nested ones and a drawing's included, once each", () => {
+    const content = doc(
+      { type: "akan-image", fileId: "img-1", version: 1 },
+      { type: "paragraph", children: [{ type: "akan-file", fileId: "pdf-1", version: 1 }] },
+      { type: "akan-excalidraw", scene: { files: { a: { id: "draw-1" }, b: null } }, version: 1 },
+      { type: "akan-video", fileId: "img-1", version: 1 },
+    );
+    expect(RichEditor.fileIdsOf(content).sort()).toEqual(["draw-1", "img-1", "pdf-1"]);
+  });
+
+  it("reads nothing from a body with no file nodes or from junk", () => {
+    expect(RichEditor.fileIdsOf(doc({ type: "paragraph", children: [{ type: "text", text: "hi" }] }))).toEqual([]);
+    expect(RichEditor.fileIdsOf({ type: "akan-image", fileId: 3 })).toEqual([]);
+    expect(RichEditor.fileIdsOf(null)).toEqual([]);
+    expect(RichEditor.fileIdsOf("garbage")).toEqual([]);
   });
 });

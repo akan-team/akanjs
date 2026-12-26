@@ -86,6 +86,7 @@ export {
   type NavigationIntent,
   type PageActivity,
   type PageActivityState,
+  type PageCacheConfig,
   type PageConfig,
   type PageLoadingProps,
   type PageLoadingRender,

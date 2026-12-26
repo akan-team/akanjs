@@ -59,7 +59,8 @@ export class AgentDocBudget {
     const grown: string[] = [];
     for (const [doc, size] of Object.entries(sizes)) {
       const budget = record[doc];
-      if (budget === undefined || raise.includes(doc) || size <= budget) next[doc] = size;
+      //? Not lowered within the slack: two branches would conflict over a move the check asks of neither.
+      if (budget === undefined || raise.includes(doc) || size < AgentDocBudget.floor(budget)) next[doc] = size;
       else {
         next[doc] = budget;
         if (size > AgentDocBudget.ceiling(budget)) grown.push(doc);
