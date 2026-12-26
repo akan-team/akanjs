@@ -253,7 +253,6 @@ pkgs/@akanjs/devkit/preview/PreviewView.ts
 pkgs/@akanjs/devkit/preview/previewStepRunner.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/routeAnalysis/routeSourceValidator.ts
-  casts 1
 pkgs/@akanjs/devkit/routeAnalysis/runtimeModuleFacts.ts
   casts 1
 pkgs/@akanjs/devkit/transforms/browserDirnamePlugin.test.ts

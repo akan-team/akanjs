@@ -7,7 +7,7 @@ import { type MutationActingUser, type MutationCall, MutationSource } from "./mu
 import { classMethodParameters, hasClassMethod, insertClassMethod } from "./serviceSource";
 import { hasSignalFactoryEntry, insertSignalFactoryEntry } from "./signalSource";
 import { hasSourceParseErrors } from "./sourceAst";
-import { ensureImportDeclaration, ensureNamedImport } from "./sourceImports";
+import { ensureNamedImport, ensureNamespaceImport } from "./sourceImports";
 import { appendTopLevelTestCases } from "./testSource";
 import type { ScaffoldFile, WorkflowDiagnostic, WorkflowRecommendation } from "./types";
 
@@ -466,8 +466,7 @@ export class MutationScaffold {
           name: "service",
         },
       );
-      if (next && !/\* as srv from "\.\.\/srv";/.test(next))
-        next = ensureImportDeclaration(next, "../srv", "type * as srv");
+      next = next && ensureNamespaceImport(next, "../srv", "srv", { isType: true });
     }
     next = next && insertClassMethod(next, className, source.serviceMethodBlock);
     return this.#required(next, `${className} and its serve() factory`);
@@ -488,7 +487,7 @@ export class MutationScaffold {
     );
     if (!next) return this.#required(next, `${source.modelClassName}Endpoint and its endpoint() factory`);
     next = ensureNamedImport(next, "akanjs/base", "ID");
-    if (!/\* as cnst from "\.\.\/cnst";/.test(next)) next = ensureImportDeclaration(next, "../cnst", "* as cnst");
+    next = ensureNamespaceImport(next, "../cnst", "cnst");
     for (const [guard, specifier] of guardSpecifiers) next = ensureNamedImport(next, specifier, guard);
     if (acting) next = ensureNamedImport(next, acting.specifier, acting.argName);
     return next;

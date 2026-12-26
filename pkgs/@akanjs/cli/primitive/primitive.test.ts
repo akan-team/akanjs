@@ -506,6 +506,42 @@ export const dictionary = modelDictionary(["en", "ko"])
     );
   });
 
+  test("adds a field and an enum field to files that write their imports another way", async () => {
+    const { workspace, module } = track(await createTempModule("task"));
+    await new ModuleRunner().createModuleTemplate(module);
+    const constant = await module.readFile("task.constant.ts");
+    const dictionary = await module.readFile("task.dictionary.ts");
+    const constantImports = `import type { Dayjs } from "akanjs/base";\n// enumOf and Int come next\nimport { ID } from 'akanjs/base';\n`;
+    await module.writeFile("task.constant.ts", `${constantImports}${constant}`);
+    await module.writeFile(
+      "task.dictionary.ts",
+      dictionary.replace(/import type (\{[^}]*\}) from "\.\/task\.constant";/, (_, names: string) =>
+        [
+          "import type {",
+          ...names
+            .replace(/[{}\s]/g, "")
+            .split(",")
+            .filter(Boolean)
+            .map((name) => `  ${name},`),
+          "} from './task.constant';",
+        ].join("\n"),
+      ),
+    );
+    const script = CommandContainer.get(PrimitiveScript);
+    const target = { app: "demo", module: "task" };
+
+    const count = await script.addField(workspace, { ...target, field: "count", type: "Int" });
+    const state = await script.addEnumField(workspace, { ...target, field: "state", values: "open,closed" });
+
+    expect([count.diagnostics, state.diagnostics]).toEqual([[], []]);
+    expect(await module.readFile("task.constant.ts")).toContain(
+      `import type { Dayjs } from "akanjs/base";\n// enumOf and Int come next\nimport { enumOf, ID, Int } from 'akanjs/base';\n`,
+    );
+    const written = await module.readFile("task.dictionary.ts");
+    expect(written.match(/task\.constant/g)).toHaveLength(1);
+    expect(written).toContain("import type { Task, TaskInsight, TaskState } from './task.constant';");
+  });
+
   test("adds an enum field to the sample task module a new workspace ships", async () => {
     const { workspace, module } = track(await createTempModule("task"));
     const sampleConstant = (await import("@akanjs/devkit/templates/appSample/lib/task/task.constant")).default;
