@@ -16,24 +16,38 @@ const database = () => {
       try {
         asked.result = result();
         (asked.onupgradeneeded as (() => void) | undefined)?.();
-        (asked.onsuccess as () => void)();
+        (asked.onsuccess as (() => void) | undefined)?.();
       } catch (error) {
         asked.error = error;
-        (asked.onerror as () => void)();
+        (asked.onerror as (() => void) | undefined)?.();
       }
     });
     return asked;
   };
-  const store = {
-    getAll: () => request(() => [...rows.values()]),
-    delete: (id: string) => request(() => rows.delete(id)),
-    put: (row: { id: string; files: unknown[] }) =>
-      request(() => {
-        if (full && row.files.length) throw new Error("QuotaExceededError");
-        rows.set(row.id, row);
-      }),
+  /** As in a browser, a row is written when its transaction ends, and that is when a full disk is found out. */
+  const transaction = () => {
+    const written: { id: string; files: unknown[] }[] = [];
+    const deleted: string[] = [];
+    const own: { error: Error | null; oncomplete?: () => void; onabort?: () => void } = { error: null };
+    setTimeout(() => {
+      if (full && written.some(({ files }) => files.length)) {
+        own.error = new Error("QuotaExceededError");
+        own.onabort?.();
+        return;
+      }
+      for (const row of written) rows.set(row.id, row);
+      for (const id of deleted) rows.delete(id);
+      own.oncomplete?.();
+    });
+    const store = {
+      transaction: own,
+      getAll: () => request(() => [...rows.values()]),
+      delete: (id: string) => request(() => void deleted.push(id)),
+      put: (row: { id: string; files: unknown[] }) => request(() => void written.push(row)),
+    };
+    return { objectStore: () => store };
   };
-  const opened = { createObjectStore: () => store, transaction: () => ({ objectStore: () => store }) };
+  const opened = { createObjectStore: () => undefined, transaction };
   return { rows, indexedDB: { open: () => request(() => opened) }, fill: () => (full = true) };
 };
 

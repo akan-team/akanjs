@@ -33,15 +33,29 @@ const asked = (result: () => unknown) => {
   return request;
 };
 
-const objectStore = () => ({
-  getAll: () => asked(() => [...rows.values()]),
-  delete: (id: string) => asked(() => rows.delete(id)),
-  put: (row: Kept) =>
-    asked(() => {
-      if (isFull && row.files.length) throw new Error("QuotaExceededError");
-      rows.set(row.id, row);
-    }),
-});
+/** As in a browser, a row is written when its transaction ends, and that is when a full disk is found out. */
+const transaction = () => {
+  const written: Kept[] = [];
+  const deleted: string[] = [];
+  const own: { error: Error | null; oncomplete?: () => void; onabort?: () => void } = { error: null };
+  setTimeout(() => {
+    if (isFull && written.some(({ files }) => files.length)) {
+      own.error = new Error("QuotaExceededError");
+      own.onabort?.();
+      return;
+    }
+    for (const row of written) rows.set(row.id, row);
+    for (const id of deleted) rows.delete(id);
+    own.oncomplete?.();
+  });
+  const store = {
+    transaction: own,
+    getAll: () => asked(() => [...rows.values()]),
+    delete: (id: string) => asked(() => void deleted.push(id)),
+    put: (row: Kept) => asked(() => void written.push(row)),
+  };
+  return { objectStore: () => store };
+};
 
 beforeEach(() => {
   rows = new Map();
@@ -51,7 +65,7 @@ beforeEach(() => {
   Object.assign(globals, {
     window: { localStorage },
     indexedDB: {
-      open: () => asked(() => ({ transaction: () => ({ objectStore }) })),
+      open: () => asked(() => ({ transaction })),
       databases: async () => [{ name: "akan-incoming" }],
     },
   });

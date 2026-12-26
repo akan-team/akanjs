@@ -34,6 +34,15 @@ export class SharedFilesWorker {
     request.onupgradeneeded = () => request.result.createObjectStore("opened", { keyPath: "id" });
     return (await answered(request)).transaction("opened", mode).objectStore("opened");
   };
+  //* A browser writes a file as the transaction ends, long after put() answered.
+  const write = async (item) => {
+    const opened = await store("readwrite");
+    opened.put(item);
+    await new Promise((resolve, reject) => {
+      opened.transaction.oncomplete = resolve;
+      opened.transaction.onabort = () => reject(opened.transaction.error);
+    });
+  };
   const keep = async (form) => {
     const item = { id: crypto.randomUUID(), kind: "share", at: Date.now(), files: [], skipped: [] };
     for (const [key, field] of Object.entries(${JSON.stringify(shareTargetParams)})) {
@@ -58,10 +67,10 @@ export class SharedFilesWorker {
     }
     if (!item.title && !item.text && !item.url && !item.files.length && !item.skipped.length) return;
     try {
-      await answered((await store("readwrite")).put(item));
+      await write(item);
     } catch {
       const left = item.files.map(({ name }) => ({ name, reason: "size" }));
-      await answered((await store("readwrite")).put({ ...item, files: [], skipped: [...item.skipped, ...left] }));
+      await write({ ...item, files: [], skipped: [...item.skipped, ...left] });
     }
   };
   addEventListener("install", () => skipWaiting());

@@ -12,7 +12,7 @@ interface FilesTarget {
 /** How a page starts the service worker that takes the files shared to it (`web/sharedFilesWorker.ts`). */
 export class SharedFilesRegistration {
   //? A hash of the worker's script, written out: worked out here, it would put that script into the renderer's bundle.
-  static readonly version = "2hyi46ja7g99e";
+  static readonly version = "1zhalzd5mt982";
 
   /**
    * The script a page registers the worker with, null without a share target for files. Only an installed app is
