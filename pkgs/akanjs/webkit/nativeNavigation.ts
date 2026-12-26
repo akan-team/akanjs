@@ -1,6 +1,6 @@
 "use client";
 import { debugFrame, normalizeDeepLinkHref, router as clientRouter } from "akanjs/client";
-import { app, appState, desktopPlatform, isNativeApp, push } from "akanjs/client/native";
+import { app, appState, desktopPlatform, isNativeApp, isNativeShell, push } from "akanjs/client/native";
 import type { WindowHandle } from "akanjs/client/native/window";
 import { OpenSurfaces } from "./openSurfaces";
 
@@ -42,7 +42,7 @@ export class NativeNavigation {
   //? A push that opens the page on screen is not shown in front: the chat a person is reading does not banner its own
   //? messages. A push names its page as `data.url`, spelled with or without the locale and the target's basePath.
   showPushesExcept(pathname: string) {
-    if (!isNativeApp() || !push.isSupported("setForegroundPresentation")) return;
+    if (!isNativeShell() || !push.isSupported("setForegroundPresentation")) return;
     const withoutLang = pathname.replace(/^\/[^/]+/, "") || "/";
     const basePath = window.__AKAN_MOBILE_TARGET__?.basePath?.replace(/^\/+|\/+$/g, "");
     const withoutBasePath =
@@ -60,6 +60,11 @@ export class NativeNavigation {
 
   listen() {
     const desktop = desktopPlatform();
+    //? The runtime hides a push that arrives with the app in front unless asked; shown, it can be tapped like any other.
+    if (isNativeShell() && push.isSupported("setForegroundPresentation"))
+      void push
+        .setForegroundPresentation({ banner: true, list: true, sound: true, badge: true })
+        .catch(() => undefined);
     if (desktop) {
       const stops = [this.#listenDesktopLinks()];
       //? WebView2 walks history on Alt+← and the mouse back button by itself; WKWebView leaves both to the app.
@@ -69,11 +74,6 @@ export class NativeNavigation {
       };
     }
     if (!isNativeApp()) return () => undefined;
-    //? The runtime hides a push that arrives with the app in front unless asked; shown, it can be tapped like any other.
-    if (push.isSupported("setForegroundPresentation"))
-      void push
-        .setForegroundPresentation({ banner: true, list: true, sound: true, badge: true })
-        .catch(() => undefined);
     const stops = [
       app.listen("urlOpen", ({ url }) => {
         this.openDeepLink(url);
@@ -211,23 +211,34 @@ export class NativeNavigation {
     return NativeNavigation.#homeRelative(path) === fallbackPath;
   }
 
-  //? The runtime hands a link to the most recently focused window that listens, so a companion window stays out of it.
+  //? The runtime hands a link, and a tap on a push, to the most recently focused window that listens, so a companion
+  //? window stays out of it.
   #listenDesktopLinks() {
-    let stopLinks: (() => void) | null = null;
+    const stops: (() => void)[] = [];
     let live = true;
     void import("akanjs/client/native/window")
       .then(async ({ appWindow, currentWindowId, getCurrentWindow }) => {
         const windows = await appWindow.list().catch(() => []);
         if (!live || windows.find((window) => window.id === currentWindowId)?.auxiliary) return;
-        stopLinks = app.listen("urlOpen", ({ url }) => {
-          NativeNavigation.#bringToFront(getCurrentWindow()).catch(() => undefined);
-          this.openDeepLink(url);
-        });
+        const comeForward = () => void NativeNavigation.#bringToFront(getCurrentWindow()).catch(() => undefined);
+        stops.push(
+          app.listen("urlOpen", ({ url }) => {
+            comeForward();
+            this.openDeepLink(url);
+          }),
+        );
+        if (push.isSupported("register"))
+          stops.push(
+            push.listen("action", ({ message }) => {
+              comeForward();
+              this.openPushLink(message.data.url);
+            }),
+          );
       })
       .catch(() => undefined);
     return () => {
       live = false;
-      stopLinks?.();
+      for (const stop of stops) stop();
     };
   }
 

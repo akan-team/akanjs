@@ -1710,8 +1710,8 @@ export const useMapCenter = () => {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Push lives in `@libs/util/webkit`, not `akanjs/webkit`. In a native shell the hook calls the runtime's push plugin (APNs on iOS, FCM on Android); in a browser it calls Firebase. Either way it hands back one `PushToken` shape.",
-                ko: "푸시는 `akanjs/webkit`이 아니라 `@libs/util/webkit`에 있습니다. 네이티브 셸에서는 런타임의 push 플러그인(iOS는 APNs, Android는 FCM)을, 브라우저에서는 Firebase를 부르고, 어느 쪽이든 같은 모양의 `PushToken`을 돌려줍니다.",
+                en: "Push lives in `@libs/util/webkit`, not `akanjs/webkit`. In a native shell the hook calls the runtime's push plugin (APNs on iOS, FCM on Android, your own server on desktops); in a browser it calls Firebase. Either way it hands back one `PushToken` shape.",
+                ko: "푸시는 `akanjs/webkit`이 아니라 `@libs/util/webkit`에 있습니다. 네이티브 셸에서는 런타임의 push 플러그인(iOS는 APNs, Android는 FCM, 데스크톱은 직접 운영하는 서버)을, 브라우저에서는 Firebase를 부르고, 어느 쪽이든 같은 모양의 `PushToken`을 돌려줍니다.",
               })}
             </div>
             <code className={chip}>{'import { type PushToken, usePushNotification } from "@libs/util/webkit";'}</code>
@@ -1762,9 +1762,9 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
                       <strong>
                         A <code>PushToken</code> is the address of one install.
                       </strong>{" "}
-                      It holds <code>token</code>, <code>platform</code> (<code>web</code> | <code>ios</code> |{" "}
-                      <code>android</code>), <code>provider</code> (<code>apns</code> | <code>fcm</code>) and{" "}
-                      <code>deviceId</code>, the installation id kept in the app&apos;s storage.
+                      It holds <code>token</code>, <code>platform</code>, <code>provider</code> (<code>apns</code>,{" "}
+                      <code>fcm</code>, or <code>akan</code> on desktops) and <code>deviceId</code>, the installation id
+                      kept in the app&apos;s storage.
                     </span>
                   ),
                   ko: (
@@ -1772,10 +1772,9 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
                       <strong>
                         <code>PushToken</code>은 앱 설치 하나의 주소입니다.
                       </strong>{" "}
-                      <code>token</code>, <code>platform</code>(<code>web</code> | <code>ios</code> |{" "}
-                      <code>android</code>
-                      ), <code>provider</code>(<code>apns</code> | <code>fcm</code>), 앱 저장소에 두는 설치 id인{" "}
-                      <code>deviceId</code>를 담습니다.
+                      <code>token</code>, <code>platform</code>, <code>provider</code>(<code>apns</code>,{" "}
+                      <code>fcm</code>, 데스크톱은 <code>akan</code>), 앱 저장소에 두는 설치 id인 <code>deviceId</code>
+                      를 담습니다.
                     </span>
                   ),
                 })}

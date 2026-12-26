@@ -33,13 +33,12 @@ export interface GetContactsOptions {
 }
 
 /**
- * Reads the whole address book (iOS Contacts, Android ContactsContract), for an app that is about it, such as a
- * dialer or a backup. To let the user choose someone, use contact-picker, which needs no permission: Google Play
- * refuses READ_CONTACTS where that would do. There is no web or desktop implementation, so every call there rejects
- * with UNSUPPORTED.
+ * Reads the whole address book (Contacts on iOS and macOS, Android ContactsContract), for an app that is about it,
+ * such as a dialer or a backup. To let the user choose someone, use contact-picker, which needs no permission: Google
+ * Play refuses READ_CONTACTS where that would do. Browsers, Windows and Linux: every call rejects with UNSUPPORTED.
  * - "granted" on iOS 18 also covers limited access: getContacts returns only the contacts the user shared.
  * - getContacts asks for permission first when it was never asked, and rejects with PERMISSION_DENIED when
- *   denied. INTERNAL when NSContactsUsageDescription is missing (iOS kills an app that asks without it).
+ *   denied. INTERNAL when NSContactsUsageDescription is missing (iOS and macOS kill an app that asks without it).
  */
 export interface ContactsApi {
   checkPermission(): Promise<{ contacts: PermissionState }>;

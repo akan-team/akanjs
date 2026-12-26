@@ -157,6 +157,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    localNetwork?: LocalNetworkConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;

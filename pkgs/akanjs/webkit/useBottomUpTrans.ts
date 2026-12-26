@@ -13,6 +13,7 @@ import {
   tweenedSafeAreas,
   tweenedTopInset,
 } from "./csrFrameStyles";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { isDragLift } from "./isDragLift";
 import { scrollerTakesDrag } from "./scrollerTakesDrag";
 import { useDragWithTaps } from "./useDragWithTaps";
@@ -44,7 +45,10 @@ export const useBottomUpTrans = (routeState: RouteState): UseCsrTransition => {
         return;
       }
       if (event.cancelable) event.preventDefault();
-      if (first) void Device.getDevice().hideKeyboard();
+      if (first) {
+        CsrLaidPages.reveal(routeState.history.current, prevLocation);
+        void Device.getDevice().hideKeyboard();
+      }
       if (my < transUnitRange[1]) void transUnit.start(transUnitRange[1], { immediate: true });
       else if (my > transUnitRange[0]) void transUnit.start(transUnitRange[0], { immediate: true });
       else if (!last) void transUnit.start(my, { immediate: true });

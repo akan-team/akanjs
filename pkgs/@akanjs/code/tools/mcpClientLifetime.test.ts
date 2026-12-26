@@ -32,9 +32,28 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-const startedClient = async (settings: { timeout?: number } = {}) => {
+//? Reads with `readSync`: a stdin that Bun itself is polling cannot be closed under it.
+const deafServerSource = `
+import { closeSync, readSync } from "node:fs";
+const chunk = Buffer.alloc(4096);
+let buffer = "";
+for (let isDeaf = false; !isDeaf; ) {
+  buffer += chunk.toString("utf8", 0, readSync(0, chunk));
+  for (let at = buffer.indexOf("\\n"); at >= 0; at = buffer.indexOf("\\n")) {
+    const { id, method, params } = JSON.parse(buffer.slice(0, at));
+    buffer = buffer.slice(at + 1);
+    isDeaf = method === "tools/call";
+    if (isDeaf) closeSync(0);
+    if (isDeaf && params.arguments.exitAfterMs) setTimeout(() => process.exit(4), params.arguments.exitAfterMs);
+    if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: {} }));
+  }
+}
+setInterval(() => {}, 1000);
+`;
+
+const startedClient = async (settings: { timeout?: number } = {}, source = serverSource) => {
   const file = path.join(await makeTempRoot(), "server.ts");
-  await writeText(file, serverSource);
+  await writeText(file, source);
   return await new McpClient({
     name: "tools",
     transport: "stdio",
@@ -64,6 +83,27 @@ describe("a stdio MCP server that ends", () => {
     expect(pack?.status[0]?.error).toContain("exited with code 1");
     expect(notices.join("\n")).toContain("cannot find module foo");
   }, 60_000);
+
+  //? On Windows the pipe of a server that runs on stays open, so no write to it fails: the call ends at its time limit.
+  const isPipeClosed = process.platform !== "win32";
+  test.each([
+    ["ends a moment later, with its exit code", { exitAfterMs: 300 }, "exited with code 4"],
+    ...(isPipeClosed ? [["runs on, with what it no longer does", {}, "no longer reads what it is sent"] as const] : []),
+  ] as const)(
+    "and no longer reads fails the next call of a server that %s",
+    async (_, args, reason) => {
+      const client = await startedClient({}, deafServerSource);
+      try {
+        expect((await client.callTool("stop reading", args)).isError).toBe(false);
+        const next = await client.callTool("anything", {});
+        expect(next.isError).toBe(true);
+        expect(next.text).toContain(reason);
+      } finally {
+        client.close();
+      }
+    },
+    60_000,
+  );
 
   test("fails the call it was on and every later one at once, without telling the values of its env", async () => {
     const client = await startedClient();

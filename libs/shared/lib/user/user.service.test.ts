@@ -39,6 +39,7 @@ const serviceOn = (cache: CacheDatabase) => {
   const userModel = new UserModel();
   Object.defineProperty(userModel, "userCache", { value: cache });
   Object.defineProperty(userModel, "getActiveUser", { value: async () => user });
+  Object.defineProperty(userModel, "User", { value: { findById: async () => null } });
   const service = new UserService();
   Object.defineProperty(service, "userModel", { value: userModel });
   Object.defineProperty(service, "getUser", { value: async () => user });

@@ -1,9 +1,16 @@
 import { dayjs, enumOf } from "akanjs/base";
 import { via } from "akanjs/constant";
 
-export class PushProvider extends enumOf("pushProvider", ["apns", "fcm"] as const) {}
+export class PushProvider extends enumOf("pushProvider", ["apns", "fcm", "akan"] as const) {}
 
-export class DevicePlatform extends enumOf("devicePlatform", ["ios", "android", "web"] as const) {}
+export class DevicePlatform extends enumOf("devicePlatform", [
+  "ios",
+  "android",
+  "web",
+  "macos",
+  "windows",
+  "linux",
+] as const) {}
 
 export class DeviceToken extends via((field) => ({
   token: field(String),

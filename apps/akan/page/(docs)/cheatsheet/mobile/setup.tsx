@@ -182,6 +182,14 @@ export default page()
         }),
       },
       {
+        key: "localNetwork",
+        type: "{ access?: boolean; services?: string[] }",
+        desc: l.trans({
+          en: "`access: true` to connect to devices or a server on the same network. `services` lists the types it looks for.",
+          ko: "같은 네트워크의 기기나 서버에 연결하는 앱은 `access: true`로 둡니다. `services`에는 찾을 서비스 종류를 적습니다.",
+        }),
+      },
+      {
         key: "indexPath",
         type: "string",
         default: "/",
@@ -234,8 +242,8 @@ export default page()
         key: "desktop",
         type: "{ server?, recovery?, window?, screenCapture?, … }",
         desc: l.trans({
-          en: "Desktop only: `server` carries the app's server, and the rest keeps an app nobody attends running.",
-          ko: "데스크톱 전용입니다. `server`는 앱의 서버를 싣고, 나머지는 지키는 사람이 없는 앱을 계속 돌게 합니다.",
+          en: "Desktop only: `server` carries the app's server, the rest keeps an app running unattended or without a window.",
+          ko: "데스크톱 전용입니다. `server`는 앱의 서버를 싣고, 나머지는 지키는 사람이나 창이 없어도 앱을 계속 돌게 합니다.",
         }),
       },
       {
@@ -261,7 +269,10 @@ export default page()
       },
       {
         permission: "camera",
-        plugin: "`camera`",
+        plugin: l.trans({
+          en: "`camera`: takes, picks and saves photos. On a desktop `saveToGallery` writes into the Pictures folder",
+          ko: "`camera`. 사진을 찍고, 고르고, 저장합니다. 데스크톱에서 `saveToGallery`는 사진 폴더에 씁니다",
+        }),
         ios: l.trans({ en: "Camera and photo library usage texts", ko: "카메라·사진 보관함 사용 안내 문구" }),
         android: l.trans({
           en: "None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`",
@@ -274,15 +285,15 @@ export default page()
           en: "`contacts`: the whole address book, read-only",
           ko: "`contacts`. 주소록 전체 읽기 전용",
         }),
-        ios: l.trans({ en: "Contacts usage text", ko: "연락처 사용 안내 문구" }),
+        ios: l.trans({ en: "Contacts usage text, on macOS too", ko: "연락처 사용 안내 문구 (macOS도)" }),
         android: "`READ_CONTACTS`",
       },
       {
         permission: "location",
         plugin: "`geolocation`",
         ios: l.trans({
-          en: "Location usage texts, for always and while in use",
-          ko: "위치 사용 안내 문구 (항상 / 사용 중)",
+          en: "Location usage texts, for always and while in use, on macOS too",
+          ko: "위치 사용 안내 문구 (항상 / 사용 중, macOS도)",
         }),
         android: "`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`",
       },
@@ -342,7 +353,10 @@ export default page()
       },
       {
         feature: l.trans({ en: "Location", ko: "위치" }),
-        macos: l.trans({ en: "Not supported", ko: "지원하지 않습니다" }),
+        macos: l.trans({
+          en: "For an app that lists `location`, through `useGeoLocation` only. The system asks once",
+          ko: "`location`을 적은 앱에서 `useGeoLocation`으로만 됩니다. 시스템이 한 번 묻습니다",
+        }),
         windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
         linux: l.trans({
           en: "For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`",
@@ -470,8 +484,8 @@ export default page()
           {
             name: "dialog · haptics",
             desc: l.trans({
-              en: "System alerts and action sheets, and haptic feedback.",
-              ko: "시스템 알림창·액션 시트와 진동 피드백입니다.",
+              en: "System alerts and action sheets, and haptic feedback: on phones, and on a Mac's trackpad without `vibrate`.",
+              ko: "시스템 알림창·액션 시트와 진동 피드백입니다. 진동은 휴대폰에서 되고, Mac의 트랙패드에서는 `vibrate`만 빼고 됩니다.",
             }),
             marks: base,
           },
@@ -499,8 +513,8 @@ export default page()
           {
             name: "push",
             desc: l.trans({
-              en: "APNs on iOS, FCM on Android. Brought by `push`.",
-              ko: "iOS는 APNs, Android는 FCM입니다. `push`가 가져옵니다.",
+              en: "APNs on iOS, FCM on Android, your own server on desktops. Brought by `push`.",
+              ko: "iOS는 APNs, Android는 FCM, 데스크톱은 직접 운영하는 서버입니다. `push`가 가져옵니다.",
             }),
             marks: byPermission,
           },
@@ -517,6 +531,14 @@ export default page()
             desc: l.trans({
               en: "Opens the user's calendar with a filled-in event, with no permission.",
               ko: "권한 없이 내용을 채운 일정을 사용자의 캘린더에 엽니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "local-network",
+            desc: l.trans({
+              en: "Asks for the local network and finds printers and servers on it. Brought by `localNetwork`.",
+              ko: "로컬 네트워크 권한을 묻고 그 안의 프린터와 서버를 찾습니다. `localNetwork`가 가져옵니다.",
             }),
             marks: byName,
           },
@@ -2489,8 +2511,27 @@ await NativeSecret.remove("llm.apiKey");`}
             />
             <Docs.Alert type="info">
               {l.trans({
-                en: "Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not server work: name each in native.plugins and import it from akanjs/client/native/<id>.",
-                ko: "디스플레이, 창, 볼륨, 전역 단축키, 절전 막기, 로그인 시 실행은 서버가 아니라 네이티브 플러그인이 다룹니다. 각각 native.plugins에 적고 akanjs/client/native/<id>에서 가져옵니다.",
+                en: (
+                  <span>
+                    Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not
+                    server work: name each in native.plugins and import it from akanjs/client/native/{"<id>"}. A device
+                    on a serial port is the server's:{" "}
+                    <Link href="/cheatsheet/mobile/serial" className={inlineLink}>
+                      Serial & USB Devices
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    디스플레이, 창, 볼륨, 전역 단축키, 절전 막기, 로그인 시 실행은 서버가 아니라 네이티브 플러그인이
+                    다룹니다. 각각 native.plugins에 적고 akanjs/client/native/{"<id>"}에서 가져옵니다. 시리얼 포트의
+                    장치는 서버가 엽니다:{" "}
+                    <Link href="/cheatsheet/mobile/serial" className={inlineLink}>
+                      시리얼·USB 장치
+                    </Link>
+                  </span>
+                ),
               })}
             </Docs.Alert>
 

@@ -312,7 +312,7 @@ ${launched.join("\n")}
 export function iosInfoPlist(
   plugins: NativePlugin<IosManifest>[],
   overrides: Record<string, string>,
-  appEntries: Record<string, string> = {},
+  appEntries: Record<string, PlistValue> = {},
   opts: { base?: Record<string, PlistValue>; app?: Record<string, PlistValue>; owned?: string[] } = {},
 ): Record<string, PlistValue> {
   const sources = [

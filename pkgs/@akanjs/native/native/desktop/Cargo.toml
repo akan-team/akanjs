@@ -12,6 +12,10 @@ crate-type = ["cdylib"]
 name = "overlay"
 harness = false
 
+[[test]]
+name = "snapshot"
+harness = false
+
 [dependencies]
 # macOS: wry's default features (os-webview, x11) only enable Linux dependencies.
 # devtools: allow Web Inspector in release builds too (isInspectable).

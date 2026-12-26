@@ -86,12 +86,11 @@ describe("PushNotificationServer.sendSilent", () => {
   test("goes to phones alone: a browser and a desktop app count neither as sent nor as failed", async () => {
     spyOn(SignalTestHarness, "isRunning").mockReturnValue(true);
     const server = Object.assign(new PushNotificationServer(), { logger: { debug: () => undefined } });
-    const desktop = "akan" as string as PushTarget["provider"];
     const targets: PushTarget[] = [
       { token: "iphone", provider: "apns", platform: "ios" },
       { token: "android", provider: "fcm" },
       { token: "browser", provider: "fcm", platform: "web" },
-      { token: "mac", provider: desktop, platform: "macos" },
+      { token: "mac", provider: "akan", platform: "macos" },
     ];
     expect(await server.sendSilent(targets, { data: { kind: "sync" } })).toEqual({
       successCount: 2,
@@ -138,6 +137,21 @@ describe("PushNotificationServer.onInit", () => {
     expect(await warningsAt("debug", { ...apns, environment: "sandbox" })).toEqual([]);
     expect(await warningsAt("debug", undefined)).toEqual([]);
     expect(await warningsAt("main", apns)).toEqual([]);
+  });
+});
+
+describe("PushNotificationServer.sendEach", () => {
+  test("leaves a desktop's token to NotificationService.push() and drops none", async () => {
+    const running = spyOn(SignalTestHarness, "isRunning").mockReturnValue(false);
+    const env = spyOn(base, "getEnv").mockReturnValue({ operationMode: "local" } as never);
+    const warn = mock((_line: string) => undefined);
+    const logger = { info: () => undefined, warn };
+    const server = Object.assign(new PushNotificationServer(), { apns: undefined, firebase: undefined, logger });
+    const result = await server.sendEach([{ provider: "akan", token: "a".repeat(64) }], { title: "t", body: "b" });
+    running.mockRestore();
+    env.mockRestore();
+    expect(result).toEqual({ successCount: 0, failureCount: 1, invalidTokens: [] });
+    expect(warn.mock.calls).toEqual([["Skipped 1 desktops: only NotificationService.push() reaches them."]]);
   });
 });
 

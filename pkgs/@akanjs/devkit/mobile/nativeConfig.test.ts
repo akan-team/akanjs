@@ -361,6 +361,7 @@ describe("NativeConfig.build", () => {
           "Portal Admin requires access to the location to get the user's location.",
         NSLocationAlwaysUsageDescription: "Portal Admin requires access to the location to get the user's location.",
         NSLocationWhenInUseUsageDescription: "Portal Admin requires access to the location to get the user's location.",
+        NSLocationUsageDescription: "Portal Admin requires access to the location to get the user's location.",
         NSContactsUsageDescription: "Portal Admin requires access to the contacts to find people you know.",
         NSMicrophoneUsageDescription: "Portal Admin requires access to the microphone to recognize speech.",
         NSSpeechRecognitionUsageDescription: "Portal Admin requires speech recognition to turn speech into text.",
@@ -507,6 +508,27 @@ describe("NativeConfig.build", () => {
     expect(build(true)).toEqual({ devtools: true });
     expect(build(false)).toBeUndefined();
     expect(build()).toBeUndefined();
+  });
+
+  test("localNetwork reaches the runtime, and access or services bring its plugin", () => {
+    const build = (localNetwork?: AkanNativeTarget["localNetwork"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(localNetwork ? { localNetwork } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+      }).config;
+    const config = build({ access: true });
+    expect(config.localNetwork).toEqual({ access: true });
+    expect(config.plugins).toContain("local-network");
+    expect(config.capabilities?.[0]?.permissions).toContain("local-network:default");
+    expect(build({ services: ["_ipp._tcp"] }).localNetwork).toEqual({ services: ["_ipp._tcp"] });
+    expect(build({ services: ["_ipp._tcp"] }).plugins).toContain("local-network");
+    expect(build()).not.toHaveProperty("localNetwork");
+    expect(build().plugins).not.toContain("local-network");
+    expect(build({ access: false }).plugins).not.toContain("local-network");
   });
 
   test("widgets reach the runtime with the widget plugin, which ships only then", () => {
@@ -711,6 +733,21 @@ describe("NativeConfig.build", () => {
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);
+  });
+
+  test("a desktop app quits with its last window unless its section says otherwise", () => {
+    const build = (desktop?: AkanNativeTarget["desktop"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: ["push"], ...(desktop ? { desktop } : {}) },
+        webDir: "/web",
+        contributions: [{ permission: "push", plugins: ["push"] }],
+        locales: ["en"],
+        platform: "macos",
+      }).config;
+    expect(build().desktop).toBeUndefined();
+    expect(build({ quitOnLastWindowClosed: false }).desktop).toEqual({ quitOnLastWindowClosed: false });
+    expect(build().plugins).toContain("push");
   });
 
   test("a desktop app's own entitlements reach the macOS build, and the runtime accepts them", async () => {

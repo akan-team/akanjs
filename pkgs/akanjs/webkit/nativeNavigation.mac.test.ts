@@ -6,6 +6,7 @@ let host: MockHost | null = null;
 let backs = 0;
 const entered: string[] = [];
 const windowCalls: string[] = [];
+const presentations: unknown[] = [];
 
 beforeAll(() => {
   mock.module("akanjs/client", () => ({
@@ -27,6 +28,7 @@ afterEach(() => {
   backs = 0;
   entered.length = 0;
   windowCalls.length = 0;
+  presentations.length = 0;
   document.body.innerHTML = "";
 });
 
@@ -51,15 +53,32 @@ const windowPlugin = (minimized: boolean, auxiliary: boolean) => ({
   },
 });
 
+const pushPlugin = {
+  methods: {
+    register: () => null,
+    setForegroundPresentation: (args: unknown) => {
+      presentations.push(args);
+    },
+  },
+  events: ["action"],
+};
+
 const until = async (done: () => boolean) => {
   for (let waited = 0; !done() && waited < 1000; waited += 5) await Bun.sleep(5);
 };
 const listening = () => until(() => (host?.subscriptions("app", "urlOpen") ?? 0) > 0);
 
-const listenOn = async (platform: "macos" | "windows", { minimized = false, auxiliary = false } = {}) => {
+const listenOn = async (
+  platform: "macos" | "windows",
+  { minimized = false, auxiliary = false, withPush = false } = {},
+) => {
   host = installMockHost({
     platform,
-    plugins: { app: { methods: {}, events: ["urlOpen", "backButton"] }, window: windowPlugin(minimized, auxiliary) },
+    plugins: {
+      app: { methods: {}, events: ["urlOpen", "backButton"] },
+      window: windowPlugin(minimized, auxiliary),
+      ...(withPush ? { push: pushPlugin } : {}),
+    },
   });
   const { NativeNavigation } = await import("./nativeNavigation");
   return new NativeNavigation({
@@ -132,6 +151,32 @@ describe("NativeNavigation on a desktop shell", () => {
     expect(entered).toEqual(["/en/orders/2"]);
     expect(windowCalls).toEqual(["show 1", "focus 1"]);
     expect(backs).toBe(1);
+    stop();
+  });
+
+  test("a tapped push opens the route it names in the window, brought forward; one without a route only that", async () => {
+    const stop = await listenOn("macos", { withPush: true });
+    await listening();
+
+    host?.emit("push", "action", { actionId: "tap", message: { data: { url: "/en/orders/3" } } });
+    host?.emit("push", "action", { actionId: "tap", message: { data: { url: "https://elsewhere.test/x" } } });
+    await until(() => windowCalls.length === 4);
+
+    expect(entered).toEqual(["/en/orders/3"]);
+    expect(windowCalls.toSorted()).toEqual(["focus 1", "focus 1", "show 1", "show 1"]);
+    expect(presentations).toEqual([{ banner: true, list: true, sound: true, badge: true }]);
+    stop();
+    await until(() => host?.subscriptions("push", "action") === 0);
+    expect(host?.subscriptions("push", "action")).toBe(0);
+  });
+
+  test("a companion window shows pushes in front too, and leaves their taps to the app's own windows", async () => {
+    const stop = await listenOn("windows", { auxiliary: true, withPush: true });
+    await until(() => presentations.length === 1);
+    expect(presentations).toHaveLength(1);
+
+    await Bun.sleep(50);
+    expect(host?.subscriptions("push", "action")).toBe(0);
     stop();
   });
 

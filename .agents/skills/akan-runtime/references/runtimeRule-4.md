@@ -184,6 +184,12 @@ the native runtime only inside a shell. A static import of `akanjs/client/native
 web page that reaches the file, so an app's store, or its own hook a web page also renders, loads the plugin on first
 use behind the check: `if (isNativeApp()) await (await import("akanjs/client/native/push")).push.register()`.
 
+**A device on a serial port is the server's**: `SerialPort` from `akanjs/server`, as in
+`await using port = await SerialPort.open(path, { baudRate: 9600 })`, then `write`, `readLine({ timeout })` or
+`for await (const bytes of port.readable)`; `SerialPort.list()` names the ports. Never the `serialport` package: under
+Bun it ends the whole process as it opens a port. A barcode reader types like a keyboard and needs neither, and a
+receipt printer goes through `print` first.
+
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,
 `defineDesktopPlugin` from `akanjs/native/desktop`), Kotlin and Swift. Every mobile and desktop target ships it; a

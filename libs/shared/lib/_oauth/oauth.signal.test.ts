@@ -367,7 +367,10 @@ describe("Oauth Signal", () => {
     const firstParty = await mcp(list, owner.accessToken.jwt);
     expect(firstParty.status).toBe(401);
     expect((await json(firstParty)).error_description).toContain("names no resource");
-    const forged = await mcp(list, `${accessToken.slice(0, -2)}xx`);
+    //? The last letter of a signature holds two bits nobody reads, so one that ended in "xw" stayed valid as "xx".
+    const signature = accessToken.lastIndexOf(".") + 1;
+    const letter = accessToken[signature] === "A" ? "B" : "A";
+    const forged = await mcp(list, accessToken.slice(0, signature) + letter + accessToken.slice(signature + 1));
     expect(forged.status).toBe(401);
     expect((await json(forged)).error_description).toContain("could not be verified");
   });

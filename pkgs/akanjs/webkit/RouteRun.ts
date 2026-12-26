@@ -30,7 +30,8 @@ export class RouteRun {
   static readonly #askers = new WeakMap<RouteOptions, string>();
 
   /** What a CSR app's router instance hands the router, which waits a task before it hands a `replace` over. */
-  static readonly routerHooks: Required<Pick<RouterInstance, "noteMove" | "makeRedirect">> = {
+  static readonly routerHooks: Required<Pick<RouterInstance, "noteMove" | "makeRedirect" | "laysUnder">> = {
+    laysUnder: true,
     noteMove: () => RouteRun.#moved(),
     makeRedirect: (href, options, make) =>
       RouteRun.#redirect(

@@ -29,7 +29,8 @@ describe("DictionaryTexts", () => {
   test("names a placeholder one language lacks and one that cannot be read", () => {
     const texts = textsOf({
       left: ["{n, plural, one {# task}}", "작업 {count}개"],
-      due: ["Due {at, date, short}", "마감 {at}"],
+      due: ["Due {at, date, full}", "마감 {at}"],
+      icu: ["Due {at, date, dd/MM/yyyy}", "마감 {at}"],
       nested: ["{n, plural, other {{m, plural, one {#}} of #}}", "{m}/{n}"],
     });
     expect(texts.warning()?.split("\n")).toEqual([
@@ -37,8 +38,23 @@ describe("DictionaryTexts", () => {
       '  task.left (en): "{n, plural, one {# task}" cannot be read, so it is shown as written',
       "  task.left (en): no {count}, which another language of it has",
       "  task.left (ko): no {n}, which another language of it has",
-      '  task.due (en): "{at, date, short}" cannot be read, so it is shown as written',
+      '  task.due (en): "{at, date, full}" cannot be read, so it is shown as written',
+      '  task.icu (en): "{at, date, dd/MM/yyyy}" cannot be read, so it is shown as written',
       '  task.nested (en): "{m, plural, one {#}" cannot be read, so it is shown as written',
+    ]);
+  });
+
+  test("names a date in an app whose days are nobody's in particular", () => {
+    const texts = textsOf({
+      due: ["Due {at, date, short}", "마감 {at, date, M월 D일}"],
+      left: ["{n, plural, one {# by {at, date}} other {#}}", "{n} {at}"],
+    });
+    expect(texts.warning()).toBeNull();
+    const until = "is shown as written until `i18n.timeZone` in akan.config.ts says whose day it is";
+    expect(texts.warning({ isZoned: false })?.split("\n").slice(1)).toEqual([
+      `  task.due (en): "{at, date, short}" ${until}`,
+      `  task.due (ko): "{at, date, M월 D일}" ${until}`,
+      `  task.left (en): "{at, date}" ${until}`,
     ]);
   });
 

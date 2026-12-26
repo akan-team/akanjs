@@ -333,6 +333,10 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   then runs on the build machine's CPU, where `preRuns` never ran, so one that downloads or compiles a native
   binary gets the build machine's. It needs BuildKit (an `image` object does too), and a string `image` published
   for the build machine.
+- **`i18n.timeZone: "Asia/Seoul"` is the one clock of an app for one country**: the server's `TZ` (over the host's), so
+  `cron` and backup hours move with it, and what `dayjs`, `<Time>` and the date fields read in every browser. Unset, a
+  page keeps the visitor's clock and the server its own, Asia/Seoul in the image, so `dayjs(at).format()` in a client
+  component is a hydration error. A browser's `new Date()` and `Intl` stay the visitor's either way.
 - **`baseSetup: false` leaves the base step (`apt-get`, the time zone) to `image`**, for a builder with no layer
   cache: build that image from `DOCKER_BASE_RUNS` (`@akanjs/devkit/akanConfig`) and tag it by them. `image` is then
   required, for every architecture.
@@ -579,6 +583,8 @@ const config: AppConfig = {
   `appId`, `0.0.1` and `1`.
 - **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
   adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
+- **An app that calls a local network device sets `localNetwork: { access: true }`** and first asks with
+  `localNetwork.requestPermission()`.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or
@@ -677,6 +683,9 @@ const config: AppConfig = {
   on a desktop, `updates.setChannel({ channel })` moves the installed app to another manifest until set back with
   `null` — a server putting a device on a pilot channel — and never to a release older than the one running. A
   release that does not come up is rolled back to the one before.
+- **Push on a desktop comes from the app's own server**: `permissions: ["push"]` brings it, the app holds one
+  connection while it runs, and nothing arrives while it is closed. `desktop.quitOnLastWindowClosed: false` (default
+  `true`) keeps it running with its windows closed.
 - **An unattended screen** — signage, a kiosk — takes `desktop.recovery: "reload"` (a crashed page loads again,
   and the app relaunches when the webview ends), `desktop.window: { fullscreen, skipTaskbar, frameless }`,
   `desktop.screenCapture: "auto"` (Windows answers `getDisplayMedia()` with the first screen, no picker) and
@@ -701,7 +710,7 @@ const config: AppConfig = {
   only, `evaluate`, a trusted `sendKey`, `capture`, and `loadFailed` / `gone` (it reloads, or is rebuilt, by itself;
   the reason is `terminated` on macOS, and `rebuildFailed` when a rebuild failed and the view is closed, to be opened
   again) / `consoleMessage` events. Every method on Windows and Linux, where a visible view also holds the keyboard
-  focus and no `consoleMessage` is sent; macOS 14+ lacks `sendKey`, `setMuted` and `capture`. A view opens only the
+  focus and no `consoleMessage` is sent; macOS 14+ lacks `sendKey` and `setMuted`. A view opens only the
   exact origins `native.desktop.externalView.allowOrigins` lists (none without it), over the calling page's own window:
   its own `allowOrigins` narrow within them, and opening it again while it is open never adds one. Closed, its id opens
   again for any listed origins with the same profile, which belongs to the id. `evaluate` and `initScript` need
@@ -890,6 +899,12 @@ lacks is added there: an app's own plugin runs as Bun code in the plugin host an
 the native runtime only inside a shell. A static import of `akanjs/client/native` loads `@akanjs/native/core` on every
 web page that reaches the file, so an app's store, or its own hook a web page also renders, loads the plugin on first
 use behind the check: `if (isNativeApp()) await (await import("akanjs/client/native/push")).push.register()`.
+
+**A device on a serial port is the server's**: `SerialPort` from `akanjs/server`, as in
+`await using port = await SerialPort.open(path, { baudRate: 9600 })`, then `write`, `readLine({ timeout })` or
+`for await (const bytes of port.readable)`; `SerialPort.list()` names the ports. Never the `serialport` package: under
+Bun it ends the whole process as it opens a port. A barcode reader types like a keyboard and needs neither, and a
+receipt printer goes through `print` first.
 
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,

@@ -240,6 +240,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    localNetwork?: LocalNetworkConfig;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -274,6 +275,7 @@ export interface AppFeatures {
     updates: boolean;
     widgets: boolean;
     liveActivities: boolean;
+    localNetwork: boolean;
 }
 
 /** @internal */
@@ -344,6 +346,11 @@ export interface DmgConfig {
 export interface LiveActivitiesConfig {
     kinds: string[];
     frequentUpdates?: boolean;
+}
+
+export interface LocalNetworkConfig {
+    access?: boolean;
+    services?: string[];
 }
 
 export type NativeValue = NativeValue[] | boolean | number | string | {

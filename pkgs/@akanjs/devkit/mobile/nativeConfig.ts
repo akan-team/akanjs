@@ -113,6 +113,7 @@ export class NativeConfig {
         updates: !!updates,
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
+        localNetwork: !!(target.localNetwork?.access || target.localNetwork?.services?.length),
       },
       granted.plugins,
       [
@@ -189,6 +190,7 @@ export class NativeConfig {
         : {}),
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
+      ...(target.localNetwork ? { localNetwork: target.localNetwork } : {}),
       ...(updates ? { updates } : {}),
       ...(push ? { push } : {}),
       ...(target.ios?.privacy ? { privacy: target.ios.privacy } : {}),
