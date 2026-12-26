@@ -100,6 +100,7 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       expireAt: payload.expireAt,
       sender: payload.sender,
       buttons: payload.buttons,
+      data: payload.data,
     };
     const badgeOf = payload.badge === undefined ? await this.countBadges(tokenOwners) : new Map<string, number>();
     const targetsByBadge = new Map<number | undefined, PushTarget[]>();

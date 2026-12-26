@@ -174,9 +174,10 @@ describe("Notification Signal", () => {
       await fetch.addNotiDeviceTokenOfSelf({ ...phone, token: "phone-old", deviceId: "phone-old" });
       const sendEach = spyOn(notificationService.pushNotificationServer, "sendEach");
       const drawersOf = async () => {
-        await notificationService.push([user.id], { title: "Mina", level: "notice", buttons: "chat" });
+        const data = { chatId: "1" };
+        await notificationService.push([user.id], { title: "Mina", level: "notice", buttons: "chat", data });
         const [targets = [], message] = sendEach.mock.calls.pop() ?? [];
-        expect(message?.buttons).toBe("chat");
+        expect(message).toMatchObject({ buttons: "chat", data });
         return new Map(targets.map((target) => [target.token, target.draws ?? []]));
       };
       expect(await drawersOf()).toEqual(

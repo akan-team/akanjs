@@ -1120,6 +1120,14 @@ export default page()
           ko: "앱이 등록한 버튼 묶음의 이름입니다. 다음 섹션에서 다룹니다.",
         }),
       },
+      {
+        key: "data",
+        type: "Record<string, string>",
+        desc: l.trans({
+          en: "Your own keys, which a tap or a press brings to the page on phones. FCM and APNs can read them.",
+          ko: "앱이 정한 값입니다. 폰에서 알림이나 버튼을 누르면 페이지에 전해집니다. FCM과 APNs가 읽을 수 있습니다.",
+        }),
+      },
     ];
 
     const buttonNotes = [
@@ -2350,6 +2358,7 @@ export const pushButtons = {
   url: \`/chat/\${chat.id}\`,
   tag: \`chat-\${chat.id}\`,
   buttons: "chat" satisfies keyof typeof pushButtons,
+  data: { chatId: chat.id },
 });`}
           />
           <Docs.Description>

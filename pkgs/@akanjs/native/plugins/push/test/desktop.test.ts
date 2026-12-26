@@ -174,7 +174,9 @@ describe("push on a desktop", () => {
 
     test("register takes the buttons a page names for its phones, and says it draws none", async () => {
       const app = run(computer, server);
-      const token = await app.ask("register", { buttons: [{ name: "chat", buttons: [{ id: "reply", title: "Reply" }] }] });
+      const token = await app.ask("register", {
+        buttons: [{ name: "chat", buttons: [{ id: "reply", title: "Reply" }] }],
+      });
       expect(token).toEqual({ token: expect.stringMatching(/^[0-9a-f]{64}$/), provider: "akan", platform: "macos" });
     });
 
