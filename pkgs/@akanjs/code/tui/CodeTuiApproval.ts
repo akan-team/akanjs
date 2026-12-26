@@ -15,7 +15,7 @@ export class CodeTuiApproval {
   static readonly #tab = "    ";
 
   static title(request: CodeAgentApprovalRequest) {
-    return request.summary.replace(/\s*\n\s*/g, " ⏎ ");
+    return request.summary.replace(/\s+/g, (space) => (space.includes("\n") ? " ⏎ " : space));
   }
 
   /** The whole input; empty when the title says it all, or the engine is older than the field. */
