@@ -15,3 +15,4 @@ export * from "./migrationScope";
 export * from "./migrationScriptError";
 export * from "./migrations";
 export * from "./migrationTable";
+export type { MigrationAddedRows } from "./rowsAddedSince";
