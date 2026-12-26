@@ -168,14 +168,13 @@ const viewProcesses = (type: "renderer" | "browser") =>
 let exeName = "";
 const lines: string[] = [];
 try {
-  step("build the sample with the external-view plugin, a frameless window and desktop.recovery reload (unattended)");
+  step("build the sample with a frameless window and desktop.recovery reload (unattended)");
   const [app0, ...rest] = sampleConfig.capabilities ?? [];
   if (!app0) throw new Error("the sample has no capability to extend");
   const { artifacts } = await build({
     appDir: sample,
     config: {
       ...sampleConfig,
-      plugins: [...(sampleConfig.plugins ?? []), "external-view"],
       capabilities: [
         {
           ...app0,

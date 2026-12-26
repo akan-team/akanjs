@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
+import { sandboxEntitlements } from "../../../packages/cli/src/lib/macossandbox.ts";
+import { appEntitlements } from "../../../packages/cli/src/lib/macossigning.ts";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
+import { usagePlistKeys } from "../../../packages/cli/src/lib/permissions.ts";
+import { macosInfoPlistEntries } from "../../../packages/cli/src/platforms/macos.ts";
 import { type AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
+import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
+import { positionOptions } from "../src/common.ts";
+import { createDesktopGeolocation } from "../src/desktop.ts";
 import { geolocation, type GeolocationError, type Position, watchPosition } from "../src/index.ts";
-import { positionOptions, toError, toPosition, web } from "../src/web.ts";
+import { toError, toPosition, web } from "../src/web.ts";
 
 let host: MockHost | null = null;
 const stubs: string[] = [];
@@ -242,7 +249,7 @@ describe("native hosts", () => {
     expect(host.subscriptions("geolocation", "error")).toBe(0);
   });
 
-  test("macOS has no implementation: UNSUPPORTED", async () => {
+  test("a shell from before the plugin's Mac part: UNSUPPORTED", async () => {
     host = installMockHost({ platform: "macos", plugins: {} });
     expect(geolocation.implementation("getCurrentPosition")).toBe("none");
     expect(isAkanNativeError(await rejection(geolocation.getCurrentPosition()), "UNSUPPORTED")).toBe(true);
@@ -260,12 +267,11 @@ describe("native hosts", () => {
     }
   });
 
-  test("manifest: native on iOS and Android, web on Windows and Linux, nothing on macOS, permissions and usage text", () => {
+  test("manifest: native on iOS, Android and macOS, web on Windows and Linux, permissions and usage text", () => {
     const plugin = { spec: "geolocation", dir: `${import.meta.dir}/..`, manifest: manifest as never };
-    expect(pluginDecls([plugin], "macos")).toEqual({});
     for (const platform of ["windows", "linux"] as const)
       expect(pluginDecls([plugin], platform)).toEqual({ geolocation: "web" });
-    for (const platform of ["ios", "android"] as const) {
+    for (const platform of ["ios", "android", "macos"] as const) {
       expect(pluginDecls([plugin], platform)).toEqual({
         // Positions are snapshots: only the latest of a burst reaches the page (coalesce).
         geolocation: {
@@ -280,5 +286,140 @@ describe("native hosts", () => {
       "android.permission.ACCESS_COARSE_LOCATION",
       "android.permission.ACCESS_FINE_LOCATION",
     ]);
+  });
+
+  test("a Mac app has the usage text and the entitlement only with the plugin", () => {
+    const right = "com.apple.security.personal-information.location";
+    const build = (plugins: { spec: string; dir: string; manifest: never }[], usageDescriptions = {}) => {
+      const config = { app: { name: "Notes" }, permissions: {}, usageDescriptions } as never;
+      const plist = macosInfoPlistEntries({ config, plugins });
+      const rights = [appEntitlements(plist), sandboxEntitlements(plist)].map((granted) => granted[right] ?? false);
+      return [plist.NSLocationUsageDescription, ...rights];
+    };
+    const plugin = { spec: "geolocation", dir: `${import.meta.dir}/..`, manifest: manifest as never };
+    const own = usagePlistKeys({ locationWhenInUseUsageDescription: "Find stores near you." });
+    expect(build([])).toEqual([undefined, false, false]);
+    expect(build([], own)).toEqual([undefined, false, false]);
+    expect(build([plugin])).toEqual(["Show where you are.", true, true]);
+    expect(build([plugin], own)).toEqual(["Find stores near you.", true, true]);
+  });
+});
+
+describe("geolocation on macOS", () => {
+  /** `state`: what the person has decided; `answer`: what they pick when they are asked. */
+  function mac(state: { status: number; answer?: number; enabled?: boolean; last?: Position | null }) {
+    const log: string[] = [];
+    let heard = () => {};
+    const host = fakeHost(createDesktopGeolocation(), (op, args) => {
+      const name = op.replace("location.", "");
+      log.push([name, args?.watch === true && "watch", args?.high === true && "high"].filter(Boolean).join(" "));
+      heard();
+      if (name === "last") return state.last ?? null;
+      if (name === "request") state.status = state.answer ?? state.status;
+      if (name === "status" || name === "request")
+        return { status: state.status, precise: true, enabled: state.enabled ?? true };
+      return null;
+    });
+    /** What the shell was told, up to `op`, which may still be on its way. */
+    const upTo = async (op: string) => {
+      while (!log.includes(op)) await new Promise<void>((resolve) => (heard = resolve));
+      return log.splice(0);
+    };
+    const tell = (event: Record<string, unknown>) => host.fire("location", event);
+    const listen = (event: string, on = true) => host.call(on ? "$listen" : "$unlisten", { event });
+    return { ...host, ops: () => log.splice(0), upTo, tell, listen, state };
+  }
+  const granted = { location: "granted", precise: true };
+
+  test("the person is asked once, by the first call that needs an answer", async () => {
+    const undecided = mac({ status: 0, answer: 3 });
+    expect(await undecided.call("checkPermission")).toMatchObject({ result: { location: "prompt", precise: null } });
+    expect(undecided.ops()).toEqual(["status"]);
+    expect(await undecided.call("requestPermission")).toMatchObject({ result: granted });
+    expect(await undecided.call("requestPermission")).toMatchObject({ result: granted });
+    expect(undecided.ops()).toEqual(["status", "request", "status"]);
+    for (const no of [{ status: 1 }, { status: 2 }, { status: 0, enabled: false }, { status: 3, enabled: false }]) {
+      const decided = mac(no);
+      expect(await decided.call("requestPermission")).toMatchObject({ result: { location: "denied", precise: null } });
+      expect(decided.ops()).toEqual(["status"]);
+    }
+  });
+
+  test("a refusal starts nothing, and a wrong option asks for nothing", async () => {
+    for (const no of [mac({ status: 2 }), mac({ status: 0, answer: 2 })]) {
+      expect(await no.call("getCurrentPosition")).toMatchObject({ error: { code: "PERMISSION_DENIED" } });
+      expect(no.ops().join()).not.toContain("start");
+    }
+    const wrong = mac({ status: 0 });
+    expect(await wrong.call("getCurrentPosition", { timeout: -1 })).toMatchObject({ error: { code: "INVALID_ARGS" } });
+    expect(wrong.ops()).toEqual([]);
+  });
+
+  test("calls share one request, and the best accuracy wins", async () => {
+    const host = mac({ status: 3 });
+    const calls = [undefined, {}, {}, { enableHighAccuracy: true }].map((o) => host.call("getCurrentPosition", o));
+    expect((await host.upTo("start high")).filter((op) => op !== "status")).toEqual(["start", "start high"]);
+    host.tell({ event: "position", watch: false, position: seoul });
+    for (const answer of await Promise.all(calls)) expect(answer).toMatchObject({ result: seoul });
+
+    const again = host.call("getCurrentPosition");
+    expect(await host.upTo("start")).toEqual(["status", "start"]);
+    host.tell({ event: "error", watch: false, code: 0, message: "no Wi-Fi" });
+    expect(await again).toMatchObject({ error: { code: "NOT_FOUND", message: "no position: no Wi-Fi" } });
+  });
+
+  test("a call without a position ends at its timeout and stops Core Location with the last one", async () => {
+    const host = mac({ status: 3 });
+    const patient = host.call("getCurrentPosition");
+    expect(await host.call("getCurrentPosition", { timeout: 5 })).toMatchObject({ error: { code: "NOT_FOUND" } });
+    expect(host.ops()).toEqual(["status", "status", "start"]);
+    host.tell({ event: "position", watch: false, position: seoul });
+    expect(await patient).toMatchObject({ result: seoul });
+    expect(await host.call("getCurrentPosition", { timeout: 5 })).toMatchObject({ error: { code: "NOT_FOUND" } });
+    expect(await host.upTo("stop")).toEqual(["status", "start", "stop"]);
+  });
+
+  test("a position young enough for maximumAge is taken as it is", async () => {
+    const last = { ...seoul, timestamp: Date.now() - 60_000 };
+    const host = mac({ status: 3, last });
+    expect(await host.call("getCurrentPosition", { maximumAge: 120_000 })).toMatchObject({ result: last });
+    expect(host.ops()).toEqual(["status", "last"]);
+    const fresh = host.call("getCurrentPosition", { maximumAge: 1000 });
+    expect(await host.upTo("start")).toEqual(["status", "last", "start"]);
+    host.tell({ event: "position", watch: false, position: seoul });
+    expect(await fresh).toMatchObject({ result: seoul });
+  });
+
+  test("one watch serves both events, at the best accuracy listened for", async () => {
+    const host = mac({ status: 0, answer: 3 });
+    await host.listen("position");
+    expect(await host.upTo("start watch")).toEqual(["status", "request", "start watch"]);
+    await host.listen("highAccuracyPosition");
+    expect(await host.upTo("start watch high")).toEqual(["status", "start watch high"]);
+    host.tell({ event: "position", watch: true, position: seoul });
+    expect(host.emitted.splice(0).map((e) => e.event)).toEqual(["position", "highAccuracyPosition"]);
+    await host.listen("highAccuracyPosition", false);
+    expect(await host.upTo("start watch")).toEqual(["status", "start watch"]);
+    await host.listen("position", false);
+    expect(await host.upTo("stop watch")).toEqual(["stop watch"]);
+    host.tell({ event: "position", watch: true, position: seoul });
+    expect(host.emitted).toEqual([]);
+  });
+
+  test("a watch tells of a refusal once, and goes on when the person changes their mind", async () => {
+    const host = mac({ status: 3 });
+    await host.listen("error");
+    await host.listen("position");
+    await host.upTo("start watch");
+    host.tell({ event: "error", watch: true, code: 0, message: "not yet" });
+    host.state.status = 2;
+    host.tell({ event: "error", watch: true, code: 1, message: "denied" });
+    host.tell({ event: "permission" });
+    expect(await host.upTo("status")).toEqual(["status"]);
+    host.state.status = 3;
+    host.tell({ event: "permission" });
+    expect(await host.upTo("start watch")).toEqual(["status", "start watch"]);
+    host.tell({ event: "error", watch: true, code: 2, message: "offline" });
+    expect(host.emitted.map((e) => (e.data as GeolocationError).code)).toEqual(["PERMISSION_DENIED", "NOT_FOUND"]);
   });
 });

@@ -1,5 +1,6 @@
 // Desktop: external views live in the shell (native/desktop/src/external.rs). Trusted keys and the capture go
-// through the view's Chrome DevTools Protocol on WebView2, which the shell reaches as `externalView.cdp`.
+// through the view's Chrome DevTools Protocol on WebView2, which the shell reaches as `externalView.cdp`; the shells of
+// Linux and macOS answer the same two methods as far as WebKit can.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { isOneOf } from "../../../packages/core/src/args.ts";

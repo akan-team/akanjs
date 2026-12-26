@@ -1356,8 +1356,8 @@ export default page()
       {
         name: "vibrate(type?)",
         desc: l.trans({
-          en: 'Haptic feedback: `"light"`, `"medium"` (default), `"heavy"`, or a duration in ms.',
-          ko: '햅틱 진동입니다. `"light"`, `"medium"`(기본), `"heavy"` 또는 ms 단위 길이를 넘깁니다.',
+          en: 'Haptic feedback: `"light"`, `"medium"` (default), `"heavy"`, or on a phone a duration in ms.',
+          ko: '햅틱 진동입니다. `"light"`, `"medium"`(기본), `"heavy"`를 넘기고, 휴대폰에서는 ms 단위 길이도 됩니다.',
         }),
       },
       {

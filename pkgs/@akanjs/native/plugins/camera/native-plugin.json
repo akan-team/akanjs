@@ -8,7 +8,7 @@
   "web": "./src/web.ts",
   "desktop": {
     "module": "./src/desktop.ts",
-    "methods": ["checkPermission", "requestPermission"],
+    "methods": ["saveToGallery", "checkPermission", "requestPermission"],
     "events": [],
     "web": true
   },
