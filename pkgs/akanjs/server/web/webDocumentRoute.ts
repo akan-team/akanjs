@@ -1,4 +1,6 @@
 import { type AkanRequestStore, createRequestStore, SCRIPT_NONCE_HEADER } from "akanjs/fetch";
+import { CallerHops } from "../../signal/callerHops";
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import type { MergedManifest, ModulePreloadPlan } from "../artifact";
 import { encodedBodyResponse } from "../contentEncoding";
@@ -195,7 +197,10 @@ export class WebDocumentRoute {
   static #withScriptNonce(req: Request, nonce: string): Request {
     const headers = new Headers(RscWorker.workerHeaders(req, SignalContext.clientIpOf(req)));
     headers.set(SCRIPT_NONCE_HEADER, nonce);
-    return new Request(req.url, { method: req.method, headers });
+    headers.set(CallerHops.header, CallerHops.sealed(CallerHops.of(req)));
+    const drawn = new Request(req.url, { method: req.method, headers });
+    HttpPeer.carry(drawn, req);
+    return drawn;
   }
 
   #scriptSources(nonce: string, route: string, declared: string[] = []): ScriptPolicySources {

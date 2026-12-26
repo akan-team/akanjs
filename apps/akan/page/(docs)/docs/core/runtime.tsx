@@ -395,6 +395,12 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                 },
               ]}
             />
+            <div>
+              {l.trans({
+                en: 'A guard that believes other proxies than AKAN_TRUSTED_PROXIES names them itself, in the same words: `context.getClientIp({ proxies: "10.0.3.7" })`. Each of them must set or append `X-Forwarded-For`, never pass it on as the caller sent it. The list holds for that one answer. `null` means the address is not known, so refuse the call.',
+                ko: 'AKAN_TRUSTED_PROXIES와 다른 프록시를 믿는 guard는 같은 형식으로 직접 적습니다: `context.getClientIp({ proxies: "10.0.3.7" })`. 적은 프록시는 `X-Forwarded-For`를 새로 쓰거나 덧붙여야 하며, 호출자가 보낸 값을 그대로 넘기면 안 됩니다. 이 목록은 그 답에만 적용됩니다. `null`은 주소를 알 수 없다는 뜻이니 호출을 거절합니다.',
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

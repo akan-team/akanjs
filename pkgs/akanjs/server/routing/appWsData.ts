@@ -11,6 +11,7 @@ import {
 } from "akanjs/common";
 
 import { appBuildContract } from "../../common/appBuild";
+import { CallerHops } from "../../signal/callerHops";
 import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
 import { RequestTrace } from "../../signal/requestTrace";
@@ -29,6 +30,7 @@ export class AppWsData {
     const data = new AppWsData(headers);
     data.host = HostContext.read(req.headers);
     data.peer = HttpPeer.of(req);
+    data.hops = CallerHops.of(req);
     data.appBuild = appBuildContract.read(new URL(req.url).searchParams.get(appBuildContract.socketParam));
     return data;
   }
@@ -53,6 +55,7 @@ export class AppWsData {
   //? Security: taken here, never from `ws.remoteAddress`, which is missing alike on a unix socket, whose forwarded
   //? headers count, and on a TCP one that has closed, whose do not.
   peer: ReturnType<typeof HttpPeer.of>;
+  hops: CallerHops | null = null;
   appBuild: AppBuild | null = null;
   // Per-connection, process-local (a reconnect gets a new one): never a caller identity; survives credential swaps.
   socketId: string;

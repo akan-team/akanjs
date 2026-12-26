@@ -282,6 +282,10 @@ export declare class CallerApp implements InternalArg<AppBuild | null> {
 /** @internal */
 export type CanonicalLineMode = "all" | "off" | "slow";
 
+export interface ClientIpOption {
+    proxies: string;
+}
+
 export type CnstCapitalizedRefName<S extends ServiceModel> = CnstOf<S>["_CapitalizedRefName"];
 
 export type CnstDefault<S extends ServiceModel> = CnstOf<S>["_Default"];
@@ -1634,9 +1638,9 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
     getWebSocketContext<Appended = unknown>(): WebSocketExecutionContext<Appended>;
     get<T = unknown>(key: string): T | null;
     getAppBuild(): AppBuild | null;
-    getClientIp(): null | string;
+    getClientIp(option?: ClientIpOption): null | string;
     static carryClientIp(target: Request, source: Request): void;
-    static clientIpOf(req: Request): null | string;
+    static clientIpOf(req: Request, option?: ClientIpOption): null | string;
     static isTrustedHop(req: Request): boolean;
     getClientPort(): null | number;
     getRoomId(key: string): string;

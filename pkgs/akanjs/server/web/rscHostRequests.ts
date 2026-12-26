@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 import { unknownAddress } from "../../common/clientAddress";
+import { CallerHops } from "../../signal/callerHops";
 import { RequestTrace } from "../../signal/requestTrace";
 import type { ClientManifest } from "../artifact";
 import type { RscRenderOptions, RscRenderTrace } from "../shared/ssrTypes";
@@ -169,6 +170,7 @@ export class RscHostRequests {
     // and a visitor nobody can name is said to be one: with nothing said, the page's calls would name loopback.
     delete headers["x-real-ip"];
     if (clientIp !== undefined) headers["x-real-ip"] = clientIp ?? unknownAddress;
+    headers[CallerHops.header] = CallerHops.sealed(CallerHops.of(req));
     return headers;
   }
 

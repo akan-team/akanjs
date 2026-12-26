@@ -25,6 +25,7 @@ import { page } from "../../client/route/routeBuilders";
 import { restoreRemoteError } from "../../fetch/client/remoteError";
 import { createRequestStore, requestStorage } from "../../fetch/requestStorage";
 import { AgentCatalogue } from "../../signal/agent";
+import { CallerHops } from "../../signal/callerHops";
 import { endpoint } from "../../signal/endpoint";
 import { Exception } from "../../signal/exception";
 import type { Guard, GuardScope } from "../../signal/guard";
@@ -1081,6 +1082,7 @@ describe("MCP over a booted container", () => {
       [
         ["authorization", "Bearer u1"],
         ["x-real-ip", "unknown"],
+        [CallerHops.header, CallerHops.sealed(null)],
       ],
     ]);
   });

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Backoff, type Logger, TrustedProxy } from "akanjs/common";
+import { CallerHops } from "../../signal/callerHops";
 import { OwnCall } from "../../signal/ownCall";
 import { RequestTrace } from "../../signal/requestTrace";
 import { isTraceEnabled } from "../../signal/trace";
@@ -195,6 +196,7 @@ export class GatewayHttpProxy {
     const url = new URL(req.url);
     const upstreamUrl = `http://akan-child${url.pathname}${url.search}`;
     const headers = makeAkanChildProxyHeaders(req, child.idx, peer, trace);
+    headers.set(CallerHops.header, CallerHops.handedOn(req.headers, peer, this.#config.ownCallKey));
     child.metrics.activeRequests = (child.metrics.activeRequests ?? 0) + 1;
     child.metrics.totalRequests = (child.metrics.totalRequests ?? 0) + 1;
     const traced = isTraceEnabled();

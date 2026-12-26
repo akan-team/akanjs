@@ -3,6 +3,9 @@ import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { CallerHops } from "../../signal/callerHops";
+import { OwnCall } from "../../signal/ownCall";
+import { SignalContext } from "../../signal/signalContext";
 import { configureTestEnv } from "../../test/testBaseEnv";
 import { TestFolders } from "../../test/testFolders";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
@@ -23,6 +26,7 @@ interface Echo {
   given: string | null;
   hostHeaders: string[];
   hostContext: unknown;
+  byOffice: string | null;
 }
 
 configureTestEnv("hostedApps");
@@ -201,6 +205,34 @@ describe("HostedApps", () => {
       expect(said).toEqual([]);
     }, 20_000);
   });
+
+  test("hands the app what judging the caller's address by another proxy list takes, and nothing a caller made up", async () => {
+    const { origin } = host({
+      apps: { ticket: { ...fixture, env: { [OwnCall.keyEnv]: "the host's own" } } },
+      admit: () => ({ headers: { [CallerHops.header]: "admitted" } }),
+    });
+    const ask = async (headers: Record<string, string>) =>
+      ((await (await fetch(`${origin}/apps/ticket/api`, { headers })).json()) as Echo).byOffice;
+    const own = CallerHops.sealed(CallerHops.from(new Headers(), { address: "203.0.113.5" }), "guess");
+    try {
+      SignalContext.setHttpPeerResolver(() => ({ address: "10.0.0.2", port: 1 }));
+      expect(await ask({ "x-forwarded-for": "203.0.113.9, 10.0.0.3" })).toBe("10.0.0.3");
+      expect(await ask({ "x-forwarded-for": "203.0.113.9", [CallerHops.header]: own })).toBe("203.0.113.9");
+      const socket = new WebSocket(`${origin.replace("http", "ws")}/apps/ticket/api/ws?by`, {
+        headers: { "x-forwarded-for": "203.0.113.9, 10.0.0.3" },
+      } as unknown as string[]);
+      const opened = await new Promise<string>((resolve, reject) => {
+        socket.onmessage = (event) => resolve(String(event.data));
+        socket.onerror = () => reject(new Error("socket failed"));
+      });
+      socket.close();
+      expect(opened).toBe("open:/api/ws?by10.0.0.3");
+      SignalContext.setHttpPeerResolver(() => null);
+      expect(await ask({ "x-forwarded-for": "203.0.113.9", [CallerHops.header]: own })).toBeNull();
+    } finally {
+      SignalContext.setHttpPeerResolver(null);
+    }
+  }, 20_000);
 
   test("keeps a redirect and the app's cookies under the mount", async () => {
     const { origin } = host({ apps: { ticket: fixture } });

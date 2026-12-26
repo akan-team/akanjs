@@ -198,7 +198,7 @@ export {
   serverSignal,
   type TypedServerSignalCls,
 } from "./serverSignal";
-export { type HttpPeerResolver, SignalContext, type SignalTransportType } from "./signalContext";
+export { type ClientIpOption, type HttpPeerResolver, SignalContext, type SignalTransportType } from "./signalContext";
 export { SignalContractError, type SignalContractErrorCode } from "./signalContractError";
 export { SignalDeclarationError, type SignalDeclarationErrorCode } from "./signalDeclarationError";
 export { DatabaseSignal, ServiceSignal, SignalRegistry } from "./signalRegistry";

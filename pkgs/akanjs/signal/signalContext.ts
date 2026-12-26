@@ -5,6 +5,7 @@ import { appBuildContract } from "../common/appBuild";
 import { websocketRoomContract } from "../common/websocketContract";
 import { CallEnd } from "../service/callEnd";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
+import { CallerHops } from "./callerHops";
 import { carriedClientIps } from "./carriedClientIps";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import { EndpointCache } from "./endpointCache";
@@ -36,12 +37,21 @@ export type SignalTransportType = "http" | "websocket";
 /** The socket a request arrived on: `null` for a unix socket (a local hop), `undefined` when no socket is known. */
 export type HttpPeerResolver = (req: Request) => { address: string; port: number } | null | undefined;
 
+export interface ClientIpOption {
+  /**
+   * The proxies whose recorded addresses count for this answer alone, in the words of `AKAN_TRUSTED_PROXIES`: CIDRs or
+   * addresses, `private`, `none` or `*`. One that names none trusts loopback alone.
+   */
+  proxies: string;
+}
+
 const httpEndpointTypes = new Set<EndpointType>(["query", "mutation"]);
 
 /** What `AppWsData` keeps of a socket's handshake. */
 interface SocketHandshake {
   headers?: Headers;
   peer?: ReturnType<HttpPeerResolver>;
+  hops?: CallerHops | null;
 }
 
 interface SignalContextOption<Ctx, Env extends BackendEnv> {
@@ -413,11 +423,13 @@ export class SignalContext<
   }
   /**
    * What a proxy recorded before the socket peer (behind the gateway every peer is the gateway), IPv4 unwrapped from
-   * `::ffff:`; `null`, never a placeholder, when neither is known.
+   * `::ffff:`; `null`, never a placeholder, when neither is known. With `proxies`, judged by that list in place of
+   * `AKAN_TRUSTED_PROXIES`, and `null` also where the hops it takes to judge again are not known: refuse the call then.
    */
-  getClientIp(): string | null {
-    if (this.transport === "http") return SignalContext.clientIpOf(this.getHttpContext().req);
+  getClientIp(option?: ClientIpOption): string | null {
+    if (this.transport === "http") return SignalContext.clientIpOf(this.getHttpContext().req, option);
     const { ws } = this.getWebSocketContext<SocketHandshake>();
+    if (option) return ws.data.hops?.addressBy(option.proxies) ?? null;
     if (!ws.data.headers) return ws.remoteAddress ? normalizeIpAddress(ws.remoteAddress) : null;
     return HttpPeer.callerBy(ws.data.headers, ws.data.peer);
   }
@@ -428,7 +440,8 @@ export class SignalContext<
     carriedClientIps.set(target, carried);
   }
   /** `getClientIp` for a request no context wraps, as the MCP router and the page renderer hold one. */
-  static clientIpOf(req: Request): string | null {
+  static clientIpOf(req: Request, option?: ClientIpOption): string | null {
+    if (option) return CallerHops.of(req)?.addressBy(option.proxies) ?? null;
     const carried = carriedClientIps.get(req);
     if (carried) return carried.ip;
     return HttpPeer.callerBy(req.headers, HttpPeer.of(req));

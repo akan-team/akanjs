@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import { type Logger, MCP_FAILURE_META, type McpFailure } from "akanjs/common";
 import { unknownAddress } from "../../common/clientAddress";
+import { CallerHops } from "../../signal/callerHops";
 import {
   MCP_APP_META,
   MCP_META_CLIENT_CAPABILITIES,
@@ -163,7 +164,7 @@ export class McpPages {
       {
         name,
         arguments: strings,
-        headers: McpPages.#forwardedHeaders(call.req),
+        headers: McpPages.#pageHeaders(call.req),
         language: this.#props.language,
       },
       htmlOrigin,
@@ -293,6 +294,10 @@ export class McpPages {
   // Route guards decide which screens a caller is shown, never what data it reaches: a call runs them again and the
   // signal guards hold the data. So a verdict the worker cannot give in time lists the pages unfiltered, as the
   // listing itself falls back to the pages listed last.
+  static #pageHeaders(req: Request): [string, string][] {
+    return [...McpPages.#forwardedHeaders(req), [CallerHops.header, CallerHops.sealed(CallerHops.of(req))]];
+  }
+
   async #visibleTo(req: Request, entries: PagePromptEntry[], listed: PagePromptEntry[]): Promise<PagePromptEntry[]> {
     if (!this.#props.source || !entries.length) return entries;
     //? Asked over every listed page, so the prompts, tools and resources a host lists in a row share one verdict.
@@ -305,7 +310,7 @@ export class McpPages {
   //? A client listing in a loop would run every guard chain, queries and all, on each listing; a verdict stands a few
   //? seconds per credential and address, and a call runs the guards again whatever the listing said.
   #verdictOf(req: Request, entries: PagePromptEntry[]): Promise<string[] | null> {
-    const headers = McpPages.#forwardedHeaders(req);
+    const headers = McpPages.#pageHeaders(req);
     const names = entries.map((entry) => entry.name);
     const key = JSON.stringify([headers, names]);
     const now = Date.now();
