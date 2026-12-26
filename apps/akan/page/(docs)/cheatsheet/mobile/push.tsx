@@ -253,6 +253,20 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>A click starts a closed app</strong> on macOS and Windows, and the page gets it as if it had been
+            open. On Linux a click counts only while the app runs.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>꺼진 앱도 알림을 누르면 켜집니다.</strong> macOS와 Windows에서 그렇고, 페이지는 켜져 있을 때처럼
+            클릭을 받습니다. Linux에서는 앱이 켜져 있을 때만 받습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>One running copy.</strong> Two copies of an app would each show a push; <code>single-instance</code>{" "}
             prevents the second.
           </>

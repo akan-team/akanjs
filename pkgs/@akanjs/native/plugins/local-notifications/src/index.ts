@@ -144,9 +144,10 @@ function checked<A, R>(check: (args: unknown) => A, call: (args: A) => Promise<R
 /**
  * Local notifications: scheduled on the device, no server. The page resolves dates before calling
  * the host (see schedule.ts), so every host gets the same arguments.
- * Windows and Linux keep no schedule for apps: the app shows its pending notifications itself, so
- * they are delivered only while it runs (the web: while the page is open), and taps arrive only
- * then. A Linux session without a notification server is UNSUPPORTED.
+ * After the app quit, phones, macOS and Windows deliver on time, and a tap starts the app. Windows
+ * keeps the next 32 of a repeating one, counted from when the app last ran. Linux delivers only while
+ * the app runs (the web: while the page is open), and so do taps: what came due meanwhile shows at the
+ * next launch. A Linux session without a notification server is UNSUPPORTED.
  */
 export const localNotifications: Plugin<LocalNotificationsApi, LocalNotificationsEvents> = Object.freeze({
   ...raw,
