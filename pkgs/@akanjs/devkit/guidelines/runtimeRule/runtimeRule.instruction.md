@@ -333,6 +333,10 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   then runs on the build machine's CPU, where `preRuns` never ran, so one that downloads or compiles a native
   binary gets the build machine's. It needs BuildKit (an `image` object does too), and a string `image` published
   for the build machine.
+- **`i18n.timeZone: "Asia/Seoul"` is the one clock of an app for one country**: the server's `TZ` (over the host's), so
+  `cron` and backup hours move with it, and what `dayjs`, `<Time>` and the date fields read in every browser. Unset, a
+  page keeps the visitor's clock and the server its own, Asia/Seoul in the image, so `dayjs(at).format()` in a client
+  component is a hydration error. A browser's `new Date()` and `Intl` stay the visitor's either way.
 - **`baseSetup: false` leaves the base step (`apt-get`, the time zone) to `image`**, for a builder with no layer
   cache: build that image from `DOCKER_BASE_RUNS` (`@akanjs/devkit/akanConfig`) and tag it by them. `image` is then
   required, for every architecture.

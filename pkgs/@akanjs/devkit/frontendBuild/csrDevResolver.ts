@@ -5,6 +5,7 @@ import { DateLocales } from "../transforms/dateLocales";
 import { CsrDevPaths } from "./csrDevPaths";
 import type { CsrDevContext } from "./csrDevTypes";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
+import { ZonedDates } from "./zonedDates";
 
 interface MetafileImport {
   path: string;
@@ -98,6 +99,7 @@ export class CsrDevResolver {
       optimizeImports: this.#context.optimizeImports,
       plugins: [
         DateLocales.plugin(),
+        ZonedDates.plugin(this.#paths.root),
         CsrDevResolver.#prepassEntryOf(entryFiles),
         PagesBundleBuilder.createCssStubPlugin(),
       ],

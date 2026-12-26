@@ -56,4 +56,6 @@ defaultLocale: string;
 locales: string[];
 /** `"always"` (absent means this) serves every page under `/<locale>/…` and redirects an unprefixed path by Accept-Language; `"as-needed"` serves the default locale's pages unprefixed, so a single-locale app has no prefix. */
 localePrefix?: "always" | "as-needed";
+/** The one clock of pages, `dayjs`, cron and backups, as `"Asia/Seoul"`. */
+timeZone?: string;
 ```

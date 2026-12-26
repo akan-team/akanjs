@@ -1,4 +1,4 @@
-import { interpolateTranslation, isRecord, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
+import { interpolateTranslation, isRecord, parseAkanI18nEnv, pathGetLoose, type TextData } from "akanjs/common";
 import { ClientRuntimeError } from "./clientRuntimeError";
 
 import { type AllDictionary, type Dictionary, TranslatorState } from "./translatorState";
@@ -48,7 +48,7 @@ export class Translator {
   static markHydrated() {
     delete TranslatorState.get().activePath;
   }
-  static translateByLocale(lang: string, key: string, param?: Record<string, string | number>): string {
+  static translateByLocale(lang: string, key: string, param?: TextData): string {
     const own = Translator.#lookup(lang, key);
     const late = own === undefined ? TranslatorState.get().groups?.missed(lang, key) : undefined;
     const found =
@@ -110,7 +110,7 @@ export class Translator {
   static replace(lang: string, dict: Dictionary | undefined) {
     TranslatorState.replace(lang, dict);
   }
-  translate(lang: string, key: string, param?: Record<string, string | number>): string {
+  translate(lang: string, key: string, param?: TextData): string {
     return Translator.translateByLocale(lang, key, param);
   }
   async getDictionary(lang: string) {
