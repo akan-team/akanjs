@@ -11,7 +11,7 @@ import {
 import { defineDesktopPlugin, type EmitTarget, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import type { PushAddress } from "./connection.ts";
 import { PushDevice, type PushDeviceOptions } from "./device.ts";
-import type { PushAction, PushApi, PushEvents } from "./index.ts";
+import type { PushAction, PushEvents, PushNativeApi } from "./index.ts";
 import { actionOf, isPush } from "./message.ts";
 import { isLocalServer } from "./registration.ts";
 import { PushScreen } from "./screen.ts";
@@ -48,7 +48,7 @@ export function createDesktopPush(options: PushDeviceOptions = {}) {
     if (event === "action" && request?.ours && isPush(request)) taps.emit(actionOf(request), true);
   };
 
-  return defineDesktopPlugin<PushApi, PushEvents>({
+  return defineDesktopPlugin<PushNativeApi, PushEvents>({
     id: "push",
     setup(ctx) {
       ctx.onNativeEvent("notification", onNotification);

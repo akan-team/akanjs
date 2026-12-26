@@ -153,6 +153,7 @@ export class ApnsClient {
     badge,
     conversationTitle,
     sender,
+    buttons,
     data,
   }: PushNotificationMessage) {
     const secondLine = ApnsClient.secondLineOf({ title, subtitle, sender });
@@ -163,6 +164,7 @@ export class ApnsClient {
         "mutable-content": 1,
         ...(badge !== undefined ? { badge } : {}),
         ...(tag ? { "thread-id": tag } : {}),
+        ...(buttons ? { category: `akan.push.${buttons}` } : {}),
       },
       ...(data ?? {}),
       ...(url ? { url } : {}),

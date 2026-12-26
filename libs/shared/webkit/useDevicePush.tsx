@@ -1,10 +1,11 @@
 "use client";
 import { DesktopPush, PushOff, type PushToken, usePushNotification } from "@libs/util/webkit";
+import type { PushRegisterOptions } from "akanjs/client/native/push";
 import { Logger } from "akanjs/common";
 import { useEffect, useRef } from "react";
 import { getLiveSelf, getSelf } from "./cookie";
 
-interface DevicePushOptions {
+interface DevicePushOptions extends PushRegisterOptions {
   onToken: (pushToken: PushToken) => Promise<void> | void;
   onNone: (permission: string) => Promise<void> | void;
 }
@@ -16,7 +17,7 @@ interface DevicePushOptions {
  * gesture behind it and iOS throws, so asking here would only ever fail.
  */
 export const useDevicePush = (options: DevicePushOptions) => {
-  const pushNotification = usePushNotification();
+  const pushNotification = usePushNotification({ buttons: options.buttons });
   const optionsRef = useRef(options);
   optionsRef.current = options;
   useEffect(() => {

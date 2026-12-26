@@ -18,5 +18,6 @@ export class DeviceToken extends via((field) => ({
   platform: field(DevicePlatform, { default: "web" }),
   deviceId: field(String).optional(), // a random id the client keeps for its installation, so a rotated token replaces the one it had
   sessionId: field(String).optional(), // the sign-in session that registered it; absent on tokens registered before it was recorded
+  draws: field([String]).optional(), // what the app on it draws in a push, as its own registration said: `buttons:<name>`
   updatedAt: field(Date, { default: () => dayjs() }),
 })) {}

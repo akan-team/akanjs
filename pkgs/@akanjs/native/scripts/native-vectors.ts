@@ -355,6 +355,46 @@ fun main() {
   );
 }
 
+/** Whether a tap's intent counts as a pressed button of a push (PushPress.kt). */
+async function kotlinPress(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "press", "PressMain.kt");
+  mkdirSync(join(work, "press"), { recursive: true });
+  writeFileSync(
+    main,
+    `package com.akanjs.plugins.push
+
+import kotlin.system.exitProcess
+
+fun main() {
+    fun told(shown: String?, button: String?, text: String? = null) =
+        PushPress.of("ours", shown, button, text, "chat-1")?.let { listOf(it.button, it.text, it.slot) }
+    val cases = listOf<Triple<String, List<String?>?, List<String?>?>>(
+        Triple("a button of ours", told("ours", "mute"), listOf("mute", null, "chat-1")),
+        Triple("and what was typed", told("ours", "reply", "On my way"), listOf("reply", "On my way", "chat-1")),
+        Triple("a tap on the notification", told(null, null), null),
+        Triple("a button without a mark", told(null, "reply", "On my way"), null),
+        Triple("with an empty one", told("", "reply", "On my way"), null),
+        Triple("with another one", told("theirs", "reply", "On my way"), null),
+        Triple("a text and no button", told("ours", null, "On my way"), null),
+    )
+    val wrong = cases.filter { (_, got, wanted) -> got != wanted }
+    for ((name, got, wanted) in wrong) println("FAIL press: $name: $got, not $wanted")
+    println("kotlin pressed buttons: \${cases.size - wrong.size}/\${cases.size}")
+    exitProcess(if (wrong.isEmpty()) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "press", "press.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/push/android/PushPress.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.plugins.push.PressMainKt"], env)
+  );
+}
+
 /** The sqlite plugin's refusals (SqlStatements.swift, SqlStatements.kt) over plugins/sqlite/test/vectors/refused.json. */
 const sqliteCases = (
   (await Bun.file(join(REPO, "plugins/sqlite/test/vectors/refused.json")).json()) as {
@@ -580,6 +620,7 @@ try {
       (await kotlinHttp()) &&
       (await kotlinSeries()) &&
       (await kotlinRestored()) &&
+      (await kotlinPress()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
       ok;

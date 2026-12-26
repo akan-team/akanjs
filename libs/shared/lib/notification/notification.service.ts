@@ -16,6 +16,8 @@ type BadgeCounter = (userIds: string[]) => Promise<Map<string, number>>;
 interface PushTokenOwner {
   ownerId: string;
   provider: cnst.PushProvider["value"];
+  platform: cnst.DevicePlatform["value"];
+  draws?: string[];
 }
 
 export class NotificationService extends serve(db.notification, ({ service, plug }) => ({
@@ -80,7 +82,8 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     for (const { id, notiInfo } of notiInfos) {
       if (!NotificationService.accepts(notiInfo, payload.level, now)) continue;
       outcome.targetUserIds.push(id);
-      for (const { token, provider } of notiInfo?.deviceTokens ?? []) tokenOwners.set(token, { ownerId: id, provider });
+      for (const { token, provider, platform, draws } of notiInfo?.deviceTokens ?? [])
+        tokenOwners.set(token, { ownerId: id, provider, platform, draws });
     }
     outcome.tokenNum = tokenOwners.size;
     if (!tokenOwners.size) return outcome;
@@ -96,14 +99,16 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       conversationTitle: payload.conversationTitle,
       expireAt: payload.expireAt,
       sender: payload.sender,
+      buttons: payload.buttons,
+      data: payload.data,
     };
     const badgeOf = payload.badge === undefined ? await this.countBadges(tokenOwners) : new Map<string, number>();
     const targetsByBadge = new Map<number | undefined, PushTarget[]>();
     const desktops: DesktopTarget[] = [];
-    for (const [token, { ownerId, provider }] of tokenOwners) {
+    for (const [token, { ownerId, provider, platform, draws }] of tokenOwners) {
       const badge = payload.badge ?? (NotificationService.isBadged(provider) ? badgeOf.get(ownerId) : undefined);
       if (provider === "akan") desktops.push({ userId: ownerId, token, badge });
-      else targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider }]);
+      else targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider, platform, draws }]);
     }
     const [desktopNum, results] = await Promise.all([
       desktops.length ? this.desktopPushService.send(desktops, message) : 0,

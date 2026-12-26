@@ -3,7 +3,7 @@ import { googleServicesXml } from "../../../packages/cli/src/lib/googleservices.
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { push, type PushAction, type PushToken } from "../src/index.ts";
+import { push, type PushAction, type PushButtons, type PushToken } from "../src/index.ts";
 
 // akanjs readiness O6-2.
 
@@ -44,6 +44,48 @@ describe("push", () => {
     stop();
   });
 
+  test("register: the buttons go in the page's language, and a call without any names none", async () => {
+    const asked: unknown[] = [];
+    const token: PushToken = { token: "a1b2", provider: "fcm", platform: "android", draws: ["buttons:chat"] };
+    const register = (args: unknown) => {
+      asked.push(args);
+      return token;
+    };
+    host = installMockHost({ platform: "android", plugins: { push: { methods: { register }, events: ["action"] } } });
+    const buttons = {
+      chat: [
+        { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
+        { id: "mute", title: { en: "Mute" } },
+        { id: "open", title: "Open" },
+      ],
+    } satisfies PushButtons;
+    const page = globalThis as { document?: unknown };
+    const original = page.document;
+    try {
+      for (const lang of ["ko", "ko-KR", "fr"]) {
+        page.document = { documentElement: { lang } };
+        expect(await push.register({ buttons })).toEqual(token);
+      }
+    } finally {
+      page.document = original;
+    }
+    const set = (reply: string) => ({
+      buttons: [
+        {
+          name: "chat",
+          buttons: [
+            { id: "reply", title: reply, input: true },
+            { id: "mute", title: "Mute" },
+            { id: "open", title: "Open" },
+          ],
+        },
+      ],
+    });
+    expect(asked).toEqual([set("답장"), set("답장"), set("Reply")]);
+    await push.register();
+    expect(asked.at(-1)).toBeUndefined();
+  });
+
   test("the manifest: APNs entitlement and background mode on iOS, the FCM module and its service on Android", () => {
     expect(manifest.ios.entitlements).toEqual({ "aps-environment": "development" });
     expect(manifest.ios.infoPlist.UIBackgroundModes).toEqual(["remote-notification"]);
@@ -53,6 +95,7 @@ describe("push", () => {
       "androidx.core:core:1.10.0",
     ]);
     expect(manifest.android.applicationXml).toContain("com.google.firebase.MESSAGING_EVENT");
+    expect(manifest.android.applicationXml).toContain('"com.akanjs.plugins.push.PushPictureJob"');
   });
 });
 

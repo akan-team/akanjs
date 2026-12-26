@@ -1,4 +1,4 @@
-import { definePlugin } from "../../../packages/core/src/index.ts";
+import { type CallOptions, definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
 
 // Remote notifications (akanjs readiness O6-2): APNs directly on iOS (no Firebase), Firebase Cloud
@@ -21,6 +21,37 @@ export interface PushToken {
   token: string;
   provider: PushProvider;
   platform: "ios" | "android" | "macos" | "windows" | "linux";
+  /**
+   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`. The server keeps it with the
+   * token and sends a push as it always was to a device that does not name what it asks for.
+   */
+  draws?: string[];
+}
+
+/** One text, or one for each language of the app: `{ en: "Reply", ko: "답장" }`, the first where the page's is missing. */
+export type PushButtonTitle = string | Record<string, string>;
+
+export interface PushButton {
+  /** What the "action" event names. */
+  id: string;
+  title: PushButtonTitle;
+  /** Asks for a text first. A browser has no field for one: there the button only opens the app. */
+  input?: boolean;
+}
+
+/** By the name a push asks for. Android shows three buttons at most, and a browser two. */
+export type PushButtons = Record<string, readonly [PushButton, PushButton?, PushButton?]>;
+
+/** A button as the phone keeps it, its title in one language. */
+export interface PushDrawnButton {
+  id: string;
+  title: string;
+  input?: boolean;
+}
+
+export interface PushDrawnSet {
+  name: string;
+  buttons: PushDrawnButton[];
 }
 
 /** Whose messages a desktop app fetches, and where. */
@@ -42,8 +73,10 @@ export interface PushMessage {
 }
 
 export interface PushAction {
-  /** "tap" for the notification itself, else the action's identifier. */
+  /** "tap" for the notification itself, else the button's `id`. */
   actionId: string;
+  /** What the person typed at a button with `input`. */
+  text?: string;
   message: PushMessage;
 }
 
@@ -65,12 +98,11 @@ export interface PushPresentationExcept {
   values: string[];
 }
 
-export interface PushApi {
+export interface PushNativeApi {
   checkPermission(): Promise<{ display: PushPermissionState }>;
   /** Asks for permission to show notifications (Android 13+ and iOS; granted earlier on older Android). */
   requestPermission(): Promise<{ display: PushPermissionState }>;
-  /** Registers with APNs or FCM; resolves with the token. A later change arrives as "token". */
-  register(): Promise<PushToken>;
+  register(args?: { buttons?: PushDrawnSet[] }): Promise<PushToken>;
   /**
    * Stops pushes to this installation (APNs unregister; FCM deletes the token) and forgets who wrote, which the system
    * keeps for `push.ios.senderPhoto` and `push.android.senderPhoto`: call it when a person signs out of such an app.
@@ -84,6 +116,19 @@ export interface PushApi {
   connect(args: PushConnect): Promise<void>;
 }
 
+export interface PushRegisterOptions {
+  /**
+   * The buttons a push may name, in place of the ones registered before; the titles are taken in the page's language.
+   * Left out, the ones registered before stay. An app from before this option takes none, and its token says so.
+   */
+  buttons?: PushButtons;
+}
+
+export interface PushApi extends Omit<PushNativeApi, "register"> {
+  /** Registers with APNs or FCM; resolves with the token. A later change arrives as "token". */
+  register(args?: PushRegisterOptions): Promise<PushToken>;
+}
+
 export interface PushEvents {
   /**
    * The token changed (FCM refreshes it; APNs after a restore; a desktop's when the app moved to another server). Send
@@ -94,8 +139,9 @@ export interface PushEvents {
   /** A push arrived while the app runs (shown or not, per setForegroundPresentation). */
   received: PushMessage;
   /**
-   * The user tapped a push. The tap that launched the app is kept until the first listener, and each tap arrives once.
-   * Its data is input, like a link's: a page it opens checks what it may do.
+   * The user tapped a push or one of its buttons, which counts only in a notification the app drew. The tap that launched
+   * the app is kept until the first listener, and each tap arrives once. Its data is input, like a link's: a page it
+   * opens checks what it may do.
    */
   action: PushAction;
   /**
@@ -105,10 +151,30 @@ export interface PushEvents {
   revoked: { token: string };
 }
 
-export const push = definePlugin<PushApi, PushEvents>("push", {
+const native = definePlugin<PushNativeApi, PushEvents>("push", {
   methods: ["checkPermission", "requestPermission", "register", "unregister", "setForegroundPresentation", "connect"],
   events: ["token", "received", "action", "revoked"],
 });
+
+const titleIn = (language: string, title: PushButtonTitle) =>
+  typeof title === "string"
+    ? title
+    : (title[language] ?? title[language.split("-", 1)[0] ?? ""] ?? Object.values(title)[0] ?? "");
+
+export const pushDrawnSets = (buttons: PushButtons, language: string): PushDrawnSet[] =>
+  Object.entries(buttons).map(([name, set]) => ({
+    name,
+    buttons: set.flatMap((button) => (button ? [{ ...button, title: titleIn(language, button.title) }] : [])),
+  }));
+
+export const push = Object.freeze({
+  ...native,
+  register: async (args?: PushRegisterOptions, options: CallOptions = {}) =>
+    await native.register(
+      args?.buttons && { buttons: pushDrawnSets(args.buttons, document.documentElement.lang) },
+      options,
+    ),
+}) as Plugin<PushApi, PushEvents>;
 
 /** Subscribes to a push event for the component's lifetime. */
 export function usePushEvent<E extends keyof PushEvents & string>(
