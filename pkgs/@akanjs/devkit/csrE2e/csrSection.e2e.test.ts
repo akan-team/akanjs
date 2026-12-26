@@ -84,4 +84,20 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link to a section of a CSR page (mini
     await settled();
     expect(await isAt("first", 40)).toBe(true);
   }, 60_000);
+
+  test("follows the way back and forward between sections the browser itself went to", async () => {
+    await openCold(second);
+    await comesTo(2);
+    await csr.evaluate(() => {
+      window.location.hash = "first";
+    });
+    await settled();
+    expect(await isAt("first", 40)).toBe(true);
+    await csr.evaluate(() => window.history.back());
+    await settled();
+    expect(await isAt("두번째", 0)).toBe(true);
+    await csr.evaluate(() => window.history.forward());
+    await settled();
+    expect(await isAt("first", 40)).toBe(true);
+  }, 60_000);
 });

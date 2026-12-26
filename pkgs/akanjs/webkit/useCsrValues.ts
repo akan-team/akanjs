@@ -90,7 +90,9 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     const isUaAnimated = (event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true;
     debugFrame("router.popstate", { href, routeType, scrollTop });
     const target = routeType ? null : history.current.locations.findIndex((candidate) => isAt(candidate));
-    if (target === history.current.idx) return;
+    //? Every `#section` the browser itself went to on the page on screen is an entry under this page's own id.
+    const isHere = target === history.current.idx;
+    if (isHere && getCurrentLocation().href === href) return;
     CsrSlide.release();
     //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry.
     CsrMoves.settle(waitingNavigation.current);
@@ -98,7 +100,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     CsrPendingNavigation.end();
     CsrMoves.settle(cancelPendingNavigation());
     if (target !== null) {
-      if (target >= 0) setHistoryJump(target, scrollTop);
+      if (target >= 0 && !isHere) setHistoryJump(target, scrollTop);
       else {
         //? An entry this stack never saw: one from before a reload that kept no stack, or a hash the browser pushed.
         const found = getLocation(href);
