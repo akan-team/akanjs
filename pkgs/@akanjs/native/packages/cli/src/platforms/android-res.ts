@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { ShortcutConfig } from "../config.ts";
 import { type AndroidShortcutsInput, writeAndroidShortcuts } from "../lib/android-shortcuts.ts";
 import { writeAndroidWidgets } from "../lib/android-widgets.ts";
+import { healthActivity } from "../lib/health.ts";
 import { androidIncoming } from "../lib/incoming.ts";
 import { localServicesMeta } from "../lib/local-network.ts";
 import { log } from "../lib/log.ts";
@@ -54,6 +55,7 @@ export function writePluginResources({ res, kotlin, dev, config, plugins, shortc
         ? [`<meta-data android:name="${ACTIVITY_KINDS_META}" android:value="${activities.join(",")}" />`]
         : []),
       ...localServicesMeta(config.localNetwork),
+      ...healthActivity(config.health),
       ...incoming.application,
     ],
     activity: [

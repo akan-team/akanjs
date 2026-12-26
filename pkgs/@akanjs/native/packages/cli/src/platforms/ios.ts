@@ -19,6 +19,7 @@ import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
 import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
+import { healthPlist } from "../lib/health.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import { extensionBundleId, type IosExtension, neededAppId } from "../lib/ios-extension.ts";
 import {
@@ -213,6 +214,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
         {
           ...permissionPlist(config.permissions, "ios", config.app.name),
           ...localNetworkPlist(config.localNetwork, config.app.name),
+          ...healthPlist(config.health, config.app.name),
         },
         { base, app: config.native?.ios?.infoPlist, owned: IOS_OWNED_KEYS },
       ),

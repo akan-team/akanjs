@@ -480,6 +480,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| unsupported }`, `readTag({ message }) → { records: [{ type: url \| text \| mime \| other, … }] }`, `writeTag({ message, records })` | △ | – | ✓ | ✓ |
+| `health` | P3 ✓(미리 보기) | `requestAccess()`, `readDaily({ type: steps \| heartRate \| weight, from, to }) → { days }`, `readSamples({ type: … \| sleep \| workouts, from, to, limit }) → { samples, more }`, `writeSamples({ type: weight \| workouts, samples: [{ key, … }] })` | – | – | ✓ | ✓(14+) |
 | `bluetooth` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| prompt \| denied \| unsupported }`, `scanDevices({ services, onError }, onDevices)`, `pickDevice({ services, optionalServices })` → `BluetoothDevice \| null`(브라우저), `connectDevice(id, { reconnect, bond })` → `services`·`read`·`write`·`subscribe`·`onState`·`disconnect` | △ | ✓ | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
@@ -560,6 +561,17 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 쓰는 중에 페이지가 떠나면 쓰기가 끝난 뒤에 세션을 닫는다. 중간에 끊긴 태그는 아무도 읽지 못한다. 쓰기를 시작한 뒤 끝내지 못했으면 `CANCELLED`·`TIMEOUT`에 `reason: unfinished`가 붙는다.
   - 자리에 있으면서 거절하는 태그(암호, 자체 키를 쓰는 카드, 깨진 데이터)는 세 번 시도하고 `readOnly`나 `notNdef`로 답한다. 떠난 태그는 다시 댈 때까지 기다린다.
   - 브라우저: Android의 Chrome만 Web NFC가 있다(<https://w3c.github.io/web-nfc/>). Chrome은 읽기 전용, 용량 부족, 너무 일찍 떨어진 태그를 모두 `NetworkError`로 알려 주어 구별할 수 없다.
+- **health**: 걸음 수, 심박수, 체중, 수면, 운동. 실제 폰으로는 아직 확인하지 못했다(iOS 26.5 시뮬레이터, Android 17 에뮬레이터). 데스크톱과 브라우저는 `UNSUPPORTED`다.
+  - iOS는 HealthKit, Android는 플랫폼 SDK의 `android.health.connect`(API 34부터, 구글 라이브러리 없음)다. 34 미만에서는 `isSupported`가 거짓이다.
+  - 매니페스트, 사용 문구, entitlement는 설정 `health: { read, write, page }`가 적은 종류만큼만 만든다(`packages/cli/src/lib/health.ts`). iOS 플러그인은 종류를 Info.plist의 `AkanNativeHealth`에서, Android 플러그인은 선언된 권한에서 읽는다. 적지 않은 종류는 `NOT_ALLOWED`다.
+  - `page`: `VIEW_PERMISSION_USAGE`에 답하는 액티비티가 없는 앱에는 Android가 권한을 주지 않는다. `HealthPageActivity`가 앱의 그 경로를 연다.
+  - 읽기를 거절당했는지는 말하지 않는다. iOS는 알 수 없고, Android도 빈 목록으로 맞춘다. 쓰기 거절은 `PERMISSION_DENIED`다. iOS에서 운동 거리의 읽기 권한은 묻지 않는다: 운동의 통계가 이미 준다.
+  - 값은 페이지로만 간다. 로그, 오류 메시지, `error.data`에 넣지 않는다. 시스템 예외의 메시지에는 값이 있을 수 있어 예외의 종류만 적는다.
+  - 하루는 지금 시간대의 자정으로 나눈다. 이동하면 지난날도 다시 나뉜다.
+  - `key`는 종류를 앞에 붙여(`weight/12`) iOS의 sync identifier와 Android의 `clientRecordId`가 된다. 다시 쓰면 버전을 올려 바꾼다. `own`은 데이터의 출처가 이 앱인지로 정하므로 다시 설치해도 남는다.
+  - Android의 하루 걸음 합계는 Health Connect의 우선순위 목록에 있는 앱만 센다. 화면에서 허락받은 앱이 목록에 들어가고, `pm grant`로 준 앱은 들어가지 않아 합계가 빈다.
+  - HealthKit은 끝이 시작보다 앞선 견본에 예외를 던져 앱을 끝낸다. 그래서 페이지를 거치지 않은 호출도 네이티브의 `HealthLimits`가 먼저 본다.
+  - `test/vectors`(하루의 경계, 이름, 범위)를 `bun test`와 `scripts/health-vectors.ts`(`native-vectors.ts`가 부른다)가 TS·Swift·Kotlin에 돌린다. 하나를 고치면 셋을 고친다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
 
 ### 4.8 스토어·결제·계정
