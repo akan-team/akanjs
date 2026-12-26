@@ -1591,9 +1591,9 @@ akan verify <app>`}
               {l.trans({
                 en: (
                   <span>
-                    A workspace with <code>libs/util</code> or <code>libs/shared</code> holds its own copy of them,
-                    which <code>akan update</code> leaves as it is. Commit, then bring that copy to 4.0.1 before you
-                    verify, <code>util</code> first and then <code>shared</code>, with{" "}
+                    A workspace with <code>libs/util</code> or <code>libs/shared</code> holds its own copy, which{" "}
+                    <code>akan update</code> leaves as it is. Commit, then bring it to 4.0.1 before you verify,{" "}
+                    <code>util</code> first and then <code>shared</code>, with{" "}
                     <Link href="/references/cli/library" className="text-primary">
                       <code>akan update-library</code>
                     </Link>
