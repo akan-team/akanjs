@@ -62,7 +62,7 @@ export interface NotificationRequest {
   buttons?: NotificationButtons;
   /** Kept together with the others of this group, pushes too, on phones and macOS. */
   group?: string;
-  /** Windows takes about 4 KB, or 1 KB with buttons. More is INVALID_ARGS there. */
+  /** Windows takes about 2 KB, or 500 bytes with buttons. More is INVALID_ARGS there. */
   data?: NotificationData;
 }
 

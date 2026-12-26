@@ -112,25 +112,23 @@ try { @($manager::CreateToastNotifier('${WindowsAppRun.app.id}').GetScheduledToa
     WindowsAppRun.expect("what it holds once they are cancelled", await this.#held(), 0);
   }
 
-  /** The limit the app cuts texts at (notify_toast.rs MOST) is Microsoft's word: this says where Windows itself stops. */
+  /** The rule notify_toast.rs counts by: Windows takes 5,119 bytes of a toast as it writes it anew, a `"` as `&quot;`. */
   async #limit(): Promise<void> {
     const taken = await this.desk
       .powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
 $scheduled = [Windows.UI.Notifications.ScheduledToastNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
 $xml = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
 $notifier = $manager::CreateToastNotifier('${WindowsAppRun.app.id}')
-$said = foreach ($letter in 0x61, 0xAE00) {
-  foreach ($size in 1500, 4900, 5000, 5200, 10500, 20000) {
-    $doc = $xml::new()
-    $doc.LoadXml("<toast><visual><binding template='ToastGeneric'><text>" + ([string][char]$letter * ($size - 88)) + "</text></binding></visual></toast>")
-    $toast = $scheduled::new($doc, [DateTimeOffset]::Now.AddHours(1))
-    try { $notifier.AddToSchedule($toast); $notifier.RemoveFromSchedule($toast); "$size of U+$($letter.ToString('X4')) yes" }
-    catch { "$size of U+$($letter.ToString('X4')) no ($($_.Exception.Message.Trim()))" }
-  }
+$toasts = foreach ($size in 1677, 1678) { "<toast><visual><binding template='ToastGeneric'><text>" + ([string][char]0xAE00 * $size) + "</text></binding></visual></toast>" }
+$toasts += foreach ($size in 836, 837) { "<toast launch='" + ([string][char]34 * $size) + "'><visual><binding template='ToastGeneric'><text>T</text></binding></visual></toast>" }
+$said = foreach ($toast in $toasts) {
+  $doc = $xml::new()
+  $doc.LoadXml($toast)
+  $one = $scheduled::new($doc, [DateTimeOffset]::Now.AddHours(1))
+  try { $notifier.AddToSchedule($one); $notifier.RemoveFromSchedule($one); 'yes' } catch { 'no' }
 }
-$said -join '; '`);
-    console.info(`   characters Windows takes: ${taken}`);
-    WindowsAppRun.expect("whether it takes 4,900", taken.startsWith("1500 of U+0061 yes; 4900 of U+0061 yes"), true);
+$said -join ' '`);
+    WindowsAppRun.expect("whether it takes 1,677 and 1,678 of U+AE00, 836 and 837 quotes", taken, "yes no yes no");
   }
 
   async #uninstall(): Promise<void> {

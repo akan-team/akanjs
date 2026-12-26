@@ -6,26 +6,38 @@ use crate::json::{self, V};
 use crate::notify_buttons::{self as buttons, Button};
 use crate::notify_schedule::Item;
 
-/// Windows takes no toast over 5 KB: "a platform limitation" on Microsoft Learn's page of the Notifications Visualizer,
-/// and the error 0x803E0115 (WPN_E_NOTIFICATION_SIZE).
+/// Windows counts a toast as `XmlDocument.GetXml()` writes it, in UTF-8, and takes 5,119 bytes of it: measured on Windows
+/// 11 and Windows Server 2025. One more is 0x803E0115 (WPN_E_NOTIFICATION_SIZE), or 0x8007007A while its UTF-16 units
+/// are fewer.
 const MOST: usize = 5_000;
 
-/// Text for XML, in an attribute in single quotes too: JSON stays short that way. Without the characters XML 1.0 does not
-/// allow, one of which costs the whole toast.
-fn xml(text: &str) -> String {
+/// Text for XML as Windows writes it anew, so that the length of a toast here is the one Windows counts. Without the
+/// characters XML 1.0 does not allow, one of which costs the whole toast.
+fn xml(text: &str, is_attribute: bool) -> String {
   let mut out = String::with_capacity(text.len());
-  for c in text.chars() {
+  for c in text.replace("\r\n", "\n").chars() {
     match c {
       '&' => out.push_str("&amp;"),
       '<' => out.push_str("&lt;"),
       '>' => out.push_str("&gt;"),
-      '\'' => out.push_str("&apos;"),
-      '\t' | '\n' | '\r' => out.push(c),
+      '"' if is_attribute => out.push_str("&quot;"),
+      '\t' if is_attribute => out.push_str("&#x9;"),
+      '\n' | '\r' if is_attribute => out.push_str("&#xA;"),
+      '\n' | '\r' => out.push_str("\r\n"),
+      '\t' => out.push(c),
       '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
       c => out.push(c),
     }
   }
   out
+}
+
+fn text(text: &str) -> String {
+  format!("<text>{}</text>", xml(text, false))
+}
+
+fn attribute(name: &str, value: &str) -> String {
+  format!(" {name}=\"{}\"", xml(value, true))
 }
 
 /// A notification's toast, shown at `date`. Of a text Windows has no room for it holds the beginning, the title first: a
@@ -53,12 +65,13 @@ fn beginning(text: &str, fits: impl Fn(&str) -> bool) -> String {
 
 /// A click on the toast brings its `launch` back, and one on a button the button's `argument`.
 fn toast(item: &Item, date: f64) -> String {
-  let launch = item.json(Some(date));
-  let body = if item.body.is_empty() { String::new() } else { format!("<text>{}</text>", xml(&item.body)) };
-  let input = |b: &Button| format!("<input id='{}' type='text' placeHolderContent='{}'/>", xml(&b.id), xml(&b.title));
+  let launch = attribute("launch", &item.json(Some(date)));
+  let body = if item.body.is_empty() { String::new() } else { text(&item.body) };
+  let input = |b: &Button| format!("<input{} type=\"text\"{}/>", attribute("id", &b.id), attribute("placeHolderContent", &b.title));
   let action = |b: &Button| {
-    let beside = if b.input { format!(" hint-inputId='{}'", xml(&b.id)) } else { String::new() };
-    format!("<action content='{}' arguments='{}' activationType='foreground'{beside}/>", xml(&b.title), xml(&argument(item, b)))
+    let beside = if b.input { attribute("hint-inputId", &b.id) } else { String::new() };
+    let [content, arguments] = [("content", b.title.as_str()), ("arguments", &argument(item, b))].map(|(name, value)| attribute(name, value));
+    format!("<action{content}{arguments} activationType=\"foreground\"{beside}/>")
   };
   let actions = if item.buttons.is_empty() {
     String::new()
@@ -66,7 +79,7 @@ fn toast(item: &Item, date: f64) -> String {
     let parts: String = item.buttons.iter().filter(|b| b.input).map(input).chain(item.buttons.iter().map(action)).collect();
     format!("<actions>{parts}</actions>")
   };
-  format!("<toast launch='{}'><visual><binding template='ToastGeneric'><text>{}</text>{body}</binding></visual>{actions}</toast>", xml(&launch), xml(&item.title))
+  format!("<toast{launch}><visual><binding template=\"ToastGeneric\">{}{body}</binding></visual>{actions}</toast>", text(&item.title))
 }
 
 fn argument(item: &Item, button: &Button) -> String {
@@ -114,13 +127,64 @@ mod tests {
     item(&format!(r#""title":"T","buttons":[{{"id":"a","title":"A"}},{{"id":"b","title":"B"}}],"data":"{{\"k\":\"{}\"}}""#, "x".repeat(length)))
   }
 
+  /// What `launch` brings back, or another attribute: Windows reads it out of the XML.
+  fn value(toast: &str, name: &str) -> String {
+    let rest = &toast[toast.find(&format!(" {name}=\"")).unwrap() + name.len() + 3..];
+    let written = &rest[..rest.find('"').unwrap()];
+    [("&quot;", "\""), ("&#x9;", "\t"), ("&#xA;", "\n"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")]
+      .iter()
+      .fold(written.to_string(), |text, (from, to)| text.replace(from, to))
+  }
+
+  /// `GetXml()` on Windows 11 and Windows Server 2025, of a toast this file made: with other times, nothing else.
+  const AS_WINDOWS_WROTE_IT: &str = r#"<toast launch="{&quot;id&quot;:&quot;22&quot;,&quot;title&quot;:&quot;It's \&quot;T\&quot; &lt;b&gt; &amp; c&quot;,&quot;body&quot;:&quot;긴 글\n둘째 줄&quot;,&quot;data&quot;:&quot;{\&quot;chatId\&quot;:\&quot;1\&quot;}&quot;,&quot;at&quot;:60000,&quot;every&quot;:null,&quot;next&quot;:null,&quot;date&quot;:61000,&quot;ours&quot;:true}"><visual><binding template="ToastGeneric"><text>It's "T" &lt;b&gt; &amp; c</text><text>긴 글{CRLF}둘째 줄</text></binding></visual><actions><input id="reply" type="text" placeHolderContent="답장"/><action content="Mute" arguments="{&quot;id&quot;:&quot;22&quot;,&quot;title&quot;:&quot;It's \&quot;T\&quot; &lt;b&gt; &amp; c&quot;,&quot;body&quot;:&quot;긴 글\n둘째 줄&quot;,&quot;data&quot;:&quot;{\&quot;chatId\&quot;:\&quot;1\&quot;}&quot;,&quot;button&quot;:&quot;mute&quot;,&quot;ours&quot;:true}" activationType="foreground"/><action content="답장" arguments="{&quot;id&quot;:&quot;22&quot;,&quot;title&quot;:&quot;It's \&quot;T\&quot; &lt;b&gt; &amp; c&quot;,&quot;body&quot;:&quot;긴 글\n둘째 줄&quot;,&quot;data&quot;:&quot;{\&quot;chatId\&quot;:\&quot;1\&quot;}&quot;,&quot;button&quot;:&quot;reply&quot;,&quot;ours&quot;:true}" activationType="foreground" hint-inputId="reply"/></actions></toast>"#;
+
+  #[test]
+  fn a_toast_is_as_long_here_as_windows_counts_it() {
+    let said = r#""title":"It's \"T\" <b> & c","body":"긴 글\n둘째 줄","data":"{\"chatId\":\"1\"}","buttons":[{"id":"mute","title":"Mute"},{"id":"reply","title":"답장","input":true}]"#;
+    let mut item = item(said);
+    item.id = "22".into();
+    assert_eq!(content(&item, 61_000.0), AS_WINDOWS_WROTE_IT.replace("{CRLF}", "\r\n"));
+  }
+
+  /// How many of a character Windows took in the text and in the `launch` of a toast with nothing else in it.
+  #[test]
+  fn what_windows_took_is_what_fits_in_its_limit() {
+    let measured = [
+      ("a", 5_031, 5_020),
+      ("é", 2_515, 2_510),
+      ("글", 1_677, 1_673),
+      ("😀", 1_257, 1_255),
+      ("a글", 1_257, 1_255),
+      ("\"", 5_031, 836),
+      ("'", 5_031, 5_020),
+      ("&", 1_006, 1_004),
+      ("<", 1_257, 1_255),
+      (">", 1_257, 1_255),
+      ("\n", 2_515, 1_004),
+      ("\t", 5_031, 1_004),
+      ("\u{a0}", 2_515, 2_510),
+      ("\u{2028}", 1_677, 1_673),
+    ];
+    let of = |launch: String, shown: &str| {
+      format!("<toast{launch}><visual><binding template=\"ToastGeneric\">{}</binding></visual></toast>", text(shown)).len()
+    };
+    for (letter, in_text, in_launch) in measured {
+      let shown = |times: usize| of(String::new(), &letter.repeat(times));
+      let launch = |times: usize| of(attribute("launch", &letter.repeat(times)), "T");
+      for (most, one_more) in [(shown(in_text), shown(in_text + 1)), (launch(in_launch), launch(in_launch + 1))] {
+        assert!(most < 5_120 && one_more >= 5_120, "{letter:?}: {most}, then {one_more}");
+      }
+    }
+    const { assert!(MOST < 5_120) };
+  }
+
   #[test]
   fn without_buttons_a_toast_has_no_actions() {
-    let toast = content(&item(r#""title":"It's <T> & \"co\"","body":"b""#), 61_000.0);
-    assert_eq!(
-      toast,
-      r#"<toast launch='{"id":"7","title":"It&apos;s &lt;T&gt; &amp; \"co\"","body":"b","data":null,"at":60000,"every":null,"next":null,"date":61000,"ours":true}'><visual><binding template='ToastGeneric'><text>It&apos;s &lt;T&gt; &amp; "co"</text><text>b</text></binding></visual></toast>"#
-    );
+    let item = item(r#""title":"It's <T> & \"co\"","body":"b""#);
+    let toast = content(&item, 61_000.0);
+    assert_eq!(value(&toast, "launch"), item.json(Some(61_000.0)));
+    assert!(toast.ends_with(r#"<text>It's &lt;T&gt; &amp; "co"</text><text>b</text></binding></visual></toast>"#), "{toast}");
   }
 
   #[test]
@@ -128,8 +192,7 @@ mod tests {
     let item = item(r#""title":"Mina","body":"b","data":"{\"chatId\":\"1\"}","buttons":[{"id":"mute","title":"Mute"},{"id":"reply","title":"답장","input":true}]"#);
     let toast = content(&item, 0.0);
     let actions = &toast[toast.find("<actions>").unwrap()..];
-    assert!(actions.starts_with("<actions><input id='reply' type='text' placeHolderContent='답장'/><action content='Mute' arguments='{"), "{actions}");
-    assert!(actions.ends_with(" activationType='foreground' hint-inputId='reply'/></actions></toast>"), "{actions}");
+    assert_eq!(value(actions, "arguments"), argument(&item, &item.buttons[0]));
 
     let typed = |field: &str| (field == "reply").then(|| "On my way".to_string());
     let event = json::parse(&clicked(&argument(&item, &item.buttons[1]), typed).unwrap()).unwrap();
@@ -146,8 +209,9 @@ mod tests {
   #[test]
   fn a_character_xml_does_not_allow_is_left_out() {
     let refused = |c: &char| matches!(*c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}');
-    let all: String = (0..=0x1_ffff).filter_map(char::from_u32).filter(|c| !matches!(c, '&' | '<' | '>' | '\'')).collect();
-    assert!(xml(&all) == all.chars().filter(|c| !refused(c)).collect::<String>());
+    let all: String = (0..=0x1_ffff).filter_map(char::from_u32).filter(|c| !matches!(c, '&' | '<' | '>' | '"' | '\t' | '\n' | '\r')).collect();
+    let left: String = all.chars().filter(|c| !refused(c)).collect();
+    assert!([xml(&all, false), xml(&all, true)].iter().all(|text| *text == left));
 
     let item = item(r#""title":"a\ufffeb","body":"\uffffc\u0000","data":"{\"k\":\"\ud800\uffff\"}","buttons":[{"id":"re\ufffeply","title":"\uffffReply","input":true}]"#);
     let toast = content(&item, 0.0);
@@ -158,7 +222,7 @@ mod tests {
   /// What the toast shows, and what its `launch` says it shows.
   fn texts(toast: &str) -> [Vec<String>; 2] {
     let shown = toast.split("<text>").skip(1).map(|text| text[..text.find("</text>").unwrap()].to_string()).collect();
-    let launch = json::parse(&toast["<toast launch='".len()..toast.find("'><visual>").unwrap()]).unwrap();
+    let launch = json::parse(&value(toast, "launch")).unwrap();
     [shown, ["title", "body"].iter().filter_map(|name| launch.get(name)?.as_str().filter(|text| !text.is_empty()).map(str::to_string)).collect()]
   }
 
@@ -200,5 +264,18 @@ mod tests {
     };
     assert_eq!(check(&[plain(4_000)]), Ok(()));
     assert!(check(&[plain(1_000), plain(5_000)]).is_err());
+  }
+
+  /// The docs say 2 KB, or 500 bytes with buttons. A quote in the data is seven bytes of the toast.
+  #[test]
+  fn data_of_short_fields_fits_as_the_docs_say() {
+    let of = |fields: usize, buttons: &str| {
+      let data: Vec<String> = (0..fields).map(|i| format!(r#"\"field{i:02}\":\"value-{i:06}\""#)).collect();
+      let item = item(&format!(r#""title":"A usual title","buttons":[{buttons}],"data":"{{{}}}""#, data.join(",")));
+      (item.data.as_ref().unwrap().len(), check(&[item]).is_ok())
+    };
+    assert_eq!([of(80, ""), of(100, "")], [(2_001, true), (2_501, false)]);
+    let three = ["a", "b", "c"].map(|id| format!(r#"{{"id":"{id}","title":"Button"}}"#)).join(",");
+    assert_eq!([of(18, &three), of(25, &three)], [(451, true), (626, false)]);
   }
 }
