@@ -3,6 +3,7 @@ import path from "node:path";
 import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { CommandLine } from "./commandLine";
+import { RemovedOptions } from "./removedOptions";
 import { WithheldEnvFile } from "./withheldEnvFile";
 
 export type LintSeverity = "error" | "warning" | "information" | "hint";
@@ -53,6 +54,7 @@ interface BunLintDiagnostic {
 
 export class Linter {
   static readonly configFile = "oxlint.config.ts";
+  static readonly tsconfigError = "typescript/tsconfig-error";
   static readonly workspaceConfig =
     'import { akan } from "@akanjs/devkit/lint";\n\nexport default akan.compose(akan.base, akan.typeAware);\n';
 
@@ -74,7 +76,36 @@ export class Linter {
     const diagnostics: LintDiagnostic[] = [];
     for (const batch of CommandLine.batchArgs(targets.map((target) => Linter.#relative(root, target))))
       diagnostics.push(...(await Linter.#runBatch(root, batch, typeAware)));
-    return diagnostics;
+    return Linter.#tsconfigErrorsPlaced(root, diagnostics);
+  }
+
+  //? `bun lint` reads each project as TypeScript 7 does. It repeats what a shared tsconfig sets for every project below
+  //? it, and says what is wrong under `help` alone.
+  static #tsconfigErrorsPlaced(root: string, diagnostics: LintDiagnostic[]) {
+    const isTsconfigError = ({ category, help }: LintDiagnostic) => category === Linter.tsconfigError && !!help;
+    const placed = diagnostics
+      .filter(isTsconfigError)
+      .flatMap((diagnostic) => Linter.#tsconfigErrorsOf(root, diagnostic))
+      .map((diagnostic) => [JSON.stringify(diagnostic), diagnostic] as const);
+    return [...new Map(placed).values(), ...diagnostics.filter((diagnostic) => !isTsconfigError(diagnostic))];
+  }
+
+  static #tsconfigErrorsOf(root: string, { severity, category, location, help: cause = "" }: LintDiagnostic) {
+    const { line = 0, column: col = 0 } = location?.start ?? {};
+    const blamed = { file: location?.path ?? null, line, col, code: Linter.tsconfigError, message: cause };
+    return RemovedOptions.placed({ ...blamed, severity: "error" }, root).map((record): LintDiagnostic => {
+      const [said = "", ...help] = record.message.split("\n").map((text) => text.trim());
+      return {
+        severity,
+        category,
+        message: `Invalid tsconfig, so the rules that read types skipped its files: ${said}`,
+        ...(help.length ? { help: help.join(" ") } : {}),
+        location: {
+          ...(record.file ? { path: record.file } : {}),
+          ...(record.line ? { start: { line: record.line, column: record.col } } : {}),
+        },
+      };
+    });
   }
 
   static async #runBatch(root: string, targets: string[], typeAware: boolean): Promise<LintDiagnostic[]> {

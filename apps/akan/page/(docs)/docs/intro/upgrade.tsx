@@ -1201,6 +1201,20 @@ export default page()
 
     const nextRows = [
       {
+        name: l.trans({ en: "Any app with libs/util", ko: "libs/util이 있는 앱" }),
+        desc: l.trans({
+          en: "`akan update-library util`, then `akan update-library shared`. Until then `akan verify` fails on the push token's type.",
+          ko: "`akan update-library util`, `akan update-library shared`를 차례로 실행합니다. 둘 다 올리기 전에는 `akan verify`가 푸시 토큰의 타입에서 실패합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A PushToken in a type of your own", ko: "직접 만든 타입에 담은 PushToken" }),
+        desc: l.trans({
+          en: "It can be a desktop's now: add the provider `akan` and the platforms `macos`, `windows` and `linux` to your type.",
+          ko: "이제 데스크톱의 토큰일 수도 있습니다. 내 타입에 provider `akan`과 플랫폼 `macos`, `windows`, `linux`를 더합니다.",
+        }),
+      },
+      {
         name: "fetch.add<Model>Files",
         desc: l.trans({
           en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
@@ -1212,13 +1226,6 @@ export default page()
         desc: l.trans({
           en: "The server no longer starts; it only warned. `akan verify` names it. A `pubsub` may still go without one.",
           ko: "경고만 하던 서버가 이제 시작하지 않습니다. `akan verify`가 이름을 알려 줍니다. `pubsub`에는 없어도 됩니다.",
-        }),
-      },
-      {
-        name: l.trans({ en: "Your own copy of the push code", ko: "직접 고친 푸시 코드" }),
-        desc: l.trans({
-          en: "A `PushToken` can be of a desktop now, its provider `akan`. Take both libs of this version, or add that to your types.",
-          ko: "`PushToken`이 이제 데스크톱의 것일 수 있고 provider는 `akan`입니다. 두 lib을 이 버전으로 받거나 타입에 더합니다.",
         }),
       },
       {
