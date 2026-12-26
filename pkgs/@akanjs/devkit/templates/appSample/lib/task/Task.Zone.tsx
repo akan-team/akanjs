@@ -30,7 +30,22 @@ interface ViewProps {
 }
 
 export const View = ({ className, view }: ViewProps) => {
-  return <Load.View className={className} view={view} renderView={(task) => <Task.View.General task={task} />} />;
+  return (
+    <Load.View
+      className={className}
+      view={view}
+      renderView={(task) => (
+        <div className="flex flex-col gap-6">
+          <Task.View.General task={task} />
+          <div className="flex items-center gap-2">
+            {task.status === "todo" && <Task.Util.Start taskId={task.id} />}
+            {task.status === "inProgress" && <Task.Util.Complete taskId={task.id} />}
+            <Task.Util.Remove taskId={task.id} />
+          </div>
+        </div>
+      )}
+    />
+  );
 };
 `,
   };

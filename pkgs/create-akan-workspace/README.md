@@ -70,6 +70,9 @@ That Bun is not on `PATH` afterwards, nor is the `akan` it installed, so the cre
 `PORT=3000 npm start`, and run any other command as `npx akan …`. A Bun installed with `npm i -g bun` counts the
 same: it comes from npm, so the workspace gets both.
 
+The server started this way keeps its database in `dist/apps/<app>/sqlite` and uploads in `dist/apps/<app>/local`. The
+next build leaves both; `AKAN_SQLITE_DIR` puts the database elsewhere.
+
 ```json
 "build": "akan build <app>",
 "start": "cd dist/apps/<app> && bun main.js"

@@ -72,11 +72,12 @@ let buildToolsWarned = false;
 /** SDK tools, pinned build-tools first (CLI-10). No JDK or Kotlin needed: see javaToolchain(). */
 export function androidTools(): AndroidTools {
   const sdk = androidSdkRoot();
-  if (!sdk) throw new ToolchainError("Android SDK not found (set ANDROID_HOME). Run `akan-native doctor android`.");
+  if (!sdk)
+    throw new ToolchainError("Android SDK not found: install Android Studio, or set ANDROID_HOME to the SDK's folder.");
   const bt = resolveBuildTools(sdk);
   if (!bt)
     throw new ToolchainError(
-      `Android build-tools ${TOOLCHAIN.android.buildTools} not found. Run \`akan-native doctor android\`.`,
+      `Android build-tools ${TOOLCHAIN.android.buildTools} not found: sdkmanager "build-tools;${TOOLCHAIN.android.buildTools}"`,
     );
   if (bt.warning && !buildToolsWarned) {
     log.warn(bt.warning);
