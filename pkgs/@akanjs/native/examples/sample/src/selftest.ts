@@ -60,6 +60,7 @@ import {
   type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
+import { checkBarcode } from "./selftest-barcode.ts";
 import { checkPrint } from "./selftest-print.ts";
 
 interface Result {
@@ -1590,6 +1591,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     return `${ds.length} display(s), cursor on ${displayAt(c, ds)?.name}`;
   });
   await check("print", checkPrint);
+  await check("barcode", checkBarcode);
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
       assert(isAkanNativeError(await rejects(volume.getVolume()), "UNSUPPORTED"), "expected UNSUPPORTED");

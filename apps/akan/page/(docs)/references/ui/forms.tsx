@@ -1312,6 +1312,22 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
               </>
             ),
           }),
+          l.trans({
+            en: (
+              <>
+                <strong>An iOS or macOS app reads with Apple's own reader,</strong> which that permission brings. An app
+                that only calls <code>read()</code> names <code>{'native: { plugins: ["barcode"] }'}</code> and asks for
+                no camera.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>iOS와 macOS 앱은 Apple의 인식기로 읽으며,</strong> 위 권한이 함께 넣어 줍니다.{" "}
+                <code>read()</code>만 쓰는 앱은 <code>{'native: { plugins: ["barcode"] }'}</code>를 적으면 카메라를 묻지
+                않습니다.
+              </>
+            ),
+          }),
         ],
         codeTitle: "apps/koyo/ui/TicketGate.tsx",
         code: `"use client";

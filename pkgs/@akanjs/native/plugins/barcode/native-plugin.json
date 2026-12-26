@@ -1,0 +1,18 @@
+{
+  "id": "barcode",
+  "apiVersion": 1,
+  "methods": ["read"],
+  "events": [],
+  "codegen": true,
+  "web": null,
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "windows": ["read"], "linux": ["read"] }
+  },
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "BarcodePlugin",
+    "frameworks": ["Vision"]
+  },
+  "android": null
+}

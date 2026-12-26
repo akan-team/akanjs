@@ -1,6 +1,7 @@
 import { UiError } from "../uiError";
 import { type Barcode, type BarcodeFormat, barcodeOf } from "./barcodeFormats";
 import { loadPageDecoder } from "./pageDecoder";
+import { openVision, type Vision } from "./vision";
 
 interface Detector {
   detect(source: HTMLCanvasElement): Promise<{ rawValue: string; format: string }[]>;
@@ -14,20 +15,31 @@ interface DetectorClass {
 //? A small code in a large photo is lost once the photo is scaled down, and a large one is found faster in a small one.
 const pictureSides = [1600, 4096];
 
-/** Finds codes in a drawn picture: with the browser's own detector where it reads every format asked for, else in the page. */
+/**
+ * Finds codes in a drawn picture: with the browser's own detector where it reads every format asked for, then with Vision
+ * in Apple's apps, else in the page.
+ */
 export class BarcodeReader {
   //? On Android the detector may lean on Play services, so it can be there and still fail at every call.
   static #isDetectorBroken = false;
+  static #isVisionBroken = false;
   readonly #formats: readonly BarcodeFormat[];
   #detector: Promise<Detector | null> | null = null;
+  #vision: Promise<Vision | null> | null = null;
+  #isByVision = false;
 
   constructor(formats: readonly BarcodeFormat[]) {
     this.#formats = formats;
   }
 
+  /** Whether Vision read the last picture, which takes none of the page's own time. */
+  get isByVision() {
+    return this.#isByVision;
+  }
+
   async read(canvas: HTMLCanvasElement): Promise<Barcode[]> {
-    const detected = await this.#detect(canvas);
-    if (detected) return detected;
+    const found = (await this.#detect(canvas)) ?? (await this.#look(canvas));
+    if (found) return found;
     const pen = canvas.getContext("2d", { willReadFrequently: true });
     if (!pen) return [];
     const decode = await loadPageDecoder();
@@ -65,6 +77,22 @@ export class BarcodeReader {
       return codes.flatMap(({ rawValue, format }) => barcodeOf(format, rawValue, this.#formats) ?? []);
     } catch {
       BarcodeReader.#isDetectorBroken = true;
+      return null;
+    }
+  }
+
+  async #look(canvas: HTMLCanvasElement): Promise<Barcode[] | null> {
+    if (BarcodeReader.#isVisionBroken) return null;
+    try {
+      this.#vision ??= openVision();
+      const look = await this.#vision;
+      if (!look) return null;
+      const codes = await look(canvas, this.#formats);
+      this.#isByVision = true;
+      return codes.flatMap(({ value, format }) => barcodeOf(format, value, this.#formats) ?? []);
+    } catch {
+      BarcodeReader.#isVisionBroken = true;
+      this.#isByVision = false;
       return null;
     }
   }

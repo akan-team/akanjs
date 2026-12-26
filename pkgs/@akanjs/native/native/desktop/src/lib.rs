@@ -66,6 +66,8 @@ mod activity;
 #[cfg(target_os = "macos")]
 mod autostart;
 #[cfg(target_os = "macos")]
+mod barcode;
+#[cfg(target_os = "macos")]
 mod biometric;
 #[cfg(target_os = "macos")]
 mod keychain;
@@ -2436,6 +2438,10 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         }
       }
       Event::UserEvent(UserEvent::Shell { id, json }) => {
+        #[cfg(target_os = "macos")]
+        if barcode::shell_op(id, &json) {
+          return;
+        }
         if windows.external_async(id, &json) {
           return;
         }

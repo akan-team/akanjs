@@ -45,6 +45,7 @@ const PLUGINS = [
   "sqlite",
   "http",
   "print",
+  "barcode",
 ];
 
 export default defineConfig({

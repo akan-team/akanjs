@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 
 import type { BarcodeFormat } from "./barcodeFormats";
 import { drawnCode } from "./barcodePictures.fixture";
@@ -8,6 +9,7 @@ const canvas = {
   width: qr.width,
   height: qr.height,
   getContext: () => ({ getImageData: () => qr }),
+  toBlob: (done: BlobCallback) => done(new Blob(["a small jpeg"])),
 } as unknown as HTMLCanvasElement;
 
 const detected = { formats: [] as string[], calls: 0 };
@@ -24,6 +26,23 @@ const installDetector = (known: string[], detect: () => Promise<{ rawValue: stri
   }
   Object.assign(globalThis, { BarcodeDetector });
 };
+type Read = (args: unknown) => { codes: { value: string; format: BarcodeFormat }[] };
+let host: MockHost | null = null;
+const installVision = (platform: "ios" | "macos" | "android", read?: Read) => {
+  Object.assign(globalThis, {
+    FileReader: class {
+      result = "";
+      onload: (() => void) | null = null;
+      readAsDataURL(blob: Blob) {
+        void blob.text().then((text) => {
+          this.result = `data:image/jpeg;base64,${btoa(text)}`;
+          this.onload?.();
+        });
+      }
+    },
+  });
+  host = installMockHost({ platform, plugins: read ? { barcode: { methods: { read } } } : {} });
+};
 const fromPage = [{ value: "from the page decoder", format: "qr_code" as BarcodeFormat }];
 
 //? Whether the detector failed is kept for the page's life, so each test takes the module anew.
@@ -36,6 +55,9 @@ beforeEach(async () => {
 });
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "BarcodeDetector");
+  Reflect.deleteProperty(globalThis, "FileReader");
+  host?.uninstall();
+  host = null;
   mock.restore();
 });
 
@@ -69,6 +91,42 @@ describe("BarcodeReader", () => {
     ]);
     expect(await new BarcodeReader(["upc_a"]).read(canvas)).toEqual([{ value: "036000291452", format: "upc_a" }]);
     expect(detected.formats).toEqual(["ean_13"]);
+  });
+
+  test("asks Vision in an iOS or macOS app that has the plugin", async () => {
+    for (const platform of ["ios", "macos"] as const) {
+      const asked: unknown[] = [];
+      installVision(platform, (args) => {
+        asked.push(args);
+        return { codes: [{ value: "0036000291452", format: "ean_13" }] };
+      });
+      const reader = new BarcodeReader(["upc_a", "qr_code"]);
+      expect(reader.isByVision).toBe(false);
+      expect(await reader.read(canvas)).toEqual([{ value: "036000291452", format: "upc_a" }]);
+      expect(reader.isByVision).toBe(true);
+      expect(asked).toEqual([{ picture: btoa("a small jpeg"), formats: ["upc_a", "qr_code"] }]);
+      host?.uninstall();
+    }
+  });
+
+  test("decodes in the page of an app without the plugin, and on Android", async () => {
+    installVision("ios");
+    expect(await new BarcodeReader(["qr_code"]).read(canvas)).toEqual(fromPage);
+    host?.uninstall();
+    installVision("android", () => ({ codes: [] }));
+    expect(await new BarcodeReader(["qr_code"]).read(canvas)).toEqual(fromPage);
+  });
+
+  test("Vision that fails once is not asked again on this page", async () => {
+    let calls = 0;
+    installVision("ios", () => {
+      calls += 1;
+      throw new Error("Vision did not read the picture");
+    });
+    const reader = new BarcodeReader(["qr_code"]);
+    expect(await reader.read(canvas)).toEqual(fromPage);
+    expect(await new BarcodeReader(["qr_code"]).read(canvas)).toEqual(fromPage);
+    expect([calls, reader.isByVision]).toEqual([1, false]);
   });
 
   test("a file that is no picture is refused by name", async () => {
