@@ -2,6 +2,7 @@ import { adapt } from "../adapt";
 import {
   type LlmAccepts,
   type LlmAdaptor,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   llmProviderOf,
@@ -56,6 +57,10 @@ export class OpenaiLlm
 
   get accepts(): LlmAccepts | undefined {
     return OpenaiLlm.acceptsOf(this.llmOption);
+  }
+
+  get fileSource(): LlmFileSource {
+    return { host: this.#host, origins: this.llmOption.fileOrigins };
   }
 
   /**

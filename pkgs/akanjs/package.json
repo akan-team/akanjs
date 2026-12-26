@@ -1,6 +1,6 @@
 {
   "name": "akanjs",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "sourceType": "module",
   "type": "module",
   "publishConfig": {
@@ -149,6 +149,11 @@
       "import": "./server/lifecycle/buildEnv.ts",
       "types": "./server/lifecycle/buildEnv.ts",
       "default": "./server/lifecycle/buildEnv.ts"
+    },
+    "./server/lifecycle/fetchCap": {
+      "import": "./server/lifecycle/fetchCap.ts",
+      "types": "./server/lifecycle/fetchCap.ts",
+      "default": "./server/lifecycle/fetchCap.ts"
     },
     "./server/lifecycle/envProfile": {
       "import": "./server/lifecycle/envProfile.ts",

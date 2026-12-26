@@ -952,6 +952,15 @@ export const errorCodes: ErrorCodeData = {
     {
       codes: ["requestFailed"],
       byStatus: false,
+      statusCode: 500,
+      error: "RestRequestError",
+      forwarded: false,
+      wire: true,
+      file: "common/restRequestError.ts",
+    },
+    {
+      codes: ["requestFailed"],
+      byStatus: false,
       statusCode: 502,
       error: "AkanError",
       forwarded: false,

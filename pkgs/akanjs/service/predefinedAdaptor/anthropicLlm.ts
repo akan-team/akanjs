@@ -24,6 +24,7 @@ import {
   type AgentWireToolResult,
   type LlmAccepts,
   type LlmAdaptor,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   llmProviderOf,
@@ -119,6 +120,10 @@ export class AnthropicLlm
   get #cache(): boolean {
     const { cache, body, host } = this.llmOption;
     return cache ?? (!body && (!host || llmProviderOf(host) === llmProviderOf(AnthropicLlm.defaultHost)));
+  }
+
+  get fileSource(): LlmFileSource {
+    return { host: this.#host, origins: this.llmOption.fileOrigins };
   }
 
   async chat(

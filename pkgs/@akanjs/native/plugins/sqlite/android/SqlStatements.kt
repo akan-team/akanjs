@@ -83,13 +83,13 @@ object SqlStatements {
         return if (state > 1) count + 1 else count
     }
 
-    /** [sql] from its first word on: SQLite passes over white space, comments and empty statements before it. */
+    /** [sql] from its first word on: SQLite passes over white space, a byte order mark, comments and empty statements. */
     fun fromFirstWord(sql: String): String {
         val n = sql.length
         var i = 0
         while (i < n) {
             i = when {
-                sql[i] == ';' || sql[i] == ' ' || sql[i] == '\r' || sql[i] == '\t' || sql[i] == '\n' || sql[i] == '\u000c' -> i + 1
+                sql[i] in " \t\n\u000c\r;\uFEFF" -> i + 1
                 sql.startsWith("/*", i) -> sql.indexOf("*/", i + 2).let { if (it < 0) n else it + 2 }
                 sql.startsWith("--", i) -> sql.indexOf('\n', i + 2).let { if (it < 0) n else it + 1 }
                 else -> return sql.substring(i)
@@ -145,11 +145,14 @@ object SqlStatements {
      * writes one anywhere, past the filesystem plugin's scopes (src/common.ts refusedStatement).
      */
     fun refused(sql: String): String? {
-        val w = words(sql)
-        var i = 0
-        if (w.getOrNull(i) == "explain") i += if (w.getOrNull(i + 1) == "query" && w.getOrNull(i + 2) == "plan") 3 else 1
-        if (w.getOrNull(i) == "attach") return "ATTACH is not allowed: open every database with open()"
-        if (w.getOrNull(i) == "vacuum" && w.drop(i + 1).contains("into")) return "VACUUM INTO is not allowed: it writes a file outside the database"
+        val text = fromFirstWord(sql)
+        if (text.isEmpty()) return null
+        val w = words(text)
+        val i = if (w.firstOrNull() != "explain") 0 else if (w.getOrNull(1) == "query" && w.getOrNull(2) == "plan") 3 else 1
+        val word = w.getOrElse(i) { "explain" }
+        if (text[0] !in 'A'..'Z' && text[0] !in 'a'..'z' || !word.all { it in 'a'..'z' }) return "sql must begin with a word"
+        if (word == "attach") return "ATTACH is not allowed: open every database with open()"
+        if (word == "vacuum" && w.drop(i + 1).any { it != "main" && it != "temp" }) return "VACUUM INTO is not allowed: it writes a file outside the database"
         return null
     }
 }

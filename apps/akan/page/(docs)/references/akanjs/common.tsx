@@ -316,8 +316,8 @@ export default page()
         key: "headers",
         type: "HeadersInit",
         desc: l.trans({
-          en: "Sent with every request, and a call's own `headers` win on a clash.",
-          ko: "모든 요청에 실리며, 호출에서 준 `headers`와 겹치면 호출 쪽을 씁니다.",
+          en: "Sent to the server of `baseUrl` only; a call's own `headers` go to any address and win on a clash.",
+          ko: "`baseUrl`의 서버에만 보냅니다. 호출에서 준 `headers`는 어느 주소로든 가고, 겹치면 호출 쪽을 씁니다.",
         }),
       },
       {
