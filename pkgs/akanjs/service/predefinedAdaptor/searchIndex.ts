@@ -417,6 +417,11 @@ export class SearchIndex {
           await this.#owner.setMeta(SCHEMA_META_KEY, hash);
           return true;
         });
+      } catch (error) {
+        //? Another server put it in place after the look above, or a start began it anew.
+        const held = await replacement.begunFor(hash);
+        if (held === begun) throw error;
+        return !held;
       } finally {
         await this.#releaseLock(REPLACE_LOCK_REF);
       }

@@ -231,6 +231,41 @@ describe("a new search index beside the one in place", () => {
     });
   });
 
+  test("is taken as it is by a server that looks for the rest while another puts it in place", async () => {
+    await open("unicode61");
+    const late = await start(TOKENIZER.next);
+    const first = await start(TOKENIZER.next);
+    const connection = late.database.getConnection();
+    let isSwapped = false;
+    const spied = spyOn(late.database, "getConnection").mockReturnValue(
+      Object.assign(Object.create(connection), {
+        prepare: (sql: string) => {
+          const statement = connection.prepare(sql);
+          if (isSwapped || !/^SELECT 1 FROM "_akan_meta" WHERE "key" LIKE/.test(sql)) return statement;
+          isSwapped = true;
+          return Object.assign(Object.create(statement), {
+            get: async (...params: unknown[]) => {
+              const claimed = await statement.get(...params);
+              await first.look();
+              return claimed;
+            },
+          });
+        },
+      }),
+    );
+    await late.look();
+    expect([await inPlace(), warned]).toEqual([[`search_fts: ${TOKENIZER.next}`], []]);
+    spied.mockRestore();
+    expect([isSwapped, await foundOf(late.store, TEAMS[0])]).toEqual([true, ROWS / 2]);
+    const plan = late.database
+      .getSearchIndex()
+      ?.join(
+        { ref: "searchSwap", text: "kenny", prefix: false, columns: undefined, weights: [10, 1, 3, 0] },
+        { team: TEAMS[0] },
+      );
+    expect(plan?.params[0]).toContain(TEAMS[0]);
+  });
+
   describe("and the drop of the one in place", () => {
     const whole = async (store: SqlDocumentStore) => {
       expect([await inPlace(), await found(store), await foundOf(store, TEAMS[0])]).toEqual([
