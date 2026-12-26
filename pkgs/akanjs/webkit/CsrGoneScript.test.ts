@@ -38,6 +38,16 @@ describe("CsrGoneScript.reload", () => {
     expect([asked.length, reloads, claimed()]).toEqual([1, 2, 2]);
   });
 
+  test("asks about a script whose one load brought the old build back, and loads nothing by itself", async () => {
+    expect([await CsrGoneScript.reload(lostOf("rolled"), () => true), reloads]).toEqual([true, 1]);
+
+    const unsure: boolean[] = [];
+    globalThis.__AKAN_ASK_RELOAD__ = (reload, isUnsure) => !!unsure.push(isUnsure) && !!reload && !!asked.push(reload);
+    expect([await CsrGoneScript.reload(lostOf("rolled"), () => true), reloads, unsure]).toEqual([false, 1, [true]]);
+    asked[0]?.();
+    expect(reloads).toBe(2);
+  });
+
   test("asks nobody about a page that was left meanwhile", async () => {
     globalThis.__AKAN_ASK_RELOAD__ = (reload) => !!reload && !!asked.push(reload);
 

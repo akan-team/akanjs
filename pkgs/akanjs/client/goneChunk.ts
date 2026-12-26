@@ -153,15 +153,21 @@ export function claimChunkReload(chunkId: string): boolean {
 }
 
 //? The first 404 whose reload is not claimed yet: a claimed one, a chunk a reload did not fix, would shadow any other.
-const unclaimedGoneKey = (urls: string[], keyOf: (url: string) => string): Promise<string | undefined> =>
+const unclaimedGoneKey = (
+  urls: string[],
+  keyOf: (url: string) => string,
+  spent: string[],
+): Promise<string | undefined> =>
   new Promise((resolve) => {
     let unsettled = urls.length;
     if (!unsettled) resolve(undefined);
     for (const url of urls)
       void statusOf(url).then((status) => {
         unsettled -= 1;
-        if (status === 404 && !isChunkReloadClaimed(keyOf(url))) resolve(keyOf(url));
-        else if (!unsettled) resolve(undefined);
+        const isGone = status === 404;
+        if (isGone && !isChunkReloadClaimed(keyOf(url))) return resolve(keyOf(url));
+        if (isGone) spent.push(keyOf(url));
+        if (!unsettled) resolve(undefined);
       });
   });
 //? The reload list alone cannot stop a 404 a reload does not fix: each load would claim the next chunk, and past 32
@@ -170,6 +176,7 @@ const unclaimedGoneKey = (urls: string[], keyOf: (url: string) => string): Promi
 export const onReloadedPath = () =>
   window.location.pathname === loadedPathname &&
   (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+export const isUnsureReload = (key: string): boolean => onReloadedPath() || isChunkReloadClaimed(key);
 //? A document navigation the router never sees (a plain link, a form post, `location.assign`) fires one of these; they
 //? are heard only while the probe is out, since a `beforeunload` listener used to keep a page out of the bfcache.
 const unloadEvents = ["beforeunload", "pagehide"] as const;
@@ -198,7 +205,10 @@ export const mayBeGoneChunk = (error: unknown): error is Error => isOwnFetchFail
 
 //? Only a 404 says this origin no longer serves the chunk; a network failure, a blocked request or a 5xx can pass. A
 //? named chunk that is served can import a gone one statically, which only the page's failed fetches name.
-/** What `claimChunkReload` counts the gone script behind `error` by; null for any other failure, or once claimed. */
+/**
+ * What `claimChunkReload` counts the gone script behind `error` by; null for any other failure, and for a claimed one
+ * where the page has nobody to ask.
+ */
 export const goneChunkKeyOf = async (error: unknown): Promise<string | null> => {
   if (!isOwnFetchFailure(error) || (onReloadedPath() && !globalThis.__AKAN_ASK_RELOAD__)) return null;
   const { message } = error;
@@ -211,9 +221,12 @@ export const goneChunkKeyOf = async (error: unknown): Promise<string | null> => 
     unloading = true;
   };
   for (const type of unloadEvents) window.addEventListener(type, unload);
+  const spent: string[] = [];
+  //? A deploy in turns can answer the one reload from a server it has not reached, and the old page then stays.
   const key =
-    (await unclaimedGoneKey(named ? [named] : [], () => namedKey)) ??
-    (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `${namedKey} ${gone}`));
+    (await unclaimedGoneKey(named ? [named] : [], () => namedKey, spent)) ??
+    (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `${namedKey} ${gone}`, spent)) ??
+    (globalThis.__AKAN_ASK_RELOAD__ ? spent[0] : undefined);
   for (const type of unloadEvents) window.removeEventListener(type, unload);
   return key && !unloading ? key : null;
 };
