@@ -1262,8 +1262,8 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
             name: "useBarcode().scan",
             type: "({ formats? }?) => Promise<Barcode | null>",
             desc: l.trans({
-              en: "Opens the camera over the whole page and resolves the first code, or `null` once it is closed or another page opens.",
-              ko: "카메라를 전체 화면으로 열어 첫 코드를 돌려주고, 닫거나 다른 페이지로 넘어가면 `null`을 돌려줍니다.",
+              en: "The first code the full-screen camera sees, or `null` once closed or left. An iOS app shows the system's screen.",
+              ko: "카메라를 전체 화면으로 열어 첫 코드를, 닫거나 페이지를 떠나면 `null`을 돌려줍니다. iOS 앱에서는 시스템의 스캔 화면이 열립니다.",
             }),
           },
           {
@@ -1309,6 +1309,22 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
               <>
                 <strong>카메라를 허용해 두어야 합니다.</strong> 앱에는{" "}
                 <code>{'native: { permissions: ["barcode"] }'}</code>를 적고, 웹 페이지는 <code>https</code>여야 합니다.
+              </>
+            ),
+          }),
+          l.trans({
+            en: (
+              <>
+                <strong>An iOS or macOS app reads with Apple's own reader,</strong> which that permission brings. An app
+                that only calls <code>read()</code> names <code>{'native: { plugins: ["barcode"] }'}</code> and asks for
+                no camera. An iPhone older than the XS opens the page's own screen for <code>scan()</code>.
+              </>
+            ),
+            ko: (
+              <>
+                <strong>iOS와 macOS 앱은 Apple의 인식기로 읽으며,</strong> 위 권한이 함께 넣어 줍니다.{" "}
+                <code>read()</code>만 쓰는 앱은 <code>{'native: { plugins: ["barcode"] }'}</code>를 적으면 카메라를 묻지
+                않습니다. XS보다 오래된 iPhone에서는 <code>scan()</code>이 페이지의 화면을 엽니다.
               </>
             ),
           }),

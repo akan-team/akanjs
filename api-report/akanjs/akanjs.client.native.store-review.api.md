@@ -4,8 +4,14 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 
 ```ts
 /** @internal */
+export interface StorePageOptions {
+    productId: string;
+}
+
+/** @internal */
 export interface StoreReviewApi {
     request(): Promise<StoreReviewResult>;
+    openPage(options: StorePageOptions): Promise<void>;
 }
 
 /** @internal */
