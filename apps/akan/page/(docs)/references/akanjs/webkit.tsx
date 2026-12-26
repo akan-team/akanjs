@@ -79,6 +79,14 @@ export default page()
         }),
       },
       {
+        name: "useIncoming",
+        href: "/cheatsheet/mobile/incoming",
+        desc: l.trans({
+          en: "The text, links and files other apps shared with this one, for the signed-in account.",
+          ko: "다른 앱이 이 앱에 공유한 텍스트, 링크, 파일을 로그인한 계정 기준으로 돌려줍니다.",
+        }),
+      },
+      {
         name: "usePushNotification",
         href: "#usePushNotification",
         desc: l.trans({

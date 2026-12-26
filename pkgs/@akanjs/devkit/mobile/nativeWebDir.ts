@@ -39,10 +39,11 @@ export class NativeWebDir {
 
   //* A bundle's own code names the global and a single-file document inlines it, so only the tag marks an injection;
   //* it goes first in <head>, ahead of every script, because the page reads it as it boots.
-  //? The servers `setServerOrigin` may switch to ride in the page, not the shell, so an update can change them.
+  //? The servers `setServerOrigin` may switch to and the page for what other apps send ride in the page, not the shell,
+  //? so an update can change them.
   static injectTarget(
     html: string,
-    target: Pick<AkanNativeTarget, "name" | "basePath" | "indexPath">,
+    target: Pick<AkanNativeTarget, "name" | "basePath" | "indexPath" | "incoming">,
     allowedServerOrigins: string[] = [],
   ) {
     if (html.includes(NativeWebDir.#targetTag)) return html;
@@ -51,6 +52,7 @@ export class NativeWebDir {
       name: target.name,
       basePath,
       indexPath: target.indexPath,
+      ...(target.incoming ? { incomingPage: target.incoming.page } : {}),
       ...(allowedServerOrigins.length ? { allowedServerOrigins } : {}),
     })};</script>`;
     const head = /<head(?:\s[^<>]*)?>/i.exec(html);

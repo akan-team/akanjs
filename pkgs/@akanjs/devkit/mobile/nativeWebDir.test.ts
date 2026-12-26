@@ -42,6 +42,13 @@ describe("NativeWebDir", () => {
     expect(NativeWebDir.injectTarget("<html><head></head></html>", target, [])).not.toContain("allowedServerOrigins");
   });
 
+  test("names the page for what other apps send", () => {
+    const incoming = { page: "/incoming", share: { text: true } };
+    expect(NativeWebDir.injectTarget("<html><head></head></html>", { ...target, incoming })).toContain(
+      `"indexPath":"/home","incomingPage":"/incoming"};`,
+    );
+  });
+
   test("puts the page of background.ts beside the app's own, with the same target", async () => {
     const root = await makeTempRoot();
     await write(path.join(root, "dist/csr/admin.html"), "<html><head></head><body>app</body></html>");

@@ -1247,6 +1247,17 @@ describe("AkanAppConfig", () => {
     ).not.toThrow();
   });
 
+  test("what other apps may send names the page that shows it", () => {
+    const make = (incoming: object) => () =>
+      new AkanAppConfig(app, [], packageJson, { native: { incoming } } as never, baseDevEnv);
+    expect(make({ share: { text: true } })).toThrow("native.incoming in apps/portal/akan.config.ts has no page");
+    expect(make({ page: "incoming", share: { text: true } })).toThrow("has no page");
+    expect(make({ page: "/incoming", share: { images: true } })).toThrow(
+      "native.incoming.share.images in apps/portal/akan.config.ts is not a native setting. Known: text, links, files, maxFiles.",
+    );
+    expect(make({ page: "/incoming", share: { text: true } })).not.toThrow();
+  });
+
   test("the key check knows every setting the native config types declare", () => {
     const unlisted: [
       Unlisted<AkanNativeSettings, typeof nativeKeys.native>,
@@ -1258,9 +1269,11 @@ describe("AkanAppConfig", () => {
       Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
+      Unlisted<NonNullable<AkanNativeSettings["incoming"]>, typeof nativeKeys.incoming>,
+      Unlisted<NonNullable<AkanNativeSettings["incoming"]>["share"], typeof nativeKeys.incomingShare>,
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
-    ] extends [never, never, never, never, never, never, never, never, never, never, never]
+    ] extends [never, never, never, never, never, never, never, never, never, never, never, never, never]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");
