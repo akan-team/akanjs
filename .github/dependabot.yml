@@ -87,6 +87,9 @@ updates:
       # The version wry, tao and webview2-com use: a newer one is a second copy, whose types do not fit theirs.
       - dependency-name: windows
         versions: [">=0.63"]
+      # Goes with windows: the code its #[implement] writes compiles against the same version only.
+      - dependency-name: windows-core
+        versions: [">=0.63"]
       # The version wry 0.57 pins; 2 comes with wry 0.58, tao 0.38 and gtk 0.19 together.
       - dependency-name: javascriptcore-rs
         versions: [">=2"]
