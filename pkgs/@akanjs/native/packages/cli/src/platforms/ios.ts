@@ -19,6 +19,7 @@ import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
 import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
+import { healthPlist } from "../lib/health.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import { extensionBundleId, type IosExtension, neededAppId } from "../lib/ios-extension.ts";
 import {
@@ -213,6 +214,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
         {
           ...permissionPlist(config.permissions, "ios", config.app.name),
           ...localNetworkPlist(config.localNetwork, config.app.name),
+          ...healthPlist(config.health, config.app.name),
         },
         { base, app: config.native?.ios?.infoPlist, owned: IOS_OWNED_KEYS },
       ),
@@ -357,6 +359,7 @@ export async function iosAppInfo(
   assets: Awaited<ReturnType<typeof compileAssets>>,
 ): Promise<Record<string, PlistValue>> {
   const { config } = ctx.project;
+  const externalSchemes = config.security?.shell?.externalSchemes ?? [];
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
   // UILaunchScreen (without it the app runs letterboxed at 320×480). The rest is recommended.
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
@@ -399,6 +402,8 @@ export async function iosAppInfo(
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
+    // canOpenURL answers false for a scheme the app does not list.
+    ...(externalSchemes.length ? { LSApplicationQueriesSchemes: externalSchemes } : {}),
     ...appExtensionEntries(config, iosAppId(ctx), ctx.project.plugins),
     ...senderEntries(config),
     ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),

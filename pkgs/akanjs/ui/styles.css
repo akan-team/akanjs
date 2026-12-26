@@ -261,6 +261,51 @@ body.akan-mobile-document {
   z-index: 2000;
 }
 
+/* On paper the frame is as long as its page: the pages stacked under it stay out, and its bars stand once, at the top
+   and at the end. `!important` is for the frame's inline styles. The mark is of @akanjs/native/print, which lays out
+   what is around the one element it prints by itself. */
+@media print {
+  html.akan-mobile-document,
+  body.akan-mobile-document {
+    position: static;
+    height: auto;
+    overflow: visible !important;
+  }
+
+  .akan-csr-frame:not([data-akan-native-print]) {
+    position: relative;
+    height: auto;
+    overflow: visible;
+  }
+
+  .akan-csr-frame:not([data-akan-native-print]) > * > [data-page-type]:not([data-page-type="current"]),
+  .akan-csr-frame:not([data-akan-native-print]) > :is(#topSafeArea, #bottomSafeArea) {
+    display: none !important;
+  }
+
+  .akan-csr-frame:not([data-akan-native-print]) > #pageContainers > [data-page-type="current"] {
+    position: static !important;
+    width: auto;
+    height: auto !important;
+    transform: none !important;
+  }
+
+  .akan-csr-frame:not([data-akan-native-print]) > #pageContainers > [data-page-type="current"] > .akan-page-content {
+    height: auto !important;
+    overflow: clip visible !important;
+    transform: none !important;
+  }
+
+  .akan-csr-frame:not([data-akan-native-print]) > .akan-frame-chrome {
+    position: absolute;
+  }
+
+  .akan-csr-frame:not([data-akan-native-print]) > :is(#bottomInsetContainer, #keyboardInsetContainer) {
+    top: auto !important;
+    bottom: 0 !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .akan-mobile-frame #pageContainers,
   .akan-mobile-frame .akan-frame-chrome,

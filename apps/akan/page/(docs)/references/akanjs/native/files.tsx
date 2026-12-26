@@ -236,16 +236,22 @@ const { data } = await filesystem.readFile({ ...note, encoding: "utf8" });`}
             l.trans({
               en: (
                 <span>
-                  <strong>The base `documents` is closed in an app.</strong> A call with it answers `NOT_ALLOWED`. Let
-                  the person choose the place with `filePicker.saveFile` instead.
+                  <strong>The base `documents` opens with `native.documentPaths`.</strong> On a computer it is the
+                  person's own folder, so name your part of it: `["My App/**"]`. `["**"]` is all of it. Any other path
+                  answers `NOT_ALLOWED`, and so does a name that starts with a dot.
                 </span>
               ),
               ko: (
                 <span>
-                  <strong>기준 폴더 `documents`는 앱에서 막혀 있습니다.</strong> 쓰면 `NOT_ALLOWED`로 끝납니다. 대신
-                  `filePicker.saveFile`로 사용자가 저장할 곳을 고르게 합니다.
+                  <strong>기준 폴더 `documents`는 `native.documentPaths`로 엽니다.</strong> 컴퓨터에서는 사용자의 문서
+                  폴더이므로 앱이 쓸 곳만 `["My App/**"]`처럼 적습니다. `["**"]`면 전체입니다. 그 밖의 경로와 점으로
+                  시작하는 이름은 `NOT_ALLOWED`로 끝납니다.
                 </span>
               ),
+            }),
+            l.trans({
+              en: "An iPhone shows that folder in Files once `native.ios.infoPlist` sets `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` to `true`.",
+              ko: "iPhone의 파일 앱에 그 폴더를 보이려면 `native.ios.infoPlist`에 `UIFileSharingEnabled`와 `LSSupportsOpeningDocumentsInPlace`를 `true`로 적습니다.",
             }),
             l.trans({
               en: "Leave `encoding` out for a big file: its content then never passes through the page.",
@@ -434,6 +440,26 @@ for (const file of files) {
               }),
             },
           ]}
+          notes={[
+            l.trans({
+              en: (
+                <span>
+                  <strong>It reaches the servers your page may call (`native.csp`).</strong> Every `https` one is open,
+                  and so is the server a desktop app carries. Any other address answers `NOT_ALLOWED`.
+                </span>
+              ),
+              ko: (
+                <span>
+                  <strong>페이지가 요청할 수 있는 서버(`native.csp`)에 닿습니다.</strong> 모든 `https` 서버와 데스크톱
+                  앱에 든 서버가 열려 있습니다. 그 밖의 주소는 `NOT_ALLOWED`로 끝납니다.
+                </span>
+              ),
+            }),
+            l.trans({
+              en: 'Name another server or program with its port: `csp: { "connect-src": ["http://192.168.0.20:8080"] }`.',
+              ko: '다른 서버나 프로그램은 `csp: { "connect-src": ["http://192.168.0.20:8080"] }`처럼 포트까지 적습니다.',
+            }),
+          ]}
         />
         <NativeFeature
           id="clipboard"
@@ -551,9 +577,30 @@ if (value) await share.share({ title: "Akan.js", url: "https://akanjs.com" });`}
             },
             { key: "done({ id })", desc: l.trans({ en: "Takes one off the list.", ko: "하나를 목록에서 뺍니다." }) },
             {
+              key: "setTargets({ targets })",
+              desc: l.trans({
+                en: "Chats or people the share sheet shows above the apps. The one tapped is the item's `target`.",
+                ko: "공유 목록에서 앱보다 위에 보일 대화나 사람입니다. 누른 것이 항목의 `target`으로 옵니다.",
+              }),
+            },
+            {
               key: "changed",
               desc: l.trans({ en: "The list changed: read it again.", ko: "목록이 바뀌었으니 다시 읽습니다." }),
             },
+          ]}
+          notes={[
+            l.trans({
+              en: 'An installed web app takes files once its manifest names their types: `shareTarget("/incoming", { files: ["image/*"] })`. They stay in the browser and never reach your server.',
+              ko: '설치한 웹 앱은 매니페스트에 타입을 적어야 파일을 받습니다: `shareTarget("/incoming", { files: ["image/*"] })`. 파일은 서버로 가지 않고 브라우저에 남습니다.',
+            }),
+            l.trans({
+              en: "The share sheet of an iPhone and a Mac only saves the item. A Mac app that runs lists it at once, any other the next time it opens.",
+              ko: "iPhone과 Mac의 공유 목록은 저장만 합니다. 실행 중인 Mac 앱에는 바로 나타나고, 아니면 다음에 앱을 열 때 나타납니다.",
+            }),
+            l.trans({
+              en: "The targets last until the person signs out. Check a `target` on the server: they may have left that chat.",
+              ko: "`setTargets`의 목록은 로그아웃하면 사라집니다. 그 사이 대화에서 나갔을 수 있으니 `target`은 서버에서 확인합니다.",
+            }),
           ]}
         />
         <NativeFeature
@@ -594,15 +641,15 @@ if (value) await share.share({ title: "Akan.js", url: "https://akanjs.com" });`}
             {
               key: "sendFile({ file, printer, copies })",
               desc: l.trans({
-                en: "The same for a PDF. `send` calls it for you.",
-                ko: "PDF를 바로 보냅니다. `send`가 대신 부릅니다.",
+                en: "The same for a PDF, once `desktop.print.sendFile` is true in the config. `send` calls it for you.",
+                ko: "PDF를 바로 보냅니다. 설정의 `desktop.print.sendFile`이 true여야 합니다. `send`가 대신 부릅니다.",
               }),
             },
             {
               key: "sendRaw({ data, printer })",
               desc: l.trans({
-                en: "Bytes in the printer's own language.",
-                ko: "프린터가 직접 읽는 바이트를 보냅니다.",
+                en: "Bytes in the printer's own language, once `desktop.print.sendRaw` is true in the config.",
+                ko: "프린터가 직접 읽는 바이트를 보냅니다. 설정의 `desktop.print.sendRaw`가 true여야 합니다.",
               }),
             },
             {
@@ -644,14 +691,14 @@ await opener.openUrl({ url: "tel:+82212345678" });`}
             l.trans({
               en: (
                 <span>
-                  <strong>Other schemes are refused.</strong> `https:`, `mailto:` and `tel:` are open; anything more
-                  goes into `native.openUrls`, or the call answers `NOT_ALLOWED`.
+                  <strong>Another app's scheme is named in `native.openUrls`.</strong> The list replaces the default, so
+                  keep what you still open: `["https://*:*", "mailto:*", "tel:*", "sms:*"]`.
                 </span>
               ),
               ko: (
                 <span>
-                  <strong>다른 스킴은 막혀 있습니다.</strong> `https:`, `mailto:`, `tel:`만 열려 있습니다. 더 필요하면
-                  `native.openUrls`에 적습니다. 적지 않으면 `NOT_ALLOWED`로 끝납니다.
+                  <strong>다른 앱의 스킴은 `native.openUrls`에 적습니다.</strong> 목록이 기본값을 대신하므로, 계속 열
+                  것도 함께 적습니다. 예: `["https://*:*", "mailto:*", "tel:*", "sms:*"]`.
                 </span>
               ),
             }),
@@ -741,16 +788,16 @@ const code = new URL(url).searchParams.get("code");`}
           id="http"
           title="HTTP"
           desc={l.trans({
-            en: "A request the app sends instead of the page, meant for servers that refuse a page's `fetch`. Apps cannot use it: no setting of `akan.config.ts` opens an address for it.",
-            ko: "페이지 대신 앱이 보내는 요청입니다. 페이지의 `fetch`를 받지 않는 서버를 위한 것이지만 앱에서는 쓸 수 없습니다. 주소를 열어 주는 설정이 `akan.config.ts`에 없습니다.",
+            en: "A request the app sends instead of the page, for a server that refuses a page's `fetch`. It reaches the servers your page may call (`native.csp`): every `https` one, unless you say otherwise.",
+            ko: "페이지 대신 앱이 보내는 요청입니다. 페이지의 `fetch`를 받지 않는 서버에 씁니다. 페이지가 요청할 수 있는 서버(`native.csp`)에 닿으며, 따로 정하지 않으면 모든 `https` 서버입니다.",
           })}
           calls={[
             {
               key: "request({ url, method, headers, body, responseType })",
               type: "{ status, headers, data }",
               desc: l.trans({
-                en: "Answers in a browser alone, and there under the same rules as `fetch`.",
-                ko: "브라우저에서만 답하며, 그때도 `fetch`와 같은 규칙을 따릅니다.",
+                en: "Answers any status, 404 too. `responseType` is `text`, `json` or `base64`.",
+                ko: "404를 포함해 어떤 상태든 답합니다. `responseType`은 `text`, `json`, `base64`입니다.",
               }),
             },
             {
@@ -761,20 +808,34 @@ const code = new URL(url).searchParams.get("code");`}
               }),
             },
           ]}
+          code={`import { http } from "akanjs/client/native/http";
+
+const { status, data } = await http.request({
+  url: "https://printer.example/status",
+  responseType: "json",
+});`}
           notes={[
             l.trans({
               en: (
                 <span>
-                  <strong>Ask your server to call the other one.</strong> An endpoint of your app may reach any address,
-                  and `transfers` moves files to and from the ones your page may reach.
+                  <strong>The page can read every answer of those servers.</strong> No CORS rule holds it back, and
+                  `csp: false` opens every address. To allow fewer, write the whole policy as a string in `native.csp`.
                 </span>
               ),
               ko: (
                 <span>
-                  <strong>다른 서버는 내 서버가 부르게 합니다.</strong> 앱의 endpoint는 어느 주소든 부를 수 있습니다.
-                  페이지가 닿는 주소와 파일을 주고받을 때는 `transfers`를 씁니다.
+                  <strong>페이지는 그 서버들의 답을 모두 읽을 수 있습니다.</strong> CORS가 막아 주지 않으며, `csp:
+                  false`면 모든 주소가 열립니다. 서버를 줄이려면 `native.csp`에 정책 전체를 문자열로 적습니다.
                 </span>
               ),
+            }),
+            l.trans({
+              en: 'A server without `https` is named: `csp: { "connect-src": ["http://192.168.0.20:8080"] }`. By default a phone refuses plain `http`, with `PERMISSION_DENIED`.',
+              ko: '`https`가 아닌 서버는 `csp: { "connect-src": ["http://192.168.0.20:8080"] }`처럼 적습니다. 폰은 기본으로 `http`를 막아 `PERMISSION_DENIED`로 끝냅니다.',
+            }),
+            l.trans({
+              en: "It keeps no cookies, and a redirect to a server that is not listed answers `NOT_ALLOWED` too. Call the server a desktop app carries with `fetch`.",
+              ko: "쿠키를 간직하지 않습니다. 목록에 없는 서버로 가는 리다이렉트도 `NOT_ALLOWED`로 끝납니다. 데스크톱 앱에 든 서버는 `fetch`로 부릅니다.",
             }),
           ]}
         />

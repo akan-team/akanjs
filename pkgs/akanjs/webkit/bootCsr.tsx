@@ -51,6 +51,8 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
   CsrPageErrors.listen();
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
+  //? A page scrolls in its own box: on the way back a browser would only take that box to the address's `#section` again.
+  window.history.scrollRestoration = "manual";
   initializeMobileTargetFromSearch();
   if (csrLocation.pathname === "/404") return;
 

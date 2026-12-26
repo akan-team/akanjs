@@ -49,12 +49,10 @@ const installWindow = ({
   href = "https://example.test/en/home?tab=a#hash",
   assign,
   replace,
-  getElementById,
 }: {
   href?: string;
   assign?: (href: string) => void;
   replace?: (href: string) => void;
-  getElementById?: (id: string) => { offsetTop: number } | null;
 } = {}) => {
   const url = new URL(href);
   const body = { style: {} } as HTMLBodyElement;
@@ -64,7 +62,7 @@ const installWindow = ({
     documentElement: fakeElement("html"),
     defaultView: null,
     createElement: fakeElement,
-    getElementById: getElementById ?? (() => null),
+    getElementById: () => null,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   } as unknown as Document;
@@ -295,12 +293,9 @@ describe("routing and history hooks", () => {
     hook.unmount();
   });
 
-  test("useHistory tracks forward/back state, caches route locations, and reads hash scroll", async () => {
+  test("useHistory tracks forward/back state, caches route locations, and keeps where each was left", async () => {
     const { useHistory } = await import("./useHistory");
-    installWindow({
-      href: "https://example.test/en/home",
-      getElementById: (id) => (id === "target" ? { offsetTop: 77 } : null),
-    });
+    installWindow({ href: "https://example.test/en/home" });
     const firstLocation = {
       href: "/en/home",
       pathname: "/en/home",
@@ -338,7 +333,15 @@ describe("routing and history hooks", () => {
     expect(hook.current.history.current.type).toBe("back");
     expect(hook.current.history.current.idx).toBe(0);
     expect(hook.current.getNextLocation()).toBe(replacement);
-    expect(hook.current.getScrollTop(hashLocation)).toBe(77);
+    expect(hook.current.getScrollTop(hashLocation)).toBeNull();
+
+    hook.current.setHistoryForward({ type: "push", location: hashLocation });
+    hook.current.setHistoryBack({ type: "back", location: hashLocation, scrollTop: 640 });
+    expect(hook.current.getScrollTop(hashLocation)).toBe(640);
+    hook.current.setHistoryForward({ type: "popForward", location: firstLocation });
+    expect(hook.current.getScrollTop(hashLocation)).toBe(640);
+    hook.current.setHistoryForward({ type: "push", location: hashLocation });
+    expect(hook.current.getScrollTop(hashLocation)).toBeNull();
     hook.unmount();
   });
 

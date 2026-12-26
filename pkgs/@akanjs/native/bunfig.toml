@@ -1,0 +1,2 @@
+[test]
+preload = ["../../akanjs/test/tempFolder.preload.ts"]

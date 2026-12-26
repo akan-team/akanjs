@@ -4,6 +4,7 @@ import { assembleApk, assembleBundleModule, buildBundleArguments, isOpenedInPlac
 import { execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { googleServicesXml } from "../lib/googleservices.ts";
+import { healthPermissions } from "../lib/health.ts";
 import { writeAndroidRes } from "../lib/icons.ts";
 import { libraryFiles, type PackagedFile } from "../lib/library-files.ts";
 import { librarySymbols } from "../lib/library-r.ts";
@@ -196,6 +197,7 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   const asked = androidPermissions(plugins, [
     ...androidPermissionsFor(config.permissions), // app-level C8 too
     ...localNetworkPermissions(config.localNetwork, targetSdk(ctx)),
+    ...healthPermissions(config.health),
   ]);
   const permissions = asked.filter((permission) => !isRemoved(permission));
   // The libraries' manifests merged (O8): their permissions, features, <queries> and components.

@@ -281,6 +281,20 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Push connects to the app&apos;s own servers:</strong> the one the build calls and those in{" "}
+            <code>allowedServerOrigins</code>. For any other, <code>connect</code> answers <code>NOT_ALLOWED</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>푸시는 앱의 서버에만 연결합니다.</strong> 빌드가 호출하는 서버와 <code>allowedServerOrigins</code>에
+            적은 서버입니다. 다른 주소면 <code>connect</code>가 <code>NOT_ALLOWED</code>로 거절합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Installed apps need a new release.</strong> Push is native code, so an app built before it answers{" "}
             <code>unsupported</code> until it is updated. The server has to be on <code>https</code>.
           </>
@@ -1184,6 +1198,53 @@ export default page()
           <>
             <strong>묶음의 이름은 그대로 두세요.</strong> 폰은 마지막으로 등록한 묶음을 씁니다. 바꾼 버튼은 그 사람이
             다음에 앱을 열 때 폰에 닿습니다.
+          </>
+        ),
+      }),
+    ];
+
+    const localNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>Every button opens the app.</strong> The <code>locked</code> and <code>opens</code> of a set are for
+            pushes. iOS, Android, macOS and Windows let the person type. Linux shows the buttons without a field, where
+            its desktop has buttons at all, and a browser shows none.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>모든 버튼이 앱을 엽니다.</strong> 묶음의 <code>locked</code>와 <code>opens</code>는 푸시에만
+            쓰입니다. iOS, Android, macOS, Windows에서는 글을 입력할 수 있습니다. Linux는 데스크톱이 버튼을 지원하면
+            입력란 없이 보여 주고, 브라우저는 버튼을 보여 주지 않습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>One place for a group.</strong> Phones and macOS keep the notifications of one <code>group</code>{" "}
+            together. Elsewhere it changes nothing.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>같은 묶음은 한자리에 모입니다.</strong> 폰과 macOS는 <code>group</code>이 같은 알림을 모아 보여
+            줍니다. 다른 곳에서는 달라지는 것이 없습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Small data on Windows.</strong> With buttons, a notification there holds about 1 KB of{" "}
+            <code>data</code>, and <code>schedule</code> refuses more. Send an id and load the rest.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>Windows에서는 data를 작게 두세요.</strong> 버튼이 있는 알림은 <code>data</code>를 1KB쯤 담고, 넘으면{" "}
+            <code>schedule</code>이 거절합니다. id를 보내고 나머지는 불러오세요.
           </>
         ),
       }),
@@ -2543,6 +2604,92 @@ useEffect(
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="local-notifications" title={l.trans({ en: "Local Notifications", ko: "로컬 알림" })}>
+          <Docs.Title>{l.trans({ en: "Local Notifications", ko: "로컬 알림" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A reminder needs no server. <code>localNotifications</code> shows one now or <code>at</code> a time,
+                    and on phones, macOS and Windows also while the app is closed. It takes a set of the same buttons:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    알림을 예약하는 데는 서버가 필요 없습니다. <code>localNotifications</code>는 알림을 바로, 또는{" "}
+                    <code>at</code>에 정한 때에 보여 주고, 폰과 macOS, Windows에서는 앱이 닫혀 있어도 보여 줍니다.
+                    버튼은 푸시와 같은 묶음을 씁니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/chat/Chat.Util.tsx"
+            code={`import { localNotifications } from "akanjs/client/native/local-notifications";
+
+const { display } = await localNotifications.requestPermission();
+if (display === "granted")
+  await localNotifications.schedule({
+    notifications: [
+      {
+        id: 7,
+        title: "Mina is still waiting",
+        at: Date.now() + 3_600_000,
+        group: \`chat-\${chat.id}\`,
+        buttons: pushButtons.chat,
+        data: { chatId: chat.id },
+      },
+    ],
+  });`}
+          />
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Its <code>action</code> has the shape of a push&apos;s, so one handler takes both. A press that
+                    started the app waits for the page to listen, and arrives once:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>action</code>의 모양이 푸시와 같아 핸들러 하나로 둘 다 받습니다. 앱을 켠 버튼은 페이지가 들을
+                    때까지 기다렸다가 한 번만 전해집니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/chat/Chat.Util.tsx"
+            code={`import { localNotifications, type NotificationAction } from "akanjs/client/native/local-notifications";
+import { push, type PushAction } from "akanjs/client/native/push";
+
+useEffect(() => {
+  const onPress = ({ actionId, text, message }: NotificationAction | PushAction) => {
+    if (actionId === "reply" && text) void st.do.sendMessage(String(message.data.chatId), text);
+  };
+  const stops = [push.listen("action", onPress), localNotifications.listen("action", onPress)];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}, []);`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {localNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+            <NativeMore to="notifications#local-notifications" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

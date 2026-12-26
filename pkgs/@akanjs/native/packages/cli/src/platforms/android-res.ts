@@ -3,7 +3,8 @@ import { join } from "node:path";
 import type { ShortcutConfig } from "../config.ts";
 import { type AndroidShortcutsInput, writeAndroidShortcuts } from "../lib/android-shortcuts.ts";
 import { writeAndroidWidgets } from "../lib/android-widgets.ts";
-import { androidIncoming } from "../lib/incoming.ts";
+import { healthActivity } from "../lib/health.ts";
+import { androidIncoming, androidShareTypes } from "../lib/incoming.ts";
 import { localServicesMeta } from "../lib/local-network.ts";
 import { log } from "../lib/log.ts";
 import { type NativePlugin, pluginFile } from "../lib/native-plugins.ts";
@@ -15,7 +16,7 @@ export interface PluginResourcesInput {
   dev: boolean;
   config: ResolvedConfig;
   plugins: NativePlugin<AndroidManifest>[];
-  shortcuts: Omit<AndroidShortcutsInput, "res" | "locales"> & { entries: readonly ShortcutConfig[] };
+  shortcuts: Omit<AndroidShortcutsInput, "res" | "locales" | "shareTypes"> & { entries: readonly ShortcutConfig[] };
 }
 
 const ACTIVITY_KINDS_META = "com.akanjs.activity.kinds";
@@ -45,7 +46,9 @@ export function writePluginResources({ res, kotlin, dev, config, plugins, shortc
   const has = (id: string) => plugins.some(({ plugin }) => plugin.manifest.id === id);
   const kinds = config.widgets?.kinds ?? [];
   const activities = config.widgets?.liveActivities?.kinds ?? [];
-  const incoming = androidIncoming(has("incoming") ? config.incoming : undefined);
+  const taken = has("incoming") ? config.incoming : undefined;
+  const incoming = androidIncoming(taken);
+  const shareTypes = taken?.share ? androidShareTypes(taken.share) : [];
   if (config.incoming && !has("incoming")) log.warn("incoming is set, but the incoming plugin is not in plugins");
   return {
     application: [
@@ -54,11 +57,12 @@ export function writePluginResources({ res, kotlin, dev, config, plugins, shortc
         ? [`<meta-data android:name="${ACTIVITY_KINDS_META}" android:value="${activities.join(",")}" />`]
         : []),
       ...localServicesMeta(config.localNetwork),
+      ...healthActivity(config.health),
       ...incoming.application,
     ],
     activity: [
       ...incoming.activity,
-      ...writeAndroidShortcuts(shortcuts.entries, { ...shortcuts, res, locales: config.app.locales }),
+      ...writeAndroidShortcuts(shortcuts.entries, { ...shortcuts, res, locales: config.app.locales, shareTypes }),
     ],
   };
 }

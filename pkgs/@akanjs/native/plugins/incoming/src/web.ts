@@ -2,7 +2,7 @@ import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/ind
 import { hearsAccount } from "../../account/src/web.ts";
 import type { IncomingApi, IncomingEvents, IncomingItem } from "./index.ts";
 import { OpenedFiles } from "./openedFiles.ts";
-import { isWebAddress, splitSharedText } from "./sharedText.ts";
+import { sharedWords } from "./sharedText.ts";
 
 /** @internal Where the page akanjs answers an installed web app's share with leaves it: a JSON list of `StoredShare`. */
 export const INCOMING_STORAGE_KEY = "akan:incoming";
@@ -48,26 +48,14 @@ const write = (shares: StoredShare[]) => {
   }
 };
 
-const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
-
-//? Chrome on Android hands a shared address over as `text`, and leaves `url` empty.
-const itemOf = (share: StoredShare): IncomingItem => {
-  const [title, shared, address] = [text(share.title), text(share.text), text(share.url)];
-  const words =
-    address && isWebAddress(address)
-      ? { text: shared, url: address }
-      : splitSharedText([shared, address].filter((part) => part !== undefined).join("\n"));
-  return {
-    id: share.id,
-    kind: "share",
-    at: share.at,
-    ...(title ? { title } : {}),
-    ...(words.text ? { text: words.text } : {}),
-    ...(words.url ? { url: words.url } : {}),
-    files: [],
-    skipped: [],
-  };
-};
+const itemOf = (share: StoredShare): IncomingItem => ({
+  id: share.id,
+  kind: "share",
+  at: share.at,
+  ...sharedWords(share),
+  files: [],
+  skipped: [],
+});
 
 hearsAccount("incoming", async (next) => {
   const before = account;

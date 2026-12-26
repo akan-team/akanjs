@@ -10,6 +10,7 @@
 import { JSCallback } from "bun:ffi";
 import { readFileSync, watch } from "node:fs";
 import { join } from "node:path";
+import { withCarriedServer } from "../../core/src/acl.ts";
 import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
@@ -17,12 +18,12 @@ import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../c
 import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
 import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.ts";
-import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
+import { createDispatcher, type Dispatcher, type DispatcherOptions, type HostServices } from "./dispatcher.ts";
 import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
-import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
+import { appDataDir, appGroupDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
 import { replacedBy } from "./replaced.ts";
@@ -119,9 +120,11 @@ interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
   localServices?: string[];
+  serverOrigins?: string[];
   fileTypes?: FileType[];
   shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
+  appGroup?: string;
   recovery?: "errorPage" | "reload";
   devServer?: string;
   startPath?: string;
@@ -519,6 +522,7 @@ function serverStarter(host: {
       serverStatus.follow(server);
       lifecycle.onQuit(() => server.stop());
       const { url, ready } = await server.start();
+      serverStatus.setUrl(url);
       console.info(`[akan-native] server ${ready ? "ready" : "not ready"} on ${url}`);
       return { PUBLIC_AKAN_SERVER_URL: url };
     } catch (error) {
@@ -610,6 +614,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   if (ends) lifecycle.onQuit(ends.quit);
 
   const server = readServer(paths.resources, serverDataDir(boot.app.id, boot.dev === true));
+  const access: DispatcherOptions = { acl, declarations: boot.plugins, windowed: boot.windowed };
   const dispatcher = createDispatcher(
     plugins,
     {
@@ -619,6 +624,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       devServer: devServerOf(boot.dev === true, shellConfig),
       appDataDir: appDataDir(boot.app.id),
       appLocalDataDir: appLocalDataDir(boot.app.id),
+      appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,
       commands: createCommands({ binDir }),
       server: server.serverStatus?.status ?? null,
@@ -652,12 +658,13 @@ export function startHost(plugins: DesktopPlugin[]): void {
       fileTypes,
       shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],
+      serverOrigins: shellConfig.serverOrigins ?? [],
       openLinks,
       openPage: (path) => onEvent({ type: "opened", urls: path === null ? [] : [path] }),
       onNativeEvent,
       lifecycle,
     },
-    { acl, declarations: boot.plugins, windowed: boot.windowed },
+    access,
   );
 
   const alerts = serverAlerts(shell, boot.app.name);
@@ -693,6 +700,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     .then(async (launch) => {
       if (typeof launch.exit === "number") ends?.quit();
       const env = typeof launch.exit === "number" ? undefined : await startServer();
+      if (acl && env?.PUBLIC_AKAN_SERVER_URL) access.acl = withCarriedServer(acl, env.PUBLIC_AKAN_SERVER_URL);
       self.postMessage({ type: "ready", ...launch, ...(env ? { env } : {}) });
       if (typeof launch.exit === "number") return;
       // A cold start by deep link or file (Windows, Linux); the app or incoming plugin keeps it for the page (C2).

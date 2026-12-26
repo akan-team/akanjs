@@ -65,6 +65,7 @@ if ($setup.ExitCode -ne 0) { throw "the setup program exited with $($setup.ExitC
   protected override async use(): Promise<void> {
     await this.step("what a click finds in the registry", () => this.#registered());
     await this.notifications();
+    await this.step("a reminder too long for Windows, and one after it", () => this.#tooLong());
     await this.step("uninstall", () => this.#uninstall());
   }
 
@@ -96,6 +97,20 @@ if ($setup.ExitCode -ne 0) { throw "the setup program exited with $($setup.ExitC
         .powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
 try { @($manager::CreateToastNotifier('${WindowsAppRun.app.id}').GetScheduledToastNotifications()).Count } catch { Write-Host $_; 0 }`),
     );
+  }
+
+  /** Whether Windows holds 1 or 33 of them tells if it refuses a text of 20 KB. */
+  async #tooLong(): Promise<void> {
+    const at = Date.now() + 3_600_000;
+    await this.schedule([
+      { id: 18, title: "Too long", body: "long ".repeat(4_000), at, every: "day" },
+      { id: 19, title: "After it", at: at + 60_000 },
+    ]);
+    const held = await this.#held();
+    console.info(`   ${held} deliveries held by Windows`);
+    await this.page.ask("local-notifications", "cancel", { ids: [18, 19] });
+    WindowsAppRun.expect("whether Windows holds the one after it", held % 32 === 1, true);
+    WindowsAppRun.expect("what it holds once they are cancelled", await this.#held(), 0);
   }
 
   async #uninstall(): Promise<void> {

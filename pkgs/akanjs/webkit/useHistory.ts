@@ -28,7 +28,7 @@ export const useHistory = (
   const history = useRef<History>({
     type: "initial",
     locations,
-    scrollMap: new Map(locations.map((location) => [location.href, 0])),
+    scrollMap: new Map(),
     idxMap: new Map(locations.map((location, idx) => [location.href, idx])),
     //? The page a session opens on is cached like any page reached later; left out, it unmounts two steps away.
     cachedLocationMap: new Map(
@@ -44,6 +44,7 @@ export const useHistory = (
     PageArrival.leave(type === "replace" ? undefined : currentLocation?.entryId);
     if (currentLocation) keepRecent(history.current.scrollMap, currentLocation.href, scrollTop, KEPT_HREFS);
     if (scrollToTop) keepRecent(history.current.scrollMap, location.href, 0, KEPT_HREFS);
+    if (location.hash && type !== "popForward") history.current.scrollMap.delete(location.href);
     history.current.type = "forward";
     keepRecent(history.current.idxMap, location.href, history.current.idx, KEPT_HREFS);
     if (type === "push")
@@ -89,13 +90,11 @@ export const useHistory = (
   const getPrevLocation = useCallback(() => {
     return (history.current.locations[history.current.idx - 1] ?? null) as Location | null;
   }, []);
-  const getScrollTop = useCallback((location: Location) => {
-    if (location.hash) {
-      const element = window.document.getElementById(location.hash);
-      return element?.offsetTop ?? 0;
-    }
-    return history.current.scrollMap.get(location.href) ?? 0;
-  }, []);
+  /** Where the visitor left the page; `null` for one that opens at the section its address names. */
+  const getScrollTop = useCallback(
+    (location: Location) => history.current.scrollMap.get(location.href) ?? (location.hash ? null : 0),
+    [],
+  );
 
   return {
     history,

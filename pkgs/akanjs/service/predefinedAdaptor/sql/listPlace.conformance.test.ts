@@ -104,6 +104,19 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.sum("byDay.1", {})).toBe(5);
     });
 
+    test("a text there is put in order as one in a field of its own", async () => {
+      const texts = ["B", "a", "É", "한글"];
+      await store.createMany(["한글", "a", "É", "B"].map((text) => ({ title: text, tags: [text] })));
+      const asked = { title: q.oneOf(texts) } as DocumentQuery;
+      for (const path of ["title", "tags.0"]) {
+        expect(await titlesOf(asked, { [path]: 1 })).toEqual(texts);
+        expect(await titlesOf(q.all(asked, { [path]: q.gt("Z") } as DocumentQuery), { [path]: 1 })).toEqual(
+          texts.slice(1),
+        );
+      }
+      await store.removeManyByQuery(asked);
+    });
+
     test("a live room is asked for the row whose element it names", async () => {
       const hub = new LiveSyncHub();
       for (const tag of ["hill", "rain"])
@@ -127,7 +140,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       ).rejects.toMatchObject({ code: "invalidQuery" });
     });
 
-    test("an index an earlier release built on a place serves the filter, on SQLite after one new build", async () => {
+    test("an index an earlier release built on a place is built anew once, where that release read the place its own way", async () => {
       const indexesNow = async () => {
         const { sql, params } = driver.dialect.indexesOf("listPlaceConf");
         const rows = await driver.database
@@ -147,7 +160,6 @@ const describeDriver = (kind: SqlDriverKind) => {
           .execute(driver.dialect.createIndex({ name, table: "listPlaceConf", unique: false, columns }));
         await driver.database.setMeta(`index:listPlaceConf:${name}`, await descriptorHash({ fields }));
       }
-      if (kind === "postgres") expect(await indexesNow()).toEqual(built);
 
       const warnings: string[] = [];
       const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "warn" });
@@ -163,9 +175,9 @@ const describeDriver = (kind: SqlDriverKind) => {
       const [asked] = await sentQueries(driver, () => store.count({ "tags.0": "hill" } as DocumentQuery));
       if (kind === "sqlite") expect(await queryPlanOf(driver, asked)).toContain("INDEX listPlaceConf_tags_0");
       expect(warnings.filter((message) => message.includes("changed its descriptor"))).toEqual(
-        kind === "postgres"
-          ? []
-          : ["tags_0", "splits_0_seconds"].map((name) => expect.stringContaining(`listPlaceConf_${name} on`)),
+        (kind === "postgres" ? ["tags_0"] : ["tags_0", "splits_0_seconds"]).map((name) =>
+          expect.stringContaining(`listPlaceConf_${name} on`),
+        ),
       );
     });
   });

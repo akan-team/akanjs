@@ -4,6 +4,7 @@ import type { HttpRoutes } from "../routeTypes";
 import { ImageOptimizer } from "./imageOptimizer";
 import type { RscWorker } from "./rscWorkerHost";
 import type { SharedClientFiles } from "./sharedClientFiles";
+import { SharedFilesWorker } from "./sharedFilesWorker";
 import { SharedLinkPage } from "./sharedLinkPage";
 import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
@@ -76,7 +77,7 @@ export class WebSurfaceParts {
 
   /** What the server answers ahead of the site's own files and pages. */
   answer(req: Request, url: URL): Promise<Response> | Response | null {
-    return this.#image(req, url) ?? SharedLinkPage.answer(req, url);
+    return this.#image(req, url) ?? SharedFilesWorker.answer(url) ?? SharedLinkPage.answer(req, url);
   }
 
   #image(req: Request, url: URL): Promise<Response> | null {

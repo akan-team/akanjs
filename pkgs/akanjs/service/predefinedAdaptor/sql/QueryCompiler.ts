@@ -1,4 +1,4 @@
-import { FIELD_META, Float, ID, Int } from "akanjs/base";
+import { FIELD_META, Float, ID, Int, PrimitiveRegistry } from "akanjs/base";
 import type { FieldObject, FieldProps } from "akanjs/constant";
 import {
   baseDocumentColumns,
@@ -106,16 +106,15 @@ export class QueryCompiler {
     return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(at, this.pathKind(path));
   }
 
-  /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
+  /** A text or an id is compared as one wherever a declared field holds it: a key of a `Map` and a place in a list too. */
   pathKind(path: string): PathKind {
-    const props = this.propsOf(path);
-    if (!props || props.isArray || props.isMap) return "json";
-    const modelRef: unknown = props.modelRef;
-    if (modelRef === String || modelRef === ID) return "text";
-    return props.isClass && !props.isScalar ? "text" : "json";
+    const type = ModelPath.typeOf(this.fields, path);
+    if (!type) return "json";
+    const isText = (type as unknown) === String || (type as unknown) === ID;
+    return isText || (!PrimitiveRegistry.has(type) && type.modelType !== "scalar") ? "text" : "json";
   }
 
-  /** The declared field a path ends at, or `undefined` for one the model does not type. */
+  /** Walks declared scalar models down the path to the field it ends at, or `undefined` for one the model does not type. */
   propsOf(path: string) {
     const [root, ...rest] = path.split(".");
     let props: FieldProps | undefined = this.fields[root]?.getProps();

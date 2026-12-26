@@ -7,6 +7,8 @@ export interface NativeSlide {
   href: string;
   id: string;
   calls: string[];
+  /** The slide's source, its prose among it. */
+  text: string;
 }
 
 export interface NativeTableRows {
@@ -48,6 +50,7 @@ export class NativePages {
         slides.push({
           id: NativePages.#stringOf(attr("id")) ?? "",
           calls: NativePages.#fieldOfRows(attr("calls"), "key", sourceFile),
+          text: node.getText(sourceFile),
         });
       if (tag === "NativeTable")
         tables.push({

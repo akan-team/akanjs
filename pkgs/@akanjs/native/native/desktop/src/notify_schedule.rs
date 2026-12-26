@@ -12,7 +12,7 @@
 //! ones are skipped, as while the machine sleeps).
 //!
 //! Same arguments and answers as notify.rs on macOS:
-//!   items    [{id, title, body, at, every?, data?}]  (at: epoch ms, data: JSON text)
+//!   items    [{id, title, body, at, every?, data?, buttons?}]  (at: epoch ms, data: JSON text)
 //!   requests {id, title, body, data, at, every, next, date, ours}
 //! A repeating series keeps its phase: a minute or an hour is `at` plus n intervals, a day or a week
 //! comes at the same local time (09:00 stays 09:00 across DST and in another time zone), as the
@@ -23,6 +23,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::json::{self, V};
+use crate::notify_buttons::{self, Button};
 use crate::notify_id;
 use crate::notify_kept;
 
@@ -84,6 +85,7 @@ pub struct Item {
   pub body: String,
   /// JSON text, handed back unchanged.
   pub data: Option<String>,
+  pub buttons: Vec<Button>,
   /// First delivery, epoch ms; the phase of a repeating series.
   pub at: f64,
   pub every: Option<Every>,
@@ -120,11 +122,12 @@ impl Item {
   /// The stored form: item()'s fields, plus where the series is.
   fn saved(&self) -> String {
     format!(
-      r#"{{"id":{},"title":{},"body":{},"data":{},"at":{},"every":{},"due":{},"count":{},"clock":{},"kept":{}}}"#,
+      r#"{{"id":{},"title":{},"body":{},"data":{},"buttons":{},"at":{},"every":{},"due":{},"count":{},"clock":{},"kept":{}}}"#,
       notify_id::json(&self.id),
       json::quote(&self.title),
       json::quote(&self.body),
       self.data.as_deref().map_or_else(|| "null".into(), json::quote),
+      notify_buttons::json(&self.buttons),
       num(self.at),
       self.every.map_or_else(|| "null".into(), |e| json::quote(e.name())),
       num(self.due),
@@ -163,7 +166,8 @@ fn item(v: &V) -> Result<Item, String> {
     None => None,
   };
   let data = v.get("data").and_then(|v| v.as_str()).map(str::to_string);
-  Ok(Item { id, title: title.into(), body: body.into(), data, at, every, due: at, count: 0, clock: None, kept: false })
+  let buttons = notify_buttons::of(v)?;
+  Ok(Item { id, title: title.into(), body: body.into(), data, buttons, at, every, due: at, count: 0, clock: None, kept: false })
 }
 
 /// notify.removePending's and notify.removeDelivered's ids.
@@ -627,15 +631,16 @@ mod tests {
   #[test]
   fn the_stored_form_reads_back() {
     let mut i = series("hour");
+    i.buttons = vec![Button { id: "done".into(), title: "Done".into(), input: false }];
     i.body = "줄 \"하나\"\n둘".into();
     advance(&mut i, Every::Hour, 1_000_000.0 + 7_200_000.0, UTC);
     let v = json::parse(&i.saved()).unwrap();
     let back = item(&v).unwrap();
     assert_eq!((back.id.as_str(), back.title.as_str(), back.body.as_str(), back.data.as_deref(), back.at), ("7", "T", i.body.as_str(), Some("{}"), 1_000_000.0));
-    assert!(back.every == Some(Every::Hour));
+    assert!(back.every == Some(Every::Hour) && back.buttons == i.buttons);
     assert_eq!((v.get("due").and_then(|d| d.as_f64()), v.get("count").and_then(|c| c.as_f64())), (Some(i.due), Some(i.count as f64)));
     let once = item(&json::parse(r#"{"id":-3,"title":"x","at":5}"#).unwrap()).unwrap();
-    assert_eq!(once.saved(), r#"{"id":-3,"title":"x","body":"","data":null,"at":5,"every":null,"due":5,"count":0,"clock":null,"kept":false}"#);
+    assert_eq!(once.saved(), r#"{"id":-3,"title":"x","body":"","data":null,"buttons":[],"at":5,"every":null,"due":5,"count":0,"clock":null,"kept":false}"#);
     let day = daily(NINE, SEOUL);
     assert_eq!(json::parse(&day.saved()).unwrap().get("clock").and_then(|c| c.as_f64()), Some(NINE + 9.0 * HOUR));
   }

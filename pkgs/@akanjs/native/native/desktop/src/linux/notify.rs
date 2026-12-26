@@ -11,7 +11,8 @@
 //!   notify.delivered → the shown ones, with the time they were shown
 //!   notify.removeDelivered {ids} → CloseNotification
 //! Argument `app` {id, name}: the name is the notification's app_name.
-//! Events: "received" when one is shown, "action" when its body is clicked (the "default" action).
+//! Events: "received" when one is shown, "action" when its body is clicked (the "default" action) or one of its buttons,
+//! which a server draws that names "actions" among its capabilities. The specification has no field to type in.
 //! A clicked notification is then closed, as on macOS and Windows: servers close it themselves
 //! (spec: unless it is "resident"), but not all do (dunstctl action, checked), so the shell asks too.
 
@@ -23,6 +24,7 @@ use gtk::gio;
 use gtk::glib::{self, ToVariant, Variant, VariantTy};
 
 use crate::json;
+use crate::notify_buttons::{self as buttons, TAP};
 use crate::notify_schedule::{self as schedule, Item};
 
 const NAME: &str = "org.freedesktop.Notifications";
@@ -31,6 +33,10 @@ const PATH: &str = "/org/freedesktop/Notifications";
 const TIMEOUT_MS: i32 = 10_000;
 /// Side of the image sent with each notification (the app icon, downscaled from icon.rgba).
 const IMAGE_SIDE: u32 = 64;
+/// The click on the body (spec: the action key of the default action).
+const BODY: &str = "default";
+/// Before a button's id, which may be "default" too.
+const BUTTON: &str = "button.";
 
 struct Shown {
   /// The server's id for it.
@@ -88,8 +94,10 @@ fn image(resources: &Path) -> Option<Variant> {
   ]))
 }
 
-fn event(kind: &str, item: &Item) {
-  crate::push_event(&format!(r#"{{"type":"notification","event":"{kind}","notification":{}}}"#, item.json(None)));
+/// Whether the server draws buttons.
+fn has_actions(conn: &gio::DBusConnection) -> bool {
+  let answer = call(conn, "GetCapabilities", None, "(as)").ok().and_then(|v| v.get::<(Vec<String>,)>());
+  answer.is_some_and(|(capabilities,)| capabilities.iter().any(|c| c == "actions"))
 }
 
 fn show(item: &Item) -> Result<(), String> {
@@ -99,18 +107,21 @@ fn show(item: &Item) -> Result<(), String> {
     hints.insert("image-data".into(), image.clone());
   }
   let app_name = APP_NAME.lock().unwrap().clone();
+  let mut actions = vec![BODY.to_string(), "Open".to_string()];
+  if !item.buttons.is_empty() && has_actions(&conn) {
+    actions.extend(item.buttons.iter().flat_map(|b| [format!("{BUTTON}{}", b.id), b.title.clone()]));
+  }
   // Held across the call, so a NotificationClosed for the new id cannot be handled before it is known.
   let mut shown = SHOWN.lock().unwrap();
   // The same id again replaces the one on screen, as a request with the same identifier does on macOS.
   let replaces = shown.iter().find(|s| s.item.id == item.id).map_or(0, |s| s.server);
-  // "default" is the click on the body (spec: the action key of the default action).
-  let args = (app_name, replaces, "", item.title.as_str(), item.body.as_str(), vec!["default", "Open"], hints, -1i32).to_variant();
+  let args = (app_name, replaces, "", item.title.as_str(), item.body.as_str(), actions, hints, -1i32).to_variant();
   let reply = call(&conn, "Notify", Some(&args), "(u)").map_err(|e| format!("the notification server refused it: {}", e.message()))?;
   let (server,) = reply.get::<(u32,)>().ok_or("Notify answered no id")?;
   shown.retain(|s| s.item.id != item.id && s.server != server);
   shown.push(Shown { server, item: item.clone(), date: schedule::now_ms() });
   drop(shown);
-  event("received", item);
+  crate::push_event(&schedule::event("received", &item.json(None)));
   Ok(())
 }
 
@@ -118,9 +129,7 @@ fn on_signal(member: &str, params: &Variant) {
   match member {
     "ActionInvoked" => {
       let Some((server, key)) = params.get::<(u32, String)>() else { return };
-      if key != "default" {
-        return;
-      }
+      let Some(action) = (if key == BODY { Some(TAP) } else { key.strip_prefix(BUTTON) }) else { return };
       let item = {
         let mut shown = SHOWN.lock().unwrap();
         let item = shown.iter().find(|s| s.server == server).map(|s| s.item.clone());
@@ -128,7 +137,7 @@ fn on_signal(member: &str, params: &Variant) {
         item
       };
       let Some(item) = item else { return };
-      event("action", &item);
+      crate::push_event(&buttons::clicked(&item.json(None), action, None));
       // From the main loop, like this callback; nothing waits for the answer.
       if let Ok(conn) = bus() {
         let args = (server,).to_variant();

@@ -18,12 +18,16 @@ import {
   appPermissionSettings,
   appPlugins,
   type CapabilityPermission,
+  CARRIED_SERVER,
   connectUrls,
   folderFileName,
+  HEALTH_DUTIES,
+  openSchemes,
 } from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
 import { type NativePlatform, resolveAppId } from "./mobileTarget";
 import type { NativePluginFolder } from "./nativePluginFolders";
+import { NativeServerUrl } from "./nativeServerUrl";
 
 type ShortcutConfig = NonNullable<AkanNativeConfig["shortcuts"]>[number];
 
@@ -54,11 +58,14 @@ export interface NativeConfigInput {
   publicEnv?: Record<string, string>;
 }
 
+type DesktopBuildInput = Pick<NativeConfigInput, "env" | "publicEnv" | "desktopServer" | "desktopBin">;
+
 export interface NativeConfigResult {
   config: AkanNativeConfig;
   warnings: string[];
 }
 
+type AppPolicy = Parameters<typeof connectUrls>[0];
 type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 
 export class NativeConfig {
@@ -70,6 +77,8 @@ export class NativeConfig {
     ["places", "location"],
     ["recording", "microphone"],
   ];
+  //? A carried server's port is known at launch only.
+  static readonly #carriedServer = "http://127.0.0.1:*";
   static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
@@ -116,6 +125,7 @@ export class NativeConfig {
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
         localNetwork: !!(target.localNetwork?.access || target.localNetwork?.services?.length),
+        health: !!target.health,
         incoming: !!target.incoming,
         documents: !!target.incoming?.documents?.length,
         shortcuts: !!target.shortcuts?.length || listed.includes("shortcuts"),
@@ -158,7 +168,7 @@ export class NativeConfig {
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
     const native = NativeConfig.#compact({ values: target.values, ios, macos, android, resources });
     const push = NativeConfig.#push(target, abs);
-    const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
+    const desktop = NativeConfig.#desktop(target, { env, publicEnv, desktopServer, desktopBin }, abs);
     const color = target.backgroundColor;
     const shell = NativeConfig.#compact<NonNullable<AkanNativeConfig["shell"]>>({
       backgroundColor: typeof color === "string" ? color : color?.light,
@@ -166,7 +176,13 @@ export class NativeConfig {
       devtools: target.devtools ? true : undefined,
     });
     const csp = NativeConfig.#csp(target, NativeConfig.#plainOrigins(publicEnv, env, !!desktopServer));
-    const openUrls = target.openUrls ?? NativeConfig.defaultOpenUrls;
+    const { openUrls, externalSchemes } = NativeConfig.#links(target, warnings);
+    const security = NativeConfig.#compact<NonNullable<AkanNativeConfig["security"]>>({
+      csp,
+      shell: NativeConfig.#compact({ externalSchemes }),
+    });
+    const named = [...granted.plugins, ...folderIds, ...listed.map((spec) => NativeConfig.#pluginId(appPath, spec))];
+    const reach = { openUrls, csp, carried: !!desktopServer, asksWithHttp: named.includes("http") };
     const config: AkanNativeConfig = {
       app: {
         id: resolveAppId(target.appId, platform),
@@ -184,10 +200,10 @@ export class NativeConfig {
         {
           identifier: "app",
           description: `The plugins ${target.appName} ships, each with its default permissions`,
-          permissions: NativeConfig.#permissions(pluginIds, target, { openUrls, csp }, warnings),
+          permissions: NativeConfig.#permissions(pluginIds, target, reach, warnings),
         },
       ],
-      ...(csp ? { security: { csp } } : {}),
+      ...(security ? { security } : {}),
       ...(Object.keys(usageDescriptions).length ? { usageDescriptions } : {}),
       ...(Object.keys(webPermissions).length ? { permissions: webPermissions } : {}),
       ...(target.deepLinks?.schemes?.length || target.deepLinks?.domains?.length
@@ -196,6 +212,7 @@ export class NativeConfig {
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(target.localNetwork ? { localNetwork: target.localNetwork } : {}),
+      ...(target.health ? { health: target.health } : {}),
       ...(target.incoming
         ? {
             incoming: NativeConfig.#compact<NonNullable<AkanNativeConfig["incoming"]>>({
@@ -221,13 +238,14 @@ export class NativeConfig {
     return { config, warnings };
   }
 
-  /** What the stores ask of a release that carries the target's `background`. */
+  /** What the stores ask of a release that carries the target's `background` or its `health`. */
   static storeDuties(target: AkanNativeTarget, platform: NativePlatform) {
     if (platform !== "ios" && platform !== "android") return [];
-    return NativeConfig.#background(target).flatMap((name) => {
+    const background = NativeConfig.#background(target).flatMap((name) => {
       const duty = APP_BACKGROUND[name].duties[platform];
       return duty ? [`background "${name}": ${duty}`] : [];
     });
+    return [...background, ...(target.health ? [`health: ${HEALTH_DUTIES[platform]}`] : [])];
   }
 
   static #background({ name, background = [], permissions = [], ios }: AkanNativeTarget) {
@@ -299,20 +317,65 @@ export class NativeConfig {
     return appCsp(setting, plainOrigins);
   }
 
+  static #links(target: AkanNativeTarget, warnings: string[]) {
+    const openUrls = target.openUrls ?? NativeConfig.defaultOpenUrls;
+    const { external, never } = openSchemes(openUrls);
+    if (never.length)
+      warnings.push(
+        `Native target '${target.name}': native.openUrls names ${never.map((scheme) => `${scheme}:`).join(", ")}, and such a link never leaves an app.`,
+      );
+    return { openUrls, externalSchemes: external };
+  }
+
   static #permissions(
     pluginIds: string[],
     target: AkanNativeTarget,
-    { openUrls, csp }: { openUrls: readonly string[]; csp: Parameters<typeof connectUrls>[0] },
+    {
+      openUrls,
+      csp,
+      carried,
+      asksWithHttp,
+    }: { openUrls: readonly string[]; csp: AppPolicy; carried: boolean; asksWithHttp: boolean },
     warnings: string[],
   ) {
+    const listed = connectUrls(csp);
+    const isCarried = (url: string) => carried && url === NativeConfig.#carriedServer;
+    const servers = new Map([
+      //? The page reaches the server its app carries with fetch. `transfers` brings http along for its native code alone.
+      ["http", asksWithHttp ? listed.filter((url) => !isCarried(url)) : []],
+      //? The page's policy is written into the build and has to allow every port the carried server may get.
+      ["transfers", listed.map((url) => (isCarried(url) ? CARRIED_SERVER : url))],
+    ]);
+    const refused = pluginIds.filter((id) => servers.get(id)?.length === 0 && (id !== "http" || asksWithHttp));
+    if (refused.length)
+      warnings.push(
+        `Native target '${target.name}': connect-src of native.csp names no server for ${refused.join(" and ")}, so every request is refused (NOT_ALLOWED).`,
+      );
+    const documents = NativeConfig.#documents(target);
+    if (documents.length && !pluginIds.includes("filesystem"))
+      warnings.push(
+        `Native target '${target.name}': native.documentPaths is for filesystem, which the app does not have: add it to native.plugins.`,
+      );
     return pluginIds.flatMap((id): (string | CapabilityPermission)[] => {
       if (id === "opener" && !openUrls.includes("*"))
         return [{ identifier: "opener:default", allow: openUrls.map((url) => ({ url })) }];
-      if (id === "transfers")
-        return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
+      const urls = servers.get(id);
+      if (urls) return [{ identifier: `${id}:default`, allow: urls.map((url) => ({ url })) }];
+      if (id === "filesystem" && documents.length)
+        return ["filesystem:default", { identifier: "filesystem:default", allow: documents }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
+      if (id === "print") return NativeConfig.#print(target);
       return [`${id}:default`];
     });
+  }
+
+  static #documents({ name, documentPaths = [] }: AkanNativeTarget) {
+    const wrong = documentPaths.find((glob) => /^$|^~?\/|\\|(^|\/)\.{1,2}(\/|$)/.test(glob));
+    if (wrong !== undefined)
+      throw new Error(
+        `Native target '${name}': native.documentPaths holds "${wrong}"; it takes globs below the documents folder with "/" between folders, such as "My App/**".`,
+      );
+    return documentPaths.map((glob) => ({ base: "documents", path: glob }));
   }
 
   //? `external-view:default` alone opens no origin and leaves out evaluate and sendKey (the plugin's manifest).
@@ -330,6 +393,16 @@ export class NativeConfig {
     ];
   }
 
+  //? `print:default` alone leaves out sendFile and sendRaw (the plugin's manifest).
+  static #print({ desktop }: AkanNativeTarget) {
+    const { sendFile, sendRaw } = desktop?.print ?? {};
+    return [
+      "print:default",
+      ...(sendFile ? ["print:allow-sendFile"] : []),
+      ...(sendRaw ? ["print:allow-sendRaw"] : []),
+    ];
+  }
+
   static #exactOrigin(name: string, origin: string) {
     const url = URL.canParse(origin) ? new URL(origin) : null;
     if (!url || !/^https?:$/.test(url.protocol) || url.hostname.includes("*") || url.href !== `${url.origin}/`)
@@ -339,7 +412,7 @@ export class NativeConfig {
     return url.origin;
   }
 
-  //? https: and wss: cover a cloud API, so only plain-http origins are named; a carried server's port comes at launch.
+  //? https: and wss: cover a cloud API, so only plain-http origins are named.
   static #plainOrigins(publicEnv: Record<string, string | undefined>, env: NativeEnv | undefined, carried: boolean) {
     const origins = new Set<string>();
     const pinned = publicEnv.AKAN_PUBLIC_SERVER_URL;
@@ -347,8 +420,18 @@ export class NativeConfig {
     const environment = publicEnv.AKAN_PUBLIC_ENV ?? env ?? "debug";
     const mode = publicEnv.AKAN_PUBLIC_OPERATION_MODE ?? (environment === "local" ? "local" : "cloud");
     if (mode === "local") origins.add("http://localhost:*");
-    if (carried) origins.add("http://127.0.0.1:*");
+    if (carried) origins.add(NativeConfig.#carriedServer);
     return [...origins];
+  }
+
+  //? The page of an app that carries its server calls that one, which the shell knows by its port.
+  static #serverOrigins(target: AkanNativeTarget, { env, publicEnv = {}, desktopServer }: DesktopBuildInput) {
+    const home = desktopServer ? undefined : publicEnv.AKAN_PUBLIC_SERVER_URL;
+    const named = env ?? (publicEnv.AKAN_PUBLIC_ENV as NativeEnv | undefined) ?? "debug";
+    return [
+      ...(home && URL.canParse(home) ? [new URL(home).origin] : []),
+      ...NativeServerUrl.allowedOrigins(target, named),
+    ];
   }
 
   static #icon(
@@ -369,12 +452,8 @@ export class NativeConfig {
     return { autoHide: false, ...splash, ...(splash.image ? { image: abs(splash.image) } : {}) };
   }
 
-  static #desktop(
-    desktop: AkanNativeTarget["desktop"],
-    server: DesktopServerBundle | undefined,
-    bin: string | undefined,
-    abs: (relative: string) => string,
-  ) {
+  static #desktop(target: AkanNativeTarget, input: DesktopBuildInput, abs: (relative: string) => string) {
+    const { desktop } = target;
     return NativeConfig.#compact<NonNullable<AkanNativeConfig["desktop"]>>({
       quitOnLastWindowClosed: desktop?.quitOnLastWindowClosed,
       recovery: desktop?.recovery,
@@ -383,8 +462,9 @@ export class NativeConfig {
       publisher: desktop?.publisher,
       msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
-      server,
-      bin,
+      server: input.desktopServer,
+      serverOrigins: NativeConfig.#serverOrigins(target, input),
+      bin: input.desktopBin,
       provisioningProfile: desktop?.provisioningProfile ? abs(desktop.provisioningProfile) : undefined,
       dmg: NativeConfig.#dmg(desktop?.dmg, abs),
     });

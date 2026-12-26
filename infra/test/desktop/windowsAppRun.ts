@@ -1,7 +1,10 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { toastActivator } from "../../../pkgs/@akanjs/native/packages/desktop/src/msix";
-import type { NotificationRequest } from "../../../pkgs/@akanjs/native/plugins/local-notifications/src/index";
+import type {
+  NotificationButtons,
+  NotificationRequest,
+} from "../../../pkgs/@akanjs/native/plugins/local-notifications/src/index";
 import { normalizeSchedule } from "../../../pkgs/@akanjs/native/plugins/local-notifications/src/schedule";
 import { until } from "../../../pkgs/@akanjs/native/scripts/vm/harness";
 import { PackagedPage, WindowsDesk } from "./windowsDesk";
@@ -15,6 +18,10 @@ export abstract class WindowsAppRun {
   protected static readonly sample = path.resolve(import.meta.dir, "../../../pkgs/@akanjs/native/examples/sample");
   protected static readonly app = { id: "com.akanjs.sample", exe: "sample.exe", scheme: "akansample" };
   protected static readonly port = 9377;
+  static readonly #buttons: NotificationButtons = [
+    { id: "reply", title: "Reply", input: true },
+    { id: "mute", title: "Mute" },
+  ];
 
   protected readonly out: string;
   protected readonly desk: WindowsDesk;
@@ -147,18 +154,24 @@ export abstract class WindowsAppRun {
   }
 
   /** The click of a notification, and no second one. */
-  async #hearsClick(title: string): Promise<void> {
+  async #hearsClick(title: string, pressed: { actionId: string; text?: string } = { actionId: "tap" }): Promise<void> {
     await this.hears("action", title);
     await Bun.sleep(2_000);
     const clicks = (await this.page.seen()).filter(({ event, data }) => {
       return event === "action" && JSON.stringify(data).includes(title);
     });
-    WindowsAppRun.expect(`the clicks the page heard of "${title}"`, clicks.length, 1);
+    const heard = clicks.map(({ data }) => {
+      const { actionId, text } = data as { actionId: string; text?: string };
+      return { actionId, ...(text === undefined ? {} : { text }) };
+    });
+    WindowsAppRun.expect(`the clicks the page heard of "${title}"`, heard, [pressed]);
   }
 
   /** What a person does with the app's notifications, while it runs and after it quit. */
   protected async notifications(): Promise<void> {
     await this.step("a notification's click", () => this.#toastClick());
+    await this.step("a notification's button", () => this.#toastButton());
+    await this.step("an answer typed in a notification starts the closed app", () => this.#toastAnswers());
     await this.step("a notification's class, called as Windows calls it", () => this.#toastClass());
     await this.step("a notification's click starts the closed app", () => this.#toastStarts());
     await this.step("a reminder while the app is closed", () => this.#reminder());
@@ -168,6 +181,8 @@ export abstract class WindowsAppRun {
     await this.running();
     const permission = await this.page.ask("local-notifications", "requestPermission");
     console.info(`   permission: ${JSON.stringify(permission)}`);
+    //? What a failed step left behind would stand above this one's, or hide it in a group.
+    await this.page.ask("local-notifications", "removeAllDelivered", {});
     await this.page.ask("local-notifications", "schedule", normalizeSchedule({ notifications }, Date.now()));
   }
 
@@ -176,8 +191,8 @@ export abstract class WindowsAppRun {
     return notifications.map(({ id }) => id);
   }
 
-  protected async notify(id: number, title: string): Promise<void> {
-    await this.schedule([{ id, title, body: "from the installed app" }]);
+  protected async notify(id: number, title: string, buttons?: NotificationButtons): Promise<void> {
+    await this.schedule([{ id, title, body: "from the installed app", ...(buttons ? { buttons } : {}) }]);
     await until("the notification in the notification center", async () =>
       (await this.#listed("getDelivered")).includes(id),
     );
@@ -190,6 +205,26 @@ export abstract class WindowsAppRun {
     console.info(`   ${await this.desk.person("click", title)}`);
     await this.#hearsClick(title);
     WindowsAppRun.expect("the running app", await this.processes(), before);
+  }
+
+  async #toastButton(): Promise<void> {
+    const title = "Muted while it runs";
+    await this.notify(17, title, WindowsAppRun.#buttons);
+    const before = await this.processes();
+    console.info(`   ${await this.desk.person("press", title, "Mute")}`);
+    await this.#hearsClick(title, { actionId: "mute" });
+    WindowsAppRun.expect("the running app", await this.processes(), before);
+  }
+
+  async #toastAnswers(): Promise<void> {
+    const title = "Answered after it quit";
+    await this.notify(18, title, WindowsAppRun.#buttons);
+    await this.quit();
+    WindowsAppRun.expect("the closed app's processes", await this.processes(), []);
+    console.info(`   ${await this.desk.person("press", title, "Reply=On my way")}`);
+    await this.answers();
+    await this.page.listen();
+    await this.#hearsClick(title, { actionId: "reply", text: "On my way" });
   }
 
   /** The class without a banner: what is left to find when Windows shows none on a runner. */

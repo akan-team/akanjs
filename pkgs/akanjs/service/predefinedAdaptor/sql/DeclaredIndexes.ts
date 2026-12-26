@@ -177,13 +177,17 @@ export class DeclaredIndexes {
   }
 
   /**
-   * What the hash takes in for a path an earlier release indexed level by level: one to a key of a `Map` with a dot in it
-   * or, on SQLite, to a place in a list.
+   * What the hash takes in for a path an earlier release indexed another way. It read a key of a `Map` with a dot in it
+   * and, on SQLite, a place in a list level by level, and a text at either on Postgres in the order of the database's
+   * locale.
    */
   #keysOf(columns: IndexColumn[]) {
     const keys = columns
       .filter(({ path }) => path.includes("."))
-      .filter(({ path, expr }) => expr !== this.#dialect.extract(path, this.#compiler.pathKind(path)))
+      .filter(({ path, expr }) => {
+        const kind = this.#compiler.declaresPath(path) ? this.#compiler.pathKind(path) : "json";
+        return expr !== this.#dialect.extract(path, kind);
+      })
       .map(({ expr }) => expr);
     return keys.length ? { keys } : {};
   }

@@ -18,7 +18,10 @@ writeFileSync(
   JSON.stringify({ app: { id: "dev.test.host", name: "Host Test", version: "1.0.0" } }),
 );
 const inbox = { id: "inbox", title: "Inbox", url: "/inbox" };
-writeFileSync(join(resources, "shell.json"), JSON.stringify({ deepLinks: ["akantest"], shortcuts: [inbox] }));
+writeFileSync(
+  join(resources, "shell.json"),
+  JSON.stringify({ deepLinks: ["akantest"], shortcuts: [inbox], serverOrigins: ["https://acme.test"] }),
+);
 writeFileSync(join(resources, "server.json"), JSON.stringify({ env: {} }));
 
 const encoder = new TextEncoder();
@@ -233,6 +236,22 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
     expect(opened).toEqual([["/inbox"], []]);
   });
 
+  test("a plugin finds the folder the app shares with its share sheet entry, and none in an app without one", async () => {
+    const { startHost } = await import("../src/host.ts");
+    const shell = join(resources, "shell.json");
+    const plain = readFileSync(shell, "utf8");
+    const found: (string | null)[] = [];
+    const setup: DesktopPlugin["setup"] = (ctx) => void found.push(ctx.appGroupDir);
+    for (const settings of [plain, JSON.stringify({ appGroup: "ABCDE12345.dev.test.host" })]) {
+      writeFileSync(shell, settings);
+      posted.length = 0;
+      startHost([{ id: "incoming", methods: {}, setup }]);
+      await until(() => posted.length > 0);
+    }
+    writeFileSync(shell, plain);
+    expect(found).toEqual([null, paths.appGroupDir("ABCDE12345.dev.test.host")]);
+  });
+
   test("the server migrates under the session a plugin's setup went on with, and a plugin can take that back", async () => {
     const { startHost } = await import("../src/host.ts");
     writeFileSync(
@@ -257,14 +276,18 @@ process.send({ type: "ready" });`,
     );
     posted.length = 0;
     let server: DesktopServerStatus | null = null;
+    let atSetup: unknown;
     const setup: DesktopPlugin["setup"] = (ctx) => {
       server = ctx.server;
+      atSetup = { url: ctx.server?.url, serverOrigins: ctx.serverOrigins };
       ctx.server?.resume("the trial's first start");
     };
     startHost([{ id: "updates", methods: {}, setup }]);
     await until(() => posted.length > 0);
     const status = server as DesktopServerStatus | null;
     expect([await status?.ready, status?.state]).toEqual([true, "up"]);
+    expect(atSetup).toEqual({ url: null, serverOrigins: ["https://acme.test"] });
+    expect(posted[0]).toMatchObject({ env: { PUBLIC_AKAN_SERVER_URL: status?.url } });
     const database = join(dataDir, "app.db");
     expect(readFileSync(database, "utf8")).toBe("newer all");
     expect(await status?.takeBack("the trial's first start")).toBe(true);

@@ -2,7 +2,7 @@ import { createElement, type ReactNode, type Usable, use, useLayoutEffect, useSt
 import { hydrateRoot } from "react-dom/client";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { FrozenWork } from "../../client/frozenWork";
-import { isUnsureReload } from "../../client/goneChunk";
+import { isUnsureReload, tellUnansweredScript } from "../../client/goneChunk";
 import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
@@ -118,7 +118,11 @@ function Root(): ReactNode {
 FrozenWork.watch();
 entries.listen({ keepPage: () => navigation.keepPage(), unanswered: () => navigation.retry.failed() });
 
-window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
+window.addEventListener("unhandledrejection", (event) => {
+  loadDocumentForLazyChunkFailure(event.reason);
+  if (isBuildBundle() && !RscDocumentLoad.isUnderWay)
+    void tellUnansweredScript(event, () => globalThis.__AKAN_RSC_MOVE_UNANSWERED__?.());
+});
 const reportPageError = pageErrorReporter(() => screen.routeId);
 const rootOptions = isBuildBundle()
   ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.onEmptied)

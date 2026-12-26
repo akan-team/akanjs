@@ -1,5 +1,5 @@
 import { type Dayjs, dayjs } from "akanjs/base";
-import { isValidDate } from "akanjs/common";
+import { isValidDate, plainFieldsOf } from "akanjs/common";
 import { RequestValue } from "akanjs/constant";
 import { DocumentQueryError } from "./documentQueryError";
 
@@ -368,7 +368,8 @@ export const sanitizeJson = (value: unknown): unknown => {
     return Object.fromEntries([...value.entries()].map(([key, val]) => [key, sanitizeJson(val)]));
   if (Array.isArray(value)) return value.map(sanitizeJson).filter((item) => item !== undefined);
   if (typeof value !== "object") return value;
-  const entries = Object.entries(value as Record<string, unknown>).flatMap(([key, val]) => {
+  const isPlain = Object.getPrototypeOf(value) === Object.prototype;
+  const entries = Object.entries(isPlain ? value : plainFieldsOf(value)).flatMap(([key, val]: [string, unknown]) => {
     if (["__proto__", "constructor", "prototype"].includes(key)) {
       throw new DocumentQueryError("invalidQuery", `Unsafe JSON key: ${key}`);
     }

@@ -8,6 +8,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { FragmentLanding } from "./FragmentLanding";
 import { NativeIncoming } from "./nativeIncoming";
 import { type NativeBackProgress, NativeNavigation } from "./nativeNavigation";
 import { NativeUpdates } from "./nativeUpdates";
@@ -39,9 +40,14 @@ export const useCsrStackLifecycle = ({
   });
 
   useEffect(() => {
-    if (pageContentRef.current) pageContentRef.current.scrollTop = getScrollTop(location);
-    if (prevPageContentRef.current)
-      prevPageContentRef.current.scrollTop = prevLocation ? getScrollTop(prevLocation) : 0;
+    const [content, under] = [pageContentRef.current, prevPageContentRef.current];
+    const scrollTop = getScrollTop(location);
+    if (scrollTop === null) FragmentLanding.start(location, () => pageContentRef.current);
+    else if (content) content.scrollTop = scrollTop;
+    const underTop = prevLocation ? getScrollTop(prevLocation) : 0;
+    if (under && underTop !== null) under.scrollTop = underTop;
+    else if (under && prevLocation) FragmentLanding.scrollTo(under, prevLocation.hash);
+    return FragmentLanding.end;
   }, [location.href]);
 
   useEffect(() => {

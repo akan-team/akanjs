@@ -1,5 +1,6 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { isDevBuild } from "./routing/devBuild";
+import { scriptHash } from "./shared/scriptHash";
 
 export const SCRIPT_POLICY_HEADER = "Content-Security-Policy";
 export const SCRIPT_POLICY_REPORT_ONLY_HEADER = "Content-Security-Policy-Report-Only";
@@ -46,9 +47,8 @@ export class ScriptPolicy {
     return true;
   }
 
-  //? A browser hashes the text the parser kept, in which CRLF and a lone CR have become LF.
   static hashOf(text: string): string {
-    return `'sha256-${createHash("sha256").update(text.replace(/\r\n?/g, "\n"), "utf8").digest("base64")}'`;
+    return scriptHash(text);
   }
 
   static createNonce(): string {

@@ -88,15 +88,12 @@ fn keep(wanted: &[(&Item, f64)], renewed: &[String]) -> Vec<Copy> {
       // One that Windows shows at this moment is gone already.
       let _ = notifier.RemoveFromSchedule(&held.swap_remove(index).0);
     }
-    for index in add {
-      let (item, due) = wanted[index];
-      match scheduled(item, due).and_then(|(toast, copy)| notifier.AddToSchedule(&toast).map(|()| (toast, copy))) {
-        Ok(added) => held.push(added),
-        Err(e) => {
-          log!("{}: Windows will not show it while the app is closed", failed("scheduling a toast")(e));
-          break;
-        }
-      }
+    let given = notify_kept::give(wanted, &add, |item, due| scheduled(item, due).and_then(|(toast, copy)| notifier.AddToSchedule(&toast).map(|()| (toast, copy))));
+    held.extend(given.held);
+    let refused = given.refused.len();
+    if let Some((id, e)) = given.refused.into_iter().next() {
+      let more = if refused > 1 { format!(" and {} more", refused - 1) } else { String::new() };
+      log!("{}: Windows will not show notification {id}{more} while the app is closed", failed("scheduling a toast")(e));
     }
     Ok(held.into_iter().map(|(_, copy)| copy).collect())
   };
