@@ -126,6 +126,6 @@
     "@akanjs/language": "workspace:*"
   },
   "devDependencies": {
-    "@types/vscode": "1.100.0"
+    "@types/vscode": "1.150.0"
   }
 }
