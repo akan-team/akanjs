@@ -352,7 +352,7 @@ describe("VerifyPipeline", () => {
       libs: [],
       pkgs: [],
     });
-    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+    const applicationRunner = { typecheck: async () => [] } as unknown as ApplicationRunner;
 
     const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner);
     const result = await pipeline.run(scope, { build: false });
@@ -556,7 +556,7 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     const commit = ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "--allow-empty", "-m", "release"];
     expect(git(...commit).exitCode).toBe(0);
     const runner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async () => ({ artifactDir: root, runtimeWarnings: [] }),
     };
     const scope = VerifyScope.resolve([{ code: "??", file: service }], { apps: ["demo"], libs: [], pkgs: [] });
