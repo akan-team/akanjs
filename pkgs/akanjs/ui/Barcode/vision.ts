@@ -1,5 +1,6 @@
 import { desktopPlatform, nativePlatform } from "akanjs/client";
 
+import { UiError } from "../uiError";
 import type { Barcode, BarcodeFormat } from "./barcodeFormats";
 
 export type Vision = (canvas: HTMLCanvasElement, formats: readonly BarcodeFormat[]) => Promise<Barcode[]>;
@@ -9,7 +10,7 @@ const jpegQuality = 0.7;
 
 const jpegOf = async (canvas: HTMLCanvasElement) => {
   const picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", jpegQuality));
-  if (!picture) throw new TypeError("the browser made no picture of the canvas");
+  if (!picture) throw new UiError("pictureNotRead", "the browser made no picture of the canvas");
   return await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
