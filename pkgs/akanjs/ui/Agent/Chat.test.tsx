@@ -25,6 +25,7 @@ beforeAll(async () => {
   new FetchClient("http://chattest", {}, { task: { endpoint: {} } } as never);
   lib = await import("use-agentic");
   ({ DefaultChat, default: Chat } = await import("./Chat"));
+  await (await import("./chatCode")).chatCode.preload();
   ({ DefaultComposer } = await import("./Composer"));
   ({ Guide } = await import("./Guide"));
   ({ UiOverrideProvider } = await import("../UiOverride"));

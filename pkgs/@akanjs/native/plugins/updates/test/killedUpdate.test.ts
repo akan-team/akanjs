@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { MAX_TRIAL_STARTS } from "../../../packages/core/src/kernel.ts";
 import type { State } from "../src/desktopState.ts";
 
 const APP = "Demo App";
@@ -106,6 +107,11 @@ describe.skipIf(process.platform === "win32")("desktop updates: an app killed at
     app.downloaded(2000);
     return app;
   };
+  /** Its starts from `first` to the last one a trial has, each closed before it confirmed. */
+  const closed = async (app: Installed, first: number) => {
+    for (let start = first; start <= MAX_TRIAL_STARTS; start++)
+      expect(await app.start()).toMatchObject({ build: 2000, what: "ran" });
+  };
   const onTrial = async (server = false) => {
     const app = await ready(server);
     expect(await app.start("apply")).toMatchObject({ build: 1000 });
@@ -121,6 +127,7 @@ describe.skipIf(process.platform === "win32")("desktop updates: an app killed at
         const found = await app.start();
         if (found?.build === 2000) {
           expect(buildIn(`${app.app}.previous`)).toBe(1000);
+          await closed(app, 2);
           expect(await app.start()).toMatchObject({ build: 2000, what: "quit" });
         }
         expect(await app.start()).toMatchObject({ build: 1000, what: "ran" });
@@ -136,7 +143,7 @@ describe.skipIf(process.platform === "win32")("desktop updates: an app killed at
   test("while it puts a release back: the app before it starts, and the release stays refused", async () => {
     const again = async () => {
       const app = await onTrial();
-      expect(await app.start()).toMatchObject({ build: 2000, what: "ran" });
+      await closed(app, 1);
       return app;
     };
     await atEachChange(

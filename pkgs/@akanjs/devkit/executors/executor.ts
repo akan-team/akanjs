@@ -5,6 +5,7 @@ import { capitalize, Logger, toError } from "akanjs/common";
 import { $ } from "bun";
 import chalk from "chalk";
 import { Formatter } from "../lint/formatter";
+import { MacroStandIn } from "../transforms/macroStandIn";
 import { devkitAssetDir } from "../util/devkitAssets";
 import { FileSys } from "../util/fileSys";
 import { JsonFormatter } from "../util/jsonFormatter";
@@ -266,7 +267,8 @@ export class Executor {
       const convertedTargetPath = convertPath(`${path.dirname(targetPath)}/${filename}`);
       if (dryRun) return { filePath: this.getPath(convertedTargetPath), content, written: false };
       this.logger.verbose(`Apply template ${templatePath} to ${convertedTargetPath}`);
-      return this.writeFile(convertedTargetPath, content, { overwrite });
+      const loadable = await MacroStandIn.rename(content, this.getPath(convertedTargetPath));
+      return this.writeFile(convertedTargetPath, loadable, { overwrite });
     } else if (targetPath.endsWith(".template")) {
       const content = await FileSys.readText(templatePath);
       const convertedTargetPath = convertPath(targetPath.slice(0, -9));

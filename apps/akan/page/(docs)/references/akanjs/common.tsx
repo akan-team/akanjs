@@ -145,6 +145,13 @@ export default page()
         example: 'splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }',
       },
       {
+        name: ["StoreAccountId.toUuid", "StoreAccountId.fromUuid"],
+        desc: l.trans({
+          en: "Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.",
+          ko: "id를 App Store가 구매와 함께 보관하는 UUID에 넣고, 서버에서 다시 꺼냅니다.",
+        }),
+      },
+      {
         name: ["objectify", "plainFieldsOf"],
         desc: l.trans({
           en: "Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.",
@@ -196,10 +203,10 @@ export default page()
       {
         name: "interpolateTranslation",
         desc: l.trans({
-          en: "Fills `{name}` placeholders and leaves one whose value is missing as written.",
-          ko: "`{name}` 자리표시자를 채우고, 값이 없는 자리표시자는 그대로 둡니다.",
+          en: "Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is.",
+          ko: "`{name}`, `{n, number}`, `{n, plural, …}`을 `lang`의 규칙으로 채우고, 값이 없으면 그대로 둡니다.",
         }),
-        example: 'interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"',
+        example: 'interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"',
       },
     ];
 
@@ -316,8 +323,8 @@ export default page()
         key: "headers",
         type: "HeadersInit",
         desc: l.trans({
-          en: "Sent with every request, and a call's own `headers` win on a clash.",
-          ko: "모든 요청에 실리며, 호출에서 준 `headers`와 겹치면 호출 쪽을 씁니다.",
+          en: "Sent to the server of `baseUrl` only; a call's own `headers` go to any address and win on a clash.",
+          ko: "`baseUrl`의 서버에만 보냅니다. 호출에서 준 `headers`는 어느 주소로든 가고, 겹치면 호출 쪽을 씁니다.",
         }),
       },
       {
@@ -326,6 +333,14 @@ export default page()
         desc: l.trans({
           en: "Aborts a slower request; unset means no limit, and a call's own `timeout` wins.",
           ko: "이보다 오래 걸리는 요청을 중단하며, 없으면 제한이 없고 호출에서 준 `timeout`이 우선합니다.",
+        }),
+      },
+      {
+        key: "name",
+        type: "string",
+        desc: l.trans({
+          en: "A fixed word for the service. On the server its calls then show in traces and metrics.",
+          ko: "서비스를 부르는 고정된 단어입니다. 서버에서 한 호출이 trace와 metrics에 나타납니다.",
         }),
       },
     ];
@@ -766,17 +781,19 @@ capitalize("aKan"); // "AKan": only the first character changes`}
                   en: (
                     <span>
                       <strong>
-                        Seoul's <code>02</code> numbers keep the dashes they are typed with.
+                        Seoul's <code>02</code> and the relay numbers of <code>050x</code> are the exception.
                       </strong>{" "}
-                      Without any, <code>formatPhone("0212345678")</code> gives <code>021-234-5678</code>.
+                      They split after the area code: <code>formatPhone("0212345678")</code> gives{" "}
+                      <code>02-1234-5678</code>, and <code>0507</code> numbers end as <code>0507-1234-5678</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        서울 <code>02</code> 번호는 대시까지 쳐야 합니다.
+                        서울 <code>02</code>와 안심번호 <code>050x</code>만 예외입니다.
                       </strong>{" "}
-                      대시 없이 넣은 <code>formatPhone("0212345678")</code>은 <code>021-234-5678</code>이 됩니다.
+                      지역번호 뒤에서 나누므로 <code>formatPhone("0212345678")</code>은 <code>02-1234-5678</code>이
+                      되고, <code>0507</code> 번호는 <code>0507-1234-5678</code>이 됩니다.
                     </span>
                   ),
                 })}
@@ -972,6 +989,7 @@ const api = new RestClient({
   baseUrl: "https://api.example.com",
   headers: { "X-Client": "myapp" },
   timeout: 20_000,
+  name: "example",
 });
 
 const user = await api.get<{ id: string; name: string }>("/users/1");

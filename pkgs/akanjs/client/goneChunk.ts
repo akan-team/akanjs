@@ -1,3 +1,6 @@
+import { AkanError } from "akanjs/base";
+import { isAskedFor } from "./lateFiles";
+
 //? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
 //? names none, but words only a failed fetch this way: its syntax, link, MIME and evaluation errors read otherwise.
 const namedFetchFailure =
@@ -38,11 +41,18 @@ const noteFailedChunkFetches = (entries: PerformanceEntryList): void => {
   for (const url of failedChunkFetches.keys())
     if (failedChunkFetches.size > maxFallbackProbes) failedChunkFetches.delete(url);
 };
+//? WebKit's memory cache answers for a failed `modulepreload` with that failure, in the document a script loads next
+//? too, until the same address is asked for as something else, answered or not.
+const forgetFailedPreload = ({ target }: Event): void => {
+  if (target instanceof HTMLLinkElement && target.rel === "modulepreload" && !isAskedFor(target.href))
+    void fetch(target.href).catch(() => undefined);
+};
 let loadedPathname: string | null = null;
 let chunkFetchObserver: PerformanceObserver | null = null;
 /** Called once, as the page's first script loads: what later says whether a script of this document is gone. */
 export const watchChunkFetches = (): void => {
   loadedPathname = window.location.pathname;
+  window.addEventListener("error", forgetFailedPreload, true);
   try {
     chunkFetchObserver = new PerformanceObserver((list) => noteFailedChunkFetches(list.getEntries()));
     chunkFetchObserver.observe({ type: "resource", buffered: true });
@@ -80,6 +90,31 @@ export const statusOf = (url: string): Promise<number | null> => {
     });
   probesOut.set(url, probe);
   return probe;
+};
+
+const isServed = (status: number | null) => status !== null && status < 400;
+//? A 404 counts as served: a deploy that finished meanwhile no longer has the chunk, and the document names the new one.
+const isAnswer = (status: number | null) => isServed(status) || status === 404;
+const waitOrLineBack = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    window.addEventListener("online", done);
+  });
+/** One of the scripts, once the server answers for all of them, with a 404 too unless `isGone`; null for none to ask. */
+export const servedAgain = async (urlsOf: () => string[], turnsBefore = 0, isGone = false): Promise<string | null> => {
+  for (let turn = turnsBefore; ; turn++) {
+    const wait = Math.min(1_000 * 2 ** turn, 15_000);
+    //? Spread out: every tab one restart emptied would ask in the same second.
+    await waitOrLineBack(wait * (0.5 + Math.random() / 2));
+    const urls = urlsOf();
+    if (!urls.length) return null;
+    if ((await Promise.all(urls.map(statusOf))).every(isGone ? isServed : isAnswer)) return urls[0] ?? null;
+  }
 };
 
 //? Per tab and synchronous, which akanjs/client `storage` (localStorage, async) is not; unrecorded, it never reloads.
@@ -127,9 +162,22 @@ const unloadEvents = ["beforeunload", "pagehide"] as const;
 export const namedChunkOf = (message: string): string | null =>
   namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 
+/** What an `import()` fails with, whether the browser says it or `lateFiles.ts`. */
+export const isImportError = (error: unknown): error is Error =>
+  error instanceof TypeError || AkanError.is(error, "scriptNotLoaded");
+
+/** Whether a failure reads as a script's failed fetch, wherever the script lies. */
+export const isFailedScript = (error: unknown): error is Error =>
+  isImportError(error) && (namedFetchFailure.test(error.message) || error.message === unnamedFetchFailure);
+
+//? Chromium's words, and those of `client/lateFiles`: the `import()` of another browser may never fetch it again.
+/** The script of this app that `error` says was lost, where the next try fetches it again. */
+export const lostChunkOf = (error: unknown): string | null =>
+  isFailedScript(error) && error.message.startsWith("Failed to fetch ") ? namedChunkOf(error.message) : null;
+
 /** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
-export const mayBeGoneChunk = (error: unknown): error is TypeError =>
-  error instanceof TypeError &&
+export const mayBeGoneChunk = (error: unknown): error is Error =>
+  isImportError(error) &&
   navigator.onLine &&
   (!!namedChunkOf(error.message) || error.message === unnamedFetchFailure) &&
   !onReloadedPath();

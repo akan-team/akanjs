@@ -179,14 +179,14 @@ describe("SignCode mails sent to one mailbox", () => {
 
 describe("SignCode limits an app sets", () => {
   const ip = "203.0.113.9";
-  afterEach(() => SignCode.configure());
+  afterEach(() => SignCode.setLimits(SignCode.defaultLimits));
   const missOn = async (codes: SignCode, userId: string, from: string) => {
     await codes.registerEmailCode(userId, `${userId}@example.com`, "123456");
     return await codes.isEmailCodeValid(userId, `${userId}@example.com`, "000000", "accountId", from);
   };
 
   test("stop one address that guesses at many accounts, and nobody else", async () => {
-    SignCode.configure({ dailyCallerMisses: 3 });
+    SignCode.setLimits({ dailyCallerMisses: 3 });
     const { codes } = codesOf();
     for (const userId of ["u1", "u2", "u3"]) expect(await missOn(codes, userId, ip)).toBe(false);
     await expect(missOn(codes, "u4", ip)).rejects.toThrow("user.error.tooManyCodeFailures");
@@ -196,9 +196,23 @@ describe("SignCode limits an app sets", () => {
   test("count no address unless the app asks, and take the app's number of mails and misses", async () => {
     const { codes } = codesOf();
     for (let num = 0; num < 200; num++) expect(await missOn(codes, `u${num}`, ip)).toBe(false);
-    SignCode.configure({ hourlyMails: 1, dailyMisses: 1 });
+    SignCode.setLimits({ hourlyMails: 1, dailyMisses: 1 });
     await codes.countEmailSend("ann@example.com");
     await expect(codes.countEmailSend("ann@example.com")).rejects.toThrow("user.error.tooManyEmailCodes");
     await expect(missOn(codes, "u1", ip)).rejects.toThrow("user.error.tooManyCodeFailures");
+  });
+
+  test("sign-ups to one mail domain stop at the app's hourly cap, a refused one not counted, and shared providers have none", async () => {
+    const { codes, store } = codesOf();
+    for (let signupNum = 0; signupNum < 5; signupNum++) await codes.assertDomainSignup("a@firm.example");
+    expect([...store.keys()]).toEqual([]);
+    SignCode.setLimits({ hourlyDomainSignups: { max: 2, sharedDomains: ["gmail.com"] } });
+    await codes.assertDomainSignup("a@firm.example");
+    await codes.assertDomainSignup("b@FIRM.example");
+    for (let tryNum = 0; tryNum < 2; tryNum++)
+      await expect(codes.assertDomainSignup("c@firm.example")).rejects.toThrow(/tooManyDomainSignups/);
+    expect([...store.values()]).toEqual([2]);
+    await codes.assertDomainSignup("c@other.example");
+    for (const name of ["a", "b", "c"]) await codes.assertDomainSignup(`${name}@gmail.com`);
   });
 });

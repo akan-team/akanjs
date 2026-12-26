@@ -765,6 +765,8 @@ fun register(referent: Any, action: () -> Unit): Handle = Ref(referent, action).
 ## 14. Findings the spike missed
 
 ### 14.1 `SQLiteRawStatement` (API 35): the whole sqlite plugin
+Built on 2026-12-25 (`plugins/sqlite/android/SqlCursorEngine.kt`); the `minSdk` of 35 is gone. What follows is the finding as it was.
+
 **The problem**
 - `plugins/sqlite/android/SqlitePlugin.kt` uses `createRawStatement` and `SQLiteRawStatement.*` (`:149-165`, `:182`, `:211-219`, `:249-263`, and constants at `:253-257`).
 - The tree now sets `"minSdk": 35` in `plugins/sqlite/native-plugin.json`, so Android 10-14 get UNSUPPORTED through `AkanNativeUnsupportedPlugin`.

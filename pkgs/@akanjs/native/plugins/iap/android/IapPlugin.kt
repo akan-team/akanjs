@@ -11,6 +11,9 @@ import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingClient.ProductType
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams
+import com.android.billingclient.api.BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.ReplacementMode
+import com.android.billingclient.api.BillingFlowParams.SubscriptionUpdateParams
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.ConsumeParams
 import com.android.billingclient.api.PendingPurchasesParams
@@ -41,6 +44,9 @@ import com.akanjs.runtime.AkanNativeVoidReply
  * - A transaction's id is the purchase token (the order id is missing while pending). finish()
  *   consumes (consume: true) or acknowledges; Google refunds a purchase not acknowledged in three days.
  * - Google Play has no restore: restore() and getEntitlements() query what the account owns.
+ * - A plan change (`replaces`) names the old purchase token and, since Billing 8.1, the old product on the new
+ *   one's ProductDetailsParams; both come from the purchase the account owns. Google's own rules about modes
+ *   stay Google's to refuse (DEVELOPER_ERROR).
  */
 class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, PurchasesUpdatedListener {
     private val app = context.activity.applicationContext
@@ -52,7 +58,16 @@ class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, P
     private var connecting = false
     private var waiting: Waiting? = null
 
-    private class Waiting(val productId: String, val reply: AkanNativeReply<IapPurchaseResult>)
+    private class Waiting(val productId: String, val replaced: Purchase?, val reply: AkanNativeReply<IapPurchaseResult>) {
+        /**
+         * The purchase this flow made. A plan that starts at the renewal (DEFERRED) comes under a new token that
+         * keeps the old product until then.
+         */
+        fun answer(list: List<Purchase>): Purchase? {
+            val made = list.filter { it.purchaseToken != replaced?.purchaseToken }
+            return made.firstOrNull { productId in it.products } ?: made.firstOrNull { it.products.any(replaced?.products.orEmpty()::contains) }
+        }
+    }
 
     private val client: BillingClient = BillingClient.newBuilder(app)
         .setListener(this)
@@ -149,7 +164,23 @@ class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, P
         }
     }
 
+    override fun changePlan(args: IapPurchaseArgs, reply: AkanNativeReply<IapPurchaseResult>) = purchase(args, reply)
+
     private fun launch(d: ProductDetails, args: IapPurchaseArgs, reply: AkanNativeReply<IapPurchaseResult>) {
+        val replaces = args.replaces ?: return show(d, args, null, reply)
+        if (d.productType != ProductType.SUBS) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "replaces is for subscriptions; ${d.productId} is a one-time product")
+        client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(ProductType.SUBS).build()) { result, purchases ->
+            onMain {
+                if (result.responseCode != BillingResponseCode.OK) return@onMain reject(reply, result)
+                val old = purchases.firstOrNull { it.purchaseToken == replaces.transactionId }
+                    ?: return@onMain reply.reject(AkanNativeErrorCode.NOT_FOUND, "this Google Play account has no subscription with that transactionId (getEntitlements() lists them)")
+                show(d, args, old, reply)
+            }
+        }
+    }
+
+    private fun show(d: ProductDetails, args: IapPurchaseArgs, replaced: Purchase?, reply: AkanNativeReply<IapPurchaseResult>) {
+        if (waiting != null) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "another purchase is in progress")
         val token = args.offerToken ?: if (d.productType == ProductType.SUBS) {
             val offers = d.subscriptionOfferDetails.orEmpty()
             (offers.firstOrNull { it.offerId == null } ?: offers.firstOrNull())?.offerToken
@@ -158,9 +189,20 @@ class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, P
         }
         val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d)
         if (token != null) product.setOfferToken(token)
-        val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product.build()))
+        val flow = BillingFlowParams.newBuilder()
+        if (replaced != null) {
+            // Another plan of the same product, bought like any purchase, replaces by the mode Play Console holds.
+            val samePlans = d.productId in replaced.products
+            val mode = args.replaces?.mode ?: if (samePlans) null else IapReplaceMode.CREDIT_TIME
+            if (mode != null) {
+                val old = if (samePlans) d.productId else replaced.products.first()
+                product.setSubscriptionProductReplacementParams(SubscriptionProductReplacementParams.newBuilder().setOldProductId(old).setReplacementMode(replacementMode(mode)).build())
+                flow.setSubscriptionUpdateParams(SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(replaced.purchaseToken).build())
+            }
+        }
+        flow.setProductDetailsParamsList(listOf(product.build()))
         args.accountId?.let { flow.setObfuscatedAccountId(it) }
-        waiting = Waiting(d.productId, reply)
+        waiting = Waiting(d.productId, replaced, reply)
         val result = client.launchBillingFlow(context.activity, flow.build())
         if (result.responseCode != BillingResponseCode.OK) {
             waiting = null
@@ -171,8 +213,9 @@ class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, P
     override fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) = onMain {
         val list = purchases.orEmpty()
         val flow = waiting
+        if (flow?.replaced != null && result.responseCode == BillingResponseCode.OK && list.isEmpty()) return@onMain planChanged(flow)
         if (flow != null) {
-            val mine = list.firstOrNull { flow.productId in it.products }
+            val mine = flow.answer(list)
             if (result.responseCode != BillingResponseCode.OK || mine != null) {
                 waiting = null
                 when {
@@ -185,6 +228,19 @@ class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, P
             }
         }
         if (result.responseCode == BillingResponseCode.OK) for (p in list) retained.emit(transaction(p), true)
+    }
+
+    /** Play may report a plan change without the purchase (the list is optional); the account's own list has it. */
+    private fun planChanged(flow: Waiting) {
+        client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(ProductType.SUBS).build()) { _, owned ->
+            onMain {
+                if (waiting !== flow) return@onMain
+                waiting = null
+                val mine = flow.answer(owned)?.takeIf { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                val status = if (mine != null) IapPurchaseStatus.PURCHASED else IapPurchaseStatus.PENDING
+                flow.reply.resolve(IapPurchaseResult(status = status, transaction = mine?.let(::transaction)))
+            }
+        }
     }
 
     override fun finish(args: IapFinishArgs, reply: AkanNativeVoidReply) = connected(reply) {
@@ -341,6 +397,14 @@ class IapPlugin(private val context: AkanNativePluginContext) : IapPluginSpec, P
     }
 
     companion object {
+        private fun replacementMode(mode: IapReplaceMode): Int = when (mode) {
+            IapReplaceMode.CREDIT_TIME -> ReplacementMode.WITH_TIME_PRORATION
+            IapReplaceMode.CHARGE_DIFFERENCE -> ReplacementMode.CHARGE_PRORATED_PRICE
+            IapReplaceMode.CHARGE_FULL_PRICE -> ReplacementMode.CHARGE_FULL_PRICE
+            IapReplaceMode.CHARGE_AT_RENEWAL -> ReplacementMode.WITHOUT_PRORATION
+            IapReplaceMode.START_AT_RENEWAL -> ReplacementMode.DEFERRED
+        }
+
         private val PERIOD = Regex("^P(\\d+)([DWMY])$")
 
         /** An ISO 8601 billing period as Play writes it: P1W, P1M, P3M, P1Y, P3D. */

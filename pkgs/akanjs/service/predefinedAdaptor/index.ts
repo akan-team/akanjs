@@ -14,6 +14,7 @@ export * from "./llmSpend";
 export * from "./logging.adaptor";
 export * from "./openaiDialect";
 export * from "./openaiLlm";
+export * from "./pageCacheControl.adaptor";
 export * from "./queue.adaptor";
 export * from "./rateLimit.adaptor";
 export * from "./role.adaptor";
