@@ -93,8 +93,21 @@ pub fn parse(text: &str) -> Result<Accelerator, String> {
   Ok(a)
 }
 
+/// For a global shortcut, which takes its keys from every app: what a person types with has to reach the app they are in.
+pub fn parse_global(text: &str) -> Result<Accelerator, String> {
+  let a = parse(text)?;
+  if a.primary || a.command || a.control || a.alt || a.is_function_key() {
+    return Ok(a);
+  }
+  Err(format!("bad accelerator {text:?}: add CmdOrCtrl, Cmd, Ctrl or Alt; only F1 to F20 work alone or with Shift"))
+}
+
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // canonical() is everyone's; the rest is AppKit's and Carbon's
 impl Accelerator {
+  fn is_function_key(&self) -> bool {
+    self.key.len() > 1 && self.key.starts_with('F')
+  }
+
   /// macOS: Command pressed (CmdOrCtrl or Cmd).
   pub fn mac_command(&self) -> bool {
     self.primary || self.command
@@ -435,6 +448,28 @@ mod tests {
     for bad in ["", "Cmd+", "Cmd++", "Hyper+K", "Cmd+Shift+Shift+K", "Cmd+KK", "F25", "Cmd+é", "Num10"] {
       assert!(parse(bad).is_err(), "{bad:?} should fail");
     }
+  }
+
+  #[test]
+  fn a_global_shortcut_leaves_the_typing_keys_alone() {
+    let typed = ["K", "7", "/", "Space", "Tab", "Enter", "Escape", "Backspace", "Delete", "Insert", "Up", "Home", "PageDown", "Num5", "Plus"];
+    for key in typed {
+      for text in [key.to_string(), format!("Shift+{key}")] {
+        assert!(parse(&text).is_ok(), "{text} stays good for a menu");
+        let refused = parse_global(&text).unwrap_err();
+        assert!(refused.contains("add CmdOrCtrl, Cmd, Ctrl or Alt"), "{text}: {refused}");
+      }
+      for modifier in ["CmdOrCtrl", "Cmd", "Ctrl", "Alt", "Alt+Shift"] {
+        let text = format!("{modifier}+{key}");
+        assert_eq!(parse_global(&text), parse(&text), "{text}");
+      }
+    }
+    for n in 1..=20 {
+      for text in [format!("F{n}"), format!("Shift+F{n}")] {
+        assert_eq!(parse_global(&text), parse(&text), "{text}");
+      }
+    }
+    assert!(parse_global("F").is_err() && parse_global("Hyper+K").is_err());
   }
 
   #[test]

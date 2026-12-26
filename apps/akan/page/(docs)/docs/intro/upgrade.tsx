@@ -1215,6 +1215,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A global shortcut of one key", ko: "키 하나로 된 전역 단축키" }),
+        desc: l.trans({
+          en: "Add `CmdOrCtrl`, `Cmd`, `Ctrl` or `Alt`: `onShortcut` and `register` refuse `K` and `Shift+K`. `F1` to `F20` stay.",
+          ko: "`CmdOrCtrl`, `Cmd`, `Ctrl`, `Alt` 중 하나를 더합니다. `onShortcut`과 `register`가 `K`와 `Shift+K`를 거절합니다. `F1`~`F20`은 그대로입니다.",
+        }),
+      },
+      {
         name: "fetch.add<Model>Files",
         desc: l.trans({
           en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',

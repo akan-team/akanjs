@@ -133,17 +133,16 @@ fn ensure_handler() -> Result<(), String> {
   Ok(())
 }
 
-/// Registers a shortcut. Registering one this app already has succeeds (a reloaded page
-/// registers again). Returns the canonical spelling.
-fn combo(text: &str) -> Result<(accelerator::Accelerator, (u32, u32)), String> {
-  let accel = accelerator::parse(text)?;
+fn combo(accel: &accelerator::Accelerator, text: &str) -> Result<(u32, u32), String> {
   let code = accel.mac_key_code().ok_or_else(|| format!("{text} has no key code on macOS"))?;
-  let mods = accel.carbon_modifiers();
-  Ok((accel, (code, mods)))
+  Ok((code, accel.carbon_modifiers()))
 }
 
+/// Registers a shortcut. Registering one this app already has succeeds (a reloaded page
+/// registers again). Returns the canonical spelling.
 pub fn register(text: &str) -> Result<String, String> {
-  let (accel, combo) = combo(text)?;
+  let accel = accelerator::parse_global(text)?;
+  let combo = combo(&accel, text)?;
   let canonical = accel.canonical();
   if HOTKEYS.lock().unwrap().iter().any(|(_, e)| e.combo == combo) {
     return Ok(canonical);
@@ -166,7 +165,7 @@ pub fn register(text: &str) -> Result<String, String> {
 
 /// Returns whether the shortcut was registered.
 pub fn unregister(text: &str) -> Result<bool, String> {
-  let (_, combo) = combo(text)?;
+  let combo = combo(&accelerator::parse(text)?, text)?;
   let mut hotkeys = HOTKEYS.lock().unwrap();
   let Some(index) = hotkeys.iter().position(|(_, e)| e.combo == combo) else { return Ok(false) };
   let (_, entry) = hotkeys.remove(index);
@@ -181,7 +180,7 @@ pub fn unregister_all() {
 }
 
 pub fn is_registered(text: &str) -> Result<bool, String> {
-  let (_, combo) = combo(text)?;
+  let combo = combo(&accelerator::parse(text)?, text)?;
   Ok(HOTKEYS.lock().unwrap().iter().any(|(_, e)| e.combo == combo))
 }
 
