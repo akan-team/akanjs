@@ -30,6 +30,9 @@ const LOOK_EVERY_MS = 200;
 const TRY_AGAIN_MS = 5_000;
 
 const text = (value: string) => Buffer.from(`${value}\0`);
+//? Bonjour looks a name up by its bytes, and an older device's may be no UTF-8: decoded and written again, it is another.
+const bytesAt = (at: Pointer) => Buffer.concat([new Uint8Array(toArrayBuffer(at)), Buffer.alloc(1)]);
+const nameOf = (bytes: Buffer) => bytes.toString("utf8", 0, bytes.length - 1);
 
 /** One running dns_sd call: its answers come from `read`, called while its socket holds some. */
 class Call {
@@ -104,15 +107,15 @@ export const parseAddress = (sockaddr: Uint8Array): string => {
 class Lookup {
   readonly #resolving: Call;
   #asking: Call | null = null;
-  #host = "";
+  #host: Buffer = Buffer.alloc(1);
   #port = 0;
   #addresses = new Set<string>();
   #txt: Record<string, string> = {};
 
   constructor(
-    readonly name: string,
+    readonly name: Buffer,
     readonly type: string,
-    domain: string,
+    domain: Buffer,
     index: number,
     readonly onChange: () => void,
   ) {
@@ -121,13 +124,13 @@ class Lookup {
         if (error !== 0) return;
         this.#port = ((port & 0xff) << 8) | (port >> 8);
         this.#txt = length ? parseTxt(new Uint8Array(toArrayBuffer(record, 0, length).slice(0))) : {};
-        this.#ask(String(host), index);
+        this.#ask(bytesAt(host), index);
         this.onChange();
       },
-      { args: [pointer, u32, u32, i32, cstring, cstring, u16, u16, pointer, pointer], returns: nothing },
+      { args: [pointer, u32, u32, i32, pointer, pointer, u16, u16, pointer, pointer], returns: nothing },
     );
     this.#resolving = new Call(callback, (ref, fn) =>
-      dns().DNSServiceResolve(ref, 0, index, text(name), text(type), text(domain), fn, null),
+      dns().DNSServiceResolve(ref, 0, index, name, text(type), domain, fn, null),
     );
   }
 
@@ -135,8 +138,8 @@ class Lookup {
   get service(): LocalService | null {
     if (!this.#addresses.size) return null;
     const addresses = [...this.#addresses].sort((a, b) => Number(a.includes(":")) - Number(b.includes(":")));
-    const host = this.#host.replace(/\.$/, "");
-    return { name: this.name, type: this.type, host, port: this.#port, addresses, txt: this.#txt };
+    const host = nameOf(this.#host).replace(/\.$/, "");
+    return { name: nameOf(this.name), type: this.type, host, port: this.#port, addresses, txt: this.#txt };
   }
 
   read(): void {
@@ -149,8 +152,8 @@ class Lookup {
     this.#asking?.close();
   }
 
-  #ask(host: string, index: number) {
-    if (host === this.#host) return;
+  #ask(host: Buffer, index: number) {
+    if (host.equals(this.#host)) return;
     this.#host = host;
     this.#addresses.clear();
     this.#asking?.close();
@@ -166,7 +169,7 @@ class Lookup {
       { args: [pointer, u32, u32, i32, cstring, pointer, u32, pointer], returns: nothing },
     );
     this.#asking = new Call(callback, (ref, fn) =>
-      dns().DNSServiceGetAddrInfo(ref, 0, index, IPV4_AND_IPV6, text(host), fn, null),
+      dns().DNSServiceGetAddrInfo(ref, 0, index, IPV4_AND_IPV6, host, fn, null),
     );
   }
 }
@@ -202,14 +205,14 @@ export function browse(type: string, { onServices, onError }: DiscoveryEvents, i
           return;
         }
         denied = false;
-        const key = `${found} ${name}`;
+        const bytes = bytesAt(name);
+        const key = `${found} ${bytes.toString("latin1")}`;
         lookups.get(key)?.close();
         lookups.delete(key);
-        if (flags & FLAG_ADD)
-          lookups.set(key, new Lookup(String(name), type, String(domain), found, () => (changed = true)));
+        if (flags & FLAG_ADD) lookups.set(key, new Lookup(bytes, type, bytesAt(domain), found, () => (changed = true)));
         else changed = true;
       },
-      { args: [pointer, u32, u32, i32, cstring, cstring, cstring, pointer], returns: nothing },
+      { args: [pointer, u32, u32, i32, pointer, pointer, pointer, pointer], returns: nothing },
     );
     browsing = new Call(callback, (ref, fn) =>
       dns().DNSServiceBrowse(ref, 0, index, text(type), text("local."), fn, null),

@@ -1,4 +1,4 @@
-import { dlopen } from "bun:ffi";
+import { dlopen, type Pointer } from "bun:ffi";
 import { afterEach, describe, expect, test } from "bun:test";
 import { closeSync, openSync } from "node:fs";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
@@ -224,6 +224,51 @@ describe("local-network on the desktop", () => {
       }
     },
     30_000,
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "macOS finds a device whose name is not UTF-8, and the others beside it",
+    async () => {
+      const system = dlopen("libSystem.B.dylib", {
+        DNSServiceRegister: {
+          args: ["ptr", "u32", "u32", "ptr", "ptr", "ptr", "ptr", "u16", "u16", "ptr", "ptr", "ptr"],
+          returns: "i32",
+        },
+        DNSServiceRefDeallocate: { args: ["ptr"], returns: "void" },
+      });
+      const type = "_akantest3._tcp";
+      const announce = (name: Buffer) => {
+        const out = new BigUint64Array(1);
+        const [bytes, kind] = [Buffer.concat([name, Buffer.alloc(1)]), Buffer.from(`${type}\0`)];
+        const localOnly = 0xffffffff;
+        expect(
+          system.symbols.DNSServiceRegister(out, 0, localOnly, bytes, kind, null, null, 631, 0, null, null, null),
+        ).toBe(0);
+        return Number(out[0]) as Pointer;
+      };
+      const announced = [
+        announce(Buffer.from("Büro", "latin1")),
+        announce(Buffer.alloc(40, 0xfc)),
+        announce(Buffer.from("Shop printer")),
+      ];
+      const found = Promise.withResolvers<string[]>();
+      const stop = browse(
+        type,
+        {
+          onServices: (services) => services.length === 3 && found.resolve(services.map(({ name }) => name)),
+          onError: found.reject,
+        },
+        0xffffffff,
+      );
+      try {
+        expect(await found.promise).toEqual(["B\ufffdro", "Shop printer", "\ufffd".repeat(40)]);
+      } finally {
+        stop();
+        for (const each of announced) system.symbols.DNSServiceRefDeallocate(each);
+        system.close();
+      }
+    },
+    10_000,
   );
 
   //? The computer's Bonjour service starts again after a crash, and every connection to it ends.
