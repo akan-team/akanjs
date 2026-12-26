@@ -79,6 +79,10 @@ it with a note in the message text saying which file was not read and why, so th
 another form. `text` is readable by every provider by definition, which is what makes an extracted PDF work against
 a text-only model.
 
+A `url` is requested by the model's server, from wherever that server runs. **A backend passes on only addresses it
+knows**, its own storage's say, or ones on a public host when the model runs outside its network, and notes any other
+as not read.
+
 `ref` is the host's own handle on the file — a file id, a storage key — opaque to everything in between. A backend
 carries it and never reads it; it is not shown to the model, and a tool the host published is what spends it.
 Without one, a host that stores its uploads has to identify a file by name and size, which collides for two crops
