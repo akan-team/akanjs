@@ -1,8 +1,7 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserView, BrowserViewOptions } from "./browserView.fixture";
+import { TestFolders } from "./testFolders";
 
 interface Point {
   x: number;
@@ -59,7 +58,7 @@ export class FirefoxView implements BrowserView {
   static readonly #startMs = 60_000;
   readonly #console: BrowserViewOptions["console"];
   #size: { width: number; height: number };
-  readonly #profile = mkdtempSync(path.join(tmpdir(), "akan-firefox-"));
+  readonly #profile = TestFolders.make("akan-firefox").dir;
   readonly #process: Bun.Subprocess<"ignore", "ignore", "pipe">;
   readonly #waiting = new Map<number, (reply: Reply) => void>();
   readonly #ready: Promise<{ socket: WebSocket; context: string }>;
@@ -264,6 +263,6 @@ export class FirefoxView implements BrowserView {
   async close() {
     this.#process.kill();
     await this.#process.exited;
-    await rm(this.#profile, { recursive: true, force: true });
+    await TestFolders.remove(this.#profile);
   }
 }
