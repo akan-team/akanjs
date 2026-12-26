@@ -84,10 +84,12 @@ describe("a stdio MCP server that ends", () => {
     expect(notices.join("\n")).toContain("cannot find module foo");
   }, 60_000);
 
+  //? On Windows the pipe of a server that runs on stays open, so no write to it fails: the call ends at its time limit.
+  const isPipeClosed = process.platform !== "win32";
   test.each([
     ["ends a moment later, with its exit code", { exitAfterMs: 300 }, "exited with code 4"],
-    ["runs on, with what it no longer does", {}, "no longer reads what it is sent"],
-  ])(
+    ...(isPipeClosed ? [["runs on, with what it no longer does", {}, "no longer reads what it is sent"] as const] : []),
+  ] as const)(
     "and no longer reads fails the next call of a server that %s",
     async (_, args, reason) => {
       const client = await startedClient({}, deafServerSource);
