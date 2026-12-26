@@ -1,5 +1,6 @@
 {
   "drainMicrotasks": "bun:jsc function, not an Akan name",
+  "setDecorations": "native plugin call, documented on the native page by the plugin's name",
   "ts.createSourceFile": "TypeScript compiler API, not an Akan name",
   "ts.createProgram": "TypeScript compiler API, not an Akan name",
   "InternalInfo.exec": "declaration formatting only; no behaviour change",
