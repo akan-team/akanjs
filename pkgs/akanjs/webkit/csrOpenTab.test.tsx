@@ -2,6 +2,7 @@ import "../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { installMockHost } from "@akanjs/native/core/testing";
 import { Component, type ReactNode } from "react";
+import * as ReactDOM from "react-dom/client";
 import { until } from "../test/until";
 import type { CsrRouteContext, CsrRouteModuleEntry } from "./CsrRouteTable";
 import { lazy } from "./lazy";
@@ -19,6 +20,7 @@ const reports: Record<string, unknown>[] = [];
 const loadedAgainAt: string[] = [];
 const failedFetches: Record<string, unknown>[] = [];
 const restorers: (() => void)[] = [];
+const { createRoot } = ReactDOM;
 let navigation: { type: string; serverTiming: { name: string; description: string }[] };
 let client: typeof import("akanjs/client");
 let CSR: typeof import("../ui/System/CSR").CSR;
@@ -58,8 +60,32 @@ beforeAll(async () => {
   ({ CsrPageErrors } = await import("./CsrPageErrors"));
 });
 
+//? A tab left open goes on: its page fails once more as the next test moves, and tells the reporter of that test.
+const closeTabsAtEnd = () => {
+  const roots: ReactDOM.Root[] = [];
+  const heard: Parameters<typeof window.addEventListener>[] = [];
+  const listen = window.addEventListener.bind(window);
+  const spies = [
+    spyOn(ReactDOM, "createRoot").mockImplementation((...args) => {
+      const root = createRoot(...args);
+      roots.push(root);
+      return root;
+    }),
+    spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof window.addEventListener>) => {
+      heard.push(args);
+      listen(...args);
+    }),
+  ];
+  restorers.push(() => {
+    for (const root of roots) root.unmount();
+    for (const args of heard) window.removeEventListener(...args);
+    for (const spy of spies) spy.mockRestore();
+  });
+};
+
 beforeEach(() => {
   sessionStorage.clear();
+  closeTabsAtEnd();
   navigation = { type: "navigate", serverTiming: [] };
   const spies = [
     spyOn(window.location, "reload").mockImplementation(() => void loadedAgainAt.push(window.location.pathname)),

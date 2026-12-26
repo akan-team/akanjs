@@ -1,6 +1,6 @@
 import type { InternalArg, SignalContext } from "akanjs/signal";
 import { Err } from "../lib/dict";
-import { isAgentCall } from "./agentCall";
+import { agentKindOf, isAgentCall } from "./agentCall";
 import { accountOf } from "./callerAccount";
 import { SignupToken } from "./signupToken";
 
@@ -26,6 +26,13 @@ export class Me implements InternalArg {
 export class AgentCall implements InternalArg<boolean> {
   getArg(context: SignalContext): boolean {
     return isAgentCall(context);
+  }
+}
+
+/** `.with(AgentKind)` hands the endpoint which agent drives the call, as `agentKindOf` judges it, or `null` for a person. */
+export class AgentKind implements InternalArg<"assistant" | "client" | null> {
+  getArg(context: SignalContext): "assistant" | "client" | null {
+    return agentKindOf(context);
   }
 }
 

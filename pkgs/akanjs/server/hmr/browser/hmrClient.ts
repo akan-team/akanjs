@@ -67,6 +67,10 @@ export class HmrClient {
       this.#sendSyncNavigation(href, kind);
     };
     hmrHost().__AKAN_DEV_RELOAD__ = () => void reloadOnceServed();
+    hmrHost().__AKAN_DEV_RENDER_ERROR__ = (error) => {
+      if (error === null) this.#overlay.clearRenderError();
+      else this.#showRenderError(error instanceof Error ? error.message : String(error));
+    };
     if (!this.#systemPage) this.#reports.listen();
     this.#refresh.installStubs();
     //? A CSR page has no import map to load the refresh runtime from; the registry dev bundle installs its own.
@@ -152,8 +156,12 @@ export class HmrClient {
   #onRenderError(msg: HmrMessageOf<"error">) {
     if (msg.path !== undefined && msg.path !== location.pathname) return;
     this.#renderErrors += 1;
-    console.error("[akan-hmr]", msg.message);
-    this.#overlay.showBuildError({ phase: "build", generation: 0, message: msg.message, files: 0 });
+    this.#showRenderError(msg.message);
+  }
+
+  #showRenderError(message: string) {
+    console.error("[akan-hmr]", message);
+    this.#overlay.showBuildError({ phase: "build", generation: 0, message, files: 0 });
   }
 
   #onHello(msg: HmrMessageOf<"hello">) {
@@ -169,11 +177,12 @@ export class HmrClient {
       this.#reloadForUpdate("the build that failed to render this page recovered");
       return;
     }
+    const isRestarted = this.#isAnotherServer(msg.startedAt);
     if (this.#client === "csr") {
       if (csrGenerationMoved(msg.csrGeneration)) this.#reloadForUpdate("missed a CSR update while disconnected");
+      else if (isRestarted) hmrHost().__AKAN_CSR_REFRESH__?.();
       return;
     }
-    const isRestarted = this.#isAnotherServer(msg.startedAt);
     if (this.#systemPage) {
       if (isRestarted || (this.#lastBuildId !== null && msg.buildId !== this.#lastBuildId)) location.reload();
       this.#lastBuildId = msg.buildId;
@@ -230,8 +239,7 @@ export class HmrClient {
   }
 
   //? A save of server code alone changes nothing the build made, only what the server answers. Without a build id, as the
-  //? app's own `router.refresh()` asks: an answer that fails leaves the page, and what was typed into it, as it is. A CSR
-  //? page gives its place to the failure instead, so none is asked there.
+  //? app's own `router.refresh()` asks: an answer that fails leaves the page, and what was typed into it, as it is.
   async #askServerAgain() {
     const overlayToken = this.#overlay.begin("Refreshing page...");
     const errorsBefore = this.#renderErrors;

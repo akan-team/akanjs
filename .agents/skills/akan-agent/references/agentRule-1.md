@@ -46,6 +46,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   runtime (`akan start`, `NODE_ENV` `development` or `test`) shows its message.
   `persist` keeps the transcript across reloads (sessionStorage; `{ storage: "local" }` to outlive the tab),
   default off, and `shortcut={false}` gives the browser back the Cmd/Ctrl+L the launcher otherwise captures.
+  Closed, the chat is its launcher alone: hover, focus, a press, the shortcut or `open` fetches the rest, and a
+  button of the app's own calls `Agent.Chat.preload()` on hover.
   **`persist` also takes a `SessionHistory` of the app's own** — `{ load, save, clear }` — which is how a
   transcript lives on a server instead of in web storage. All three may answer asynchronously; a `load` still in
   flight when the user sends the first message is **dropped, not merged**, because the conversation on screen is
@@ -146,7 +148,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
 - **A refusal is `agent.error.llmRequestFailed`, and it names the host** — unless the prompt did not fit. It
   carries `{ provider, status }`, the hostname and the HTTP status; the provider's own sentence goes to the server
   log only, because it can quote an account id or part of a key and `Err` data reaches the browser. A busy provider
-  (408, 409, 429, 5xx) is first asked up to twice more, never once part of an answer was shown.
+  (408, 409, 429, 5xx) is first asked up to twice more, never once part of an answer was shown; `retries: 0` throws at
+  once, for an adaptor that goes on to another key.
   `LlmOverflow.refusal(host, status, reason)` builds it, and reads the one refusal a chat can undo — a prompt past
   the window, recognized from each provider's own sentence — as `agent.error.contextOverflow` with the `limit` and
   `requested` it named, which the relay flags so the chat compacts and asks again. A model that declines on a

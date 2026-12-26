@@ -1,7 +1,7 @@
 import { heapStats } from "bun:jsc";
 import { describe, expect, jest, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { type LiveChange, type LiveChangeFeed, WebSocketRedisAdaptor } from "./websocket.adaptor";
+import { type LiveChange, type LiveChangeFeed, type PageCacheDrop, WebSocketRedisAdaptor } from "./websocket.adaptor";
 
 class FakeRedis extends EventEmitter {
   readonly options: { autoResubscribe?: boolean } = {};
@@ -602,6 +602,66 @@ describe("WebSocketRedisAdaptor channels", () => {
       [],
     ]);
   });
+
+  test("drops pages on every server, and all of them wherever a drop may have been missed", async () => {
+    const other = await openAdaptor("server-b");
+    const writer = await openAdaptor("server-a");
+    const [heard, own]: PageCacheDrop[][] = [[], []];
+    other.adaptor.onPageDrop((drop) => heard.push(drop));
+    writer.adaptor.onPageDrop((drop) => own.push(drop));
+    writer.subscriber.emit("ready");
+    other.subscriber.emit("ready");
+    await until(() => heard.length === 1 && own.length === 1);
+    expect([heard, own]).toEqual([[{}], [{}]]);
+    expect(other.subscriber.subscribed).toEqual(["app:ws:pages"]);
+
+    writer.publisher.emit("ready");
+    const drop = { tags: ["blog"], paths: ["/about"] };
+    expect(await writer.adaptor.publishPageDrop(drop)).toBe(true);
+    const [{ channel, message }] = writer.publisher.sent;
+    expect(channel).toBe("app:ws:pages");
+    for (const server of [other, writer]) server.subscriber.emit("messageBuffer", Buffer.from(channel), message);
+    expect([heard, own]).toEqual([
+      [{}, drop],
+      [{}, drop],
+    ]);
+
+    other.subscriber.emit("close");
+    other.subscriber.holdReplies = true;
+    other.subscriber.emit("ready");
+    await until(() => other.subscriber.replies.length === 1);
+    expect(heard).toHaveLength(2);
+    other.subscriber.reply();
+    await until(() => heard.length === 3);
+    expect(heard[2]).toEqual({});
+    expect([other.warns, writer.warns]).toEqual([[], []]);
+  });
+
+  test("drops its own pages while Redis is away, says the others have not heard, and tells them once it is back", async () => {
+    const { adaptor, publisher } = await openAdaptor();
+    const own: PageCacheDrop[] = [];
+    adaptor.onPageDrop((drop) => own.push(drop));
+    expect(await adaptor.publishPageDrop({ tags: ["blog"] })).toBe(false);
+    expect(own).toEqual([{ tags: ["blog"] }]);
+    expect(publisher.sent).toEqual([]);
+    publisher.emit("ready");
+    await until(() => publisher.sent.length === 1);
+    expect(publisher.sent[0].channel).toBe("app:ws:pages");
+
+    publisher.failing = true;
+    expect(await adaptor.publishPageDrop({ tags: ["news"] })).toBe(false);
+  });
+
+  test("does not hold a write for longer than 3 s when the link to Redis stalls", async () => {
+    const { adaptor, publisher } = await openAdaptor();
+    publisher.emit("ready");
+    publisher.held = true;
+    const askedAt = performance.now();
+    expect(await adaptor.publishPageDrop({ paths: ["/"] })).toBe(false);
+    expect(performance.now() - askedAt).toBeLessThan(4_000);
+    publisher.release();
+    await until(() => publisher.sent.length === 1);
+  }, 10_000);
 
   test("resolves a join once Redis confirms the SUBSCRIBE, and a room on the same channel waits for that reply", async () => {
     const { adaptor, subscriber } = await openAdaptor();

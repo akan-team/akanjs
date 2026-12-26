@@ -1,4 +1,4 @@
-import { Logger } from "akanjs/common";
+import { Logger } from "../../common/Logger";
 
 export interface OpsJobState {
   id: string;

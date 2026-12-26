@@ -394,6 +394,13 @@ export default page()
         }),
       },
       {
+        name: "appBuild",
+        desc: l.trans({
+          en: "The installed app that called, as `ios-1.4.2+57`: platform, version and build. A browser's call has none.",
+          ko: "호출한 설치 앱입니다. `ios-1.4.2+57`처럼 플랫폼, 버전, 빌드 번호를 담습니다. 브라우저의 호출에는 없습니다.",
+        }),
+      },
+      {
         name: "link",
         desc: l.trans({
           en: "An id the call was handed but did not take: the `traceparent` or `x-request-id` a caller sent, or for a queued job the trace that enqueued it. Every record of the call carries it as `link` too.",

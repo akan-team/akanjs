@@ -1,6 +1,5 @@
 import { getEnv } from "akanjs/base";
-import type { Logger } from "akanjs/common";
-import { DictionaryLookup, DictionaryRegistry } from "akanjs/dictionary";
+import { DictionaryLookup } from "akanjs/dictionary";
 import { addressOpenApiDocument, createOpenApiDocument } from "../../signal/openapi";
 import { FetchSerializer } from "../../signal/serializer";
 import type { AkanServer } from "../akanServer";
@@ -11,7 +10,7 @@ import type { ServerLogging } from "../logging/serverLogging";
 import { McpRouter } from "../mcp";
 import { McpAppFrame } from "../mcp/McpAppFrame";
 import { AppInfo } from "../ops/appInfo";
-import { OpsRoute } from "../ops/opsRoute";
+import type { OpsRoute } from "../ops/opsRoute";
 import { SqliteFiles } from "../ops/sqliteFiles";
 import type { HttpRoutes } from "../routeTypes";
 import { ScriptPolicyReport } from "../scriptPolicyReport";
@@ -48,7 +47,6 @@ interface BuiltinRoutesProps {
 
 export class BuiltinRoutes {
   readonly #owner: BuiltinRoutesOwner;
-  readonly #logger: Logger;
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
   readonly #listener: ServerListener;
@@ -60,7 +58,6 @@ export class BuiltinRoutes {
 
   constructor({ owner, di, solo, listener, metrics, logging }: BuiltinRoutesProps) {
     this.#owner = owner;
-    this.#logger = owner.logger;
     this.#di = di;
     this.#solo = solo;
     this.#listener = listener;
@@ -72,14 +69,14 @@ export class BuiltinRoutes {
     return this.#mcpRouter;
   }
 
-  timed(webRouter: WebRouter | null, initTimings: Map<string, number>): HttpRoutes {
+  async timed(webRouter: WebRouter | null, initTimings: Map<string, number>): Promise<HttpRoutes> {
     const start = performance.now();
-    const builtinRoutes = this.#create(webRouter);
+    const builtinRoutes = await this.#create(webRouter);
     initTimings.set("builtinRoutes", performance.now() - start);
     return builtinRoutes;
   }
 
-  #create(webRouter: WebRouter | null): HttpRoutes {
+  async #create(webRouter: WebRouter | null): Promise<HttpRoutes> {
     const { appName } = getEnv();
     const openapiRoutes: HttpRoutes = this.#owner.openapi
       ? {
@@ -121,12 +118,11 @@ export class BuiltinRoutes {
             statements: () => this.#metrics.statements(),
           }),
           this.#logging.stream,
-          this.#opsRoute(),
+          await this.#opsRoute(),
         )
       : {};
     // Built at boot, not on the first agent request, so what MCP published or refused is in this process's boot log.
     mcpRouter?.report();
-    this.#reportLocaleCoverage();
     // Registered only when the gate passes, so outside `local` the paths 404 via the SSR catch-all, not "forbidden".
     const devtoolsRoutes = new DevtoolsRouter({
       di: this.#di,
@@ -150,42 +146,15 @@ export class BuiltinRoutes {
     };
   }
 
-  // A lib's dictionaries fix their own locales, so an app's extra locale silently falls back to the default one.
-  #reportLocaleCoverage() {
-    for (const { locale, missing, total } of DictionaryRegistry.getLocaleGaps()) {
-      const listed = missing.slice(0, 10).join(", ");
-      const rest = missing.length > 10 ? `, and ${missing.length - 10} more` : "";
-      this.#logger.warn(
-        `Locale "${locale}" is configured but ${missing.length}/${total} dictionaries do not declare it, so their keys fall back to the default locale: ${listed}${rest}`,
-      );
-    }
-  }
-
-  #opsRoute() {
-    if (this.#ops !== undefined) return this.#ops;
+  //* Loaded only when the key is set, as the gateway does, so a server without an ops channel holds no snapshot code.
+  async #opsRoute() {
+    if (this.#ops !== undefined || !process.env.AKAN_OPS_PUBLIC_KEY?.trim()) return this.#ops ?? null;
+    const { OpsRoute } = await import("../ops/opsRoute");
     this.#ops = OpsRoute.fromEnv({
       detail: () => AppInfo.detail({ serverMode: this.#owner.serverMode, solo: true, replicaIdx: 0 }),
-      sources: () => this.#sqliteSources(),
+      sources: () => SqliteFiles.ofServer((refName) => this.#di.getAdaptor(refName)),
     });
     return this.#ops;
-  }
-
-  //* The adaptors' own resolved paths, so a file an app placed through `env.server.ts` is the one copied.
-  #sqliteSources() {
-    const fromEnv = SqliteFiles.fromEnv();
-    const filePathOf = (refName: string) => {
-      try {
-        return (this.#di.getAdaptor(refName) as { config?: { filePath?: unknown } }).config?.filePath;
-      } catch {
-        return undefined;
-      }
-    };
-    const main = filePathOf("sqliteDatabase");
-    const solid = filePathOf("solidQueue") ?? filePathOf("solidCache");
-    return {
-      main: typeof main === "string" ? main : fromEnv.main,
-      solid: fromEnv.solid && typeof solid === "string" ? solid : fromEnv.solid,
-    };
   }
 
   #getOpenApiDocument(appName: string, req: Request) {
