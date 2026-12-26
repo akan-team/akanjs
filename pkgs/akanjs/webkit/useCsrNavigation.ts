@@ -13,6 +13,7 @@ import { LaidUnder } from "../client/laidUnder";
 import { VisitorMove } from "../client/visitorMove";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrLazyRoute } from "./CsrLazyRoute";
+import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
@@ -228,7 +229,7 @@ const queueAfterSlide = (waitingNavigation: CsrRefs["waitingNavigation"], move: 
 /** The move on its way that a new one takes the place of. */
 interface ReplacedMove {
   to?: Location;
-  /** The pages laid under it, which the new one is made over as well. */
+  /** The pages a link laid under it, which the new one is made over as well. */
   under?: string[];
 }
 
@@ -356,7 +357,8 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
     (asked: "push" | "replace", href: string, options?: RouteOptions, replaced: ReplacedMove = {}) => {
       const fromLocation = getCurrentLocation();
       const target = getLocation(href);
-      const { requested, under } = approachOf(asked, replaced.under ?? LaidUnder.of(options), fromLocation);
+      const laid = replaced.under ?? LaidUnder.ofLink(options);
+      const { requested, under } = approachOf(asked, laid ?? [], fromLocation);
       const { kind, toLocation: landing } = landingOf(requested, fromLocation, target, nav.history.current);
       const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
       const toLocation = isOwnRewrite ? { ...target, entryId: replaced.to?.entryId } : landing;
@@ -386,6 +388,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const drawsLater = CsrPageReadiness.drawsLater(toLocation);
       const isDrawnAtOnce = navigationLocked.current || !drawsLater || (isHeld && CsrStack.wasShown(toLocation));
       CsrPendingNavigation.begin(href, fromLocation, toLocation, slides ? drawsLater && !isHeld : !isDrawnAtOnce);
+      if (!isQueued) CsrLinkOpening.begin(fromLocation, toLocation, !!laid);
       if (!slides && isDrawnAtOnce) {
         commitInPlace();
         return;
@@ -402,7 +405,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         scrollToTop: options?.scrollToTop,
         createdAt: Date.now(),
       };
-      LaidUnder.keep(intent, under);
+      if (laid) LaidUnder.keep(intent, under);
       pendingNavigation.current = intent;
       const made = CsrMoves.open(intent);
       debugFrame(slides ? "navigation.intent" : "navigation.drawAhead", {

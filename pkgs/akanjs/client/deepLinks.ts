@@ -89,7 +89,7 @@ export class DeepLinks {
 
   #open(kind: "push" | "replace", stack: string[], routeOptions: RouteOptions) {
     const { address, moves, move } = this.owner;
-    if (stack.length > 1 && this.owner.laysUnder()) {
+    if (this.owner.laysUnder()) {
       const under = stack.slice(0, -1).map((page) => CsrRuntimeParams.carry(address.pathInfo(page).href));
       return move(kind, stack[stack.length - 1], LaidUnder.carry(routeOptions, under));
     }

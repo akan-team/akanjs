@@ -249,4 +249,17 @@ describe("under a layout that keeps", () => {
     await goTo(frame, "/detail", PHONE);
     expect([nodes(frame).length, play.mock.calls.length, motion(frame).moves]).toEqual([1, 0, "none"]);
   });
+
+  test("so is one a link opened again because the page before it meant to leave", async () => {
+    const [home, page] = screens;
+    const frame = await openedAt(WIDE, [home, { ...page, drawsAfterMs: 100, config: { ...byWidth, cache: true } }]);
+    await act(async () => {
+      client.router.enterDeepLink("/detail");
+      client.router.replace("/elsewhere");
+    });
+    await drawnWithin(700);
+    expect([frame.text(), nodes(frame).length]).toEqual(["detail", 1]);
+    frame.turnTo(PHONE);
+    expect(motion(frame)).toEqual({ moves: "none", swipesBack: false });
+  });
 });
