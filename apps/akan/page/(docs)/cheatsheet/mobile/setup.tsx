@@ -658,6 +658,33 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>
+              <code>biometric</code> guards no value.
+            </strong>{" "}
+            It only answers whether the person is there. A Mac app with a provisioning profile can keep a secret the
+            system itself guards: see{" "}
+            <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
+              Desktop Release
+            </Link>
+            .
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              <code>biometric</code>은 값을 지켜 주지 않습니다.
+            </strong>{" "}
+            본인이 있는지만 답합니다. 프로비저닝 프로파일이 있는 Mac 앱은 시스템이 직접 지키는 비밀 값을 둘 수 있습니다.{" "}
+            <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
+              데스크톱 배포
+            </Link>
+            를 보세요.
+          </>
+        ),
+      }),
     ];
 
     const printNotes = [
