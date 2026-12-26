@@ -1703,8 +1703,8 @@ akan verify <app>`}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Only if your app writes such a key by its path, as `votes.${option}`: 4.0.1 stored the key `a.b` as `b` inside `a`, and 4.0.2 no longer looks there. Move the values once no server of 4.0.1 is left. This is for a `Map` of numbers; it adds up both places and can run twice:",
-                ko: "앱이 이런 키를 `votes.${option}` 같은 경로로 쓰는 경우에만 필요합니다. 4.0.1은 키 `a.b`를 `a` 안의 `b`로 저장했고, 4.0.2는 거기서 찾지 않습니다. 4.0.1 서버가 하나도 남지 않은 뒤에 값을 옮깁니다. 아래는 숫자 `Map`용이며, 두 곳의 값을 더하고 두 번 실행해도 괜찮습니다.",
+                en: "Only if your app writes such a key by its path, as `votes.<option>`: 4.0.1 stored the key `a.b` as `b` inside `a`, and 4.0.2 no longer looks there. Move the values once no server of 4.0.1 is left. This is for a `Map` of numbers; it adds up both places and can run twice:",
+                ko: "앱이 이런 키를 `votes.<option>` 같은 경로로 쓰는 경우에만 필요합니다. 4.0.1은 키 `a.b`를 `a` 안의 `b`로 저장했고, 4.0.2는 거기서 찾지 않습니다. 4.0.1 서버가 하나도 남지 않은 뒤에 값을 옮깁니다. 아래는 숫자 `Map`용이며, 두 곳의 값을 더하고 두 번 실행해도 괜찮습니다.",
               })}
             </div>
             <Code.Snippet
