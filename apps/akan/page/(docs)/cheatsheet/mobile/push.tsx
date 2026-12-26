@@ -1235,6 +1235,21 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Not for a payment.</strong> The right to answer travels in the push, through Google and Apple.
+            Whoever reads it can give that one answer. Ask for anything weighty in the app, with{" "}
+            <code>opens: true</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>결제에는 쓰지 마세요.</strong> 답할 권한이 푸시에 실려 Google과 Apple을 지납니다. 그것을 읽은 쪽은
+            그 답을 한 번 대신할 수 있습니다. 무거운 일은 <code>opens: true</code>로 앱을 열어 확인하세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>One push, one answer.</strong> The device tries a few times, and the handler still runs once. Be
             done within a few seconds, and leave longer work to a queue.
           </>
