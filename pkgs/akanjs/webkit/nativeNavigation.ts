@@ -142,6 +142,12 @@ export class NativeNavigation {
     clientRouter.enterDeepLink(href, { resetStack, scrollToTop: true });
   }
 
+  /** Stays on the page when it is the one on screen: a second share joins what the person is already looking at. */
+  openIncoming(page: string) {
+    if (NativeNavigation.#homeRelative(this.options.backState().path) === page.split(/[?#]/, 1)[0]) return;
+    this.openDeepLink(page);
+  }
+
   //? Only an in-app path is followed: a push names a route, and an absolute URL would be read as one on any host.
   openPushLink(url: unknown) {
     if (typeof url !== "string" || !url.startsWith("/") || url.startsWith("//")) {

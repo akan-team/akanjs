@@ -44,6 +44,8 @@ export interface InstallerInput {
   space: { install: number; unpack: number };
   /** deepLinks.schemes: the uninstaller removes those the app registered for its own executable. */
   schemes: string[];
+  /** The app's file types by their name in the registry (packages/desktop/src/fileTypes.ts), removed in the same way. */
+  fileTypes: { progId: string; extensions: string[] }[];
   icon?: string;
   /** desktop.publisher: the Publisher Apps & features lists, and the setup program's company name. */
   publisher?: string;
@@ -70,16 +72,31 @@ const removal = (entries: InstallerInput["entries"]) =>
 const moveIn = (entries: InstallerInput["entries"]) =>
   entries.map(({ name }) => `      Rename "$INSTDIR.setup-new\\${nsis(name)}" "$INSTDIR\\${nsis(name)}"`).join("\n");
 
-const unlink = (schemes: string[]) =>
-  schemes
-    .map(
-      (scheme) => `  ReadRegStr $0 HKCU "Software\\Classes\\${scheme}\\shell\\open\\command" ""
+const unlink = (name: string, more = "") => `  ReadRegStr $0 HKCU "Software\\Classes\\${name}\\shell\\open\\command" ""
   \${If} $0 == '"$INSTDIR\\\${EXE}" "%1"'
-    DeleteRegKey HKCU "Software\\Classes\\${scheme}"
-  \${EndIf}
+    DeleteRegKey HKCU "Software\\Classes\\${name}"
+${more}  \${EndIf}
+`;
+
+const unlinkTypes = (types: InstallerInput["fileTypes"]) =>
+  types.map(({ progId, extensions }) =>
+    unlink(
+      progId,
+      extensions
+        .map((extension) => `Software\\Classes\\.${extension}`)
+        .map(
+          (key) => `    DeleteRegValue HKCU "${key}\\OpenWithProgids" "${progId}"
+    ReadRegStr $1 HKCU "${key}" ""
+    \${If} $1 == "${progId}"
+      DeleteRegValue HKCU "${key}" ""
+    \${EndIf}
+    DeleteRegKey /ifempty HKCU "${key}\\OpenWithProgids"
+    DeleteRegKey /ifempty HKCU "${key}"
 `,
-    )
-    .join("");
+        )
+        .join(""),
+    ),
+  );
 
 const setupHeader = (input: InstallerInput) => {
   const version = windowsVersion(input.version, input.build);
@@ -502,7 +519,7 @@ Section "Uninstall"
   DeleteRegValue HKCU "\${RUN_KEY}" "\${APP_ID}"
   DeleteRegValue HKCU "\${STARTUP_APPROVED_KEY}" "\${APP_ID}"
   DeleteRegValue HKCU "\${RUN_ONCE_KEY}" "akan-native-update \${APP_ID}"
-${unlink(input.schemes)}  DeleteRegKey HKCU "\${AUMID_KEY}"
+${[...input.schemes.map((scheme) => unlink(scheme)), ...unlinkTypes(input.fileTypes)].join("")}  DeleteRegKey HKCU "\${AUMID_KEY}"
   Delete "$LOCALAPPDATA\\\${APP_ID}\\notification-icon.png"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates-debug"

@@ -20,10 +20,21 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { FileType } from "../../core/src/fileTypes.ts";
+import {
+  entryMimeTypes,
+  keepOpeners,
+  mimePackage,
+  progId,
+  type Runner,
+  tellExplorer,
+  typeKey,
+  typeMark,
+  typeValues,
+} from "./fileTypes.ts";
 import { appLauncher } from "./relaunch.ts";
 
 type Env = Record<string, string | undefined>;
-type Runner = (argv: string[]) => Promise<{ code: number; stdout: string }>;
 
 const run: Runner = async (argv) => {
   const proc = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
@@ -55,8 +66,14 @@ export function desktopEntry(
   name: string,
   exe: string,
   schemes: readonly string[],
-  { id, icon = false, categories }: { id?: string; icon?: boolean; categories?: string } = {},
+  {
+    id,
+    icon = false,
+    categories,
+    types = [],
+  }: { id?: string; icon?: boolean; categories?: string; types?: readonly FileType[] } = {},
 ): string {
+  const mimeTypes = entryMimeTypes(schemes, types);
   return [
     "[Desktop Entry]",
     "Type=Application",
@@ -67,7 +84,7 @@ export function desktopEntry(
     "Terminal=false",
     // A link handler, not a launcher entry: the app's package (CLI-9) brings the visible one.
     ...(categories === undefined ? ["NoDisplay=true"] : [`Categories=${categories}`]),
-    ...(schemes.length ? [`MimeType=${schemes.map((s) => `x-scheme-handler/${s};`).join("")}`] : []),
+    ...(mimeTypes ? [`MimeType=${mimeTypes}`] : []),
     ...(categories === undefined ? [] : [INSTALLED_MARKER]),
     "",
   ].join("\n");
@@ -134,6 +151,8 @@ function userFiles(id: string, env: Env, home: string) {
     theme,
     icon: join(theme, "256x256", "apps", `${id}.png`),
     defaults: join(xdg(env.XDG_CONFIG_HOME, join(home, ".config")), "mimeapps.list"),
+    mime: join(dataHome, "mime"),
+    mimeTypes: join(dataHome, "mime", "packages", `${id}.xml`),
   };
 }
 
@@ -161,23 +180,38 @@ async function registerLinux(
   app: { id: string; name: string },
   exe: string,
   schemes: readonly string[],
-  { env, home, runner, icon }: { env: Env; home: string; runner: Runner; icon?: string },
+  {
+    env,
+    home,
+    runner,
+    icon,
+    types,
+  }: { env: Env; home: string; runner: Runner; icon?: string; types: readonly FileType[] },
 ): Promise<void> {
-  const { applications, file, theme, icon: target, defaults } = userFiles(app.id, env, home);
+  const { applications, file, theme, icon: target, defaults, mime, mimeTypes } = userFiles(app.id, env, home);
   const launcher = launcherEntry(join(applications, file), exe);
-  if (!schemes.length && !launcher?.startsExe) return;
+  if (!schemes.length && !types.length && !launcher?.startsExe) return;
   const entry = desktopEntry(app.name, exe, schemes, {
     id: app.id,
     icon: installIcon(theme, target, icon),
     categories: launcher?.categories,
+    types,
   });
-  const entryChanged = writeIfChanged(join(applications, file), entry);
+  const known = mimePackage(types);
+  if (known && writeIfChanged(mimeTypes, known)) await runner(["update-mime-database", mime]).catch(() => undefined);
+  const path = join(applications, file);
+  const listed = existsSync(path) ? readFileSync(path, "utf8").split(/[\n=;]/) : [];
+  const gained = entryMimeTypes([], types)
+    .split(";")
+    .filter((type) => type && !listed.includes(type));
+  await keepOpeners(runner, file, gained, async () => {
+    // The MIME cache of that folder (desktop-file-utils); the defaults of the links work without it.
+    if (writeIfChanged(path, entry)) await runner(["update-desktop-database", applications]).catch(() => undefined);
+  });
   if (schemes.length) {
     const list = existsSync(defaults) ? readFileSync(defaults, "utf8") : "";
     writeIfChanged(defaults, withDefaults(list, file, schemes));
   }
-  // The MIME cache of that folder (desktop-file-utils); the defaults above work without it.
-  if (entryChanged) await runner(["update-desktop-database", applications]).catch(() => undefined);
 }
 
 /**
@@ -190,7 +224,11 @@ export async function claimForPackage(
   options: { platform?: NodeJS.Platform; env?: Env; home?: string; run?: Runner } = {},
 ): Promise<void> {
   if ((options.platform ?? process.platform) !== "linux") return;
-  const { applications, file, icon, defaults } = userFiles(id, options.env ?? process.env, options.home ?? homedir());
+  const { applications, file, icon, defaults, mime, mimeTypes } = userFiles(
+    id,
+    options.env ?? process.env,
+    options.home ?? homedir(),
+  );
   const entry = join(applications, file);
   const text = existsSync(entry) ? readFileSync(entry, "utf8").split(/\r?\n/) : [];
   if (text.includes(INSTALLED_MARKER)) return;
@@ -198,6 +236,10 @@ export async function claimForPackage(
     rmSync(entry);
     rmSync(icon, { force: true });
     await (options.run ?? run)(["update-desktop-database", applications]).catch(() => undefined);
+    if (existsSync(mimeTypes)) {
+      rmSync(mimeTypes);
+      await (options.run ?? run)(["update-mime-database", mime]).catch(() => undefined);
+    }
   }
   const list = existsSync(defaults) ? readFileSync(defaults, "utf8") : "";
   const held = schemes.filter((scheme) => defaultOf(list, scheme) === file);
@@ -229,36 +271,81 @@ async function registerWindows(
       [`${key}\\DefaultIcon`, null, `${exe},0`],
       [`${key}\\shell\\open\\command`, null, command],
     ];
-    for (const [k, name, data] of values) {
-      await runner([
-        "reg.exe",
-        "add",
-        k,
-        ...(name === null ? ["/ve"] : ["/v", name]),
-        "/t",
-        "REG_SZ",
-        "/d",
-        data,
-        "/f",
-      ]);
-    }
+    await addValues(runner, values);
   }
 }
 
+async function addValues(runner: Runner, values: readonly [string, string | null, string][]): Promise<void> {
+  for (const [key, name, data] of values)
+    await runner([
+      "reg.exe",
+      "add",
+      key,
+      ...(name === null ? ["/ve"] : ["/v", name]),
+      "/t",
+      "REG_SZ",
+      "/d",
+      data,
+      "/f",
+    ]);
+}
+
+/** Whether an app has this ending. A name whose app was removed leads nowhere, and Windows ignores it too. */
+async function isOpened(runner: Runner, extension: string): Promise<boolean> {
+  const opener = await regValue(runner, `HKEY_CLASSES_ROOT\\.${extension}`, null);
+  //? reg.exe answers a missing default value with "(value not set)" in the system's language.
+  if (!opener || opener.startsWith("(")) return false;
+  return (await runner(["reg.exe", "query", `HKEY_CLASSES_ROOT\\${opener}`])).code === 0;
+}
+
+async function registerWindowsTypes(appId: string, exe: string, types: readonly FileType[], runner: Runner) {
+  let told = true;
+  for (const type of types) {
+    const mark = typeMark(appId, exe, type);
+    if ((await regValue(runner, mark[0], mark[1])) === mark[2]) continue;
+    told = false;
+    await addValues(runner, typeValues(appId, exe, type));
+    for (const extension of type.own ? type.extensions : [])
+      if (!(await isOpened(runner, extension)))
+        await addValues(runner, [[typeKey(extension), null, progId(appId, type)]]);
+    await addValues(runner, [mark]);
+  }
+  if (!told && process.platform === "win32") await tellExplorer();
+}
+
 /**
- * Makes this executable the current user's handler of the app's schemes (Windows, Linux), and brings the launcher entry
- * install.sh made for it up to date (Linux). `icon`: a 256 px PNG the Linux entry shows (resources/icon.png).
+ * Makes this executable the current user's handler of the app's schemes and one of those that open its file types
+ * (Windows, Linux), and brings the launcher entry install.sh made for it up to date (Linux). `icon`: a 256 px PNG the
+ * Linux entry shows (resources/icon.png).
  */
 export async function registerDeepLinks(
   app: { id: string; name: string },
   schemes: readonly string[],
-  options: { exe?: string; platform?: NodeJS.Platform; env?: Env; home?: string; run?: Runner; icon?: string } = {},
+  options: {
+    exe?: string;
+    platform?: NodeJS.Platform;
+    env?: Env;
+    home?: string;
+    run?: Runner;
+    icon?: string;
+    types?: readonly FileType[];
+  } = {},
 ): Promise<void> {
   const platform = options.platform ?? process.platform;
-  if (platform !== "linux" && (platform !== "win32" || !schemes.length)) return;
+  if (platform !== "linux" && platform !== "win32") return;
+  const types = options.types ?? [];
   const env = options.env ?? process.env;
   const exe = options.exe ?? appLauncher(env);
   const runner = options.run ?? run;
-  if (platform === "win32") await registerWindows(app, exe, schemes, runner);
-  else await registerLinux(app, exe, schemes, { env, home: options.home ?? homedir(), runner, icon: options.icon });
+  if (platform === "win32") {
+    await registerWindows(app, exe, schemes, runner);
+    await registerWindowsTypes(app.id, exe, types, runner);
+  } else
+    await registerLinux(app, exe, schemes, {
+      env,
+      home: options.home ?? homedir(),
+      runner,
+      icon: options.icon,
+      types,
+    });
 }

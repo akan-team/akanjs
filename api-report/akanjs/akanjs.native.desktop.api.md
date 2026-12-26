@@ -34,12 +34,14 @@ export interface DesktopContext {
     readonly server: DesktopServerStatus | null;
     emit(event: string, data?: unknown, target?: EmitTarget): number[];
     registerFile(path: string, mime: string, options?: RegisterFileOptions): FileRef;
+    servesFile(url: string): boolean;
     shell(op: string, args?: Record<string, unknown>): Promise<unknown>;
     onNativeEvent(type: string, listener: (event: NativeEvent) => void): () => void;
     readonly deepLinkSchemes: readonly string[];
     readonly localServices: readonly string[];
+    readonly fileTypes: readonly FileType[];
     readonly externalSchemes: readonly string[];
-    openLinks(args: readonly string[]): void;
+    openLinks(args: readonly string[], cwd?: string): void;
     quit(code?: number): void;
     onQuit(fn: () => Promise<void> | void): () => void;
     onDocumentEnd(fn: (doc: DocumentInfo) => void): () => void;
@@ -181,6 +183,14 @@ interface FileRef {
     url: string;
     mime: string;
     size: number;
+}
+
+interface FileType {
+    name: string;
+    mime: string;
+    extensions: string[];
+    own: boolean;
+    uti?: string;
 }
 
 interface LaunchWindow {

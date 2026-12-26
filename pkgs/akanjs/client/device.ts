@@ -10,7 +10,13 @@ import type { DeviceInfo } from "./native";
 
 declare global {
   interface Window {
-    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string; allowedServerOrigins?: string[] };
+    __AKAN_MOBILE_TARGET__?: {
+      name: string;
+      basePath?: string;
+      indexPath?: string;
+      incomingPage?: string;
+      allowedServerOrigins?: string[];
+    };
   }
 }
 

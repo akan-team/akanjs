@@ -95,24 +95,13 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
     private fun plan(args: HttpNativeRequest): Plan {
         val url = HttpUrl.canonical(args.url) ?: throw Failure(AkanNativeErrorCode.INVALID_ARGS, "${args.url} is not an http or https URL akan-native can request")
         val method = args.method?.json ?: "GET"
-        val headers = ArrayList<Pair<String, String>>()
-        val seen = HashSet<String>()
-        for ((name, value) in (args.headers ?: emptyMap()).entries.sortedBy { it.key }) {
-            if (name.isEmpty() || !name.all { it.code < 0x80 && (it.isLetterOrDigit() || it in TOKEN_EXTRA) }) {
-                throw Failure(AkanNativeErrorCode.INVALID_ARGS, "header name \"$name\" is not valid")
-            }
-            val lower = name.lowercase()
-            if (lower in RESERVED) throw Failure(AkanNativeErrorCode.INVALID_ARGS, "header $name is set by the HTTP stack")
-            if (!seen.add(lower)) throw Failure(AkanNativeErrorCode.INVALID_ARGS, "header $name is given twice")
-            if (value.any { it == '\r' || it == '\n' || it == '\u0000' }) throw Failure(AkanNativeErrorCode.INVALID_ARGS, "headers.$name must not contain CR, LF or NUL")
-            headers.add(name to value.trim(' ', '\t'))
-        }
+        val headers = headers(args.headers) { throw Failure(AkanNativeErrorCode.INVALID_ARGS, it) }.toMutableList()
         var body: ByteArray? = null
         args.body?.let { text ->
             if (method == "GET" || method == "HEAD") throw Failure(AkanNativeErrorCode.INVALID_ARGS, "a $method request cannot have a body")
             val base64 = args.bodyEncoding == HttpBodyEncoding.BASE64
             body = if (base64) decodeBase64(text) else text.toByteArray(Charsets.UTF_8)
-            if ("content-type" !in seen) headers.add("Content-Type" to if (base64) "application/octet-stream" else "text/plain;charset=UTF-8")
+            if (headers.none { it.first.equals("content-type", ignoreCase = true) }) headers.add("Content-Type" to if (base64) "application/octet-stream" else "text/plain;charset=UTF-8")
         }
         val timeout = args.timeout ?: 60_000.0
         if (!(timeout > 0 && timeout <= Int.MAX_VALUE)) throw Failure(AkanNativeErrorCode.INVALID_ARGS, "timeout must be a number of milliseconds between 1 and 2147483647")
@@ -224,13 +213,26 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
     /** UTF-8 with invalid bytes as U+FFFD and without a byte order mark, as fetch's text(). */
     private fun text(bytes: ByteArray): String = String(bytes, Charsets.UTF_8).removePrefix("﻿")
 
-    private companion object {
+    companion object {
         const val MAX_REDIRECTS = 20
-        /** On the way to the page a body, its text and the message around it are in memory together: three times its size. */
-        val MAX_BODY = Runtime.getRuntime().maxMemory() / 3
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
-        val BODY_METHODS = setOf("POST", "PUT", "PATCH")
-        val RESERVED = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "expect", "accept-encoding")
-        const val TOKEN_EXTRA = "!#$%&'*+-.^_`|~"
+        /** On the way to the page a body, its text and the message around it are in memory together: three times its size. */
+        private val MAX_BODY = Runtime.getRuntime().maxMemory() / 3
+        private val BODY_METHODS = setOf("POST", "PUT", "PATCH")
+        private val RESERVED = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "expect", "accept-encoding")
+        private const val TOKEN_EXTRA = "!#$%&'*+-.^_`|~"
+
+        /** The headers a page gave, checked; [refuse] throws. */
+        fun headers(given: Map<String, String>?, refuse: (String) -> Nothing): List<Pair<String, String>> {
+            val seen = HashSet<String>()
+            return (given ?: emptyMap()).entries.sortedBy { it.key }.map { (name, value) ->
+                if (name.isEmpty() || !name.all { it.code < 0x80 && (it.isLetterOrDigit() || it in TOKEN_EXTRA) }) refuse("header name \"$name\" is not valid")
+                val lower = name.lowercase()
+                if (lower in RESERVED) refuse("header $name is set by the HTTP stack")
+                if (!seen.add(lower)) refuse("header $name is given twice")
+                if (value.any { it == '\r' || it == '\n' || it == '\u0000' }) refuse("headers.$name must not contain CR, LF or NUL")
+                name to value.trim(' ', '\t')
+            }
+        }
     }
 }

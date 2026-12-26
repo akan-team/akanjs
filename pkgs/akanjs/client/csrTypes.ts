@@ -255,6 +255,13 @@ export interface WebAppManifestIcon {
   purpose?: string;
   [key: string]: unknown;
 }
+export interface WebAppManifestFileHandler {
+  /** The page that opens; `useIncoming()` lists the files there. */
+  action: string;
+  /** The endings, with their dot, by MIME type. */
+  accept: { [mime: string]: string | string[] };
+  [key: string]: unknown;
+}
 export interface WebAppManifest {
   name?: string;
   shortName?: string;
@@ -271,6 +278,8 @@ export interface WebAppManifest {
   icons?: WebAppManifestIcon[];
   categories?: string[];
   screenshots?: WebAppManifestIcon[];
+  /** Files the installed app opens, in Chrome and Edge on a computer. */
+  fileHandlers?: WebAppManifestFileHandler[];
   [key: string]: unknown;
 }
 export interface PageModule {

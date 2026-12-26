@@ -1,13 +1,16 @@
-import { Admin, Every, Self } from "@libs/shared/srvkit";
-import { ID, Upload } from "akanjs/base";
+import { Account, Admin, Every, Self } from "@libs/shared/srvkit";
+import { ID, Int, Upload } from "akanjs/base";
 import { endpoint, internal, None, Public, slice } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import * as srv from "../srv";
 
-export class FileInternal extends internal(srv.file, ({ interval }) => ({
+export class FileInternal extends internal(srv.file, ({ interval, cron }) => ({
   failStaleUploads: interval(5 * 60 * 1000).exec(async function () {
     await this.fileService.failStaleUploads();
+  }),
+  sweepFileParts: cron("40 4 * * *", { serverMode: "batch" }).exec(async function () {
+    await this.fileService.sweepFileParts();
   }),
 })) {}
 
@@ -56,5 +59,40 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
     .body("ticket", String)
     .exec(async function (files, ticket) {
       return await this.fileService.addFilesByTicket(files, ticket);
+    }),
+  startFileUpload: mutation(cnst.FileUploadKey, {
+    guards: [Every],
+    mcp: false,
+    rateLimit: { calls: 60, by: "account" },
+    errors: { 400: ["file.error.fileEmpty"], 413: ["file.error.fileTooLarge"] },
+  })
+    .body("filename", String)
+    .body("mimetype", String)
+    .body("size", Int)
+    .body("lastModifiedAt", Date, { nullable: true })
+    .body("type", String)
+    .body("parentId", ID, { nullable: true })
+    .with(Account)
+    .exec(async function (filename, mimetype, size, lastModifiedAt, type, parentId, account) {
+      return await this.fileService.startFileUpload(
+        { filename, mimetype, size, lastModifiedAt: lastModifiedAt ?? null },
+        type,
+        parentId ?? undefined,
+        account,
+      );
+    }),
+  // The key is the credential, as the ticket above: a phone sends the parts while no page and no session is awake.
+  addFilePart: mutation(cnst.File, {
+    guards: [Public],
+    mcp: false,
+    rateLimit: { calls: 600 },
+    errors: { 400: ["file.error.filePartMismatch"], 401: ["file.error.invalidUploadKey"] },
+  })
+    .body("part", Upload)
+    .body("fileId", ID)
+    .body("key", String)
+    .body("index", Int)
+    .exec(async function (part, fileId, key, index) {
+      return await this.fileService.addFilePart(part, fileId, key, index);
     }),
 })) {}

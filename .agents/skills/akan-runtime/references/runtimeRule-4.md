@@ -147,6 +147,31 @@ server `NativeSecret.available` is false and every call rejects: keep secrets in
 Team ID signature, any program of the same user can read the store's key through `security`, as with
 `secretStorage`.
 
+**A phone app goes on doing only what `native.background` names** once it leaves the screen, and the stores ask why for
+each name, so name what the app is for. `"audio"`: a sound the user started plays on, with `navigator.mediaSession`
+(title, picture, handlers) on the lock screen; Android's web view has none without it. `"transfers"`: files move with
+`transfers.download` / `upload` (`akanjs/client/native/transfers`) behind another app and over a restart; the page hears
+the kept `end` event when it is open again (a `File` of the app: `st.do.sendFileInParts`).
+
+**`apps/<app>/background.ts` runs without a window**: `export default background({ push, transfer })` (`akanjs/client`),
+the names written out, for a silent push (`pushNotificationServer.sendSilent(targets, { data })`) and a transfer's end no
+page in front listens to. One event at a time, 25 seconds, the `signal` of the second argument aborting at 20; `false`
+says there was nothing to do. `fetch`, `storage` and the plugins that need no window work; the build refuses a component
+or a store. Phones drop such pushes at will, so what the app shows is read again when it opens. Call
+`refreshSession` before a signed-in `fetch`, and try a handler with `background.run("push", { data })` in a debug build.
+With `native.background: ["schedule"]`, `schedule: { news: { every: "6h", run } }` runs again and again, never sooner than
+`every` (`"15m"` at least) and on a phone often much later; `charging: true` waits for a charger and gets five minutes. A
+desktop app keeps the time while it runs, with `native.desktop.quitOnLastWindowClosed: false` after its window is closed.
+With `native.background: ["location"]` beside `permissions: ["location"]`, `track` (`akanjs/client/native/track`) writes the
+user's way to a file behind other apps: `start({ title, distance })` on the screen, `point` to draw, `points({ after })`
+for what came without the page, `stop()`. The `positions` handler gets the new ones about once a minute.
+`native.background: ["places"]` wakes the `place` handler (`{ id, event: "enter" | "leave", at }`) at the 20 places of
+`places.set()` (`akanjs/client/native/places`), on Android up to half an hour late. It needs the "always" permission in two steps and the app's
+own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
+`native.background: ["recording"]` beside `permissions: ["microphone"]` lets a `getUserMedia` recording that began on the
+screen go on behind other apps; write the `MediaRecorder` pieces to a file as they come. The camera stops.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
+
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
 printing one element with or without a dialog (`print`), Touch ID and Windows Hello (`biometric`) and launch at login
@@ -227,66 +252,3 @@ since a plugin's web part is where those APIs belong.
   SQLite app take `ops snapshot` and gunzip it: a copied `.db` lacks the rows still in its `-wal`.
 - **`q.raw(sql)` is the dialect's own SQL** — `json_extract("_doc", '$.f')` on SQLite, `("_doc" #>> '{f}')` on
   Postgres. An app that runs in both modes avoids it.
-
-## Operations — Snapshots, Restore And The `/_akan/ops` Channel
-
-`GET /_akan/app/info` answers `{ appName, repoName, environment, operationMode }` on every deployment, values
-the client bundle carries too, so a control plane can tell which app a host serves without a key. The rest is behind the
-ops channel.
-
-| surface | what it does |
-|---|---|
-| `bun main.js ops snapshot [--id] [--out] [--include-solid] [--uploads] [--allow-plaintext] [--json]` | `VACUUM INTO` a consistent copy, `integrity_check`, sha256, gzip, age encryption, `manifest.json`; `--uploads` lists the uploaded files with hashes |
-| `bun main.js ops restore <manifest.json> [--identity <file>] [--allow-plaintext] [--allow-newer]` | offline only: verify, refuse migrations run after this build was made, keep the old file as `<db>.pre-restore-<ts>`, its log folded in or beside it, swap in one rename, count the listed uploads that are missing |
-| `bun main.js ops uploads <manifest.json>` | read every listed upload, name the missing and changed; 1 if any |
-| `bun main.js ops jobs list [<name>] [--args]`, `… rerun\|drop <name> <id>…` | the queue's jobs that failed for good; `rerun` gives one all its attempts again |
-| `GET /_akan/ops/info` | the public info plus `akanVersion`, `buildId`, `serverMode`, `databaseMode`, `solo`, `startedAt`, `replicaIdx` |
-| `POST /_akan/ops/snapshot` `{ id, includeSolid?, uploadUrls: { main, solid?, manifest } }` | 202; a child process snapshots, then PUTs each file and the manifest **last** |
-| `GET /_akan/ops/snapshot/:id` | `running` → `uploading` → `done` \| `failed`; kept in memory, so a restart answers 404 |
-| `POST /_akan/ops/migrate` `{ id, action, target?, params?, expect?, items? }` | 202; a child runs `ops migrate <action> … --json` for the token's `sub` |
-| `GET /_akan/ops/migrate/:id` | `running` → `done` (`exitCode`, and `result`: the line `--json` printed last) \| `failed` (it printed none) |
-
-- **The entry is the image's own `main.js`** — a production image carries no `akan` CLI. It reads
-  the container's env — the `AKAN_PUBLIC_*` identity and the database paths — so run it with that env
-  (`docker compose exec`), never a bare shell's.
-- **Restore refuses while an app answers on `PORT`** and names it; `--force` is for a port another app holds.
-- **The channel exists only when `AKAN_OPS_PUBLIC_KEY` is set** (Ed25519: PEM, JWK, base64 SPKI or raw 32 bytes).
-  The control plane signs a short EdDSA JWS — `typ` `akan-ops+jwt` (`JWT` or none from an older control plane; any
-  other `typ` is refused), `aud`, `iat`, `exp` at most 300s after `iat`, a `jti` the process refuses twice, and
-  optionally `sub`, whom it acts for — and the host holds only the public half.
-  `aud` is `<appName>/<environment>`, or `<appName>/<environment>/<AKAN_OPS_INSTANCE>` when that is set, and then
-  only that, so none works on every host of the app. Verified calls get 30 a
-  minute per process; every refusal is the same 401 and spends none of them, and an address refused 10 times in a
-  minute gets 429 until it passes. A malformed key, or the machine token's own key
-  (`AKAN_MACHINE_PUBLIC_KEY`), logs an error and leaves the app serving with the channel off.
-- **A migrate job runs for the token's `sub`**, which the run records as its actor: apply, rollback and prune-indexes
-  refuse a token without one, and a body naming `actor` is refused. Each option reaches the command as
-  `--name=value`. One job runs at a time per process (409 meanwhile); the run's own lease keeps two hosts on one
-  database apart. Jobs live in memory, so after a restart read the outcome from `list`. Polls count toward the 30 a
-  minute.
-- **The channel takes no storage credential.** It PUTs to the presigned URLs it was handed (`application/octet-stream`,
-  the manifest `application/json`), plain http only to loopback. The manifest landing is the commit marker.
-- **Snapshots cover the SQLite modes only.** `single` copies the main file and, with `includeSolid`, the Solid file;
-  `multiple` copies the main file; `cluster` is refused. Paths follow the adaptors' env precedence
-  (`SQLITE_DATABASE_PATH`, `AKAN_SOLID_DB_PATH`, `AKAN_SQLITE_DIR`); a solo process uses the path its adaptor
-  actually opened, so a gateway deployment that moved the file in `env.server.ts` names it in the env too.
-- **`AKAN_BACKUP_RECIPIENT=age1…[,age1…]` encrypts before upload** — age v1, by either key `age-keygen` makes
-  (`age1…`, `age1pq1…`; not both in one list), which `age -d -i key.txt` opens. Outside local operation a snapshot
-  refuses to run without it, the ops channel's job included, unless `--allow-plaintext` or `AKAN_BACKUP_PLAINTEXT=1`
-  allows an unencrypted one. Restore takes `--identity` / `AKAN_BACKUP_IDENTITY_FILE`, or a file an operator already
-  decrypted with `age -d -o <name without .age>`; given an identity, it refuses a manifest recording no encryption
-  without `--allow-plaintext`.
-- **The host keeps the newest `AKAN_OPS_SNAPSHOT_KEEP` (default 2) snapshots** under `AKAN_OPS_SNAPSHOT_DIR`
-  (default `<db dir>/snapshots/<id>/`). Files are 0600 and each `<id>/` 0700; `AKAN_OPS_SNAPSHOT_FILE_MODE` (octal)
-  sets another.
-- **`AKAN_BACKUP_SCHEDULE="0 3 * * *"` has the server back itself up**, one replica per tick, to `AKAN_BACKUP_TARGET`:
-  a folder that exists, or `s3://<bucket>/<prefix>` with
-  `AKAN_BACKUP_S3_{ENDPOINT,REGION,ACCESS_KEY_ID,SECRET_ACCESS_KEY}`.
-  Each server has its own folder there and keeps its newest `AKAN_BACKUP_KEEP` (7; `0` is all). Uploads are listed, not
-  copied. A failure is reported as `internal:akan:backup`. `ops backup` takes one now; `AKAN_PREVIEW=1` schedules none.
-- **`buildId` is `AKAN_BUILD_ID` when the deployment sets it**, else the git sha `akan build` wrote into
-  `akan.build.json` beside `main.js` (`-dirty` when the tree was).
-- **`operationMode` does not gate any of this** — the key does. `edge` means a production host outside the
-  cluster: the console refuses it like `cloud`, `/mcp` starts off unless `AKAN_MCP=true` or `setMcp(true)`, and
-  `operationMode: ["edge"]` on a `serve()` (the whole module) or an `init` / `interval` / `cron`
-  runs it only there.

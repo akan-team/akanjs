@@ -272,6 +272,12 @@ object AkanNativeUpdates {
         return null
     }
 
+    fun confirmedRoot(): File? {
+        val config = config ?: return null
+        val state = readState()
+        return state.current?.takeIf { usable(it, config, state.revokedKeys) }?.let { bundleDirectory(it.bundle) }
+    }
+
     /** Picks the bundle for this launch; returns its folder, or null for the APK's own bundle. */
     fun launch(): File? {
         val config = config ?: return null

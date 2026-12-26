@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { dayjs } from "akanjs/base";
+import { dayjs, getApiPrefix, getServerOrigin } from "akanjs/base";
 import { sleep } from "akanjs/common";
 import { getOrSetupSignalTestFetch } from "akanjs/test";
 
@@ -66,6 +66,25 @@ export const postFilesWithTicket = async (fileTicket: cnst.FileUploadTicket, fil
   form.append("ticket", fileTicket.ticket);
   for (const file of Array.from(fileList)) form.append("files", file);
   return await globalThis.fetch(fileTicket.uploadUrl, { method: "POST", body: form });
+};
+
+export const partsOf = (file: Blob, { partSize }: cnst.FileUploadKey): Blob[] =>
+  Array.from({ length: Math.ceil(file.size / partSize) }, (_, index) =>
+    file.slice(index * partSize, (index + 1) * partSize),
+  );
+
+export const postFilePart = async (
+  { fileId, key }: Pick<cnst.FileUploadKey, "fileId" | "key">,
+  part: Blob,
+  index: number,
+): Promise<Response> => {
+  const form = new FormData();
+  form.append("part", part, "part");
+  for (const [name, value] of Object.entries({ fileId, key, index })) form.append(name, String(value));
+  return await globalThis.fetch(`${getServerOrigin()}${getApiPrefix()}/file/addFilePart`, {
+    method: "POST",
+    body: form,
+  });
 };
 
 export const waitUploadedFile = async (

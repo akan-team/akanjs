@@ -355,7 +355,7 @@ export async function publishRelease(
       nativeApi: info.nativeApi.hash,
       sequence,
       bundle: `${sequence}-${info.web.hash.slice(0, 8)}`,
-      files: writeWebBundle(dir, ctx.webDir, ctx.html, ctx.env),
+      files: writeWebBundle(dir, ctx.webDir, ctx.pages, ctx.env),
       revokeKeys,
       resetSequence,
     });

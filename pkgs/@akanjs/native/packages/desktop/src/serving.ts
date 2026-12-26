@@ -15,6 +15,7 @@ export interface FileRoute {
   unregister(id: string): boolean;
 }
 
+const idOf = (url: string) => /^(?:app:\/\/localhost)?\/__akan_native\/file\/([^/?#]+)$/.exec(url)?.[1];
 const inside = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
 const resolved = (path: string) => (existsSync(path) ? realpathSync(path) : path);
 
@@ -23,7 +24,7 @@ export const fileServing = (
   route: FileRoute,
   reserved: ReturnType<typeof reservedDirs>,
   served: Map<string, string | null>,
-): Required<Pick<HostServices, "registerFile" | "releaseFile">> => ({
+): Required<Pick<HostServices, "registerFile" | "servesFile" | "releaseFile">> => ({
   registerFile(path, mime, { temporary = false } = {}) {
     // L4: only regular files, and never the app's own storage (paths.ts reservedDirs).
     const real = realpathSync(path);
@@ -45,8 +46,9 @@ export const fileServing = (
     served.set(id, temporary ? real : null);
     return { url: `/__akan_native/file/${id}`, mime, size: stat.size };
   },
+  servesFile: (url) => served.has(idOf(url) ?? ""),
   releaseFile(url) {
-    const id = /^(?:app:\/\/localhost)?\/__akan_native\/file\/([^/?#]+)$/.exec(url)?.[1];
+    const id = idOf(url);
     if (id === undefined || !route.unregister(id)) return false;
     const copy = served.get(id);
     served.delete(id);

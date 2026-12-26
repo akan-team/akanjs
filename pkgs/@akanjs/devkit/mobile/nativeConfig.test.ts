@@ -157,6 +157,172 @@ describe("NativeConfig.build", () => {
     });
   });
 
+  test('background "audio" brings the media session, the iOS mode beside the app\'s own, and lets the next track play', () => {
+    const build = (target: Partial<AkanNativeTarget>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, android: undefined, ...target },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      }).config;
+
+    const audio = build({ background: ["audio"], ios: { infoPlist: { UIBackgroundModes: ["voip", "audio"] } } });
+    expect(audio.plugins).toEqual([...BASE_PLUGINS, "media-session"]);
+    expect(audio.capabilities?.[0]?.permissions).toContain("media-session:default");
+    expect(audio.native?.ios?.infoPlist).toEqual({ UIBackgroundModes: ["voip", "audio"] });
+    expect(audio.android?.autoplay).toBe(true);
+    expect(build({ background: ["audio"], android: { autoplay: false } }).android?.autoplay).toBeUndefined();
+
+    const plain = build({});
+    expect(plain.plugins).toEqual([...BASE_PLUGINS]);
+    expect(plain.native).toBeUndefined();
+    expect(plain.android?.autoplay).toBeUndefined();
+    expect(() => build({ background: ["sound" as "audio"] })).toThrow(
+      `Native target 'default': native.background holds "sound"; it takes audio, location, places, recording, schedule, transfers.`,
+    );
+  });
+
+  test('background "transfers" reaches the servers the page may fetch from, and no other', () => {
+    const urls = (csp?: AkanNativeTarget["csp"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, background: ["transfers"], csp },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+        publicEnv: { AKAN_PUBLIC_ENV: "local" },
+      }).config;
+
+    const config = urls();
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "account", "transfers"]);
+    expect(config.native).toBeUndefined();
+    const allowed = (csp?: AkanNativeTarget["csp"]) =>
+      urls(csp).capabilities?.[0]?.permissions.flatMap((permission) =>
+        typeof permission !== "string" && permission.identifier === "transfers:default"
+          ? (permission.allow ?? []).map(({ url }) => url)
+          : [],
+      );
+    expect(allowed()).toEqual(["https://*:*", "http://localhost:*"]);
+    expect(allowed(false)).toEqual(["https://*:*", "http://*:*"]);
+    expect(allowed("strict")).toEqual([]);
+    expect(
+      allowed("connect-src 'self' wss://a.test https://a.test:8443 *.b.test https://c.test/files/ https://c.test/one"),
+    ).toEqual(["https://a.test:8443", "https://*.b.test", "https://c.test/files/*", "https://c.test/one"]);
+  });
+
+  test("an app with a background.ts ships its page's plugin, and hears of a handler nothing calls", () => {
+    const build = (target: Partial<AkanNativeTarget>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, ...target },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+        backgroundHandlers: ["push", "transfer"],
+      });
+    const all = build({ permissions: ["push"], background: ["transfers"] });
+    expect(all.config.plugins).toEqual([
+      ...BASE_PLUGINS,
+      "push",
+      "http",
+      "filesystem",
+      "account",
+      "transfers",
+      "background",
+    ]);
+    expect(all.warnings).toEqual([]);
+    expect(build({}).warnings).toEqual([
+      'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',
+      'background.ts has a `transfer` handler, which nothing calls without `native.background: ["transfers"]`',
+    ]);
+  });
+
+  test('background "schedule" brings the clock, and a desktop app may outlive its last window', () => {
+    const { config, warnings } = NativeConfig.build({
+      appPath: "/repo/apps/minimal",
+      target: {
+        ...minimalTarget,
+        permissions: [],
+        deepLinks: undefined,
+        background: ["schedule"],
+        desktop: { quitOnLastWindowClosed: false },
+      },
+      webDir: "/web",
+      contributions: [],
+      locales: ["en"],
+      platform: "macos",
+      backgroundHandlers: ["schedule"],
+    });
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "account", "background", "schedule"]);
+    expect(config.desktop?.quitOnLastWindowClosed).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+
+  test('background "location" stands on the permission the page asks for', () => {
+    const build = (permissions: AkanNativeTarget["permissions"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background: ["location"] },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
+    expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "recording" brings the audio mode, and the microphone is asked for by name', () => {
+    const build = (permissions: AkanNativeTarget["permissions"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background: ["audio", "recording"] },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    const { config } = build(["microphone"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "media-session", "recording"]);
+    expect(config.native?.ios?.infoPlist).toMatchObject({ UIBackgroundModes: ["audio"] });
+    expect(() => build([])).toThrow('native.background "recording" needs native.permissions: ["microphone"]');
+  });
+
+  test('background "places" wants the app\'s own words for "always"', () => {
+    const NSLocationAlwaysAndWhenInUseUsageDescription = "Tells you about your order at the shop.";
+    const build = (infoPlist: Record<string, string>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: {
+          ...minimalTarget,
+          permissions: ["location"],
+          deepLinks: undefined,
+          background: ["places"],
+          ios: { infoPlist },
+        },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    expect(() => build({})).toThrow("native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription");
+    const { config } = build({ NSLocationAlwaysAndWhenInUseUsageDescription });
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "background", "places"]);
+    expect(config.native?.ios?.infoPlist).toMatchObject({ NSLocationAlwaysAndWhenInUseUsageDescription });
+  });
+
+  test("a release names what the stores ask of its background work, on the phones alone", () => {
+    const target: AkanNativeTarget = { ...minimalTarget, background: ["audio"] };
+    expect(NativeConfig.storeDuties(target, "ios")).toEqual([expect.stringContaining("App Review")]);
+    expect(NativeConfig.storeDuties(target, "android")).toEqual([expect.stringContaining("Play Console")]);
+    expect(NativeConfig.storeDuties(target, "macos")).toEqual([]);
+    expect(NativeConfig.storeDuties(minimalTarget, "ios")).toEqual([]);
+  });
+
   test("falls back to the builtin permission plugins, names the app in their texts, and lists basePath links per locale", () => {
     const { config, warnings } = NativeConfig.build({
       appPath: "/repo/apps/portal",
@@ -388,6 +554,32 @@ describe("NativeConfig.build", () => {
     expect(build({ controls: [{ id: "light", name: "Light", symbol: "lightbulb", toggle: true }] }).plugins).toContain(
       "widget",
     );
+  });
+
+  test("what other apps may send reaches the runtime with its plugin; the page it opens stays with the web app", () => {
+    const build = (incoming?: AkanNativeTarget["incoming"], appGroup?: string) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(incoming ? { incoming } : {}), ...(appGroup ? { appGroup } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+      }).config;
+    const share = { links: true, files: ["image/*"], maxFiles: 5 };
+    const config = build({ page: "/incoming", share });
+    expect(config.incoming).toEqual({ share });
+    expect(config.plugins).toEqual(expect.arrayContaining(["account", "incoming"]));
+    expect(config.plugins).not.toContain("single-instance");
+    const documents = [{ name: "Board", mime: "application/vnd.acme.board", extensions: ["board"] }];
+    const opens = build({ page: "/incoming", documents });
+    expect(opens.incoming).toEqual({ documents });
+    expect(opens.plugins).toContain("single-instance");
+    expect(config.appGroup).toBeUndefined();
+    expect(build(undefined, "group.com.example").appGroup).toBe("group.com.example");
+    expect(build().incoming).toBeUndefined();
+    expect(build().plugins).not.toContain("incoming");
+    expect(build().plugins).not.toContain("account");
   });
 
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {

@@ -54,6 +54,7 @@ export type {
   LibConfigResult,
   LibDockerConfig,
   LibScanResult,
+  NativeBackground,
   NativeEnv,
   NativePermission,
   PipelineActionStageInput,

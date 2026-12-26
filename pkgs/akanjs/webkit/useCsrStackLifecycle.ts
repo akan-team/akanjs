@@ -8,6 +8,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { NativeIncoming } from "./nativeIncoming";
 import { type NativeBackProgress, NativeNavigation } from "./nativeNavigation";
 import { NativeUpdates } from "./nativeUpdates";
 import type { CsrKeyboard } from "./useCsrKeyboard";
@@ -137,9 +138,11 @@ export const useCsrStackLifecycle = ({
     const stop = navigation.listen();
     navigation.showPushesExcept(getCurrentLocation().pathname);
     const stopUpdates = new NativeUpdates().listen();
+    const stopIncoming = new NativeIncoming((page) => navigation.openIncoming(page)).listen();
     return () => {
       stop();
       stopUpdates();
+      stopIncoming();
       nativeNavigation.current = null;
     };
   }, []);

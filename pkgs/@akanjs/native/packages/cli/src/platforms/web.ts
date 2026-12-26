@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PluginDecl } from "../../../core/src/index.ts";
 import { makeBoot, renderInitScript } from "../lib/boot.ts";
+import { writePages } from "../lib/payload.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 
 export async function buildWeb(ctx: BuildContext): Promise<string> {
@@ -11,7 +12,7 @@ export async function buildWeb(ctx: BuildContext): Promise<string> {
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
   cpSync(webDir, outDir, { recursive: true });
-  writeFileSync(join(outDir, "index.html"), ctx.html);
+  writePages(outDir, ctx.pages);
 
   const plugins: Record<string, PluginDecl> = {};
   for (const plugin of project.plugins) {

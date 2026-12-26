@@ -13,6 +13,7 @@ export { useElementSize } from "./useElementSize";
 export { useEscapeKey } from "./useEscapeKey";
 export { useFetch, useFetchFn } from "./useFetch";
 export { useGeoLocation } from "./useGeoLocation";
+export { type UseIncoming, useIncoming } from "./useIncoming";
 export { useInterval } from "./useInterval";
 export { mergeRefs, useMergedRef } from "./useMergedRef";
 export { useNavigationGuard } from "./useNavigationGuard";

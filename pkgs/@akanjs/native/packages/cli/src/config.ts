@@ -4,8 +4,15 @@ import type { Platform } from "../../core/src/boot.ts";
 
 export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
 export { API_VERSION } from "./lib/api-version.ts";
+export {
+  APP_BACKGROUND,
+  type AppBackground,
+  type AppBackgroundName,
+  type AppBackgroundSettings,
+  appBackgroundSettings,
+} from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
-export { APP_CSP, appCsp } from "./lib/csp.ts";
+export { APP_CSP, appCsp, connectUrls } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
 export {
   APP_PERMISSIONS,
@@ -437,6 +444,17 @@ export interface AkanNativeConfig {
   widgets?: WidgetsConfig;
   /** For an app that reaches devices on the network it is on. Google Play asks for a reason from 25 August 2027. */
   localNetwork?: LocalNetworkConfig;
+  /**
+   * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
+   * `share` counts on Android and iOS: an iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each. `documents` count on every platform.
+   */
+  incoming?: IncomingConfig;
+  /**
+   * The App Group an iOS app shares files through with its extensions, for widgets and `incoming.share`. Default
+   * "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own data.
+   */
+  appGroup?: string;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */
   splash?: {
     /** Default: shell.backgroundColor / shell.backgroundColorDark. */
@@ -486,7 +504,7 @@ export interface WidgetsConfig {
   kinds?: WidgetKindConfig[];
   liveActivities?: LiveActivitiesConfig;
   controls?: WidgetControlConfig[];
-  /** Default "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own widget data. */
+  /** The same as `appGroup` beside `widgets`. */
   appGroup?: string;
   /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
   images?: Record<string, string>;
@@ -505,6 +523,39 @@ export interface LocalNetworkConfig {
    * `discoverServices` needs `access` too; the system's picker does not.
    */
   services?: string[];
+}
+
+export interface IncomingConfig {
+  /** Puts the app into the share sheet for what is named here. */
+  share?: IncomingShareConfig;
+  /** Files a person opens with the app: by a double click, from "open with", or from another app. */
+  documents?: IncomingDocumentConfig[];
+}
+
+export interface IncomingDocumentConfig {
+  /** What the system calls such a file, e.g. "Board". */
+  name: string;
+  /** A MIME type in lower case; a viewer may name a family (`image/*`). */
+  mime: string;
+  /** Lower case, without the dot. Needed for a type of the app's own and for one with no usual ending. */
+  extensions?: string[];
+  /** `owner`: the app makes these files, so the systems learn the type from it. Default `viewer`. */
+  role?: "owner" | "viewer";
+  /**
+   * Apple's identifier of the type. Give it for a type another app defines (`com.google.earth.kml`): beside that app an
+   * iPhone and a Mac know its files by no other name. Default "<app id>.<first ending>" where Apple has none.
+   */
+  uti?: string;
+}
+
+export interface IncomingShareConfig {
+  text?: boolean;
+  /** Links, told apart from the words around them. A caption beside one comes along. */
+  links?: boolean;
+  /** MIME types in lower case, `image/*` for every image. */
+  files?: string[];
+  /** The most files one share brings, 10 unless set and at most 100. */
+  maxFiles?: number;
 }
 
 export interface DmgConfig {

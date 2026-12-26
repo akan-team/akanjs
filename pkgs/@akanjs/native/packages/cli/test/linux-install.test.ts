@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INSTALLED_MARKER, registerDeepLinks } from "../../desktop/src/deeplinks.ts";
+import type { IncomingConfig } from "../src/config.ts";
 import { withLogSink } from "../src/lib/log.ts";
 import type { BuildContext } from "../src/lib/prepare.ts";
 import {
@@ -36,8 +37,9 @@ const board: LinuxInstallInput = {
   name: "Board",
   fileName: "board",
   version: "1.2.0",
-  schemes: ["board", "board-dev"],
+  mimeTypes: "x-scheme-handler/board;x-scheme-handler/board-dev;",
 };
+const schemes = ["board", "board-dev"];
 const hostile: LinuxInstallInput = { ...board, name: "O'Brien $(rm -rf ~)" };
 
 /** The lines after the assignments: the part of a script no config value reaches. */
@@ -61,8 +63,8 @@ describe("the Linux install scripts", () => {
         "fail() {",
       ].join("\n"),
     );
-    expect(installScript({ ...board, schemes: [] })).toContain("\nMIME_TYPES=''\n");
-    const other = { id: "org.other.app", name: "Other", fileName: "other", version: "9.9.9", schemes: [] };
+    expect(installScript({ ...board, mimeTypes: "" })).toContain("\nMIME_TYPES=''\n");
+    const other = { id: "org.other.app", name: "Other", fileName: "other", version: "9.9.9", mimeTypes: "" };
     expect(body(installScript(other))).toBe(body(installScript(board)));
     expect(body(uninstallScript(other))).toBe(body(uninstallScript(board)));
     expect(body(installScript(board))).not.toContain("board");
@@ -123,12 +125,12 @@ function fakeApp(outDir: string, says: string): string {
 }
 
 /** Builds the archive of a fake app and unpacks it; answers the folder install.sh lies in. */
-async function unpacked(says: string, input: LinuxInstallInput = board): Promise<string> {
+async function unpacked(says: string, input: LinuxInstallInput = board, incoming?: IncomingConfig): Promise<string> {
   const outDir = temp("install-build");
   const ctx = {
     outDir,
     arch: "x64",
-    project: { config: { app: input, deepLinks: { schemes: input.schemes } } },
+    project: { config: { app: input, deepLinks: { schemes }, incoming } },
   } as unknown as BuildContext;
   const archive = await withLogSink(undefined, () => buildLinuxInstaller(ctx, fakeApp(outDir, says)));
   expect(archive).toBe(join(outDir, `board-${input.version}-x64.tar.gz`));
@@ -236,7 +238,7 @@ for (const shell of tar ? shells : []) {
       expect(readFileSync(user.entry, "utf8")).toBe(entry);
 
       const runs: string[][] = [];
-      await registerDeepLinks(board, board.schemes, {
+      await registerDeepLinks(board, schemes, {
         platform: "linux",
         exe: join(user.app, "board"),
         env: {},
@@ -260,6 +262,9 @@ for (const shell of tar ? shells : []) {
       mkdirSync(join(user.data, board.id, "akan-native-updates"), { recursive: true });
       writeFileSync(join(user.data, board.id, "akan-native-updates", "state.json"), "{}");
       writeFileSync(join(user.data, board.id, "preferences.json"), "{}");
+      const types = join(user.data, "mime", "packages", `${board.id}.xml`);
+      mkdirSync(join(types, ".."), { recursive: true });
+      writeFileSync(types, "<mime-info/>");
 
       const upgraded = runScript(
         shell,
@@ -288,7 +293,7 @@ for (const shell of tar ? shells : []) {
         out: `Board is uninstalled from ${user.parent}. Its data stays in ${join(user.data, board.id)} and ${join(user.cache, board.id)} (--purge removes it too).\n`,
         err: "",
       });
-      for (const gone of [user.parent, user.entry, user.icon]) expect(existsSync(gone)).toBe(false);
+      for (const gone of [user.parent, user.entry, user.icon, types]) expect(existsSync(gone)).toBe(false);
       expect(lstatSync(user.bin, { throwIfNoEntry: false })).toBeUndefined();
       expect(readFileSync(user.list, "utf8")).toBe(
         "[Added Associations]\nx-scheme-handler/board=other.desktop;\n\n[Default Applications]\ntext/html=firefox.desktop;\n",
@@ -313,7 +318,7 @@ for (const shell of tar ? shells : []) {
       expect(entry).toContain("\nName=O'Brien $(rm -rf ~)\n");
       expect(entry).toContain('/apps/we\\\\"i\\\\`r\\\\$d %%y\\\\\\\\z/board/board" %u\n');
       expect(readlinkSync(user.bin)).toBe(join(parent, "board", "board"));
-      await registerDeepLinks(hostile, hostile.schemes, {
+      await registerDeepLinks(hostile, schemes, {
         platform: "linux",
         exe: join(parent, "board", "board"),
         env: user.env,
@@ -389,6 +394,36 @@ for (const shell of tar ? shells : []) {
       expect(readFileSync(user.icon, "utf8")).toBe("png");
       expect(readFileSync(user.list, "utf8")).toContain("x-scheme-handler/board=com.acme.board.desktop;");
       expect(existsSync(autostart)).toBe(false);
+    });
+
+    test("leave each file type with the app that opened it, and take one no app opens", async () => {
+      const user = userHome();
+      const fakeBin = temp("install-gio");
+      const set = join(fakeBin, "set");
+      const gio = (name: string, script: string) => {
+        writeFileSync(join(fakeBin, name), `#!/bin/sh\n${script}`);
+        chmodSync(join(fakeBin, name), 0o755);
+      };
+      gio("update-desktop-database", `touch "${fakeBin}/updated"\n`);
+      gio(
+        "gio",
+        `if [ "$#" = 3 ]; then echo "$2 $3" >> "${set}"; exit 0; fi
+if [ -e "${fakeBin}/updated" ]; then echo "Default application for ?$2?: ${board.id}.desktop"
+elif [ "$2" = application/pdf ]; then echo "Default application for ?$2?: org.reader.desktop"
+else echo "No default applications for ?$2?"; fi
+`,
+      );
+      const top = await unpacked("board 1", board, {
+        documents: [
+          { name: "Board", mime: "application/vnd.acme.board", extensions: ["board"], role: "owner" },
+          { name: "PDF", mime: "application/pdf" },
+        ],
+      });
+      const env = { ...user.env, PATH: `${fakeBin}:${user.env.PATH}` };
+      for (let start = 0; start < 2; start++) {
+        expect(runScript(shell, join(top, "install.sh"), allowRoot, env)).toMatchObject({ code: 0, err: "" });
+        expect(readFileSync(set, "utf8")).toBe("application/pdf org.reader.desktop\n");
+      }
     });
 
     test("leave no icon cache, which would hide another program's icon, and make the theme folder newer", async () => {

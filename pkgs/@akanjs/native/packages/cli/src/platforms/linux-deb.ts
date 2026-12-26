@@ -16,7 +16,9 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { desktopEntry, packageEntry } from "../../../desktop/src/deeplinks.ts";
+import { mimePackage } from "../../../desktop/src/fileTypes.ts";
 import { requiredGlibc } from "../lib/addons.ts";
+import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
@@ -34,7 +36,10 @@ export interface DebControl {
   arch: DesktopArch;
   /** desktop.publisher; the app's name without one. */
   publisher?: string;
-  schemes: readonly string[];
+  /** The app opens links or files. */
+  opens: boolean;
+  /** The package brings file types no system knows by itself. */
+  brings: boolean;
   /** lib/addons.ts requiredGlibc. */
   glibc?: string;
   /** What the installed files take, in bytes. */
@@ -51,8 +56,9 @@ export function debControl(input: DebControl): string {
     input.glibc ? `libc6 (>= ${input.glibc})` : "libc6",
     "libgtk-3-0",
     "libwebkit2gtk-4.1-0 (>= 2.40)",
-    //? Its trigger writes the cache a desktop finds the app of an x-scheme-handler in.
-    ...(input.schemes.length ? ["desktop-file-utils"] : []),
+    //? Their triggers write the caches a desktop finds the app of a link or a file in, and the type of a file.
+    ...(input.opens ? ["desktop-file-utils"] : []),
+    ...(input.brings ? ["shared-mime-info"] : []),
   ];
   return [
     `Package: ${debName(input.id)}`,
@@ -103,7 +109,9 @@ const tarOf = (dir: string, file: string) =>
 
 /** Writes the package beside the app folder and answers its path. */
 export async function buildDeb(ctx: BuildContext, folder: string): Promise<string> {
-  const { app, deepLinks, desktop, updates } = ctx.project.config;
+  const { app, deepLinks, desktop, incoming, updates } = ctx.project.config;
+  const types = documentTypes(incoming?.documents);
+  const mimes = mimePackage(types);
   const arch = targetArch(ctx);
   const gen = join(ctx.outDir, "gen", "deb");
   rmSync(gen, { recursive: true, force: true });
@@ -121,8 +129,13 @@ export async function buildDeb(ctx: BuildContext, folder: string): Promise<strin
       id: app.id,
       icon: existsSync(icon),
       categories: "Utility;",
+      types,
     }),
   );
+  if (mimes) {
+    mkdirSync(join(shared, "mime", "packages"), { recursive: true });
+    writeFileSync(join(shared, "mime", "packages", `${app.id}.xml`), mimes);
+  }
   if (existsSync(icon)) {
     const icons = join(shared, "icons", "hicolor", "256x256", "apps");
     mkdirSync(icons, { recursive: true });
@@ -137,7 +150,8 @@ export async function buildDeb(ctx: BuildContext, folder: string): Promise<strin
       version: app.version,
       build: app.build,
       arch,
-      schemes: deepLinks.schemes,
+      opens: deepLinks.schemes.length + types.length > 0,
+      brings: !!mimes,
       size: folderSize(installed).disk,
       ...(desktop.publisher ? { publisher: desktop.publisher } : {}),
       ...(glibc ? { glibc } : {}),
