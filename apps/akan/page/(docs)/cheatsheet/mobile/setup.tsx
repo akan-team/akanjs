@@ -253,7 +253,10 @@ export default page()
       },
       {
         permission: "camera",
-        plugin: "`camera`",
+        plugin: l.trans({
+          en: "`camera`: takes, picks and saves photos. On a desktop `saveToGallery` writes into the Pictures folder",
+          ko: "`camera`. 사진을 찍고, 고르고, 저장합니다. 데스크톱에서 `saveToGallery`는 사진 폴더에 씁니다",
+        }),
         ios: l.trans({ en: "Camera and photo library usage texts", ko: "카메라·사진 보관함 사용 안내 문구" }),
         android: l.trans({
           en: "None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`",
@@ -266,7 +269,7 @@ export default page()
           en: "`contacts`: the whole address book, read-only",
           ko: "`contacts`. 주소록 전체 읽기 전용",
         }),
-        ios: l.trans({ en: "Contacts usage text", ko: "연락처 사용 안내 문구" }),
+        ios: l.trans({ en: "Contacts usage text, on macOS too", ko: "연락처 사용 안내 문구 (macOS도)" }),
         android: "`READ_CONTACTS`",
       },
       {
@@ -462,8 +465,8 @@ export default page()
           {
             name: "dialog · haptics",
             desc: l.trans({
-              en: "System alerts and action sheets, and haptic feedback.",
-              ko: "시스템 알림창·액션 시트와 진동 피드백입니다.",
+              en: "System alerts and action sheets, and haptic feedback: on phones, and on a Mac's trackpad without `vibrate`.",
+              ko: "시스템 알림창·액션 시트와 진동 피드백입니다. 진동은 휴대폰에서 되고, Mac의 트랙패드에서는 `vibrate`만 빼고 됩니다.",
             }),
             marks: base,
           },

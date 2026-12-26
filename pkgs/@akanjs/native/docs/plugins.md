@@ -230,7 +230,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `keyboard` | P0 ✓ | (구현됨) | ✓ | – | ✓ | ✓ |
-| `haptics` | P1 ✓ | `impact({ style: light \| medium \| heavy \| soft \| rigid })`, `notification({ type: success \| warning \| error })`, `selection()`, `vibrate({ duration })` | △ | – | ✓ | ✓ |
+| `haptics` | P1 ✓ | `impact({ style: light \| medium \| heavy \| soft \| rigid })`, `notification({ type: success \| warning \| error })`, `selection()`, `vibrate({ duration })` | △ | ✓ (`vibrate` 없음) | ✓ | ✓ |
 | `dialog` | P1 ✓ | `alert`, `confirm`, `prompt`, `actionSheet({ title, options }) → { index, cancelled }` | ✓ | ✓ | ✓ | ✓ |
 | `toast` | P3 ✓ | `show({ text, duration: short \| long, position: top \| center \| bottom })` | ✓ (DOM) | `web` (DOM) | `web` (DOM) | ✓ |
 
@@ -246,7 +246,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 근거: Tauri haptics의 함수 4개(`tauri-plugins-workspace/plugins/haptics/guest-js/index.ts`)
   - iOS: `UIImpactFeedbackGenerator`, `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`. RN Vibration은 iOS에서 시간을 무시한다 (`react-native/…/RCTVibration.mm:23-47`). 그래서 진동이 아니라 햅틱 API로 만든다.
   - Android: `VibratorManager`(API 31) + `VibrationEffect.createPredefined`, `VIBRATE` 권한(normal)
-  - macOS: `NSHapticFeedbackManager` (트랙패드만)
+  - macOS: 셸의 `NSHapticFeedbackManager`(`native/desktop/src/haptics.rs`). Force Touch 트랙패드에 손가락이 닿아 있을 때만 느껴지고, 무늬가 셋뿐이라 light·soft, medium·rigid가 같다. 시간을 정하는 진동은 없어 `vibrate`는 `UNSUPPORTED`다.
+  - Windows: 2026년 3월에 나온 API가 아직 쓰는 바인딩에 없다. Linux: 앱이 부를 것이 없다. 둘 다 `UNSUPPORTED`.
   - Web: `navigator.vibrate` (지원하는 브라우저만)
 - **dialog**
   - Capacitor의 dialog와 action-sheet를 합친 것이다. 데스크톱 message box도 여기서 맡는다 (Electrobun `showMessageBox`, `electrobun/package/src/sdks/main/core/Utils.ts:284`).
@@ -312,9 +313,13 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` | ✓ | ✓ |
+| `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` (`saveToGallery`는 네이티브) | ✓ | ✓ |
 | 바코드 | 구현됨 (Q-P2) | 플러그인 없음: `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | ✓ | `web` | `web` | `web` |
 
+- **camera: 데스크톱의 `saveToGallery`**
+  - 사용자의 사진 폴더에 `<앱 이름> 2026-12-27 15.04.09.jpg`로 저장하고, 같은 이름이 있으면 번호를 붙인다. 폴더는 macOS `~/Pictures`, Windows `FOLDERID_Pictures`(OneDrive가 옮긴 곳도), Linux `XDG_PICTURES_DIR`다.
+  - 페이지가 사진을 읽어 `data:` URL로 보낸다. 웹 구현의 `takePhoto`는 `blob:` URL을 주는데, 그것은 페이지만 읽을 수 있다.
+  - `--sandbox`로 빌드한 Mac 앱에는 `com.apple.security.assets.pictures.read-write`가 필요하고, 없으면 `PERMISSION_DENIED`다.
 - **camera: M4 전에 확인할 것**
   - Android에서 manifest에 `CAMERA`를 선언하면 `ACTION_IMAGE_CAPTURE` intent를 쓸 때도 그 권한이 필요하다. 선언하지 않으면 권한 없이 intent가 동작한다 (`capacitor-plugins/camera/…/CameraPlugin.java:200-215`). 아키텍처 §6 예시 manifest가 `CAMERA`를 선언하고 있으므로 intent 방식과 맞춰 본다.
 - **camera: Android 노하우**
@@ -354,7 +359,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 플랫폼별 구현
     - iOS: `UIActivityViewController`
     - Android: `ACTION_SEND` / `ACTION_SEND_MULTIPLE` + `createChooser`
-    - macOS: `NSSharingServicePicker`
+    - macOS, Windows: WebView의 `navigator.share`. Windows는 공유 창에 내용을 넘기면 `completed: true`이고, 사용자가 무엇을 골랐는지는 알려 주지 않는다. 앱에 공유 창이 열리는 것은 Windows 11 22H2부터라(<https://github.com/MicrosoftEdge/WebView2Feedback/issues/1038>), 그 전에는 `canShare`가 false이고 `share`는 `UNSUPPORTED`다.
     - Web: `navigator.share`
   - Android에서 어느 앱을 골랐는지는 `createChooser(..., IntentSender)`로 받는다. akan-native는 명시적 intent와 `RECEIVER_NOT_EXPORTED`로 받는다 (`capacitor-plugins/share/…/SharePlugin.java:141-161`).
   - Android 대상 앱은 성공해도 `RESULT_CANCELED`를 돌려주는 경우가 많다. `onStop`까지 갔는지로 취소를 판단한다 (`:76-87, 215-219`).
@@ -426,7 +431,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
-| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
+| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
 
@@ -444,8 +449,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Windows: Windows Hello(`win/biometric.rs`). `IUserConsentVerifierInterop`으로 앱 창 위에 띄운다(문서상 Windows 11부터, 없으면 `UNSUPPORTED`). Hello는 늘 PIN도 받으므로 `available`은 언제나 `false`이고 `allowDeviceCredential` 없이는 `UNSUPPORTED`다. 센서 종류는 `winbio.dll`에 묻는데 지문만 문서에 있어, 얼굴 카메라는 `none`으로 나올 수 있다.
   - Linux: 앱이 사용자를 확인해 달라고 할 공통 API가 없어 `UNSUPPORTED`다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
-- **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. macOS는 아직이다.
-  - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
+- **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. Windows는 패키지로 설치한 앱에만 주소록을 주고 Linux에는 공통 주소록이 없어 `UNSUPPORTED`다.
+  - iOS, macOS(`native/desktop/src/contacts.rs`): `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
   - Android: `ContactsContract`와 `READ_CONTACTS`. 연락처, 전화번호, 이메일을 한 번씩 쿼리해 메모리에서 합친다. Google Play는 2027-01-27부터 target 37 이상 앱에 선택기로 부족한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
   - 이메일은 `projection.emails`가 true일 때만 읽는다. 그 전에 나온 셸은 이 필드를 빼고 답한다.
   - 번호는 주소록에 적힌 그대로다(정규화하지 않는다).
@@ -582,7 +587,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | clipboard | P1 플러그인 | 4개 플랫폼 | macOS는 `pbcopy`/`pbpaste`(Finder에서 띄운 앱은 `LANG`이 없어 UTF-8 로캘을 강제). iOS는 붙여넣기 프롬프트 거절을 PERMISSION_DENIED로, Android는 창 포커스가 없으면(Android 10+) PERMISSION_DENIED로 알린다 |
 | opener | P1 플러그인 | 4개 플랫폼 | http·https·mailto·tel만 허용(Tauri 기본 목록). macOS `open -u`, `canOpenUrl`은 LaunchServices. Android `canOpenUrl`은 `<queries>`가 필요해 UNSUPPORTED(CLI는 이제 `android.manifestXml`을 지원) |
 | share | P1 플러그인 | 4개 플랫폼 | iOS UIActivityViewController(iPad popover), Android chooser + 선택 결과 콜백, 파일은 `context.file(ref)` → 셸 ContentProvider로 복사해 read grant. macOS는 WKWebView의 `navigator.share`("web") |
-| haptics | P1 플러그인 | web·iOS·Android | iOS generator 재사용 + Core Haptics 엔진 하나(vibrate), Android composition/predefined + `USAGE_TOUCH`. macOS는 네이티브 코드가 필요해 미지원 |
+| haptics | P1 플러그인 | web·iOS·Android·macOS | iOS generator 재사용 + Core Haptics 엔진 하나(vibrate), Android composition/predefined + `USAGE_TOUCH`. macOS는 `NSHapticFeedbackManager`의 무늬 셋 |
 | device | P1 플러그인 | 4개 플랫폼 | iOS 시뮬레이터 모델은 `SIMULATOR_MODEL_IDENTIFIER`. WKWebView의 `navigator.language`가 사용자 첫 언어와 달라(`en-US` vs `en-KR`) `getLanguage`를 추가 |
 | network | P1 플러그인 | 4개 플랫폼 | Android는 `INTERNET`+`VALIDATED`일 때만 connected, Wi-Fi→셀룰러 전환 때 1초 유예로 순간 오프라인을 거른다(에뮬레이터 확인). iOS `NWPathMonitor`는 필요할 때만 돈다 |
 | 공통 | FileRef → 파일 | iOS·Android 구현 | `context.file("/__akan_native/file/<id>")`로 등록된 파일을 다시 얻는다(share가 사용) |
@@ -592,7 +597,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | 공통 | Android 늦은 응답 | 수정 | 페이지 재로드 뒤 플러그인이 응답하면 닫힌 포트에 `postMessage`해 `IllegalStateException`으로 앱이 죽던 문제. 이제 버린다(dialog 에이전트가 재현) |
 
 2026-09-25 `akan-native test all`(플러그인 13개): **web 23/23 · macOS 24/24 · iOS 23/23 · Android 23/23**.
-| camera P2 | `pickImages`, `saveToGallery` | 4개 플랫폼 | iOS PHPicker(선택 수 제한, 권한 불필요), 저장은 add-only 권한 + `NSPhotoLibraryAddUsageDescription` 확인 후 `PHAssetCreationRequest`. Android Photo Picker(`EXTRA_PICK_IMAGES_MAX`), 저장은 MediaStore `DCIM/` + `IS_PENDING`(권한 불필요). 에뮬레이터에서 촬영 → 갤러리 저장까지 확인(MediaStore 행 `owner_package_name=com.akanjs.sample`). web은 `<input multiple>`, 저장은 UNSUPPORTED |
+| camera P2 | `pickImages`, `saveToGallery` | 4개 플랫폼 | iOS PHPicker(선택 수 제한, 권한 불필요), 저장은 add-only 권한 + `NSPhotoLibraryAddUsageDescription` 확인 후 `PHAssetCreationRequest`. Android Photo Picker(`EXTRA_PICK_IMAGES_MAX`), 저장은 MediaStore `DCIM/` + `IS_PENDING`(권한 불필요). 에뮬레이터에서 촬영 → 갤러리 저장까지 확인(MediaStore 행 `owner_package_name=com.akanjs.sample`). web은 `<input multiple>`, 저장은 UNSUPPORTED이고 데스크톱 셸에서는 사진 폴더에 쓴다 |
 | D3 | 창 드래그 영역 | 구현 | `data-akan-native-drag-region`("deep"/"false"), Tauri `drag.js`와 같은 규칙. mousedown → `window.startDragging`(TAO `drag_window`), 더블클릭 → 최대화 전환(macOS는 mouseup). window 플러그인을 import하면 켜진다. 실제 마우스 드래그는 사람이 확인해야 한다 |
 | keep-awake | P2 플러그인 | 4개 플랫폼 | iOS `isIdleTimerDisabled`, Android `FLAG_KEEP_SCREEN_ON`, web Wake Lock(visibilitychange 때 다시 요청), macOS `/usr/bin/caffeinate -d -i -w <pid>`(앱이 끝나면 같이 끝남). `useKeepAwake`는 보유자를 세어 컴포넌트끼리 풀어 버리지 않는다 |
 | screen-orientation | P2 플러그인 | web·iOS·Android | iOS는 scene의 실제 방향을 읽고(잠금 중 Capacitor의 기기 방향 읽기 오류 회피) 셸 훅 `AkanNativeViewController.orientationLock`으로 고정한다. Android는 `requestedOrientation` + `DisplayListener`(180° 회전 감지). Android 16+의 600dp 이상 화면은 UNSUPPORTED |
