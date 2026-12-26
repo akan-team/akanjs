@@ -550,4 +550,18 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 16, does: "replace", to: "/a" },
     ],
   },
+  "two backs at once, over a page that redirects late": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "guard", how: "redirect", to: "/c", ms: 307 } },
+      { name: "b", transition: "none", stackOn: "/a" },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 1, does: "back" },
+    ],
+  },
 };

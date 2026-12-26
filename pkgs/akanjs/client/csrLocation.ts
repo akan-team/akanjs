@@ -17,6 +17,7 @@ export class CsrLocation {
   #onPop: ((event: PopStateEvent) => void) | null = null;
   #heardWindow: object | null = null;
   #backAsked: { entry: object } | null = null;
+  #landing: Promise<void> = Promise.resolve();
   #backSent: object | null = null;
 
   //? Chrome calls a window's own listeners in the order they were added, the capturing ones too. A shell's, which draws
@@ -156,6 +157,8 @@ export class CsrLocation {
   leaving(moving: unknown) {
     const asked = { entry: this.entry() };
     this.#backAsked = asked;
+    //? Asked for before the browser has made the last one, it leaves the page that one lands on.
+    if (asked.entry === this.#backSent) void this.#landing.then(() => (asked.entry = this.entry()));
     const release = () => {
       if (this.#backAsked === asked) this.#backAsked = null;
     };
@@ -176,6 +179,7 @@ export class CsrLocation {
     const pops = entry.idx !== undefined && entry.idx > 0;
     if (pops) this.#backSent = entry;
     const landed = pops ? CsrLocation.#nextPop() : Promise.resolve();
+    this.#landing = landed;
     window.history.back();
     return landed;
   }
