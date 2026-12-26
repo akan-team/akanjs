@@ -101,11 +101,15 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   const check = async (name: string, fn: () => unknown) => {
     // When a platform times out, `akan-native test` shows the log tail: this names the check that hung.
     console.info(`selftest: ${name}`);
+    const { promise: tooLong, reject } = Promise.withResolvers<never>();
+    const limit = setTimeout(() => reject(new Error("did not end within a minute")), 60_000);
     try {
-      const detail = await fn();
+      const detail = await Promise.race([fn(), tooLong]);
       results.push({ name, ok: true, detail: detail === undefined ? undefined : String(detail) });
     } catch (error) {
       results.push({ name, ok: false, detail: String((error as Error)?.message ?? error) });
+    } finally {
+      clearTimeout(limit);
     }
   };
 
@@ -827,8 +831,10 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     try {
       await menu.setAppMenu({ items: [{ label: "Selftest", submenu: [{ id: "selftest.aux", label: "Aux" }] }] });
       aux = await createWindow({ path: `/?window=${VIEWPORT_WINDOW}`, width: 360, height: 260, auxiliary: true });
-      const end = Date.now() + 5000;
-      while (!(await aux.getState()).visible && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+      for (const end = Date.now() + 5000; !(await aux.getState()).visible;) {
+        assert(Date.now() < end, "the auxiliary window was not shown within 5 s");
+        await new Promise((r) => setTimeout(r, 100));
+      }
       await new Promise((r) => setTimeout(r, 600));
       const viewport = (await aux.getState()).title;
       assert(viewport === "360×260", `page viewport ${viewport} in a 360×260 window: a menu bar took the rest`);

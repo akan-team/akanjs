@@ -9,6 +9,7 @@ import { liveReadHeader } from "../common/websocketContract";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
 import { TestPort } from "../test/testPort";
+import { until } from "../test/until";
 
 setTestEnv("crossTest");
 const { FetchClient } = await import("akanjs/fetch");
@@ -85,9 +86,7 @@ const openPage = () => {
   };
 };
 
-const settled = async (done: () => boolean) => {
-  for (let waited = 0; waited < 100 && !done(); waited += 1) await Bun.sleep(10);
-};
+const settled = async (done: () => boolean) => await until(done, 1_000, 10);
 
 describe("a write between a live list's first read and its subscription", () => {
   let page: ReturnType<typeof openPage>;

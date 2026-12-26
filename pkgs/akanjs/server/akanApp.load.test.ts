@@ -142,6 +142,8 @@ const holdWith = (headers: Record<string, string>) =>
     "\r\n",
   );
 const hold = holdWith({});
+//? Windows refuses a connection once about 200 wait to be taken; elsewhere the caller's system tries again by itself.
+const atOnce = process.platform === "win32" ? 150 : 350;
 const until = async (is: () => Promise<boolean> | boolean, ms = 10_000) => {
   const deadline = performance.now() + ms;
   while (performance.now() < deadline) {
@@ -161,8 +163,8 @@ describe("a gateway under load", () => {
     for (const leave of letGo) leave();
     expect(await until(async () => /^akan_gateway_open_requests 0$/m.test(await gateway.metrics()))).toBe(true);
 
-    const pages = await askAtOnce(gateway, 350, "GET", `/page?port=${gateway.port}&ms=400`);
-    expect(tally(pages.map(({ status }) => status))).toEqual({ 200: 350 });
+    const pages = await askAtOnce(gateway, atOnce, "GET", `/page?port=${gateway.port}&ms=400`);
+    expect(tally(pages.map(({ status }) => status))).toEqual({ 200: atOnce });
     expect(pages.filter(({ answer }) => !answer.includes("page with 200 data"))).toEqual([]);
   }, 60_000);
 

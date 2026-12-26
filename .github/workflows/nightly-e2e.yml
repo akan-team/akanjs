@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -82,6 +82,20 @@ jobs:
       - run: bun run buildAkan
       - run: bun run testDevStability
         timeout-minutes: 50
+
+  # ci.yml runs the suites of the libraries on SQLite alone. The host that deploys the docs site runs them on Redis and
+  # Postgres too, and what fails there first stops a release.
+  library-modes:
+    name: Libraries on Redis and Postgres
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' library-modes ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run testConformance --libs --row=latest
+        timeout-minutes: 35
 
   browser-e2e:
     name: Gestures and overlays in a browser
@@ -667,6 +681,7 @@ jobs:
     needs:
       - dev-registry-e2e
       - dev-stability
+      - library-modes
       - browser-e2e
       - random-plans
       - desktop-e2e

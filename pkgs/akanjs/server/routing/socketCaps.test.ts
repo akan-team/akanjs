@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createConnection, type Socket } from "node:net";
 import path from "node:path";
 import { ConformanceEnv } from "../../test/conformance";
+import { until } from "../../test/until";
 import { SocketCaps } from "./socketCaps";
 
 const envKeys = ["AKAN_MAX_WEBSOCKETS", "AKAN_MAX_WEBSOCKETS_PER_IP"] as const;
@@ -85,9 +86,7 @@ describe("SocketCaps", () => {
       return { status, socket };
     };
     try {
-      const deadline = Date.now() + 40_000;
-      while (Date.now() < deadline && !(await fetch(`http://127.0.0.1:${port}/`).catch(() => null)))
-        await Bun.sleep(100);
+      await until(async () => await fetch(`http://127.0.0.1:${port}/`).catch(() => null), 40_000, 100);
 
       const own = await open("/api/ws");
       const hosted = await open("/apps/fake/api/ws");
@@ -96,12 +95,7 @@ describe("SocketCaps", () => {
 
       hosted.socket.destroy();
       own.socket.destroy();
-      let reopened = 429;
-      while (reopened !== 101 && Date.now() < deadline) {
-        await Bun.sleep(50);
-        reopened = (await open("/apps/fake/api/ws")).status;
-      }
-      expect(reopened).toBe(101);
+      await until(async () => (await open("/apps/fake/api/ws")).status === 101, 40_000, 50);
 
       const late = await fetch(`http://127.0.0.1:${port}/apps/fake/late?ms=9000`);
       expect([late.status, await late.text()]).toEqual([200, "late"]);

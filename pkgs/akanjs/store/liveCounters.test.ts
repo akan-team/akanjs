@@ -193,7 +193,8 @@ describe("the counters of a live list", () => {
     await pass(soon);
     check("Milk");
     await import("./liveCounters");
-    await pass(2_000);
+    //? The store waits for the same file: how many turns later it goes on to read is the loader's to say, not a clock's.
+    for (let turn = 0; turn < 100 && counted()[0] !== 2; turn += 1) await pass(100);
     expect(counted()).toEqual([2, 4]);
   });
 

@@ -117,14 +117,14 @@ libs/util/srvkit/apnsClient.test.ts
 libs/util/srvkit/discordApi.test.ts
   clocks 1 -- held when the count came in
 libs/util/srvkit/faultText.test.ts
-  clocks 2 -- in the tree on the day this began to be counted
+  clocks 2 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 libs/util/srvkit/githubApp.test.ts
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 libs/util/srvkit/photoPlace.test.ts
 libs/util/srvkit/pushNotificationServer.ts
 libs/util/srvkit/secret.ts
 libs/util/srvkit/sesMailer.test.ts
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 libs/util/ui/DndKit/DraggableUnit.tsx
   casts 3
 libs/util/ui/DndKit/DroppableColumn.tsx
@@ -165,9 +165,9 @@ pkgs/@akanjs/code/agent/CodeAgentUi.ts
 pkgs/@akanjs/code/agent/codeAgentCommandLine.test.ts
 pkgs/@akanjs/code/agent/codeCommandJudge.test.ts
   suppressions 1
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/@akanjs/code/agent/codeCommandTools.test.ts
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/@akanjs/code/agent/consoleToStderr.ts
   casts 1
 pkgs/@akanjs/code/agent/m5SecurityPolicy.test.ts
@@ -277,7 +277,7 @@ pkgs/@akanjs/devkit/workspace/codegenLock.test.ts
 pkgs/@akanjs/devkit/workspace/gitHooks.test.ts
   skips 1
 pkgs/@akanjs/native/examples/sample/src/selftest.ts
-  waits 2 -- in the tree on the day this began to be counted
+  waits 1 -- in the tree on the day this began to be counted
 pkgs/@akanjs/native/packages/cli/src/api-dev.ts
 pkgs/@akanjs/native/packages/cli/src/api.ts
 pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
@@ -620,7 +620,7 @@ pkgs/akanjs/server/di/utils.ts
 pkgs/akanjs/server/dialWebSocket.ts
   casts 1
 pkgs/akanjs/server/gateway/gatewayAnswers.test.ts
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/akanjs/server/gateway/gatewayWebSocketRelay.ts
 pkgs/akanjs/server/hmr/browser/csrDevRuntimeEntry.ts
 pkgs/akanjs/server/hmr/browser/hmrClient.ts
@@ -652,9 +652,7 @@ pkgs/akanjs/server/lifecycle/leavingNotice.ts
 pkgs/akanjs/server/lifecycle/listenerDrain.test.ts
   clocks 2 -- held when the count came in
 pkgs/akanjs/server/liveFirstRead.test.ts
-  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/liveOrder.test.ts
-  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/mcp/McpExecutionContext.ts
   casts 2
 pkgs/akanjs/server/mcp/McpSearch.test.ts
@@ -697,10 +695,8 @@ pkgs/akanjs/server/resolver/sliceCrud.ts
 pkgs/akanjs/server/resolver/sliceResolver.ts
   casts 6
 pkgs/akanjs/server/roomArguments.test.ts
-  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/routing/apiRouter.ts
 pkgs/akanjs/server/routing/socketCaps.test.ts
-  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/routing/wsPipe.test.ts
   waits 2 -- held when the count came in
 pkgs/akanjs/server/routing/wsPipe.ts
@@ -731,7 +727,6 @@ pkgs/akanjs/server/vendor/scheduler.ts
 pkgs/akanjs/server/web/csrHead.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/server/web/htmlResultCache.test.ts
-  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/web/rscWorkerIdle.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/server/web/ssrFromRscRenderer.tsx
@@ -766,12 +761,11 @@ pkgs/akanjs/service/predefinedAdaptor/llmWire.conformance.test.ts
 pkgs/akanjs/service/predefinedAdaptor/queue.adaptor.ts
   casts 1
 pkgs/akanjs/service/predefinedAdaptor/queue.conformance.test.ts
-  waits 2 -- in the tree on the day this began to be counted
   clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/redisAway.conformance.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/searchIndex.test.ts
-  clocks 2 -- in the tree on the day this began to be counted
+  clocks 2 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/akanjs/service/predefinedAdaptor/solidCache.adaptor.test.ts
   waits 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/GroupedQuery.ts
@@ -789,7 +783,7 @@ pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresStrays.test.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/fieldValues.ts
   casts 2
 pkgs/akanjs/service/predefinedAdaptor/sql/indexBuild.conformance.test.ts
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/akanjs/service/predefinedAdaptor/sql/postgresAway.conformance.test.ts
   clocks 2 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/postgresHang.conformance.test.ts
@@ -810,7 +804,7 @@ pkgs/akanjs/service/predefinedAdaptor/sql/statementProbe.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/values.ts
   casts 1
 pkgs/akanjs/service/predefinedAdaptor/websocket.adaptor.test.ts
-  clocks 1 -- in the tree on the day this began to be counted
+  clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/akanjs/service/predefinedAdaptor/websocket.conformance.test.ts
   waits 1 -- held when the count came in
 pkgs/akanjs/service/serve.ts
