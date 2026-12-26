@@ -347,6 +347,7 @@ export const nativeSupport: Record<string, NativeSupport> = {
       list: ["ios", "android", "macos", "windows", "linux", "web"],
       done: ["ios", "android", "macos", "windows", "linux", "web"],
       takeArrived: ["ios", "android", "macos", "windows", "linux", "web"],
+      setTargets: ["android"],
     },
     events: { changed: ["ios", "android", "macos", "windows", "linux", "web"] },
   },

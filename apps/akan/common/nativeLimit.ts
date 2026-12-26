@@ -89,6 +89,26 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
       ko: "CORS를 따르는 페이지의 `fetch`",
     },
   ],
+  incoming: [
+    {
+      platforms: ["macos"],
+      state: "partly",
+      en: "opened files; shares need a build signed with `--sign`",
+      ko: "연 파일은 됩니다. 공유는 `--sign`으로 서명한 빌드에서만 받습니다",
+    },
+    {
+      platforms: ["windows", "linux"],
+      state: "partly",
+      en: "opened files, no shares",
+      ko: "연 파일만 받고 공유는 받지 않습니다",
+    },
+    {
+      platforms: ["web"],
+      state: "partly",
+      en: "an installed web app of Chrome or Edge",
+      ko: "Chrome이나 Edge에 설치한 웹 앱에서만",
+    },
+  ],
   "local-network": [
     {
       platforms: ["windows", "linux", "web"],
@@ -98,8 +118,19 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
     },
   ],
   "local-notifications": [
-    { platforms: ["linux"], state: "partly", en: "while the app runs", ko: "앱이 켜져 있는 동안만" },
-    { platforms: ["web"], state: "partly", en: "while the page is open", ko: "페이지가 열려 있는 동안만" },
+    { platforms: ["windows"], state: "partly", en: "without `group`", ko: "`group`이 없습니다" },
+    {
+      platforms: ["linux"],
+      state: "partly",
+      en: "while the app runs, without `group` and typed answers",
+      ko: "앱이 켜져 있는 동안만. `group`과 글 입력이 없습니다",
+    },
+    {
+      platforms: ["web"],
+      state: "partly",
+      en: "while the page is open, without `buttons` and `group`",
+      ko: "페이지가 열려 있는 동안만. `buttons`와 `group`이 없습니다",
+    },
   ],
   "media-session": [
     {
@@ -240,6 +271,7 @@ export const nativeOwnCalls: Record<string, string[]> = {
   bluetooth: ["pickDevice"],
   camera: ["takeRestored"],
   "file-picker": ["takeRestored"],
+  incoming: ["setTargets"],
   "local-network": ["pickService"],
   "local-notifications": ["createChannel"],
   push: ["connect", "revoked"],

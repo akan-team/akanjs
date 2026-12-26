@@ -557,9 +557,30 @@ if (value) await share.share({ title: "Akan.js", url: "https://akanjs.com" });`}
             },
             { key: "done({ id })", desc: l.trans({ en: "Takes one off the list.", ko: "하나를 목록에서 뺍니다." }) },
             {
+              key: "setTargets({ targets })",
+              desc: l.trans({
+                en: "Chats or people the share sheet shows above the apps. The one tapped is the item's `target`.",
+                ko: "공유 목록에서 앱보다 위에 보일 대화나 사람입니다. 누른 것이 항목의 `target`으로 옵니다.",
+              }),
+            },
+            {
               key: "changed",
               desc: l.trans({ en: "The list changed: read it again.", ko: "목록이 바뀌었으니 다시 읽습니다." }),
             },
+          ]}
+          notes={[
+            l.trans({
+              en: 'An installed web app takes files once its manifest names their types: `shareTarget("/incoming", { files: ["image/*"] })`. They stay in the browser and never reach your server.',
+              ko: '설치한 웹 앱은 매니페스트에 타입을 적어야 파일을 받습니다: `shareTarget("/incoming", { files: ["image/*"] })`. 파일은 서버로 가지 않고 브라우저에 남습니다.',
+            }),
+            l.trans({
+              en: "The share sheet of an iPhone and a Mac only saves the item. A Mac app that runs lists it at once, any other the next time it opens.",
+              ko: "iPhone과 Mac의 공유 목록은 저장만 합니다. 실행 중인 Mac 앱에는 바로 나타나고, 아니면 다음에 앱을 열 때 나타납니다.",
+            }),
+            l.trans({
+              en: "The targets last until the person signs out. Check a `target` on the server: they may have left that chat.",
+              ko: "`setTargets`의 목록은 로그아웃하면 사라집니다. 그 사이 대화에서 나갔을 수 있으니 `target`은 서버에서 확인합니다.",
+            }),
           ]}
         />
         <NativeFeature

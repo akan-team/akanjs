@@ -2674,6 +2674,7 @@ useEffect(() => {
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+            <NativeMore to="notifications#local-notifications" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />
