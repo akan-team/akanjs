@@ -408,7 +408,9 @@ pkgs/@akanjs/native/plugins/autostart/src/desktop.ts
 pkgs/@akanjs/native/plugins/camera/src/web.ts
   casts 3
 pkgs/@akanjs/native/plugins/device/src/desktop.ts
-  casts 4
+  casts 2
+pkgs/@akanjs/native/plugins/device/src/desktopLanguage.ts
+  casts 2
 pkgs/@akanjs/native/plugins/device/src/web.ts
   casts 7
 pkgs/@akanjs/native/plugins/dialog/src/desktop.ts
