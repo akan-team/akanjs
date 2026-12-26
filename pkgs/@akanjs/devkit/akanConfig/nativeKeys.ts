@@ -51,7 +51,7 @@ export const nativeKeys = {
     "externalView",
   ],
   externalView: ["allowOrigins", "evaluate", "sendKey"],
-  desktopServer: ["omit", "profile", "modules", "env", "restart", "watchdog"],
+  desktopServer: ["omit", "profile", "modules", "env", "restart", "watchdog", "migrate"],
   msix: ["identity", "publisher"],
   dmg: ["background", "background2x", "window", "iconSize", "textSize", "app", "applications"],
   deepLinks: ["schemes", "domains"],

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Any, dayjs, FIELD_META, ID, Int, LOADER_META, type PrimitiveScalar } from "akanjs/base";
 import {
@@ -25,6 +25,7 @@ import {
   DataLoader,
   DocumentQueryEvaluator,
   documentQueryHelper,
+  type DocumentSaveOptions,
   DocumentSchema,
   encodeDocumentValue,
   fieldValueProblem,
@@ -361,6 +362,24 @@ type _ExtendedViaClassDocumentSchemaAssertions = [
 ];
 
 describe("by, from, into, and DatabaseRegistry", () => {
+  test("takes the names of its own fields, and an option handed on, in a save that refuses to overwrite", async () => {
+    const save = mock(async (options?: object) => options);
+    const doc = { set: () => doc, save } as unknown as DocumentTestDoc;
+    const handedOn: DocumentSaveOptions = { refuseOverwrite: true };
+    await doc.save(handedOn);
+    await doc.set({ memo: "read" }).save({ refuseOverwrite: ["title", "archived"] });
+    // @ts-expect-error a field the model has not
+    await doc.save({ refuseOverwrite: ["nowhere"] });
+    // @ts-expect-error every write moves it, so no save would be let through
+    await doc.save({ refuseOverwrite: ["updatedAt"] });
+    expect(save.mock.calls.map(([options]) => options)).toEqual([
+      handedOn,
+      { refuseOverwrite: ["title", "archived"] },
+      { refuseOverwrite: ["nowhere"] },
+      { refuseOverwrite: ["updatedAt"] },
+    ]);
+  });
+
   test("builds document classes with constant metadata and mixed methods", () => {
     const doc = Object.assign(new DocumentTestDoc(), { title: "Alpha", score: 7 });
     const metadataField = DocumentTestDoc[FIELD_META].metadata;

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { layout, page, rootLayout } from "../../client/route/routeBuilders";
 import { router } from "../../client/router";
 import type { PagesContext } from "../worker/routeTreeBuilder";
+import { untilSent } from "./ssrSentPart.fixture";
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () =>
@@ -48,7 +49,7 @@ export const pages: PagesContext = {
       .head(() => <title>slow – Dex</title>)
       .loading(() => <i>loading</i>)
       .render(async () => {
-        await Bun.sleep(30);
+        await untilSent("<i>loading</i>");
         return router.notFound();
       }),
   }),

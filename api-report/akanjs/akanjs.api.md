@@ -137,6 +137,9 @@ export interface AkanNativeDesktopServerConfig {
         intervalMs?: number;
         failures?: number;
     };
+    migrate?: boolean | {
+        from: string;
+    };
 }
 
 export interface AkanNativeDmgConfig {
@@ -353,6 +356,8 @@ export interface AppInfo {
         id: string;
         checksum: string;
     }[];
+    readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    readonly defaultLocale: string;
     getLibs(): string[];
     getLibInfos(): Map<string, LibInfo>;
     getDatabaseModules(): string[];

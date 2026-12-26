@@ -23,7 +23,7 @@ import { NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
-import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
+import { type DesktopUpdatePack, UpdatePackFolder } from "./updatePackFolder";
 import { WebOnlyFiles } from "./webOnlyFiles";
 
 type TaskOptions = Parameters<NativeBuildApiModule["build"]>[0];
@@ -431,7 +431,7 @@ export class NativeApp {
     const distribution = await NativeDistribution.of(this.app, api, { platform, request: { sign, notarize }, server });
     const calls = await this.server(server);
     const published = await api.publishUpdate({
-      ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+      ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
       platform,
       out: this.updatesDir,
       ...(channel ? { channel } : {}),
@@ -536,41 +536,13 @@ export class NativeApp {
       ...(distribution.windows ? { windows: distribution.windows } : {}),
       ...(previous ? { previous } : {}),
     });
-    const { manifest } = packed;
-    const { archive } = manifest;
-    const [file] = manifest.files;
-    if (!archive || !file || !manifest.arch || manifest.build === undefined)
-      throw new Error(`The native build API packed no app archive for '${this.target.name}'.`);
-    const [patch] = manifest.patches ?? [];
-    const tool = (await Bun.file(path.join(import.meta.dir, "..", "package.json"))
-      .json()
-      .catch(() => null)) as { version?: string } | null;
-    const pack: DesktopUpdatePack = {
-      schema: 2,
-      kind: "app",
-      ...(tool?.version ? { cli: tool.version } : {}),
-      builtAt: new Date().toISOString(),
+    const pack = await UpdatePackFolder.appPack(packed, {
       app: this.app.name,
       target: this.target.name,
       platform,
-      arch: manifest.arch,
       env: this.env ?? "main",
       channel: config.updates?.channel ?? "production",
-      appId: manifest.app,
-      appVersion: manifest.version,
-      build: manifest.build,
-      server: manifest.server === true,
-      signer: packed.signer,
-      archive: {
-        url: archive.url,
-        tarSha256: archive.sha256,
-        tarSize: file.size,
-        gzSha256: archive.gzSha256,
-        gzSize: archive.size,
-      },
-      ...(patch ? { patch } : {}),
-      out: packed.out,
-    };
+    });
     await UpdatePackFolder.write(pack);
     return { ...packed, pack };
   }
@@ -668,30 +640,26 @@ export class NativeApp {
       publicEnv,
       calls,
       api.packUpdate({
-        ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
+        ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
         platform,
         out: dir,
       }),
     );
     const channel = config.updates.channel ?? "production";
-    const bundle = await UpdatePackFolder.readBundle(path.join(packed.out, UpdatePackFolder.bundleFile));
-    const pack: NativeUpdatePack = {
-      schema: 1,
+    const pack = await UpdatePackFolder.phonePack(packed, {
       app: this.app.name,
       target: this.target.name,
       platform,
       env: this.env ?? "main",
       channel,
-      appId: packed.manifest.app,
-      appVersion: packed.manifest.version,
-      nativeApi: packed.manifest.nativeApi ?? "",
-      webHash: bundle.web.hash,
-      ...(bundle.web.publicEnvHash ? { publicEnvHash: bundle.web.publicEnvHash } : {}),
-      files: packed.manifest.files.length,
-      size: packed.manifest.files.reduce((sum, file) => sum + file.size, 0),
-      out: packed.out,
-    };
+    });
     return { ...packed, channel, pack };
+  }
+
+  //? An installed binary keeps its own version, so the page it downloads carries the one its calls are to name.
+  #updateEnv(calls: NativeServer) {
+    const { version, buildNum } = this.target.config;
+    return { ...NativeServerUrl.runtimeEnv(calls), PUBLIC_AKAN_APP_BUILD: `${version}+${buildNum}` };
   }
 
   //* Checked before anything is built or signed: a target with updates would ship a binary Akan Cloud cannot update.

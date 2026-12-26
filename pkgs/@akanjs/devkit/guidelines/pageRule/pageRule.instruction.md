@@ -51,7 +51,7 @@ What neither the `page` rule nor the `akan-page` skill says.
   `.viewport({ themeColor })`'s. Only `.head()` merges: a `<title>` or `<meta>` inside a component renders beside it, so
   two titles can ship.
 - With no `.head()` a link preview has only the app's name: the root layout writes a description and `og:image` (a path
-  goes out whole).
+  goes out whole). CSR reads only the `<title>`.
 - **The script policy.** An inline `<script>` in a `.head()` is refused unless the page's policy names it:
   `scriptHashes("sha256-…")` for a constant snippet (the page stays cacheable), `nonce={scriptNonce()}` for anything
   else; both from `akanjs/client`, called in the `.head()`. Every HTML response enforces
@@ -68,8 +68,8 @@ What neither the `page` rule nor the `akan-page` skill says.
   time, answering `X-Akan-Cache-Reason: script-hashes`.
 - **`load` and `DOMContentLoaded` can fire before client code runs.** A listener for either is added only after
   checking `document.readyState` (`"complete"` for `load`, not `"loading"` for `DOMContentLoaded`) and calling the
-  handler directly when it already holds. A browser test waits for what the hydrated page does (the result of
-  its action, or a marker a client component sets in an effect), never for navigation's `load`.
+  handler when it already holds. A browser test waits for what the hydrated page does (its action's result, a marker
+  set in an effect), never for navigation's `load`.
 
 ## A Root Layout Inside A CSR Bundle
 

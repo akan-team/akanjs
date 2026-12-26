@@ -20,6 +20,7 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
 import type { DesktopServerStatus, NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { createServerStatus } from "../../../packages/desktop/src/server.ts";
+import { packTar } from "../../../packages/desktop/src/tar.ts";
 import { createDesktopUpdates, type DesktopUpdatesOptions, MAX_STRIKES, type UpdatesConfig } from "../src/desktop.ts";
 
 const APP_ID = "dev.test.updates";
@@ -199,8 +200,8 @@ async function harness(options: HarnessOptions = {}) {
 }
 
 /** A carried server the test moves through its states (the plugin host's ctx.server). */
-const fakeServer = () => {
-  const { status, settle, setState } = createServerStatus();
+const fakeServer = (options?: Parameters<typeof createServerStatus>[0]) => {
+  const { status, settle, setState } = createServerStatus(options);
   const up = () => {
     settle(true);
     setState("up");
@@ -504,12 +505,141 @@ describe("desktop updates: the trial of a release that carries a server", () => 
       serverBootAllowance: 5000,
       state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: process.ppid } }),
     });
+    expect(state()).toMatchObject({ trial: { attempts: 2, pid: process.pid } });
+  });
+});
+
+describe("desktop updates: a release whose server migrated the database", () => {
+  interface Recorded {
+    session: string;
+    app: string;
+  }
+  /** The status of a server that migrates; what it takes back is noted with the app that stood in place then. */
+  const migratingServer = (app: () => string, { refuses = 0 } = {}) => {
+    const { status, ...server } = fakeServer();
+    const taken: Recorded[] = [];
+    const takeBack = async (session: string | undefined) => {
+      taken.push({ session: session ?? "", app: markerOf(app()) });
+      if (taken.length <= refuses) throw new Error("the database is still open in another process");
+      return true;
+    };
+    return { ...server, taken, status: Object.assign(Object.create(status) as DesktopServerStatus, { takeBack }) };
+  };
+
+  test("a rollback puts its data back before the older app is in place", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed);
+    const { state, quits, app } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      serverBootAllowance: 5000,
+      state: (app) => {
+        installed = app;
+        return onTrial(app);
+      },
+    });
+    expect(state()).toMatchObject({ trial: { session: server.status.session } });
+    server.setState("gaveUp");
+    await until(() => quits.length > 0);
+    expect(server.taken).toEqual([{ session: server.status.session, app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("a trial that was cut off goes on for its first start, which its last one is taken back to", async () => {
+    let installed = "";
+    const cutOff = (attempts: number) => (app: string) => {
+      installed = app;
+      return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts, pid: 1, session: "the first start" } };
+    };
+    const second = migratingServer(() => installed);
+    const { state } = await harness({ server: second.status, state: cutOff(1), readyTimeout: 5000 });
+    expect(state()).toMatchObject({ trial: { attempts: 2, session: "the first start" }, failed: [] });
+    expect(second.status.session).toBe("the first start");
+    expect(second.taken).toEqual([]);
+
+    const fourth = migratingServer(() => installed);
+    const { app } = await harness({ server: fourth.status, state: cutOff(3), readyTimeout: 5000 });
+    expect(fourth.taken).toEqual([{ session: "the first start", app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("a rollback cut short, or refused by a database still open, is made again at the next start", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed, { refuses: 1 });
+    const { state, app, root } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      state: (app) => {
+        installed = app;
+        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3, pid: 1, session: "the first start" } };
+      },
+    });
     await until(() => state().trial === undefined);
-    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(markerOf(app)).toBe("installed");
+    expect(state()).toMatchObject({ rollback: { attempts: 1, session: "the first start" } });
+
+    const next = migratingServer(() => installed);
+    await harness({ server: next.status, root });
+    expect(next.taken).toEqual([{ session: "the first start", app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("an app left without its server by a rollback that failed is started again", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed, { refuses: 1 });
+    const { relaunches, quits, app } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      serverBootAllowance: 5000,
+      state: (app) => {
+        installed = app;
+        return onTrial(app);
+      },
+    });
+    server.setState("gaveUp");
+    server.setState("stopped");
+    await until(() => quits.length > 0);
+    expect(relaunches).toEqual([{ exe: join(app, EXE), moves: [] }]);
+    expect(markerOf(app)).toBe("installed");
   });
 });
 
 describe("desktop updates: while a release is on trial", () => {
+  test("an app closed before its release was confirmed runs it on trial again, and a later start confirms it", async () => {
+    const closed = await harness({ readyTimeout: 5000, state: onTrial });
+    expect(closed.state()).toMatchObject({ trial: { bundle: "2000-aaaaaaaa", attempts: 1 }, failed: [] });
+    const again = await harness({ readyTimeout: 5000, root: closed.root });
+    expect(again.state()).toMatchObject({ trial: { bundle: "2000-aaaaaaaa", attempts: 2 }, failed: [] });
+    const third = await harness({ readyTimeout: 5000, root: closed.root });
+    expect(third.state()).toMatchObject({ trial: { bundle: "2000-aaaaaaaa", attempts: 3 }, failed: [] });
+    expect([closed, again, third].flatMap(({ quits, relaunches }) => [...quits, ...relaunches])).toEqual([]);
+    expect(markerOf(third.app)).toBe("installed");
+    expect(await third.call("notifyReady")).toMatchObject({ ok: true });
+    expect(third.state()).toMatchObject({ current: { bundle: "2000-aaaaaaaa" }, failed: [] });
+    expect(third.state().trial).toBeUndefined();
+  });
+
+  test("a release that never confirmed in three starts is given up at the next", async () => {
+    const first = await harness({ readyTimeout: 5000, state: onTrial });
+    for (const start of [2, 3]) {
+      const { state } = await harness({ readyTimeout: 5000, root: first.root });
+      expect(state()).toMatchObject({ trial: { attempts: start }, failed: [] });
+    }
+    const { state, relaunches, app } = await harness({ readyTimeout: 5000, root: first.root });
+    await until(() => state().trial === undefined && relaunches.length > 0);
+    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("a release whose page ran out its time is given up in that start, also after one that was closed early", async () => {
+    const closed = await harness({ readyTimeout: 5000, state: onTrial });
+    const { state, fire, quits, app } = await harness({ readyTimeout: 20, root: closed.root });
+    fire("pageLoad", { event: "finished" });
+    await until(() => quits.length > 0);
+    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(markerOf(app)).toBe("previous");
+  });
+
   test("its own release is not newer than itself, and nothing is applied over it", async () => {
     const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
     roots.push(root);
@@ -568,8 +698,7 @@ describe("desktop updates: while a release is on trial", () => {
         trial: { ...onTrial(app).trial, attempts: 1, pid: process.ppid, boot: 1 },
       }),
     });
-    await until(() => state().trial === undefined);
-    expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+    expect(state()).toMatchObject({ trial: { attempts: 2, pid: process.pid } });
   });
 
   test("a process under the recorded PID of this boot is a second instance, which leaves the trial alone", async () => {
@@ -700,7 +829,7 @@ describe("desktop updates: what a restart finds", () => {
 
   test("an unreadable state.json falls back to the one it replaced", async () => {
     const { state, stateDir } = await harness({
-      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1 } }),
+      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3 } }),
     });
     await until(() => state().trial === undefined);
     writeFileSync(join(stateDir, "state.json"), "");
@@ -773,6 +902,10 @@ interface ReleaseOptions {
   revokeKeys?: string[];
   resetSequence?: boolean;
   expiresAt?: unknown;
+  /** Names of files the release's page has. */
+  pageFiles?: string[];
+  /** The tar ends inside its last file. */
+  damaged?: boolean;
   /** An envelope other than the one `signer` seals. */
   envelope?: (manifest: Uint8Array) => { manifest: string; keyId: string; signature: string };
 }
@@ -846,6 +979,8 @@ function releaseFiles(
     resetSequence,
     expiresAt,
     envelope,
+    pageFiles = [],
+    damaged,
   }: ReleaseOptions,
   privateKey: KeyObject,
 ): Record<string, Blob> {
@@ -853,10 +988,12 @@ function releaseFiles(
   const name = mac ? "Sample.app" : "Sample";
   if (mac) writeMacApp(join(built, name));
   else writeApp(join(built, name), "new", { server: carries });
-  const tarPath = join(root, "release.tar");
-  const packed = Bun.spawnSync([process.platform === "win32" ? "tar.exe" : "tar", "-cf", tarPath, "-C", built, name]);
-  if (packed.exitCode !== 0) throw new Error(packed.stderr.toString());
-  const tar = readFileSync(tarPath);
+  for (const file of pageFiles) {
+    mkdirSync(join(built, name, "resources", "app"), { recursive: true });
+    writeFileSync(join(built, name, "resources", "app", file), file);
+  }
+  const whole = packTar(join(built, name), name, mac ? "macos" : "linux");
+  const tar = damaged ? whole.subarray(0, 512 * 2 + 10) : whole;
   const gz = Bun.gzipSync(tar);
   const hash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
   const v2 = !!(signer || envelope);
@@ -925,6 +1062,38 @@ describe("desktop updates: download and apply", () => {
       expect(markerOf(`${app}.previous`)).toBe("installed");
       expect(readdirSync(install).sort()).toEqual(["Renamed App", "Renamed App.previous"]);
       expect(state().trial).toMatchObject({ bundle: "2000-abcdef12", build: 1999 });
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a release's files keep their names in another alphabet", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    const pageFiles = ["안내.txt", "é.txt", "ü.txt".normalize("NFD"), "Привет.txt", `${"가나다".repeat(20)}.txt`];
+    const release = serveRelease(root, { pageFiles });
+    try {
+      const { call, state } = await harness({ url: release.url, publicKey: release.publicKey });
+      expect(await call("download")).toMatchObject({ ok: true });
+      const { staged } = state().pending as { staged: string };
+      const page = join(staged, "resources", "app");
+      expect(readdirSync(page).sort()).toEqual([...pageFiles].sort());
+      for (const file of pageFiles) expect(readFileSync(join(page, file), "utf8")).toBe(file);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a release that cannot be unpacked is said to be, and leaves the app alone", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    const release = serveRelease(root, { damaged: true });
+    try {
+      const { call, state, app } = await harness({ url: release.url, publicKey: release.publicKey });
+      const refused = await call("download");
+      expect(refused.error?.message).toContain("the release could not be unpacked: it is cut short");
+      expect(state().pending).toBeUndefined();
+      expect(markerOf(app)).toBe("installed");
     } finally {
       release.stop();
     }
@@ -1816,7 +1985,7 @@ describe("desktop updates: what became of a release is reported (updates.report.
     expect(reports.bodies.flatMap((b) => b.events.map((e) => e.id))).toEqual([0, 1, 2]);
   });
 
-  test("a trial put back says why: no notifyReady() in time, started again, or its server not up", async () => {
+  test("a trial put back says why: no notifyReady() in time, started three times without it, or its server not up", async () => {
     const timeout = receiver();
     const late = await harness({ state: onTrial, readyTimeout: 20, reportUrl: timeout.url });
     late.fire("pageLoad", { event: "finished" });
@@ -1829,7 +1998,7 @@ describe("desktop updates: what became of a release is reported (updates.report.
 
     const relaunch = receiver();
     const again = await harness({
-      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1 } }),
+      state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3 } }),
       reportUrl: relaunch.url,
     });
     await until(() => again.quits.length > 0);

@@ -21,6 +21,7 @@ import { delimiter, join } from "node:path";
 import { type AkanNativeBoot, type AppInfo, type DesktopOs, NOT_IN_A_PACKAGE } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
+import { desktopEntry } from "../lib/desktopentry.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
@@ -143,7 +144,7 @@ export async function buildNativeLibrary(os: DesktopOs, release: boolean, arch =
 function writeEntries(ctx: BuildContext, genDir: string): { main: string; host: string } {
   mkdirSync(genDir, { recursive: true });
   const modules = ctx.project.plugins.flatMap((plugin) => {
-    const desktop = plugin.manifest.desktop;
+    const desktop = desktopEntry(plugin.manifest, ctx.platform as DesktopOs);
     if (!desktop || desktop === "web") return [];
     return [pluginFile(plugin, typeof desktop === "string" ? desktop : desktop.module, "desktop module")];
   });
@@ -259,6 +260,8 @@ export function writeDesktopResources(
       quitOnLastWindowClosed: config.desktop.quitOnLastWindowClosed,
       recovery: config.desktop.recovery,
       screenCapture: config.desktop.screenCapture,
+      location:
+        config.permissions.location !== undefined || ctx.project.plugins.some((p) => p.manifest.id === "geolocation"),
       fullscreen: config.desktop.window.fullscreen,
       skipTaskbar: config.desktop.window.skipTaskbar,
       frameless: config.desktop.window.frameless,
