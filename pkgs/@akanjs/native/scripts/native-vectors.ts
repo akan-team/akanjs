@@ -444,6 +444,10 @@ fun main() {
             running.stop(1)
             running.end(1, new)
         }, false),
+        Triple("two that come back to one chat, and one of them once more", run {
+            val first = PushAnswerTries.slotBack("chat-1", "m1")
+            listOf(PushAnswerTries.slotBack("chat-1", "m2"), PushAnswerTries.slotBack(first, "m1")).map { it == first }
+        }, listOf(false, true)),
     )
     val wrong = cases.filter { (_, got, wanted) -> got != wanted }
     for ((name, got, wanted) in wrong) println("FAIL answers: $name: $got, not $wanted")

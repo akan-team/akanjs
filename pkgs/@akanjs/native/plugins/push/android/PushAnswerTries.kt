@@ -36,7 +36,11 @@ internal class PushAnswerTries(private val waits: LongArray, private val post: (
         }
     }
 
-    private companion object {
-        val COMES_BACK = setOf(0, 404, 408, 425, 429)
+    companion object {
+        private const val RETURNED = "/not-sent/"
+        private val COMES_BACK = setOf(0, 404, 408, 425, 429)
+
+        /** Where an answer nobody took comes back to. A newer push may hold the slot by now, and another answer of the same slot may be back already. */
+        fun slotBack(slot: String, messageId: String): String = if (RETURNED in slot) slot else slot + RETURNED + messageId
     }
 }
