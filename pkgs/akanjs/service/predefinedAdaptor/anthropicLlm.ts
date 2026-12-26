@@ -24,6 +24,7 @@ import {
   type AgentWireToolResult,
   type LlmAccepts,
   type LlmAdaptor,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   llmProviderOf,
@@ -121,6 +122,10 @@ export class AnthropicLlm
     return cache ?? (!body && (!host || llmProviderOf(host) === llmProviderOf(AnthropicLlm.defaultHost)));
   }
 
+  get fileSource(): LlmFileSource {
+    return { host: this.#host, origins: this.llmOption.fileOrigins };
+  }
+
   async chat(
     request: LlmTurnRequest,
     onDelta?: (delta: string) => void,
@@ -214,6 +219,7 @@ export class AnthropicLlm
         headers: betas.length ? { ...this.#headers, "anthropic-beta": betas.join(",") } : this.#headers,
         body: JSON.stringify(body),
         timeoutMs: this.llmOption.timeoutMs,
+        retries: this.llmOption.retries,
         provider: llmProviderOf(this.#host),
         logger: this.logger,
       });

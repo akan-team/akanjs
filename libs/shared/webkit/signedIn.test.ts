@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 
-const account = { self: undefined as { id: string } | undefined };
+const account = { self: undefined as { id: string } | undefined, exp: undefined as number | undefined };
 const moves: string[] = [];
 const notFounds: number[] = [];
 
@@ -24,6 +24,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   account.self = undefined;
+  account.exp = undefined;
   moves.length = 0;
   notFounds.length = 0;
 });
@@ -61,6 +62,22 @@ describe("signedIn", () => {
     const { signedIn } = await import("./signedIn");
     account.self = { id: "u1" };
     signedIn({ path: "/inbox" });
+    expect(moves).toEqual([]);
+  });
+
+  test("a token past its expiry still names the account but goes to sign-in, as the server refuses it", async () => {
+    const { signedIn } = await import("./signedIn");
+    account.self = { id: "u1" };
+    account.exp = Math.floor(Date.now() / 1000) - 60;
+    signedIn({ path: "/home" });
+    expect(moves).toEqual(["/signin?redirect=%2Fhome"]);
+  });
+
+  test("a token still within its expiry stays", async () => {
+    const { signedIn } = await import("./signedIn");
+    account.self = { id: "u1" };
+    account.exp = Math.floor(Date.now() / 1000) + 600;
+    signedIn({ path: "/home" });
     expect(moves).toEqual([]);
   });
 });

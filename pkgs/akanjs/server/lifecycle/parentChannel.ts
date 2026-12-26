@@ -7,6 +7,7 @@ import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../web/webRouter";
 import { OrphanGroup } from "./orphanGroup";
+import { ProcessExit } from "./processExit";
 import type { StopMessage } from "./stopTime";
 
 type ParentChannelOwner = Pick<AkanServer, "logger" | "serverMode" | "shutdownTimeoutMs" | "stop" | "status">;
@@ -142,8 +143,8 @@ export class ParentChannel {
       stopTold(message);
       void this.#owner
         .stop()
-        .then(() => process.exit(0))
-        .catch(() => process.exit(1));
+        .then(() => ProcessExit.with(0))
+        .catch(() => ProcessExit.with(1));
     }
   }
 }

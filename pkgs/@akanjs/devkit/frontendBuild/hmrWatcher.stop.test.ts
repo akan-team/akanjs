@@ -1,9 +1,10 @@
 import { describe, expect, mock, test } from "bun:test";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
-import { heldMtimeIndex, saveUntil, tempDirs, writeText } from "../test/testHelpers";
+import { heldMtimeIndex, reportsByHand, tempDirs, until } from "../test/testHelpers";
 import type { ChangeBatch } from "./hmrWatcher";
 
+const report = reportsByHand();
 const held = heldMtimeIndex();
 mock.module("./sourceMtimeIndex", () => ({ SourceMtimeIndex: held.SourceMtimeIndex }));
 
@@ -22,14 +23,13 @@ describe("HmrWatcher stopped while a scan runs", () => {
   test("hands over no batch, though the scan settles with an edit made while it primed", async () => {
     const root = await makeRoot();
     const source = path.join(root, "lib/a.ts");
-    await writeText(source, "export const x = 0;\n");
     const batches: ChangeBatch[] = [];
     const watcher = new HmrWatcher({ roots: [root], logger, onBatch: (batch) => void batches.push(batch) });
     const starting = watcher.start();
-    expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
-    watcher.stop();
-    held.primes[0].resolve();
+    held.primes[0].resolve([source]);
     await starting;
+    while (held.scans.length === 0) await tick();
+    watcher.stop();
     held.scans[0].resolve([]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(batches).toEqual([]);
@@ -41,13 +41,13 @@ describe("HmrWatcher stopped while a scan runs", () => {
     const root = await makeRoot();
     const source = path.join(root, "lib/a.ts");
     const config = path.join(root, "akan.config.ts");
-    await writeText(source, "export const x = 0;\n");
     const batches: ChangeBatch[] = [];
     const watcher = new HmrWatcher({ roots: [root], logger, onBatch: (batch) => void batches.push(batch) });
     const starting = watcher.start();
-    held.primes[0].resolve();
+    held.primes[0].resolve([]);
     await starting;
-    expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
+    report(root, source);
+    expect(await until(() => held.scans.length > 0, 5_000)).toBe(true);
     const closing = watcher.close();
     const settleLaterScans = async () => {
       await tick();
@@ -68,7 +68,6 @@ describe("HmrWatcher while a batch is handled", () => {
     held.scans.length = 0;
     const root = await makeRoot();
     const source = path.join(root, "lib/a.ts");
-    await writeText(source, "export const x = 0;\n");
     const handled = Promise.withResolvers<void>();
     const batches: ChangeBatch[] = [];
     const onBatch = (batch: ChangeBatch) => {
@@ -77,10 +76,11 @@ describe("HmrWatcher while a batch is handled", () => {
     };
     const watcher = new HmrWatcher({ roots: [root], logger, pollMs: 1, onBatch });
     const starting = watcher.start();
-    held.primes[0].resolve();
+    held.primes[0].resolve([]);
     await starting;
     while (held.scans.length < 1) await tick();
-    expect(await saveUntil(source, () => held.scans.length === 2)).toBe(true);
+    report(root, source);
+    expect(await until(() => held.scans.length === 2, 5_000)).toBe(true);
     held.scans[0].resolve([source]);
     await tick();
     held.scans[1].resolve([]);
