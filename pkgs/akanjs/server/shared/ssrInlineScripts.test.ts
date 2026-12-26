@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { ScriptPolicy } from "../scriptPolicy";
 import { flightSanitizeCorpus } from "../web/flightSanitize.fixture";
@@ -114,6 +114,8 @@ const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", 
       });
     },
     querySelectorAll: (selector: string) => document.querySelectorAll(selector),
+    querySelector: (selector: string) => document.querySelector(selector),
+    getElementsByTagName: (name: string) => document.getElementsByTagName(name),
   };
   const view = {
     matchMedia: () => ({ matches: true }),
@@ -234,6 +236,91 @@ describe("the document's bootstrap script", () => {
       { src: "/_akan/client/first.js", type: "module", async: false },
       { src: "/_akan/client/second.js", type: "module", async: false },
     ]);
+  });
+
+  describe("on a page whose late part has not come", () => {
+    const late = () => {
+      const page = boot({ modules: ["/_akan/client/rsc.js"] });
+      page.document.body.innerHTML = '<main><!--$?--><template id="B:0"></template><i>loading</i><!--/$--></main>';
+      page.flush(SsrInlineScripts.startTags(token));
+      const started = () => page.document.head.querySelectorAll('script[type="module"]').length;
+      const loading = () => page.document.querySelector("main > i")?.textContent;
+      return { ...page, started, loading };
+    };
+    //* Time passes only where a test lets it.
+    const onClock = (run: (pass: (ms: number) => void) => void) => {
+      let now = 0;
+      const due: { at: number; fire: () => void }[] = [];
+      const timer = spyOn(globalThis, "setTimeout").mockImplementation(((
+        timed: (...args: unknown[]) => void,
+        ms = 0,
+        ...args: unknown[]
+      ) => due.push({ at: now + ms, fire: () => timed(...args) })) as never);
+      const clock = spyOn(performance, "now").mockImplementation(() => now);
+      try {
+        run((ms) => {
+          const until = now + ms;
+          for (;;) {
+            const next = due.sort((a, b) => a.at - b.at)[0];
+            if (!next || next.at > until) break;
+            due.shift();
+            now = next.at;
+            next.fire();
+          }
+          now = until;
+        });
+      } finally {
+        timer.mockRestore();
+        clock.mockRestore();
+      }
+    };
+
+    test("starts the modules once the page has come whole, and only once", () => {
+      onClock((pass) => {
+        const { document, flush, started } = late();
+        document.body.appendChild(document.createElement("p"));
+        pass(20);
+        expect(started()).toBe(0);
+        flush(SsrInlineScripts.endTags(token));
+        expect(started()).toBe(1);
+        pass(10_000);
+        expect(started()).toBe(1);
+      });
+    });
+
+    test("starts them behind the loading view when the line goes dead in the middle of the part", () => {
+      onClock((pass) => {
+        const { document, started, loading } = late();
+        const cut = document.createElement("div");
+        cut.innerHTML = '<div hidden id="S:0"><section><p>half of';
+        document.body.append(...cut.childNodes);
+        pass(20);
+        expect(started()).toBe(0);
+        pass(20);
+        expect(started()).toBe(1);
+        expect(loading()).toBe("loading");
+      });
+    });
+
+    test("starts them behind the loading view when the answer keeps dripping", () => {
+      onClock((pass) => {
+        const { self, flush, started, loading } = late();
+        const drip = (times: number) => {
+          for (let idx = 0; idx < times; idx += 1) {
+            pass(12);
+            flush(flight("row"));
+          }
+        };
+        drip(40);
+        expect(started()).toBe(0);
+        drip(5);
+        expect(started()).toBe(1);
+        drip(400);
+        expect(started()).toBe(1);
+        expect(loading()).toBe("loading");
+        expect(self.__RSC_CHUNKS__).toHaveLength(445);
+      });
+    });
   });
 
   test("hands a chunk that arrives after hydration began to the stream reading it", () => {

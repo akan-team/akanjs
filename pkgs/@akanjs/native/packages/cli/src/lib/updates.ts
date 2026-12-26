@@ -114,6 +114,8 @@ export interface UpdateManifest {
   patches?: { from: string; url: string; sha256: string; size: number }[];
   /** App updates: whether the app carries a server; an installed app refuses a release that differs from itself. */
   server?: boolean;
+  /** macOS app updates: the first macOS the app opens on; an updater on an earlier one is offered nothing. */
+  minimumOs?: string;
   /** App updates of schema 2: updates.target of the apps the release is for; absent when that is null. */
   target?: string;
   /** Schema 2: keyIds the app stops trusting for good; each listed before the signer's key in its updates.publicKeys. */

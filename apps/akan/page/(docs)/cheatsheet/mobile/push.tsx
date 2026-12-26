@@ -72,8 +72,8 @@ export default page()
       {
         name: l.trans({ en: "service account", ko: "서비스 계정" }),
         desc: l.trans({
-          en: "The Firebase Admin credential the server sends to FCM with. It never reaches the client.",
-          ko: "서버가 FCM에 발송할 때 쓰는 Firebase Admin 인증 정보입니다. 클라이언트로 가지 않습니다.",
+          en: "The Firebase service account the server sends to FCM with. It never reaches the client.",
+          ko: "서버가 FCM에 발송할 때 쓰는 Firebase 서비스 계정입니다. 클라이언트로 가지 않습니다.",
         }),
       },
       {
@@ -435,14 +435,17 @@ export default page()
           <>
             <strong>The server tries both.</strong> With <code>environment</code> unset, a send goes to production first
             and, when APNs answers <code>BadDeviceToken</code> (a development build&apos;s token), to the sandbox. Set{" "}
-            <code>environment</code> to pin one.
+            <code>environment</code> to pin one. On a server that holds a copy of production&apos;s data, name{" "}
+            <code>{`apns.environment: "sandbox"`}</code>, or its pushes reach real phones.
           </>
         ),
         ko: (
           <>
             <strong>서버가 두 곳을 모두 시도합니다.</strong> <code>environment</code>를 비워 두면 production에 먼저
             보내고, APNs가 <code>BadDeviceToken</code>으로 답하면(development 빌드의 토큰) 샌드박스로 보냅니다. 하나로
-            고정하려면 <code>environment</code>를 적습니다.
+            고정하려면 <code>environment</code>를 적습니다. 운영 데이터의 사본을 가진 서버에는{" "}
+            <code>{`apns.environment: "sandbox"`}</code>를 적습니다. 그러지 않으면 푸시가 실제 사용자의 휴대폰에
+            도착합니다.
           </>
         ),
       }),
@@ -464,13 +467,15 @@ export default page()
         en: (
           <>
             <strong>A token no environment knows is dropped.</strong> A <code>410</code>, or <code>BadDeviceToken</code>{" "}
-            from the last environment tried, removes the token from its owner.
+            from both environments, removes the token from its owner. With <code>environment</code> set, only a{" "}
+            <code>410</code> does.
           </>
         ),
         ko: (
           <>
-            <strong>어느 환경도 모르는 토큰은 지웁니다.</strong> <code>410</code>이나, 마지막으로 시도한 환경의{" "}
-            <code>BadDeviceToken</code>이면 그 토큰을 주인에게서 지웁니다.
+            <strong>어느 환경도 모르는 토큰은 지웁니다.</strong> <code>410</code>이거나 두 환경이 모두{" "}
+            <code>BadDeviceToken</code>으로 답하면 그 토큰을 주인에게서 지웁니다. <code>environment</code>를 적었다면{" "}
+            <code>410</code>일 때만 지웁니다.
           </>
         ),
       }),
@@ -840,6 +845,22 @@ export default page()
             <strong>오류를 던지지 않습니다.</strong> 푸시는 최선을 다할 뿐입니다. <code>push()</code>는 닿은 범위(
             <code>targetUserIds</code>, <code>tokenNum</code>, <code>successCount</code>, <code>prunedTokens</code>)를
             돌려주고, 발송 실패가 호출한 쪽의 일을 실패시키지 않습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>The log says why.</strong> One warning counts the failures of a batch by code, each with its first
+            reason. <code>app/unsent</code> means Google never had the push: no connection, or a line that answered
+            nobody for 15 seconds. <code>app/invalid-credential</code> means Google refused your service account.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>이유는 로그에 남습니다.</strong> 경고 한 줄이 묶음의 실패를 code별로 세고 code마다 첫 이유를
+            적습니다. <code>app/unsent</code>는 연결이 없었거나 15초 동안 아무에게도 답이 없어 Google에 닿지 않은
+            푸시입니다. <code>app/invalid-credential</code>은 Google이 서비스 계정을 거절했다는 뜻입니다.
           </>
         ),
       }),
@@ -1889,7 +1910,7 @@ export class OrderService extends serve(db.order, ({ service }) => ({
 })) {
   async shipOrder(orderId: string) {
     const order = await this.orderModel.pickById(orderId);
-    await order.ship().save();
+    await order.ship().save({ refuseOverwrite: true });
     void this.notificationService.push([order.buyerId], {
       title: order.title,
       contentKey: "order.pushShipped",

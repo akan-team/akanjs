@@ -1,6 +1,7 @@
 import { dayjs, FIELD_META } from "akanjs/base";
 import { defaultPlanOf, FieldPlan, type FieldProps, hasMissingFieldValue, missingFieldValue } from "akanjs/constant";
 import { baseDocumentColumns, type DatabaseModel, sanitizeJson } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { decodeFieldValue, normalizeWriteValue } from "./fieldValues";
 import type { QueryCompiler } from "./QueryCompiler";
@@ -20,6 +21,7 @@ export class DocumentRowCodec {
   readonly #table: string;
   readonly #dialect: SqlDialect;
   readonly #compiler: QueryCompiler;
+  #undeclared: Set<string> | null = null;
 
   constructor(database: DatabaseModel, table: string, dialect: SqlDialect, compiler: QueryCompiler) {
     this.#database = database;
@@ -91,14 +93,28 @@ export class DocumentRowCodec {
   fromRow(row: SqliteDocumentRow) {
     const rawDoc: unknown = row._doc;
     const raw = typeof rawDoc === "string" ? JSON.parse(rawDoc) : (rawDoc as Record<string, unknown>);
-    const payload = this.#decodeDocumentPayload(raw);
-    return {
+    const { payload, standIns } = this.#decodeDocumentPayload(raw);
+    const doc = {
       id: row.id,
       createdAt: dayjs(Number(row.createdAt)),
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
       ...payload,
     };
+    return standIns ? UnsetFields.note(doc, standIns) : doc;
+  }
+
+  /** Whether `field` is required and declares no default, so that a row without it reads as a value nobody chose. */
+  #isUndeclared(field: string) {
+    if (!this.#undeclared) {
+      const declared = defaultPlanOf(this.#database.doc[FIELD_META], "write");
+      this.#undeclared = new Set(
+        FieldPlan.of(this.#database.doc).entries.flatMap(({ key, kind, field }) =>
+          field.nullable || kind === "computed" || hasMissingFieldValue(declared, key) ? [] : [key],
+        ),
+      );
+    }
+    return this.#undeclared.has(field);
   }
 
   #normalizeProjection(select: ProjectionOption): string[] | null {
@@ -142,6 +158,7 @@ export class DocumentRowCodec {
       updatedAt: dayjs(Number(row.updatedAt)),
       removedAt: row.removedAt ? dayjs(Number(row.removedAt)) : undefined,
     };
+    let standIns: Record<string, unknown> | undefined;
     const plan = FieldPlan.of(this.#database.doc);
     const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const jsonFields = fields.filter((field) => !baseDocumentColumns.has(field));
@@ -152,29 +169,33 @@ export class DocumentRowCodec {
       // Both drivers hand a key the document lacks over as SQL NULL, and a stored JSON null as the text `null`.
       const isMissing = raw === null;
       if (!entry) doc[field] = value;
-      else if (isMissing || (value === null && !entry.field.nullable))
+      else if (isMissing || (value === null && !entry.field.nullable)) {
         doc[field] = missingFieldValue(stored, field, doc);
-      else doc[field] = decodeFieldValue(value, entry);
+        if (this.#isUndeclared(field)) (standIns ??= {})[field] = doc[field];
+      } else doc[field] = decodeFieldValue(value, entry);
     }
-    return doc;
+    return standIns ? UnsetFields.note(doc, standIns) : doc;
   }
 
   #decodeDocumentPayload(payload: Record<string, unknown>) {
     const plan = FieldPlan.of(this.#database.doc);
     const stored = defaultPlanOf(this.#database.doc[FIELD_META], "read");
     const result: Record<string, unknown> = {};
+    let standIns: Record<string, unknown> | undefined;
     for (const entry of plan.entries) {
       const { key } = entry;
       if (baseDocumentColumns.has(key)) continue;
       const value = payload[key];
-      const isMissing = value === undefined || (value === null && !entry.field.nullable);
-      result[key] = isMissing ? missingFieldValue(stored, key, payload) : decodeFieldValue(value, entry);
+      if (value === undefined || (value === null && !entry.field.nullable)) {
+        result[key] = missingFieldValue(stored, key, payload);
+        if (this.#isUndeclared(key)) (standIns ??= {})[key] = result[key];
+      } else result[key] = decodeFieldValue(value, entry);
     }
     for (const [key, value] of Object.entries(payload)) {
       if (key in result || baseDocumentColumns.has(key)) continue;
       const entry = plan.entryOf(key);
       result[key] = entry ? decodeFieldValue(value, entry) : value;
     }
-    return result;
+    return { payload: result, standIns };
   }
 }

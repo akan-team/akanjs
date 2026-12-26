@@ -8,14 +8,20 @@ export class ProductionLockfile {
   static readonly fileName = "bun.lock";
   static readonly #rendererEntry = /^.*"react-server-dom-webpack@.*$/gm;
 
-  //? React's server renderer names webpack as a peer for its bundler plugin alone, which no server loads, and Bun
+  //? React's server renderer names webpack as a peer for its bundler plugin alone, which nothing here loads, and Bun
   //? installs a peer: with what webpack needs, 68 packages and 27 MB of every image. An app's own webpack stays.
-  static #withoutWebpackPeer(lock: string) {
+  static withoutWebpackPeer(lock: string) {
     return lock.replace(ProductionLockfile.#rendererEntry, (entry) =>
       entry.replace(/(?<="peerDependencies": \{)[^}]*(?=\})/, (peers) => {
         const kept = peers.split(",").filter((peer) => !peer.trim().startsWith('"webpack":'));
         return kept.length ? `${kept.join(",").trimEnd()} ` : "";
       }),
+    );
+  }
+
+  static leavesWebpackOut(lock: string) {
+    return (
+      lock.search(ProductionLockfile.#rendererEntry) !== -1 && ProductionLockfile.withoutWebpackPeer(lock) === lock
     );
   }
 
@@ -31,7 +37,7 @@ export class ProductionLockfile {
         Bun.write(path.join(dir, "package.json"), JSON.stringify(packageJson, null, 2)),
         Bun.write(
           path.join(dir, ProductionLockfile.fileName),
-          ProductionLockfile.#withoutWebpackPeer(await workspaceLock.text()),
+          ProductionLockfile.withoutWebpackPeer(await workspaceLock.text()),
         ),
         ...((await npmrc.exists()) ? [Bun.write(path.join(dir, ".npmrc"), npmrc)] : []),
       ]);

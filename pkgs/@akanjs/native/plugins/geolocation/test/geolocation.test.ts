@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { type AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
 import { geolocation, type GeolocationError, type Position, watchPosition } from "../src/index.ts";
-import { positionOptions, toError, toPosition } from "../src/web.ts";
+import { positionOptions, toError, toPosition, web } from "../src/web.ts";
 
 let host: MockHost | null = null;
 const stubs: string[] = [];
@@ -148,6 +148,33 @@ describe("web implementation", () => {
     expect(fake.calls.length).toBe(1);
   });
 
+  test("a question of WebView2 that nobody answers ends the call after 30 seconds; an answered one is left to the web", async () => {
+    host = installMockHost({ platform: "windows" });
+    const fake = fakeGeolocation();
+    fake.answerWith(() => {});
+    let state: PermissionState = "prompt";
+    stubNavigator("permissions", { query: async () => ({ state }) });
+    const ask = () => rejection(Promise.resolve(web.methods.getCurrentPosition?.(undefined)));
+    jest.useFakeTimers();
+    try {
+      const alone = ask();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(fake.calls).toHaveLength(1);
+      jest.advanceTimersByTime(30_000);
+      expect(isAkanNativeError(await alone, "NOT_FOUND")).toBe(true);
+
+      let ended = false;
+      void ask().then(() => (ended = true));
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      state = "granted";
+      jest.advanceTimersByTime(30_000);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect([fake.calls.length, ended]).toEqual([2, false]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("events: one browser watch per accuracy, errors go to the error event, stopped with the last listener", async () => {
     host = installMockHost({ platform: "web" });
     const fake = fakeGeolocation();
@@ -221,9 +248,23 @@ describe("native hosts", () => {
     expect(isAkanNativeError(await rejection(geolocation.getCurrentPosition()), "UNSUPPORTED")).toBe(true);
   });
 
-  test("manifest: native on iOS and Android, nothing on macOS, permissions and usage text", () => {
+  test("Windows and Linux: the page's own navigator.geolocation answers", async () => {
+    for (const platform of ["windows", "linux"] as const) {
+      host = installMockHost({ platform, plugins: { geolocation: "web" } });
+      stubNavigator("geolocation", {
+        getCurrentPosition: (done: PositionCallback) => done(browserPosition(null)),
+      });
+      expect(geolocation.isSupported("getCurrentPosition")).toBe(true);
+      expect(await geolocation.getCurrentPosition()).toEqual(seoul);
+      host.uninstall();
+    }
+  });
+
+  test("manifest: native on iOS and Android, web on Windows and Linux, nothing on macOS, permissions and usage text", () => {
     const plugin = { spec: "geolocation", dir: `${import.meta.dir}/..`, manifest: manifest as never };
     expect(pluginDecls([plugin], "macos")).toEqual({});
+    for (const platform of ["windows", "linux"] as const)
+      expect(pluginDecls([plugin], platform)).toEqual({ geolocation: "web" });
     for (const platform of ["ios", "android"] as const) {
       expect(pluginDecls([plugin], platform)).toEqual({
         // Positions are snapshots: only the latest of a burst reaches the page (coalesce).

@@ -7,12 +7,14 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { PLANNED_PER_RUN } from "./driver/postgres";
+import { FilterParts } from "./FilterParts";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import type { ListRoutes } from "./ListRoutes";
+import type { ListRoutes, Routes } from "./ListRoutes";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
 import type { QueryCompiler } from "./QueryCompiler";
+import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 import type { WholeRead } from "./WholeRead";
@@ -71,6 +73,12 @@ export class QueryScope {
     this.#wholeRead = wholeRead;
   }
 
+  /** Whether a text search is all the filter asks. */
+  static isSearch(query: DocumentQuery | undefined) {
+    const [asked, ...others] = FilterParts.of(query ?? {});
+    return !!asked && !others.length && isDocumentQueryNode(asked.query) && asked.query.kind === "search";
+  }
+
   static isSteady(raws: string[]) {
     return raws.every((raw) => raw === QueryScope.#liveUnindexed);
   }
@@ -92,9 +100,9 @@ export class QueryScope {
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
-    const isPlain = !joins.length && !raws.length;
+    const raceOf = () => (joins.length ? this.#searchRaceOf(query, options, joins) : this.raceOf(query, options));
     return {
-      race: isPlain ? this.raceOf(query, options) : null,
+      race: raws.length ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
       star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
@@ -114,9 +122,14 @@ export class QueryScope {
   /** The order Postgres walks an index of the sort for, and how far to look along it for a page of `rows`. */
   walkOf(sort: Record<string, 1 | -1>, rows: number): { order: string; looks: number } | null {
     const lead = rows > 0 && rows <= QueryScope.#ledRows ? this.#leadingNulls?.of({}, sort) : null;
-    if (!lead?.length) return null;
-    const order = `${this.#ledBy(lead, sort)}, ${this.#compiler.orderBy(sort)}`;
+    if (!lead) return null;
+    const order = this.#ledBy(lead, sort);
     return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
+  }
+
+  /** The order that has the newest match first, read from an index of the filter where one has it. */
+  newestOrder(query: DocumentQuery, { withRemoved }: DocumentScopeOptions = {}) {
+    return this.#pageOrder(query, { limit: 1, withRemoved }, []);
   }
 
   page(limit: number, skip: number): SqlFrag {
@@ -146,7 +159,9 @@ export class QueryScope {
     const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
     if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
     const keys = QueryScope.#keysOf(options.sort);
-    const routes = this.#listRoutes?.of(query, keys);
+    const routes =
+      this.#listRoutes?.of(query, keys) ??
+      (this.#dialect.name === "postgres" ? this.#listRoutes?.unserved(query, keys) : null);
     if (!routes) return null;
     const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
@@ -160,8 +175,8 @@ export class QueryScope {
       const others = [...routes.walks.slice(1), ...routes.narrow];
       const isServed = !limit || limit + skip > QueryScope.#ledRows || others.some(({ isExact }) => isExact);
       const lead = this.#leadingNulls?.of({}, keys);
-      if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
-      const led = `${this.#ledBy(lead, keys)}, ${order}`;
+      if (isServed || !lead || this.#leadingNulls?.of(query, keys)) return null;
+      const led = this.#ledBy(lead, keys);
       const filter = this.#filterOf(query);
       return new ListRace({
         ...race,
@@ -172,7 +187,7 @@ export class QueryScope {
         through: () => readBy(filter),
       });
     }
-    const contested = new Set([...routes.walks, ...routes.narrow].flatMap(({ paths }) => [...paths]));
+    const contested = QueryScope.#pathsOf(routes);
     return new ListRace({
       ...race,
       filter: this.#filterOf(query),
@@ -194,6 +209,44 @@ export class QueryScope {
     });
   }
 
+  /** How to read a page of a text search in the order of a sort that an index gives; null for any other. */
+  #searchRaceOf(
+    query: DocumentQuery | undefined,
+    { limit, skip, sort, sample }: FindManyOptions,
+    [{ hits }]: SearchJoin[],
+  ): SearchRace | null {
+    const [size, from] = [Number(limit ?? 0), Number(skip ?? 0)];
+    if (!hits || !size || sample || !Number.isSafeInteger(size + from)) return null;
+    if (!Object.keys(sort ?? {}).length) return null;
+    const keys = QueryScope.#keysOf(sort);
+    const routes = this.#listRoutes?.besides(query ?? {}, new Set(), keys);
+    const [route] = routes?.walks ?? [];
+    if (!routes || !route) return null;
+    const { sql, params } = this.#filterOf(query, { unindexed: QueryScope.#pathsOf(routes).difference(route.paths) });
+    const filter = {
+      sql: `${route.known ? `${route.known} AND ` : ""}${sql} AND ${hits.holds.sql}`,
+      params: [...params, ...hits.holds.params],
+    };
+    const order = this.#compiler.orderBy(keys);
+    const page = this.#page(size, from);
+    return new SearchRace({
+      table: this.#table,
+      hits,
+      route,
+      filter,
+      order,
+      rows: size + from,
+      walk: () => ({
+        tail: `FROM ${quoteIdent(this.#table)} WHERE ${filter.sql} ORDER BY ${order}${page.sql}`,
+        args: [...filter.params, ...page.params],
+      }),
+    });
+  }
+
+  static #pathsOf({ walks, narrow }: Routes) {
+    return new Set([...walks, ...narrow].flatMap(({ paths }) => [...paths]));
+  }
+
   #filterOf(
     query: DocumentQuery | undefined,
     { unindexed, live }: { unindexed?: ReadonlySet<string>; live?: string } = {},
@@ -211,7 +264,7 @@ export class QueryScope {
     if (!each || each.queries.length > QueryScope.#eachValues) return null;
     if (each.queries.length * rows > QueryScope.#eachValueRows) return null;
     const table = quoteIdent(this.#table);
-    const order = `ORDER BY ${this.#ledBy(each.lead, keys)}, ${this.#compiler.orderBy(keys)} LIMIT ${rows}`;
+    const order = `ORDER BY ${this.#ledBy(each.lead, keys)} LIMIT ${rows}`;
     const pages = each.queries.map((one) => this.safeQuery(one, operation, options));
     return {
       sql: `FROM (${pages.map(({ where }) => `(SELECT * FROM ${table} WHERE ${where} ${order})`).join(" UNION ALL ")}) AS ${table}`,
@@ -223,9 +276,9 @@ export class QueryScope {
     return sort && Object.keys(sort).length ? sort : QueryScope.#latest;
   }
 
-  #ledBy(lead: string[], keys: Record<string, 1 | -1>) {
-    const [direction] = Object.values(keys);
-    return lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)).join(", ");
+  #ledBy(lead: Record<string, 1 | -1>, keys: Record<string, 1 | -1>) {
+    const led = Object.entries(lead).map(([path, way]) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), way));
+    return [...led, this.#compiler.orderBy(keys)].join(", ");
   }
 
   // One statement, so the time found and the rows read from it are of the same moment.
@@ -340,7 +393,7 @@ export class QueryScope {
     if (!this.#leadingNulls || !Number(limit ?? 0) || withRemoved || joins.length) return order;
     const keys = QueryScope.#keysOf(sort);
     const lead = this.#leadingNulls.of(query, keys);
-    return lead.length ? `${this.#ledBy(lead, keys)}, ${order}` : order;
+    return lead ? this.#ledBy(lead, keys) : order;
   }
 
   // Scores sort best-first ascending (bm25 is negative; Postgres negates its rank), `id` keeping paging stable on ties.

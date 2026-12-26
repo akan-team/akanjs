@@ -390,6 +390,14 @@ export default page()
               ko: "빌드된 서버가 읽는 비밀 환경변수를 나열하거나, 배포에 넣을 파일로 씁니다.",
             }),
           },
+          {
+            name: ["locale-status", "export-locale"],
+            href: ["#locale-status", "#export-locale"],
+            desc: l.trans({
+              en: "Count the texts each language has, and write the ones it lacks to be translated.",
+              ko: "언어마다 문구가 몇 개 있는지 세고, 없는 문구를 번역하도록 써 줍니다.",
+            }),
+          },
         ],
       },
       {
@@ -922,8 +930,8 @@ akan script myapp seed.ts`,
         signature:
           "akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]",
         desc: l.trans({
-          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
-          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
+          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `check`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
+          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `check`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
         }),
         args: [
           {
@@ -931,10 +939,10 @@ akan script myapp seed.ts`,
             type: "String",
             required: "no",
             defaultValue: "list",
-            enumOrFlag: "list | plan | apply | verify | rollback | indexes | prune-indexes",
+            enumOrFlag: "list | plan | apply | verify | rollback | check | indexes | prune-indexes",
             desc: l.trans({
-              en: "What to do; `plan`, `apply`, `verify` and `rollback` take a target. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.",
-              ko: "할 일입니다. `plan`, `apply`, `verify`, `rollback`은 대상을 받습니다. `indexes`는 이전 릴리스가 만들었지만 이번 릴리스가 더는 선언하지 않아 부팅이 남겨 둔 인덱스를 보여 주고, `prune-indexes`는 그 인덱스를 삭제합니다.",
+              en: "What to do; `plan`, `apply`, `verify` and `rollback` take a target. `check` counts the rows with no value in a required field. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.",
+              ko: "할 일입니다. `plan`, `apply`, `verify`, `rollback`은 대상을 받습니다. `check`는 필수 필드에 값이 없는 행을 셉니다. `indexes`는 이전 릴리스가 만들었지만 이번 릴리스가 더는 선언하지 않아 부팅이 남겨 둔 인덱스를 보여 주고, `prune-indexes`는 그 인덱스를 삭제합니다.",
             }),
           },
           {
@@ -1026,6 +1034,7 @@ akan script myapp seed.ts`,
 akan migrate myapp plan 202610211000_orderToppings
 akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
 akan migrate myapp rollback 202610211000_orderToppings
+akan migrate myapp check
 akan migrate myapp indexes
 akan migrate myapp prune-indexes
 kubectl exec -n myapp-main deploy/app-deployment -c app -- \\
@@ -1832,6 +1841,44 @@ akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
 akan secret-env myapp --env main --format dotenv --out local/myapp-main.env`,
       },
       {
+        name: "locale-status",
+        signature: "akan locale-status <app>",
+        desc: l.trans({
+          en: "Print, for each language of `i18n.locales`, how many of the app's texts it has, and how many of the descriptions of its API. The framework's and the libraries' texts count with the app's.",
+          ko: "`i18n.locales`의 언어마다 앱의 문구가 몇 개 있는지, API 설명은 몇 개 있는지 출력합니다. 프레임워크와 라이브러리의 문구도 함께 셉니다.",
+        }),
+        examples: "akan locale-status myapp",
+      },
+      {
+        name: "export-locale",
+        signature: "akan export-locale <app> --lang <lang> [--screens <boolean>]",
+        desc: l.trans({
+          en: "Print the texts a language lacks as JSON, each in the words shown in its place. Translate the values and merge them into `lib/__locale/<lang>.json`.",
+          ko: "한 언어에 없는 문구를 JSON으로 출력하며, 값은 그 자리에 지금 보이는 문구입니다. 값을 번역해 `lib/__locale/<lang>.json`에 합칩니다.",
+        }),
+        options: [
+          {
+            name: "--lang",
+            type: "String",
+            desc: l.trans({
+              en: "The language, one of `i18n.locales`.",
+              ko: "언어입니다. `i18n.locales` 중 하나여야 합니다.",
+            }),
+          },
+          {
+            name: "--screens",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Leave out the descriptions of the API, which an MCP client and the API explorer read.",
+              ko: "MCP 클라이언트와 API 탐색기가 읽는 API 설명은 뺍니다.",
+            }),
+          },
+        ],
+        examples: `akan export-locale myapp --lang ja > ja.json
+akan export-locale myapp --lang ja --screens`,
+      },
+      {
         name: "start-ios",
         signature:
           "akan start-ios <app> [--target <target>] [--env <env>] [--release <boolean>] [--device <device>] [--team <team>] [--write <boolean>]",
@@ -1924,7 +1971,7 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
       {
         name: "build-desktop",
         signature:
-          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
+          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb|pkg|msix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: (
           <>
             <div>
@@ -1958,6 +2005,15 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
             desc: l.trans({
               en: "Also what a person downloads: on Windows `<file>-<version>-<arch>-setup.exe` with NSIS (`winget install NSIS.NSIS`), on macOS a `.dmg`, on Linux an `.AppImage` (needs `mksquashfs`) and a `.tar.gz` whose `install.sh` installs the folder that updates itself.",
               ko: "내려받을 파일도 만듭니다. Windows는 NSIS로 `<file>-<version>-<arch>-setup.exe`(`winget install NSIS.NSIS`), macOS는 `.dmg`, Linux는 `.AppImage`(`mksquashfs` 필요)와, `install.sh`가 스스로 업데이트하는 폴더를 설치하는 `.tar.gz`입니다.",
+            }),
+          },
+          {
+            name: "--package",
+            type: "String",
+            defaultValue: l.trans({ en: "none", ko: "없음" }),
+            desc: l.trans({
+              en: "Also a package the next one updates: `deb` on Linux, `pkg` for managed Macs, `msix` for the Microsoft Store.",
+              ko: "다음 패키지로 업데이트하는 패키지도 만듭니다. Linux는 `deb`, macOS는 기기 관리용 `pkg`, Windows는 Microsoft Store용 `msix`입니다.",
             }),
           },
           {

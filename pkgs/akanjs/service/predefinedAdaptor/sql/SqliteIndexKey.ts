@@ -2,11 +2,15 @@ import { quoteIdent } from "./values";
 
 /** What an index holds, from the statement `SqliteDialect.createIndex` wrote and SQLite keeps as it was written. */
 export class SqliteIndexKey {
+  static readonly #descending = / DESC$/;
   readonly columns: string[];
+  /** The columns with their directions, as the statement has them. */
+  readonly order: string[];
   readonly where: string | null;
 
-  private constructor(columns: string[], where: string | null) {
-    this.columns = columns;
+  private constructor(order: string[], where: string | null) {
+    this.columns = order.map((column) => column.replace(SqliteIndexKey.#descending, ""));
+    this.order = order;
     this.where = where;
   }
 
@@ -18,7 +22,7 @@ export class SqliteIndexKey {
     return new SqliteIndexKey(columns.map(quoteIdent), null);
   }
 
-  /** Null for an index someone wrote by hand in another form, or in another order than the ascending one. */
+  /** Null for an index someone wrote by hand in another form, or whose first column after `removedAt` descends. */
   static of(table: string, definition: string): SqliteIndexKey | null {
     const opening = ` ON ${quoteIdent(table)} (`;
     const found = definition.indexOf(opening);
@@ -32,12 +36,13 @@ export class SqliteIndexKey {
       else if (char === "'" || char === '"') quote = char;
       else if (char === "(") depth++;
       else if (char === ")" && !depth--) {
-        if (columns.some((column) => /\s(ASC|DESC|COLLATE\s+\S+)\s*$/i.test(column))) return null;
+        const order = columns.map((column) => column.trim());
+        const lead = order[0] === quoteIdent("removedAt") ? 2 : 1;
+        const isOther = (column: string, idx: number) =>
+          /\s(ASC|DESC|COLLATE\s+\S+)$/i.test(idx < lead ? column : column.replace(SqliteIndexKey.#descending, ""));
+        if (order.some(isOther)) return null;
         const rest = definition.slice(at + 1);
-        return new SqliteIndexKey(
-          columns.map((column) => column.trim()),
-          /^\s+WHERE\s/i.test(rest) ? rest.replace(/^\s+WHERE\s/i, "") : null,
-        );
+        return new SqliteIndexKey(order, /^\s+WHERE\s/i.test(rest) ? rest.replace(/^\s+WHERE\s/i, "") : null);
       } else if (char === "," && !depth) {
         columns.push("");
         continue;

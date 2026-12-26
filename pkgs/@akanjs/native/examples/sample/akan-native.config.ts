@@ -24,7 +24,9 @@ const PLUGINS = [
   "secure-storage",
   "biometric",
   "geolocation",
+  "contact-picker",
   "contacts",
+  "calendar",
   "local-notifications",
   "splash-screen",
   "window-state",
@@ -42,6 +44,7 @@ const PLUGINS = [
   "accessibility",
   "sqlite",
   "http",
+  "print",
 ];
 
 export default defineConfig({

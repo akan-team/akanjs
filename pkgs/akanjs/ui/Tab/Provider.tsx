@@ -10,6 +10,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -109,7 +110,8 @@ export const Menu = ({
 }: MenuProps) => {
   const { id, menu: currentMenu, setMenu, menus, switchTab } = useContext(TabContext);
   const { tabId, panelId } = idsOf(id, menu);
-  useEffect(() => {
+  // Before any effect, so a first menu that is off finds the ones after it.
+  useLayoutEffect(() => {
     menus.current.set(menu, disabled);
     return () => {
       menus.current.delete(menu);
@@ -129,7 +131,7 @@ export const Menu = ({
         aria-controls={active ? panelId : undefined}
         className={cn(
           "rounded-field px-3 py-1.5 text-sm font-medium transition-colors",
-          !active && !disabled && "cursor-pointer text-foreground/55 hover:bg-muted/60 hover:text-foreground/80",
+          !active && !disabled && "cursor-pointer text-foreground/60 hover:bg-muted/60 hover:text-foreground/80",
           active && "bg-muted text-foreground",
           disabled && "cursor-not-allowed opacity-50",
           className,
@@ -167,9 +169,12 @@ const walkTabs = (event: KeyboardEvent<HTMLElement>) => {
   tabs.at(next)?.focus();
 };
 
+// A column of a set height would go on beside itself, and a row the app has scroll would no longer.
+const ownFlow = /flex-col|overflow-(x-)?(auto|scroll)/;
+
 export const Menus = ({ className, "aria-label": ariaLabel, children }: MenusProps) => (
   <div
-    className={cn("inline-flex items-center gap-1", className)}
+    className={cn("inline-flex items-center gap-1", !ownFlow.test(className ?? "") && "flex-wrap", className)}
     role="tablist"
     aria-label={ariaLabel}
     onKeyDown={walkTabs}

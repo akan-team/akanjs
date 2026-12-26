@@ -1,3 +1,4 @@
+import { urlOf } from "@libs/util/common";
 import {
   $applyNodeReplacement,
   type LexicalNode,
@@ -41,6 +42,8 @@ let renderSeq = 0;
  * mermaid's own parse error when the syntax is invalid.
  */
 export const renderMermaid = async (code: string, dark: boolean): Promise<MermaidRender> => {
+  //? A diagram with a link has mermaid call this by itself; Safari has it from 17, Chrome from 120.
+  URL.canParse ??= (url, base) => !!urlOf(`${url}`, base && `${base}`);
   const { default: mermaid } = await import("mermaid");
   mermaid.initialize({
     startOnLoad: false,

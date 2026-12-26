@@ -1,16 +1,17 @@
 "use client";
 import { cnst, st, usePage } from "@libs/shared/client";
 import { type PushFailure, usePushNotification } from "@libs/util/webkit";
-import { cn } from "akanjs/client";
+import { cn, desktopPlatform } from "akanjs/client";
 import { Select, Switch } from "akanjs/ui";
 import { useEffect, useState } from "react";
 
 interface PushSettingProps {
   className?: string;
   notiSetting: cnst.NotiSetting["value"];
+  showDesc?: boolean;
 }
 
-export const PushSetting = ({ className, notiSetting: initialNotiSetting }: PushSettingProps) => {
+export const PushSetting = ({ className, notiSetting: initialNotiSetting, showDesc = true }: PushSettingProps) => {
   const { l } = usePage();
   const self = st.use.self();
   const deviceToken = st.use.deviceToken();
@@ -86,19 +87,30 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting }: Push
 
   return (
     <div className={cn("flex flex-col gap-4", className)}>
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-lg">{l("notification.pushOnThisDevice")}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{l("notification.pushOnThisDeviceDesc")}</p>
-        </div>
-        <Switch checked={checked} disabled={isUnavailable || isBusy} onChange={toggle} />
-      </div>
-      {block ? (
-        <p className={cn("text-sm", isUnavailable ? "text-muted-foreground" : "text-destructive")}>
-          {blockTexts[block]}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">{l("notification.pushInstallForIos")}</p>
+      {desktopPlatform() ? null : (
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-lg">{l("notification.pushOnThisDevice")}</p>
+              {showDesc ? (
+                <p className="mt-1 text-sm text-muted-foreground">{l("notification.pushOnThisDeviceDesc")}</p>
+              ) : null}
+            </div>
+            <Switch
+              aria-label={l("notification.pushOnThisDevice")}
+              checked={checked}
+              disabled={isUnavailable || isBusy}
+              onChange={toggle}
+            />
+          </div>
+          {block ? (
+            <p className={cn("text-sm", isUnavailable ? "text-muted-foreground" : "text-destructive")}>
+              {blockTexts[block]}
+            </p>
+          ) : showDesc ? (
+            <p className="text-sm text-muted-foreground">{l("notification.pushInstallForIos")}</p>
+          ) : null}
+        </>
       )}
       <Select
         label={l("notification.notiSetting")}

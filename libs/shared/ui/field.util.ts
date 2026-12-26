@@ -11,6 +11,3 @@ export const uploaderOf =
   <T extends cnst.LightFile>(slice: SliceMeta) =>
   async (files: File | File[] | FileList) =>
     (await sliceUploadOf(slice)(filesOf(files))) as unknown as T[];
-
-export const replaced = <T extends cnst.LightFile>(files: T[], updatedFiles: T[]) =>
-  files.map((file) => updatedFiles.find((updatedFile) => updatedFile.id === file.id) ?? file);
