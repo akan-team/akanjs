@@ -37,5 +37,5 @@ The camera, contacts, location, push-notification and speech plugins in `plugin/
 | `mailer` | an SMTP server: `address`, `auth`, `from`, and `port` (587 unless set), `secure` (`true` on 465), `requireTLS` (`false` only for a mail catcher on your machine); or Amazon SES: `region`, `accessKeyId`, `secretAccessKey`, `from`. Either takes `fromName`, `logoPath` and `lang` for the code and password mails |
 | `message`, `pushNoti`, `discord` | SMS, push (FCM/APNs) and Discord webhook settings |
 | `githubAppInfo`, `ipfs` | GitHub App, IPFS gateway |
-| `storePurchase` | in-app purchases `StorePurchaseApi` checks: `apple.bundleId`; `google.packageName` and `google.account`, the key file of a service account |
+| `storePurchase` | in-app purchases `StorePurchaseApi` checks: `apple.bundleId`; `google.packageName` and `google.account`, the key file of a service account. `StoreNotificationApi` reads the stores' notifications with the same, and with `google.push`: the `audience` and `serviceAccount` of the Pub/Sub push subscription |
 | `hostname` | public host name; unset, derived from the app and environment |
