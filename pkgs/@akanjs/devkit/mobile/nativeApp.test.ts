@@ -495,6 +495,35 @@ describe("NativeApp", () => {
     await expect(nativeApp.build("macos", { packageAs: "deb" })).rejects.toThrow("is built on Linux");
   });
 
+  test("a macOS package is made beside the app, and a signed one asks for its own identity", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const requests: unknown[] = [];
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: (_platform: string, _profile: string, request: object) => {
+            requests.push(request);
+            return { macos: {}, notice: null, unused: [] };
+          },
+          build: async ({ macos }: { macos?: object }) => {
+            seen.push(macos);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("macos", { installer: true });
+    await nativeApp.build("macos", { packageAs: "pkg", sign: true });
+    expect(requests).toEqual([
+      { sign: false, notarize: false, pkg: false },
+      { sign: true, notarize: false, pkg: true },
+    ]);
+    expect(seen).toEqual([{ dmg: true }, { pkg: true }]);
+    await expect(nativeApp.build("linux", { packageAs: "pkg" })).rejects.toThrow("is built on macOS");
+  });
+
   test("opens a dev build on its target's home, the CSR shell under the locale, the device's language to pick", () => {
     expect(new NativeApp(fakeApp(), target({ indexPath: "/explore" })).startPath("en", "ios")).toBe(
       "/en/explore?csr=true&akanMobileTarget=default&akanMobileLang=device&akanMobileIndexPath=%2Fexplore",

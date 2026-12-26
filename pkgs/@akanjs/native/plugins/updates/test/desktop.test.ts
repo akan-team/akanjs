@@ -40,10 +40,15 @@ afterEach(() => {
 const writeApp = (
   dir: string,
   marker: string,
-  { server = false, packagedAs }: { server?: boolean; packagedAs?: "deb" } = {},
+  { server = false, packagedAs, mac = false }: { server?: boolean; packagedAs?: "deb" | "pkg"; mac?: boolean } = {},
 ) => {
   mkdirSync(join(dir, "resources"), { recursive: true });
-  writeFileSync(join(dir, "resources", "boot.json"), JSON.stringify({ app: { id: APP_ID, packagedAs }, marker }));
+  const boot = JSON.stringify({ app: { id: APP_ID, packagedAs }, marker });
+  writeFileSync(join(dir, "resources", "boot.json"), boot);
+  if (mac) {
+    mkdirSync(join(dir, "Contents", "Resources"), { recursive: true });
+    writeFileSync(join(dir, "Contents", "Resources", "boot.json"), boot);
+  }
   if (server) writeFileSync(join(dir, "resources", "server.json"), "{}");
   writeFileSync(join(dir, EXE), "");
 };
@@ -65,7 +70,7 @@ interface HarnessOptions {
   /** The installed app carries a server (resources/server.json). */
   carries?: boolean;
   /** The app was installed from a package (boot.json `app.packagedAs`). */
-  packagedAs?: "deb";
+  packagedAs?: "deb" | "pkg";
   platform?: NodeJS.Platform;
   embeddedSequence?: number;
   dev?: boolean;
@@ -90,7 +95,12 @@ async function harness(options: HarnessOptions = {}) {
   if (!options.root) roots.push(root);
   const install = join(root, "install");
   const app = join(install, "Renamed App");
-  if (!existsSync(app)) writeApp(app, "installed", { server: options.carries, packagedAs: options.packagedAs });
+  if (!existsSync(app))
+    writeApp(app, "installed", {
+      server: options.carries,
+      packagedAs: options.packagedAs,
+      mac: options.platform === "darwin",
+    });
   const stateDir = join(root, "local", options.dev ? "akan-native-updates-debug" : "akan-native-updates");
   if (options.state) {
     mkdirSync(stateDir, { recursive: true });
@@ -292,8 +302,11 @@ describe("desktop updates: the channel a server moves this device to", () => {
   });
 });
 
-describe("desktop updates: an app its package manager updates", () => {
-  test("asks no server, takes nothing up and refuses to replace itself", async () => {
+describe("desktop updates: an app the next package updates", () => {
+  test.each([
+    ["deb", "linux"],
+    ["pkg", "darwin"],
+  ] as const)("a .%s asks no server, takes nothing up and refuses to replace itself", async (packagedAs, platform) => {
     const asked: string[] = [];
     using server = Bun.serve({
       port: 0,
@@ -304,7 +317,8 @@ describe("desktop updates: an app its package manager updates", () => {
     });
     const checking = { automatic: true, autoCheckDelay: 1 };
     const { app, call, relaunches, stateDir } = await harness({
-      packagedAs: "deb",
+      packagedAs,
+      platform,
       url: `http://127.0.0.1:${server.port}/package`,
       ...checking,
       //? What an install that did update itself left in this user's folder.

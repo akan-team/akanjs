@@ -18,11 +18,11 @@ import {
 import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
 import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
+import { NativeDistribution } from "./nativeDistribution";
 import { NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
-import { ServerBundleSecrets } from "./serverBundleSecrets";
 import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
 import { WebOnlyFiles } from "./webOnlyFiles";
 
@@ -47,8 +47,11 @@ export interface NativeBuildOptions {
   server?: DesktopServerBundle;
   /** What a person downloads beside the app: a Windows NSIS setup program, a macOS dmg, a Linux AppImage and tar.gz. */
   installer?: boolean;
-  /** Linux: a package for Debian and Ubuntu, which their package manager updates; its `updates` plugin asks no server. */
-  packageAs?: "deb";
+  /**
+   * A package the next one updates, so its `updates` plugin asks no server: "deb" for Debian and Ubuntu, "pkg" for what a
+   * Mac's device management installs.
+   */
+  packageAs?: "deb" | "pkg";
   /** The CPU the desktop app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
   arch?: DesktopArch;
   /** Sign with the identity AKAN_NATIVE_MACOS_* / AKAN_NATIVE_WINDOWS_* names; the env alone signs nothing. */
@@ -252,7 +255,12 @@ export class NativeApp {
     await this.assembleWeb(platform);
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare(platform, server, arch);
-    const distribution = await this.#distribution(api, platform, profile, { sign, notarize }, server);
+    const distribution = await NativeDistribution.of(this.app, api, {
+      platform,
+      profile,
+      request: { sign, notarize, pkg: packageAs === "pkg" },
+      server,
+    });
     const calls = await this.server(server);
     return await this.#recorded(
       this.outDir(platform),
@@ -265,7 +273,15 @@ export class NativeApp {
         ...(platform === "windows"
           ? { windows: { ...(installer ? { installer } : {}), ...distribution.windows } }
           : {}),
-        ...(platform === "macos" ? { macos: { ...distribution.macos, ...(installer ? { dmg: true } : {}) } } : {}),
+        ...(platform === "macos"
+          ? {
+              macos: {
+                ...distribution.macos,
+                ...(installer ? { dmg: true } : {}),
+                ...(packageAs ? { pkg: true } : {}),
+              },
+            }
+          : {}),
         ...(platform === "linux" && (installer || packageAs)
           ? { linux: { ...(installer ? { appImage: true } : {}), ...(packageAs ? { deb: true } : {}) } }
           : {}),
@@ -406,7 +422,7 @@ export class NativeApp {
     await this.assembleWeb(platform);
     const { api, config } = await this.prepare(platform, server, arch);
     //? The updater keeps the installed app's signature, so a release is signed as the downloaded app was.
-    const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
+    const distribution = await NativeDistribution.of(this.app, api, { platform, request: { sign, notarize }, server });
     const calls = await this.server(server);
     const published = await api.publishUpdate({
       ...this.#task(platform, config, { env: this.#updateEnv(calls) }),
@@ -504,7 +520,7 @@ export class NativeApp {
     this.#assertUpdates();
     await this.assembleWeb(platform);
     const { api, config } = await this.prepare(platform, server, arch);
-    const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
+    const distribution = await NativeDistribution.of(this.app, api, { platform, request: { sign, notarize }, server });
     const packed = await api.packAppUpdate({
       ...this.#task(platform, config, { env: await this.#runtimeEnv(server) }),
       platform,
@@ -551,37 +567,6 @@ export class NativeApp {
     };
     await UpdatePackFolder.write(pack);
     return { ...packed, pack };
-  }
-
-  //* Only what the command asked for is signed or uploaded. A release's server is searched for the workspace's secret
-  //* values first, signed or not: an unsigned app is handed out too, and an update is published to every install. The
-  //* one line naming the identity and the service comes right before the build.
-  async #distribution(
-    api: NativeBuildApiModule,
-    platform: NativePlatform,
-    profile: "debug" | "release",
-    request: { sign: boolean; notarize: boolean },
-    server: DesktopServerBundle | undefined,
-  ) {
-    const distribution = api.requestedDistribution(platform, profile, request);
-    if (server && profile === "release") await this.#assertServerClean(server);
-    if (!distribution.notice) {
-      if (distribution.unused.length && (platform === "macos" || platform === "windows"))
-        this.app.logger.info(`${distribution.unused.join(", ")} set: this build is not signed without --sign.`);
-      return distribution;
-    }
-    this.app.logger.warn(distribution.notice);
-    return distribution;
-  }
-
-  async #assertServerClean(server: DesktopServerBundle) {
-    const unread = await new ServerBundleSecrets(this.app.workspace.workspaceRoot, this.app.cwdPath).assertClean(
-      server.dir,
-    );
-    if (unread.length)
-      throw new Error(
-        `The server this app carries was not searched for the secret values of ${unread.join(", ")}, which could not be evaluated with no app env set, so the release stops here.`,
-      );
   }
 
   /**
@@ -776,10 +761,9 @@ export class NativeApp {
   }
 
   static assertPackage(platform: NativePlatform, packageAs: NativeBuildOptions["packageAs"]) {
-    if (packageAs && platform !== "linux")
-      throw new Error(
-        `--package ${packageAs} is built on Linux, for Debian and Ubuntu; this build is for ${platform}.`,
-      );
+    const [os, systems] = packageAs === "pkg" ? ["macos", "macOS"] : ["linux", "Linux, for Debian and Ubuntu"];
+    if (packageAs && platform !== os)
+      throw new Error(`--package ${packageAs} is built on ${systems}; this build is for ${platform}.`);
   }
 
   //? A phone runs no Bun, so only a desktop app can carry the server.

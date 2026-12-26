@@ -100,7 +100,7 @@ interface AppInfo {
     name: string;
     version: string;
     build?: number;
-    packagedAs?: "deb";
+    packagedAs?: "deb" | "pkg";
 }
 
 interface BridgeErrorBody {

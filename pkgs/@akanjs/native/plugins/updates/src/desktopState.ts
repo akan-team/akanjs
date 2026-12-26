@@ -168,7 +168,8 @@ function appPath(mac: boolean): string | null {
   return basename(exeDir) === "MacOS" && app.endsWith(".app") ? app : null;
 }
 
-const resourcesOf = (app: string, mac: boolean) => (mac ? join(app, "Contents", "Resources") : join(app, "resources"));
+export const resourcesOf = (app: string, mac: boolean) =>
+  mac ? join(app, "Contents", "Resources") : join(app, "resources");
 
 export function appIdOf(app: string, mac: boolean): string {
   if (mac) {
