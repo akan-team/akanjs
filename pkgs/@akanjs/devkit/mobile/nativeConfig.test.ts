@@ -599,6 +599,36 @@ describe("NativeConfig.build", () => {
     expect(build().plugins).not.toContain("account");
   });
 
+  test("a listed shortcut brings its plugin, and an app without one names nothing of it", () => {
+    const build = (more: Partial<AkanNativeTarget> = {}) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...more },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "windows",
+      }).config;
+    const compose = { id: "compose", title: "New note", url: "/note/new" };
+    const listed = build({ shortcuts: [compose, { ...compose, id: "photo", icon: { image: "icons/photo.png" } }] });
+    expect(listed.shortcuts).toEqual([
+      compose,
+      { ...compose, id: "photo", icon: { image: "/repo/apps/portal/icons/photo.png" } },
+    ]);
+    expect(listed.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "shortcuts"]));
+
+    const pageOnly = build({ plugins: ["shortcuts"] });
+    expect(pageOnly.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "shortcuts"]));
+    expect(pageOnly.shortcuts).toBeUndefined();
+
+    for (const none of [build(), build({ shortcuts: [] })]) {
+      expect(none).not.toHaveProperty("shortcuts");
+      expect(none.plugins).not.toContain("shortcuts");
+      expect(none.plugins).not.toContain("account");
+      expect(none.plugins).not.toContain("single-instance");
+    }
+  });
+
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {
     const splashOf = (splash: Parameters<typeof NativeConfig.build>[0]["target"]["splash"]) =>
       NativeConfig.build({

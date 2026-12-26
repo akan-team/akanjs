@@ -107,6 +107,7 @@
     "./client/native/screen-orientation": "./client/native/screen-orientation.ts",
     "./client/native/secure-storage": "./client/native/secure-storage.ts",
     "./client/native/share": "./client/native/share.ts",
+    "./client/native/shortcuts": "./client/native/shortcuts.ts",
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",

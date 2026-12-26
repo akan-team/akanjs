@@ -330,6 +330,14 @@ export interface AkanNativeSettings {
    * (`appGroup`).
    */
   incoming?: { page: string } & NonNullable<AkanNativeConfig["incoming"]>;
+  /**
+   * What the app's icon offers by a long press or a right click, each a page of this app: Home Screen quick actions,
+   * Android's shortcuts, the macOS Dock menu, the Windows jump list and a Linux launcher's actions. It opens as a deep
+   * link does. `phrases` makes an entry an App Shortcut on iOS too, for Siri and Spotlight. The page adds entries of
+   * its own with `shortcuts.set()` (`akanjs/client/native/shortcuts`); an app that lists none here and does add some
+   * names `plugins: ["shortcuts"]`.
+   */
+  shortcuts?: AkanNativeConfig["shortcuts"];
   /** The App Group an iOS app and its extensions share their files through. Default "group.<appId>". */
   appGroup?: string;
   ios?: AkanNativeIosConfig;

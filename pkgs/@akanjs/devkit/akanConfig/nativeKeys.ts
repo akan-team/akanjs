@@ -24,6 +24,7 @@ export const nativeKeys = {
     "openUrls",
     "widgets",
     "incoming",
+    "shortcuts",
     "appGroup",
     "ios",
     "android",
@@ -68,6 +69,8 @@ export const nativeKeys = {
   incoming: ["page", "share", "documents"],
   incomingShare: ["text", "links", "files", "maxFiles"],
   incomingDocument: ["name", "mime", "extensions", "role", "uti"],
+  shortcut: ["id", "title", "icon", "url", "phrases"],
+  shortcutIcon: ["image", "symbol"],
   serverUrl: ["debug", "develop", "main"],
   allowedServerOrigins: ["debug", "develop", "main"],
 } as const;

@@ -458,6 +458,12 @@ export interface AkanNativeConfig {
    */
   incoming?: IncomingConfig;
   /**
+   * What the app's icon offers by a long press (iOS, Android) or a right click (Windows, Linux, and macOS while the app
+   * runs). Each opens a page of the app, as a deep link does; a phone shows the first four. The page adds its own with
+   * the shortcuts plugin.
+   */
+  shortcuts?: ShortcutConfig[];
+  /**
    * The App Group an iOS app shares files through with its extensions, for widgets and `incoming.share`. Default
    * "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own data.
    */
@@ -563,6 +569,28 @@ export interface IncomingShareConfig {
   files?: string[];
   /** The most files one share brings, 10 unless set and at most 100. */
   maxFiles?: number;
+}
+
+/** One text, or one for each of the app's languages, the first of them always there. */
+export type LocalText = string | Record<string, string>;
+
+export interface ShortcutConfig {
+  /** Your own name for it: letters, digits and dashes. Automations of a person on iOS go by it, so keep it. */
+  id: string;
+  title: LocalText;
+  icon?: {
+    /** A square PNG from the app's folder, for Android. iOS draws its shape in one color when there is no `symbol`. */
+    image?: string;
+    /** An SF Symbol, for iOS. */
+    symbol?: string;
+  };
+  /** A page of the app: `/note/new`. */
+  url: string;
+  /**
+   * Makes it an App Shortcut on iOS: Siri and Spotlight take these phrases, each naming the app once as `{app}`. A list
+   * for each of the app's languages, the first of them always there.
+   */
+  phrases?: Record<string, string[]>;
 }
 
 export interface DmgConfig {

@@ -208,6 +208,49 @@ for (const shell of tar ? shells : []) {
         expect(Bun.spawnSync([shell, "-n", join(top, script)]).exitCode).toBe(0);
     });
 
+    test("the launcher entry offers the app's shortcuts, as the app itself writes it", async () => {
+      const shortcuts = [
+        { id: "compose", title: "It's $new\\", titles: { ko: "새 메모", "zh-Hant": "新筆記" }, url: "/note/new" },
+        { id: "inbox", title: "Inbox", url: "/inbox" },
+      ];
+      const user = userHome();
+      const top = await unpacked("board 1");
+      writeFileSync(join(top, "install.sh"), installScript({ ...board, shortcuts }));
+      expect(runScript(shell, join(top, "install.sh"), allowRoot, user.env)).toMatchObject({ code: 0, err: "" });
+      const entry = readFileSync(user.entry, "utf8");
+      expect(entry).toEndWith(
+        [
+          "Actions=compose;inbox;",
+          "X-AkanNative-Installed=true",
+          "",
+          "[Desktop Action compose]",
+          "Name=It's $new\\\\",
+          "Name[ko]=새 메모",
+          "Name[zh_TW]=新筆記",
+          `Exec="${user.app}/board" --akan-shortcut=app:compose`,
+          "",
+          "[Desktop Action inbox]",
+          "Name=Inbox",
+          `Exec="${user.app}/board" --akan-shortcut=app:inbox`,
+          "",
+        ].join("\n"),
+      );
+      const start = (own: typeof shortcuts) =>
+        registerDeepLinks(board, schemes, {
+          platform: "linux",
+          exe: join(user.app, "board"),
+          env: {},
+          home: user.home,
+          icon: join(user.app, "resources", "icon.png"),
+          run: async () => ({ code: 0, stdout: "" }),
+          shortcuts: own,
+        });
+      await start(shortcuts);
+      expect(readFileSync(user.entry, "utf8")).toBe(entry);
+      await start([]);
+      expect(readFileSync(user.entry, "utf8")).not.toContain("Action");
+    });
+
     test("install, start, upgrade in place and uninstall, keeping the updater's folders and the app's data", async () => {
       const user = userHome();
       const installed = runScript(shell, join(await unpacked("board 1"), "install.sh"), allowRoot, user.env);

@@ -19,21 +19,7 @@ import { shareExtension } from "../lib/share-extension.ts";
 import type { SigningIdentity } from "../lib/signing.ts";
 import { stripSwift } from "../lib/symbols.ts";
 import { widgetExtension } from "../lib/widget-extension.ts";
-
-//? What Xcode passes as -const-gather-protocols-file: the conformances whose constant values App Intents reads.
-const INTENT_PROTOCOLS = [
-  "AppIntent",
-  "SetValueIntent",
-  "AppEntity",
-  "TransientEntity",
-  "AppEnum",
-  "EntityQuery",
-  "DynamicOptionsProvider",
-  "AppShortcutsProvider",
-  "AppIntentsPackage",
-  "ControlConfigurationIntent",
-  "WidgetConfigurationIntent",
-];
+import { constValueFlags, intentsMetadata } from "./ios-intents.ts";
 
 /** The extensions this app's settings ask for. */
 export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManifest>[]): IosExtension[] {
@@ -146,7 +132,8 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
     buildEnvironment,
   };
   writeFileSync(join(path, "Info.plist"), toPlist(extensionInfoPlist(info, extension)));
-  if (extension.appIntents) await intentsMetadata({ ...build, extension, appex: path, gen, sources, constValues });
+  if (extension.appIntents)
+    await intentsMetadata({ ...build, module: extension.module, bundle: path, gen, sources, constValues });
   writeFileSync(
     join(path, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: `the ${label}`, apis: extension.privacyApis }])),
@@ -155,69 +142,6 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
   if (!device)
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", path], { echo: false });
   return { extension, path };
-}
-
-function constValueFlags(gen: string, constValues: string): string[] {
-  const protocols = join(gen, "const_extract_protocols.json");
-  writeFileSync(protocols, JSON.stringify(INTENT_PROTOCOLS));
-  return [
-    "-emit-const-values-path",
-    constValues,
-    "-Xfrontend",
-    "-const-gather-protocols-file",
-    "-Xfrontend",
-    protocols,
-  ];
-}
-
-//? Without Metadata.appintents in the extension the system cannot run a button's or a control's intent: Xcode
-//? writes it with this tool from the compiler's constant values, and so does this build.
-async function intentsMetadata(
-  input: ExtensionBuild & { extension: IosExtension; appex: string; sources: string[]; constValues: string },
-) {
-  const sourceList = join(input.gen, "sources.txt");
-  const constList = join(input.gen, "constvalues.txt");
-  writeFileSync(sourceList, `${input.sources.join("\n")}\n`);
-  writeFileSync(constList, `${input.constValues}\n`);
-  const swiftc = (await execOrThrow(["xcrun", "--find", "swiftc"], { echo: false })).stdout.trim();
-  const toolchain = swiftc.replace(/\/usr\/bin\/swiftc$/, "");
-  const xcodeBuild =
-    typeof input.appInfo.DTXcodeBuild === "string"
-      ? input.appInfo.DTXcodeBuild
-      : (/Build version (\S+)/.exec((await execOrThrow(["xcodebuild", "-version"], { echo: false })).stdout)?.[1] ??
-        "");
-  await execOrThrow(
-    [
-      "xcrun",
-      "appintentsmetadataprocessor",
-      "--output",
-      input.appex,
-      "--toolchain-dir",
-      toolchain,
-      "--module-name",
-      input.extension.module,
-      "--sdk-root",
-      input.sdk,
-      "--xcode-version",
-      xcodeBuild,
-      "--platform-family",
-      "iOS",
-      "--deployment-target",
-      String(input.appInfo.MinimumOSVersion),
-      "--target-triple",
-      input.target,
-      "--binary-file",
-      join(input.appex, input.extension.module),
-      "--source-file-list",
-      sourceList,
-      "--swift-const-vals-list",
-      constList,
-      "--compile-time-extraction",
-      "--deployment-aware-processing",
-      "--no-app-shortcuts-localization",
-    ],
-    { echo: false },
-  );
 }
 
 export interface ExtensionSigning {

@@ -244,6 +244,7 @@ export interface AkanNativeConfig {
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
     incoming?: IncomingConfig;
+    shortcuts?: ShortcutConfig[];
     appGroup?: string;
     splash?: {
         backgroundColor?: string | {
@@ -282,6 +283,7 @@ export interface AppFeatures {
     localNetwork: boolean;
     incoming?: boolean;
     documents?: boolean;
+    shortcuts?: boolean;
 }
 
 /** @internal */
@@ -379,6 +381,8 @@ export interface LocalNetworkConfig {
     services?: string[];
 }
 
+export type LocalText = Record<string, string> | string;
+
 export type NativeValue = NativeValue[] | boolean | number | string | {
     [key: string]: NativeValue;
 };
@@ -395,6 +399,17 @@ export interface PermissionContribution {
 }
 
 export type ScopeEntry = Record<string, string>;
+
+export interface ShortcutConfig {
+    id: string;
+    title: LocalText;
+    icon?: {
+        image?: string;
+        symbol?: string;
+    };
+    url: string;
+    phrases?: Record<string, string[]>;
+}
 
 /** @internal */
 export declare const WATCHDOG_DEFAULTS: {
