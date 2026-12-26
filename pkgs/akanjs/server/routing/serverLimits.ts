@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { ArrivingBody } from "./arrivingBody";
 import { isDevHosted } from "./devBuild";
 
 type Env = Record<string, string | undefined>;
@@ -55,17 +56,18 @@ export class ServerLimits {
   }
 
   //? Bun counts a pending handler as idle; set back before the answer is written, the limit still bounds keep-alive.
+  //? What is left of the body is the caller's to send, so reading it from `body` sets the limit while it is waited for.
   static async holdOpen<T extends Response | undefined>(
     server: Pick<Bun.Server<unknown>, "timeout">,
     req: Request,
     idleTimeout: number,
-    handle: () => T | Promise<T>,
+    handle: (body: ArrivingBody | null) => T | Promise<T>,
   ): Promise<T> {
-    if (!idleTimeout) return await handle();
+    if (!idleTimeout) return await handle(ArrivingBody.of(req));
     server.timeout(req, 0);
     let upgraded = false;
     try {
-      const response = await handle();
+      const response = await handle(ArrivingBody.of(req, (waits) => server.timeout(req, waits ? idleTimeout : 0)));
       upgraded = response === undefined;
       return response;
     } finally {

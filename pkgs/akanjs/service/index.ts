@@ -4,6 +4,7 @@ export * from "./agentAccounts";
 export { AgentKept } from "./agentKept";
 export * from "./agentLoop/agentLoopTypes";
 export * from "./agentMeter";
+export * from "./agentRelayFiles";
 export * from "./agentRelayPolicy";
 export { AgentSecret } from "./agentSecret";
 export * from "./base.service";
@@ -70,6 +71,7 @@ export {
   type LlmAdaptor,
   LlmAdaptorRole,
   LlmContext,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   LlmOverflow,

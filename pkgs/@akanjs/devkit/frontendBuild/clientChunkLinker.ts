@@ -3,6 +3,7 @@ import { BundledChunk, type ChunkBinding, type ChunkImport } from "./bundledChun
 import { ChunkJoiner } from "./chunkJoiner";
 import { ChunkLoads } from "./chunkLoads";
 import { ChunkMergePlan } from "./chunkMergePlan";
+import { ChunkMinifier } from "./chunkMinifier";
 import { ChunkRoutes, type LoadedRoutes } from "./chunkRoutes";
 import type { MetafileInput, MetafileOutput } from "./clientBuildTypes";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
@@ -45,6 +46,10 @@ interface BuiltChunk {
   source: string;
   read: BundledChunk;
   info: MetafileOutput;
+  /** As served, so with short names. */
+  bytes: number;
+  /** False for a file that has to stay one of its own, or that Bun left nothing in. */
+  joins: boolean;
   /** What its code takes from other chunks: of a root, only what the code left in the root's own file uses. */
   imports: ChunkImport[];
   /** Every chunk that has to run before this one, in the order they run. */
@@ -98,18 +103,23 @@ export class ClientChunkLinker {
   async #read(): Promise<void> {
     const { outputs, roots } = this.#input;
     const files = [...outputs.keys()].filter((file) => file.endsWith(".js"));
-    const sources = await Promise.all(files.map((file) => Bun.file(file).text()));
+    const written = await Promise.all(files.map((file) => Bun.file(file).text()));
+    const short = this.#input.minify ? await ChunkMinifier.minify(written) : written;
     files.forEach((file, index) => {
       const info = outputs.get(file);
-      const source = sources[index];
-      if (!info || source === undefined) return;
+      const [whole, served] = [written[index], short[index]];
+      if (!info || whole === undefined || served === undefined) return;
+      const isKept = info.entryPoint !== undefined || whole.includes("import.meta");
+      const source = isKept ? served : whole;
       const read = BundledChunk.read(source, (specifier) => this.#chunkOf(file, specifier));
       const imports = !roots.has(file)
         ? read.imports
         : read.imports
             .map(({ chunk, bindings }) => ({ chunk, bindings: bindings.filter(({ local }) => read.uses(local)) }))
             .filter(({ bindings }) => bindings.length > 0);
-      this.#built.set(file, { file, source, read, info, imports, first: [] });
+      const bytes = Buffer.byteLength(served);
+      const joins = !isKept && whole.trim() !== "";
+      this.#built.set(file, { file, source, read, info, bytes, joins, imports, first: [] });
     });
     for (const built of this.#built.values()) {
       const { file, info, read } = built;
@@ -219,16 +229,21 @@ export class ClientChunkLinker {
   async #join(): Promise<void> {
     const routes = this.#routesByChunk();
     const groups = ChunkMergePlan.of(
-      [...this.#built.values()].map(({ file, source, read, info }) => ({
+      [...this.#built.values()].map(({ file, read, info, bytes, joins }) => ({
         chunk: file,
-        key: this.#graph.firstIn(file) ?? path.basename(file),
-        bytes: info.bytes ?? source.length,
+        //? Bun's own helpers are no module's code, and their file is named by a hash of the ones the app needs.
+        key: this.#graph.firstIn(file) ?? info.entryPoint ?? "bun",
+        bytes,
         ...(routes.get(file) ?? { first: new Set<string>(), later: new Map<string, Set<string>>() }),
-        joins: !info.entryPoint && !source.includes("import.meta"),
+        joins,
         outside: read.outside,
       })),
       (chunk) => this.#mustRunBefore(chunk),
     );
+    if (this.#input.minify) {
+      const grouped = new Set(groups.flat());
+      for (const { file, joins } of this.#built.values()) if (joins && !grouped.has(file)) groups.push([file]);
+    }
     if (groups.length === 0) return;
     const ordered = groups.map((members) => this.#inRunOrder(members));
     const joined = await ChunkJoiner.join(ordered, {

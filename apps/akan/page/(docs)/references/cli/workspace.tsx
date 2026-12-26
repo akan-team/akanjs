@@ -213,6 +213,13 @@ export default page()
         }),
       },
       {
+        name: "akan.file.ignored",
+        desc: l.trans({
+          en: "A source file or an `akan.baseline.json` that git ignores, so no other checkout gets it. The warning gives the line to add to `.gitignore`.",
+          ko: "git이 무시해 다른 체크아웃에 전해지지 않는 소스 파일이나 `akan.baseline.json`입니다. `.gitignore`에 더할 줄을 경고에 적어 줍니다.",
+        }),
+      },
+      {
         name: "akan.migration.missing",
         desc: l.trans({
           en: "A warning per stored field the branch renamed, gave another type or newly requires, compared with where it left the default branch. A migration added to the app's `script/migration/` ends it. A field that is only removed is not named, since nothing reads it. `--lint-only` skips the check.",

@@ -13,6 +13,7 @@ import { markFailureLogged } from "../common/loggedFailure";
 import { OutsideRefusal } from "../common/outsideRefusal";
 import { TraceContext } from "../common/TraceContext";
 import { type ErrorReportContext, ErrorReporting } from "./errorReporting";
+import { OwnCall } from "./ownCall";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { SignalFailure } from "./SignalFailure";
 import { SpanExport } from "./spanExport";
@@ -532,7 +533,12 @@ registerLogContextReader(() => {
   };
 });
 refreshLoggerContextGate();
-TraceContext.registerOutboundReader(() => (als.getStore() ?? RequestTrace.current())?.traceparent);
+const openTrace = () => als.getStore() ?? RequestTrace.current();
+TraceContext.registerOutboundReader(() => openTrace()?.traceparent);
+TraceContext.registerOwnCallReader(() => {
+  const trace = openTrace();
+  return trace && OwnCall.mark(trace.traceId);
+});
 
 export const traceSpan = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
   const trace = getCurrentTrace();

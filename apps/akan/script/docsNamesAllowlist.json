@@ -218,5 +218,8 @@
   "privFile.purpose": "field of a model of libs/shared, whose source the workspace holds",
   "privFile.group": "field of a model of libs/shared, whose source the workspace holds",
   "restrictInfo.until": "field of libs/shared; the upgrade page names it as `RestrictInfo.until`",
-  "setDecorations": "native plugin call, documented on the native page by the plugin's name"
+  "setDecorations": "native plugin call, documented on the native page by the plugin's name",
+  "runTurn": "method the agent service calls for each turn of its loop; an app calls the loop",
+  "docker.env": "the env of docker in akan.config.ts, which the docs write as docker: { env }",
+  "NOT_ALLOWED": "code the sqlite plugin refuses a statement with, beside the sentence that says why"
 }
