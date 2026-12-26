@@ -2076,6 +2076,7 @@ export interface SqlDialect {
     docValuePlaceholder(): string;
     extract(path: ModelPathRef, kind?: PathKind): string;
     sumOf(path: ModelPathRef): string;
+    indexedSum?(path: ModelPathRef): IndexedSum;
     numberOf?(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): unknown;
@@ -2242,6 +2243,7 @@ export declare class SqliteDialect implements SqlDialect {
     docValuePlaceholder(): string;
     extract(path: ModelPathRef): string;
     sumOf(path: ModelPathRef): string;
+    indexedSum(path: ModelPathRef): IndexedSum;
     numberOf(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): any;
@@ -2293,6 +2295,7 @@ export interface StatementPlanner {
     declaresPath?(table: string, path: string): boolean;
     listsValues?(table: string, path: string): boolean;
     leadsIndex?(table: string, path: string): boolean;
+    holdsFields?(table: string, paths: readonly string[]): boolean;
     partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
@@ -3002,6 +3005,12 @@ interface IndexRoom {
     spare: number;
 }
 
+interface IndexedSum {
+    sql: string;
+    isOne: string;
+    isTrue: string;
+}
+
 interface InjectBuilderOptions<ReturnType> {
     generateFactory?: (options: any) => ReturnType;
     adaptor?: AdaptorCls;
@@ -3257,6 +3266,7 @@ declare class QueryCompiler {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
+    termsBy(terms: SortTerms): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
     propsOf(path: string): FieldProps | undefined;
@@ -3449,6 +3459,11 @@ declare const SolidQueue_base: import("..").AdaptorCls<{}, {
 }>;
 
 type SortOption = Record<string, -1 | 1> | null | undefined;
+
+type SortTerms = readonly (readonly [
+    path: string,
+    direction: -1 | 1
+])[];
 
 interface SqlFrag {
     sql: string;

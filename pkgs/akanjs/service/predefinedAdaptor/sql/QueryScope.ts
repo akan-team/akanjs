@@ -10,7 +10,7 @@ import { PLANNED_PER_RUN } from "./driver/postgres";
 import { FilterParts } from "./FilterParts";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import type { ListRoutes, Routes } from "./ListRoutes";
+import { ListRoutes, type Routes } from "./ListRoutes";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
 import { NewestMatches } from "./NewestMatches";
@@ -181,9 +181,10 @@ export class QueryScope {
     const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
     const order = this.#compiler.orderBy(keys);
-    const readBy = ({ sql, params }: SqlFrag, by = order) => ({
-      tail: `FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${by}${page.sql}`,
-      args: [...params, ...page.params],
+    const table = quoteIdent(this.#table);
+    const readBy = ({ sql, params }: SqlFrag, by = order, from: SqlFrag = { sql: table, params: [] }) => ({
+      tail: `FROM ${from.sql} WHERE ${sql} ORDER BY ${by}${page.sql}`,
+      args: [...from.params, ...params, ...page.params],
     });
     if (this.#dialect.name === "postgres") {
       //? Postgres walks along the sort only for one that names `removedAt`.
@@ -199,7 +200,11 @@ export class QueryScope {
         order: led,
         looksOnce: QueryScope.#ledRows * QueryScope.#passedPerLed,
         walk: () => readBy(filter, led),
-        through: () => readBy(filter),
+        through: (route) => {
+          if (!route.stretches) return readBy(filter);
+          const { sql, params } = ListRoutes.rowsOf(route, table, "*");
+          return readBy(filter, order, { sql: `(${sql}) AS ${table}`, params });
+        },
       });
     }
     const contested = QueryScope.#pathsOf(routes);
@@ -211,14 +216,15 @@ export class QueryScope {
         const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
         return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
       },
-      through: ({ held, rest }) => {
-        const { sql, params } = this.#filterOf(rest, {
+      through: (route) => {
+        const found = ListRoutes.rowsOf(route, table, "rowid");
+        const { sql, params } = this.#filterOf(route.rest, {
           unindexed: contested,
           live: QueryScope.#liveUnindexed,
         });
         return readBy({
-          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${sql}`,
-          params: [...held.params, ...params],
+          sql: `rowid IN (${found.sql}) AND ${sql}`,
+          params: [...found.params, ...params],
         });
       },
     });

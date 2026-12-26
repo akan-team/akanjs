@@ -382,6 +382,20 @@ export interface CompiledQuery {
 export interface AggregateSql extends SqlFrag {
   /** Whether it answers the same until something is written. */
   isSteady: boolean;
+  /** The same numbers from an index that holds the added field; its row says in `exact` whether they are. */
+  indexed?: IndexedAggregate;
+}
+
+export interface IndexedAggregate extends SqlFrag {
+  /** Each read of the statement by itself, beside the one it stands for. */
+  reads: { sql: string; plain: string }[];
+}
+
+/** A sum of what an index holds of a field, where a stored `true` is a 1 like any other. */
+export interface IndexedSum {
+  sql: string;
+  isOne: string;
+  isTrue: string;
 }
 
 export interface CompileContext {
@@ -431,6 +445,8 @@ export interface SqlDialect {
   extract(path: ModelPathRef, kind?: PathKind): string;
   /** The aggregate summing a stored number at `path`; a value that is not a number counts as nothing. */
   sumOf(path: ModelPathRef): string;
+  /** Absent where a sum opens the documents even with the field in an index. */
+  indexedSum?(path: ModelPathRef): IndexedSum;
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
   numberOf?(path: ModelPathRef): string;
   projectExpr(path: ModelPathRef): string;
