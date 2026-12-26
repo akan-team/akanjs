@@ -2,13 +2,17 @@ import { getMountPath } from "akanjs/base";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { DictionaryAsset, keptDictionaryModule, markOfOtherBuild } from "./dictionaryAsset";
 import { currentTextsUrlOf, lateTextsGlobal } from "./dictionaryTextGroup";
-import { goneTextsError, isOwnFetchFailure } from "./goneChunk";
+import { goneTextsError, isOwnFetchFailure, waitOrLineBack } from "./goneChunk";
 import { type Dictionary, TranslatorState } from "./translatorState";
 
 //? A request that never ends counts as one that failed.
 export const waitMs = 10_000;
 /** Between two tries for texts that do not come: doubled from the first to the longest. */
 export const againMs = { first: 500, longest: 8_000 };
+/** How long a request may send nothing: before its first piece, which a cold server is slow with, and between two. */
+export const silentMs = { first: 30_000, between: 10_000, longest: 60_000 };
+//? Doubled by each request that ends silent, up to the longest: a server slower than the limit would be cut at every try.
+let patience = 1;
 const opened = new Set<string>();
 const coming = new Map<string, Promise<void>>();
 const asking = new Map<string, Promise<unknown>>();
@@ -40,12 +44,19 @@ const bring = async (part: string): Promise<void> => {
   let known: unknown;
   for (let wait = againMs.first; ; wait = Math.min(wait * 2, againMs.longest)) {
     if (!(await failureOf(shownLangs().map((lang) => addPart(lang, part))))) return;
-    const failure = await failureOf(shownLangs().map(fill));
+    const texts = shownLangs().map(fill);
+    const failure = await failureOf(texts);
     if (!failure) return;
     //? A build from before that address, twice in a row: a rolling deploy may answer from it once.
     if (isOwnFetchFailure(failure) && isOwnFetchFailure(known)) throw failure;
     known = failure;
-    await new Promise((resolve) => setTimeout(resolve, wait));
+    //? Spread out: every tab one restart cut off would ask in the same moment. A request still open may end the wait.
+    const again = waitOrLineBack(wait * (0.5 + Math.random() / 2));
+    const areIn = Promise.all(texts).then(
+      () => true,
+      () => again,
+    );
+    if (await Promise.race([again, areIn])) return;
   }
 };
 
@@ -79,9 +90,9 @@ const askNewest = (lang: string): Promise<Dictionary> => {
     const decoder = new TextDecoder();
     let text = "";
     for (;;) {
-      heard();
       const piece = await reader?.read();
       if (!piece || piece.done) return JSON.parse(text + decoder.decode()) as Dictionary;
+      heard();
       text += decoder.decode(piece.value, { stream: true });
     }
   });
@@ -92,17 +103,21 @@ const unlessSilent = <Answer>(url: string, ask: (signal: AbortSignal, heard: () 
   new Promise<Answer>((resolve, reject) => {
     const request = new AbortController();
     let silence: ReturnType<typeof setTimeout> | undefined;
-    const end = () => {
-      reject(new ClientRuntimeError("dictionaryLate", `[dictionary] ${url} sent nothing for ${waitMs / 1_000} s`));
-      request.abort();
-    };
-    const heard = () => {
+    const allow = (ms: number) => {
+      const limitMs = Math.min(ms * patience, silentMs.longest);
       clearTimeout(silence);
-      silence = setTimeout(end, waitMs);
+      silence = setTimeout(() => {
+        patience *= 2;
+        reject(new ClientRuntimeError("dictionaryLate", `[dictionary] ${url} sent nothing for ${limitMs / 1_000} s`));
+        request.abort();
+      }, limitMs);
     };
-    heard();
-    void ask(request.signal, heard)
-      .then(resolve, reject)
+    allow(silentMs.first);
+    void ask(request.signal, () => allow(silentMs.between))
+      .then((answer) => {
+        patience = 1;
+        resolve(answer);
+      }, reject)
       .finally(() => {
         clearTimeout(silence);
         request.abort();
@@ -111,7 +126,8 @@ const unlessSilent = <Answer>(url: string, ask: (signal: AbortSignal, heard: () 
 
 /** The texts a navigation's response names, with those of the parts already open where its locale lacks them. */
 //? In at one stroke, once all are here or the wait is over: the page still on the screen may draw again before that.
-export const loadPage = async (urls: string | null): Promise<void> => {
+//? None of a navigation left meanwhile: the page drawn instead may be of the build before, whose texts these replace.
+export const loadPage = async (urls: string | null, isCurrent = () => true): Promise<void> => {
   if (!urls) return;
   const page = await DictionaryAsset.ask(urls);
   if (page.failed) throw page.failed.reason;
@@ -129,6 +145,7 @@ export const loadPage = async (urls: string | null): Promise<void> => {
   const parts = new Set(opened);
   if (parts.size && (await failureOf([...parts].map(bringPart))) && !page.finds(markOfOtherBuild))
     await failureOf([bringNewest()]);
+  if (!isCurrent()) return;
   isIn = true;
   for (const put of here) put();
   for (const part of opened) if (!parts.has(part)) void bringPart(part).catch(() => undefined);

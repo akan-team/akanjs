@@ -155,6 +155,9 @@ export class DictionaryAsset {
       return true;
     }
     const base = {};
+    const { formerByLang, langDictionaryMap } = translator;
+    const shown = langDictionaryMap.get(lang);
+    if (shown) formerByLang.set(lang, DictionaryPart.mergeNode(formerByLang.get(lang) ?? {}, shown) as Dictionary);
     TranslatorState.replace(lang, base, parts, table);
     const merged = DictionaryPart.merge(lang, url, dictionary, base);
     if (merged) DictionaryAsset.#markGroups(base, groups);

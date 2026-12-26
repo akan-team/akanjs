@@ -211,13 +211,12 @@ async function fetchRsc(
   }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
-  const dictionaryReady = LateTexts.loadPage(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
-    (error: unknown) => {
-      throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
-    },
-  );
-  void dictionaryReady.then(loadLaterDictionaries, () => undefined);
   const res = responseResult.response;
+  const texts = res.headers.get(AKAN_RSC_DICTIONARY_HEADER);
+  const dictionaryReady = LateTexts.loadPage(texts, shouldApplyNavigation).catch((error: unknown) => {
+    throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
+  });
+  void dictionaryReady.then(loadLaterDictionaries, () => undefined);
   if (getRscPayloadStream(res) && !isFlightResponse(res)) throw new RscFetchFailed(res.status, { isForeign: true });
   const body = res.body ? rscBodyOf(res.body, { signal: options.signal, ...options.line }) : null;
   if (body) ({ whole } = body);
