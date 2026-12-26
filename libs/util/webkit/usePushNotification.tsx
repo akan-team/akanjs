@@ -10,6 +10,7 @@ import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import { type PushEnvironment, type PushFailure, PushSupport } from "../common/pushSupport";
 import { getPushDeviceId } from "./pushDeviceId";
+import { untilWorkerStarts } from "./untilWorkerStarts";
 import { WebPushButtons } from "./webPushButtons";
 
 export type PushNotificationPlatform = "web" | "ios" | "android" | "macos" | "windows" | "linux";
@@ -229,6 +230,7 @@ const getWebToken = async (): Promise<PushToken | undefined> => {
   if (!messaging) return undefined;
   const [, { getToken }] = await loadFirebase();
   const serviceWorkerRegistration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  await untilWorkerStarts(serviceWorkerRegistration);
   const token = await getToken(messaging, { vapidKey: firebaseConfig.vapidKey, serviceWorkerRegistration });
   await initForegroundDisplay(messaging, serviceWorkerRegistration);
   if (!token) return undefined;
