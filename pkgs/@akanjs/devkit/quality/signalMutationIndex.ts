@@ -10,7 +10,7 @@ interface EndpointShape {
 
 export class SignalMutationIndex {
   //? As the client generates them: `update<Model>(id, data, option?)`, `uploadFiles(files, type, parentId?, option?)`.
-  static #uploadFiles: EndpointShape = { kind: "mutation", argCount: 3 };
+  static readonly #uploadArgCount = 3;
   static #generatedArgCounts = [
     ["createModel", 1],
     ["updateModel", 2],
@@ -24,19 +24,21 @@ export class SignalMutationIndex {
     for (const { file, sourceFile } of sourceFiles) {
       if (!/^(apps|libs)\/[^/]+\/lib\/.+\.signal\.ts$/.test(file)) continue;
       const owner = file.split("/").slice(0, 2).join("/");
-      const shapes = this.#shapesByOwner.get(owner) ?? new Map([["uploadFiles", SignalMutationIndex.#uploadFiles]]);
+      const shapes = this.#shapesByOwner.get(owner) ?? new Map<string, EndpointShape>();
       SignalMutationIndex.#collect(SignalMutationIndex.#reader.read(sourceFile, owner), shapes);
       this.#shapesByOwner.set(owner, shapes);
     }
   }
 
+  //? Not `uploadFiles`: an upload control in `ui/` sends the file and hands it on, and the form's save is the write.
   isMutation(consumerFile: string, name: string) {
     return this.#shapeOf(consumerFile, name)?.kind === "mutation";
   }
 
-  /** Where a call to the mutation passes its `FetchPolicy`: the argument right after the ones it declares. */
+  /** Where a call no render may send, an upload too, passes its `FetchPolicy`: right after its own arguments. */
   policyIndexOf(consumerFile: string, name: string): number | null {
     const shape = this.#shapeOf(consumerFile, name);
+    if (!shape && name === "uploadFiles") return SignalMutationIndex.#uploadArgCount;
     return shape?.kind === "mutation" ? shape.argCount : null;
   }
 

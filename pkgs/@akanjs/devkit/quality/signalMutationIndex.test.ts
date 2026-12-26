@@ -82,6 +82,22 @@ export class ItemEndpoint extends endpoint(srv.item, ({ query, mutation }) => ({
     expect(policyOf("unknownItem")).toBeNull();
   });
 
+  test("keeps an upload out of the writes, and leaves the name to an app's own endpoint", () => {
+    const upload = (verb: string) =>
+      fileOf(
+        "apps/demo/lib/item/item.signal.ts",
+        `export class ItemEndpoint extends endpoint(srv.item, ({ ${verb} }) => ({ uploadFiles: ${verb}(Int, { guards: [User] }).param("itemId", ID).exec(() => 0) })) {}`,
+      );
+    const page = "apps/demo/page/x.tsx";
+    const answersOf = (index: SignalMutationIndex) => [
+      index.isMutation(page, "uploadFiles"),
+      index.policyIndexOf(page, "uploadFiles"),
+    ];
+    expect(answersOf(new SignalMutationIndex([ticketSignal]))).toEqual([false, 3]);
+    expect(answersOf(new SignalMutationIndex([upload("mutation")]))).toEqual([true, 1]);
+    expect(answersOf(new SignalMutationIndex([upload("query")]))).toEqual([false, null]);
+  });
+
   test("reads a builder given as one parameter and a block body", () => {
     const signal = fileOf(
       "libs/shared/lib/_util/util.signal.ts",
