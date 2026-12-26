@@ -1,7 +1,8 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
 import { memo } from "react";
-import { type AgentProgressReport, AgentSession, type ChatMessage, type ToolCallResult } from "use-agentic";
+import type { AgentProgressReport, ChatMessage, ToolCallResult } from "use-agentic";
+import { askUserTool } from "use-agentic/wire";
 import { createOverridable } from "../UiOverride";
 import { Chips } from "./Attach";
 import Markdown from "./Markdown";
@@ -36,7 +37,7 @@ const Ask = ({ args, result }: AskProps) => {
         <span className="max-w-[85%] self-end rounded-box bg-primary/10 px-3 py-1 text-sm">{answered}</span>
       ) : null}
       {!answered && result.error ? (
-        <span className="self-end text-[10px] text-foreground/50">{result.error}</span>
+        <span className="self-end text-[10px] text-foreground/60">{result.error}</span>
       ) : null}
     </div>
   );
@@ -47,7 +48,7 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
   if (message.summary)
     return (
       <details className={cn("rounded-box border border-border bg-muted/60 px-3 py-2", className)}>
-        <summary className="cursor-pointer text-xs text-foreground/50">{l("base.agentSummary")}</summary>
+        <summary className="cursor-pointer text-xs text-foreground/60">{l("base.agentSummary")}</summary>
         <p className="mt-2 text-xs whitespace-pre-wrap text-foreground/70">{message.text}</p>
       </details>
     );
@@ -75,7 +76,7 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
       {message.text ? <Markdown className="text-sm">{message.text}</Markdown> : null}
       {(message.toolCalls ?? []).flatMap((call) => {
         const result = results?.get(call.id);
-        if (call.name !== AgentSession.askUserTool.name)
+        if (call.name !== askUserTool.name)
           return [
             <ToolRow
               key={call.id}

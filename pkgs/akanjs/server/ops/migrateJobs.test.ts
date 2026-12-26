@@ -30,6 +30,7 @@ describe("MigrateJobs", () => {
     });
     expect(MigrateJobs.requestOf({ id: "j3", action: "list" }, "u1")).toMatchObject({ argv: ["list", "--json"] });
     expect(MigrateJobs.requestOf({ id: "j4", action: "indexes" }, "u1")).toMatchObject({ argv: ["indexes", "--json"] });
+    expect(MigrateJobs.requestOf({ id: "j6", action: "check" }, "u1")).toMatchObject({ argv: ["check", "--json"] });
     expect(MigrateJobs.requestOf({ id: "j5", action: "prune-indexes" }, "u1")).toMatchObject({
       argv: ["prune-indexes", "--actor=u1", "--json"],
     });

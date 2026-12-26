@@ -40,6 +40,7 @@
     "audit:deps": "bun infra/test/runDependencyAudit.ts",
     "audit:native": "bun infra/test/runNativeLockAudit.ts",
     "error:codes": "bun pkgs/@akanjs/devkit/docs/errorCodeReference.ts && bun apps/akan/script/generateErrorCodes.ts && bun run akan agent install",
+    "docs:files": "bun apps/akan/script/generateLlms.ts && bun apps/akan/script/generateDocsSearch.ts",
     "agent:budget": "bun run akan agent install && bun pkgs/@akanjs/cli/agent/agentDocBudget.ts",
     "health": "bun infra/test/runHealth.ts",
     "akan": "bun pkgs/@akanjs/cli/build.ts && bun dist/pkgs/@akanjs/cli/index.js",
@@ -83,7 +84,6 @@
     "use-agentic": "workspace:*"
   },
   "dependencies": {
-    "@aws-sdk/client-cloudfront": "^3.1049.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",

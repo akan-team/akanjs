@@ -1,5 +1,5 @@
 import path from "node:path";
-import { type Dictionary, Translator } from "akanjs/client";
+import type { Dictionary } from "akanjs/client";
 import type { AkanI18nConfig } from "akanjs/common";
 import type { DictAsset } from "akanjs/server/buildContract";
 import type { App } from "../command";
@@ -65,7 +65,7 @@ export class DictionaryAssetBuilder {
     const allDictionary = await DictionaryFileSource.loadAll(this.#app);
     if (!allDictionary) return { assets: {} };
     const locales: LocalePages[] = i18n.locales.map((lang) => {
-      const dictionary = Translator.fillFromDefault(allDictionary, lang, i18n.defaultLocale);
+      const dictionary = DictionaryFileSource.ofLocale(allDictionary, lang, i18n.defaultLocale);
       const split = splitApi ? DictionaryAssetBuilder.splitApi(dictionary) : { page: dictionary, api: {} };
       return { lang, ...split, texts: DictionaryTextGroups.of(split.page) };
     });

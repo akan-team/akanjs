@@ -792,7 +792,7 @@ export class UtilStore extends store("util" as const, () => ({
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/_shared/shared.store.ts"
-              code={`import { saveRefreshToken } from "@libs/shared/webkit";
+              code={`import { dropRefreshTokens, forgetHomeSession, loadRefreshToken } from "@libs/shared/webkit";
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { router, setAuth } from "akanjs/client";
 import { store } from "akanjs/store";
@@ -805,11 +805,18 @@ export class SharedStore extends store("shared" as const, () => ({
   // state
 })) {
   async logout() {
-    const { jwt } = await fetch.signoutUser(await loadPushDeviceId());
+    const { jwt } = await fetch.signoutUser(
+      await loadPushDeviceId(),
+      await loadRefreshToken("user"),
+      await loadRefreshToken("admin"),
+    );
     setAuth({ jwt });
-    await saveRefreshToken("user", null);
-    (this as unknown as RootStore).set({ me: new cnst.Admin(), self: new cnst.User() });
-    void (this as unknown as RootStore).getSelf({ jwt });
+    await dropRefreshTokens();
+    await forgetHomeSession("user");
+    await forgetHomeSession("admin");
+    const root = this as unknown as RootStore;
+    root.set({ me: new cnst.Admin(), self: new cnst.User() });
+    void root.getSelf({ jwt });
     router.refresh();
   }
 }`}
