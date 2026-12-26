@@ -4,12 +4,11 @@
 //!   camera.request → shows the system prompt if undetermined, then {"status": …}
 
 use block2::RcBlock;
-use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::runtime::{AnyClass, Bool};
 use objc2::msg_send;
 use objc2_foundation::NSString;
 
-use crate::json;
+use crate::{frameworks, json};
 
 #[link(name = "AVFoundation", kind = "framework")]
 extern "C" {
@@ -21,22 +20,13 @@ fn status() -> Result<isize, String> {
   Ok(unsafe { msg_send![device, authorizationStatusForMediaType: AVMediaTypeVideo] })
 }
 
-/// Asking without NSCameraUsageDescription gets the app killed by TCC (same check as the iOS plugin).
-fn has_usage_description() -> bool {
-  let Some(bundle_class) = AnyClass::get(c"NSBundle") else { return false };
-  let bundle: Retained<AnyObject> = unsafe { msg_send![bundle_class, mainBundle] };
-  let key = NSString::from_str("NSCameraUsageDescription");
-  let value: Option<Retained<AnyObject>> = unsafe { msg_send![&*bundle, objectForInfoDictionaryKey: &*key] };
-  value.is_some()
-}
-
 /// Handles `camera.*` ops; false for anything else. The answer goes through `crate::reply`.
 pub fn shell_op(id: u64, json_text: &str) -> bool {
   let Ok(cmd) = json::parse(json_text) else { return false };
   match cmd.get("op").and_then(|v| v.as_str()) {
     Some("camera.status") => crate::reply(id, status().map(|s| format!(r#"{{"status":{s}}}"#))),
     Some("camera.request") => {
-      if !has_usage_description() {
+      if !frameworks::has_usage_text("NSCameraUsageDescription") {
         crate::reply(id, Err("Info.plist has no NSCameraUsageDescription".into()));
         return true;
       }

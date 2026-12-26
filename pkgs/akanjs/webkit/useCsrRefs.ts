@@ -10,13 +10,20 @@ import type {
 } from "akanjs/client";
 import { useRef } from "react";
 
+export interface WaitingNavigation {
+  kind: "push" | "replace";
+  href: string;
+  options?: RouteOptions;
+  isPressed: boolean;
+}
+
 export const useCsrRefs = () => {
   const pageStateByPathRef = useRef(new Map<string, PageState>());
   const navigationIntentId = useRef(0);
   const transitionPlanId = useRef(0);
   const navigationLocked = useRef(false);
   const pendingNavigation = useRef<NavigationIntent | null>(null);
-  const waitingNavigation = useRef<{ kind: "push" | "replace"; href: string; options?: RouteOptions } | null>(null);
+  const waitingNavigation = useRef<WaitingNavigation | null>(null);
   const renderCountRef = useRef(0);
   const basePageStateMap = useRef(new WeakMap<PathRoute, PathRoute["pageState"]>());
   const topSafeAreaRef = useRef<HTMLDivElement>(null);

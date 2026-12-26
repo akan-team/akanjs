@@ -2,6 +2,7 @@
 import { cn, fetch, usePage } from "akanjs/client";
 import { capitalize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
+import type { SliceMeta } from "akanjs/fetch";
 import { useEffect, useId, useMemo, useState } from "react";
 import { AiOutlineClose, AiOutlineSearch } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
@@ -9,11 +10,24 @@ import { joinIds, useControlName } from "../controlName";
 import { useRelationWindow } from "../Field/useRelationWindow";
 import { LoadFailed } from "../Load/LoadFailed";
 import { Modal } from "../Modal";
+import Arg from "../Signal/Arg";
 import { dictLabel } from "./dataText";
-import { isReadyQuery, QueryMakerArgs, QueryMakerKey, type ResolvedQuerySetting, useQueryMaker } from "./QueryMaker";
+import { QueryMakerKey } from "./QueryMakerKey";
 import { RefPickerRows, type RefRow } from "./RefPickerRows";
+import {
+  defaultArg,
+  isReadyQuery,
+  type QueryMakerState,
+  type ResolvedQuerySetting,
+  useQueryMaker,
+} from "./useQueryMaker";
 import "../modelRuntime";
 
+interface QueryMakerArgsProps {
+  className?: string;
+  slice: SliceMeta;
+  state: QueryMakerState;
+}
 interface RefPickerProps {
   className?: string;
   /** The model this id points at, named by the filter arg's `ref`. */
@@ -23,6 +37,40 @@ interface RefPickerProps {
 }
 
 const pageSize = 20;
+
+export const QueryMakerArgs = ({ className, slice, state }: QueryMakerArgsProps) => {
+  const { l } = usePage();
+  const { args, setting, setArg } = state;
+  if (!args.length) return null;
+  return (
+    <div className={cn("mb-4 flex w-full flex-col gap-1 rounded-box border border-border p-3", className)}>
+      {args.map((arg, idx) => {
+        // An id the filter declared against a model is picked from that model, not typed as hex. The picker
+        // runs the same maker against the ref's own filters, so a ref of a ref keeps nesting.
+        const ref = arg.ref && fetch.slice[arg.ref] ? arg.ref : undefined;
+        return (
+          <Arg.Query
+            key={arg.name}
+            endpointKey={setting.queryKey}
+            arg={arg}
+            label={dictLabel(l._, `${slice.refName}.query.${setting.queryKey}.arg.${arg.name}`, arg.name)}
+            value={setting.args[idx] ?? defaultArg(arg)}
+            onChange={(value: unknown) => {
+              setArg(idx, value);
+            }}
+            renderScalar={
+              ref
+                ? (value: string | null, onChange: (value: string | null) => void) => (
+                    <RefPicker refName={ref} value={value} onChange={onChange} />
+                  )
+                : undefined
+            }
+          />
+        );
+      })}
+    </div>
+  );
+};
 
 // Rows stay local, not in the ref model's singleton store, which would overwrite the listing on screen (or a picker
 // inside a picker). The search is the ref's Admin-guarded root slice, so this is for admin surfaces.

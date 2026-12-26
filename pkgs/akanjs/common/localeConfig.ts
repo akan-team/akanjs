@@ -10,6 +10,8 @@ export interface AkanI18nConfig {
    * Accept-Language; `"as-needed"` serves the default locale's pages unprefixed, so a single-locale app has no prefix.
    */
   localePrefix?: AkanLocalePrefix;
+  /** The one clock of pages, `dayjs`, cron and backups, as `"Asia/Seoul"`. Unset, a page keeps the visitor's. */
+  timeZone?: string;
 }
 
 /** @internal */

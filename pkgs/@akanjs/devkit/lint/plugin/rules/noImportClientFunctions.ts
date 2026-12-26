@@ -12,6 +12,7 @@ const reactHooks = new Set([
   "useLayoutEffect",
   "useDebugValue",
 ]);
+const store = new Set(["st"]);
 
 export const noImportClientFunctions = defineRule(
   "error",
@@ -21,14 +22,14 @@ export const noImportClientFunctions = defineRule(
   },
   (context) => ({
     ImportDeclaration: (node) => {
-      const names = node.specifiers.map((specifier) => specifier.local);
-      if (sourceOf(node) === "react") {
-        const hook = names.find((name) => reactHooks.has(name.name));
-        if (hook) context.report({ node: hook, messageId: "hook" });
-        return;
-      }
-      const store = names.find((name) => name.name === "st");
-      if (store) context.report({ node: store, messageId: "store" });
+      const imported = (names: ReadonlySet<string>) =>
+        node.specifiers.find((specifier) => {
+          if (specifier.type !== "ImportSpecifier") return false;
+          return names.has(specifier.imported.type === "Identifier" ? specifier.imported.name : "");
+        })?.local;
+      const isReact = sourceOf(node) === "react";
+      const taken = imported(isReact ? reactHooks : store);
+      if (taken) context.report({ node: taken, messageId: isReact ? "hook" : "store" });
     },
   }),
 );

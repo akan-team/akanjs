@@ -4,9 +4,9 @@ import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import { tempDirs, writeText as write } from "../test/testHelpers";
+import { isUseClient } from "../util/moduleSyntax";
 import { BarrelAnalyzer, type BarrelExportTarget } from "./barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "./barrelImportsPlugin";
-import { isUseClient } from "./moduleSyntax";
 import { scanUseClientExports, toClientReferencePath, transformUseClient } from "./rscUseClientTransform";
 import { createUseClientBundlePlugin } from "./useClientBundlePlugin";
 

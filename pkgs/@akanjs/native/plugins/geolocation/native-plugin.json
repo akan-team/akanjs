@@ -6,7 +6,12 @@
   "coalesce": ["position", "highAccuracyPosition"],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": { "windows": "web", "linux": "web" },
+  "desktop": { "macos": "./src/desktop.ts", "windows": "web", "linux": "web" },
+  "macos": {
+    "infoPlist": {
+      "NSLocationUsageDescription": "Show where you are."
+    }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "GeolocationPlugin",

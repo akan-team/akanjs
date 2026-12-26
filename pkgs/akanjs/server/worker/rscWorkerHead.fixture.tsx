@@ -32,6 +32,12 @@ export const pages: PagesContext = {
       .head(headOf("faded"))
       .render(() => <p>faded body</p>),
   }),
+  "./patient.tsx": async () => ({
+    default: page()
+      .config({ rscPatchHeadSafe: true, previousPageStays: "untilDrawn" })
+      .head(headOf("patient"))
+      .render(() => <p>patient body</p>),
+  }),
   "./wordy.tsx": async () => ({
     default: page()
       .config({ rscPatchHeadSafe: true })

@@ -12,9 +12,12 @@ const shell = {
   registered: 0,
   buttons: [] as unknown[],
   draws: undefined as string[] | undefined,
+  withDesktopPush: false,
+  connected: [] as unknown[],
   tokenListeners: [] as Array<
-    (token: { token: string; provider: "apns" | "fcm"; platform: "ios" | "android" }) => void
+    (token: { token: string; provider: "apns" | "fcm" | "akan"; platform: "ios" | "android" | "macos" }) => void
   >,
+  revokedListeners: [] as Array<() => void>,
 };
 const swMessageListeners: Array<(event: { data: unknown }) => void> = [];
 let firebaseImports = 0;
@@ -23,7 +26,8 @@ const tabs: ((payload: { messageId: string; notification: object; data?: object 
 mock.module("akanjs/client/native/push", () => ({
   pushDrawnSets: (buttons: object) => Object.keys(buttons).map((name) => ({ name, buttons: [] })),
   push: {
-    isSupported: () => page.__AKAN_NATIVE__?.platform === "ios",
+    isSupported: (method: string) =>
+      page.__AKAN_NATIVE__?.platform === "ios" ? method !== "connect" : shell.withDesktopPush,
     checkPermission: async () => ({ display: shell.display }),
     requestPermission: async () => {
       shell.requested += 1;
@@ -32,9 +36,21 @@ mock.module("akanjs/client/native/push", () => ({
     register: async (args?: { buttons?: unknown }) => {
       shell.registered += 1;
       shell.buttons.push(args?.buttons);
-      return { token: "apns-token", provider: "apns", platform: "ios", draws: shell.draws };
+      return page.__AKAN_NATIVE__?.platform === "macos"
+        ? { token: "hash", provider: "akan", platform: "macos" }
+        : { token: "apns-token", provider: "apns", platform: "ios", draws: shell.draws };
     },
-    listen: (_event: "token", listener: (typeof shell.tokenListeners)[number]) => {
+    unregister: async () => {
+      shell.registered = 0;
+    },
+    connect: async (args: unknown) => void shell.connected.push(args),
+    listen: (event: "token" | "revoked", listener: (typeof shell.tokenListeners)[number]) => {
+      if (event === "revoked") {
+        shell.revokedListeners.push(listener as () => void);
+        return () => {
+          shell.revokedListeners.length = 0;
+        };
+      }
       shell.tokenListeners.push(listener);
       return () => {
         shell.tokenListeners = shell.tokenListeners.filter((each) => each !== listener);
@@ -81,8 +97,17 @@ const hookOf = async (options?: PushRegisterOptions) => {
 
 afterEach(() => {
   instance += 1;
-  Object.assign(shell, { display: "granted", requested: 0, registered: 0, tokenListeners: [] });
-  Object.assign(shell, { buttons: [], draws: undefined });
+  Object.assign(shell, {
+    display: "granted",
+    requested: 0,
+    registered: 0,
+    buttons: [],
+    draws: undefined,
+    withDesktopPush: false,
+    connected: [],
+    tokenListeners: [],
+    revokedListeners: [],
+  });
   swMessageListeners.length = 0;
   firebaseImports = 0;
   tabs.length = 0;
@@ -286,6 +311,40 @@ describe("usePushNotification", () => {
     expect(await push.requestPermission()).toBe("denied");
     expect(await push.register()).toBeUndefined();
     expect(asked).toBe(0);
+  });
+
+  test("a desktop app with the push plugin registers, connects and hears of a token that is gone", async () => {
+    page.__AKAN_NATIVE__ = { platform: "macos" };
+    shell.withDesktopPush = true;
+    const push = await hookOf();
+    const { DesktopPush } = await import("./desktopPush");
+    let revoked = 0;
+    const leave = DesktopPush.onRevoked(() => {
+      revoked += 1;
+    });
+
+    expect(await push.getBlock()).toBeNull();
+    const { pushToken } = await push.enable();
+    expect(pushToken).toMatchObject({ token: "hash", provider: "akan", platform: "macos" });
+    await DesktopPush.connect("user-1");
+    expect(shell.connected).toEqual([{ url: expect.stringMatching(/^wss?:.+\/api\/ws$/), userId: "user-1" }]);
+    for (const listener of shell.revokedListeners) listener();
+    expect(revoked).toBe(1);
+    leave();
+    expect(shell.revokedListeners).toEqual([]);
+    await DesktopPush.forget();
+    expect(shell.registered).toBe(0);
+  });
+
+  test("a phone, a browser and a desktop shell without push are asked nothing of it", async () => {
+    const { DesktopPush } = await import("./desktopPush");
+    for (const platform of ["ios", "macos"] as const) {
+      page.__AKAN_NATIVE__ = { platform };
+      shell.registered = 1;
+      await DesktopPush.connect("user-1");
+      await DesktopPush.forget();
+      expect(shell).toMatchObject({ connected: [], registered: 1 });
+    }
   });
 
   describe("enable", () => {

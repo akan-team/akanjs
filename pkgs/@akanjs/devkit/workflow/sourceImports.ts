@@ -1,35 +1,37 @@
 import { compareImportNames, compareImportPaths } from "../templates/importOrder";
 import { lineEndAt, lineStartAt, spliceText } from "../transforms/sourceText";
+import { statementsIn } from "../util/moduleRecord";
 import { ts } from "../util/typescript";
 import { sourceFileFor } from "./sourceAst";
 
+export const importedValuesOf = (source: ts.SourceFile, moduleSpecifier: string) =>
+  statementsIn(source)
+    .filter(({ kind, isType, specifier }) => kind === "import" && !isType && specifier === moduleSpecifier)
+    .flatMap(({ names }) => names ?? [])
+    .filter(({ isType }) => !isType)
+    .map(({ local }) => local);
+
 export const ensureNamedImport = (content: string, moduleSpecifier: string, name: string) => {
   const source = sourceFileFor("source.ts", content);
-  const namedImport = findNamedImport(source, moduleSpecifier, { valueOnly: true });
-  if (!namedImport) return ensureImportDeclaration(content, moduleSpecifier, `{ ${name} }`);
-  if (namedImport.names.includes(name)) return content;
-  const nextElements = [...namedImport.elements, { name, text: name }].sort((a, b) =>
-    compareImportNames(a.name, b.name),
-  );
-  return spliceText(
-    content,
-    namedImport.namedBindingsStart,
-    namedImport.namedBindingsEnd,
-    `{ ${nextElements.map((element) => element.text).join(", ")} }`,
-  );
+  if (importedValuesOf(source, moduleSpecifier).includes(name)) return content;
+  const lists = namedImportsOf(source, moduleSpecifier).filter(({ isType }) => !isType);
+  const target = lists.find(namesIt(name)) ?? lists[0];
+  return target
+    ? withImportedName(content, target, name)
+    : ensureImportDeclaration(content, moduleSpecifier, `{ ${name} }`);
+};
+
+const withImportedName = (content: string, { elements, start, end }: NamedImport, name: string) => {
+  const listed = [...elements.filter((element) => element.name !== name), { name, text: name }]
+    .sort((a, b) => compareImportNames(a.name, b.name))
+    .map(({ text }) => text);
+  return spliceText(content, start, end, `{ ${listed.join(", ")} }`);
 };
 
 export const ensureImportDeclaration = (content: string, moduleSpecifier: string, clause: string) => {
   const line = `import ${clause} from "${moduleSpecifier}";`;
-  if (content.includes(line)) return content;
-  const source = sourceFileFor("source.ts", content);
-  const imports = source.statements
-    .filter((statement): statement is ts.ImportDeclaration => ts.isImportDeclaration(statement))
-    .flatMap((statement) =>
-      ts.isStringLiteral(statement.moduleSpecifier)
-        ? [{ specifier: statement.moduleSpecifier.text, start: statement.getStart(source), end: statement.getEnd() }]
-        : [],
-    );
+  const imports = statementsIn(sourceFileFor("source.ts", content)).filter(({ kind }) => kind === "import");
+  if (imports.some(({ start, end }) => content.slice(start, end) === line)) return content;
   const isRelative = (specifier: string) => specifier.startsWith(".");
   const peers = imports.filter((entry) => isRelative(entry.specifier) === isRelative(moduleSpecifier));
   const before = peers.find((entry) => compareImportPaths(entry.specifier, moduleSpecifier) > 0);
@@ -48,54 +50,49 @@ export const ensureImportDeclaration = (content: string, moduleSpecifier: string
 
 export const ensureBaseImport = (content: string, name: string) => ensureNamedImport(content, "akanjs/base", name);
 
-interface NamedImportLocator {
-  names: string[];
+export const ensureNamespaceImport = (
+  content: string,
+  moduleSpecifier: string,
+  name: string,
+  { isType = false }: { isType?: boolean } = {},
+) =>
+  statementsIn(sourceFileFor("source.ts", content)).some(
+    ({ kind, namespace }) => kind === "import" && namespace === name,
+  )
+    ? content
+    : ensureImportDeclaration(content, moduleSpecifier, `${isType ? "type " : ""}* as ${name}`);
+
+interface NamedImport {
+  isType: boolean;
   elements: { name: string; text: string }[];
-  namedBindingsStart: number;
-  namedBindingsEnd: number;
+  start: number;
+  end: number;
 }
 
-export const findNamedImport = (
-  source: ts.SourceFile,
-  moduleSpecifier: string,
-  { valueOnly = false }: { valueOnly?: boolean } = {},
-): NamedImportLocator | null => {
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    if (statement.moduleSpecifier.text !== moduleSpecifier) continue;
-    if (valueOnly && statement.importClause?.isTypeOnly) continue;
-    const namedBindings = statement.importClause?.namedBindings;
-    if (!namedBindings || !ts.isNamedImports(namedBindings)) continue;
-    return {
-      names: namedBindings.elements.map((element) => element.name.text),
-      elements: namedBindings.elements.map((element) => ({ name: element.name.text, text: element.getText(source) })),
-      namedBindingsStart: namedBindings.getStart(source),
-      namedBindingsEnd: namedBindings.getEnd(),
-    };
-  }
-  return null;
-};
+const namedImportsOf = (source: ts.SourceFile, moduleSpecifier: string): NamedImport[] =>
+  source.statements.flatMap((statement) => {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
+    const list = statement.importClause?.namedBindings;
+    if (statement.moduleSpecifier.text !== moduleSpecifier || !list || !ts.isNamedImports(list)) return [];
+    return [
+      {
+        isType: statement.importClause?.isTypeOnly ?? false,
+        elements: list.elements.map((element) => ({ name: element.name.text, text: element.getText(source) })),
+        start: list.getStart(source),
+        end: list.getEnd(),
+      },
+    ];
+  });
 
-export const ensureEnumImport = (content: string) => {
-  if (content.includes("enumOf")) return content;
-  const baseImport = /import \{ ([^{}]+) \} from "akanjs\/base";/.exec(content);
-  if (baseImport) {
-    const names = baseImport[1]?.split(",").map((name) => name.trim()) ?? [];
-    return content.replace(baseImport[0], `import { ${[...names, "enumOf"].sort().join(", ")} } from "akanjs/base";`);
-  }
-  return `import { enumOf } from "akanjs/base";\n${content}`;
-};
+const namesIt = (name: string) => (list: NamedImport) => list.elements.some((element) => element.name === name);
+
+export const ensureEnumImport = (content: string) => ensureBaseImport(content, "enumOf");
 
 export const ensureConstantTypeImport = (content: string, constantPath: string, typeName: string) => {
-  if (new RegExp(`import type \\{[^}]*\\b${typeName}\\b[^}]*\\} from "${constantPath}";`).test(content)) return content;
-  const importPattern = new RegExp(`import type \\{ ([^}]+) \\} from "${constantPath}";`);
-  const existingImport = content.match(importPattern);
-  if (existingImport !== null) {
-    const names = existingImport[1]?.split(",").map((name) => name.trim()) ?? [];
-    return content.replace(
-      existingImport[0],
-      `import type { ${[...names, typeName].sort().join(", ")} } from "${constantPath}";`,
-    );
-  }
-  return `import type { ${typeName} } from "${constantPath}";\n${content}`;
+  const lists = namedImportsOf(sourceFileFor("source.ts", content), constantPath);
+  if (lists.some(namesIt(typeName))) return content;
+  const target = lists.find(({ isType }) => isType);
+  return target
+    ? withImportedName(content, target, typeName)
+    : ensureImportDeclaration(content, constantPath, `type { ${typeName} }`);
 };

@@ -2,7 +2,7 @@ import { getEnv } from "akanjs/base";
 import { type AkanLocalePrefix, LocalePath, parseAkanI18nEnv } from "akanjs/common";
 import { Href } from "./href";
 import { getRequestOrigin } from "./requestRoute";
-import { getPathInfo, joinHref } from "./routePath";
+import { getPathInfo, joinHref, withoutNetworkPath } from "./routePath";
 
 const shouldExposeBasePath = () => getEnv().operationMode === "local";
 
@@ -36,6 +36,11 @@ export class RouterAddress {
   /** The route the browser shows at `href`, without its locale and basePath, as `/docs/1?tab=a`. */
   routeShown(href: string) {
     return joinHref(this.visiblePathInfo(href));
+  }
+
+  fullPath(pathname: string, withLang: boolean) {
+    const full = this.pathInfo(pathname).pathname;
+    return withLang ? full : withoutNetworkPath(full.slice(this.langSegment.length));
   }
 
   leavesOrigin(href: string) {

@@ -21,7 +21,8 @@ const USAGE_KEYS: Record<string, readonly string[]> = {
   contactsUsageDescription: ["NSContactsUsageDescription"],
   // iOS 11+ reads the AlwaysAndWhenInUse key; the Always key only serves iOS 10 and below.
   locationAlwaysUsageDescription: ["NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"],
-  locationWhenInUseUsageDescription: ["NSLocationWhenInUseUsageDescription"],
+  // macOS reads the second key only.
+  locationWhenInUseUsageDescription: ["NSLocationWhenInUseUsageDescription", "NSLocationUsageDescription"],
   microphoneUsageDescription: ["NSMicrophoneUsageDescription"],
   speechRecognitionUsageDescription: ["NSSpeechRecognitionUsageDescription"],
 };
@@ -123,7 +124,7 @@ const WEB_PERMISSIONS: Record<PermissionName, WebPermission> = {
   },
   location: {
     usageName: "locationWhenInUseUsageDescription",
-    // macOS WKWebView has no geolocation permission hook, so web location stays unavailable there.
+    // macOS WKWebView has no geolocation permission hook before macOS 27: the geolocation plugin brings its own text.
     macos: false,
     android: ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
     androidFeatures: ["android.hardware.location", "android.hardware.location.gps"],

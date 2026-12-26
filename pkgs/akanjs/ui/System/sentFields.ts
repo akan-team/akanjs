@@ -1,3 +1,5 @@
+import { AppDate } from "../../base/zonedDate";
+
 export type Field = Element & { value?: string; type?: string; form?: HTMLFormElement | null };
 
 export const textOf = (field: Field): string => field.value ?? field.textContent;
@@ -7,8 +9,10 @@ const plain = (text: string) =>
   /\p{L}/u.test(text) ? text.trim().toLowerCase() : text.replace(/\D/g, "") || text.trim();
 
 //? A date is sent as its moment, and its field holds the wall clock.
-const wallClockOf = (at: Date) =>
-  Number.isNaN(at.getTime()) ? "" : new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString();
+const wallClockOf = (at: Date) => {
+  if (process.env.AKAN_PUBLIC_TIME_ZONE) at = new AppDate(at);
+  return Number.isNaN(at.getTime()) ? "" : new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString();
+};
 
 const leavesOf = (sent: unknown): string[] => {
   if (sent === null || sent === undefined || ArrayBuffer.isView(sent)) return [];

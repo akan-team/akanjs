@@ -345,6 +345,20 @@ describe("DictionaryKeys", () => {
     expect(read(`import { Field } from "akanjs/ui/Constant";`).anyModule).toContain("Constant from akanjs/ui/Constant");
     expect(read(`import { Data, Field } from "akanjs/ui";`).anyModule).toBeNull();
     expect(read(`import type { Signal } from "akanjs/ui";`).anyModule).toBeNull();
+    for (const [source, surface] of [
+      ['export { Signal } from "akanjs/ui";', "Signal"],
+      ['export { Constant as Docs, Field } from "akanjs/ui";', "Constant"],
+      ['import * as Ui from "akanjs/ui";\nexport const Docs = () => <Ui.Signal.Doc.Zone />;', "Signal"],
+      ['export const Docs = lazy(() => import("akanjs/ui/Signal"));', "Signal"],
+      ['export const Docs = lazy(() => import("akanjs/ui").then(({ Constant }) => Constant.Doc));', "Constant"],
+    ] as const)
+      expect([source, read(source).anyModule]).toEqual([source, expect.stringContaining(`${surface} from akanjs/ui`)]);
+    for (const source of [
+      'export type { Signal } from "akanjs/ui";',
+      'export { Field } from "akanjs/ui";',
+      'import * as Ui from "akanjs/ui";\nexport const Name = () => <Ui.Field.Text />;',
+    ])
+      expect([source, read(source).anyModule]).toEqual([source, null]);
   });
 
   test("collects the class names a constant table maps to groups, the one-name props, and the API keys", () => {

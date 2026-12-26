@@ -29,6 +29,11 @@ export type PushButtons = Record<string, readonly [
     PushButton?
 ]>;
 
+export interface PushConnect {
+    url: string;
+    userId: string;
+}
+
 export interface PushDrawnButton {
     id: string;
     title: string;
@@ -46,6 +51,9 @@ export interface PushEvents {
     token: PushToken;
     received: PushMessage;
     action: PushAction;
+    revoked: {
+        token: string;
+    };
 }
 
 export interface PushMessage {
@@ -68,6 +76,7 @@ export interface PushNativeApi {
     }): Promise<PushToken>;
     unregister(): Promise<void>;
     setForegroundPresentation(args: PushPresentation): Promise<void>;
+    connect(args: PushConnect): Promise<void>;
 }
 
 export type PushPermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
@@ -85,7 +94,7 @@ export interface PushPresentationExcept {
     values: string[];
 }
 
-export type PushProvider = "apns" | "fcm";
+export type PushProvider = "akan" | "apns" | "fcm";
 
 export interface PushRegisterOptions {
     buttons?: PushButtons;
@@ -94,7 +103,7 @@ export interface PushRegisterOptions {
 export interface PushToken {
     token: string;
     provider: PushProvider;
-    platform: "android" | "ios";
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
     draws?: string[];
 }
 

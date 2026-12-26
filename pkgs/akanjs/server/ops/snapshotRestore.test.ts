@@ -363,7 +363,7 @@ describe("SnapshotRestore", () => {
       expect(readFileSync(live).equals(before)).toBe(true);
       const unknown = [
         [{ AKAN_DATABASE_MODE: "", AKAN_DATABASE_MODES: "single,cluster" }, "AKAN_DATABASE_MODE names neither"],
-        [{ AKAN_DATABASE_MODE: "clustr", AKAN_DATABASE_MODES: "cluster" }, 'not "clustr"'],
+        [{ AKAN_DATABASE_MODE: "clustr", AKAN_DATABASE_MODES: "cluster" }, "must be one of single"],
         [{ AKAN_DATABASE_MODE: "", AKAN_DATABASE_MODES: "cluster" }, "keeps its data in Postgres"],
       ] as const;
       for (const [modes, reason] of unknown) {

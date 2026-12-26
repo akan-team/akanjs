@@ -4,19 +4,23 @@ import { usePluginEvent } from "../../../packages/react/src/index.ts";
 // Remote notifications (akanjs readiness O6-2): APNs directly on iOS (no Firebase), Firebase Cloud
 // Messaging on Android (the pinned, opt-in FCM module: native/android/maven.lock.json). The server
 // sends to the token's provider: APNs with the app's .p8 key, FCM with the project's service account.
-// The web and desktops have none (UNSUPPORTED). Android needs android.googleServices
-// (google-services.json).
+// A desktop app has no such service: it keeps a connection of its own to the app's server (desktop.ts). The web has none
+// (UNSUPPORTED). Android needs android.googleServices (google-services.json).
 
 /** C1 permission states. Android reports "prompt-with-rationale" after one refusal. */
 export type PushPermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
-export type PushProvider = "apns" | "fcm";
+/** "akan": the app's own server, over the connection a desktop app keeps to it. */
+export type PushProvider = "apns" | "fcm" | "akan";
 
-/** Where the server sends: an APNs device token (hex) or an FCM registration token. */
+/**
+ * Where the server sends: an APNs device token (hex), an FCM registration token, or the SHA-256 of the key a desktop app
+ * keeps in the system's secret store, which no page ever sees.
+ */
 export interface PushToken {
   token: string;
   provider: PushProvider;
-  platform: "ios" | "android";
+  platform: "ios" | "android" | "macos" | "windows" | "linux";
   /**
    * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`. The server keeps it with the
    * token and sends a push as it always was to a device that does not name what it asks for.
@@ -54,6 +58,13 @@ export interface PushDrawnButton {
 export interface PushDrawnSet {
   name: string;
   buttons: PushDrawnButton[];
+}
+
+/** Whose messages a desktop app fetches, and where. */
+export interface PushConnect {
+  /** The server's WebSocket address, e.g. wss://example.com/api/ws. */
+  url: string;
+  userId: string;
 }
 
 export interface PushMessage {
@@ -104,6 +115,11 @@ export interface PushNativeApi {
    */
   unregister(): Promise<void>;
   setForegroundPresentation(args: PushPresentation): Promise<void>;
+  /**
+   * Desktop: opens the connection the messages arrive on, once the server has stored the token, and keeps it from then
+   * on, across restarts of the app and with no window open. Ends at unregister() and when the server lets the token go.
+   */
+  connect(args: PushConnect): Promise<void>;
 }
 
 export interface PushRegisterOptions {
@@ -121,7 +137,8 @@ export interface PushApi extends Omit<PushNativeApi, "register"> {
 
 export interface PushEvents {
   /**
-   * The token changed (FCM refreshes it; APNs after a restore). Send it to the server again. A change
+   * The token changed (FCM refreshes it; APNs after a restore; a desktop's when the app moved to another server). Send
+   * it to the server again. A change
    * while no page listened is kept (the latest, on Android across restarts too) and goes to the first listener.
    */
   token: PushToken;
@@ -132,11 +149,16 @@ export interface PushEvents {
    * each tap arrives once. Its data is input, like a link's: a page it opens checks what it may do.
    */
   action: PushAction;
+  /**
+   * Desktop: the server let this token go (the person signed out or was signed out, push was turned off, another device
+   * took its place). The connection has ended and the key is gone; register() makes a new one.
+   */
+  revoked: { token: string };
 }
 
 const native = definePlugin<PushNativeApi, PushEvents>("push", {
-  methods: ["checkPermission", "requestPermission", "register", "unregister", "setForegroundPresentation"],
-  events: ["token", "received", "action"],
+  methods: ["checkPermission", "requestPermission", "register", "unregister", "setForegroundPresentation", "connect"],
+  events: ["token", "received", "action", "revoked"],
 });
 
 const titleIn = (language: string, title: PushButtonTitle) =>

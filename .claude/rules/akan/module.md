@@ -31,11 +31,11 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   retention. `updateById` / `removeById` fire no hooks — a cascading or `_postRemove` model removes through
   `remove<Model>(id)`, and `pickAndWrite` writes through the save hooks (`queryRule`).
 - **`<model>.service.ts`** — short: `return await this.change<Model>(id, (doc) => doc.chain())`, safe for two at once;
-  or load, chain, `….save()`, after a check with `{ refuseOverwrite: true }` (`akan.save.lost-write`). Side effects go
-  in `override async _preUpdate` / `_postCreate`; fire-and-forget is `void`-ed. Load each referenced doc, save, then
-  notify; writes that land together go in `this.transaction(async () => …)`, the notice in `this.afterCommit(…)`
-  (`queryRule`); many new rows are one `create<Model>Many(rows)`. Return `null` / `false` for refused or not found; the
-  signal decides if that errs.
+  or load, chain, `….save()`, after a check with `{ refuseOverwrite: true }` (`akan.save.lost-write`), a network call
+  before the load. Side effects go in `override async _preUpdate` / `_postCreate`; fire-and-forget is `void`-ed. Load
+  each referenced doc, save, then notify; writes that land together go in `this.transaction(async () => …)`, the notice
+  in `this.afterCommit(…)` (`queryRule`); many new rows are one `create<Model>Many(rows)`. Return `null` / `false` for
+  refused or not found; the signal decides if that errs.
 - **`<model>.signal.ts`** — `XInternal` → `XSlice` → `XEndpoint`, all three even when empty; `exec` is a one-liner
   calling the service.
 - **`<model>.store.ts`** — custom actions only for a toast, an optimistic update, or a multi-field write:
@@ -53,9 +53,9 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   invariants the code cannot show, an optional workflow chain (`draft -> signed -> active`). Never restate fields or
   types; update it when an invariant or workflow changes.
 
-- **`{name}`, never `{{name}}`** (`no-double-brace-placeholder`), in a dictionary `.error()` / `.translate()` entry —
-  only single braces interpolate. For a number, each language writes its own forms:
-  `{count, plural, one {# item} other {# items}}`; `'#'` is a plain `#`, `''` an apostrophe before a brace.
+- **`{name}`, never `{{name}}`** (`no-double-brace-placeholder`), in a dictionary's `.error()` / `.translate()`.
+  A number, per language: `{count, plural, one {# item} other {# items}}`; `'#'` is a plain `#`, `''` an
+  apostrophe before a brace. A date: `{at, date, short}` or a dayjs format, with `i18n.timeZone`.
 - **Never return a value from a store action** (`no-return-in-store-action`) — actions dispatch through `st.do.*` as
   `void`; write state with `this.set({ ... })`. A bare `return;`, a nested callback's `return`, a getter, and a `static`
   helper are fine.

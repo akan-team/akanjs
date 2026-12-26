@@ -1,19 +1,35 @@
 import { errorMessage, errorName } from "../../../packages/core/src/errors.ts";
-import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
+import { AkanNativeError, defineWebPlugin, platform } from "../../../packages/core/src/index.ts";
 import type { ShareApi, ShareOptions, ShareResult } from "./index.ts";
 import { checkOptions } from "./options.ts";
 
 // navigator.share, as capacitor-plugins/share/src/web.ts, plus files and canShare(data).
 // Used on the web and in the desktop WebView (WKWebView on app://localhost is a secure context with
-// navigator.share and canShare({ files }), verified; WebView2 is Chromium, whose Web Share opens
-// Windows' share dialog, not verified yet). Android's WebView and WebKitGTK (Linux, verified in
-// the test container) have no navigator.share.
+// navigator.share and canShare({ files }), verified; WebView2 answers canShare the same, verified, and
+// its share opens Windows' own dialog, not verified by hand). Android's WebView and WebKitGTK (Linux,
+// verified in the test container) have no navigator.share.
 // Without files, navigator.share is called synchronously so it runs inside the click's user
 // activation. With files they are fetched first; the activation lasts a few seconds, enough for
 // local blob: and /__akan_native/file/ URLs.
 
 export function webShareAvailable(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+/** Windows 11 22H2, as User-Agent Client Hints number it: the version of Windows.Foundation.UniversalApiContract. */
+const WINDOWS_WITH_A_SHEET = 15;
+
+interface ClientHints {
+  getHighEntropyValues?(hints: string[]): Promise<{ platformVersion?: string }>;
+}
+
+//? An earlier Windows opens no sheet for a WebView2, yet navigator.share is there: Chromium waits 30 s and answers as
+//? if the sheet had been closed (MicrosoftEdge/WebView2Feedback#1038).
+async function opensNoSheet(): Promise<boolean> {
+  if (platform !== "windows") return false;
+  const hints = (navigator as Navigator & { userAgentData?: ClientHints }).userAgentData;
+  const version = await hints?.getHighEntropyValues?.(["platformVersion"]).catch(() => null);
+  return Number.parseInt(version?.platformVersion ?? "", 10) < WINDOWS_WITH_A_SHEET;
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -68,7 +84,14 @@ function toData(options: ShareOptions): ShareData {
   return data;
 }
 
-function run(data: ShareData): Promise<ShareResult> {
+async function run(data: ShareData): Promise<ShareResult> {
+  const shared = outcome(data);
+  if (!(await opensNoSheet())) return shared;
+  shared.catch(() => undefined);
+  throw new AkanNativeError("UNSUPPORTED", "Windows has a share sheet for apps from Windows 11 22H2 on");
+}
+
+function outcome(data: ShareData): Promise<ShareResult> {
   return navigator.share(data).then(
     () => ({ completed: true }),
     (error: unknown) => {
@@ -102,7 +125,7 @@ export const web = defineWebPlugin<ShareApi>({
       });
     },
     async canShare(options) {
-      if (!webShareAvailable()) return { value: false };
+      if (!webShareAvailable() || (await opensNoSheet())) return { value: false };
       // No options (or {}: native hosts receive both as empty args) asks whether sharing exists at all.
       if (!options || Object.keys(options).length === 0) return { value: true };
       let checked: ShareOptions;

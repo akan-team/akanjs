@@ -2,6 +2,7 @@
 import type { PageState, PathRoute } from "akanjs/client";
 import { useEffect, useMemo, useRef } from "react";
 import { CsrFrameDump } from "./csrFrameDump";
+import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
 import type { CsrLocationState } from "./useCsrLocationState";
 import type { CsrRefs } from "./useCsrRefs";
@@ -61,6 +62,7 @@ export const useResolvedFrame = ({
   }, [pageStateByPath, frameSlots, pendingFrameSlots]);
   if (pageStateByPathRef.current.size === 0) pageStateByPathRef.current = pageStateByPath;
   const effectivePageStateByPath = transitionPageStateSnapshot ?? pageStateByPath;
+  CsrSlide.follow(effectivePageStateByPath);
   const resolvedPathRoutes = useMemo(
     () => resolvePathRoutesWithFrameState(pathRoutes, effectivePageStateByPath),
     [pathRoutes, effectivePageStateByPath],

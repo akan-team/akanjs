@@ -1,5 +1,5 @@
 import { defineWebPlugin } from "../../../packages/core/src/index.ts";
-import type { PrintApi } from "./index.ts";
+import type { PrintBridge } from "./common.ts";
 import { printPage } from "./job.ts";
 
-export const web = defineWebPlugin<PrintApi>({ methods: { open: () => printPage() } });
+export const web = defineWebPlugin<PrintBridge>({ methods: { open: () => printPage() } });

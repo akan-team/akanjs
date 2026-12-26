@@ -18,7 +18,9 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting, showDe
   const pushRegistered = st.use.pushRegistered();
   const notiSetting = st.use.notiSetting();
   const pushNotification = usePushNotification();
-  const [block, setBlock] = useState<PushFailure | null>(null);
+  const isDesktop = !!desktopPlatform();
+  //? A desktop app without the push plugin has no switch to show, and knows it only once the plugin has loaded.
+  const [block, setBlock] = useState<PushFailure | null>(isDesktop ? "unsupported" : null);
   const [isBusy, setIsBusy] = useState(false);
 
   // The one mount read this screen cannot avoid: a push token exists only in the browser, so no route can
@@ -87,7 +89,7 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting, showDe
 
   return (
     <div className={cn("flex flex-col gap-4", className)}>
-      {desktopPlatform() ? null : (
+      {isDesktop && block === "unsupported" ? null : (
         <>
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
@@ -107,7 +109,7 @@ export const PushSetting = ({ className, notiSetting: initialNotiSetting, showDe
             <p className={cn("text-sm", isUnavailable ? "text-muted-foreground" : "text-destructive")}>
               {blockTexts[block]}
             </p>
-          ) : showDesc ? (
+          ) : showDesc && !isDesktop ? (
             <p className="text-sm text-muted-foreground">{l("notification.pushInstallForIos")}</p>
           ) : null}
         </>

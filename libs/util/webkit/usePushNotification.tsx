@@ -1,7 +1,7 @@
 "use client";
 
 import type { Messaging } from "@firebase/messaging";
-import { desktopPlatform, isNativeApp, router } from "akanjs/client";
+import { desktopPlatform, isNativeApp, isNativeShell, router } from "akanjs/client";
 import type { NativePushToken } from "akanjs/client/native";
 import type { PushButtons, PushRegisterOptions } from "akanjs/client/native/push";
 import { Logger } from "akanjs/common";
@@ -12,8 +12,8 @@ import { type PushEnvironment, type PushFailure, PushSupport } from "../common/p
 import { getPushDeviceId } from "./pushDeviceId";
 import { WebPushButtons } from "./webPushButtons";
 
-export type PushNotificationPlatform = "web" | "ios" | "android";
-export type PushNotificationProvider = "apns" | "fcm";
+export type PushNotificationPlatform = "web" | "ios" | "android" | "macos" | "windows" | "linux";
+export type PushNotificationProvider = "apns" | "fcm" | "akan";
 
 // Client env shape for firebase web push; mirrors the fields of firebase's `FirebaseOptions`.
 export interface FirebaseOptions {
@@ -309,7 +309,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
 
   /** Why push cannot be turned on here, or null when it can. */
   const getBlock = async (): Promise<PushFailure | null> => {
-    if (!isNativeApp()) return getWebBlock();
+    if (!isNativeShell()) return getWebBlock();
     return (await loadPush())?.isSupported("register") ? null : "unsupported";
   };
 
@@ -319,7 +319,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
   };
 
   const getPermission = async (): Promise<PushNotificationPermission> => {
-    if (isNativeApp()) {
+    if (isNativeShell()) {
       const push = await loadPush();
       if (!push?.isSupported("checkPermission")) return "denied";
       return (await push.checkPermission()).display;
@@ -329,7 +329,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
   };
 
   const requestPermission = async (): Promise<PushNotificationPermission> => {
-    if (isNativeApp()) {
+    if (isNativeShell()) {
       const push = await loadPush();
       if (!push?.isSupported("requestPermission")) return "denied";
       return (await push.requestPermission()).display;
@@ -341,7 +341,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
   //? Asks for nothing: registering with APNs or FCM shows no prompt, so callers check the permission first.
   const getToken = async () => {
     try {
-      if (isNativeApp()) {
+      if (isNativeShell()) {
         const push = await loadPush();
         return push ? await withDeviceId(await push.register({ buttons: pageButtons })) : undefined;
       }
@@ -354,7 +354,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
 
   //? On the web the block is read and the prompt raised in the same turn as the click: Safari refuses any other.
   const enable = async (): Promise<PushEnableResult> => {
-    const block = isNativeApp() ? await getBlock() : getWebBlock();
+    const block = isNativeShell() ? await getBlock() : getWebBlock();
     if (block) return { failure: block };
     const permission = await requestPermission().catch(() => null);
     if (!permission) return { failure: "failed" };
@@ -368,7 +368,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
 
   /** A native shell's token rotates on its own (FCM refreshes, APNs after a restore); hand each new one to the server. */
   const onTokenChange = (listener: (pushToken: PushToken) => void) => {
-    if (!isNativeApp()) return () => undefined;
+    if (!isNativeShell()) return () => undefined;
     const each: TokenListener = (pushToken) => listener(pushToken);
     tokenListeners.add(each);
     if (heldToken) handOn(heldToken);

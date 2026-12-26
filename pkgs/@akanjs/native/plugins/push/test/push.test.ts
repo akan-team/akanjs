@@ -15,7 +15,7 @@ afterEach(() => {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("push", () => {
-  test("the web and desktops have no push: every method is UNSUPPORTED", async () => {
+  test("the web, and a desktop app built without push, have none: every method is UNSUPPORTED", async () => {
     host = installMockHost({ platform: "web" });
     for (const call of [() => push.register(), () => push.checkPermission(), () => push.unregister()]) {
       expect(isAkanNativeError(await call().catch((e) => e), "UNSUPPORTED")).toBe(true);

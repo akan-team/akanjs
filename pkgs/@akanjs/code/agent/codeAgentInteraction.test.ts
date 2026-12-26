@@ -258,6 +258,7 @@ test("an answer for the session settles whatever else waits for the same command
     profile: profileOf("local", "/workspace"),
     allowed: new CodeAgentAllowed(),
     workspaceRoot: () => "/workspace",
+    cwd: () => "/workspace",
     emit: (body) => events.push(body),
     prompt: async () => {},
     onAwaiting: () => {},

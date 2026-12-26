@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { afterAll, afterEach, jest } from "bun:test";
-import type { CsrContextType, Head, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
+import type { CsrContextType, Head, PageConfig, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
 import { act, Activity, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setTestEnv } from "../ui/testHelpers.fixture";
@@ -8,12 +8,15 @@ import { setTestEnv } from "../ui/testHelpers.fixture";
 export interface Screen {
   segment: string;
   transition?: TransitionType;
-  guard?: () => void | Promise<void>;
+  /** Takes what the page declares, its `search` name. */
+  guard?: (args: never) => void | Promise<void>;
   /** Runs in the page's own render, before it draws. */
   body?: () => unknown;
   /** The page's own render, in place of its name. */
   draw?: () => ReactNode | Promise<ReactNode>;
   layout?: () => Promise<void>;
+  /** The guard of a layout over the page, which reads nothing of the address. */
+  layoutGuard?: () => void | Promise<void>;
   head?: Head | ((args: never) => Head | Promise<Head>);
   /** A query name the page declares, which its head and its render read. */
   search?: string;
@@ -22,10 +25,16 @@ export interface Screen {
   sync?: boolean;
   drawsAfterMs?: number;
   loading?: () => ReactNode;
+  /** Resolved as the route table does, again at each width `turnTo` gives the window; read before the plain ones. */
+  config?: PageConfig;
+  /** Under the one layout that keeps, which every such page shares. */
+  isKept?: boolean;
 }
 
 interface FrameOption {
   tabBarOn?: string;
+  /** Per segment, the one a deep link lays under it. */
+  stackOn?: { [segment: string]: string };
 }
 
 /** The CSR page stack under the real router, drawn as `CSR.Wrapper` draws it, on a clock the test moves. */
@@ -39,6 +48,7 @@ export const loadCsrFrame = async () => {
   const { CsrPendingNavigation } = await import("./csrPendingNavigation");
   const client = await import("akanjs/client");
   const { defaultPageState } = client;
+  const keptLayout = { kind: "layout", keep: true, render: () => null };
   const sent = { jwt: null as string | null };
   client.registerClientRuntime({
     fetch: {
@@ -83,6 +93,15 @@ export const loadCsrFrame = async () => {
     },
   });
 
+  const guardedLayoutOf = (guard: () => void | Promise<void>) => {
+    const mod = client
+      .layout()
+      .guard(guard)
+      .render(({ children }) => <section>{children}</section>)
+      .toRouteModule();
+    return { kind: "layout", isAsync: true, render: mod.default, guard: mod.guard };
+  };
+
   const screenRouteOf = ({
     segment,
     transition = "none",
@@ -90,6 +109,7 @@ export const loadCsrFrame = async () => {
     body,
     draw,
     layout,
+    layoutGuard,
     head,
     search,
     cache,
@@ -97,6 +117,7 @@ export const loadCsrFrame = async () => {
     sync,
     drawsAfterMs,
     loading,
+    isKept,
   }: Screen): PathRoute => {
     const view = () => <main>{segment}</main>;
     if (sync)
@@ -111,7 +132,7 @@ export const loadCsrFrame = async () => {
     };
     const drawn = draw ?? (drawsAfterMs || body ? slowView : view);
     const chain = (search ? client.page().search(search, String) : client.page()) as ReturnType<typeof client.page>;
-    const mod = (guard ? chain.guard(guard) : chain)
+    const mod = (guard ? chain.guard(guard as () => void) : chain)
       .head(head as never)
       .render(drawn)
       .toRouteModule();
@@ -125,7 +146,11 @@ export const loadCsrFrame = async () => {
         Loading: loading,
         resolveHead: mod.generateHead ?? (() => mod.head),
       },
-      ...(layout ? { renderLayouts: [layoutRenderOf(layout)] } : {}),
+      renderLayouts: [
+        ...(isKept ? [keptLayout] : []),
+        ...(layoutGuard ? [guardedLayoutOf(layoutGuard)] : []),
+        ...(layout ? [layoutRenderOf(layout)] : []),
+      ],
     } as unknown as PathRoute;
   };
 
@@ -138,26 +163,42 @@ export const loadCsrFrame = async () => {
   let unmountFrame: (() => void) | null = null;
 
   //? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
-  const mountFrame = (path: string, screens: Screen[], { tabBarOn }: FrameOption = {}) => {
+  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {} }: FrameOption = {}) => {
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
     const tabLayout = { render: () => null };
-    const pathRoutes = screens
+    const drawnRoutes = screens
       .map(screenRouteOf)
       .map((pathRoute) =>
         tabBarOn ? ({ ...pathRoute, renderLayouts: [tabLayout] } as unknown as PathRoute) : pathRoute,
       );
+    const routesAt = (width: number) =>
+      drawnRoutes.map((pathRoute, idx) => {
+        const { config } = screens[idx];
+        if (!config) return pathRoute;
+        const safeArea = { top: 0, bottom: 0 };
+        const resolved = { configChain: [config], path: pathRoute.path, platform: "web", deviceSafeArea: safeArea };
+        return { ...pathRoute, pageState: client.resolvePageState({ ...resolved, width }) };
+      });
+    const pathRoutes = routesAt(window.innerWidth);
     const routeGuide = guideOf(pathRoutes);
+    const routeManifest = {
+      routes: pathRoutes.map((pathRoute) => pathRoute.path),
+      stackOn: Object.fromEntries(Object.entries(stackOn).map(([over, under]) => [`/:lang/${over}`, `/${under}`])),
+    };
     const langGuide = routeGuide.children["/:lang"];
     if (langGuide) langGuide.notFoundRouteOf = notFoundRouteOf;
     const seen: { latest?: CsrContextType; shown: string[] } = { shown: [] };
+    let turn: (routes: { routeGuide: RouteGuide; pathRoutes: PathRoute[] }) => void = () => undefined;
     const Frame = () => {
-      const values = useCsrValues(routeGuide, pathRoutes);
+      const [routes, setRoutes] = useState({ routeGuide, pathRoutes });
+      turn = setRoutes;
+      const values = useCsrValues(routes.routeGuide, routes.pathRoutes);
       seen.latest = values;
       //? As CSR.Wrapper, which draws the stack once the router is initialized: a first page's guard then moves this frame.
       const [isLoaded, setIsLoaded] = useState(false);
       useEffect(() => {
         const canGoBack = () => values.history.current.idx > 0;
-        client.router.init({ type: "csr", lang: "en", router: { ...values.router, canGoBack } });
+        client.router.init({ type: "csr", lang: "en", routeManifest, router: { ...values.router, canGoBack } });
         setIsLoaded(true);
       }, []);
       useEffect(() => void seen.shown.push(values.location.pathname), [values.location.pathname]);
@@ -206,6 +247,11 @@ export const loadCsrFrame = async () => {
     return {
       seen,
       container,
+      /** What the route table does when the window crosses a breakpoint. */
+      turnTo: (width: number) => {
+        const turned = routesAt(width);
+        act(() => turn({ routeGuide: guideOf(turned), pathRoutes: turned }));
+      },
       stack: () => seen.latest?.history.current.locations.map(({ pathname }) => pathname),
       /** What the page in front draws; the container's own text holds the pages kept behind it too. */
       text: () => page()?.textContent ?? "",

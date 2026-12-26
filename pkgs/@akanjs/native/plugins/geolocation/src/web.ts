@@ -1,4 +1,5 @@
 import { AkanNativeError, defineWebPlugin, platform } from "../../../packages/core/src/index.ts";
+import { DEFAULT_TIMEOUT, positionOptions } from "./common.ts";
 import type {
   GeolocationApi,
   GeolocationError,
@@ -6,7 +7,6 @@ import type {
   LocationPermission,
   PermissionState,
   Position,
-  PositionOptions,
 } from "./index.ts";
 
 // navigator.geolocation. It needs a secure context (https or localhost; dioxus serves its desktop
@@ -16,7 +16,6 @@ import type {
 // capacitor/android/.../BridgeWebChromeClient.java:246-273 does), and iOS WKWebView adds its own
 // per-origin prompt on top of the app's with no public API to answer it (plugins.md §4.7).
 
-export const DEFAULT_TIMEOUT = 30_000;
 const QUESTION_MS = 30_000;
 
 function api(): Geolocation {
@@ -47,22 +46,6 @@ export function toError(error: { code: number; message?: string }): AkanNativeEr
   if (error.code === 1) return new AkanNativeError("PERMISSION_DENIED", error.message || "location access was denied");
   if (error.code === 3) return new AkanNativeError("NOT_FOUND", error.message || "no position within the timeout");
   return new AkanNativeError("NOT_FOUND", error.message || "the position is unavailable");
-}
-
-export function positionOptions(options: PositionOptions | undefined): globalThis.PositionOptions {
-  const o = options ?? {};
-  const ms = (name: "timeout" | "maximumAge", fallback: number) => {
-    const value = o[name];
-    if (value === undefined || value === null) return fallback;
-    if (typeof value !== "number" || Number.isNaN(value) || value < 0)
-      throw new AkanNativeError("INVALID_ARGS", `${name} must be a number of ms >= 0`);
-    return value;
-  };
-  return {
-    enableHighAccuracy: o.enableHighAccuracy === true,
-    timeout: ms("timeout", DEFAULT_TIMEOUT),
-    maximumAge: ms("maximumAge", 0),
-  };
 }
 
 async function current(options: globalThis.PositionOptions): Promise<Position> {

@@ -23,7 +23,12 @@ const makeApp = async (source?: string) => {
   const root = await tempRoot();
   const cwdPath = path.join(root, "apps/demo");
   if (source) await writeText(path.join(cwdPath, "lib/dict.ts"), source);
-  const app = { cwdPath, dist: { cwdPath: path.join(root, "dist") }, getPublicEnv: () => ({}) } as unknown as App;
+  const app = {
+    cwdPath,
+    workspace: { workspaceRoot: root },
+    dist: { cwdPath: path.join(root, "dist") },
+    getPublicEnv: () => ({}),
+  } as unknown as App;
   return { app, cwdPath, csrDir: path.join(root, "csr") };
 };
 

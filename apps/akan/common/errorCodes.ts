@@ -1040,6 +1040,23 @@ export const errorCodes: ErrorCodeData = {
       file: "base/akanError.ts",
     },
     {
+      codes: [
+        "serialPortClosed",
+        "serialPortDenied",
+        "serialPortInUse",
+        "serialPortNoLine",
+        "serialPortNotFound",
+        "serialPortSettingRefused",
+        "serialPortUnplugged",
+      ],
+      byStatus: false,
+      statusCode: 500,
+      error: "SerialPortError",
+      forwarded: false,
+      wire: true,
+      file: "server/serial/serialPortError.ts",
+    },
+    {
       codes: ["serviceUnavailable"],
       byStatus: false,
       statusCode: 503,

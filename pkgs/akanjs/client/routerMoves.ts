@@ -5,6 +5,7 @@ import { csrLocation } from "./csrLocation";
 import { type NavigationAttempt, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { joinHref } from "./routePath";
 import type { RouterAddress } from "./routerAddress";
+import { VisitorMove } from "./visitorMove";
 
 interface RouterMovesOwner {
   address: RouterAddress;
@@ -16,6 +17,8 @@ export class RouterMoves {
   readonly guards = new NavigationGuards();
   made = 0;
   redirected = 0;
+  /** Moves a press asked for so far. */
+  pressed = 0;
   #last: Promise<void> = Promise.resolve();
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
   #beforeInit: (() => void)[] = [];
@@ -72,6 +75,7 @@ export class RouterMoves {
     move: () => void | Promise<void>,
     isBack = kind === "back",
   ) {
+    if (VisitorMove.isPressed) this.pressed += 1;
     if (!this.asks(href)) return this.track(move());
     const { address } = this.owner;
     const navigation: NavigationAttempt = {

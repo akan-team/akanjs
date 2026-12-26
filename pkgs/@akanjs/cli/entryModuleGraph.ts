@@ -7,7 +7,7 @@ interface SourceGraph {
 }
 
 // A closure walk, not a grep of the entry: `splitting: true` moves eager deps into chunks the entry imports. Only static
-// `from "…"` specifiers are followed, so a dynamic `import("x")` is correctly not counted.
+// imports are followed, a chunk's bare ones too, so a dynamic `import("x")` is correctly not counted.
 export class EntryModuleGraph {
   /** Measured at 9-76 MB resident each on import. Each is loaded by *some* command or worker. */
   static readonly heavyDependencies = [
@@ -64,6 +64,7 @@ export class EntryModuleGraph {
     return new EntryModuleGraph(outputs, sources);
   }
 
+  static readonly #transpiler = new Bun.Transpiler({ loader: "js" });
   readonly #outputs: Map<string, string>;
   readonly #sources: SourceGraph;
 
@@ -112,8 +113,8 @@ export class EntryModuleGraph {
       seen.add(current);
       const code = this.#outputs.get(current);
       if (!code) continue;
-      for (const [, specifier] of code.matchAll(/from\s*"([^"]+)"/g)) {
-        if (!specifier) continue;
+      for (const { kind, path: specifier } of EntryModuleGraph.#transpiler.scanImports(code.replace(/^#!.*/, ""))) {
+        if (kind !== "import-statement") continue;
         if (specifier.startsWith("./") || specifier.startsWith("../")) {
           const resolved = specifier.replace(/^\.\//, "");
           if (this.#outputs.has(resolved)) queue.push(resolved);

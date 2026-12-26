@@ -377,6 +377,17 @@ export class CsrE2eHarness {
     await this.#view.click(selector);
   }
 
+  /** Gives the window another size, as a turned tablet or a split window does, and waits until the page has it. */
+  async resize(width: number, height: number) {
+    await this.#view.resize(width, height);
+    await this.waitFor((wanted: number) => window.innerWidth === wanted, { args: [width] });
+  }
+
+  /** Turns the wheel where the pointer is. */
+  async scroll(deltaY: number) {
+    await this.#view.scroll(0, deltaY);
+  }
+
   /** A key as a person presses it, with whatever the browser does for it. */
   async press(key: "Tab" | "Enter", options: Parameters<Bun.WebView["press"]>[1] = {}) {
     //? On WebKit a key given by name is an editing command, which no page hears; its character is a press.

@@ -127,7 +127,7 @@ describe("createServerEnvPlugin for an image", () => {
     expect(booted.exitCode).not.toBe(0);
     expect(booted.env).toBeNull();
     expect(booted.warnings.join("\n")).toContain(
-      "2 secret env values this server reads from its process env are not set, so it does not start: MAILER__AUTH__PASS, DISCORD__TOKENS. Its build left the values out of the image. Set them in the deployment's environment; `akan secret-env <app> --env main` lists every name and writes the values from the env file.",
+      "2 secret env values this server reads from its process env in the main environment are not set, so it does not start: MAILER__AUTH__PASS, DISCORD__TOKENS. Its build left the values out of the image. Set them in the deployment's environment; `akan secret-env <app> --env main` lists every name and writes the values from the env file.",
     );
     expect(holdsSentinel(booted.warnings.join("\n"))).toBe(false);
   });
@@ -145,7 +145,7 @@ describe("createServerEnvPlugin for an image", () => {
     const booted = boot(renamed.file, { AKAN_ENV_NAMES: list, ...old.values });
     expect(booted.exitCode).not.toBe(0);
     expect(booted.warnings.join("\n")).toContain(
-      "1 secret env value this server reads from its process env is not set, so it does not start: LLM__ACCESS_KEY.",
+      "1 secret env value this server reads from its process env in the main environment is not set, so it does not start: LLM__ACCESS_KEY.",
     );
     expect(holdsSentinel(booted.warnings.join("\n"))).toBe(false);
   });

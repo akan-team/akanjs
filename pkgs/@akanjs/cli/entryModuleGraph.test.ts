@@ -97,3 +97,15 @@ describe("dev entry module graphs", () => {
     expect(actual).toEqual(expected);
   });
 });
+
+describe("the closure an entry's chunks make", () => {
+  test("goes through a chunk imported for its effects alone, not through `import()` or a text", () => {
+    const outputs = {
+      "index.js": '#!/usr/bin/env bun\nimport"./setup.js";import{a}from"./a.js";const late=()=>import("./late.js");\n',
+      "setup.js": 'import "typescript";\n',
+      "a.js": 'export const a = `import { x } from "ink";`;\n',
+      "late.js": 'import "ssh2";\n',
+    };
+    expect(new EntryModuleGraph(new Map(Object.entries(outputs))).eagerExternals("index.js")).toEqual(["typescript"]);
+  });
+});

@@ -126,10 +126,10 @@ export default page()
         }),
       },
       {
-        name: ["transitionTypes", "TransitionType"],
+        name: ["transitionTypes", "TransitionType", "ResponsiveValue"],
         desc: l.trans({
-          en: "The page transitions `.config({ transition })` takes.",
-          ko: "`.config({ transition })`가 받는 페이지 전환 목록입니다.",
+          en: "The page transitions `.config({ transition })` takes, and the type of a value per breakpoint.",
+          ko: "`.config({ transition })`가 받는 페이지 전환 목록과, breakpoint마다 두는 값의 타입입니다.",
         }),
       },
       {
@@ -228,6 +228,13 @@ export default page()
         desc: l.trans({
           en: "The current route without the locale and basePath. Browser only.",
           ko: "locale과 basePath를 뺀 현재 route입니다. 브라우저에서만 됩니다.",
+        }),
+      },
+      {
+        name: "getFullPath(withLang?)",
+        desc: l.trans({
+          en: "The current route with the locale and basePath, as `/en/office/docs/7`. `false` leaves the locale out. Browser only.",
+          ko: "locale과 basePath를 붙인 현재 route입니다(예: `/en/office/docs/7`). `false`를 넘기면 locale을 뺍니다. 브라우저에서만 됩니다.",
         }),
       },
       {
@@ -659,11 +666,20 @@ export default page()
     const pageConfigRows = [
       {
         key: "transition",
-        type: '"none" | "fade" | "bottomUp" | "stack" | "scaleOut"',
+        type: '"none" | "fade" | "bottomUp" | "stack" | "scaleOut" | { base, sm?, md?, lg?, xl?, "2xl"? }',
         default: l.trans({ en: "by platform", ko: "플랫폼별" }),
         desc: l.trans({
-          en: "Enter animation. Nested routes use `stack` on iOS, `scaleOut` on Android, `none` elsewhere.",
-          ko: "들어올 때의 애니메이션입니다. 하위 route는 iOS에서 `stack`, Android에서 `scaleOut`, 그 밖에는 `none`입니다.",
+          en: "Enter animation, or one per breakpoint. Nested routes use `stack` on iOS, `scaleOut` on Android, `none` elsewhere.",
+          ko: "들어올 때의 애니메이션 하나, 또는 breakpoint마다 하나입니다. 하위 route는 iOS에서 `stack`, Android에서 `scaleOut`, 그 밖에는 `none`입니다.",
+        }),
+      },
+      {
+        key: "previousPageStays",
+        type: 'number | "untilDrawn"',
+        default: "2000",
+        desc: l.trans({
+          en: "In the app, with `none`: ms the page before stays usable on screen while this one is drawn. `untilDrawn` sets no limit.",
+          ko: "앱에서 `none`일 때, 이 페이지를 그리는 동안 이전 페이지를 쓸 수 있게 화면에 두는 시간(ms)입니다. `untilDrawn`은 제한이 없습니다.",
         }),
       },
       {
@@ -790,8 +806,8 @@ export default page()
         type: "string",
         default: l.trans({ en: "the link's leading routes", ko: "링크 앞쪽 경로의 route" }),
         desc: l.trans({
-          en: "The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. On a layout, it covers every page below.",
-          ko: "딥링크가 뒤에 아무것도 없이 네이티브 앱을 이 페이지로 열 때 그 밑에 깔 화면입니다. 링크의 param으로 채우는 route 패턴(`/org/:orgId`)이며, 그 화면의 `stackOn`이 이어집니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
+          en: "The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. It is drawn once the visitor goes back to it. On a layout, it covers every page below.",
+          ko: "딥링크가 뒤에 아무것도 없이 네이티브 앱을 이 페이지로 열 때 그 밑에 깔 화면입니다. 링크의 param으로 채우는 route 패턴(`/org/:orgId`)이며, 그 화면의 `stackOn`이 이어집니다. 사용자가 그 화면으로 돌아갈 때 그려집니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
         }),
       },
       {
@@ -799,8 +815,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: 'On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar\'s pages) are drawn under one instance of it and of the layouts above it. Its render runs once for them, so path-dependent output belongs in a component reading `usePage()`. A sliding page keeps its own chain. Not inherited.',
-          ko: 'layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: "none"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 출력은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 chain을 따로 가집니다. 아래로 상속되지 않습니다.',
+          en: 'On a layout, in a native app: its pages that turn without a transition (`transition: "none"`, a tab bar\'s pages) share one instance of it and the layouts above it. Its render runs once for them, so output by path belongs in a `usePage()` component. A sliding page keeps its own chain, also after the window is turned. Not inherited.',
+          ko: 'layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: "none"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 출력은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 chain을 따로 가지며, 창 너비가 바뀌어도 그대로입니다. 아래로 상속되지 않습니다.',
         }),
       },
       {
@@ -1356,8 +1372,8 @@ export default page()
       {
         name: "vibrate(type?)",
         desc: l.trans({
-          en: 'Haptic feedback: `"light"`, `"medium"` (default), `"heavy"`, or a duration in ms.',
-          ko: '햅틱 진동입니다. `"light"`, `"medium"`(기본), `"heavy"` 또는 ms 단위 길이를 넘깁니다.',
+          en: 'Haptic feedback: `"light"`, `"medium"` (default), `"heavy"`, or on a phone a duration in ms.',
+          ko: '햅틱 진동입니다. `"light"`, `"medium"`(기본), `"heavy"`를 넘기고, 휴대폰에서는 ms 단위 길이도 됩니다.',
         }),
       },
       {
@@ -1555,10 +1571,10 @@ export class ProjectStore extends store(sig.project, () => ({
                       <strong>
                         <code>shallow</code> keeps the page.
                       </strong>{" "}
-                      An SSR push or replace that keeps the path writes the URL and the store's search params without
-                      asking the server, as do back and forward between them. Client components see it at once, a server
-                      component's <code>.search()</code> at the next full navigation. A new path, one still loading and
-                      a CSR app navigate normally.
+                      An SSR move that keeps the path writes the URL and the store's search params without asking the
+                      server, back and forward included. Client components see it at once, a server{" "}
+                      <code>.search()</code> at the next full navigation. A new path, one loading and a CSR app navigate
+                      normally. A shallow <code>replace</code> stops no other move.
                     </span>
                   ),
                   ko: (
@@ -1569,7 +1585,8 @@ export class ProjectStore extends store(sig.project, () => ({
                       SSR 페이지에서 경로가 같은 push·replace는 서버에 페이지를 묻지 않고 URL과 store의 search param만
                       바꾸며, 그런 항목 사이의 뒤로·앞으로 가기도 그대로 shallow입니다. 클라이언트 컴포넌트는 바로 보고,
                       서버 컴포넌트의 <code>.search()</code>는 다음 전체 이동 때 봅니다. 경로가 다르거나, CSR 앱이거나,
-                      같은 경로의 페이지를 아직 불러오는 중이면 평소처럼 이동합니다.
+                      같은 경로의 페이지를 아직 불러오는 중이면 평소처럼 이동합니다. shallow <code>replace</code>는 이미
+                      열리고 있는 다른 페이지를 멈추지 않습니다.
                     </span>
                   ),
                 })}

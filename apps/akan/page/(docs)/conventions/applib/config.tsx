@@ -1381,6 +1381,15 @@ export default config;`}
                     ko: "브라우저 언어가 하나도 맞지 않을 때 쓰는 값입니다. `locales` 중 하나여야 합니다.",
                   }),
                 },
+                {
+                  key: "timeZone",
+                  type: "string",
+                  example: '"Asia/Seoul"',
+                  desc: l.trans({
+                    en: "One clock for pages, `dayjs`, `cron` and backups. Unset, a page keeps the visitor's and a server its own.",
+                    ko: "페이지, `dayjs`, `cron`, 백업이 함께 쓰는 시계입니다. 없으면 페이지는 방문자의, 서버는 자기 시계를 씁니다.",
+                  }),
+                },
               ]}
             />
             <ul className={bullets}>
@@ -1431,6 +1440,44 @@ export default config;`}
                       <strong>날짜도 페이지 언어를 따릅니다.</strong> <code>akanjs/base</code>의 <code>dayjs</code>는
                       서버와 브라우저에서 모두 그 언어로 쓰고, <code>zhChs</code>와 <code>zhCht</code>도 압니다. dayjs에
                       없는 언어면 빌드가 경고하고 날짜는 영어로 나옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An app for one country sets its</strong> <code>timeZone</code>. The server and every
+                      browser then write the same date, and <code>dayjs</code>, <code>{"<Time>"}</code> and the date
+                      fields agree on when a day starts. <code>new Date()</code> and <code>Intl</code> in a browser keep
+                      the visitor's zone, so read dates with <code>dayjs</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>한 나라에서 쓰는 앱이라면</strong> <code>timeZone</code>을 정하세요. 서버와 모든
+                      브라우저가 같은 날짜를 쓰고, <code>dayjs</code>, <code>{"<Time>"}</code>, 날짜 입력창이 같은
+                      시각에 하루를 시작합니다. 브라우저의 <code>new Date()</code>와 <code>Intl</code>은 방문자의 시간대
+                      그대로이니, 날짜는 <code>dayjs</code>로 읽으세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It moves schedules too.</strong> Without it the image runs on Korean time, so look at your{" "}
+                      <code>cron</code> jobs before an app elsewhere sets it. It wins over the host's <code>TZ</code>,
+                      and a job that names a <code>timeZone</code> keeps its own.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>예약 작업도 함께 옮겨집니다.</strong> 정하지 않은 이미지는 한국 시간으로 돌아가므로, 다른
+                      나라의 앱은 정하기 전에 <code>cron</code> 작업을 확인하세요. 호스트의 <code>TZ</code>보다 앞서고,{" "}
+                      <code>timeZone</code>을 직접 적은 작업은 그 시간대를 지킵니다.
                     </span>
                   ),
                 })}
@@ -2483,13 +2530,14 @@ export default config;`}
                   en: (
                     <span>
                       <code>FROM</code> the image, then <code>ca-certificates</code>, <code>tzdata</code>,{" "}
-                      <code>tini</code> and the Asia/Seoul timezone.
+                      <code>tini</code> and the time zone: <code>i18n.timeZone</code>, or else Asia/Seoul.
                     </span>
                   ),
                   ko: (
                     <span>
                       이미지로 <code>FROM</code>한 뒤 <code>ca-certificates</code>, <code>tzdata</code>,{" "}
-                      <code>tini</code>, Asia/Seoul 타임존을 설정합니다.
+                      <code>tini</code>와 시간대를 설정합니다. 시간대는 <code>i18n.timeZone</code>이고, 없으면
+                      Asia/Seoul입니다.
                     </span>
                   ),
                 })}

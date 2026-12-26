@@ -45,7 +45,7 @@
   "web": null,
   "desktop": {
     "module": "./src/desktop.ts",
-    "unsupported": { "macos": ["sendKey", "setMuted", "capture"] }
+    "unsupported": { "macos": ["sendKey", "setMuted"] }
   },
   "ios": null,
   "android": null

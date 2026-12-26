@@ -20,9 +20,16 @@
 //   registered with the OS). Electrobun also uses UNUserNotificationCenter for bundled apps
 //   (electrobun/package/src/native/macos/nativeWrapper.mm:8438-8470).
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
-import { toastActivator } from "../../../packages/desktop/src/msix.ts";
+import {
+  createNotificationPermission,
+  type NativeRequest,
+  notificationData,
+  notifyShell,
+  pendingStorePath,
+  permissionState,
+  permissionStatus,
+} from "../../../packages/desktop/src/notifications.ts";
 import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import type {
   DeliveredNotification,
@@ -31,35 +38,11 @@ import type {
   NotificationData,
   NotificationEvent,
   PendingNotification,
-  PermissionState,
   Repeat,
 } from "./index.ts";
 import { checkIds, checkScheduled } from "./schedule.ts";
 
-/** A request as notify.rs reports it (pending, delivered, events). */
-export interface NativeRequest {
-  id: string | null;
-  title: string | null;
-  body: string | null;
-  /** userInfo data: JSON text. */
-  data: string | null;
-  /** userInfo target time, epoch ms. */
-  at: number | null;
-  every: string | null;
-  /** Next date of a calendar (repeating) trigger. */
-  next: number | null;
-  /** When it was shown (delivered list). */
-  date: number | null;
-  /** Carries this plugin's marker. */
-  ours: boolean;
-}
-
-/** UNAuthorizationStatus: 0 notDetermined, 1 denied, 2 authorized, 3 provisional, 4 ephemeral. */
-export function permissionState(status: number): PermissionState {
-  if (status === 2 || status === 3 || status === 4) return "granted";
-  if (status === 1) return "denied";
-  return "prompt";
-}
+export { type NativeRequest, permissionState } from "../../../packages/desktop/src/notifications.ts";
 
 /** Ours and with a 32-bit integer id (other requests of the app, e.g. push, are left alone). */
 function mine(r: NativeRequest): r is NativeRequest & { id: string } {
@@ -68,19 +51,9 @@ function mine(r: NativeRequest): r is NativeRequest & { id: string } {
   return id >= -2147483648 && id <= 2147483647;
 }
 
-function dataOf(r: NativeRequest): NotificationData | undefined {
-  if (r.data === null) return undefined;
-  try {
-    const value = JSON.parse(r.data);
-    return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function eventOf(r: NativeRequest & { id: string }): NotificationEvent {
   const event: NotificationEvent = { id: Number(r.id), title: r.title ?? "", body: r.body ?? "" };
-  const data = dataOf(r);
+  const data = notificationData(r) as NotificationData | undefined;
   if (data) event.data = data;
   return event;
 }
@@ -99,22 +72,6 @@ function deliveredOf(r: NativeRequest & { id: string }): DeliveredNotification {
   return n;
 }
 
-/**
- * A notify.* op with the app it is for and, on Windows and Linux, the file the shell keeps the
- * pending notifications in, so they are scheduled again at the next launch (notify_schedule.rs).
- */
-const shell = (ctx: DesktopContext, op: string, args: Record<string, unknown> = {}) =>
-  ctx.shell(op, {
-    ...args,
-    app: {
-      id: ctx.app.id,
-      name: ctx.app.name,
-      ...(ctx.app.packagedAs === "msix" ? { activator: toastActivator(ctx.app.id) } : {}),
-    },
-    ...(process.platform === "darwin" ? {} : { store: storePath(ctx) }),
-  });
-const storePath = (ctx: DesktopContext) => join(ctx.appDataDir, "notifications.json");
-
 /** Kept for the first `action` listener (plugins.md C2). */
 const BUFFER = 16;
 
@@ -123,40 +80,9 @@ export function createDesktopNotifications() {
   const action = new Set<(e: NotificationEvent) => void>();
   const pendingActions: NotificationEvent[] = [];
 
-  const status = async (ctx: DesktopContext) => ((await shell(ctx, "notify.status")) as { status: number }).status;
-  let deniedReported = false;
-  const reportDenied = (ctx: DesktopContext) => {
-    if (deniedReported) return;
-    deniedReported = true;
-    const why =
-      process.platform === "darwin"
-        ? `macOS denies notifications for the bundle id ${ctx.app.id}. It asks once per bundle id, whatever the build or its signature, and a prompt still open when the app quits counts as a refusal. Turn them on in System Settings › Notifications`
-        : `notifications for ${ctx.app.name} are turned off (Settings › System › Notifications)`;
-    console.warn(`[akan-native] local-notifications: requestPermission answers "denied" without a prompt: ${why}`);
-  };
-  //? From the moment its prompt is on screen until it is answered, macOS reports the permission as denied and fails a
-  //? second request.
-  let prompting = false;
-  let asking: Promise<PermissionState> | undefined;
-  const display = async (ctx: DesktopContext) => {
-    const now = await status(ctx);
-    return prompting && now === 1 ? "prompt" : permissionState(now);
-  };
-  // provisional: quiet delivery without a prompt; a later request without it still prompts (iOS).
-  const request = async (ctx: DesktopContext, provisional: boolean) => {
-    const now = await status(ctx);
-    if (now === 1) reportDenied(ctx);
-    if (now !== 0 && !(now === 3 && !provisional)) return permissionState(now);
-    if (!provisional) prompting = true;
-    try {
-      const after = (await shell(ctx, "notify.request", { provisional })) as { status: number };
-      return permissionState(after.status);
-    } finally {
-      if (!provisional) prompting = false;
-    }
-  };
+  const permission = createNotificationPermission("local-notifications");
   const list = async (ctx: DesktopContext, op: "notify.pending" | "notify.delivered") =>
-    ((await shell(ctx, op)) as NativeRequest[]).filter(mine);
+    ((await notifyShell(ctx, op)) as NativeRequest[]).filter(mine);
 
   const onNative = (e: NativeEvent) => {
     const r = e.notification as NativeRequest | undefined;
@@ -179,11 +105,11 @@ export function createDesktopNotifications() {
       // Windows, Linux: what was pending when the app last quit is scheduled again once the shell
       // runs ("init"); the macOS notification center kept it by itself. An .msix's first op also registers the
       // class Windows waits for when a click started the app.
-      if (process.platform !== "darwin" && (ctx.app.packagedAs === "msix" || existsSync(storePath(ctx)))) {
+      if (process.platform !== "darwin" && (ctx.app.packagedAs === "msix" || existsSync(pendingStorePath(ctx)))) {
         ctx.onNativeEvent(
           "init",
           () =>
-            void shell(ctx, "notify.restore").catch((error) =>
+            void notifyShell(ctx, "notify.restore").catch((error) =>
               console.error("[akan-native] local-notifications: cannot restore the pending notifications", error),
             ),
         );
@@ -193,13 +119,13 @@ export function createDesktopNotifications() {
       async schedule(args, ctx) {
         const items = checkScheduled(args);
         // Checked first so every platform answers the same way without the permission.
-        if (permissionState(await status(ctx)) !== "granted") {
+        if (permissionState(await permissionStatus(ctx)) !== "granted") {
           throw new AkanNativeError(
             "PERMISSION_DENIED",
             "notification permission is not granted (call requestPermission)",
           );
         }
-        await shell(ctx, "notify.add", {
+        await notifyShell(ctx, "notify.add", {
           items: items.map((n) => ({
             id: n.id,
             title: n.title,
@@ -212,29 +138,24 @@ export function createDesktopNotifications() {
         return { ids: items.map((n) => n.id) };
       },
       async cancel(args, ctx) {
-        await shell(ctx, "notify.removePending", { ids: checkIds(args, "cancel").map(String) });
+        await notifyShell(ctx, "notify.removePending", { ids: checkIds(args, "cancel").map(String) });
       },
       getPending: async (_args, ctx) => ({
         notifications: (await list(ctx, "notify.pending")).map(pendingOf).sort((a, b) => a.at - b.at),
       }),
       getDelivered: async (_args, ctx) => ({ notifications: (await list(ctx, "notify.delivered")).map(deliveredOf) }),
       async removeDelivered(args, ctx) {
-        await shell(ctx, "notify.removeDelivered", { ids: checkIds(args, "removeDelivered").map(String) });
+        await notifyShell(ctx, "notify.removeDelivered", { ids: checkIds(args, "removeDelivered").map(String) });
       },
       async removeAllDelivered(_args, ctx) {
         const ids = (await list(ctx, "notify.delivered")).map((r) => r.id);
-        if (ids.length) await shell(ctx, "notify.removeDelivered", { ids });
+        if (ids.length) await notifyShell(ctx, "notify.removeDelivered", { ids });
       },
       createChannel: () => {},
-      checkPermission: async (_args, ctx) => ({ display: await display(ctx) }),
+      checkPermission: async (_args, ctx) => ({ display: await permission.check(ctx) }),
       async requestPermission(args, ctx) {
-        if (asking) return { display: await asking };
-        if ((args as { provisional?: unknown } | undefined)?.provisional === true)
-          return { display: await request(ctx, true) };
-        asking = request(ctx, false).finally(() => {
-          asking = undefined;
-        });
-        return { display: await asking };
+        const provisional = (args as { provisional?: unknown } | undefined)?.provisional === true;
+        return { display: await permission.request(ctx, { provisional }) };
       },
     },
     events: {

@@ -54,8 +54,8 @@ export const dictionary = modelDictionary(["en", "ko"])
   .translate({
     pushOnThisDevice: ["Push on this device", "이 기기에서 푸시 받기"],
     pushOnThisDeviceDesc: [
-      "Ticket, chat and mention notifications arrive on this browser.",
-      "티켓, 채팅, 멘션 알림을 이 브라우저로 받습니다.",
+      "Ticket, chat and mention notifications arrive on this device.",
+      "티켓, 채팅, 멘션 알림을 이 기기로 받습니다.",
     ],
     pushUnsupported: [
       "This browser cannot receive push notifications. Use a current Chrome, Edge, Firefox, or Safari 16 or later on a Mac.",

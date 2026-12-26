@@ -15,6 +15,7 @@ import {
   tweenedSafeAreas,
   tweenedTopInset,
 } from "./csrFrameStyles";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrSlide, type CsrSlideFrame } from "./csrSlide";
 import { isDragLift } from "./isDragLift";
 import { scrollerTakesDrag, SWIPE_BACK_EDGE_PX } from "./scrollerTakesDrag";
@@ -87,7 +88,7 @@ const useStackSlide = (
     cancelSlide();
     //? Every page runs this hook whatever its transition, and a slide moves the frame's parts itself rather than a
     //? spring only a stack page reads, so a page that does not slide in (a tab switched with `none`) must not start one.
-    const isStack = frameRef.current.pageState.transition === "stack";
+    const isStack = CsrSlide.motionOf(location) === "stack";
     if (history.current.type !== "forward" || CsrSlide.isCalm || !isStack || CsrSlide.isStill(location.entryId)) {
       void transUnit.start(transUnitRange[1], { immediate: true });
       return;
@@ -217,6 +218,7 @@ export const useStackTrans = (routeState: RouteState): UseCsrTransition => {
         gestureIntent.current = "gesture";
         dragOriginRef.current = holdSlide();
         lockPageScroll();
+        CsrLaidPages.reveal(routeState.history.current, prevLocation);
         void Device.getDevice().hideKeyboard();
       }
       if (gestureIntent.current !== "gesture") {

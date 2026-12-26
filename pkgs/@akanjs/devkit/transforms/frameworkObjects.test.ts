@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { isUseClient } from "./moduleSyntax";
+import { isUseClient } from "../util/moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 
 const ui = path.resolve(import.meta.dir, "../../../akanjs/ui");

@@ -1,6 +1,7 @@
 import type { CodeAgent } from "../agent/CodeAgent";
 import type { CodeAgentAnswer, CodeAgentApprovalRequest, CodeAgentQuestion, CodeTranscript } from "../wire";
 import type { CodeTuiOption, CodeTuiSnapshot } from "./CodeTuiApp";
+import { CodeTuiApproval } from "./CodeTuiApproval";
 import type { CodeTuiEditor } from "./CodeTuiEditor";
 import { type CodeTuiAskBlock, CodeTuiFrame } from "./CodeTuiFrame";
 
@@ -76,16 +77,18 @@ export class CodeTuiQuestion {
   }
 
   static promptOf(question: CodeAgentQuestion | undefined, approval: CodeAgentApprovalRequest | undefined) {
-    if (approval) return `approve? ${approval.summary}  ${approval.remember?.length ? "[y/n/a]" : "[y/n]"}`;
+    if (approval)
+      return `approve? ${CodeTuiApproval.title(approval)}  ${approval.remember?.length ? "[y/n/a]" : "[y/n]"}`;
     return question ? `? ${question.prompt}` : "";
   }
 
   hint(mode: CodeTuiSnapshot["mode"], multiSelect: boolean) {
     if (this.#typing) return "enter answer · esc back to the choices";
-    const remember = this.#transcript.approval?.remember;
-    if (mode === "confirm" && remember?.length)
-      return `y yes · n no · esc no · a yes, and stop asking about ${remember.join(", ")} this session`;
-    if (mode === "confirm") return "y yes · n no · esc no";
+    const approval = this.#transcript.approval;
+    const read = approval && CodeTuiApproval.rows(approval).length ? " · v read all of it" : "";
+    if (mode === "confirm" && approval?.remember?.length)
+      return `y yes · n no · esc no${read} · a yes, and stop asking about ${approval.remember.join(", ")} this session`;
+    if (mode === "confirm") return `y yes · n no · esc no${read}`;
     if (mode === "select")
       return `↑↓ choose${multiSelect ? " · space toggle" : ""} · enter answer · esc skip · pgup/pgdn scroll`;
     return "enter send · shift+enter newline · ↑↓ move · esc interrupt · pgup/pgdn scroll · ^c quit · /help";

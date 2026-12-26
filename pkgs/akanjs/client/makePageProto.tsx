@@ -1,5 +1,5 @@
-import { getEnv } from "akanjs/base";
-import { Err, type ErrConstructor, parseAkanI18nEnv, RequestLocale } from "akanjs/common";
+import { dayjs, getEnv } from "akanjs/base";
+import { Err, type ErrConstructor, parseAkanI18nEnv, RequestLocale, type TextData } from "akanjs/common";
 import { untrackedHeaders, untrackedRequest } from "akanjs/fetch";
 import * as React from "react";
 import { type Context, type ReactNode, use } from "react";
@@ -12,11 +12,13 @@ import { Translator } from "./translator";
 export type { ErrPayload } from "akanjs/common";
 
 const htmlEntities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeRichParams = (param: { [key: string]: string | number } | undefined) =>
+const escapeRichParams = (param: TextData = {}) =>
   Object.fromEntries(
-    Object.entries(param ?? {}).map(([key, value]) => [
+    Object.entries(param).map(([key, value]) => [
       key,
-      typeof value === "number" ? value : String(value).replace(/[&<>"']/g, (char) => htmlEntities[char] ?? char),
+      typeof value === "number" || value instanceof Date || dayjs.isDayjs(value)
+        ? value
+        : String(value).replace(/[&<>"']/g, (char) => htmlEntities[char] ?? char),
     ]),
   );
 
@@ -111,9 +113,9 @@ export const makePageProto = <
     usePage: () => {
       const { locale, path } = getPageInfo();
       const lang = locale;
-      const l = (key: DictKey, param?: { [key: string]: string | number }) => translator.translate(lang, key, param);
-      l._ = (key: string, param?: { [key: string]: string | number }) => translator.translate(lang, key, param);
-      l.rich = (key: DictKey, param?: { [key: string]: string | number }) =>
+      const l = (key: DictKey, param?: TextData) => translator.translate(lang, key, param);
+      l._ = (key: string, param?: TextData) => translator.translate(lang, key, param);
+      l.rich = (key: DictKey, param?: TextData) =>
         (
           <span
             // eslint-disable-next-line react/no-danger -- the markup is the app's own dictionary text; every param value is HTML-escaped before it is interpolated

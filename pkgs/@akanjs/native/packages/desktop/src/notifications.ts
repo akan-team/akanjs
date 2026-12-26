@@ -1,0 +1,108 @@
+// The shell's notify.* ops for the plugins that show notifications (local-notifications, push). Each tells its own by the
+// request's id: local-notifications uses numbers, push a prefix.
+import { join } from "node:path";
+import { toastActivator } from "./msix.ts";
+import type { DesktopContext } from "./plugin.ts";
+
+/** A request as notify.rs reports it (pending, delivered, events). */
+export interface NativeRequest {
+  id: string | null;
+  title: string | null;
+  body: string | null;
+  /** userInfo data: JSON text. */
+  data: string | null;
+  /** userInfo target time, epoch ms. */
+  at: number | null;
+  every: string | null;
+  /** Next date of a calendar (repeating) trigger. */
+  next: number | null;
+  /** When it was shown (delivered list). */
+  date: number | null;
+  /** Carries the marker of this runtime. */
+  ours: boolean;
+}
+
+/** UNAuthorizationStatus: 0 notDetermined, 1 denied, 2 authorized, 3 provisional, 4 ephemeral. */
+export function permissionState(status: number): "granted" | "denied" | "prompt" {
+  if (status === 2 || status === 3 || status === 4) return "granted";
+  if (status === 1) return "denied";
+  return "prompt";
+}
+
+/** The data a plugin put on its notification. */
+export function notificationData(r: NativeRequest): Record<string, unknown> | undefined {
+  if (r.data === null) return undefined;
+  try {
+    const value = JSON.parse(r.data);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const pendingStorePath = (ctx: Pick<DesktopContext, "appDataDir">) => join(ctx.appDataDir, "notifications.json");
+
+/**
+ * A notify.* op with the app it is for and, on Windows and Linux, the file the shell keeps the
+ * pending notifications in, so they are scheduled again at the next launch (notify_schedule.rs).
+ */
+export const notifyShell = (ctx: DesktopContext, op: string, args: Record<string, unknown> = {}) =>
+  ctx.shell(op, {
+    ...args,
+    app: {
+      id: ctx.app.id,
+      name: ctx.app.name,
+      ...(ctx.app.packagedAs === "msix" ? { activator: toastActivator(ctx.app.id) } : {}),
+    },
+    ...(process.platform === "darwin" ? {} : { store: pendingStorePath(ctx) }),
+  });
+
+export const permissionStatus = async (ctx: DesktopContext) =>
+  ((await notifyShell(ctx, "notify.status")) as { status: number }).status;
+
+export type NotificationPermission = ReturnType<typeof createNotificationPermission>;
+
+/** The one permission an app has for its notifications, whichever plugin asks for it. */
+export function createNotificationPermission(plugin: string) {
+  let deniedReported = false;
+  const reportDenied = (ctx: DesktopContext) => {
+    if (deniedReported) return;
+    deniedReported = true;
+    const why =
+      process.platform === "darwin"
+        ? `macOS denies notifications for the bundle id ${ctx.app.id}. It asks once per bundle id, whatever the build or its signature, and a prompt still open when the app quits counts as a refusal. Turn them on in System Settings › Notifications`
+        : `notifications for ${ctx.app.name} are turned off (Settings › System › Notifications)`;
+    console.warn(`[akan-native] ${plugin}: requestPermission answers "denied" without a prompt: ${why}`);
+  };
+  //? From the moment its prompt is on screen until it is answered, macOS reports the permission as denied and fails a
+  //? second request.
+  let prompting = false;
+  let asking: Promise<ReturnType<typeof permissionState>> | undefined;
+  // provisional: quiet delivery without a prompt; a later request without it still prompts (iOS).
+  const request = async (ctx: DesktopContext, provisional: boolean) => {
+    const now = await permissionStatus(ctx);
+    if (now === 1) reportDenied(ctx);
+    if (now !== 0 && !(now === 3 && !provisional)) return permissionState(now);
+    if (!provisional) prompting = true;
+    try {
+      const after = (await notifyShell(ctx, "notify.request", { provisional })) as { status: number };
+      return permissionState(after.status);
+    } finally {
+      if (!provisional) prompting = false;
+    }
+  };
+  return {
+    async check(ctx: DesktopContext) {
+      const now = await permissionStatus(ctx);
+      return prompting && now === 1 ? ("prompt" as const) : permissionState(now);
+    },
+    async request(ctx: DesktopContext, { provisional = false }: { provisional?: boolean } = {}) {
+      if (asking) return await asking;
+      if (provisional) return await request(ctx, true);
+      asking = request(ctx, false).finally(() => {
+        asking = undefined;
+      });
+      return await asking;
+    },
+  };
+}

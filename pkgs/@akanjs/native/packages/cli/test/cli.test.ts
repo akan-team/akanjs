@@ -233,7 +233,7 @@ describe("native plugin inputs", async () => {
     expect(np.pluginDecls(plugins, "macos")).toEqual({
       "app-state": "web",
       preferences: { methods: ["get", "set", "remove", "keys", "clear"], events: [] },
-      camera: { methods: ["checkPermission", "requestPermission"], events: [], web: true },
+      camera: { methods: ["saveToGallery", "checkPermission", "requestPermission"], events: [], web: true },
     });
     expect(Object.keys(np.pluginDecls(plugins, "ios"))).toEqual(["app-state", "preferences", "keyboard", "camera"]);
   });
@@ -248,7 +248,7 @@ describe("native plugin inputs", async () => {
     const all = view.manifest.methods;
     expect(methods("windows")).toEqual(all);
     expect(methods("linux")).toEqual(all);
-    expect(methods("macos")).toEqual(all.filter((m) => !["sendKey", "setMuted", "capture"].includes(m)));
+    expect(methods("macos")).toEqual(all.filter((m) => !["sendKey", "setMuted"].includes(m)));
   });
 
   test("registries list native classes", () => {

@@ -11,10 +11,10 @@ import { web } from "./web.ts";
 export type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
 export interface LocationPermission {
-  /** "denied" also covers location services turned off system-wide (iOS reports it that way). */
+  /** "denied" also covers location services turned off system-wide (iOS and macOS). */
   location: PermissionState;
   /**
-   * Whether positions are precise: iOS Precise Location on, Android ACCESS_FINE_LOCATION granted.
+   * Whether positions are precise: iOS and macOS full accuracy, Android ACCESS_FINE_LOCATION granted.
    * false means approximate (a few km). null when location is not granted or the platform cannot tell (web).
    */
   precise: boolean | null;
@@ -37,7 +37,7 @@ export interface Position {
 }
 
 /**
- * Numbers must be finite on iOS and Android: the bridge is JSON, where Infinity becomes null, i.e.
+ * Numbers must be finite on iOS, Android and macOS: the bridge is JSON, where Infinity becomes null, i.e.
  * the default. For "any cached fix" pass a large number such as 86_400_000 (a day).
  */
 export interface PositionOptions {
@@ -59,11 +59,11 @@ export interface PositionOptions {
 /**
  * getCurrentPosition() asks for permission first when it was never asked, like the W3C API.
  * It rejects with
- * - PERMISSION_DENIED: the user denied location (or turned it off, on iOS)
- * - NOT_FOUND: no position: timeout, location turned off (Android, web), no provider (Linux without a working GeoClue)
- * - INTERNAL: NSLocationWhenInUseUsageDescription missing (iOS) and other failures
- * - UNSUPPORTED: macOS (WKWebView has no public geolocation permission hook and CoreLocation
- *   would need native desktop code) and browsers without navigator.geolocation (insecure context)
+ * - PERMISSION_DENIED: the user denied location (or turned it off, on iOS and macOS)
+ * - NOT_FOUND: no position: timeout, location turned off (Android, web), no provider (Linux without a working GeoClue,
+ *   a Mac without Wi-Fi)
+ * - INTERNAL: NSLocationWhenInUseUsageDescription (iOS) or NSLocationUsageDescription (macOS) missing, other failures
+ * - UNSUPPORTED: browsers without navigator.geolocation (insecure context)
  */
 export interface GeolocationApi {
   getCurrentPosition(options?: PositionOptions): Promise<Position>;
@@ -80,7 +80,7 @@ export interface GeolocationError {
 /**
  * Position updates run while someone listens: "position" at balanced accuracy, and
  * "highAccuracyPosition" with GPS. While both have listeners the host runs one high-accuracy
- * watch and sends each fix to both. Updates stop while the app is in the background.
+ * watch and sends each fix to both. On phones updates stop while the app is in the background.
  * "error" reports watch failures (permission denied or revoked, location turned off); it does not
  * start a watch by itself.
  */

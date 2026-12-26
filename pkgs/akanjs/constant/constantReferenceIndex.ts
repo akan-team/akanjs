@@ -1,6 +1,6 @@
 import { FIELD_META } from "akanjs/base";
-import { ConstantRegistry } from "./constantRegistry";
 import type { FieldObject } from "./fieldInfo";
+import { ModelRefNames } from "./modelRefNames";
 import type { ConstantModelRef } from "./via";
 
 export interface ConstantReference {
@@ -49,7 +49,7 @@ export class ConstantReferenceIndex {
   }
 
   #add(target: ConstantModelRef, reference: ConstantReference) {
-    const refName = ConstantRegistry.getRefName(target, { allowEmpty: true });
+    const refName = ModelRefNames.getRefName(target, { allowEmpty: true });
     if (!refName) return;
     const references = this.#references.get(refName);
     if (references) references.push(reference);

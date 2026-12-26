@@ -247,7 +247,7 @@ export class RscPatchPlanner {
   }
 
   //? `cache` and `ssr` steer how the target is served, not how the kept layouts or the SSR wrapper render it.
-  static #keptFrameOf({ cache: _cache, ssr: _ssr, ...frame }: PageState) {
+  static #keptFrameOf({ cache: _cache, ssr: _ssr, previousPageStays: _stays, ...frame }: PageState) {
     return frame;
   }
 }

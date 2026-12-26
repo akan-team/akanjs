@@ -14,7 +14,7 @@ describe("DatabaseModes.resolve", () => {
 
   test("[CFG-5] refuses a name that is not a mode instead of reading it as multiple", () => {
     expect(() => resolve("clsuter")).toThrow(
-      'AKAN_DATABASE_MODE must be one of single, multiple, cluster, not "clsuter"',
+      "AKAN_DATABASE_MODE must be one of single, multiple, cluster, and it holds something else.",
     );
     expect(() => resolve(undefined, "single,postgres")).toThrow("AKAN_DATABASE_MODES must be one of");
   });

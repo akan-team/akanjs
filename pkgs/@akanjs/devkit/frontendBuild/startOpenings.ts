@@ -1,8 +1,8 @@
 import path from "node:path";
-import { readModuleSource } from "../transforms/moduleSource";
-import { isNodeModule } from "../transforms/moduleSyntax";
 import { StartReach, type StartReached } from "../transforms/startReach";
 import type { StartRun } from "../transforms/startReader";
+import { readModuleSource } from "../util/moduleSource";
+import { isNodeModule } from "../util/moduleSyntax";
 import type { AskedExports } from "./clientBuildTypes";
 
 export interface StartOpeningsInput {

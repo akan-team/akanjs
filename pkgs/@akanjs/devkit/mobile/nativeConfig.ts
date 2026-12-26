@@ -113,6 +113,7 @@ export class NativeConfig {
         updates: !!updates,
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
+        localNetwork: !!(target.localNetwork?.access || target.localNetwork?.services?.length),
         incoming: !!target.incoming,
         documents: !!target.incoming?.documents?.length,
       },
@@ -191,6 +192,7 @@ export class NativeConfig {
         : {}),
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
+      ...(target.localNetwork ? { localNetwork: target.localNetwork } : {}),
       ...(target.incoming
         ? {
             incoming: NativeConfig.#compact<NonNullable<AkanNativeConfig["incoming"]>>({

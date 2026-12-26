@@ -21,6 +21,7 @@ pub mod notify;
 pub mod open;
 pub mod power;
 mod print;
+mod print_file;
 mod screen;
 mod tray;
 

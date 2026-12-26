@@ -7,6 +7,7 @@ const urlOf = (href: string) => new URL(href, document.baseURI).href;
 export class CsrPendingNavigation {
   static #entry: PendingNavigationEntry | null = null;
   static #to: Location | undefined;
+  static #shown: Location | undefined;
 
   //? The target changes before the store tells of it: whoever listens there asks here where the visitor is going.
   static begin(href: string, from: Location, to: Location, waits: boolean) {
@@ -21,11 +22,17 @@ export class CsrPendingNavigation {
     return CsrPendingNavigation.#to;
   }
 
+  /** The location the visitor is on, or on the way to; `undefined` before a stack has drawn one. */
+  static current(): Location | undefined {
+    return CsrPendingNavigation.#to ?? CsrPendingNavigation.#shown;
+  }
+
   static targetId(): string | undefined {
     return CsrPendingNavigation.target()?.entryId;
   }
 
   static drawn(location: Location) {
+    CsrPendingNavigation.#shown = location;
     if (CsrPendingNavigation.#to === location) CsrPendingNavigation.end();
   }
 

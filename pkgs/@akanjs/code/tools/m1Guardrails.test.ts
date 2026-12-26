@@ -33,6 +33,22 @@ const wireExtension = (ext: InlineExtension | undefined) => {
 };
 
 describe("HashlineCore", () => {
+  test("names the lines between two anchors, and none once the source has others there", () => {
+    const source = "\uFEFFone\r\ntwo\r\nthree\r\n";
+    const at = (line: number, text: string) => `${line}#${HashlineCore.lineHash(text, line)}`;
+    expect(HashlineCore.linesAt(source, { anchor: at(1, "one") })).toEqual(["one"]);
+    expect(HashlineCore.linesAt(source, { anchor: at(2, "two"), endAnchor: at(3, "three") })).toEqual(["two", "three"]);
+    for (const gone of [
+      { anchor: at(2, "2") },
+      { anchor: at(1, "one"), endAnchor: at(3, "3") },
+      { anchor: at(3, "three"), endAnchor: at(2, "two") },
+      { anchor: at(4, "") },
+      { anchor: "two" },
+      {},
+    ])
+      expect(HashlineCore.linesAt(source, gone)).toBeUndefined();
+  });
+
   test("produces distinct hashes for identical brace/blank lines via line-number seeding", () => {
     expect(HashlineCore.lineHash("}", 2)).not.toBe(HashlineCore.lineHash("}", 10));
     expect(HashlineCore.lineHash("const a = 1;", 2)).toBe(HashlineCore.lineHash("const a = 1;", 10));

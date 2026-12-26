@@ -80,6 +80,7 @@ const mount = (patch: Partial<CodeTuiSnapshot> = {}): Harness => {
     toggle: () => calls.push("toggle"),
     answerConfirm: (value) => calls.push(`answerConfirm:${value}`),
     allowForSession: () => calls.push("allowForSession"),
+    readCall: () => calls.push("readCall"),
     cancel: () => calls.push("cancel"),
     interrupt: () => calls.push("interrupt"),
   };
@@ -215,6 +216,16 @@ describe("CodeTuiApp", () => {
     const input = mount();
     await input.press("a");
     expect(input.calls).toEqual(["type:a"]);
+  });
+
+  test("v at an approval asks for the whole call, and is a letter anywhere else", async () => {
+    const confirm = mount({ mode: "confirm", prompt: "approve? write a.ts  [y/n]", bodyHeight: 14 });
+    await confirm.press("v");
+    await confirm.press("V");
+    expect(confirm.calls).toEqual(["readCall", "readCall"]);
+    const input = mount();
+    await input.press("v");
+    expect(input.calls).toEqual(["type:v"]);
   });
 
   test("a confirm question does not treat a stray letter as text", async () => {

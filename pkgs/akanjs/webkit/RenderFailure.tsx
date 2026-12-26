@@ -2,6 +2,7 @@
 import { Translator } from "akanjs/client";
 import { useEffect, useReducer } from "react";
 import { pageLocale } from "../client/makePageProto";
+import { ReadRound } from "../fetch/client/readRound";
 
 const errorKeyPattern = /^[a-zA-Z][A-Za-z0-9]*\.error\.[A-Za-z0-9_]+$/;
 
@@ -38,7 +39,7 @@ export const RenderFailure = ({ error, onRestart, onRetry }: RenderFailureProps)
       </p>
       <button
         type="button"
-        onClick={onRestart ?? onRetry}
+        onClick={onRestart ?? ReadRound.anew(onRetry)}
         className="rounded-field bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
       >
         {Translator.translateByLocale(lang, onRestart ? "base.restartApp" : "base.retry")}

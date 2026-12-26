@@ -59,10 +59,10 @@ export default page()
           {
             name: "getContacts",
             desc: l.trans({
-              en: "The whole address book, after a permission.",
-              ko: "권한을 받은 뒤 읽는 주소록 전체입니다.",
+              en: "The whole address book, after a permission. Of desktops, macOS has it.",
+              ko: "권한을 받은 뒤 읽는 주소록 전체입니다. 데스크톱 중에는 macOS에 있습니다.",
             }),
-            marks: { ios: true, android: true },
+            marks: { ios: true, android: true, desktop: true },
           },
         ],
       },

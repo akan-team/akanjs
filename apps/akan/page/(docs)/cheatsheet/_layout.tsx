@@ -164,6 +164,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Local Network", ko: "로컬 네트워크" }),
+            href: "/cheatsheet/mobile/local-network",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
             href: "/cheatsheet/mobile/purchase",
             audience: "both",
@@ -191,6 +196,11 @@ export default layout()
           {
             name: l.trans({ en: "Desktop Release", ko: "데스크톱 배포" }),
             href: "/cheatsheet/mobile/desktop-release",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Serial & USB Devices", ko: "시리얼·USB 장치" }),
+            href: "/cheatsheet/mobile/serial",
             audience: "agent",
           },
         ],

@@ -141,6 +141,7 @@ describe("app permissions (plugins.md C8)", () => {
       updates: false,
       widgets: false,
       liveActivities: false,
+      localNetwork: false,
     };
     expect(appPlugins(none, [], [])).toEqual([...BASE_PLUGINS]);
     expect(appPlugins({ ...none, deepLinkSchemes: true }, ["camera"], ["iap", "camera"])).toEqual([
@@ -157,6 +158,7 @@ describe("app permissions (plugins.md C8)", () => {
           updates: true,
           widgets: true,
           liveActivities: true,
+          localNetwork: true,
           incoming: true,
         },
         ["push"],
@@ -169,6 +171,7 @@ describe("app permissions (plugins.md C8)", () => {
       "updates",
       "widget",
       "live-activity",
+      "local-network",
       "account",
       "incoming",
       "./native/kiosk",

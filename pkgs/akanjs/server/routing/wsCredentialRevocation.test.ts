@@ -74,6 +74,26 @@ describe("WsCredentialRevocation", () => {
     expect(published).toEqual([{ sid: ["s-1"], selfSid: ["s-1"], meSid: ["s-1"] }]);
   });
 
+  test("means a credential that is no JWT by the SHA-256 of its text, and no other socket by it", () => {
+    const { published, deliver } = otherServers();
+    const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+    const hash = new Bun.CryptoHasher("sha256").update(key).digest("hex");
+    const device = socketWith({ authorization: `Bearer ${key}` });
+    const sameHashAsKey = socketWith({ authorization: `Bearer ${hash}` });
+    const otherDevice = socketWith({ authorization: "Bearer another-key" });
+    const person = bearer({ sid: "s-1" });
+
+    WsCredentialRevocation.revoke({ sha256: [hash] });
+    expect(device.closes).toEqual(revoked);
+    expect(published).toEqual([{ sha256: [hash] }]);
+
+    deliver({ sha256: [hash] });
+    expect(device.closes).toEqual([...revoked, ...revoked]);
+    WsCredentialRevocation.revoke({ sid: [hash, key], sha256: [key] });
+    expect([sameHashAsKey, otherDevice, person].flatMap(({ closes }) => closes)).toEqual([]);
+    expect(device.closes).toHaveLength(2);
+  });
+
   test("closes this server's sockets for a revocation another server published, without publishing it again", () => {
     const { published, deliver } = otherServers();
     const holder = bearer({ sid: "s-1" });

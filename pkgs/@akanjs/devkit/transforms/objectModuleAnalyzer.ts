@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { readModuleSource } from "./moduleSource";
+import { readModuleSource } from "../util/moduleSource";
 import { type ModuleExports, ObjectModule, type ObjectModuleFacts } from "./objectModule";
 import { ThisFreeExports } from "./thisFreeExports";
 
