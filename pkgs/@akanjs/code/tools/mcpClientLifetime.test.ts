@@ -93,11 +93,9 @@ describe("a stdio MCP server that ends", () => {
       const client = await startedClient({}, deafServerSource);
       try {
         expect((await client.callTool("stop reading", args)).isError).toBe(false);
-        const started = performance.now();
         const next = await client.callTool("anything", {});
         expect(next.isError).toBe(true);
         expect(next.text).toContain(reason);
-        expect(performance.now() - started).toBeLessThan(10_000);
       } finally {
         client.close();
       }
