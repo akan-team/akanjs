@@ -16,10 +16,10 @@ afterEach(() => {
 });
 const fetches = () => scope.__groupFetches ?? [];
 
-const writeBuild = (lang: string, groups: Record<string, string>) => {
-  const table = path.join(root, `${lang}-groups.js`);
+const writeBuild = (lang: string, groups: Record<string, string>, build = "") => {
+  const table = path.join(root, `${lang}-groups${build}.js`);
   const files = Object.entries(groups).map(([group, title]) => {
-    const file = path.join(root, `${lang}-${group}.js`);
+    const file = path.join(root, `${lang}-${group}${build}.js`);
     fs.writeFileSync(
       file,
       `(globalThis.__groupFetches ??= []).push(${JSON.stringify(`${lang}-${group}`)});
@@ -53,6 +53,32 @@ describe("DictionaryGroups", () => {
     expect(fetches().filter((name) => name.startsWith("ya-"))).toEqual(["ya-base", "ya-memo"]);
   });
 
+  test("the page still drawn while another build's texts come in shows its own words until each group is in", async () => {
+    const names = (lang: string) =>
+      ["base", "memo", "user"].map((group) => Translator.translateByLocale(lang, `${group}.modelName`));
+    const buildOf = (lang: string, build: string) =>
+      writeBuild(lang, { base: `Base ${build}`, memo: `Memo ${build}`, user: `User ${build}` }, build);
+    await DictionaryAsset.load(buildOf("yi", "1").join());
+    const [base, memo = ""] = buildOf("yi", "2");
+    fs.writeFileSync(memo, fs.readFileSync(memo, "utf8").replace("modelName", "renamed"));
+
+    await DictionaryAsset.load(base);
+    expect(names("yi")).toEqual(["Base 2 name", "Memo 1 name", "User 1 name"]);
+    await Promise.all(["memo", "user"].map((group) => Translator.ready("yi", `${group}.modelName`)));
+    expect(names("yi")).toEqual(["Base 2 name", "memo.modelName", "User 2 name"]);
+    const nodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(names("yi")).toEqual(["Base 2 name", "Memo 1 name", "User 2 name"]);
+    } finally {
+      process.env.NODE_ENV = nodeEnv;
+    }
+
+    await DictionaryAsset.load(buildOf("yj", "1").join());
+    for (const build of ["2", "3"]) await DictionaryAsset.load(buildOf("yj", build)[0]);
+    expect(names("yj")).toEqual(["Base 3 name", "Memo 1 name", "User 1 name"]);
+  });
+
   test("an API description file does not mark the module's group as loaded", async () => {
     const [base] = writeBuild("yh", { base: "Base", memo: "Memo" });
     const api = path.join(root, "yh-api.js");
@@ -67,7 +93,7 @@ export default { memo: { signal: { createMemo: { desc: { t: "Creates a memo" } }
         .readFileSync(base, "utf8")
         .replace("export const groups", `export const parts = ${JSON.stringify({ api })};\nexport const groups`),
     );
-    await DictionaryAsset.load([base, api]);
+    await DictionaryAsset.load(`${base},${api}`);
 
     expect(Translator.translateByLocale("yh", "memo.signal.createMemo.desc")).toBe("Creates a memo");
     const ready = Translator.ready("yh", "memo.modelName");
@@ -110,7 +136,7 @@ export default { base: { t: "Base" } };`,
     const [base] = writeBuild("yf", { base: "Base", memo: "Memo" });
     await DictionaryAsset.load(base);
     let renders = 0;
-    const stop = DictionaryGroups.onMerged(() => renders++);
+    DictionaryGroups.install(() => renders++);
     const reports = spyOn(console, "error").mockImplementation(() => undefined);
     try {
       Translator.translateByLocale("yf", "memo.modelName");
@@ -124,7 +150,7 @@ export default { base: { t: "Base" } };`,
       expect(messages[0]).toContain(`"memo.modelName" was shown on a route whose dictionary files leave out "memo"`);
       expect(messages[0]).toContain("was not counted for this route in its last build");
     } finally {
-      stop();
+      DictionaryGroups.install(() => undefined);
       reports.mockRestore();
     }
   });

@@ -14,6 +14,9 @@ const round = (ms: number) => Math.round(ms * 10) / 10;
 export class SlowStatementLog {
   static readonly defaultThresholdMs = 200;
   static readonly repeatWindowMs = 60_000;
+  static readonly #writesByQuery = new Set(["updateMany", "removeMany"]);
+  //? What `{ batches: true }` writes at a time: no batch has more rows, and a write of fewer has nothing to gain by it.
+  static readonly #batchRows = 1000;
   #thresholdMs: number | null = null;
 
   get thresholdMs(): number {
@@ -52,7 +55,7 @@ export class SlowStatementLog {
     Logger.emit({
       level: "warn",
       name: "SlowStatement",
-      message: `${site.model}.${site.op} statement ${fingerprint} took ${round(durationMs)}ms (waited ${round(waitMs)}ms, ${rows} rows), sent by ${sentBy}: ${text}`,
+      message: `${site.model}.${site.op} statement ${fingerprint} took ${round(durationMs)}ms (waited ${round(waitMs)}ms, ${rows} rows), sent by ${sentBy}${this.#remedyOf(stat, site, durationMs, rows)}: ${text}`,
       attrs: {
         fingerprint,
         model: site.model,
@@ -65,5 +68,11 @@ export class SlowStatementLog {
         ...(suppressed ? { suppressed } : {}),
       },
     });
+  }
+
+  #remedyOf({ shape }: StatementStat, { op }: SiteSeries, durationMs: number, rows: number) {
+    const isLargeWrite = shape.verb === "update" && SlowStatementLog.#writesByQuery.has(op);
+    if (!isLargeWrite || rows <= SlowStatementLog.#batchRows || durationMs < this.thresholdMs) return "";
+    return ". Outside a transaction, { batches: true } writes so many rows 1,000 at a time and lets other requests in between";
   }
 }

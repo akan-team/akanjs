@@ -7,6 +7,7 @@ import {
   isDocumentQueryNode,
   operatorShorthandOf,
 } from "akanjs/document";
+import { FilterParts } from "../FilterParts";
 
 /** Fields whose rows a search reads apart from the rest of the index, and what a query asks of them. */
 export class SearchScope {
@@ -33,6 +34,18 @@ export class SearchScope {
       const values = Object.hasOwn(query, path) ? SearchScope.#listed(query[path]) : null;
       return values?.length && values.every(SearchScope.#isScopable) ? [[...new Set(values as string[])]] : [];
     });
+  }
+
+  /** Whether the query asks for one text, live rows and values of `paths`, and for nothing else. */
+  static isAll(query: DocumentQuery | undefined, paths: readonly string[]) {
+    let searches = 0;
+    return (
+      FilterParts.of(query ?? {}).every((part) => {
+        if (isDocumentQueryNode(part.query)) return part.query.kind === "search" && ++searches === 1;
+        if ("path" in part && part.path === "removedAt") return FilterParts.isMet(part, []);
+        return SearchScope.valuesOf(part.query, paths).length > 0;
+      }) && searches === 1
+    );
   }
 
   static #listed(value: unknown): unknown[] | null {

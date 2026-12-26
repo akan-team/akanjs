@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { statementsIn } from "../transforms/moduleRecord";
 import { getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface RuntimeMarkerPin {
@@ -159,29 +160,14 @@ export class RuntimeMarkerReach {
     if (known) return known;
     const imports = new Set<string>();
     this.#imports.set(absPath, []);
-    const follow = (specifier: ts.Expression, names: string[] | null) => {
-      const target = ts.isStringLiteral(specifier) ? this.#resolve(specifier.text, absPath) : null;
-      if (!target) return;
-      for (const name of names ?? [null]) {
+    const source = this.#sourceOf(absPath);
+    for (const { isType, specifier, default: whole, names } of source ? statementsIn(source) : []) {
+      const target = isType ? null : this.#resolve(specifier, absPath);
+      if (!target) continue;
+      const values = whole || !names ? [null] : names.filter((name) => !name.isType).map(({ imported }) => imported);
+      for (const name of values) {
         const holder = name === null ? target : (this.#exporterOf(target, name, new Set()) ?? target);
         if (holder !== typeOnly) imports.add(holder);
-      }
-    };
-    for (const statement of this.#sourceOf(absPath)?.statements ?? []) {
-      if (ts.isImportDeclaration(statement) && !statement.importClause?.isTypeOnly) {
-        const { name, namedBindings } = statement.importClause ?? {};
-        const named = !name && namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : null;
-        const names = named
-          ?.filter((element) => !element.isTypeOnly)
-          .map((element) => (element.propertyName ?? element.name).text);
-        if (!names || names.length > 0) follow(statement.moduleSpecifier, names ?? null);
-      } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && !statement.isTypeOnly) {
-        const named =
-          statement.exportClause && ts.isNamedExports(statement.exportClause) ? statement.exportClause : null;
-        const names = named?.elements
-          .filter((element) => !element.isTypeOnly)
-          .map((element) => (element.propertyName ?? element.name).text);
-        follow(statement.moduleSpecifier, names ?? null);
       }
     }
     const result = [...imports];

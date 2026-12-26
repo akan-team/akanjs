@@ -88,8 +88,10 @@ const overlaid = (base: Readonly<Record<string, readonly string[]>>, overlay: Re
   return policy;
 };
 
+/** @internal */
 export const APP_CSP: Readonly<Record<string, readonly string[]>> = overlaid(STRICT_CSP, APP_CSP_OVERLAY);
 
+/** @internal */
 export function appCsp(asked: CspDirectives = {}, plainOrigins: readonly string[] = []): Record<string, string[]> {
   const policy = overlaid(APP_CSP, {
     "connect-src": [...plainOrigins, ...plainOrigins.map((origin) => origin.replace(/^http/, "ws"))],
@@ -121,6 +123,29 @@ export function appCsp(asked: CspDirectives = {}, plainOrigins: readonly string[
     withSources(policy, directive, sources);
   }
   return policy;
+}
+
+/** @internal The http(s) servers a page under this policy may fetch from, as the URL patterns of a plugin's scope. */
+export function connectUrls(config: CspConfig | undefined): string[] {
+  if (config === undefined) return ["https://*:*", "http://*:*"];
+  const policy = toMap(config);
+  const sources = policy.get("connect-src") ?? policy.get("default-src") ?? ["*"];
+  return [
+    ...new Set(
+      sources.flatMap((given) => {
+        const source = given.toLowerCase();
+        if (source === "*") return ["https://*:*", "http://*:*"];
+        if (source === "https:" || source === "http:") return [`${source}//*:*`];
+        if (/^['"]/.test(source) || /^(?!https?:)[a-z][a-z0-9+.-]*:(?!\d|\*)/.test(source)) return [];
+        const at = given.indexOf("://");
+        const [host = "", ...path] = given.slice(at < 0 ? 0 : at + 3).split("/");
+        const below = path.join("/");
+        // CSP: a path that ends in "/" holds everything below it, any other is that one address.
+        const rest = below ? `/${below}${below.endsWith("/") ? "*" : ""}` : "";
+        return [`${at < 0 ? "https" : source.slice(0, at)}://${host}${rest}`];
+      }),
+    ),
+  ];
 }
 
 /** frame-ancestors, report-uri, report-to and sandbox are ignored in a <meta> policy. */

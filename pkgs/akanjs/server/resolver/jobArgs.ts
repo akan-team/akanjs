@@ -12,7 +12,7 @@ export class JobArgs {
         (argRef as unknown) === Binary
           ? serialize(argRef, arrDepth, value, "object", { nullable: option?.nullable, key: `${key}.${name}` })
           : value;
-      //? Read only to throw here, at the caller, what the worker would refuse.
+      //? Read only to throw here, at the caller, what the worker would refuse, and what it fills in for an older job.
       JobArgs.#read(key, info, kept);
       return kept;
     });
@@ -20,12 +20,17 @@ export class JobArgs {
 
   static of(key: string, infos: ArgInfo[], { data }: AkanJob): unknown[] {
     const kept = Array.isArray(data) ? (data as unknown[]) : data === undefined ? [] : [data];
-    return infos.map((info, idx) => JobArgs.#read(key, info, kept[idx]));
+    return infos.map((info, idx) => JobArgs.#read(key, info, kept[idx], { isKept: true }));
   }
 
-  static #read(key: string, { argRef, arrDepth, name, option }: ArgInfo, kept: unknown): unknown {
+  static #read(
+    key: string,
+    { argRef, arrDepth, name, option }: ArgInfo,
+    kept: unknown,
+    { isKept }: { isKept?: boolean } = {},
+  ): unknown {
     const value = (argRef as unknown) === Binary ? JobArgs.#bytesOf(kept) : kept;
-    return deserialize(argRef, arrDepth, value, { key: `${key}.${name}`, nullable: option?.nullable });
+    return deserialize(argRef, arrDepth, value, { key: `${key}.${name}`, nullable: option?.nullable, isKept });
   }
 
   //? Jobs of 4.0.0 and before hold bytes as JSON makes them: `{"0":104}`, or `{"type":"Buffer","data":[104]}`.

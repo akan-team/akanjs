@@ -13,6 +13,7 @@ import type { SerializedArg, SerializedReturns } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
 
+/** @internal */
 export interface JsonSchemaBuilderOptions {
   /** Default `#/components/schemas/` (OpenAPI); MCP embeds each tool's models in a per-schema `$defs`. */
   refPrefix?: string;
@@ -22,14 +23,18 @@ export interface JsonSchemaBuilderOptions {
   face?: JsonSchemaFace;
 }
 
+/** @internal */
 export type JsonSchemaFace = "wire" | "agent";
 
+/** @internal */
 export type JsonSchemaRelations = "inline" | "id" | "named";
 
+/** @internal */
 export interface JsonSchemaModelOptions {
   /**
    * Response schemas only: drops `hidden`/`secret` (stripped from every response, and on `user` the names alone
-   * leak) and `visual` (stripped for AI callers, so listing it `required` would make a client refuse the result).
+   * leak) and `visual` (stripped for AI callers, so listing it `required` would make a client refuse the result), and
+   * names an enum's values without demanding one: a row stored before a value was taken out still holds it.
    * `"http"` is what every other caller is answered: a `visual` field is there, and the object is open, since the
    * answer has a `hidden` field's key with `null`.
    */
@@ -46,6 +51,7 @@ export interface JsonSchemaModelOptions {
   constraints?: boolean;
 }
 
+/** @internal */
 export class JsonSchemaBuilder {
   readonly #refPrefix: string;
   readonly #nullableForm: "anyOf" | "type";
@@ -186,7 +192,7 @@ export class JsonSchemaBuilder {
     const { field } = entry;
     const constrained = options.constraints ?? !options.readable;
     const schema = field.enum
-      ? JsonSchemaBuilder.#inlineEnum([...field.enum.values])
+      ? JsonSchemaBuilder.#inlineEnum([...field.enum.values], { open: options.readable === true })
       : JsonSchemaBuilder.#limited(this.#fieldRef(entry, options), constrained ? { ...fieldValueSchema(field) } : {});
     const listSchema = constrained ? { ...fieldListSchema(field) } : {};
     return this.#nullable(JsonSchemaBuilder.#arrayed(schema, entry.arrDepth, listSchema), field.nullable);
@@ -226,10 +232,10 @@ export class JsonSchemaBuilder {
     return idPattern && scalar === ID ? { ...declared, pattern: ID.pattern } : { ...declared };
   }
 
-  static #inlineEnum(values: unknown[]): JsonSchema {
+  static #inlineEnum(values: unknown[], { open = false }: { open?: boolean } = {}): JsonSchema {
     return {
       type: values.every((value) => typeof value === "number") ? "number" : "string",
-      enum: values,
+      ...(open ? { description: `Values today: ${values.join(", ")}.` } : { enum: values }),
     };
   }
 

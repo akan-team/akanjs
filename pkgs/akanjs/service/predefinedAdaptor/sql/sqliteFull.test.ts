@@ -1,6 +1,15 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Logger } from "akanjs/common";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
+import type { SqliteDatabase } from "../database.adaptor";
+import { SolidDatabase } from "../solidDatabase";
+import { getSolidConfig } from "../solidSqlite";
+import { SqliteDisk } from "./SqliteDisk";
 
 describe("a SQLite file whose disk is full", () => {
   let driver: SqlDriver;
@@ -32,6 +41,27 @@ describe("a SQLite file whose disk is full", () => {
   });
   afterEach(async () => await driver.close());
 
+  test("tells what its disk has free and what it takes itself", async () => {
+    const database = driver.database as SqliteDatabase;
+    const told = await database.searchFile.disk();
+    expect(told?.held).toBeGreaterThanOrEqual(Bun.file(database.config.filePath).size);
+    expect(told?.free).toBeGreaterThan(0);
+    expect(told?.spare).toBe(0);
+    await allow(100);
+    await insert(100_000);
+    await connection().execute(`DELETE FROM "probe"`);
+    expect((await database.searchFile.disk())?.spare).toBeGreaterThan(90_000);
+  });
+
+  test.each([
+    ["zeros", { blocks: 0, bavail: 0, bsize: 4096 }, false],
+    ["less than the file takes", { blocks: 10, bavail: 10, bsize: 4096 }, false],
+    ["more free than there is", { blocks: 1_000_000, bavail: 2_000_000, bsize: 4096 }, false],
+    ["that nothing is free", { blocks: 1_000_000, bavail: 0, bsize: 4096 }, true],
+  ])("a disk that answers %s", (_, answer, isBelieved) => {
+    expect(SqliteDisk.isSound(answer, 65_536)).toBe(isBelieved);
+  });
+
   test("answers a write as one that was not saved, still reads, and saves again once there is room", async () => {
     expect(await refusalOf(insert(100_000))).toBe("databaseUnwritable");
     expect(await stored()).toEqual([]);
@@ -55,5 +85,59 @@ describe("a SQLite file whose disk is full", () => {
     expect(await stored()).toEqual([]);
     await insert(13);
     expect(await stored()).toEqual([13]);
+  });
+});
+
+describe("a stop on a disk so full that the log does not fit into the file", () => {
+  let filePath: string;
+  let warned: string[];
+  let spies: { mockRestore: () => void }[];
+  let opened: Set<Database>;
+
+  beforeEach(async () => {
+    filePath = path.join(await mkdtemp(path.join(tmpdir(), "akan-full-")), "app.db");
+    warned = [];
+    opened = new Set();
+    const run = Database.prototype.run;
+    const refusing = function (this: Database, ...args: Parameters<typeof run>) {
+      opened.add(this);
+      if (String(args[0]).startsWith("PRAGMA wal_checkpoint"))
+        throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
+      return run.apply(this, args);
+    } as typeof run;
+    spies = [
+      spyOn(Database.prototype, "run").mockImplementation(refusing),
+      spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text)),
+    ];
+  });
+  afterEach(() => {
+    for (const spy of spies) spy.mockRestore();
+  });
+
+  const stopped = {
+    database: async () => {
+      const driver = await ConformanceEnv.openSqlDriver("sqlite", { sqlite: { filePath } });
+      await driver.database.getConnection().execute(`CREATE TABLE "probe" ("title" TEXT NOT NULL)`);
+      await driver.database.getConnection().execute(`INSERT INTO "probe" VALUES ('saved')`);
+      await driver.close();
+    },
+    "cache and queue file": async () => {
+      const file = await SolidDatabase.open(getSolidConfig({ solid: { filePath } }), [
+        `CREATE TABLE "probe" ("title" TEXT NOT NULL)`,
+      ]);
+      await file.write((db) => db.query(`INSERT INTO "probe" VALUES ('saved')`).run());
+      await file.close();
+    },
+  };
+
+  test.each(Object.entries(stopped))("closes the %s, loses nothing and says so in one line", async (_, stop) => {
+    await stop();
+    expect(opened.size).toBeGreaterThan(0);
+    for (const db of opened) expect(() => db.query("SELECT 1").get()).toThrow(/closed/);
+    expect(warned).toEqual([expect.stringMatching(/app\.db-wal.+ next start .+disk is full/)]);
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    const next = new Database(filePath);
+    expect(next.query(`SELECT "title" FROM "probe"`).all()).toEqual([{ title: "saved" }]);
+    next.close();
   });
 });

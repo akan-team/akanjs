@@ -12,6 +12,7 @@ export class CsrRuntimeParams {
   ] as const;
 
   static carry(href: string) {
+    if (typeof window === "undefined") return href;
     const currentSearch = new URLSearchParams(csrLocation.search);
     if (currentSearch.get("csr") !== "true" || Href.hasWebScheme(href)) return href;
 

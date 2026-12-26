@@ -123,17 +123,6 @@ export class UiLabAudit {
   readonly faint = new Map<string, string>();
   measured = 0;
 
-  //? Blending rounds a channel differently from one machine to the next.
-  static isSamePair(one: string, other: string) {
-    const wordsOf = (pair: string) => pair.replace(/#\w{6}/g, "#");
-    const channelsOf = (pair: string) =>
-      [...pair.matchAll(/#(\w\w)(\w\w)(\w\w)/g)].flatMap(([, ...hex]) => hex.map((part) => Number.parseInt(part, 16)));
-    const others = channelsOf(other);
-    return (
-      wordsOf(one) === wordsOf(other) && channelsOf(one).every((channel, at) => Math.abs(channel - others[at]) <= 2)
-    );
-  }
-
   constructor(lab: CsrE2eHarness) {
     this.#lab = lab;
   }

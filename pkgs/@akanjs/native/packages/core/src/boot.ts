@@ -25,12 +25,22 @@ export type DesktopOs = (typeof DESKTOP_OSES)[number];
  */
 export type PluginDecl = "web" | { methods: string[]; events: string[]; web?: true; coalesce?: string[] };
 
+/** The page without a window (background plugin), by its path in the web bundle. */
+export const BACKGROUND_PAGE = "_akan/background.html";
+
 export interface AppInfo {
   id: string;
   name: string;
   version: string;
   build?: number;
+  /** The package the app was installed from, whose next one updates it (`build linux --package deb`, `build macos --package pkg`). */
+  packagedAs?: "deb" | "pkg" | "msix";
+  /** macOS: signed for the App Sandbox (`--sandbox`), where the app cannot write to the folder it is installed in. */
+  sandboxed?: true;
 }
+
+/** What `updates` cannot do for an app from a package, whose next one replaces it: `isSupported` is false for these. */
+export const NOT_IN_A_PACKAGE: readonly string[] = ["download", "apply", "setChannel"];
 
 export interface AkanNativeBoot {
   v: 1;
@@ -38,8 +48,12 @@ export interface AkanNativeBoot {
   runtimeVersion: string;
   dev: boolean;
   app: AppInfo | null;
+  /** Desktop: nobody is there to answer a question (desktop.recovery "reload"). */
+  unattended?: true;
   env: Record<string, string>;
   plugins: Record<string, PluginDecl>;
+  /** With the background plugin: the plugins that need no window, all that BACKGROUND_PAGE is told of. */
+  windowless?: string[];
   /** Desktop: this page's window (1 = the window the app opened, SH-6). Absent elsewhere. */
   windowId?: number;
   /** The resolved capabilities (PL-11). The host enforces them; the page applies them to web implementations. */
@@ -66,12 +80,20 @@ export interface AkanNativeGlobal extends Partial<AkanNativeBoot> {
   receive?: (message: unknown) => void;
   /** Shared runtime state, so that duplicated copies of @akanjs/native/core in one page agree. */
   __runtime?: unknown;
+  /** Set by the app: a mark of who is signed in, for what must not reach another person (restored.ts). */
+  person?: () => string;
 }
 
 export function akanNativeGlobal(): AkanNativeGlobal {
   const g = globalThis as { __AKAN_NATIVE__?: AkanNativeGlobal };
   g.__AKAN_NATIVE__ ??= {};
   return g.__AKAN_NATIVE__;
+}
+
+/** A dialog or a camera has nowhere to show in the page without a window, so there `isSupported()` is false for them. */
+function pagePlugins({ plugins = {}, windowless }: AkanNativeGlobal): Record<string, PluginDecl> {
+  if (!windowless || typeof location === "undefined" || location.pathname !== `/${BACKGROUND_PAGE}`) return plugins;
+  return Object.fromEntries(Object.entries(plugins).filter(([id]) => windowless.includes(id)));
 }
 
 /**
@@ -88,7 +110,7 @@ export function readBoot(): AkanNativeBoot {
     dev: g.dev === true,
     app: g.app ?? null,
     env: Object.freeze({ ...(g.env ?? {}) }),
-    plugins: g.plugins ?? {},
+    plugins: pagePlugins(g),
     ...(typeof g.windowId === "number" ? { windowId: g.windowId } : {}),
     // A malformed ACL denies everything, as on the hosts (acl.ts loadAcl).
     ...(acl ? { acl } : {}),

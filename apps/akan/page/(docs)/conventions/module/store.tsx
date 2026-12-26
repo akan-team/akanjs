@@ -675,8 +675,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "refresh<Model><Suffix>(initForm?)",
         desc: l.trans({
-          en: "Refetches the current list from the server.",
-          ko: "현재 목록을 서버에서 다시 불러옵니다.",
+          en: "Refetches the list and its insight. Without `.live()`, call it after a write that changes a counter besides `count`.",
+          ko: "현재 목록과 insight를 서버에서 다시 불러옵니다. `.live()`가 없으면 `count` 외의 집계를 바꾸는 쓰기 뒤에 부릅니다.",
         }),
       },
       {
@@ -1342,8 +1342,8 @@ export class UserStore extends store(
             </div>
             <div>
               {l.trans({
-                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedMeanwhile`, which names the field.",
-                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedMeanwhile`로 한 번 거절합니다.",
+                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedWhileEditing`, which names the field.",
+                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedWhileEditing`으로 한 번 거절합니다.",
               })}
             </div>
             <div>

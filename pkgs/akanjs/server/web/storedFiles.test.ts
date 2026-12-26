@@ -99,6 +99,20 @@ describe("a stored picture through the image optimizer", () => {
     expect((await optimizerOf({ maxRemoteBytes: 16 }).handle(request(stored))).status).toBe(307);
   });
 
+  test("lets the shell of an app read its pixels, and no other site, also one left to the browser", async () => {
+    const optimizer = optimizerOf();
+    const read = async (origin?: string) => {
+      const response = await optimizer.handle(request(stored, origin ? { origin } : {}));
+      return [response.status, response.headers.get("access-control-allow-origin"), response.headers.get("vary")];
+    };
+    expect(await read("app://localhost")).toEqual([200, "app://localhost", "Accept, Origin"]);
+    expect(await read("https://app.localhost")).toEqual([200, "https://app.localhost", "Accept, Origin"]);
+    expect(await read("https://evil.example")).toEqual([200, null, "Accept, Origin"]);
+    expect(await read()).toEqual([200, null, "Accept, Origin"]);
+    answer = () => new Response("no", { status: 401 });
+    expect((await read("app://localhost")).slice(0, 2)).toEqual([307, "app://localhost"]);
+  });
+
   test("does not open any other endpoint or address of this machine", async () => {
     const optimizer = optimizerOf();
     const refusals: [url: string, status: number][] = [

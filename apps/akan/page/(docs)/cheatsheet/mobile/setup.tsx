@@ -161,8 +161,16 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.",
-          ko: "준비할 기기 기능입니다. `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여섯 가지뿐입니다.",
+          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
+        }),
+      },
+      {
+        key: "background",
+        type: "NativeBackground[]",
+        desc: l.trans({
+          en: "What goes on while the app is not on the screen, such as `audio` or `transfers`. The background page lists them.",
+          ko: "앱이 화면에 없을 때도 이어질 일입니다. `audio`, `transfers` 같은 이름을 적으며, 백그라운드 문서에 모두 있습니다.",
         }),
       },
       {
@@ -243,17 +251,29 @@ export default page()
 
     const permissionRows = [
       {
+        permission: "barcode",
+        plugin: l.trans({
+          en: "None: `Scanner` and `useBarcode` use the page's camera",
+          ko: "없음. `Scanner`와 `useBarcode`가 페이지의 카메라를 씁니다",
+        }),
+        ios: l.trans({ en: "Camera usage text, on macOS too", ko: "카메라 사용 안내 문구 (macOS도)" }),
+        android: "`CAMERA`",
+      },
+      {
         permission: "camera",
         plugin: "`camera`",
         ios: l.trans({ en: "Camera and photo library usage texts", ko: "카메라·사진 보관함 사용 안내 문구" }),
         android: l.trans({
-          en: "None: the system camera and photo picker need no permission",
-          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다",
+          en: "None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`",
+          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다. `barcode`와 함께 쓰면 촬영할 때 `CAMERA`를 묻습니다",
         }),
       },
       {
         permission: "contacts",
-        plugin: l.trans({ en: "`contacts` (read-only)", ko: "`contacts` (읽기 전용)" }),
+        plugin: l.trans({
+          en: "`contacts`: the whole address book, read-only",
+          ko: "`contacts`. 주소록 전체 읽기 전용",
+        }),
         ios: l.trans({ en: "Contacts usage text", ko: "연락처 사용 안내 문구" }),
         android: "`READ_CONTACTS`",
       },
@@ -298,6 +318,45 @@ export default page()
           ko: "음성 인식·마이크 사용 안내 문구 (macOS도)",
         }),
         android: l.trans({ en: "What `microphone` adds", ko: "`microphone`과 같음" }),
+      },
+    ];
+
+    const pageMediaRows = [
+      {
+        feature: l.trans({ en: "Camera, microphone", ko: "카메라, 마이크" }),
+        macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({
+          en: "Open to the app's own pages. Set a time limit on `play()`: with WebKitGTK 2.52 on Ubuntu 26.04 some cameras never show a picture",
+          ko: "앱의 페이지에 바로 열립니다. Ubuntu 26.04의 WebKitGTK 2.52에서는 화면이 나오지 않는 카메라가 있으니 `play()`에 시간 제한을 두세요",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Screen: `getDisplayMedia`", ko: "화면: `getDisplayMedia`" }),
+        macos: l.trans({ en: "The system asks", ko: "시스템이 묻습니다" }),
+        windows: l.trans({ en: "WebView2's picker", ko: "WebView2의 선택 창" }),
+        linux: l.trans({
+          en: "The desktop's sharing dialog, through its ScreenCast portal",
+          ko: "데스크톱의 공유 대화상자 (ScreenCast 포털)",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Location", ko: "위치" }),
+        macos: l.trans({ en: "Not supported", ko: "지원하지 않습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({
+          en: "For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`",
+          ko: "`location`을 적은 앱에 GeoClue가 줍니다. 출처가 없는 PC에서는 `NOT_FOUND`입니다",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Calls: `RTCPeerConnection`", ko: "통화: `RTCPeerConnection`" }),
+        macos: l.trans({ en: "Works", ko: "됩니다" }),
+        windows: l.trans({ en: "Works", ko: "됩니다" }),
+        linux: l.trans({
+          en: "Missing in the engine of Ubuntu, Debian and Fedora",
+          ko: "Ubuntu, Debian, Fedora의 엔진에는 없습니다",
+        }),
       },
     ];
 
@@ -446,10 +505,34 @@ export default page()
             marks: byPermission,
           },
           {
+            name: "contact-picker",
+            desc: l.trans({
+              en: "Lets the user pick or add a contact, with no permission.",
+              ko: "권한 없이 사용자가 연락처를 고르거나 추가하게 합니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "calendar",
+            desc: l.trans({
+              en: "Opens the user's calendar with a filled-in event, with no permission.",
+              ko: "권한 없이 내용을 채운 일정을 사용자의 캘린더에 엽니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "iap",
             desc: l.trans({
               en: "In-app purchase: StoreKit 2 and Play Billing.",
               ko: "인앱 결제입니다. StoreKit 2와 Play Billing을 씁니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "store-review",
+            desc: l.trans({
+              en: "The App Store's review sheet on iOS, called with `useStoreReview`.",
+              ko: "iOS에 App Store 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
             }),
             marks: byName,
           },
@@ -462,7 +545,23 @@ export default page()
             marks: byName,
           },
           {
-            name: "share · biometric · …",
+            name: "biometric",
+            desc: l.trans({
+              en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
+              ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "sqlite",
+            desc: l.trans({
+              en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
+              ko: "기기 안의 데이터베이스입니다. SQL은 OS의 SQLite를 따릅니다. Android 10은 3.22, 12·13은 3.32, 15는 3.44입니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "share · contacts · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
               ko: "런타임의 다른 플러그인은 id로, 직접 만든 플러그인 폴더는 절대 경로로 적습니다.",
@@ -471,6 +570,21 @@ export default page()
           },
         ],
       },
+    ];
+
+    const libraryCalls = [
+      l.trans({
+        en: '`launched` runs when the app\'s process starts: before the page, and without one when a notification starts it. In Swift it is `static func launched()`; in Kotlin `fun launched(app: Application)` in the companion object, with `"launched": true` under `android` in the manifest.',
+        ko: '`launched`는 앱의 프로세스가 시작될 때, 페이지보다 먼저 실행됩니다. 알림이 앱을 깨우면 페이지 없이도 실행됩니다. Swift에서는 `static func launched()`, Kotlin에서는 companion object의 `fun launched(app: Application)`이며 manifest의 `android`에 `"launched": true`를 적습니다.',
+      }),
+      l.trans({
+        en: "`claimsLink` gets every link the app is opened with. Return `true` for the answer of the library's own sign-in, and no page receives it as a deep link.",
+        ko: "`claimsLink`는 앱을 연 링크를 모두 받습니다. 라이브러리의 로그인 응답이면 `true`를 돌려주며, 그 링크는 페이지에 딥링크로 가지 않습니다.",
+      }),
+      l.trans({
+        en: "`onActivityResult`, on Android, gets the result of a screen the library opened by itself.",
+        ko: "`onActivityResult`는 Android에서 라이브러리가 직접 연 화면의 결과를 받습니다.",
+      }),
     ];
 
     const pluginNotes = [
@@ -507,6 +621,22 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>SQLite is the phone&apos;s own.</strong> SQL its version lacks is refused with{" "}
+            <code>INVALID_ARGS</code>, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an
+            older store build has no SQLite there at all, which <code>sqlite.isSupported()</code> tells.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>SQLite는 폰에 있는 것을 씁니다.</strong> 그 버전에 없는 SQL은 <code>INVALID_ARGS</code>로 거절하고,
+            Android 10~14에서는 64MB가 넘는 결과도 거절합니다. 이전 스토어 빌드의 앱은 그 버전들에서 SQLite를 쓸 수
+            없으며, <code>sqlite.isSupported()</code>로 알 수 있습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Rerun after a change.</strong> After changing permissions or <code>native</code>, run{" "}
             <code>start-ios</code>, <code>start-android</code> or a build command again; the app is generated anew each
             time.
@@ -519,6 +649,45 @@ export default page()
             만들어집니다.
           </>
         ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Windows Hello always takes its PIN too.</strong> <code>biometric.isAvailable()</code> says{" "}
+            <code>available: false</code> there. Look at <code>deviceCredential</code>, and ask with{" "}
+            <code>allowDeviceCredential: true</code>, which on a Mac also takes the password.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>Windows Hello는 늘 PIN도 받습니다.</strong> 그래서 Windows에서 <code>biometric.isAvailable()</code>
+            은 <code>available: false</code>입니다. <code>deviceCredential</code>을 보고{" "}
+            <code>allowDeviceCredential: true</code>로 물으세요. Mac에서는 이 옵션이 암호도 받습니다.
+          </>
+        ),
+      }),
+    ];
+
+    const printNotes = [
+      l.trans({
+        en: "Only the element reaches the paper, in the page's own style. `@media print` rules still apply, and a background is printed only with `print-color-adjust: exact`.",
+        ko: "종이에는 그 요소만 페이지의 스타일 그대로 나옵니다. `@media print` 규칙도 적용되고, 배경은 `print-color-adjust: exact`일 때만 인쇄됩니다.",
+      }),
+      l.trans({
+        en: "`send` ends when the system has the job, not when the paper is out: a printer that is off keeps it in its queue. A name the system does not know is `NOT_FOUND`.",
+        ko: "`send`는 종이가 나왔을 때가 아니라 시스템이 작업을 받았을 때 끝납니다. 꺼진 프린터의 작업은 대기열에 남습니다. 시스템에 없는 이름은 `NOT_FOUND`입니다.",
+      }),
+      l.trans({
+        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.",
+        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
+      }),
+      l.trans({
+        en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
+        ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
+      }),
+      l.trans({
+        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
+        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
       }),
     ];
 
@@ -581,24 +750,24 @@ export default page()
         platform: "iOS",
         file: "<name>.app.dSYM, Widgets.appex.dSYM",
         use: l.trans({
-          en: "Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.",
-          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. 주소 하나는 `atos -o`로 읽습니다.",
+          en: "Xcode's Organizer finds a dSYM on the Mac by itself. For a frame `Shop + 0x460`, run `atos -o <dSYM> -offset 0x460`.",
+          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. `Shop + 0x460` 같은 프레임은 `atos -o <dSYM> -offset 0x460`으로 읽습니다.",
         }),
       },
       {
         platform: "Android",
         file: "mapping.txt",
         use: l.trans({
-          en: "Upload it to the release in Play Console, or run the SDK's `retrace mapping.txt`.",
-          ko: "Play Console의 해당 릴리스에 올리거나, SDK의 `retrace mapping.txt`로 읽습니다.",
+          en: "An AAB brings it to Play Console. For an APK run `retrace mapping.txt`, or a lambda of yours may show as an Akan class.",
+          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다. 그 전에는 앱의 람다가 Akan의 클래스 이름으로 보일 수 있습니다.",
         }),
       },
       {
         platform: l.trans({ en: "macOS, Windows, Linux", ko: "macOS, Windows, Linux" }),
         file: ".dylib.dSYM, .pdb, .so.debug",
         use: l.trans({
-          en: "`atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
-          ko: "macOS는 `atos`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
+          en: "`atos -o <dSYM> -offset 0x460` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
+          ko: "macOS는 `atos -o <dSYM> -offset 0x460`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
         }),
       },
     ];
@@ -922,6 +1091,20 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Stored data is migrated only if you ask for it.</strong> No migration reaches a user's computer
+            until <code>desktop.server.migrate</code> is on, and new code must read every older shape until then.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>저장된 데이터는 켜야만 마이그레이션됩니다.</strong> <code>desktop.server.migrate</code>를 켜기
+            전에는 사용자의 컴퓨터에서 마이그레이션이 돌지 않으므로, 새 코드가 이전 모양을 모두 읽어야 합니다.
+          </>
+        ),
+      }),
     ];
 
     const updateNotes = [
@@ -942,6 +1125,24 @@ export default page()
             </strong>{" "}
             릴리스를 스스로 찾지도, 종료할 때 설치하지도 않으므로, 밤에 적용하는 키오스크라면 <code>updates</code>를
             직접 부릅니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated
+            by its package, so <code>updates.check()</code> finds nothing there and{" "}
+            <code>updates.isSupported("download")</code> is false, as it is for <code>apply</code> and{" "}
+            <code>setChannel</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>업데이트 버튼은 지원하는지 물어보고 그리세요.</strong> <code>--package</code>로 만든 앱은 패키지가
+            업데이트하므로, <code>updates.check()</code>는 아무것도 찾지 않고{" "}
+            <code>updates.isSupported("download")</code>는 false입니다. <code>apply</code>와 <code>setChannel</code>도
+            같습니다.
           </>
         ),
       }),
@@ -999,6 +1200,28 @@ export default page()
             <code>&lt;os&gt;-&lt;arch&gt;/&lt;channel&gt;/app.json</code>입니다. 이전 데스크톱 앱이 읽는{" "}
             <code>&lt;channel&gt;.json</code>은 그 <code>.sig</code> 다음에 올리며, 다른 릴리스의 서명과 짝지어지면 그
             앱들의 업데이트가 멈춥니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>The server outlives the builds that call it.</strong> An app nobody updated keeps calling the
+            endpoints it was built with, so{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              retire an endpoint
+            </Link>{" "}
+            instead of renaming it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>서버는 옛 빌드의 호출도 받습니다.</strong> 업데이트하지 않은 앱은 빌드할 때의 endpoint를 계속
+            부르므로, 이름을 바꾸지 말고{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              endpoint를 걷어내는 순서
+            </Link>
+            를 따르세요.
           </>
         ),
       }),
@@ -1511,21 +1734,53 @@ export default config;`}
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Printing", ko: "인쇄" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:",
+                  ko: "`native.plugins`에 `print`를 넣으면 페이지 전체나 그 안의 한 요소를 인쇄합니다. `open`은 시스템의 대화상자를 띄우고, 브라우저에서도 됩니다. 묻지 않고 인쇄하는 `send`와 파일을 쓰는 `toPdf`는 데스크톱 앱에서만 됩니다. 폰은 `UNSUPPORTED`로 답합니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/usePrintReceipt.tsx"
+              code={`import { print } from "akanjs/client/native/print";
+
+export const usePrintReceipt = () => ({
+  ask: () => print.open({ element: "#receipt", title: "Receipt 1042" }),
+  printers: () => print.printers(), // { printers: [{ name, isDefault }] }
+  send: (printer: string) =>
+    print.send({ element: "#receipt", printer, paper: { width: 80, height: 200 } }),
+  save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
+});`}
+            />
+            <ul className={bulletList}>
+              {printNotes.map((note, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{note}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
             <Docs.SubSubTitle>{l.trans({ en: "Your Own Plugins", ko: "앱이 가진 플러그인" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own{" "}
+                    A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
                     <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's <code>native/</code> plugins reach the apps that depend on it.
+                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
+                    one brings an outside library, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
                   <span>
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
-                    manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다.
+                    manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
+                    아래의 외부 라이브러리를 Android나 iOS로 가져오는 플러그인은, 그 플랫폼에서는{" "}
+                    <code>native.plugins</code>에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -1546,7 +1801,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code> comes from <code>akanjs/client/native</code> and{" "}
                     <code>defineDesktopPlugin</code> from <code>akanjs/native/desktop</code>; the runtime's own package
                     is not installed in an app's workspace. A <code>webkit/</code> hook imports the plugin's API from{" "}
-                    <code>../native/kiosk/src</code>, and pages call the hook.
+                    <code>../native/kiosk/src</code>, and pages call the hook. A desktop method hands a page a file with{" "}
+                    <code>ctx.registerFile(path, mime)</code>; with <code>{"{ temporary: true }"}</code>,{" "}
+                    <code>releaseFile</code> deletes it.
                   </span>
                 ),
                 ko: (
@@ -1554,47 +1811,165 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code>은 <code>akanjs/client/native</code>에서, <code>defineDesktopPlugin</code>
                     은 <code>akanjs/native/desktop</code>에서 가져옵니다. 런타임 패키지 자체는 앱의 작업 공간에 설치되지
                     않습니다. 플러그인 API는 <code>webkit/</code> 훅이 <code>../native/kiosk/src</code>에서 가져오고,
-                    페이지는 그 훅을 부릅니다.
+                    페이지는 그 훅을 부릅니다. 데스크톱 메서드는 <code>ctx.registerFile(path, mime)</code>로 페이지에
+                    파일을 건네고, <code>{"{ temporary: true }"}</code>를 주면 <code>releaseFile</code>이 그 파일을
+                    지웁니다.
                   </span>
                 ),
               })}
             </div>
             <Docs.SubSubTitle>
               {l.trans({
-                en: "Android libraries: the ML Kit document scanner",
-                ko: "Android 라이브러리: ML Kit 문서 스캐너",
+                en: "Android libraries",
+                ko: "Android 라이브러리",
               })}
             </Docs.SubSubTitle>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.",
-                  ko: "플러그인은 Android 라이브러리를 `android.maven`에 적고, 빌드는 Akan이 고정해 둔 라이브러리 조합만 받습니다. 빌트인이 쓰는 것 외에 고정된 것은 하나, Google ML Kit 문서 스캐너이며 `push`도 함께 쓰는 앱에서 동작합니다. Akan이 제공하는 스캐너 API는 없으므로, 스캐너를 여는 Kotlin 클래스와 메서드는 플러그인에서 직접 만듭니다.",
+                  en: "A login or a scanner from another company is a Maven library that a plugin of yours calls. This command writes it into the plugin's `android.maven`, makes the plugin when it is missing, and locks the library. The Kotlin code that calls it is yours to write, and the library's size, terms and privacy answers are your app's own responsibility.",
+                  ko: "다른 회사의 로그인이나 스캐너는 내 플러그인이 부르는 Maven 라이브러리입니다. 이 명령은 라이브러리를 플러그인의 `android.maven`에 적고, 플러그인이 없으면 만들고, 라이브러리를 고정합니다. 부르는 Kotlin 코드는 직접 쓰며, 라이브러리의 크기, 약관, 개인정보 답변은 앱의 책임입니다.",
                 })}
               </Docs.CodeText>
             </div>
             <Code.Snippet
               className="w-full"
-              title="apps/myapp/native/scanner/native-plugin.json"
+              language="bash"
+              code={`akan add-native-library com.google.mlkit:barcode-scanning:17.3.0 myapp --plugin barcodes`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/native/barcodes/native-plugin.json"
               code={`{
-  "id": "scanner",
+  "id": "barcodes",
   "apiVersion": 1,
   "methods": ["scan"],
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.myapp.scanner.ScannerPlugin",
-    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"] // [!code highlight]
+    "class": "com.myapp.barcodes.BarcodesPlugin",
+    "maven": ["com.google.mlkit:barcode-scanning:17.3.0"] // [!code highlight]
   }
 }`}
             />
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.",
-                  ko: "다른 좌표나 다른 버전을 적거나 `push` 없이 또는 `iap`와 함께 스캐너를 쓰면 Android 빌드가 `no locked Maven closure`로 멈춥니다.",
+                  en: "Every file the libraries need is written with its hash into `apps/myapp/native/native.lock.json`. Commit that file: a build takes only what it names. `akan verify` and the build say when it no longer fits the plugins, for example after an update of Akan, and `akan lock-native myapp` writes it again. The sets of `push` and `iap` need no lock.",
+                  ko: "라이브러리에 필요한 모든 파일은 해시와 함께 `apps/myapp/native/native.lock.json`에 적힙니다. 이 파일은 커밋합니다. 빌드는 여기 적힌 것만 씁니다. Akan 업데이트 후처럼 플러그인과 맞지 않게 되면 `akan verify`와 빌드가 알려 주고, `akan lock-native myapp`이 다시 씁니다. `push`와 `iap`의 조합에는 필요 없습니다.",
                 })}
               </Docs.CodeText>
             </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library that neither Google\'s repository nor Maven Central has needs `--repository` with the vendor\'s address. The manifest then holds it as `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`, and those groups are looked for only there.',
+                  ko: 'Google 저장소와 Maven Central에 없는 라이브러리에는 `--repository`에 회사 저장소 주소를 줍니다. manifest에는 `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`로 적히고, 이 그룹은 그곳에서만 찾습니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "If that repository asks for a login, set it in your shell and in CI as `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`, with `<user>:<password>` in it. The name is the host's, with `_` for a dot and `__` for a dash. It is sent to that host alone and written nowhere, and it works for an XCFramework's address too.",
+                  ko: "그 저장소에 로그인이 필요하면 셸과 CI에 `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`을 두고 `<사용자>:<비밀번호>`를 넣습니다. 이름은 호스트에서 오며 점은 `_`, 하이픈은 `__`로 바꿉니다. 이 호스트에만 보내고 어디에도 적지 않습니다. XCFramework 주소에도 쓸 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A key the vendor gave your app goes into `native.values`. The build puts it into the plugin's `infoPlist`, `entitlements`, `applicationXml` and `manifestXml`, and into the library's own manifest, and stops when one is missing. Anyone who has the app can read it, so a secret stays on the server.",
+                  ko: "회사가 앱에 발급한 키는 `native.values`에 적습니다. 빌드가 플러그인의 `infoPlist`, `entitlements`, `applicationXml`, `manifestXml`과 라이브러리의 manifest에 채워 넣고, 빠진 값이 있으면 멈춥니다. 앱을 가진 누구나 읽을 수 있으므로 비밀 값은 서버에 둡니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              code={`// apps/myapp/akan.config.ts
+native: { values: { loginKey: "a1b2c3" } },
+
+// apps/myapp/native/login/native-plugin.json
+"applicationXml": "<meta-data android:name=\\"com.example.key\\" android:value=\\"\${loginKey}\\" />"`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library also brings its permissions, components, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component, use `native.android.application`. A component of the library that you declare there yourself, such as an activity with your own scheme, is merged with the library\'s, and your values win.',
+                  ko: '라이브러리의 권한, 컴포넌트, 리소스, asset, R8 규칙도 함께 들어옵니다. 권한을 빼려면 `native.android.manifest`에 `tools:node="remove"`와 함께 적고, 컴포넌트는 `native.android.application`에 적습니다. 자기 스킴을 단 액티비티처럼 라이브러리의 컴포넌트를 그곳에 직접 선언하면 라이브러리의 선언과 합쳐지며, 직접 적은 값이 이깁니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.",
+                  ko: "회사 안내서에 있는 R8 규칙은 플러그인의 `android.proguard`에 적습니다. 빠뜨리면 릴리스가 빌드되고도 라이브러리를 부를 때 실패할 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  android: {
+    manifest: [
+      '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />',
+    ],
+  },
+}`}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "iOS libraries", ko: "iOS 라이브러리" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. It can bring finished frameworks or source.",
+                  ko: "같은 명령에 Swift 패키지나 XCFramework의 `.zip` 주소를 줍니다. 패키지에는 플러그인이 링크할 것을 `--product`로 적습니다. 회사가 패키지를 내놓았다면 패키지를 쓰세요. 라이브러리에 필요한 다른 프레임워크까지 적혀 있습니다. 완성된 프레임워크로 된 패키지도, 소스로 된 패키지도 됩니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              language="bash"
+              code={`akan add-native-library https://github.com/example/maps-ios@3.2.0 myapp --plugin maps --product Maps
+akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin login`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.",
+                  ko: "iOS 라이브러리를 고정하려면 Xcode가 있는 Mac이 필요합니다. 다른 컴퓨터에서는 iOS 부분이 그대로 남고, 빠진 것을 명령이 알려 줍니다. Apple silicon용 시뮬레이터 부분이 없는 프레임워크는 시뮬레이터 앱에서 빠지고, 그 플러그인의 메서드는 `UNSUPPORTED`로 답합니다. iPhone에는 들어갑니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A package of source is built by Xcode at the first build that needs it, which takes about as long as a small app. The result is kept and used again until the lock or Xcode changes. A package that runs a program of its own while it is built, such as a macro or a build plugin, is refused.",
+                  ko: "소스로 된 패키지는 처음 필요한 빌드에서 Xcode가 빌드하고, 작은 앱 하나만큼 걸립니다. 결과는 남겨 두고, 고정 파일이나 Xcode가 바뀔 때까지 다시 씁니다. 매크로나 빌드 플러그인처럼 빌드 중에 자기 프로그램을 실행하는 패키지는 거절합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The lock also holds who signed each framework. If a newer version is signed by another company, or by nobody, the command stops. Check it with the vendor, then run `akan lock-native myapp --accept-signer`.",
+                  ko: "각 프레임워크에 누가 서명했는지도 함께 고정합니다. 새 버전에 다른 회사의 서명이 있거나 서명이 없어지면 명령이 멈춥니다. 회사에 확인한 뒤 `akan lock-native myapp --accept-signer`를 실행합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              {l.trans({
+                en: "Some libraries, on either system, want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
+                ko: "두 시스템 모두, 다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
+              })}
+            </div>
+            <ul className={bulletList}>
+              {libraryCalls.map((call, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{call}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -2119,6 +2494,37 @@ await NativeSecret.remove("llm.apiKey");`}
               })}
             </Docs.Alert>
 
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Camera, screen, location and calls", ko: "카메라, 화면, 위치, 통화" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A page uses the web's own calls, and each system's engine asks in its own way. A call that has to
+                    work on Linux opens in the person's browser, where{" "}
+                    <code>typeof RTCPeerConnection === "undefined"</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    페이지는 웹의 API를 그대로 쓰고, 묻는 방식은 시스템의 엔진마다 다릅니다. Linux에서도 되어야 하는
+                    통화는 <code>typeof RTCPeerConnection === "undefined"</code>일 때 사용자의 브라우저에서 엽니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              columns={[
+                { key: "feature", label: l.trans({ en: "What", ko: "기능" }) },
+                { key: "macos", label: "macOS" },
+                { key: "windows", label: "Windows" },
+                { key: "linux", label: "Linux" },
+              ]}
+              rows={pageMediaRows}
+              stacked
+            />
+
             <Docs.SubSubTitle>{l.trans({ en: "An app nobody attends", ko: "지키는 사람이 없는 앱" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -2288,6 +2694,26 @@ export const useAppUpdates = () => {
               rows={symbolRows}
               stacked
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The Bun runtime in a desktop app sends a crash report of its own to Bun's service. Akan turns that
+                    off on macOS and for the carried server; on Windows the app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started. Set{" "}
+                    <code>1</code> to turn it on again.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱에 든 Bun 런타임은 크래시가 나면 Bun의 서비스로 따로 리포트를 보냅니다. Akan은 macOS 앱과
+                    함께 싣는 서버에서 이것을 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다. 다시 켜려면 <code>1</code>로 두세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

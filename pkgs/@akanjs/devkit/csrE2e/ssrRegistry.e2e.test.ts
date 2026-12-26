@@ -752,8 +752,10 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
       );
     const answering = (source: string) =>
       `${source.trimEnd().slice(0, -1)}\n  e2eAnswer() {\n    return "answer-1";\n  }\n}\n`;
+    //? Its pages take a second to load, as a large app's do: that is how long a server that starts again listens before
+    //? it has taken the last pages build, the signal file's, back from the dev host.
     const showing = (source: string) =>
-      `import { fetch } from "@apps/minimal/client";\n${source}`
+      `import { fetch } from "@apps/minimal/client";\nglobalThis.Bun?.sleepSync(1_000);\n${source}`
         .replace(".render(() => (", ".render(async () => (")
         .replace(
           "<main>",
@@ -783,6 +785,12 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
       await ssr.editSource(pageFile, showing, async () => {
         await reopenUntil(settledOnAnswer);
         await ssr.evaluate(() => {
+          //? The tab waits longer after each try (250 ms, doubled): one that always waits the first of them is sure to
+          //? be back within that second.
+          const { setTimeout: later } = window;
+          const isRetry = (ms = 0) => ms > 250 && Number.isInteger(Math.log2(ms / 250));
+          window.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) =>
+            later(run, isRetry(ms) ? 250 : ms, ...args)) as typeof window.setTimeout;
           document.querySelector<HTMLButtonElement>('[data-e2e="bump"]')?.click();
           const typed = document.querySelector<HTMLInputElement>('[data-e2e="typed"]');
           if (typed) typed.value = "half typed";

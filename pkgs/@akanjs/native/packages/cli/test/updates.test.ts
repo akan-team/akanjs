@@ -71,6 +71,7 @@ const phoneBuild = (root: string, publicKeys: string[], revokedKeys: string[] = 
     outDir,
     webDir,
     html: "<!doctype html>",
+    pages: { "index.html": "<!doctype html>" },
     env: {},
   } as unknown as BuildContext;
 };

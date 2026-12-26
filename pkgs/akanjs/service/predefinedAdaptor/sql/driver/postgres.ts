@@ -28,6 +28,8 @@ const preparedFor = (sql: string) => (sql.includes(PLANNED_PER_RUN) ? unprepared
 export interface PostgresSessionLink {
   session: TransactionSql;
   transaction: TransactionContext;
+  /** Of the client the transaction's held writes are sent with, which wait for none. */
+  isAhead?: boolean;
 }
 
 /** What a client's statements run in: the pool, or one transaction. */
@@ -60,7 +62,8 @@ const timed = async <T extends readonly MaybeRow[]>(
     });
     return await query;
   };
-  const inSession = async ({ session, transaction: { line } }: PostgresSessionLink) => {
+  const inSession = async ({ session, transaction: { line, held }, isAhead }: PostgresSessionLink) => {
+    if (held && !isAhead) await held.send();
     line?.sent();
     try {
       return await answered(session, undefined, line);

@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { AkanAppHost, type DevHostEvent } from "@akanjs/devkit/akanApp";
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import type {
   ApplicationBuildRunnerOptions,
   BuildResult,
@@ -15,7 +16,7 @@ import { AppInfo } from "@akanjs/devkit/workspace/scanInfo";
 import { SlicePlanner } from "@akanjs/devkit/workspace/slicePlanner";
 import { Logger, type LogRecord } from "akanjs/common";
 import { openBrowser } from "../openBrowser";
-import { reportsNoTestFile, signalTestEnv, testOwnerOf, testTargetOf } from "./testTarget";
+import { reportsNoTestFile, signalTestEnv, testOwnerOf, testTargetOf, undrawnTestFlags } from "./testTarget";
 import { TestTempDir } from "./testTempDir";
 
 export interface LogsOptions {
@@ -274,7 +275,11 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
     if (!testPaths.length && reportsNoTestFile(exec)) return;
     const preloadPath = isSignalTarget ? await resolveSignalTestPreloadPath(exec) : null;
     const env = isSignalTarget ? await signalTestEnv(exec, { live }) : {};
-    const args = ["test", "--isolate", ...flags, ...(preloadPath ? ["--preload", preloadPath] : []), ...testPaths];
+    const signalFlags =
+      isSignalTarget && preloadPath
+        ? ["--preload", preloadPath, ...(await undrawnTestFlags(exec, preloadPath, testPaths))]
+        : [];
+    const args = ["test", "--isolate", ...flags, ...signalFlags, ...testPaths];
     await TestTempDir.use(
       async (tempEnv) =>
         await exec.spawn("bun", args, { env: { ...process.env, ...env, ...tempEnv }, stdio: "inherit" }),
@@ -304,7 +309,11 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
       stdio?: DevStdioMode;
     } = {},
   ) {
-    const { env } = await app.prepareCommand("start");
+    const published = await app.publishCommandEnv("start");
+    //? Ahead of prepareCommand, which empties the build folder a server already on this port still reads.
+    const port = new DevPort(published.env);
+    if (!port.isFree) await port.whenFreeFor(app);
+    const { env } = await app.prepareCommand("start", published);
     const appHost = await new AkanAppHost(app, { env, stdio, onDevEvent }).start();
     onStart?.();
     if (open)

@@ -346,8 +346,6 @@
   "sig": ["item", "tag"],
   "fetch.serializedSignal": ["agent", "base", "demo", "item", "tag"],
   "FetchClient.claimsOf": [
-    "addItemFiles",
-    "addTagFiles",
     "createItem",
     "createTag",
     "editItem",

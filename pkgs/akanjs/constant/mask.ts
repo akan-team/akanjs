@@ -8,12 +8,13 @@ export interface MaskModel {
   name: string;
 }
 
+/** @internal */
 export const maskFieldsOf = (model: MaskModel): FieldObject | null => {
   const fields = (model as unknown as { [key: symbol]: unknown })[FIELD_META];
   return fields && typeof fields === "object" ? (fields as FieldObject) : null;
 };
 
-/** The `hidden`/`secret` fields `value` still carries; `visual` is cost, not secrecy, so it never counts as a leak. */
+/** @internal The `hidden`/`secret` fields `value` still carries; `visual` is cost, not secrecy, so it never counts as a leak. */
 export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>): string[] => {
   const entries = FieldPlan.find(model)?.entries ?? [];
   return entries.filter(({ key, kind }) => kind === "masked" && key in value).map(({ key }) => key);
@@ -36,7 +37,7 @@ export const mask = (model: MaskModel, value: unknown): unknown => {
   return masked;
 };
 
-/** The primitive's `agent.read` through `arrDepth` array levels when it declares an agent face; the value otherwise. */
+/** @internal The primitive's `agent.read` through `arrDepth` array levels when it declares an agent face; the value otherwise. */
 export const agentRead = (modelRef: unknown, value: unknown, arrDepth = 0): unknown => {
   const face = PrimitiveRegistry.agentOf(modelRef);
   return face ? readThrough(face, value, arrDepth) : value;
@@ -65,6 +66,7 @@ const maskMapValues = (of: unknown, value: unknown): unknown => {
 /**
  * Drops only `hidden`/`secret`, for a saved form draft: `visual` is the user's work and a key the metadata does not
  * name (`id`) must survive. `for...in` because Date fields are enumerable prototype accessors.
+ * @internal
  */
 export const stripSecrets = (model: MaskModel, value: unknown): unknown => {
   if (Array.isArray(value)) return value.map((item: unknown) => stripSecrets(model, item));

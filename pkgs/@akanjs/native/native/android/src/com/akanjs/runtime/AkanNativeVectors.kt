@@ -154,9 +154,22 @@ object AkanNativeVectors {
             check(got.verdict.wire == c[4]) { "update envelope ${c[5]}: ${got.verdict.wire}" }
         }
         val limits = updates["limits"] as? Map<*, *>
-        val expectedLimits = listOf("revokeKeys", "manifestBytes", "reportEvents", "reportBatch").map { (limits?.get(it) as? Number)?.toInt() }
-        val ownLimits = listOf(AkanNativeKernel.MAX_REVOKE_KEYS, AkanNativeKernel.MAX_UPDATE_MANIFEST, AkanNativeKernel.UPDATE_REPORT_LIMIT, AkanNativeKernel.UPDATE_REPORT_BATCH)
+        val expectedLimits = listOf("revokeKeys", "manifestBytes", "reportEvents", "reportBatch", "trialStarts").map { (limits?.get(it) as? Number)?.toInt() }
+        val ownLimits = listOf(AkanNativeKernel.MAX_REVOKE_KEYS, AkanNativeKernel.MAX_UPDATE_MANIFEST, AkanNativeKernel.UPDATE_REPORT_LIMIT, AkanNativeKernel.UPDATE_REPORT_BATCH, AkanNativeKernel.MAX_TRIAL_STARTS)
         check(ownLimits == expectedLimits) { "update limits: $ownLimits" }
+        for (c in rows(updates, "trials")) {
+            val got = AkanNativeKernel.trialVerdict((c[0] as Number).toInt(), c[1] as Boolean)
+            check(got.wire == c[2]) { "trial ${c[3]}: ${got.wire}" }
+        }
+        for (c in rows(updates, "clocks")) {
+            val clock = AkanNativeTrialClock((c[0] as Number).toLong())
+            for (turn in c[1] as List<*>) {
+                val (name, at) = turn as List<*>
+                if (name == "run") clock.run((at as Number).toLong()) else clock.stop((at as Number).toLong())
+            }
+            val got = clock.left((c[2] as Number).toLong())
+            check(got == (c[3] as Number).toLong()) { "trial clock ${c[4]}: $got" }
+        }
 
         // What a phone posts to updates.report.url (AkanNativeUpdateReports).
         val reports = updates["reports"] as? Map<*, *>
@@ -180,6 +193,30 @@ object AkanNativeVectors {
         for (c in rows(reports, "times")) {
             val got = AkanNativeKernel.updateReportTime((c[0] as Number).toLong())
             check(got == c[1]) { "report time ${c[0]}: $got" }
+        }
+
+        // What is kept of runs that ended badly (AkanNativeEndRules).
+        val ends = load("ends")
+        val endLimits = listOf("kept", "keptForMs", "repeatMs", "stack").map { ((ends["limits"] as? Map<*, *>)?.get(it) as? Number)?.toLong() }
+        val ownEndLimits = listOf(AkanNativeEndRules.KEPT.toLong(), AkanNativeEndRules.KEPT_FOR_MS, AkanNativeEndRules.REPEAT_MS, AkanNativeEndRules.STACK_LIMIT.toLong())
+        check(ownEndLimits == endLimits) { "end limits: $ownEndLimits" }
+        for (c in rows(ends, "stacks")) {
+            val got = AkanNativeEndRules.stack(List((c[1] as Number).toInt()) { c[0] as String }.joinToString("\n")).length
+            check(got == (c[2] as Number).toInt()) { "end stack $c: $got" }
+        }
+        for (c in rows(ends, "cases")) {
+            var kept = emptyList<AkanNativeEnd>()
+            for (step in (c[1] as List<*>).map { it as List<*> }) {
+                val now = (step[1] as Number).toLong()
+                when (step[0]) {
+                    "note" -> kept = AkanNativeEndRules.note(kept, AkanNativeEnd(AkanNativeEndKind.CRASH, step[2] as String, "at ${step[2]}", step[3] as String, "1", null, now))
+                    "sent" -> kept = AkanNativeEndRules.sent(kept, (step[2] as List<*>).map { (it as Number).toLong() }, now)
+                    else -> {
+                        val got = AkanNativeEndRules.toSend(kept, now).map { "${it.name} ${it.version} x${it.count} @${it.at}" }
+                        check(got == step[2]) { "end ${c[0]}: $got" }
+                    }
+                }
+            }
         }
 
         // A missing or truncated file must not pass as fewer checks.

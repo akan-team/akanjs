@@ -13,6 +13,9 @@ import { buttonRecipe } from "../Button";
 import { keepTabInside, useFocusInside, usePressable } from "../focusables";
 import { PressSlot } from "../PressSlot";
 
+const edge = { left: "left-0", right: "right-0" } as const;
+const innerBorder = { left: "border-r", right: "border-l" } as const;
+
 export interface SiderProps {
   className?: string;
   bgClassName?: string;
@@ -85,7 +88,9 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
         tabIndex={-1}
         onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => keepTabInside(event, drawerRef.current)}
         className={cn(
-          "fixed top-0 left-0 z-50 flex h-full w-3/4 flex-col border-r border-border bg-card text-card-foreground shadow-2xl outline-none md:w-80",
+          "fixed top-0 z-50 flex h-full w-3/4 flex-col border-border bg-card text-card-foreground shadow-2xl outline-none md:w-80",
+          edge.left,
+          innerBorder.left,
           !isOpen && "pointer-events-none",
           className,
         )}
@@ -97,7 +102,7 @@ export const Sider = ({ className, bgClassName, trigger, header, close, children
               {close ?? (
                 <button
                   aria-label={l("base.closeMenu")}
-                  className={buttonRecipe({ variant: "ghost", size: "icon" }, "rounded-full text-foreground/50")}
+                  className={buttonRecipe({ variant: "ghost", size: "icon" }, "rounded-full text-foreground/60")}
                   type="button"
                 >
                   <BiX className="text-2xl" />
@@ -127,7 +132,8 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
     <div
       inert={!open}
       className={cn(
-        "absolute top-0 border-r border-muted bg-background transition-all duration-150 motion-reduce:transition-none",
+        "absolute top-0 border-muted bg-background transition-all duration-150 motion-reduce:transition-none",
+        innerBorder.left,
         open ? "translate-x-0" : "translate-x-[-100%]",
         className,
       )}
@@ -137,7 +143,7 @@ export const LeftSider = ({ className, children, open, width, close, onCancel }:
       {close === false ? null : (
         <PressSlot
           label={l("base.close")}
-          className="absolute top-0 right-0"
+          className="absolute inset-e-0 top-0"
           onClick={() => {
             onCancel();
           }}
@@ -175,7 +181,9 @@ export const RightSider = ({ className, children, open, title, width, close, onC
     <div
       inert={!open}
       className={cn(
-        "group absolute top-0 right-0 overflow-y-auto border-l border-muted bg-background pt-14 transition-all duration-150 motion-reduce:transition-none",
+        "group absolute top-0 overflow-y-auto border-muted bg-background pt-14 transition-all duration-150 motion-reduce:transition-none",
+        edge.right,
+        innerBorder.right,
         open && "translate-x-0",
         !open && "translate-x-[100%]",
         className,
@@ -183,7 +191,7 @@ export const RightSider = ({ className, children, open, title, width, close, onC
       style={{ width }}
     >
       {children}
-      <div className="absolute top-2 left-4 flex items-center gap-4 pt-2 text-xl">
+      <div className="absolute inset-s-4 top-2 flex items-center gap-4 pt-2 text-xl">
         {close === false ? null : (
           <div
             {...pressable}

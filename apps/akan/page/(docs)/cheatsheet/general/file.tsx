@@ -216,8 +216,7 @@ export default page()
             <strong>
               An <code>Upload</code> argument makes the request multipart form data.
             </strong>{" "}
-            <code>fetch.uploadPurposeFiles</code> accepts a <code>FileList</code> or <code>File[]</code> and builds the
-            form for you.
+            <code>fetch.uploadPurposeFile</code> takes the <code>File</code> and builds the form for you.
           </>
         ),
         ko: (
@@ -225,8 +224,7 @@ export default page()
             <strong>
               <code>Upload</code> 인자가 있으면 요청이 multipart 폼 데이터가 됩니다.
             </strong>{" "}
-            <code>fetch.uploadPurposeFiles</code>는 <code>FileList</code>나 <code>File[]</code>를 받아 폼을 알아서
-            만듭니다.
+            <code>fetch.uploadPurposeFile</code>은 <code>File</code>을 받아 폼을 알아서 만듭니다.
           </>
         ),
       }),
@@ -568,13 +566,13 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>No flag, no helpers.</strong> Without it, <code>add&lt;Model&gt;Files</code> throws "File upload is
-            not configured".
+            <strong>No flag, no helpers.</strong> Without it, <code>fetch.uploadFiles</code> throws "File upload is not
+            configured".
           </>
         ),
         ko: (
           <>
-            <strong>플래그가 없으면 헬퍼도 동작하지 않습니다.</strong> 이때 <code>add&lt;Model&gt;Files</code>는 "File
+            <strong>플래그가 없으면 헬퍼도 동작하지 않습니다.</strong> 이때 <code>fetch.uploadFiles</code>는 "File
             upload is not configured" 오류를 던집니다.
           </>
         ),
@@ -935,8 +933,8 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Keep the endpoint boring. It takes the files and a purpose, and hands the real work to the service:",
-                ko: "엔드포인트는 단순하게 둡니다. 파일과 용도를 받아서, 실제 작업은 서비스에 넘깁니다:",
+                en: "Keep the endpoint boring. It takes one file and a purpose, and hands the real work to the service:",
+                ko: "엔드포인트는 단순하게 둡니다. 파일 하나와 용도를 받아서, 실제 작업은 서비스에 넘깁니다:",
               })}
             </div>
           </Docs.Description>
@@ -959,11 +957,11 @@ export class FileSlice extends slice(
 ) {}
 
 export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  uploadPurposeFiles: mutation([cnst.File], { guards: [User] })
-    .body("files", [Upload])
+  uploadPurposeFile: mutation(cnst.File, { guards: [User] })
+    .body("file", Upload)
     .body("purpose", cnst.FilePurpose)
-    .exec(async function (files, purpose) {
-      return await this.fileService.uploadFiles(files, purpose);
+    .exec(async function (file, purpose) {
+      return await this.fileService.uploadFile(file, purpose);
     }),
 })) {}`}
           />
@@ -980,8 +978,8 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The service is the heart of the feature. For each file it does three things:",
-                ko: "서비스가 파일 기능의 중심입니다. 파일마다 세 가지를 합니다:",
+                en: "The service is the heart of the feature. It does three things:",
+                ko: "서비스가 파일 기능의 중심입니다. 세 가지를 합니다:",
               })}
             </div>
             <ol className="my-4 list-decimal space-y-2 pl-5">
@@ -1000,10 +998,6 @@ import * as db from "../db";
 export class FileService extends serve(db.file, ({ plug }) => ({
   storage: plug(StorageAdaptorRole),
 })) {
-  async uploadFiles(files: File[], purpose: string) {
-    return await Promise.all(files.map((file) => this.uploadFile(file, purpose)));
-  }
-
   async uploadFile(file: File, purpose: string) {
     const record = await this.fileModel.createFile({
       filename: file.name,
@@ -1085,10 +1079,9 @@ export class FileStore extends store(sig.file, () => ({
   uploadedFile: null as cnst.File | null,
 })) {
   // action
-  async uploadProfileFile(fileList: FileList | File[]) {
-    if (!fileList.length) return;
-    const [file] = await fetch.uploadPurposeFiles(fileList, "profile");
-    this.set({ uploadedFile: file ?? null });
+  async uploadProfileFile(file: File | undefined) {
+    if (!file) return;
+    this.set({ uploadedFile: await fetch.uploadPurposeFile(file, "profile") });
   }
   async refreshUploadedFile() {
     const { uploadedFile } = this.get();
@@ -1125,7 +1118,7 @@ export const Upload = () => {
     <div className="flex flex-col gap-2">
       <input
         type="file"
-        onChange={(e) => void st.do.uploadProfileFile(e.target.files ?? [])}
+        onChange={(e) => void st.do.uploadProfileFile(e.target.files?.[0])}
       />
       {uploadedFile?.status === "active" ? (
         <>
@@ -1337,6 +1330,102 @@ export class UserInput extends via((field) => ({
               ),
             })}
           </Docs.Alert>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="large-files" title={l.trans({ en: "Large Files", ko: "큰 파일" })}>
+          <Docs.Title>{l.trans({ en: "Large Files", ko: "큰 파일" })}</Docs.Title>
+          <Docs.Description>
+            {l.trans({
+              en: (
+                <>
+                  <code>libs/shared</code> sends a video in parts of 8 MB. A line that breaks repeats one part and not
+                  the file, and a phone sends on while the app is closed.
+                </>
+              ),
+              ko: (
+                <>
+                  <code>libs/shared</code>는 영상을 8MB 조각으로 나누어 보냅니다. 연결이 끊기면 파일이 아니라 조각
+                  하나만 다시 보내고, 폰은 앱이 닫혀 있어도 계속 보냅니다.
+                </>
+              ),
+            })}
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/post/Post.Util.tsx"
+            code={`const attachVideo = (video: File) =>
+  st.do.sendFileInParts(video, "post", {
+    title: "Holiday film",
+    network: "unmetered",
+    onFile: (file) => st.do.setVideoOnPost(file),
+  });`}
+          />
+          <ul className={bulletList}>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>
+                      <code>onFile</code> brings the row, still <code>uploading</code>.
+                    </strong>{" "}
+                    Save it on the post right away. It turns <code>active</code>, with its url, once the last part is
+                    there.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>
+                      <code>onFile</code>로 <code>uploading</code> 상태의 레코드가 옵니다.
+                    </strong>{" "}
+                    바로 글에 저장하세요. 마지막 조각이 도착하면 url과 함께 <code>active</code>가 됩니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>
+                      <code>{'native: { background: ["transfers"] }'}</code> hands it to the phone.
+                    </strong>{" "}
+                    <code>network</code> and <code>title</code> count there. The app may be closed once{" "}
+                    <code>onFile</code> was called, and <code>Auth.User</code> tells the person of a file the server
+                    refused. Elsewhere the page sends the parts, and closing it ends the upload.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>
+                      <code>{'native: { background: ["transfers"] }'}</code>면 폰이 맡아 보냅니다.
+                    </strong>{" "}
+                    <code>network</code>와 <code>title</code>은 이때 쓰입니다. <code>onFile</code>이 불린 뒤에는 앱을
+                    닫아도 되고, 서버가 거절한 파일은 <code>Auth.User</code>가 알려 줍니다. 그 밖에는 페이지가 직접
+                    보내므로, 닫으면 업로드도 끝납니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>2 GB and 24 hours.</strong> The option <code>{"upload: { maxFileBytes, keyHours }"}</code>{" "}
+                    changes both, up to 15 GB and 168 hours. What has not arrived by then turns <code>failed</code>, and
+                    parts sent after a sign-out are refused.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>2GB, 24시간까지입니다.</strong> 옵션 <code>{"upload: { maxFileBytes, keyHours }"}</code>로
+                    15GB, 168시간까지 늘립니다. 그때까지 다 오지 않으면 <code>failed</code>가 되고, 로그아웃한 뒤에 온
+                    조각은 거절됩니다.
+                  </>
+                ),
+              })}
+            </li>
+          </ul>
         </Scroll.Slide>
         <Divider />
 

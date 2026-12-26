@@ -23,19 +23,19 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   a rule a service shares is a `static` over plain values the method calls. Collection helpers are `static` on `X`; a non-obvious field gets a short
   trailing comment. `Date` fields are prototype accessors that a spread drops — copy with `new cnst.X().set(user)`
   (`fieldRule`).
-- **`<model>.document.ts`** — `XFilter extends from(...)` → `X extends by(...)` → `XModel extends into(...)`,
-  `sort: {}` always present. Chain methods validate → mutate → `return this`, never `save()` (the caller saves, so
-  `org.removeUser(id).removeInvite(id).save()` composes), with a one-line transition comment above each. Atomic
-  counters live on the Model class with the updater callback, returning `!!modifiedCount`; indexes and derived
-  totals go in `static override _onSchema`. **Removal is soft** and reads see live rows unless
-  `{ withRemoved: true }`; the one hard delete is `purge<Filter>` / `purgeMany`, for data past retention.
-  `updateById` / `removeById` fire no hooks — a cascading or `_postRemove` model removes through
+- **`<model>.document.ts`** — `XFilter extends from(...)` → `X extends by(...)` → `XModel extends into(...)`, `sort: {}`
+  always present. Chain methods validate → mutate → `return this`, never `save()` (the caller saves, so chains compose),
+  under a one-line transition comment. Atomic counters live on the Model class with the updater callback, returning
+  `!!modifiedCount`; indexes and derived totals go in `static override _onSchema`. **Removal is soft** and reads see
+  live rows unless `{ withRemoved: true }`; the one hard delete is `purge<Filter>` / `purgeMany`, for data past
+  retention. `updateById` / `removeById` fire no hooks — a cascading or `_postRemove` model removes through
   `remove<Model>(id)`, and `pickAndWrite` writes through the save hooks (`queryRule`).
-- **`<model>.service.ts`** — a few lines: load → chain → `return await ….save()` (keep the `return await`). Side
-  effects go in `override async _preUpdate` / `_postCreate`; fire-and-forget is `void`-ed. Load every referenced
-  document, then save, then notify; writes that must land together go in `this.transaction(async () => …)` and
-  their notification in `this.afterCommit(…)` (`queryRule`); a list of new rows is one `create<Model>Many(rows)`. Return `null` / `false` for not allowed or not found;
-  the signal decides whether that is an error.
+- **`<model>.service.ts`** — short: `return await this.change<Model>(id, (doc) => doc.chain())`, safe for two at once;
+  or load, chain, `….save()`, after a check with `{ refuseOverwrite: true }` (`akan.save.lost-write`). Side effects go
+  in `override async _preUpdate` / `_postCreate`; fire-and-forget is `void`-ed. Load each referenced doc, save, then
+  notify; writes that land together go in `this.transaction(async () => …)`, the notice in `this.afterCommit(…)`
+  (`queryRule`); many new rows are one `create<Model>Many(rows)`. Return `null` / `false` for refused or not found; the
+  signal decides if that errs.
 - **`<model>.signal.ts`** — `XInternal` → `XSlice` → `XEndpoint`, all three even when empty; `exec` is a one-liner
   calling the service.
 - **`<model>.store.ts`** — custom actions only for a toast, an optimistic update, or a multi-field write:
@@ -54,7 +54,8 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   types; update it when an invariant or workflow changes.
 
 - **`{name}`, never `{{name}}`** (`no-double-brace-placeholder`), in a dictionary `.error()` / `.translate()` entry —
-  only single braces interpolate.
+  only single braces interpolate. For a number, each language writes its own forms:
+  `{count, plural, one {# item} other {# items}}`; `'#'` is a plain `#`, `''` an apostrophe before a brace.
 - **Never return a value from a store action** (`no-return-in-store-action`) — actions dispatch through `st.do.*` as
   `void`; write state with `this.set({ ... })`. A bare `return;`, a nested callback's `return`, a getter, and a `static`
   helper are fine.
@@ -88,8 +89,7 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
 
 ## Akan Module Abstracts
 
-- Before changing a domain, service, or scalar module, read its `*.abstract.md` file first.
-- Update the abstract when business invariants, workflows, or public behavior change.
-- Do not update the abstract for formatting-only, import-only, or style-only changes.
+- Before changing a module, read its `*.abstract.md` first. Update it when business invariants, workflows, or public
+  behavior change, not for formatting, imports or style.
 - Service modules live in `lib/_<service>`, but their abstract file is `<service>.abstract.md`.
-- Keep an abstract short — the invariants the code cannot show, and nothing it already states. `akan quality scan` warns past 300 lines.
+- `akan quality scan` warns of an abstract past 300 lines.

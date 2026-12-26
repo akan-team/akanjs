@@ -42,6 +42,40 @@ describe("app payload", () => {
     expect(existsSync(join(assets, "boot.json"))).toBe(false);
   });
 
+  test("the background page is a document like the first: bridge and policy in it, and the plugins that need no window", async () => {
+    const dir = join(root, "background");
+    const page = join("_akan", "background.html");
+    mkdirSync(join(dir, "web", "_akan"), { recursive: true });
+    writeFileSync(join(dir, "web", "index.html"), "<!doctype html><html><head></head><body>hi</body></html>");
+    writeFileSync(
+      join(dir, "web", page),
+      "<!doctype html><html><head></head><body><script>away()</script></body></html>",
+    );
+    const config: AkanNativeConfig = {
+      app: { id: "com.akanjs.payloadtest", name: "Payload Test", version: "1.0.0" },
+      web: { dir: "web" },
+      plugins: ["app-state", "badge", "account", "background"],
+      capabilities: [{ identifier: "app", permissions: ["app-state:default", "badge:default", "background:default"] }],
+      security: { csp: "strict" },
+    };
+    const outDir = join(dir, "out");
+    mkdirSync(outDir, { recursive: true });
+    const ctx = await prepare(projectFromConfig(config, dir), "android", {
+      mode: "production",
+      profile: "release",
+      skipWebBuild: true,
+      outDir,
+      envFiles: false,
+    });
+    const assets = join(dir, "assets");
+    writeAppPayload(ctx, "android", { root: assets, data: join(assets, "akan-native") });
+    const written = readFileSync(join(assets, "app", page), "utf8");
+    expect(written).toContain('<script src="/__akan_native/init.js">');
+    expect(written).toMatch(/Content-Security-Policy[^>]*'sha256-/);
+    const boot = JSON.parse(readFileSync(join(assets, "akan-native", "boot.json"), "utf8"));
+    expect(boot.windowless).toEqual(["badge", "background"]);
+  });
+
   test("updates are on with an updates config or the updates plugin", () => {
     const plugin = (id: string) => ({ plugin: { manifest: { id } } });
     expect(usesUpdates({ updates: null }, [])).toBe(false);

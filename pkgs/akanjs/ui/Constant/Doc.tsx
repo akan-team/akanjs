@@ -112,15 +112,15 @@ export const Zone = ({ models, scalars, enums, include, exclude, libs, openAll, 
       </SummaryGrid>
       <Toolbar>
         <Input
-          icon={<AiOutlineSearch className="text-foreground/40" />}
-          iconClassName="-mr-8 z-10 pl-3"
-          inputClassName="w-72 pl-9"
+          icon={<AiOutlineSearch className="text-foreground/60" />}
+          iconClassName="-me-8 z-10 ps-3"
+          inputClassName="w-72 ps-9"
           nullable
           onChange={setQuery}
           placeholder={l.trans(docText.search)}
           value={query}
         />
-        <Segmented className="ml-auto" items={viewItems} onChange={setViewMode} value={viewMode} />
+        <Segmented className="ms-auto" items={viewItems} onChange={setViewMode} value={viewMode} />
       </Toolbar>
       {groups.map(({ owner, databases, scalars: groupScalars, enums: groupEnums }) => {
         const body =
@@ -220,7 +220,7 @@ export const Model = ({ refName, database: databaseProp, openAll }: ModelProps) 
               <span className={docPill("muted", "font-mono")}>{l.trans(originText(database.origin))}</span>
             ) : null}
           </div>
-          <div className="text-sm text-foreground/55">{l._(`${database.refName}.modelDesc`)}</div>
+          <div className="text-sm text-foreground/60">{l._(`${database.refName}.modelDesc`)}</div>
         </div>
       }
     >
@@ -255,7 +255,7 @@ export const Scalar = ({ refName, scalar: scalarProp, openAll }: ScalarProps) =>
               <span className={docPill("muted", "font-mono")}>{l.trans(originText(scalar.origin))}</span>
             ) : null}
           </div>
-          <div className="text-sm text-foreground/55">{l._(`${scalar.refName}.modelDesc`)}</div>
+          <div className="text-sm text-foreground/60">{l._(`${scalar.refName}.modelDesc`)}</div>
         </div>
       }
     >
@@ -322,7 +322,7 @@ const ModelVariantTable = ({ variant }: { variant: ReturnType<typeof getDefaultV
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-base font-semibold">{variant.modelName}</span>
         <span className={docPill("muted")}>{getVariantTitle(variant.variant)}</span>
-        <span className="text-sm text-foreground/45">{l.trans(fieldCountText(variant.fields.length))}</span>
+        <span className="text-sm text-foreground/60">{l.trans(fieldCountText(variant.fields.length))}</span>
       </div>
       <FieldTable refName={variant.refName} fields={variant.fields} />
     </div>
@@ -394,7 +394,7 @@ const FieldTable = ({ refName, fields }: { refName: string; fields: FieldSchema[
             <td className="text-foreground/70">{l._(`${refName}.${field.key}.desc`)}</td>
             <td>
               <button
-                className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/50")}
+                className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/60")}
                 onClick={() => setSelectedField(field)}
                 type="button"
               >
@@ -491,7 +491,7 @@ const Diagram = ({ databases, scalars }: { databases: DatabaseSchema[]; scalars:
             <span className="font-bold">{selectedRefName}</span>
           </div>
         ) : (
-          <div className="text-sm text-foreground/40">{l.trans(docText.selectNode)}</div>
+          <div className="text-sm text-foreground/60">{l.trans(docText.selectNode)}</div>
         )}
       </Panel>
     </div>

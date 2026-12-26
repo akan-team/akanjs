@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { type CliError, CommandContainer, getArgMetas } from "@akanjs/devkit/command";
 import { createCallRecorder, createFakeExecutor } from "@akanjs/devkit/test/testHelpers";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
+import { Logger } from "akanjs/common";
 import { CloudCommand } from "./cloud.command";
 import { CloudRunner } from "./cloud.runner";
 import { CloudScript } from "./cloud.script";
@@ -122,10 +123,23 @@ describe("akan update", () => {
   test("reports the move and the step that follows it", async () => {
     const script = CommandContainer.get(CloudScript);
     script.cloudRunner.update = async () => ({ from: "4.0.1-rc.10", to: "4.0.1-rc.12" });
+    script.libraryRunner.librariesBehind = async () => ["util", "shared"].map((name) => ({ name, version: "4.0.0" }));
+    const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);
     const recorder = createCallRecorder();
     await script.update(createFakeExecutor("workspace", {}, recorder) as never, "rc");
     expect(recorder.calls.find((call) => call.name === "spinner.succeed")?.args[0]).toBe(
       "akanjs 4.0.1-rc.10 → 4.0.1-rc.12, in this workspace and the global CLI, whose version is below. Run `akan agent install` next: it brings the agent guide to this release.",
     );
+    expect(printed.mock.calls.at(-1)?.[0]).toBe(
+      "Still of an older release: libs/util (4.0.0) and libs/shared (4.0.0). To merge this one in, commit your work, then run `akan update-library util`, then `akan update-library shared`, then `akan verify`; your edits stay.",
+    );
+
+    script.libraryRunner.librariesBehind = async () => {
+      throw new Error("no network");
+    };
+    printed.mockClear();
+    await script.update(createFakeExecutor("workspace", {}, recorder) as never, "rc");
+    expect(printed).not.toHaveBeenCalled();
+    printed.mockRestore();
   });
 });

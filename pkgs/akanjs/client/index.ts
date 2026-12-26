@@ -1,3 +1,11 @@
+export {
+  type BackgroundEvent,
+  type BackgroundHandlers,
+  type BackgroundKind,
+  type BackgroundResult,
+  type BackgroundRun,
+  background,
+} from "./background";
 export { BreakpointWatch } from "./BreakpointWatch";
 export { ClientRouteError, type ClientRouteErrorCode } from "./clientRouteError";
 export {
@@ -86,6 +94,7 @@ export {
   type NavigationIntent,
   type PageActivity,
   type PageActivityState,
+  type PageCacheConfig,
   type PageConfig,
   type PageLoadingProps,
   type PageLoadingRender,
@@ -169,6 +178,7 @@ export {
   NavigationRefused,
 } from "./navigationGuards";
 export { isNotFoundView } from "./notFoundView";
+export type { PageNotices } from "./pageNotices";
 export type { PendingLocation } from "./pendingLocation";
 export { isRedirectMove } from "./redirectMove";
 export { resolveServerUrl } from "./resolveServerUrl";

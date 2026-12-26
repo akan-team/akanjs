@@ -28,7 +28,7 @@ const catalogue: AgentTool[] = [
 ];
 
 const openaiOf = (llmOption: OpenaiLlmOption) => Object.assign(new OpenaiLlm(), { llmOption });
-const llmOf = (wire: WireName, host: string, option: Pick<LlmOption, "timeoutMs"> = {}) => {
+const llmOf = (wire: WireName, host: string, option: Pick<LlmOption, "timeoutMs" | "retries"> = {}) => {
   const own = { apiKey: "k", model: "m", host, ...option };
   return wire === "anthropic" ? AnthropicLlm.of({ ...own, cache: true }) : openaiOf(own);
 };
@@ -310,6 +310,23 @@ describe("a busy provider", () => {
       expect(down.seen).toHaveLength(3);
     },
   );
+
+  test.each<WireName>(["deepseek", "anthropic"])("of %s is asked as often as `retries` says", async (wire) => {
+    for (const [retries, asked] of [
+      [0, 1],
+      [1, 2],
+      [3, 4],
+    ] as const) {
+      const steps = Array.from({ length: 5 }, () => busy(429, { "retry-after": retries ? "0" : "20" }));
+      await using provider = fakeProvider(wire, steps);
+      const { last } = await runOf(llmOf(wire, provider.host, { retries }), { messages: [user("go")] });
+      expect(provider.seen).toHaveLength(asked);
+      expect(last).toMatchObject({
+        type: "error",
+        error: { data: { status: "429", retryAfter: retries ? 0 : 20 } },
+      });
+    }
+  });
 
   test("is not asked again where it says so, where a gateway gave up on it, or where its wait is too long", async () => {
     const refusals: [status: number, headers: Record<string, string>, retryAfter: number | undefined][] = [

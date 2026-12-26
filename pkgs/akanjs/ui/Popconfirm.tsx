@@ -110,6 +110,7 @@ export const DefaultPopconfirm = ({
           className={cn(
             "absolute size-3 rotate-45 border-border bg-popover",
             // The two borders drawn are the outer corner, so they must follow the side the panel landed on.
+            // eslint-disable-next-line repo/no-physical-direction -- two edges of a square turned by 45 degrees
             position?.above ? "-bottom-1.5 border-r border-b" : "-top-1.5 border-t border-l",
             decoClassName,
           )}

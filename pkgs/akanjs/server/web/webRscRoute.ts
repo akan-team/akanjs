@@ -1,5 +1,7 @@
+import { AkanError } from "akanjs/base";
 import { type AkanI18nConfig, LocalePath } from "akanjs/common";
 import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import { applySecurityHeaders } from "../assetHeaders";
@@ -81,7 +83,7 @@ export class WebRscRoute {
         try {
           return page.finish(await this.#navigate(req, prefetch, page));
         } catch (err) {
-          return page.finish(context.rscErrorResponse(req, "__rsc", err, page.route));
+          return page.finish(context.rscErrorResponse(req, "__rsc", err, { route: page.route }));
         }
       }),
       ...DevRoutes.mount({
@@ -136,6 +138,7 @@ export class WebRscRoute {
       rscHeaders.set("x-path", targetPath);
     }
     const rscReq = new Request(targetUrl, { method: "GET", headers: rscHeaders });
+    HttpPeer.carry(rscReq, req);
     const draw = async () =>
       await this.#rsc.renderWithMeta(rscReq, {
         clientManifest: manifest.clientManifest,
@@ -147,7 +150,8 @@ export class WebRscRoute {
     const result = await PageRedraw.once(req, targetUrl, context.logger, draw);
     if (result.type === "redirect") return createRscRedirectResponse(result.location, result.method, result.status);
     if (result.type === "not-found") return createRscNotFoundFallbackResponse();
-    if (result.status && result.status >= 500) return context.rscErrorResponse(req, "__rsc", "Internal Server Error");
+    if (result.status && result.status >= 500)
+      return context.rscErrorResponse(req, "__rsc", AkanError.reasonOf(result.status), { unready: result.unready });
     const response = await createRscNavigationStreamResponse(result, { explain: !context.prodMode });
     const dictionaryUrls = context.dictionaryUrlsOf(rscHeaders, targetUrl.pathname, result.trace?.routeId);
     if (dictionaryUrls.length) response.headers.set(AKAN_RSC_DICTIONARY_HEADER, dictionaryUrls.join(","));

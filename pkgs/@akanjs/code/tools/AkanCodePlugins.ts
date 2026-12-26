@@ -7,6 +7,7 @@ import type { CodeAgentModelRef } from "../agent/akanCodeModel";
 import { AkanDynamicRules } from "../agent/AkanDynamicRules";
 import { AkanTtsr } from "../agent/AkanTtsr";
 import type { CodeAgentFolder } from "../agent/CodeAgent";
+import type { CodeAgentChanges } from "../agent/CodeAgentChanges";
 import type { CodeMailbox } from "../agent/CodeMailbox";
 import type { OsSandboxOptions } from "../agent/OsSandbox";
 import {
@@ -32,6 +33,7 @@ export interface AkanCodePluginsOptions {
   workspace: Workspace | CodeAgentFolder;
   cwd: string;
   profile: CodeAgentProfile;
+  changes?: CodeAgentChanges;
   /** Apps whose dev server should be watched, and whose page should be probed. */
   apps: string[];
   catalog?: AkanToolCatalog;
@@ -104,6 +106,7 @@ export class AkanCodePlugins {
       ...(options.subagentDefaults ? { defaults: options.subagentDefaults } : {}),
       ...(options.authorizedProviders ? { authorizedProviders: options.authorizedProviders } : {}),
       ...(options.allowedCommands ? { allowedCommands: options.allowedCommands } : {}),
+      ...(options.changes ? { changes: options.changes } : {}),
       ...(options.catalog ? { catalog: options.catalog } : {}),
       depth: options.depth,
       ...(options.subagentSpend ? { spend: options.subagentSpend } : {}),
@@ -239,7 +242,12 @@ export class AkanCodePlugins {
       import("../feedback/DevLogFeedback"),
     ]);
     const sources: TurnFeedbackSource[] = [
-      new VerifyFeedback({ cwd: options.cwd, readOnly, ...(options.sandbox ? { sandbox: options.sandbox } : {}) }),
+      new VerifyFeedback({
+        cwd: options.cwd,
+        readOnly,
+        ...(options.sandbox ? { sandbox: options.sandbox } : {}),
+        ...(options.changes ? { changes: options.changes } : {}),
+      }),
       new DevLogFeedback({ workspaceRoot: options.workspace.workspaceRoot, apps: options.apps }),
     ];
     const preview = await AkanCodePlugins.#previewTarget(options, DevLogFeedback);

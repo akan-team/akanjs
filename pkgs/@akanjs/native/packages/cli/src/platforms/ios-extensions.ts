@@ -10,6 +10,7 @@ import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../l
 import { CliError, dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
+import { drawsSender, notificationExtension } from "../lib/notification-extension.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
@@ -45,6 +46,7 @@ export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManife
   return [
     ...(config.widgets ? [widgetExtension(config.widgets, { appGroup, appDir, pluginIds })] : []),
     ...(share ? [shareExtension(share, appGroup)] : []),
+    ...(drawsSender(config) ? [notificationExtension(pluginIds)] : []),
   ];
 }
 

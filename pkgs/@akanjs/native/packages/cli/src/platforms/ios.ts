@@ -22,6 +22,15 @@ import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import { extensionBundleId, type IosExtension, neededAppId } from "../lib/ios-extension.ts";
 import {
+  embedIosLibraries,
+  type IosLibraries,
+  iosLicenseNotices,
+  lackingSimulator,
+  prepareIosLibraries,
+  signFrameworks,
+} from "../lib/ios-libraries.ts";
+import { IOS_MIN } from "../lib/ios-min.ts";
+import {
   chooseSigning,
   type ProfileKind,
   profileSource,
@@ -40,12 +49,18 @@ import {
   writePluginBindings,
 } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
-import { writeAppPayload } from "../lib/payload.ts";
+import {
+  notificationExtensionSources,
+  NOTIFICATIONS_MODULE,
+  senderEntitlements,
+  senderEntries,
+} from "../lib/notification-extension.ts";
+import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
-import { privacyApiProblems, privacyManifest } from "../lib/privacy.ts";
-import type { IosManifest } from "../lib/project.ts";
+import { privacyApiProblems, privacyManifest, withLibraryPrivacy } from "../lib/privacy.ts";
+import { dependencyProblems, type IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { SHARE_MODULE, shareExtensionSources } from "../lib/share-extension.ts";
 import { validIdentities } from "../lib/signing.ts";
@@ -64,7 +79,7 @@ import {
 import { type EmbeddedExtension, embedExtension, iosExtensions, signExtension } from "./ios-extensions.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
-export const IOS_MIN = "18.4";
+const targetOf = (device: boolean) => `arm64-apple-ios${IOS_MIN}${device ? "" : "-simulator"}`;
 
 /** Info.plist keys only akan-native sets: the app's native.ios.infoPlist may not change them (O5-1). */
 const IOS_OWNED_KEYS = [
@@ -101,6 +116,12 @@ export function moduleName(fileName: string): string {
   return /^[A-Za-z]/.test(name) ? name : `App${name}`;
 }
 
+/** What the app's settings ask for beside its plugins. */
+const appEntitlements = (ctx: BuildContext): Record<string, PlistValue> => ({
+  ...appIosEntitlements(ctx.project.config, iosAppId(ctx)),
+  ...senderEntitlements(ctx.project.config),
+});
+
 function shellJson(ctx: BuildContext): Record<string, unknown> {
   const { config } = ctx.project;
   return {
@@ -118,16 +139,24 @@ function shellJson(ctx: BuildContext): Record<string, unknown> {
   };
 }
 
-export async function buildIos(ctx: BuildContext): Promise<string> {
+/** The folder of an Xcode SDK, which is also what tells that this computer can build for iOS. */
+export async function iosSdk(platformName: string): Promise<string> {
   if (process.platform !== "darwin") throw new CliError("iOS apps can only be built on macOS");
+  return (await execOrThrow(["xcrun", "--sdk", platformName, "--show-sdk-path"], { echo: false })).stdout.trim();
+}
+
+export async function buildIos(ctx: BuildContext): Promise<string> {
+  await iosSdk(ctx.ios?.device ? "iphoneos" : "iphonesimulator");
+  // O1-2: an iPhone build is its own target (iphoneos SDK, signed), next to the simulator's.
+  const device = ctx.ios?.device === true;
+  if (!device) ctx.project = withoutLacking(ctx.project);
   const { project, outDir } = ctx;
   const { config } = project;
   const release = !ctx.dev;
-  const plugins = iosPlugins(project.plugins);
+  const plugins = iosPlugins(project.plugins, project.config.native?.values ?? {});
   const extensions = iosExtensions(ctx, plugins);
+  const libraries = await prepareIosLibraries(project.appDir, project.plugins, device);
   const module = moduleName(config.app.fileName);
-  // O1-2: an iPhone build is its own target (iphoneos SDK, signed), next to the simulator's.
-  const device = ctx.ios?.device === true;
   const platformName = device ? "iphoneos" : "iphonesimulator";
   const targetDir = device ? join(outDir, "device") : outDir;
 
@@ -145,9 +174,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const entitlements = join(gen, "Entitlements.plist");
   writeFileSync(
     entitlements,
-    toPlist(
-      iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appIosEntitlements(config, iosAppId(ctx))),
-    ),
+    toPlist(iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx))),
   );
 
   // 1. compile, skipped when no source changed
@@ -160,6 +187,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     entitlements,
     device,
     platformName,
+    libraries,
   });
 
   // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
@@ -175,6 +203,8 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   for (const name of readdirSync(assets.dir))
     if (name !== "partial.plist") copyFileSync(join(assets.dir, name), join(appPath, name));
   writeAppPayload(ctx, "ios", { root: appPath, data: appPath });
+  const notices = iosLicenseNotices(project.appDir, project.plugins);
+  if (notices) ctx.licenses = writeLicenses(ctx, notices, join(appPath, "app"), targetDir);
   writeFileSync(join(appPath, "shell.json"), JSON.stringify(shellJson(ctx)));
 
   const base = await iosAppInfo(ctx, module, device, platformName, assets);
@@ -202,11 +232,17 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   }));
   const privacyProblems = privacySources.flatMap(privacyApiProblems);
   if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
-  writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
+  const privacy = privacyManifest(privacySources, config.privacy);
+  writeFileSync(
+    join(appPath, "PrivacyInfo.xcprivacy"),
+    toPlist(libraries.privacy.length ? withLibraryPrivacy(privacy, libraries.privacy) : privacy),
+  );
+  embedIosLibraries(appPath, libraries);
   const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, appInfo: base, symbols };
   const embedded: EmbeddedExtension[] = [];
   for (const extension of extensions) embedded.push(await embedExtension(embed, extension));
   if (!device) {
+    await signFrameworks(appPath, "-", false);
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
     return appPath;
   }
@@ -214,6 +250,20 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
   if (release) await packIpa(ctx, appPath, obj, targetDir, module);
   return appPath;
+}
+
+/** A simulator build goes on without the plugins whose vendor has no part for it; the page gets UNSUPPORTED. */
+function withoutLacking(project: BuildContext["project"]): BuildContext["project"] {
+  const lacking = lackingSimulator(project.appDir, project.plugins);
+  if (!lacking.length) return project;
+  const names = lacking.map(({ manifest }) => manifest.id).join(", ");
+  log.warn(`left out, since their libraries have no part for the simulator on Apple silicon: ${names}`);
+  const plugins = project.plugins.map((plugin) =>
+    lacking.includes(plugin) ? { ...plugin, manifest: { ...plugin.manifest, ios: undefined } } : plugin,
+  );
+  const needs = dependencyProblems(plugins, "ios");
+  if (needs.length) throw new CliError(`plugin dependencies in the simulator:\n  - ${needs.join("\n  - ")}`);
+  return { ...project, plugins };
 }
 
 async function compileShell(
@@ -227,9 +277,10 @@ async function compileShell(
     entitlements: string;
     device: boolean;
     platformName: string;
+    libraries: IosLibraries;
   },
 ): Promise<{ exe: string; sdk: string; target: string }> {
-  const { plugins, module, gen, obj, bindings, entitlements, device, platformName } = build;
+  const { plugins, module, gen, obj, bindings, entitlements, device, platformName, libraries } = build;
   const release = !ctx.dev;
   const { config } = ctx.project;
   const shellSources = [...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort();
@@ -247,13 +298,13 @@ async function compileShell(
       id: p.plugin.manifest.id,
       className: p.native.class,
       sources: p.sources,
-      frameworks: p.native.frameworks ?? [],
+      frameworks: [...(p.native.frameworks ?? []), ...libraries.names],
     })),
     generated,
   });
   if (clashes.length) throw new CliError(`names clash in the iOS app:\n  - ${clashes.join("\n  - ")}`);
-  const sdk = (await execOrThrow(["xcrun", "--sdk", platformName, "--show-sdk-path"], { echo: false })).stdout.trim();
-  const target = device ? `arm64-apple-ios${IOS_MIN}` : `arm64-apple-ios${IOS_MIN}-simulator`;
+  const sdk = await iosSdk(platformName);
+  const target = targetOf(device);
   const flags = [
     "-target",
     target,
@@ -271,6 +322,8 @@ async function compileShell(
       dev: ctx.dev,
       updates: usesUpdates(config, plugins),
     }),
+    ...libraries.search,
+    ...libraries.link,
     // The simulator reads entitlements from this section; a device from the code signature (below).
     ...(device
       ? []
@@ -343,6 +396,7 @@ export async function iosAppInfo(
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
     ...appExtensionEntries(config, iosAppId(ctx)),
+    ...senderEntries(config),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -395,13 +449,7 @@ async function signForDevice(
   const profilesOf = profileSource(fromApp(signing?.provisioningProfiles));
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
-      ...iosEntitlements(
-        iosAppId(ctx),
-        plugins,
-        config.deepLinks.domains,
-        appIosEntitlements(config, iosAppId(ctx)),
-        profile.teamId,
-      ),
+      ...iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx), profile.teamId),
       "com.apple.developer.team-identifier": profile.teamId,
       "get-task-allow": profile.kind === "development",
       ...(profile.entitlements["beta-reports-active"] === true ? { "beta-reports-active": true } : {}),
@@ -444,6 +492,7 @@ async function signForDevice(
       profilesOf: ownProfile,
     });
   try {
+    await signFrameworks(appPath, identity.hash, release);
     await execOrThrow(
       [
         "/usr/bin/codesign",
@@ -491,7 +540,7 @@ function neededAppIds(
   const { config } = ctx.project;
   const appId = iosAppId(ctx);
   return [
-    neededAppId(appId, iosEntitlements(appId, plugins, config.deepLinks.domains, appIosEntitlements(config, appId))),
+    neededAppId(appId, iosEntitlements(appId, plugins, config.deepLinks.domains, appEntitlements(ctx))),
     ...extensions.map(({ extension }) => neededAppId(extensionBundleId(appId, extension), extension.entitlements)),
   ];
 }
@@ -676,32 +725,34 @@ export async function launchIos(
 
 /**
  * `akan-native plugin compile ios`: compiles the shell, these plugins and their generated bindings with a registry of
- * just them, and the widget extension when one of them draws there, in a fresh temporary folder (so several checks can
+ * just them, and the extension a plugin may bring into the app, in a fresh temporary folder (so several checks can
  * run at once). As far as SIL, where the compiler finds a missing return and what `-typecheck` lets through; nothing is
  * linked.
  */
 export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], appDir: string): Promise<ExecResult> {
   const dir = mkdtempSync(join(tmpdir(), "akan-native-compile-ios-"));
+  const resolved = plugins.map(({ plugin }) => plugin);
+  const device = lackingSimulator(appDir, resolved).length > 0;
+  const platformName = device ? "iphoneos" : "iphonesimulator";
+  const { search } = await prepareIosLibraries(appDir, resolved, device);
   try {
     writeFileSync(join(dir, "AkanNativeGeneratedPlugins.swift"), swiftRegistry(plugins));
     writeFileSync(join(dir, "AkanNativeVectorData.swift"), swiftVectorData(false));
     const bindings = writePluginBindings(plugins, "ios", join(dir, "spec"), appDir);
-    const sdk = (
-      await execOrThrow(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], { echo: false })
-    ).stdout.trim();
+    const sdk = await iosSdk(platformName);
     const compile = (module: string, args: string[]) =>
       exec(
         [
           "xcrun",
           "-sdk",
-          "iphonesimulator",
+          platformName,
           "swiftc",
           "-emit-sil",
           "-o",
           "/dev/null",
           "-whole-module-optimization",
           "-target",
-          `arm64-apple-ios${IOS_MIN}-simulator`,
+          targetOf(device),
           "-sdk",
           sdk,
           "-swift-version",
@@ -715,6 +766,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
       );
     const shell = await compile("AkanNativeCheck", [
       ...shellFeatureFlags({ dev: true, updates: true }),
+      ...search,
       ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
       ...plugins.flatMap((p) => p.sources),
       join(dir, "AkanNativeGeneratedPlugins.swift"),
@@ -726,6 +778,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
     for (const [module, sources] of [
       ...(has("widget", "live-activity") ? [[WIDGET_MODULE, widgetCheckSources(dir)] as const] : []),
       ...(has("incoming") ? [[SHARE_MODULE, shareExtensionSources()] as const] : []),
+      ...(has("push") ? [[NOTIFICATIONS_MODULE, notificationExtensionSources()] as const] : []),
     ]) {
       if (result.code !== 0) break;
       const extension = await compile(module, ["-application-extension", ...sources]);

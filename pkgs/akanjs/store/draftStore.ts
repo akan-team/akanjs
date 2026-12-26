@@ -19,6 +19,7 @@ const MAX_DRAFTS_PER_IDENTITY = 30;
 
 const RECORD_STAMPS = new Set(["createdAt", "updatedAt", "removedAt"]);
 
+/** @internal */
 export interface DraftRecord {
   v: number;
   /** ISO. Drives both the "n minutes ago" label and the TTL/LRU sweep. */
@@ -38,7 +39,7 @@ interface NewScopeInput {
   routePath: string;
 }
 
-/** Storage methods are async although localStorage is not, so the backend can move to IndexedDB unchanged. */
+/** @internal Storage methods are async although localStorage is not, so the backend can move to IndexedDB unchanged. */
 export class DraftStore {
   static #warnedKeys = new Set<string>();
   static #persistenceRequested = false;

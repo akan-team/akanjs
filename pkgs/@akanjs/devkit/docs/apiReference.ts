@@ -139,7 +139,7 @@ const subpathPurposes = [
   ["akanjs/store", "domain state, actions and the in-page agent's `st.tool` / `st.use` surface"],
   ["akanjs/client/native", "the native bridge and the built-in plugins of iOS, Android and desktop apps"],
   ["akanjs/native/desktop", "what an app's or a lib's own native plugin builds its desktop part from"],
-  ["akanjs/test", "signal-test setup, MCP catalogue checks and sample data (`sampleOf`)"],
+  ["akanjs/test", "signal tests, MCP catalogue checks, `sampleOf`; `akanjs/test/ui`: `mount` for `*.ui.test.tsx`"],
 ] as const;
 
 const routeInternals = ["assertPattern", "resolveArgs", "toRouteModule"];

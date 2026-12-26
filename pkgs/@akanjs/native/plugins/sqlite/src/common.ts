@@ -1,4 +1,4 @@
-// Argument checks for the desktop implementation. ios/SqlitePlugin.swift and
+// Argument checks for the desktop implementation. ios/SqlitePlugin.swift + ios/SqlStatements.swift and
 // android/SqlitePlugin.kt + android/SqlStatements.kt follow the same rules and messages.
 import { base64ToBytes, bytesToBase64, invalidArgs, isBase64 } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
@@ -140,17 +140,41 @@ function words(sql: string): string[] {
   return out;
 }
 
+/** `sql` from its first word on: SQLite passes over white space, a byte order mark, comments and empty statements. */
+function fromFirstWord(sql: string): string {
+  const n = sql.length;
+  let i = 0;
+  while (i < n) {
+    if (" \t\n\f\r;\uFEFF".includes(sql.charAt(i))) i++;
+    else if (sql.startsWith("/*", i)) {
+      const close = sql.indexOf("*/", i + 2);
+      i = close < 0 ? n : close + 2;
+    } else if (sql.startsWith("--", i)) {
+      const eol = sql.indexOf("\n", i + 2);
+      i = eol < 0 ? n : eol + 1;
+    } else break;
+  }
+  return sql.slice(i);
+}
+
+const isLetters = (word: string) => /^[a-z]+$/.test(word);
+
 /**
  * Statements that reach files outside the app's databases: ATTACH opens any SQLite file the app
  * can read or write, VACUUM INTO writes one anywhere. The filesystem plugin's scopes do not apply
- * to them, so they are refused (the same rule in ios/SqlitePlugin.swift and android/SqlStatements.kt).
+ * to them, so they are refused (the same rule in ios/SqlStatements.swift and android/SqlStatements.kt, over
+ * test/vectors/refused.json). What the rule cannot read is refused as well: SQLite may read it otherwise.
  */
 export function refusedStatement(sql: string): string | null {
-  const w = words(sql);
-  let i = 0;
-  if (w[i] === "explain") i += w[i + 1] === "query" && w[i + 2] === "plan" ? 3 : 1;
-  if (w[i] === "attach") return "ATTACH is not allowed: open every database with open()";
-  if (w[i] === "vacuum" && w.includes("into", i + 1))
+  const text = fromFirstWord(sql);
+  if (!text) return null;
+  const w = words(text);
+  const isExplained = w[0] === "explain";
+  const i = !isExplained ? 0 : w[1] === "query" && w[2] === "plan" ? 3 : 1;
+  const word = w[i] ?? "explain";
+  if (!/^[a-z]/i.test(text) || !isLetters(word)) return "sql must begin with a word";
+  if (word === "attach") return "ATTACH is not allowed: open every database with open()";
+  if (word === "vacuum" && w.slice(i + 1).some((name) => name !== "main" && name !== "temp"))
     return "VACUUM INTO is not allowed: it writes a file outside the database";
   return null;
 }

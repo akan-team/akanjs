@@ -1,11 +1,12 @@
 import type { AkanHeadSnapshotNode, RouteViewport } from "./csrTypes";
 
+/** @internal */
 export interface ThemeColorTag {
   content: string;
   media?: string;
 }
 
-/** Turns a root layout's `.viewport()` into the `viewport` and `theme-color` meta tags every document shell writes. */
+/** @internal Turns a root layout's `.viewport()` into the `viewport` and `theme-color` meta tags every document shell writes. */
 export class ViewportMeta {
   static readonly #offMedia = "not all";
   static readonly #ownAttr = "data-akan-theme-color";

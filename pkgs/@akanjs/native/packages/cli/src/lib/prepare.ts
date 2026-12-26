@@ -2,14 +2,16 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { BACKGROUND_PAGE } from "../../../core/src/boot.ts";
 import type { Platform } from "../../../core/src/index.ts";
 import { aclWarnings, resolveAcl } from "./acl.ts";
 import { buildCsp, hasCspMeta, injectCspMeta } from "./csp.ts";
 import { loadEnv } from "./env.ts";
 import { exec } from "./exec.ts";
-import { findExternalScripts, injectEarlyErrors, injectInitScript } from "./html.ts";
+import { findExternalScripts, injectEarlyErrors, injectInitScript, type WebPages } from "./html.ts";
 import { CliError, dim, log } from "./log.ts";
 import type { MacosBuild } from "./macossigning.ts";
+import { msixProblems } from "./msix.ts";
 import { buildNumberProblem, ConfigError, dependencyProblems, type Project } from "./project.ts";
 import { type DesktopArch, hostArch } from "./updates.ts";
 import type { WindowsSigning } from "./windowssigning.ts";
@@ -31,7 +33,9 @@ const DEV_SERVER_PAGE = `<!doctype html>
 
 export interface WindowsBuild {
   installer?: boolean;
-  /** Authenticode for every PE file, the setup program and its uninstaller (lib/windowssigning.ts). */
+  /** An .msix beside the app folder, for the Microsoft Store and device management (platforms/windows-msix.ts). */
+  msix?: boolean;
+  /** Authenticode for every PE file, the setup program, its uninstaller and the .msix (lib/windowssigning.ts). */
   signing?: WindowsSigning;
 }
 
@@ -60,18 +64,21 @@ export interface BuildOptions {
   android?: AndroidRelease;
   /** iOS devices (akanjs readiness O1-2, O1-3). */
   ios?: IosBuild;
-  /** Windows: an NSIS setup program next to the app folder (platforms/windows-installer.ts). */
+  /** Windows: a setup program (platforms/windows-installer.ts) and an .msix next to the app folder. */
   windows?: WindowsBuild;
-  /** macOS: Developer ID signing, notarization and a dmg (lib/macossigning.ts). */
+  /** macOS: Developer ID signing, notarization, a dmg and a .pkg (lib/macossigning.ts). */
   macos?: MacosBuild;
-  /** Linux: an AppImage (platforms/linux-appimage.ts) and a per-user installer (platforms/linux-install.ts). */
+  /** Linux: what is made beside the app folder. */
   linux?: LinuxBuild;
   /** Desktop builds: the CPU the app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
   arch?: DesktopArch;
 }
 
 export interface LinuxBuild {
+  /** An AppImage (platforms/linux-appimage.ts) and a per-user installer (platforms/linux-install.ts). */
   appImage?: boolean;
+  /** A package for Debian and Ubuntu (platforms/linux-deb.ts). */
+  deb?: boolean;
 }
 
 /** Which identity and profile an iOS device build signs with; unset: found in the keychain and Xcode's profiles. */
@@ -150,6 +157,8 @@ export interface BuildContext {
   webDir: string;
   /** index.html with the init script injected */
   html: string;
+  /** Every document of the web folder as the app serves it, index.html included. */
+  pages: WebPages;
   env: Record<string, string>;
   /** Dev builds only: see BuildOptions.devServer. The native builders write it to shell.json. */
   devServer?: string;
@@ -209,6 +218,8 @@ export async function prepare(project: Project, platform: Platform, options: Bui
   const needs = dependencyProblems(project.plugins, platform);
   if (needs.length) throw new CliError(`plugin dependencies on ${platform}:\n  - ${needs.join("\n  - ")}`);
   const arch = desktopArch(platform, options.arch);
+  const unpackable = options.windows?.msix ? msixProblems(config) : [];
+  if (unpackable.length) throw new ConfigError(".msix", unpackable);
 
   if (config.web.build && !options.skipWebBuild) {
     log.step(`web build: ${config.web.build}`);
@@ -250,22 +261,25 @@ export async function prepare(project: Project, platform: Platform, options: Bui
   if (external.length) {
     log.warn(`index.html loads scripts from another origin, which the app does not ship: ${external.join(", ")}`);
   }
-  let html = injectInitScript(source, platform === "web" ? config.web.base : "/");
-  if (options.profile === "debug" && platform !== "web") html = injectEarlyErrors(html);
   const csp = config.security?.csp;
-  if (csp !== undefined) {
-    // SEC-4: hash the final document's inline scripts and styles into the policy.
-    const built = buildCsp(csp, html);
-    html = injectCspMeta(html, built.policy);
-    for (const warning of built.warnings) log.warn(warning);
+  const finish = (document: string) => {
+    const base = platform === "web" ? config.web.base : "/";
+    const page = injectInitScript(document, base);
+    return finishDocument(options.profile === "debug" && platform !== "web" ? injectEarlyErrors(page) : page, csp);
+  };
+  const { html, built } = finish(source);
+  for (const warning of built?.warnings ?? []) log.warn(warning);
+  if (built)
     log.info(
       dim(
         `csp: ${csp === "strict" ? "strict" : "custom"} policy, ${built.scripts} inline script / ${built.styles} style hashes`,
       ),
     );
-  } else if (options.profile === "release" && !hasCspMeta(html)) {
+  else if (options.profile === "release" && !hasCspMeta(html))
     log.info(dim('csp: none (set security.csp, e.g. "strict", to add a Content-Security-Policy)'));
-  }
+  const pages: WebPages = { "index.html": html };
+  const background = join(pageDir, ...BACKGROUND_PAGE.split("/"));
+  if (existsSync(background)) pages[BACKGROUND_PAGE] = finish(readFileSync(background, "utf8")).html;
 
   if (options.profile === "release" && config.updates && !secureUpdateUrl(config.updates.url)) {
     // Signatures keep a release intact, but plain http lets anyone on the path withhold updates
@@ -315,6 +329,7 @@ export async function prepare(project: Project, platform: Platform, options: Bui
     outDir,
     webDir: pageDir,
     html,
+    pages,
     env: envResult.env,
     ...(options.profile === "debug" && options.devServer ? { devServer: options.devServer } : {}),
     ...(options.profile === "debug" && options.startPath ? { startPath: checkStartPath(options.startPath) } : {}),
@@ -326,6 +341,13 @@ export async function prepare(project: Project, platform: Platform, options: Bui
     ...(arch ? { arch } : {}),
     artifacts: [],
   };
+}
+
+/** SEC-4: the final document's inline scripts and styles, hashed into the policy it carries. */
+function finishDocument(html: string, csp: Parameters<typeof buildCsp>[0] | undefined) {
+  if (csp === undefined) return { html };
+  const built = buildCsp(csp, html);
+  return { html: injectCspMeta(html, built.policy), built };
 }
 
 /** The arch a build makes: the one asked for, checked against the platform, else this computer's for a desktop. */
