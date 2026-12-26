@@ -1,5 +1,6 @@
 import path from "node:path";
 import { renderToReadableStream } from "react-dom/server.edge";
+import { openBrowser } from "../../test/browserView.fixture";
 import { ScriptPolicy } from "../scriptPolicy";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
@@ -49,8 +50,7 @@ const server = Bun.serve({
 });
 
 const errors: string[] = [];
-const view = new Bun.WebView({
-  backend: "chrome",
+const view = openBrowser({
   width: 600,
   height: 600,
   console: (type: string, ...args: unknown[]) => {
