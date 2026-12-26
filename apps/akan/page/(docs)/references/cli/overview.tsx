@@ -444,6 +444,14 @@ export default page()
             }),
           },
           {
+            name: ["add-native-library <library> <app|lib>", "lock-native <app>"],
+            href: ["/references/cli/application#add-native-library", "/references/cli/application#lock-native"],
+            desc: l.trans({
+              en: "Gives a native plugin an outside Android or iOS library, or pins those your plugins bring.",
+              ko: "네이티브 플러그인에 외부 Android·iOS 라이브러리를 넣거나, 플러그인이 가져오는 것을 고정합니다.",
+            }),
+          },
+          {
             name: ["update-keygen <app>", "publish-update <app>", "pack-update <app>"],
             href: [
               "/references/cli/application#update-keygen",

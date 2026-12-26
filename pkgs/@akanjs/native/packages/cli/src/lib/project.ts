@@ -14,13 +14,18 @@ import { desktopEntry, desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
+import { checkIconAndSplash } from "./icon-splash.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
+import { mavenProblems } from "./maven-manifest.ts";
+import type { MavenRepository } from "./maven-metadata.ts";
 import { checkMsix, type MsixIdentity } from "./msix.ts";
+import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
 import { PACKAGE_ROOT } from "./root.ts";
+import { type SwiftNeeds, swiftProblems } from "./swift-needs.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
 import { widgetConfigProblems } from "./widgets.ts";
@@ -341,46 +346,6 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   return { appDir, configPath, config, plugins };
 }
 
-const COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
-
-function checkIconAndSplash(raw: AkanNativeConfig, appDir: string, problems: string[]) {
-  const png = (what: string, path: unknown) => {
-    if (typeof path !== "string" || !path.toLowerCase().endsWith(".png"))
-      problems.push(`${what} must be a path to a .png file (got ${JSON.stringify(path)})`);
-    else if (!existsSync(resolve(appDir, path))) problems.push(`${what}: ${resolve(appDir, path)} not found`);
-  };
-  const color = (what: string, value: unknown) => {
-    if (typeof value !== "string" || !COLOR.test(value))
-      problems.push(`${what} must be a color like "#1a2b3c" (got ${JSON.stringify(value)})`);
-  };
-  if (raw.icon !== undefined) {
-    if (typeof raw.icon === "string") png("icon", raw.icon);
-    else if (raw.icon && typeof raw.icon === "object") {
-      png("icon.image", raw.icon.image);
-      if (raw.icon.backgroundColor !== undefined) color("icon.backgroundColor", raw.icon.backgroundColor);
-    } else problems.push(`icon must be a .png path or { image, backgroundColor } (got ${JSON.stringify(raw.icon)})`);
-  }
-  const splash = raw.splash;
-  if (splash === undefined) return;
-  if (!splash || typeof splash !== "object") return void problems.push("splash must be an object");
-  const bg = splash.backgroundColor;
-  if (bg !== undefined) {
-    if (bg && typeof bg === "object") {
-      color("splash.backgroundColor.light", bg.light);
-      color("splash.backgroundColor.dark", bg.dark);
-    } else color("splash.backgroundColor", bg);
-  }
-  if (splash.image !== undefined) png("splash.image", splash.image);
-  if (splash.autoHide !== undefined && typeof splash.autoHide !== "boolean")
-    problems.push("splash.autoHide must be true or false");
-  if (
-    splash.timeout !== undefined &&
-    (typeof splash.timeout !== "number" || !(splash.timeout > 0) || splash.timeout > 60_000)
-  ) {
-    problems.push("splash.timeout must be a number of milliseconds between 1 and 60000");
-  }
-}
-
 // ---------------------------------------------------------------- plugins
 
 export interface NativeSubset {
@@ -400,7 +365,7 @@ export interface PhoneSubset extends NativeSubset {
   unsupported?: string[];
 }
 
-export interface IosManifest extends PhoneSubset {
+export interface IosManifest extends PhoneSubset, SwiftNeeds {
   /** Swift files, relative to the plugin folder. Globs allowed. */
   sources: string[];
   /** Swift class conforming to AkanNativePlugin. */
@@ -424,24 +389,31 @@ export interface AndroidManifest extends PhoneSubset {
   /** Fully qualified class with a constructor (AkanNativePluginContext). */
   class: string;
   permissions?: string[];
-  /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} is replaced. */
+  /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} and native.values are filled in. */
   applicationXml?: string;
-  /** Extra XML at the <manifest> level (e.g. <queries> for package visibility). ${applicationId} is replaced. */
+  /** Extra XML at the <manifest> level (e.g. <queries> for package visibility), filled in like applicationXml. */
   manifestXml?: string;
   /** Extra R8 rules for release builds. Components named in applicationXml are kept automatically. */
   proguard?: string[];
   /**
-   * Pinned Maven libraries the plugin needs (akanjs readiness O8), as root coordinates, e.g.
-   * "com.android.billingclient:billing:9.1.0". Their closure comes from native/android/maven.lock.json
-   * and goes only into apps that use the plugin.
+   * Maven libraries the plugin needs, each with one exact version, e.g. "com.android.billingclient:billing:9.1.0".
+   * What they bring in turn is pinned in the app's native/native.lock.json (`akan lock-native`) or, for the sets
+   * akanjs ships, in its own native/android/maven.lock.json, and goes only into apps that use the plugin.
    */
   maven?: string[];
+  /** Where groups come from that neither Google's repository nor Maven Central has; they are asked for only there. */
+  mavenRepositories?: MavenRepository[];
   /**
    * The lowest Android API the plugin runs on, when it is above the app's (e.g. 35 for one built on
    * SQLiteRawStatement alone). Below it the plugin is not created and every call is UNSUPPORTED; its
    * package may use APIs up to this level without version checks (apilevel.ts).
    */
   minSdk?: number;
+  /**
+   * The class' companion has `fun launched(app: Application)`, called whenever the process starts: before the
+   * page, and without one when a notification or a job starts it. iOS needs no key: `static func launched()`.
+   */
+  launched?: boolean;
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
   res?: string;
 }
@@ -627,8 +599,12 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     }
     if (manifest.codegen !== undefined && typeof manifest.codegen !== "boolean")
       throw new CliError(`plugin ${spec}: codegen must be true or false`);
-    const permissionIssues = manifestPermissionProblems(manifest);
-    if (permissionIssues.length) throw new CliError(`plugin ${spec}: ${permissionIssues.join("; ")}`);
+    const issues = [
+      ...manifestPermissionProblems(manifest),
+      ...(typeof manifest.android === "object" && manifest.android ? mavenProblems(manifest.android) : []),
+      ...(typeof manifest.ios === "object" && manifest.ios ? swiftProblems(manifest.ios) : []),
+    ];
+    if (issues.length) throw new CliError(`plugin ${spec}: ${issues.join("; ")}`);
     const other = seen.get(manifest.id);
     if (other) throw new CliError(`plugin id "${manifest.id}" is provided by both ${other} and ${spec}`);
     seen.set(manifest.id, spec);
@@ -717,6 +693,7 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   const native = raw.native;
   if (native === undefined) return;
   if (!native || typeof native !== "object") return void problems.push("native must be an object");
+  problems.push(...nativeValueProblems(native.values));
   const dict = (what: string, value: unknown) => {
     if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value)))
       problems.push(`${what} must be an object of plist values`);

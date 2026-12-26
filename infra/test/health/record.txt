@@ -267,7 +267,6 @@ pkgs/@akanjs/native/packages/cli/src/lib/iossigning.ts
 pkgs/@akanjs/native/packages/cli/src/lib/manifestkeys.ts
   casts 2
 pkgs/@akanjs/native/packages/cli/src/lib/manifestmerge.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/maven.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/names.ts
@@ -287,11 +286,10 @@ pkgs/@akanjs/native/packages/cli/src/lib/vectors.ts
 pkgs/@akanjs/native/packages/cli/src/lib/xml.ts
   casts 5
 pkgs/@akanjs/native/packages/cli/src/platforms/android-build.ts
-  casts 3
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/android-devices.ts
   casts 4
 pkgs/@akanjs/native/packages/cli/src/platforms/android.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/desktop.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/ios.ts
@@ -387,6 +385,8 @@ pkgs/@akanjs/native/scripts/declarations.ts
   casts 1
 pkgs/@akanjs/native/scripts/maven-licenses.ts
   casts 4
+pkgs/@akanjs/native/scripts/record-maven.ts
+  casts 1
 pkgs/@akanjs/native/scripts/third-party-notices.ts
   casts 3
 pkgs/@akanjs/native/scripts/vm/update-check.ts

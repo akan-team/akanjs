@@ -1,15 +1,21 @@
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
-import type { App } from "@akanjs/devkit/command";
+import type { App, Sys } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
   type MobilePlatform,
   NativeApp,
   NativeBuildFolder,
+  NativeLibraries,
+  type NativeLibraryOptions,
+  NativeLibraryPlan,
+  type NativeLockOptions,
+  type NativeLockReport,
   type NativePlatform,
   NativePublicEnv,
   resolveMobileTargets,
   StorePrivacy,
 } from "@akanjs/devkit/mobile";
+import { FileJournal } from "@akanjs/devkit/util/fileJournal";
 import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
 import { ApplicationRunner } from "../application/application.runner";
 import { InterruptTeardown } from "../application/interruptTeardown";
@@ -51,7 +57,38 @@ export interface IosReleaseOptions extends MobileTargetOptions, MobilePublicEnvO
   adHoc?: boolean;
 }
 
+export interface AppLockReport {
+  appName: string;
+  report: NativeLockReport;
+}
+
 export class NativeRunner extends runner("native") {
+  async planNativeLibrary(sys: Sys, options: NativeLibraryOptions): Promise<NativeLibraryPlan> {
+    return await NativeLibraryPlan.of(sys, options);
+  }
+  /** The plugin and the locks of its apps change together: an error or a Ctrl+C on the way puts all of them back. */
+  async addNativeLibrary(
+    plan: Pick<NativeLibraryPlan, "paths" | "apps" | "write">,
+    { audit = true, interrupt = new InterruptTeardown() }: { audit?: boolean; interrupt?: InterruptTeardown } = {},
+  ): Promise<AppLockReport[]> {
+    const journal = new FileJournal(plan.paths);
+    interrupt.add(async () => journal.restore(), "Abandoning the plugin and the locks as they are now.", 130);
+    try {
+      await plan.write();
+      const locks: AppLockReport[] = [];
+      for (const app of plan.apps)
+        locks.push({ appName: app.name, report: await NativeLibraries.lock(app, { audit }) });
+      journal.close();
+      return locks;
+    } catch (error) {
+      await interrupt.unlessInterrupted();
+      journal.restore();
+      throw error;
+    }
+  }
+  async lockNative(app: App, options: NativeLockOptions): Promise<NativeLockReport> {
+    return await NativeLibraries.lock(app, options);
+  }
   async buildMobile(
     app: App,
     platform: NativePlatform,

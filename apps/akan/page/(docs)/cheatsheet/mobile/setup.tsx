@@ -561,6 +561,21 @@ export default page()
       },
     ];
 
+    const libraryCalls = [
+      l.trans({
+        en: '`launched` runs when the app\'s process starts: before the page, and without one when a notification starts it. In Swift it is `static func launched()`; in Kotlin `fun launched(app: Application)` in the companion object, with `"launched": true` under `android` in the manifest.',
+        ko: '`launched`는 앱의 프로세스가 시작될 때, 페이지보다 먼저 실행됩니다. 알림이 앱을 깨우면 페이지 없이도 실행됩니다. Swift에서는 `static func launched()`, Kotlin에서는 companion object의 `fun launched(app: Application)`이며 manifest의 `android`에 `"launched": true`를 적습니다.',
+      }),
+      l.trans({
+        en: "`claimsLink` gets every link the app is opened with. Return `true` for the answer of the library's own sign-in, and no page receives it as a deep link.",
+        ko: "`claimsLink`는 앱을 연 링크를 모두 받습니다. 라이브러리의 로그인 응답이면 `true`를 돌려주며, 그 링크는 페이지에 딥링크로 가지 않습니다.",
+      }),
+      l.trans({
+        en: "`onActivityResult`, on Android, gets the result of a screen the library opened by itself.",
+        ko: "`onActivityResult`는 Android에서 라이브러리가 직접 연 화면의 결과를 받습니다.",
+      }),
+    ];
+
     const pluginNotes = [
       l.trans({
         en: (
@@ -1742,16 +1757,19 @@ export const usePrintReceipt = () => ({
               {l.trans({
                 en: (
                   <span>
-                    A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own{" "}
+                    A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
                     <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's <code>native/</code> plugins reach the apps that depend on it.
+                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
+                    one brings an outside library, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
                   <span>
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
-                    manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다.
+                    manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
+                    아래의 외부 라이브러리를 Android나 iOS로 가져오는 플러그인은, 그 플랫폼에서는{" "}
+                    <code>native.plugins</code>에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -1791,40 +1809,156 @@ android/KioskPlugin.kt`}
             </div>
             <Docs.SubSubTitle>
               {l.trans({
-                en: "Android libraries: the ML Kit document scanner",
-                ko: "Android 라이브러리: ML Kit 문서 스캐너",
+                en: "Android libraries",
+                ko: "Android 라이브러리",
               })}
             </Docs.SubSubTitle>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.",
-                  ko: "플러그인은 Android 라이브러리를 `android.maven`에 적고, 빌드는 Akan이 고정해 둔 라이브러리 조합만 받습니다. 빌트인이 쓰는 것 외에 고정된 것은 하나, Google ML Kit 문서 스캐너이며 `push`도 함께 쓰는 앱에서 동작합니다. Akan이 제공하는 스캐너 API는 없으므로, 스캐너를 여는 Kotlin 클래스와 메서드는 플러그인에서 직접 만듭니다.",
+                  en: "A login or a scanner from another company is a Maven library that a plugin of yours calls. This command writes it into the plugin's `android.maven`, makes the plugin when it is missing, and locks the library. The Kotlin code that calls it is yours to write, and the library's size, terms and privacy answers are your app's own responsibility.",
+                  ko: "다른 회사의 로그인이나 스캐너는 내 플러그인이 부르는 Maven 라이브러리입니다. 이 명령은 라이브러리를 플러그인의 `android.maven`에 적고, 플러그인이 없으면 만들고, 라이브러리를 고정합니다. 부르는 Kotlin 코드는 직접 쓰며, 라이브러리의 크기, 약관, 개인정보 답변은 앱의 책임입니다.",
                 })}
               </Docs.CodeText>
             </div>
             <Code.Snippet
               className="w-full"
-              title="apps/myapp/native/scanner/native-plugin.json"
+              language="bash"
+              code={`akan add-native-library com.google.mlkit:barcode-scanning:17.3.0 myapp --plugin barcodes`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/native/barcodes/native-plugin.json"
               code={`{
-  "id": "scanner",
+  "id": "barcodes",
   "apiVersion": 1,
   "methods": ["scan"],
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.myapp.scanner.ScannerPlugin",
-    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"] // [!code highlight]
+    "class": "com.myapp.barcodes.BarcodesPlugin",
+    "maven": ["com.google.mlkit:barcode-scanning:17.3.0"] // [!code highlight]
   }
 }`}
             />
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.",
-                  ko: "다른 좌표나 다른 버전을 적거나 `push` 없이 또는 `iap`와 함께 스캐너를 쓰면 Android 빌드가 `no locked Maven closure`로 멈춥니다.",
+                  en: "Every file the libraries need is written with its hash into `apps/myapp/native/native.lock.json`. Commit that file: a build takes only what it names. `akan verify` and the build say when it no longer fits the plugins, for example after an update of Akan, and `akan lock-native myapp` writes it again. The sets of `push` and `iap` need no lock.",
+                  ko: "라이브러리에 필요한 모든 파일은 해시와 함께 `apps/myapp/native/native.lock.json`에 적힙니다. 이 파일은 커밋합니다. 빌드는 여기 적힌 것만 씁니다. Akan 업데이트 후처럼 플러그인과 맞지 않게 되면 `akan verify`와 빌드가 알려 주고, `akan lock-native myapp`이 다시 씁니다. `push`와 `iap`의 조합에는 필요 없습니다.",
                 })}
               </Docs.CodeText>
             </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library that neither Google\'s repository nor Maven Central has needs `--repository` with the vendor\'s address. The manifest then holds it as `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`, and those groups are looked for only there.',
+                  ko: 'Google 저장소와 Maven Central에 없는 라이브러리에는 `--repository`에 회사 저장소 주소를 줍니다. manifest에는 `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`로 적히고, 이 그룹은 그곳에서만 찾습니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "If that repository asks for a login, set it in your shell and in CI as `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`, with `<user>:<password>` in it. The name is the host's, with `_` for a dot and `__` for a dash. It is sent to that host alone and written nowhere, and it works for an XCFramework's address too.",
+                  ko: "그 저장소에 로그인이 필요하면 셸과 CI에 `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`을 두고 `<사용자>:<비밀번호>`를 넣습니다. 이름은 호스트에서 오며 점은 `_`, 하이픈은 `__`로 바꿉니다. 이 호스트에만 보내고 어디에도 적지 않습니다. XCFramework 주소에도 쓸 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A key the vendor gave your app goes into `native.values`. The build puts it into the plugin's `infoPlist`, `entitlements`, `applicationXml` and `manifestXml`, and into the library's own manifest, and stops when one is missing. Anyone who has the app can read it, so a secret stays on the server.",
+                  ko: "회사가 앱에 발급한 키는 `native.values`에 적습니다. 빌드가 플러그인의 `infoPlist`, `entitlements`, `applicationXml`, `manifestXml`과 라이브러리의 manifest에 채워 넣고, 빠진 값이 있으면 멈춥니다. 앱을 가진 누구나 읽을 수 있으므로 비밀 값은 서버에 둡니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              code={`// apps/myapp/akan.config.ts
+native: { values: { loginKey: "a1b2c3" } },
+
+// apps/myapp/native/login/native-plugin.json
+"applicationXml": "<meta-data android:name=\\"com.example.key\\" android:value=\\"\${loginKey}\\" />"`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library also brings its permissions, components, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component, use `native.android.application`. A component of the library that you declare there yourself, such as an activity with your own scheme, is merged with the library\'s, and your values win.',
+                  ko: '라이브러리의 권한, 컴포넌트, 리소스, asset, R8 규칙도 함께 들어옵니다. 권한을 빼려면 `native.android.manifest`에 `tools:node="remove"`와 함께 적고, 컴포넌트는 `native.android.application`에 적습니다. 자기 스킴을 단 액티비티처럼 라이브러리의 컴포넌트를 그곳에 직접 선언하면 라이브러리의 선언과 합쳐지며, 직접 적은 값이 이깁니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.",
+                  ko: "회사 안내서에 있는 R8 규칙은 플러그인의 `android.proguard`에 적습니다. 빠뜨리면 릴리스가 빌드되고도 라이브러리를 부를 때 실패할 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  android: {
+    manifest: [
+      '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />',
+    ],
+  },
+}`}
+            />
+            <Docs.SubSubTitle>{l.trans({ en: "iOS libraries", ko: "iOS 라이브러리" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. It can bring finished frameworks or source.",
+                  ko: "같은 명령에 Swift 패키지나 XCFramework의 `.zip` 주소를 줍니다. 패키지에는 플러그인이 링크할 것을 `--product`로 적습니다. 회사가 패키지를 내놓았다면 패키지를 쓰세요. 라이브러리에 필요한 다른 프레임워크까지 적혀 있습니다. 완성된 프레임워크로 된 패키지도, 소스로 된 패키지도 됩니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              language="bash"
+              code={`akan add-native-library https://github.com/example/maps-ios@3.2.0 myapp --plugin maps --product Maps
+akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin login`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.",
+                  ko: "iOS 라이브러리를 고정하려면 Xcode가 있는 Mac이 필요합니다. 다른 컴퓨터에서는 iOS 부분이 그대로 남고, 빠진 것을 명령이 알려 줍니다. Apple silicon용 시뮬레이터 부분이 없는 프레임워크는 시뮬레이터 앱에서 빠지고, 그 플러그인의 메서드는 `UNSUPPORTED`로 답합니다. iPhone에는 들어갑니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A package of source is built by Xcode at the first build that needs it, which takes about as long as a small app. The result is kept and used again until the lock or Xcode changes. A package that runs a program of its own while it is built, such as a macro or a build plugin, is refused.",
+                  ko: "소스로 된 패키지는 처음 필요한 빌드에서 Xcode가 빌드하고, 작은 앱 하나만큼 걸립니다. 결과는 남겨 두고, 고정 파일이나 Xcode가 바뀔 때까지 다시 씁니다. 매크로나 빌드 플러그인처럼 빌드 중에 자기 프로그램을 실행하는 패키지는 거절합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The lock also holds who signed each framework. If a newer version is signed by another company, or by nobody, the command stops. Check it with the vendor, then run `akan lock-native myapp --accept-signer`.",
+                  ko: "각 프레임워크에 누가 서명했는지도 함께 고정합니다. 새 버전에 다른 회사의 서명이 있거나 서명이 없어지면 명령이 멈춥니다. 회사에 확인한 뒤 `akan lock-native myapp --accept-signer`를 실행합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              {l.trans({
+                en: "Some libraries, on either system, want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
+                ko: "두 시스템 모두, 다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
+              })}
+            </div>
+            <ul className={bulletList}>
+              {libraryCalls.map((call, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{call}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

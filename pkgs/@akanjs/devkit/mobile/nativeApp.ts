@@ -19,7 +19,7 @@ import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
 import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
 import { NativeDistribution } from "./nativeDistribution";
-import { NativePluginFolders } from "./nativePluginFolders";
+import { type NativePluginFolder, NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
@@ -127,51 +127,66 @@ export class NativeApp {
     return path.join(this.targetRoot, "bin");
   }
 
-  /** `stageBin: false` for a config nothing is built from (the update key's): staging downloads the `bin` sources. */
+  /**
+   * `stageBin: false` for a config nothing is built from (the update key's): staging downloads the `bin` sources.
+   * `folders` for what a config would be with other plugins than the app's and its libs' `native/` hold now.
+   */
   async config({
     server,
     platform,
     stageBin = true,
     arch,
+    folders: given,
   }: {
     server?: DesktopServerBundle;
     platform: NativePlatform;
     stageBin?: boolean;
     arch?: DesktopArch;
+    folders?: NativePluginFolder[];
   }) {
-    const [appConfig, plugins, nativePlugins, publicEnv] = await Promise.all([
+    const [appConfig, plugins, folders, publicEnv] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
-      NativePluginFolders.of(this.app),
+      given ?? NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
     const { url: serverUrl } = await this.#serverOf(appConfig.routes, publicEnv, server);
-    return NativeConfig.build({
-      appPath: this.app.cwdPath,
-      target: this.target.config,
-      webDir: this.web.dir,
-      contributions: plugins.flatMap((plugin) => (plugin.native ? [plugin.native] : [])),
-      locales: appConfig.i18n.locales,
-      i18n: appConfig.i18n,
-      env: this.env,
+    const built = (nativePlugins: NativePluginFolder[]) =>
+      NativeConfig.build({
+        appPath: this.app.cwdPath,
+        target: this.target.config,
+        webDir: this.web.dir,
+        contributions: plugins.flatMap((plugin) => (plugin.native ? [plugin.native] : [])),
+        locales: appConfig.i18n.locales,
+        i18n: appConfig.i18n,
+        env: this.env,
+        platform,
+        nativePlugins,
+        //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
+        publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
+        ...(server ? { desktopServer: server } : {}),
+        ...(carried.length ? { desktopBin: this.binDir } : {}),
+      });
+    const { shipped, unnamed } = await NativePluginFolders.forPlatform(
+      this.app,
       platform,
-      nativePlugins,
-      //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
-      publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
-      ...(server ? { desktopServer: server } : {}),
-      ...(carried.length ? { desktopBin: this.binDir } : {}),
-    });
+      folders,
+      this.target.config.plugins ?? [],
+      (sure) => built(sure).config.plugins ?? [],
+    );
+    return { ...built(shipped), unnamed };
   }
 
   /** The API and the config it is about to build, refused here when the runtime would refuse it later. */
   async prepare(platform: NativePlatform, server?: DesktopServerBundle, arch?: DesktopArch) {
-    const [api, { config, warnings }] = await Promise.all([
+    const [api, { config, warnings, unnamed }] = await Promise.all([
       NativeApi.load(this.app.cwdPath),
       this.config({ platform, ...(server ? { server } : {}), ...(arch ? { arch } : {}) }),
     ]);
     for (const warning of warnings) this.app.logger.warn(warning);
+    for (const plugin of unnamed) this.app.log(NativePluginFolders.leftOut(plugin));
     this.#assertValid(api, config);
     return { api, config };
   }

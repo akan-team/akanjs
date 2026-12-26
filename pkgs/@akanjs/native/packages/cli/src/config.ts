@@ -202,6 +202,11 @@ export interface AkanNativeConfig {
    * last, over the shell's and the plugins' (arrays union, dictionaries merged, the app's values win).
    */
   native?: {
+    /**
+     * What an app gives its plugins and their libraries: `${name}` in a plugin's infoPlist, entitlements, applicationXml
+     * and manifestXml and in a library's manifest becomes the text here. Anyone can read them in the app.
+     */
+    values?: Record<string, string>;
     ios?: {
       /** Info.plist entries. Keys akan-native owns (bundle id, executable, versions, minimum OS) cannot be set. */
       infoPlist?: Record<string, NativeValue>;

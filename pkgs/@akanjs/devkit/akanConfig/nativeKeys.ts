@@ -14,6 +14,7 @@ export const nativeKeys = {
     "backgroundColor",
     "permissions",
     "plugins",
+    "values",
     "deepLinks",
     "updates",
     "devtools",

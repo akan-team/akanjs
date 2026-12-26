@@ -287,7 +287,7 @@ export class AkanAppConfig implements AppConfigResult {
   }
   #resolveNativeConfig(native: AkanNativeAppConfig | undefined): AkanNativeAppResult {
     const configPath = `apps/${this.app.name}/akan.config.ts`;
-    const { targets: rawTargets, ...root } = native ?? {};
+    const { targets: rawTargets, audit, ...root } = native ?? {};
     AkanAppConfig.#assertNativeKeys(root, "native", configPath);
     NativeFileSettings.assert(root, "native", configPath);
     const appName = root.appName ?? this.app.name;
@@ -361,7 +361,15 @@ export class AkanAppConfig implements AppConfigResult {
         return [name, target];
       }),
     );
-    return { appName, appId, ...(root.fileName ? { fileName: root.fileName } : {}), version, buildNum, targets };
+    return {
+      appName,
+      appId,
+      ...(root.fileName ? { fileName: root.fileName } : {}),
+      version,
+      buildNum,
+      ...(audit === undefined ? {} : { audit }),
+      targets,
+    };
   }
   static #platformIndexPath<T extends { indexPath?: string }>(section: T): T {
     const { indexPath: rawIndexPath, ...rest } = section;

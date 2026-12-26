@@ -415,8 +415,16 @@ export interface AkanNativeSettings {
   /** A window's and an external view's color before its page paints (and the splash's default): one, or `{ light, dark }`. Default white / black. */
   backgroundColor?: string | { light: string; dark: string };
   permissions?: NativePermission[];
-  /** Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`) or a folder, from the app's. */
+  /**
+   * Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`), a folder, from the app's, or
+   * the id of a lib's plugin that brings outside libraries, which no Android app gets unasked.
+   */
   plugins?: string[];
+  /**
+   * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
+   * manifest entries and in an Android library's manifest. Anyone who has the app can read them.
+   */
+  values?: Record<string, string>;
   deepLinks?: AkanNativeDeepLinks;
   updates?: Partial<AkanNativeUpdatesConfig>;
   /**
@@ -444,6 +452,11 @@ export interface AkanNativeSettings {
 /** `native` in akan.config.ts. Without `targets` the app has one target, named `default`. */
 export interface AkanNativeAppConfig extends AkanNativeSettings {
   targets?: Record<string, AkanNativeSettings>;
+  /**
+   * Whether locking the outside libraries asks osv.dev for their known vulnerabilities, which sends it their names and
+   * versions. Default true.
+   */
+  audit?: boolean;
 }
 
 /** One target of the app, its fields over the app's `native` section and the defaults. */
@@ -465,6 +478,7 @@ export interface AkanNativeAppResult {
   fileName?: string;
   version: string;
   buildNum: number;
+  audit?: boolean;
   targets: Record<string, AkanNativeTarget>;
 }
 

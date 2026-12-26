@@ -67,6 +67,7 @@ export interface AkanNativeConfig {
         })[];
     };
     native?: {
+        values?: Record<string, string>;
         ios?: {
             infoPlist?: Record<string, NativeValue>;
             entitlements?: Record<string, NativeValue>;
@@ -250,6 +251,7 @@ export interface BundleInfo {
         hash: string;
         inputs: NativeApi;
     };
+    libraries?: string[];
     web: {
         hash: string;
         files: number;
@@ -376,6 +378,45 @@ export interface LiveDevSession {
     stop(): Promise<void>;
 }
 
+/** @internal */
+export interface LockReport {
+    path: string;
+    state: "current" | "outdated" | "removed" | "unneeded" | "written";
+    libraries: number;
+    bytes: number;
+    hosts: {
+        host: string;
+        libraries: number;
+    }[];
+    added: string[];
+    removed: string[];
+    changed: string[];
+    permissions: {
+        name: string;
+        libraries: string[];
+    }[];
+    exposes: {
+        name: string;
+        libraries: string[];
+    }[];
+    features: {
+        name: string;
+        libraries: string[];
+    }[];
+    raised: {
+        library: string;
+        from: string;
+        to: string;
+    }[];
+    licenses: {
+        name: string;
+        libraries: number;
+    }[];
+    unlicensed: string[];
+    vulnerabilities?: KnownProblem[] | null;
+    ios: IosLockReport | null;
+}
+
 export interface LogEvent {
     level: LogLevel;
     message: string;
@@ -435,6 +476,15 @@ export interface NativeApi {
     deepLinks: string[];
 }
 
+/** @internal */
+export interface PluginLibraries {
+    maven?: string[];
+    mavenRepositories?: {
+        url: string;
+        groups?: string[];
+    }[];
+}
+
 export interface PublishCheckOptions extends Pick<TaskOptions, "appDir" | "config"> {
     platform: Exclude<TargetPlatform, "web">;
     channel?: string;
@@ -478,6 +528,12 @@ export type SignedPackResult = Omit<PublishResult, "build"> & {
     platform: DesktopOs;
     arch: DesktopArch;
 };
+
+/** @internal */
+export interface SwiftNeeds {
+    swiftPackages?: SwiftPackageNeed[];
+    xcframeworks?: XcframeworkNeed[];
+}
 
 export type TargetPlatform = Platform;
 
@@ -640,6 +696,9 @@ export interface WindowsSigning {
 
 export declare function androidSigningFromEnv(env?: Record<string, string | undefined>): AndroidSigning | undefined;
 
+/** @internal */
+export declare function binaryHash(url: string): Promise<string>;
+
 export declare function build(options: TaskOptions & BuildTargets & {
     profile?: BuildProfile;
 }): Promise<BuildResult>;
@@ -681,14 +740,43 @@ export declare function iosSigningFromEnv(env?: Record<string, string | undefine
 
 export declare const keyIdOf: (publicKey: string) => string;
 
+/** @internal */
+export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
+    configs: AkanNativeConfig[];
+    iosConfigs?: AkanNativeConfig[];
+    check?: boolean;
+    audit?: boolean;
+    acceptSigner?: boolean;
+}): Promise<LockReport>;
+
+/** @internal */
+export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
+    configs: AkanNativeConfig[];
+    iosConfigs?: AkanNativeConfig[];
+}): Promise<null | string>;
+
 export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "pkgSigning" | "signing">;
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
+
+/** @internal */
+export declare function mavenProblems(entry: {
+    maven?: unknown;
+    mavenRepositories?: unknown;
+}): string[];
 
 export declare function openEnvelope(text: string, publicKeys: readonly string[], revoked?: readonly string[]): {
     manifest: Uint8Array;
     keyId: string;
 };
+
+/** @internal */
+export declare function outsideLibraries(options: {
+    appDir: string;
+    plugins: string[];
+    shipped: PluginLibraries[];
+    unnamed: PluginLibraries[];
+}): string[][];
 
 export declare function packAppUpdate(options: TaskOptions & {
     platform: DesktopOs;
@@ -760,6 +848,12 @@ export declare function signAppUpdate(options: Pick<TaskOptions, "appDir" | "con
     resetSequence?: boolean;
 }): Promise<SignedPackResult>;
 
+/** @internal */
+export declare function swiftProblems(entry: {
+    swiftPackages?: unknown;
+    xcframeworks?: unknown;
+}): string[];
+
 export declare function updateDecision(input: UpdateDecisionInput): UpdateDecision;
 
 export declare function updateEnvelope(bytes: Uint8Array, publicKey: string, signature: Uint8Array | string, publicKeys: readonly string[]): UpdateEnvelope;
@@ -827,16 +921,56 @@ interface DistributionRequest {
     pkg?: boolean;
 }
 
+interface IosLockReport {
+    packages: {
+        url: string;
+        version: string;
+        isSource: boolean;
+    }[];
+    binaries: ({
+        url: string;
+    } & Pick<LockedBinary, "frameworks" | "size">)[];
+    added: string[];
+    removed: string[];
+    open: string[];
+}
+
+interface KnownProblem {
+    library: string;
+    id: string;
+    summary: string;
+    fixedIn?: string;
+}
+
 interface LaunchOptions {
     env: Record<string, string>;
     headless: boolean;
     onLine?: (line: string) => void;
 }
 
+interface License {
+    name: string;
+    url?: string;
+}
+
 declare class LiveReload {
     response(): Response;
     reload(): void;
     static readonly CLIENT = ";(function(){try{var s=new EventSource('/__akan_native/dev/events');s.onmessage=function(){location.reload()}}catch(e){}})();\n";
+}
+
+interface LockedBinary {
+    sha256: string;
+    size: number;
+    frameworks: LockedFramework[];
+    licenses?: License[];
+}
+
+interface LockedFramework {
+    name: string;
+    linkage: "dynamic" | "static";
+    signedBy?: string;
+    simulator?: false;
 }
 
 type LogLevel = "error" | "info" | "ok" | "step" | "tool" | "warn";
@@ -868,10 +1002,21 @@ interface ResolvedAcl {
 
 type ScopeEntry = Record<string, string>;
 
+interface SwiftPackageNeed {
+    url: string;
+    version: string;
+    products: string[];
+}
+
 interface WebLaunchOptions extends LaunchOptions {
     port?: number;
     hostname?: string;
     onReady?: (url: string) => void;
     liveReload?: LiveReload;
+}
+
+interface XcframeworkNeed {
+    url: string;
+    sha256: string;
 }
 ```

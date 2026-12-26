@@ -556,9 +556,11 @@ export default defineDesktopPlugin({
 @MainActor protocol AkanNativePlugin: AnyObject {
   static var id: String { get }
   init(context: AkanNativePluginContext)     // presenter, webView, windowScene, emit, registerFile, temporaryFile
+  static func launched()                     // 프로세스 시작, 화면이 없어도 (#1542)
   func handle(_ call: AkanNativeCall)        // call.method, call.args, call.resolve(...) / call.reject(.code, msg): 아무 스레드에서, 한 번만
   func startListening(_ event: String) // 첫 $listen
   func stopListening(_ event: String)  // 마지막 $unlisten 또는 페이지 재로드
+  func claimsLink(_ url: URL) -> Bool  // 라이브러리의 로그인 응답이면 true: 페이지에 딥링크로 가지 않는다 (R10)
 }
 ```
 ```kotlin
@@ -567,11 +569,14 @@ interface AkanNativePlugin {
   fun handle(call: AkanNativeCall)
   fun startListening(event: String) {}
   fun stopListening(event: String) {}
+  fun claimsLink(intent: Intent): Boolean = false        // R10
   fun onNewIntent(intent: Intent) {}                     // plugins.md C3
+  fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {}      // 라이브러리가 직접 연 화면의 결과 (#1542)
   fun onConfigurationChanged(config: Configuration) {}
   fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {}   // 프로세스 재생성 뒤 결과 (C6)
   fun destroy() {}
 }
+// 프로세스 시작: manifest `android.launched: true` + companion의 `fun launched(app: Application)` (#1542)
 // AkanNativePluginContext: activity, webView, emit, registerFile, captureTarget(name) → (File, content:// Uri) (C4),
 //   startActivityForResult(key, intent, cb), requestPermissions(perms, cb), permissionState(perm) (C1), insets, onInsetsChanged
 ```
@@ -1050,12 +1055,21 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 ### 고정 Maven 라이브러리 (akanjs 준비 O8)
 - 옵트인 Android 모듈(push의 FCM, iap의 Play Billing)과 앱 플러그인의 ML Kit 문서 스캐너만 Maven AAR을 쓴다. 플러그인 manifest의 `android.maven`에 루트 좌표를 적고, 그 플러그인을 쓰는 앱에만 들어간다. 사용자 결정으로 이들의 전이 의존성(kotlinx-coroutines, Okio, DataStore와 그 `.so`, datatransport, 스캐너의 appcompat·ML Kit common)은 그대로 허용한다.
 - 잠금 `native/android/maven.lock.json`: 루트 조합(FCM, Billing, 둘 다, FCM과 문서 스캐너)마다 폐포 하나와 파일마다 URL·SHA-256·크기. 빌드 때 해석기는 없다. 폐포는 Android 앱의 Gradle 빌드처럼 푼다(Gradle로 풀면 `java-base`를 켜야 kotlinx-coroutines-bom 같은 플랫폼 BOM이 적용된다). Kotlin 표준 라이브러리 계열은 빼고 akan-native의 2.4.20을 쓴다(Billing만의 폐포는 1.8.22와 1.6.21 jdk7·jdk8이 겹쳐 d8이 거절한다). 조사: research/android-aar-closure.md.
+- 앱의 잠금 `<앱>/native/native.lock.json`(#1542): 위 조합에 없는 라이브러리를 앱의 플러그인이 적으면 `akan lock-native`(API `lockLibraries`, `lib/lock-libraries.ts`)가 쓴다. 타깃마다 다른 루트 조합에 폐포 하나씩이고, 앱 전체를 한 번에 푼다(따로 푼 두 폐포를 높은 버전으로 합치면 절반쯤 틀린다).
+  - 해석기(`lib/maven-metadata.ts`, `lib/maven-resolve.ts`)는 POM과 Gradle `.module`을 Gradle과 같은 규칙으로 읽는다. 위 잠금의 폐포 넷과 회사 SDK 셋을 녹화한 응답(`scripts/record-maven.ts`)으로 늘 검사한다. 버전 범위는 풀지 않고 멈춘다. 한 버전만 받는 요구가 더 높은 버전과 부딪히면 양쪽 이름을 대고 멈추며, 실제로 쓰일 버전을 거부하는 라이브러리(`rejects`)가 있어도 멈춘다. 플러그인이 바로 그 버전을 직접 적으면 그대로 쓴다. `prefers`는 아무도 버전을 요구하지 않을 때만 쓴다.
+  - akanjs의 잠금이 바닥이다. 앱은 그보다 높일 수 있고 낮출 수 없다. Kotlin 표준 라이브러리는 akan-native의 것보다 새 버전이 필요하면 거절한다.
+  - `groups`에 적은 그룹은 그 저장소에서만 찾는다. 같은 이름을 Central에 올려도 받지 않는다. 플러그인 하나의 `groups`가 앱의 모든 라이브러리에 적용되므로 `androidx`, `com.google`, `org.jetbrains`처럼 Google 저장소와 Central의 것인 그룹은 거절한다. https만 쓰고, 거쳐 가는 주소도 하나씩 확인한다. 앞 저장소가 403이나 그 밖의 오류로 답하면 다음 저장소에 묻지 않고 멈춘다(404만 "없음"이다).
+  - POM이나 `.module`에 적힌 이름과 버전은 주소나 파일 이름이 되기 전에 좌표 규칙으로 검사한다. 규칙에 맞지 않으면 적은 쪽의 이름을 대고 멈춘다. 캐시에는 SHA-256 폴더 안에, 경로가 아닌 이름으로만 쓴다.
+  - 이미 고정된 해시는 다시 고정하지 않는다. 서버가 같은 버전에 다른 파일이나 POM을 주면 멈춘다. 앱의 잠금에 적힌 해시는, 저장소가 지금 알려 주는 주소에서 이 컴퓨터가 받은 적이 있는 파일일 때만 캐시로 답하고(`origins/`), 아니면 다시 받아 비교한다.
+  - 빌드(`lib/native-lock.ts`)는 네트워크로 풀지 않는다. 루트 조합이 잠금에 없거나 akanjs의 잠금보다 낮으면 명령을 알리고 멈춘다.
 - 빌드(`lib/maven.ts`, `lib/manifestmerge.ts`, android.ts)
-  - 받은 파일은 SHA-256 이름으로 `~/.akan/native/maven`에 두고(`lib/pinned-files.ts`), 쓸 때마다 다시 확인한다. 달라진 파일은 그 이름을 대며 빌드를 멈춘다. AAR을 풀어 둔 것도 매번 원본과 맞춘다(classes.jar와 `libs/*.jar`, manifest, res, R.txt, proguard.txt, jni, jar의 `META-INF/services`).
-  - manifest: 자체 병합기. `${applicationId}`(debug 접미사 포함) 치환, `tools:` 제거, 권한과 `<queries>`는 한 번씩, 같은 이름의 컴포넌트는 하나로(meta-data는 이름마다 한 번, intent-filter는 하나씩). Firebase의 `ComponentDiscoveryService`처럼 여러 AAR이 나눠 선언한 것을 합친다. `<application>` 속성은 `appComponentFactory`만 가져온다(Gradle과 같게).
-  - 리소스: 각 AAR의 res를 aapt2로 한 번 컴파일해 두고 앱 패키지에 overlay로 링크한다(`-R`, `--auto-add-overlay`). R.txt가 있는 라이브러리 패키지마다 R 클래스를 만들고(`--java --extra-packages`) JDK javac로 컴파일한다. 그래서 링크를 Kotlin·dex보다 먼저 한다.
-  - dex: kotlinc·d8의 classpath에 라이브러리 jar. debug는 라이브러리 dex를 폐포마다 한 번 만들어 캐시하고 R 클래스만 매번 dex한다. release R8은 라이브러리 jar, R 클래스, 각 AAR의 `proguard.txt`, aapt2 `--proguard`가 만든 manifest keep 규칙(컴포넌트와 `appComponentFactory`)을 받는다. dex가 여러 개면 모두 담는다.
-  - APK·AAB: `META-INF/services/*`를 합쳐 루트에(AAB는 `root/`), `jni/<abi>/*.so`는 `lib/<abi>/`에(압축, 설치할 때 푼다).
+  - 받은 파일은 SHA-256 이름으로 `~/.akan/native/maven`에 두고(`lib/pinned-files.ts`), 쓸 때마다 다시 확인한다. 달라진 파일은 그 이름을 대며 빌드를 멈춘다. AAR을 풀어 둔 것도 매번 원본과 맞춘다(classes.jar와 `libs/*.jar`, manifest, res, assets, R.txt, proguard.txt, jni, jar 안의 클래스가 아닌 파일). 밖으로 나가는 이름이나, 내용이 다른데 대소문자만 다른 이름이 든 라이브러리는 거절한다. 라이브러리의 R8 규칙에는 파일 이름을 받지 않는 옵션만 쓸 수 있고(`lib/r8.ts`), `META-INF/services`와 manifest의 컴포넌트에 적힌 이름은 클래스 이름이어야 한다.
+  - manifest: 자체 병합기. `${applicationId}`(debug 접미사 포함) 치환, `tools:` 제거, 권한과 `<queries>`는 한 번씩, 같은 이름의 컴포넌트는 하나로(meta-data는 이름마다 한 번, intent-filter는 하나씩). Firebase의 `ComponentDiscoveryService`처럼 여러 AAR이 나눠 선언한 것을 합친다. 짧은 클래스 이름(`.LoginActivity`)에는 라이브러리의 패키지를 붙인다. `maxSdkVersion`은 그 권한을 요구하는 모든 라이브러리에 있을 때만 남고 넓은 쪽을 쓴다. `uses-feature`는 하나라도 필수면 필수다. 앱이 직접 적은 권한과 기능은 앱의 것이 이기고, 앱의 `native.android.manifest`·`application`에서 `tools:node="remove"`를 붙인 요소는 빠진다. 앱이나 플러그인이 라이브러리와 같은 컴포넌트를 선언하면 하나로 합치고 앱의 속성이 이긴다(카카오 로그인의 `AuthCodeHandlerActivity`). 라이브러리 둘이 한 컴포넌트나 meta-data에 다른 값을 주면 둘의 이름을 대며 멈추고, 앱이 그 값을 적으면 따른다. `<application>` 속성은 `appComponentFactory`만 가져온다(Gradle과 같게).
+  - 리소스: 각 AAR의 res를 aapt2로 한 번 컴파일해 두고 앱 패키지에 overlay로 링크한다(`-R`, `--auto-add-overlay`). R.txt가 있는 라이브러리 패키지마다 R 클래스를 만들어(`lib/library-r.ts`) JDK javac로 컴파일한다. 값은 aapt2의 `--output-text-symbols`에서 읽고, 클래스에는 그 라이브러리의 R.txt에 있는 이름만 넣는다. aapt2의 `--extra-packages`는 패키지마다 앱 전체의 이름을 넣는다. 그래서 링크를 Kotlin·dex보다 먼저 한다.
+  - dex: kotlinc·d8의 classpath에 라이브러리 jar. debug는 라이브러리 dex를 폐포마다 한 번 만들어 캐시하고 R 클래스만 매번 dex한다. release R8은 라이브러리 jar, R 클래스, 각 AAR의 `proguard.txt`, aapt2 `--proguard`가 만든 keep 규칙(컴포넌트, `appComponentFactory`, 레이아웃이 부르는 이름), 라이브러리의 컴포넌트와 서비스 구현을 지키는 `gen/libraries.pro`를 받는다. R8을 부르기 직전에 이 파일들의 옵션을 다시 확인한다. 앱과 플러그인의 `android.proguard`가 든 `gen/proguard.pro`는 앱의 것이라 어떤 옵션이든 쓸 수 있다. dex가 여러 개면 모두 담는다. 라이브러리가 부르지만 아무도 넣지 않은 클래스로 R8이 멈추면, 플러그인의 `android.proguard`에 넣을 줄을 보여 준다(`lib/r8.ts`).
+  - APK·AAB: `META-INF/services/*`를 합쳐 루트에(AAB는 `root/`), `jni/<abi>/*.so`는 `lib/<abi>/`에(압축, 설치할 때 푼다). AAR의 `assets/`와 jar 안의 일반 파일도 넣는다(`lib/library-files.ts`, #1542). Gradle이 압축하지 않는 확장자는 그대로 둔다(`openFd`는 압축된 asset을 열지 못한다).
+    - 같은 이름에 다른 내용이면 멈춘다. asset은 앱이 `native.resources`로 같은 자리에 둔 파일이 이긴다. `assets/app`, `assets/akan-native`, dex 이름은 라이브러리가 쓰지 못한다.
+    - `.so`는 arm64-v8a가 있어야 하고, 다른 ABI는 `.so`를 가진 모든 라이브러리에 있을 때만 넣는다(Android는 앱 전체에 ABI 하나를 고르므로, 빠진 라이브러리는 부르는 순간 죽는다). 64비트 `.so`의 LOAD 정렬이 16KB보다 작으면 debug는 경고하고 release는 멈춘다.
 - 확인(2026-09-26): FCM + Billing 폐포(69개)를 쓰는 시험 플러그인으로 debug(APK 10.8MB), release R8(1.28MB), AAB → universal APK를 만들어 에뮬레이터에서 실행했다. FirebaseApp 초기화, `FirebaseMessaging` 컴포넌트, `google_play_services_version` 리소스, Billing 서비스 연결(에뮬레이터에 Play 계정이 없어 BILLING_UNAVAILABLE)이 모두 동작했다. 첫 release에서 R8이 `CoreComponentFactory`를 지운 것을 aapt2 keep 규칙으로 고쳤다. 조사 초안의 URL 7개가 Maven Central 것이라 고쳤다(SHA-256은 그대로).
 - 확인(2026-11-22): FCM + 문서 스캐너 폐포(77개)와 앱 플러그인으로 debug, release R8(2.1MB) APK를 만들었고, Pixel 10 에뮬레이터(API 37)의 release 앱이 스캔 한 장을 받았다. 첫 release에서 R8이 emoji2의 `libs/repackaged.jar`에 든 flatbuffer 클래스가 없다고 멈춰, AAR의 `libs/*.jar`도 classpath와 dex에 넣는다.
 - 라이선스 고지(사용자 결정 2026-09-27)
@@ -1063,6 +1077,21 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 빌드는 이 라이선스와 AAR에 든 내장 코드 고지(`third_party_licenses.json`·`.txt`, Play services와 Billing)를 합쳐 웹 루트의 `/akan-native-licenses.json`(과 APK 옆)에 둔다. 앱은 이것을 오픈소스 라이선스 화면에 보여 주면 된다. web.dir에 같은 이름의 파일이 있으면 빌드 오류다.
   - 확인: push와 iap를 넣은 시험 앱(합친 폐포)에서 라이브러리 69개(Android SDK License 10개, 나머지 Apache 2.0·BSD-3-Clause)와 내장 고지 76건, 845KB를 페이지가 읽었다.
   - 데스크톱 앱에 든 Rust crate와 Bun 런타임의 고지는 아직 모으지 않는다(이후).
+
+### 고정 iOS 라이브러리 (#1542)
+- 앱의 플러그인만 쓴다. manifest의 `ios.swiftPackages`(https 주소, 정확한 버전, 제품)와 `ios.xcframeworks`(ZIP 주소와 SHA-256)를 `akan lock-native`(`lib/lock-ios.ts`)가 `native/native.lock.json`의 `ios`에 쓴다.
+  - 패키지는 Xcode의 패키지 관리자가 푼다(`lib/swift-packages.ts`): 정확한 버전만 적은 작은 패키지를 만들어 `swift package resolve`, `show-dependencies`, `dump-package`를 부른다. 남의 `Package.swift`는 그 관리자의 샌드박스 안에서 실행되며, 환경 변수는 도구와 Git에 필요한 것만 받는다. 앱 전체를 한 번에 풀고, 한 패키지를 두 버전으로 적으면 멈춘다. 다음 실행에는 잠긴 커밋을 `Package.resolved`로 주어 간접 패키지가 조용히 올라가지 않는다.
+  - 제품에서 대상(target)을 따라가 바이너리의 주소와 체크섬, 링커 설정의 시스템 프레임워크와 라이브러리를 모은다(`lib/swift-graph.ts`). 주석과 import뿐인 대상은 바이너리를 묶는 껍데기로 보고, 자기 코드가 있으면 소스 패키지다(아래).
+  - 잠금에는 패키지의 커밋, ZIP의 SHA-256과 크기, 프레임워크마다 이름, `static`/`dynamic`, 서명한 회사가 있다. 같은 버전의 커밋이나 해시가 달라지면 이름을 대고 멈춘다.
+  - 소스 패키지는 Xcode가 읽는 모든 패키지의 파일을 SHA-256 하나로 고정한다(`lib/git-tree.ts`). 커밋의 파일을 Git 객체에서 바로 읽어 순서와 형식이 정해진 한 파일로 만들고, 그 해시를 잠금에, 파일을 캐시에 둔다. 커밋 이름은 SHA-1이고 `git archive`의 결과는 Git 버전에 따라 달라 쓰지 않는다. 매크로, 빌드 플러그인, 동적 라이브러리 제품, 하위 모듈이 있으면 거절한다.
+  - 서명(`lib/signer.ts`)은 XCFramework 전체를 덮으므로 고정할 때만 읽는다. Apple이 그 팀에 발급한 인증서인지 `codesign`의 요구 사항으로 확인하고 `회사 (팀)`으로, 아니면 인증서의 해시로 적는다. 팀이나 해시가 달라지면 `--accept-signer`가 필요하다. 서명이 없는 것은 그대로 받고 보고에 적는다.
+- 빌드(`lib/ios-libraries.ts`)는 네트워크로 풀지 않는다. ZIP은 SHA-256 이름으로 `~/.akan/native/ios`에 두고 쓸 때마다 다시 확인한다. 기기나 시뮬레이터 조각만 풀며, 심볼릭 링크가 있으면 거절한다.
+  - 정적인지 동적인지는 파일을 읽어 정한다. 정적이면 `-ObjC`와 함께 실행 파일에 링크하고, 그 안의 `*.bundle`을 앱 루트에 두며, `PrivacyInfo.xcprivacy`를 앱의 것에 합친다(앱 안에 자기 폴더가 없다). 동적이면 헤더와 모듈을 뺀 채 `Frameworks/`에 넣고 앱보다 먼저 앱의 인증서로 서명한다.
+  - 소스 패키지(`lib/swift-build.ts`)는 잠금, Xcode 버전, 기기/시뮬레이터마다 한 번 `xcodebuild`로 빌드한다. 캐시의 파일로 태그가 하나뿐인 저장소를 만들고, 패키지 관리자의 mirror 설정으로 원래 주소를 그리로 돌린다. Git에는 `file` 프로토콜만 허용하므로 잠금에 없는 것은 받을 수 없다. 다른 컴퓨터에서 캐시에 없는 커밋은 저장소에서 그 커밋만 받아 해시를 확인한다.
+  - 남기는 것은 오브젝트, Swift 모듈, 모듈 맵과 공개 헤더, 리소스 번들뿐이고(`~/.akan/native/ios/built`), 쓸 때마다 해시를 확인해 다르면 다시 빌드한다. 앱의 `swiftc`가 이것을 링크한다. 패키지의 개인정보 매니페스트는 자기 번들 안에 남는다.
+  - 시뮬레이터(arm64) 조각이 없는 프레임워크를 쓰는 플러그인은 시뮬레이터 빌드에서 빠지고 `UNSUPPORTED`로 답한다.
+  - `/akan-native-licenses.json`과 `bundle.json`의 `libraries`에 패키지와 바이너리가 들어간다. 위젯 확장에는 넣지 않는다.
+- 검사: `scripts/outside-library-ios.ts`가 정적·동적·시뮬레이터 없는 프레임워크와 소스 패키지를 만들어 앱을 빌드하고 안을 본다(매일 밤, macOS).
 
 ### push (akanjs 준비 O6-2)
 - 플러그인 `@akanjs/native/plugins/push`(plugins.md 4.6). iOS는 APNs 직접, Android는 옵트인 FCM 모듈(고정 Maven 폐포 `fcm`).
@@ -1141,6 +1170,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - `runtimeVersion`
     - `nativeApi: { hash, inputs }`
     - `web: { hash, files }`. 서빙되는 index.html과 public/의 sha256이고, UP-2의 무결성 검사용이다.
+- Android와 iOS 빌드의 `bundle.json`에는 고정된 외부 라이브러리 `libraries`도 있다. 지문에는 넣지 않는다: 페이지가 부르는 것은 플러그인이고, 그 선언은 이미 들어 있다. `compat`은 달라진 라이브러리를 알리기만 한다(웹 업데이트로는 바뀌지 않는다).
 - 확인: 스토어에 낸 빌드의 bundle.json을 보관해 두고 `akan-native compat ios --against release-1.2.json`을 돌린다. 호환되면 웹만 배포해도 된다고 하고, 아니면 바뀐 항목을 나열하고 exit 1로 끝나서 CI에서 막을 수 있다. 예: `plugin preferences is native: get, set, clear in the bundle, native: get, set in the app`.
 - 참고: Capacitor는 바이너리의 versionCode·versionName이 바뀌면 라이브 업데이트 경로를 버린다(`capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java:429-455`, iOS `CAPBridgeViewController.swift:18-30`). 안전하지만 거칠다. 네이티브가 그대로인 새 바이너리에서도 웹 업데이트를 모두 버린다. akan-native는 지문을 비교하므로, UP-2에서 셸은 "받은 번들의 `nativeApi`가 자기 boot.json과 같을 때만 쓰고, 다르면 내장 번들로 돌아간다"는 규칙 하나만 지키면 된다.
 

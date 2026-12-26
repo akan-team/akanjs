@@ -17,7 +17,9 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
+import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
+import { keyOf, lockedLibraries, versionOf } from "./native-lock.ts";
 import type { Project } from "./project.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
@@ -45,6 +47,8 @@ export interface BundleInfo {
   platform: Platform;
   runtimeVersion: string;
   nativeApi: { hash: string; inputs: NativeApi };
+  /** Android: the pinned Maven libraries in the binary, "group:artifact:version". No part of the hash. */
+  libraries?: string[];
   /** sha256 of the web files (index.html as served and public/), for update integrity later. */
   web: {
     hash: string;
@@ -201,6 +205,29 @@ function webHash(webDir: string, html: string): { hash: string; files: number } 
   return { hash: hash.digest("hex"), files: files.length };
 }
 
+/** The pinned libraries the binary of `platform` carries. */
+export function bundledLibraries(
+  { plugins, appDir }: Pick<Project, "plugins" | "appDir">,
+  platform: Platform,
+): string[] {
+  if (platform === "ios") return iosLibraryNames(appDir, plugins);
+  if (platform !== "android") return [];
+  const roots = plugins.flatMap(({ manifest: { android } }) =>
+    android && typeof android === "object" ? (android.maven ?? []) : [],
+  );
+  return lockedLibraries(appDir, roots).map(({ coordinate }) => coordinate);
+}
+
+/** Libraries that differ from the binary's, which a web-only update leaves as they are there. */
+export function libraryChanges(installed: string[], now: string[]): string[] {
+  const [before, after] = [installed, now].map((list) => new Map(list.map((c) => [keyOf(c), versionOf(c)])));
+  const names = [...new Set([...(before?.keys() ?? []), ...(after?.keys() ?? [])])].sort();
+  return names.flatMap((name) => {
+    const [had, has] = [before?.get(name), after?.get(name)];
+    return had === has ? [] : `${name} ${had ?? "none"} in the app, ${has ?? "none"} now`;
+  });
+}
+
 /** Writes <outDir>/bundle.json for a native build. */
 export function writeBundleInfo(
   outDir: string,
@@ -212,12 +239,14 @@ export function writeBundleInfo(
   html: string,
 ): BundleInfo {
   const { app } = project.config;
+  const libraries = bundledLibraries(project, platform);
   const info: BundleInfo = {
     schema: 1,
     app: { id: app.id, version: app.version, build: app.build },
     platform,
     runtimeVersion,
     nativeApi: { hash: nativeApiHash(api), inputs: api },
+    ...(libraries.length ? { libraries } : {}),
     web: webHash(webDir, html),
   };
   writeFileSync(join(outDir, BUNDLE_FILE), `${JSON.stringify(info, null, 2)}\n`);
