@@ -1,5 +1,6 @@
 package com.akanjs.plugins.background
 
+import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import com.akanjs.runtime.AkanNativeBackground
@@ -37,7 +38,9 @@ class BackgroundPlugin(private val context: AkanNativePluginContext) : Backgroun
         }
     }
 
-    private companion object {
-        const val ONLY = "only the background page is given work"
+    companion object {
+        private const val ONLY = "only the background page is given work"
+
+        fun launched(app: Application) = BackgroundRunner.launched(app)
     }
 }

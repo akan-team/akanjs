@@ -392,8 +392,6 @@ export interface AndroidManifest extends PhoneSubset {
   sources: string[];
   /** Fully qualified class with a constructor (AkanNativePluginContext). */
   class: string;
-  /** Fully qualified `object` whose `launched(context)` runs at every start of the process, also one without an activity. */
-  launched?: string;
   permissions?: string[];
   /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} and native.values are filled in. */
   applicationXml?: string;

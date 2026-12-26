@@ -45,7 +45,6 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "web",
     "sources",
     "class",
-    "launched",
     "permissions",
     "applicationXml",
     "manifestXml",
