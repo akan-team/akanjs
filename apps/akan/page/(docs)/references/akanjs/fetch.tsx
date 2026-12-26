@@ -513,8 +513,8 @@ export default page()
         key: "movedFrom()",
         type: "string | null",
         desc: l.trans({
-          en: "The route a move comes from, its layouts still on screen; `null` for a page read anew. Never decide access by it.",
-          ko: "옮기기 전 route이며 그 layout은 아직 화면에 있습니다. 새로 읽는 page에서는 `null`입니다. 권한을 판단하는 데 쓰지 마세요.",
+          en: "The route a move comes from; `null` for a page read anew. Never decide access by it, and Back may show the answer later.",
+          ko: "옮기기 전 route이며 새로 읽는 page에서는 `null`입니다. 권한 판단에 쓰지 마세요. 이 응답은 나중에 뒤로 가기로 다시 보일 수 있습니다.",
         }),
       },
       {
