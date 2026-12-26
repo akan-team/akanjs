@@ -9,6 +9,7 @@ export const appRootAllowedFiles = new Set([
   "akan.baseline.json",
   "akan.budget.json",
   "akan.config.ts",
+  "background.ts",
   "client.ts",
   "main.ts",
   "package.json",

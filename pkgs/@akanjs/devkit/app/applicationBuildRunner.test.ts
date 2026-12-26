@@ -754,7 +754,7 @@ console.info(new SampleService().name);
     expect(order).toEqual(["routes"]);
   });
 
-  test("akan typecheck asks for the tests and script/ files nothing imports, and a build's typecheck does not", async () => {
+  test("akan typecheck asks for the tests and script/ files nothing imports, a build's typecheck for background.ts alone", async () => {
     const { root, app } = await createTempApp("portal");
     const run = spyOn(ProjectTypecheck.prototype, "run").mockImplementation(async () => []);
     try {
@@ -764,6 +764,7 @@ console.info(new SampleService().name);
       const [checked, built] = run.mock.calls.map(([, options]) => options?.tests);
       expect(checked).toBe(true);
       expect(built).toBeUndefined();
+      for (const [entries] of run.mock.calls) expect(entries).toContain("../../background.ts");
     } finally {
       run.mockRestore();
       await TestFolders.remove(root);
