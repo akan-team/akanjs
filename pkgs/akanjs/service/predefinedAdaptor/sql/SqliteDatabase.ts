@@ -24,7 +24,7 @@ import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteDisk } from "./SqliteDisk";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
-import { isWal, mainFileOf } from "./sqliteMain";
+import { closeFile, isWal, mainFileOf } from "./sqliteMain";
 import type { SqliteIndex } from "./SqliteSampler";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
@@ -165,8 +165,7 @@ export class SqliteDatabase
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
     this.#plans?.close();
-    this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");
-    await this.#client?.close();
+    if (this.#db) closeFile(this.#db, this.logger);
   }
 
   async analyze() {

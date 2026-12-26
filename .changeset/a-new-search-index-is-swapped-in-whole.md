@@ -6,6 +6,8 @@ On SQLite, a new search index is written beside the old one and takes its place 
 
 While another process holds the database locked, a server that fills an index in the background no longer has its own saves wait for minutes behind the fill: they are refused after the usual 5 seconds and are let past the fill as soon as the lock is free. A stop at that moment no longer waits for the lock.
 
+A server that stops on a full disk now closes its SQLite files, the database as well as the one of the cache and the queue, and logs one line. Before, the stop ended with the error `SQLITE_FULL` and left the file open. The last writes are in the `-wal` file beside the database then, which the next start reads: do not delete it.
+
 On Postgres, when a model's search index is written again, a search trigger that has the right name and does something else is now replaced as well. Before, it was recognised by its name alone.
 
 API-compatible: `SqliteDatabase` has the new methods `patiently` and `disk` and `PostgresDatabase` a new method `holdsTriggers`. `SearchEngine` and `SearchIndexOwner`, whose members changed, are exported by no package entry, and no app passes an engine of its own.
