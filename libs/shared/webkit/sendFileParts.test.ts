@@ -7,6 +7,7 @@ const realFetch = globalThis.fetch;
 const posts: { url: string; index: string; size: number; key: string }[] = [];
 const statuses: (number | "down")[] = [];
 const calls: [method: string, args: Record<string, unknown>][] = [];
+let origin = "https://api.shop.test";
 let granted = true;
 let isDiskFull = false;
 let copies: { name: string; mtime: number }[] = [];
@@ -44,7 +45,7 @@ beforeAll(async () => {
   const base = await import("akanjs/base");
   mock.module("akanjs/base", () => ({
     ...base,
-    getServerOrigin: () => "https://api.shop.test",
+    getServerOrigin: () => origin,
     getApiPrefix: () => "/api",
   }));
   const common = await import("akanjs/common");
@@ -71,6 +72,7 @@ afterEach(() => {
   posts.length = 0;
   statuses.length = 0;
   calls.length = 0;
+  origin = "https://api.shop.test";
   granted = true;
   isDiskFull = false;
   copies = [];
@@ -95,6 +97,15 @@ describe("sendFileParts in a page", () => {
     ]);
     expect(posts[0]).toMatchObject({ url: "https://api.shop.test/api/file/addFilePart", key: "f1/k1" });
     expect(calls).toEqual([]);
+  });
+
+  test("sends every part to the server it began with, also after the app moved to another", async () => {
+    const { sendFileParts } = await import("./sendFileParts");
+    statuses.push(200, "down");
+    await sendFileParts(film, keyUntil());
+    origin = "https://api.other.test";
+    await until(() => posts.length === 4);
+    expect(posts.map(({ url }) => new URL(url).origin)).toEqual(Array(4).fill("https://api.shop.test"));
   });
 
   test("stops at a refusal, and at the end of its key, and says so", async () => {

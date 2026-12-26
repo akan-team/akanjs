@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as fileSpec from "@libs/shared/lib/file/file.signal.spec";
 import { photoTakenAt } from "@libs/util/srvkit/photoPlace.spec";
-import { dayjs } from "akanjs/base";
+import { dayjs, getServerOrigin } from "akanjs/base";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { McpDocument, type SerializedSignal } from "akanjs/signal";
 import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
@@ -209,6 +209,23 @@ describe("File Signal", () => {
       const key = await startOf(adminAgent, upload);
       await fileSpec.postFilePart(key, upload, 0);
       expect(photo.placeIn((await storedOf(key.fileId)).bytes)).toEqual([]);
+    });
+
+    it("gives no hint of its parts with its address, also while they still lie there", async () => {
+      const { storageApi } = getLiveService<FileService>("file");
+      const { bytes } = photoTakenAt({ order: "II", latitude: [37, 30, 44], longitude: [127, 2, 5] });
+      const upload = new File([bytes], "a.jpg", { type: "image/jpeg" });
+      Object.defineProperty(storageApi, "deleteDataByPath", { configurable: true, value: async () => false });
+      const key = await startOf(adminAgent, upload);
+      await fileSpec.postFilePart(key, upload, 0);
+      const { file } = await storedOf(key.fileId);
+      Reflect.deleteProperty(storageApi, "deleteDataByPath");
+      const [left = ""] = await partsLeft();
+      expect(left).toStartWith("fileParts/");
+      expect(left).not.toContain(key.fileId);
+      const guess = `${storageApi.urlPrefix}/fileParts/${file.url.split("/").at(-1)}.0`;
+      expect((await fetch(new URL(guess, getServerOrigin()))).status).toBe(404);
+      await storageApi.deleteDataByPath(left);
     });
 
     it("takes no part of another size, no index past the end and no foreign key", async () => {

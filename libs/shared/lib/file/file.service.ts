@@ -41,7 +41,8 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
 })) {
   private static readonly uriDownloadDir = "./data/uriDownload";
   private static readonly uploadTicketSeconds = 10 * 60;
-  //? Not under "private/": an app may have no private bucket. A part's name holds the secret of the file's own address.
+  //? Not under "private/": an app may have no private bucket. A part lies there as it came, with the place a picture was
+  //? taken, so its name comes from the hidden key and never from the file's public address.
   private static readonly partsDir = "fileParts";
   private static readonly partSize = 8 * 1024 * 1024;
   //? A phone's `transfers` plugin sends no more parts of one file.
@@ -488,7 +489,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       await this.storageApi.deleteDataByPath(path);
   }
   private static partsPrefixOf({ parts }: db.File) {
-    return `${FileService.partsDir}/${parts?.path.split("/").at(-1)}.`;
+    return `${FileService.partsDir}/${parts?.keyHash}.`;
   }
   private static partSizesOf({ size, parts }: db.File) {
     const partSize = parts?.partSize ?? FileService.partSize;
