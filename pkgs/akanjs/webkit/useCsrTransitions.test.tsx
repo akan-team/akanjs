@@ -74,7 +74,14 @@ describe("a swipe back with no page under", () => {
       onReplace,
       onBack,
       under = null,
-    }: { path: string; onReplace?: (s: Stack) => void; onBack?: (s: Stack) => void; under?: Location | null },
+      isTurned = false,
+    }: {
+      path: string;
+      onReplace?: (s: Stack) => void;
+      onBack?: (s: Stack) => void;
+      under?: Location | null;
+      isTurned?: boolean;
+    },
   ) => {
     const over = onBack ? [{ entryId: "under", path: "/home" }] : [];
     const stack: Stack = { entries: [...over, { entryId: "first", path }], moves: [] };
@@ -111,7 +118,7 @@ describe("a swipe back with no page under", () => {
         },
       },
       onBack: { current: {} },
-      pageContentRef: { current: null },
+      pageContentRef: { current: document.createElement("div") },
       prevPageContentRef: { current: null },
       frameLayout: {
         keyboard: { sticky: false, avoidsContent: false },
@@ -121,9 +128,10 @@ describe("a swipe back with no page under", () => {
       },
     } as unknown as RouteState;
     let transition: UseCsrTransition | null = null;
-    const Page = () => {
+    //? Turned, the page is switched in place: the frame takes the drag's handlers off it, as `ClientPathWrapper` does.
+    const Page = ({ moves = true }: { moves?: boolean }) => {
       transition = useCsrTransitions(routeState)[kind];
-      return <div id="page" {...transition.pageBind()} />;
+      return <div id="page" {...(moves ? transition.pageBind() : {})} />;
     };
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -143,11 +151,18 @@ describe("a swipe back with no page under", () => {
     if (!page) throw new Error("the page did not render");
     page.dispatchEvent(at("pointerdown", 5, 1));
     for (const along of [far / 3, (far * 2) / 3, far]) page.dispatchEvent(at("pointermove", along, 1));
+    const content = routeState.pageContentRef.current;
+    const held = { unit: (transition as UseCsrTransition | null)?.transUnit.goal as number, ...lockOf(content) };
+    if (isTurned) {
+      Object.assign(location.pathRoute, { pageState: { ...location.pathRoute.pageState, transition: "none" } });
+      act(() => root.render(<Page moves={false} />));
+    }
     page.dispatchEvent(at("pointerup", far, 0));
     const shown = transition as UseCsrTransition | null;
     if (!shown) throw new Error("the transition did not render");
-    return { stack, goal: () => shown.transUnit.goal as number };
+    return { stack, held, lock: () => lockOf(content), goal: () => shown.transUnit.goal as number };
   };
+  const lockOf = (content: HTMLElement | null) => ({ overflowY: content?.style.overflowY });
   const settle = async () => await new Promise((resolve) => setTimeout(resolve, 20));
 
   for (const kind of ["stack", "bottomUp"] as const) {
@@ -177,6 +192,15 @@ describe("a swipe back with no page under", () => {
       await settle();
       expect(stack.moves).toEqual(["replace /en/home"]);
       expect(goal()).toBe(0);
+    });
+
+    test(`${kind}: the window turned under the finger to a width that does not slide, the lift still ends it`, async () => {
+      const { stack, held, lock, goal } = swipeOf(kind, { path: "/ticket", onBack: () => undefined, isTurned: true });
+      expect(held.unit).toBeGreaterThan(300);
+      expect(held.overflowY).toBe(kind === "stack" ? "hidden" : "");
+      await until(() => goal() === 0);
+      expect(stack.moves).toEqual(["back"]);
+      expect(lock().overflowY).toBe("");
     });
 
     test(`${kind}: with a page under it the back plays the way out`, async () => {

@@ -1,5 +1,6 @@
 import "../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import { installMockHost } from "@akanjs/native/core/testing";
 import { act } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
@@ -157,6 +158,37 @@ describe("a page whose transition follows the width", () => {
     await act(async () => void window.history.forward());
     await drawnWithin(1000);
     expect([frame.text(), play.mock.calls.length]).toEqual(["detail", 1]);
+  });
+});
+
+describe("Android's swipe back", () => {
+  test("given up after the window was turned leaves the page where it was, not where the finger had it", async () => {
+    const host = installMockHost({
+      platform: "android",
+      plugins: {
+        app: {
+          methods: { exit: () => undefined, setBackEnabled: () => undefined },
+          events: ["urlOpen", "backButton", "backProgress"],
+        },
+        "app-state": { methods: {}, events: ["change", "memoryWarning"] },
+      },
+    });
+    window.__AKAN_MOBILE_TARGET__ = { name: "test", indexPath: "/home" };
+    try {
+      const frame = await openedAt(PHONE);
+      await goTo(frame, "/detail");
+      const swipe = (phase: "progressed" | "cancelled", progress: number) =>
+        act(async () => void host.emit("app", "backProgress", { phase, progress, swipeEdge: "left" }));
+      await swipe("progressed", 0.4);
+      expect(shown(frame).transUnit.goal).toBeGreaterThan(100);
+      frame.turnTo(WIDE);
+      await swipe("cancelled", 0);
+      frame.turnTo(PHONE);
+      expect([motion(frame).moves, shown(frame).transUnit.goal]).toEqual(["stack", 0]);
+    } finally {
+      delete window.__AKAN_MOBILE_TARGET__;
+      host.uninstall();
+    }
   });
 });
 
