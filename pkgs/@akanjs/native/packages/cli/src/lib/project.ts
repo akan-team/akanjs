@@ -10,6 +10,7 @@ import { appGroupProblems } from "./app-group.ts";
 import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
+import { checkDesktop } from "./desktop-config.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
 import { desktopEntry, desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
@@ -24,7 +25,7 @@ import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { mavenProblems } from "./maven-manifest.ts";
 import type { MavenRepository } from "./maven-metadata.ts";
-import { checkMsix, type MsixIdentity } from "./msix.ts";
+import type { MsixIdentity } from "./msix.ts";
 import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
@@ -58,6 +59,7 @@ export interface ResolvedConfig extends Omit<
     publisher?: string;
     msix?: MsixIdentity;
     server?: DesktopServerConfig;
+    serverOrigins?: string[];
     /** Absolute. */
     bin?: string;
     /** Absolute. */
@@ -180,33 +182,6 @@ function checkApp(app: AkanNativeConfig["app"], problems: string[]): void {
     !(Array.isArray(app.locales) && app.locales.length && app.locales.every((l) => typeof l === "string" && l.trim()))
   )
     problems.push(`app.locales must be a list of languages like ["en", "ko"] (got ${JSON.stringify(app.locales)})`);
-}
-
-function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]): void {
-  if (desktop?.quitOnLastWindowClosed !== undefined && typeof desktop.quitOnLastWindowClosed !== "boolean") {
-    problems.push("desktop.quitOnLastWindowClosed must be a boolean");
-  }
-  const recovery = desktop?.recovery;
-  if (recovery !== undefined && recovery !== "errorPage" && recovery !== "reload")
-    problems.push(`desktop.recovery must be "errorPage" or "reload" (got ${JSON.stringify(recovery)})`);
-  for (const key of ["fullscreen", "skipTaskbar", "frameless"] as const) {
-    const value = desktop?.window?.[key];
-    if (value !== undefined && typeof value !== "boolean") problems.push(`desktop.window.${key} must be a boolean`);
-  }
-  const screenCapture = desktop?.screenCapture;
-  if (screenCapture !== undefined && screenCapture !== "picker" && screenCapture !== "auto")
-    problems.push(`desktop.screenCapture must be "picker" or "auto" (got ${JSON.stringify(screenCapture)})`);
-  const webview2 = desktop?.webview2;
-  if (webview2 !== undefined && webview2 !== "bootstrapper" && webview2 !== "standalone")
-    problems.push(`desktop.webview2 must be "bootstrapper" or "standalone" (got ${JSON.stringify(webview2)})`);
-  const publisher = desktop?.publisher;
-  if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
-    problems.push("desktop.publisher must be a name on one line, without a double quote");
-  checkMsix(desktop?.msix, problems);
-  // A signed Mac build looks for the file: every other build runs without it.
-  const profile = desktop?.provisioningProfile;
-  if (profile !== undefined && (typeof profile !== "string" || !profile))
-    problems.push(`desktop.provisioningProfile must be a path in the app folder (got ${JSON.stringify(profile)})`);
 }
 
 function checkPushAndroid(
@@ -342,6 +317,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
         frameless: raw.desktop?.window?.frameless === true,
       },
       ...(desktopServer ? { server: desktopServer } : {}),
+      ...(raw.desktop?.serverOrigins ? { serverOrigins: raw.desktop.serverOrigins } : {}),
       ...(binDir ? { bin: binDir } : {}),
       ...(raw.desktop?.provisioningProfile
         ? { provisioningProfile: resolve(appDir, raw.desktop.provisioningProfile) }

@@ -417,6 +417,12 @@ export interface AkanNativeConfig {
       watchdog?: { intervalMs: number; failures: number };
     };
     /**
+     * The servers the app is made for, as origins: the one its page calls and those it may switch to (akanjs
+     * `native.allowedServerOrigins`), `https://*.example.com` for any one label. Push connects to these, to the server
+     * the app carries and, in a dev build, to one of this computer.
+     */
+    serverOrigins?: string[];
+    /**
      * A folder of executables the app carries (akanjs `bin`): copied to the app's resources (`bin/`) and put
      * first on the app's PATH at launch, so its plugins and its server find them by name before the computer's.
      * macOS builds sign every Mach-O file in it.

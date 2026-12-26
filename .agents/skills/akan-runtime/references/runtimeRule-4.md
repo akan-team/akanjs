@@ -188,7 +188,7 @@ use behind the check: `if (isNativeApp()) await (await import("akanjs/client/nat
 `await using port = await SerialPort.open(path, { baudRate: 9600 })`, then `write`, `readLine({ timeout })` or
 `for await (const bytes of port.readable)`; `SerialPort.list()` names the ports. Never the `serialport` package: under
 Bun it ends the whole process as it opens a port. A barcode reader types like a keyboard and needs neither, and a
-receipt printer goes through `print` first.
+receipt printer goes through `print` first: `sendRaw`, with `native.desktop.print.sendRaw: true`.
 
 **A Bluetooth LE device is the page's**: `permissions: ["bluetooth"]`, then
 `scanDevices({ services: ["180d"] }, onDevices)` and `connectDevice(id, { reconnect: true })` from

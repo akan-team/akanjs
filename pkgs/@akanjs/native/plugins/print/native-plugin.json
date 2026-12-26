@@ -3,6 +3,7 @@
   "apiVersion": 1,
   "methods": ["open", "openFile", "printers", "send", "sendFile", "sendRaw", "toPdf"],
   "optional": ["openFile", "sendFile", "sendRaw"],
+  "defaultPermissions": ["allow-open", "allow-openFile", "allow-printers", "allow-send", "allow-toPdf"],
   "events": [],
   "codegen": true,
   "web": "./src/web.ts",
