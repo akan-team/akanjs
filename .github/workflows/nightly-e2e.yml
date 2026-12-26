@@ -9,7 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       suites:
-        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all of them"
+        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all but speed"
+        required: false
+        default: ""
+      against:
+        description: "For speed: a branch, tag or commit to measure beside this one"
         required: false
         default: ""
 
@@ -36,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -566,6 +570,44 @@ jobs:
           name: android-37-app-emulator
           path: ${{ runner.temp }}/emulator.log
           if-no-files-found: ignore
+
+  # What a request costs, on numbers that pass or fail nothing: so it runs when it is named, and not on schedule.
+  speed:
+    name: What a request costs, directly and behind the gateway
+    if: ${{ contains(format(' {0} ', inputs.suites), ' speed ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      AKAN_PUBLIC_REPO_NAME: akanjs
+      AKAN_PUBLIC_SERVE_DOMAIN: example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 10
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.against }}
+        with:
+          ref: ${{ inputs.against }}
+          path: local/against
+      - if: ${{ inputs.against }}
+        run: |
+          bun install --frozen-lockfile
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        working-directory: local/against
+        timeout-minutes: 15
+      - run: bun infra/test/runSpeed.ts $BUILDS --write=local/speed/rounds.json
+        timeout-minutes: 50
+        env:
+          BUILDS: ${{ inputs.against && 'before=local/against/dist/apps/minimal after=dist/apps/minimal' || 'dist/apps/minimal' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: speed
+          path: local/speed/
+          if-no-files-found: warn
 
   report:
     name: Open or close the failure issue
