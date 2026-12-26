@@ -45,7 +45,11 @@ const PLUGINS = [
   "sqlite",
   "http",
   "print",
+  "external-view",
 ];
+
+/** Their default permissions name what they may reach, below. */
+const SCOPED = ["filesystem", "http", "external-view"];
 
 export default defineConfig({
   app: {
@@ -66,7 +70,7 @@ export default defineConfig({
       identifier: "app",
       description: "Everything the sample uses, minus preferences.clear, the data/private folder and one blocked host.",
       permissions: [
-        ...PLUGINS.filter((spec) => spec !== "filesystem" && spec !== "http").map((spec) => `${spec}:default`),
+        ...PLUGINS.filter((spec) => !SCOPED.includes(spec)).map((spec) => `${spec}:default`),
         // filesystem:default covers the app's own folders (data, cache, temp); documents is asked for.
         {
           identifier: "filesystem:default",
@@ -85,6 +89,7 @@ export default defineConfig({
           ],
           deny: [{ url: "*://blocked.example/*" }],
         },
+        { identifier: "external-view:default", allow: [{ origin: "http://localhost:9" }] },
         "preferences:deny-clear",
       ],
     },
