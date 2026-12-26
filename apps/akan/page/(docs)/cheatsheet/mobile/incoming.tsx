@@ -129,6 +129,14 @@ export default page()
         }),
       },
       {
+        key: "target",
+        type: "string?",
+        desc: l.trans({
+          en: "The `id` of the chat or person it was shared to, on Android.",
+          ko: "Android에서 공유한 대화나 사람의 `id`입니다.",
+        }),
+      },
+      {
         key: "files",
         type: "{ url, name, mime, size }[]",
         desc: l.trans({
@@ -270,6 +278,92 @@ export default rootLayout()
   })
   .render(({ children }) => <>{children}</>);`}
             />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="share-targets"
+          title={l.trans({ en: "Share Straight To A Chat", ko: "대화로 바로 공유하기" })}
+        >
+          <Docs.Title>{l.trans({ en: "Share Straight To A Chat", ko: "대화로 바로 공유하기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Android's share sheet can show chats or people of your app above the apps. Name them with{" "}
+                    <code>setTargets</code>; the one tapped comes back as the item's <code>target</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    Android 공유 목록은 앱보다 위에 이 앱의 대화나 사람을 보여 줄 수 있습니다. <code>setTargets</code>로
+                    알려 주면, 누른 것이 항목의 <code>target</code>으로 돌아옵니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useShareTargets.tsx"
+              code={`import { incoming } from "akanjs/client/native/incoming";
+
+if (incoming.isSupported("setTargets"))
+  await incoming.setTargets({
+    targets: chats.map(({ id, name, photo }) => ({ id, title: name, icon: photo })),
+  });`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Call it again when the chats change.</strong> Each call replaces the list, the most
+                      important first; the system shows a few of them. <code>icon</code> is an <code>https:</code>{" "}
+                      address, a <code>data:</code> URL or a file's <code>url</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>대화가 바뀌면 다시 부릅니다.</strong> 부를 때마다 목록 전체가 바뀝니다. 중요한 것부터
+                      적으면 시스템이 그중 몇 개를 보여 줍니다. <code>icon</code>은 <code>https:</code> 주소,{" "}
+                      <code>data:</code> URL, 파일의 <code>url</code> 가운데 하나입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Check the target on the server.</strong> The person may have left that chat since.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>서버에서 target을 확인합니다.</strong> 그 사이 대화에서 나갔을 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Signing out takes the targets away,</strong> with their names and pictures. They also show
+                      in the menu of the app's icon, after your shortcuts.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>로그아웃하면 이름과 사진까지 모두 사라집니다.</strong> 앱 아이콘 메뉴에도 바로가기 뒤에
+                      나타납니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
