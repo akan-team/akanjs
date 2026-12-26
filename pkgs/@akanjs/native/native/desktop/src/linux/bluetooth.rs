@@ -101,7 +101,8 @@ struct Device {
   offered: bool,
   settling: bool,
   characteristics: HashMap<String, String>,
-  notifying: HashSet<String>,
+  /// By path, the call that asked for the values.
+  notifying: HashMap<String, u64>,
   steps: VecDeque<Step>,
   /// BlueZ refuses a second read or write of a characteristic during the first, so they go one by one.
   running: Option<u64>,
@@ -326,7 +327,7 @@ impl Radio {
       offered: false,
       settling: false,
       characteristics: HashMap::new(),
-      notifying: HashSet::new(),
+      notifying: HashMap::new(),
       steps: VecDeque::new(),
       running: None,
     };
@@ -373,7 +374,7 @@ impl Radio {
     let Some(device) = self.end(id, LOST) else { return };
     let (Some(path), true) = (&device.path, self.while_on().is_ok()) else { return };
     if device.guest {
-      for characteristic in &device.notifying {
+      for characteristic in device.notifying.keys() {
         self.ask(characteristic, CHARACTERISTIC, "StopNotify", None, |_| {});
       }
       return;
@@ -424,7 +425,10 @@ impl Radio {
 
   fn discover(&mut self, call: u64, id: &str) -> Result<(), String> {
     let device = self.linked(id)?;
-    device.steps.clear();
+    // BlueZ was not asked for these; for the one that runs it was.
+    for step in device.steps.drain(..) {
+      device.notifying.retain(|_, asked| *asked != step.call);
+    }
     device.running = None;
     device.searching = Some(call);
     let turn = device.turn;
@@ -500,8 +504,9 @@ impl Radio {
     let device = self.linked(id)?;
     let path = device.characteristics.get(&key).cloned().ok_or_else(|| calls::no_characteristic(&key))?;
     match method {
-      "StartNotify" if !device.notifying.insert(path.clone()) => return Ok(Some("null".into())),
-      "StopNotify" if !device.notifying.remove(&path) => return Ok(Some("null".into())),
+      "StartNotify" if device.notifying.contains_key(&path) => return Ok(Some("null".into())),
+      "StartNotify" => _ = device.notifying.insert(path.clone(), asked.call),
+      "StopNotify" if device.notifying.remove(&path).is_none() => return Ok(Some("null".into())),
       _ => {}
     }
     device.steps.push_back(Step { call: asked.call, path, method, args });
@@ -514,14 +519,14 @@ impl Radio {
     let Some(device) = self.devices.get_mut(id).filter(|device| device.running.is_none()) else { return };
     let Some(Step { call, path, method, args }) = device.steps.pop_front() else { return };
     device.running = Some(call);
-    let (id, turn, of) = (id.to_string(), device.turn, path.clone());
+    let (id, turn) = (id.to_string(), device.turn);
     self.ask(&path, CHARACTERISTIC, method, args.as_ref(), move |result| {
       let failed = result.is_err();
       answer(call, result.as_ref().map(|value| read_json(method, value)).map_err(refusal));
       with_turn(&id, turn, |radio| {
         let Some(device) = radio.devices.get_mut(&id) else { return };
-        if failed && method == "StartNotify" {
-          device.notifying.remove(&of);
+        if failed {
+          device.notifying.retain(|_, asked| *asked != call);
         }
         if device.running == Some(call) {
           device.running = None;
@@ -533,7 +538,7 @@ impl Radio {
 
   fn tell_value(&self, path: &str) {
     let Some(id) = self.device_at(path) else { return };
-    if !self.devices[&id].notifying.contains(path) {
+    if !self.devices[&id].notifying.contains_key(path) {
       return;
     }
     let service = path.rsplit_once('/').map_or("", |(service, _)| service);

@@ -342,6 +342,14 @@ impl Bus {
     self.rest();
   }
 
+  /// The oldest call that was held fails, and no other of its kind is held.
+  fn refuses_the_held(&self, name: &str, text: &str) {
+    let (method, invocation) = SCRIPT.with_borrow_mut(|script| script.held.remove(0));
+    SCRIPT.with_borrow_mut(|script| script.holds.remove(method.as_str()));
+    invocation.return_dbus_error(name, text);
+    self.rest();
+  }
+
   fn refuses(&self, method: &'static str, name: &'static str, text: &'static str) {
     SCRIPT.with_borrow_mut(|script| script.refuses.insert(method, (name, text)));
   }
@@ -733,6 +741,37 @@ fn other_services_are_told_once_and_end_what_waits() {
     bus.asked();
     assert_eq!(last(bus.strap("notify", "2a37", r#","on":true"#)), "null");
     assert_eq!(bus.asked(), ["StartNotify char0011"]);
+  });
+}
+
+#[test]
+fn a_subscription_that_other_services_cut_off_is_asked_for_again() {
+  world(|bus| {
+    bus.connected();
+    bus.holds("ReadValue");
+    bus.strap("read", "2a39", "");
+    bus.strap("notify", "2a37", r#","on":true"#);
+    bus.drop_object(POINT);
+    assert_eq!(bus.waits(), [format!(r#"{{"event":"changed","id":"{ID}"}}"#)]);
+    assert_eq!(bus.strap("discover", "", "")[..2], [format!("4 {LOST}"), format!("5 {LOST}")]);
+    bus.asked();
+    assert_eq!(bus.strap("notify", "2a37", r#","on":true"#), ["7 null"]);
+    assert_eq!(bus.asked(), ["StartNotify char000b"]);
+  });
+}
+
+#[test]
+fn a_subscription_outlives_the_failure_of_the_one_before() {
+  world(|bus| {
+    bus.connected();
+    bus.holds("StartNotify");
+    for on in ["true", "false", "true"] {
+      bus.strap("notify", "2a37", &format!(r#","on":{on}"#));
+    }
+    bus.refuses_the_held("org.bluez.Error.Failed", "Operation failed with ATT error: 0x0e");
+    assert_eq!(bus.said(), ["4 INTERNAL: Operation failed with ATT error: 0x0e", "5 null", "6 null"]);
+    bus.sends(MEASUREMENT, &[0, 72]);
+    assert_eq!(bus.said().len(), 1);
   });
 }
 
