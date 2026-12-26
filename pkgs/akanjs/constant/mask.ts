@@ -2,6 +2,7 @@ import { type Cls, FIELD_META, getNonArrayModel, type PrimitiveAgentFace, Primit
 import { isRecord } from "akanjs/common";
 import type { FieldObject } from "./fieldInfo";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
+import { mapValuesOf } from "./mapValues";
 
 /** Structural rather than `ConstantModelRef`, so anything holding the class can name it; read through `FIELD_META`. */
 export interface MaskModel {
@@ -49,18 +50,17 @@ const readThrough = (face: PrimitiveAgentFace, value: unknown, arrDepth: number)
   return face.read(value);
 };
 
-const maskField = ({ field, isClass, isMap, of, arrDepth }: FieldPlanEntry, value: unknown): unknown => {
+const maskField = ({ field, kind, isClass, isMap, of, arrDepth }: FieldPlanEntry, value: unknown): unknown => {
   if (isClass) return mask(field.modelRef, value);
-  if (isMap) return maskMapValues(of, value);
+  if (kind === "map") return mapValuesOf(value, (item) => mask(FieldPlan.mapValueOf(field).valueRef, item));
+  if (isMap) return readMapValues(of, value);
   return agentRead(field.modelRef, value, arrDepth);
 };
 
-// A hydrated `Map` or a wire object both leave as a plain object, the only form that survives `JSON.stringify`.
-const maskMapValues = (of: unknown, value: unknown): unknown => {
+const readMapValues = (of: unknown, value: unknown): unknown => {
   const [valueRef, arrDepth] = getNonArrayModel(of as Cls);
-  if (!PrimitiveRegistry.agentOf(valueRef) || value === null || typeof value !== "object") return value;
-  const entries = value instanceof Map ? [...value.entries()] : Object.entries(value);
-  return Object.fromEntries(entries.map(([key, item]) => [key, agentRead(valueRef, item, arrDepth)]));
+  if (!PrimitiveRegistry.agentOf(valueRef)) return value;
+  return mapValuesOf(value, (item) => agentRead(valueRef, item, arrDepth));
 };
 
 /**
@@ -77,7 +77,10 @@ export const stripSecrets = (model: MaskModel, value: unknown): unknown => {
   for (const key in value) {
     const entry = plan.entryOf(key);
     if (entry?.kind === "masked") continue;
-    stripped[key] = entry?.isClass ? stripSecrets(entry.field.modelRef, value[key]) : value[key];
+    if (entry?.isClass) stripped[key] = stripSecrets(entry.field.modelRef, value[key]);
+    else if (entry?.kind === "map")
+      stripped[key] = mapValuesOf(value[key], (item) => stripSecrets(FieldPlan.mapValueOf(entry).valueRef, item));
+    else stripped[key] = value[key];
   }
   return stripped;
 };

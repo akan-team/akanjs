@@ -84,7 +84,7 @@ export class WireField {
     this.#write = write;
   }
 
-  /** `null` for a field whose every row takes the document path: a relation, a resolve field, an app's own primitive. */
+  /** `null` where every row takes the document path: a relation, a resolve field, a Map of models, an app's primitive. */
   static of(entry: FieldPlanEntry, defaults: DefaultPlan, inside: readonly FieldPlan[] = []): WireField | null {
     const { key, field, kind } = entry;
     //? An integer-like key leads its object whatever order it was declared in.
