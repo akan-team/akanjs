@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
-import type { IapProduct, IapTransaction } from "@akanjs/native/plugins/iap";
+import type { IapProduct, IapPurchaseArgs, IapTransaction } from "@akanjs/native/plugins/iap";
 
 import { until } from "../test/until";
 import { fakeReact, hooks } from "./hookHarness.fixture";
@@ -27,6 +27,7 @@ const purchaseOf = (id: string): IapTransaction => ({
 
 const state = {
   calls: [] as string[],
+  sent: [] as IapPurchaseArgs[],
   accounts: [] as (string | undefined)[],
   finished: [] as string[],
   paid: [] as string[],
@@ -68,9 +69,14 @@ const installShell = (platform: "ios" | "android" = "ios") => {
             state.calls.push("getUnfinished");
             return { transactions: state.unfinished };
           },
-          purchase: ({ productId, accountId }: { productId: string; accountId?: string }) => {
-            state.calls.push(`purchase ${productId}`);
-            state.accounts.push(accountId);
+          changePlan: (args: IapPurchaseArgs) => {
+            state.sent.push(args);
+            return { status: "purchased", transaction: state.purchase };
+          },
+          purchase: (args: IapPurchaseArgs) => {
+            state.sent.push(args);
+            state.calls.push(`purchase ${args.productId}`);
+            state.accounts.push(args.accountId);
             if (state.purchase instanceof AkanNativeError) throw state.purchase;
             return { status: "purchased", transaction: state.purchase };
           },
@@ -114,7 +120,7 @@ const closeShell = () => {
 afterEach(() => {
   closeShell();
   globalThis.fetch = originalFetch;
-  Object.assign(state, { calls: [], accounts: [], finished: [], paid: [], unfinished: [], verified: 0 });
+  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], paid: [], unfinished: [], verified: 0 });
   Object.assign(state, { purchase: null, finish: null });
 });
 
@@ -151,6 +157,23 @@ describe("usePurchase", () => {
     state.purchase = new AkanNativeError("CANCELLED", "closed");
     expect(await purchase.purchaseProduct("coins_100")).toBe("cancelled");
     expect(state.finished).toEqual(["bought-now"]);
+  });
+
+  test("an offer by its token as before, and a plan change with the subscription it replaces", async () => {
+    installShell();
+    const purchase = await hookOf();
+    await settle();
+
+    state.purchase = purchaseOf("with-an-offer");
+    expect(await purchase.purchaseProduct(product, "offer-1")).toBe("purchased");
+    state.purchase = purchaseOf("new-plan");
+    const replaces = { transactionId: "old-plan", mode: "chargeDifference" } as const;
+    expect(await purchase.purchaseProduct("pro_yearly", { offerToken: "offer-2", replaces })).toBe("purchased");
+    expect(state.sent).toEqual([
+      { productId: "coins_100", offerToken: "offer-1" },
+      { productId: "pro_yearly", offerToken: "offer-2", replaces },
+    ]);
+    expect(state.finished).toEqual(["with-an-offer", "new-plan"]);
   });
 
   test("a purchase the server finished first is purchased all the same, and one left unfinished comes back only to be finished", async () => {
