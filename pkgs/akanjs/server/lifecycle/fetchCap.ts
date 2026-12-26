@@ -4,6 +4,7 @@ type Env = Record<string, string | undefined>;
 
 //? Bun sends this many `fetch` calls at once and queues the rest without a word. It reads the number from the env (or
 //? the .env) a process starts with: set in a running one it changes nothing, so none here assigns it for itself.
+/** @internal */
 export class FetchCap {
   static readonly key = "BUN_CONFIG_MAX_HTTP_REQUESTS";
   //? The most Bun takes: past it, as with a value it cannot read, it falls back to its own 256.
