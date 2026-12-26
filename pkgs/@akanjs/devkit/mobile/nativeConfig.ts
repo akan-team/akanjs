@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { AkanNativeDmgConfig, AkanNativeTarget, AkanPluginNativeConfig, NativeEnv } from "akanjs";
+import type {
+  AkanNativeDmgConfig,
+  AkanNativeTarget,
+  AkanPluginNativeConfig,
+  NativeBackground,
+  NativeEnv,
+  NativePermission,
+} from "akanjs";
 import type { BackgroundKind } from "akanjs/client";
 import { type AkanI18nConfig, LocalePath, trimSlashes } from "akanjs/common";
 import {
@@ -55,6 +62,12 @@ type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 export class NativeConfig {
   //? Also bounds the links the shell hands to the OS; on mobile, openExternalUrl sends http(s) to the browser plugin.
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
+  /** What the page asks the user for before the app may go on with it behind others. */
+  static readonly #permissionOf: readonly (readonly [NativeBackground, NativePermission])[] = [
+    ["location", "location"],
+    ["places", "location"],
+    ["recording", "microphone"],
+  ];
   static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
@@ -204,11 +217,11 @@ export class NativeConfig {
       throw new Error(
         `Native target '${name}': native.background holds ${unknown.map((part) => `"${part}"`).join(", ")}; it takes ${Object.keys(APP_BACKGROUND).join(", ")}.`,
       );
-    const located = background.find((part) => part === "location" || part === "places");
-    if (located && !permissions.includes("location"))
-      throw new Error(
-        `Native target '${name}': native.background "${located}" needs native.permissions: ["location"].`,
-      );
+    for (const [part, permission] of NativeConfig.#permissionOf)
+      if (background.includes(part) && !permissions.includes(permission))
+        throw new Error(
+          `Native target '${name}': native.background "${part}" needs native.permissions: ["${permission}"].`,
+        );
     //? The text the location permission brings says nothing of an app that asks for "always": Apple refuses such an app.
     if (background.includes("places") && !ios?.infoPlist?.[NativeConfig.#alwaysText])
       throw new Error(

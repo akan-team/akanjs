@@ -875,6 +875,8 @@ for what came without the page, `stop()`. The `positions` handler gets the new o
 `native.background: ["places"]` wakes the `place` handler (`{ id, event: "enter" | "leave", at }`) at the 20 places of
 `places.set()` (`akanjs/client/native/places`), on Android up to half an hour late. It needs the "always" permission in two steps and the app's
 own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
+`native.background: ["recording"]` beside `permissions: ["microphone"]` lets a `getUserMedia` recording that began on the
+screen go on behind other apps; write the `MediaRecorder` pieces to a file as they come. The camera stops.
 What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them

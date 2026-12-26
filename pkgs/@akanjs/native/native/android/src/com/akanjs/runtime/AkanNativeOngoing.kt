@@ -36,6 +36,7 @@ class AkanNativeOngoing(
         this.since = since
         over = false
         waiting.add(then)
+        if (waiting.size > 1) return // it is on its way
         try {
             context.startForegroundService(Intent(context, service))
         } catch (e: IllegalStateException) {

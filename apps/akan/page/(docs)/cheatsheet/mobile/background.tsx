@@ -322,16 +322,16 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Swiping the app away stops a transfer on iOS.</strong> It goes on when the app is opened
-                      again. <code>list()</code>, <code>pause()</code>, <code>resume()</code> and <code>cancel()</code>{" "}
-                      are there for a screen of your own.
+                      <strong>Swiping the app away stops a transfer on iOS</strong>, and the battery saver one on
+                      Android. It goes on when the app is opened again. <code>list()</code>, <code>pause()</code>,{" "}
+                      <code>resume()</code> and <code>cancel()</code> are there for a screen of your own.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>iOS에서 앱을 밀어서 끄면 전송이 멈춥니다.</strong> 앱을 다시 열면 이어집니다. 전송 화면은{" "}
-                      <code>list()</code>, <code>pause()</code>, <code>resume()</code>, <code>cancel()</code>로
-                      만듭니다.
+                      <strong>iOS에서 앱을 밀어서 끄면 전송이 멈추고</strong>, Android에서는 배터리 절약 모드가
+                      멈춥니다. 앱을 다시 열면 이어집니다. 전송 화면은 <code>list()</code>, <code>pause()</code>,{" "}
+                      <code>resume()</code>, <code>cancel()</code>로 만듭니다.
                     </span>
                   ),
                 })}
@@ -816,15 +816,15 @@ if (permission.always === "granted")
                   en: (
                     <span>
                       <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the
-                      last list. An iPhone notices within minutes. Android looks every half hour, so a short visit may
-                      pass unseen there.
+                      last list. An iPhone notices within minutes. Android looks every half hour, and never with the
+                      battery saver on, so a short visit may pass unseen there.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을
-                      대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다 확인하므로 잠깐 들른 것은 놓칠 수
-                      있습니다.
+                      대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다 확인하고 배터리 절약 모드에서는
+                      확인하지 않으므로 잠깐 들른 것은 놓칠 수 있습니다.
                     </span>
                   ),
                 })}
@@ -858,6 +858,97 @@ if (permission.always === "granted")
                     <span>
                       <strong>두 스토어 모두 이유를 묻습니다.</strong> Google은 양식, 영상, 앱 안의 안내,
                       개인정보처리방침을 요구하고, 없어도 되는 앱이면 거절합니다. 준비할 것은 릴리스 빌드가 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="background-recording" title={l.trans({ en: "Record Sound", ko: "소리 녹음" })}>
+          <Docs.Title>{l.trans({ en: "Record Sound", ko: "소리 녹음" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    With <code>permissions: ["microphone"]</code> and <code>background: ["recording"]</code>, a
+                    recording the user starts goes on when the phone is locked. Record as in a browser, and write each
+                    piece to a file:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>permissions: ["microphone"]</code>과 <code>background: ["recording"]</code>을 적으면 사용자가
+                    시작한 녹음이 화면을 잠가도 이어집니다. 브라우저에서처럼 녹음하고, 조각마다 파일에 씁니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useInterview.tsx"
+              code={`const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+const recorder = new MediaRecorder(stream);
+const path = recorder.mimeType.includes("mp4") ? "interview.m4a" : "interview.webm";
+let written = Promise.resolve();
+recorder.ondataavailable = ({ data }) => {
+  const url = URL.createObjectURL(data);
+  written = written
+    .then(() => filesystem.writeFile({ base: "data", path, url, append: true }))
+    .finally(() => URL.revokeObjectURL(url));
+};
+recorder.start(5_000);
+
+recorder.stop();
+for (const track of stream.getTracks()) track.stop();`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Start it on the screen.</strong> Android shows a notification with the page's title until
+                      the last track is stopped, and an iPhone its orange dot. Neither lets an app begin to record
+                      behind another one.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>화면에서 시작합니다.</strong> 마지막 트랙을 멈출 때까지 Android는 페이지 제목으로 알림을,
+                      iPhone은 주황색 점을 보여 줍니다. 다른 앱 뒤에서 녹음을 시작하는 것은 둘 다 막습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A file outlives the page.</strong> Swiping the app away ends the page and the recording,
+                      and what was only in memory is gone.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>파일은 페이지보다 오래 남습니다.</strong> 앱을 밀어서 끄면 페이지와 녹음이 끝나고,
+                      메모리에만 있던 것은 사라집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Only the microphone goes on.</strong> The camera stops when the app leaves the screen, and
+                      so does Web Audio on an iPhone: give the recorder the stream itself. A phone call interrupts both.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이어지는 것은 마이크뿐입니다.</strong> 카메라는 앱이 화면을 떠나면 멈추고, iPhone에서는
+                      Web Audio도 멈춥니다. 녹음기에는 스트림을 그대로 줍니다. 전화가 오면 끊깁니다.
                     </span>
                   ),
                 })}
@@ -933,7 +1024,10 @@ if (permission.always === "granted")
                   }),
                 },
                 {
-                  what: l.trans({ en: "Files, preferences, set notifications", ko: "파일, 설정값, 예약한 알림" }),
+                  what: l.trans({
+                    en: "Files, recordings, preferences, set notifications",
+                    ko: "파일, 녹음, 설정값, 예약한 알림",
+                  }),
                   whose: l.trans({ en: "The app's", ko: "앱" }),
                   goes: l.trans({ en: "Stays", ko: "남습니다" }),
                   app: l.trans({ en: "Deletes the person's own.", ko: "그 사람의 것을 지웁니다." }),

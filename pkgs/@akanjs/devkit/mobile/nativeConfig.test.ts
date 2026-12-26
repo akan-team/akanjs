@@ -180,7 +180,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, location, places, schedule, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, location, places, recording, schedule, transfers.`,
     );
   });
 
@@ -274,6 +274,22 @@ describe("NativeConfig.build", () => {
       });
     expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
     expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "recording" brings the audio mode, and the microphone is asked for by name', () => {
+    const build = (permissions: AkanNativeTarget["permissions"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background: ["audio", "recording"] },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    const { config } = build(["microphone"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "media-session", "recording"]);
+    expect(config.native?.ios?.infoPlist).toMatchObject({ UIBackgroundModes: ["audio"] });
+    expect(() => build([])).toThrow('native.background "recording" needs native.permissions: ["microphone"]');
   });
 
   test('background "places" wants the app\'s own words for "always"', () => {
