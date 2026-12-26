@@ -1,4 +1,4 @@
-import type { PushButtons, PushDrawnSet } from "akanjs/client/native/push";
+import type { PushDrawnSet, PushRegisterOptions } from "akanjs/client/native/push";
 import { pushButtonsPlace } from "../common/pushButtonsPlace";
 
 /** The buttons of a browser's pushes: the page leaves them where the service worker finds them as it draws one. */
@@ -6,7 +6,7 @@ export class WebPushButtons {
   static readonly #answerMs = 1_000;
 
   /** What the worker says it draws. One the app wrote itself, or one from before the buttons, says nothing. */
-  static async hold(worker: ServiceWorker | null, buttons: PushButtons | undefined): Promise<string[]> {
+  static async hold(worker: ServiceWorker | null, { buttons, answers }: PushRegisterOptions): Promise<string[]> {
     if (!worker || !buttons) return [];
     const { pushDrawnSets } = await import("akanjs/client/native/push");
     const sets = pushDrawnSets(buttons, document.documentElement.lang);
@@ -15,7 +15,7 @@ export class WebPushButtons {
       return await new Promise<string[]>((resolve) => {
         port1.onmessage = ({ data }) => resolve(Array.isArray(data) ? data : []);
         setTimeout(() => resolve([]), WebPushButtons.#answerMs);
-        worker.postMessage({ type: pushButtonsPlace.message, sets }, [port2]);
+        worker.postMessage({ type: pushButtonsPlace.message, sets, answers }, [port2]);
       });
     } finally {
       port1.close();

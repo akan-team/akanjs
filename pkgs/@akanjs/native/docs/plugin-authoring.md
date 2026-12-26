@@ -236,6 +236,25 @@ final class ClipboardPlugin: AkanNativePlugin {
 - `ios.infoPlist`와 `ios.entitlements`는 다른 플러그인과 앱의 것과 합쳐진다: 배열은 합집합, dict는 깊은 병합, 다른 플러그인과 값이 다르면 빌드 오류, 앱 설정이 마지막(architecture.md "선언형 네이티브 설정").
 - Required Reason API(UserDefaults, 파일 타임스탬프 `stat`·`modificationDate`, 디스크 용량, 부팅 시각, 활성 키보드)를 부르면 manifest의 `ios.privacyApis`에 범주와 이유 코드를 적는다. 예: `"privacyApis": { "UserDefaults": ["CA92.1"] }`. 빌드가 앱의 PrivacyInfo.xcprivacy에 합친다.
 - 다른 회사의 프레임워크: `"swiftPackages": [{ "url": "https://…", "version": "3.2.0", "products": ["Maps"] }]`나 `"xcframeworks": [{ "url": "https://….zip", "sha256": "…" }]`를 `ios`에 적고, Swift 파일에서 `import Maps`로 쓴다. 정확한 버전 하나만 받으며, 앱 전체에 한 버전이다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 적는 일까지 한다. 내장 플러그인은 쓰지 않는다. 자세히는 architecture.md "고정 iOS 라이브러리".
+- 앱 확장(Quick Look 미리보기, 키보드, 알림 서비스 등)은 `ios.extensions`에 적는다. 페이지도 브리지도 없는 별도 프로세스이고, 하는 일·메모리·심사는 앱의 책임이다. 내장 플러그인은 쓰지 않는다.
+  ```jsonc
+  "ios": {
+    "extensions": [{
+      "name": "Preview",                              // PlugIns/Preview.appex, Swift 모듈은 PreviewExtension
+      "suffix": "preview",                            // 번들 id = <앱 id>.preview, 점 없이(ITMS-90347)
+      "point": "com.apple.quicklook.preview",
+      "principalClass": "PreviewController",          // 소스의 Swift 클래스 이름. 모듈 이름이나 @objc(이름)은 빌드가 붙인다
+      "sources": ["ios/preview/*.swift"],
+      "frameworks": ["QuickLook"],                    // 여기부터 선택
+      "appGroup": true,                               // 앱과 확장에 App Group, 양쪽 Info.plist에 AkanNativeAppGroup
+      "infoPlist": {}, "entitlements": {}, "privacyApis": {},
+      "resources": { "ko.lproj": "ios/preview/ko.lproj" }   // 번들 안 위치 → 플러그인의 파일이나 폴더
+    }]
+  }
+  ```
+  - `sources`와 `class` 없이 확장만 적어도 된다. 그런 플러그인은 브리지에 등록되지 않고 `nativeApi`도 바꾸지 않아, 설치된 앱이 웹 업데이트를 계속 받는다.
+  - 버전·빌드 번호·표시 이름·최소 iOS는 앱의 것이 들어간다. 빌드가 쓰는 Info.plist 키와 entitlement는 적으면 거절한다. 문구의 `${이름}`은 `native.values`, `$(AppIdentifierPrefix)` 같은 Xcode 이름은 서명할 때 채운다.
+  - 빌드가 거절하는 것: 스토리보드, ExtensionKit 종류, 위젯(`widgets` 설정으로), 이름이나 suffix가 겹치는 확장, 알림 서비스 둘(`push.ios.senderPhoto`가 하나를 넣는다). 확장 안에서 외부 Swift 라이브러리와 App Intents는 아직 쓰지 못한다.
 - 검사: `akan-native plugin compile ios`(셸과 함께 iOS 16 대상으로 타입 검사), 직접이라면 `xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 6 -parse-as-library -target arm64-apple-ios16.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" native/ios/Sources/*.swift plugins/*/ios/*.swift <registry stub>`
 
 ## 7. Android (Kotlin, 프레임워크 API만)
@@ -300,7 +319,7 @@ apps/<app>/native/<id>/        (lib이면 libs/<lib>/native/<id>/)
 └─ ios/<Name>Plugin.swift
 ```
 - 설정에 적지 않는다. akanjs가 `native/` 아래 폴더를 찾아 앱의 모든 모바일·데스크톱 타깃에 폴더 경로로 넘긴다(`pkgs/@akanjs/devkit/mobile/nativePluginFolders.ts`). 플랫폼마다 무엇이 도는지는 manifest가 정한다(null이면 그 플랫폼에서 `UNSUPPORTED`).
-- lib의 `native/` 플러그인은 그 lib에 의존하는 앱에만 들어간다. 앱이 같은 id의 플러그인을 가지면 앱 것이 쓰이고, 두 lib이 같은 id를 가지면 빌드가 멈춘다. 같은 id의 빌트인이 함께 들어가면 이 런타임이 "provided by both"로 거절한다.
+- lib의 `native/` 플러그인은 그 lib에 의존하는 앱에만 들어간다. 외부 라이브러리나 iOS 확장을 가져오는 것은, 가져오는 플랫폼에서는 `native.plugins`에 적은 앱에만 들어간다. 앱이 같은 id의 플러그인을 가지면 앱 것이 쓰이고, 두 lib이 같은 id를 가지면 빌드가 멈춘다. 같은 id의 빌트인이 함께 들어가면 이 런타임이 "provided by both"로 거절한다.
 - 앱 쪽 코드는 `@akanjs/native`를 직접 import하지 않는다. 배포된 akanjs 안에 복사본(vendor)으로만 있어서, 앱의 작업 공간에서는 그 이름이 풀리지 않는다. 페이지 쪽은 `akanjs/client/native`(`definePlugin`, `defineWebPlugin`, `AkanNativeError`, `createLiveValue`, `useLiveValue`, `usePluginEvent`), 데스크톱 쪽은 `akanjs/native/desktop`(`defineDesktopPlugin`, `DesktopContext`, `AkanNativeError`, `createPageVeto`)에서 가져온다.
 - 페이지 API는 앱의 `webkit/` 훅이 `../native/<id>/src`에서 가져오고, 페이지와 컴포넌트는 그 훅을 부른다.
 - 린트: `native/` 폴더는 `no-throw-raw-error`(에러는 `AkanNativeError`로 던진다)와 `no-web-only-api-outside-webkit`의 범위 밖이다.

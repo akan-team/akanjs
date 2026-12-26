@@ -9,6 +9,11 @@ export interface PushAction {
     message: PushMessage;
 }
 
+export interface PushAnswers {
+    url: string;
+    notSent: string;
+}
+
 export interface PushApi extends Omit<PushNativeApi, "register"> {
     register(args?: PushRegisterOptions): Promise<PushToken>;
 }
@@ -17,6 +22,8 @@ export interface PushButton {
     id: string;
     title: PushButtonTitle;
     input?: boolean;
+    locked?: boolean;
+    opens?: boolean;
 }
 
 export type PushButtonTitle = Record<string, string> | string;
@@ -36,6 +43,8 @@ export interface PushDrawnButton {
     id: string;
     title: string;
     input?: boolean;
+    locked?: boolean;
+    opens?: boolean;
 }
 
 export interface PushDrawnSet {
@@ -69,6 +78,7 @@ export interface PushNativeApi {
     }>;
     register(args?: {
         buttons?: PushDrawnSet[];
+        answers?: PushAnswers;
     }): Promise<PushToken>;
     unregister(): Promise<void>;
     setForegroundPresentation(args: PushPresentation): Promise<void>;
@@ -94,6 +104,7 @@ export type PushProvider = "akan" | "apns" | "fcm";
 
 export interface PushRegisterOptions {
     buttons?: PushButtons;
+    answers?: PushAnswers;
 }
 
 export interface PushToken {

@@ -46,6 +46,11 @@ export interface InstallerInput {
   schemes: string[];
   /** The app's file types by their name in the registry (packages/desktop/src/fileTypes.ts), removed in the same way. */
   fileTypes: { progId: string; extensions: string[] }[];
+  /**
+   * An app that shows notifications: the COM class it registers for a click (packages/desktop/src/msix.ts), and the
+   * script that takes back what Windows still holds of its notifications (FORGET_NOTIFICATIONS_SCRIPT).
+   */
+  notifications?: { activator: string; forgetScript: string };
   icon?: string;
   /** desktop.publisher: the Publisher Apps & features lists, and the setup program's company name. */
   publisher?: string;
@@ -97,6 +102,21 @@ const unlinkTypes = (types: InstallerInput["fileTypes"]) =>
         .join(""),
     ),
   );
+
+//? The setup program is a 32-bit one, for which Windows keeps COM classes of the user's apart (WOW6432Node).
+const unlinkNotifications = ({ activator, forgetScript }: NonNullable<InstallerInput["notifications"]>) => {
+  const key = `Software\\Classes\\CLSID\\{${activator}}`;
+  return `  File "/oname=$PLUGINSDIR\\forget-notifications.ps1" "${nsis(forgetScript)}"
+  nsExec::Exec /TIMEOUT=60000 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\\forget-notifications.ps1" "\${APP_ID}"'
+  Pop $0
+  SetRegView 64
+  ReadRegStr $0 HKCU "${key}\\LocalServer32" ""
+  \${If} $0 == '"$INSTDIR\\\${EXE}" -ToastActivated'
+    DeleteRegKey HKCU "${key}"
+  \${EndIf}
+  SetRegView 32
+`;
+};
 
 const setupHeader = (input: InstallerInput) => {
   const version = windowsVersion(input.version, input.build);
@@ -519,7 +539,7 @@ Section "Uninstall"
   DeleteRegValue HKCU "\${RUN_KEY}" "\${APP_ID}"
   DeleteRegValue HKCU "\${STARTUP_APPROVED_KEY}" "\${APP_ID}"
   DeleteRegValue HKCU "\${RUN_ONCE_KEY}" "akan-native-update \${APP_ID}"
-${[...input.schemes.map((scheme) => unlink(scheme)), ...unlinkTypes(input.fileTypes)].join("")}  DeleteRegKey HKCU "\${AUMID_KEY}"
+${[...input.schemes.map((scheme) => unlink(scheme)), ...unlinkTypes(input.fileTypes)].join("")}${input.notifications ? unlinkNotifications(input.notifications) : ""}  DeleteRegKey HKCU "\${AUMID_KEY}"
   Delete "$LOCALAPPDATA\\\${APP_ID}\\notification-icon.png"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates-debug"
@@ -569,4 +589,16 @@ for ($i = 0; $i -lt 50; $i++) {
   Start-Sleep -Milliseconds 200
 }
 if ((& $running) -or ($Exe -and (Test-Path -LiteralPath $Exe))) { exit 1 }
+`;
+
+/**
+ * Takes back the reminders Windows would still show for the removed app, and clears its notifications. While the app's
+ * AppUserModelID is registered: Windows finds them by it.
+ */
+export const FORGET_NOTIFICATIONS_SCRIPT = `param([string]$App)
+$ErrorActionPreference = 'SilentlyContinue'
+$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$notifier = $manager::CreateToastNotifier($App)
+foreach ($toast in @($notifier.GetScheduledToastNotifications())) { $notifier.RemoveFromSchedule($toast) }
+$manager::History.Clear($App)
 `;

@@ -92,7 +92,11 @@ object BackgroundRunner : AkanNativeBackgroundPage, AccountKeeper {
     // ------------------------------------------------------------ the page
 
     fun next(): BackgroundTask? {
-        val item = if (running == null) waiting.removeFirstOrNull() else null
+        if (running != null) {
+            broken("its page started over")
+            return null
+        }
+        val item = waiting.removeFirstOrNull()
         if (item == null) {
             leave()
             return null

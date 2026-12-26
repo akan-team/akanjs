@@ -47,11 +47,21 @@ Start-ScheduledTask -TaskName ${task}`
   }
 
   async powershell(script: string, timeout = 120_000): Promise<string> {
-    //? A file, because the quotes and lines of a script do not survive a command line.
+    return await this.#runner.ask("run", await this.#written(script), "", timeout);
+  }
+
+  /** A script with the rights of somebody at the screen. */
+  async asPerson(script: string, timeout = 300_000): Promise<string> {
+    const file = await this.#written(script);
+    return await this.#person.ask("run", file, "", timeout);
+  }
+
+  //? A file, because the quotes and lines of a script do not survive a command line.
+  async #written(script: string): Promise<string> {
     const file = path.resolve(this.#out, "commands", `${++this.#commands}.ps1`);
     this.doing = `PowerShell for ${path.basename(file)}: ${script.trim().split("\n")[0]?.slice(0, 200)}`;
     await Bun.write(file, `$ErrorActionPreference = 'Stop'\n${script}\n`);
-    return await this.#runner.ask("run", file, "", timeout);
+    return file;
   }
 
   /** The processes this one started and theirs, with their command lines. */

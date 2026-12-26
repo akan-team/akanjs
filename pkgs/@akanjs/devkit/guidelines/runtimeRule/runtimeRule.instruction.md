@@ -926,7 +926,9 @@ beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`)
 lib's reach only the apps that depend on it, and the app's own wins an id. An outside library is added with
 `akan add-native-library <group:artifact:version> <app|lib> --plugin <id>` (iOS: `https://<repo>@<version>` with
 `--product`) and pinned in the app's `native/native.lock.json` (`akan lock-native`), a repository's login in
-`AKAN_NATIVE_LOGIN_<HOST>`; on its platform a lib's plugin with one ships only where `native.plugins` names it.
+`AKAN_NATIVE_LOGIN_<HOST>`. `ios.extensions` in the manifest brings an iOS app extension in Swift, whose App ID
+`<bundle id>.<suffix>` needs a profile. On its platform a lib's plugin with either ships only where `native.plugins`
+names it.
 A `webkit/` hook alone imports its page API (`../native/<id>/src`); pages and components call the hook. A plugin
 throws `AkanNativeError`, which its bridge carries back to the page, so `no-throw-raw-error` exempts a root `native/`
 folder.

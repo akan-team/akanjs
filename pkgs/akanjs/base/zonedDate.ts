@@ -43,8 +43,9 @@ export const zonedDateOf = (timeZone: string): DateClass => {
     const isAfter = offsetAt(wall - before) !== before && offsetAt(wall - after) === after;
     return wall - (isAfter ? after : before);
   };
-  //? What the date parsers of the browsers read as a zone; a day alone, as `2026-12-26`, is UTC to them.
-  const namesZone = /(?:Z|UTC?|GMT|[ECMP][SD]T|[+-]\d\d:?\d\d)(?:\s*\(.*\))?$|^\d{4}(?:-\d\d){0,2}$/i;
+  //? What the date parsers of the browsers read as a zone; a day alone, as `2026-12-26`, is UTC to them. No zone is
+  //? more than 14 hours from UTC, so the end of `12-26-2026` is a year.
+  const namesZone = /(?:Z|UTC?|GMT|[ECMP][SD]T|[+-](?:0\d|1[0-4]):?\d\d)(?:\s*\(.*\))?$|^\d{4}(?:-\d\d){0,2}$/i;
   const momentOfText = (text: string) => {
     const wall = namesZone.test(text) ? Number.NaN : Date.parse(text + (/\dT\d/i.test(text) ? "Z" : " UTC"));
     return Number.isNaN(wall) ? Date.parse(text) : momentOf(wall);

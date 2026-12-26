@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AppInfo } from "../../../packages/core/src/boot.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { toastActivator } from "../../../packages/desktop/src/msix.ts";
+import { notifyTarget } from "../../../packages/desktop/src/notifications.ts";
 import type { NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { createDesktopNotifications, type NativeRequest, permissionState } from "../src/desktop.ts";
 import { localNotifications as ln, type NotificationEvent, type Repeat } from "../src/index.ts";
@@ -411,12 +411,12 @@ describe("web", () => {
 
 describe("desktop implementation (the shell's notify.* ops)", () => {
   /** What every op carries besides its own arguments (Windows and Linux use it). */
-  const app = { id: "dev.test", name: "Test" };
+  const app = { id: "dev.test", name: "Test", version: "1.0.0", build: 1 };
   /**
    * A fake notify.rs: an in-memory center. `holdPrompt`: as on macOS 26, a prompt waits for `answer`, the status is
    * denied from the moment it shows, and a second request meanwhile fails.
    */
-  function setup(initialStatus = 2, holdPrompt = false, packagedAs?: AppInfo["packagedAs"]) {
+  function setup(initialStatus = 2, holdPrompt = false, platform = process.platform) {
     const ops: { op: string; args?: Record<string, unknown> }[] = [];
     const emitted: { event: string; data: unknown }[] = [];
     let status = initialStatus;
@@ -424,12 +424,11 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
     const pending = new Map<string, NativeRequest>();
     const delivered = new Map<string, NativeRequest>();
     const native = new Map<string, (e: NativeEvent) => void>();
-    const plugin = createDesktopNotifications();
+    const plugin = createDesktopNotifications(platform);
     const appDataDir = join(mkdtempSync(join(tmpdir(), "akan-native-ln-")), "data");
-    // What every notify.* op carries besides its own arguments: off macOS, the shell's pending-notification store.
-    const target = { app, ...(process.platform === "darwin" ? {} : { store: join(appDataDir, "notifications.json") }) };
+    const target = notifyTarget({ app, appDataDir });
     const dispatcher = createDispatcher([plugin], {
-      app: { id: "dev.test", name: "Test", version: "1.0.0", build: 1, packagedAs },
+      app,
       appDataDir,
       emit: (_window, { event, data }) => emitted.push({ event, data }),
       registerFile: () => ({ url: "", mime: "", size: 0 }),
@@ -514,7 +513,17 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
       if (!r.every) pending.delete(id);
       return r;
     };
-    return { ops, emitted, call, native, deliver, delivered, target, answer: (value: number) => prompt?.(value) };
+    return {
+      ops,
+      emitted,
+      call,
+      native,
+      appDataDir,
+      deliver,
+      delivered,
+      target,
+      answer: (value: number) => prompt?.(value),
+    };
   }
 
   test("schedule → pending → cancel, the iOS layout (id, data as JSON text, repeat)", async () => {
@@ -548,16 +557,24 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
     expect(ops.find((o) => o.op === "notify.removePending")!.args).toEqual({ ids: ["1", "2"], ...target });
   });
 
-  test("an app from an .msix names the class a click calls, which it registers as it starts", async () => {
-    const { ops, native, call } = setup(2, false, "msix");
+  test("an app on Windows names the class a click calls, which it registers as it starts", () => {
+    const ctx = { app, appDataDir: "data" };
+    const store = join("data", "notifications.json");
     const activator = toastActivator("dev.test");
-    await call("getPending");
-    expect(ops[0]).toMatchObject({ op: "notify.pending", args: { app: { ...app, activator } } });
-    ops.length = 0;
+    const named = { id: "dev.test", name: "Test" };
+    expect(notifyTarget(ctx, "win32")).toEqual({ app: { ...named, activator }, store });
+    expect(notifyTarget({ ...ctx, app: { ...app, packagedAs: "msix" } }, "win32")).toEqual({
+      app: { ...named, activator, packaged: true },
+      store,
+    });
+    expect(notifyTarget(ctx, "linux")).toEqual({ app: named, store });
+    expect(notifyTarget(ctx, "darwin")).toEqual({ app: named });
+
+    const { ops, native } = setup(2, false, "win32");
     native.get("init")?.({ type: "init" });
-    if (process.platform === "darwin") expect(ops).toEqual([]);
-    else expect(ops[0]).toMatchObject({ op: "notify.restore", args: { app: { ...app, activator } } });
-    expect(setup().native.has("init")).toBe(false);
+    expect(ops.map(({ op }) => op)).toEqual(["notify.restore"]);
+    for (const platform of ["darwin", "linux"] as const)
+      expect(setup(2, false, platform).native.has("init")).toBe(false);
   });
 
   test("received, and actions buffered until the page listens (C2)", async () => {

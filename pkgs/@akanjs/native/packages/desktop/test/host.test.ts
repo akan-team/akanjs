@@ -112,6 +112,19 @@ describe("a link or a file the app is opened with", () => {
     const front = ["window.show", "window.unminimize", "window.focus"];
     expect(ops).toEqual(["the first page", ...front, ...front]);
   });
+
+  test("a clicked notification brings it forward on Windows, where the system does not", async () => {
+    const { forwardWhenOpened } = await import("../src/host.ts");
+    const fronts: string[] = [];
+    for (const platform of ["win32", "darwin", "linux"] as const) {
+      const tell = forwardWhenOpened(async () => void fronts.push(platform), platform);
+      tell({ type: "pageLoad", event: "finished" });
+      tell({ type: "notification", event: "received" });
+      tell({ type: "notification", event: "action" });
+      await Bun.sleep(1);
+    }
+    expect(fronts).toEqual(["win32"]);
+  });
 });
 
 describe("shell calls", () => {

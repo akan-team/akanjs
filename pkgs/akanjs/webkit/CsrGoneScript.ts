@@ -1,5 +1,5 @@
 import { csrLocation } from "../client/csrLocation";
-import { claimChunkReload, goneChunkKeyOf, mayBeGoneChunk, onReloadedPath } from "../client/goneChunk";
+import { claimChunkReload, goneChunkKeyOf, isUnsureReload, mayBeGoneChunk } from "../client/goneChunk";
 import { isNativeShell } from "../client/nativeShell";
 import { asksReload } from "../client/pageNotices";
 
@@ -12,13 +12,13 @@ export class CsrGoneScript {
 
   /**
    * Loads the address on screen as a document, once per script and tab. `false` for any other failure: a line that is
-   * down, a script the server has, one a load did not bring back, a page the visitor left while the server was asked, or
-   * one with something typed on it, whose visitor is asked first.
+   * down, a script the server has, a page the visitor left while the server was asked; and where the visitor is asked
+   * first, on a page with something typed on it or for a script a load did not bring back.
    */
   static async reload(error: unknown, isWanted: () => boolean): Promise<boolean> {
     const key = isNativeShell() ? null : await goneChunkKeyOf(error);
     if (!key || !isWanted()) return false;
-    const isUnsure = onReloadedPath();
+    const isUnsure = isUnsureReload(key);
     const reload = () => {
       claimChunkReload(key);
       csrLocation.reload();

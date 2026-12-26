@@ -171,6 +171,11 @@ async function sdkTool(name: "makepri" | "makeappx", args: string[]): Promise<vo
   for (const line of stdout.split(/\r?\n/)) if (line.trim()) log.tool(name, line);
 }
 
+export const notificationClass = ({ config, plugins }: Pick<BuildContext["project"], "config" | "plugins">) =>
+  plugins.some(({ manifest }) => manifest.id === "local-notifications" || manifest.id === "push")
+    ? toastActivator(config.app.id)
+    : undefined;
+
 /** Writes the package beside the app folder `dir`, whose programs are signed already, and answers its path. */
 export async function buildMsix(ctx: BuildContext, dir: string): Promise<string> {
   const { config, plugins } = ctx.project;
@@ -196,7 +201,7 @@ export async function buildMsix(ctx: BuildContext, dir: string): Promise<string>
   markPackaged(join(resourcesOf("windows", layout), "boot.json"), "msix");
   for (const [name, png] of msixLogos(art.master)) writeFileSync(join(indexed, "Assets", name), png);
   cpSync(join(indexed, "Assets"), join(layout, "Assets"), { recursive: true });
-  const uses = (id: string) => plugins.some((plugin) => plugin.manifest.id === id);
+  const activator = notificationClass(ctx.project);
   writeFileSync(
     join(layout, "AppxManifest.xml"),
     msixManifest({
@@ -209,9 +214,9 @@ export async function buildMsix(ctx: BuildContext, dir: string): Promise<string>
       locales: app.locales,
       schemes: config.deepLinks.schemes,
       fileTypes: documentTypes(config.incoming?.documents),
-      ...(uses("autostart") ? { startupTask: STARTUP_TASK } : {}),
-      ...(uses("local-notifications") || uses("push") ? { toastActivator: toastActivator(app.id) } : {}),
-      bluetooth: uses("bluetooth"),
+      ...(plugins.some(({ manifest }) => manifest.id === "autostart") ? { startupTask: STARTUP_TASK } : {}),
+      ...(activator ? { toastActivator: activator } : {}),
+      bluetooth: plugins.some(({ manifest }) => manifest.id === "bluetooth"),
     }),
   );
 

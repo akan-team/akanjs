@@ -40,6 +40,8 @@ export interface PushTarget {
   platform?: string;
   // What it said it draws itself as it registered, `buttons:<name>`.
   draws?: string[];
+  // Lets this one device answer the push's buttons while its app is closed; without it they open the app.
+  ticket?: string;
 }
 
 // What a phone app is told without its user: the `push` handler of its background.ts, or the page that is open.
