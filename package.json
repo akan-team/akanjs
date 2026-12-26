@@ -117,7 +117,6 @@
     "commander": "^15.0.0",
     "dayjs": "^1.11.23",
     "firebase": "^13.0.0",
-    "firebase-admin": "^13.10.0",
     "fontaine": "^1.0.1",
     "fonteditor-core": "^2.6.3",
     "fontverter": "^2.0.0",

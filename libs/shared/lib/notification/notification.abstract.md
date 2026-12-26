@@ -2,8 +2,8 @@
 Sends push notifications per user and keeps the ones an administrator wrote.
 
 ## Rules
-- A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` through
-  firebase-admin. Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
+- A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` to
+  FCM. Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
   topic does not reach an APNs token.
 - `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
   `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token

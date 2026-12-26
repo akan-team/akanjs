@@ -338,6 +338,13 @@ export default page()
 
     const libraryRows = [
       {
+        name: "firebase-admin",
+        desc: l.trans({
+          en: "Not used by the library. Remove the package, or call `initializeApp` yourself where your code imports it.",
+          ko: "라이브러리가 더 이상 쓰지 않습니다. 패키지를 지우고, 직접 import하는 앱은 `initializeApp`도 직접 부릅니다.",
+        }),
+      },
+      {
         name: ["User.addBadgeCount()", "User.subBadgeCount()"],
         desc: l.trans({
           en: "`userService.addBadgeCount(userId)` or `userModel.addBadgeCount(userId)`, and `subBadgeCount` the same way.",

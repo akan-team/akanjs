@@ -3,7 +3,8 @@ import { adapt } from "akanjs/service";
 
 import type { ModulesOptions } from "../lib/option";
 import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
-import { FcmClient, type FcmSender, type FcmSendResponse } from "./fcmClient";
+import { FcmClient } from "./fcmClient";
+import type { FcmSender, FcmSendResponse } from "./fcmSender.helper";
 import { PreviewMode } from "./previewMode";
 import type {
   PushNotificationMessage,
@@ -16,21 +17,13 @@ import { SignalTestHarness } from "./signalTestHarness";
 
 export type { PushNotificationMessage, PushNotificationSender, PushSenderKind, PushTarget };
 
-//? By its two parts: asked for by its root, the build carries Firestore, Storage and gRPC as well, ten times the code.
-const loadFirebase = async () => {
-  const [{ cert, getApps, initializeApp }, { getMessaging }] = await Promise.all([
-    import("firebase-admin/app"),
-    import("firebase-admin/messaging"),
-  ]);
-  return { cert, getApps, initializeApp, getMessaging };
-};
-
 // Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
 const titleMaxChars = 100;
 const fcmMaxBytes = 4_096;
 
 const webTtlSec = 86_400;
+const reasonMaxChars = 200;
 
 // FCM answers with one of these when the device has uninstalled the app or cleared its site data.
 const goneTokenCodes = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"];
@@ -69,6 +62,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   host: use<string>(),
 })) {
   #apnsClient: ApnsClient | null = null;
+  #fcmSender: FcmSender | null = null;
   readonly #fcmClient = new FcmClient();
 
   //? Google fetches a picture from outside, so a path of the app needs its host in front.
@@ -81,20 +75,41 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     const isPayloadAccepted = responses.some(({ success }) => success);
     const goneTokens: string[] = [];
     const failureCounts = new Map<string, number>();
+    const reasons = new Map<string, string>();
     responses.forEach(({ error }, idx) => {
       if (!error) return;
       const token = batch[idx];
       const isGone = goneTokenCodes.includes(error.code) || (isPayloadAccepted && error.code === ambiguousTokenCode);
       if (token && isGone) goneTokens.push(token);
-      else failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
+      else {
+        failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
+        if (error.message && !reasons.has(error.code))
+          reasons.set(error.code, PushNotificationServer.#reasonOf(error.message, token));
+      }
     });
-    return { goneTokens, failureCounts };
+    return { goneTokens, failureCounts, reasons };
   }
 
-  #warnFailures(provider: string, failureCounts: Map<string, number>, batchSize: number) {
+  //? A token is the address of somebody's phone, so the log holds none, whatever words FCM answers with.
+  static #reasonOf(message: string, token: string | undefined) {
+    return PushNotificationServer.#cut(token ? message.replaceAll(token, "<token>") : message, reasonMaxChars);
+  }
+
+  static failuresOf(failureCounts: Map<string, number>, reasons: Map<string, string> = new Map()) {
+    return [...failureCounts]
+      .map(([key, count]) => `${key} x${count}${reasons.has(key) ? ` (${reasons.get(key)})` : ""}`)
+      .join(", ");
+  }
+
+  #warnFailures(
+    provider: string,
+    failureCounts: Map<string, number>,
+    batchSize: number,
+    reasons?: Map<string, string>,
+  ) {
     if (!failureCounts.size) return;
     const failedNum = [...failureCounts.values()].reduce((sum, count) => sum + count, 0);
-    const summary = [...failureCounts].map(([key, count]) => `${key} x${count}`).join(", ");
+    const summary = PushNotificationServer.failuresOf(failureCounts, reasons);
     this.logger.warn(`${provider} push failed for ${failedNum}/${batchSize} tokens: ${summary}`);
   }
 
@@ -106,16 +121,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
         "iOS pushes go to both of Apple's environments, so to store builds too; pushNoti.apns.environment names one.",
       );
     if (!this.firebase) return;
-    const { cert, getApps, initializeApp } = await loadFirebase();
-    if (getApps().length === 0) {
-      initializeApp({
-        credential: cert({
-          projectId: this.firebase.project_id,
-          clientEmail: this.firebase.client_email,
-          privateKey: this.firebase.private_key.replace(/\\n/g, "\n"),
-        }),
-      });
-    }
+    const { FcmSender } = await import("./fcmSender.helper");
+    this.#fcmSender = new FcmSender(this.firebase);
   }
 
   override async onDestroy() {
@@ -288,29 +295,26 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
 
   async #sendFcm(tokens: string[], message: PushNotificationMessage, result: PushSendResult) {
     if (!tokens.length) return;
-    if (!this.firebase) {
+    const sender = this.#fcmSender;
+    if (!sender) {
       result.failureCount += tokens.length;
       this.logger.warn(`Skipped ${tokens.length} FCM tokens: pushNoti.firebase is not configured.`);
       return;
     }
     const { webIcon, webBadge } = this;
     const payload = PushNotificationServer.buildFcmPayload(message, { origin: this.#webOrigin(), webIcon, webBadge });
-    const { getMessaging } = await loadFirebase();
-    const sender: FcmSender = {
-      sendEachForMulticast: async (multicast) => await getMessaging().sendEachForMulticast(multicast),
-    };
     const batches = Array.from({ length: Math.ceil(tokens.length / FcmClient.batchSize) }, (_, idx) =>
       tokens.slice(idx * FcmClient.batchSize, (idx + 1) * FcmClient.batchSize),
     );
     await Promise.all(
       batches.map(async (batch) => {
         const responses = await this.#fcmClient.send(sender, batch, payload, message.tag);
-        const { goneTokens, failureCounts } = PushNotificationServer.classifyFcmBatch(batch, responses);
+        const { goneTokens, failureCounts, reasons } = PushNotificationServer.classifyFcmBatch(batch, responses);
         const successNum = responses.filter(({ success }) => success).length;
         result.successCount += successNum;
         result.failureCount += batch.length - successNum;
         result.invalidTokens.push(...goneTokens);
-        this.#warnFailures("FCM", failureCounts, batch.length);
+        this.#warnFailures("FCM", failureCounts, batch.length, reasons);
       }),
     );
   }

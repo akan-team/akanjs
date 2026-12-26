@@ -175,11 +175,6 @@ export default page()
             marks: onDemand,
           },
           {
-            name: "firebase-admin",
-            desc: l.trans({ en: "Push notifications, about 2 MiB.", ko: "푸시 알림용이며, 약 2 MiB입니다." }),
-            marks: onDemand,
-          },
-          {
             name: <span className="font-sans">{l.trans({ en: "An image encoder", ko: "이미지 인코더" })}</span>,
             desc: l.trans({
               en: "Heavy, and only the apps that process images need it.",
