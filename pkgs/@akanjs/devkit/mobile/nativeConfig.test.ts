@@ -613,7 +613,7 @@ describe("NativeConfig.build", () => {
     const listed = build({ shortcuts: [compose, { ...compose, id: "photo", icon: { image: "icons/photo.png" } }] });
     expect(listed.shortcuts).toEqual([
       compose,
-      { ...compose, id: "photo", icon: { image: "/repo/apps/portal/icons/photo.png" } },
+      { ...compose, id: "photo", icon: { image: path.resolve("/repo/apps/portal", "icons/photo.png") } },
     ]);
     expect(listed.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "shortcuts"]));
 
