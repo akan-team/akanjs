@@ -100,7 +100,8 @@ describe.if(TwoSides.areBuilt)("a page of one version, and servers of the other"
     balancer.to = from;
     balancer.after = { path: /^\/en$/, to };
     const asked = balancer.answered.length;
-    const page = await OpenPage.open(`${balancer.origin}/en`);
+    //? Chrome's views share one cache, which holds the scripts of the pages above under their own address.
+    const page = await OpenPage.open(`${balancer.origin.replace("127.0.0.1", "localhost")}/en`);
     try {
       await page.untilItAnswers();
       const documents = balancer.answered.slice(asked).filter(({ path }) => isDocument(path));
