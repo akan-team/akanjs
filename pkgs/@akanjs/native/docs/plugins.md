@@ -385,7 +385,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
-| `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action` | – | – | ✓ (APNs) | ✓ (옵트인 FCM) |
+| `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action`. 데스크톱만: `connect`, 이벤트 `revoked` | – | ✓ (Windows·Linux도, 앱 서버와의 연결) | ✓ (APNs) | ✓ (옵트인 FCM) |
 | `badge` | P3 ✓ | `set({ count })`, `clear()`, `checkPermission()`, `requestPermission()` | △ | ✓ (Dock, `dock.setBadge` op) | ✓ | – |
 
 - **local-notifications**
@@ -411,7 +411,14 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android는 옵트인 FCM 모듈이다(Q-P1 결정). manifest `android.maven: ["com.google.firebase:firebase-messaging:25.1.3", "androidx.core:core:1.10.0"]`(고정 폐포, architecture.md "고정 Maven 라이브러리". core 1.10.0은 play-services-basement가 부르는 `PendingIntentCompat` 때문에 함께 고정한다. FCM 그래프만으로는 core가 1.9.0으로 풀려 R8이 멈춘다)와 `AkanNativeMessagingService`(`FirebaseMessagingService`). 앱 설정 `android.googleServices`의 google-services.json을 Gradle 플러그인 대신 CLI가 `res/values/google_services.xml`로 바꾼다(`lib/googleservices.ts`: google_app_id, gcm_defaultSenderId, google_api_key, project_id …, debug 접미사면 기본 id의 client). 파일이 없으면 `register()`가 `UNSUPPORTED`와 안내를 준다.
     - foreground 메시지는 페이지에 `received`로 가고, `setForegroundPresentation({ banner: true })`면 셸이 알림을 직접 띄운다. background의 notification 메시지는 FCM이 띄우고 탭하면 인텐트 extras로 들어와 `action`이 된다.
     - 권한은 local-notifications와 같다(33 미만은 요청 없이 `areNotificationsEnabled`).
-  - 웹과 데스크톱은 `UNSUPPORTED`다. akanjs 서버는 토큰의 `provider`로 APNs 발송기와 FCM 발송기를 고른다(akanjs-change-requests.md).
+  - 데스크톱은 백그라운드 부분(플러그인 호스트)이 앱 서버와 WebSocket 하나를 유지한다(#1512). 앱이 꺼져 있으면 오지 않는다. APNs로 받는 서명된 macOS 앱은 아직 없다.
+    - 키: `register()`가 임의의 32바이트를 만들어 시스템 비밀 저장소에 두고, 페이지에는 그 SHA-256(`provider: "akan"`)만 준다. 키는 서버와의 handshake(`Authorization: Bearer`)에만 쓰고, 다른 서버로는 보내지 않는다. `connect()`가 다른 서버를 대면 키를 버리고 새 키를 만들어 `token` 이벤트로 알린 뒤 `NOT_ALLOWED`로 거절한다.
+    - 페이지가 서버에 토큰을 저장한 다음 `connect({ url, userId })`를 부른다. 다음 실행부터는 페이지 없이 연결한다. 이 컴퓨터의 서버(`localhost`)만은 포트가 실행마다 바뀌므로 페이지를 기다린다.
+    - 끊기면 최대 10초에서 5분까지 늘려 가며 다시 연결하고, 매번 그 길이의 10~100% 안에서 무작위로 고른다. 45초 동안 조용하면 ping을 보낸다. 타이머가 3배 넘게 늦으면 컴퓨터가 잤던 것이므로 바로 확인한다.
+    - 메시지마다 "보여 주는 중"을 파일에 적고, 띄우고, "보여 줌"을 적고, 서버에 확인을 보낸다. 앱이 중간에 끝나면 다음 실행 때 알림 센터를 보고 이미 떠 있으면 다시 띄우지 않는다. 종료할 때는 남은 확인을 최대 1초 안에 보낸다. 파일에는 id만 있고 내용은 없다.
+    - 서버의 401·403 답만이 등록의 끝이다. 키, 파일, 떠 있는 알림을 지우고 `revoked`를 페이지에 보낸다. 소켓이 4401로 닫히면 다시 물어보기만 한다.
+    - 알림 표시·권한은 local-notifications와 같은 셸 op을 쓴다(`packages/desktop/src/notifications.ts`). id가 `push-`로 시작하는 것만 push의 것이다.
+  - 웹은 `UNSUPPORTED`다. akanjs 서버는 토큰의 `provider`로 APNs 발송기, FCM 발송기, 데스크톱 연결을 고른다(akanjs-change-requests.md).
 - **badge**
   - iOS: `UNUserNotificationCenter.setBadgeCount`
   - macOS: dock badge label (`tao/src/platform_impl/macos/badge.rs:5`)
