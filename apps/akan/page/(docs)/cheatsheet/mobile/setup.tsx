@@ -234,8 +234,8 @@ export default page()
         key: "desktop",
         type: "{ server?, recovery?, window?, screenCapture?, … }",
         desc: l.trans({
-          en: "Desktop only: `server` carries the app's server, and the rest keeps an app nobody attends running.",
-          ko: "데스크톱 전용입니다. `server`는 앱의 서버를 싣고, 나머지는 지키는 사람이 없는 앱을 계속 돌게 합니다.",
+          en: "Desktop only: `server` carries the app's server, the rest keeps an app running unattended or without a window.",
+          ko: "데스크톱 전용입니다. `server`는 앱의 서버를 싣고, 나머지는 지키는 사람이나 창이 없어도 앱을 계속 돌게 합니다.",
         }),
       },
       {
@@ -499,8 +499,8 @@ export default page()
           {
             name: "push",
             desc: l.trans({
-              en: "APNs on iOS, FCM on Android. Brought by `push`.",
-              ko: "iOS는 APNs, Android는 FCM입니다. `push`가 가져옵니다.",
+              en: "APNs on iOS, FCM on Android, your own server on desktops. Brought by `push`.",
+              ko: "iOS는 APNs, Android는 FCM, 데스크톱은 직접 운영하는 서버입니다. `push`가 가져옵니다.",
             }),
             marks: byPermission,
           },

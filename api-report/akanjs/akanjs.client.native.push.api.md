@@ -18,12 +18,21 @@ export interface PushApi {
     register(): Promise<PushToken>;
     unregister(): Promise<void>;
     setForegroundPresentation(args: PushPresentation): Promise<void>;
+    connect(args: PushConnect): Promise<void>;
+}
+
+export interface PushConnect {
+    url: string;
+    userId: string;
 }
 
 export interface PushEvents {
     token: PushToken;
     received: PushMessage;
     action: PushAction;
+    revoked: {
+        token: string;
+    };
 }
 
 export interface PushMessage {
@@ -48,12 +57,12 @@ export interface PushPresentationExcept {
     values: string[];
 }
 
-export type PushProvider = "apns" | "fcm";
+export type PushProvider = "akan" | "apns" | "fcm";
 
 export interface PushToken {
     token: string;
     provider: PushProvider;
-    platform: "android" | "ios";
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
 }
 
 export declare const push: import("akanjs/client/native.ts").Plugin<PushApi, PushEvents>;

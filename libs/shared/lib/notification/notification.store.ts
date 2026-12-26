@@ -1,7 +1,7 @@
 import { msg } from "@libs/shared/client";
 import { getLiveSelf } from "@libs/shared/webkit";
 import { untilAnswered } from "@libs/util/common";
-import { PushOff, type PushToken } from "@libs/util/webkit";
+import { DesktopPush, PushOff, type PushToken } from "@libs/util/webkit";
 import { dayjs } from "akanjs/base";
 import { store } from "akanjs/store";
 
@@ -46,7 +46,13 @@ export class NotificationStore extends store(sig.notification, () => ({
   }
 
   async renewPushToken({ token, provider, platform, deviceId }: PushToken) {
-    await fetch.addNotiDeviceTokenOfSelf({ token, provider, platform, deviceId, updatedAt: dayjs() });
+    const deviceToken = { token, provider, platform, deviceId, updatedAt: dayjs() };
+    const isStored = await fetch.addNotiDeviceTokenOfSelf(deviceToken);
+    if (provider === "akan") {
+      const selfId = getLiveSelf()?.id;
+      if (!isStored || !selfId) return;
+      await DesktopPush.connect(selfId);
+    }
     this.set({ deviceToken: token, pushPermission: "granted", pushRegistered: true });
   }
 

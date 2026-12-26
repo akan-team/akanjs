@@ -1208,6 +1208,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "Your own copy of the push code", ko: "직접 고친 푸시 코드" }),
+        desc: l.trans({
+          en: "A `PushToken` can be of a desktop now, its provider `akan`. Take both libs of this version, or add that to your types.",
+          ko: "`PushToken`이 이제 데스크톱의 것일 수 있고 provider는 `akan`입니다. 두 lib을 이 버전으로 받거나 타입에 더합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A Map in a job's argument", ko: "작업 인자 안의 Map" }),
         desc: l.trans({
           en: 'It arrived empty. The handler gets a real `Map` with its entries: `counts.get("tea")`, not `counts["tea"]`.',

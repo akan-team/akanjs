@@ -1,8 +1,8 @@
 "use client";
-import { PushOff, type PushToken, usePushNotification } from "@libs/util/webkit";
+import { DesktopPush, PushOff, type PushToken, usePushNotification } from "@libs/util/webkit";
 import { Logger } from "akanjs/common";
 import { useEffect, useRef } from "react";
-import { getLiveSelf } from "./cookie";
+import { getLiveSelf, getSelf } from "./cookie";
 
 interface DevicePushOptions {
   onToken: (pushToken: PushToken) => Promise<void> | void;
@@ -42,12 +42,17 @@ export const useDevicePush = (options: DevicePushOptions) => {
       }
     };
     const onAuth = () => void initialize();
+    //? An expired token still names the person: only one that names nobody is a sign-out.
+    const onSignOut = () => {
+      if (!getSelf()) void DesktopPush.forget().catch(() => undefined);
+    };
     //? The system's own settings allow notifications without a word to a page that kept running behind them.
     const onVisible = () => {
       if (document.visibilityState === "visible") void initialize();
     };
     void initialize();
     window.addEventListener("akan:auth", onAuth);
+    window.addEventListener("akan:auth", onSignOut);
     window.addEventListener("online", onAuth);
     document.addEventListener("visibilitychange", onVisible);
     const renew = async (pushToken: PushToken) => {
@@ -59,11 +64,17 @@ export const useDevicePush = (options: DevicePushOptions) => {
         settledFor = null;
       });
     });
+    const offRevoked = DesktopPush.onRevoked(() => {
+      settledFor = null;
+      void optionsRef.current.onNone("granted");
+    });
     return () => {
       window.removeEventListener("akan:auth", onAuth);
+      window.removeEventListener("akan:auth", onSignOut);
       window.removeEventListener("online", onAuth);
       document.removeEventListener("visibilitychange", onVisible);
       offTokenChange();
+      offRevoked();
     };
   }, []);
 };

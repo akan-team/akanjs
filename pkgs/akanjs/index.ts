@@ -305,6 +305,11 @@ export interface AkanNativeDesktopConfig {
    */
   server?: boolean | AkanNativeDesktopServerConfig;
   /**
+   * `false`: closing the last window hides it and the app keeps running, so a push still arrives; a click on the Dock,
+   * the tray (the `tray` plugin) or a notification shows it again. By default the app quits with its last window.
+   */
+  quitOnLastWindowClosed?: boolean;
+  /**
    * `"reload"`: a window whose page's process ends (a crash, a hang) loads it again every time, waiting
    * longer after each end in a row, and the app relaunches when the webview's browser process ends — for an
    * app nobody attends. `"errorPage"` (default): one reload, then an error page, and a quit for the browser.

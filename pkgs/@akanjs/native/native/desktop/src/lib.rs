@@ -30,6 +30,7 @@ mod routes;
 mod vectors;
 #[cfg(target_os = "macos")]
 mod notify;
+mod notify_id;
 // The local notifications' schedule on Windows and Linux (win/notify.rs, linux/notify.rs).
 #[cfg(not(target_os = "macos"))]
 mod notify_schedule;

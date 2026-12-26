@@ -3,10 +3,11 @@ Tells a person's desktop apps of a push over the connection each app keeps to th
 
 ## Rules
 - `NotificationService.push()` is the way in; it judges the person's settings and calls this service for the tokens whose
-  provider is `akan`. The app that keeps the connection comes in a later release.
+  provider is `akan`. The background part of the app (the `push` plugin) keeps the connection; the page only registers.
 - A device opens its WebSocket with its key as the bearer (43 base64url characters, in the handshake's `Authorization` or
   as the socket's credential). `DesktopDevice` hashes the key and compares it with the `token` the call names, before
-  anything is read from the database, then asks whether that person still has the token. The stored token opens nothing.
+  anything is read from the database, then asks whether that person still has the token and whether the session that
+  registered it still lives. The stored token opens nothing. A refusal (401, 403) ends the app's registration for good.
 - A device joins the room `desktopMessages(userId, token)` first and asks `waitingDesktopMessages` after it, so nothing
   falls between the two. It may hear one message twice: it shows each `messageId` once and confirms it with
   `confirmDesktopMessages`.
