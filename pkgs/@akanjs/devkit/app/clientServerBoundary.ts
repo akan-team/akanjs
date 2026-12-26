@@ -1,6 +1,6 @@
 import path from "node:path";
-import { ModuleRecord, type ModuleStatement } from "../transforms/moduleRecord";
 import { CliError } from "../util/cliError";
+import { ModuleRecord, type ModuleStatement } from "../util/moduleRecord";
 
 export interface ServerImport {
   file: string;

@@ -39,7 +39,8 @@ const getComponentFileDeclarations = (sourceFile: ts.SourceFile): ComponentFileD
     if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
       for (const element of statement.exportClause.elements)
         reExportedNames.add((element.propertyName ?? element.name).text);
-    }
+    } else if (ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression))
+      reExportedNames.add(statement.expression.text);
   }
   const declarations: ComponentFileDeclaration[] = [];
   for (const statement of sourceFile.statements) {

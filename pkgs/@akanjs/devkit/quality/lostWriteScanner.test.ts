@@ -262,7 +262,7 @@ describe("LostWriteScanner", () => {
       ).toEqual(checked);
       expect(
         await run(
-          `${load}\nif (order.status === "closed") throw new Err();\nawait order.set({ status: "closed" }).save();`,
+          `${load}\nif (order.status === "closed") throw new Err();\nawait order.set({ status: "closed", title }).save();`,
         ),
       ).toEqual(["run() checks order.status before it writes it"]);
       expect(await run(`${load}\nawait order.close("closed").save();`)).toEqual([

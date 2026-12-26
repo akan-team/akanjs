@@ -20,6 +20,7 @@ export {
 export {
   type CodeAgentAnswer,
   type CodeAgentApprovalRequest,
+  type CodeAgentCallPart,
   type CodeAgentCommand,
   type CodeAgentCommandType,
   type CodeAgentEffort,
@@ -47,6 +48,7 @@ export {
   type CodeAgentToolSummary,
   type CodeAgentTurnError,
   type CodeAgentTurnUsage,
+  codeAgentCallChars,
   codeAgentClip,
   codeAgentEventLabel,
   codeAgentEventPersistence,

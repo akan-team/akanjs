@@ -25,6 +25,7 @@ import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
 import { ProcessExit } from "./lifecycle/processExit";
 import { SecretEnv } from "./lifecycle/secretEnv";
+import { StartRefusal } from "./lifecycle/startRefusal";
 import { AppInfo } from "./ops/appInfo";
 import type { OpsHost } from "./ops/opsCommand";
 import type { OpsRoute } from "./ops/opsRoute";
@@ -146,6 +147,24 @@ export class AkanApp {
   async start() {
     if (process.argv[2] === "ops")
       process.exit(await runOps(process.argv.slice(3), { importServer: async () => await this.#importServer() }));
+    try {
+      await this.#start();
+    } catch (error) {
+      const refusal = StartRefusal.messageOf(StartRefusal.read(error));
+      if (refusal === null) throw error;
+      await this.#refuse(refusal);
+    }
+  }
+
+  //? Told in a line and the process ended: Bun prints an error that is thrown on with the minified code around it.
+  async #refuse(message: string) {
+    if (this.#children.stopping) return;
+    this.logger.error(message);
+    await this.stop("start-refused");
+    ProcessExit.with(1);
+  }
+
+  async #start() {
     //? Security: a profile's env file holds no secret, which its build refuses, so it reads none of the declared names.
     if (!EnvProfile.active()) SecretEnv.check(this.logger);
     AppTimeZone.tell(this.logger);
@@ -444,11 +463,18 @@ export class AkanApp {
       case "queue.enqueued":
         this.#children.fanoutToBatch({ type: "queue.wake", queue: message.queue, name: message.name });
         return;
-      case "error":
-        this.logger.error(message.message);
+      case "error": {
+        const refusal = StartRefusal.messageOf(message);
+        //? A replica started again reads the same env and the same code, so it would refuse again for as long as it runs.
+        if (refusal !== null && !this.#config.devHosted && !this.#children.anyReady) {
+          void this.#refuse(refusal);
+          return;
+        }
+        this.logger.error(refusal ?? (message.stack || message.message));
         if (child) child.lastErrorMessage = message.message;
         if (child && proc) void this.#supervisor.scheduleRestart(child, proc, "child-error");
         return;
+      }
       case "build-route":
       case "build-csr":
       case "build-graph":

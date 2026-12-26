@@ -34,6 +34,7 @@ import { DevShares } from "./devShares";
 import { DevStreamView } from "./devStreamView";
 import { DevSupervisor, type DevUiMode } from "./devSupervisor";
 import { InterruptTeardown } from "./interruptTeardown";
+import { PreviewReport } from "./previewReport";
 
 interface StartOptions {
   open?: boolean;
@@ -119,7 +120,7 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
       onServerStarted: (stop) =>
         this.interrupt.add(stop, `Abandoning the dev server this preview started for ${app.name}.`, 130),
     }).finally(async () => await this.interrupt.unlessInterrupted());
-    Logger.rawLog(format === "json" ? JSON.stringify(report, null, 2) : AppPreview.render(report));
+    Logger.rawLog(format === "json" ? JSON.stringify(report, null, 2) : PreviewReport.render(report));
     if (!report.pages.some((page) => page.failed)) return;
     const failure = new CliError("checkFailed", "preview found broken pages");
     markCliErrorPrinted(failure);

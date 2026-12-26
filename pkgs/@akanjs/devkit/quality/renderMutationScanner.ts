@@ -1,4 +1,4 @@
-import { localNamesOf } from "../transforms/moduleRecord";
+import { localNamesOf } from "../util/moduleRecord";
 import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import type { SignalMutationIndex } from "./signalMutationIndex";

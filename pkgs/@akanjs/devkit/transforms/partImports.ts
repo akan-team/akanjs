@@ -1,5 +1,5 @@
+import { ModuleRecord, type ModuleStatement } from "../util/moduleRecord";
 import { ModuleParts } from "./moduleParts";
-import { ModuleRecord, type ModuleStatement } from "./moduleRecord";
 
 export interface PartImportsOptions {
   resolve: (specifier: string, importer: string) => Promise<string | null>;

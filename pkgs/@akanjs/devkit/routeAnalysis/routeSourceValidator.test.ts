@@ -23,6 +23,31 @@ describe("RouteSourceValidator", () => {
     }
   });
 
+  test("reads every form of an export beside the chain, and none of a type", () => {
+    const page = "export default page().render(() => null);";
+    for (const [named, message] of [
+      ["export const { head } = heads;", "exports head beside its page() chain"],
+      ["export const [head, ...rest] = heads;", 'unsupported export "rest"'],
+      ['export * as head from "./head";', "exports head beside its page() chain"],
+      ['export { a as head } from "./head";', "exports head beside its page() chain"],
+      ['export * as tools from "./tools";', 'unsupported export "tools"'],
+      ['export /* all */ * from "./tools";', "export * is not allowed"],
+    ] as const)
+      expect(() => validate(`${named}\n${page}`, "page"), named).toThrow(message);
+    for (const named of [
+      "export interface Props {}",
+      "export type { Props } from './props';",
+      "export { type Props } from './props';",
+      "export type * from './props';",
+      'const sample = `\nexport * from "./tools";\n`;',
+    ])
+      expect(() => validate(`${named}\n${page}`, "page"), named).not.toThrow();
+  });
+
+  test("leaves a page that does not parse to the bundler", () => {
+    expect(() => validate("export default page().render(() => null);\nconst broken = {{;", "page")).not.toThrow();
+  });
+
   test("rejects root-layout-only exports on a nested layout and on a page", () => {
     const source = ["export default layout().render(() => null);", "export const wsConnect = true;"].join("\n");
 

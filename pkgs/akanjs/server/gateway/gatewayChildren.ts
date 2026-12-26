@@ -67,6 +67,10 @@ export class GatewayChildren {
     return this.#children.size;
   }
 
+  get anyReady() {
+    return [...this.#children.values()].some((child) => child.ready);
+  }
+
   get(idx: number) {
     return this.#children.get(idx);
   }

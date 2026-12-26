@@ -26,7 +26,7 @@ describe("EnvProfile.active", () => {
     const none = refusal(undefined);
     expect(AkanError.is(none, "envProfileUnbuilt")).toBe(true);
     expect((none as Error).message).toContain(
-      "AKAN_ENV_PROFILE=desk names a server env profile this server was not built with (it carries none), so it does not start",
+      "AKAN_ENV_PROFILE names a server env profile this server was not built with (it carries none), so it does not start",
     );
     expect((refusal("edge,kiosk") as Error).message).toContain("(it carries edge, kiosk)");
     expect(AkanError.is(refusal(""), "envProfileUnbuilt")).toBe(true);
