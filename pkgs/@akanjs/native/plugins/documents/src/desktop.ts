@@ -5,6 +5,7 @@
 import { access, constants, open } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { base64ToBytes, checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
+import { errorCode } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { createFinder, type FoundFile, lookUp } from "../../../packages/desktop/src/personFiles.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -28,7 +29,7 @@ const PROBLEMS: Record<string, DocumentProblem> = {
   ETXTBSY: "refused",
 };
 
-const problemOf = (error: unknown) => PROBLEMS[String((error as NodeJS.ErrnoException | null)?.code)];
+const problemOf = (error: unknown) => PROBLEMS[errorCode(error) ?? ""];
 
 const isRefusal = (error: unknown) => problemOf(error) === "refused";
 

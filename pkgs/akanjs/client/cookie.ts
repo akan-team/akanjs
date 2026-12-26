@@ -20,7 +20,7 @@ import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
-import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
+import { documentsDatabase, signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
 
 interface CookieOptions {
@@ -330,14 +330,17 @@ export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
   void tellTabs(dropAuth());
 };
 
-/** Has the form drafts of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
+/** Has the form drafts and the kept files of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
 export const noteSignOut = () => {
   if (typeof window === "undefined") return;
   isSigningOut = true;
   try {
     localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
+    //? Security: a kept handle opens a file of theirs. Deleted by name, as the page they sign out on may not have loaded
+    //? the plugin.
+    window.indexedDB?.deleteDatabase(documentsDatabase);
   } catch {
-    //? A page refused storage keeps no drafts to clear.
+    //? A page refused storage keeps nothing to clear.
   }
 };
 

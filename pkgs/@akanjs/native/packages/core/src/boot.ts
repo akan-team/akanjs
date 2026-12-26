@@ -80,7 +80,7 @@ export interface AkanNativeGlobal extends Partial<AkanNativeBoot> {
   receive?: (message: unknown) => void;
   /** Shared runtime state, so that duplicated copies of @akanjs/native/core in one page agree. */
   __runtime?: unknown;
-  /** Set by the app: a mark of who is signed in, for what must not reach another person (restored.ts). */
+  /** Set by the app: a mark of who is signed in, "anon" for nobody, for what must not reach another person (restored.ts). */
   person?: () => string;
 }
 
