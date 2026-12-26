@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Docs, DocsToc, ExternalLink, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -25,11 +26,11 @@ export default page()
     const bulletList = "my-4 list-disc space-y-2 pl-5";
 
     const typeRows = [
-      { type: "steps", day: "`steps`", sample: "`steps`", write: "–" },
-      { type: "heartRate", day: "`averageBpm`, `minBpm`, `maxBpm`", sample: "`bpm`", write: "–" },
-      { type: "weight", day: "`averageKg`, `minKg`, `maxKg`", sample: "`kg`", write: "`kg`" },
-      { type: "sleep", day: "–", sample: "`stage`", write: "–" },
-      { type: "workouts", day: "–", sample: "`activity`, `meters`", write: "`activity`, `meters`" },
+      { type: "steps", day: "`steps`", sample: "`steps`" },
+      { type: "heartRate", day: "`averageBpm`, `minBpm`, `maxBpm`", sample: "`bpm`" },
+      { type: "weight", day: "`averageKg`, `minKg`, `maxKg`", sample: "`kg`" },
+      { type: "sleep", day: "–", sample: "`stage`" },
+      { type: "workouts", day: "–", sample: "`activity`, `meters`" },
     ];
 
     const readNotes = [
@@ -94,6 +95,21 @@ export default page()
       },
     ];
 
+    const storeLinks = [
+      {
+        href: "https://developer.apple.com/app-store/review/guidelines/#health-and-health-research",
+        label: l.trans({ en: "Apple: App Review Guidelines, 5.1.3", ko: "Apple: App Review 지침 5.1.3" }),
+      },
+      {
+        href: "https://support.google.com/googleplay/android-developer/answer/14738291",
+        label: l.trans({ en: "Google: the Health apps declaration", ko: "Google: 건강 앱 선언" }),
+      },
+      {
+        href: "https://support.google.com/googleplay/android-developer/answer/12991134",
+        label: l.trans({ en: "Google: the policy on health permissions", ko: "Google: 건강 권한 정책" }),
+      },
+    ];
+
     return (
       <Scroll>
         <Scroll.Slide id="read-health-data" title={l.trans({ en: "Read Health Data", ko: "건강 데이터 읽기" })}>
@@ -120,7 +136,11 @@ export default page()
               className="w-full"
               title="apps/myapp/akan.config.ts"
               code={`native: {
-  health: { read: ["steps", "weight"], write: ["weight"], page: "/privacy" },
+  health: {
+    read: ["steps", "weight"],
+    write: ["weight"],
+    page: "/privacy",
+  },
 },`}
             />
             <div>
@@ -166,13 +186,15 @@ export const useWeekSteps = () => ({
                 en: (
                   <span>
                     <code>requestAccess</code> asks once and then returns at once. Call it when the person reaches for
-                    the feature. Each type has its unit in the name:
+                    the feature. <code>readDaily</code> adds up a day, <code>readSamples</code> gives each record, and
+                    the unit is in the name:
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>requestAccess</code>는 한 번만 묻고 그다음부터는 바로 끝납니다. 사용자가 이 기능을 쓰려고 할
-                    때 부르세요. 값의 이름에 단위가 들어 있습니다:
+                    때 부르세요. <code>readDaily</code>는 하루치를, <code>readSamples</code>는 기록을 하나씩 줍니다.
+                    이름에 단위가 들어 있습니다:
                   </span>
                 ),
               })}
@@ -180,9 +202,8 @@ export const useWeekSteps = () => ({
             <Docs.Table
               columns={[
                 { key: "type", label: l.trans({ en: "Type", ko: "종류" }), code: true },
-                { key: "day", label: "readDaily" },
-                { key: "sample", label: "readSamples" },
-                { key: "write", label: "writeSamples" },
+                { key: "day", label: l.trans({ en: "A day", ko: "하루" }) },
+                { key: "sample", label: l.trans({ en: "A record", ko: "기록 하나" }) },
               ]}
               rows={typeRows}
             />
@@ -221,17 +242,18 @@ export const useWeekSteps = () => ({
               {l.trans({
                 en: (
                   <span>
-                    Give each record a <code>key</code>, such as its id on your server. Writing the same{" "}
-                    <code>key</code> again replaces the record, so a failed call can simply be repeated. What your app
-                    wrote comes back with <code>own: true</code> and its <code>key</code>. Skip those, or you count your
-                    numbers twice:
+                    The app can write weight and workouts. Give each record a <code>key</code>, such as its id on your
+                    server. Writing the same <code>key</code> again replaces the record, so a failed call can simply be
+                    repeated. What your app wrote comes back with <code>own: true</code> and its <code>key</code>. Skip
+                    those, or you count your numbers twice:
                   </span>
                 ),
                 ko: (
                   <span>
-                    기록마다 서버의 id 같은 <code>key</code>를 붙입니다. 같은 <code>key</code>로 다시 쓰면 기록이
-                    바뀌므로, 실패한 호출은 그대로 다시 부르면 됩니다. 앱이 쓴 기록은 <code>own: true</code>와{" "}
-                    <code>key</code>를 달고 돌아옵니다. 같은 값을 두 번 세지 않도록 거르세요:
+                    앱은 체중과 운동을 쓸 수 있습니다. 기록마다 서버의 id 같은 <code>key</code>를 붙입니다. 같은{" "}
+                    <code>key</code>로 다시 쓰면 기록이 바뀌므로, 실패한 호출은 그대로 다시 부르면 됩니다. 앱이 쓴
+                    기록은 <code>own: true</code>와 <code>key</code>를 달고 돌아옵니다. 같은 값을 두 번 세지 않도록
+                    거르세요:
                   </span>
                 ),
               })}
@@ -276,8 +298,8 @@ export const useWeightSync = () => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Both stores look closely at an app that reads health data. Have this ready before you submit it:",
-                ko: "두 스토어 모두 건강 데이터를 읽는 앱을 꼼꼼히 심사합니다. 제출하기 전에 준비하세요:",
+                en: "Both stores allow this only for health and fitness, and look closely. Have this ready before you submit the app:",
+                ko: "두 스토어 모두 건강과 운동을 위한 앱에만 허용하고 꼼꼼히 심사합니다. 제출하기 전에 준비하세요:",
               })}
             </div>
             <Docs.Table
@@ -288,20 +310,20 @@ export const useWeightSync = () => ({
               ]}
               rows={storeRows}
             />
-            <div>
-              <ExternalLink
-                href="https://developer.apple.com/app-store/review/guidelines/#health-and-health-research"
-                label={l.trans({ en: "App Review Guidelines, 5.1.3", ko: "App Review 지침 5.1.3" })}
-              />
-              <ExternalLink
-                href="https://support.google.com/googleplay/android-developer/answer/14738291"
-                label={l.trans({ en: "Health apps declaration", ko: "건강 앱 선언" })}
-              />
-              <ExternalLink
-                href="https://support.google.com/googleplay/android-developer/answer/12991134"
-                label={l.trans({ en: "Google's health permissions policy", ko: "Google의 건강 권한 정책" })}
-              />
-            </div>
+            <ul className={bulletList}>
+              {storeLinks.map(({ href, label }) => (
+                <li key={href}>
+                  <Link
+                    className="text-primary underline underline-offset-4 hover:no-underline"
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
             <div>
               {l.trans({
                 en: (
