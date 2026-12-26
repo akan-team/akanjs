@@ -14,6 +14,7 @@ import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres"
 import { PostgresPool } from "./driver/postgresPool";
 import { PostgresReach } from "./driver/postgresReach";
 import { PostgresUrl } from "./driver/postgresUrl";
+import { HeldWrites } from "./HeldWrites";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { PostgresIndexLock } from "./PostgresIndexLock";
@@ -290,11 +291,30 @@ export class PostgresDatabase
   async afterCommit(fn: () => PromiseOrObject<void>, options: AfterCommitOptions = {}) {
     const active = TransactionScope.live(this.#transaction);
     if (!active) return await fn();
-    TransactionScope.queue(active, fn, options);
+    TransactionScope.queue(active.root ?? active, fn, options);
   }
 
   transactionKey(): object | undefined {
-    return TransactionScope.live(this.#transaction);
+    const context = TransactionScope.live(this.#transaction);
+    return context?.root ?? context;
+  }
+
+  holdWrite(write: () => Promise<void>): () => Promise<void> {
+    const context = TransactionScope.live(this.#transaction);
+    if (!context) return write;
+    context.held ??= this.#heldWrites(context);
+    const { held } = context;
+    held.add(write);
+    return async () => await held.send();
+  }
+
+  #heldWrites(context: TransactionContext & { client: PostgresAkanClient }) {
+    const link = { ...(context.client.link as PostgresSessionLink), isAhead: true };
+    const ahead: typeof context = Object.assign(Object.create(context), {
+      client: new PostgresAkanClient(link, this.#plans),
+      root: context,
+    });
+    return new HeldWrites(async (write) => await this.#transaction.run(ahead, write));
   }
 
   // One at a time in-process, and across processes through an advisory lock the transaction releases.
@@ -353,6 +373,7 @@ export class PostgresDatabase
     try {
       return await this.transaction(async () => {
         const { session, transaction } = this.getConnection().link as PostgresSessionLink;
+        await transaction.held?.send();
         const probed = async (savepoint: TransactionSql) =>
           await PostgresTransaction.whileOpen(transaction, async () => {
             const client = new PostgresAkanClient({ session: savepoint, transaction });

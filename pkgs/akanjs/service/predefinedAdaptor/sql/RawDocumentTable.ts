@@ -12,16 +12,7 @@ import {
   type SqliteDocumentRow,
   type TransferRow,
 } from "./types";
-import {
-  assertStorableJson,
-  BASE_COLUMN_LEAF,
-  decodeDateValue,
-  invalidField,
-  isLostInJson,
-  isPlainObject,
-  jsonStr,
-  quoteIdent,
-} from "./values";
+import { BASE_COLUMN_LEAF, decodeDateValue, isPlainObject, quoteIdent, storableDoc } from "./values";
 
 export interface RawFilterOperators {
   $ne?: unknown;
@@ -154,7 +145,7 @@ export class RawDocumentTable {
       .prepare(
         `INSERT INTO ${quoteIdent(this.name)} (${RawDocumentTable.#columns}) VALUES (?, ?, ?, ?, ${this.#dialect.docValuePlaceholder()})`,
       )
-      .run(row.id, row.createdAt, row.updatedAt, row.removedAt, this.#json(row._doc));
+      .run(row.id, row.createdAt, row.updatedAt, row.removedAt, storableDoc(row._doc, this.name));
   }
 
   async write(id: string, { _doc, removedAt }: Pick<TransferRow, "_doc" | "removedAt">) {
@@ -163,7 +154,7 @@ export class RawDocumentTable {
       .prepare(
         `UPDATE ${quoteIdent(this.name)} SET "_doc" = ${this.#dialect.docValuePlaceholder()}, "removedAt" = ? WHERE "id" = ?`,
       )
-      .run(this.#json(_doc), removedAt, id);
+      .run(storableDoc(_doc, this.name), removedAt, id);
     return this.#dialect.affectedRows(result) > 0;
   }
 
@@ -181,12 +172,6 @@ export class RawDocumentTable {
 
   async #assertExists() {
     if (!(await this.exists())) throw new DocumentStoreError("tableMissing", `Table "${this.name}" does not exist`);
-  }
-
-  #json(doc: Record<string, unknown>) {
-    const lost = Object.keys(doc).find((key) => isLostInJson(doc[key]));
-    if (lost) throw invalidField(lost, this.name);
-    return assertStorableJson(jsonStr(doc), this.name);
   }
 
   #where(filter: RawFilter = {}, { after, withRemoved = true }: RawFindOptions): SqlFrag {

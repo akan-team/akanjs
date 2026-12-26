@@ -172,6 +172,11 @@ export interface DatabaseAdaptor {
   afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
   /** The open transaction the caller runs in, as an identity: work batched across callers must not cross it. */
   transactionKey?(): object | undefined;
+  /**
+   * Has `write` wait inside the open transaction, for a caller that sends many at once: it is done before anything else
+   * is asked there, or when the function returned is called. Left out where a statement costs no way there and back.
+   */
+  holdWrite?(write: () => Promise<void>): () => Promise<void>;
   // `null` without text search; declared so a service can `suspend`/`resume` around a bulk import without casting.
   getSearchIndex(): SearchIndex | null;
   openInsight?(): Promise<InsightSession>;

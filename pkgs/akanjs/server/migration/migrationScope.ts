@@ -9,7 +9,7 @@ export interface MigrationScopeOption {
   readOnly: boolean;
   batchSize: number;
   log?: MigrationChangeLog | null;
-  /** Set for a run outside one transaction: each `rewrite` batch commits with where it got to. */
+  /** Set for a run outside one transaction: each `rewrite` batch, or page of a rollback, commits with where it got to. */
   checkpoints?: { runId: string; ledger: MigrationLedger; resumed: Record<string, string> } | null;
   /** Called at every table call, so a run keeps its lease however long it holds the event loop. */
   beat?: () => Promise<void>;
@@ -75,7 +75,7 @@ export class MigrationScope {
 
   /** Joins the transaction already open in this context, or opens one around `fn`. */
   async transaction<T>(fn: () => Promise<T>) {
-    return await this.database.transaction(fn);
+    return await this.database.transaction(async () => (this.log ? await this.log.together(fn) : await fn()));
   }
 
   /**

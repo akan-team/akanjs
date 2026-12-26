@@ -79,6 +79,13 @@ export const isLostInJson = (value: unknown): boolean => {
   return held.some(isLostInJson);
 };
 
+/** The JSON `table` stores for `doc`, or a refusal of what would come back as another value. */
+export const storableDoc = (doc: Record<string, unknown>, table: string) => {
+  const lost = Object.keys(doc).find((key) => isLostInJson(doc[key]));
+  if (lost) throw invalidField(lost, table);
+  return assertStorableJson(jsonStr(doc), table);
+};
+
 /** Whether nothing stored can equal `value`, as `assertStorableJson` lets no string holding U+0000 in. */
 export const isUnstorable = (value: unknown): boolean => {
   if (typeof value === "string") return value.includes("\0");

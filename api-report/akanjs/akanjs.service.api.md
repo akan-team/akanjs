@@ -941,6 +941,7 @@ export interface DatabaseAdaptor {
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey?(): object | undefined;
+    holdWrite?(write: () => Promise<void>): () => Promise<void>;
     getSearchIndex(): SearchIndex | null;
     openInsight?(): Promise<InsightSession>;
 }
@@ -1602,6 +1603,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
+    holdWrite(write: () => Promise<void>): () => Promise<void>;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     schemaName(): string;
     hasTable(table: string): Promise<boolean>;
@@ -2952,6 +2954,12 @@ type FindOneOptions = DocumentScopeOptions & {
 
 type GetFieldValue<ValueRef, ExplicitType, MapValue = never> = unknown extends ExplicitType ? FieldToValue<ValueRef, MapValue> : ExplicitType;
 
+declare class HeldWrites {
+    constructor(within: (write: Write) => Promise<void>);
+    add(write: Write): void;
+    send(): Promise<void>;
+}
+
 interface IndexColumn {
     path: string;
     expr: string;
@@ -3185,6 +3193,7 @@ interface PostgresPoolProps {
 interface PostgresSessionLink {
     session: TransactionSql;
     transaction: TransactionContext;
+    isAhead?: boolean;
 }
 
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
@@ -3444,6 +3453,8 @@ interface TransactionContext {
     closed?: boolean;
     failure?: unknown;
     line?: PostgresLine;
+    held?: HeldWrites;
+    root?: TransactionContext;
 }
 
 type TurnStop = "end" | "length" | "toolUse";
@@ -3488,6 +3499,8 @@ type WorkerLike = AkanWorker & BullEmitter & {
     on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
+
+type Write = () => Promise<void>;
 
 type WriteHookOptions = DocumentTouchOptions & {
     runSaveHooks?: boolean;
