@@ -27,6 +27,7 @@ internal class ServiceDiscovery(
     private val services = sortedMapOf<String, LocalNetworkLocalService>()
     private var search: Search? = null
     private var telling = false
+    private var told = emptyList<LocalNetworkLocalService>()
     private val lock: WifiManager.MulticastLock? by lazy {
         if (locks) activity.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("akan-local-network") else null
     }
@@ -54,7 +55,11 @@ internal class ServiceDiscovery(
     private fun start() {
         if (search != null) return
         lock?.acquire()
-        search = Search().also { nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, it) }
+        val started = Search()
+        search = started
+        nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, started)
+        // The system tells what is there now, and not what left while the app was in the background.
+        if (told.isNotEmpty()) main.postDelayed({ if (search === started) tell() }, 2_000)
     }
 
     private fun stop() {
@@ -71,7 +76,10 @@ internal class ServiceDiscovery(
         telling = true
         main.postDelayed({
             telling = false
-            if (search != null) onServices(services.values.toList())
+            if (search != null) {
+                told = services.values.toList()
+                onServices(told)
+            }
         }, 100)
     }
 

@@ -239,7 +239,10 @@ export function browse(type: string, { onServices, onError }: DiscoveryEvents, i
       retryAt = Date.now() + TRY_AGAIN_MS;
       onError(error as AkanNativeError);
     }
-    if (retryAt > Date.now() && browsing) close();
+    if (retryAt > Date.now() && browsing) {
+      changed ||= lookups.size > 0;
+      close();
+    }
     if (changed) onServices(list());
     changed = false;
   }, LOOK_EVERY_MS);

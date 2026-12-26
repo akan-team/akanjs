@@ -1,4 +1,6 @@
+import { dlopen } from "bun:ffi";
 import { afterEach, describe, expect, test } from "bun:test";
+import { closeSync, openSync } from "node:fs";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -219,6 +221,51 @@ describe("local-network on the desktop", () => {
       } finally {
         announced.kill();
         stop();
+      }
+    },
+    30_000,
+  );
+
+  //? The computer's Bonjour service starts again after a crash, and every connection to it ends.
+  test.skipIf(process.platform !== "darwin")(
+    "a device that left while macOS's Bonjour was away is off the list",
+    async () => {
+      const libc = dlopen("libSystem.B.dylib", { shutdown: { args: ["i32", "i32"], returns: "i32" } });
+      const type = "_akantest2._tcp";
+      const announced = Bun.spawn(["dns-sd", "-lo", "-R", "Shop printer", type, "local", "8931"], {
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      //? `browse` opens its socket next, under the number that is free now.
+      const socket = openSync("/dev/null", "r");
+      closeSync(socket);
+      const lists: string[][] = [];
+      const errors: string[] = [];
+      const stop = browse(
+        type,
+        {
+          onServices: (services) => lists.push(services.map(({ name }) => name)),
+          onError: ({ code }) => errors.push(code),
+        },
+        0xffffffff,
+      );
+      const listOf = async (length: number) => {
+        for (let i = 0; i < 100; i++) {
+          if (lists.at(-1)?.length === length) return lists.at(-1);
+          await Bun.sleep(100);
+        }
+        throw new Error(`no list of ${length} came: ${JSON.stringify(lists)}`);
+      };
+      try {
+        expect(await listOf(1)).toEqual(["Shop printer"]);
+        announced.kill();
+        expect(libc.symbols.shutdown(socket, 2)).toBe(0);
+        await listOf(0);
+        expect(errors).toEqual(["INTERNAL"]);
+      } finally {
+        announced.kill();
+        stop();
+        libc.close();
       }
     },
     30_000,
