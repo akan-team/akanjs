@@ -15,7 +15,16 @@ export interface IgnoredPath {
 const recordFiles = ["akan.baseline.json", "akan.budget.json"];
 
 export class IgnoredLayerPaths {
-  static async of(workspaceRoot: string, sysRoot: string): Promise<IgnoredPath[]> {
+  static async of(workspaceRoot: string, ...sysRoots: string[]): Promise<IgnoredPath[]> {
+    const paths = (
+      await Promise.all(sysRoots.map((sysRoot) => IgnoredLayerPaths.#candidatesOf(workspaceRoot, sysRoot)))
+    ).flat();
+    if (!paths.length) return [];
+    const ignored = await IgnoredLayerPaths.among(workspaceRoot, paths);
+    return ignored.filter(({ path: file }) => !ignored.some(({ path: dir }) => file !== dir && file.startsWith(dir)));
+  }
+
+  static async #candidatesOf(workspaceRoot: string, sysRoot: string) {
     const sysPath = path.relative(workspaceRoot, sysRoot).split(path.sep).join("/");
     const candidates = await Promise.all([
       ...barrelFacetDirs.map(async (facet) => await IgnoredLayerPaths.#sourcesIn(sysRoot, facet)),
@@ -23,19 +32,41 @@ export class IgnoredLayerPaths {
       IgnoredLayerPaths.#sourcesUnder(sysRoot, "page"),
       recordFiles.filter((filename) => existsSync(path.join(sysRoot, filename))),
     ]);
-    const paths = candidates.flat().map((candidate) => `${sysPath}/${candidate}`);
-    if (!paths.length) return [];
-    const ignored = await IgnoredLayerPaths.among(workspaceRoot, paths);
-    return ignored.filter(({ path: file }) => !ignored.some(({ path: dir }) => file !== dir && file.startsWith(dir)));
+    return candidates.flat().map((candidate) => `${sysPath}/${candidate}`);
   }
 
-  static hintOf({ path: ignored, pattern, source }: IgnoredPath) {
-    const literal = ignored.replace(/[\\[\]*?]/g, "\\$&");
-    const record = recordFiles.find((filename) => path.posix.basename(ignored) === filename);
-    const remedy = record
-      ? `add !${record} as a line of its own at the end of .gitignore, and commit both`
-      : `rename it, or add !/${literal} as a line of its own at the end of .gitignore`;
-    return `${ignored} is ignored by git (the pattern ${pattern} in ${source}), so it is never committed and is missing from every other checkout; ${remedy}`;
+  static #recordOf(ignored: IgnoredPath) {
+    return recordFiles.find((filename) => path.posix.basename(ignored.path) === filename);
+  }
+
+  /** The line of `.gitignore` that brings the path back; for a record, those of every app and library with it. */
+  static lineOf(ignored: IgnoredPath) {
+    return `!${IgnoredLayerPaths.#recordOf(ignored) ?? `/${ignored.path.replace(/[\\[\]*?]/g, "\\$&")}`}`;
+  }
+
+  static hintOf(ignored: IgnoredPath, others: string[] = []) {
+    const { path: first, pattern, source } = ignored;
+    const line = `add ${IgnoredLayerPaths.lineOf(ignored)} as a line of its own at the end of .gitignore`;
+    const remedy = IgnoredLayerPaths.#recordOf(ignored)
+      ? `${line}, and commit ${others.length ? "them all" : "both"}`
+      : `rename it, or ${line}`;
+    const [names, are, theyAre] = others.length
+      ? [[[first, ...others.slice(0, -1)].join(", "), others.at(-1)].join(" and "), "are", "they are"]
+      : [first, "is", "it is"];
+    return `${names} ${are} ignored by git (the pattern ${pattern} in ${source}), so ${theyAre} never committed and ${are} missing from every other checkout; ${remedy}`;
+  }
+
+  /** A hint for each line `.gitignore` lacks. */
+  static hintsOf(ignored: IgnoredPath[]) {
+    const byLine = Map.groupBy(ignored, (found) => IgnoredLayerPaths.lineOf(found));
+    return [...byLine.values()].flatMap(([first, ...others]) =>
+      first
+        ? IgnoredLayerPaths.hintOf(
+            first,
+            others.map((other) => other.path),
+          )
+        : [],
+    );
   }
 
   static async #sourcesIn(sysRoot: string, folder: string) {

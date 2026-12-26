@@ -131,7 +131,7 @@ describe("akan update", () => {
       "akanjs 4.0.1-rc.10 → 4.0.1-rc.12, in this workspace and the global CLI, whose version is below. Run `akan agent install` next: it brings the agent guide to this release.",
     );
     expect(printed.mock.calls.at(-1)?.[0]).toBe(
-      "Still of an older release: libs/util (4.0.0) and libs/shared (4.0.0). Run `akan update-library util`, then `akan update-library shared` to merge this one in; your edits stay.",
+      "Still of an older release: libs/util (4.0.0) and libs/shared (4.0.0). To merge this one in, commit your work, then run `akan update-library util`, then `akan update-library shared`, then `akan verify`; your edits stay.",
     );
 
     script.libraryRunner.librariesBehind = async () => {

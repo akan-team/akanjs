@@ -128,6 +128,21 @@ describe("IgnoredLayerPaths", () => {
     expect(await pathsOf(root, appRoot)).toEqual([]);
   });
 
+  test("one hint names every record that one line brings back, and each other path has its own", async () => {
+    const { root, appRoot } = await appOf({ git: true });
+    const libRoots = ["shared", "util"].map((name) => path.join(root, "libs", name));
+    for (const folder of [appRoot, ...libRoots]) await writeText(path.join(folder, "akan.baseline.json"), "{}\n");
+    const hintsWith = async (ignored: string) => {
+      await writeText(path.join(root, ".gitignore"), ignored);
+      return IgnoredLayerPaths.hintsOf(await IgnoredLayerPaths.of(root, appRoot, ...libRoots));
+    };
+    expect(await hintsWith("**/akan.*.json\n")).toEqual([
+      "apps/demo/akan.baseline.json, libs/shared/akan.baseline.json and libs/util/akan.baseline.json are ignored by git (the pattern **/akan.*.json in .gitignore, line 1), so they are never committed and are missing from every other checkout; add !akan.baseline.json as a line of its own at the end of .gitignore, and commit them all",
+    ]);
+    const others = await hintsWith("**/akan.*.json\n!akan.baseline.json\nlocal/\nsecret.ts\n");
+    expect(others.map((hint) => hint.split(" ")[0])).toEqual(["apps/demo/srvkit/local/", "apps/demo/common/secret.ts"]);
+  });
+
   test("reports nothing outside a git repository", async () => {
     const { root, appRoot } = await appOf({ git: false });
     expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual([]);
