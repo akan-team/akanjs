@@ -123,6 +123,13 @@ describe("TypeScriptDependencyScanner — getMonorepoDependencies", () => {
     });
   });
 
+  test("a default beside a list of types is a value there too", async () => {
+    const { npmDeps, npmDevDeps } = await depsOf({
+      "common/day.ts": `import dayjs, { type Dayjs } from "dayjs";\nexport const day = (): Dayjs => dayjs();\nexport const x = ;\n`,
+    });
+    expect({ npmDeps, npmDevDeps }).toEqual({ npmDeps: ["dayjs"], npmDevDeps: [] });
+  });
+
   test("a route or module folder named like a build output is read; the one at the app's root is not", async () => {
     const names = ["public", "ios", "android", "build", "dist"];
     const source = `import { formatBytes } from "@libs/util/common";\nimport dayjs from "dayjs";\nexport const a = [formatBytes, dayjs];\n`;

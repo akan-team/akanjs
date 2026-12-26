@@ -1,4 +1,5 @@
 import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
+import { type ModuleStatement, statementsIn } from "../transforms/moduleRecord";
 import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { DictionaryStaticKeys } from "./dictionaryConstantKeys";
 import { DictionaryKeyKinds } from "./dictionaryKeyKinds";
@@ -40,7 +41,7 @@ export interface DictionaryKeyRead {
 const leadName = /^([A-Za-z_$][\w$]*)(?:\.|$)/;
 const className = /^[A-Z][A-Za-z0-9]*$/;
 const apiKey = /\.signal\.[^.\s]*\.(?:desc|arg)\b/;
-const anyModuleSurfaces = new Set(["Signal", "Constant"]);
+const anyModuleSurface = /\b(?:Signal|Constant)\b/;
 const frameworkUi = /^akanjs\/ui(?:\/(Signal|Constant)(?:\/|$)|$)/;
 const oneName = /^[A-Za-z_$][\w$]*$/;
 const errorKey = /^[A-Za-z_$][\w$]*\.error\./;
@@ -90,6 +91,7 @@ export class DictionaryKeys {
   #read(): DictionaryKeyRead {
     this.#collectAliases(this.#sourceFile);
     this.#isKept = TranslatorPasses.isKeptIn(this.#sourceFile, (node) => this.#isTranslator(node));
+    for (const statement of statementsIn(this.#sourceFile)) this.#readStatement(statement);
     this.#visit(this.#sourceFile);
     const kinds = this.#kinds.read();
     const handed = this.#kinds.readHanded();
@@ -122,8 +124,7 @@ export class DictionaryKeys {
       this.#checkTranslatorUse(node);
     }
     if (DictionaryKeys.#canShow(node)) this.#shows = true;
-    if (ts.isImportDeclaration(node)) this.#readImport(node);
-    else if (ts.isStringLiteralLike(node)) this.#addText(node.text, node.text, node);
+    if (ts.isStringLiteralLike(node)) this.#addText(node.text, node.text, node);
     else if (ts.isTemplateExpression(node))
       this.#addText(
         node.head.text,
@@ -169,24 +170,25 @@ export class DictionaryKeys {
     else this.#kinds.add(`${head}*`);
   }
 
-  #readImport(node: ts.ImportDeclaration) {
-    if (!ts.isStringLiteral(node.moduleSpecifier) || node.importClause?.isTypeOnly) return;
-    const specifier = node.moduleSpecifier.text;
+  #readStatement({ kind, isType, specifier, names, namespace }: ModuleStatement) {
+    if (isType) return;
+    if (kind === "import" && frameworkUi.test(specifier)) this.#shows = true;
+    const named = names?.filter((name) => !name.isType).map(({ imported }) => imported);
+    this.#readFramework(specifier, named ?? (namespace ? [this.#sourceFile.text] : []));
+  }
+
+  #readFramework(specifier: string, mentions: readonly string[]) {
     const [matched, surface] = specifier.match(frameworkUi) ?? [];
-    if (!matched) return;
+    const shown = surface ?? mentions.flatMap((mention) => mention.match(anyModuleSurface) ?? [])[0];
+    if (!matched || !shown) return;
     this.#shows = true;
-    const bindings = node.importClause?.namedBindings;
-    const named =
-      bindings && ts.isNamedImports(bindings)
-        ? bindings.elements
-            .filter((element) => !element.isTypeOnly)
-            .map((element) => (element.propertyName ?? element.name).text)
-        : [];
-    const shown = surface ?? named.find((name) => anyModuleSurfaces.has(name));
-    if (shown) this.#anyModule ??= `${shown} from ${specifier} shows the texts of any module its data names`;
+    this.#anyModule ??= `${shown} from ${specifier} shows the texts of any module its data names`;
   }
 
   #readCall(call: ts.CallExpression) {
+    const [first] = call.arguments;
+    if (call.expression.kind === ts.SyntaxKind.ImportKeyword && first && ts.isStringLiteralLike(first))
+      this.#readFramework(first.text, [this.#sourceFile.text]);
     const key = this.#keyOf(call);
     if (key) this.#shows = true;
     if (!key || this.#values.isWritten(key)) return;

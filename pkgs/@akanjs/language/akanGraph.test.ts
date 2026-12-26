@@ -385,6 +385,13 @@ export class MemoEndpoint extends endpoint(srv.memo, ({ mutation }) => ({
     expect(guardsOf(graphOf(starred, { "libs/shared/ui/index.ts": `export * from "@vendor/ui";\n` }))).toEqual([
       "guard:libs/util:Admin",
     ]);
+    for (const text of [
+      `${starred}// export * from "@libs/billing/srvkit";\n`,
+      `${starred}/*\n export * from "@vendor/admin";\n*/\n`,
+      `${starred}export const sample = 'export * from "@vendor/admin"';\n`,
+      `export /* every guard */ * from "@libs/util/srvkit";\n`,
+    ])
+      expect([text, guardsOf(graphOf(text))]).toEqual([text, ["guard:libs/util:Admin"]]);
     for (const ambiguous of [
       `${starred}export * from "@libs/billing/srvkit";\n`,
       `export * from "@vendor/admin";\n`,

@@ -227,14 +227,15 @@ export class RuntimeMarkerReach {
   }
 
   #importedFrom(absPath: string, local: string, seen: Set<string>): string | null {
-    for (const statement of this.#sourceOf(absPath)?.statements ?? []) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const { namedBindings } = statement.importClause ?? {};
-      const elements = namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : [];
-      const element = elements.find((candidate) => candidate.name.text === local);
-      const target = element ? this.#resolve(statement.moduleSpecifier.text, absPath) : null;
-      if (element && target)
-        return this.#exporterOf(target, (element.propertyName ?? element.name).text, seen) ?? target;
+    const source = this.#sourceOf(absPath);
+    for (const { kind, isType, specifier, default: whole, namespace, names } of source ? statementsIn(source) : []) {
+      if (kind !== "import") continue;
+      const named = whole === local ? { imported: "default", isType } : names?.find((name) => name.local === local);
+      if (!named && namespace !== local) continue;
+      if (isType || named?.isType) return typeOnly;
+      const target = this.#resolve(specifier, absPath);
+      if (!target || !named) return target;
+      return this.#exporterOf(target, named.imported, seen) ?? target;
     }
     return null;
   }
