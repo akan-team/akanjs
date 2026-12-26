@@ -3,8 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
-import { ModuleRecord } from "./moduleRecord";
-import type { NamedItem } from "./moduleSyntax";
+import { ModuleRecord } from "../util/moduleRecord";
+import type { NamedItem } from "../util/moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;
 type Census = Map<string, Map<string, Set<string>>>;

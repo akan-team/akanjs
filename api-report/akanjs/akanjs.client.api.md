@@ -134,6 +134,8 @@ export interface CsrStackEntry {
 
 export interface CsrState {
     transition: TransitionType;
+    responsiveTransition?: ResponsiveValue<TransitionType>;
+    previousPageStays?: PageConfig["previousPageStays"];
     topSafeArea: number;
     bottomSafeArea: number;
     topInset: number;
@@ -589,7 +591,8 @@ export interface PageCacheConfig {
 }
 
 export interface PageConfig {
-    transition?: TransitionType;
+    transition?: ResponsiveValue<TransitionType> | TransitionType;
+    previousPageStays?: "untilDrawn" | number;
     safeArea?: PageSafeAreaConfig;
     topInset?: ResponsiveInset | boolean | number;
     bottomInset?: ResponsiveInset | boolean | number;
@@ -819,10 +822,12 @@ export interface ResolvedRouteModule {
     definition?: RouteDefinition;
 }
 
-export interface ResponsiveInset extends Partial<{
-    [name in TailwindBreakpoint]: number;
+export type ResponsiveInset = ResponsiveValue<number>;
+
+export interface ResponsiveValue<Value> extends Partial<{
+    [name in TailwindBreakpoint]: Value;
 }> {
-    base: number;
+    base: Value;
 }
 
 export declare const Roboto: (_data: unknown) => null;
@@ -1630,6 +1635,11 @@ export declare const usePendingNavigation: () => PendingLocation | null;
 
 /** @internal */
 export declare const validatePageConfig: (routeKey: string, config?: PageConfig) => void;
+
+/** @internal */
+export declare const valuesByBreakpoint: <Value>(value: ResponsiveValue<Value>) => {
+    [bp in InsetBreakpoint]: Value;
+};
 
 /** @internal */
 export declare const webManifestHref: (basePath?: null | string) => string;

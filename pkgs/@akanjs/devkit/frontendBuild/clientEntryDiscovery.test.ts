@@ -65,6 +65,35 @@ describe("GraphClientEntryDiscovery", () => {
     );
   });
 
+  test("a bare import beside a branch for the phone app stays, however it is written", async () => {
+    const file = await tempDir();
+    await Bun.write(file("Aside.tsx"), '"use client";\nexport const Aside = () => null;\n');
+    await Bun.write(file("web.ts"), "export const web = 1;\n");
+    const branch = 'export const S = () => (process.env.AKAN_PUBLIC_RENDER_ENV === "ssr" ? web : null);\n';
+    const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
+    for (const [index, bare] of [
+      'import { web } from "./web";\nimport "./Aside";\n',
+      'import { web } from "./web"; import "./Aside";\n',
+      'import { web } from "./web";\nimport /* its styles */ "./Aside";\n',
+      'import { web } from "./web";\nimport {} from "./Aside";\n',
+    ].entries()) {
+      await Bun.write(file(`S${index}.tsx`), bare + branch);
+      expect([bare, await discovery.discover([file(`S${index}.tsx`)])]).toEqual([bare, [file("Aside.tsx")]]);
+    }
+  });
+
+  test("a `.ts` file with a generic arrow function is read as TypeScript, not as JSX", async () => {
+    const file = await tempDir();
+    await Bun.write(file("Card.tsx"), '"use client";\nexport const Card = () => null;\n');
+    await Bun.write(file("useOne.ts"), '"use client";\nexport const useOne = <T>(value: T) => value;\n');
+    await Bun.write(
+      file("parts.ts"),
+      'import { Card } from "./Card";\nimport { useOne } from "./useOne";\nexport const parts = <T>(value: T) => [Card, useOne, value];\n',
+    );
+    const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
+    expect(await discovery.discover([file("parts.ts")])).toEqual([file("Card.tsx")]);
+  });
+
   test("an entry moved into a folder, or to another extension, is found once the move is invalidated", async () => {
     const file = await tempDir();
     await Bun.write(file("S.tsx"), 'import "./ui/Chart";\nimport "./ui/Card";\n');
@@ -326,12 +355,13 @@ describe("GraphClientEntryDiscovery", () => {
 
   test("a client file with a default export or a star re-export stays an entry", async () => {
     const file = await tempDir();
-    await Bun.write(file("S.tsx"), 'import "./A";\nimport "./B";\nimport "./C";\n');
+    await Bun.write(file("S.tsx"), 'import "./A";\nimport "./B";\nimport "./C";\nimport "./D";\n');
     await Bun.write(file("A.ts"), '"use client";\nexport default function useA() {}\n');
+    await Bun.write(file("D.ts"), '"use client";export{useB}from"./B";export*from"./C";');
     await Bun.write(file("B.ts"), '"use client";\nexport * from "./C";\nexport const useB = () => null;\n');
     await Bun.write(file("C.ts"), '"use client";\nexport const C = () => null;\n');
     const discovery = new GraphClientEntryDiscovery({ barrelImports: [] }, (async () => null) as never);
-    expect(await discovery.discover([file("S.tsx")])).toEqual([file("A.ts"), file("B.ts"), file("C.ts")]);
+    expect(await discovery.discover([file("S.tsx")])).toEqual(["A", "B", "C", "D"].map((name) => file(`${name}.ts`)));
   });
 
   test("a page writing out an object's part reaches only that part's file under a route runtime, until the object moves it", async () => {

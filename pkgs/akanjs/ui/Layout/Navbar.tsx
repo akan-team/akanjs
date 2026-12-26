@@ -1,5 +1,15 @@
 "use client";
-import { cn, debugFrame, DEFAULT_TOP_INSET, type TransitionType, usePathCtx } from "akanjs/client";
+import {
+  cn,
+  debugFrame,
+  DEFAULT_TOP_INSET,
+  type InsetBreakpoint,
+  insetBreakpoints,
+  type PageState,
+  type TransitionType,
+  usePathCtx,
+  valuesByBreakpoint,
+} from "akanjs/client";
 import { type ReactNode, useLayoutEffect } from "react";
 import { BiChevronLeft, BiX } from "react-icons/bi";
 
@@ -20,6 +30,32 @@ export interface NavbarProps {
 }
 
 const closeIconTransitions = new Set<TransitionType>(["bottomUp", "scaleOut", "fade"]);
+const isClosing = (transition: TransitionType) => closeIconTransitions.has(transition);
+
+const widths: InsetBreakpoint[] = ["base", ...insetBreakpoints.map(([name]) => name)];
+const drawnFrom: { [bp in InsetBreakpoint]: [shown: string, hidden: string] } = {
+  base: ["block", "hidden"],
+  sm: ["sm:block", "sm:hidden"],
+  md: ["md:block", "md:hidden"],
+  lg: ["lg:block", "lg:hidden"],
+  xl: ["xl:block", "xl:hidden"],
+  "2xl": ["2xl:block", "2xl:hidden"],
+};
+
+//? By CSS where the transition follows the width: the server that draws the bar first does not know it.
+const BackIcon = ({ pageState }: { pageState?: PageState }) => {
+  const { transition = "none", responsiveTransition } = pageState ?? {};
+  if (!responsiveTransition) return isClosing(transition) ? <BiX /> : <BiChevronLeft />;
+  const types = valuesByBreakpoint(responsiveTransition);
+  const drawnWhere = (closing: boolean) =>
+    widths.map((name) => drawnFrom[name][isClosing(types[name]) === closing ? 0 : 1]).join(" ");
+  return (
+    <>
+      <BiX className={drawnWhere(true)} />
+      <BiChevronLeft className={drawnWhere(false)} />
+    </>
+  );
+};
 
 export const Navbar = ({
   back = false,
@@ -34,7 +70,6 @@ export const Navbar = ({
   const pathCtx = usePathCtx();
   const pathRoute = pathCtx.location?.pathRoute;
   const path = pathRoute?.path;
-  const BackIcon = closeIconTransitions.has(pathRoute?.pageState.transition ?? "none") ? BiX : BiChevronLeft;
   const registerFrameSlot = pathCtx.registerFrameSlot ?? (() => () => undefined);
   useLayoutEffect(() => {
     if (!path) return;
@@ -62,7 +97,7 @@ export const Navbar = ({
   const backButton =
     back === true ? (
       <Link.Back className="text-4xl" fallback={backFallback}>
-        <BackIcon />
+        <BackIcon pageState={pathRoute?.pageState} />
       </Link.Back>
     ) : (
       back

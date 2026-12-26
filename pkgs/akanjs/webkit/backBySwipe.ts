@@ -8,9 +8,13 @@ export const backBySwipe = (
   { history, location }: RouteState,
   { slideOut, comeBack }: { slideOut: () => void; comeBack: () => void },
 ) => {
+  const comeBackIfShown = () => {
+    if (history.current.locations[history.current.idx]?.entryId === location.entryId) comeBack();
+  };
   if (router.canGoBack()) {
     router.back();
-    void router.navigation().catch(comeBack);
+    //? With a page still on its way, a back gives that move up and leaves this one on screen.
+    void router.navigation().then(comeBackIfShown, comeBack);
     return;
   }
   if (NativeNavigation.isHome(location.pathRoute.path)) {
@@ -21,9 +25,6 @@ export const backBySwipe = (
   router.backOrFallback(undefined, { scrollToTop: false });
   //? Not counted yet, a navigation guard is still deciding, and the page waits for it where it is.
   if (router.navigationCount() !== moves) slideOut();
-  void router.navigation().then(() => {
-    const shown = history.current.locations[history.current.idx];
-    //? The first page may send the visitor straight back here, as a signed-out home does to its sign-in.
-    if (shown?.entryId === location.entryId) comeBack();
-  }, comeBack);
+  //? The first page may send the visitor straight back here, as a signed-out home does to its sign-in.
+  void router.navigation().then(comeBackIfShown, comeBack);
 };

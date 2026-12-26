@@ -3,8 +3,8 @@ import * as path from "node:path";
 import { Logger } from "akanjs/common";
 import ignore from "ignore";
 import type { App, Lib, Pkg } from "../command";
-import { importsHead } from "../transforms/moduleSyntax";
 import { FileSys } from "../util/fileSys";
+import { importCall, importsHead } from "../util/moduleSyntax";
 import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 import type { PackageJson, TsConfigJson } from "./types";
 
@@ -19,7 +19,6 @@ const isSkippedPath = (filePath: string) => {
 };
 const builtinModuleSet = new Set([...builtinModules, ...builtinModules.map((mod) => `node:${mod}`)]);
 const stripShebang = (source: string) => source.replace(/^#!.*(?:\r?\n|$)/, "");
-const importCall = /\bimport\s*\(/;
 
 const everyIsTypeOnly = (elements: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
   elements.length > 0 && elements.every((element) => element.isTypeOnly);
@@ -35,7 +34,7 @@ const importsIn = (sourceFile: ts.SourceFile) => {
       const bindings = node.importClause?.namedBindings;
       const isType =
         node.importClause?.isTypeOnly ||
-        (bindings && ts.isNamedImports(bindings) && everyIsTypeOnly(bindings.elements));
+        (!node.importClause?.name && bindings && ts.isNamedImports(bindings) && everyIsTypeOnly(bindings.elements));
       add(node.moduleSpecifier, !!isType);
     } else if (ts.isExportDeclaration(node)) {
       const clause = node.exportClause;

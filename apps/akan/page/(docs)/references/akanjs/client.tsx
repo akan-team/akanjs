@@ -126,10 +126,10 @@ export default page()
         }),
       },
       {
-        name: ["transitionTypes", "TransitionType"],
+        name: ["transitionTypes", "TransitionType", "ResponsiveValue"],
         desc: l.trans({
-          en: "The page transitions `.config({ transition })` takes.",
-          ko: "`.config({ transition })`가 받는 페이지 전환 목록입니다.",
+          en: "The page transitions `.config({ transition })` takes, and the type of a value per breakpoint.",
+          ko: "`.config({ transition })`가 받는 페이지 전환 목록과, breakpoint마다 두는 값의 타입입니다.",
         }),
       },
       {
@@ -666,11 +666,20 @@ export default page()
     const pageConfigRows = [
       {
         key: "transition",
-        type: '"none" | "fade" | "bottomUp" | "stack" | "scaleOut"',
+        type: '"none" | "fade" | "bottomUp" | "stack" | "scaleOut" | { base, sm?, md?, lg?, xl?, "2xl"? }',
         default: l.trans({ en: "by platform", ko: "플랫폼별" }),
         desc: l.trans({
-          en: "Enter animation. Nested routes use `stack` on iOS, `scaleOut` on Android, `none` elsewhere.",
-          ko: "들어올 때의 애니메이션입니다. 하위 route는 iOS에서 `stack`, Android에서 `scaleOut`, 그 밖에는 `none`입니다.",
+          en: "Enter animation, or one per breakpoint. Nested routes use `stack` on iOS, `scaleOut` on Android, `none` elsewhere.",
+          ko: "들어올 때의 애니메이션 하나, 또는 breakpoint마다 하나입니다. 하위 route는 iOS에서 `stack`, Android에서 `scaleOut`, 그 밖에는 `none`입니다.",
+        }),
+      },
+      {
+        key: "previousPageStays",
+        type: 'number | "untilDrawn"',
+        default: "2000",
+        desc: l.trans({
+          en: "In the app, with `none`: ms the page before stays usable on screen while this one is drawn. `untilDrawn` sets no limit.",
+          ko: "앱에서 `none`일 때, 이 페이지를 그리는 동안 이전 페이지를 쓸 수 있게 화면에 두는 시간(ms)입니다. `untilDrawn`은 제한이 없습니다.",
         }),
       },
       {
@@ -806,8 +815,8 @@ export default page()
         type: "boolean",
         default: "false",
         desc: l.trans({
-          en: 'On a layout, in a native app: the pages under it that turn without a transition (`transition: "none"`, a tab bar\'s pages) are drawn under one instance of it and of the layouts above it. Its render runs once for them, so path-dependent output belongs in a component reading `usePage()`. A sliding page keeps its own chain. Not inherited.',
-          ko: 'layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: "none"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 출력은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 chain을 따로 가집니다. 아래로 상속되지 않습니다.',
+          en: 'On a layout, in a native app: its pages that turn without a transition (`transition: "none"`, a tab bar\'s pages) share one instance of it and the layouts above it. Its render runs once for them, so output by path belongs in a `usePage()` component. A sliding page keeps its own chain, also after the window is turned. Not inherited.',
+          ko: 'layout에 두면 네이티브 앱에서 그 아래의 전환 없이 바뀌는 페이지들(`transition: "none"`, 탭 바의 페이지)이 이 layout과 그 위 layout들의 인스턴스 하나 아래에 그려집니다. layout의 render는 그 페이지들에 대해 한 번만 실행되므로, 경로에 따라 달라지는 출력은 `usePage()`를 읽는 컴포넌트에 둡니다. 밀려 들어오는 페이지는 자기 chain을 따로 가지며, 창 너비가 바뀌어도 그대로입니다. 아래로 상속되지 않습니다.',
         }),
       },
       {

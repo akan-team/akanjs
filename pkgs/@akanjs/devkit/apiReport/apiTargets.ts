@@ -1,4 +1,4 @@
-import { statementsIn } from "../transforms/moduleRecord";
+import { statementsIn } from "../util/moduleRecord";
 import { forEachChild, getModifiers, parseSource, resolvedFileOf, ts } from "../util/typescript";
 import { ApiDeclarationPrinter } from "./apiDeclarationPrinter";
 

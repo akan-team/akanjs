@@ -1,5 +1,5 @@
 "use client";
-import type { Location, PathRoute } from "akanjs/client";
+import type { CsrStackEntry, Location, PathRoute } from "akanjs/client";
 import { prefersReducedMotion } from "./prefersReducedMotion";
 
 type FramePageState = PathRoute["pageState"];
@@ -48,31 +48,50 @@ export class CsrSlide {
     return prefersReducedMotion();
   }
 
+  static #pageStates: ReadonlyMap<string, FramePageState> = new Map();
+  /** Hands over the page states the frame draws with: at the window's width, or as a slide under way began. */
+  static follow(pageStates: ReadonlyMap<string, FramePageState>) {
+    CsrSlide.#pageStates = pageStates;
+  }
+  //? By the path: an entry of the stack keeps the route it was made with, from before the window was turned.
+  static #stateOf({ path, pageState }: PathRoute) {
+    return CsrSlide.#pageStates.get(path) ?? pageState;
+  }
+
   static #stillEntryId: string | null = null;
   //? A replace moves as the page it replaces does: a tab that does not slide, switched to one that does, is still a
-  //? tab switch and changes in place. Every transition hook of the page it lands on reads the entry kept here.
+  //? tab switch and changes in place. Every transition hook of the page it lands on reads the entry kept here, so a
+  //? page switched in place does not slide in either when the window is turned before it is drawn.
   static settleMove(kind: "push" | "replace", from: Location, to: Location) {
     const isStill =
-      kind === "replace" &&
-      from.pathRoute.pageState.transition === "none" &&
-      to.pathRoute.pageState.transition !== "none";
+      CsrSlide.#turnsInPlace(to) || (kind === "replace" && CsrSlide.#stateOf(from.pathRoute).transition === "none");
     CsrSlide.#stillEntryId = isStill ? (to.entryId ?? null) : null;
     //? A tab that does not slide, switched in place of a page pushed on, takes that page's motion over: it swipes back
     //? and leaves as the screen it replaced would, while a tab switch itself stays in place. A tab kept mounted
     //? (`cache`) is a bottom tab, the root of its stack, so it takes nothing over and never swipes back.
     if (kind === "replace" && to.entryId && to.pathRoute.pageState.transition === "none") {
-      const motion = CsrSlide.#motionAt(from);
-      if (motion.transition === "none" || to.pathRoute.pageState.cache) CsrSlide.#motions.delete(to.entryId);
-      else CsrSlide.#motions.set(to.entryId, motion);
+      const route = CsrSlide.#routeOf(from);
+      const { transition, responsiveTransition } = CsrSlide.#stateOf(route);
+      const isStillAlways = transition === "none" && !responsiveTransition;
+      if (isStillAlways || to.pathRoute.pageState.cache) CsrSlide.#routes.delete(to.entryId);
+      else CsrSlide.#routes.set(to.entryId, route);
     }
     return isStill;
   }
+  /** Ends the hold of the last page switched in place: a browser's forward to it moves as the page does now. */
+  static release() {
+    CsrSlide.#stillEntryId = null;
+  }
 
-  static readonly #motions = new Map<string, Pick<FramePageState, "transition" | "gesture">>();
-  static #motionAt({ entryId, pathRoute: { pageState } }: Location) {
-    return (
-      (entryId && CsrSlide.#motions.get(entryId)) || { transition: pageState.transition, gesture: pageState.gesture }
-    );
+  /** The route an entry moves as, by its id, where it took the place of another page. */
+  static readonly #routes = new Map<string, PathRoute>();
+  static #routeOf({ entryId, pathRoute }: Location) {
+    return (entryId && CsrSlide.#routes.get(entryId)) || pathRoute;
+  }
+  static #motionAt(location: Location): Pick<FramePageState, "transition" | "gesture"> {
+    return CsrSlide.#isSeated(location)
+      ? { transition: "none", gesture: false }
+      : CsrSlide.#stateOf(CsrSlide.#routeOf(location));
   }
   /** How an entry moves: its own page's transition, or that of the page it took the place of. */
   static motionOf(location: Location) {
@@ -84,6 +103,40 @@ export class CsrSlide {
   }
   static isStill(entryId: string | undefined) {
     return !!entryId && entryId === CsrSlide.#stillEntryId;
+  }
+
+  static readonly #seats = new Map<string, boolean>();
+  /**
+   * Whether the page mounted under `key` is drawn beside others, under the layouts that keep. One whose transition
+   * follows the width stays where it was first drawn: moved in or out of them, it would mount again and lose its state.
+   */
+  static sharesLayout({ key, location }: Pick<CsrStackEntry, "key" | "location">) {
+    const { transition, responsiveTransition } = CsrSlide.#stateOf(CsrSlide.#routeOf(location));
+    if (!responsiveTransition) return transition === "none";
+    const id = CsrSlide.#seatIdOf(key);
+    const isShared = CsrSlide.#seats.get(id) ?? transition === "none";
+    CsrSlide.#seats.set(id, isShared);
+    return isShared;
+  }
+  /** Lets go of the seats of pages no longer mounted: opened again, one takes its seat by the width of then. */
+  static seatOnly(entries: Pick<CsrStackEntry, "key">[]) {
+    if (!CsrSlide.#seats.size) return;
+    const ids = new Set(entries.map(({ key }) => CsrSlide.#seatIdOf(key)));
+    for (const id of CsrSlide.#seats.keys()) if (!ids.has(id)) CsrSlide.#seats.delete(id);
+  }
+  static #seatIdOf(key: string) {
+    return key.replace(/^\d+:/, "");
+  }
+  //? A `cache` page is mounted under its path, whichever entry shows it.
+  static #isSeated({ entryId, pathRoute }: Location) {
+    return ((entryId && CsrSlide.#seats.get(entryId)) || CsrSlide.#seats.get(pathRoute.path)) ?? false;
+  }
+  static #turnsInPlace(location: Location) {
+    return location.pathRoute.pageState.transition === "none" || CsrSlide.#isSeated(location);
+  }
+  /** Whether a page on its way is switched in place, not slid in: as its move began, or by its transition now. */
+  static comesInPlace(location: Location) {
+    return CsrSlide.isStill(location.entryId) || CsrSlide.#turnsInPlace(location);
   }
 
   //? A stack can hold more than one page marked prev, such as a tab kept drawn under a page pushed on a page pushed on

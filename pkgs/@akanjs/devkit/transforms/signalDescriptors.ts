@@ -1,8 +1,8 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { readModuleSource } from "../util/moduleSource";
 import { ChildChannel } from "./childChannel";
 import { MacroStandIn } from "./macroStandIn";
-import { readModuleSource } from "./moduleSource";
 
 type ScopeDescriptors = Record<string, string>;
 

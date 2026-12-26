@@ -176,9 +176,7 @@ pkgs/@akanjs/code/tools/akanCodePlugins.test.ts
 pkgs/@akanjs/code/tools/mcpClientLifetime.test.ts
   clocks 3 -- held when the count came in
 pkgs/@akanjs/code/tui/CodeTuiCommandRunner.ts
-  cycles 1
 pkgs/@akanjs/code/tui/CodeTuiCommands.ts
-  cycles 1
 pkgs/@akanjs/devkit/akanApp/devBackend.ts
   casts 2
 pkgs/@akanjs/devkit/cloud/cloudApi.test.ts
@@ -186,9 +184,7 @@ pkgs/@akanjs/devkit/cloud/cloudApi.test.ts
 pkgs/@akanjs/devkit/cloud/cloudApi.ts
   casts 1
 pkgs/@akanjs/devkit/cloud/constants.ts
-  cycles 1
 pkgs/@akanjs/devkit/cloud/globalConfig.ts
-  cycles 1
 pkgs/@akanjs/devkit/cloud/updatePackUpload.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/command/commandBuilder.ts
@@ -252,13 +248,11 @@ pkgs/@akanjs/devkit/preview/PreviewView.ts
 pkgs/@akanjs/devkit/preview/previewStepRunner.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/routeAnalysis/routeSourceValidator.ts
-  casts 1
 pkgs/@akanjs/devkit/routeAnalysis/runtimeModuleFacts.ts
   casts 1
 pkgs/@akanjs/devkit/transforms/browserDirnamePlugin.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/transforms/moduleSyntax.test.ts
-  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/transforms/objectModule.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/transforms/routeRuntime.ts
@@ -271,6 +265,8 @@ pkgs/@akanjs/devkit/transforms/signalDescriptors.test.ts
   waits 1 -- held when the count came in
 pkgs/@akanjs/devkit/util/boundedChild.test.ts
   clocks 1 -- held when the count came in
+pkgs/@akanjs/devkit/util/moduleSyntax.test.ts
+  clocks 1
 pkgs/@akanjs/devkit/workspace/codegenLock.test.ts
   clocks 3 -- held when the count came in
 pkgs/@akanjs/devkit/workspace/gitHooks.test.ts
@@ -356,21 +352,17 @@ pkgs/@akanjs/native/packages/cli/test/windows-installer.test.ts
 pkgs/@akanjs/native/packages/core/src/acl.ts
   casts 4
 pkgs/@akanjs/native/packages/core/src/args.ts
-  cycles 1
 pkgs/@akanjs/native/packages/core/src/errors.ts
-  cycles 1
 pkgs/@akanjs/native/packages/core/src/files.ts
   casts 2
 pkgs/@akanjs/native/packages/core/src/kernel.ts
   casts 12
-  cycles 1
 pkgs/@akanjs/native/packages/core/src/plugin.ts
 pkgs/@akanjs/native/packages/core/src/pluginCalls.ts
   casts 2
 pkgs/@akanjs/native/packages/core/src/pluginListen.ts
   casts 2
 pkgs/@akanjs/native/packages/core/src/protocol.ts
-  cycles 1
 pkgs/@akanjs/native/packages/core/src/runtime.ts
   casts 8
 pkgs/@akanjs/native/packages/core/src/state.ts
@@ -530,13 +522,10 @@ pkgs/akanjs/common/trimSlashes.test.ts
 pkgs/akanjs/constant/cascadePaths.ts
   casts 1
 pkgs/akanjs/constant/constantReferenceIndex.ts
-  cycles 1
 pkgs/akanjs/constant/constantRegistry.ts
   casts 6
-  cycles 2
 pkgs/akanjs/constant/crystalize.ts
   casts 7
-  cycles 1
 pkgs/akanjs/constant/fieldConstraint.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/constant/fieldInfo.ts
@@ -558,7 +547,6 @@ pkgs/akanjs/constant/refNameClashes.ts
 pkgs/akanjs/constant/requestValue.ts
 pkgs/akanjs/constant/serialize.ts
   casts 17
-  cycles 2
 pkgs/akanjs/constant/textFieldChecks.ts
   casts 2 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/textFieldPaths.ts
@@ -908,9 +896,7 @@ pkgs/akanjs/ui/Data/ListContainer.tsx
   casts 1
 pkgs/akanjs/ui/Data/Pagination.tsx
 pkgs/akanjs/ui/Data/QueryMaker.tsx
-  cycles 1
 pkgs/akanjs/ui/Data/RefPicker.tsx
-  cycles 1
 pkgs/akanjs/ui/Data/TableList.tsx
   casts 1
 pkgs/akanjs/ui/Data/ViewActions.tsx
