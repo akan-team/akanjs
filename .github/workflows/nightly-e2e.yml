@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates soak host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -182,6 +182,26 @@ jobs:
       # The bundle gate runs in the Route JS budget and bundle size job of ci.yml.
       - run: bun run testGates --only=type,scaling,heap
         timeout-minutes: 20
+
+  # What a server still holds of a visitor who is gone. Linux only: its allocator and descriptors are a server's.
+  soak:
+    name: What a server keeps of its visitors
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' soak ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      # The signals it visits besides the app's are the shared lib's.
+      - run: bun run runAkan sync shared
+      - run: bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 10
+        env:
+          AKAN_PUBLIC_REPO_NAME: akanjs
+          AKAN_PUBLIC_SERVE_DOMAIN: example.com
+      - run: bun run testSoak
+        timeout-minutes: 25
 
   # Tests that skip themselves in ci.yml, whose hosts have neither the age CLI nor a synced app beside devkit's tests.
   host-bound:
@@ -692,6 +712,7 @@ jobs:
       - random-plans
       - desktop-e2e
       - gates
+      - soak
       - host-bound
       - packages-macos
       - docker-image
