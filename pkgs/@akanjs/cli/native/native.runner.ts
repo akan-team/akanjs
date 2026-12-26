@@ -2,11 +2,13 @@ import type { NativeEnv } from "@akanjs/devkit/akanConfig";
 import type { App } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
+  type MobilePlatform,
   NativeApp,
   NativeBuildFolder,
   type NativePlatform,
   NativePublicEnv,
   resolveMobileTargets,
+  StorePrivacy,
 } from "@akanjs/devkit/mobile";
 import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
 import { ApplicationRunner } from "../application/application.runner";
@@ -176,5 +178,9 @@ export class NativeRunner extends runner("native") {
           await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
         );
     });
+  }
+
+  async storePrivacyNote(app: App, platform: MobilePlatform) {
+    return await StorePrivacy.note(app, platform);
   }
 }

@@ -195,6 +195,30 @@ object AkanNativeVectors {
             check(got == c[1]) { "report time ${c[0]}: $got" }
         }
 
+        // What is kept of runs that ended badly (AkanNativeEndRules).
+        val ends = load("ends")
+        val endLimits = listOf("kept", "keptForMs", "repeatMs", "stack").map { ((ends["limits"] as? Map<*, *>)?.get(it) as? Number)?.toLong() }
+        val ownEndLimits = listOf(AkanNativeEndRules.KEPT.toLong(), AkanNativeEndRules.KEPT_FOR_MS, AkanNativeEndRules.REPEAT_MS, AkanNativeEndRules.STACK_LIMIT.toLong())
+        check(ownEndLimits == endLimits) { "end limits: $ownEndLimits" }
+        for (c in rows(ends, "stacks")) {
+            val got = AkanNativeEndRules.stack(List((c[1] as Number).toInt()) { c[0] as String }.joinToString("\n")).length
+            check(got == (c[2] as Number).toInt()) { "end stack $c: $got" }
+        }
+        for (c in rows(ends, "cases")) {
+            var kept = emptyList<AkanNativeEnd>()
+            for (step in (c[1] as List<*>).map { it as List<*> }) {
+                val now = (step[1] as Number).toLong()
+                when (step[0]) {
+                    "note" -> kept = AkanNativeEndRules.note(kept, AkanNativeEnd(AkanNativeEndKind.CRASH, step[2] as String, "at ${step[2]}", step[3] as String, "1", null, now))
+                    "sent" -> kept = AkanNativeEndRules.sent(kept, (step[2] as List<*>).map { (it as Number).toLong() }, now)
+                    else -> {
+                        val got = AkanNativeEndRules.toSend(kept, now).map { "${it.name} ${it.version} x${it.count} @${it.at}" }
+                        check(got == step[2]) { "end ${c[0]}: $got" }
+                    }
+                }
+            }
+        }
+
         // A missing or truncated file must not pass as fewer checks.
         for ((name, count) in AkanNativeVectorData.counts) if ((ran[name] ?: 0) != count) failures.add("$name: ${ran[name] ?: 0} of $count checks ran")
         if (AkanNativeVectorData.counts.isEmpty()) failures.add("no vectors in this build")

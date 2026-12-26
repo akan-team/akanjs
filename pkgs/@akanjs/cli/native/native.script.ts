@@ -1,5 +1,5 @@
 import { type App, script } from "@akanjs/devkit/command";
-import { DesktopServerStage } from "@akanjs/devkit/mobile";
+import { DesktopServerStage, type MobilePlatform } from "@akanjs/devkit/mobile";
 import { ApplicationRunner } from "../application/application.runner";
 import { ApplicationScript } from "../application/application.script";
 import { DevSupervisor } from "../application/devSupervisor";
@@ -100,6 +100,7 @@ export class NativeScript extends script("native", [NativeRunner, ApplicationScr
     await app.scanSync({ write });
     assertReleaseEnv("releaseIos", options.env ?? "main", allowLocalRelease);
     await this.nativeRunner.releaseIos(app, options);
+    if (!options.adHoc) await this.#tellStorePrivacy(app, "ios");
   }
   async releaseAndroid(
     app: App,
@@ -113,5 +114,10 @@ export class NativeScript extends script("native", [NativeRunner, ApplicationScr
     await app.scanSync({ write });
     assertReleaseEnv("releaseAndroid", options.env ?? "main", allowLocalRelease);
     await this.nativeRunner.releaseAndroid(app, format, options);
+    await this.#tellStorePrivacy(app, "android");
+  }
+  async #tellStorePrivacy(app: App, platform: MobilePlatform) {
+    const note = await this.nativeRunner.storePrivacyNote(app, platform);
+    if (note) app.logger.info(note);
   }
 }

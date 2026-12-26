@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { assembleApk, assembleBundleModule } from "../lib/apk.ts";
+import { assembleApk, assembleBundleModule, buildBundleArguments } from "../lib/apk.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { googleServicesXml } from "../lib/googleservices.ts";
@@ -549,10 +549,7 @@ async function buildBundle(b: AndroidBuild, linkArgs: string[], { key, dex, pack
       java.jdk.java,
       "-jar",
       await resolveBundletool(),
-      "build-bundle",
-      `--modules=${module}`,
-      `--output=${aab}`,
-      "--overwrite",
+      ...buildBundleArguments(module, aab, release ? join(obj, MAPPING_FILE) : null),
     ],
     { echo: false, env: java.env },
   );
