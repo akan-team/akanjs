@@ -68,6 +68,7 @@ export interface AkanNativeAndroidConfig {
     googleServices?: string;
     push?: NonNullable<AkanNativeConfig["push"]>["android"];
     autoplay?: boolean;
+    targetSdk?: 36 | 37;
     manifest?: string[];
     application?: string[];
     activity?: string[];
@@ -537,7 +538,7 @@ export interface LibScanResult extends ScanResult {
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
-export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export type PipelineActionName = "build" | "deploy" | "desktop-ota" | "docker" | "ota";
 

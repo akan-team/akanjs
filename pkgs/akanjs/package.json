@@ -31,6 +31,7 @@
     "./store": "./store/index.ts",
     "./store/agent": "./store/agent/index.ts",
     "./ui": "./ui/index.ts",
+    "./ui/Barcode": "./ui/Barcode/index.ts",
     "./ui/System/index.tsx": "./ui/System/index.tsx",
     "./ui/System/SSR.tsx": "./ui/System/SSR.tsx",
     "./ui/UiOverride/UiOverride.tsx": "./ui/UiOverride/UiOverride.tsx",
@@ -46,8 +47,10 @@
     "./client/native/badge": "./client/native/badge.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
     "./client/native/browser": "./client/native/browser.ts",
+    "./client/native/calendar": "./client/native/calendar.ts",
     "./client/native/camera": "./client/native/camera.ts",
     "./client/native/clipboard": "./client/native/clipboard.ts",
+    "./client/native/contact-picker": "./client/native/contact-picker.ts",
     "./client/native/contacts": "./client/native/contacts.ts",
     "./client/native/device": "./client/native/device.ts",
     "./client/native/dialog": "./client/native/dialog.ts",
@@ -77,6 +80,7 @@
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
+    "./client/native/store-review": "./client/native/store-review.ts",
     "./client/native/toast": "./client/native/toast.ts",
     "./client/native/tray": "./client/native/tray.ts",
     "./client/native/updates": "./client/native/updates.ts",
@@ -259,7 +263,8 @@
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
     "react-server-dom-webpack": "19.3.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "zxing-wasm": "^3.1.9"
   },
   "peerDependenciesMeta": {
     "@happy-dom/global-registrator": {
@@ -299,6 +304,9 @@
       "optional": true
     },
     "typescript": {
+      "optional": true
+    },
+    "zxing-wasm": {
       "optional": true
     }
   },

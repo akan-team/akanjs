@@ -245,8 +245,8 @@ refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of t
   30 to 60 minutes, which the page's `Server-Timing` gives, and one with an older id is answered with the next. Its text
   is cleaned of query strings, email addresses and credentials. A native app's bundled page, from another origin, gets
   its id by a `GET` from a shell origin (`app://localhost`, `https://app.localhost`), counted per address and sampled
-  like a page view, and its reports carry `shell`. With more than one gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a
-  secret, 32+ characters, the same on each) so each takes the others' ids.
+  like a page view, and its reports carry `shell`; kind `crash` is an earlier run that ended badly. With more than one
+  gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a secret, 32+ characters, the same on each) so each takes the others' ids.
 - **Not everything carries context, by design.** The primitive query fast path (an unauthenticated GET of a
   primitive with no args, guards or middlewares) skips it; the schedule adaptor's own `started/finished/error`
   lines wrap the traced handler from outside; gateway lines written outside a request have none. `akan logs
@@ -577,6 +577,8 @@ const config: AppConfig = {
   itself; `native: { desktop: { server: true } }` alone is a whole desktop app that carries its server. Defaults:
   the app's folder name for `appName` and `fileName`, an id made from the repository's and the app's names for
   `appId`, `0.0.1` and `1`.
+- **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
+  adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or

@@ -151,7 +151,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -247,6 +247,8 @@ export interface AkanNativeAndroidConfig {
   push?: NonNullable<AkanNativeConfig["push"]>["android"];
   /** Media plays with sound without a tap first, as it does on iOS and the desktop: a signage screen. */
   autoplay?: boolean;
+  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37 to try the next. */
+  targetSdk?: 36 | 37;
   /** XML at the `<manifest>` level; `${applicationId}` is replaced. */
   manifest?: string[];
   /** XML inside `<application>`. */

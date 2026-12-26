@@ -19,8 +19,10 @@ import { autostart } from "@akanjs/native/plugins/autostart";
 import { badge } from "@akanjs/native/plugins/badge";
 import { biometric } from "@akanjs/native/plugins/biometric";
 import { browser } from "@akanjs/native/plugins/browser";
+import { calendar } from "@akanjs/native/plugins/calendar";
 import { camera } from "@akanjs/native/plugins/camera";
 import { clipboard } from "@akanjs/native/plugins/clipboard";
+import { contactPicker } from "@akanjs/native/plugins/contact-picker";
 import { contacts } from "@akanjs/native/plugins/contacts";
 import { device } from "@akanjs/native/plugins/device";
 import { dialog } from "@akanjs/native/plugins/dialog";
@@ -1236,7 +1238,35 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     );
     const { contacts: phonesOnly } = await contacts.getContacts({ projection: { name: false } });
     assert(phonesOnly.length === book.length && phonesOnly.every((c) => c.name === null), "name left out");
-    return `${book.length} contacts, ${book.reduce((n, c) => n + c.phones.length, 0)} phones`;
+    assert(
+      book.every((c) => c.emails === undefined),
+      "emails not asked for",
+    );
+    const { contacts: withEmails } = await contacts.getContacts({ projection: { emails: true } });
+    assert(
+      withEmails.every((c) => c.emails?.every((e) => !!e.address) === true),
+      "emails",
+    );
+    return `${book.length} contacts, ${book.reduce((n, c) => n + c.phones.length, 0)} phones, ${withEmails.reduce((n, c) => n + (c.emails?.length ?? 0), 0)} emails`;
+  });
+
+  await check("contact-picker (validation only, its screens need a user)", async () => {
+    assert(isAkanNativeError(await rejects(contactPicker.addContact({ name: " " })), "INVALID_ARGS"), "name");
+    const pick = await rejects(contactPicker.pickContacts({ fields: [] }));
+    const canPick = contactPicker.isSupported("pickContacts");
+    assert(isAkanNativeError(pick, canPick ? "INVALID_ARGS" : "UNSUPPORTED"), "fields");
+    return canPick ? "pickContacts, addContact" : "addContact";
+  });
+
+  await check("calendar (validation only, its form needs a user)", async () => {
+    const start = Date.now();
+    const backwards = await rejects(calendar.addEvent({ title: "Dentist", start, end: start - 1 }));
+    assert(isAkanNativeError(backwards, "INVALID_ARGS"), "end before start");
+    assert(
+      isAkanNativeError(await rejects(calendar.addEvent({ title: " ", start, end: start })), "INVALID_ARGS"),
+      "title",
+    );
+    return calendar.implementation("addEvent");
   });
 
   await check("local-notifications", async () => {

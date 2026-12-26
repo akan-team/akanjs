@@ -502,7 +502,7 @@ describe("NativeConfig.build", () => {
     expect(config.plugins).toEqual([...BASE_PLUGINS, kiosk]);
   });
 
-  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture and Android autoplay", async () => {
+  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture, Android autoplay and its target", async () => {
     const root = await makeTempRoot();
     const { config } = NativeConfig.build({
       appPath: root,
@@ -510,7 +510,7 @@ describe("NativeConfig.build", () => {
         ...minimalTarget,
         permissions: [],
         deepLinks: undefined,
-        android: { autoplay: true },
+        android: { autoplay: true, targetSdk: 37 },
         desktop: {
           recovery: "reload",
           window: { fullscreen: true, skipTaskbar: true },
@@ -532,7 +532,12 @@ describe("NativeConfig.build", () => {
       webview2: "standalone",
       bin: root,
     });
-    expect(config.android).toEqual({ debugAppIdSuffix: ".debug", debugAppNameSuffix: " Dev", autoplay: true });
+    expect(config.android).toEqual({
+      debugAppIdSuffix: ".debug",
+      debugAppNameSuffix: " Dev",
+      autoplay: true,
+      targetSdk: 37,
+    });
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);

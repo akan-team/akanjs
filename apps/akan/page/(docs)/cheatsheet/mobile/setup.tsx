@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.",
-          ko: "준비할 기기 기능입니다. `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여섯 가지뿐입니다.",
+          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
         }),
       },
       {
@@ -243,17 +243,29 @@ export default page()
 
     const permissionRows = [
       {
+        permission: "barcode",
+        plugin: l.trans({
+          en: "None: `Scanner` and `useBarcode` use the page's camera",
+          ko: "없음. `Scanner`와 `useBarcode`가 페이지의 카메라를 씁니다",
+        }),
+        ios: l.trans({ en: "Camera usage text, on macOS too", ko: "카메라 사용 안내 문구 (macOS도)" }),
+        android: "`CAMERA`",
+      },
+      {
         permission: "camera",
         plugin: "`camera`",
         ios: l.trans({ en: "Camera and photo library usage texts", ko: "카메라·사진 보관함 사용 안내 문구" }),
         android: l.trans({
-          en: "None: the system camera and photo picker need no permission",
-          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다",
+          en: "None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`",
+          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다. `barcode`와 함께 쓰면 촬영할 때 `CAMERA`를 묻습니다",
         }),
       },
       {
         permission: "contacts",
-        plugin: l.trans({ en: "`contacts` (read-only)", ko: "`contacts` (읽기 전용)" }),
+        plugin: l.trans({
+          en: "`contacts`: the whole address book, read-only",
+          ko: "`contacts`. 주소록 전체 읽기 전용",
+        }),
         ios: l.trans({ en: "Contacts usage text", ko: "연락처 사용 안내 문구" }),
         android: "`READ_CONTACTS`",
       },
@@ -482,10 +494,34 @@ export default page()
             marks: byPermission,
           },
           {
+            name: "contact-picker",
+            desc: l.trans({
+              en: "Lets the user pick or add a contact, with no permission.",
+              ko: "권한 없이 사용자가 연락처를 고르거나 추가하게 합니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "calendar",
+            desc: l.trans({
+              en: "Opens the user's calendar with a filled-in event, with no permission.",
+              ko: "권한 없이 내용을 채운 일정을 사용자의 캘린더에 엽니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "iap",
             desc: l.trans({
               en: "In-app purchase: StoreKit 2 and Play Billing.",
               ko: "인앱 결제입니다. StoreKit 2와 Play Billing을 씁니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "store-review",
+            desc: l.trans({
+              en: "The App Store's review sheet on iOS, called with `useStoreReview`.",
+              ko: "iOS에 App Store 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
             }),
             marks: byName,
           },
@@ -688,24 +724,24 @@ export default page()
         platform: "iOS",
         file: "<name>.app.dSYM, Widgets.appex.dSYM",
         use: l.trans({
-          en: "Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.",
-          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. 주소 하나는 `atos -o`로 읽습니다.",
+          en: "Xcode's Organizer finds a dSYM on the Mac by itself. For a frame `Shop + 0x460`, run `atos -o <dSYM> -offset 0x460`.",
+          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. `Shop + 0x460` 같은 프레임은 `atos -o <dSYM> -offset 0x460`으로 읽습니다.",
         }),
       },
       {
         platform: "Android",
         file: "mapping.txt",
         use: l.trans({
-          en: "Upload it to the release in Play Console, or run the SDK's `retrace mapping.txt`.",
-          ko: "Play Console의 해당 릴리스에 올리거나, SDK의 `retrace mapping.txt`로 읽습니다.",
+          en: "An AAB brings it to Play Console. For an APK run `retrace mapping.txt`, or a lambda of yours may show as an Akan class.",
+          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다. 그 전에는 앱의 람다가 Akan의 클래스 이름으로 보일 수 있습니다.",
         }),
       },
       {
         platform: l.trans({ en: "macOS, Windows, Linux", ko: "macOS, Windows, Linux" }),
         file: ".dylib.dSYM, .pdb, .so.debug",
         use: l.trans({
-          en: "`atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
-          ko: "macOS는 `atos`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
+          en: "`atos -o <dSYM> -offset 0x460` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
+          ko: "macOS는 `atos -o <dSYM> -offset 0x460`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
         }),
       },
     ];
@@ -2096,15 +2132,15 @@ akan release-ios myapp --target default --env main`}
               {l.trans({
                 en: (
                   <span>
-                    A build machine names its certificate and profiles in the environment, and the signing is found
-                    without them otherwise. A path is relative to the app folder; <code>_WIDGETS_PROFILE</code> is for
-                    an app with widgets:
+                    A build machine names its certificate and a folder of profiles in the environment; without them the
+                    signing is found on the Mac. The folder, relative to the app's, holds one profile for the app and
+                    one for each extension, such as widgets, and each is found by its bundle id:
                   </span>
                 ),
                 ko: (
                   <span>
-                    빌드 머신은 인증서와 프로필을 환경 변수로 적습니다. 적지 않으면 맞는 서명을 찾습니다. 경로는 앱 폴더
-                    기준이고, <code>_WIDGETS_PROFILE</code>은 위젯이 있는 앱만 씁니다:
+                    빌드 머신은 인증서와 프로필 폴더를 환경 변수로 적습니다. 적지 않으면 Mac에서 맞는 서명을 찾습니다.
+                    폴더 경로는 앱 폴더 기준이고, 앱과 위젯 같은 확장마다 프로필을 하나씩 넣어 두면 번들 id로 찾습니다:
                   </span>
                 ),
               })}
@@ -2114,8 +2150,7 @@ akan release-ios myapp --target default --env main`}
               title="Terminal"
               language="bash"
               code={`export AKAN_NATIVE_IOS_IDENTITY="Apple Distribution: Acme Inc. (ABCDE12345)"
-export AKAN_NATIVE_IOS_PROFILE=secrets/shop.mobileprovision
-export AKAN_NATIVE_IOS_WIDGETS_PROFILE=secrets/shop-widgets.mobileprovision`}
+export AKAN_NATIVE_IOS_PROFILES=secrets/ios-profiles`}
             />
           </Docs.Description>
         </Scroll.Slide>

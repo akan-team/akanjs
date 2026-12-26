@@ -93,6 +93,7 @@ export interface AkanNativeConfig {
     };
     android?: {
         minWebViewVersion?: number;
+        targetSdk?: 36 | 37;
         autoplay?: boolean;
         debugAppIdSuffix?: string;
         debugAppNameSuffix?: string;
@@ -346,6 +347,7 @@ export interface IosSigning {
     identity?: string;
     provisioningProfile?: string;
     widgetsProvisioningProfile?: string;
+    provisioningProfiles?: string;
     teamId?: string;
     distribution?: "ad-hoc" | "app-store";
 }

@@ -31,6 +31,7 @@ export const nativeKeys = {
     "googleServices",
     "push",
     "autoplay",
+    "targetSdk",
     "manifest",
     "application",
     "activity",

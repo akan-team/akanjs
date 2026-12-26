@@ -3,6 +3,10 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+export interface AskForReviewOptions {
+    minDays?: number;
+}
+
 export interface BootCsrOptions {
     dictionaries?: Record<string, string>;
     bootReads?: boolean;
@@ -80,6 +84,11 @@ export interface McpHostContext {
 export interface ScreenScopeItem {
     id: string;
     label?: string;
+}
+
+export interface StoreReviewOptions {
+    appStoreId?: string;
+    ask?: () => Promise<unknown>;
 }
 
 export interface VisualViewportFrame {
@@ -194,6 +203,16 @@ export declare const usePageLocation: () => {
 export declare const usePageTool: ({ name, model, page, lastPage, total, onSelect }: PageToolOptions) => (args_0: number) => Promise<void>;
 
 export declare const useScreenScope: ({ id, kind, label, items }: ScreenScopeOptions) => string;
+
+export declare const useStoreReview: ({ appStoreId, ask }?: StoreReviewOptions) => {
+    askForReview: ({ minDays }?: AskForReviewOptions) => Promise<{
+        asked: boolean;
+    }>;
+    openStorePage: () => Promise<{
+        opened: boolean;
+    }>;
+    canOpenStorePage: boolean;
+};
 
 export declare const useThrottle: <Args extends unknown[], Return>(func: (...args: Args) => Return, delay?: number, deps?: unknown[]) => (...args: Args) => void;
 
