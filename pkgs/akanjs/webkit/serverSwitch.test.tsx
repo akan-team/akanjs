@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import { getServerOrigin, resetEnvCache } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { SerializedSignal } from "akanjs/signal";
+import { useState } from "react";
 import { FetchClient } from "../fetch/client/fetchClient";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
@@ -268,6 +269,18 @@ describe("a CSR client that changes server", () => {
       expect(text()).toBe(`room at ${home}`);
       await closeFrame();
     }
+  });
+
+  test("the page of another server at the same address starts anew, with nothing of the last one's in it", async () => {
+    let drafts = 0;
+    const Draft = () => {
+      const [draft] = useState(() => ++drafts);
+      return <main>draft {draft}</main>;
+    };
+    const { text, stack } = mount("/en/draft", [{ segment: "draft", draw: () => <Draft /> }]);
+    await drawnWithin(300);
+    await settled(client.setServerOrigin(team, { jwt: tokenOf(team), href: "/draft" }));
+    expect([text(), stack()]).toEqual(["draft 2", ["/en/draft"]]);
   });
 
   test("a page let in on one server is asked again on the next, each time the visitor comes back to it", async () => {

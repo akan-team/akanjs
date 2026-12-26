@@ -104,6 +104,17 @@ describe("a page whose transition follows the width", () => {
     expect([shown(frame).phase, motion(frame).moves]).toEqual(["idle", "none"]);
   });
 
+  test("goes on as it began when the window is turned while it slides away", async () => {
+    const frame = await openedAt(PHONE);
+    await goTo(frame, "/detail");
+    await press(() => client.router.back());
+    await drawnWithin(50);
+    frame.turnTo(WIDE);
+    expect([frame.text(), motion(frame).moves]).toEqual(["detail", "stack"]);
+    await drawnWithin(1000);
+    expect(frame.text()).toBe("home");
+  });
+
   test("is not slid in when the window is turned while the page before it waits for it", async () => {
     const frame = await openedAt(WIDE, homeAnd({ ...detail, drawsAfterMs: 800 }));
     await press(() => client.router.push("/detail"));
@@ -248,5 +259,18 @@ describe("under a layout that keeps", () => {
     await goBack(frame);
     await goTo(frame, "/detail", PHONE);
     expect([nodes(frame).length, play.mock.calls.length, motion(frame).moves]).toEqual([1, 0, "none"]);
+  });
+
+  test("so is one a link opened again because the page before it meant to leave", async () => {
+    const [home, page] = screens;
+    const frame = await openedAt(WIDE, [home, { ...page, drawsAfterMs: 100, config: { ...byWidth, cache: true } }]);
+    await act(async () => {
+      client.router.enterDeepLink("/detail");
+      client.router.replace("/elsewhere");
+    });
+    await drawnWithin(700);
+    expect([frame.text(), nodes(frame).length]).toEqual(["detail", 1]);
+    frame.turnTo(PHONE);
+    expect(motion(frame)).toEqual({ moves: "none", swipesBack: false });
   });
 });

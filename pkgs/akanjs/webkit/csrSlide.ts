@@ -125,7 +125,7 @@ export class CsrSlide {
     for (const id of CsrSlide.#seats.keys()) if (!ids.has(id)) CsrSlide.#seats.delete(id);
   }
   static #seatIdOf(key: string) {
-    return key.replace(/^\d+:/, "");
+    return key.replace(/^\d+:| \d+$/g, "");
   }
   //? A `cache` page is mounted under its path, whichever entry shows it.
   static #isSeated({ entryId, pathRoute }: Location) {
