@@ -914,7 +914,7 @@ receipt printer goes through `print` first.
 **A Bluetooth LE device is the page's**: `permissions: ["bluetooth"]`, then
 `scanDevices({ services: ["180d"] }, onDevices)` and `connectDevice(id, { reconnect: true })` from
 `akanjs/client/native/bluetooth`, whose `read` and `subscribe` give a `DataView`. A browser has only `pickDevice`, from a
-click; Windows, Safari and Firefox have none of it. A preview.
+click; Safari and Firefox have none of it. A preview.
 
 **An NFC tag is the page's**: `permissions: ["nfc"]`, then `nfc.readTag({ message })` and `nfc.writeTag({ records })` from
 `akanjs/client/native/nfc`, on phones and in Chrome on Android. A record is a `url`, a `text`, a `mime` or an `other`, and

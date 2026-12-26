@@ -60,7 +60,12 @@ export default page()
         }),
       },
       {
-        system: l.trans({ en: "Safari, Firefox, Windows apps", ko: "Safari, Firefox, Windows 앱" }),
+        system: "Windows",
+        find: "`scanDevices`",
+        asks: l.trans({ en: "Nothing", ko: "묻지 않습니다" }),
+      },
+      {
+        system: "Safari, Firefox",
         find: l.trans({ en: "None yet", ko: "아직 없음" }),
         asks: "—",
       },
@@ -106,8 +111,8 @@ export default page()
       },
       {
         lead: l.trans({
-          en: "`bond: true` pairs the device on Android and Linux.",
-          ko: "`bond: true`면 Android와 Linux에서 장치를 페어링합니다.",
+          en: "`bond: true` pairs the device on Android, Windows and Linux.",
+          ko: "`bond: true`면 Android, Windows, Linux에서 장치를 페어링합니다.",
         }),
         text: l.trans({
           en: "iOS and macOS ask by themselves when the app reads a protected value.",

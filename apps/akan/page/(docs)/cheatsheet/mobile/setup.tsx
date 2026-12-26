@@ -528,8 +528,8 @@ export default page()
           {
             name: "bluetooth",
             desc: l.trans({
-              en: "Finds Bluetooth LE devices and talks to them, on phones, Macs and Linux. A preview, brought by `bluetooth`.",
-              ko: "폰, Mac, Linux에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
+              en: "Finds Bluetooth LE devices and talks to them, on phones and desktops. A preview, brought by `bluetooth`.",
+              ko: "폰과 데스크톱에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
             }),
             marks: byPermission,
           },
