@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import { DateLocales } from "../transforms/dateLocales";
+import { ZonedDates } from "../transforms/zonedDates";
 import { CsrDevPaths } from "./csrDevPaths";
 import type { CsrDevContext } from "./csrDevTypes";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -98,6 +99,7 @@ export class CsrDevResolver {
       optimizeImports: this.#context.optimizeImports,
       plugins: [
         DateLocales.plugin(),
+        ZonedDates.plugin(this.#paths.root),
         CsrDevResolver.#prepassEntryOf(entryFiles),
         PagesBundleBuilder.createCssStubPlugin(),
       ],

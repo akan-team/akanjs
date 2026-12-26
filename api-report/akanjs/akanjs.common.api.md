@@ -100,6 +100,7 @@ export interface AkanI18nConfig {
     defaultLocale: string;
     locales: string[];
     localePrefix?: AkanLocalePrefix;
+    timeZone?: string;
 }
 
 /** @internal */

@@ -7,6 +7,7 @@ import { readModuleSource } from "../transforms/moduleSource";
 import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { ZonedDates } from "../transforms/zonedDates";
 import { allowsFastRefresh } from "./bundleDefine";
 import { CsrDevFactoryCheck } from "./csrDevFactoryCheck";
 import { CsrDevPaths } from "./csrDevPaths";
@@ -210,7 +211,11 @@ export class CsrDevModuleCompiler {
         //? down, and Bun's cjs output keeps `import.meta.env` and spells `import.meta.url` as this disk's `file://` path.
         define: { ...this.#context.define, "import.meta": "__akanMeta" },
         optimizeImports: this.#context.optimizeImports,
-        plugins: [DateLocales.plugin(), this.#registryPlugin(vendor, misses, macroOutputs)],
+        plugins: [
+          DateLocales.plugin(),
+          ZonedDates.plugin(this.#paths.root),
+          this.#registryPlugin(vendor, misses, macroOutputs),
+        ],
       });
     } catch (error) {
       if (vendor && error instanceof AggregateError) return await this.#withoutFailed(files, error);

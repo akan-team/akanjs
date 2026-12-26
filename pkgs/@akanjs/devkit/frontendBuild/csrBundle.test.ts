@@ -24,7 +24,7 @@ describe("CsrBundle.options", () => {
       `import { BuildTarget } from ${JSON.stringify(path.join(import.meta.dir, "buildTarget.ts"))};
 import { CsrBundle } from ${JSON.stringify(path.join(import.meta.dir, "csrBundle.ts"))};
 process.env.AKAN_PUBLIC_ENV = "debug";
-const app = { dist: { cwdPath: "dist" }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: process.env.AKAN_PUBLIC_ENV }) };
+const app = { dist: { cwdPath: "dist" }, workspace: { workspaceRoot: "." }, getPublicEnv: () => ({ AKAN_PUBLIC_ENV: process.env.AKAN_PUBLIC_ENV }) };
 const result = await Bun.build({ ...CsrBundle.options(BuildTarget.production(app as never)), entrypoints: ["./entry.ts"] });
 console.info(await result.outputs[0].text());
 `,

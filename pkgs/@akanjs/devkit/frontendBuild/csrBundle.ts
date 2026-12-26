@@ -4,6 +4,7 @@ import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
 import { DateLocales } from "../transforms/dateLocales";
 import { RuntimeImports } from "../transforms/runtimeImports";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
+import { ZonedDates } from "../transforms/zonedDates";
 import type { BuildTarget } from "./buildTarget";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 
@@ -21,6 +22,7 @@ export class CsrBundle {
       // A raw `.css` in the route graph is Tailwind source; the base artifact's compiled sheet is the only stylesheet.
       plugins: [
         DateLocales.plugin(),
+        ZonedDates.plugin(target.workspaceRoot),
         RuntimeImports.plugin(target),
         PagesBundleBuilder.createCssStubPlugin(),
         createBrowserDirnamePlugin(),

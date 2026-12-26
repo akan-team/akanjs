@@ -6,6 +6,7 @@ const CONFIG_KEYS = [
   "AKAN_PUBLIC_DEFAULT_LOCALE",
   "AKAN_PUBLIC_LOCALES",
   "AKAN_PUBLIC_LOCALE_PREFIX",
+  "AKAN_PUBLIC_TIME_ZONE",
   "AKAN_PUBLIC_IMAGE_SOURCES",
 ] as const;
 const ROUTE_KEYS = ["AKAN_PUBLIC_BASE_PATHS"] as const;
@@ -46,6 +47,7 @@ export class AppPublicEnv {
       AKAN_PUBLIC_DEFAULT_LOCALE: i18n.defaultLocale,
       AKAN_PUBLIC_LOCALES: i18n.locales.join(","),
       AKAN_PUBLIC_LOCALE_PREFIX: i18n.localePrefix ?? "always",
+      AKAN_PUBLIC_TIME_ZONE: i18n.timeZone ?? "",
       AKAN_PUBLIC_IMAGE_SOURCES: JSON.stringify(images.remotePatterns),
     };
   }

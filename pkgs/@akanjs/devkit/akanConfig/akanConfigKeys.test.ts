@@ -73,7 +73,7 @@ describe("AkanConfigKeys", () => {
         syncPageLibs: undefined,
         telemetry: undefined,
         images: { remotePatterns: [{ hostname: "*.example.com" }], maxQueue: 4 },
-        i18n: { locales: ["ko"], defaultLocale: "ko", localePrefix: "as-needed" },
+        i18n: { locales: ["ko"], defaultLocale: "ko", localePrefix: "as-needed", timeZone: "Asia/Seoul" },
         bin: { ffmpeg: {} },
         workers: { ocr: "srvkit/ocr.worker.ts" },
       }),
