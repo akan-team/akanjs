@@ -21,7 +21,8 @@ interface MessageEvent {
 }
 
 interface ClickEvent {
-  notification: { data: unknown; close: () => void };
+  action: string;
+  notification: { data: unknown; close: () => void; title?: string; actions?: unknown };
   stopImmediatePropagation: () => void;
   waitUntil: (promise: Promise<unknown>) => void;
 }
@@ -35,7 +36,8 @@ const runWorker = (
     visible = false,
     badgeState = null,
     maxActions = 2,
-  }: { visible?: boolean; badgeState?: unknown; maxActions?: number } = {},
+    serverSays = [200],
+  }: { visible?: boolean; badgeState?: unknown; maxActions?: number; serverSays?: number[] } = {},
 ) => {
   const clickListeners: ((event: ClickEvent) => void)[] = [];
   const pushListeners: ((event: PushEvent) => void)[] = [];
@@ -107,12 +109,21 @@ const runWorker = (
       },
     }),
   };
-  new Function("self", "importScripts", "firebase", "navigator", "caches", body)(
+  const told: { url: string; body: unknown; credentials: unknown }[] = [];
+  const fetch = async (url: string, { body, credentials }: { body: string; credentials: unknown }) => {
+    told.push({ url, body: JSON.parse(body), credentials });
+    const status = serverSays[told.length - 1] ?? 0;
+    if (!status) throw new TypeError("Failed to fetch");
+    return new Response(null, { status });
+  };
+  new Function("self", "importScripts", "firebase", "navigator", "caches", "fetch", "setTimeout", body)(
     self,
     () => undefined,
     firebase,
     navigator,
     caches,
+    fetch,
+    (run: () => void) => run(),
   );
   const push = async (payload: unknown) => {
     const pending: Promise<unknown>[] = [];
@@ -120,11 +131,12 @@ const runWorker = (
       listener({ data: { json: () => payload }, waitUntil: (promise) => pending.push(promise) });
     await Promise.all(pending);
   };
-  const click = async (data: unknown) => {
+  const click = async (data: unknown, action = "", { title, actions }: { title?: string; actions?: unknown } = {}) => {
     const pending: Promise<unknown>[] = [];
     let isStopped = false;
     const event: ClickEvent = {
-      notification: { data, close: () => undefined },
+      action,
+      notification: { data, title, actions, close: () => undefined },
       stopImmediatePropagation: () => {
         isStopped = true;
       },
@@ -150,7 +162,8 @@ const runWorker = (
     await drawInBackground(payload);
     return shown.splice(0);
   };
-  return { click, push, ask, draw, opened, posted, badges };
+  const drawn = () => shown.splice(0);
+  return { click, push, ask, draw, drawn, opened, posted, badges, told };
 };
 
 const configOf = () =>
@@ -295,6 +308,87 @@ describe("createFirebaseMessagingServiceWorker", () => {
     expect(await worker.draw(payload)).toEqual([["Mina", expect.objectContaining({ body: "Look", actions })]]);
     const plain = { data: { title: "Mina", body: "Look" } };
     expect((await worker.draw(plain))[0]?.[1]).not.toHaveProperty("actions");
+  });
+
+  describe("a button of a push that brought a ticket", () => {
+    const buttons = [
+      { id: "mute", title: "알림 끄기" },
+      { id: "reply", title: "답장", input: true },
+      { id: "see", title: "보기", opens: true },
+    ];
+    const answers = { url: "https://app.example/api/notification/answerPush", notSent: "보내지 못함" };
+    const data = (more = {}) => {
+      const pushed = { title: "Mina", url: "/chat/1", buttons: "chat", "akan.ticket": "signed", ...more };
+      return { url: "/chat/1", FCM_MSG: { data: pushed } };
+    };
+    const look = { title: "Mina", actions: [{ action: "mute", title: "알림 끄기" }] };
+    const answering = async (serverSays: number[], held: { answers?: typeof answers } = { answers }) => {
+      const worker = runWorker(createFirebaseMessagingServiceWorker(configOf()), [], { serverSays });
+      const drawn = await worker.ask({
+        type: pushButtonsPlace.message,
+        sets: [{ name: "chat", buttons }],
+        ...held,
+      });
+      return { ...worker, drawn: worker.drawn, says: drawn };
+    };
+    const opened = [`https://app.example/chat/1?${pushColdOpenParam}=1`];
+    const post = {
+      url: answers.url,
+      body: { ticket: "signed", button: "mute" },
+      credentials: "omit",
+    };
+
+    test("is told to the server without a window, and the page hears that this browser does so", async () => {
+      const worker = await answering([200]);
+      expect(worker.says).toEqual([["answers", "buttons:chat"]]);
+      await worker.click(data(), "mute", look);
+      expect({ told: worker.told, opened: worker.opened, drawn: worker.drawn() }).toEqual({
+        told: [post],
+        opened: [],
+        drawn: [],
+      });
+    });
+
+    test("is tried again while the server may still take it", async () => {
+      const worker = await answering([0, 425, 200]);
+      await worker.click(data(), "mute", look);
+      expect(worker.told).toEqual([post, post, post]);
+      expect(worker.drawn()).toEqual([]);
+    });
+
+    test("comes back to the tray when the server refuses it or is never reached", async () => {
+      for (const [serverSays, tries] of [
+        [[403], 1],
+        [[409], 1],
+        [[], 3],
+        [[503, 503, 503], 3],
+      ] as const) {
+        const worker = await answering([...serverSays]);
+        await worker.click(data(), "mute", look);
+        expect(worker.told).toHaveLength(tries);
+        expect(worker.opened).toEqual([]);
+        const back = { body: "보내지 못함: 알림 끄기", data: data(), actions: look.actions, icon: undefined };
+        expect(worker.drawn()).toEqual([["Mina", back]]);
+      }
+    });
+
+    test("opens the app when it says so, asks for a text, is not known, or brought no ticket", async () => {
+      for (const [action, more] of [
+        ["reply", {}],
+        ["see", {}],
+        ["gone", {}],
+        ["", {}],
+        ["mute", { "akan.ticket": undefined }],
+      ] as const) {
+        const worker = await answering([200]);
+        await worker.click(data(more), action, look);
+        expect({ action, told: worker.told, opened: worker.opened }).toEqual({ action, told: [], opened });
+      }
+      const without = await answering([200], {});
+      expect(without.says).toEqual([["buttons:chat"]]);
+      await without.click(data(), "mute", look);
+      expect({ told: without.told, opened: without.opened }).toEqual({ told: [], opened });
+    });
   });
 
   test("says it draws none in Safari, and answers no other message", async () => {

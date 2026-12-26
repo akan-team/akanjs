@@ -1,7 +1,8 @@
 "use client";
-import { st } from "@libs/shared/client";
+import { st, usePage } from "@libs/shared/client";
 import { useDevicePush } from "@libs/shared/webkit";
 import type { PushToken } from "@libs/util/webkit";
+import { getEnv } from "akanjs/base";
 import type { PushButtons } from "akanjs/client/native/push";
 
 interface InitializeProps {
@@ -10,8 +11,13 @@ interface InitializeProps {
   onPushToken?: (pushToken: PushToken) => Promise<void> | void;
 }
 export const Initialize = ({ buttons, onPushToken }: InitializeProps) => {
+  const { l } = usePage();
   useDevicePush({
     buttons,
+    answers: {
+      url: `${getEnv().serverHttpUri}/notification/answerPush`,
+      notSent: l("notification.answerNotSent"),
+    },
     onToken: async (pushToken) => {
       if (onPushToken) await onPushToken(pushToken);
       else await st.do.renewPushToken(pushToken);

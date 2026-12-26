@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
@@ -24,10 +25,13 @@ internal object ButtonNotification {
     private const val DRAWN = "akan.push"
     /** Firebase keeps keys starting with "gcm." out of the message's data. */
     private const val SET = "gcm.akan.buttons"
+    private const val TICKET = "akan.ticket"
+    private const val HELD_TICKET = "gcm.akan.ticket"
     /** What Firebase reads a notification message from. */
     private const val SHOW = "gcm.n.e"
     /** The tray keeps one for half a second after the answer whatever is posted. */
     private const val TRAY_MS = 1_000L
+    private const val RETURNED = "/not-sent"
     private val SHOWN = mapOf("title" to "gcm.n.title", "body" to "gcm.n.body", "tag" to "gcm.n.tag", "image" to "gcm.n.image")
 
     fun whole(message: RemoteMessage): RemoteMessage? {
@@ -37,10 +41,17 @@ internal object ButtonNotification {
         for ((key, name) in SHOWN) if (drawn.has(key)) extras.putString(name, drawn.getString(key))
         extras.putString(SHOW, "1")
         extras.putString(SET, drawn.optString("buttons"))
+        extras.getString(TICKET)?.let { extras.putString(HELD_TICKET, it) }
+        extras.remove(TICKET)
         return RemoteMessage(extras)
     }
 
     private fun setOf(message: RemoteMessage): String? = message.toIntent().extras?.getString(SET)
+
+    /** What lets this app answer the push without a page. */
+    fun ticketOf(message: RemoteMessage): String? = message.toIntent().extras?.getString(HELD_TICKET)
+
+    fun buttonsOf(context: Context, message: RemoteMessage): List<PushDrawnButton> = setOf(message)?.let { PushButtonSets.named(context, it) }.orEmpty()
 
     fun isOne(message: RemoteMessage): Boolean = setOf(message) != null
 
@@ -76,17 +87,23 @@ internal object ButtonNotification {
         }, TRAY_MS)
     }
 
-    fun draw(context: Context, message: RemoteMessage, channel: String, picture: Bitmap?) {
+    /** An answer nobody took, with its buttons to press again. A newer push may hold the slot by now, so it takes one of its own. */
+    fun giveBack(context: Context, message: RemoteMessage, slot: String, says: String) {
+        val channel = PushLook(context).channelAway(message.notification?.channelId)
+        draw(context, message, channel, null, if (slot.endsWith(RETURNED)) slot else slot + RETURNED, says)
+    }
+
+    fun draw(context: Context, message: RemoteMessage, channel: String, picture: Bitmap?, slot: String = slotOf(message), says: String? = null) {
         val shown = message.notification ?: return
         val look = PushLook(context)
         val messageId = message.messageId.orEmpty()
-        val slot = slotOf(message)
+        val text = says ?: shown.body
         val tap = look.openIntent(messageId, shown.title, shown.body, message.data) ?: return
-        val style = if (picture == null) NotificationCompat.BigTextStyle().bigText(shown.body)
+        val style = if (picture == null) NotificationCompat.BigTextStyle().bigText(text)
             else NotificationCompat.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?)
         val builder = NotificationCompat.Builder(context, channel)
             .setContentTitle(shown.title)
-            .setContentText(shown.body)
+            .setContentText(text)
             .setSmallIcon(look.smallIcon)
             .setLargeIcon(picture)
             .setStyle(style)
@@ -104,20 +121,33 @@ internal object ButtonNotification {
     }
 
     fun addButtons(context: Context, builder: NotificationCompat.Builder, message: RemoteMessage, look: PushLook, slot: String) {
-        val shown = message.notification ?: return
-        val messageId = message.messageId.orEmpty()
-        for (button in PushButtonSets.named(context, setOf(message) ?: return)) {
-            val open = look.openIntent(messageId, shown.title, shown.body, message.data) ?: return
-            // After the message's data, which so replaces none of them.
-            open.putExtra(PushLook.BUTTON, button.id).putExtra(PushLook.SLOT, slot).putExtra(PushLook.MARK, PushButtonSets.mark(context))
-            open.identifier = "$messageId/${button.id}"
-            // Android writes what was typed into the intent, so that one alone may be changed; it names this app's activity.
-            val changes = if (button.input == true && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else if (button.input == true) 0 else PendingIntent.FLAG_IMMUTABLE
-            val pending = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or changes)
-            val action = NotificationCompat.Action.Builder(0, button.title, pending)
+        val isAnswering = ticketOf(message) != null && PushButtonSets.answers(context) != null
+        for (button in buttonsOf(context, message)) {
+            val answers = isAnswering && button.opens != true
+            val pending = if (answers) PushAnswerReceiver.pending(context, message, button, slot)
+                else openIntent(context, message, button, slot, look)?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or changes(button)) } ?: return
+            val action = NotificationCompat.Action.Builder(0, button.title, pending).setAuthenticationRequired(answers && button.locked != true)
             if (button.input == true) action.addRemoteInput(RemoteInput.Builder(PushLook.TEXT).setLabel(button.title).build())
             builder.addAction(action.build())
         }
+    }
+
+    /** Android writes what was typed into the intent, so that one alone may be changed; it names this app's own class. */
+    fun changes(button: PushDrawnButton): Int = when {
+        button.input != true -> PendingIntent.FLAG_IMMUTABLE
+        Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
+        else -> 0
+    }
+
+    /** What a button that opens the app starts it with. */
+    fun openIntent(context: Context, message: RemoteMessage, button: PushDrawnButton, slot: String, look: PushLook = PushLook(context)): Intent? {
+        val shown = message.notification ?: return null
+        val messageId = message.messageId.orEmpty()
+        val open = look.openIntent(messageId, shown.title, shown.body, message.data) ?: return null
+        // After the message's data, which so replaces none of them.
+        open.putExtra(PushLook.BUTTON, button.id).putExtra(PushLook.SLOT, slot).putExtra(PushLook.MARK, PushButtonSets.mark(context))
+        open.identifier = "$messageId/$slot/${button.id}"
+        return open
     }
 
     private fun slotOf(message: RemoteMessage): String = message.notification?.tag ?: "akan.push:${message.messageId}"

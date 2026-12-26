@@ -37,7 +37,8 @@ import kotlin.concurrent.thread
  *   (capacitor-plugins-next PushNotificationsPlugin.java handleOnNewIntent). The launch tap waits for
  *   the first listener (C2).
  * - A push with buttons comes as a data message, which ButtonNotification draws; a pressed button is an "action" too,
- *   from a notification this app drew (PushPress).
+ *   from a notification this app drew (PushPress). One of a push that brought a ticket is answered without the app
+ *   (PushAnswering).
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
  *   notification of our own whose tap works the same way.
  * - With no page in front a message goes to the app's background page, if that has a handler for it, in a job: Firebase
@@ -111,7 +112,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     }
 
     override fun register(args: PushRegisterArgs, reply: AkanNativeReply<PushToken>) {
-        args.buttons?.let { PushButtonSets.hold(app, it) }
+        args.buttons?.let { PushButtonSets.hold(app, it, args.answers) }
         val messaging = messaging(reply) ?: return
         messaging.isAutoInitEnabled = true
         @Suppress("DEPRECATION") // the Task API; the suspending one is in kotlinx-coroutines-play-services
