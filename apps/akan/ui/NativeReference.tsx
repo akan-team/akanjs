@@ -72,19 +72,16 @@ interface NativeTableProps {
   items: NativeRow[];
 }
 
-const tableGrid = "grid grid-cols-6 items-center md:grid-cols-[minmax(0,1fr)_repeat(6,3.75rem)]";
+const tableGrid = "grid-cols-6 items-center md:grid-cols-[minmax(0,1fr)_repeat(6,3.75rem)]";
 
 export const NativeTable = ({ href, items }: NativeTableProps) => {
   const { l } = usePage();
   return (
     <div className="studio-lift my-5 rounded-2xl border border-foreground/8 bg-card/80 text-sm">
-      <div className={cn(tableGrid, "border-b border-foreground/8 px-2 py-2.5 md:px-4")}>
-        <span className="hidden md:block" />
+      <div className={cn(tableGrid, "hidden border-b border-foreground/8 px-4 py-2.5 md:grid")}>
+        <span />
         {nativePlatforms.map((platform) => (
-          <span
-            key={platform.key}
-            className="text-center text-[0.6875rem] font-bold whitespace-nowrap text-foreground sm:text-xs"
-          >
+          <span key={platform.key} className="text-center text-xs font-bold whitespace-nowrap text-foreground">
             {l.trans(platform)}
           </span>
         ))}
@@ -94,7 +91,7 @@ export const NativeTable = ({ href, items }: NativeTableProps) => {
           key={item.id}
           className={cn(
             tableGrid,
-            "gap-y-2 border-b border-foreground/6 px-2 py-3 transition-colors last:border-b-0 hover:bg-foreground/3 md:px-4 md:py-2.5",
+            "grid gap-y-2 border-b border-foreground/6 px-2 py-3 transition-colors last:border-b-0 hover:bg-foreground/3 md:px-4 md:py-2.5",
           )}
         >
           <div className="col-span-6 px-1 md:col-span-1 md:px-0 md:pr-4">
@@ -112,8 +109,11 @@ export const NativeTable = ({ href, items }: NativeTableProps) => {
             const name = nativePlatforms[idx] ? l.trans(nativePlatforms[idx]) : platform;
             const label = `${name}: ${l.trans(stateNames[state])}${reason ? `, ${l.trans(reason).replaceAll("`", "")}` : ""}`;
             return (
-              <span key={platform} className="flex justify-center">
+              <span key={platform} className="flex flex-col items-center gap-1">
                 <NativeMark state={state} label={label} />
+                <span aria-hidden className="text-[0.625rem] whitespace-nowrap text-foreground/60 md:hidden">
+                  {name}
+                </span>
               </span>
             );
           })}
