@@ -45,6 +45,8 @@ mod page_cursor;
 mod panels;
 #[cfg(target_os = "macos")]
 mod print;
+#[cfg(target_os = "macos")]
+mod print_pdf;
 mod dialog_args;
 mod accelerator;
 // Menu trees, roles and dock arguments of the Windows and Linux shells (unit tested everywhere).

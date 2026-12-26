@@ -4,6 +4,7 @@
 //!   print.open     → null when the dialog is closed, printed or not
 //!   print.send     {printer?,paper?,copies} → null when the queue has the job
 //!   print.pdf      {path,paper?} → null when the file is written
+//!   print.openFile → print_file.rs
 //!
 //! - WebKitGTK names a job after the app and takes no other name.
 //! - A PDF is a job for GTK's own printer for files. Its name is translated, so it is found by its backend.
@@ -85,6 +86,10 @@ pub fn async_op(id: u64, json_text: &str, windows: &crate::Windows) -> bool {
       let real: Vec<(String, bool)> = all.into_iter().filter(|p| !p.is_virtual).map(|p| (p.name, p.is_default)).collect();
       crate::reply(id, Ok(printers_answer(&real)));
     });
+  } else if op == "print.openFile" {
+    if let Err(e) = super::print_file::open(id, &cmd, windows) {
+      crate::reply(id, Err(e));
+    }
   } else if let Err(e) = run(id, op, &cmd, windows) {
     crate::reply(id, Err(e));
   }
@@ -165,7 +170,7 @@ fn run(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Strin
   }
 }
 
-fn cancel_dialog() {
+pub fn cancel_dialog() {
   let dialogs = gtk::Window::list_toplevels().into_iter().filter(|w| w.type_().name() == "GtkPrintUnixDialog");
   for dialog in dialogs.filter_map(|w| w.downcast::<gtk::Dialog>().ok()) {
     dialog.response(gtk::ResponseType::Cancel);

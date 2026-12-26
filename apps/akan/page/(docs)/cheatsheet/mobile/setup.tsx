@@ -686,16 +686,93 @@ export default page()
         ko: "`send`는 종이가 나왔을 때가 아니라 시스템이 작업을 받았을 때 끝납니다. 꺼진 프린터의 작업은 대기열에 남습니다. 시스템에 없는 이름은 `NOT_FOUND`입니다.",
       }),
       l.trans({
-        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.",
-        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
+        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used, and an iPhone's PDF is A4 or Letter by its region.",
+        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 쓰고, iPhone의 PDF는 지역에 따라 A4나 Letter입니다.",
+      }),
+      l.trans({
+        en: "An app waits up to 5 seconds for the pictures and fonts of what it prints, also for pictures no one scrolled to. What takes longer is missing on paper.",
+        ko: "앱은 인쇄할 부분의 그림과 글꼴을 5초까지 기다립니다. 스크롤해서 본 적 없는 그림도 마찬가지입니다. 더 오래 걸리는 것은 종이에 나오지 않습니다.",
+      }),
+      l.trans({
+        en: "Android prints every background, and text in its own colour. In an app with a dark theme, set dark text on white with `@media print`.",
+        ko: "Android는 배경을 모두 인쇄하고 글자도 제 색 그대로 인쇄합니다. 어두운 테마를 쓰는 앱은 `@media print`로 흰 바탕에 어두운 글자를 지정하세요.",
       }),
       l.trans({
         en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
         ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
       }),
       l.trans({
-        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
-        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
+        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` and `sendRaw` work in both.',
+        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 두 경우 모두 됩니다.',
+      }),
+    ];
+
+    const printColumns = [
+      { key: "desktop", label: l.trans({ en: "Desktop", ko: "데스크톱" }) },
+      { key: "iphone", label: "iPhone" },
+      { key: "android", label: "Android" },
+      { key: "browser", label: l.trans({ en: "Browser", ko: "브라우저" }) },
+    ];
+
+    const printGroups = [
+      {
+        label: l.trans({ en: "The page or one element", ko: "페이지 전체나 한 요소" }),
+        rows: [
+          {
+            name: "open",
+            desc: l.trans({ en: "The system's dialog", ko: "시스템의 대화상자" }),
+            marks: { desktop: true, iphone: true, android: true, browser: true },
+          },
+          {
+            name: "toPdf",
+            desc: l.trans({ en: "A PDF file", ko: "PDF 파일" }),
+            marks: { desktop: true, iphone: true, android: false, browser: false },
+          },
+          {
+            name: "printers · send",
+            desc: l.trans({ en: "Without asking", ko: "묻지 않고 인쇄" }),
+            marks: { desktop: true, iphone: false, android: false, browser: false },
+          },
+        ],
+      },
+      {
+        label: l.trans({ en: "A PDF or bytes of your own", ko: "가지고 있는 PDF나 바이트" }),
+        rows: [
+          {
+            name: "open({ file })",
+            desc: l.trans({ en: "The system's dialog", ko: "시스템의 대화상자" }),
+            marks: { desktop: true, iphone: true, android: true, browser: false },
+          },
+          {
+            name: "send({ file })",
+            desc: l.trans({ en: "Without asking", ko: "묻지 않고 인쇄" }),
+            marks: { desktop: true, iphone: false, android: false, browser: false },
+          },
+          {
+            name: "sendRaw",
+            desc: l.trans({ en: "In the printer's own language", ko: "프린터의 언어로" }),
+            marks: { desktop: true, iphone: false, android: false, browser: false },
+          },
+        ],
+      },
+    ];
+
+    const printFileNotes = [
+      l.trans({
+        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`.",
+        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다.",
+      }),
+      l.trans({
+        en: "A PDF keeps its own size, and is made smaller where it is larger than the paper. For a label, give `paper` the size of the label, without `margin`.",
+        ko: "PDF는 제 크기대로 인쇄되고, 용지보다 크면 줄어듭니다. 라벨이라면 `paper`에 라벨의 크기를 `margin` 없이 적으세요.",
+      }),
+      l.trans({
+        en: "`sendRaw` sends the bytes as they are: ESC/POS cuts the paper and opens the cash drawer, ZPL draws a label. An office printer prints such commands as stray characters.",
+        ko: "`sendRaw`는 바이트를 그대로 보냅니다. ESC/POS로는 용지를 자르고 돈통을 열고, ZPL로는 라벨을 그립니다. 사무용 프린터는 이런 명령을 엉뚱한 글자로 찍습니다.",
+      }),
+      l.trans({
+        en: "On Linux `send({ file })` and `sendRaw` need the `lp` command, from the package `cups-client`. Without it they answer `UNSUPPORTED`.",
+        ko: "Linux에서 `send({ file })`과 `sendRaw`에는 `cups-client` 패키지의 `lp` 명령이 필요합니다. 없으면 `UNSUPPORTED`로 답합니다.",
       }),
     ];
 
@@ -1746,8 +1823,8 @@ export default config;`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:",
-                  ko: "`native.plugins`에 `print`를 넣으면 페이지 전체나 그 안의 한 요소를 인쇄합니다. `open`은 시스템의 대화상자를 띄우고, 브라우저에서도 됩니다. 묻지 않고 인쇄하는 `send`와 파일을 쓰는 `toPdf`는 데스크톱 앱에서만 됩니다. 폰은 `UNSUPPORTED`로 답합니다:",
+                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements, on a phone as on a desktop:",
+                  ko: "`native.plugins`에 `print`를 넣으면 폰과 데스크톱에서 페이지 전체나 그 안의 한 요소를 인쇄합니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -1764,8 +1841,52 @@ export const usePrintReceipt = () => ({
   save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
 });`}
             />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A phone prints through its dialog alone: it has `open`, and an iPhone `toPdf` too. The rest answers `UNSUPPORTED`. Before you show a button, ask `print.isSupported("send")`, or `"openFile"` and `"sendFile"` for a PDF:',
+                  ko: '폰은 대화상자로만 인쇄합니다. `open`이 있고, iPhone에는 `toPdf`도 있습니다. 나머지는 `UNSUPPORTED`로 답합니다. 버튼을 보여 주기 전에 `print.isSupported("send")`로, PDF라면 `"openFile"`과 `"sendFile"`로 물어보세요:',
+                })}
+              </Docs.CodeText>
+            </div>
+            <Docs.Matrix
+              type={l.trans({ en: "Method", ko: "메서드" })}
+              columns={printColumns}
+              groups={printGroups}
+              markLabel={l.trans({ en: "Yes", ko: "됨" })}
+              emptyLabel={l.trans({ en: "No", ko: "안 됨" })}
+            />
             <ul className={bulletList}>
               {printNotes.map((note, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{note}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows:",
+                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/usePrintOrder.tsx"
+              code={`import { print } from "akanjs/client/native/print";
+
+const CUT = [0x1d, 0x56, 0x00]; // ESC/POS
+
+export const usePrintOrder = () => ({
+  invoice: (pdf: Blob) => print.open({ file: pdf, title: "Invoice" }),
+  label: (pdf: Blob) => print.send({ file: pdf, printer: "Labels", paper: { width: 62, height: 29 } }),
+  ticket: (order: string) =>
+    print.sendRaw({ printer: "Kitchen", data: new Uint8Array([...new TextEncoder().encode(order), ...CUT]) }),
+});`}
+            />
+            <ul className={bulletList}>
+              {printFileNotes.map((note, idx) => (
                 <li key={idx}>
                   <Docs.CodeText>{note}</Docs.CodeText>
                 </li>

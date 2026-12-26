@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { type NativePlatform, pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
+import { bytesToBase64 } from "../../../packages/core/src/args.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
 import { createDesktopPrint } from "../src/desktop.ts";
-import { printPage, withPrintJob } from "../src/job.ts";
+import { fileJob, rawJob } from "../src/file.ts";
+import { loaded, printPage, withPrintJob } from "../src/job.ts";
 
 const MARK = "data-akan-native-print";
 
@@ -15,11 +18,17 @@ const rejection = (p: Promise<unknown>) =>
   );
 
 describe("print plugin: the desktop", () => {
-  test("every desktop has all of it, the phones none, a browser the dialog", () => {
+  test("every desktop has all of it, an iPhone the sheet and the PDF, Android its dialog", () => {
     const plugin = { spec: "print", dir: `${import.meta.dir}/..`, manifest: manifest as never };
+    const methods = (os: NativePlatform) => pluginDecls([plugin], os).print;
     for (const os of ["macos", "windows", "linux"] as const)
-      expect(pluginDecls([plugin], os)).toEqual({ print: { methods: manifest.methods, events: [] } });
-    expect([pluginDecls([plugin], "ios"), pluginDecls([plugin], "android")]).toEqual([{}, {}]);
+      expect(methods(os)).toEqual({ methods: manifest.methods, events: [] });
+    expect(methods("ios")).toEqual({ methods: ["open", "openFile", "toPdf"], events: [] });
+    expect(methods("android")).toEqual({ methods: ["open", "openFile"], events: [] });
+  });
+
+  test("an app built before PDFs could be printed still takes the pages of today", () => {
+    expect(manifest.optional).toEqual(["openFile", "sendFile", "sendRaw"]);
   });
 
   test("a job reaches the shell with its defaults", async () => {
@@ -73,6 +82,144 @@ describe("print plugin: the desktop", () => {
   });
 });
 
+const PDF = new TextEncoder().encode("%PDF-1.4 stand-in");
+const ESC_POS = new Uint8Array([0x1b, 0x40, 0x00, 0xff, 0x1d, 0x56, 0x00]);
+const PRINTERS = [
+  { name: "Counter", isDefault: false },
+  { name: "Office", isDefault: true },
+];
+
+/** The plugin on `platform`, with a stand-in for `lp`: nothing here may reach a printer of this computer. */
+function printHost(platform: NodeJS.Platform, { lp = "/usr/bin/lp" as string | null, code = 0 } = {}) {
+  const jobs: { argv: string[]; bytes: Uint8Array }[] = [];
+  const run = async (argv: string[]) => {
+    jobs.push({ argv: argv.slice(0, -1), bytes: readFileSync(argv.at(-1) ?? "") });
+    return { code, stderr: code ? "lp: Error - scheduler not responding.\n" : "" };
+  };
+  const shellFiles: Uint8Array[] = [];
+  const answer = (op: string, args?: Record<string, unknown>) => {
+    if (typeof args?.path === "string") shellFiles.push(readFileSync(args.path));
+    if (op === "print.printers") return { printers: PRINTERS };
+    if (op === "print.queue") return { queue: args?.printer ? "Front_desk" : "Office_2" };
+    return null;
+  };
+  return { ...fakeHost(createDesktopPrint({ run, lp: () => lp, platform }), answer), jobs, shellFiles };
+}
+
+describe("print plugin: a PDF and raw bytes", () => {
+  test("a PDF reaches the shell as a file that is gone afterwards", async () => {
+    for (const platform of ["darwin", "win32"] as const) {
+      const host = printHost(platform);
+      const data = bytesToBase64(PDF);
+      expect(await host.call("openFile", { data })).toMatchObject({ ok: true });
+      const paper = { width: 80, height: 200 };
+      expect(await host.call("sendFile", { data, title: "Label", printer: "Counter", paper, copies: 2 })).toMatchObject(
+        {
+          ok: true,
+        },
+      );
+      expect(host.shell).toMatchObject([
+        { op: "print.openFile", args: { title: "Test" } },
+        {
+          op: "print.sendFile",
+          args: { title: "Label", printer: "Counter", paper: { ...paper, margin: 0 }, copies: 2 },
+        },
+      ]);
+      expect(host.shellFiles.map((bytes) => [...bytes])).toEqual([[...PDF], [...PDF]]);
+      expect(host.shell.some((call) => existsSync(String(call.args?.path)))).toBe(false);
+      expect(host.jobs).toEqual([]);
+    }
+  });
+
+  test("Linux gives lp the PDF, for the printer, the paper and the copies of the call", async () => {
+    const host = printHost("linux");
+    const data = bytesToBase64(PDF);
+    await host.call("sendFile", {
+      data,
+      title: "Label",
+      printer: "Counter",
+      paper: { width: 80, height: 200 },
+      copies: 2,
+    });
+    await host.call("sendFile", { data });
+    const lp = ["/usr/bin/lp", "-d"];
+    expect(host.jobs.map((job) => job.argv)).toEqual([
+      [...lp, "Counter", "-t", "Label", "-n", "2", "-o", "media=Custom.80x200mm"],
+      [...lp, "Office", "-t", "Test", "-n", "1"],
+    ]);
+    expect(host.jobs.map((job) => [...job.bytes])).toEqual([[...PDF], [...PDF]]);
+  });
+
+  test("raw bytes arrive unchanged, on a Mac under the name CUPS knows", async () => {
+    const data = bytesToBase64(ESC_POS);
+    const sent: Record<string, unknown> = {};
+    for (const platform of ["darwin", "linux"] as const) {
+      const host = printHost(platform);
+      await host.call("sendRaw", { data, printer: "Counter", title: "Order 7" });
+      await host.call("sendRaw", { data });
+      sent[platform] = host.jobs.map((job) => job.argv.slice(2));
+      expect(host.jobs.map((job) => [...job.bytes])).toEqual([[...ESC_POS], [...ESC_POS]]);
+    }
+    expect(sent).toEqual({
+      darwin: [
+        ["Front_desk", "-t", "Order 7", "-o", "raw"],
+        ["Office_2", "-t", "Test", "-o", "raw"],
+      ],
+      linux: [
+        ["Counter", "-t", "Order 7", "-o", "raw"],
+        ["Office", "-t", "Test", "-o", "raw"],
+      ],
+    });
+    const windows = printHost("win32");
+    await windows.call("sendRaw", { data, printer: "Counter" });
+    expect(windows.shell).toMatchObject([{ op: "print.raw", args: { printer: "Counter", title: "Test" } }]);
+    expect(windows.shellFiles.map((bytes) => [...bytes])).toEqual([[...ESC_POS]]);
+  });
+
+  test("without lp, without the printer or when lp fails, the call says so", async () => {
+    const data = bytesToBase64(ESC_POS);
+    const refused = async (host: ReturnType<typeof printHost>, args: Record<string, unknown>) => {
+      const { error } = (await host.call("sendRaw", { data, ...args })) as unknown as { error: { code: string } };
+      return error.code;
+    };
+    expect(await refused(printHost("linux", { lp: null }), {})).toBe("UNSUPPORTED");
+    const unknown = printHost("linux");
+    expect(await refused(unknown, { printer: "Kitchen" })).toBe("NOT_FOUND");
+    expect(unknown.jobs).toEqual([]);
+    expect(await refused(printHost("linux", { code: 1 }), {})).toBe("INTERNAL");
+  });
+
+  test("a job without bytes or with margins for a PDF never leaves", async () => {
+    const host = printHost("linux");
+    const data = bytesToBase64(PDF);
+    const invalid = { ok: false, error: { code: "INVALID_ARGS" } };
+    for (const args of [{}, { data: "" }, { data: "not base64!" }, { data: [1] }]) {
+      expect(await host.call("sendRaw", args)).toMatchObject(invalid);
+      expect(await host.call("openFile", args)).toMatchObject(invalid);
+    }
+    expect(await host.call("sendFile", { data, paper: { width: 80, height: 200, margin: 3 } })).toMatchObject(invalid);
+    expect([host.jobs, host.shell]).toEqual([[], []]);
+  });
+
+  test("the page hands over the bytes of whatever holds the PDF, and nothing that is not one", async () => {
+    const data = bytesToBase64(PDF);
+    expect(await fileJob({ file: PDF, title: "Label", copies: 2 })).toEqual({ data, title: "Label", copies: 2 });
+    expect(await fileJob({ file: new Blob([PDF]) })).toEqual({ data });
+    const late = new Uint8Array([...new TextEncoder().encode("\r\n"), ...PDF]);
+    expect(await fileJob({ file: late })).toEqual({ data: bytesToBase64(late) });
+    expect(rawJob({ data: ESC_POS, printer: "Counter" })).toEqual({ data: bytesToBase64(ESC_POS), printer: "Counter" });
+    const refused = [
+      fileJob({ file: ESC_POS }),
+      fileJob({ file: null as never }),
+      fileJob({ file: "invoice.pdf" as never }),
+      fileJob({ file: PDF, element: "#receipt" }),
+      Promise.try(() => rawJob({ data: new Uint8Array() })),
+      Promise.try(() => rawJob({ data: "^XA^XZ" as never })),
+    ];
+    for (const job of refused) expect(isAkanNativeError(await rejection(job), "INVALID_ARGS")).toBe(true);
+  });
+});
+
 class FakeElement {
   readonly attributes = new Map<string, string>();
   constructor(
@@ -96,7 +243,9 @@ class FakeSheet {
 
 describe("print plugin: the page", () => {
   const g = globalThis as Record<string, unknown>;
-  const before = { document: g.document, Element: g.Element, CSSStyleSheet: g.CSSStyleSheet, window: g.window };
+  const before = Object.fromEntries(
+    ["document", "Element", "CSSStyleSheet", "window", "HTMLImageElement"].map((name) => [name, g[name]]),
+  );
   const html = new FakeElement("html");
   const body = new FakeElement("body", html);
   const list = new FakeElement("list", body);
@@ -162,6 +311,34 @@ describe("print plugin: the page", () => {
     expect(isAkanNativeError(await rejection(withPrintJob({ element: gone }, print)), "NOT_FOUND")).toBe(true);
     expect(isAkanNativeError(await rejection(withPrintJob({ element: 3 as never }, print)), "INVALID_ARGS")).toBe(true);
     expect(printed).toBe(false);
+  });
+
+  test("a job waits for the pictures, the ones below the screen too, and for no longer than its limit", async () => {
+    class FakeImage extends EventTarget {
+      loading = "lazy";
+      complete = false;
+      end(type: "load" | "error") {
+        this.complete = true;
+        this.dispatchEvent(new Event(type));
+      }
+    }
+    g.HTMLImageElement = FakeImage;
+    g.document = { fonts: { ready: Promise.resolve() } };
+    const [shown, slow, broken] = [new FakeImage(), new FakeImage(), new FakeImage()];
+    shown.complete = true;
+    const root = { querySelectorAll: () => [shown, slow, broken] } as unknown as ParentNode;
+    let ready = false;
+    const waiting = loaded(root).then(() => {
+      ready = true;
+    });
+    broken.end("error");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect([ready, slow.loading]).toEqual([false, "eager"]);
+    slow.end("load");
+    await waiting;
+    const never = Object.assign(new FakeImage(), { querySelectorAll: () => [] });
+    await loaded(never as unknown as ParentNode, 1);
+    expect([never.loading, never.complete]).toEqual(["eager", false]);
   });
 
   test("the browser's dialog ends with afterprint, and a print() that does nothing is refused", async () => {
