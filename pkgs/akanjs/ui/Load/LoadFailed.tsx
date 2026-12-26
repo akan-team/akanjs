@@ -1,6 +1,7 @@
 "use client";
 import { Translator } from "akanjs/client";
 import { pageLocale } from "../../client/makePageProto";
+import { ReadRound } from "../../fetch/client/readRound";
 
 interface LoadFailedProps {
   error: unknown;
@@ -20,7 +21,7 @@ export const LoadFailed = ({ error, onRetry, retryText = "base.retry" }: LoadFai
       {onRetry ? (
         <button
           type="button"
-          onClick={onRetry}
+          onClick={ReadRound.anew(onRetry)}
           className="rounded-field border border-border px-3 py-1.5 text-xs font-medium text-foreground/70"
         >
           {Translator.translateByLocale(lang, retryText)}
