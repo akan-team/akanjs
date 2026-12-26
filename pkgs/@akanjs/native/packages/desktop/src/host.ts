@@ -23,6 +23,7 @@ import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
+import { forgetReminders } from "./notifications.ts";
 import { appDataDir, appGroupDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
@@ -596,6 +597,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
   onNativeEvent("pageLoad", forward);
   onNativeEvent("opened", forward);
   onNativeEvent("notification", forward);
+  const dataDir = appDataDir(boot.app.id);
+  onNativeEvent("init", () => void forgetReminders({ app: boot.app, appDataDir: dataDir, shell }, plugins));
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
@@ -620,7 +623,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       replacedBy: replacedBy(join(paths.resources, "boot.json"), boot.app),
       dev: boot.dev === true,
       devServer: devServerOf(boot.dev === true, shellConfig),
-      appDataDir: appDataDir(boot.app.id),
+      appDataDir: dataDir,
       appLocalDataDir: appLocalDataDir(boot.app.id),
       appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,

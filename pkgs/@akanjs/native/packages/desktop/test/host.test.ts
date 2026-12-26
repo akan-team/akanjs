@@ -3,10 +3,11 @@
 
 import { CFunction, type Pointer } from "bun:ffi";
 import { afterAll, describe, expect, jest, mock, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDesktopShortcuts } from "../../../plugins/shortcuts/src/desktop.ts";
+import { pendingStorePath } from "../src/notifications.ts";
 import * as paths from "../src/paths.ts";
 import type { DesktopPlugin, DesktopServerStatus } from "../src/plugin.ts";
 
@@ -63,7 +64,8 @@ mock.module("../src/ffi.ts", () => ({
 
 //? Bun reads the home folder once, as it starts: a server the host starts would keep its data in the real one.
 const dataDir = join(root, "server data");
-mock.module("../src/paths.ts", () => ({ ...paths, serverDataDir: () => dataDir }));
+const appData = join(root, "app data");
+mock.module("../src/paths.ts", () => ({ ...paths, appDataDir: () => appData, serverDataDir: () => dataDir }));
 
 const posted: Record<string, unknown>[] = [];
 (globalThis as unknown as { postMessage: (message: Record<string, unknown>) => void }).postMessage = (message) =>
@@ -231,6 +233,26 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
       }
     }
     expect(opened).toEqual([["/inbox"], []]);
+  });
+
+  test("the reminders of a version with local-notifications are gone before push could restore them", async () => {
+    const { startHost } = await import("../src/host.ts");
+    mkdirSync(appData, { recursive: true });
+    const store = pendingStorePath({ appDataDir: appData });
+    const found: string[] = [];
+    for (const id of ["push", "local-notifications"]) {
+      writeFileSync(store, "[]");
+      posted.length = 0;
+      const setup: DesktopPlugin["setup"] = (ctx) =>
+        void ctx.onNativeEvent("init", () => existsSync(store) && found.push(id));
+      startHost([{ id, methods: {}, setup }]);
+      await until(() => posted.length > 0);
+      frames.push(eventFrame({ type: "init" }));
+      if (!wakePtr) throw new Error("the host set no wake callback");
+      CFunction({ ptr: wakePtr, args: [], returns: "void" })();
+      await until(() => frames.length === 0);
+    }
+    expect(found).toEqual(["local-notifications"]);
   });
 
   test("a plugin finds the folder the app shares with its share sheet entry, and none in an app without one", async () => {
