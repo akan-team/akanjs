@@ -402,7 +402,10 @@ export interface AkanHistogramSample {
 export type AkanIpcMessage = {
     type: "error";
     message: string;
+    name?: string;
     stack?: string;
+    codes?: (null | string)[];
+    envFile?: string;
     pid?: number;
 } | {
     type: "file.resolve";
