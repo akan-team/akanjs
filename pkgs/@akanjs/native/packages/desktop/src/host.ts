@@ -8,10 +8,8 @@
 // - an uncaught exception ends the Worker silently (main is blocked) → catch everything
 
 import { JSCallback } from "bun:ffi";
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
-import { extname, join, sep } from "node:path";
-import { ID_FILE_REF } from "../../core/src/contract.ts";
+import { readFileSync, watch } from "node:fs";
+import { join } from "node:path";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
@@ -26,6 +24,7 @@ import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts
 import { createSecretStore } from "./secretStore.ts";
 import { createDesktopServer, createServerStatus, readServerManifest, type ServerManifest } from "./server.ts";
 import { MIGRATE_ENV_KEY } from "./serverData.ts";
+import { fileServing } from "./serving.ts";
 
 declare const self: Worker;
 
@@ -201,10 +200,10 @@ function hostBuiltins(host: {
   counters: HostCounters;
   windows: Set<number>;
   nativeListeners: NativeListeners;
-  fileIds: Set<string>;
+  served: ReadonlyMap<string, string | null>;
   dispatcher: () => Dispatcher;
 }): NonNullable<HostServices["builtins"]> {
-  const { acl, boot, shell, counters, windows, nativeListeners, fileIds } = host;
+  const { acl, boot, shell, counters, windows, nativeListeners, served } = host;
   return {
     // Page console forwarding (dev builds, WV-3): print, do not dispatch.
     //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
@@ -266,7 +265,7 @@ function hostBuiltins(host: {
         return {
           windows: windows.size,
           cancels: counters.cancels,
-          stats: { ...host.dispatcher().stats(), files: fileIds.size, nativeListeners: listeners },
+          stats: { ...host.dispatcher().stats(), files: served.size, nativeListeners: listeners },
         };
       }
       if (req.method === "echo" && boot.dev) {
@@ -275,43 +274,6 @@ function hostBuiltins(host: {
         return req.args;
       }
       throw new AkanNativeError("NOT_FOUND", `unknown host method ${req.method}`);
-    },
-  };
-}
-
-function fileServing(
-  native: Native,
-  reserved: ReturnType<typeof reservedDirs>,
-  fileIds: Set<string>,
-): Pick<HostServices, "registerFile" | "releaseFile"> {
-  return {
-    registerFile(path, mime) {
-      // L4: only regular files, and never the app's own storage (paths.ts reservedDirs).
-      const real = realpathSync(path);
-      if (!statSync(real).isFile()) throw new AkanNativeError("INVALID_ARGS", `${path} is not a file`);
-      const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + sep);
-      for (const { root, except } of reserved) {
-        const r = existsSync(root) ? realpathSync(root) : root;
-        if (inside(r, real) && !except.some((e) => inside(existsSync(e) ? realpathSync(e) : e, real))) {
-          throw new AkanNativeError("NOT_ALLOWED", `${path} is in the app's own storage and cannot be served`);
-        }
-      }
-      // ASCII letters and digits only: the route accepts no other id (kernel isFileRefId).
-      const ext = [...extname(path).slice(1)]
-        .filter((c) => ID_FILE_REF.extChars.includes(c))
-        .join("")
-        .slice(0, ID_FILE_REF.extMax);
-      const id = randomBytes(12).toString("base64url") + (ext ? `.${ext}` : "");
-      // The checked location, not the given path: a link along the path could change afterwards.
-      native.akan_native_register_file(cstr(id), cstr(real), cstr(mime));
-      fileIds.add(id);
-      return { url: `/__akan_native/file/${id}`, mime, size: statSync(real).size };
-    },
-    releaseFile(url) {
-      const id = /^(?:app:\/\/localhost)?\/__akan_native\/file\/([^/?#]+)$/.exec(url)?.[1];
-      if (id === undefined || native.akan_native_unregister_file(cstr(id)) !== 1) return false;
-      fileIds.delete(id);
-      return true;
     },
   };
 }
@@ -563,7 +525,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   const tracker = windowTracker();
   const counters: HostCounters = { gone: 0, cancels: 0 };
   /** FileRefs served now (K13). */
-  const fileIds = new Set<string>();
+  const served = new Map<string, string | null>();
 
   // Shell commands (window plugin, …) are answered by "shellReply" events.
   const shellCalls = createShellCalls((id, json) => native.akan_native_shell(BigInt(id), cstr(json)));
@@ -613,11 +575,18 @@ export function startHost(plugins: DesktopPlugin[]): void {
         counters,
         windows: tracker.windows,
         nativeListeners,
-        fileIds,
+        served,
         dispatcher: () => dispatcher,
       }),
       focusOrder: tracker.focusOrder,
-      ...fileServing(native, reservedDirs(boot.app.id), fileIds),
+      ...fileServing(
+        {
+          register: (id, path, mime) => native.akan_native_register_file(cstr(id), cstr(path), cstr(mime)),
+          unregister: (id) => native.akan_native_unregister_file(cstr(id)) === 1,
+        },
+        reservedDirs(boot.app.id),
+        served,
+      ),
       shell,
       deepLinkSchemes,
       externalSchemes: shellConfig.externalSchemes ?? [],
