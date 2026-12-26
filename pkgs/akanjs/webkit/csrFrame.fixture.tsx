@@ -8,12 +8,15 @@ import { setTestEnv } from "../ui/testHelpers.fixture";
 export interface Screen {
   segment: string;
   transition?: TransitionType;
-  guard?: () => void | Promise<void>;
+  /** Takes what the page declares, its `search` name. */
+  guard?: (args: never) => void | Promise<void>;
   /** Runs in the page's own render, before it draws. */
   body?: () => unknown;
   /** The page's own render, in place of its name. */
   draw?: () => ReactNode | Promise<ReactNode>;
   layout?: () => Promise<void>;
+  /** The guard of a layout over the page, which reads nothing of the address. */
+  layoutGuard?: () => void | Promise<void>;
   head?: Head | ((args: never) => Head | Promise<Head>);
   /** A query name the page declares, which its head and its render read. */
   search?: string;
@@ -26,6 +29,8 @@ export interface Screen {
 
 interface FrameOption {
   tabBarOn?: string;
+  /** Per segment, the one a deep link lays under it. */
+  stackOn?: { [segment: string]: string };
 }
 
 /** The CSR page stack under the real router, drawn as `CSR.Wrapper` draws it, on a clock the test moves. */
@@ -83,6 +88,15 @@ export const loadCsrFrame = async () => {
     },
   });
 
+  const guardedLayoutOf = (guard: () => void | Promise<void>) => {
+    const mod = client
+      .layout()
+      .guard(guard)
+      .render(({ children }) => <section>{children}</section>)
+      .toRouteModule();
+    return { kind: "layout", isAsync: true, render: mod.default, guard: mod.guard };
+  };
+
   const screenRouteOf = ({
     segment,
     transition = "none",
@@ -90,6 +104,7 @@ export const loadCsrFrame = async () => {
     body,
     draw,
     layout,
+    layoutGuard,
     head,
     search,
     cache,
@@ -111,7 +126,7 @@ export const loadCsrFrame = async () => {
     };
     const drawn = draw ?? (drawsAfterMs || body ? slowView : view);
     const chain = (search ? client.page().search(search, String) : client.page()) as ReturnType<typeof client.page>;
-    const mod = (guard ? chain.guard(guard) : chain)
+    const mod = (guard ? chain.guard(guard as () => void) : chain)
       .head(head as never)
       .render(drawn)
       .toRouteModule();
@@ -125,7 +140,10 @@ export const loadCsrFrame = async () => {
         Loading: loading,
         resolveHead: mod.generateHead ?? (() => mod.head),
       },
-      ...(layout ? { renderLayouts: [layoutRenderOf(layout)] } : {}),
+      renderLayouts: [
+        ...(layoutGuard ? [guardedLayoutOf(layoutGuard)] : []),
+        ...(layout ? [layoutRenderOf(layout)] : []),
+      ],
     } as unknown as PathRoute;
   };
 
@@ -138,7 +156,7 @@ export const loadCsrFrame = async () => {
   let unmountFrame: (() => void) | null = null;
 
   //? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
-  const mountFrame = (path: string, screens: Screen[], { tabBarOn }: FrameOption = {}) => {
+  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {} }: FrameOption = {}) => {
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
     const tabLayout = { render: () => null };
     const pathRoutes = screens
@@ -147,6 +165,10 @@ export const loadCsrFrame = async () => {
         tabBarOn ? ({ ...pathRoute, renderLayouts: [tabLayout] } as unknown as PathRoute) : pathRoute,
       );
     const routeGuide = guideOf(pathRoutes);
+    const routeManifest = {
+      routes: pathRoutes.map((pathRoute) => pathRoute.path),
+      stackOn: Object.fromEntries(Object.entries(stackOn).map(([over, under]) => [`/:lang/${over}`, `/${under}`])),
+    };
     const langGuide = routeGuide.children["/:lang"];
     if (langGuide) langGuide.notFoundRouteOf = notFoundRouteOf;
     const seen: { latest?: CsrContextType; shown: string[] } = { shown: [] };
@@ -157,7 +179,7 @@ export const loadCsrFrame = async () => {
       const [isLoaded, setIsLoaded] = useState(false);
       useEffect(() => {
         const canGoBack = () => values.history.current.idx > 0;
-        client.router.init({ type: "csr", lang: "en", router: { ...values.router, canGoBack } });
+        client.router.init({ type: "csr", lang: "en", routeManifest, router: { ...values.router, canGoBack } });
         setIsLoaded(true);
       }, []);
       useEffect(() => void seen.shown.push(values.location.pathname), [values.location.pathname]);

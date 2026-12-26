@@ -19,6 +19,7 @@ import { RouterMoves } from "./routerMoves";
 import type { PrefetchPriority, RefreshOptions } from "./rscNavigation";
 import { serverStepOf } from "./serverMove";
 import { TranslatorState } from "./translatorState";
+import { VisitorMove } from "./visitorMove";
 
 export interface RouteOptions {
   scrollToTop?: boolean;
@@ -54,6 +55,8 @@ export interface RouterInstance {
   prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
   /** A CSR app's: hears a `push`, `replace` or `back` as it is made, to lay it at the door of the guard that asked. */
   noteMove?: () => void;
+  /** A CSR app's: lays the pages under a deep link in the one move that opens it; without it each is opened in turn. */
+  laysUnder?: boolean;
   /** A CSR app's: makes the redirect to `href`, or drops one whose page has redirected already or was left. */
   makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
@@ -101,6 +104,7 @@ class Router {
     address: this.#address,
     moves: this.#moves,
     move: (kind, href, routeOptions) => this.#move(kind, href, routeOptions),
+    laysUnder: () => !!this.#instance.laysUnder,
   });
   #history = new RouterHistory({
     guards: this.#moves.guards,
@@ -168,10 +172,11 @@ class Router {
       this.postPathChange({ path, pathname, hash });
       return CsrRuntimeParams.carry(fullHref);
     };
-    const { noteMove, makeRedirect } = options.router;
+    const { noteMove, makeRedirect, laysUnder } = options.router;
     this.#instance = {
       noteMove,
       makeRedirect,
+      laysUnder,
       push: (href: string, routeOptions) => {
         this.#history.askedHref = null;
         return options.router.push(posted(href), routeOptions);
@@ -186,11 +191,12 @@ class Router {
           return made;
         }
         this.#history.askedHref = to;
+        const isPressed = VisitorMove.isPressed;
         // for avoiding set state while rendering in redirect
         return new Promise<void>((made) =>
           setTimeout(() => {
             if (this.#history.askedHref === to) this.#history.askedHref = null;
-            made(options.router.replace(to, routeOptions));
+            made(VisitorMove.as(isPressed, () => options.router.replace(to, routeOptions)));
           }, 0),
         );
       },
@@ -276,11 +282,15 @@ class Router {
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#moves.made += 1;
-    this.#instance.noteMove?.();
+    if (!this.#keepsPage(href, routeOptions)) this.#instance.noteMove?.();
     const moved = this.#instance[kind](href, routeOptions);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);
     return moved;
+  }
+  //? A shallow move writes the address of the page on screen and leaves it drawn, so it is no guard's refusal of it.
+  #keepsPage(href: string, routeOptions?: RouteOptions) {
+    return !!routeOptions?.shallow && this.#address.pathInfo(href).pathname === csrLocation.pathname;
   }
   /**
    * Asks `guard` before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward, the
