@@ -80,10 +80,15 @@ export class PreviewChrome {
     "apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji fonts-noto-cjk && rm -rf /var/lib/apt/lists/*",
   ];
 
-  static unavailableReason(engine: PreviewEngine = PreviewChrome.backend) {
+  static unavailableReason(engine: PreviewEngine = PreviewChrome.backend): string | undefined {
     if (PreviewChrome.isAvailable(engine)) return undefined;
-    if (engine === "webkit")
-      return `The webkit WebView backend exists only on macOS. Set ${PreviewChrome.backendEnvKey}=chrome and install a browser.`;
+    if (engine === "webkit") {
+      const isDeclared = process.env[PreviewChrome.backendEnvKey] === "webkit";
+      const remedy = isDeclared ? `Unset ${PreviewChrome.backendEnvKey}, which names it.` : "Use `--engine chrome`.";
+      return ["The webkit engine exists only on macOS.", remedy, PreviewChrome.unavailableReason("chrome")]
+        .filter(Boolean)
+        .join(" ");
+    }
     return [
       "The page preview needs a browser and this machine has none on PATH.",
       `Install one (${PreviewChrome.dockerRuns[0]}) or point ${PreviewChrome.pathEnvKey} at an existing Chrome.`,
