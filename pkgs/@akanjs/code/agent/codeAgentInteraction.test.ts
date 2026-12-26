@@ -170,7 +170,9 @@ describe("a session that suspends to ask", () => {
       await agent.waitForIdle();
       expect(all("approval_resolved").map(({ approved }) => approved)).toEqual([false, true]);
       expect(all("message").findLast(({ role }) => role === "user")).toMatchObject({
-        text: "The user approved the pending action. Retry it and continue.",
+        text: expect.stringContaining(
+          "The user approved this call of yours: write note.txt\nMake that `write` call again",
+        ),
         origin: { kind: "answer" },
       });
     } finally {
@@ -260,9 +262,9 @@ test("an answer for the session settles whatever else waits for the same command
     prompt: async () => {},
     onAwaiting: () => {},
   });
-  const one = interaction.requestApproval("c1", "bash", "run: echo one", ["echo"]);
-  const two = interaction.requestApproval("c2", "bash", "run: echo two", ["echo"]);
-  const list = interaction.requestApproval("c3", "bash", "run: ls", ["ls"]);
+  const one = interaction.requestApproval({ toolCallId: "c1", toolName: "bash", input: {} }, "run: echo one", ["echo"]);
+  const two = interaction.requestApproval({ toolCallId: "c2", toolName: "bash", input: {} }, "run: echo two", ["echo"]);
+  const list = interaction.requestApproval({ toolCallId: "c3", toolName: "bash", input: {} }, "run: ls", ["ls"]);
   const [first, second] = events.flatMap((event) => (event.type === "approval" ? [event.request.approvalId] : []));
 
   expect(await interaction.approve(first ?? "", true, "session")).toBe(true);

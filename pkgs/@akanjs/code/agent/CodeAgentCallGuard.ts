@@ -34,14 +34,14 @@ export class CodeAgentCallGuard {
     };
   }
 
-  async #refusal({ toolCallId, toolName, input }: ToolCallEvent) {
+  async #refusal(call: ToolCallEvent) {
     const { gate, interaction, canPrompt } = this.#options;
-    const verdict = gate.verdict(toolName, input);
+    const verdict = gate.verdict(call.toolName, call.input);
     if (verdict.block) return verdict.block;
-    if (!verdict.approval) return undefined;
+    if (interaction.takePermit(call) || !verdict.approval) return undefined;
     // Nobody to ask refuses the risky calls alone: a pod would otherwise deny every write it was created to make.
-    if (!canPrompt) return gate.unattendedRefusal(toolName, verdict);
-    const approved = await interaction.requestApproval(toolCallId, toolName, verdict.approval, verdict.remember);
+    if (!canPrompt) return gate.unattendedRefusal(call.toolName, verdict);
+    const approved = await interaction.requestApproval(call, verdict.approval, verdict.remember);
     return approved ? undefined : "The user declined this action.";
   }
 }
