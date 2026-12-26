@@ -16,12 +16,12 @@ export class TaskService extends serve(db.task, () => ({})) {
 
   async startTask(taskId: string) {
     const task = await this.getTask(taskId);
-    return task.start().save();
+    return await task.start().save({ refuseOverwrite: true });
   }
 
   async completeTask(taskId: string) {
     const task = await this.getTask(taskId);
-    return task.complete().save();
+    return await task.complete().save({ refuseOverwrite: true });
   }
 }
 `;

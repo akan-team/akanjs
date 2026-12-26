@@ -3,6 +3,7 @@ import { registerClientReference } from "react-server-dom-webpack/server.node";
 import { page } from "../../client/route/routeBuilders";
 import { router } from "../../client/router";
 import type { PagesContext } from "../worker/routeTreeBuilder";
+import { untilSent } from "./ssrSentPart.fixture";
 
 const clientReference = <Props,>(id: string, name: string) =>
   registerClientReference(
@@ -15,9 +16,6 @@ const clientReference = <Props,>(id: string, name: string) =>
 const LevelBoundary = clientReference<{ children?: ReactNode }>("rootlevel/levelBoundary", "RouteLevelBoundary");
 const RouterBridge = clientReference<object>("rootlevel/client", "RouterBridge");
 const UsesId = clientReference<object>("rootlevel/client", "UsesId");
-
-//? A busy CI Mac took longer than 40 ms to send the shell, and the failure then came before the first byte.
-const afterShellMs = 400;
 
 type UserLayout = (props: { children?: ReactNode }) => ReactNode | Promise<ReactNode>;
 
@@ -45,7 +43,7 @@ const withIds: UserLayout = ({ children }) => (
   </section>
 );
 const LateWidget = async () => {
-  await Bun.sleep(afterShellMs);
+  await untilSent("<i>widget loading</i>");
   throw new Error("root widget broke");
 };
 const plainPage = (id: string) => async () => ({ default: page().render(() => <p id={id}>page</p>) });
@@ -57,7 +55,7 @@ export const pages: PagesContext = {
   "./(bare)/bareids.tsx": plainPage("ids"),
   "./(late)/__root_layout.tsx": generatedRoot(
     async () => {
-      await Bun.sleep(afterShellMs);
+      await untilSent("<i>root loading</i>");
       throw new Error("root layout broke");
     },
     { loading: true },
@@ -74,7 +72,7 @@ export const pages: PagesContext = {
   "./(widget)/rootwidget.tsx": plainPage("widget"),
   "./(moved)/__root_layout.tsx": generatedRoot(
     async () => {
-      await Bun.sleep(afterShellMs);
+      await untilSent("<i>root loading</i>");
       return router.redirect("/elsewhere");
     },
     { loading: true },
@@ -82,7 +80,7 @@ export const pages: PagesContext = {
   "./(moved)/rootmoved.tsx": plainPage("moved"),
   "./(gone)/__root_layout.tsx": generatedRoot(
     async () => {
-      await Bun.sleep(afterShellMs);
+      await untilSent("<i>root loading</i>");
       return router.notFound();
     },
     { loading: true },

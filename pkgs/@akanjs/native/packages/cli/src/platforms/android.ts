@@ -52,7 +52,8 @@ export const SHELL_SRC = join(PACKAGE_ROOT, "native", "android", "src");
 export const MIN_SDK = 29;
 /** Chromium major: akanjs's page code uses iterator helpers (122); under it every call its fetch client makes throws. */
 export const MIN_WEBVIEW = 122;
-export const TARGET_SDK = TOOLCHAIN.android.compileSdk;
+export const targetSdk = (ctx: BuildContext): number =>
+  ctx.project.config.android?.targetSdk ?? TOOLCHAIN.android.targetSdks[0];
 export const ACTIVITY = "com.akanjs.runtime.AkanNativeActivity";
 
 export interface AndroidTools {
@@ -81,9 +82,9 @@ export function androidTools(): AndroidTools {
     log.warn(bt.warning);
     buildToolsWarned = true;
   }
-  const androidJar = join(sdk, "platforms", `android-${TARGET_SDK}`, "android.jar");
-  if (!existsSync(androidJar))
-    throw new ToolchainError(`${androidJar} missing: sdkmanager "platforms;android-${TARGET_SDK}"`);
+  const platform = `android-${TOOLCHAIN.android.compileSdk}`;
+  const androidJar = join(sdk, "platforms", platform, "android.jar");
+  if (!existsSync(androidJar)) throw new ToolchainError(`${androidJar} missing: sdkmanager "platforms;${platform}"`);
   return {
     sdk,
     androidJar,
@@ -155,7 +156,7 @@ export function androidManifest(
     android:versionCode="${app.build}"
     android:versionName="${xml(app.version)}">
 
-    <uses-sdk android:minSdkVersion="${MIN_SDK}" android:targetSdkVersion="${TARGET_SDK}" />
+    <uses-sdk android:minSdkVersion="${MIN_SDK}" android:targetSdkVersion="${targetSdk(ctx)}" />
     <uses-permission android:name="android.permission.INTERNET" />
 ${permissions.map((p) => `    <uses-permission android:name="${xml(p)}" />`).join("\n")}
 ${manifestXml.map((x) => `    ${x.replaceAll(`\${applicationId}`, appId)}`).join("\n")}

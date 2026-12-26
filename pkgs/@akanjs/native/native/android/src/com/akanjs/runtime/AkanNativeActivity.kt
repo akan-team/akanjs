@@ -411,6 +411,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
         //? Armed when the page starts, not when it finishes: a bundle stuck in a script never finishes loading.
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            pageStarted = true
             startReadyTimer()
         }
 
@@ -431,6 +432,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
             // subscriptions stop, so what arrives meanwhile waits for the next page (a renderer that
             // ends ends the document, architecture review stage 3).
             bridge.endDocument()
+            // A page in the background is the system's to free, and one that hung on trial was ended by readyTimeout.
+            if (!rendererEnded && (detail.didCrash() || view.windowVisibility == View.VISIBLE)) AkanNativeEnds.pageEnded(detail.didCrash())
             recreate()
             return true
         }
@@ -890,6 +893,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private var rendererProbe: Runnable? = null
 
+    private var rendererEnded = false
     private val readyTimeout = Runnable {
         if (!AkanNativeFeatures.UPDATES || !AkanNativeUpdates.onTrial) return@Runnable
         val (root, report) = AkanNativeUpdates.rollback()
@@ -901,7 +905,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         val probe = Runnable {
             if (answered) return@Runnable serveBundle(root)
             report?.let { AkanNativeUpdateReports.amend(it, AkanNativeUpdateReason.HANG) }
-            if (webView.webViewRenderProcess?.terminate() == true) return@Runnable
+            rendererEnded = webView.webViewRenderProcess?.terminate() == true
+            if (rendererEnded) return@Runnable
             startActivity(Intent.makeRestartActivityTask(ComponentName(this, javaClass)))
             Runtime.getRuntime().exit(0)
         }
@@ -909,12 +914,30 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         webView.postDelayed(probe, RENDERER_PROBE_MS)
     }
 
-    /** A bundle on trial must call notifyReady() within updates.readyTimeout of loading. */
+    private var visible = false
+    private var pageStarted = false
+
+    /** A bundle on trial must call notifyReady() within updates.readyTimeout, counted while its page is visible (AkanNativeTrialClock). */
     private fun startReadyTimer() {
         webView.removeCallbacks(readyTimeout)
-        if (!AkanNativeFeatures.UPDATES) return
-        val timeout = AkanNativeUpdates.config?.readyTimeoutMs ?: return
-        if (AkanNativeUpdates.onTrial) webView.postDelayed(readyTimeout, timeout)
+        if (!AkanNativeFeatures.UPDATES || !visible || !pageStarted) return
+        AkanNativeUpdates.runTrial()?.let { webView.postDelayed(readyTimeout, it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        if (AkanNativeFeatures.UPDATES && !unsupportedWebView) startReadyTimer()
+    }
+
+    override fun onStop() {
+        visible = false
+        if (AkanNativeFeatures.UPDATES && !unsupportedWebView) {
+            //? A cached process is frozen while the uptime runs on: thawed, the timer would fire before the page had a turn.
+            webView.removeCallbacks(readyTimeout)
+            AkanNativeUpdates.pauseTrial()
+        }
+        super.onStop()
     }
 
     /** Serves another web bundle (null: the APK's own) and loads it from the start. */
@@ -922,6 +945,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         webView.removeCallbacks(readyTimeout)
         rendererProbe?.let(webView::removeCallbacks)
         server.root = root
+        if (AkanNativeFeatures.UPDATES) AkanNativeEnds.running(AkanNativeUpdates.active?.bundle)
         webView.loadUrl("${AkanNativeAssetServer.ORIGIN}/")
     }
 

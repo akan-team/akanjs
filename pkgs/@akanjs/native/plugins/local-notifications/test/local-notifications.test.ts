@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AppInfo } from "../../../packages/core/src/boot.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
+import { toastActivator } from "../../../packages/desktop/src/msix.ts";
 import type { NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { createDesktopNotifications, type NativeRequest, permissionState } from "../src/desktop.ts";
 import { localNotifications as ln, type NotificationEvent, type Repeat } from "../src/index.ts";
@@ -414,7 +416,7 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
    * A fake notify.rs: an in-memory center. `holdPrompt`: as on macOS 26, a prompt waits for `answer`, the status is
    * denied from the moment it shows, and a second request meanwhile fails.
    */
-  function setup(initialStatus = 2, holdPrompt = false) {
+  function setup(initialStatus = 2, holdPrompt = false, packagedAs?: AppInfo["packagedAs"]) {
     const ops: { op: string; args?: Record<string, unknown> }[] = [];
     const emitted: { event: string; data: unknown }[] = [];
     let status = initialStatus;
@@ -427,7 +429,7 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
     // What every notify.* op carries besides its own arguments: off macOS, the shell's pending-notification store.
     const target = { app, ...(process.platform === "darwin" ? {} : { store: join(appDataDir, "notifications.json") }) };
     const dispatcher = createDispatcher([plugin], {
-      app: { id: "dev.test", name: "Test", version: "1.0.0", build: 1 },
+      app: { id: "dev.test", name: "Test", version: "1.0.0", build: 1, packagedAs },
       appDataDir,
       emit: (_window, { event, data }) => emitted.push({ event, data }),
       registerFile: () => ({ url: "", mime: "", size: 0 }),
@@ -474,6 +476,8 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
                 ours: true,
               });
             }
+            return null;
+          case "notify.restore":
             return null;
           case "notify.pending":
             return [
@@ -542,6 +546,18 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
     await call("cancel", { ids: [1, 2] });
     expect(await call("getPending")).toMatchObject({ result: { notifications: [] } });
     expect(ops.find((o) => o.op === "notify.removePending")!.args).toEqual({ ids: ["1", "2"], ...target });
+  });
+
+  test("an app from an .msix names the class a click calls, which it registers as it starts", async () => {
+    const { ops, native, call } = setup(2, false, "msix");
+    const activator = toastActivator("dev.test");
+    await call("getPending");
+    expect(ops[0]).toMatchObject({ op: "notify.pending", args: { app: { ...app, activator } } });
+    ops.length = 0;
+    native.get("init")?.({ type: "init" });
+    if (process.platform === "darwin") expect(ops).toEqual([]);
+    else expect(ops[0]).toMatchObject({ op: "notify.restore", args: { app: { ...app, activator } } });
+    expect(setup().native.has("init")).toBe(false);
   });
 
   test("received, and actions buffered until the page listens (C2)", async () => {

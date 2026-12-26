@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.18.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`, 앱 플러그인의 외부 라이브러리를 고정하는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`·`swiftProblems`·`binaryHash`, 플러그인과 라이브러리에 주는 값 `native.values`, `BundleInfo.libraries`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.19.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`; 0.19.0: `linux.deb`, `macos.pkg`·`macos.pkgSigning`·`macos.sandbox`, `windows.msix`, 맥 최소 버전 `UpdateManifest.minimumOs`, 프로파일 폴더 `IosSigning.provisioningProfiles`, 데비안 패키지 `linux.deb`, Mac 설치 패키지 `macos.pkg`·`macos.pkgSigning`·`macos.sandbox`, Windows 패키지 `windows.msix`, 앱 플러그인의 외부 라이브러리를 고정하는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`·`swiftProblems`·`binaryHash`, 플러그인과 라이브러리에 주는 값 `native.values`, `BundleInfo.libraries`, 공유 받기 `incoming.share`, iOS App Group `appGroup`, 바코드 권한 `permissions.barcode`, 앱 플러그인의 Android 라이브러리를 푸는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -70,7 +70,7 @@ interface TaskOptions {
 ### build — 개발·배포용 빌드
 
 ```ts
-function build(o: TaskOptions & { profile?: "debug" | "release"; ios?: IosBuild; windows?: { installer?: boolean; signing?: WindowsSigning }; macos?: MacosBuild; linux?: { appImage?: boolean }; arch?: "arm64" | "x64" }): Promise<BuildResult>;
+function build(o: TaskOptions & { profile?: "debug" | "release"; ios?: IosBuild; windows?: { installer?: boolean; msix?: boolean; signing?: WindowsSigning }; macos?: MacosBuild; linux?: { appImage?: boolean; deb?: boolean }; arch?: "arm64" | "x64" }): Promise<BuildResult>;
 
 interface BuildResult {
   platform: TaskOptions["platform"];
@@ -104,7 +104,7 @@ interface IosSigningResult {
 }
 
 interface Artifact {
-  /** app: macOS·iOS 번들, folder: Windows·Linux 앱 폴더, installer: Windows NSIS 설치 프로그램(windows.installer), macOS dmg(macos.dmg), Linux AppImage와 설치용 tar.gz(linux.appImage) */
+  /** app: macOS·iOS 번들, folder: Windows·Linux 앱 폴더, installer: Windows NSIS 설치 프로그램(windows.installer)과 .msix(windows.msix), macOS dmg(macos.dmg)와 .pkg(macos.pkg), Linux AppImage와 설치용 tar.gz(linux.appImage), Debian 패키지(linux.deb) */
   kind: "app" | "apk" | "aab" | "ipa" | "folder" | "web" | "installer";
   path: string;
   /** 누가 서명했는지: 서명하지 않음, adhoc(macOS dev), debug 키(Android), 개발(iOS 실기기, macOS Apple Development), 배포(macOS Developer ID) */
@@ -127,6 +127,12 @@ interface MacosBuild {
   notarize?: { key?: string; keyId?: string; issuer?: string; profile?: string };
   /** 앱 옆에 dmg(Applications 바로가기). 서명·공증·staple을 앱과 똑같이 한다 */
   dmg?: boolean;
+  /** App Sandbox용으로 서명한다. 이 Mac에서 시험해 보는 빌드라 dmg, pkg, notarize와 함께 쓰지 않는다 */
+  sandbox?: boolean;
+  /** 앱 옆에 .pkg. 기기 관리(MDM)가 /Applications에 설치한다 */
+  pkg?: boolean;
+  /** .pkg를 서명하는 Developer ID Installer 인증서. 앱을 서명하는 `signing`과 다른 인증서다 */
+  pkgSigning?: MacosSigning;
 }
 ```
 
@@ -137,8 +143,17 @@ interface MacosBuild {
 - release 빌드가 Developer ID로 서명되지 않았거나 공증되지 않았으면 경고한다. 내려받은 사본은 Gatekeeper가 막기 때문이다.
 - dmg 창은 설정 `desktop.dmg`(akanjs `native.desktop.dmg`)가 정한다(`lib/dmg.ts`). 툴바·사이드바·상태바 없이 아이콘 보기로 열리고, 배경 위에 앱과 Applications 아이콘을 둔다. 앱의 `AppIcon.icns`는 `.VolumeIcon.icns`가 되어 마운트된 디스크 아이콘이 된다. 설정이 없으면 660×400pt 창에 패키지 기본 배경(`native/macos/dmg/background.png`·`@2x`, 앱 (180, 170)에서 Applications (480, 170)으로 가는 화살표)을 쓴다. `background`(PNG 또는 TIFF, `false`면 배경 없음)·`background2x`(2배 픽셀, 둘을 `tiffutil`로 multi-resolution TIFF 하나로 묶는다)·`window`(제목 표시줄 아래 영역, pt. 기본 배경 크기, 위치 200, 120)·`iconSize`(128)·`textSize`(13)·`app`·`applications`(아이콘 중심, 창 왼쪽 위에서 pt)를 덮어쓸 수 있다.
 - Finder나 AppleScript는 쓰지 않는다. GUI 세션이 없는 CI에서도 되도록, UDRW 이미지를 마운트해 `.DS_Store`(`lib/dsStore.ts`, 배경은 alias v2 레코드 `lib/macAlias.ts`로 가리킨다)를 직접 쓰고, 보조 파일(`.background`, `.VolumeIcon.icns`, `.DS_Store`, `.fseventsd`)을 숨긴 뒤 UDZO로 바꾼다. 서명·공증·staple은 그 UDZO에 한다.
+- `pkg: true`(CLI `--package pkg`)면 앱 옆에 `<fileName>-<version>-<arch>.pkg`를 만든다(`platforms/macos-pkg.ts`). `pkgbuild --component`로 앱 하나짜리 패키지를 만들고, PackageInfo의 `relocate`를 비운 뒤 `productbuild --distribution`으로 감싼다. `relocate`가 남으면 설치 프로그램이 bundle id로 다른 폴더의 사본을 찾아 그것을 바꾸고 /Applications에는 아무것도 두지 않는다. `--root`는 쓰지 않는다. /Applications 자체의 권한이 패키지에 실리고, `CVS` 폴더와 `.DS_Store`가 빠져 앱 서명이 깨진다.
+- .pkg로 설치한 앱은 root 것이라 자신을 바꿀 수 없다. .deb처럼 패키지 안의 boot.json에만 `app.packagedAs: "pkg"`를 적고 `updates`는 서버에 묻지 않는다. 설치 프로그램은 켜져 있는 앱을 끝내지 않고 파일만 바꾸므로, `replacedBy`와 다시 시작 안내도 .deb와 같다. boot.json은 앱 서명 안에 있으므로 패키지에는 다시 서명한 사본이 들어간다. `pkgSigning`이 없으면 서명하지 않은 .pkg를 만들고 release 빌드는 경고한다. `notarize`가 있으면 .pkg도 공증·staple하고 `spctl --assess --type install`로 확인하며, Developer ID Installer가 아니면 거부한다.
+- `sandbox: true`(CLI `--sandbox`: `build`, `run`, `test`)면 앱을 App Sandbox용으로 서명한다(`lib/macossandbox.ts`). 인증서가 없어도 된다. Mac App Store의 앱은 모두 이 안에서 돌므로, 스토어를 정하기 전에 무엇이 되지 않는지 `akan-native test macos --sandbox`로 본다. 스토어에 낼 앱을 만드는 옵션은 아니다.
+  - 실행 파일의 entitlements는 샌드박스, JIT, 네트워크(나가는 연결과 `127.0.0.1` 서버), 사용자가 고른 파일, 인쇄, 그리고 사용 설명이 요구하는 것이다. 그 위에 `native.macos.entitlements`를 합친다. 앱이 싣는 프로그램에는 `app-sandbox`와 `inherit` 두 가지만 준다. 다른 것이 더 있으면 macOS가 그 프로그램을 시작하자마자 끝낸다.
+  - 실행 파일이 시작할 때 네이티브 라이브러리를 읽도록 Mach-O에 `LC_LOAD_DYLIB`를 하나 더한다(`lib/macho.ts`). macOS는 샌드박스 앱에 실행 파일이 시작할 때 읽은 프레임워크의 서비스만 허용한다. Bun 실행 파일은 AppKit을 읽지 않고 라이브러리를 나중에 열기 때문에, 이것이 없으면 첫 AppKit 호출에서 앱이 끝난다.
+  - boot.json에 `app.sandboxed: true`를 적는다. 앱은 자기 폴더에 쓸 수 없으므로 `updates`는 패키지로 설치한 앱처럼 서버에 묻지 않고, `download`, `apply`, `setChannel`은 `UNSUPPORTED`다.
+  - 데이터는 `~/Library/Containers/<app id>/Data`에 있다. 샌드박스가 아닌 같은 앱의 데이터는 보이지 않는다.
+  - 2026-12-25에 macOS 26.5.1에서 확인한 것: 샘플 앱의 자가 테스트, 앱이 싣는 서버와 프로그램, `app.relaunch()`는 된다. 되지 않는 것은 자기 자신을 바꾸는 업데이트, 사용자 폴더에서 고르지 않은 파일, `git`(xcrun이 거부한다), 사용자가 설치한 프로그램이다. Homebrew나 `~/.bun/bin`의 도구는 경로로 실행해도 `EPERM`이고, `userPath()`는 셸 프로필을 읽지 못해 시스템 폴더 넷만 돌려준다.
+  - 페이지 프로세스를 끝내는 검사(N2)는 샌드박스가 `kill`을 거부해 돌리지 않는다. 자가 테스트가 `not checked`라고 적는다.
 - `publishUpdate`도 `macos: { signing, notarize }`를 받는다. 업데이터가 설치된 앱의 서명을 확인하므로(`codesign --verify --deep --strict`), 업데이트 릴리스는 내려받은 앱과 같은 인증서로 서명해야 한다. dmg는 만들지 않는다.
-- API는 환경 변수를 읽지 않는다. `macosDistributionFromEnv(env)`가 `AKAN_NATIVE_MACOS_IDENTITY`, `AKAN_NATIVE_MACOS_CERTIFICATE`·`_CERTIFICATE_PASSWORD`, `AKAN_NATIVE_MACOS_NOTARY_KEY`·`_KEY_ID`·`_ISSUER` 또는 `AKAN_NATIVE_MACOS_NOTARY_PROFILE`을 `MacosBuild`로 바꿔 준다. CLI `akan-native build macos`와 akanjs `akan build-desktop`·`publish-update`가 이것을 쓴다. CLI `--installer`는 macOS에서 dmg다.
+- API는 환경 변수를 읽지 않는다. `macosDistributionFromEnv(env)`가 `AKAN_NATIVE_MACOS_IDENTITY`, `AKAN_NATIVE_MACOS_CERTIFICATE`·`_CERTIFICATE_PASSWORD`, .pkg용 `AKAN_NATIVE_MACOS_INSTALLER_IDENTITY`·`_INSTALLER_CERTIFICATE`·`_INSTALLER_CERTIFICATE_PASSWORD`, `AKAN_NATIVE_MACOS_NOTARY_KEY`·`_KEY_ID`·`_ISSUER` 또는 `AKAN_NATIVE_MACOS_NOTARY_PROFILE`을 `MacosBuild`로 바꿔 준다. CLI `akan-native build macos`와 akanjs `akan build-desktop`·`publish-update`가 이것을 쓴다. CLI `--installer`는 macOS에서 dmg다.
 
 #### 데스크톱 CPU (CLI-9)
 
@@ -155,6 +170,10 @@ interface MacosBuild {
 - 딥 링크 항목(`$XDG_DATA_HOME/applications/<app id>.desktop`, 숨김. `install.sh`가 만든 항목(`X-AkanNative-Installed=true`)이면 보이는 채로 다시 쓴다)은 AppImage에서 `$APPIMAGE`를 실행한다(마운트 지점은 실행마다 바뀌고 끝나면 사라진다). 빌드가 쓰는 `resources/icon.png`가 있으면 `$XDG_DATA_HOME/icons/hicolor/256x256/apps/<app id>.png`로 복사하고 `Icon=<app id>`를 단다. 딥 링크가 없는 앱도 `install.sh`가 이 앱에 만든 항목이면 이름과 아이콘을 맞춰 쓴다. 업데이트는 앱 폴더만 바꾸기 때문이다.
 - AppImage는 읽기 전용 이미지에서 돌므로 updates 플러그인이 자신을 바꿀 수 없다. `updates`가 있는 앱이면 경고한다. 릴리스마다 새 AppImage를 낸다. 스스로 업데이트하는 설치는 옆의 tar.gz다.
 - `linux: { appImage: true }`는 `<fileName>-<version>-<arch>.tar.gz`도 만든다(`platforms/linux-install.ts`). 풀면 `install.sh`, `uninstall.sh`, 앱 폴더가 나온다. `install.sh`는 root 없이 `$HOME/.local/opt/<app id>/<fileName>`에 설치하고(`--dir <부모>`, root는 `--allow-root`) 런처 항목·아이콘·`$HOME/.local/bin/<fileName>` 링크를 만든다. 설치된 곳에서 다시 실행하면 제자리에서 올리고, 실행 중인 앱은 다시 시작해야 새 버전이 된다. updates 플러그인이 바꿀 수 있는 것은 이 폴더 설치다.
+- `linux: { deb: true }`(CLI `--package deb`)면 앱 폴더 옆에 `<fileName>-<version>-<arch>.deb`를 만든다(`platforms/linux-deb.ts`). 앱은 `/opt/<app id>`, 스킴을 적은 런처 항목과 아이콘은 `/usr/share`로 간다. 이름은 소문자로 바꾼 app id(`_`는 `-`), 버전은 `<version>-<build>`, Maintainer는 `desktop.publisher`(없으면 앱 이름)다. `libgtk-3-0`, `libwebkit2gtk-4.1-0`과, 앱의 ELF 파일이 요구하는 가장 새 glibc를 의존성으로 적는다. 그래서 지원할 가장 오래된 시스템에서 빌드한다. `/usr/bin` 명령과 maintainer 스크립트는 없다. 제거해도 사용자 데이터는 남는다.
+- .deb로 설치한 폴더는 root 것이라 앱이 자신을 바꿀 수 없다. 패키지 안의 boot.json에만 `app.packagedAs: "deb"`를 적고, `updates`는 그것을 보고 서버에 묻지 않는다(`check`는 `available: false`, `download`·`apply`·`setChannel`은 `isSupported()`가 false이고 `UNSUPPORTED`로 거절한다). 어느 패키지인지는 `app.getInfo().packagedAs`로 안다. tar.gz로 설치한 앱이 있으면 `uninstall.sh`를 먼저 돌린다. 그전에는 메뉴에 앱이 둘 보인다.
+- 패키지의 런처 항목 이름은 `<app id>.deb.desktop`이다. 데스크톱은 같은 이름의 항목을 사용자 폴더에서 먼저 찾는데, 실행된 AppImage가 거기에 숨긴 `<app id>.desktop`을 남기기 때문이다. 패키지의 앱은 시작할 때 그 항목과 아이콘을 지우고, 그 항목이 갖던 링크와 로그인 때 시작을 이어받는다(`deeplinks.ts` `claimForPackage`).
+- 업그레이드는 켜져 있는 앱의 파일을 바꾼다. 설치된 boot.json이 시작할 때와 달라지면 `app.getInfo().replacedBy`가 새 버전을 알린다(`packages/desktop/src/replaced.ts`). 파일을 바꾸는 중일 수 있어 5초가 지난 뒤부터 알린다. akanjs 페이지는 없어진 스크립트를 만나면 앱을 다시 시작할지 묻고, `desktop.recovery: "reload"`인 앱은 묻지 않고 다시 시작한다. 앱이 싣는 서버의 파일도 함께 바뀌므로, 서버가 나중에 읽는 파일은 다시 시작할 때까지 없다.
 - `uninstall.sh`는 설치 부모 폴더에도 복사된다. 실행 중인 앱은 먼저 닫고(SIGTERM, 8초 뒤에도 남아 있으면 SIGKILL), 앱 폴더와 업데이터가 옆에 둔 폴더, 런처 항목, 아이콘, 링크, 업데이터의 상태(`akan-native-updates`)를 지우고, 앱 데이터(`$XDG_DATA_HOME/<app id>`, `$XDG_CACHE_HOME/<app id>`)는 `--purge`일 때만 지운다.
 
 #### Windows 배포 서명 (CLI-9)
@@ -169,6 +188,9 @@ interface WindowsSigning {
 ```
 
 - `windows.signing`이 있으면 앱 폴더의 모든 PE 파일(실행 파일, `akan_native_desktop.dll`, `resources/server`·`resources/bin`의 `.exe`·`.dll`·`.node`, 이름과 상관없이)을 Authenticode(SHA-256, RFC 3161 타임스탬프)로 서명하고 `signtool verify /pa`로 확인한다. `installer`면 setup.exe도 서명하고, NSIS가 설치 때 쓰는 제거 프로그램은 makensis의 `!uninstfinalize`가 같은 설정으로 서명한다. 설정은 환경 변수로만 넘겨 .pfx 비밀번호가 .nsi나 makensis 인자에 남지 않는다(signtool은 비밀번호를 인자로만 받으므로 그 명령의 인자에는 있다. 실패 메시지에는 넣지 않는다).
+- `windows: { msix: true }`(CLI `--package msix`)면 앱 폴더 옆에 `<fileName>-<version>-<arch>.msix`를 만든다(`platforms/windows-msix.ts`). config의 `desktop.msix: { identity, publisher }`가 필요하다. Windows SDK의 MakePri로 로고 색인(`resources.pri`)을, MakeAppx로 패키지를 만든다. 매니페스트에는 딥 링크 스킴(`uap3:Protocol`)과, 그 플러그인이 있을 때만 로그인 때 시작(`desktop:StartupTask`, 꺼진 채로)과 알림 클릭(`desktop:ToastNotificationActivation`과 COM 서버)이 들어간다. 버전은 `app.version`의 세 숫자에 0을 붙인다. 넷째 숫자는 Store가 쓴다.
+- `signing`이 있으면 .msix도 서명한다. 인증서의 subject가 `desktop.msix.publisher`와 글자 그대로 같아야 한다. 없으면 서명하지 않는다. Store가 서명하고, Store 밖에서는 서명한 것만 설치된다.
+- .msix로 설치한 앱은 자신의 폴더에 쓸 수 없다. .deb처럼 패키지 안의 boot.json에만 `app.packagedAs: "msix"`를 적고 `updates`는 서버에 묻지 않는다. 새 버전은 다른 폴더에 설치되어 켜져 있는 앱의 파일은 바뀌지 않으므로 `replacedBy`는 나오지 않는다. AppUserModelID는 Windows가 패키지에서 정하므로 셸이 정하지 않는다. 앱이 HKCU와 AppData에 쓰는 것은 그 패키지 것이고 제거하면 함께 사라진다. `relaunch`는 PowerShell 도우미 대신 프로그램을 바로 띄우고 새 프로세스가 앞선 것이 끝나기를 기다린다(`packages/desktop/src/msix.ts`).
 - signtool은 `AKAN_NATIVE_SIGNTOOL`, PATH, 가장 새 Windows 10/11 SDK의 이 CPU용 순서로 찾는다. `command`면 signtool이 없어도 된다. Azure Trusted Signing은 `["signtool", "sign", "/fd", "SHA256", "/tr", "http://timestamp.acs.microsoft.com", "/td", "SHA256", "/dlib", "<Azure.CodeSigning.Dlib.dll>", "/dmdf", "<metadata.json>", "{file}"]`처럼 쓴다.
 - release 빌드를 서명하지 않으면 경고한다(SmartScreen이 내려받은 사본에 경고한다). `publishUpdate`도 `windows: { signing }`을 받는다.
 - `windowsSigningFromEnv(env)`가 `AKAN_NATIVE_WINDOWS_CERTIFICATE`·`_CERTIFICATE_PASSWORD`, `AKAN_NATIVE_WINDOWS_THUMBPRINT`, `AKAN_NATIVE_WINDOWS_SIGN_COMMAND`(JSON 배열), `AKAN_NATIVE_WINDOWS_TIMESTAMP_URL`을 `WindowsSigning`으로 바꾼다. CLI와 akanjs가 쓴다.
@@ -264,7 +286,7 @@ interface LiveDevSession {
 ```
 
 - `upstream`이 없으면 `akan-native dev --hmr`처럼 Bun dev 서버를 akan-native가 띄운다. web 플랫폼은 gateway를 `localhost`에 열고 `headless`이면 headless Chrome으로 연다.
-- `akan-native dev`는 명령줄을 이 옵션으로 바꿀 뿐이다(`watch`, `envTypes`, `reloadConfig`를 켠다). `upstream`이 있으면 `hmr`이다. `watch`가 다시 빌드할 때의 줄(`changed: …`, `updated in … ms`, `relaunched`)은 호출의 로그 싱크로 간다.
+- `akan-native dev`는 명령줄을 이 옵션으로 바꿀 뿐이다(`watch`, `envTypes`, `reloadConfig`를 켠다). `upstream`이 있으면 `hmr`이다. `watch`가 다시 빌드할 때의 줄(`changed: …`, `updated in … ms`, `relaunched`)은 호출의 로그 싱크로 간다. 무엇이 바뀌었는지는 파일의 수정 시각과 크기로 정하고, 시스템의 알림은 바로 살펴보게 할 뿐이다(알림이 없어도 2초마다 본다). 첫 빌드 중에 저장한 파일도 빌드가 끝나면 다시 빌드한다.
 - dev 빌드의 플러그인은 `ctx.devServer`(`{ url, startPath }`)를 받는다. 번들에는 index.html만 있어서, tray 아이콘 경로는 dev 서버에서 받아 FileRef로 넘기고, 새 창의 `path`에는 첫 페이지 쿼리(`?csr=true…`) 중 없는 것을 붙인다.
 - 페이지를 dev 서버에서 받으므로 `web.dir`에 index.html이 없어도 된다(W3). 그때 앱에 들어가는 페이지는 "dev 서버에 닿지 않는다"는 안내뿐이다. release 빌드는 여전히 index.html이 있어야 한다.
 - dev 빌드에만 들어가는 것: iOS ATS의 LAN 예외(O4-3), Android cleartext 허용 목록, gateway 주소. release 빌드에는 들어가지 않는다.
@@ -284,6 +306,10 @@ interface IosSigning {
   identity?: string;
   /** .mobileprovision 파일. 주면 이 파일만 후보다. appDir 기준 상대 경로도 된다 */
   provisioningProfile?: string;
+  /** 위젯 확장("<번들 id>.widgets")의 프로파일 파일 */
+  widgetsProvisioningProfile?: string;
+  /** .mobileprovision 폴더(appDir 기준). Xcode의 폴더 대신 여기서 앱과 확장마다 번들 id로 찾는다 */
+  provisioningProfiles?: string;
   /** 이 팀의 프로파일만 */
   teamId?: string;
   /** release만: 기본 "app-store". ad-hoc 프로파일은 "ad-hoc"을 줄 때만 쓴다. */
@@ -303,7 +329,7 @@ interface AndroidSigning {
 
 #### 서명 찾기(iOS)
 
-run·dev의 iPhone 빌드와 iOS release는 같은 규칙으로 인증서(identity)와 프로파일을 함께 고른다. 후보 프로파일은 `provisioningProfile`을 주면 그 파일 하나, 아니면 Xcode의 프로파일 폴더(`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, `~/Library/MobileDevice/Provisioning Profiles`)에 있는 것 전부다. 프로파일은 다음을 모두 만족해야 맞는다.
+run·dev의 iPhone 빌드와 iOS release는 같은 규칙으로 인증서(identity)와 프로파일을 함께 고른다. 후보 프로파일은 `provisioningProfile`을 주면 그 파일 하나, `provisioningProfiles`를 주면 그 폴더, 아니면 Xcode의 프로파일 폴더(`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, `~/Library/MobileDevice/Provisioning Profiles`)에 있는 것 전부다. 프로파일은 다음을 모두 만족해야 맞는다.
 
 1. 번들 id: 프로파일의 App ID가 `config.app.id`와 같거나 와일드카드(`TEAM.*`, `TEAM.com.akanjs.*`)로 덮는다. 와일드카드는 앱이 푸시(`aps-environment`)도 associated domains도 요청하지 않을 때만 쓴다(Apple이 와일드카드 App ID에 이 기능을 주지 않는다).
 2. 목적: run·dev는 development, release는 app-store(기본) 또는 `distribution: "ad-hoc"`일 때만 ad-hoc. enterprise는 쓰지 않는다.
@@ -320,7 +346,9 @@ run·dev의 iPhone 빌드와 iOS release는 같은 규칙으로 인증서(identi
 - 한 팀인데 쓸 수 있는 인증서가 여럿이면(키체인에 같은 팀 개발자 인증서가 둘, 프로파일이 둘 다 허용) 같은 방식으로 끝난다. `identity`로 고른다.
 - 팀도 인증서도 하나면 가장 늦게 만료되는 프로파일을 쓴다(Xcode가 갱신할 때 새 프로파일을 만든다).
 
-맞는 것이 없으면 `SIGNING_FAILED`, `problems`에 이 번들 id를 덮는 프로파일마다 맞지 않는 이유(`an app-store profile, not development`, `expired`, `team X, not Y`, `aps-environment: the profile's App ID does not have this capability`, `none of its certificates is a valid identity in this keychain`, `it does not include device "<이름>" (<udid>)`, 와일드카드와 푸시)가 들어간다. 기기 하나 때문에만 빠진 프로파일이 있으면 메시지가 기기를 등록하고(Xcode에서 그 기기로 한 번 빌드하거나 개발자 사이트에서 추가) 프로파일을 새로 받으라고 알려 준다. 고른 결과(인증서 이름과 SHA-1, 프로파일 이름과 UUID, 팀, 종류, 만료일)는 `BuildResult.signing`과 info 로그에 남는다. CLI는 같은 규칙을 env `AKAN_NATIVE_IOS_TEAM`·`AKAN_NATIVE_IOS_IDENTITY`·`AKAN_NATIVE_IOS_PROFILE`·`AKAN_NATIVE_IOS_DISTRIBUTION=ad-hoc`으로 좁힌다.
+맞는 것이 없으면 `SIGNING_FAILED`, `problems`에 이 번들 id를 덮는 프로파일마다 맞지 않는 이유(`an app-store profile, not development`, `expired`, `team X, not Y`, `aps-environment: the profile's App ID does not have this capability`, `none of its certificates is a valid identity in this keychain`, `it does not include device "<이름>" (<udid>)`, 와일드카드와 푸시)가 들어간다. 기기 하나 때문에만 빠진 프로파일이 있으면 메시지가 기기를 등록하고(Xcode에서 그 기기로 한 번 빌드하거나 개발자 사이트에서 추가) 프로파일을 새로 받으라고 알려 준다. 고른 결과(인증서 이름과 SHA-1, 프로파일 이름과 UUID, 팀, 종류, 만료일)는 `BuildResult.signing`과 info 로그에 남는다. 확장이 있는 앱이면 개발자 사이트에 있어야 하는 App ID와 capability를 앱과 확장마다 한 줄씩(`needs the App ID com.example.app.widgets with App Groups (group.com.example.app)`) 덧붙여 한 번에 만들게 한다. CLI는 같은 규칙을 env `AKAN_NATIVE_IOS_TEAM`·`AKAN_NATIVE_IOS_IDENTITY`·`AKAN_NATIVE_IOS_PROFILE`·`AKAN_NATIVE_IOS_WIDGETS_PROFILE`·`AKAN_NATIVE_IOS_PROFILES`·`AKAN_NATIVE_IOS_DISTRIBUTION=ad-hoc`으로 좁힌다.
+
+확장(`PlugIns/*.appex`)도 앱과 같은 인증서·팀·종류로, 자기 번들 id의 프로파일로 앱보다 먼저 서명한다. 확장 하나는 `lib/ios-extension.ts`의 `IosExtension` 설명 하나고, `platforms/ios-extensions.ts`가 컴파일·Info.plist·entitlements·개인정보 매니페스트·서명을 맡는다.
 
 - 버전: `config.app.version`이 versionName·CFBundleShortVersionString이고, `config.app.build`가 versionCode·CFBundleVersion이다.
 - 업로드(TestFlight, Play)는 별도 함수 `upload()`로 나중에 붙인다(O1-3, O1-6).
@@ -486,7 +514,8 @@ API는 설정을 그대로 받으므로, 새 기능은 설정 필드로 들어�
 | `desktop.window: { fullscreen?, skipTaskbar? }` | 전광판(F6) | 첫 프레임부터의 주 창: 테두리 없는 전체화면(창이 열리는 디스플레이), 작업 표시줄 버튼 없음(Windows·Linux). 플러그인의 launch 단계(`ctx.launch.setWindow`)가 다르게 정할 수 있다 |
 | `desktop.screenCapture: "picker" \| "auto"` | 전광판(F5) | Windows: "auto"면 페이지의 `getDisplayMedia()`가 선택 창도 사용자 동작도 없이 첫 화면으로 답한다. 지키는 사람이 없는 화면의 원격 지원용. Chromium의 미디어 자동화 테스트용 스위치(`--use-fake-ui-for-media-stream`)이고 모든 미디어 요청에 쓰이므로, 카메라·마이크를 요청하지 않는 앱에만 켠다. 기본 "picker". macOS·Linux는 무시한다 |
 | `android.autoplay` | 전광판(F6) | 소리 있는 미디어를 터치 없이 재생한다(WebView `mediaPlaybackRequiresUserGesture` 끔). iOS·데스크톱은 원래 그렇다. 기본 false |
-| `desktop.server: { dir, entry, env? }` | akanjs `native.desktop.server`(타깃마다 `native.targets.<t>.desktop.server`) | 데스크톱 앱이 창 옆에서 띄우는 서버. 빌드가 `dir`을 `resources/server/`로 복사하고 `server.json`(entry, env)과 빈 `server.bunfig.toml`을 쓴다. macOS 빌드는 `resources/server`와 `resources/bin`의 Mach-O 파일을 이름과 상관없이 모두 서명한다. 플러그인 호스트가 실행 파일 자신을 `BUN_BE_BUN=1`로 다시 띄워 `entry`를 돌리고(`--no-env-file`, `--no-install`, `--config`, `--use-system-ca`), 127.0.0.1의 빈 포트(지난 세션의 포트가 비어 있으면 그것)를 세션 동안 고정해 페이지 env `PUBLIC_AKAN_SERVER_URL`로 넘긴다. launcher가 정하는 키(`PORT`, `JWT_SECRET`, `AKAN_LISTEN_HOST`, `AKAN_ALLOWED_HOSTS`, `AKAN_SQLITE_DIR`, `AKAN_WORKSPACE_ROOT`, `AKAN_RUNTIME_DIR`, `BUN_BE_BUN`, `BUN_RUNTIME_TRANSPILER_CACHE_PATH`)는 대소문자와 상관없이 `env`에 둘 수 없다. Windows는 변수 이름의 대소문자를 가리지 않으므로 대소문자만 다른 키 둘도, `PATH`가 아닌 `Path`도 거부한다. `env`의 키는 이름이 같은(대소문자 무시) 시스템 변수를 대신한다. 데이터는 `<app local data>/server`(Windows `%LOCALAPPDATA%\<id>\server`, debug 빌드는 `server-debug`). single-instance 플러그인이 없으면 경고 |
+| `android.targetSdk: 36 \| 37` | #1426 | 앱이 따르는 Android 버전의 규칙(targetSdkVersion). 기본 36. 컴파일은 늘 고정한 플랫폼(`compileSdk` 36)으로 하므로 37도 새 SDK 패키지가 필요 없다. 37은 Android 17의 규칙이다: 로컬 네트워크(에뮬레이터의 `10.0.2.2` 포함)에 `ACCESS_LOCAL_NETWORK`, Certificate Transparency 기본 켜짐, 큰 화면에서 방향·크기 고정 무시. 포그라운드 서비스 없이 백그라운드에서 바꾼 볼륨은 36이어도 Android 17이 무시한다. 야간 CI의 `android-37-app`이 샘플을 37로 빌드해 Android 17 에뮬레이터에서 셀프 테스트를 돌린다 |
+| `desktop.server: { dir, entry, env? }` | akanjs `native.desktop.server`(타깃마다 `native.targets.<t>.desktop.server`) | 데스크톱 앱이 창 옆에서 띄우는 서버. 빌드가 `dir`을 `resources/server/`로 복사하고 `server.json`(entry, env)과 빈 `server.bunfig.toml`을 쓴다. macOS 빌드는 `resources/server`와 `resources/bin`의 Mach-O 파일을 이름과 상관없이 모두 서명한다. 플러그인 호스트가 실행 파일 자신을 `BUN_BE_BUN=1`로 다시 띄워 `entry`를 돌리고(`--no-env-file`, `--no-install`, `--config`, `--use-system-ca`), 127.0.0.1의 빈 포트(지난 세션의 포트가 비어 있으면 그것)를 세션 동안 고정해 페이지 env `PUBLIC_AKAN_SERVER_URL`로 넘긴다. launcher가 정하는 키(`PORT`, `JWT_SECRET`, `AKAN_LISTEN_HOST`, `AKAN_ALLOWED_HOSTS`, `AKAN_SQLITE_DIR`, `AKAN_WORKSPACE_ROOT`, `AKAN_RUNTIME_DIR`, `AKAN_SHELL_SESSION`, `BUN_BE_BUN`, `BUN_RUNTIME_TRANSPILER_CACHE_PATH`)는 대소문자와 상관없이 `env`에 둘 수 없다. Windows는 변수 이름의 대소문자를 가리지 않으므로 대소문자만 다른 키 둘도, `PATH`가 아닌 `Path`도 거부한다. `env`의 키는 이름이 같은(대소문자 무시) 시스템 변수를 대신한다. 데이터는 `<app local data>/server`(Windows `%LOCALAPPDATA%\<id>\server`, debug 빌드는 `server-debug`). single-instance 플러그인이 없으면 경고 |
 | `desktop.server`의 네이티브 애드온 | CLI-9 | 빌드가 `dir`의 `.node`를 패키지별로 읽는다(`lib/addons.ts`, Mach-O·ELF·PE 헤더를 직접 읽어 어느 OS에서든 같다). 대상 OS·CPU용 바이너리가 없는 패키지, 시스템 밖 절대 경로의 라이브러리를 링크하거나 그런 rpath·runpath를 가진 바이너리(`/opt/ros/…`, Homebrew), `binding.gyp`만 있고 컴파일된 바이너리가 없는 패키지(설치 스크립트가 돌지 않음: akanjs `trustedDependencies`)는 목록으로 알리고 빌드를 멈춘다. 이 컴퓨터에서 node-gyp로 컴파일된 애드온은 경고만 한다 |
 | `desktop.bin` | akanjs `bin` | 앱이 싣는 실행 파일 폴더. `resources/bin/`으로 복사되고, 플러그인 호스트가 시작할 때 `process.env.PATH` 맨 앞에 붙인다. 서버는 그 환경으로 뜨므로 이름으로 찾고, 플러그인은 `ctx.binDir`로 찾는다. Bun의 `spawn`·`which`는 `env` 없이 부르면 앱이 시작할 때의 환경을 읽으므로 이름으로 실행하려면 `env: process.env`를 넘긴다(Bun 1.4.2에서 확인) |
 

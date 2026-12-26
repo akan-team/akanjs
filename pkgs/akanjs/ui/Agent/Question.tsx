@@ -40,7 +40,7 @@ export const DefaultQuestion = ({ className, question }: QuestionProps) => {
       ) : null}
       <div className="flex items-center justify-end gap-2">
         <button
-          className="text-xs text-foreground/50 hover:text-foreground"
+          className="text-xs text-foreground/60 hover:text-foreground"
           onClick={() => question.dismiss()}
           type="button"
         >

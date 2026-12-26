@@ -302,7 +302,7 @@ export function createDesktopExternalView() {
         if (previous && previous !== file) rmSync(previous, { force: true });
         //? A PNG's IHDR, always at the same place: its width and height without decoding the image.
         const size = bytes.length >= 24 ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) } : {};
-        return { ...ctx.registerFile(file, "image/png"), ...size };
+        return { ...ctx.registerFile(file, "image/png", { temporary: true }), ...size };
       },
     },
     events: {

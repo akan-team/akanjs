@@ -336,8 +336,8 @@ export class ProductModel extends into(Product, ProductFilter, cnst.product, () 
             />
             <div>
               {l.trans({
-                en: "The service file is where business behavior lives. In this simple example, the document knows how to increase its own stock, and the service decides which product should be loaded and saved.",
-                ko: "service 파일은 비즈니스 동작을 두는 곳입니다. 이 간단한 예시에서는 document가 자신의 재고를 늘리는 방법을 알고, service가 어떤 상품을 불러와 저장할지 결정합니다.",
+                en: "The service file is where business behavior lives. Here the document knows how to increase its own stock, and the service decides which product changes. changeProduct loads it, runs the function and saves, one request at a time, so two deliveries at once both count.",
+                ko: "service 파일은 비즈니스 동작을 두는 곳입니다. 여기서는 document가 자신의 재고를 늘리는 방법을 알고, service는 어느 상품을 바꿀지 정합니다. changeProduct가 상품을 불러와 함수를 실행하고 저장합니다. 요청을 하나씩 처리하므로 입고 두 건이 동시에 와도 모두 더해집니다.",
               })}
             </div>
             <Code.Snippet
@@ -349,8 +349,7 @@ import * as db from "../db";
 
 export class ProductService extends serve(db.product, ({ use, service }) => ({})) {
   async addStock(productId: string, count: number) {
-    const product = await this.getProduct(productId);
-    return await product.addStock(count).save();
+    return await this.changeProduct(productId, (product) => product.addStock(count));
   }
 }`}
             />

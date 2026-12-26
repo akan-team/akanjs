@@ -506,6 +506,7 @@ ${unlink(input.schemes)}  DeleteRegKey HKCU "\${AUMID_KEY}"
   Delete "$LOCALAPPDATA\\\${APP_ID}\\notification-icon.png"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates-debug"
+  !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-ends"
   Delete "$LOCALAPPDATA\\\${APP_ID}\\akan-native-relaunch.json"
   RMDir "$LOCALAPPDATA\\\${APP_ID}"
   ; Last: the uninstaller runs as a copy in $TEMP and the one started exits at once, so its file going marks the end.

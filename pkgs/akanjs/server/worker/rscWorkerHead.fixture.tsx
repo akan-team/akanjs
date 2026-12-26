@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { layout, page } from "../../client/route/routeBuilders";
 import { AkanRedirectError } from "../../client/router";
+import { generatedRootLayoutOf } from "./generatedRootLayout.fixture";
 import type { PagesContext } from "./routeTreeBuilder";
 
 const log = (name: string) => {
@@ -89,6 +90,17 @@ export const pages: PagesContext = {
       .config({ rscPatchHeadSafe: true })
       .head(headOf("doc"))
       .render(({ docId }) => <p>{`doc ${docId} body`}</p>),
+  }),
+  "./(window)/__root_layout.tsx": generatedRootLayoutOf(
+    layout()
+      .search("window", String)
+      .render(({ children, window }) => <div data-window={window ?? "shut"}>{children}</div>),
+  ),
+  "./(window)/desk.tsx": async () => ({
+    default: page()
+      .config({ rscPatchHeadSafe: true })
+      .head(headOf("desk"))
+      .render(() => <p>desk body</p>),
   }),
   "./quiet/_layout.tsx": async () => ({
     default: layout()

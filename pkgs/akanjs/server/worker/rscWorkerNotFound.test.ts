@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { RscWorker } from "../web/rscWorkerHost";
+import { renderPastFirstByte } from "./rscWorkerFirstByte.fixture";
 
 interface Rendered {
   status: number | "not-found" | "redirect";
@@ -215,7 +216,7 @@ describe("RscWorker redirect raised by a route", () => {
         const result = await rsc.renderWithMeta(new Request(`http://localhost/en/${route}`));
         expect(result).toMatchObject({ type: "redirect", location, status: 307 });
       }
-      const late = await rsc.renderWithMeta(new Request("http://localhost/en/rdio"));
+      const late = await renderPastFirstByte(rsc, "rdio");
       if (late.type !== "stream") throw new Error(`expected a stream, got ${late.type}`);
       await new Response(late.stream).text();
       expect(await late.lateControl).toMatchObject({ type: "redirect", location: "/en/target" });

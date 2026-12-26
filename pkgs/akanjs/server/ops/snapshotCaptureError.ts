@@ -1,4 +1,4 @@
-import { AkanError } from "akanjs/base";
+import { AkanError } from "../../base/akanError";
 
 export type SnapshotCaptureErrorCode =
   | "invalidId"
@@ -6,6 +6,7 @@ export type SnapshotCaptureErrorCode =
   | "alreadyExists"
   | "databaseMissing"
   | "captureFailed"
+  | "noRoom"
   | "noUploadUrl"
   | "uploadFailed";
 

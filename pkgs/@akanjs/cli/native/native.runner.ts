@@ -2,6 +2,7 @@ import type { NativeEnv } from "@akanjs/devkit/akanConfig";
 import type { App, Sys } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
+  type MobilePlatform,
   NativeApp,
   NativeBuildFolder,
   NativeLibraries,
@@ -12,6 +13,7 @@ import {
   type NativePlatform,
   NativePublicEnv,
   resolveMobileTargets,
+  StorePrivacy,
 } from "@akanjs/devkit/mobile";
 import { FileJournal } from "@akanjs/devkit/util/fileJournal";
 import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
@@ -36,6 +38,8 @@ export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptio
   profile?: "debug" | "release";
   /** What a person downloads too: a Windows setup program, a macOS dmg, a Linux AppImage and an installing tar.gz. */
   installer?: boolean;
+  /** A package the next one updates: "deb" (Debian, Ubuntu), "pkg" (a Mac's device management), "msix" (Microsoft Store). */
+  packageAs?: "deb" | "pkg" | "msix";
   /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. */
   arch?: "arm64" | "x64";
 }
@@ -93,6 +97,7 @@ export class NativeRunner extends runner("native") {
       env = "debug",
       profile = "release",
       installer = false,
+      packageAs,
       arch,
       sign = false,
       notarize = false,
@@ -101,6 +106,7 @@ export class NativeRunner extends runner("native") {
   ) {
     const targets = await resolveMobileTargets(app, target);
     NativeApp.assertInstaller(platform, installer);
+    NativeApp.assertPackage(platform, packageAs);
     if (arch && platform !== "macos" && platform !== "windows" && platform !== "linux")
       throw new Error(`--arch picks a desktop app's CPU; ${platform} builds for its own.`);
     if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
@@ -119,6 +125,7 @@ export class NativeRunner extends runner("native") {
             profile,
             ...(carried && NativeStage.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
             ...(installer ? { installer } : {}),
+            ...(packageAs ? { packageAs } : {}),
             ...(arch ? { arch } : {}),
             sign,
             notarize,
@@ -208,5 +215,9 @@ export class NativeRunner extends runner("native") {
           await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
         );
     });
+  }
+
+  async storePrivacyNote(app: App, platform: MobilePlatform) {
+    return await StorePrivacy.note(app, platform);
   }
 }
