@@ -448,7 +448,7 @@ export class CodeAgent {
     const streaming = session.isStreaming;
     // The engine finalizes an interrupted message as an ordinary stop, so the abort is noted here.
     this.#mapper.noteOutcome("aborted");
-    this.#interaction.clear();
+    this.#interaction.stop();
     if (!all) return await session.abort().then(() => [] as string[]);
     const [stopped] = await Promise.all([this.#background.stopAll(), session.abort()]);
     if (!streaming && !session.isStreaming) this.#frames.emit({ type: "idle" });

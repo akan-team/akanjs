@@ -24,6 +24,7 @@ export class CoverageFloor {
     { files: /^pkgs\/@akanjs\/native\/plugins\/[^/]+\/src\/web\.ts$/, by: "a browser" },
     { files: /^pkgs\/akanjs\/server\/hmr\/browser\//, by: "the nightly dev-registry-e2e, in a browser" },
     { files: /^pkgs\/@akanjs\/native\/plugins\/local-network\/src\/bonjour\.ts$/, by: "its own test, on a Mac" },
+    { files: /^pkgs\/akanjs\/server\/serial\/comDevice\.ts$/, by: "the Test on Windows job" },
     { files: /^pkgs\/@akanjs\/vscode\//, by: "the editor" },
     { files: /^pkgs\/(?:@akanjs\/)?[^/]+\/build\.ts$/, by: "the Packed packages job" },
   ];
