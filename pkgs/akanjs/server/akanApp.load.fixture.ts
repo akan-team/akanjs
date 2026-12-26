@@ -31,7 +31,9 @@ const answers: Record<string, (req: Request, url: URL) => Response | Promise<Res
     await import("../signal/trace");
     const { HttpClient } = await import("../fetch/client/httpClient");
     const headers = HttpClient.callerHeaders(true, getEnv().serverHttpUri);
-    const own = await fetch(`http://localhost:${url.searchParams.get("port")}/data`, { headers });
+    const own = await fetch(`http://localhost:${url.searchParams.get("port")}/data`, { headers }).catch(
+      (error: Error & { code?: string }) => new Response(`${error.code} ${error.message}`, { status: 502 }),
+    );
     return new Response(`page with ${own.status} ${await own.text()}`);
   },
   "/block": (_req, url) => {
