@@ -3,36 +3,58 @@ import { errorMessage } from "../../core/src/errors.ts";
 import type { AkanNativeConfig } from "./config.ts";
 import { task, type TaskOptions, toAkanNativeError } from "./lib/api-task.ts";
 import { bundledLibraries } from "./lib/compat.ts";
+import { binaryFile } from "./lib/lock-ios.ts";
 import { lockNativeLibraries, type LockReport } from "./lib/lock-libraries.ts";
-import { loadMavenLock } from "./lib/maven.ts";
+import { iosCache, loadMavenLock } from "./lib/maven.ts";
 import { rootKey } from "./lib/native-lock.ts";
+import { pinFile } from "./lib/pinned-files.ts";
 import { projectFromConfig, resolvePlugins } from "./lib/project.ts";
 
 /**
- * Writes `<appDir>/native/native.lock.json`: the Android libraries the plugins of `configs` (one for each target of the
- * app) bring, each file with its SHA-256. With `check`, nothing is written and `state` says whether the file is right.
- * With `audit`, osv.dev is sent the names and versions of those from the public repositories.
+ * Writes `<appDir>/native/native.lock.json`: what the plugins of `configs` (one for each target of the app) bring,
+ * each file with its SHA-256: Android libraries, and on a Mac with Xcode Swift packages and iOS frameworks. With
+ * `check`, nothing is written and `state` says whether the file is right. With `audit`, osv.dev is sent the names and
+ * versions of those anybody can get.
  *
  * @internal
  */
 export function lockLibraries(
   options: Pick<TaskOptions, "appDir" | "resolveFrom" | "log"> & {
     configs: AkanNativeConfig[];
+    /** The configs of the iOS builds, where those ship other plugins than Android's. */
+    iosConfigs?: AkanNativeConfig[];
     check?: boolean;
     audit?: boolean;
+    acceptSigner?: boolean;
   },
 ): Promise<LockReport> {
   return task(options, async () => {
     const appDir = resolve(options.appDir);
     try {
-      const targets = options.configs.map(
-        (config) => projectFromConfig(config, appDir, { resolveFrom: options.resolveFrom }).plugins,
-      );
-      return await lockNativeLibraries({ appDir, targets, check: options.check, audit: options.audit });
+      const pluginsOf = (config: AkanNativeConfig) =>
+        projectFromConfig(config, appDir, { resolveFrom: options.resolveFrom }).plugins;
+      const targets = options.configs.map(pluginsOf);
+      return await lockNativeLibraries({
+        appDir,
+        targets,
+        iosTargets: options.iosConfigs?.map(pluginsOf) ?? targets,
+        check: options.check,
+        audit: options.audit,
+        acceptSigner: options.acceptSigner,
+      });
     } catch (error) {
       throw toAkanNativeError(error, "CONFIG_INVALID");
     }
   });
+}
+
+/** @internal The SHA-256 of the file an address gives now, which stays in the cache for the lock. */
+export async function binaryHash(url: string): Promise<string> {
+  try {
+    return (await pinFile(binaryFile(url), iosCache())).sha256;
+  } catch (error) {
+    throw toAkanNativeError(error, "CONFIG_INVALID");
+  }
 }
 
 /** @internal A plugin's `android`, as far as it asks Maven for libraries. */
@@ -89,13 +111,17 @@ function manifestsOf(appDir: string, plugins: string[]): PluginLibraries[] {
 
 /** @internal Why a build of `configs` would refuse the app's lock; null when it fits. Asks no server. */
 export function lockProblem(
-  options: Pick<TaskOptions, "appDir" | "resolveFrom" | "log"> & { configs: AkanNativeConfig[] },
+  options: Pick<TaskOptions, "appDir" | "resolveFrom" | "log"> & {
+    configs: AkanNativeConfig[];
+    iosConfigs?: AkanNativeConfig[];
+  },
 ): Promise<string | null> {
   return task(options, async () => {
     const appDir = resolve(options.appDir);
     try {
-      for (const config of options.configs)
-        bundledLibraries(projectFromConfig(config, appDir, { resolveFrom: options.resolveFrom }), "android");
+      const { configs, iosConfigs = configs, resolveFrom } = options;
+      for (const config of configs) bundledLibraries(projectFromConfig(config, appDir, { resolveFrom }), "android");
+      for (const config of iosConfigs) bundledLibraries(projectFromConfig(config, appDir, { resolveFrom }), "ios");
       return null;
     } catch (error) {
       return errorMessage(error);

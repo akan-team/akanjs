@@ -2,7 +2,8 @@ import { type App, CliError, script, type Sys } from "@akanjs/devkit/command";
 import {
   DesktopServerStage,
   type MobilePlatform,
-  NativeLibraryPlan,
+  nativeLibraryNeed,
+  type NativeLibraryOptions,
   type NativeLockOptions,
 } from "@akanjs/devkit/mobile";
 import { Logger } from "akanjs/common";
@@ -27,24 +28,23 @@ export class NativeScript extends script("native", [NativeRunner, ApplicationScr
   async lockNative(app: App, options: NativeLockOptions = {}) {
     const report = await this.nativeRunner.lockNative(app, options);
     const { summary, details } = nativeLockLines(report, app.name);
+    const command = `\`akan lock-native ${app.name}\``;
     if (report.state === "outdated")
-      throw new CliError("checkFailed", [summary, ...details, `Run \`akan lock-native ${app.name}\`.`].join("\n"));
+      throw new CliError(
+        "checkFailed",
+        [summary, ...details, report.ios?.open.length ? `Run ${command} on a Mac with Xcode.` : `Run ${command}.`].join(
+          "\n",
+        ),
+      );
     Logger.rawLog([summary, ...details].join("\n"));
   }
   async addNativeLibrary(
     sys: Sys,
     library: string,
-    {
-      plugin = NativeLibraryPlan.pluginFor(library),
-      repository,
-      audit = true,
-    }: { plugin?: string; repository?: string; audit?: boolean } = {},
+    { audit = true, ...options }: Partial<Omit<NativeLibraryOptions, "library">> & { audit?: boolean } = {},
   ) {
-    const plan = await this.nativeRunner.planNativeLibrary(sys, {
-      library,
-      plugin,
-      ...(repository ? { repository } : {}),
-    });
+    const plugin = options.plugin ?? nativeLibraryNeed({ library, ...options }).plugin;
+    const plan = await this.nativeRunner.planNativeLibrary(sys, { ...options, library, plugin });
     if (sys.type === "lib") Logger.rawLog(plannedLibraryLines(plan).join("\n"));
     const locks = await this.nativeRunner.addNativeLibrary(plan, { audit });
     Logger.rawLog(addedLibraryLines(plan, locks).join("\n"));

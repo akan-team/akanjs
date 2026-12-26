@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { errorMessage } from "../../../core/src/errors.ts";
+import { type IosLock, iosLockProblems } from "./ios-lock.ts";
 import { CliError } from "./log.ts";
 import { COORDINATE } from "./maven-manifest.ts";
 import { compareVersions, highest } from "./maven-version.ts";
@@ -24,15 +25,18 @@ export interface LockedArtifact extends Omit<MavenArtifact, "coordinate" | "pom"
 
 export interface NativeLock {
   format: "akan-native-lock/1";
-  android: {
+  android?: {
     /** One for each set of libraries a target of the app declares. */
     closures: { roots: string[]; artifacts: string[] }[];
     artifacts: Record<string, LockedArtifact>;
   };
+  ios?: IosLock;
 }
 
 export const nativeLockPath = (appDir: string) => join(appDir, "native", "native.lock.json");
 export const lockCommand = (appDir: string) => `akan lock-native ${basename(appDir)}`;
+export const lockRefusal = (appDir: string, reason: string) =>
+  new CliError(`${reason}\nRun \`${lockCommand(appDir)}\` and commit ${nativeLockPath(appDir)}.`);
 export const rootKey = (roots: Iterable<string>) => [...new Set(roots)].sort().join("\n");
 
 function artifactProblem(coordinate: string, a: Partial<LockedArtifact> | undefined): string | null {
@@ -54,10 +58,15 @@ export function parseNativeLock(text: string, path: string): NativeLock {
     throw refuse(`${errorMessage(error)}. After a merge, take either side and write it again with akan lock-native.`);
   }
   if (lock?.format !== "akan-native-lock/1") throw refuse(`unknown format ${JSON.stringify(lock?.format)}`);
-  const { closures, artifacts } = lock.android ?? {};
-  if (!Array.isArray(closures) || !artifacts || typeof artifacts !== "object") throw refuse("it has no Android part");
+  if (!lock.android && !lock.ios) throw refuse("it has neither an Android nor an iOS part");
+  const { closures, artifacts } = lock.android ?? { closures: [], artifacts: {} };
+  if (!Array.isArray(closures) || !artifacts || typeof artifacts !== "object")
+    throw refuse("its Android part lacks closures or artifacts");
   const names = new Set([...closures.flatMap((c) => c.artifacts), ...Object.keys(artifacts)]);
-  const problems = [...names].flatMap((name) => artifactProblem(name, artifacts[name]) ?? []);
+  const problems = [
+    ...[...names].flatMap((name) => artifactProblem(name, artifacts[name]) ?? []),
+    ...(lock.ios ? iosLockProblems(lock.ios) : []),
+  ];
   if (problems.length) throw refuse(problems.join("; "));
   return lock;
 }
@@ -113,24 +122,24 @@ export function lockedLibraries(
 ): MavenArtifact[] {
   if (!roots.length) return [];
   const wanted = rootKey(roots);
-  const lock = loadNativeLock(appDir);
-  const own = lock?.android.closures.find((closure) => rootKey(closure.roots) === wanted);
-  const stop = (reason: string) =>
-    new CliError(`${reason}\nRun \`${lockCommand(appDir)}\` and commit ${nativeLockPath(appDir)}.`);
+  const lock = loadNativeLock(appDir)?.android;
+  const own = lock?.closures.find((closure) => rootKey(closure.roots) === wanted);
   if (lock && own) {
     const artifacts = own.artifacts.flatMap((coordinate) => {
-      const artifact = lock.android.artifacts[coordinate];
+      const artifact = lock.artifacts[coordinate];
       return artifact ? [{ coordinate, ...artifact }] : [];
     });
     const problems = frameworkProblems(artifacts, roots, framework);
-    if (problems.length) throw stop(`the locked Android libraries do not fit this akanjs: ${problems.join("; ")}`);
+    if (problems.length)
+      throw lockRefusal(appDir, `the locked Android libraries do not fit this akanjs: ${problems.join("; ")}`);
     return artifacts;
   }
   if (framework.closures.some((closure) => rootKey(closure.roots) === wanted))
     return closureFor(framework, roots)?.artifacts ?? [];
-  const locked = new Set(lock?.android.closures.flatMap((closure) => closure.roots));
+  const locked = new Set(lock?.closures.flatMap((closure) => closure.roots));
   const missing = [...new Set(roots)].filter((root) => !locked.has(root)).sort();
-  throw stop(
+  throw lockRefusal(
+    appDir,
     lock
       ? `the plugins' Android libraries differ from the locked ones${missing.length ? `; not locked: ${missing.join(", ")}` : ""}`
       : `the plugins bring Android libraries that are not locked: ${wanted.replaceAll("\n", ", ")}`,

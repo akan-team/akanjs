@@ -388,20 +388,23 @@ const { dir, bundle, channel, from } = await republishUpdate({ appDir, config, p
 - `republishUpdate`: 빌드 없이, 이미 게시한 릴리스 `bundle`을 그 채널의 최신으로 다시 서명한다(롤백, 다른 채널로 승격). 봉투는 `out`의 `<os>-<arch>/<channel>/releases/<bundle>.json`에서, 없으면 피드의 같은 경로에서 읽어 키링으로 검증한다. 아카이브도 없으면 피드에서 받아 `gzSha256`을 확인한다. 피드의 그 채널 봉투(`<channel>/app.json`)도 읽어, 새 `sequence`는 거기 것보다 크게 하고 거기서 폐기한 키를 이어서 폐기하며, 서버 유무가 다르면 거부한다. 404·403이면 채널의 첫 릴리스로 보고, 그 밖의 이유로 읽지 못하면 다시 서명할 릴리스가 `out`에 있을 때는 경고만, 피드에서 온 것이면 서명하지 않는다. `platform`·`arch`는 이 컴퓨터의 것이 아니어도 된다. 새 릴리스는 같은 아카이브에 새 `sequence`·`bundle`, 빈 `patches`, 지금 설정의 `target`·만료를 싣고, `revoke`·`resetSequence`는 `publishUpdate`와 같다.
 - akanjs: `akan pack-update <app> --platform desktop [--arch] [--sign] [--notarize] [--previous]`(devkit `NativeApp.packAppUpdate`, 결과 기록 `pack.json`은 `schema: 2`·`kind: "app"`), `akan publish-update <app> --pack <dir>`(`NativeApp.signAppPack`, 키 있는 컴퓨터에서), `akan publish-update <app> --republish <bundle>`(`NativeApp.republishUpdate`).
 
-### lockLibraries — 앱 플러그인의 Android 라이브러리 고정 (#1542)
+### lockLibraries — 앱 플러그인의 외부 라이브러리 고정 (#1542)
 
 ```ts
-function lockLibraries(o: { appDir: string; configs: AkanNativeConfig[]; check?: boolean; audit?: boolean; resolveFrom?: string; log? }): Promise<LockReport>;
-function lockProblem(o: { appDir: string; configs: AkanNativeConfig[]; resolveFrom?: string; log? }): Promise<string | null>;
+function lockLibraries(o: { appDir: string; configs: AkanNativeConfig[]; iosConfigs?: AkanNativeConfig[]; check?: boolean; audit?: boolean; acceptSigner?: boolean; resolveFrom?: string; log? }): Promise<LockReport>;
+function lockProblem(o: { appDir: string; configs: AkanNativeConfig[]; iosConfigs?: AkanNativeConfig[]; resolveFrom?: string; log? }): Promise<string | null>;
 function outsideLibraries(o: { appDir: string; plugins: string[]; shipped: PluginLibraries[]; unnamed: PluginLibraries[] }): string[][];
 function mavenProblems(android: PluginLibraries): string[];
+function swiftProblems(ios: SwiftNeeds): string[];
+function binaryHash(url: string): Promise<string>;
 ```
 
-- `configs`는 앱의 타깃마다 하나다. 플러그인의 `android.maven`을 풀어 `<appDir>/native/native.lock.json`에 쓴다. `check: true`면 쓰지 않고 `state: "outdated"`로 알린다. 필요 없어진 파일은 지운다(`"removed"`).
-- `LockReport`는 라이브러리 수와 크기, Google·Central 밖의 호스트, 더하고 뺀 좌표, 새 권한, 다른 앱이 부를 수 있게 된 컴포넌트와 이름이 정해진 provider(`exposes`), 새로 필요해진 기기 기능(`features`), akanjs의 것보다 높아진 라이브러리(`raised`), 라이선스를 담는다. `vulnerabilities`는 osv.dev에 있는 취약점이며 막지 않는다. Google·Central에서 받은 라이브러리의 이름과 버전만 보내고, 보내기 전에 `log`에 알린다. 답이 없으면 `null`이고, `check`이거나 `audit: false`면 묻지 않아 값이 없다.
-- `lockProblem`은 네트워크 없이, 빌드가 이 잠금을 거절할 이유를 답한다(`akan verify`). `outsideLibraries`는 `unnamed`의 플러그인마다, 앱이 이미 싣는 것(`plugins`·`shipped`)과 함께 akanjs의 잠금 하나로 덮이지 않으면 그 라이브러리와 저장소를 답한다. akanjs는 lib의 플러그인에 이것이 있으면 `native.plugins`에 적은 Android 앱에만 싣는다. `mavenProblems`는 `android.maven`과 `mavenRepositories`에서 잠글 수 없는 것을 답한다.
+- `configs`는 앱의 타깃마다 하나다. iOS 빌드가 싣는 플러그인이 다르면 `iosConfigs`로 따로 준다. 플러그인의 `android.maven`을 풀어 `<appDir>/native/native.lock.json`에 쓴다. `check: true`면 쓰지 않고 `state: "outdated"`로 알린다. 필요 없어진 파일은 지운다(`"removed"`).
+- `LockReport`는 라이브러리 수와 크기, Google·Central 밖의 호스트, 더하고 뺀 좌표, 새 권한, 다른 앱이 부를 수 있게 된 컴포넌트와 이름이 정해진 provider(`exposes`), 새로 필요해진 기기 기능(`features`), akanjs의 것보다 높아진 라이브러리(`raised`), 라이선스를 담는다. `vulnerabilities`는 osv.dev에 있는 취약점이며 막지 않는다. Google·Central에서 받은 라이브러리와, 로그인 없이 보이는 GitHub 저장소의 Swift 패키지의 이름과 버전만 보내고, 보내기 전에 `log`에 알린다. 답이 없으면 `null`이고, `check`이거나 `audit: false`면 묻지 않아 값이 없다.
+- iOS: 플러그인의 `ios.swiftPackages`와 `ios.xcframeworks`를 잠금의 `ios` 부분에 쓴다. Xcode가 있는 Mac에서만 되고, 다른 컴퓨터에서는 있던 부분을 그대로 두며 `LockReport.ios.open`에 빠진 것을 적는다(`check`면 `"outdated"`). 위의 수와 크기는 Android 것이고, iOS의 패키지와 바이너리는 `LockReport.ios`에 있다. 잠긴 것과 같은 이름의 프레임워크를 다른 회사가 서명했거나 서명이 없어졌으면 `acceptSigner` 없이는 멈춘다. `binaryHash`는 지금 그 주소가 주는 ZIP의 SHA-256이다.
+- `lockProblem`은 네트워크 없이, 빌드가 이 잠금을 거절할 이유를 답한다(`akan verify`). `outsideLibraries`는 `unnamed`의 플러그인마다, 앱이 이미 싣는 것(`plugins`·`shipped`)과 함께 akanjs의 잠금 하나로 덮이지 않으면 그 Android 라이브러리와 저장소를 답한다. akanjs는 lib의 플러그인에 이것이 있으면 `native.plugins`에 적은 Android 앱에만 싣고, `swiftPackages`나 `xcframeworks`가 있으면 적은 iOS 앱에만 싣는다. `mavenProblems`와 `swiftProblems`는 그 항목에서 잠글 수 없는 것을 답한다.
 - 풀 수 없는 요구, 바뀐 파일, 앱보다 새 Android를 요구하는 라이브러리는 `CONFIG_INVALID`로 거절한다.
-- akanjs: `akan lock-native <app> [--check] [--no-audit]`(devkit `NativeLibraries`), `akan add-native-library <좌표> <app|lib> [--plugin] [--repository] [--no-audit]`(devkit `NativeLibraryPlan`), `native.audit`.
+- akanjs: `akan lock-native <app> [--check] [--no-audit] [--accept-signer]`(devkit `NativeLibraries`), `akan add-native-library <라이브러리> <app|lib> [--plugin] [--repository] [--product] [--no-audit]`(devkit `NativeLibraryPlan`), `native.audit`.
 
 ### doctor와 devices
 

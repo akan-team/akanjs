@@ -45,6 +45,7 @@ describe("akan lock-native", () => {
       { library: "org.example:net:1.0", id: "GHSA-1", summary: "Reads too much", fixedIn: "1.1" },
       { library: "org.example:net:1.0", id: "GHSA-2", summary: "Writes too much" },
     ],
+    ios: null,
   };
 
   test("says what the app takes on", () => {
@@ -72,6 +73,38 @@ describe("akan lock-native", () => {
     expect(said([])).toEqual(["  known vulnerabilities: none listed by osv.dev"]);
     expect(said(undefined)).toEqual([]);
     expect(nativeLockLines({ ...report, state: "unneeded" }, "shop").summary).toContain("needs no lock");
+  });
+
+  test("says what comes with an iOS app, and what only a Mac can lock", () => {
+    const url = "https://maps.example.com/Maps.zip";
+    const ios: NativeLockReport["ios"] = {
+      packages: [{ url: "https://github.com/example/maps", version: "3.1.0" }],
+      binaries: [
+        {
+          url,
+          size: 9_000_000,
+          frameworks: [
+            { name: "Maps", linkage: "dynamic", signedBy: "Example (ABCDE12345)" },
+            { name: "Ads", linkage: "static", simulator: false },
+          ],
+        },
+      ],
+      added: [url],
+      removed: [],
+      open: [],
+    };
+    const { summary, details } = nativeLockLines({ ...report, ios }, "shop");
+    expect(summary).toBe(
+      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com for Android; 1 Swift packages and 2 frameworks, 9.0 MB, for iOS",
+    );
+    expect(details).toContain(
+      "  iOS frameworks: Maps (dynamic, signed by Example (ABCDE12345)), Ads (static, not signed)",
+    );
+    expect(details).toContain("  left out in the simulator: Ads");
+    const open = { ...ios, open: ["https://github.com/example/login 1.0.0 Login"] };
+    expect(nativeLockLines({ ...report, ios: open }, "shop").details).toContain(
+      "  iOS not locked, which needs a Mac with Xcode: https://github.com/example/login 1.0.0 Login",
+    );
   });
 
   test("--check on a lock that does not fit fails with the status of a check and names the command", async () => {
@@ -138,7 +171,7 @@ describe("akan add-native-library", () => {
       library: "org.example:login:1.0",
       plugin: "login",
       folder: "libs/account/native/login",
-      isNew: true,
+      created: ["src" as const, "android" as const],
     };
     const [apps, waiting] = [[{ name: "shop" }], [{ name: "board" }]];
     expect(plannedLibraryLines({ ...plan, apps, waiting })).toEqual([
@@ -152,7 +185,7 @@ describe("akan add-native-library", () => {
     ]);
     expect(addedLibraryLines({ ...plan, apps, waiting }, [])).toEqual([
       "libs/account/native/login/native-plugin.json names org.example:login:1.0",
-      '  new plugin "login": write its calls in libs/account/native/login/android and libs/account/native/login/src/index.ts',
+      '  new in the plugin "login": write its calls in libs/account/native/login/src/index.ts and libs/account/native/login/android',
     ]);
   });
 });

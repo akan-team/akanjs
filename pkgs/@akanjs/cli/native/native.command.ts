@@ -200,32 +200,43 @@ const auditOption = {
 
 const lockTargets = ({ public: target }: NativeBuilderContext) => ({
   addNativeLibrary: target({
-    desc: "Give a native plugin of an app or library an outside Android library, and lock it",
+    desc: "Give a native plugin of an app or library an outside Android or iOS library, and lock it",
   })
-    .arg("library", String, { desc: "group:artifact:version on Maven, one exact version" })
+    .arg("library", String, {
+      desc: "group:artifact:version on Maven, https://<repository>@version for a Swift package, or an XCFramework's https .zip",
+    })
     .with(Sys)
     .option("plugin", String, {
-      desc: "the plugin in native/ that calls it, made when missing (default: named after the artifact)",
+      desc: "the plugin in native/ that calls it, made when missing (default: named after the library)",
       nullable: true,
     })
     .option("repository", String, {
       desc: "https address of the vendor's Maven repository, for a library that Google's and Maven Central lack",
       nullable: true,
     })
+    .option("product", String, { flag: "P", desc: "what the plugin links of a Swift package", nullable: true })
     .option("audit", Boolean, auditOption)
-    .exec(async function (library, sys, plugin, repository, audit) {
+    .exec(async function (library, sys, plugin, repository, product, audit) {
       await this.nativeScript.addNativeLibrary(sys, library, {
         ...(plugin ? { plugin } : {}),
         ...(repository ? { repository } : {}),
+        ...(product ? { product } : {}),
         audit,
       });
     }),
-  lockNative: target({ desc: "Pin the Android libraries the app's native plugins bring (native/native.lock.json)" })
+  lockNative: target({
+    desc: "Pin the Android and iOS libraries the app's native plugins bring (native/native.lock.json)",
+  })
     .with(App)
     .option("check", Boolean, { desc: "only say whether the lock is right, and exit with 3 when not", default: false })
     .option("audit", Boolean, auditOption)
-    .exec(async function (app, check, audit) {
-      await this.nativeScript.lockNative(app, { check, audit });
+    .option("acceptSigner", Boolean, {
+      flag: "S",
+      desc: "take an iOS framework that another company signed than the locked one",
+      default: false,
+    })
+    .exec(async function (app, check, audit, acceptSigner) {
+      await this.nativeScript.lockNative(app, { check, audit, acceptSigner });
     }),
 });
 

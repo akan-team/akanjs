@@ -1,8 +1,9 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { lockLibraries, lockProblem, outsideLibraries } from "../src/api.ts";
+import { binaryHash, lockLibraries, lockProblem, outsideLibraries } from "../src/api.ts";
 import { defineConfig } from "../src/config.ts";
 import { loadMavenLock } from "../src/lib/maven.ts";
 import { madeUpMaven, REPOSITORY } from "./fixtures/made-up-maven.ts";
@@ -25,19 +26,22 @@ function shop() {
     mkdirSync(dirname(join(appDir, name)), { recursive: true });
     writeFileSync(join(appDir, name), text);
   };
-  const plugin = (id: string, maven: string[]) => {
-    write(`native/${id}/android/Plugin.kt`, "");
-    const android = {
+  const pluginOf = (
+    id: string,
+    platform: "android" | "ios",
+    native: { sources: string[]; [name: string]: unknown },
+  ) => {
+    for (const source of native.sources) write(`native/${id}/${source.replace("*", "Plugin")}`, "");
+    const manifest = { id, apiVersion: 1, methods: ["start"], events: [], [platform]: native };
+    write(`native/${id}/native-plugin.json`, JSON.stringify(manifest));
+  };
+  const plugin = (id: string, maven: string[]) =>
+    pluginOf(id, "android", {
       sources: ["android/*.kt"],
       class: "shop.Plugin",
       maven,
       mavenRepositories: [{ url: REPOSITORY, groups: ["org.example"] }],
-    };
-    write(
-      `native/${id}/native-plugin.json`,
-      JSON.stringify({ id, apiVersion: 1, methods: ["start"], events: [], android }),
-    );
-  };
+    });
   const config = (...plugins: string[]) =>
     defineConfig({
       app: { id: "com.example.shop", name: "Shop", version: "1.0.0" },
@@ -47,7 +51,7 @@ function shop() {
   write("web/index.html", "");
   plugin("login", [LOGIN]);
   server.mockImplementation(madeUpMaven({ [LOGIN]: {} }).fetcher);
-  return { appDir, config, plugin, lockFile: join(appDir, "native", "native.lock.json") };
+  return { appDir, config, plugin, pluginOf, lockFile: join(appDir, "native", "native.lock.json") };
 }
 
 test("the plugins of every target are locked, and a check writes nothing", async () => {
@@ -94,4 +98,20 @@ test("what a lib's plugin would bring counts beside the plugins the app names it
   expect(beside("./native/messages")).toEqual([[]]);
   expect(beside("./native/none")).toEqual([scanner]);
   expect(scanner).not.toEqual([]);
+});
+
+test("the hash of a framework's file is read from its address, and a build of iOS wants it in the lock", async () => {
+  const { appDir, config, pluginOf } = shop();
+  const url = "https://ios.example.com/sdk.zip";
+  server.mockImplementation(
+    (async (asked: string) =>
+      new Response(asked === url ? "a framework" : null, { status: asked === url ? 200 : 404 })) as typeof fetch,
+  );
+  const sha256 = await binaryHash(url);
+  expect(sha256).toBe(createHash("sha256").update("a framework").digest("hex"));
+  const missing = await binaryHash("https://ios.example.com/none.zip").catch((error: unknown) => error);
+  expect(missing).toMatchObject({ code: "CONFIG_INVALID", message: expect.stringContaining("none.zip") });
+  pluginOf("maps", "ios", { sources: ["ios/*.swift"], class: "ShopPlugin", xcframeworks: [{ url, sha256 }] });
+  expect(await lockProblem({ appDir, configs: [config()], iosConfigs: [config("maps")] })).toContain(url);
+  expect(await lockProblem({ appDir, configs: [config("maps")], iosConfigs: [config()] })).toBe(null);
 });
