@@ -12,8 +12,8 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         self.ended = ended
         let config = AkanNativeShellConfig.load()
         let configuration = WKWebViewConfiguration()
-        let files = AkanNativeSchemeHandler(root: bundle ?? AkanNativeResources.url("app"), devServer: config.devServer) {
-            Data(AkanNativeInitScript.text(bundle: bundle, dev: config.dev).utf8)
+        let files = AkanNativeSchemeHandler(root: bundle ?? AkanNativeResources.url("app"), devServer: config.devServer) { [bridge] in
+            Data(AkanNativeInitScript.text(bridge, bundle: bundle, dev: config.dev).utf8)
         }
         configuration.setURLSchemeHandler(files, forURLScheme: "app")
         configuration.userContentController.addScriptMessageHandler(AkanNativeScriptHandler(bridge), contentWorld: .page, name: "akanNative")

@@ -238,6 +238,7 @@ class AkanNativeBridge(private val webView: WebView) {
             if (before > 0 && after == 0) safely(pluginId) { plugin.stopListening(event) }
             return call.resolve()
         }
+        if (method in plugin.unsupported) return call.reject(AkanNativeErrorCode.UNSUPPORTED, "$pluginId.$method() is not supported by this app or this device")
         try {
             plugin.handle(call)
         } catch (e: AkanNativeNoWindow) {

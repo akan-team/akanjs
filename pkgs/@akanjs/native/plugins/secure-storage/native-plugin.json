@@ -14,12 +14,10 @@
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "SecureStoragePlugin",
-    "methods": ["get", "set", "remove", "keys", "clear"],
     "frameworks": ["Security"]
   },
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.akanjs.plugins.securestorage.SecureStoragePlugin",
-    "methods": ["get", "set", "remove", "keys", "clear"]
+    "class": "com.akanjs.plugins.securestorage.SecureStoragePlugin"
   }
 }

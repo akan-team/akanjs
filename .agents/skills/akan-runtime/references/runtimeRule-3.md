@@ -222,7 +222,8 @@ const config: AppConfig = {
   signed inside out with the hardened runtime and a timestamp; the executable gets Bun's JIT entitlements and the
   camera's or microphone's when a usage text asks for them, and `desktop.entitlements` adds the app's own; one outside
   `com.apple.security` needs `desktop.provisioningProfile`, a `.provisionprofile` that allows it. Only an app with one
-  has `secureStorage.setLocked` / `getLocked`, a secret macOS hands out after Touch ID or the password.
+  has `secureStorage.setLocked` / `getLocked` on a Mac, a secret the system hands out after Touch ID or the password; a
+  phone (Android 11 on) has them beside the `biometric` plugin.
   `publish-update --sign` signs with the same identity, since the updater checks the installed app's signature. Without a
   Developer ID the build warns, because Gatekeeper blocks a downloaded copy.
 - **A Windows release is signed with Authenticode.** `AKAN_NATIVE_WINDOWS_CERTIFICATE` +

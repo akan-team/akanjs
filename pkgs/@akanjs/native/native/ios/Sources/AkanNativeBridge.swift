@@ -47,6 +47,20 @@ final class AkanNativeBridge: NSObject {
 
     func plugin(_ id: String) -> AkanNativePlugin? { plugins[id] }
 
+    /// boot.json for the page, without what a plugin cannot do here (AkanNativePlugin.unsupported).
+    func pageBoot(_ text: String) -> String {
+        let refused = plugins.mapValues(\.unsupported).filter { !$0.value.isEmpty }
+        guard !refused.isEmpty, var boot = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              var told = boot["plugins"] as? [String: Any] else { return text }
+        for (id, methods) in refused {
+            guard var decl = told[id] as? [String: Any], let declared = decl["methods"] as? [String] else { continue }
+            decl["methods"] = declared.filter { !methods.contains($0) }
+            told[id] = decl
+        }
+        boot["plugins"] = told
+        return Self.encode(boot) ?? text
+    }
+
     // JS: await webkit.messageHandlers.akanNative.postMessage(JSON.stringify(request)) → JSON text
     func receive(_ message: WKScriptMessage, reply: @escaping @MainActor (Any?, String?) -> Void) {
         // SEC-1: the handler is exposed to every frame (iframes too, verified): accept the app
@@ -138,6 +152,7 @@ final class AkanNativeBridge: NSObject {
             if before > 0 && after == 0 { plugin.stopListening(event) }
             return call.resolve()
         }
+        guard !plugin.unsupported.contains(method) else { return call.reject(.unsupported, "\(pluginId).\(method)() is not supported by this app") }
         plugin.handle(call)
     }
 

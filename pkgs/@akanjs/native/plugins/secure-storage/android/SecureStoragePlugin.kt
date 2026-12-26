@@ -37,11 +37,15 @@ import javax.crypto.spec.GCMParameterSpec
  *   so a resolved set() is on disk.
  * StrongBox (setIsStrongBoxBacked) is not requested: it is much slower and missing on many devices.
  * Arguments arrive decoded and type-checked by the generated SecureStoragePluginSpec (PL-10).
+ * Guarded secrets (setLocked, getLocked) are in LockedSecrets.kt.
  */
 class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePluginSpec {
     private val prefs = context.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-secure-storage") }
     private var key: SecretKey? = null // worker thread only
+    private val locked = LockedSecrets(context, worker)
+
+    override val unsupported: Set<String> get() = locked.unsupported
 
     override fun get(args: SecureStorageGetArgs, reply: AkanNativeReply<SecureStorageGetResult>) {
         if (!valid(args.key, reply)) return
@@ -62,16 +66,31 @@ class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePlugi
         val name = args.key
         run(reply) {
             prefs.edit().remove(name).commit()
+            locked.remove(name)
         }
+    }
+
+    override fun setLocked(args: SecureStorageSetLockedArgs, reply: AkanNativeVoidReply) {
+        if (!valid(args.key, reply)) return
+        if (!locked.deviceSecure) return reply.reject(AkanNativeErrorCode.PERMISSION_DENIED, "Android keeps a guarded secret only on a device with a screen lock")
+        run(reply) { locked.keep(args.key, args.value) }
+    }
+
+    override fun getLocked(args: SecureStorageGetLockedArgs, reply: AkanNativeReply<SecureStorageGetLockedResult>) {
+        if (!valid(args.key, reply)) return
+        if (args.reason.isEmpty()) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "reason must be a non-empty string")
+        locked.open(args.key, args.reason, reply)
     }
 
     override fun keys(reply: AkanNativeReply<SecureStorageKeysResult>) = run(reply) { SecureStorageKeysResult(keys = readableKeys()) }
 
     override fun clear(reply: AkanNativeVoidReply) = run(reply) {
         prefs.edit().clear().commit()
+        locked.remove(null)
     }
 
     override fun destroy() {
+        locked.close()
         worker.shutdown()
     }
 

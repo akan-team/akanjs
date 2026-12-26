@@ -267,7 +267,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
 | `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
-| `secure-storage`† | P2 ✓ | `get`, `set`, `remove`, `keys`, `clear`, `setLocked`·`getLocked`(프로파일이 있는 macOS 앱만) | – | ✓ | ✓ | ✓ |
+| `secure-storage`† | P2 ✓ | `get`, `set`, `remove`, `keys`, `clear`, `setLocked`·`getLocked`(`biometric`을 함께 쓰는 iOS·Android 30+ 앱, 프로파일이 있는 macOS 앱) | – | ✓ | ✓ | ✓ |
 | `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
 
@@ -299,12 +299,20 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 - **secure-storage**
   - iOS·macOS는 Keychain을 쓴다.
   - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다.
-  - 잠근 비밀 값(`setLocked`·`getLocked`, #1512): 시스템이 본인을 확인한 뒤에만 값을 준다. `set`의 옵션으로 두면 이전 셸이 옵션을 무시하고 그냥 저장하므로 메서드를 따로 뒀고, manifest의 `optional`이라 nativeApi는 그대로다. 지금은 macOS만 된다.
-    - 셸 op `locked.*`(`native/desktop/src/locked.rs`)이 데이터 보호 키체인에 `WhenPasscodeSetThisDeviceOnly`와 `kSecAccessControlUserPresence`로 둔다. Touch ID나 암호로 열린다. 저장·교체·삭제는 묻지 않고 읽을 때마다 묻는다. 없는 키는 묻지 않고 null이다.
+  - 잠근 비밀 값(`setLocked`·`getLocked`, #1512): 시스템이 본인을 확인한 뒤에만 값을 준다. `set`의 옵션으로 두면 이전 셸이 옵션을 무시하고 그냥 저장하므로 메서드를 따로 뒀고, manifest의 `optional`이라 nativeApi는 그대로다. macOS와 휴대폰에서 된다. 없는 키는 묻지 않고 null이고, 저장·교체·삭제는 묻지 않으며, 읽을 때마다 묻는다.
+    - macOS: 셸 op `locked.*`(`native/desktop/src/locked.rs`)이 데이터 보호 키체인에 `WhenPasscodeSetThisDeviceOnly`와 `kSecAccessControlUserPresence`로 둔다. Touch ID나 암호로 열린다.
     - 이 키체인은 프로파일이 보증하는 앱 id가 있어야 열린다. 셸은 매번 자기 서명에서 `com.apple.application-identifier`를 먼저 찾고, 없으면 키체인을 부르지 않고 -34018을 준다. 프로파일 없는 빌드는 boot.json에서 두 메서드를 빼므로 `isSupported`가 false다.
     - 항목의 그룹은 앱 id로 적는다. 적지 않으면 `keychain-access-groups`의 첫 그룹, 곧 팀의 다른 앱과 나누는 그룹에 들어간다.
     - `remove`·`clear`는 잠근 값도 지우고, `keys`는 세지 않는다. 일반 값은 저절로 잠기지 않는다.
-    - 실제 인증서와 프로파일로는 아직 확인하지 않았다. 메모리 키체인으로만 시험했다.
+    - macOS는 실제 인증서와 프로파일로 아직 확인하지 않았다. 메모리 키체인으로만 시험했다.
+    - 휴대폰: `biometric`을 `plugins`에 적은 앱만 된다. 그 플러그인이 `NSFaceIDUsageDescription`과 `USE_BIOMETRIC`을 가져온다. 없으면 플러그인의 `unsupported`가 두 메서드를 내놓아 `isSupported`가 false이고, iOS 앱에는 LocalAuthentication도 들어가지 않는다(swiftc 조건 `AKAN_NATIVE_BIOMETRIC`).
+    - iOS(`LockedSecrets.swift`): `<앱 id>.akan-native.secure-storage.locked` 서비스에 `WhenPasscodeSetThisDeviceOnly`와 `userPresence`로 둔다. 읽을 때마다 새 `LAContext`로 묻고 그 컨텍스트를 Keychain에 넘긴다. 바꿀 때는 지우고 다시 넣는다. `SecItemUpdate`는 본인을 묻기 때문이다.
+    - 시뮬레이터(iOS 26.5에서 확인)의 Keychain은 접근 제어를 지키지 않는다: 묻지 않고 값을 주고, 암호가 없어도 저장하고, `evaluateAccessControl`은 -1020이다. 시뮬레이터에서 묻는 것은 플러그인의 첫 질문뿐이다. 기기에서만 볼 수 있는 것: Keychain이 스스로 거절하는지, 묻는 창이 한 번인지, 암호를 끄면 지워지는지.
+    - Android(`LockedSecrets.kt`): 값마다 AES-256-GCM 키를 만들고 Keystore의 RSA 키로 감싼다. AES 키 하나로는 저장할 때도 물어야 해서다. 공개 키로 저장하고, 개인 키는 `BiometricPrompt`의 `CryptoObject`를 통과한 한 번만 연다(`setUserAuthenticationParameters(0, 생체|화면 잠금)`).
+    - Android 10(API 29)은 `UNSUPPORTED`다. 매번 묻는 키가 생체만 받고 화면 잠금을 받지 못한다.
+    - 키는 화면 잠금에 묶인다. 나중에 등록한 지문으로도 열리고, PIN을 바꿔도 남는다. 화면 잠금을 없애면 키가 죽어 값도 지우고 null을 준다.
+    - 파일은 `noBackupFilesDir`에 있어 백업과 기기 간 이전에 들어가지 않는다. 키 없이 파일만 있으면 지우고 null을 준다.
+    - androidx.biometric은 쓰지 않는다. API 29 이하의 대체 화면이 하는 일이라 30부터는 더해 주는 것이 없다. StrongBox도 느려서 청하지 않는다.
   - 근거: Expo `expo-secure-store`†, Tauri stronghold
 - **sqlite**
   - 세 플랫폼 모두 OS에 SQLite가 있어서 의존성이 늘지 않는다: iOS `libsqlite3`, Android `android.database.sqlite`, 데스크톱 `bun:sqlite`.

@@ -60,13 +60,30 @@ describe("routing", () => {
     expect(isAkanNativeError(await rejection(secureStorage.get({ key: "a" })), "UNSUPPORTED")).toBe(true);
   });
 
-  test("manifest: native everywhere but the web, and guarded secrets on macOS alone", () => {
+  test.each(["ios", "android"] as const)(
+    "a store app on %s from before guarded secrets is never asked for one",
+    async (platform) => {
+      host = installMockHost({
+        platform,
+        plugins: { "secure-storage": { methods: { get: () => ({ value: "plain" }), set: () => undefined } } },
+      });
+      for (const method of GUARDED) expect(secureStorage.isSupported(method as never)).toBe(false);
+      const kept = await rejection(secureStorage.setLocked({ key: "vault", value: "s3cr3t" }));
+      const read = await rejection(secureStorage.getLocked({ key: "vault", reason: "Open the vault" }));
+      for (const refused of [kept, read]) expect(isAkanNativeError(refused, "UNSUPPORTED")).toBe(true);
+      expect(host.requests).toEqual([]);
+      expect(await secureStorage.get({ key: "vault" })).toEqual({ value: "plain" });
+    },
+  );
+
+  test("manifest: native everywhere but the web, and guarded secrets on macOS and the phones", () => {
     const plugin = { spec: "secure-storage", dir: `${import.meta.dir}/..`, manifest: manifest as never };
-    for (const platform of ["windows", "linux", "ios", "android"] as const)
+    for (const platform of ["windows", "linux"] as const)
       expect(pluginDecls([plugin], platform)).toEqual({ "secure-storage": { methods: METHODS, events: [] } });
-    expect(pluginDecls([plugin], "macos")).toEqual({
-      "secure-storage": { methods: [...METHODS, ...GUARDED], events: [] },
-    });
+    for (const platform of ["macos", "ios", "android"] as const)
+      expect(pluginDecls([plugin], platform)).toEqual({
+        "secure-storage": { methods: [...METHODS, ...GUARDED], events: [] },
+      });
     expect(manifest.web).toBeNull();
   });
 });

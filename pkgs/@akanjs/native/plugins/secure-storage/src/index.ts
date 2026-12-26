@@ -16,8 +16,10 @@ import { definePlugin } from "../../../packages/core/src/index.ts";
  * - Web: UNSUPPORTED. A browser has no secret store; do not fall back to localStorage.
  *
  * `setLocked` and `getLocked` keep a guarded secret: the system asks for the person before it hands the value out, so
- * whoever sits at an unlocked computer cannot read it. Ask `isSupported("setLocked")` first. They work in a macOS app
- * that carries a provisioning profile (`native.desktop.provisioningProfile`), and nowhere else yet.
+ * whoever holds an unlocked phone or sits at an unlocked computer cannot read it. Ask `isSupported("setLocked")` first.
+ * - iOS and Android 11 or later: in an app that lists the `biometric` plugin, which brings the Face ID text and the
+ *   permission. A value ends when its device's passcode or screen lock is removed, and never moves to another device.
+ * - macOS: in an app that carries a provisioning profile (`native.desktop.provisioningProfile`).
  *
  * No hook on purpose: secrets are read where they are used (an API client), not rendered.
  */
@@ -33,14 +35,16 @@ export interface SecureStorageApi {
   clear(): Promise<void>;
   /**
    * Keeps a guarded secret, or replaces the one of this key; asks nobody. A key's guarded value and its plain one (`set`)
-   * are two: neither call moves the other's. Rejects with PERMISSION_DENIED for a user without a password.
+   * are two: neither call moves the other's. Rejects with PERMISSION_DENIED on a device without a passcode, a screen lock
+   * or, on a Mac, a password.
    */
   setLocked(args: { key: string; value: string }): Promise<void>;
   /**
-   * Shows the system's prompt (Touch ID, or the password) and returns the value after it. `{ value: null }`, without a
-   * prompt, when the key has none.
+   * Shows the system's prompt (a face, a finger, or the device's passcode or password) and returns the value after it.
+   * `{ value: null }`, without a prompt, when the key has none.
    *
-   * `reason` is why the app asks. macOS makes it the end of a sentence: "<app> is trying to <reason>."
+   * `reason` is why the app asks. A phone shows it as it is; macOS makes it the end of a sentence: "<app> is trying to
+   * <reason>."
    *
    * Rejects with CANCELLED when the person cancels or another prompt of these is open, and PERMISSION_DENIED when the
    * system cannot confirm them.
