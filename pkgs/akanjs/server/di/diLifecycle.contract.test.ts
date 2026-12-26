@@ -11,6 +11,7 @@ import {
   InjectError,
   type LlmAdaptor,
   LlmAdaptorRole,
+  PostgresDatabase,
   serve,
   ServiceModel,
   SolidPubSub,
@@ -1006,6 +1007,17 @@ describe("DiLifecycle database mode", () => {
       await expect(container.startProblems([])).rejects.toThrow(refusal);
       await expect(container.initializeAll()).rejects.toThrow(refusal);
       await expect(container.initializeAll()).rejects.toThrow(refusal);
+    });
+  });
+
+  test("takes in cluster an app's service that plugs the `PostgresDatabase` of `akanjs/service`", async () => {
+    class PostgresReader extends serve("diPostgresReader", ({ plug }) => ({ database: plug(PostgresDatabase) })) {}
+    await inMode({ ...deployed, AKAN_DATABASE_MODE: "cluster", AKAN_DATABASE_MODES: undefined }, async (Container) => {
+      const container = new Container(
+        { env: {} },
+        libOf("readerTest", new AkanOption(), { services: [serviceModule(PostgresReader)] }),
+      );
+      expect(await container.startProblems([])).toEqual([]);
     });
   });
 });
