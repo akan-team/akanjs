@@ -75,7 +75,7 @@ export class FtsTable {
   }
 
   async rename(to: string) {
-    if (this.#owner.renameTable) await this.#owner.renameTable(this.name, to);
+    if (this.#owner.searchFile) await this.#owner.searchFile.renameTable(this.name, to);
     else await this.#execute(`ALTER TABLE ${quoteIdent(this.name)} RENAME TO ${quoteIdent(to)}`);
   }
 

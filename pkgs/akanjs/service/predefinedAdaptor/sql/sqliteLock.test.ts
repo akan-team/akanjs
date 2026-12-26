@@ -91,7 +91,7 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
   test("lets other writes past the work that waits for minutes, and they wait no longer for it", async () => {
     await open({ busyTimeoutMs: 100 });
     other.db.run("BEGIN IMMEDIATE");
-    const patient = database.patiently(new AbortController().signal, async () => {
+    const patient = database.searchFile.patiently(new AbortController().signal, async () => {
       await insert("behind");
       await insertPair("behind");
     });
@@ -107,7 +107,7 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
     other.db.run("BEGIN IMMEDIATE");
     const stop = new AbortController();
     const stopped = [insert, insertPair].map(async (write) =>
-      database.patiently(stop.signal, async () => await write("behind")).catch((error: unknown) => error),
+      database.searchFile.patiently(stop.signal, async () => await write("behind")).catch((error: unknown) => error),
     );
     await Bun.sleep(10);
     stop.abort();

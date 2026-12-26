@@ -12,9 +12,10 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver } from "../../../../test/conformance";
-import { SqliteDatabase } from "../../database.adaptor";
+import type { SqliteDatabase } from "../../database.adaptor";
 import { SearchIndex } from "../../searchIndex";
 import { SqlDocumentStore } from "../SqlDocumentStore";
+import { SqliteSearchFile } from "../SqliteSearchFile";
 import { BackfillPace } from "./backfillPace";
 import { FtsReplacement } from "./ftsReplacement";
 
@@ -136,7 +137,7 @@ describe("a new search index beside the one in place", () => {
   test("is given up where SQLite refuses it again and again, with the one in place whole", async () => {
     await open("unicode61");
     const next = await start(TOKENIZER.next);
-    const refused = spyOn(next.database, "renameTable").mockRejectedValue(
+    const refused = spyOn(next.database.searchFile, "renameTable").mockRejectedValue(
       Object.assign(new Error("no such column: x"), { code: "SQLITE_ERROR" }),
     );
     await next.look();
@@ -202,7 +203,7 @@ describe("a new search index beside the one in place", () => {
 
     test("is searched whole by a value of a field where the disk has no room for the new one", async () => {
       await open(earlier);
-      const disk = spyOn(SqliteDatabase.prototype, "disk").mockReturnValue({ free: 0, held: 0, spare: 0 });
+      const disk = spyOn(SqliteSearchFile.prototype, "disk").mockReturnValue({ free: 0, held: 0, spare: 0 });
       try {
         const { store } = await start(next);
         expect(await inPlace()).toEqual([`search_fts: ${earlier}`]);
@@ -216,7 +217,7 @@ describe("a new search index beside the one in place", () => {
       await open(earlier);
       const { database, store, look } = await start(next);
       await wholeFor(store);
-      spyOn(database, "disk").mockReturnValue({ free: 0, held: 0, spare: 0 });
+      spyOn(database.searchFile, "disk").mockReturnValue({ free: 0, held: 0, spare: 0 });
       await look();
       expect(await inPlace()).toEqual([`search_fts: ${earlier}`]);
       expect(await database.getSearchIndex()?.ensureRef(constant, model)).toBe(true);
@@ -397,7 +398,7 @@ describe("a new search index beside the one in place", () => {
     test("is done by the start after a server that was stopped in the middle of it", async () => {
       await open("unicode61");
       const first = await start(TOKENIZER.next);
-      const cut = spyOn(first.database, "renameTable").mockRejectedValue(new Error("stopped"));
+      const cut = spyOn(first.database.searchFile, "renameTable").mockRejectedValue(new Error("stopped"));
       await first.look();
       cut.mockRestore();
       expect(await inPlace()).toEqual(["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`]);
@@ -434,7 +435,9 @@ describe("a new search index beside the one in place", () => {
       const first = await start(TOKENIZER.next);
       await first.look();
       memory.mockRestore();
-      const refused = spyOn(SqliteDatabase.prototype, "renameTable").mockRejectedValue(new Error("no such column: x"));
+      const refused = spyOn(SqliteSearchFile.prototype, "renameTable").mockRejectedValue(
+        new Error("no such column: x"),
+      );
       const { store, look } = await start(TOKENIZER.next);
       expect(warned).toEqual(["The new search index of an earlier start is tried again later: no such column: x"]);
       expect([await inPlace(), await found(store)]).toEqual([

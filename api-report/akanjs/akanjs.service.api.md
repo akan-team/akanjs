@@ -2193,6 +2193,8 @@ export declare class SqlDocumentStore {
 
 export declare class SqliteDatabase extends SqliteDatabase_base implements DatabaseAdaptor {
     readonly dialect: SqliteDialect;
+    /** @internal */
+    readonly searchFile: SqliteSearchFile;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
@@ -2214,13 +2216,6 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
-    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
-    disk(): null | {
-        free: number;
-        held: number;
-        spare: number;
-    };
-    renameTable(from: string, to: string): Promise<void>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
     narrowsByIndex(sql: string, terms?: number): Promise<boolean>;
@@ -3382,6 +3377,16 @@ interface SearchHits {
     newest?: NewestHits;
 }
 
+interface SearchIndexFile {
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): null | {
+        free: number;
+        held: number;
+        spare: number;
+    };
+    renameTable(from: string, to: string): Promise<void>;
+}
+
 interface SearchIndexOwner {
     getConnection(): AkanSqlClient;
     getMeta(key: string): Promise<string | undefined> | string | undefined;
@@ -3389,18 +3394,16 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
-    patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
-    disk?(): null | {
-        free: number;
-        held: number;
-        spare: number;
-    };
-    renameTable?(from: string, to: string): Promise<void>;
+    readonly searchFile?: SearchIndexFile;
     transactionKey?(): object | undefined;
 }
 
 interface SearchJoin extends SearchFound {
     alias: string;
+}
+
+declare class SearchLayouts {
+    of(db: Database, ref: string): string;
 }
 
 interface SearchQuery {
@@ -3487,6 +3490,24 @@ interface SqliteEnv {
 }
 
 type SqliteReader = () => Database | null;
+
+declare class SqliteSearchFile implements SearchIndexFile {
+    readonly layouts: SearchLayouts;
+    constructor(host: () => SqliteSearchHost);
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): null | {
+        free: number;
+        held: number;
+        spare: number;
+    };
+    renameTable(from: string, to: string): Promise<void>;
+}
+
+interface SqliteSearchHost {
+    db: Database;
+    line: SqliteWriteLine;
+    wait: Parameters<SqliteWriteLine["outwait"]>[1];
+}
 
 interface SqliteWait {
     askedAt: number;

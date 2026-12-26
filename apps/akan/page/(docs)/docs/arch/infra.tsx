@@ -973,6 +973,28 @@ volumes:
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        On SQLite, never delete the <code>-wal</code> file to make room.
+                      </strong>{" "}
+                      The log names a full disk as <code>SQLITE_FULL</code>. The last writes may be only in that file
+                      beside the database, also after the server stopped, and the next start reads them from there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        SQLite에서는 자리를 비우려고 <code>-wal</code> 파일을 지우지 않습니다.
+                      </strong>{" "}
+                      디스크가 가득 차면 로그에 <code>SQLITE_FULL</code>이 남습니다. 서버가 멈춘 뒤에도 마지막 쓰기는
+                      데이터베이스 옆의 이 파일에만 있을 수 있고, 다음 시작이 거기서 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>{l.trans({ en: "When Redis is away", ko: "Redis가 끊겼을 때" })}</Docs.SubSubTitle>
