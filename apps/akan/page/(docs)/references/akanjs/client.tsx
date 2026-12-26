@@ -3401,6 +3401,18 @@ export const HapticButton = ({ onClick, children }: HapticButtonProps) => {
                 })}
               </li>
             </ul>
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/references/akanjs/native/overview",
+                  title: l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" }),
+                  desc: l.trans({
+                    en: "What an app can call, and where each feature works.",
+                    ko: "앱이 부를 수 있는 기능과 기능마다 되는 플랫폼입니다.",
+                  }),
+                },
+              ]}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

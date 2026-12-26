@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Divider, Docs, DocsToc, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -778,7 +778,10 @@ export const Shop = ({ className, userId }: ShopProps) => {
   ));
 };`}
           />
-          <Docs.Description>{notes(appNotes)}</Docs.Description>
+          <Docs.Description>
+            {notes(appNotes)}
+            <NativeMore to="app#iap" />
+          </Docs.Description>
         </Scroll.Slide>
         <Divider />
 

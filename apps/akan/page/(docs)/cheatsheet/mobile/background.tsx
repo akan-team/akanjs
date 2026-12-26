@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -405,6 +405,7 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                 })}
               </li>
             </ul>
+            <NativeMore to="files#transfers" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-page" title={l.trans({ en: "Work Without a Window", ko: "창 없이 하는 일" })}>
@@ -582,6 +583,7 @@ export default background({
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#background" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-schedule" title={l.trans({ en: "On a Schedule", ko: "정해진 간격으로" })}>
@@ -715,6 +717,7 @@ export default background({
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#schedule" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-track" title={l.trans({ en: "Record the Way", ko: "이동 경로 기록" })}>
@@ -844,6 +847,7 @@ await track.stop();`}
                 })}
               </li>
             </ul>
+            <NativeMore to="device#track" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-places" title={l.trans({ en: "At a Place", ko: "장소에 닿으면" })}>
@@ -983,6 +987,7 @@ if (permission.always === "granted")
                 })}
               </li>
             </ul>
+            <NativeMore to="device#places" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="background-recording" title={l.trans({ en: "Record Sound", ko: "소리 녹음" })}>
