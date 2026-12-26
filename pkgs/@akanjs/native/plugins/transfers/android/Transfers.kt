@@ -98,7 +98,7 @@ object Transfers : AccountKeeper {
     }
 
     fun pause(context: Context, record: TransferRecord) {
-        record.state = TransfersTransferState.PAUSED
+        synchronized(record) { record.state = TransfersTransferState.PAUSED }
         record.save()
         stop(context, record)
     }

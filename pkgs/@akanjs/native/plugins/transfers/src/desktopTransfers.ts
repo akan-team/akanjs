@@ -202,6 +202,7 @@ export class DesktopTransfers implements DesktopAccountKeeper {
     const began = () => this.#records.save(record);
     let told = 0;
     const moved = () => {
+      if (signal.aborted) return; // paused while a chunk was on its way to the disk
       record.state = "running";
       const whole = record.bytes === record.total;
       if (!whole && Date.now() - told < PROGRESS_EVERY) return;
