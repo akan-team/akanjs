@@ -1,5 +1,6 @@
 import path from "node:path";
 import { openBrowser } from "../test/browserView.fixture";
+import { until } from "../test/until";
 
 const built = await Bun.build({
   entrypoints: [path.join(import.meta.dir, "frozenWork.page.fixture.tsx")],
@@ -23,19 +24,16 @@ const server = Bun.serve({
 
 const view = openBrowser({ width: 400, height: 400 });
 const shown = () => view.evaluate("document.querySelector('output')?.textContent ?? null");
-const until = async (expression: string) => {
-  for (let attempt = 0; attempt < 100 && !(await view.evaluate(expression)); attempt += 1) await Bun.sleep(50);
-};
 
 try {
   await view.navigate(`http://127.0.0.1:${server.port}/`);
-  await until("!!document.querySelector('button')");
+  await until(() => view.evaluate("!!document.querySelector('button')"));
   await view.click("button");
-  await until("document.querySelector('output').textContent === '0 1'");
+  await until(() => view.evaluate("document.querySelector('output').textContent === '0 1'"));
   const before = await shown();
   await view.navigate(`http://127.0.0.1:${server.port}/elsewhere`);
   await view.evaluate("void setTimeout(() => history.back())");
-  await until("!!document.querySelector('output')");
+  await until(() => view.evaluate("!!document.querySelector('output')"));
   await view.click("button");
   await Bun.sleep(500);
   process.stdout.write(

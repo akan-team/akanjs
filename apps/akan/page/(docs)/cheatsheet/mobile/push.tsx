@@ -2344,8 +2344,8 @@ export class OrderService extends serve(db.order, ({ service }) => ({
                     An iOS or desktop icon keeps the number the last push named, so the server has to bring it down too.
                     Hand <code>notificationService.useBadgeCounter</code> a function that counts what each person has
                     not read, in your service&apos;s <code>onInit</code>, and call <code>syncBadgeOfUser(userId)</code>{" "}
-                    after someone has read: it sends the number alone, without a notification. Android and browsers
-                    count for themselves, and Firefox draws no number on an icon.
+                    after someone has read: it sends the number alone. Android and browsers count for themselves;
+                    Firefox draws none.
                   </span>
                 ),
                 ko: (
