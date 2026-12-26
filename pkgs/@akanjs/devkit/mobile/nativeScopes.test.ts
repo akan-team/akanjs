@@ -8,13 +8,18 @@ import httpManifest from "../../native/plugins/http/native-plugin.json";
 import { createDesktopHttp } from "../../native/plugins/http/src/desktop";
 import type { AkanNativeTarget } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
+import type { DesktopServerBundle } from "./desktopServerStage";
 import type { NativePlatform } from "./mobileTarget";
 import { NativeConfig } from "./nativeConfig";
 
 const makeTempRoot = tempDirs("akan-native-scopes-");
 const platforms: NativePlatform[] = ["ios", "android", "macos", "windows", "linux"];
 
-const build = (setting: Partial<AkanNativeTarget>, platform: NativePlatform = "macos") =>
+const build = (
+  setting: Partial<AkanNativeTarget>,
+  platform: NativePlatform = "macos",
+  desktopServer?: DesktopServerBundle,
+) =>
   NativeConfig.build({
     appPath: "/repo/apps/minimal",
     target: {
@@ -29,6 +34,7 @@ const build = (setting: Partial<AkanNativeTarget>, platform: NativePlatform = "m
     contributions: [],
     locales: ["en"],
     platform,
+    desktopServer,
     publicEnv: { AKAN_PUBLIC_ENV: "main" },
   });
 
@@ -94,13 +100,27 @@ describe("the servers http may reach", () => {
     }
   });
 
+  test("leave out the server a desktop app carries, which its page reaches with fetch", () => {
+    const carried = (csp?: AkanNativeTarget["csp"]) =>
+      build({ plugins: ["http"], csp }, "macos", { dir: "/srv", entry: "main.js", env: {} }).config;
+    const own = carried();
+    expect(own.security?.csp).toMatchObject({ "connect-src": expect.arrayContaining(["http://127.0.0.1:*"]) });
+    expect(permissionsOf("http", own.capabilities?.[0]?.permissions)).toEqual(http("https://*:*"));
+    const named = carried({ "connect-src": ["http://127.0.0.1:9100"] });
+    expect(permissionsOf("http", named.capabilities?.[0]?.permissions)).toEqual(
+      http("https://*:*", "http://127.0.0.1:9100"),
+    );
+    const whole = carried("connect-src 'self' https://api.example.com http://127.0.0.1:*");
+    expect(permissionsOf("http", whole.capabilities?.[0]?.permissions)).toEqual(http("https://api.example.com"));
+  });
+
   test("the build says when there is none", () => {
     const warnings = (setting: Partial<AkanNativeTarget>) => build(setting).warnings;
     expect(warnings({ plugins: ["http"], csp: "strict" })).toEqual([
-      "Native target 'default': connect-src of native.csp names no server, so every request of http is refused (NOT_ALLOWED).",
+      "Native target 'default': connect-src of native.csp names no server for http, so every request is refused (NOT_ALLOWED).",
     ]);
     expect(warnings({ background: ["transfers"], csp: "connect-src 'self' wss://a.example" })).toEqual([
-      "Native target 'default': connect-src of native.csp names no server, so every request of http and transfers is refused (NOT_ALLOWED).",
+      "Native target 'default': connect-src of native.csp names no server for http and transfers, so every request is refused (NOT_ALLOWED).",
     ]);
     expect(warnings({ plugins: ["http"] })).toEqual([]);
     expect(warnings({ csp: "strict" })).toEqual([]);

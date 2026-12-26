@@ -793,8 +793,8 @@ const { status, data } = await http.request({
               ko: '`https`가 아닌 서버는 `csp: { "connect-src": ["http://192.168.0.20:8080"] }`처럼 적습니다. 폰은 기본으로 `http`를 막아 `PERMISSION_DENIED`로 끝냅니다.',
             }),
             l.trans({
-              en: "It keeps no cookies, and a redirect to a server that is not listed answers `NOT_ALLOWED` too.",
-              ko: "쿠키를 간직하지 않습니다. 목록에 없는 서버로 가는 리다이렉트도 `NOT_ALLOWED`로 끝납니다.",
+              en: "It keeps no cookies, and a redirect to a server that is not listed answers `NOT_ALLOWED` too. Call the server a desktop app carries with `fetch`.",
+              ko: "쿠키를 간직하지 않습니다. 목록에 없는 서버로 가는 리다이렉트도 `NOT_ALLOWED`로 끝납니다. 데스크톱 앱에 든 서버는 `fetch`로 부릅니다.",
             }),
           ]}
         />
