@@ -3,7 +3,7 @@
 "@akanjs/cli": patch
 ---
 
-A library installed by a CLI before 4.0.1 shows as behind in `akan library-status`, and a type error `akan verify` finds
+A library installed by a CLI before 4.0.2 shows as behind in `akan library-status`, and a type error `akan verify` finds
 in a library of an older release names `akan update-library` as the way out.
 
 `akan sync` writes the root's package versions into a library's `package.json`. That no longer makes the library
