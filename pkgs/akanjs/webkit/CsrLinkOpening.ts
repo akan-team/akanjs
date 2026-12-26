@@ -4,6 +4,7 @@ import { serverStepOf } from "../client/serverMove";
 import { VisitorMove } from "../client/visitorMove";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
+import { CsrStack } from "./CsrStack";
 import { RouteRun } from "./RouteRun";
 
 interface OwedMove {
@@ -12,6 +13,8 @@ interface OwedMove {
 }
 
 interface LeftPage {
+  /** What it is mounted under: a page its route keeps is the same one as another entry. */
+  key: string;
   back: Promise<void>;
   comeBack: () => void;
 }
@@ -39,9 +42,10 @@ export class CsrLinkOpening {
   static readonly #left = new Map<string, LeftPage>();
   static readonly #owed = new Map<string, OwedMove>();
 
-  static begin({ entryId }: Location, to: Location, isLink: boolean) {
+  static begin(from: Location, to: Location, isLink: boolean) {
+    const { entryId } = from;
     const last = CsrLinkOpening.#now;
-    CsrLinkOpening.#comeBackTo(to.entryId);
+    CsrLinkOpening.#comeBackTo(to);
     CsrLinkOpening.#now = null;
     if (!isLink || !entryId || entryId === to.entryId) return;
     const isAgain = last?.from === entryId && last.to.href === to.href;
@@ -49,7 +53,7 @@ export class CsrLinkOpening {
     if (CsrLinkOpening.#left.has(entryId)) return;
     let comeBack: () => void = () => undefined;
     const back = new Promise<void>((resolve) => (comeBack = resolve));
-    CsrLinkOpening.#left.set(entryId, { back, comeBack });
+    CsrLinkOpening.#left.set(entryId, { key: CsrStack.keyOf(from), back, comeBack });
   }
 
   /** Settles once the visitor is back on the page, or on the way to it; `undefined` for one no link was opened over. */
@@ -58,19 +62,23 @@ export class CsrLinkOpening {
   }
 
   /** The move the page asked for meanwhile, now that the visitor is on it. */
-  static returnTo({ entryId }: Location): OwedMove | undefined {
+  static returnTo(location: Location): OwedMove | undefined {
+    const { entryId } = location;
     if (!entryId) return;
-    CsrLinkOpening.#comeBackTo(entryId);
+    CsrLinkOpening.#comeBackTo(location);
     if (CsrLinkOpening.#now?.from === entryId) CsrLinkOpening.#now = null;
     const owed = CsrLinkOpening.#owed.get(entryId);
     CsrLinkOpening.#owed.delete(entryId);
     return owed;
   }
 
-  static #comeBackTo(entryId: string | undefined) {
-    if (!entryId) return;
-    CsrLinkOpening.#left.get(entryId)?.comeBack();
-    CsrLinkOpening.#left.delete(entryId);
+  static #comeBackTo(location: Location) {
+    const key = CsrStack.keyOf(location);
+    for (const [entryId, left] of CsrLinkOpening.#left) {
+      if (entryId !== location.entryId && left.key !== key) continue;
+      left.comeBack();
+      CsrLinkOpening.#left.delete(entryId);
+    }
   }
 
   /**

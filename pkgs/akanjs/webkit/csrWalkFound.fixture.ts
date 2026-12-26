@@ -115,4 +115,15 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 60, does: "shallow", query: "q=1" },
     ],
   },
+  "a kept tab a link was opened over, opened again": {
+    opensOn: "/d",
+    pages: [
+      { name: "b", transition: "none" },
+      { name: "d", transition: "none", cache: true, layoutMs: 0 },
+    ],
+    moves: [
+      { after: 0, does: "link", to: "/b" },
+      { after: "rest", does: "push", to: "/d?q=1" },
+    ],
+  },
 };
