@@ -321,7 +321,10 @@ export interface AkanNativeSettings {
   devtools?: boolean;
   /** Directives extend the default policy, a string replaces it (`"strict"` is the native preset), false ships none. */
   csp?: false | string | Record<string, string | string[]>;
-  /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
+  /**
+   * The URL patterns a link and `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` is every web, mail
+   * and phone link. Another app's scheme is named: `["https://*:*", "sms:*"]`.
+   */
   openUrls?: string[];
   /**
    * What `filesystem` may touch in the documents folder (`base: "documents"`), which on a phone is the app's own and on

@@ -13,7 +13,7 @@ export {
   appBackgroundSettings,
 } from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
-export { APP_CSP, appCsp, connectUrls } from "./lib/csp.ts";
+export { APP_CSP, appCsp, connectUrls, openSchemes } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
 export {
   APP_PERMISSIONS,

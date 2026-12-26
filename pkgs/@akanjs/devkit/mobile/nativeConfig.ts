@@ -21,6 +21,7 @@ import {
   CARRIED_SERVER,
   connectUrls,
   folderFileName,
+  openSchemes,
 } from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
 import { type NativePlatform, resolveAppId } from "./mobileTarget";
@@ -170,7 +171,13 @@ export class NativeConfig {
       devtools: target.devtools ? true : undefined,
     });
     const csp = NativeConfig.#csp(target, NativeConfig.#plainOrigins(publicEnv, env, !!desktopServer));
-    const reach = { openUrls: target.openUrls ?? NativeConfig.defaultOpenUrls, csp, carried: !!desktopServer };
+    const { openUrls, externalSchemes } = NativeConfig.#links(target, warnings);
+    const security = NativeConfig.#compact<NonNullable<AkanNativeConfig["security"]>>({
+      csp,
+      shell: NativeConfig.#compact({ externalSchemes }),
+    });
+    const named = [...granted.plugins, ...folderIds, ...listed.map((spec) => NativeConfig.#pluginId(appPath, spec))];
+    const reach = { openUrls, csp, carried: !!desktopServer, asksWithHttp: named.includes("http") };
     const config: AkanNativeConfig = {
       app: {
         id: resolveAppId(target.appId, platform),
@@ -191,7 +198,7 @@ export class NativeConfig {
           permissions: NativeConfig.#permissions(pluginIds, target, reach, warnings),
         },
       ],
-      ...(csp ? { security: { csp } } : {}),
+      ...(security ? { security } : {}),
       ...(Object.keys(usageDescriptions).length ? { usageDescriptions } : {}),
       ...(Object.keys(webPermissions).length ? { permissions: webPermissions } : {}),
       ...(target.deepLinks?.schemes?.length || target.deepLinks?.domains?.length
@@ -303,21 +310,36 @@ export class NativeConfig {
     return appCsp(setting, plainOrigins);
   }
 
+  static #links(target: AkanNativeTarget, warnings: string[]) {
+    const openUrls = target.openUrls ?? NativeConfig.defaultOpenUrls;
+    const { external, never } = openSchemes(openUrls);
+    if (never.length)
+      warnings.push(
+        `Native target '${target.name}': native.openUrls names ${never.map((scheme) => `${scheme}:`).join(", ")}, and such a link never leaves an app.`,
+      );
+    return { openUrls, externalSchemes: external };
+  }
+
   static #permissions(
     pluginIds: string[],
     target: AkanNativeTarget,
-    { openUrls, csp, carried }: { openUrls: readonly string[]; csp: AppPolicy; carried: boolean },
+    {
+      openUrls,
+      csp,
+      carried,
+      asksWithHttp,
+    }: { openUrls: readonly string[]; csp: AppPolicy; carried: boolean; asksWithHttp: boolean },
     warnings: string[],
   ) {
     const listed = connectUrls(csp);
     const isCarried = (url: string) => carried && url === NativeConfig.#carriedServer;
     const servers = new Map([
-      //? The page reaches the server its app carries with fetch.
-      ["http", listed.filter((url) => !isCarried(url))],
+      //? The page reaches the server its app carries with fetch. `transfers` brings http along for its native code alone.
+      ["http", asksWithHttp ? listed.filter((url) => !isCarried(url)) : []],
       //? The page's policy is written into the build and has to allow every port the carried server may get.
       ["transfers", listed.map((url) => (isCarried(url) ? CARRIED_SERVER : url))],
     ]);
-    const refused = pluginIds.filter((id) => servers.get(id)?.length === 0);
+    const refused = pluginIds.filter((id) => servers.get(id)?.length === 0 && (id !== "http" || asksWithHttp));
     if (refused.length)
       warnings.push(
         `Native target '${target.name}': connect-src of native.csp names no server for ${refused.join(" and ")}, so every request is refused (NOT_ALLOWED).`,
