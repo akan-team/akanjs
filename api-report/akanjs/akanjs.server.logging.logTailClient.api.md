@@ -8,6 +8,7 @@ export declare class LogControlUnavailableError extends AkanError<"logControlUna
     constructor(socketPath: string, cause: unknown);
 }
 
+/** @internal */
 export declare class LogTailClient {
     static socketPath(runtimeDir: string): string;
     static connect(socketPath: string, handlers: LogTailHandlers): Promise<LogTailClient>;
@@ -33,6 +34,7 @@ export declare class LogTailClient {
     close(): void;
 }
 
+/** @internal */
 export interface LogTailHandlers {
     onRecord: (entry: LogHubEntry) => void;
     onEvent?: (response: LogControlResponse) => void;

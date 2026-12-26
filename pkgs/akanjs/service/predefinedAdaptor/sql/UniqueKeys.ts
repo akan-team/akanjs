@@ -1,27 +1,39 @@
+import type { AkanError } from "akanjs/base";
+import type { DocumentSchema } from "akanjs/document";
 import { DuplicateKeyError } from "../../duplicateKeyError";
-import type { DeclaredIndexes } from "./DeclaredIndexes";
+import { ValueTooLongError } from "../../valueTooLongError";
+import type { DeclaredIndex, DeclaredIndexes } from "./DeclaredIndexes";
 import { PostgresFailure } from "./driver/postgresFailure";
 import { SqliteFailure } from "./driver/sqliteFailure";
-import type { DuplicateKey, SqlDialect } from "./types";
+import { IndexedTexts } from "./IndexedTexts";
+import { MEMBER_TABLE_PREFIX } from "./members/types";
+import type { QueryCompiler } from "./QueryCompiler";
+import type { DuplicateKey, LongValue, SqlDialect } from "./types";
 
 export interface UniqueKeysOptions {
   table: string;
+  schema: DocumentSchema;
   dialect: SqlDialect;
   declared: DeclaredIndexes;
+  compiler: QueryCompiler;
 }
 
-/** Tells what a unique index of one table refused, the same way for either driver. */
+/** Tells what an index of one table refused: a value another row holds, or one too long for it. */
 export class UniqueKeys {
-  static readonly #refusals = new WeakMap<object, Promise<DuplicateKeyError>>();
+  static readonly #refusals = new WeakMap<object, Promise<AkanError>>();
   readonly #table: string;
+  readonly #schema: DocumentSchema;
   readonly #dialect: SqlDialect;
   readonly #declared: DeclaredIndexes;
-  #fields: Promise<Map<string, string[]>> | null = null;
+  readonly #compiler: QueryCompiler;
+  #indexes: Promise<Map<string, DeclaredIndex>> | null = null;
 
-  constructor({ table, dialect, declared }: UniqueKeysOptions) {
+  constructor({ table, schema, dialect, declared, compiler }: UniqueKeysOptions) {
     this.#table = table;
+    this.#schema = schema;
     this.#dialect = dialect;
     this.#declared = declared;
+    this.#compiler = compiler;
   }
 
   async guard<Result>(write: () => Promise<Result>): Promise<Result> {
@@ -29,9 +41,13 @@ export class UniqueKeys {
       return await write();
     } catch (error) {
       const duplicate = SqliteFailure.duplicateOf(error) ?? PostgresFailure.duplicateOf(error);
+      const long = PostgresFailure.longValueOf(error);
       //* A trigger may have written to another table, whose refusal is no answer to this write.
-      if (!duplicate || (duplicate.table && duplicate.table !== this.#table)) throw error;
-      const refusal = this.#refusalOf(duplicate);
+      const table = (duplicate ?? long)?.table ?? this.#table;
+      const isOurs = table === this.#table || table.startsWith(`${MEMBER_TABLE_PREFIX}${this.#table}_`);
+      if (!isOurs) throw error;
+      const refusal = duplicate ? this.#duplicateOf(duplicate) : long ? this.#longOf(long, error) : null;
+      if (!refusal) throw error;
       UniqueKeys.#refusals.set(error as object, refusal);
       throw await refusal;
     }
@@ -42,18 +58,28 @@ export class UniqueKeys {
     return (await UniqueKeys.#refusals.get(error as object)) ?? error;
   }
 
-  async #refusalOf({ index, columns }: DuplicateKey) {
-    this.#fields ??= this.#fieldsByIndex();
-    const fields = columns ?? (await this.#fields).get(index ?? "") ?? [];
+  async #duplicateOf({ index, columns }: DuplicateKey) {
+    const declared = (await this.#byName()).get(index ?? "");
+    const paths = declared?.props.columns.map(({ path }) => path) ?? [];
+    const fields = columns ?? paths.filter((path) => path !== "removedAt");
     return new DuplicateKeyError({ model: this.#table, index, fields });
   }
 
-  async #fieldsByIndex() {
-    const fields = new Map<string, string[]>();
-    for (const { name, next, aside, props } of await this.#declared.read()) {
-      const paths = props.columns.map(({ path }) => path).filter((path) => path !== "removedAt");
-      for (const each of [name, next, this.#dialect.indexName(aside)]) fields.set(each, paths);
-    }
-    return fields;
+  async #longOf({ index }: LongValue, cause: unknown) {
+    const declared = (await this.#byName()).get(index ?? "");
+    const held = declared
+      ? [declared.props.columns.map(({ path }) => path)]
+      : IndexedTexts.pathsOf(this.#schema.indexes);
+    const long = held.flatMap((paths) => IndexedTexts.longIn(paths, this.#compiler)).map(({ path }) => path);
+    const fields = [...new Set(long.length ? long : held.flat().filter((path) => path !== "removedAt"))];
+    return new ValueTooLongError({ model: this.#table, index, fields }, { cause });
+  }
+
+  #byName() {
+    this.#indexes ??= this.#declared.read().then((indexes) => {
+      const names = ({ name, next, aside }: DeclaredIndex) => [name, next, this.#dialect.indexName(aside)];
+      return new Map(indexes.flatMap((index) => names(index).map((name) => [name, index] as const)));
+    });
+    return this.#indexes;
   }
 }

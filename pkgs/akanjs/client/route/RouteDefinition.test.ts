@@ -276,12 +276,14 @@ describe("layout() and rootLayout() chains", () => {
       .fonts(fonts as never)
       .theme("dark")
       .wsConnect(false)
+      .notices({ newVersion: "always" })
       .head("head")
       .render(({ children }) => children)
       .toRouteModule() as LayoutModule;
     expect(mod.fonts).toBe(fonts as never);
     expect(mod.theme).toBe("dark");
     expect(mod.wsConnect).toBe(false);
+    expect(mod.notices).toEqual({ newVersion: "always" });
     expect(mod.reconnect).toBeUndefined();
     expect(mod.head).toBe("head");
     expect(

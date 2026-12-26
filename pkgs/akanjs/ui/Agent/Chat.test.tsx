@@ -25,6 +25,7 @@ beforeAll(async () => {
   new FetchClient("http://chattest", {}, { task: { endpoint: {} } } as never);
   lib = await import("use-agentic");
   ({ DefaultChat, default: Chat } = await import("./Chat"));
+  await (await import("./chatCode")).chatCode.preload();
   ({ DefaultComposer } = await import("./Composer"));
   ({ Guide } = await import("./Guide"));
   ({ UiOverrideProvider } = await import("../UiOverride"));
@@ -229,20 +230,57 @@ describe("Agent.Chat", () => {
     unmount();
   });
 
-  test("a log read to its end stays there when the keyboard shortens it, and one scrolled up stays put", () => {
-    const watched = new Map<Element, ResizeObserverCallback>();
+  const watchSizes = () => {
+    const observers = new Set<{ targets: Set<Element>; callback: ResizeObserverCallback }>();
     const Original = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class {
-      #callback: ResizeObserverCallback;
+      #own: { targets: Set<Element>; callback: ResizeObserverCallback };
       constructor(callback: ResizeObserverCallback) {
-        this.#callback = callback;
+        this.#own = { targets: new Set(), callback };
+        observers.add(this.#own);
       }
       observe(target: Element) {
-        watched.set(target, this.#callback);
+        this.#own.targets.add(target);
       }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        this.#own.targets.clear();
+      }
     } as unknown as typeof ResizeObserver;
+    const resize = (target: Element) =>
+      act(() => {
+        for (const { targets, callback } of observers)
+          if (targets.has(target)) callback([] as ResizeObserverEntry[], {} as ResizeObserver);
+      });
+    return { resize, restore: () => (globalThis.ResizeObserver = Original) };
+  };
+
+  test("a log stands at its end as a late turn grows it, until a person opens something in it", () => {
+    const sizes = watchSizes();
+    const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "ok" }));
+    const { container, unmount } = mountChat(session);
+    const content = container.querySelector<HTMLElement>('[role="log"]');
+    const log = content?.parentElement;
+    if (!log) throw new Error("no log");
+    let scrollTop = 0;
+    Object.defineProperty(log, "scrollTop", { get: () => scrollTop, set: (value: number) => (scrollTop = value) });
+    Object.defineProperty(log, "scrollHeight", { value: 900, configurable: true });
+
+    sizes.resize(content);
+    expect(scrollTop).toBe(900);
+
+    act(() => content.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    Object.defineProperty(log, "scrollHeight", { value: 1200, configurable: true });
+    sizes.resize(content);
+    expect(scrollTop).toBe(900);
+    sizes.resize(log);
+    expect(scrollTop).toBe(1200);
+    unmount();
+    sizes.restore();
+  });
+
+  test("a log read to its end stays there when the keyboard shortens it, and one scrolled up stays put", () => {
+    const sizes = watchSizes();
     const session = new lib.AgentSession(new lib.AgenticSurface(), scripted({ text: "ok" }));
     const { container, unmount } = mountChat(session);
     const log = container.querySelector<HTMLElement>('[role="log"]')?.parentElement;
@@ -251,7 +289,7 @@ describe("Agent.Chat", () => {
     Object.defineProperty(log, "scrollTop", { get: () => scrollTop, set: (value: number) => (scrollTop = value) });
     Object.defineProperty(log, "scrollHeight", { value: 900, configurable: true });
     Object.defineProperty(log, "clientHeight", { value: 300, configurable: true });
-    const shrink = () => act(() => watched.get(log)?.({} as ResizeObserverEntry[], {} as ResizeObserver));
+    const shrink = () => sizes.resize(log);
 
     shrink();
     expect(scrollTop).toBe(900);
@@ -261,7 +299,7 @@ describe("Agent.Chat", () => {
     shrink();
     expect(scrollTop).toBe(200);
     unmount();
-    globalThis.ResizeObserver = Original;
+    sizes.restore();
   });
 
   test("in an app the composer rides the keys over a panel that keeps the screen, and the log scrolls with them", () => {

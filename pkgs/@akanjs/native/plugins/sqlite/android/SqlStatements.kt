@@ -83,6 +83,40 @@ object SqlStatements {
         return if (state > 1) count + 1 else count
     }
 
+    /** [sql] from its first word on: SQLite passes over white space, a byte order mark, comments and empty statements. */
+    fun fromFirstWord(sql: String): String {
+        val n = sql.length
+        var i = 0
+        while (i < n) {
+            i = when {
+                sql[i] in " \t\n\u000c\r;\uFEFF" -> i + 1
+                sql.startsWith("/*", i) -> sql.indexOf("*/", i + 2).let { if (it < 0) n else it + 2 }
+                sql.startsWith("--", i) -> sql.indexOf('\n', i + 2).let { if (it < 0) n else it + 1 }
+                else -> return sql.substring(i)
+            }
+        }
+        return ""
+    }
+
+    /** OUTSIDE is what SQLite refuses or ignores inside a transaction. */
+    enum class Kind { BEGIN, COMMIT, ROLLBACK, OUTSIDE, OTHER }
+
+    /**
+     * What [sql] is, by its words. DatabaseUtils.getSqlStatementType() goes by the first three letters: those of a
+     * comment before Android 15 (from 15 on it misses the end of one closed with two stars), and it knows
+     * ROLLBACK TO only by single spaces.
+     */
+    fun kind(sql: String): Kind {
+        val w = words(sql)
+        return when (w.firstOrNull()) {
+            "begin" -> Kind.BEGIN
+            "commit", "end" -> Kind.COMMIT
+            "rollback" -> if ("to" in w) Kind.OTHER else Kind.ROLLBACK
+            "pragma", "vacuum", "detach", "analyze" -> Kind.OUTSIDE
+            else -> Kind.OTHER
+        }
+    }
+
     /** The bare words of [sql] (keywords and unquoted names), lowercase, skipping quotes and comments. */
     private fun words(sql: String): List<String> {
         val out = ArrayList<String>()
@@ -111,11 +145,14 @@ object SqlStatements {
      * writes one anywhere, past the filesystem plugin's scopes (src/common.ts refusedStatement).
      */
     fun refused(sql: String): String? {
-        val w = words(sql)
-        var i = 0
-        if (w.getOrNull(i) == "explain") i += if (w.getOrNull(i + 1) == "query" && w.getOrNull(i + 2) == "plan") 3 else 1
-        if (w.getOrNull(i) == "attach") return "ATTACH is not allowed: open every database with open()"
-        if (w.getOrNull(i) == "vacuum" && w.drop(i + 1).contains("into")) return "VACUUM INTO is not allowed: it writes a file outside the database"
+        val text = fromFirstWord(sql)
+        if (text.isEmpty()) return null
+        val w = words(text)
+        val i = if (w.firstOrNull() != "explain") 0 else if (w.getOrNull(1) == "query" && w.getOrNull(2) == "plan") 3 else 1
+        val word = w.getOrElse(i) { "explain" }
+        if (text[0] !in 'A'..'Z' && text[0] !in 'a'..'z' || !word.all { it in 'a'..'z' }) return "sql must begin with a word"
+        if (word == "attach") return "ATTACH is not allowed: open every database with open()"
+        if (word == "vacuum" && w.drop(i + 1).any { it != "main" && it != "temp" }) return "VACUUM INTO is not allowed: it writes a file outside the database"
         return null
     }
 }

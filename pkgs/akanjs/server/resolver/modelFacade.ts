@@ -1,5 +1,6 @@
 import type { QueryOf } from "akanjs/constant";
 import {
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   type DocumentScopeOptions,
   type DocumentTouchOptions,
@@ -13,7 +14,7 @@ import {
 import { type DocumentStore, DocumentStoreError, type UpsertByIdOptions } from "akanjs/service";
 import { FindBatches } from "./findBatches";
 import type { SchemaListener } from "./modelSchema";
-import { timedQuery, touchArgs, touchOf } from "./timedQuery";
+import { argsOf, batchOf, timedQuery, touchArgs, touchOf } from "./timedQuery";
 
 const grouping = (store: DocumentStore) => {
   if (!store.group || !store.latestPer)
@@ -37,12 +38,8 @@ export const modelFacadeOf = (
   const scopeOf = (options?: DocumentScopeOptions) => (options?.withRemoved ? { withRemoved: true } : {});
   const scopeArgs = (options?: DocumentScopeOptions): [] | [DocumentScopeOptions] =>
     options?.withRemoved ? [{ withRemoved: true }] : [];
-  const updateManyArgs = (
-    options?: DocumentScopeOptions & DocumentTouchOptions,
-  ): [] | [DocumentScopeOptions & DocumentTouchOptions] => {
-    const narrowed = { ...scopeOf(options), ...touchOf(options) };
-    return Object.keys(narrowed).length ? [narrowed] : [];
-  };
+  const updateManyArgs = (options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions) =>
+    argsOf({ ...scopeOf(options), ...touchOf(options), ...batchOf(options) });
   const createFindManyChain = (
     query: QueryOf<any>,
     options: { sort?: any; skip?: number; limit?: number; select?: any; withRemoved?: boolean } = {},
@@ -141,10 +138,11 @@ export const modelFacadeOf = (
     updateMany: (
       query: QueryOf<any>,
       update: DocumentUpdateInput,
-      options?: DocumentScopeOptions & DocumentTouchOptions,
+      options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
     ) => timedQuery(modelName, "updateMany", () => store.updateManyByQuery(query, update, ...updateManyArgs(options))),
     removeOne: (query: QueryOf<any>) => timedQuery(modelName, "removeOne", () => store.removeOneByQuery(query)),
-    removeMany: (query: QueryOf<any>) => timedQuery(modelName, "removeMany", () => store.removeManyByQuery(query)),
+    removeMany: (query: QueryOf<any>, options?: DocumentBatchOptions) =>
+      timedQuery(modelName, "removeMany", () => store.removeManyByQuery(query, ...argsOf(batchOf(options)))),
     purgeMany: (query: QueryOf<any>, options?: DocumentPurgeOptions) =>
       timedQuery(modelName, "purgeMany", () => store.purgeManyByQuery(query, options)),
     updateById: (id: string, update: DocumentUpdateInput, options?: DocumentUpdateOptions) =>

@@ -210,6 +210,13 @@ export class RouteElementComposer {
     return reads.some(mayReadTracking) ? "exact" : "canonical";
   }
 
+  static async pageCacheOf(pathRoute: PathRoute) {
+    const configs = await RouteElementComposer.#resolvePageConfigChain(pathRoute);
+    const chain = configs.flatMap(({ pageCache }) => pageCache ?? []);
+    const ttlMs = chain.findLast(({ ttl }) => ttl !== undefined)?.ttl;
+    return { ttlSeconds: ttlMs && ttlMs / 1000, tags: chain.flatMap(({ tags = [] }) => tags) };
+  }
+
   static async #layoutsRefusePrefetch(route: PathRoute | LayoutFallbackRoute): Promise<boolean> {
     return mergePageConfigs(await RouteElementComposer.#resolveLayoutPageConfigChain(route)).prefetch === false;
   }

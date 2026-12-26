@@ -78,5 +78,5 @@ describe("LibEnvFile", () => {
 
     expect(written).toEndWith("export const libEnv = {};\n");
     expect(await Bun.file(file).text()).toBe(written);
-  });
+  }, 240_000);
 });

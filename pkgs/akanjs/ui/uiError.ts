@@ -6,6 +6,7 @@ export type UiErrorCode =
   | "toolRefused"
   | "invalidSignalArg"
   | "missingRenderItem"
-  | "sliceMismatch";
+  | "sliceMismatch"
+  | "pictureNotRead";
 
 export class UiError extends AkanError<UiErrorCode> {}

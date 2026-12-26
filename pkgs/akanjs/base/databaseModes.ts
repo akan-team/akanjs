@@ -2,6 +2,7 @@ import type { DatabaseMode } from "./baseEnv";
 import { ConfigValueError } from "./configValueError";
 import { isOneOf } from "./isOneOf";
 
+/** @internal */
 export interface DatabaseModeRequest {
   /** `AKAN_DATABASE_MODE`: the mode a deployment names. */
   requested: string | undefined;
@@ -11,7 +12,7 @@ export interface DatabaseModeRequest {
   local: boolean;
 }
 
-/** Shared by the CLI and the server. */
+/** @internal Shared by the CLI and the server. */
 export class DatabaseModes {
   static readonly all = ["single", "multiple", "cluster"] as const satisfies readonly DatabaseMode[];
   /** Packages a mode imports at runtime. A build carries them for every mode the app declares. */

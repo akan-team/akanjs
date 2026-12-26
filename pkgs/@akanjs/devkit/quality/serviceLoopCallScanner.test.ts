@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import ts from "typescript";
 import { ServiceLoopCallScanner } from "./serviceLoopCallScanner";
 
@@ -65,6 +66,86 @@ describe("ServiceLoopCallScanner", () => {
     expect(calls).toEqual([
       { method: "courtsOf", line: 5, calls: ["this.courtModel.countCourt", "this.courtModel.getCourt"] },
     ]);
+  });
+
+  test("spares what a handler writes when its event comes, in the loop and in a method the loop calls", () => {
+    const upload = `this.storage.uploadDataFromStream({
+      path: file.name,
+      updateProgress: async ({ loaded }) => await this.courtModel.progress(file.name, loaded),
+      uploadSuccess: async (url) => await this.courtModel.finish(file.name, url),
+      async uploadFail() { await this.courtModel.fail(file.name); },
+    });`;
+    expect(
+      scan(`  async uploadAll(files: File[]) {
+    const courts = await this.createCourtMany(files.map(({ name }) => ({ name })));
+    files.map((file) => { ${upload} });
+    files.forEach((file) => this.#start(file));
+    for (const file of files) this.videoApi.encode({ file, onDone: () => void this.courtModel.finish(file.name) });
+    return courts;
+  }
+  #start(file: File) { ${upload} }`),
+    ).toEqual([]);
+  });
+
+  test("counts the row written beside such a handler", () => {
+    const calls = scan(`  async uploadAll(files: File[]) {
+    return await Promise.all(files.map((file) => this.#upload(file)));
+  }
+  async saveAll(courts: Court[]) {
+    courts.map((court) => {
+      this.storage.uploadDataFromStream({ uploadSuccess: async (url) => await this.courtModel.finish(court.id, url) });
+      return this.courtModel.save(court);
+    });
+  }
+  async #upload(file: File) {
+    const court = await this.courtModel.createCourt({ name: file.name });
+    this.storage.uploadDataFromStream({ uploadSuccess: async (url) => await this.courtModel.finish(court.id, url) });
+    return court;
+  }`);
+
+    expect(calls).toEqual([
+      { method: "uploadAll", line: 3, calls: ["this.#upload"] },
+      { method: "saveAll", line: 8, calls: ["this.courtModel.save"] },
+    ]);
+  });
+
+  test("counts a function the call may run at once, and a value worked out for a handler's name", () => {
+    const calls = scan(`  async saveAll(courts: Court[]) {
+    for (const court of courts) await retry({ run: async () => await this.courtModel.save(court) });
+    await Promise.all(courts.map((court) => work({ do: async () => await this.courtModel.touch(court) })));
+    courts.forEach((court) => this.queue.add({ once: () => this.courtModel.ping(court), only: () => null }));
+    courts.forEach((court) => this.videoApi.encode({ onDone: this.courtModel.finisherOf(court) }));
+    const saves = courts.map((court) => ({ onDone: async () => await this.courtModel.close(court) }));
+    return saves;
+  }`);
+
+    expect(calls).toEqual([
+      {
+        method: "saveAll",
+        line: 3,
+        calls: [
+          "this.courtModel.save",
+          "this.courtModel.touch",
+          "this.courtModel.ping",
+          "this.courtModel.finisherOf",
+          "this.courtModel.close",
+        ],
+      },
+    ]);
+  });
+
+  test("knows every event of the storage adaptor's request by its name", async () => {
+    const adaptor = path.resolve(import.meta.dir, "../../../akanjs/service/predefinedAdaptor/storage.adaptor.ts");
+    const request = /interface UploadFromStreamRequest \{([\s\S]*?)\n\}/.exec(await Bun.file(adaptor).text());
+    const events = [...(request?.[1] ?? "").matchAll(/^ {2}(\w+)\??: \(/gm)].map(([, name]) => name);
+
+    expect(events).toEqual(["updateProgress", "uploadSuccess", "uploadFail"]);
+    for (const event of events)
+      expect(
+        scan(`  async uploadAll(files: File[]) {
+    files.map((file) => this.storage.uploadDataFromStream({ ${event}: () => this.courtModel.write(file) }));
+  }`),
+      ).toEqual([]);
   });
 
   test("spares another service's method that is synchronous and reaches no service, model or query", () => {

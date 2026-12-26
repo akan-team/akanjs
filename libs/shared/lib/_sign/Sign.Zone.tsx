@@ -1,15 +1,27 @@
 "use client";
 import { cnst, st, usePage } from "@libs/shared/client";
-import { SsoMainButton, SsoSubButton } from "@libs/shared/ui";
+import { SignButton, SignProblemNote, SsoMainButton, SsoSubButton } from "@libs/shared/ui";
 import { pad } from "@libs/util/common";
 import { buttonRecipe } from "@libs/util/ui";
+import { useStepPress } from "@libs/util/webkit";
 import { dayjs } from "akanjs/base";
-import { cn } from "akanjs/client";
+import { cn, desktopPlatform } from "akanjs/client";
 import { isEmail, isPhoneNumber } from "akanjs/common";
 import { Input, Link, Loading, Modal } from "akanjs/ui";
 import { useInterval } from "akanjs/webkit";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { AiFillCheckCircle } from "react-icons/ai";
+
+const passwordMinNum = 7;
+
+interface SigninProblemProps {
+  children: ReactNode;
+}
+const SigninProblem = ({ children }: SigninProblemProps) => (
+  <p role="alert" className="mb-2 text-sm text-destructive">
+    {children}
+  </p>
+);
 
 interface SignInPasswordProps {
   redirect: string;
@@ -26,40 +38,36 @@ export const SignInPassword = ({
   const { l } = usePage();
   const accountId = st.use.accountId();
   const password = st.use.password();
-  const isSubmitable = isEmail(accountId) && password.length >= 7;
-  useEffect(() => {
-    return () => {
-      st.do.setAccountId("");
-      st.do.setPassword("");
-    };
-  }, []);
+  const { said, form } = useStepPress({
+    lacks: {
+      username: !accountId ? l("user.noEmail") : isEmail(accountId) ? null : l("user.checkEmail"),
+      password: !password ? l("user.noPassword") : password.length < passwordMinNum ? l("user.checkPassword") : null,
+    },
+    onGo: () => st.do.signinWithPassword({ redirect, replace }),
+  });
+  useEffect(() => () => st.do.setPassword(""), []);
   return (
-    //? Security: a password manager may send the form past `onSubmit`, and a GET would write the password into the address.
-    <form
-      className="w-full"
-      method="post"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (isSubmitable) void st.do.signinWithPassword({ redirect, replace });
-      }}
-    >
+    <form {...form} className="contents">
       <div className="mb-2 flex w-full items-baseline">
         <Input
           id="accountId"
-          autoCapitalize="none"
-          inputMode="email"
           inputStyleType="bordered"
+          inputMode="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           className="w-full"
           inputClassName="w-full font-sans rounded-md placeholder:text-lg"
           placeholder={l("user.accountIdPlaceholder")}
           aria-label={l("user.accountIdPlaceholder")}
           name="username"
-          autoComplete="username"
           value={accountId}
           onChange={st.do.setAccountId}
           validate={(value: string) => true}
         />
       </div>
+      {said.username ? <SigninProblem>{said.username}</SigninProblem> : null}
       <div className="flex w-full items-baseline">
         <Input.Password
           id="password"
@@ -74,6 +82,8 @@ export const SignInPassword = ({
           validate={(value: string) => true}
         />
       </div>
+      {said.password ? <SigninProblem>{said.password}</SigninProblem> : null}
+      {said.username || said.password ? null : <SignProblemNote steps={["signin"]} />}
       <div className="mt-4 mb-2 flex w-full items-center justify-end gap-3 text-sm tracking-tight text-muted-foreground">
         {forgotPasswordHref ? (
           <Link href={forgotPasswordHref} className="cursor-pointer duration-300 hover:opacity-50">
@@ -91,11 +101,11 @@ export const SignInPassword = ({
           </Link>
         ) : null}
       </div>
-      <button
-        type="submit"
+      <SignButton
         id="signin-button"
-        className={buttonRecipe({ variant: "primary" }, "w-full gap-2 text-background md:mt-5")}
-        disabled={!isSubmitable}
+        className="w-full gap-2 text-background md:mt-5"
+        step="signin"
+        busyText={l("user.signingIn")}
       >
         {l("shared.signin")}
         <div className="w-4">
@@ -103,7 +113,7 @@ export const SignInPassword = ({
             <AiFillCheckCircle />
           </div>
         </div>
-      </button>
+      </SignButton>
     </form>
   );
 };
@@ -143,14 +153,16 @@ export const ForgotPassword = () => {
       <div className="mb-6 text-center text-sm">{l("user.forgotPasswordDesc")}</div>
       <div className="mb-2 flex w-full items-baseline">
         <Input
-          autoCapitalize="none"
-          inputMode="email"
           className="w-full"
           inputClassName="w-full"
           placeholder={l("user.accountIdPlaceholder")}
           aria-label={l("user.accountIdPlaceholder")}
           name="username"
+          inputMode="email"
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={accountId}
           onChange={(accountId) => {
             setAccountId(accountId);
@@ -281,6 +293,8 @@ interface SSOButtonsProps {
   signupRedirect: string;
   errorRedirect?: string;
   replace?: boolean;
+  callbackScheme?: string;
+  takesPress?: (ssoType: cnst.SsoType["value"]) => boolean; // true when the app answers the press itself
 }
 
 export const SSOButtons = ({
@@ -291,15 +305,23 @@ export const SSOButtons = ({
   signupRedirect,
   errorRedirect = "/404",
   replace = false,
+  callbackScheme,
+  takesPress,
 }: SSOButtonsProps) => {
-  const { l } = usePage();
+  const { l, lang } = usePage();
   const ssoAttempt = st.use.ssoAttempt();
+  const ssoLeaving = st.use.ssoLeaving();
+  const redirects = { signinRedirect, signupRedirect, errorRedirect, replace, callbackScheme, lang };
+  const signinWith = (ssoType: cnst.SsoType["value"]) => {
+    if (!takesPress?.(ssoType)) void st.do.ssoSigninUser(ssoType, redirects);
+  };
+  const isBusyWith = (ssoType: cnst.SsoType["value"]) => ssoAttempt?.ssoType === ssoType || ssoLeaving === ssoType;
   const mainSsoTypes = mainSsos.filter((ssoType) => cnst.SsoType.values.includes(ssoType));
   const subSsoTypes = subSsos.filter((ssoType) => cnst.SsoType.values.includes(ssoType));
   return (
     <div className={cn("flex w-full flex-col justify-between gap-1.5 md:gap-3", className)}>
       <Modal
-        open={!!ssoAttempt}
+        open={!!ssoAttempt && !!desktopPlatform()}
         onCancel={() => {
           st.do.setSsoAttempt(null);
         }}
@@ -319,13 +341,7 @@ export const SSOButtons = ({
               type="button"
               className={buttonRecipe({ variant: "primary" }, "flex-1")}
               onClick={() => {
-                if (ssoAttempt)
-                  void st.do.ssoSigninUser(ssoAttempt.ssoType, {
-                    signinRedirect,
-                    signupRedirect,
-                    errorRedirect,
-                    replace,
-                  });
+                if (ssoAttempt) void st.do.ssoSigninUser(ssoAttempt.ssoType, redirects);
               }}
             >
               {l("user.ssoWaitReopen")}
@@ -338,27 +354,18 @@ export const SSOButtons = ({
           <p className="text-sm text-foreground/70">{l("user.ssoWaitDesc")}</p>
         </div>
       </Modal>
+      {/* A form's `action`, not a click: React keeps a press made before the page is alive and answers it then. */}
       {mainSsoTypes.map((ssoType) => (
-        <a
-          key={ssoType}
-          onClick={() => {
-            st.do.ssoSigninUser(ssoType, { signinRedirect, signupRedirect, errorRedirect, replace });
-          }}
-        >
-          <SsoMainButton ssoType={ssoType} />
-        </a>
+        <form key={ssoType} action={() => signinWith(ssoType)}>
+          <SsoMainButton ssoType={ssoType} isBusy={isBusyWith(ssoType)} />
+        </form>
       ))}
       {subSsoTypes.length ? (
         <div className="mt-5 flex items-center justify-center gap-4">
           {subSsoTypes.map((ssoType) => (
-            <a
-              key={ssoType}
-              onClick={() => {
-                st.do.ssoSigninUser(ssoType, { signinRedirect, signupRedirect, errorRedirect, replace });
-              }}
-            >
-              <SsoSubButton ssoType={ssoType} />
-            </a>
+            <form key={ssoType} action={() => signinWith(ssoType)}>
+              <SsoSubButton ssoType={ssoType} isBusy={isBusyWith(ssoType)} />
+            </form>
           ))}
         </div>
       ) : null}

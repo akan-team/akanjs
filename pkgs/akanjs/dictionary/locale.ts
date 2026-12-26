@@ -84,6 +84,7 @@ type BaseModelCrudGetApiTrans<T extends string> = {
   [K in `remove${T}`]: FnTrans<`${T}Id`>;
 };
 
+/** @internal */
 export type ModelTrans<
   T extends string,
   Model extends BaseObject,
@@ -120,6 +121,7 @@ export type ModelTranslatorKey<T extends string, Model, Insight, Filter, Slice, 
   | `${T}.signal.${EndpointTranslatorKey<Endpoint> | SliceTranslatorKey<T, Slice>}`
   | `${T}.${EtcKey}`;
 
+/** @internal */
 export type ScalarTrans<_T extends string, Model, ErrorKey extends string, EtcKey extends string> = {
   name: Trans;
   desc: Trans;
@@ -132,6 +134,7 @@ export type ScalarTranslatorKey<T extends string, Model, EtcKey extends string> 
   | `${T}.${keyof GetStateObject<Model> & string}${"" | ".desc"}`
   | `${T}.${EtcKey}`;
 
+/** @internal */
 export type ServiceTrans<_T extends string, Endpoint, ErrorKey extends string, EtcKey extends string> = {
   api: {
     [K in keyof DictEndpointShape<Endpoint>]: FnTrans<DictArgNames<DictEndpointShape<Endpoint>[K]>>;
@@ -142,6 +145,7 @@ export type ServiceTranslatorKey<T extends string, Endpoint, EtcKey extends stri
   | `${T}.signal.${EndpointTranslatorKey<Endpoint>}`
   | `${T}.${EtcKey}`;
 
+/** @internal */
 export type EnumTrans<EnumValue extends string | number> = {
   [key in EnumValue]: Trans;
 };

@@ -11,14 +11,16 @@ import { ConstantRegistry } from "./constantRegistry";
 import type { FieldProps } from "./fieldInfo";
 import { mapEntriesOf } from "./mapEntries";
 
+/** @internal */
 export type CrystalizeFunc<Model> = (self: GetStateObject<Model>, isChild?: boolean) => Model;
+/** @internal */
 export type Converter = (value: unknown) => unknown;
 
 // Relation instances built in the current pass, by class then id. Sharing is safe because a constant model is
 // `[immerable]`; module-scoped because a model constructor cannot carry it, and a pass is wholly synchronous.
 let sharedInstances: Map<Cls, Map<string, object>> | null = null;
 
-/** Runs one hydration pass, sharing a relation instance across every value in it that names the same id. */
+/** @internal Runs one hydration pass, sharing a relation instance across every value in it that names the same id. */
 export const withSharedInstances = <T>(hydrate: () => T): T => {
   if (sharedInstances) return hydrate();
   sharedInstances = new Map();
@@ -82,7 +84,7 @@ const singleConverterOf = (props: FieldProps): Converter => {
 
 const converters = new WeakMap<FieldProps, Converter>();
 
-/** The converter for one field, compiled once per `FieldProps` — which `getProps()` freezes and shares per field. */
+/** @internal The converter for one field, compiled once per `FieldProps` — which `getProps()` freezes and shares per field. */
 export const converterOf = (props: FieldProps): Converter => {
   const cached = converters.get(props);
   if (cached) return cached;

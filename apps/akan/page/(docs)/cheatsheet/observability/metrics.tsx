@@ -402,6 +402,13 @@ export default page()
         }),
       },
       {
+        name: ["akan_outside_calls_total", "akan_outside_call_duration_seconds"],
+        desc: l.trans({
+          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout` when it said nothing in time, or `cancelled` by your own `abort()`. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.",
+          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, 제때 답이 없는 `timeout`, 내 `abort()`가 끊은 `cancelled`) label이 붙습니다. `outsideCall(name, fn)`, `name`을 준 `RestClient`, `util`·`shared`의 발송·파일 저장소·소셜 로그인 호출을 셉니다.",
+        }),
+      },
+      {
         name: ["akan_route_cache_lookups_total"],
         desc: l.trans({
           en: "Route cache lookups by `cache` (`rsc` in the render worker, `html` in the web server) and `outcome`: a `hit` or `miss` whose `reason` is `requested-query` or `rewritten-query`, or a `bypass` whose `reason` says why the request skipped the cache, such as `request-not-public`.",
@@ -413,6 +420,34 @@ export default page()
         desc: l.trans({
           en: "RSC workers the app runs, and those ready to render; fewer ready than running means pages wait or fail.",
           ko: "앱이 띄운 RSC worker 수와, 그중 렌더링할 준비가 된 수입니다. 준비된 수가 적으면 페이지가 기다리거나 실패합니다.",
+        }),
+      },
+      {
+        name: ["akan_replicas", "akan_replicas_ready"],
+        desc: l.trans({
+          en: "Replicas the gateway is set to run, and those that can serve; a start that hangs shows here.",
+          ko: "gateway가 띄우기로 한 replica 수와, 그중 요청을 받을 수 있는 수입니다. 끝나지 않는 부팅이 여기서 보입니다.",
+        }),
+      },
+      {
+        name: "akan_gateway_failures_total",
+        desc: l.trans({
+          en: "Requests the gateway refused, or whose answer it lost, by `reason` and `status_class`; no replica counts them.",
+          ko: "gateway가 거절했거나 응답을 잃은 요청 수입니다. `reason`과 `status_class` label이 붙고, replica는 세지 않는 요청입니다.",
+        }),
+      },
+      {
+        name: ["akan_gateway_open_requests", "akan_gateway_open_requests_limit"],
+        desc: l.trans({
+          en: "Requests under way through the gateway, and how many it takes before it answers 503.",
+          ko: "gateway를 지나 진행 중인 요청 수와, 503으로 답하기 전까지 받는 최대 수입니다.",
+        }),
+      },
+      {
+        name: ["akan_gateway_answer_places", "akan_gateway_answer_places_limit", "akan_gateway_waiting_answers"],
+        desc: l.trans({
+          en: "Places taken by answers over 256 KB, places in all, and answers waiting for one. If some always wait, add memory.",
+          ko: "256 KB 넘는 응답이 쓰는 자리 수, 전체 자리 수, 자리를 기다리는 응답 수입니다. 계속 기다리는 응답이 있으면 메모리를 늘립니다.",
         }),
       },
       {
@@ -440,6 +475,20 @@ export default page()
         desc: l.trans({
           en: "SQL statements' runs, run time, wait, rows and latency (16 buckets, 0.1 ms to 10 s), labelled `model` and `op` only; the per-statement detail is in Find Slow Statements below.",
           ko: "SQL 문의 실행 수, 실행 시간, 기다린 시간, 행 수, 지연 시간(bucket 16개, 0.1ms~10s)입니다. `model`, `op` label만 붙고, 문마다의 자세한 내용은 아래 느린 SQL 문 찾기에 있습니다.",
+        }),
+      },
+      {
+        name: "akan_queue_jobs",
+        desc: l.trans({
+          en: "Jobs per `queue` (the `process`) and `state`: `waiting`, `delayed`, `running`, `failed`. On SQLite up to 100,000.",
+          ko: "`queue`(`process` 이름)와 `state`(`waiting`, `delayed`, `running`, `failed`)별 job 수입니다. SQLite에서는 100,000까지 셉니다.",
+        }),
+      },
+      {
+        name: "akan_queue_oldest_waiting_seconds",
+        desc: l.trans({
+          en: "How long the first job has been due. Hosts that share a queue each report all of it: take `max`, not `sum`.",
+          ko: "가장 오래 기다린 job의 대기 시간입니다. 큐를 함께 쓰는 host는 저마다 전체를 보고하므로 `sum`이 아니라 `max`를 씁니다.",
         }),
       },
       {
@@ -1022,6 +1071,28 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        Watch a provider by <code>outcome=~"failed|timeout"</code>, as a share of its calls.
+                      </strong>{" "}
+                      A single <code>failed</code> is often a person's: a provider also refuses a wrong phone number or
+                      a sign-in code used twice.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        제공자 상태는 전체 호출 중 <code>outcome=~"failed|timeout"</code>의 비율로 보세요.
+                      </strong>{" "}
+                      <code>failed</code> 한 건은 사용자 실수일 때가 많습니다. 잘못된 전화번호나 두 번 쓴 로그인 code도
+                      제공자가 거절합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Behind a gateway, one scrape covers every replica.</strong> The gateway adds the replicas'
                       counters and buckets, so take a percentile with <code>histogram_quantile</code> over the sum.
                       Replicas report every <code>AKAN_MEMORY_LOG_INTERVAL_MS</code>; set it to your scrape interval.
@@ -1253,6 +1324,22 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
 # memo.count statement b37549d5817e took 412.3ms (waited 0ms, 1 rows), sent by query:memoListByOwner: SELECT count(*) as count FROM "memo" WHERE (("removedAt" IS NULL) AND (json_extract("_doc", '$.ownerId') = ?))`}
           />
           <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The line of an <code>updateMany</code> or <code>removeMany</code> over 1,000 rows also names{" "}
+                    <code>{"{ batches: true }"}</code>, which lets other requests in between.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    1,000행을 넘는 <code>updateMany</code>나 <code>removeMany</code>의 줄에는 그 사이에 다른 요청을
+                    처리하게 하는 <code>{"{ batches: true }"}</code>도 함께 나옵니다.
+                  </span>
+                ),
+              })}
+            </div>
             <Docs.OptionTable items={statementEnvItems} />
             <Docs.SubSubTitle>{l.trans({ en: "Query-plan check", ko: "쿼리 플랜 검사" })}</Docs.SubSubTitle>
             <div>
@@ -1288,16 +1375,16 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
               {l.trans({
                 en: (
                   <span>
-                    A missing filter index is reported at any table size; a full scan or sort only from 1,000 rows.
-                    Inserts, a <code>count</code> with no filter and migrations are skipped. List a deliberate one in{" "}
-                    <code>AKAN_QUERY_PLAN_IGNORE</code>.
+                    A missing filter index is reported at any table size, a full scan or sort only from 1,000 rows, and
+                    on SQLite the index that would hold a sum once that sum is slow. Inserts, a <code>count</code> with
+                    no filter and migrations are skipped. List a deliberate one in <code>AKAN_QUERY_PLAN_IGNORE</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    필터 인덱스 누락은 테이블 크기와 상관없이, 전체 스캔과 정렬은 1,000행부터 알립니다. insert, 필터
-                    없는 <code>count</code>, migration은 건너뜁니다. 의도한 문은 <code>AKAN_QUERY_PLAN_IGNORE</code>에
-                    적습니다.
+                    필터 인덱스 누락은 테이블 크기와 상관없이, 전체 스캔과 정렬은 1,000행부터 알립니다. SQLite에서는
+                    합계가 느릴 때 그 합계에 필요한 인덱스도 알립니다. insert, 필터 없는 <code>count</code>, migration은
+                    건너뜁니다. 의도한 문은 <code>AKAN_QUERY_PLAN_IGNORE</code>에 적습니다.
                   </span>
                 ),
               })}

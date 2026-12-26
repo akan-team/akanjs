@@ -66,6 +66,8 @@ interface FakeBuilder {
 
 interface FakeBackend {
   awaitsArtifact: boolean;
+  fetchCap: string | undefined;
+  awaitsReplay: boolean;
   sent: BuilderMessage[];
   signals: string[];
   lingers: boolean;
@@ -180,6 +182,8 @@ const fakeBackends = () => {
     };
     const backend: FakeBackend = {
       awaitsArtifact: options.env?.AKAN_DEV_AWAIT_ARTIFACT === "1",
+      fetchCap: options.env?.BUN_CONFIG_MAX_HTTP_REQUESTS,
+      awaitsReplay: options.env?.AKAN_DEV_AWAIT_REPLAY === "1",
       sent: [],
       signals: [],
       lingers: false,
@@ -419,6 +423,21 @@ describe("AkanAppHost relays the builder to the backend", () => {
 
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
+  });
+
+  test("tells a backend it starts to wait for a replay only once there is a pages build to replay", async () => {
+    const dev = await startedHost();
+    dev.builder().toHost(invalidate(1, ["restart-backend"], [mainFileOf(dev)]));
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    readyBackend(dev);
+
+    dev.builder().toHost(pages(2));
+    dev.builder().toHost(invalidate(3, ["restart-backend"], [mainFileOf(dev)]));
+    expect(await until(() => dev.backends.length === 3)).toBe(true);
+    readyBackend(dev);
+
+    expect(dev.backends.map((backend) => backend.awaitsReplay)).toEqual([false, false, true]);
+    expect(sentOf(dev.backend().sent, "pages-updated")).toEqual([pages(2)]);
   });
 
   test.each([
@@ -989,6 +1008,7 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
   test("starts the backend while the builder still builds, told to hold its web surface for the artifact", async () => {
     const { dev, starting, outcome } = await building();
     expect(await until(() => dev.backends.length === 1)).toBe(true);
+    expect(dev.backend().fetchCap).toBe(process.env.BUN_CONFIG_MAX_HTTP_REQUESTS ?? "65535");
     expect(dev.backend().awaitsArtifact).toBe(true);
     expect(outcome.settled).toBe(false);
 

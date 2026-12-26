@@ -27,6 +27,7 @@ export interface Contact {
     id: string;
     name: null | string;
     phones: ContactPhone[];
+    emails?: ContactEmail[];
 }
 
 export interface DeviceInfo {
@@ -55,6 +56,11 @@ export interface IapProduct {
     subscriptionGroupId?: string;
     introOfferEligible?: boolean;
     offers: IapOffer[];
+}
+
+export interface IapReplacement {
+    transactionId: string;
+    mode?: IapReplaceMode;
 }
 
 export interface IapTransaction {
@@ -94,6 +100,7 @@ export interface Photo extends FileRef {
 export interface PickDirectoryOptions {
     limit?: number;
     forServer?: boolean;
+    restoreKey?: string;
 }
 
 export interface PickDirectoryResult {
@@ -107,6 +114,7 @@ export interface PickFilesOptions {
     types?: string[];
     multiple?: boolean;
     forServer?: boolean;
+    restoreKey?: string;
 }
 
 export interface PickedFile extends FileRef {

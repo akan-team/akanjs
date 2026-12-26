@@ -7,6 +7,7 @@ export declare const ACTION_META: unique symbol;
 
 export declare const ACTION_OWNER_META: unique symbol;
 
+/** @internal */
 export declare const ACTION_TAG: unique symbol;
 
 export declare class AkanError<Code extends string = string, Data = unknown> extends Error {
@@ -41,6 +42,7 @@ export declare class Any extends PrimitiveScalar {
     static jsonSchema: PrimitiveJsonSchema;
 }
 
+/** @internal */
 export type ApplyFnToArrayObjectsResult<Input, Output> = Input extends readonly (infer Item)[] ? ApplyFnToArrayObjectsResult<Item, Output>[] : Output;
 
 export type Assign<A, B> = Omit<A, keyof B> & B;
@@ -107,6 +109,7 @@ export declare class Binary extends PrimitiveScalar {
     static fromBase64(text: string): Uint8Array<ArrayBuffer>;
 }
 
+/** @internal */
 export type BufferLike = ArrayBuffer | ArrayBufferView | Buffer | DataView | SharedArrayBuffer | Uint8Array | number | readonly number[] | readonly unknown[] | string;
 
 export declare class ByteStream extends PrimitiveScalar {
@@ -202,12 +205,14 @@ export declare class DataList<Light extends {
 
 export type DatabaseMode = "cluster" | "multiple" | "single";
 
+/** @internal */
 export interface DatabaseModeRequest {
     requested: string | undefined;
     declared: string | undefined;
     local: boolean;
 }
 
+/** @internal */
 export declare class DatabaseModes {
     static readonly all: readonly [
         "single",
@@ -286,6 +291,7 @@ export type GetActionObject<T> = {
     [K in keyof T as T[K] extends (...args: never[]) => unknown ? (K extends "prototype" ? never : K) : never]: T[K];
 };
 
+/** @internal */
 export type GetObject<T> = {
     [K in keyof T as K extends "prototype" ? never : K]: T[K];
 };
@@ -294,6 +300,7 @@ export type GetStateObject<T> = {
     [K in keyof T as T[K] extends (...args: never[]) => unknown ? never : K extends "prototype" ? never : K]: T[K];
 };
 
+/** @internal */
 export type GetValueOfKey<Model, Key extends string, Fallback = never> = Model extends {
     [key in Key]: unknown;
 } ? Model[Key] : Fallback;
@@ -360,10 +367,12 @@ export declare class Int extends PrimitiveScalar {
     static serializeValue(value: number): number;
 }
 
+/** @internal */
 export declare const LIBS_REMOVE_HOOK: unique symbol;
 
 export declare const LOADER_META: unique symbol;
 
+/** @internal */
 export type MergeAll<T extends object[], Acc = unknown> = T extends [
     infer First extends object,
     ...infer Rest extends object[]
@@ -411,6 +420,7 @@ export type ObjectAssignKeyOfObjects<T extends object[], Key extends PropertyKey
     ...infer Rest extends object[]
 ] ? Key extends keyof First ? First[Key] extends object ? ObjectAssignKeyOfObjects<Rest, Key, Assign<Acc, First[Key]>> : ObjectAssignKeyOfObjects<Rest, Key, Acc> : ObjectAssignKeyOfObjects<Rest, Key, Acc> : Acc;
 
+/** @internal */
 export type OptionOf<Obj> = Partial<{
     [K in keyof Obj]: Obj[K] | null;
 }>;
@@ -498,12 +508,28 @@ export type SshOptions = {
     dstPort?: number;
 };
 
+/** @internal */
 export type StrArrToObject<Arr, Value> = Arr extends [
     infer First,
     ...infer Rest
 ] ? {
     [K in First & string]: Value;
 } & StrArrToObject<Rest, Value> : unknown;
+
+export declare class TimeZone {
+    static of(name: string): TimeZone;
+    private constructor();
+    dayOf(at: Date | Dayjs): string;
+    range(unit: "day" | "month" | "week" | "year", at: Date | Dayjs | string): {
+        from: Dayjs;
+        to: Dayjs;
+    };
+}
+
+export declare class TimeZoneError extends AkanError<TimeZoneErrorCode> {
+}
+
+export type TimeZoneErrorCode = "invalidDate" | "unknownTimeZone";
 
 export type UnCls<T> = T extends new (...args: infer _Args) => infer U ? U : never;
 
@@ -518,8 +544,10 @@ export declare class Upload extends PrimitiveScalar {
     __TEMP_TYPE__: "Upload";
 }
 
+/** @internal */
 export declare const applyFnToArrayObjects: <Input, Fn extends (arg: never) => unknown>(arraiedData: Input, fn: Fn) => ApplyFnToArrayObjectsResult<Input, ReturnType<Fn>>;
 
+/** @internal */
 export declare const arraiedModel: <T = unknown>(modelRef: T, arrDepth?: number) => T | T[];
 
 export declare const dayjs: typeof dayjsLib;
@@ -530,10 +558,13 @@ export declare const getApiPrefix: () => string;
 
 export declare const getEnv: () => ClientEnv;
 
+/** @internal */
 export declare const getHomeServerOrigin: () => string;
 
+/** @internal */
 export declare const getMountPath: () => string;
 
+/** @internal */
 export declare const getNonArrayModel: <T>(arraiedModel: T | T[]) => [
     T,
     number
@@ -543,14 +574,17 @@ export declare const getServerOrigin: () => string;
 
 export declare const getWsPrefix: () => string;
 
+/** @internal */
 export declare const isEnum: (enumRef: Cls) => boolean;
 
 export declare const loadedAfter: (..._modules: unknown[]) => void;
 
 export declare const logo = "\n     _    _                  _     \n    / \\  | | ____ _ _ __    (_)___ \n   / _ \\ | |/ / _' | '_ \\   | / __|\n  / ___ \\|   < (_| | | | |_ | \\__ \\\n /_/   \\_\\_|\\_\\__,_|_| |_(_)/ |___/\n                          |__/      \n? See more details on docs  https://www.akanjs.com/docs\n\u2605 Star Akanjs on GitHub     https://github.com/akan-team/akanjs\n\n";
 
+/** @internal */
 export declare const normalizeRoutePrefix: (value: null | string | undefined) => string | undefined;
 
+/** @internal */
 export declare const resetEnvCache: () => void;
 ```
 

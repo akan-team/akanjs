@@ -6,6 +6,7 @@ import type { AgentWireMessage, AgentWireProviderContent } from "./predefinedAda
 //? a value the page changed, or made up, does not open and is dropped, as if the page had kept none; the provider is
 //? then asked in the form for a history whose reasoning is gone. A `providerContent` a page sends is no server's word and
 //? is always left out; a transcript the server itself stored goes to `agentService.loop`, which reads it as it is.
+/** @internal */
 export class AgentKept {
   /** In characters of the sealed value. A longer one is not handed out: the page sends every one back each turn. */
   static readonly limit = 256_000;

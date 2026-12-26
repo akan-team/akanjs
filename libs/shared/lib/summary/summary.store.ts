@@ -1,3 +1,4 @@
+import { untilAnswered } from "@libs/util/common";
 import { type Dayjs, dayjs } from "akanjs/base";
 import type { FetchPolicy } from "akanjs/common";
 import { MAX_PAGE_SIZE } from "akanjs/constant";
@@ -15,6 +16,10 @@ export class SummaryStore extends store(sig.summary, () => ({
   fromByDaily: dayjs().subtract(7, "day"),
   toByDaily: dayjs(),
 })) {
+  //? A counter that asks by itself says nothing when a turn fails; the next turn asks again.
+  async followActiveSummary() {
+    await this.getActiveSummary(untilAnswered).catch(() => undefined);
+  }
   async getActiveSummary(policy?: FetchPolicy) {
     this.set({ summary: await fetch.getActiveSummary(policy), summaryLoading: false });
   }

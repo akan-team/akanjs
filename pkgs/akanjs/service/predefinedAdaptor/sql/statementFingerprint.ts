@@ -3,6 +3,7 @@ import { StatementScrub } from "./statementScrub";
 
 export type StatementVerb = "select" | "insert" | "update" | "delete" | "other";
 
+/** @internal */
 export interface StatementShape {
   readonly fingerprint: string;
   /** The text with every literal a `?` and every placeholder list one `?, ...`: it never holds a value. */
@@ -35,6 +36,7 @@ const VERBS: Readonly<Record<string, StatementVerb>> = {
 const MAX_TEXT_LENGTH = 2_000;
 const MAX_CACHED_SQL_LENGTH = 8_192;
 
+/** @internal */
 export class StatementFingerprint {
   static readonly maxShapes = 500;
   static readonly maxTexts = 2_000;

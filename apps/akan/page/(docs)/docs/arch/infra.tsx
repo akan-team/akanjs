@@ -913,17 +913,19 @@ volumes:
                   en: (
                     <span>
                       <strong>Postgres may go away and come back.</strong> While it refuses connections, calls that need
-                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and the
-                      server finds it again by itself. A write whose connection ended before the answer is{" "}
-                      <code>databaseUnanswered</code>: it may be stored, so look before you send it again.
+                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and so does
+                      a page that fails on such a call. The server reconnects by itself. A write whose connection ended
+                      before the answer is <code>databaseUnanswered</code>: it may be stored, so look before you send it
+                      again.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>Postgres는 끊겼다가 돌아올 수 있습니다.</strong> 연결을 거절하는 동안 DB가 필요한 호출은
-                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답하고, 서버가
-                      스스로 다시 연결합니다. 답이 오기 전에 연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다.
-                      이미 저장되었을 수 있으니 다시 보내기 전에 확인합니다.
+                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답합니다. 그 호출
+                      없이는 그릴 수 없는 페이지도 같은 503으로 답합니다. 서버는 스스로 다시 연결합니다. 답이 오기 전에
+                      연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다. 이미 저장되었을 수 있으니 다시 보내기
+                      전에 확인합니다.
                     </span>
                   ),
                 })}
@@ -967,6 +969,28 @@ volumes:
                       저장하지 못하면 15초 뒤에 답합니다. 다시 저장되면 재시작 없이 쓰기도 이어지고, 두 시점 모두 로그에
                       남습니다. 재시작으로 풀리지 않으므로 health check는 계속 정상입니다.{" "}
                       <code>databaseUnwritable</code>을 지켜봅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        On SQLite, never delete the <code>-wal</code> file to make room.
+                      </strong>{" "}
+                      The log names a full disk as <code>SQLITE_FULL</code>. The last writes may be only in that file
+                      beside the database, also after the server stopped, and the next start reads them from there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        SQLite에서는 자리를 비우려고 <code>-wal</code> 파일을 지우지 않습니다.
+                      </strong>{" "}
+                      디스크가 가득 차면 로그에 <code>SQLITE_FULL</code>이 남습니다. 서버가 멈춘 뒤에도 마지막 쓰기는
+                      데이터베이스 옆의 이 파일에만 있을 수 있고, 다음 시작이 거기서 읽습니다.
                     </span>
                   ),
                 })}

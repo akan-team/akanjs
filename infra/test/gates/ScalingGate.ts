@@ -9,7 +9,6 @@ import { ProbeRunner } from "./probeRunner";
  */
 export class ScalingGate implements Gate {
   readonly name = "scaling";
-  readonly recordsBaseline = false;
   //? The wire stage is at 2.05 to 2.07; one more loop over every module per module takes it to 2.17.
   static readonly #stepsLimit = 2.12;
   static readonly #timeLimit = 2.75;

@@ -1,7 +1,8 @@
 import { clientPortFromHeaders, TrustedProxy } from "akanjs/common";
 import { TraceContext } from "../common/TraceContext";
+import { CallerHops } from "../signal/callerHops";
+import { ForwardedPrefix } from "../signal/forwardedPrefix";
 import { RequestTrace } from "../signal/requestTrace";
-import { ForwardedPrefix } from "./forwardedPrefix";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -70,6 +71,8 @@ export function makeAkanChildProxyHeaders(
   headers.set(TraceContext.requestIdHeader, trace.traceId);
   if (trace.link) headers.set(TraceContext.linkHeader, trace.link);
   else headers.delete(TraceContext.linkHeader);
+  headers.delete(TraceContext.ownCallHeader);
+  headers.delete(CallerHops.header);
   headers.set("host", AKAN_CHILD_HOST);
   return headers;
 }
