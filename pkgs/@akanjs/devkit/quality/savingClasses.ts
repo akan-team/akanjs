@@ -29,6 +29,7 @@ export interface CallSite extends MethodSite {
 
 export class SavingClasses {
   static readonly #configFile = /^apps\/[^/]+\/akan\.config\.ts$/;
+  static readonly #adaptorFile = /^(?:apps|libs)\/[^/]+\/srvkit\/(?!.*\.(?:test|fixture)\.ts$).+\.ts$/;
   readonly models: DocumentModels;
   readonly #files: ReadonlyMap<string, SourceFileInfo>;
   /** The files of each class, by `<module>.<service|document>`. */
@@ -53,7 +54,19 @@ export class SavingClasses {
   }
 
   static reads(file: string) {
-    return SavingClasses.#configFile.test(file) || !!DocumentModels.moduleOf(file);
+    return SavingClasses.#configFile.test(file) || SavingClasses.isOfAdaptor(file) || !!DocumentModels.moduleOf(file);
+  }
+
+  static isOfAdaptor(file: string) {
+    return SavingClasses.#adaptorFile.test(file);
+  }
+
+  static isAsync(this: void, code: ts.Node): boolean {
+    if (ts.isPropertyDeclaration(code)) return !!code.initializer && SavingClasses.isAsync(code.initializer);
+    if (!ts.isFunctionLike(code)) return false;
+    const isMarked =
+      ts.canHaveModifiers(code) && !!code.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.AsyncKeyword);
+    return isMarked || !!code.type?.getText().startsWith("Promise<");
   }
 
   static fieldOf({ module, isService }: SavingClass) {
@@ -176,6 +189,16 @@ export class SavingClasses {
     return this.#ofLibs(at.module, at.isService, at)
       .flatMap((one) => this.#injectedBy(one).get(field) ?? [])
       .at(0);
+  }
+
+  /** Whether the source of the adaptor is there and shows that the called method answers with a promise. */
+  isAsyncOf(adaptor: string, call: ts.CallExpression) {
+    const name = ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
+    return [...this.#files.values()]
+      .filter(({ file, content }) => SavingClasses.isOfAdaptor(file) && content.includes(`class ${adaptor} `))
+      .flatMap(({ sourceFile }) => sourceFile.statements.filter((one) => ts.isClassDeclaration(one)))
+      .filter((cls) => cls.name?.text === adaptor)
+      .some((cls) => cls.members.some((one) => one.name?.getText() === name && SavingClasses.isAsync(one)));
   }
 
   #injectedBy({ file, sourceFile, methods }: SavingClass) {

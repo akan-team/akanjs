@@ -48,6 +48,65 @@ describe("NetworkWaits", () => {
     expect(await saying(`${load}\n${wait}\n${save}`)).toEqual([]);
   });
 
+  test("a call is no wait where only the save it is an argument of is awaited", async () => {
+    const step = `  noteHead(head: string) {
+    if (this.status !== "open") throw new Err("order.error.notOpen");
+    this.status = "noted";
+    return this.set({ head });
+  }`;
+    const service = run(`${load}\n    return await order.noteHead(this.packs.headOf(value)).save();`);
+    expect(await linesOf({ document: step, injected: "packs: plug(BundledPacks)", service })).toEqual([
+      "order.noteHead() checks status before it writes it, so of two at once one is lost | this.changeOrder(orderId, (order) => order.noteHead(this.packs.headOf(value)))",
+    ]);
+  });
+
+  test.each([
+    ["kept in a name", "const pending = this.storageApi.download(value);\nconst urls = await pending;"],
+    [
+      "kept in a list",
+      "const all = [value].map((key) => this.storageApi.sign(key));\nconst urls = await Promise.all(all);",
+    ],
+    ["joined with others", "const [urls] = await Promise.all([this.storageApi.download(value), this.countAll()]);"],
+    ["asked again when it fails", "const urls = await this.storageApi.download(value).catch(() => []);"],
+    ["of a file the adapter opens", "const urls = await this.storageApi.file(value).json();"],
+  ])("follows a promise that is %s", async (_, wait) => {
+    expect(await saying(`${load}\n${wait}\n${save}`)).toHaveLength(1);
+  });
+
+  test("a promise made before the read is waited for where it is awaited", async () => {
+    const pending = "const pending = this.storageApi.download(value);";
+    expect(await saying(`${pending}\n${load}\nconst urls = await pending;\n${save}`)).toHaveLength(1);
+    expect(await saying(`${pending}\nconst urls = await pending;\n${load}\n${save}`)).toEqual([]);
+  });
+
+  test.each([
+    ["is kept in a name", "const urls = this.storageApi.listed(value);"],
+    ["names what is waited for", "const urls = await this.idsOf(this.storageApi.nameOf(value));"],
+    ["is asked for each of a list", "const urls = [value].map((key) => this.storageApi.nameOf(key));"],
+    [
+      "is a list whose items are read from the database",
+      "const urls = await Promise.all(this.storageApi.names().map(async (name) => await this.idOf(name)));",
+    ],
+    ["is handed on by a method", "const urls = await this.idsOf(this.nameOf(value));"],
+  ])("leaves out an answer that %s", async (_, wait) => {
+    const more = "  nameOf(key: string) {\n return this.storageApi.nameOf(key);\n  }";
+    expect(await saying(`${load}\n${wait}\n${save}`, more)).toEqual([]);
+  });
+
+  test("a promise given to a call that is awaited counts where the adapter's source shows it is one", async () => {
+    const service = `${run(`${load}\nconst urls = await within(1000, this.storageApi.download(value));\n${save}`)}\n${replaceFiles}`;
+    const adaptor = (method: string) => ({
+      "libs/shared/srvkit/storageApi.ts": `export class StorageApi extends adapt("storageApi", () => ({})) {\n  ${method}\n}\n`,
+    });
+    const module = { document: attach, injected: "storageApi: plug(StorageApi)", service };
+    expect(await linesOf(module, adaptor("async download(key: string) {\n return [key];\n }"))).toHaveLength(1);
+    expect(
+      await linesOf(module, adaptor("download(key: string): Promise<string[]> {\n return get(key);\n }")),
+    ).toHaveLength(1);
+    expect(await linesOf(module, adaptor("download(key: string) {\n return [key];\n }"))).toEqual([]);
+    expect(await linesOf(module)).toEqual([]);
+  });
+
   test("tells an adapter of another machine from what akanjs keeps beside the database", async () => {
     const body = `${load}\n    const urls = await this.store.get(order.id);\n${save}`;
     for (const injected of ["store: plug(StorageAdaptorRole)", "store: plug(RedisApi)", "store: use<StoreClient>()"])

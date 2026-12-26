@@ -149,6 +149,10 @@ export class DocumentChanges {
     return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
   }
 
+  static isEither({ operatorToken }: ts.BinaryExpression) {
+    return DocumentChanges.#either.has(operatorToken.kind);
+  }
+
   static isInPlace(method: string) {
     return DocumentChanges.#inPlace.has(method);
   }
@@ -216,7 +220,7 @@ export class DocumentChanges {
       writes: new Set(writes.map(({ field }) => field)),
       remakes: writes.flatMap(({ field, from }) => (from ? this.#useOf(field, from) : [])),
       given: writes.flatMap(({ field, value: written }) => {
-        const value = written && this.#valueOf(written);
+        const value = written && this.#callersValue(written);
         return value ? { field, value } : [];
       }),
       sets: writes.map(({ field, value }) => ({ field, value: value ? this.#writtenAs(value) : { is: "made" } })),
@@ -299,11 +303,23 @@ export class DocumentChanges {
       keys.push(node.parent.name.text);
     const { parent } = node;
     if (keys.length === 1 && keys[0] === "isSame" && ts.isCallExpression(parent) && parent.arguments[0])
-      return this.#valueOf(parent.arguments[0]);
+      return this.#callersValue(parent.arguments[0]);
     if (Expressions.equalityOf(parent) === null || !ts.isBinaryExpression(parent)) return null;
-    const value = this.#valueOf(parent.left === node ? parent.right : parent.left);
+    const value = this.#callersValue(parent.left === node ? parent.right : parent.left);
     const isOfKey = keys.length > 0 && value?.endsWith(`.${keys.join(".")}`);
-    return isOfKey ? (value?.slice(0, -keys.join(".").length - 1) ?? null) : keys.length ? null : value;
+    if (isOfKey) return value?.slice(0, -keys.join(".").length - 1) ?? null;
+    return keys.length === 0 || (keys.length === 1 && keys[0] === "id") ? value : null;
+  }
+
+  //* `image ?? undefined` writes the value the caller gave, or that there is none, which is what it said.
+  #callersValue(expression: ts.Expression) {
+    const node = Expressions.unwrap(expression);
+    const isOrNothing =
+      ts.isBinaryExpression(node) &&
+      DocumentChanges.isEither(node) &&
+      node.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
+      Expressions.literalOf(node.right) === Expressions.empty;
+    return this.#valueOf(isOrNothing ? node.left : node);
   }
 
   //* A literal is no value here: `status === "paid"` before `status = "paid"` keeps a step from being taken twice.
@@ -329,7 +345,7 @@ export class DocumentChanges {
 
   #valueGiven(call: ts.CallExpression, value: ValuePath) {
     const { given, keys } = this.#argumentAt(call, value);
-    const found = given && this.#valueOf(given);
+    const found = given && this.#callersValue(given);
     return found ? [found, ...keys].join(".") : null;
   }
 

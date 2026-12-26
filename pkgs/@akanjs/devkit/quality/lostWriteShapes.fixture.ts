@@ -300,6 +300,16 @@ ${finish}`,
     return await order.setRole(value).save();`),
   },
   {
+    shape: "a check whether the caller may use the new value, which the step may also take away",
+    loses: false,
+    injected: "files: plug(FileApi)",
+    document: "  setImage(image: string | null) {\n    return this.set({ image: image ?? undefined });\n  }",
+    service: run(`    const order = await this.getOrder(orderId);
+    if (value && value !== order.image && !(await this.files.isUploadedBy([value], orderId)))
+      throw new Err("order.error.image");
+    return await order.setImage(value).save();`),
+  },
+  {
     shape: "the caller's own value after a wait",
     loses: false,
     constant: "phone: field(String)",
@@ -324,6 +334,19 @@ ${finish}`,
     service: run(`    const orders = await this.listByStatus(value);
     if (orders.some((one) => one.status === "live")) throw new Err("order.error.live");
     return await orders[0].goLive().save();`),
+  },
+  {
+    shape: "a status step that is given what an adaptor answers at once",
+    loses: true,
+    injected: "packs: plug(BundledPacks)",
+    document: `  noteHead(head: string) {
+    if (this.status !== "open") throw new Err("order.error.notOpen");
+    this.head = head;
+    this.status = "noted";
+    return this;
+  }`,
+    service: run(`    const order = await this.getOrder(orderId);
+    return await order.noteHead(this.packs.headOf(value)).save();`),
   },
   {
     shape: "a refund the old status decides on",

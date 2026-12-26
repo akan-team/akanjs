@@ -1,6 +1,16 @@
 import { forEachChild, ts } from "../util/typescript";
+import { DocumentChanges } from "./documentChanges";
+import { Expressions } from "./expressions";
 import { LoadedDocuments, type PropertyCall } from "./loadedDocuments";
-import type { CallSite, Method, MethodSite, SavingClasses } from "./savingClasses";
+import { type CallSite, type Method, type MethodSite, SavingClasses } from "./savingClasses";
+
+/** A value on its way to an `await`; `isPromise` where the source shows that it is one. */
+interface Passed {
+  node: ts.Node;
+  isPromise: boolean;
+}
+
+const { isAsync } = SavingClasses;
 
 /** Finds the calls a method waits for that leave the server: an adapter's, `fetch`, or a service method that makes one. */
 export class NetworkWaits {
@@ -10,6 +20,18 @@ export class NetworkWaits {
   static readonly #sleeps = new Set(["sleep", "Bun.sleep"]);
   //* These run their callback once the method went on.
   static readonly #later = new Set(["afterCommit", "forEach", "setTimeout"]);
+  static readonly #ofPromise = new Set(["then", "catch", "finally"]);
+  static readonly #perItem = new Set([
+    "map",
+    "flatMap",
+    "filter",
+    "find",
+    "some",
+    "every",
+    "reduce",
+    "slice",
+    "forEach",
+  ]);
   readonly #classes: SavingClasses;
   readonly #waiting = new Map<Method, boolean>();
 
@@ -19,14 +41,16 @@ export class NetworkWaits {
 
   between({ at, method, call: save }: CallSite, since: ts.Node): ts.CallExpression | null {
     const loop = NetworkWaits.#loopOf(save, since);
+    const isBetween = (place: ts.Node) =>
+      place.getStart() >= since.end &&
+      (place.end <= save.end || (!!loop && NetworkWaits.#holds(loop, place))) &&
+      NetworkWaits.#goesOn(place, loop ?? save);
     let found: ts.CallExpression | null = null;
     const visit = (node: ts.Node) => {
       if (found) return;
-      if (ts.isCallExpression(node) && node.getStart() >= since.end) {
-        const isBefore = node.end <= save.end || (!!loop && NetworkWaits.#holds(loop, node));
-        if (isBefore && this.#leaves(at, node) && NetworkWaits.#isWaitedFor(node, save)) {
-          if (loop ? NetworkWaits.#goesOn(node, loop) : NetworkWaits.#goesOn(node, save)) found = node;
-        }
+      if (ts.isCallExpression(node) && this.#leaves(at, node)) {
+        const places = NetworkWaits.#waitedAt(node, save, this.#isPromise(at, node));
+        if (places.some(isBetween)) found = node;
       }
       forEachChild(node, visit);
     };
@@ -58,6 +82,12 @@ export class NetworkWaits {
     return !!called && !path.includes(called.method) && this.#waits(called, path);
   }
 
+  #isPromise(at: CallSite["at"], call: ts.CallExpression) {
+    const field = LoadedDocuments.isPropertyCall(call) ? NetworkWaits.#fieldOf(call) : null;
+    const adaptor = field && this.#classes.injectedInto(at, field);
+    return !adaptor || this.#classes.isAsyncOf(adaptor, call);
+  }
+
   static #fieldOf({ expression: { expression: receiver } }: PropertyCall) {
     let node = receiver;
     while (ts.isPropertyAccessExpression(node) && node.expression.kind !== ts.SyntaxKind.ThisKeyword)
@@ -73,7 +103,7 @@ export class NetworkWaits {
     const visit = (node: ts.Node) => {
       if (isWaiting || NetworkWaits.#isOnOneBranch(node)) return;
       if (ts.isCallExpression(node) && this.#leaves(at, node, [...path, method]))
-        isWaiting = NetworkWaits.#isWaitedFor(node, method);
+        isWaiting = NetworkWaits.#waitedAt(node, method, this.#isPromise(at, node)).length > 0;
       forEachChild(node, visit);
     };
     visit(method);
@@ -88,22 +118,61 @@ export class NetworkWaits {
     return ts.isCaseClause(node) || ts.isCatchClause(node);
   }
 
-  /** Whether the code around `goal` goes on only once the call answered; for a whole method, whether its caller does. */
-  static #isWaitedFor(call: ts.Node, goal: ts.Node): boolean {
-    let node = call;
-    for (; ; node = node.parent) {
+  /** Where the code around `goal` waits for the answer: at the call, or at the name that keeps its promise. */
+  static #waitedAt(from: ts.Node, goal: ts.Node, isPromise: boolean): ts.Node[] {
+    let passed: Passed | null = { node: from, isPromise };
+    for (;;) {
+      const { node }: Passed = passed;
       const { parent } = node;
-      if (!parent || ts.isVoidExpression(parent)) return false;
+      if (!parent) return [];
       if (ts.isAwaitExpression(parent) || (ts.isForOfStatement(parent) && !!parent.awaitModifier)) break;
       const isAnswer = ts.isReturnStatement(parent) || (ts.isArrowFunction(parent) && parent.body === node);
-      if (isAnswer && !NetworkWaits.#holds(NetworkWaits.#functionOf(parent), goal)) break;
-      if (isAnswer) return ts.isFunctionLike(goal) || ts.isPropertyDeclaration(goal);
-      if (ts.isStatement(parent) || ts.isVariableDeclaration(parent) || ts.isFunctionLike(parent)) return false;
+      const within = NetworkWaits.#functionOf(parent);
+      if (isAnswer && !NetworkWaits.#holds(within, goal)) break;
+      if (isAnswer) return NetworkWaits.#isWhole(within, goal) && (passed.isPromise || isAsync(within)) ? [from] : [];
+      if (ts.isVariableDeclaration(parent))
+        return NetworkWaits.#usesOf(parent).flatMap((use) => NetworkWaits.#waitedAt(use, goal, !!passed?.isPromise));
+      passed = NetworkWaits.#passedOn(passed);
+      if (!passed) return [];
     }
-    const within = NetworkWaits.#functionOf(node.parent);
-    if (NetworkWaits.#holds(within, goal) || within.parent === goal || within === goal) return true;
+    const within = NetworkWaits.#functionOf(passed.node.parent);
+    if (NetworkWaits.#holds(within, goal) || NetworkWaits.#isWhole(within, goal)) return [from];
     const runner = NetworkWaits.#runnerOf(within);
-    return !!runner && NetworkWaits.#isWaitedFor(runner, goal);
+    return runner ? NetworkWaits.#waitedAt(runner, goal, false) : [];
+  }
+
+  static #isWhole(within: ts.Node, goal: ts.Node) {
+    return within === goal || within.parent === goal;
+  }
+
+  //* An argument is not waited for with the call it is given to: `await order.note(this.packs.headOf(id)).save()`.
+  static #passedOn({ node, isPromise }: Passed): Passed | null {
+    const { parent } = node;
+    if (ts.isExpression(parent) && Expressions.unwrap(parent) === Expressions.unwrap(node as ts.Expression))
+      return { node: parent, isPromise };
+    if (ts.isConditionalExpression(parent)) return parent.condition === node ? null : { node: parent, isPromise };
+    if (ts.isBinaryExpression(parent)) return DocumentChanges.isEither(parent) ? { node: parent, isPromise } : null;
+    if (ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent)) return { node: parent, isPromise: false };
+    if (ts.isPropertyAccessExpression(parent) && ts.isCallExpression(parent.parent)) {
+      const { text } = parent.name;
+      return NetworkWaits.#perItem.has(text)
+        ? null
+        : { node: parent.parent, isPromise: NetworkWaits.#ofPromise.has(text) };
+    }
+    if (!ts.isCallExpression(parent) || parent.expression === node) return null;
+    const isJoined = parent.expression.getText().startsWith("Promise.");
+    return isJoined || isPromise ? { node: parent, isPromise: isJoined } : null;
+  }
+
+  static #usesOf({ name }: ts.VariableDeclaration) {
+    const uses: ts.Identifier[] = [];
+    const visit = (node: ts.Node) => {
+      const isKey = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node;
+      if (ts.isIdentifier(node) && node.text === name.getText() && node.pos >= name.end && !isKey) uses.push(node);
+      forEachChild(node, visit);
+    };
+    if (ts.isIdentifier(name)) forEachChild(NetworkWaits.#functionOf(name), visit);
+    return uses;
   }
 
   static #functionOf(node: ts.Node) {

@@ -146,4 +146,29 @@ ${step("cancel()", 'this.status = "cancelled";')}`,
     expect(await linesOf({ service: set("at: Dayjs", "order.at.isSame(at)", "at") })).toEqual([]);
     expect(await linesOf({ service: set("at: Dayjs, until: Dayjs", "order.at.isSame(until)", "at") })).toHaveLength(1);
   });
+
+  const mayUse = async (written: string, given = "value", asked = "order.image") =>
+    await linesOf({
+      injected: "files: plug(FileApi)",
+      document: `  setImage(image: string | null) {\n    ${written}\n    return this;\n  }`,
+      service: `  async run(orderId: string, value: string | null) {
+    const order = await this.getOrder(orderId);
+    if (value && value !== ${asked} && !(await this.files.isUploadedBy([value]))) throw new Err("order.error.image");
+    await order.setImage(${given}).save();
+  }`,
+    });
+
+  test("a check whether the caller may use a value is left alone where a step writes that value", async () => {
+    expect(await mayUse("this.set({ image });")).toEqual([]);
+    expect(await mayUse("this.set({ image: image ?? undefined });")).toEqual([]);
+    expect(await mayUse("this.image = image || null;")).toEqual([]);
+    expect(await mayUse("this.set({ image });", "value ?? undefined")).toEqual([]);
+    expect(await mayUse("this.set({ image });", "value", "order.image?.id")).toEqual([]);
+  });
+
+  test("and is named where the step writes another", async () => {
+    expect(await mayUse('this.set({ image: image ?? "none" });')).toHaveLength(1);
+    expect(await mayUse("this.set({ image: `${image}.png` });")).toHaveLength(1);
+    expect(await mayUse("this.set({ image });", "orderId")).toHaveLength(1);
+  });
 });

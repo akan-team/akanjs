@@ -87,9 +87,10 @@ export class LostWriteScanner {
     return SavingClasses.reads(file);
   }
 
-  /** Whether a change of the file can make a save lose a write; a constant file only tells which fields there are. */
+  /** Whether a change of the file can make a save lose a write; a constant file or an adaptor only answers what it asks. */
   static saves(file: string) {
-    return SavingClasses.reads(file) && DocumentModels.moduleOf(file)?.role !== "constant";
+    const isAsked = SavingClasses.isOfAdaptor(file) || DocumentModels.moduleOf(file)?.role === "constant";
+    return SavingClasses.reads(file) && !isAsked;
   }
 
   scan(files: SourceFileInfo[]): LostWrite[] {

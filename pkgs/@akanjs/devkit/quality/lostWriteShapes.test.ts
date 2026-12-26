@@ -11,9 +11,9 @@ describe("the shapes of code a save stands in", () => {
   test("most of what is named loses a write, and most of what loses one is named", () => {
     const named = told.filter(({ lines }) => lines.length);
     expect({ named: named.length, losing: named.filter(({ loses }) => loses).length }).toEqual({
-      named: 21,
-      losing: 18,
+      named: 22,
+      losing: 19,
     });
-    expect(told.filter(({ loses }) => loses)).toHaveLength(19);
+    expect(told.filter(({ loses }) => loses)).toHaveLength(20);
   });
 });
