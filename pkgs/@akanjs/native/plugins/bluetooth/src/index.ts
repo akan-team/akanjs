@@ -15,7 +15,7 @@ export type { BluetoothConnection, ConnectionState, ConnectOptions, WriteOptions
 export type BluetoothState = "on" | "off" | "prompt" | "denied" | "unsupported";
 
 export interface BluetoothDevice {
-  /** For connectDevice, in this app on this phone only. It is not an identity to store on a server. */
+  /** For connectDevice, in this app on this phone or computer only. It is not an identity to store on a server. */
   id: string;
   name: string | null;
   /** The signal's strength in dBm: about -40 beside the phone, -90 at the edge of its reach. null in a browser. */
@@ -93,7 +93,7 @@ const connections = new DeviceConnections(bluetooth);
 export interface ScanOptions {
   /** Only devices that announce one of these, as in "180d". Left out: every device in reach. */
   services?: string[];
-  /** PERMISSION_DENIED: the person refused. UNSUPPORTED: a browser, a desktop. The scan is over then. */
+  /** PERMISSION_DENIED: the person refused. UNSUPPORTED: a browser, Windows, Linux. The scan is over then. */
   onError?: (error: AkanNativeError) => void;
 }
 
