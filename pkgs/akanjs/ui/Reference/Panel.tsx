@@ -28,7 +28,7 @@ export const Panel = ({ className, bodyClassName, label, meta, tone = "muted", o
     {label || meta ? (
       <div className="flex items-center gap-2 border-b border-border/70 bg-muted/40 px-3 py-1.5">
         <span className={docUi.sectionLabel}>{label}</span>
-        <div className="ml-auto flex items-center gap-1.5">{meta}</div>
+        <div className="ms-auto flex items-center gap-1.5">{meta}</div>
       </div>
     ) : null}
     <div className={cn("scrollbar-thin max-h-96 overflow-auto p-3", bodyClassName)}>{children}</div>
