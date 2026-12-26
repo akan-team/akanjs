@@ -129,10 +129,14 @@ export class WebSocketRedisAdaptor
       return `${appName}-${environment}-${process.env.POD_NAME ?? hostname()}-${process.pid}`;
     }),
     publisher: plug(RedisCache, (cache) =>
-      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 1_000) }),
+      cache
+        .getClient()
+        .duplicate({ lazyConnect: true, retryStrategy: (times: number) => Math.min(times * 200, 1_000) }),
     ),
     subscriber: plug(RedisCache, (cache) =>
-      cache.getClient().duplicate({ lazyConnect: true, retryStrategy: (times) => Math.min(times * 200, 1_000) }),
+      cache
+        .getClient()
+        .duplicate({ lazyConnect: true, retryStrategy: (times: number) => Math.min(times * 200, 1_000) }),
     ),
   }))
   implements WebsocketAdaptor

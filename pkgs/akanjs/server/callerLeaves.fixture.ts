@@ -17,7 +17,7 @@ import { makeSqliteEnv } from "./resolver/resolver.contract.fixture";
 // Loaded by the servers of `callerLeaves.integration.test.ts`, which reads what they tell from this folder.
 const dir = process.env.AKAN_TEST_CALLER_LEAVES_DIR ?? "";
 process.chdir(dir);
-const tell = (line: string) => appendFileSync(path.join(dir, "told"), `${line}\n`);
+const note = (file: "asked" | "told", line: string) => appendFileSync(path.join(dir, file), `${line}\n`);
 
 const hasLeft = (context: SignalContext) =>
   context.transport === "http"
@@ -29,9 +29,10 @@ class OfficeOnlyAfterTheCallerLeft implements Guard {
   static name = "OfficeOnlyAfterTheCallerLeft";
   static scope: GuardScope = "account";
   async canPass(context: SignalContext): Promise<boolean> {
+    note("asked", "asked");
     await until(() => hasLeft(context), 5_000);
     const address = context.getClientIp();
-    tell(String(address));
+    note("told", String(address));
     return address === "203.0.113.9";
   }
 }
@@ -39,7 +40,7 @@ class OfficeOnlyAfterTheCallerLeft implements Guard {
 class LeavingService extends serve("leaving" as const, () => ({})) {}
 const leavingService = ServiceModel.from(LeavingService);
 const letIn = () => {
-  tell("let in");
+  note("told", "let in");
   return "let in";
 };
 class LeavingEndpoint extends endpoint(leavingService, ({ query, message }) => ({

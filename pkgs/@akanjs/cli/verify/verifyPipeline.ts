@@ -29,6 +29,7 @@ import { IgnoredLayerPaths } from "@akanjs/devkit/workspace/ignoredLayerPaths";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyLibraries } from "./verifyLibraries";
 import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
@@ -83,7 +84,12 @@ export class VerifyPipeline {
         recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
       );
     const synced = !this.#failed("sync");
-    if (!lintOnly && synced) this.#diagnostics.push(...(await this.#ignoredByGit(systems)));
+    const servers = scope.targets.filter((target) => target.type === "app");
+    if (!lintOnly && synced)
+      this.#diagnostics.push(
+        ...(await this.#ignoredByGit(systems)),
+        ...(await VerifyDrivers.found(servers.map((target) => AppExecutor.from(this.#workspace, target.name)))),
+      );
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
     for (const target of edited.filter((target) => target.type !== "pkg"))
@@ -115,7 +121,6 @@ export class VerifyPipeline {
         ...(await this.#sinceForkPoint()),
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
-    const servers = scope.targets.filter((target) => target.type === "app");
     if (!lintOnly && synced)
       await this.#each("native", await this.#withNativeLibraries(servers), (app) => this.#lock(app));
     if (!lintOnly && servers.length) {
@@ -339,26 +344,10 @@ export class VerifyPipeline {
 
   async #typecheck(target: VerifyTarget): Promise<StepOutcome> {
     try {
-      if (target.type === "app")
-        await this.#applicationRunner.typecheck(AppExecutor.from(this.#workspace, target.name), {
-          tests: true,
-          report: "records",
-        });
-      else if (target.type === "lib")
-        await this.#applicationRunner.typecheckLibrary(LibExecutor.from(this.#workspace, target.name), {
-          tests: true,
-          report: "records",
-        });
-      else {
-        const tsconfigPath = path.join(this.#root, target.dir, "tsconfig.json");
-        if (!existsSync(tsconfigPath)) return { diagnostics: [] };
-        await new ProjectTypecheck(path.join(this.#root, target.dir), this.#root, process.env).checkIncremental(
-          tsconfigPath,
-          path.join(this.#root, ".akan", "typecheck", target.dir),
-          "records",
-        );
-      }
-      return { diagnostics: [] };
+      const bunOnly = await this.#typecheckOf(target);
+      return {
+        diagnostics: await VerifyLibraries.withUpdates(this.#workspace, VerifyDiagnostics.fromBunOnly(bunOnly)),
+      };
     } catch (error) {
       if (error instanceof TypecheckFailure)
         return {
@@ -369,6 +358,21 @@ export class VerifyPipeline {
         };
       throw error;
     }
+  }
+
+  async #typecheckOf(target: VerifyTarget) {
+    const options = { tests: true, report: "records" } as const;
+    if (target.type === "app")
+      return await this.#applicationRunner.typecheck(AppExecutor.from(this.#workspace, target.name), options);
+    if (target.type === "lib")
+      return await this.#applicationRunner.typecheckLibrary(LibExecutor.from(this.#workspace, target.name), options);
+    const tsconfigPath = path.join(this.#root, target.dir, "tsconfig.json");
+    if (!existsSync(tsconfigPath)) return [];
+    return await new ProjectTypecheck(path.join(this.#root, target.dir), this.#root, process.env).checkIncremental(
+      tsconfigPath,
+      path.join(this.#root, ".akan", "typecheck", target.dir),
+      "records",
+    );
   }
 
   async #server(target: VerifyTarget): Promise<StepOutcome> {

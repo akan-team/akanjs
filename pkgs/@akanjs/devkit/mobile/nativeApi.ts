@@ -1,6 +1,8 @@
 import path from "node:path";
 import type * as NativeBuildApi from "akanjs/native/api";
 import { API_VERSION } from "akanjs/native/config";
+import type { App } from "../command";
+import type { NativePlatform } from "./mobileTarget";
 
 export type NativeBuildApiModule = typeof NativeBuildApi;
 
@@ -29,6 +31,19 @@ export class NativeApi {
         `The native build API is ${api.API_VERSION}, and this akan CLI speaks ${NativeApi.minimumVersion} or a later ${NativeApi.supportedMajor}.x; install matching versions of akanjs and @akanjs/cli.`,
       );
     return api;
+  }
+
+  /** Asked before a web build, which a phone build would else run only to find no Xcode, SDK or JDK after it. */
+  static async assertToolchain(app: App, platform: NativePlatform, { device = false }: { device?: boolean } = {}) {
+    if (platform !== "ios" && platform !== "android") return;
+    const api = await NativeApi.load(app.cwdPath);
+    await api.checkToolchain({
+      platform,
+      device,
+      log: ({ level, message }) => {
+        if (level === "warn") app.logger.warn(message);
+      },
+    });
   }
 
   static #resolve(specifier: string, from: string) {

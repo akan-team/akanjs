@@ -294,7 +294,10 @@ describe("a server hosting another server", () => {
     expect(await list("")).not.toContain("crossForNamed");
     await list("");
     expect(await until(async () => (await said()) === 1)).toBe(true);
-    expect(await Bun.file(logPath).text()).not.toContain("no authorization server is configured");
+    const unconfigured = (await Bun.file(logPath).text())
+      .split("\n")
+      .filter((line) => line.includes("no authorization server is configured"));
+    expect(unconfigured.map((line) => line.includes("[cross]"))).toEqual([false]);
   }, 60_000);
 
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {

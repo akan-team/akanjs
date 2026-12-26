@@ -11,8 +11,10 @@ import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalName
 import { createTempApp, createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { VerifyDiagnostics } from "@akanjs/devkit/verify/verifyDiagnostics";
 import { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyPipeline } from "./verifyPipeline";
 import { VerifyReport } from "./verifyReport";
 import { VerifyScope } from "./verifyScope";
@@ -57,6 +59,22 @@ const brokenPackage = async () => {
   return { root, workspace };
 };
 
+//? TypeScript 6 infers the item's literal union here, and TypeScript 7 falls back to the constraint.
+const refusedByTypeScript7 = `type Platform = "android" | "linux";
+type Items<I> = { label: string; value: I; disabled?: boolean }[] | readonly I[] | I[];
+interface Choice<I, Nullable extends boolean> {
+  items: Items<I>;
+  value: I | null;
+  nullable?: Nullable;
+  onChange: (value: Nullable extends true ? I | null : I) => void;
+}
+const choose = <I extends string | number | boolean | null, Nullable extends boolean = false>(
+  choice: Choice<I, Nullable>,
+) => choice;
+export const chooser = (platforms: Platform[], platform: Platform | null, set: (value: Platform | null) => void) =>
+  choose({ items: platforms.map((value) => ({ label: value, value })), value: platform, onChange: set });
+`;
+
 describe("VerifyPipeline", () => {
   test("runs at most four targets at once, fewer on a machine with under 16 GiB of memory", () => {
     const gib = 2 ** 30;
@@ -66,33 +84,64 @@ describe("VerifyPipeline", () => {
     expect(VerifyPipeline.concurrencyOf(16, 6 * gib)).toBe(1);
   });
 
-  test("lints with fixes and typechecks a package in one run, reporting one line per problem, from a cache outside it", async () => {
+  test("lints with fixes and typechecks a package with tsc under AKAN_TYPECHECKER=tsc, one line per problem, from a cache outside it", async () => {
     const { root, workspace } = await brokenPackage();
     const scope = VerifyScope.resolve([{ code: " M", file: "pkgs/@sample/tool/index.ts" }], {
       apps: [],
       libs: [],
       pkgs: ["@sample/tool"],
     });
+    const shellChecker = process.env.AKAN_TYPECHECKER;
+    process.env.AKAN_TYPECHECKER = "tsc";
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
 
-    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+      expect(result.ok).toBe(false);
+      expect(Object.fromEntries(result.steps.map((step) => [step.name, step.status]))).toEqual({
+        lint: "pass",
+        typecheck: "fail",
+      });
+      expect(result.steps.find((step) => step.name === "lint")?.fixed).toBe(1);
+      expect(await Bun.file(path.join(root, "pkgs/@sample/tool/index.ts")).text()).toContain("export const ok = 1;");
+      expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+        "pkgs/@sample/tool/index.ts:1:14 TS2322 Type 'string' is not assignable to type 'number'.",
+      ]);
+      expect(await Bun.file(path.join(root, ".akan/typecheck/pkgs/@sample/tool/tsconfig.tsbuildinfo")).exists()).toBe(
+        true,
+      );
 
-    expect(result.ok).toBe(false);
-    expect(result.steps.map((step) => [step.name, step.status])).toEqual([
-      ["lint", "pass"],
-      ["typecheck", "fail"],
-    ]);
-    expect(result.steps.find((step) => step.name === "lint")?.fixed).toBe(1);
-    expect(await Bun.file(path.join(root, "pkgs/@sample/tool/index.ts")).text()).toContain("export const ok = 1;");
-    expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
-      "pkgs/@sample/tool/index.ts:1:14 TS2322 Type 'string' is not assignable to type 'number'.",
-    ]);
-    expect(await Bun.file(path.join(root, ".akan/typecheck/pkgs/@sample/tool/tsconfig.tsbuildinfo")).exists()).toBe(
-      true,
-    );
+      await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), "export const port: number = 8282;\n");
+      const fixed = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+      expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
+    } finally {
+      if (shellChecker === undefined) delete process.env.AKAN_TYPECHECKER;
+      else process.env.AKAN_TYPECHECKER = shellChecker;
+    }
+  }, 60_000);
 
-    await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), "export const port: number = 8282;\n");
-    const fixed = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
-    expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
+  test("passes a workspace that names no checker on what tsc passes, naming what bun check alone refuses", async () => {
+    const { root, workspace } = await brokenPackage();
+    await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), refusedByTypeScript7);
+    const scope = VerifyScope.resolve([{ code: " M", file: "pkgs/@sample/tool/index.ts" }], {
+      apps: [],
+      libs: [],
+      pkgs: ["@sample/tool"],
+    });
+    const shellChecker = process.env.AKAN_TYPECHECKER;
+    delete process.env.AKAN_TYPECHECKER;
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+
+      expect(result.ok).toBe(true);
+      expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+        expect.stringMatching(
+          /^package\.json warning akan\.typechecker tsc passes .*"typechecker": "tsc" }.*package\.json$/,
+        ),
+        expect.stringMatching(/^pkgs\/@sample\/tool\/index\.ts:\d+:\d+ warning TS2322 .*Platform \| null/),
+      ]);
+    } finally {
+      if (shellChecker !== undefined) process.env.AKAN_TYPECHECKER = shellChecker;
+    }
   }, 60_000);
 
   test("typechecks a package with bun check under AKAN_TYPECHECKER=bun, reporting the same line from a state of its own", async () => {
@@ -259,7 +308,7 @@ describe("VerifyPipeline", () => {
     );
     const builds: unknown[] = [];
     const applicationRunner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
         return {
@@ -290,6 +339,29 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test("warns of the drivers of each app it verifies, which fails nothing", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/common/value.ts"), "export const value = 1;\n");
+    const warning = VerifyDiagnostics.fromMessage("server", "bullmq 6.9.2 is newer", VerifyDrivers.code);
+    const found = spyOn(VerifyDrivers, "found").mockResolvedValue([{ ...warning, severity: "warning" }]);
+    spies.push(found);
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/common/value.ts" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+
+    const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner);
+    const result = await pipeline.run(scope, { build: false });
+
+    expect(found.mock.calls.map(([apps]) => apps.map(({ name }) => name))).toEqual([["demo"]]);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics.map(({ code }) => code)).toEqual([VerifyDrivers.code]);
+  }, 60_000);
+
   test("warns of a changed component's class that the app's stylesheet makes no CSS of", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
@@ -300,7 +372,7 @@ describe("VerifyPipeline", () => {
     await writeText(path.join(root, changed), source);
     await writeText(path.join(root, "apps/demo/ui/Untouched.tsx"), source.replace("Photo", "Untouched"));
     const applicationRunner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async () => ({ artifactDir: path.join(root, "dist/none") }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
@@ -336,7 +408,7 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
       git("add", "apps");
       expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
       await writeText(path.join(root, changed), signalOf("pauseInvoice"));
-      const runner = { typecheck: async () => undefined, build: async () => ({ artifactDir: root }) };
+      const runner = { typecheck: async () => [], build: async () => ({ artifactDir: root }) };
       const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
       const linesOf = async (lintOnly: boolean) => {
         const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
@@ -356,7 +428,7 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
 
   test("a native folder that cannot be read is a line of the report, for an app that has a native section", async () => {
     serverStarts();
-    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+    const applicationRunner = { typecheck: async () => [] } as unknown as ApplicationRunner;
     const nativeLinesOf = async (config: string) => {
       const { root, workspace } = await createTempApp("demo");
       await linted(root);
@@ -391,7 +463,7 @@ export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
       text: await Bun.file(path.join(root, changed)).text(),
     });
     const applicationRunner = {
-      typecheck: async () => undefined,
+      typecheck: async () => [],
       build: async () => ({ artifactDir: root, runtimeWarnings: [warning] }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
@@ -432,7 +504,7 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     git("add", "apps", "libs");
     expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
     await writeText(path.join(root, changed), constantOf("alias: field(String),"));
-    const runner = { typecheck: async () => undefined, typecheckLibrary: async () => undefined };
+    const runner = { typecheck: async () => [], typecheckLibrary: async () => [] };
     const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: ["util"], pkgs: [] });
     const linesOf = async (lintOnly: boolean) =>
       VerifyReport.text(
@@ -543,7 +615,10 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
           },
         ]);
       },
-      typecheckLibrary: async (lib: { name: string }) => await typecheck(lib.name),
+      typecheckLibrary: async (lib: { name: string }) => {
+        await typecheck(lib.name);
+        return [];
+      },
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
         return {};
@@ -585,8 +660,8 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     await writeText(path.join(root, "libs/util/index.ts"), "export const port = 8282;\n");
     const builds: unknown[] = [];
     const applicationRunner = {
-      typecheck: async () => undefined,
-      typecheckLibrary: async () => undefined,
+      typecheck: async () => [],
+      typecheckLibrary: async () => [],
       build: async (_app: unknown, options: unknown) => builds.push(options),
     } as unknown as ApplicationRunner;
     const names = { apps: ["demo"], libs: ["util"], pkgs: [] };
