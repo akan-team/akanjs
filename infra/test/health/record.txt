@@ -269,7 +269,7 @@ pkgs/@akanjs/native/packages/cli/src/lib/manifestkeys.ts
 pkgs/@akanjs/native/packages/cli/src/lib/manifestmerge.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/maven.ts
-  casts 7
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/names.ts
   casts 13
 pkgs/@akanjs/native/packages/cli/src/lib/plist.ts
@@ -277,7 +277,7 @@ pkgs/@akanjs/native/packages/cli/src/lib/plist.ts
 pkgs/@akanjs/native/packages/cli/src/lib/png.ts
   casts 33
 pkgs/@akanjs/native/packages/cli/src/lib/project.ts
-  casts 4
+  casts 3
 pkgs/@akanjs/native/packages/cli/src/lib/spec.ts
   casts 11
 pkgs/@akanjs/native/packages/cli/src/lib/toolchains.ts

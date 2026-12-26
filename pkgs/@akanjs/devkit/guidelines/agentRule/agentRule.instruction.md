@@ -193,8 +193,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   `<Agent.Chat attachLimits={{ perFileBytes, perMessageBytes, perMessageCount }} />` — because what one request can
   carry belongs to the configured provider and not to the framework. The per-file one is measured on **what the
   reader produced**, not on the file that was picked: a reader that uploads and answers a `url` has already paid
-  what the ceiling exists for, so refusing its 6 MB photo would refuse it for a cost it does not incur. Only the
-  built-in path checks the source size, and there the file itself is the carrier.
+  what the ceiling exists for, so refusing its 6 MB photo would refuse it for a cost it does not incur. The built-in
+  path sends the file itself, a photo over 1 MB redrawn to the 2,576 pixels a model reads.
 - **An app may also build attachments itself and hand them to `session.send([{ role: "user", text, attachments }])`**,
   which is why `MessageAttachment` is exported from `akanjs/ui` — the composer's path is typed by the `AttachReader`
   callback, that one is not, and an object assembled with no nameable type is the one that gets a field wrong.

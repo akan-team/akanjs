@@ -98,6 +98,25 @@ object SqlStatements {
         return ""
     }
 
+    /** OUTSIDE is what SQLite refuses or ignores inside a transaction. */
+    enum class Kind { BEGIN, COMMIT, ROLLBACK, OUTSIDE, OTHER }
+
+    /**
+     * What [sql] is, by its words. DatabaseUtils.getSqlStatementType() goes by the first three letters: those of a
+     * comment before Android 15 (from 15 on it misses the end of one closed with two stars), and it knows
+     * ROLLBACK TO only by single spaces.
+     */
+    fun kind(sql: String): Kind {
+        val w = words(sql)
+        return when (w.firstOrNull()) {
+            "begin" -> Kind.BEGIN
+            "commit", "end" -> Kind.COMMIT
+            "rollback" -> if ("to" in w) Kind.OTHER else Kind.ROLLBACK
+            "pragma", "vacuum", "detach", "analyze" -> Kind.OUTSIDE
+            else -> Kind.OTHER
+        }
+    }
+
     /** The bare words of [sql] (keywords and unquoted names), lowercase, skipping quotes and comments. */
     private fun words(sql: String): List<String> {
         val out = ArrayList<String>()

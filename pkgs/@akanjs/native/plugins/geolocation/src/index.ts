@@ -47,7 +47,10 @@ export interface PositionOptions {
    * it only gets a fix another request produced recently, or times out.
    */
   enableHighAccuracy?: boolean;
-  /** Give up after this many ms with NOT_FOUND, counted after the permission prompt. Default 30000; Android ends a single request after 30 s. */
+  /**
+   * Give up after this many ms with NOT_FOUND, counted after the permission prompt. Default 30000; Android ends a single
+   * request after 30 s. On Windows the prompt has 30 s of its own, whatever is given here.
+   */
   timeout?: number;
   /** Accept a cached fix up to this many ms old. Default 0 (always a new fix). */
   maximumAge?: number;
@@ -57,7 +60,7 @@ export interface PositionOptions {
  * getCurrentPosition() asks for permission first when it was never asked, like the W3C API.
  * It rejects with
  * - PERMISSION_DENIED: the user denied location (or turned it off, on iOS)
- * - NOT_FOUND: no position: timeout, location turned off (Android, web), no provider
+ * - NOT_FOUND: no position: timeout, location turned off (Android, web), no provider (Linux without a working GeoClue)
  * - INTERNAL: NSLocationWhenInUseUsageDescription missing (iOS) and other failures
  * - UNSUPPORTED: macOS (WKWebView has no public geolocation permission hook and CoreLocation
  *   would need native desktop code) and browsers without navigator.geolocation (insecure context)

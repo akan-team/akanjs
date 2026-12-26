@@ -84,6 +84,8 @@ interface ImgProps<T extends cnst.LightFile> {
   read?: () => readonly T[];
   disabled?: boolean;
   aspectRatio?: number[];
+  /** `Upload.Image`'s: names the field, so that a photo Android ended the app for comes back to it. */
+  restoreKey?: string;
   renderEmpty?: () => ReactNode;
 }
 export const Img = <T extends cnst.LightFile = cnst.File>({
@@ -102,6 +104,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
   read,
   disabled,
   aspectRatio,
+  restoreKey,
   renderEmpty,
 }: ImgProps<T>) => {
   useFieldTool(onChange, { disabled });
@@ -131,6 +134,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
         aspectRatio={aspectRatio}
         protoFile={value}
         disabled={disabled}
+        restoreKey={restoreKey}
         renderEmpty={renderEmpty}
         onSave={upload}
         onRemove={() => {
@@ -159,6 +163,8 @@ interface ImgsProps<T extends cnst.LightFile> {
   disabled?: boolean;
   minlength?: number;
   maxlength?: number;
+  /** As in `Img`. */
+  restoreKey?: string;
 }
 
 export const Imgs = <T extends cnst.LightFile = cnst.File>({
@@ -175,6 +181,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
   minlength,
   maxlength,
   disabled,
+  restoreKey,
 }: ImgsProps<T>) => {
   useFieldTool(onChange, { disabled });
   useFileFieldTool(onChange, { read, label: (file) => file.filename, min: minlength, max: maxlength, disabled });
@@ -196,6 +203,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
         maxCount={maxlength}
         render={render as unknown as (file: ProtoLightFile) => ReactNode}
         styleType="square"
+        restoreKey={restoreKey}
         onRemove={(file: File | FileList) => {
           onChange(value.filter((f) => f.id !== (file as unknown as ProtoLightFile).id));
         }}

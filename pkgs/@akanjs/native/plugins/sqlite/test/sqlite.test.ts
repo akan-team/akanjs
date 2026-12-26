@@ -74,6 +74,12 @@ describe("sqlite routing", () => {
   });
 });
 
+describe("sqlite on Android", () => {
+  test("it is created on every Android the framework runs on", () => {
+    expect(manifest.android).not.toHaveProperty("minSdk");
+  });
+});
+
 describe("sqlite argument rules", () => {
   test("names are file names, never paths", () => {
     for (const ok of ["notes.db", "a", "My_Data-2.sqlite", "x".repeat(128)]) expect(checkName(ok)).toBe(ok);

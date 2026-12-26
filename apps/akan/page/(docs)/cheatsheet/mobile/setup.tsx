@@ -301,6 +301,42 @@ export default page()
       },
     ];
 
+    const pageMediaRows = [
+      {
+        feature: l.trans({ en: "Camera, microphone", ko: "카메라, 마이크" }),
+        macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({ en: "Open to the app's own pages", ko: "앱의 페이지에 바로 열립니다" }),
+      },
+      {
+        feature: l.trans({ en: "Screen: `getDisplayMedia`", ko: "화면: `getDisplayMedia`" }),
+        macos: l.trans({ en: "The system asks", ko: "시스템이 묻습니다" }),
+        windows: l.trans({ en: "WebView2's picker", ko: "WebView2의 선택 창" }),
+        linux: l.trans({
+          en: "The desktop's sharing dialog, through its ScreenCast portal",
+          ko: "데스크톱의 공유 대화상자 (ScreenCast 포털)",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Location", ko: "위치" }),
+        macos: l.trans({ en: "Not supported", ko: "지원하지 않습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({
+          en: "For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`",
+          ko: "`location`을 적은 앱에 GeoClue가 줍니다. 출처가 없는 PC에서는 `NOT_FOUND`입니다",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Calls: `RTCPeerConnection`", ko: "통화: `RTCPeerConnection`" }),
+        macos: l.trans({ en: "Works", ko: "됩니다" }),
+        windows: l.trans({ en: "Works", ko: "됩니다" }),
+        linux: l.trans({
+          en: "Missing in the engine of Ubuntu, Debian and Fedora",
+          ko: "Ubuntu, Debian, Fedora의 엔진에는 없습니다",
+        }),
+      },
+    ];
+
     const configPitfalls = [
       l.trans({
         en: (
@@ -462,6 +498,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "sqlite",
+            desc: l.trans({
+              en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
+              ko: "기기 안의 데이터베이스입니다. SQL은 OS의 SQLite를 따릅니다. Android 10은 3.22, 12·13은 3.32, 15는 3.44입니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "share · biometric · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
@@ -501,6 +545,22 @@ export default page()
             <strong>lib가 권한을 맡을 수 있습니다.</strong> <code>native</code> 블록을 가진{" "}
             <code>{"<name>.plugin.ts"}</code>가 권한, 그 플러그인, 사용 안내 문구, Android 권한을 적으면 그 lib를 쓰는
             모든 앱이 이를 받고, 그 권한의 기본 항목을 대신합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>SQLite is the phone&apos;s own.</strong> SQL its version lacks is refused with{" "}
+            <code>INVALID_ARGS</code>, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an
+            older store build has no SQLite there at all, which <code>sqlite.isSupported()</code> tells.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>SQLite는 폰에 있는 것을 씁니다.</strong> 그 버전에 없는 SQL은 <code>INVALID_ARGS</code>로 거절하고,
+            Android 10~14에서는 64MB가 넘는 결과도 거절합니다. 이전 스토어 빌드의 앱은 그 버전들에서 SQLite를 쓸 수
+            없으며, <code>sqlite.isSupported()</code>로 알 수 있습니다.
           </>
         ),
       }),
@@ -2119,6 +2179,37 @@ await NativeSecret.remove("llm.apiKey");`}
                 ko: "디스플레이, 창, 볼륨, 전역 단축키, 절전 막기, 로그인 시 실행은 서버가 아니라 네이티브 플러그인이 다룹니다. 각각 native.plugins에 적고 akanjs/client/native/<id>에서 가져옵니다.",
               })}
             </Docs.Alert>
+
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Camera, screen, location and calls", ko: "카메라, 화면, 위치, 통화" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A page uses the web's own calls, and each system's engine asks in its own way. A call that has to
+                    work on Linux opens in the person's browser, where{" "}
+                    <code>typeof RTCPeerConnection === "undefined"</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    페이지는 웹의 API를 그대로 쓰고, 묻는 방식은 시스템의 엔진마다 다릅니다. Linux에서도 되어야 하는
+                    통화는 <code>typeof RTCPeerConnection === "undefined"</code>일 때 사용자의 브라우저에서 엽니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              columns={[
+                { key: "feature", label: l.trans({ en: "What", ko: "기능" }) },
+                { key: "macos", label: "macOS" },
+                { key: "windows", label: "Windows" },
+                { key: "linux", label: "Linux" },
+              ]}
+              rows={pageMediaRows}
+              stacked
+            />
 
             <Docs.SubSubTitle>{l.trans({ en: "An app nobody attends", ko: "지키는 사람이 없는 앱" })}</Docs.SubSubTitle>
             <div>

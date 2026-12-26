@@ -237,6 +237,56 @@ ${cases
   );
 }
 
+/** What a system dialog answered after the app was ended (AkanNativeRestored.kt): handed out once, to its own mark. */
+async function kotlinRestored(): Promise<boolean> {
+  const jdk = resolveJdk();
+  const sdk = androidSdkRoot();
+  if (!jdk || !sdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "restored", "RestoredMain.kt");
+  mkdirSync(join(work, "restored"), { recursive: true });
+  writeFileSync(
+    main,
+    `package com.akanjs.runtime
+
+import kotlin.system.exitProcess
+
+fun main() {
+    var now = 0L
+    var answers = ArrayList<String?>()
+    val restored = AkanNativeRestored<String> { now }
+    val steps = listOf<Triple<String, () -> Unit, List<String?>>>(
+        Triple("nothing was kept", { restored.take("anna", answers::add) }, listOf(null)),
+        Triple("another mark", { restored.expect("anna"); restored.arrived("photo"); restored.take("ben", answers::add) }, listOf(null)),
+        Triple("its mark, once", { restored.take("anna", answers::add); restored.take("anna", answers::add) }, listOf("photo", null)),
+        Triple("asked before it was read", { restored.expect("anna"); restored.take("anna", answers::add); restored.arrived("late") }, listOf("late")),
+        Triple("and not again", { restored.take("anna", answers::add) }, listOf(null)),
+        Triple("asked twice before it was read", { restored.expect("anna"); restored.take("anna", answers::add); restored.take("anna", answers::add); restored.arrived("late") }, listOf(null, "late")),
+        Triple("it could not be read", { restored.expect("anna"); restored.arrived(null); restored.take("anna", answers::add) }, listOf(null)),
+        Triple("a newer result", { restored.expect("anna"); restored.arrived("old"); restored.expect("anna"); restored.arrived("new"); restored.take("anna", answers::add) }, listOf("new")),
+        Triple("after an hour", { restored.expect("anna"); restored.arrived("photo"); now += 3_600_001; restored.take("anna", answers::add) }, listOf(null)),
+    )
+    var failed = 0
+    for ((name, step, wanted) in steps) {
+        answers = ArrayList()
+        step()
+        if (answers != wanted) { println("FAIL restored: $name: $answers, not $wanted"); failed++ }
+    }
+    println("kotlin restored results: \${steps.size - failed}/\${steps.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "restored", "restored.jar");
+  const androidJar = join(sdk, "platforms", `android-${TOOLCHAIN.android.compileSdk}`, "android.jar");
+  const source = join(REPO, "native/android/src/com/akanjs/runtime/AkanNativeRestored.kt");
+  return (
+    run([kotlinc, "-nowarn", "-cp", androidJar, source, main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.runtime.RestoredMainKt"], env)
+  );
+}
+
 /** The sqlite plugin's refusals (SqlStatements.swift, SqlStatements.kt) over plugins/sqlite/test/vectors/refused.json. */
 const sqliteCases = (
   (await Bun.file(join(REPO, "plugins/sqlite/test/vectors/refused.json")).json()) as {
@@ -339,7 +389,13 @@ try {
   if (!which || which === "ts") ok = typescript() && ok;
   if (!which || which === "swift") ok = swift() && swiftHttp() && swiftSqlite() && ok;
   if (!which || which === "kotlin")
-    ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && (await kotlinSqlite()) && ok;
+    ok =
+      (await kotlin()) &&
+      (await kotlinHttp()) &&
+      (await kotlinSeries()) &&
+      (await kotlinRestored()) &&
+      (await kotlinSqlite()) &&
+      ok;
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
