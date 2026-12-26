@@ -689,7 +689,7 @@ export declare class McpWire {
     static request(id: number, method: string, params?: unknown): McpWireRequest;
     static notification(method: string): McpWireRequest;
     static initializeParams(clientName: string, capabilities?: Record<string, unknown>): Record<string, unknown>;
-    static headers({ token, sessionId, extra }?: McpWireHeaders): Record<string, string>;
+    static headers({ token, sessionId, version, extra }?: McpWireHeaders): Record<string, string>;
     static answerOf(text: string, contentType: null | string, id: number): McpWireAnswer | undefined;
     static coded(carrier: unknown): {
         code?: string;
@@ -709,6 +709,7 @@ export interface McpWireAnswer {
 export interface McpWireHeaders {
     token?: null | string;
     sessionId?: string;
+    version?: string;
     extra?: Record<string, string>;
 }
 
@@ -1207,6 +1208,7 @@ export declare const modelNames: (refName: string) => {
     createModel: string;
     createModelMany: string;
     updateModel: string;
+    changeModel: string;
     removeModel: string;
     modelModel: string;
     modelLoader: string;

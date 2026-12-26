@@ -107,7 +107,7 @@ export class OpenaiLlm
   //? asked again in a form its documentation allows, once in each.
   async #send(model: string, request: LlmTurnRequest, streamed: boolean, signal?: AbortSignal) {
     const { accepts } = this;
-    const { apiKey, body, timeoutMs } = this.llmOption;
+    const { apiKey, body, timeoutMs, retries } = this.llmOption;
     const learned = this.#lessons.of(model, request.messages);
     const tried = new Set<OpenaiMend>();
     let mend: OpenaiMend | undefined = learned === "bare" ? learned : undefined;
@@ -125,6 +125,7 @@ export class OpenaiLlm
         signal,
         until: request.until,
         timeoutMs,
+        retries,
         provider: llmProviderOf(this.#host),
         logger: this.logger,
       });

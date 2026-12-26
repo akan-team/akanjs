@@ -219,6 +219,7 @@ export class AnthropicLlm
         headers: betas.length ? { ...this.#headers, "anthropic-beta": betas.join(",") } : this.#headers,
         body: JSON.stringify(body),
         timeoutMs: this.llmOption.timeoutMs,
+        retries: this.llmOption.retries,
         provider: llmProviderOf(this.#host),
         logger: this.logger,
       });

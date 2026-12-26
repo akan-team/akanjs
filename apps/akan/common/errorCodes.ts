@@ -150,6 +150,7 @@ export const errorCodes: ErrorCodeData = {
     {
       codes: [
         "appRunning",
+        "jobsUnsupported",
         "manifestRequired",
         "noIdentity",
         "noMigrateResult",
@@ -157,7 +158,9 @@ export const errorCodes: ErrorCodeData = {
         "notInMainJs",
         "plaintextRefused",
         "serverNotExported",
+        "unknownJob",
         "unsupportedDatabaseMode",
+        "usage",
       ],
       byStatus: false,
       statusCode: 500,
@@ -228,6 +231,7 @@ export const errorCodes: ErrorCodeData = {
         "handlerAlreadySet",
         "invalidArgOption",
         "invalidArgType",
+        "invalidConcurrency",
         "invalidErrors",
         "invalidStream",
         "liveAlreadySet",
@@ -1267,6 +1271,11 @@ export const errorCodes: ErrorCodeData = {
       key: "base.error.idempotencyInFlight",
       en: "The same request is still being handled. Please try again in a moment.",
       ko: "같은 요청을 아직 처리하고 있습니다. 잠시 후 다시 시도해주세요.",
+    },
+    {
+      key: "base.error.alreadyDone",
+      en: "This was already received, but its answer was lost.",
+      ko: "이미 접수된 요청입니다. 처음 요청의 응답은 전달되지 못했습니다.",
     },
     {
       key: "base.error.endpointClosed",

@@ -471,6 +471,20 @@ export default page()
         }),
       },
       {
+        name: "akan_queue_jobs",
+        desc: l.trans({
+          en: "Jobs per `queue` (the `process`) and `state`: `waiting`, `delayed`, `running`, `failed`. On SQLite up to 100,000.",
+          ko: "`queue`(`process` 이름)와 `state`(`waiting`, `delayed`, `running`, `failed`)별 job 수입니다. SQLite에서는 100,000까지 셉니다.",
+        }),
+      },
+      {
+        name: "akan_queue_oldest_waiting_seconds",
+        desc: l.trans({
+          en: "How long the first job has been due. Hosts that share a queue each report all of it: take `max`, not `sum`.",
+          ko: "가장 오래 기다린 job의 대기 시간입니다. 큐를 함께 쓰는 host는 저마다 전체를 보고하므로 `sum`이 아니라 `max`를 씁니다.",
+        }),
+      },
+      {
         name: "akan_live_rooms",
         desc: l.trans({
           en: "Live-query rooms a process holds, one per room id. Behind a gateway the sum counts a room once per replica holding it, not distinct rooms; the gateway's `rooms` counts distinct pubsub rooms.",

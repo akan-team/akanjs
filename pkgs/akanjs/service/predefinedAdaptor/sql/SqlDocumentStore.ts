@@ -60,6 +60,8 @@ import { decodeDateValue, quoteIdent } from "./values";
 import { WholeRead } from "./WholeRead";
 import { WriteListeners } from "./WriteListeners";
 
+const logger = new Logger("SqlDocumentStore");
+
 const isAccumulateCondition = (accumulate: object) => {
   const keys = Object.keys(accumulate);
   return keys.length > 0 && !keys.some((key) => key.startsWith("$"));
@@ -85,7 +87,6 @@ export class SqlDocumentStore {
   readonly #lists: ListReader;
   readonly #members: MemberReads;
   #ensured: Promise<void> | null = null;
-  static readonly #logger = new Logger("SqlDocumentStore");
 
   constructor(
     private readonly owner: DocumentDatabaseOwner,
@@ -100,7 +101,6 @@ export class SqlDocumentStore {
     // Resolved per compile: the store exists before the adaptor's `onInit` builds the search index.
     this.compiler = new QueryCompiler(fields, dialect, this.table, () => this.owner.getSearchIndex());
     this.updateCompiler = new UpdateCompiler(fields, dialect);
-    const logger = SqlDocumentStore.#logger;
     this.#statements = new PreparedStatements(owner);
     this.#writes = new WriteListeners({ owner, table: this.table, logger });
     this.#tableSchema = new SqlTableSchema({
@@ -234,6 +234,10 @@ export class SqlDocumentStore {
 
   async update(id: string, patch: DocumentRecord, options: WriteHookOptions = {}) {
     return await this.#writer.update(id, patch, options);
+  }
+
+  async change(id: string, change: (doc: DocumentRecord) => unknown) {
+    return await this.#writer.change(id, change);
   }
 
   async remove(id: string) {

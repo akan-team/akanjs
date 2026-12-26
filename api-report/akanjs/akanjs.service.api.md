@@ -449,6 +449,10 @@ export type AkanIpcMessage = {
     metrics: AkanMetricsReport;
     pid?: number;
 } | {
+    type: "pages.drop";
+    drop: PageCacheDrop;
+    origin?: string;
+} | {
     type: "pubsub.deliver";
     roomId: string;
     data: object | object[];
@@ -843,6 +847,10 @@ export declare class BullQueue extends BullQueue_base implements QueueAdaptor {
     drain(budgetMs?: number): Promise<void>;
     getQueue(key: string): QueueLike;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): WorkerLike;
+    stats(names: string[]): Promise<QueueStats[]>;
+    failedJobs(name: string, limit?: number): Promise<FailedJob[]>;
+    rerunFailed(name: string, id: string): Promise<boolean>;
+    dropFailed(name: string, id: string): Promise<boolean>;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     static cappedBackoff(attemptsMade: number, type?: string, _error?: Error, job?: Pick<AkanJob, "opts">): number;
     static failedForGood(job: BullJob): boolean;
@@ -940,6 +948,7 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __create: (data: _DataInputOfDoc) => Promise<Doc>;
     __createMany: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
     __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
+    __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -983,6 +992,8 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     [K in `create${_CapitalizedRefName}Many`]: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
 } & {
     [K in `update${_CapitalizedRefName}`]: (id: string, data: Partial<Doc>) => Promise<Doc>;
+} & {
+    [K in `change${_CapitalizedRefName}`]: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
 } & {
     [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
 } & DatabaseQueryMethods<_Query, _Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc> & MixedLibServiceMethods<_MixedLibSrv, Doc, _DocObjectOfDoc>;
@@ -1032,6 +1043,7 @@ export interface DocumentStore {
         id: string;
     }, options?: UpsertByIdOptions): Promise<any>;
     update(id: string, patch: DocumentRecord): Promise<any>;
+    change?(id: string, change: (doc: any) => unknown): Promise<any>;
     remove(id: string): Promise<any>;
     updateOneByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentUpdateOptions): Promise<{
         acknowledged: boolean;
@@ -1159,6 +1171,15 @@ export type ExtractInjectInfoObject<InjectInfoMap extends {
 }> = {
     [K in keyof InjectInfoMap]: ReturnType<InjectInfoMap[K]["generateFactory"]>;
 };
+
+export interface FailedJob {
+    id: string;
+    name: string;
+    failedAt: Date;
+    attempts: number;
+    error: string;
+    args: unknown[];
+}
 
 export type InjectBuilder<BuildType extends InjectType = InjectType> = (builder: Pick<ReturnType<typeof injectionBuilder>, BuildType>) => {
     [key: string]: InjectInfo;
@@ -1371,6 +1392,7 @@ export interface LlmOption {
     maxTokens?: number;
     contextWindow?: number;
     timeoutMs?: number;
+    retries?: number;
     fileOrigins?: string[];
 }
 
@@ -1527,6 +1549,15 @@ export interface OpenaiLlmOption extends LlmOption {
     body?: (body: OpenaiRequestBody, request: LlmTurnRequest) => OpenaiSentBody;
 }
 
+export declare class PageCacheControl extends PageCacheControl_base {
+    invalidate({ tags, paths }: PageCacheDrop): Promise<boolean>;
+}
+
+export interface PageCacheDrop {
+    tags?: string[];
+    paths?: string[];
+}
+
 export declare class PostgresDatabase extends PostgresDatabase_base implements DatabaseAdaptor {
     readonly dialect: PostgresDialect;
     onInit(): Promise<void>;
@@ -1611,6 +1642,7 @@ export declare class PostgresDialect implements SqlDialect {
 }
 
 export interface ProcessWorkerOptions {
+    concurrency?: number;
     onFailed?: (job: AkanJob, error: unknown) => Promise<void> | void;
 }
 
@@ -1630,9 +1662,22 @@ export interface QueueAdaptor {
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     drain?(budgetMs?: number): Promise<void>;
+    stats?(names: string[]): Promise<QueueStats[]>;
+    failedJobs?(name: string, limit?: number): Promise<FailedJob[]>;
+    rerunFailed?(name: string, id: string): Promise<boolean>;
+    dropFailed?(name: string, id: string): Promise<boolean>;
 }
 
 export declare const QueueAdaptorRole: AdaptorCls<QueueAdaptor>;
+
+export interface QueueStats {
+    name: string;
+    waiting: number;
+    delayed: number;
+    running: number;
+    failed: number;
+    oldestWaitingMs: number;
+}
 
 export interface RateBudget {
     calls: number;
@@ -1881,7 +1926,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
     with<SrvModules extends ServiceModel[]>(...srvs: SrvModules): ServiceModel<Srv, CnstModel, DbModel, SrvMap & MergeAllKeyOfObjects<SrvModules, "srvMap">>;
     static listDocuments(this: DatabaseService, query: QueryOf<any>, queryOption?: ListQueryOption): Promise<any>;
     static getDefaultDbServiceMethods(className: string): {
-        [x: string]: ((this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
+        [x: string]: ((this: DatabaseService, id: string, change: (doc: Doc) => Doc) => Promise<Doc>) | ((this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption) => Promise<any>) | ((this: DatabaseService, id: string, data: Partial<Doc>) => Promise<Partial<Doc>>) | ((this: DatabaseService, query: QueryOf<any>, queryOption?: FindQueryOption) => Promise<any>) | ((this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>) => any) | typeof ServiceModel.listDocuments;
         __get(this: DatabaseService, id: string): Promise<any>;
         __load(this: DatabaseService, id?: string): Promise<any>;
         __loadMany(this: DatabaseService, ids: string[]): Promise<any>;
@@ -1904,6 +1949,7 @@ export declare class ServiceModel<Srv extends ServiceCls = ServiceCls, CnstModel
         listenPost(this: DatabaseService, type: SaveEventType, listener: SaveEventListener<Doc>): any;
         __create(this: DatabaseService, data: DataInputOf): Promise<any>;
         __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }?: ServiceUpdateOption): Promise<any>;
+        __change(this: DatabaseService, id: string, change: (doc: Doc) => Doc): Promise<Doc>;
         __remove(this: DatabaseService, id: string): Promise<Doc>;
     };
     static getFilterServiceMethods(queryKey: string, filterInfo: FilterInfo): {
@@ -1962,6 +2008,8 @@ export declare class SolidPubSub extends SolidPubSub_base implements WebsocketAd
     onChange(handler: LiveChangeHandler): void;
     publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
     onRevocation(handler: WsRevocationHandler): void;
+    publishPageDrop(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop(handler: (drop: PageCacheDrop) => void): void;
     reportLiveModels(models: string[]): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
     setEventHandler(handler: WsRedisEventHandler): void;
@@ -1980,9 +2028,13 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     drain(budgetMs?: number): Promise<void>;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
+    stats(names: string[]): Promise<import("./queue.adaptor").QueueStats[]>;
+    failedJobs(name: string, limit?: number): Promise<import("./queue.adaptor").FailedJob[]>;
+    rerunFailed(name: string, id: string): Promise<boolean>;
+    dropFailed(name: string, id: string): Promise<boolean>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
-    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
+    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }
 
@@ -2048,6 +2100,7 @@ export declare class SqlDocumentStore {
         id: string;
     }, { preserveTimestamps, where, withRemoved }?: UpsertByIdOptions): Promise<any>;
     update(id: string, patch: DocumentRecord, options?: WriteHookOptions): Promise<any>;
+    change(id: string, change: (doc: DocumentRecord) => unknown): Promise<DocumentRecord>;
     remove(id: string): Promise<any>;
     exportRows(after: string, limit: number): Promise<TransferRow[]>;
     importRows(rows: TransferRow[]): Promise<void>;
@@ -2347,6 +2400,8 @@ export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base im
     followChanges(models: string[], feed: LiveChangeFeed): void;
     publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
     onRevocation(handler: WsRevocationHandler): void;
+    publishPageDrop(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop(handler: (drop: PageCacheDrop) => void): void;
     setEventHandler(handler: WsRedisEventHandler): void;
     clearEventHandler(): void;
     onRecovered(handler: (rooms: string[]) => void): void;
@@ -2368,6 +2423,8 @@ export interface WebsocketAdaptor {
     followChanges?(models: string[], feed: LiveChangeFeed): void;
     publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
     onRevocation?(handler: WsRevocationHandler): void;
+    publishPageDrop?(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop?(handler: (drop: PageCacheDrop) => void): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
     leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
     leaveAllRooms(ws: Bun.ServerWebSocket<unknown>): Promise<void>;
@@ -2823,6 +2880,7 @@ type DocumentTextReader = (query?: DocumentQuery, options?: Omit<FindManyOptions
 
 declare const EndpointCacheControl_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
 }>;
 
 type Env = Record<string, string | undefined>;
@@ -3002,6 +3060,11 @@ interface OpenaiUsage {
     prompt_cache_hit_tokens?: number;
 }
 
+declare const PageCacheControl_base: import("..").AdaptorCls<{}, {
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
+    websocket: import("..").InjectInfo<"plug", import("./websocket.adaptor").WebsocketAdaptor, never, never>;
+}>;
+
 type PathKind = "json" | "text";
 
 declare class PostgresAkanClient implements AkanSqlClient {
@@ -3110,7 +3173,7 @@ declare class QueryCompiler {
     placeOf(path: string): ModelPathRef;
 }
 
-interface QueueLike extends BullEmitter {
+interface QueueLike extends BullEmitter, ReportedQueue {
     add(name: string, args: unknown[], options?: AkanJobOptions & {
         jobId: string;
     }): Promise<unknown>;
@@ -3141,6 +3204,27 @@ declare class RedisLink {
     constructor(client: Redis, logger: Logger);
     read<T>(command: () => Promise<T>): Promise<T>;
     write<T>(command: () => Promise<T>): Promise<T>;
+}
+
+type ReportedJob = AkanJob & {
+    finishedOn?: null | number;
+    stalledCounter?: number;
+    stacktrace?: null | string[];
+    failedReason?: string;
+    isFailed(): Promise<boolean>;
+    retry(state: "failed", options: {
+        resetAttemptsMade: boolean;
+        resetAttemptsStarted: boolean;
+    }): Promise<void>;
+    remove(): Promise<void>;
+};
+
+interface ReportedQueue {
+    readonly client: Promise<Redis>;
+    toKey(type: string): string;
+    getJobCounts(...states: string[]): Promise<Record<string, number>>;
+    getJobs(states: string[], start: number, end: number, isOldestFirst: boolean): Promise<(ReportedJob | undefined)[]>;
+    getJob(id: string): Promise<ReportedJob | undefined>;
 }
 
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
@@ -3361,6 +3445,7 @@ interface WireMessage {
 
 type WorkerLike = AkanWorker & BullEmitter & {
     readonly client: Promise<Redis>;
+    on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 

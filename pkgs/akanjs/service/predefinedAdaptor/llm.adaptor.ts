@@ -180,6 +180,11 @@ export interface LlmOption {
    */
   timeoutMs?: number;
   /**
+   * How often a busy or unreachable provider is asked again before its refusal is thrown; twice left out. `0` suits an
+   * adaptor that goes on to another key or provider, which a wait for this one would only hold up.
+   */
+  retries?: number;
+  /**
    * Addresses a file in a chat may be sent by, `https://cdn.example.com` or one with a path, besides those this app
    * and its storage serve stored files under; `"*"` is every public one. This app's own host counts with a path only,
    * as another of its routes may redirect. A model outside this server's network takes every public address unasked.

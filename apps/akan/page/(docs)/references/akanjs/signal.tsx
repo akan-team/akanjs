@@ -991,6 +991,12 @@ export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message 
                   ko: '특정 인자로 한 호출의 응답은 `invalidate("bannerInPublic", [category])`로 버리는데, 선언한 인자를 모두 넘기고 생략한 search 인자는 `null`로 넘깁니다. 슬라이스 목록은 skip, limit, sort를 함께 받으므로 엔드포인트 전체 형태로 버립니다. 모든 인스턴스에 곧바로 반영됩니다.',
                 })}
               </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Drop the pages made from those answers after them, with `PageCacheControl` (Caching, Page Cache).",
+                  ko: "그 응답으로 만든 페이지는 그다음에 `PageCacheControl`로 버립니다(캐싱의 페이지 캐시).",
+                })}
+              </div>
             </div>
             <Docs.SubSubTitle>{l.trans({ en: "Call Order", ko: "실행 순서" })}</Docs.SubSubTitle>
             <div>{l.trans({ en: "From the outside in:", ko: "바깥쪽부터 차례로 실행됩니다:" })}</div>
