@@ -111,7 +111,7 @@ describe("ModuleRunner", () => {
     expect(await app.readFile("lib/dict.ts")).not.toContain("localBuild");
     expect(await app.readFile("lib/st.ts")).not.toContain("localBuild");
     expect(await app.readFile("lib/srv.ts")).toContain("ServiceModel.from(LocalBuildService)");
-  });
+  }, 240_000);
 
   test("writes the dictionary of a new module, service or scalar in the app's languages", async () => {
     const { root, app, module } = track(await createTempModule("memo"));

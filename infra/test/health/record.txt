@@ -153,11 +153,10 @@ pkgs/@akanjs/cli/native/native.test.ts
 pkgs/@akanjs/cli/tunnel/TunnelGate.ts
   casts 1
 pkgs/@akanjs/code/agent/AkanCodeServices.ts
-  casts 1
+  casts 2
 pkgs/@akanjs/code/agent/AkanCodeSummary.ts
 pkgs/@akanjs/code/agent/AkanDynamicRules.ts
 pkgs/@akanjs/code/agent/CodeAgent.ts
-  casts 1
 pkgs/@akanjs/code/agent/CodeAgentProxy.ts
   casts 1
 pkgs/@akanjs/code/agent/CodeAgentUi.ts

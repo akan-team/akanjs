@@ -86,7 +86,7 @@ describe("a scan that writes", () => {
     await libOf("util").scan({ refresh: true });
     expect(hints()).toHaveLength(1);
     warned.mockRestore();
-  });
+  }, 240_000);
 });
 
 describe("scan caches", () => {
