@@ -222,7 +222,7 @@ const CSRWrapper = ({
         id="frameRoot"
         className={cn(
           className,
-          "h-screen w-full overflow-hidden",
+          "akan-csr-frame h-screen w-full overflow-hidden",
           layoutStyle === "mobile" && "fixed inset-0",
           layoutStyle === "mobile" && "akan-mobile-frame",
           layoutStyle === "mobile" && "bg-muted",

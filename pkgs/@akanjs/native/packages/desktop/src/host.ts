@@ -121,6 +121,7 @@ interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
   localServices?: string[];
+  serverOrigins?: string[];
   fileTypes?: FileType[];
   shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
@@ -522,6 +523,7 @@ function serverStarter(host: {
       serverStatus.follow(server);
       lifecycle.onQuit(() => server.stop());
       const { url, ready } = await server.start();
+      serverStatus.setUrl(url);
       console.info(`[akan-native] server ${ready ? "ready" : "not ready"} on ${url}`);
       return { PUBLIC_AKAN_SERVER_URL: url };
     } catch (error) {
@@ -659,6 +661,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       fileTypes,
       shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],
+      serverOrigins: shellConfig.serverOrigins ?? [],
       openLinks,
       openPage: (path) => onEvent({ type: "opened", urls: path === null ? [] : [path] }),
       onNativeEvent,

@@ -281,6 +281,20 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Push connects to the app&apos;s own servers:</strong> the one the build calls and those in{" "}
+            <code>allowedServerOrigins</code>. For any other, <code>connect</code> answers <code>NOT_ALLOWED</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>푸시는 앱의 서버에만 연결합니다.</strong> 빌드가 호출하는 서버와 <code>allowedServerOrigins</code>에
+            적은 서버입니다. 다른 주소면 <code>connect</code>가 <code>NOT_ALLOWED</code>로 거절합니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Installed apps need a new release.</strong> Push is native code, so an app built before it answers{" "}
             <code>unsupported</code> until it is updated. The server has to be on <code>https</code>.
           </>

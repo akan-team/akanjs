@@ -136,6 +136,7 @@ const currentPage = () => document.querySelector("[data-page-type=current]");
 const shows = (text: string) => until(() => currentPage()?.textContent?.includes(text), 3_000, 10);
 const notice = "base.pageLoadFailed";
 const settle = () => Bun.sleep(80);
+const toasts = () => client.ShellState.get().messages.map(({ key, content }) => [key, content]);
 
 const openTab = async (routes: CsrRouteContext, at = "/en/home") => {
   document.body.innerHTML = `<div id="root"></div>`;
@@ -242,6 +243,16 @@ describe("a CSR tab open over a deploy", () => {
     window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: chromiumGone("sheet-old") }));
     await until(() => loadedAgainAt.length > 1, 3_000, 10);
     expect(probed).toEqual(["piece-old.js", "sheet-old.js"]);
+    expect(toasts()).toEqual([]);
+  });
+
+  test("says that the server cannot be reached for a piece a press asks for while it is down", async () => {
+    answers.set(scriptOf("sheet"), "unanswered");
+    await openTab({ "./report.tsx": drawing("report") }, "/en/report");
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: chromiumGone("sheet") }));
+    await until(() => toasts().length > 0, 3_000, 10);
+    expect(toasts()).toEqual([["akan-page-unanswered", "base.error.serverUnreachable"]]);
+    expect([probed[0], loadedAgainAt]).toEqual(["sheet.js", []]);
   });
 
   test("in a shell, whose scripts are its own, shows the notice and never loads again", async () => {

@@ -1,0 +1,79 @@
+{
+  "runs": [
+    {
+      "name": "a week without a change of the clocks",
+      "zone": "Asia/Seoul",
+      "from": "2026-12-25",
+      "to": "2026-12-27",
+      "runs": [{ "start": "2026-12-24T15:00:00Z", "hours": 24, "days": ["2026-12-25", "2026-12-26", "2026-12-27"] }]
+    },
+    {
+      "name": "one day over the end of a year",
+      "zone": "UTC",
+      "from": "2026-12-31",
+      "to": "2027-01-01",
+      "runs": [{ "start": "2026-12-31T00:00:00Z", "hours": 24, "days": ["2026-12-31", "2027-01-01"] }]
+    },
+    {
+      "name": "the same days for somebody who flew to New York",
+      "zone": "America/New_York",
+      "from": "2026-12-25",
+      "to": "2026-12-26",
+      "runs": [{ "start": "2026-12-25T05:00:00Z", "hours": 24, "days": ["2026-12-25", "2026-12-26"] }]
+    },
+    {
+      "name": "the day the clocks go forward has 23 hours",
+      "zone": "America/New_York",
+      "from": "2026-03-07",
+      "to": "2026-03-10",
+      "runs": [
+        { "start": "2026-03-07T05:00:00Z", "hours": 24, "days": ["2026-03-07"] },
+        { "start": "2026-03-08T05:00:00Z", "hours": 23, "days": ["2026-03-08"] },
+        { "start": "2026-03-09T04:00:00Z", "hours": 24, "days": ["2026-03-09", "2026-03-10"] }
+      ]
+    },
+    {
+      "name": "the day they go back has 25",
+      "zone": "Europe/Berlin",
+      "from": "2026-10-24",
+      "to": "2026-10-26",
+      "runs": [
+        { "start": "2026-10-23T22:00:00Z", "hours": 24, "days": ["2026-10-24"] },
+        { "start": "2026-10-24T22:00:00Z", "hours": 25, "days": ["2026-10-25"] },
+        { "start": "2026-10-25T23:00:00Z", "hours": 24, "days": ["2026-10-26"] }
+      ]
+    },
+    {
+      "name": "a day that begins at one, as the clocks change at midnight",
+      "zone": "Africa/Cairo",
+      "from": "2026-04-23",
+      "to": "2026-04-25",
+      "runs": [
+        { "start": "2026-04-22T22:00:00Z", "hours": 24, "days": ["2026-04-23"] },
+        { "start": "2026-04-23T22:00:00Z", "hours": 23, "days": ["2026-04-24"] },
+        { "start": "2026-04-24T21:00:00Z", "hours": 24, "days": ["2026-04-25"] }
+      ]
+    },
+    {
+      "name": "half an hour less",
+      "zone": "Australia/Lord_Howe",
+      "from": "2026-10-03",
+      "to": "2026-10-05",
+      "runs": [
+        { "start": "2026-10-02T13:30:00Z", "hours": 24, "days": ["2026-10-03"] },
+        { "start": "2026-10-03T13:30:00Z", "hours": 23.5, "days": ["2026-10-04"] },
+        { "start": "2026-10-04T13:00:00Z", "hours": 24, "days": ["2026-10-05"] }
+      ]
+    },
+    {
+      "name": "Samoa had no 30 December 2011",
+      "zone": "Pacific/Apia",
+      "from": "2011-12-29",
+      "to": "2011-12-31",
+      "runs": [{ "start": "2011-12-29T10:00:00Z", "hours": 24, "days": ["2011-12-29", "2011-12-31"] }]
+    },
+    { "name": "more than 366 days", "zone": "Europe/Berlin", "from": "2026-01-01", "to": "2027-01-02", "runs": null },
+    { "name": "no day", "zone": "UTC", "from": "2026-02-30", "to": "2026-03-05", "runs": null },
+    { "name": "backwards", "zone": "UTC", "from": "2026-03-02", "to": "2026-03-01", "runs": null }
+  ]
+}
