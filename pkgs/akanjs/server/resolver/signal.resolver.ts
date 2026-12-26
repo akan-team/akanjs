@@ -23,6 +23,7 @@ import { ReturnResolver } from "../../signal/returnResolver";
 import { RoomKey } from "../../signal/roomKey";
 import type { ServerSignal, ServerSignalCls } from "../../signal/serverSignal";
 import { SignalContext } from "../../signal/signalContext";
+import { SignalDeclarationError } from "../../signal/signalDeclarationError";
 import type { SliceCls } from "../../signal/slice";
 import type { SliceInfo } from "../../signal/sliceInfo";
 import type { LiveEventPayload, WebsocketMessageData, WebsocketSubscribeAck } from "../../signal/types";
@@ -512,7 +513,7 @@ export class SignalResolver {
     SignalResolver.#checkUnguarded(endpointMeta);
     SignalResolver.#warnMachineKeyless(endpointMeta);
     SignalResolver.#warnUndefinedErrors(endpointMeta);
-    SignalResolver.#warnMissingExec(endpointMeta);
+    SignalResolver.#refuseMissingExec(endpointMeta);
   }
   // Security: an unguarded endpoint is refused at runtime; outside local operation the boot stops, failing the deploy.
   static #checkUnguarded(endpointMeta: { [key: string]: EndpointInfo }) {
@@ -547,13 +548,14 @@ export class SignalResolver {
       `${undefinedKeys.join(", ")}: declared in \`errors\`, defined in no dictionary's \`.error({})\`. Add the key, or drop it from the declaration.`,
     );
   }
-  static #warnMissingExec(endpointMeta: { [key: string]: EndpointInfo }) {
+  static #refuseMissingExec(endpointMeta: { [key: string]: EndpointInfo }) {
     const missing = Object.entries(endpointMeta)
       .filter(([, endpointInfo]) => endpointInfo.lacksExec)
       .map(([key]) => key);
     if (!missing.length) return;
-    SignalResolver.logger.warn(
-      `${missing.join(", ")}: declared with no .exec(), so every call fails. Add the handler; only a pubsub may go without one.`,
+    throw new SignalDeclarationError(
+      "missingHandler",
+      `${missing.join(", ")}: declared with no .exec(), so the server does not start. Add the handler; only a pubsub may go without one.`,
     );
   }
   static #warnMachineKeyless(endpointMeta: { [key: string]: EndpointInfo }) {
