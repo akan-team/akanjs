@@ -59,6 +59,12 @@ export const GATE_TIMEOUT_MS = 30_000;
  */
 export const SETUP_WAIT_MS = 5000;
 
+/** What in akan.config.ts opens a method that its plugin's `defaultPermissions` leave out. */
+const OPENED_BY: Record<string, string> = {
+  "print.sendFile": "native.desktop.print.sendFile",
+  "print.sendRaw": "native.desktop.print.sendRaw",
+};
+
 export interface HostServices {
   app: AppInfo;
   /** replaced.ts replacedBy; an app that no package upgrades has none. */
@@ -68,6 +74,8 @@ export interface HostServices {
   appDataDir: string;
   /** paths.ts appLocalDataDir; appDataDir when not given. */
   appLocalDataDir?: string;
+  /** paths.ts appGroupDir, or null. */
+  appGroupDir?: string | null;
   /** desktop.bin in the app's resources, or null. */
   binDir?: string | null;
   /** ctx.userPath, resolveCommand and spawn; made for `binDir` when not given. */
@@ -95,6 +103,8 @@ export interface HostServices {
   shortcuts?: readonly ListedShortcut[];
   /** security.shell.externalSchemes from shell.json (L0). */
   externalSchemes?: readonly string[];
+  /** desktop.serverOrigins from shell.json. */
+  serverOrigins?: readonly string[];
   openLinks?(args: readonly string[], cwd?: string): void;
   openPage?(path: string | null): void;
   openedUrls?(): Promise<string[]>;
@@ -218,6 +228,7 @@ function pluginContexts(
         get appLocalDataDir() {
           return dirs.appLocalDataDir;
         },
+        appGroupDir: services.appGroupDir ?? null,
         binDir: services.binDir ?? null,
         userPath: commands.userPath,
         resolveCommand: commands.resolveCommand,
@@ -236,6 +247,7 @@ function pluginContexts(
         fileTypes: services.fileTypes ?? [],
         shortcuts: services.shortcuts ?? [],
         externalSchemes: externalSchemes(services.externalSchemes ?? []),
+        serverOrigins: services.serverOrigins ?? [],
         openLinks: (args, cwd) => services.openLinks?.(args, cwd),
         openPage: (path) => services.openPage?.(path),
         quit: (code = 0) => quit(code),
@@ -378,7 +390,13 @@ async function runCall(
     const access = aclCheck(options.acl, plugin.id, item, window);
     if (!access.allowed) {
       const what = req.method === LISTEN ? `${event} events` : `${req.method}()`;
-      return errorResponse(req.id, "NOT_ALLOWED", `${req.plugin}.${what} is not allowed by the app's capabilities`);
+      const setting = own(OPENED_BY, `${plugin.id}.${item}`);
+      const opened = setting ? `: ${setting}: true in akan.config.ts allows it` : "";
+      return errorResponse(
+        req.id,
+        "NOT_ALLOWED",
+        `${req.plugin}.${what} is not allowed by the app's capabilities${opened}`,
+      );
     }
     scope = access.scope;
   }

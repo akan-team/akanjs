@@ -209,6 +209,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Health Data", ko: "건강 데이터" }),
+            href: "/cheatsheet/mobile/health",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "Serial & USB Devices", ko: "시리얼·USB 장치" }),
             href: "/cheatsheet/mobile/serial",
             audience: "agent",

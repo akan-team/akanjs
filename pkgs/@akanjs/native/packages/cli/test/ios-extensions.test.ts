@@ -261,6 +261,43 @@ describe("the extensions of an iOS app", () => {
       ]);
     });
 
+    test("one of a plugin is signed with the entitlements it names, the team's own prefix in them", async () => {
+      mkdirSync(join(root, "ko.lproj"));
+      writeFileSync(join(root, "ko.lproj/InfoPlist.strings"), "");
+      const own: IosExtension = {
+        ...plain(),
+        id: "preview",
+        name: "Preview",
+        module: "PreviewExtension",
+        suffix: "preview",
+        entitlements: {
+          "keychain-access-groups": ["$(AppIdentifierPrefix)com.akanjs.shared", "$(PRODUCT_BUNDLE_IDENTIFIER)"],
+        },
+        frameworks: ["QuickLook"],
+        resources: { "ko.lproj": join(root, "ko.lproj") },
+      };
+      const groups = `<key>keychain-access-groups</key><array><string>${team}.*</string><string>${appId}.preview</string></array>`;
+      const folder = folderOf([appId, []]);
+      const profile = profileXml(`${appId}.preview`).replace("</dict></dict>", `${groups}</dict></dict>`);
+      writeFileSync(join(folder, "preview.mobileprovision"), profile);
+      expect((await sign(own, folder)).uuid).toBe("uuid-com.akanjs.w.preview");
+      expect(plist(join(root, "gen/Entitlements.preview.device.plist"))).toEqual({
+        "application-identifier": `${team}.com.akanjs.w.preview`,
+        "com.apple.developer.team-identifier": team,
+        "get-task-allow": false,
+        "keychain-access-groups": [`${team}.com.akanjs.shared`, "com.akanjs.w.preview"],
+      });
+      expect(plist(join(root, "gen/preview-extension/Entitlements.plist"))).toMatchObject({
+        "keychain-access-groups": ["com.akanjs.shared", "com.akanjs.w.preview"],
+      });
+      expect(existsSync(join(root, "W.app/PlugIns/Preview.appex/ko.lproj/InfoPlist.strings"))).toBe(true);
+
+      commands = [];
+      await embedExtension(build({ obj: join(root, "obj2") }), own);
+      const [compile = []] = named("swiftc").filter((command) => command.includes("-o"));
+      expect(compile[compile.indexOf("-framework") + 1]).toBe("QuickLook");
+    });
+
     test("a missing one is refused with every App ID the app needs, and where a profile goes", async () => {
       const needs = [
         neededAppId(appId, {

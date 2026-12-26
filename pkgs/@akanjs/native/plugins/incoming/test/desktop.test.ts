@@ -1,5 +1,18 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -28,17 +41,25 @@ type Lookup = NonNullable<Parameters<typeof createDesktopIncoming>[0]>;
 /** One run of the app over a data folder. */
 const start = async (
   data: string,
-  { dev = false, fileTypes = [board], ...lookup }: Lookup & { dev?: boolean; fileTypes?: (typeof board)[] } = {},
+  {
+    dev = false,
+    fileTypes = [board],
+    appGroupDir = null,
+    ...lookup
+  }: Lookup & { dev?: boolean; fileTypes?: (typeof board)[]; appGroupDir?: string | null } = {},
 ) => {
   let opened: ((event: { urls: string[] }) => void) | undefined;
+  let focus: ((event: object) => void) | undefined;
   const events: string[] = [];
   const served = new Map<string, string>();
   const ctx = {
     appLocalDataDir: data,
     dev,
     fileTypes,
-    onNativeEvent: (_: string, listener: typeof opened) => {
-      opened = listener;
+    appGroupDir,
+    onNativeEvent: (type: string, listener: typeof opened & typeof focus) => {
+      if (type === "window") focus = listener;
+      else opened = listener;
       return () => undefined;
     },
     emit: (event: string) => void events.push(event),
@@ -60,6 +81,7 @@ const start = async (
     served,
     send,
     receiving,
+    comeForward: () => focus?.({ event: "focused", window: 1, value: true }),
     open: async (...paths: string[]) => {
       send(...paths);
       while (await receiving()) await Bun.sleep(1);
@@ -213,5 +235,117 @@ describe("files a desktop app is opened with", () => {
     const app = await start(data);
     await app.open(file("mode.board"));
     expect(statSync(join(data, "akan-native-inbox.json")).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("what a Mac's share sheet left in the App Group", () => {
+  const newGroup = () => join(mkdtempSync(join(root, "group-")), "ABCDE12345.com.acme");
+  const inboxOf = (group: string) => join(group, "akan-native-inbox");
+
+  /** As ios/IncomingInbox.swift adds an item: a tmp- folder that is renamed once it is whole. */
+  const share = (group: string, id: string, item: object = {}, at = Date.now()) => {
+    const folder = join(inboxOf(group), `tmp-${id}`);
+    mkdirSync(folder, { recursive: true });
+    const signedIn = join(inboxOf(group), "account");
+    if (existsSync(signedIn)) writeFileSync(join(folder, "account"), readFileSync(signedIn));
+    writeFileSync(join(folder, "0.png"), "picture");
+    const files = [{ file: "0.png", name: "cat.png", mime: "image/png" }];
+    writeFileSync(join(folder, "item.json"), JSON.stringify({ v: 1, kind: "share", at, files, skipped: [], ...item }));
+    writeFileSync(join(folder, "new"), "");
+    renameSync(folder, join(inboxOf(group), id));
+  };
+
+  test("is listed among the opened files, and its copies go with it", async () => {
+    const group = newGroup();
+    share(group, "one", { title: "Example", text: "Look", url: "https://example.com/" }, Date.now() - 1000);
+    const app = await start(mkdtempSync(join(root, "data-")), { appGroupDir: group });
+    await app.open(file("beside.board"));
+    const skipped = [{ name: "b.pdf", reason: "type" }];
+    share(group, "two", { files: [], text: "words", skipped }, Date.now() + 1000);
+    const items = await app.list();
+    expect(items).toMatchObject([
+      {
+        id: "one",
+        kind: "share",
+        title: "Example",
+        text: "Look",
+        url: "https://example.com/",
+        files: [{ name: "cat.png", mime: "image/png", size: 7 }],
+      },
+      { kind: "open", files: [{ name: "beside.board" }] },
+      { id: "two", kind: "share", text: "words", files: [], skipped },
+    ]);
+    expect(await app.call<{ count: number }>("takeArrived")).toEqual({ count: 3 });
+    expect(await app.call<{ count: number }>("takeArrived")).toEqual({ count: 0 });
+    await app.call("done", { id: "../akan-native-inbox/one" });
+    expect(await app.list()).toHaveLength(3);
+    await app.call("done", { id: "one" });
+    expect(readdirSync(inboxOf(group))).toEqual(["two"]);
+    expect((await app.list()).map(({ kind }) => kind)).toEqual(["open", "share"]);
+  });
+
+  test("belongs to who is signed in, as the extension reads it", async () => {
+    const group = newGroup();
+    const app = await start(mkdtempSync(join(root, "data-")), { appGroupDir: group });
+    share(group, "nobodys");
+    await app.call("takeArrived");
+    signIn("ann");
+    expect(await app.call<{ count: number }>("takeArrived")).toEqual({ count: 1 });
+    expect(readFileSync(join(inboxOf(group), "account"), "utf8")).toBe("ann");
+    signIn("bob");
+    expect(await app.list()).toEqual([]);
+    share(group, "bobs");
+    expect((await app.list()).map(({ id }) => id)).toEqual(["bobs"]);
+    new DesktopAccountOwner(join(root, "account.json")).set(null, true);
+    expect(await app.list()).toEqual([]);
+    expect(existsSync(join(inboxOf(group), "account"))).toBe(false);
+    signIn("ann");
+    expect((await app.list()).map(({ id }) => id)).toEqual(["nobodys"]);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "is not the last person's when the opened files' list cannot be written",
+    async () => {
+      const [group, data] = [newGroup(), mkdtempSync(join(root, "data-"))];
+      const app = await start(data, { appGroupDir: group });
+      signIn("ann");
+      share(group, "anns");
+      chmodSync(data, 0o500);
+      try {
+        expect(() => signIn("bob")).toThrow();
+      } finally {
+        chmodSync(data, 0o700);
+      }
+      expect(await app.list()).toEqual([]);
+      signIn("ann");
+      expect((await app.list()).map(({ id }) => id)).toEqual(["anns"]);
+    },
+  );
+
+  test("is heard of while the app runs, at the latest when it comes forward", async () => {
+    const group = newGroup();
+    const app = await start(mkdtempSync(join(root, "data-")), { appGroupDir: group });
+    app.comeForward();
+    expect(app.events).toEqual([]);
+    share(group, "one");
+    app.comeForward();
+    expect(app.events).toEqual(["changed"]);
+  });
+
+  test("goes after seven days, and a copy an ended extension left after an hour", async () => {
+    const group = newGroup();
+    share(group, "old", {}, Date.now() - 8 * 24 * 60 * 60 * 1000);
+    share(group, "fresh");
+    for (const name of ["tmp-left", "tmp-copying"]) mkdirSync(join(inboxOf(group), name));
+    const before = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    utimesSync(join(inboxOf(group), "tmp-left"), before, before);
+    await start(mkdtempSync(join(root, "data-")), { appGroupDir: group });
+    expect(readdirSync(inboxOf(group)).sort()).toEqual(["fresh", "tmp-copying"]);
+  });
+
+  test("a folder that cannot be made leaves the app its opened files", async () => {
+    const app = await start(mkdtempSync(join(root, "data-")), { appGroupDir: file("no-folder") });
+    await app.open(file("still.board"));
+    expect(await app.list()).toMatchObject([{ files: [{ name: "still.board" }] }]);
   });
 });

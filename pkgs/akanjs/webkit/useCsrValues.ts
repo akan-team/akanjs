@@ -18,17 +18,19 @@ import {
   type TransitionType,
 } from "akanjs/client";
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
-import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { LaidUnder } from "../client/laidUnder";
 import { VisitorMove } from "../client/visitorMove";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrLazyRoute } from "./CsrLazyRoute";
+import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { FragmentLanding } from "./FragmentLanding";
 import { NativeNavigation } from "./nativeNavigation";
 import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
@@ -88,7 +90,9 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     const isUaAnimated = (event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true;
     debugFrame("router.popstate", { href, routeType, scrollTop });
     const target = routeType ? null : history.current.locations.findIndex((candidate) => isAt(candidate));
-    if (target === history.current.idx) return;
+    //? Every `#section` the browser itself went to on the page on screen is an entry under this page's own id.
+    const isHere = target === history.current.idx;
+    if (isHere && getCurrentLocation().href === href) return;
     CsrSlide.release();
     //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry.
     CsrMoves.settle(waitingNavigation.current);
@@ -96,7 +100,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     CsrPendingNavigation.end();
     CsrMoves.settle(cancelPendingNavigation());
     if (target !== null) {
-      if (target >= 0) setHistoryJump(target, scrollTop);
+      if (target >= 0 && !isHere) setHistoryJump(target, scrollTop);
       else {
         //? An entry this stack never saw: one from before a reload that kept no stack, or a hash the browser pushed.
         const found = getLocation(href);
@@ -147,6 +151,18 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
   };
 };
 
+/** Opens the page on its way anew: its guards, its layouts and its render are asked from the start. */
+const openAgain = ({ cancelPendingNavigation, runForwardNavigation }: CsrNavigation) => {
+  const move = cancelPendingNavigation();
+  if (!move) return;
+  const { to, scrollToTop } = move;
+  const kind = move.kind === "push" ? "push" : "replace";
+  CsrStack.mountAnew(to);
+  const made = runForwardNavigation(kind, to.href, { scrollToTop }, { under: LaidUnder.ofLink(move) });
+  CsrMoves.follow(move, made);
+  return made;
+};
+
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getCurrentLocation, getPrevLocation, getScrollTop, history, location, findPage, setHistoryBack } = nav;
@@ -179,6 +195,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const isStale = isRedirectMove(options) && !isLedBack && !!pending && sentByRedirect.has(pending);
       const isAsked = !!pending && pending.to.href === href && !CsrServer.isElsewhere(pending.to.entryId);
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
+      const held = kind === "replace" ? CsrLinkOpening.hold(pending?.to ?? location, href, options) : null;
+      if (held) return held === "again" ? openAgain(navigation) : CsrMoves.of(pending);
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
       if (location.href === href && !isElsewhere && !LaidUnder.of(options).length) {
@@ -186,12 +204,13 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
         if (!pageContentRef.current) return;
-        pageContentRef.current.scrollTop = getScrollTop(location);
+        if (location.hash) FragmentLanding.start(location, () => pageContentRef.current);
+        else pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
         return;
       }
       //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
       const isSentOn = kind === "replace" && !VisitorMove.isPressed && !LaidUnder.of(options).length;
-      const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.of(cancelled) } : {}) };
+      const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.ofLink(cancelled) } : {}) };
       const made = runForwardNavigation(inPlaceOf(cancelled), href, options, replaced);
       if (!cancelled && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
@@ -241,6 +260,10 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   }, [location, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
   const liveRouter = getRouter();
   latestRouter.current = liveRouter;
+  useEffect(() => {
+    const owed = pendingNavigation.current ? undefined : CsrLinkOpening.returnTo(getCurrentLocation());
+    if (owed) void currentRouter(latestRouter).replace(owed.href, owed.options);
+  }, [location, nav.pendingLocation]);
   //? CSR.Wrapper hands this to `router.init` once, at mount, so each call has to run the latest render's closures.
   const [router] = useState<RouterInstance>(() => ({
     push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),

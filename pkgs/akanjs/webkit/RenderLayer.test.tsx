@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import {
   csrLocation,
   layout,
+  type Location,
   page,
   type PageActivity,
   pageActivityContext,
@@ -17,6 +18,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { ServerOrigin } from "../base/serverOrigin";
 import * as identity from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
+import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrRefresh } from "./csrRefresh";
 import { RenderLayer } from "./RenderLayer";
 import { RouteRun } from "./RouteRun";
@@ -1314,6 +1316,38 @@ describe("RenderLayer", () => {
       account.mockRestore();
       logged.mockRestore();
     }
+  });
+
+  test("a page a link is opened over is drawn once the visitor is back on it, a layout that keeps at once", async () => {
+    let answer = Promise.withResolvers<void>();
+    const render = (async ({ children }: { children?: ReactNode }) => {
+      await answer.promise;
+      return <p>drawn{children}</p>;
+    }) as RouteRender["render"];
+    const drawn: string[] = [];
+    for (const [entryId, routeRender] of [
+      ["page", { kind: "page", isAsync: true, render }],
+      ["layout", { kind: "layout", isAsync: true, render }],
+      ["kept", { kind: "layout", isAsync: true, keep: true, render }],
+    ] as [string, RouteRender][]) {
+      answer = Promise.withResolvers<void>();
+      const pathRoute = { path: "/home", renderRootLayouts: [], renderLayouts: [], renderPage: routeRender };
+      const { container, show } = stackOf([routeRender], pathRoute);
+      await show({ entryId });
+      const locationOf = (id: string) => ({ entryId: id, href: `/en/${id}` }) as Location;
+      CsrLinkOpening.begin(locationOf(entryId), locationOf("linked"), true);
+      answer.resolve();
+      await settle();
+      drawn.push(`${entryId} ${container.textContent}`);
+      CsrLinkOpening.returnTo(locationOf(entryId));
+      await settle();
+      expect(container.textContent).toBe("drawn");
+      const { root } = mounted as { root: Root };
+      await act(async () => root.unmount());
+      container.remove();
+      mounted = null;
+    }
+    expect(drawn).toEqual(["page ", "layout ", "kept drawn"]);
   });
 
   test("a sync layer whose guard the line fails on a refresh stays drawn, and is guarded again as the line returns", async () => {

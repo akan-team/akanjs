@@ -9,7 +9,9 @@ export function NotificationsCard() {
   const add = (line: string) => setLog((lines) => [`${new Date().toLocaleTimeString()} ${line}`, ...lines].slice(0, 6));
   const describe = (e: NotificationEvent) => `#${e.id} "${e.title}"${e.data ? ` ${JSON.stringify(e.data)}` : ""}`;
   usePluginEvent(ln, "received", (e) => add(`received ${describe(e)}`));
-  usePluginEvent(ln, "action", (e) => add(`clicked ${describe(e)}`));
+  usePluginEvent(ln, "action", ({ actionId, text, message }) =>
+    add(`${actionId} ${describe(message)}${text === undefined ? "" : `: ${text}`}`),
+  );
 
   useEffect(() => {
     if (ln.isSupported("checkPermission"))
@@ -27,7 +29,7 @@ export function NotificationsCard() {
     <section className="card">
       <h2>local-notifications</h2>
       <p className="hint">
-        Permission: {permission}. Schedule one, then click its banner (the app may be in the background).
+        Permission: {permission}. Schedule one, then click its banner or a button (the app may be in the background).
       </p>
       <div className="row">
         <button
@@ -48,6 +50,11 @@ export function NotificationsCard() {
                     body: "Scheduled 5 seconds ago",
                     at: Date.now() + 5000,
                     data: { from: "sample" },
+                    group: "sample",
+                    buttons: [
+                      { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
+                      { id: "mute", title: "Mute" },
+                    ],
                   },
                 ],
               });

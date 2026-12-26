@@ -138,11 +138,30 @@ describe("files an installed web app is opened with", () => {
     expect(await files.list(null)).toMatchObject([{ files: [], skipped: [{ name: "big.pdf", reason: "size" }] }]);
   });
 
-  test("a browser that opens no files is asked for no database", async () => {
-    Object.assign(globals, { launchQueue: undefined, indexedDB: undefined });
+  test("a share the page's worker kept is listed beside them, in a browser that opens no files too", async () => {
+    const databases = async () => [{ name: "akan-incoming" }];
+    Object.assign(globals, { launchQueue: undefined, indexedDB: { ...db.indexedDB, databases } });
+    const share = { id: "s", kind: "share", at: Date.now(), text: "Look https://example.com/cat", skipped: [] };
+    db.rows.set("s", {
+      ...share,
+      files: [{ name: "cat.png", blob: new Blob(["png"], { type: "image/png" }) }],
+    } as never);
     const files = new OpenedFiles(() => undefined);
-    files.watch(() => null);
-    expect(await files.list(null)).toEqual([]);
-    expect(await files.done("x")).toBe(false);
+    expect(await files.claim("ann")).toBe(true);
+    expect(await files.list("ann")).toMatchObject([
+      { id: "s", kind: "share", text: "Look", url: "https://example.com/cat", files: [{ name: "cat.png", size: 3 }] },
+    ]);
+    expect(await files.done("s")).toBe(true);
+    expect(db.rows.size).toBe(0);
+  });
+
+  test("a browser that opens no files is asked for no database", async () => {
+    for (const indexedDB of [undefined, { databases: async () => [{ name: "other" }] }]) {
+      Object.assign(globals, { launchQueue: undefined, indexedDB });
+      const files = new OpenedFiles(() => undefined);
+      files.watch(() => null);
+      expect(await files.list(null)).toEqual([]);
+      expect(await files.done("x")).toBe(false);
+    }
   });
 });

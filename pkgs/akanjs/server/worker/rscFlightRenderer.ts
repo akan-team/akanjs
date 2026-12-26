@@ -5,6 +5,7 @@ import type { ClientManifest } from "../artifact";
 import { isDevBuild } from "../routing/devBuild";
 import { ForwardedError } from "../shared/forwardedError";
 import type { RscTraceMetadata } from "../shared/ssrTypes";
+import { UnreadyAnswer } from "../shared/unready";
 import { type FlightRenderOptions, type FlightRenderResult, RscFlightStream } from "./rscFlightStream";
 import { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 
@@ -85,8 +86,9 @@ export class RscFlightRenderer {
   #reportRenderError(error: unknown, trace?: RscTraceMetadata): string {
     const pathname = trace?.pathname;
     const message = error instanceof Error ? error.message : String(error);
-    const description = error instanceof Error ? (error.stack ?? message) : message;
     const opaque = !isDevBuild();
+    const isTold = opaque && !!UnreadyAnswer.of(error);
+    const description = error instanceof Error && !isTold ? (error.stack ?? message) : message;
     const digest = opaque ? crypto.randomUUID().slice(0, 8) : message || "AKAN_RENDER_ERROR";
     const scope = `${pathname ? ` path=${pathname}` : ""}${opaque ? ` digest=${digest}` : ""}`;
     if (RscFlightRenderer.#isExpectedRequestAbort(error)) {

@@ -214,6 +214,35 @@ describe("Field.ParentId", () => {
   });
 });
 
+describe("the rows read by id", () => {
+  const nameOf = (id: string) => `Name of ${id}`;
+  const visit = async (id: string) => {
+    lightRows.set(id, { id, name: nameOf(id) });
+    const control = await mountAsync(<Field.ParentId<Row> slice={slice} value={id} onChange={() => undefined} />);
+    await settle();
+    return control;
+  };
+
+  test("stay for a control that shows them, and past 500 others no longer for one that has gone", async () => {
+    const shown = await visit("shown");
+    (await visit("left")).unmount();
+    LightRefCache.load(
+      slice,
+      Array.from({ length: 600 }, (_, row) => `other-${row}`),
+    );
+    await settle();
+
+    const readsOf = (id: string) => lightCalls.filter((call) => call === id).length;
+    const again = await visit("shown");
+    expect(triggerOf(again.container).textContent).toContain(nameOf("shown"));
+    expect(readsOf("shown")).toBe(1);
+    (await visit("left")).unmount();
+    expect(readsOf("left")).toBe(2);
+    again.unmount();
+    shown.unmount();
+  });
+});
+
 describe("Field.Children", () => {
   test("renders every row it holds before the option list has loaded", async () => {
     const { container, unmount } = await mountAsync(

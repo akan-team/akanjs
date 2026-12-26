@@ -26,11 +26,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { RedirectCircle } from "../client/redirectCircle";
+import { errorStackOf } from "../common/errorStackOf";
 import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
 import { CsrHead } from "./CsrHead";
+import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
@@ -362,6 +364,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     };
     return (drawn as Promise<ReactNode>).then(
       async (node) => {
+        //? A layout that keeps is the link's page's as well.
+        if (!routeRender.keep) await CsrLinkOpening.backOn(entryId);
         if (!layout && isDrawing(node)) return node;
         const end = await endOf(isDrawing(node));
         if (end === "again") return await passOver();
@@ -472,10 +476,9 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
 
 //? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
 function logFailure(layer: string, run: RenderedRoute, error: unknown) {
-  const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
   if (run.isRedraw && run.leavesDrawn) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
   else if (run.retried && isUnreachable(error)) Logger.warn(`${layer} is still out of reach: ${String(error)}`);
-  else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
+  else if (run.owned) Logger.error(`render of ${layer} failed: ${errorStackOf(error)}`);
 }
 
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
@@ -589,9 +592,7 @@ const useBackgroundVerdict = (layer: GuardedLayer, { renderedRef, line, redraw }
         redraw();
       },
       (error: unknown) => {
-        Logger.error(
-          `the guards of ${path} failed: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
-        );
+        Logger.error(`the guards of ${path} failed: ${errorStackOf(error)}`);
         if (renderedRef.current !== rendered) return;
         if (isUnreachable(error)) return line.owe();
         rendered.failure = { error };

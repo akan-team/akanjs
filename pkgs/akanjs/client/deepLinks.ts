@@ -23,6 +23,8 @@ interface DeepLinksOwner {
 export class DeepLinks {
   #stack = new DeepLinkStack([]);
   #indexPath = "/";
+  /** The page of a link an SSR app asks its server for. */
+  #step: Promise<void> | null = null;
 
   constructor(private readonly owner: DeepLinksOwner) {}
 
@@ -87,20 +89,45 @@ export class DeepLinks {
     return true;
   }
 
+  /**
+   * Makes a `replace`, one nobody pressed only once the page of a link on its way has come. An SSR app runs nothing of
+   * that page before, so it is of the page the link leaves: it is made if the link is given up, and a page come back to
+   * asks anew.
+   */
+  makeAfterStep(replace: () => void | Promise<void>): void | Promise<void> {
+    if (!this.#step || VisitorMove.isPressed) return replace();
+    const { moves } = this.owner;
+    const { pressed } = moves;
+    const entry = csrLocation.entry();
+    return this.#step.then(() => {
+      if (csrLocation.entry() === entry && moves.pressed === pressed) return this.makeAfterStep(replace);
+    });
+  }
+
+  #take(kind: "push" | "replace", href: string, routeOptions: RouteOptions) {
+    const moved = this.owner.move(kind, href, routeOptions);
+    const end = () => {
+      if (this.#step === step) this.#step = null;
+    };
+    const step: Promise<void> = Promise.resolve(moved).then(end, end);
+    this.#step = step;
+    return moved;
+  }
+
   #open(kind: "push" | "replace", stack: string[], routeOptions: RouteOptions) {
     const { address, moves, move } = this.owner;
-    if (stack.length > 1 && this.owner.laysUnder()) {
+    if (this.owner.laysUnder()) {
       const under = stack.slice(0, -1).map((page) => CsrRuntimeParams.carry(address.pathInfo(page).href));
       return move(kind, stack[stack.length - 1], LaidUnder.carry(routeOptions, under));
     }
     const { pressed } = moves;
-    const moved = move(kind, stack[0], routeOptions);
+    const moved = this.#take(kind, stack[0], routeOptions);
     stack.slice(1).forEach((target, index) => {
       setTimeout(
         () => {
           //? What the visitor pressed meanwhile is the newer wish; a page opened on the way that leaves by itself is not.
           if (moves.pressed !== pressed) return;
-          moves.track(VisitorMove.make(() => move("push", target, routeOptions)));
+          moves.track(VisitorMove.make(() => this.#take("push", target, routeOptions)));
         },
         DEEP_LINK_STACK_STEP_DELAY * (index + 1),
       );

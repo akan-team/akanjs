@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installerScript, STOP_SCRIPT } from "../src/platforms/windows-installer-script.ts";
+import {
+  FORGET_NOTIFICATIONS_SCRIPT,
+  installerScript,
+  STOP_SCRIPT,
+} from "../src/platforms/windows-installer-script.ts";
 import {
   deepestPath,
   findMakensis,
@@ -165,8 +169,34 @@ describe("the Windows installer script", () => {
     expect(uninstall).toContain('DeleteRegKey HKCU "${AUMID_KEY}"');
     expect(uninstall).toContain('Delete "$LOCALAPPDATA\\${APP_ID}\\notification-icon.png"');
     const plain = installerScript({ ...input, schemes: [], fileTypes: [] });
+    expect(plain).not.toContain("CLSID");
+    expect(plain).not.toContain("forget-notifications");
     expect(plain).not.toContain("shell\\open\\command");
     expect(plain).toContain('"akan-native-update ${APP_ID}"\n  DeleteRegKey HKCU "${AUMID_KEY}"');
+  });
+
+  test("an app with notifications takes back what Windows would still show, and the class a click calls", () => {
+    const activator = "0B1C2D3E-0000-8000-A000-000000000000";
+    const forgetScript = "C:\\build\\gen\\forget-notifications.ps1";
+    const removed = installerScript({ ...input, notifications: { activator, forgetScript } }).split('Uninstall"\n')[1];
+    const key = `Software\\Classes\\CLSID\\{${activator}}`;
+    expect(removed).toContain(
+      `  SetRegView 64
+  ReadRegStr $0 HKCU "${key}\\LocalServer32" ""
+  \${If} $0 == '"$INSTDIR\\\${EXE}" -ToastActivated'
+    DeleteRegKey HKCU "${key}"
+  \${EndIf}
+  SetRegView 32
+`,
+    );
+    const steps = [
+      "stop-app.ps1",
+      `File "/oname=$PLUGINSDIR\\forget-notifications.ps1" "${forgetScript}"`,
+      "AUMID_KEY",
+    ];
+    const at = steps.map((step) => removed?.indexOf(step) ?? -1);
+    expect(at.every((index, i) => index > (at[i - 1] ?? -1))).toBe(true);
+    expect(FORGET_NOTIFICATIONS_SCRIPT).toContain("RemoveFromSchedule($toast)");
   });
 
   test("names the publisher in Apps & features and the setup's version info only when the config has one", () => {

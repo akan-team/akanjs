@@ -11,42 +11,49 @@
 //!   notify.add / notify.pending / notify.removePending → notify_schedule.rs, shown with Show
 //!   notify.delivered → the app's toasts in Action Center (ToastNotificationHistory), from any run
 //!   notify.removeDelivered {ids} → removed from Action Center
-//! Argument `app` {id, name}: the AUMID and its display name. An app from an .msix has Windows' own
-//! AUMID and no other, and its manifest gives the name and icon: then `app` has `activator`, the COM
-//! class a click calls (toast_activator.rs), also one that starts the app.
+//! Argument `app` {id, name, activator, packaged?}: the AUMID, its display name and the COM class a click calls
+//! (toast_activator.rs), also one that starts the app. An app from an .msix (`packaged`) has Windows' own AUMID and
+//! no other, and its manifest gives the name, the icon and the class; any other app writes them for the user at its
+//! first op, and its uninstaller removes them (packages/cli/src/platforms/windows-installer-script.ts).
 //! A toast is tagged with the id (the same id replaces it), grouped as GROUP, and carries its
 //! request JSON as the launch argument, so the history lists it like the macOS center does.
-//! Events: "received" when one is shown; "action" when it is clicked while the app runs (the
-//! toast's Activated event). Outside an .msix a click after the app quit does nothing: that needs
-//! the COM activator in the registration (CustomActivator), not done yet; ScheduledToastNotification,
-//! which delivers while the app is closed, is only useful with it.
+//! Events: "received" when one is shown while the app runs; "action" when it or a button of it is clicked, whenever it
+//! was shown.
+//! What comes due while the app is closed Windows shows itself (notify_keep.rs).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use windows::core::{IInspectable, HRESULT, HSTRING, PCWSTR};
+use windows::core::{IInspectable, Interface, HRESULT, HSTRING, PCWSTR};
 use windows::Data::Xml::Dom::XmlDocument;
-use windows::Foundation::TypedEventHandler;
-use windows::Win32::Foundation::{ERROR_NOT_FOUND, ERROR_SUCCESS, FILETIME, SYSTEMTIME};
+use windows::Foundation::{IPropertyValue, TypedEventHandler};
+use windows::Win32::Foundation::{ERROR_NOT_FOUND, ERROR_SUCCESS, FILETIME, HANDLE, SYSTEMTIME};
+use windows::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_ELEVATION_TYPE};
 use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime, TzSpecificLocalTimeToSystemTime};
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier};
+use windows::UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager, ToastNotifier};
 
+use super::notify_keep::{epoch_ms, ticks, KEEPER};
+use super::registry;
 use crate::json;
-use crate::notify_schedule::{self as schedule, Item};
+use crate::notify_schedule::{self as schedule, event, Item};
+use crate::notify_toast;
 
 /// The toasts' group: other toasts of the app (none yet) are left alone.
-const GROUP: &str = "akan-native.ln";
+pub const GROUP: &str = "akan-native.ln";
 
 #[derive(Clone)]
-struct App {
+pub struct App {
   /// The AppUserModelID: the app id. None in an .msix, where Windows knows the app by its package.
-  id: Option<HSTRING>,
+  pub id: Option<HSTRING>,
+  /// The COM class hears the clicks. Else the shown toast does, while the app runs.
+  has_activator: bool,
 }
 
 impl App {
-  fn notifier(&self) -> windows::core::Result<ToastNotifier> {
+  pub fn notifier(&self) -> windows::core::Result<ToastNotifier> {
     match &self.id {
       Some(id) => ToastNotificationManager::CreateToastNotifierWithId(id),
       None => ToastNotificationManager::CreateToastNotifier(),
@@ -58,7 +65,7 @@ static APP: Mutex<Option<App>> = Mutex::new(None);
 /// The shown toasts: their Activated handlers live as long as the objects.
 static TOASTS: Mutex<Vec<(String, ToastNotification)>> = Mutex::new(Vec::new());
 
-fn failed(what: &str) -> impl Fn(windows::core::Error) -> String + '_ {
+pub fn failed(what: &str) -> impl Fn(windows::core::Error) -> String + '_ {
   move |e| format!("INTERNAL: {what} failed: {} ({})", e.message(), e.code())
 }
 
@@ -89,9 +96,9 @@ fn app(cmd: &json::V, resources: Option<&Path>) -> Result<App, String> {
     return Ok(app.clone());
   }
   let field = |name: &str| cmd.get("app").and_then(|a| a.get(name)).and_then(|v| v.as_str()).filter(|s| !s.is_empty());
-  if let Some(activator) = field("activator") {
-    super::toast_activator::register(activator, clicked)?;
-    let app = App { id: None };
+  if cmd.get("app").and_then(|a| a.get("packaged")).and_then(|p| p.as_bool()) == Some(true) {
+    super::toast_activator::register(field("activator").ok_or("app.activator is required")?, clicked)?;
+    let app = App { id: None, has_activator: true };
     *current = Some(app.clone());
     return Ok(app);
   }
@@ -107,9 +114,29 @@ fn app(cmd: &json::V, resources: Option<&Path>) -> Result<App, String> {
   }
   let aumid = HSTRING::from(id);
   unsafe { SetCurrentProcessExplicitAppUserModelID(&aumid) }.map_err(failed("SetCurrentProcessExplicitAppUserModelID"))?;
-  let app = App { id: Some(aumid) };
+  let has_activator = field("activator").is_some_and(|class| {
+    register_activator(&key, class).map_err(|e| log!("{e}: a click on a notification is heard only while the app runs")).is_ok()
+  });
+  let app = App { id: Some(aumid), has_activator };
   *current = Some(app.clone());
   Ok(app)
+}
+
+/// Names the COM class a click calls, and the program Windows starts for it, in the user's registry.
+fn register_activator(app_key: &str, class: &str) -> Result<(), String> {
+  const VALUE: &str = "CustomActivator";
+  let hear = || {
+    if is_elevated() {
+      return Err("the app was started as an administrator, where Windows finds no COM class of the user's".to_string());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("INTERNAL: no path of the app: {e}"))?;
+    write_string(&format!(r"Software\Classes\CLSID\{{{class}}}\LocalServer32"), "", &format!(r#""{}" -ToastActivated"#, exe.display()))?;
+    super::toast_activator::register(class, clicked)?;
+    write_string(app_key, VALUE, &format!("{{{class}}}"))
+  };
+  hear().inspect_err(|_| {
+    let _ = registry::delete_value(HKEY_CURRENT_USER, app_key, VALUE);
+  })
 }
 
 /// At launch, before any window exists (lib.rs akan_native_run): the taskbar groups and pins the app by
@@ -123,7 +150,15 @@ pub fn claim_app_id(id: &str) {
   }
 }
 
-fn registered() -> Result<App, String> {
+/// Started with more rights than the desktop has, through a prompt for them.
+fn is_elevated() -> bool {
+  const THIS_PROCESS_TOKEN: HANDLE = HANDLE(-4isize as *mut core::ffi::c_void);
+  let (mut kind, mut size) = (TOKEN_ELEVATION_TYPE::default(), 0u32);
+  let read = unsafe { GetTokenInformation(THIS_PROCESS_TOKEN, TokenElevationType, Some((&raw mut kind).cast()), size_of::<TOKEN_ELEVATION_TYPE>() as u32, &mut size) };
+  read.is_ok() && kind == TokenElevationTypeFull
+}
+
+pub fn registered() -> Result<App, String> {
   APP.lock().unwrap().clone().ok_or_else(|| "INTERNAL: the app is not registered for notifications".into())
 }
 
@@ -206,59 +241,41 @@ fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 
 // ───────────────────────── toasts ─────────────────────────
 
-/// Text for XML: escaped, without the control characters XML 1.0 does not allow.
-fn xml(text: &str) -> String {
-  let mut out = String::with_capacity(text.len());
-  for c in text.chars() {
-    match c {
-      '&' => out.push_str("&amp;"),
-      '<' => out.push_str("&lt;"),
-      '>' => out.push_str("&gt;"),
-      '"' => out.push_str("&quot;"),
-      '\'' => out.push_str("&apos;"),
-      '\t' | '\n' | '\r' => out.push(c),
-      c if (c as u32) < 0x20 => {}
-      c => out.push(c),
-    }
+/// A click Windows brings through the app's COM class.
+fn clicked(argument: &str, typed: &HashMap<String, String>) {
+  if let Some(event) = notify_toast::clicked(argument, |field| typed.get(field).cloned()) {
+    crate::push_event(&event);
   }
-  out
 }
 
-fn event(kind: &str, notification: &str) -> String {
-  format!(r#"{{"type":"notification","event":"{kind}","notification":{notification}}}"#)
-}
-
-/// Whether a toast's `launch` text is a request of this plugin's.
-fn ours(launch: &str) -> bool {
-  json::parse(launch).is_ok_and(|v| v.get("ours").and_then(|o| o.as_bool()) == Some(true))
-}
-
-/// A click Windows brings through the .msix's COM class.
-fn clicked(launch: &str) {
-  if ours(launch) {
-    crate::push_event(&event("action", launch));
+/// A click the shown toast hears itself.
+fn heard(args: &IInspectable) -> windows::core::Result<()> {
+  let args: ToastActivatedEventArgs = args.cast()?;
+  let typed = args.UserInput()?;
+  let field = |name: &str| typed.Lookup(&HSTRING::from(name)).and_then(|v| v.cast::<IPropertyValue>()?.GetString()).map(|text| text.to_string()).ok();
+  if let Some(event) = notify_toast::clicked(&args.Arguments()?.to_string(), field) {
+    crate::push_event(&event);
   }
+  Ok(())
+}
+
+/// A notification's toast. A click brings `launch` back.
+pub fn content(item: &Item, launch: &str) -> windows::core::Result<XmlDocument> {
+  let doc = XmlDocument::new()?;
+  doc.LoadXml(&HSTRING::from(notify_toast::content(item, launch)))?;
+  Ok(doc)
 }
 
 fn show(item: &Item) -> Result<(), String> {
   let app = registered()?;
-  let launch = item.json(Some(schedule::now_ms()));
-  let body = if item.body.is_empty() { String::new() } else { format!("<text>{}</text>", xml(&item.body)) };
-  let content = format!(r#"<toast launch="{}"><visual><binding template="ToastGeneric"><text>{}</text>{body}</binding></visual></toast>"#, xml(&launch), xml(&item.title));
-  let action = event("action", &item.json(None));
   let toast = (|| -> windows::core::Result<ToastNotification> {
-    let doc = XmlDocument::new()?;
-    doc.LoadXml(&HSTRING::from(content))?;
-    let toast = ToastNotification::CreateToastNotification(&doc)?;
+    let toast = ToastNotification::CreateToastNotification(&content(item, &item.json(Some(schedule::now_ms())))?)?;
     toast.SetTag(&HSTRING::from(item.id.as_str()))?;
     toast.SetGroup(&HSTRING::from(GROUP))?;
-    // A click on the toast (or on it in Action Center) while the app runs; on a thread-pool thread. In an .msix the
-    // COM class hears it, and must be the only one: the page would get the same click twice.
-    if app.id.is_some() {
-      toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-        crate::push_event(&action);
-        Ok(())
-      }))?;
+    // A click on the toast (or on it in Action Center) while the app runs; on a thread-pool thread. The COM class
+    // must be the only one that hears it: the page would get the same click twice.
+    if !app.has_activator {
+      toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(|_, args| args.as_ref().map_or(Ok(()), heard)))?;
     }
     app.notifier()?.Show(&toast)?;
     Ok(toast)
@@ -280,14 +297,15 @@ fn status(app: &App) -> Result<String, String> {
     // fails with ERROR_NOT_FOUND until then (seen on Windows 11 26200). Nobody can have turned the
     // app off yet, so only the switch for all apps counts (0 when the user turned it off).
     Err(e) if e.code() == HRESULT::from_win32(ERROR_NOT_FOUND.0) => {
-      crate::win::registry::read_dword(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled").ok().flatten() != Some(0)
+      registry::read_dword(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled").ok().flatten() != Some(0)
     }
     Err(e) => return Err(failed("reading the notification setting")(e)),
   };
   Ok(format!(r#"{{"status":{}}}"#, if enabled { 2 } else { 1 }))
 }
 
-fn delivered(app: &App) -> Result<String, String> {
+/// The app's toasts in Action Center: the id and the request of each.
+pub fn history(app: &App) -> Result<Vec<(String, String)>, String> {
   let list = ToastNotificationManager::History()
     .and_then(|history| match &app.id {
       Some(id) => history.GetHistoryWithId(id),
@@ -302,11 +320,15 @@ fn delivered(app: &App) -> Result<String, String> {
     }
     let Ok(launch) = toast.Content().and_then(|c| c.DocumentElement()).and_then(|e| e.GetAttribute(&HSTRING::from("launch"))) else { continue };
     let launch = launch.to_string();
-    if ours(&launch) {
-      out.push(launch);
+    if notify_toast::is_ours(&launch) {
+      out.push((toast.Tag().map(|tag| tag.to_string()).unwrap_or_default(), launch));
     }
   }
-  Ok(format!("[{}]", out.join(",")))
+  Ok(out)
+}
+
+fn delivered(app: &App) -> Result<String, String> {
+  Ok(format!("[{}]", history(app)?.into_iter().map(|(_, launch)| launch).collect::<Vec<_>>().join(",")))
 }
 
 fn remove_delivered(app: &App, ids: &[String]) -> Result<String, String> {
@@ -328,17 +350,15 @@ type Convert = unsafe fn(&SYSTEMTIME, &mut SYSTEMTIME) -> windows::core::Result<
 /// `ms` (epoch) through a conversion between UTC and the local time of the zone Windows is in now, both ways of which
 /// take a SYSTEMTIME. As it is when Windows refuses it.
 fn converted(ms: f64, convert: Convert) -> f64 {
-  // FILETIME: 100 ns units since 1601; the Unix epoch is this far in.
-  const EPOCH: i64 = 116_444_736_000_000_000;
   let read = || -> windows::core::Result<f64> {
     let (mut from, mut to, mut ft) = (SYSTEMTIME::default(), SYSTEMTIME::default(), FILETIME::default());
-    let ticks = ms.round() as i64 * 10_000 + EPOCH;
+    let ticks = ticks(ms);
     unsafe {
       FileTimeToSystemTime(&FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 }, &mut from)?;
       convert(&from, &mut to)?;
       SystemTimeToFileTime(&to, &mut ft)?;
     }
-    Ok(((((ft.dwHighDateTime as i64) << 32) | ft.dwLowDateTime as i64) - EPOCH) as f64 / 10_000.0)
+    Ok(epoch_ms(((ft.dwHighDateTime as i64) << 32) | ft.dwLowDateTime as i64))
   };
   read().unwrap_or(ms)
 }
@@ -353,6 +373,9 @@ fn at_clock(clock: f64) -> f64 {
 
 fn run(op: &str, cmd: &json::V, resources: Option<&Path>) -> Result<String, String> {
   let app = app(cmd, resources)?;
+  if op == "notify.add" {
+    notify_toast::check(&schedule::items(cmd)?)?;
+  }
   if let Some(result) = schedule::op(op, cmd) {
     return result;
   }
@@ -373,7 +396,7 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   }
   let Ok(cmd) = json::parse(json_text) else { return false };
   let Some(op) = cmd.get("op").and_then(|v| v.as_str()).filter(|op| op.starts_with("notify.")).map(str::to_string) else { return false };
-  schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock } });
+  schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock }, keeper: Some(KEEPER) });
   let resources = app_dir.parent().map(Path::to_path_buf);
   std::thread::spawn(move || crate::reply(id, run(&op, &cmd, resources.as_deref())));
   true

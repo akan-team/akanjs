@@ -190,6 +190,14 @@ export default page()
         }),
       },
       {
+        key: "health",
+        type: "{ read?: string[]; write?: string[]; page: string }",
+        desc: l.trans({
+          en: "The kinds of health data the app reads and writes, and its page that says what it does with them.",
+          ko: "앱이 읽고 쓰는 건강 데이터의 종류와, 그 데이터를 어디에 쓰는지 설명하는 페이지입니다.",
+        }),
+      },
+      {
         key: "indexPath",
         type: "string",
         default: "/",
@@ -218,8 +226,8 @@ export default page()
         key: "allowedServerOrigins",
         type: "{ debug?, develop?, main? }",
         desc: l.trans({
-          en: "Servers `setServerOrigin` may switch to at run time: `https://` origins, `https://*.<domain>` for any one label. An update can change them.",
-          ko: "`setServerOrigin`으로 실행 중에 옮겨 갈 수 있는 서버입니다. `https://` origin으로 적고, `https://*.<domain>`은 한 단계 아래 아무 이름입니다. 업데이트로 바꿀 수 있습니다.",
+          en: "Servers `setServerOrigin` may switch to at run time: `https://` origins, `https://*.<domain>` for any one label. Push on a desktop connects to these too. An update can change them.",
+          ko: "`setServerOrigin`으로 실행 중에 옮겨 갈 수 있는 서버입니다. `https://` origin으로 적고, `https://*.<domain>`은 한 단계 아래 아무 이름입니다. 데스크톱 푸시도 이 서버에 연결합니다. 업데이트로 바꿀 수 있습니다.",
         }),
       },
       {
@@ -528,8 +536,8 @@ export default page()
           {
             name: "bluetooth",
             desc: l.trans({
-              en: "Finds Bluetooth LE devices and talks to them, on phones and Macs. A preview, brought by `bluetooth`.",
-              ko: "폰과 Mac에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
+              en: "Finds Bluetooth LE devices and talks to them, on phones and desktops. A preview, brought by `bluetooth`.",
+              ko: "폰과 데스크톱에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
             }),
             marks: byPermission,
           },
@@ -570,6 +578,14 @@ export default page()
             desc: l.trans({
               en: "Asks for the local network and finds printers and servers on it. Brought by `localNetwork`.",
               ko: "로컬 네트워크 권한을 묻고 그 안의 프린터와 서버를 찾습니다. `localNetwork`가 가져옵니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "health",
+            desc: l.trans({
+              en: "Reads and writes health data on phones. A preview, brought by `health`.",
+              ko: "폰에서 건강 데이터를 읽고 씁니다. 미리 보기이며, `health`가 가져옵니다.",
             }),
             marks: byName,
           },
@@ -859,6 +875,10 @@ export default page()
     ];
 
     const printFileNotes = [
+      l.trans({
+        en: "`sendFile` is for `send({ file })`, `sendRaw` for `sendRaw`. Without its setting a call answers `NOT_ALLOWED`. `open`, and `send` for the page, need neither.",
+        ko: "`sendFile`은 `send({ file })`, `sendRaw`는 `sendRaw`의 설정입니다. 설정이 없으면 호출이 `NOT_ALLOWED`로 답합니다. `open`과 페이지를 인쇄하는 `send`에는 필요 없습니다.",
+      }),
       l.trans({
         en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`. Linux does not look: the queue takes it, and nothing is printed.",
         ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다. Linux는 확인하지 않습니다. 대기열이 받지만 아무것도 인쇄되지 않습니다.",
@@ -1565,6 +1585,14 @@ export default page()
 
     const nextLinks = [
       {
+        href: "/references/akanjs/native/overview",
+        title: l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" }),
+        desc: l.trans({
+          en: "What an app can call, and where each feature works.",
+          ko: "앱이 부를 수 있는 기능과 기능마다 되는 플랫폼입니다.",
+        }),
+      },
+      {
         href: "/cheatsheet/mobile/push",
         title: l.trans({ en: "Push Notifications", ko: "푸시 알림" }),
         desc: l.trans({
@@ -1903,6 +1931,18 @@ export default config;`}
             />
             <div>
               {l.trans({
+                en: "What each one does, call by call:",
+                ko: "플러그인마다 하는 일과 호출은 여기에 있습니다:",
+              })}{" "}
+              <Link
+                href="/references/akanjs/native/overview"
+                className="font-semibold text-primary underline underline-offset-4"
+              >
+                {l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" })}
+              </Link>
+            </div>
+            <div>
+              {l.trans({
                 en: "Beyond the base set and the permissions, name only the plugins the app actually calls. In-app purchase, for example, has no permission of its own:",
                 ko: "기본 묶음과 권한 밖의 플러그인은 앱이 실제로 호출하는 것만 적습니다. 예를 들어 인앱 결제에는 따로 권한이 없습니다:",
               })}
@@ -1967,11 +2007,19 @@ export const usePrintReceipt = () => ({
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows:",
-                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다:",
+                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows. An app at a till or a label printer turns on what it prints without asking:",
+                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다. 계산대나 라벨 프린터 앞의 앱은 묻지 않고 인쇄할 것을 켭니다:",
                 })}
               </Docs.CodeText>
             </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/till/akan.config.ts"
+              code={`native: {
+  plugins: ["print"],
+  desktop: { print: { sendFile: true, sendRaw: true } },
+},`}
+            />
             <Code.Snippet
               className="w-full"
               title="apps/myapp/webkit/usePrintOrder.tsx"
@@ -1999,9 +2047,9 @@ export const usePrintOrder = () => ({
                 en: (
                   <span>
                     A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
-                    <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
-                    one brings an outside library, <code>native.plugins</code> has to name it.
+                    <code>{"native/<id>/"}</code> folder. Every target ships it unlisted, and its manifest says what
+                    runs on each platform. A lib's plugins reach the apps that depend on it. Where one brings an outside
+                    library or an iOS extension, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
@@ -2009,8 +2057,8 @@ export const usePrintOrder = () => ({
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
                     manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
-                    아래의 외부 라이브러리를 Android나 iOS로 가져오는 플러그인은, 그 플랫폼에서는{" "}
-                    <code>native.plugins</code>에 적은 앱에만 들어갑니다.
+                    아래의 외부 라이브러리나 iOS 확장을 가져오는 플러그인은, 그 플랫폼에서는 <code>native.plugins</code>
+                    에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -2200,6 +2248,52 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
                 </li>
               ))}
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "An iOS extension", ko: "iOS 확장" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A preview of your files, a custom keyboard or a filter for push texts is an app extension: a small program of its own that iOS starts without your app. Your plugin brings it in Swift with `ios.extensions`, and may bring nothing else. It has no page. What it does, its memory and its review are your app's responsibility.",
+                  ko: "내 파일의 미리보기, 키보드, 푸시 문구를 바꾸는 필터는 앱 확장입니다. 앱 없이 iOS가 따로 켜는 작은 프로그램입니다. 플러그인이 `ios.extensions`에 적어 Swift로 가져오고, 확장만 있는 플러그인도 됩니다. 페이지는 없으며, 하는 일과 메모리, 심사는 앱의 책임입니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/native/board-preview/native-plugin.json"
+              code={`{
+  "id": "board-preview",
+  "apiVersion": 1,
+  "methods": [],
+  "ios": {
+    "extensions": [{
+      "name": "Preview",
+      "suffix": "preview",
+      "point": "com.apple.quicklook.preview",
+      "principalClass": "PreviewController",
+      "sources": ["ios/preview/*.swift"],
+      "frameworks": ["QuickLook"],
+      "appGroup": true,
+      "infoPlist": { "NSExtension": { "NSExtensionAttributes": { "QLSupportedContentTypes": ["com.myapp.board"] } } }
+    }]
+  }
+}`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The build gives it the app's version and signs it. An iPhone build needs an App ID for `<bundle id>.<suffix>` with a profile of its own, and `appGroup: true` needs the app's App Group on both App IDs; the name is in both Info.plists as `AkanNativeAppGroup`. `entitlements`, `privacyApis` and `resources` are optional.",
+                  ko: "버전은 앱과 같게 들어가고, 서명도 빌드가 합니다. iPhone 빌드에는 `<bundle id>.<suffix>` App ID와 그 프로파일이 필요합니다. `appGroup: true`면 두 App ID에 앱의 App Group도 추가합니다. 그 이름은 양쪽 Info.plist의 `AkanNativeAppGroup`에 있습니다. `entitlements`, `privacyApis`, `resources`는 필요할 때만 적습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and `push.ios.senderPhoto` already brings one.",
+                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이며, `push.ios.senderPhoto`를 켜면 이미 하나가 들어 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
