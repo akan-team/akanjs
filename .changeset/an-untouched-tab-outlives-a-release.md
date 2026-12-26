@@ -1,5 +1,6 @@
 ---
 "akanjs": patch
+"@akanjs/devkit": patch
 ---
 
 A tab that was opened and never touched asked for one small file at its first press. After a release the new servers no
