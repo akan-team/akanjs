@@ -25,13 +25,8 @@ export const mentionChipAvatar =
   "before:mr-1 before:inline-block before:size-[1.05em] before:rounded-full before:bg-center before:bg-cover before:align-[-0.15em] before:content-[''] before:[background-image:var(--mention-avatar)]";
 
 /**
- * Akan editor theme — maps Lexical node types to Tailwind/daisyUI classes.
- *
- * Design principle (carried over from the Yoopta `applyAkanTheme`): skin the
- * editor purely through class names, injecting **no global CSS**, so it can
- * never clobber the app's layered Tailwind utilities. Classes below mirror the
- * look defined in the old `theme/blocks.tsx` so edit and read-only renders stay
- * visually identical across the migration.
+ * Akan editor theme — maps Lexical node types to Tailwind classes, injecting **no global CSS**, so it can never clobber
+ * the app's layered Tailwind utilities.
  */
 export const akanEditorTheme: EditorThemeClasses = {
   paragraph: "mt-2 leading-7",
@@ -48,9 +43,9 @@ export const akanEditorTheme: EditorThemeClasses = {
     // Checklist (Todo) — checkbox drawn via Tailwind `before:`/`after:` pseudo utilities
     // (no global CSS). Checked = filled primary box with a check glyph + struck text.
     listitemUnchecked:
-      "relative ml-0 list-none pl-7 leading-7 before:absolute before:top-1.5 before:left-1 before:h-4 before:w-4 before:rounded before:border before:border-foreground/40 before:content-['']",
+      "relative ml-0 list-none pl-6 leading-7 before:absolute before:top-1.5 before:left-0 before:h-4 before:w-4 before:rounded before:border before:border-foreground/40 before:content-['']",
     listitemChecked:
-      "relative ml-0 list-none pl-7 leading-7 text-foreground/60 line-through before:absolute before:top-1.5 before:left-1 before:h-4 before:w-4 before:rounded before:border before:border-primary before:bg-primary before:content-[''] after:absolute after:top-1.5 after:left-[0.4rem] after:h-2.5 after:w-1.5 after:rotate-45 after:border-primary-foreground after:border-r-2 after:border-b-2 after:content-['']",
+      "relative ml-0 list-none pl-6 leading-7 text-foreground/60 line-through before:absolute before:top-1.5 before:left-0 before:h-4 before:w-4 before:rounded before:border before:border-primary before:bg-primary before:content-[''] after:absolute after:top-[8.5px] after:left-[5.5px] after:h-[9px] after:w-[5px] after:rotate-45 after:border-primary-foreground after:border-r-2 after:border-b-2 after:content-['']",
     nested: {
       listitem: "list-none",
     },

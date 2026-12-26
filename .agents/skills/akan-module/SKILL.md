@@ -17,11 +17,11 @@ A stored model flows through layers, one file each under `lib/<model>/`:
 | file | owns |
 | --- | --- |
 | `<model>.constant.ts` | the five classes, in order: `XInput → XObject → LightX → X → XInsight`. Write `XInsight` even when empty. |
-| `<model>.dictionary.ts` | `[en, ko]` labels and the `Err` keys, in the fixed chain with empty stages still written. |
+| `<model>.dictionary.ts` | `[en, ko]` labels and the `Err` keys, in the fixed chain, empty stages too. |
 | `<model>.document.ts` | `XFilter → X → XModel`. Chain methods validate, mutate, `return this`, and never `save()`. |
-| `<model>.service.ts` | load → chain → `return await ….save()`. Side effects go in `_preUpdate` / `_postCreate`. |
-| `<model>.signal.ts` | `XInternal → XSlice → XEndpoint`, all three declared even when empty. |
-| `<model>.store.ts` | only what `store()` does not already generate — see `akan-store`. |
+| `<model>.service.ts` | `return await this.change<Model>(id, (doc) => doc.chain())`, or load → chain → save. Side effects in `_preUpdate` / `_postCreate`. |
+| `<model>.signal.ts` | `XInternal → XSlice → XEndpoint`, all three even when empty. |
+| `<model>.store.ts` | only what `store()` does not generate (`akan-store`). |
 | `<Model>.*.tsx` | rendering. `Template` / `Zone` / `Util` are client, `Unit` / `View` are server. |
 
 ## The rule most often missed

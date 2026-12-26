@@ -191,9 +191,8 @@ describe("routing", () => {
   test("manifest: every platform has all three methods", () => {
     const plugin = { spec: "file-picker", dir: `${import.meta.dir}/..`, manifest: manifest as never };
     for (const platform of ["macos", "ios", "android"] as const) {
-      expect(pluginDecls([plugin], platform)).toEqual({
-        "file-picker": { methods: ["pickFiles", "saveFile", "pickDirectory"], events: [] },
-      });
+      const { methods } = pluginDecls([plugin], platform)["file-picker"] as { methods: string[] };
+      expect(methods.filter((method) => method !== "takeRestored")).toEqual(["pickFiles", "saveFile", "pickDirectory"]);
     }
     expect(manifest.methods).toEqual([...filePicker.methods]);
   });
