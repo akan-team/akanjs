@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+import type { CodeAgentEventBody } from "../wire";
+import { CodeAgentAllowed } from "./CodeAgentAllowed";
+import { CodeAgentInteraction } from "./CodeAgentInteraction";
 import { scriptedAgents } from "./codeAgentScript.fixture";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 
@@ -245,4 +248,29 @@ describe("a session nobody can be asked in", () => {
       agent.dispose();
     }
   }, 20_000);
+});
+
+test("an answer for the session settles whatever else waits for the same commands, and nothing more", async () => {
+  const events: CodeAgentEventBody[] = [];
+  const interaction = new CodeAgentInteraction({
+    profile: profileOf("local", "/workspace"),
+    allowed: new CodeAgentAllowed(),
+    workspaceRoot: () => "/workspace",
+    emit: (body) => events.push(body),
+    prompt: async () => {},
+    onAwaiting: () => {},
+  });
+  const one = interaction.requestApproval("c1", "bash", "run: echo one", ["echo"]);
+  const two = interaction.requestApproval("c2", "bash", "run: echo two", ["echo"]);
+  const list = interaction.requestApproval("c3", "bash", "run: ls", ["ls"]);
+  const [first, second] = events.flatMap((event) => (event.type === "approval" ? [event.request.approvalId] : []));
+
+  expect(await interaction.approve(first ?? "", true, "session")).toBe(true);
+  expect(await Promise.all([one, two])).toEqual([true, true]);
+  expect(events.filter(({ type }) => type === "approval_resolved")).toEqual([
+    { type: "approval_resolved", approvalId: first, approved: true, remembered: ["echo"] },
+    { type: "approval_resolved", approvalId: second, approved: true },
+  ]);
+  interaction.clear();
+  expect(await list).toBe(false);
 });
