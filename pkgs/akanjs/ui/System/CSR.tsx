@@ -29,6 +29,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AgentActivity } from "use-agentic";
+import { mergedStyle } from "../../client/mergedStyle";
 import { CsrKeptLayout, type KeptLayoutNode, type KeptNode } from "../../webkit/CsrKeptLayout";
 import { CsrLazyRoute } from "../../webkit/CsrLazyRoute";
 import { CsrPageBoundary } from "../../webkit/CsrPageBoundary";
@@ -212,6 +213,7 @@ const CSRWrapper = ({
     };
   }, []);
 
+  const { keyboard, keyboardAccessory } = frameLayout;
   return (
     <>
       {fonts.map((font, idx) => (
@@ -262,18 +264,14 @@ const CSRWrapper = ({
           id="keyboardInsetContainer"
           className={cn(
             "akan-frame-chrome fixed inset-x-0 isolate max-w-screen overflow-hidden",
-            !frameLayout.keyboard.sticky && "hidden",
+            !keyboard.sticky && "hidden",
           )}
-          style={
-            frameLayout.keyboard.visible
-              ? {
-                  top: frameLayout.keyboardAccessory.top,
-                  height: frameLayout.keyboardAccessory.height,
-                }
-              : bottomInset?.containerStyle
-          }
-          animationDuration={frameLayout.keyboard.animationDuration}
-          animationEasing={frameLayout.keyboard.animationEasing}
+          style={mergedStyle(
+            !keyboard.visible && bottomInset?.containerStyle,
+            keyboard.visible && { top: keyboardAccessory.top, height: keyboardAccessory.height },
+          )}
+          animationDuration={keyboard.animationDuration}
+          animationEasing={keyboard.animationEasing}
         >
           <CSRFrameSlotTargets slot="keyboardInset" />
         </KeyboardLayer>
@@ -335,13 +333,12 @@ const KeyboardLayer = ({
   <animated.div
     id={id}
     className={className}
-    style={{
-      ...(style ?? {}),
+    style={mergedStyle(style, {
       transition: `top ${animationDuration ?? 420}ms ${animationEasing ?? "cubic-bezier(0.16, 1, 0.3, 1)"}, height ${
         animationDuration ?? 420
       }ms ${animationEasing ?? "cubic-bezier(0.16, 1, 0.3, 1)"}`,
       willChange: "top, height",
-    }}
+    })}
   >
     {children}
   </animated.div>
@@ -359,12 +356,6 @@ const CSRFrameSlotTargets = ({ slot }: { slot: FrameSlotTarget }) => {
     <>
       {[...stackEntries, ...kept].map(({ key, location, pageType, zIndex }) => {
         const slotInset = slot === "topInset" ? topInset : slot === "topLeftAction" ? topLeftAction : bottomInset;
-        const style =
-          pageType === "current"
-            ? slotInset?.contentStyle
-            : pageType === "prev"
-              ? slotInset?.prevContentStyle
-              : undefined;
         const id = `${slot}Content-${key}`;
         const { topInset: topHeight, bottomInset: bottomHeight, navbarMotion, overlay } = location.pathRoute.pageState;
         const collapsed = slot !== "keyboardInset" && (slot === "bottomInset" ? bottomHeight : topHeight) <= 0;
@@ -391,16 +382,14 @@ const CSRFrameSlotTargets = ({ slot }: { slot: FrameSlotTarget }) => {
               ownBar && slot === "topInset" && !overlay?.top && "bg-background",
               ownBar && pageType === "current" && "pointer-events-auto",
             )}
-            style={
-              {
-                ...getFrameCssVars(location.pathRoute.pageState, { cssResolved: false }),
-                ...(slot === "keyboardInset" ? {} : { visibility: frameSlotStyles[slot].visibility }),
-                ...(ownBar ? { top: 0, height: topHeight } : {}),
-                ...(style ?? {}),
-                zIndex: pageType === "pending" ? -1 : zIndex,
-                ...(pageType === "pending" ? { opacity: 0 } : {}),
-              } as ComponentProps<typeof animated.div>["style"]
-            }
+            style={mergedStyle(
+              getFrameCssVars(location.pathRoute.pageState, { cssResolved: false }),
+              slot !== "keyboardInset" && { visibility: frameSlotStyles[slot].visibility },
+              ownBar && { top: 0, height: topHeight },
+              pageType === "current" && slotInset?.contentStyle,
+              pageType === "prev" && slotInset?.prevContentStyle,
+              pageType === "pending" ? { opacity: 0, zIndex: -1 } : { zIndex },
+            )}
           />
         );
       })}
@@ -518,12 +507,12 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
           data-page-type={pageType}
           inert={pageType !== "current"}
           aria-hidden={pageType === "current" ? undefined : true}
-          style={{
-            ...(page?.containerStyle ?? {}),
-            ...(pageType === "pending"
+          style={mergedStyle(
+            page?.containerStyle,
+            pageType === "pending"
               ? { opacity: 0, pointerEvents: "none", transform: "translate3d(100vw, 0, 0)", zIndex: -1 }
-              : { zIndex }),
-          }}
+              : { zIndex },
+          )}
           className={cn(
             "absolute inset-s-0 top-0 isolate w-screen",
             pageType !== "current" && "absolute",

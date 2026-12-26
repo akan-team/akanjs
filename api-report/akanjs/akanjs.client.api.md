@@ -42,7 +42,7 @@ export interface AllDictionary {
     [key: string]: Dictionary;
 }
 
-export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
+export type AnimatedDivProps = ComponentProps<AnimatedComponent<"div">>;
 
 export type BackgroundEvent<Kind extends BackgroundKind> = NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
