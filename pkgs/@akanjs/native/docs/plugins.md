@@ -477,7 +477,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| unsupported }`, `readTag({ message }) → { records: [{ type: url \| text \| mime \| other, … }] }`, `writeTag({ message, records })` | △ | – | ✓ | ✓ |
-| `bluetooth` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| prompt \| denied \| unsupported }`, `scanDevices({ services, onError }, onDevices)`, `pickDevice({ services, optionalServices })` → `BluetoothDevice \| null`(브라우저), `connectDevice(id, { reconnect, bond })` → `services`·`read`·`write`·`subscribe`·`onState`·`disconnect` | △ | ✓(Windows·Linux는 없음) | ✓ | ✓ |
+| `bluetooth` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| prompt \| denied \| unsupported }`, `scanDevices({ services, onError }, onDevices)`, `pickDevice({ services, optionalServices })` → `BluetoothDevice \| null`(브라우저), `connectDevice(id, { reconnect, bond })` → `services`·`read`·`write`·`subscribe`·`onState`·`disconnect` | △ | ✓(Windows는 없음) | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
@@ -492,8 +492,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Capacitor와 Tauri는 Play Services Fused Location을 쓴다 (`tauri-plugins-workspace/plugins/geolocation/android/build.gradle.kts`). akan-native는 `LocationManager.FUSED_PROVIDER`를 쓴다.
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
   - 웹 쪽 위치 API는 보안 컨텍스트가 필요하다. https 계열 오리진을 쓰는 이유 중 하나다 (`dioxus/packages/desktop/src/protocol.rs:15-16`).
-- **bluetooth**: Bluetooth LE의 central 쪽. 실제 폰·Mac과 장치로는 아직 확인하지 못했다. Windows·Linux는 아직 없다(`UNSUPPORTED`).
-  - 연결 하나의 생애(재시도, 구독 복원, 상태 순서)는 라디오를 모르는 `BluetoothLink`가 정하고, TS·Swift·Kotlin 셋이 같다. `test/vectors/link.json`을 `bun test`와 `scripts/bluetooth-vectors.ts`(`native-vectors.ts`가 부른다)가 셋에 돌린다. 하나를 고치면 셋을 고친다. 페이지 하나의 스캔과 연결(`BluetoothHub`, `BluetoothFinds`)도 같은 방식이고, TS 것은 macOS가 쓴다.
+- **bluetooth**: Bluetooth LE의 central 쪽. 실제 폰·컴퓨터와 장치로는 아직 확인하지 못했다. Windows는 아직 없다(`UNSUPPORTED`).
+  - 연결 하나의 생애(재시도, 구독 복원, 상태 순서)는 라디오를 모르는 `BluetoothLink`가 정하고, TS·Swift·Kotlin 셋이 같다. `test/vectors/link.json`을 `bun test`와 `scripts/bluetooth-vectors.ts`(`native-vectors.ts`가 부른다)가 셋에 돌린다. 하나를 고치면 셋을 고친다. 페이지 하나의 스캔과 연결(`BluetoothHub`, `BluetoothFinds`)도 같은 방식이고, TS 것은 데스크톱이 쓴다.
   - 값은 합치지 않는다. `values` 이벤트는 목록을 싣는다: 나중에 네이티브가 여러 값을 한 번에 보내도 API가 그대로다. `coalesce`는 목록 전체를 싣는 `devices`만 쓴다.
   - 쓰기: 응답이 있으면 512바이트(특성 값의 최대 길이)씩, 없으면 협상한 패킷 크기(MTU-3)씩 나눈다. 브라우저는 패킷 크기를 알려 주지 않아 20바이트씩이다. Android는 요청을 한 번에 하나만 받고 나머지를 버리므로 줄을 세운다.
   - 다시 연결: iOS 17은 `CBConnectPeripheralOptionEnableAutoReconnect`, Android는 `autoConnect`, 그 밖에는 0.5초에서 30초까지 늘리며 다시 시도한다. iOS의 연결 요청은 시간 초과가 없어 첫 연결만 30초로 끊는다.
@@ -503,7 +503,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 끊기면 바로 다시 청한다. Core Bluetooth의 연결 요청에는 시간 초과가 없어 `CBConnectPeripheralOptionEnableAutoReconnect`(macOS 14)를 쓰지 않는다.
     - 잠자기를 따로 다루지 않는다. 깨어날 때 오는 끊김이나 블루투스의 상태 변화를 폰과 같이 처리한다.
     - `com.apple.security.device.bluetooth`는 App Sandbox의 권한이라 그 빌드에만 넣는다. hardened runtime의 목록에는 블루투스가 없다(<https://developer.apple.com/documentation/security/hardened-runtime>).
-    - Windows(WinRT)와 Linux(BlueZ, D-Bus)는 같은 `bluetooth.*` 셸 op만 만들면 TS를 그대로 쓴다.
+  - Linux: 셸(`native/desktop/src/linux/bluetooth.rs`)이 같은 `bluetooth.*` op를 BlueZ(시스템 버스의 `org.bluez`)로 답하고 TS는 macOS와 같다. 새 crate 없이 gtk-rs의 GDBus를 쓴다. 규칙은 <https://git.kernel.org/pub/scm/bluetooth/bluez.git/tree/doc>의 `org.bluez.*.rst`다.
+    - 권한을 묻지 않는다. BlueZ나 어댑터가 없으면 `unsupported`, 시스템 버스가 앱에 `org.bluez`를 막으면 `denied`다. `id`는 장치의 주소다. BlueZ는 연결하지 않은 장치를 마지막 스캔에서 30초 뒤 잊으므로, `connect`가 모르는 장치면 20초 동안 스캔해 찾는다.
+    - 연결은 앱이 아니라 컴퓨터의 것이다. 앱이 끝나도 남으므로 종료할 때 앱이 맺은 연결만 끊는다. 먼저 있던 연결(마우스, 다른 프로그램)은 그대로 둔다. 강제로 죽은 앱의 연결은 남는다.
+    - 페어링은 데스크톱(GNOME, KDE)의 에이전트가 묻는다. 에이전트가 없거나 사용자가 거절하면 `PERMISSION_DENIED`이고 BlueZ가 연결도 끊는다.
+    - 테스트(`linux/bluetooth/tests.rs`)는 `dbus-daemon`을 띄우고 그 위에서 BlueZ를 흉내 낸다. 진짜 BlueZ는 커널의 `hci_vhci`와 `btvirt`(가상 어댑터 둘)가 있는 VM에서 돌려 볼 수 있다. Docker Desktop의 커널에는 블루투스가 없다.
+  - Windows(WinRT)는 같은 op만 만들면 TS를 그대로 쓴다.
   - 브라우저: 이름을 대지 않은 서비스는 모두 거절되므로 `optionalServices`가 있다(<https://webbluetoothcg.github.io/web-bluetooth/>).
 - **biometric**
   - iOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
