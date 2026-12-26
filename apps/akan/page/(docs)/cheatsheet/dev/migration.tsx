@@ -793,8 +793,8 @@ akan migrate koyo rollback 202610211000_orderToppings`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "An apply runs in one transaction, so a failure leaves nothing half done. On SQLite that transaction holds the only write lock, and once it passes about five seconds the live server's writes start to fail. For a table that takes longer, commit as you go:",
-                ko: "apply는 트랜잭션 하나로 실행되므로, 실패해도 반쯤 된 상태가 남지 않습니다. SQLite에서는 그 트랜잭션이 하나뿐인 쓰기 잠금을 쥐고 있어서, 5초쯤 넘어가면 서비스 중인 서버의 쓰기가 실패하기 시작합니다. 그보다 오래 걸리는 테이블은 진행하면서 커밋합니다:",
+                en: "An apply runs in one transaction, so a failure leaves nothing half done. On SQLite it holds the only write lock: past about five seconds the live server's writes fail. On Postgres it fails whole, changing nothing, when the app writes to a row before it does. For a large table, or one in use, commit as you go:",
+                ko: "apply는 트랜잭션 하나로 실행되므로, 실패해도 반쯤 된 상태가 남지 않습니다. SQLite에서는 하나뿐인 쓰기 잠금을 쥐고 있어서, 5초쯤 넘어가면 서비스 중인 서버의 쓰기가 실패하기 시작합니다. Postgres에서는 앱이 어떤 행을 먼저 고치면 아무것도 바꾸지 않고 전체가 실패합니다. 큰 테이블이나 사용 중인 테이블은 진행하면서 커밋합니다:",
               })}
             </div>
           </Docs.Description>
