@@ -356,8 +356,8 @@ const nativeFields = [
   {
     key: "openUrls",
     type: "string[]",
-    en: 'The URL patterns opener may open. Default: https, mailto: and tel: links; ["*"] is any.',
-    ko: 'opener가 열 수 있는 URL 패턴입니다. 기본값은 https, mailto:, tel: 링크이며, ["*"]면 무엇이든 엽니다.',
+    en: "The URL patterns opener may open, such as sms:* for another app. Default: https, mailto: and tel: links.",
+    ko: "opener가 열 수 있는 URL 패턴입니다. 다른 앱은 sms:*처럼 적습니다. 기본값은 https, mailto:, tel: 링크입니다.",
   },
   {
     key: "documentPaths",

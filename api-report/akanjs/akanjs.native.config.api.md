@@ -488,6 +488,12 @@ export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig
 export declare function folderFileName(folder: string): string;
 
 /** @internal */
+export declare function openSchemes(patterns: readonly string[]): {
+    external: string[];
+    never: string[];
+};
+
+/** @internal */
 export declare function serverPolicyOfSetting(raw: {
     restart?: unknown;
     watchdog?: unknown;

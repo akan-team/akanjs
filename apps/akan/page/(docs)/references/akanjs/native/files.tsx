@@ -440,6 +440,26 @@ for (const file of files) {
               }),
             },
           ]}
+          notes={[
+            l.trans({
+              en: (
+                <span>
+                  <strong>It reaches the servers your page may call (`native.csp`).</strong> Every `https` one is open,
+                  and so is the server a desktop app carries. Any other address answers `NOT_ALLOWED`.
+                </span>
+              ),
+              ko: (
+                <span>
+                  <strong>페이지가 요청할 수 있는 서버(`native.csp`)에 닿습니다.</strong> 모든 `https` 서버와 데스크톱
+                  앱에 든 서버가 열려 있습니다. 그 밖의 주소는 `NOT_ALLOWED`로 끝납니다.
+                </span>
+              ),
+            }),
+            l.trans({
+              en: 'Name another server or program with its port: `csp: { "connect-src": ["http://192.168.0.20:8080"] }`.',
+              ko: '다른 서버나 프로그램은 `csp: { "connect-src": ["http://192.168.0.20:8080"] }`처럼 포트까지 적습니다.',
+            }),
+          ]}
         />
         <NativeFeature
           id="clipboard"
@@ -671,14 +691,14 @@ await opener.openUrl({ url: "tel:+82212345678" });`}
             l.trans({
               en: (
                 <span>
-                  <strong>Other schemes are refused.</strong> `https:`, `mailto:` and `tel:` are open; anything more
-                  goes into `native.openUrls`, or the call answers `NOT_ALLOWED`.
+                  <strong>Another app's scheme is named in `native.openUrls`.</strong> The list replaces the default, so
+                  keep what you still open: `["https://*:*", "mailto:*", "tel:*", "sms:*"]`.
                 </span>
               ),
               ko: (
                 <span>
-                  <strong>다른 스킴은 막혀 있습니다.</strong> `https:`, `mailto:`, `tel:`만 열려 있습니다. 더 필요하면
-                  `native.openUrls`에 적습니다. 적지 않으면 `NOT_ALLOWED`로 끝납니다.
+                  <strong>다른 앱의 스킴은 `native.openUrls`에 적습니다.</strong> 목록이 기본값을 대신하므로, 계속 열
+                  것도 함께 적습니다. 예: `["https://*:*", "mailto:*", "tel:*", "sms:*"]`.
                 </span>
               ),
             }),

@@ -114,12 +114,25 @@ describe("the servers http may reach", () => {
     expect(permissionsOf("http", whole.capabilities?.[0]?.permissions)).toEqual(http("https://api.example.com"));
   });
 
+  test("http answers an app that lists it, and transfers needs no listing of it", () => {
+    const urls = [{ url: "https://*:*" }];
+    const allowed = (setting: Partial<AkanNativeTarget>, id: string) =>
+      permissionsOf(id, build(setting).config.capabilities?.[0]?.permissions);
+    const background: AkanNativeTarget["background"] = ["transfers"];
+    expect(allowed({ background }, "http")).toEqual([{ identifier: "http:default", allow: [] }]);
+    expect(allowed({ background }, "transfers")).toEqual([{ identifier: "transfers:default", allow: urls }]);
+    expect(allowed({ background, plugins: ["http"] }, "http")).toEqual([{ identifier: "http:default", allow: urls }]);
+  });
+
   test("the build says when there is none", () => {
     const warnings = (setting: Partial<AkanNativeTarget>) => build(setting).warnings;
     expect(warnings({ plugins: ["http"], csp: "strict" })).toEqual([
       "Native target 'default': connect-src of native.csp names no server for http, so every request is refused (NOT_ALLOWED).",
     ]);
     expect(warnings({ background: ["transfers"], csp: "connect-src 'self' wss://a.example" })).toEqual([
+      "Native target 'default': connect-src of native.csp names no server for transfers, so every request is refused (NOT_ALLOWED).",
+    ]);
+    expect(warnings({ plugins: ["http"], background: ["transfers"], csp: "strict" })).toEqual([
       "Native target 'default': connect-src of native.csp names no server for http and transfers, so every request is refused (NOT_ALLOWED).",
     ]);
     expect(warnings({ plugins: ["http"] })).toEqual([]);
@@ -149,6 +162,30 @@ describe("the servers http may reach", () => {
     expect(await request(`${listed.url.origin}/away?to=${other.url.origin}/answer`)).toBe("NOT_ALLOWED");
     expect(await request(`${listed.url.origin}/near?to=${listed.url.origin}/end`)).toMatchObject({ data: "listed" });
     expect(seen).toEqual(["listed/answer", "listed/away", "listed/near", "listed/end"]);
+  });
+});
+
+describe("the links that leave the app", () => {
+  const shell = (openUrls?: string[], csp?: AkanNativeTarget["csp"]) => {
+    const { config, warnings } = build({ openUrls, csp });
+    return { schemes: config.security?.shell?.externalSchemes, warnings };
+  };
+
+  test("another app's scheme leaves once native.openUrls names it", () => {
+    expect(shell()).toEqual({ schemes: undefined, warnings: [] });
+    expect(shell(["*"])).toEqual({ schemes: undefined, warnings: [] });
+    expect(shell(["https://*:*", "SMS:*", "maps://*", "maps://seoul"])).toEqual({
+      schemes: ["sms", "maps"],
+      warnings: [],
+    });
+    expect(shell(["sms:*"], false).schemes).toEqual(["sms"]);
+  });
+
+  test("the build says which can not", () => {
+    expect(shell(["sms:*", "file:*", "intent:*"])).toEqual({
+      schemes: ["sms"],
+      warnings: ["Native target 'default': native.openUrls names file:, intent:, and such a link never leaves an app."],
+    });
   });
 });
 

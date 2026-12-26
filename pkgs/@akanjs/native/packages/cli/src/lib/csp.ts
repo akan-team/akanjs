@@ -11,7 +11,8 @@
 // document of its WebView; web deployments that need frame-ancestors set it as a server header.
 
 import { createHash } from "node:crypto";
-import { NEVER_EXTERNAL_SCHEMES } from "../../../core/src/contract.ts";
+import { EXTERNAL_SCHEMES, NEVER_EXTERNAL_SCHEMES } from "../../../core/src/contract.ts";
+import { schemeOf } from "../../../core/src/kernel.ts";
 import { CliError } from "./log.ts";
 
 export type CspDirectives = Record<string, string | string[]>;
@@ -294,6 +295,13 @@ export function injectCspMeta(html: string, policy: string): string {
 /** True when the source index.html brings its own policy (left alone when security.csp is unset). */
 export function hasCspMeta(html: string): boolean {
   return CSP_META.test(html);
+}
+
+/** @internal What `security.shell.externalSchemes` takes for the URL patterns of an opener scope; `never` can not leave an app. */
+export function openSchemes(patterns: readonly string[]): { external: string[]; never: string[] } {
+  const named = [...new Set(patterns.flatMap((pattern) => schemeOf(pattern) ?? []))];
+  const never = named.filter((scheme) => NEVER_EXTERNAL_SCHEMES.includes(scheme));
+  return { external: named.filter((scheme) => !EXTERNAL_SCHEMES.includes(scheme) && !never.includes(scheme)), never };
 }
 
 /**
