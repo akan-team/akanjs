@@ -178,6 +178,7 @@ export class NativeConfig {
         ...DEBUG_SUFFIXES,
         ...(googleServices ? { googleServices: abs(googleServices) } : {}),
         ...(target.android?.autoplay ? { autoplay: true } : {}),
+        ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
     } satisfies Pick<AkanNativeConfig, "ios" | "android">;
   }
