@@ -104,4 +104,15 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "switch", to: "/e" },
     ],
   },
+  "an address written while the page on another server is on its way": {
+    opensOn: "/c",
+    pages: [
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "switch", to: "/d" },
+      { after: 60, does: "shallow", query: "q=1" },
+    ],
+  },
 };

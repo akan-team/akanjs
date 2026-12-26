@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { LaidUnder } from "../client/laidUnder";
 import { VisitorMove } from "../client/visitorMove";
 import { commitWhenDrawn, commitWhenFrameReady, type CsrCommitInput, writeEntry } from "./csrCommit";
-import { isSamePage, landingOf, type ReplacedMove } from "./csrLanding";
+import { isSamePath, landingOf, type ReplacedMove } from "./csrLanding";
 import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPageReadiness } from "./csrPageReadiness";
@@ -66,7 +66,7 @@ const rewriteUnder = (
   if (!options?.shallow || !(pendingNavigation.current || waitingNavigation.current)) return false;
   const from = nav.getCurrentLocation();
   const target = nav.getLocation(href);
-  if (!isSamePage(target, from)) return false;
+  if (!isSamePath(target, from)) return false;
   if (from.href === href) return true;
   const toLocation = { ...target, entryId: from.entryId };
   const scrollTop = pageContentRef.current?.scrollTop ?? 0;

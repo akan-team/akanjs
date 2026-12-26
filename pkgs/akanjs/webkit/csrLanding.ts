@@ -52,10 +52,12 @@ const entryOf = (
 const approachOf = (asked: "push" | "replace", under: string[], from: Location) =>
   under[0] === from.href ? { requested: "push" as const, under: under.slice(1) } : { requested: asked, under };
 
+/** Whether `target` is the page of the same path, though the app may call another server by now. */
+export const isSamePath = (target: Location, page: Location) =>
+  target.pathname === page.pathname && target.pathRoute.path === page.pathRoute.path;
+
 export const isSamePage = (target: Location, page: Location) =>
-  target.pathname === page.pathname &&
-  target.pathRoute.path === page.pathRoute.path &&
-  !CsrServer.isElsewhere(page.entryId);
+  isSamePath(target, page) && !CsrServer.isElsewhere(page.entryId);
 
 export const landingOf = (
   { pageContentRef }: Pick<CsrRefs, "pageContentRef">,
