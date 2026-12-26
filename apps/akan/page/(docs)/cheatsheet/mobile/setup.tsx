@@ -713,8 +713,8 @@ export default page()
         ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
       }),
       l.trans({
-        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` and `sendRaw` work in both.',
-        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 두 경우 모두 됩니다.',
+        en: 'An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close its dialog. `send` and `sendRaw` work in it.',
+        ko: '`desktop.recovery: "reload"`인 앱은 대화상자를 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 됩니다.',
       }),
     ];
 
