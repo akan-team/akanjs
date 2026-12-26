@@ -26,6 +26,8 @@ export default background({
 
 On Android a push that came while the app was not in front reached no page before. In an app with a `push` handler it is kept now.
 
+It ran on the iPhone simulator and an Android emulator, not on a real phone yet.
+
 An app without `background.ts` is built as before.
 
 API-compatible: `background` in `akanjs/client`, `akanjs/client/native/background`, `late` of a push message and `signedOut` of the `akan:auth` event are new.

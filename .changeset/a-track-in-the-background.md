@@ -18,6 +18,8 @@ track.listen("point", (point) => drawPoint(point));
 - Swiping the app away ends the track on an iPhone and not on Android.
 - A browser and the desktops answer `UNSUPPORTED`.
 
+It ran on the iPhone simulator and an Android emulator, not on a real phone yet.
+
 An app that only asks for a place, with `permissions: ["location"]` alone, is built as before: no service and no background mode.
 
 API-compatible: `NativeBackground` takes one more name, `background()` one more handler, and `akanjs/client/native/track` is new.

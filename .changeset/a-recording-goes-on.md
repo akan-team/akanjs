@@ -18,6 +18,8 @@ new MediaRecorder(stream).start(5_000);
 - The camera stops when the app leaves the screen, on both phones.
 - Google asks for a form and a video, Apple for the reason. A release build prints what to prepare.
 
+It ran on an Android emulator, not on a real phone yet, and not on an iPhone at all.
+
 An app that does not name it is built as before.
 
 API-compatible: `NativeBackground` takes one more name.

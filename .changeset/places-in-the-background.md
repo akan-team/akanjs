@@ -28,6 +28,8 @@ await places.set({ places: [{ id: "shop", latitude: 37.5665, longitude: 126.978,
 - The places belong to the person signed in: once they sign out none is watched, and the app sets them again after a sign-in.
 - A browser and the desktops answer `UNSUPPORTED`.
 
+It ran on the iPhone simulator and an Android emulator, not on a real phone yet.
+
 An app that does not name it is built as before.
 
 API-compatible: `NativeBackground` takes one more name, `background()` one more handler, and `akanjs/client/native/places` is new.

@@ -1425,6 +1425,21 @@ export class UserInput extends via((field) => ({
                 ),
               })}
             </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
+                    Android phone.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만 확인했습니다.
+                  </>
+                ),
+              })}
+            </li>
           </ul>
         </Scroll.Slide>
         <Divider />

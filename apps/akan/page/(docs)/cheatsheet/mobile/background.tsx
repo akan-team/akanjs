@@ -120,6 +120,23 @@ export const useEpisode = () => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Fetch the next track while this one plays.</strong> An iPhone keeps the app awake only
+                      while it sounds, so it may fall asleep over a slow network between two tracks. Android waits a
+                      minute.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다음 곡은 앞 곡이 나오는 동안 받아 둡니다.</strong> iPhone은 소리가 나는 동안에만 앱을
+                      깨워 두므로, 곡 사이에 느린 네트워크를 기다리면 앱이 잠들 수 있습니다. Android는 1분을 기다립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Play and pause need no handler.</strong> Without one they act on the element that played
                       last, and so does the seek bar. A call pauses the sound and gives it back.
                     </span>
@@ -180,6 +197,25 @@ export const useEpisode = () => ({
                     <span>
                       <strong>스토어가 이유를 묻습니다.</strong> 릴리스 빌드가 App Review와 Play Console에 적을 내용을
                       출력합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Tried on an iPhone 13 mini with iOS 27:</strong> off the screen the sound played on, and
+                      pause, play and next worked from the lock screen, while a track that ends there and goes on to the
+                      next, and a call in between, were seen on a simulator and an emulator only. On Android it ran on
+                      an emulator.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> 화면을 벗어나도 소리가 이어졌고 잠금
+                      화면의 일시정지, 재생, 다음이 동작했으며, 잠긴 채 곡이 끝나 다음 곡으로 넘어가는 것과 도중에 온
+                      전화는 시뮬레이터와 에뮬레이터에서만 확인했습니다. Android는 에뮬레이터에서 실행했습니다.
                     </span>
                   ),
                 })}
@@ -352,6 +388,22 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
+                      Android phone.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만
+                      확인했습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
@@ -459,14 +511,15 @@ export default background({
                     <span>
                       <strong>One event at a time, 25 seconds each.</strong> The second argument's <code>signal</code>{" "}
                       aborts at 20. An event whose handler fails goes to the next page that listens, a push with{" "}
-                      <code>late: true</code>.
+                      <code>late: true</code>. One may come twice, when the phone ends the app in the middle.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>한 번에 하나씩, 25초까지입니다.</strong> 두 번째 인자의 <code>signal</code>이 20초에
                       중단을 알립니다. 핸들러가 실패한 이벤트는 다음에 듣는 페이지로 가며, 푸시에는{" "}
-                      <code>late: true</code>가 붙습니다.
+                      <code>late: true</code>가 붙습니다. 처리하는 도중에 휴대폰이 앱을 끝내면 같은 이벤트가 두 번 올 수
+                      있습니다.
                     </span>
                   ),
                 })}
@@ -505,6 +558,22 @@ export default background({
                       <strong>디버그 빌드에서 시험합니다.</strong>{" "}
                       <code>await background.run("push", {'{ data: { kind: "chat" } }'})</code>가 핸들러를 실행하고
                       결과와 걸린 시간을 답합니다. 개발 서버에는 이 페이지가 없으니 먼저 앱을 빌드합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet.</strong> It ran on the iPhone simulator and an
+                      Android emulator.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰에서는 아직 시험하지 않았습니다.</strong> iPhone 시뮬레이터와 Android
+                      에뮬레이터에서 실행했습니다.
                     </span>
                   ),
                 })}
@@ -626,6 +695,22 @@ export default background({
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet.</strong> The system's own timing ran on an
+                      Android emulator. The iPhone simulator has none, so there the handler ran by hand.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰에서는 아직 시험하지 않았습니다.</strong> 시스템이 정한 때의 실행은 Android
+                      에뮬레이터에서 확인했습니다. iPhone 시뮬레이터에는 그 기능이 없어 핸들러를 직접 실행했습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
@@ -735,6 +820,22 @@ await track.stop();`}
                     <span>
                       <strong>앱을 밀어서 끄면 iPhone에서는 기록이 끝나고</strong> Android에서는 이어집니다. 앱을 다시
                       켜면 <code>getState()</code>로 아직 기록 중인지 확인합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet.</strong> It ran on the iPhone simulator and an
+                      Android emulator, with a made-up route.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰에서는 아직 시험하지 않았습니다.</strong> iPhone 시뮬레이터와 Android
+                      에뮬레이터가 만든 경로로 실행했습니다.
                     </span>
                   ),
                 })}
@@ -862,6 +963,22 @@ if (permission.always === "granted")
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet.</strong> It ran on the iPhone simulator and an
+                      Android emulator, with made-up positions.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰에서는 아직 시험하지 않았습니다.</strong> iPhone 시뮬레이터와 Android
+                      에뮬레이터가 만든 위치로 실행했습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
@@ -949,6 +1066,22 @@ for (const track of stream.getTracks()) track.stop();`}
                     <span>
                       <strong>이어지는 것은 마이크뿐입니다.</strong> 카메라는 앱이 화면을 떠나면 멈추고, iPhone에서는
                       Web Audio도 멈춥니다. 녹음기에는 스트림을 그대로 줍니다. 전화가 오면 끊깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet.</strong> It ran on an Android emulator. The
+                      iPhone simulator has no microphone, so on an iPhone it has not run at all.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰에서는 아직 시험하지 않았습니다.</strong> Android 에뮬레이터에서 실행했습니다.
+                      시뮬레이터에는 마이크가 없어 iPhone에서는 실행해 본 적이 없습니다.
                     </span>
                   ),
                 })}
