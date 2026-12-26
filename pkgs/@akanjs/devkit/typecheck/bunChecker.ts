@@ -1,9 +1,9 @@
 import { realpath } from "node:fs/promises";
+import { RemovedOptions } from "../lint/removedOptions";
 import { WithheldEnvFile } from "../lint/withheldEnvFile";
 import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { BunCheckOutput } from "./bunCheckOutput";
-import { RemovedOptions } from "./removedOptions";
 import type { TypecheckRecord } from "./typeChecker";
 
 export interface BunRuntime {

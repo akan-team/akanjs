@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { TypecheckRecord } from "../typecheck/typeChecker";
 import { readConfigFile } from "../util/typescript";
-import type { TypecheckRecord } from "./typeChecker";
 
 interface DeclaredOption {
   file: string;

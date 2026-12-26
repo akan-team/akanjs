@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { RemovedOptions } from "../typecheck/removedOptions";
 import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { CommandLine } from "./commandLine";
+import { RemovedOptions } from "./removedOptions";
 import { WithheldEnvFile } from "./withheldEnvFile";
 
 export type LintSeverity = "error" | "warning" | "information" | "hint";
