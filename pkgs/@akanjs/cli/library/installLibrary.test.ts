@@ -3,6 +3,7 @@ import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { isolateEnv, makeCliTempWorkspace, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";
+import { LibraryRunner } from "./library.runner";
 import { LibraryScript } from "./library.script";
 
 const track = tempRoots();
@@ -170,10 +171,18 @@ describe("install-library", () => {
     expect(await Bun.file(path.join(root, "libs/util/common/a.ts")).text()).toContain("mine");
   });
 
-  test("names the libraries there are for one it does not know, and leaves nothing behind", async () => {
-    const { install, status } = await setup();
+  test("names the libraries there are for one it does not know, before it fetches anything", async () => {
+    const { workspace, install, status } = await setup();
+    const isFetch = (args: string[] = []) => ["clone", "ls-remote"].includes(args[0] ?? "");
 
     await expect(install("nosuch")).rejects.toThrow('Akan.js has no library "nosuch"; it has shared and util.');
+    expect(spyOn(workspace, "spawn").mock.calls.filter(([, args]) => isFetch(args))).toEqual([]);
     expect(await status()).toEqual([]);
+  });
+
+  test("knows each library this repository holds", async () => {
+    const libs = path.join(import.meta.dir, "../../../../libs");
+    const held = [...new Bun.Glob("*/package.json").scanSync({ cwd: libs })].map((file) => path.dirname(file));
+    expect(held.toSorted()).toEqual([...LibraryRunner.libraries]);
   });
 });
