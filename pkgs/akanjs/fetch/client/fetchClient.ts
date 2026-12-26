@@ -444,7 +444,7 @@ export class FetchClient {
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
             timeout: option?.timeout ?? endpoint.timeout,
             declaredTimeout: endpoint.timeout,
-            retry: namesCaller(headers, this.#ownOrigin(option)) ? option?.retry : false,
+            retry: namesCaller(headers, !this.#foreign && this.#ownOrigin(option)) ? option?.retry : false,
             idempotencyKey: option?.idempotencyKey,
             keepalive: option?.keepalive,
           });
