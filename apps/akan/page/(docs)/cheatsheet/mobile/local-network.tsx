@@ -9,8 +9,8 @@ export default page()
     const title = lang === "ko" ? "Native: 로컬 네트워크 | Akan.js" : "Native: Local Network | Akan.js";
     const description =
       lang === "ko"
-        ? "매장이나 사무실 안의 서버, 프린터, 기기에 연결하는 앱이 로컬 네트워크 권한을 묻는 방법."
-        : "Ask for the local network in an app that connects to a server, a printer or a device in the same building.";
+        ? "로컬 네트워크 권한을 묻고, 매장이나 사무실 안의 서버, 프린터, 기기를 찾는 방법."
+        : "Ask for the local network, and find a server, a printer or a device in the same building.";
     return (
       <>
         <title>{title}</title>
@@ -58,6 +58,28 @@ export default page()
           ko: "Chrome은 페이지가 로컬 주소에 처음 요청할 때 스스로 묻습니다",
         }),
         state: l.trans({ en: "Chrome's own, else `unknown`", ko: "Chrome의 상태, 그 밖에는 `unknown`" }),
+      },
+    ];
+
+    const findRows = [
+      {
+        call: "`pickService`",
+        works: l.trans({
+          en: "Android 17, Android 13+ with current system updates",
+          ko: "Android 17, 시스템 업데이트를 받은 Android 13 이상",
+        }),
+        needs: l.trans({
+          en: "No permission. The system shows the list, and the app may connect to the one the user picks",
+          ko: "권한이 필요 없습니다. 시스템이 목록을 보여 주고, 앱은 사용자가 고른 서비스에 연결할 수 있습니다",
+        }),
+      },
+      {
+        call: "`discoverServices`",
+        works: "Android, iOS, macOS",
+        needs: l.trans({
+          en: "The user's yes, which it asks for itself. `access: true` for Android 17",
+          ko: "사용자의 허락. 호출하면 스스로 묻습니다. Android 17에는 `access: true`가 필요합니다",
+        }),
       },
     ];
 
@@ -218,6 +240,151 @@ export const useLocalNetwork = () => ({
                         href="https://support.google.com/googleplay/android-developer/answer/16935362"
                         label="Google Play: Local Network policy"
                       />
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="find-a-service" title={l.trans({ en: "Find A Printer Or Server", ko: "프린터나 서버 찾기" })}>
+          <Docs.Title>{l.trans({ en: "Find A Printer Or Server", ko: "프린터나 서버 찾기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Printers, TVs and many servers announce themselves on the network with Bonjour. List the types your
+                    app looks for:
+                  </span>
+                ),
+                ko: (
+                  <span>프린터, TV, 여러 서버는 Bonjour로 네트워크에 자신을 알립니다. 앱이 찾을 종류를 적습니다:</span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  localNetwork: { access: true, services: ["_ipp._tcp"] },
+},`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Try the system's picker first, and show your own list where there is none. The list comes whole each
+                    time a service comes, changes or leaves:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    시스템의 선택 화면을 먼저 쓰고, 없으면 앱의 목록을 보여 줍니다. 서비스가 나타나거나 바뀌거나 사라질
+                    때마다 전체 목록이 옵니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/usePrinters.tsx"
+              code={`"use client";
+import { isAkanNativeError } from "akanjs/client/native";
+import { discoverServices, type LocalService, localNetwork } from "akanjs/client/native/local-network";
+import { useEffect, useState } from "react";
+
+export const usePrinters = () => {
+  const [printers, setPrinters] = useState<LocalService[]>([]);
+  const [hasPicker, setHasPicker] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasPicker) return;
+    return discoverServices("_ipp._tcp", setPrinters, { onError: ({ code }) => setError(code) });
+  }, [hasPicker]);
+  const choose = async () => {
+    try {
+      return await localNetwork.pickService({ type: "_ipp._tcp" });
+    } catch (error) {
+      if (!isAkanNativeError(error, "UNSUPPORTED")) throw error;
+      setHasPicker(false);
+      return null;
+    }
+  };
+  return { choose, printers, error };
+};`}
+            />
+            <Docs.Table
+              columns={[
+                { key: "call", label: l.trans({ en: "Call", ko: "호출" }) },
+                { key: "works", label: l.trans({ en: "Where", ko: "되는 곳" }) },
+                { key: "needs", label: l.trans({ en: "What it needs", ko: "필요한 것" }) },
+              ]}
+              rows={findRows}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A service is</strong> <code>{"{ name, type, host, port, addresses, txt }"}</code>. Connect
+                      to <code>addresses[0]</code> and <code>port</code>; <code>txt</code> holds what the device says
+                      about itself, such as a printer's path.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>서비스는</strong> <code>{"{ name, type, host, port, addresses, txt }"}</code>입니다.{" "}
+                      <code>addresses[0]</code>과 <code>port</code>로 연결하세요. <code>txt</code>에는 프린터의 경로처럼
+                      기기가 스스로 알리는 정보가 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A picker the user closes gives</strong> <code>null</code>. A device without one rejects
+                      with <code>UNSUPPORTED</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>사용자가 선택 화면을 닫으면</strong> <code>null</code>을 받습니다. 선택 화면이 없는
+                      기기에서는 <code>UNSUPPORTED</code>로 거절됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A new type needs a store release.</strong> A type missing from <code>services</code> gives{" "}
+                      <code>NOT_ALLOWED</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>종류를 추가하면 스토어에 새로 올려야 합니다.</strong> <code>services</code>에 없는 종류는{" "}
+                      <code>NOT_ALLOWED</code>입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Windows, Linux and browsers find nothing.</strong> <code>onError</code> gets{" "}
+                      <code>UNSUPPORTED</code>, so let the user type an address there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Windows, Linux, 브라우저에서는 찾을 수 없습니다.</strong> <code>onError</code>가{" "}
+                      <code>UNSUPPORTED</code>를 받으니, 주소를 직접 입력하게 하세요.
                     </span>
                   ),
                 })}

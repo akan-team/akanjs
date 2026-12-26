@@ -58,7 +58,7 @@ export const nativeKeys = {
   msix: ["identity", "publisher"],
   dmg: ["background", "background2x", "window", "iconSize", "textSize", "app", "applications"],
   deepLinks: ["schemes", "domains"],
-  localNetwork: ["access"],
+  localNetwork: ["access", "services"],
   widgets: ["kinds", "liveActivities", "controls", "appGroup", "images"],
   serverUrl: ["debug", "develop", "main"],
   allowedServerOrigins: ["debug", "develop", "main"],

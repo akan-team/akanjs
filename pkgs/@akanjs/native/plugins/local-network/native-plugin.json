@@ -1,14 +1,23 @@
 {
   "id": "local-network",
   "apiVersion": 1,
-  "methods": ["checkPermission", "requestPermission"],
-  "events": [],
+  "methods": ["checkPermission", "requestPermission", "pickService", "startDiscovery", "stopDiscovery"],
+  "events": ["services", "discoveryError"],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": "./src/desktop.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "methods": ["checkPermission", "requestPermission", "startDiscovery", "stopDiscovery"],
+    "unsupported": {
+      "windows": ["startDiscovery", "stopDiscovery"],
+      "linux": ["startDiscovery", "stopDiscovery"]
+    }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
-    "class": "LocalNetworkPlugin"
+    "class": "LocalNetworkPlugin",
+    "methods": ["checkPermission", "requestPermission", "startDiscovery", "stopDiscovery"],
+    "frameworks": ["Network"]
   },
   "android": {
     "sources": ["android/*.kt"],

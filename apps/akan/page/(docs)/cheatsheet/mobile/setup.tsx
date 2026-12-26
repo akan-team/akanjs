@@ -175,10 +175,10 @@ export default page()
       },
       {
         key: "localNetwork",
-        type: "{ access?: boolean }",
+        type: "{ access?: boolean; services?: string[] }",
         desc: l.trans({
-          en: "`access: true` for an app that connects to devices or a server on the same network.",
-          ko: "같은 네트워크의 기기나 서버에 연결하는 앱은 `access: true`로 둡니다.",
+          en: "`access: true` to connect to devices or a server on the same network. `services` lists the types it looks for.",
+          ko: "같은 네트워크의 기기나 서버에 연결하는 앱은 `access: true`로 둡니다. `services`에는 찾을 서비스 종류를 적습니다.",
         }),
       },
       {
@@ -523,8 +523,8 @@ export default page()
           {
             name: "local-network",
             desc: l.trans({
-              en: "Asks whether the app may reach the local network. Brought by `localNetwork`.",
-              ko: "로컬 네트워크를 써도 되는지 묻습니다. `localNetwork`가 가져옵니다.",
+              en: "Asks for the local network and finds printers and servers on it. Brought by `localNetwork`.",
+              ko: "로컬 네트워크 권한을 묻고 그 안의 프린터와 서버를 찾습니다. `localNetwork`가 가져옵니다.",
             }),
             marks: byName,
           },

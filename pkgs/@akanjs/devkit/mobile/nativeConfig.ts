@@ -84,7 +84,7 @@ export class NativeConfig {
         updates: !!updates,
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
-        localNetwork: !!target.localNetwork?.access,
+        localNetwork: !!(target.localNetwork?.access || target.localNetwork?.services?.length),
       },
       granted.plugins,
       [...listed, ...nativePlugins.map((plugin) => plugin.dir)],

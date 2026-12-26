@@ -242,9 +242,9 @@ const nativeFields = [
   },
   {
     key: "localNetwork",
-    type: "{ access?: boolean }",
-    en: "access: true lets the app ask for the local network, to connect to devices or a server on it.",
-    ko: "access: true면 앱이 로컬 네트워크를 요청해 그 안의 기기나 서버에 연결할 수 있습니다.",
+    type: "{ access?: boolean; services?: string[] }",
+    en: "access: true lets the app connect to a device or server on the local network. services lists the types it looks for.",
+    ko: "access: true면 앱이 로컬 네트워크를 요청해 그 안의 기기나 서버에 연결할 수 있습니다. services에는 찾을 서비스 종류를 적습니다.",
   },
   {
     key: "values",

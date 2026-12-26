@@ -331,6 +331,7 @@ export interface LiveActivitiesConfig {
 
 export interface LocalNetworkConfig {
     access?: boolean;
+    services?: string[];
 }
 
 export type NativeValue = NativeValue[] | boolean | number | string | {

@@ -2,8 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { browse, type DiscoveryEvents, parseAddress, parseTxt } from "../src/bonjour.ts";
 import { createDesktopLocalNetwork } from "../src/desktop.ts";
-import { localNetwork } from "../src/index.ts";
+import { discoverServices, localNetwork, type LocalService } from "../src/index.ts";
 
 let host: MockHost | null = null;
 const permissionsBefore = Object.getOwnPropertyDescriptor(navigator, "permissions");
@@ -13,6 +14,15 @@ afterEach(() => {
   if (permissionsBefore) Object.defineProperty(navigator, "permissions", permissionsBefore);
   else Reflect.deleteProperty(navigator, "permissions");
 });
+
+const printer: LocalService = {
+  name: "Shop printer",
+  type: "_ipp._tcp",
+  host: "printer.local",
+  port: 631,
+  addresses: ["192.168.0.20"],
+  txt: { rp: "ipp/print" },
+};
 
 const browserWith = (query: (descriptor: { name: string }) => Promise<unknown>) =>
   Object.defineProperty(navigator, "permissions", { value: { query }, configurable: true });
@@ -63,4 +73,154 @@ describe("local-network", () => {
     expect(await localNetwork.checkPermission()).toEqual({ access: "prompt-with-rationale" });
     expect(await localNetwork.requestPermission().catch((e: { code?: string }) => e.code)).toBe("NOT_ALLOWED");
   });
+
+  test("discoverServices: its own lists alone, and one stop", async () => {
+    const started = Promise.withResolvers<{ id: string; type: string }>();
+    const stopped = Promise.withResolvers<unknown>();
+    let stops = 0;
+    host = installMockHost({
+      platform: "ios",
+      plugins: {
+        "local-network": {
+          methods: {
+            startDiscovery: (args) => started.resolve(args as { id: string; type: string }),
+            stopDiscovery: (args) => {
+              stops++;
+              stopped.resolve(args);
+            },
+          },
+          events: ["services", "discoveryError"],
+        },
+      },
+    });
+    const seen: LocalService[][] = [];
+    const errors: string[] = [];
+    const stop = discoverServices("_ipp._tcp", (services) => seen.push(services), {
+      onError: ({ code }) => errors.push(code),
+    });
+    const { id, type } = await started.promise;
+    expect(type).toBe("_ipp._tcp");
+    host.emit("local-network", "services", { id, services: [printer] });
+    host.emit("local-network", "services", { id: "another", services: [] });
+    host.emit("local-network", "discoveryError", { id, code: "PERMISSION_DENIED", message: "denied" });
+    host.emit("local-network", "discoveryError", { id: "another", code: "INTERNAL", message: "" });
+    expect(seen).toEqual([[printer]]);
+    expect(errors).toEqual(["PERMISSION_DENIED"]);
+    stop();
+    stop();
+    expect(await stopped.promise).toEqual({ id });
+    expect(stops).toBe(1);
+    expect(host.subscriptions("local-network", "services")).toBe(0);
+  });
+
+  test("a type the config does not name, and a browser, are told to onError", async () => {
+    const refusal = () =>
+      new Promise<string>((resolve) => {
+        discoverServices("_ipp._tcp", () => {}, { onError: ({ code }) => resolve(code) });
+      });
+    expect(await refusal()).toBe("UNSUPPORTED");
+    expect(localNetwork.isSupported("pickService")).toBe(false);
+    host = installMockHost({
+      platform: "android",
+      plugins: {
+        "local-network": {
+          methods: {
+            startDiscovery: () => {
+              throw new AkanNativeError("NOT_ALLOWED", "localNetwork.services");
+            },
+          },
+          events: ["services", "discoveryError"],
+        },
+      },
+    });
+    expect(await refusal()).toBe("NOT_ALLOWED");
+  });
+});
+
+describe("local-network on the desktop", () => {
+  const desktop = () => {
+    const running = new Map<string, DiscoveryEvents>();
+    const emitted: unknown[] = [];
+    const owned: (() => unknown)[] = [];
+    const ctx = {
+      window: 2,
+      localServices: ["_ipp._tcp"],
+      emit: (...event: unknown[]) => void emitted.push(event),
+      document: { own: (dispose: () => unknown) => void owned.push(dispose) },
+    } as unknown as DesktopContext;
+    const look = (type: string, events: DiscoveryEvents) => {
+      running.set(type, events);
+      return () => void running.delete(type);
+    };
+    return { running, emitted, owned, ctx, look };
+  };
+
+  test("a discovery tells its own window, and ends with the page", async () => {
+    const { running, emitted, owned, ctx, look } = desktop();
+    const { methods } = createDesktopLocalNetwork("darwin", look);
+    await methods.startDiscovery?.({ id: "a", type: "_ipp._tcp" }, ctx);
+    running.get("_ipp._tcp")?.onServices([printer]);
+    running.get("_ipp._tcp")?.onError(new AkanNativeError("PERMISSION_DENIED", "denied"));
+    expect(emitted).toEqual([
+      ["services", { id: "a", services: [printer] }, { window: 2 }],
+      ["discoveryError", { id: "a", code: "PERMISSION_DENIED", message: "denied" }, { window: 2 }],
+    ]);
+    for (const dispose of owned) dispose();
+    expect(running.size).toBe(0);
+    await methods.startDiscovery?.({ id: "a", type: "_ipp._tcp" }, ctx);
+    await methods.stopDiscovery?.({ id: "a" }, ctx);
+    expect(running.size).toBe(0);
+  });
+
+  test("a type the config does not name, and a system without it, look for nothing", () => {
+    const { running, ctx, look } = desktop();
+    const start = (platform: NodeJS.Platform, type: string) => () =>
+      createDesktopLocalNetwork(platform, look).methods.startDiscovery?.({ id: "a", type }, ctx);
+    expect(start("darwin", "_http._tcp")).toThrow(expect.objectContaining({ code: "NOT_ALLOWED" }));
+    expect(start("linux", "_ipp._tcp")).toThrow(expect.objectContaining({ code: "UNSUPPORTED" }));
+    expect(running.size).toBe(0);
+  });
+
+  test("Bonjour's records: notes with and without a value, addresses of both kinds", () => {
+    const entry = (value: string) => [value.length, ...Buffer.from(value)];
+    expect(parseTxt(new Uint8Array([...entry("rp=ipp/print"), ...entry("a=b=c"), ...entry("flag"), 0]))).toEqual({
+      rp: "ipp/print",
+      a: "b=c",
+      flag: "",
+    });
+    expect(parseAddress(new Uint8Array([16, 2, 0, 0, 192, 168, 0, 20]))).toBe("192.168.0.20");
+    const v6 = [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12];
+    expect(parseAddress(new Uint8Array([28, 30, 0, 0, 0, 0, 0, 0, ...v6, 0, 0, 0, 0]))).toBe("fd00::12");
+  });
+
+  //? Announced and looked for on this computer alone: nothing goes to the network, and macOS asks nobody.
+  test.skipIf(process.platform !== "darwin")(
+    "macOS finds a printer that comes, and tells when it goes",
+    async () => {
+      const type = "_akantest._tcp";
+      const announced = Bun.spawn(["dns-sd", "-lo", "-R", "Shop printer", type, "local", "8931", "rp=ipp/print"], {
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      const waiting = new Map([1, 0].map((count) => [count, Promise.withResolvers<LocalService[]>()]));
+      const failed = Promise.withResolvers<never>();
+      const stop = browse(
+        type,
+        { onServices: (services) => waiting.get(services.length)?.resolve(services), onError: failed.reject },
+        0xffffffff,
+      );
+      const listOf = (count: number) => Promise.race([waiting.get(count)?.promise, failed.promise]);
+      try {
+        expect(await listOf(1)).toEqual([
+          expect.objectContaining({ name: "Shop printer", type, port: 8931, txt: { rp: "ipp/print" } }),
+        ]);
+        announced.kill();
+        expect(await listOf(0)).toEqual([]);
+      } finally {
+        announced.kill();
+        stop();
+      }
+    },
+    30_000,
+  );
 });

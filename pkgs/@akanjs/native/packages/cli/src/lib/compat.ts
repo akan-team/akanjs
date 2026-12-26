@@ -124,6 +124,7 @@ export function nativeApi(
     permissions: [
       ...Object.keys(project.config.permissions),
       ...(project.config.localNetwork?.access ? ["local-network"] : []),
+      ...(project.config.localNetwork?.services ?? []).map((type) => `local-network ${type}`),
     ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     deepLinks: [...project.config.deepLinks.schemes].sort(),
   };

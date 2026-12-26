@@ -35,7 +35,7 @@ import { haptics } from "@akanjs/native/plugins/haptics";
 import { http } from "@akanjs/native/plugins/http";
 import { keepAwake } from "@akanjs/native/plugins/keep-awake";
 import { keyboard } from "@akanjs/native/plugins/keyboard";
-import { localNetwork } from "@akanjs/native/plugins/local-network";
+import { discoverServices, localNetwork } from "@akanjs/native/plugins/local-network";
 import { localNotifications as ln } from "@akanjs/native/plugins/local-notifications";
 import { menu, type MenuClick, type MenuItem } from "@akanjs/native/plugins/menu";
 import { network } from "@akanjs/native/plugins/network";
@@ -1235,6 +1235,21 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     const states = platform === "android" || platform === "web" ? undefined : told[platform];
     assert((states ?? ["granted", "denied", "prompt", "prompt-with-rationale", "unknown"]).includes(access), access);
     return `${access} (${localNetwork.implementation("checkPermission")})`;
+  });
+
+  //? A type the config names would look on the network, and ask the person at a Mac.
+  await check("local services the config does not name", async () => {
+    const { code } = await new Promise<{ code: string }>((resolve) => {
+      const stop = discoverServices("_ipp._tcp", () => {}, {
+        onError: (error) => {
+          stop();
+          resolve(error);
+        },
+      });
+    });
+    const looks = ["android", "ios", "macos"].includes(platform);
+    assert(code === (looks ? "NOT_ALLOWED" : "UNSUPPORTED"), code);
+    return code;
   });
 
   await check("contacts", async () => {

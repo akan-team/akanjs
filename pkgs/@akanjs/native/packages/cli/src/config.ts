@@ -499,6 +499,12 @@ export interface LocalNetworkConfig {
    * Android 17 wants. The page asks with the local-network plugin, which an akan.config.ts brings with this.
    */
   access?: boolean;
+  /**
+   * What the app may look for with `discoverServices` and `pickService`: the types devices announce with Bonjour, such
+   * as "_ipp._tcp" for printers. iOS and macOS want them in the app, so a new one is a store release. On Android 17
+   * `discoverServices` needs `access` too; the system's picker does not.
+   */
+  services?: string[];
 }
 
 export interface DmgConfig {

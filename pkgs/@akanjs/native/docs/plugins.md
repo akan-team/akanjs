@@ -429,7 +429,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
-| `local-network` | ✓(권한) | `checkPermission`·`requestPermission` → `{ access: granted \| denied \| prompt \| prompt-with-rationale \| unknown }` | △ | ✓ | ✓ | ✓ |
+| `local-network` | ✓(권한) | `checkPermission`·`requestPermission` → `{ access: granted \| denied \| prompt \| prompt-with-rationale \| unknown }`, `pickService({ type })` → `LocalService \| null`(Android), `discoverServices(type, onServices, { onError })`(Android·iOS·macOS) | △ | ✓ | ✓ | ✓ |
 
 - **geolocation**
   - WebView의 `navigator.geolocation`
@@ -467,6 +467,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android 17(API 37): target 37 이상인 앱은 `ACCESS_LOCAL_NETWORK`를 허락받기 전에는 로컬 주소로 아무 연결도 못 한다. WebView의 요청도 앱의 권한을 따른다(<https://developer.android.com/privacy-and-security/local-network-permission>). 거부된 TCP 연결은 오류가 아니라 시간 초과로 끝난다. target이 36 이하면 암묵적으로 허용되고 선언도 요청도 하지 말아야 하므로 `granted`를 준다.
   - iOS 14+와 macOS 15+: 네이티브 코드의 첫 로컬 연결에서 시스템이 묻는다. 묻거나 답을 읽는 API가 없어 `unknown`이다. WKWebView의 요청은 예외이고, 시뮬레이터에는 이 기능이 없다(<https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy>).
   - 웹: Chrome의 `local-network` 권한 상태. 묻는 것은 페이지의 첫 요청이다. 이름을 모르는 브라우저는 `unknown`.
+  - `pickService`: Android의 시스템 선택 화면(`DiscoveryRequest.FLAG_SHOW_PICKER`). 고른 서비스에는 권한 없이 연결한다(<https://developer.android.com/reference/android/net/nsd/NsdManager>). T extension 22 미만은 `UNSUPPORTED`인데, `isSupported`는 플랫폼만 보므로 거절을 받아 앱의 목록으로 넘어가야 한다. 컴파일 SDK가 36이라 두 메서드를 이름으로 찾는다.
+  - `discoverServices`: 목록 전체를 준다. 페이지가 만든 id로 묶고, 문서가 떠나면 끝난다. iOS와 Android는 앱이 백그라운드에 있는 동안 멈춘다. Android 17에서는 먼저 권한을 묻고, iOS·macOS에서 거부되면 `PERMISSION_DENIED`를 알린 뒤 허락을 기다린다. macOS는 `dns_sd.h`를 `bun:ffi`로 부른다(`src/bonjour.ts`). Windows(`DnsServiceBrowse`)와 Linux(Avahi)는 아직 없어 `UNSUPPORTED`다.
+  - 종류는 설정 `localNetwork.services`에 있어야 한다. 없으면 어느 플랫폼에서든 `NOT_ALLOWED`다.
+  - Android 에뮬레이터 안에서 보낸 멀티캐스트는 호스트의 실제 네트워크로 나간다. 가짜 서비스는 맥에서 `dns-sd -i lo0 -R`로 알린다(`-lo`로 알린 것은 `NWBrowser`가 보지 못한다).
   - Google Play는 2027-08-25부터 target 37 이상 앱에 이 권한이 필요한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
 - **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
