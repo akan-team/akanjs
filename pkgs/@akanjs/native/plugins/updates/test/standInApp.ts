@@ -46,6 +46,7 @@ const gaveUp: DesktopServerStatus = {
   state: "gaveUp",
   url: null,
   ready: Promise.resolve(false),
+  startedAt: Promise.resolve(null),
   onState: () => () => {},
   session: "this start",
   resume: () => undefined,

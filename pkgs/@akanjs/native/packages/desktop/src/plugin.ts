@@ -195,6 +195,8 @@ export interface DesktopServerStatus {
   readonly state: DesktopServerState;
   /** Its address on this computer, as the page gets it; null until it was started, which is after every setup. */
   readonly url: string | null;
+  /** `url` as soon as it was started. The next run of the app may have another; null when the server cannot start. */
+  readonly startedAt: Promise<string | null>;
   /** Every later change of `state`. Returns an unsubscribe function. */
   onState(listener: (state: DesktopServerState) => void): () => void;
   /** What a migration of its server is recorded under: this run of the app, or the one it goes on from. */

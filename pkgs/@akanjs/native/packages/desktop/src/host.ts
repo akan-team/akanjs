@@ -529,6 +529,7 @@ function serverStarter(host: {
     } catch (error) {
       console.error("[akan-native] the app's server could not start", error);
       serverStatus.settle(false);
+      serverStatus.setUrl(null);
       serverStatus.setState("gaveUp");
       serverAlert(`The app's server cannot start: ${error instanceof Error ? error.message : String(error)}`);
       return { PUBLIC_AKAN_SERVER_URL: "http://127.0.0.1:0" };
