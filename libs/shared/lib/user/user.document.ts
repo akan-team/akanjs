@@ -3,6 +3,7 @@ import {
   AccountIdHolders,
   CacheLock,
   createRefreshSession,
+  DesktopInbox,
   getRefreshSession,
   hashPassword,
   listRefreshSessions,
@@ -120,6 +121,7 @@ export class User extends by(cnst.User) {
 
 export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   static readonly maxDeviceTokens = 20;
+  private afterCommit?: (work: () => Promise<void>) => Promise<void>;
   static override _onSchema(schema: SchemaOf<UserModel, User>) {
     //? `createdAt` follows the field because the finders sort by it; without it SQLite walks every member instead.
     schema.index({ removedAt: 1, phone: 1, createdAt: 1 }, { name: "user_phone" });
@@ -192,11 +194,18 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     await this.User.purgeMany(ended);
     return liveNum;
   }
+  //? A desktop closed before the transaction ends would come back at once, as its token is still there to read.
+  useAfterCommit(afterCommit: (work: () => Promise<void>) => Promise<void>) {
+    this.afterCommit = afterCommit;
+  }
   get accountIdHolders() {
     return new AccountIdHolders(this.User);
   }
   get signChallenge() {
     return new SignChallenge(this.userCache);
+  }
+  get desktopInbox() {
+    return new DesktopInbox(this.userCache);
   }
   signCodeOf(serverSecret: string) {
     return new SignCode(this.userCache, serverSecret);
@@ -264,19 +273,31 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     nextExpiresAt: Date,
     options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device" | "caller"> = {},
   ) {
-    return await rotateRefreshSession(this.userCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
+    try {
+      return await rotateRefreshSession(this.userCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
+    } catch (error) {
+      //? A token used twice signs the account out inside the rotation, past the methods below.
+      if ((error as Error).message !== "shared.error.refreshTokenReuseDetected") throw error;
+      const session = await this.findRefreshSession(refreshTokenHash);
+      if (session?.subject === "user") await this.dropSignedOutDesktops(session.subjectId);
+      throw error;
+    }
   }
   async findRefreshSession(refreshTokenHash: string) {
     return await getRefreshSession(this.userCache, refreshTokenHash);
   }
   async revokeRefreshSession(userId: string, sessionId?: string) {
     await revokeRefreshSessionBySid(this.userCache, "user", userId, sessionId);
+    await this.dropSignedOutDesktops(userId);
   }
   async revokeRefreshSessions(userId: string) {
     await revokeRefreshSessions(this.userCache, "user", userId);
+    await this.dropSignedOutDesktops(userId);
   }
   async revokeRefreshSessionsBut(userId: string, isKept: (session: RefreshSession) => boolean) {
-    return await revokeRefreshSessionsBut(this.userCache, "user", userId, isKept);
+    const revokedIds = await revokeRefreshSessionsBut(this.userCache, "user", userId, isKept);
+    await this.dropSignedOutDesktops(userId);
+    return revokedIds;
   }
   async getAccountId<Throw extends boolean = true>(
     userId: string,
@@ -529,10 +550,51 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     return { ...plainFieldsOf(notiInfo ?? new cnst.NotiInfo()), ...patch };
   }
   private async writeNotiInfo(userId: string, patch: Partial<db.NotiInfo>) {
-    const notiInfo = UserModel.wholeNotiInfo(await this.getNotiInfo(userId), patch);
+    const before = await this.getNotiInfo(userId);
+    const notiInfo = UserModel.wholeNotiInfo(before, patch);
     await this.User.updateOne({ id: userId }, { notiInfo });
+    await this.closeLostDesktops(userId, before?.deviceTokens, notiInfo.deviceTokens);
     const written = await this.getNotiInfo(userId);
     return !!written;
+  }
+  private static desktopTokensOf(deviceTokens: db.DeviceToken[] = []) {
+    return deviceTokens.filter(({ provider }) => provider === "akan").map(({ token }) => token);
+  }
+  private async closeLostDesktops(userId: string, before?: db.DeviceToken[], after?: db.DeviceToken[]) {
+    const kept = new Set(UserModel.desktopTokensOf(after));
+    const lostTokens = UserModel.desktopTokensOf(before).filter((token) => !kept.has(token));
+    if (!lostTokens.length) return;
+    const close = async () => await this.desktopInbox.close(userId, lostTokens);
+    await (this.afterCommit ? this.afterCommit(close) : close());
+  }
+  //? A phone's app takes its own token off, but a desktop's connection lives on the sign-in and ends with it, also when
+  //? the account was removed or restricted by somebody else.
+  private async dropSignedOutDesktops(userId: string) {
+    const stored = (await this.User.findById(userId, { notiInfo: true, removedAt: true }, { withRemoved: true })) as {
+      notiInfo?: db.NotiInfo;
+      removedAt?: unknown;
+    } | null;
+    const { deviceTokens = [] } = UserModel.withRoutableTokens(stored?.notiInfo) ?? {};
+    const desktops = deviceTokens.filter(({ provider }) => provider === "akan");
+    if (!desktops.length) return;
+    const liveIds = new Set((await this.listRefreshSessions(userId)).map(({ id }) => id));
+    const signedOut = desktops.filter(({ sessionId }) => !sessionId || !liveIds.has(sessionId));
+    if (stored?.removedAt) await this.closeLostDesktops(userId, signedOut);
+    else if (signedOut.length)
+      await this.keepDeviceTokens(userId, ({ token }) => !signedOut.some((each) => each.token === token));
+  }
+  async isDesktop(userId: string, token: string) {
+    const user = (await this.User.findById(userId, { status: true, notiInfo: true })) as {
+      status: cnst.UserStatus["value"];
+      notiInfo?: db.NotiInfo;
+    } | null;
+    if (!user || user.status === "restricted") return false;
+    const { deviceTokens = [] } = UserModel.withRoutableTokens(user.notiInfo) ?? {};
+    const desktop = deviceTokens.find(
+      (each) => each.provider === "akan" && DesktopInbox.isSameToken(each.token, token),
+    );
+    //? A session that ran out signs nobody out, so nothing took the token off.
+    return !!desktop && (await this.listRefreshSessions(userId)).some(({ id }) => id === desktop.sessionId);
   }
   async setNotiSetting(userId: string, notiSetting: cnst.NotiSetting["value"]) {
     return await this.notiInfoLock.hold(
@@ -553,7 +615,10 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       return await this.writeNotiInfo(userId, { deviceTokens });
     });
     await this.takeDeviceTokenOffOthers(userId, token);
-    return isWritten;
+    if (provider !== "akan") return isWritten;
+    //? A sign-out that ran meanwhile found no token to drop yet, so the session is asked for once more.
+    await this.dropSignedOutDesktops(userId);
+    return await this.isDesktop(userId, token);
   }
   //? Every visit registers again, so the last holder is remembered and the whole table read only when it was another.
   private async takeDeviceTokenOffOthers(userId: string, token: string) {
@@ -585,14 +650,18 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     const userIds = [...tokensByUser.keys()];
     if (!userIds.length) return;
     await this.notiInfoLock.hold(userIds, async () => {
-      const operations = (await this.listNotiInfos(userIds)).map(({ id, notiInfo }) => {
-        const deadTokens = tokensByUser.get(id) ?? [];
-        const deviceTokens = (notiInfo?.deviceTokens ?? []).filter((each) => !deadTokens.includes(each.token));
+      const notiInfos = await this.listNotiInfos(userIds);
+      const keptOf = (id: string, notiInfo: db.NotiInfo | undefined) =>
+        (notiInfo?.deviceTokens ?? []).filter((each) => !tokensByUser.get(id)?.includes(each.token));
+      const operations = notiInfos.map(({ id, notiInfo }) => {
+        const deviceTokens = keptOf(id, notiInfo);
         return {
           updateOne: { filter: { id }, update: { notiInfo: UserModel.wholeNotiInfo(notiInfo, { deviceTokens }) } },
         };
       });
       await this.User.bulkWrite(operations);
+      for (const { id, notiInfo } of notiInfos)
+        await this.closeLostDesktops(id, notiInfo?.deviceTokens, keptOf(id, notiInfo));
     });
   }
   //? Rows written before tokens carried a provider hold bare strings, which no sender can route. They are dropped

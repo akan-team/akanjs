@@ -270,6 +270,7 @@ export function writeDesktopResources(
       frameless: config.desktop.window.frameless,
       // Windows and Linux register them at startup (packages/desktop/src/deeplinks.ts); macOS has Info.plist.
       deepLinks: config.deepLinks.schemes,
+      localServices: config.localNetwork?.services,
       ...(config.incoming?.documents ? { fileTypes: documentTypes(config.incoming.documents) } : {}),
       // L0: schemes the app adds to what links and the opener may hand to the OS.
       externalSchemes: config.security?.shell?.externalSchemes ?? [],

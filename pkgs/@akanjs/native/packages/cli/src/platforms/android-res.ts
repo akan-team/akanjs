@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAndroidWidgets } from "../lib/android-widgets.ts";
 import { androidIncoming } from "../lib/incoming.ts";
+import { localServicesMeta } from "../lib/local-network.ts";
 import { log } from "../lib/log.ts";
 import { type NativePlugin, pluginFile } from "../lib/native-plugins.ts";
 import type { AndroidManifest, ResolvedConfig } from "../lib/project.ts";
@@ -49,6 +50,7 @@ export function writePluginResources({ res, kotlin, dev, config, plugins }: Plug
       ...(activities.length && has("live-activity")
         ? [`<meta-data android:name="${ACTIVITY_KINDS_META}" android:value="${activities.join(",")}" />`]
         : []),
+      ...localServicesMeta(config.localNetwork),
       ...incoming.application,
     ],
     activity: incoming.activity,

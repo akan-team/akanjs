@@ -174,13 +174,15 @@ export class GroupedQuery {
     };
   }
 
-  #day({ of: path, timeZone, ...fixed }: GroupDay): GroupColumn {
+  #day({ of: path, timeZone: named, ...fixed }: GroupDay): GroupColumn {
     if (!this.#isDate(path)) throw this.#refused(`"${path}" is not a date to group into days`);
     const utcOffset = fixed.utcOffset ?? 0;
     if (!Number.isInteger(utcOffset) || Math.abs(utcOffset) > GroupedQuery.#farthestOffset)
       throw this.#refused(`utcOffset is whole minutes within 14 hours of UTC, not ${utcOffset}`);
-    if (timeZone !== undefined && fixed.utcOffset !== undefined)
+    if (named !== undefined && fixed.utcOffset !== undefined)
       throw this.#refused("days are cut by a timeZone or by a utcOffset, not by both");
+    const appZone = (fixed.utcOffset === undefined && process.env.AKAN_PUBLIC_TIME_ZONE) || undefined;
+    const timeZone = named === undefined ? appZone : named;
     const at = this.#number(path);
     const day = GroupedQuery.#dayMs;
     // `%` keeps the sign of a time before 1970 on both databases, so the day would round towards 1970.

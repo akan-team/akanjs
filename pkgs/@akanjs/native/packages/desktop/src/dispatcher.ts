@@ -88,6 +88,7 @@ export interface HostServices {
   shell?(op: string, args?: Record<string, unknown>): Promise<unknown>;
   onNativeEvent?(type: string, listener: (event: NativeEvent) => void): () => void;
   deepLinkSchemes?: readonly string[];
+  localServices?: readonly string[];
   fileTypes?: readonly FileType[];
   /** security.shell.externalSchemes from shell.json (L0). */
   externalSchemes?: readonly string[];
@@ -225,6 +226,7 @@ function pluginContexts(
             : Promise.reject(new AkanNativeError("UNSUPPORTED", "no native shell")),
         onNativeEvent: (type, listener) => services.onNativeEvent?.(type, listener) ?? (() => {}),
         deepLinkSchemes: services.deepLinkSchemes ?? [],
+        localServices: services.localServices ?? [],
         fileTypes: services.fileTypes ?? [],
         externalSchemes: externalSchemes(services.externalSchemes ?? []),
         openLinks: (args, cwd) => services.openLinks?.(args, cwd),

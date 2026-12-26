@@ -1,9 +1,10 @@
 import { checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
-import { AkanNativeError } from "../../../packages/core/src/index.ts";
+import { AkanNativeError, platform } from "../../../packages/core/src/index.ts";
 import type { PrintOptions } from "./index.ts";
 
 const MARK = "data-akan-native-print";
 const NO_DIALOG_MS = 3000;
+const PICTURES_MS = 5000;
 
 const reset = (rules: Record<string, string>) =>
   Object.entries(rules)
@@ -42,8 +43,10 @@ const ANCESTOR = {
   visibility: "hidden",
 };
 
+//? Android prints the web view's own colour under a page without a background: a dark sheet in night mode.
 const CSS = `@media print{
 [${MARK}="around"]{${reset(ANCESTOR)}}
+:root[${MARK}="around"]{background:#fff!important}
 [${MARK}="around"]::before,[${MARK}="around"]::after,[${MARK}="around"]>:not([${MARK}]){display:none!important}
 [${MARK}="this"]{${reset({ ...UNCLIPPED, position: "relative", visibility: "visible" })}}
 }`;
@@ -81,9 +84,8 @@ function find(element: unknown): Element {
   return found;
 }
 
-/** Leaves only `element` on paper until the returned function is called. */
-export function isolate(element: unknown): () => void {
-  const target = find(element);
+/** Leaves only `target` on paper until the returned function is called. */
+function isolate(target: Element): () => void {
   addStyles();
   const marked: Element[] = [];
   const mark = (el: Element, value: string) => {
@@ -95,6 +97,33 @@ export function isolate(element: unknown): () => void {
   return () => {
     for (const el of marked) el.removeAttribute(MARK);
   };
+}
+
+/**
+ * Until the pictures and fonts of `root` are there. A shell prints what the page has when it is asked, and waits for
+ * nothing; a picture that takes longer than `limitMs` is left out.
+ */
+export async function loaded(root: ParentNode, limitMs = PICTURES_MS): Promise<void> {
+  const images = [...root.querySelectorAll("img")];
+  if (root instanceof HTMLImageElement) images.push(root);
+  const waits: Promise<unknown>[] = [document.fonts.ready];
+  for (const image of images) {
+    //? The engine asks for a lazy picture only near the screen, and printing scrolls nowhere.
+    image.loading = "eager";
+    if (image.complete) continue;
+    waits.push(
+      new Promise((resolve) => {
+        image.addEventListener("load", resolve, { once: true });
+        image.addEventListener("error", resolve, { once: true });
+      }),
+    );
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, limitMs);
+  });
+  await Promise.race([Promise.all(waits), late]);
+  clearTimeout(timer);
 }
 
 function rename(title: string): () => void {
@@ -125,7 +154,12 @@ export function withPrintJob<T extends PrintOptions, R>(
     if (rest.title !== undefined && typeof rest.title !== "string") throw invalidArgs("title must be a string");
     const undo: (() => void)[] = [];
     try {
-      if (element !== undefined && element !== null) undo.push(isolate(element));
+      const target = () => (element === undefined || element === null ? null : find(element));
+      const awaited = target();
+      if (platform !== "web") await loaded(awaited ?? document);
+      //? Asked again: the page may have drawn the element anew by now, and a mark on the old one would print everything.
+      const alone = target();
+      if (alone) undo.push(isolate(alone));
       if (rest.title) undo.push(rename(rest.title));
       return await print(rest);
     } finally {

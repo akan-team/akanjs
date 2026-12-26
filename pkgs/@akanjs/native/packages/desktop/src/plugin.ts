@@ -112,6 +112,8 @@ export interface DesktopContext {
   onNativeEvent(type: string, listener: (event: NativeEvent) => void): () => void;
   /** The app's deep link schemes (deepLinks.schemes in akan-native.config.ts), lowercase. */
   readonly deepLinkSchemes: readonly string[];
+  /** The service types the app may look for on the local network (localNetwork.services). */
+  readonly localServices: readonly string[];
   /** The file types the app opens (native.incoming.documents). */
   readonly fileTypes: readonly FileType[];
   /**

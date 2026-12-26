@@ -43,6 +43,16 @@ impl Job {
   }
 }
 
+/// Where a PDF's page lands on a sheet, both in the printer's dots: (x, y, width, height). Its own size, or smaller where
+/// the sheet needs it, in the middle.
+#[cfg(any(target_os = "windows", test))]
+pub fn fit(page: (f64, f64), sheet: (f64, f64)) -> (i32, i32, i32, i32) {
+  let scale = (sheet.0 / page.0).min(sheet.1 / page.1).min(1.0);
+  let (width, height) = (page.0 * scale, page.1 * scale);
+  let round = |v: f64| v.round() as i32;
+  (round((sheet.0 - width) / 2.0), round((sheet.1 - height) / 2.0), round(width), round(height))
+}
+
 /// (name, is the default) of every printer.
 pub fn printers_answer(printers: &[(String, bool)]) -> String {
   let list: Vec<String> = printers.iter().map(|(name, default)| format!(r#"{{"name":{},"isDefault":{default}}}"#, json::quote(name))).collect();
@@ -78,6 +88,13 @@ mod tests {
     assert!(job(r#"{"paper":{"width":80,"height":200,"margin":40}}"#).is_err());
     assert!(job(r#"{"paper":{"width":80,"margin":0}}"#).is_err());
     assert!(job(r#"{"paper":{"width":"80","height":200,"margin":0}}"#).is_err());
+  }
+
+  #[test]
+  fn a_page_keeps_its_size_or_shrinks_to_the_sheet() {
+    assert_eq!(fit((640.0, 1600.0), (640.0, 1600.0)), (0, 0, 640, 1600));
+    assert_eq!(fit((640.0, 1600.0), (1680.0, 2376.0)), (520, 388, 640, 1600));
+    assert_eq!(fit((2480.0, 3508.0), (1240.0, 3508.0)), (0, 877, 1240, 1754));
   }
 
   #[test]

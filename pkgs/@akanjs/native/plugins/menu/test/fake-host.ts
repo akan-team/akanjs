@@ -2,7 +2,7 @@
 // scripted native shell.
 
 import type { AppInfo } from "../../../packages/core/src/boot.ts";
-import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
+import { createDispatcher, type HostServices } from "../../../packages/desktop/src/dispatcher.ts";
 import type { DesktopPlugin, NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 
 /** A dispatcher around one desktop plugin with a scripted shell. */
@@ -10,6 +10,7 @@ export function fakeHost(
   plugin: DesktopPlugin,
   answer: (op: string, args?: Record<string, unknown>) => unknown = () => null,
   packagedAs?: AppInfo["packagedAs"],
+  services: Partial<HostServices> = {},
 ) {
   const shell: { op: string; args?: Record<string, unknown> }[] = [];
   const emitted: { event: string; data: unknown; windows: number[] }[] = [];
@@ -35,6 +36,7 @@ export function fakeHost(
       listeners.set(type, set.add(listener));
       return () => set.delete(listener);
     },
+    ...services,
   });
   const call = (method: string, args?: unknown, window = 1) =>
     dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: plugin.id, method, args }), window);

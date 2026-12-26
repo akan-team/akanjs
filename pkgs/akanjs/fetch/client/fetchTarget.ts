@@ -1,3 +1,5 @@
+import { getApiPrefix } from "akanjs/base";
+import type { SerializedEndpoint } from "akanjs/signal";
 import { appBuildContract } from "../../common/appBuild";
 import { HttpClient } from "./httpClient";
 import type { ErrorConstructor } from "./remoteError";
@@ -30,6 +32,13 @@ export class FetchTarget {
     this.#wsOptions = { ...this.#wsOptions, ...options };
     this.ws.configure(options);
     for (const ws of this.#originWs.values()) ws.configure(options);
+  }
+
+  baseUrlOf(endpoint: SerializedEndpoint, origin?: string) {
+    if (endpoint.globalPrefix !== false) return origin;
+    const base = (origin ?? this.origin).replace(/\/$/, "");
+    const apiPrefix = getApiPrefix();
+    return base.endsWith(apiPrefix) ? base.slice(0, -apiPrefix.length) : base;
   }
 
   // A socket's URL is fixed, so `FetchPolicy.origin` gets a socket of its own, connected on first use.

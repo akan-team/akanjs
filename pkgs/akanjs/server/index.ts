@@ -246,6 +246,9 @@ export type {
 } from "./routeTypes";
 export { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 export { Semaphore } from "./semaphore";
+export type { SerialPortOptions } from "./serial/serialDevice";
+export { type SerialLineOptions, SerialPort } from "./serial/serialPort";
+export { SerialPortError, type SerialPortErrorCode } from "./serial/serialPortError";
 export type { SessionRefreshHook } from "./sessionRefresh";
 export type { SsrManifest, SsrManifestEntry } from "./shared/ssrTypes";
 export type { CsrHead, CsrHeadHook } from "./web/csrHead";

@@ -1,12 +1,13 @@
+import type { TextData } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import type { SerializedArg } from "akanjs/signal";
 import type { ReactNode } from "react";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import type { TransMessageOption } from "./makePageProto";
 
-type RuntimeTranslate = ((key: string, param?: Record<string, string | number>) => string) & {
-  _: (key: string, param?: Record<string, string | number>) => string;
-  rich: (key: string, param?: Record<string, string | number>) => ReactNode;
+type RuntimeTranslate = ((key: string, param?: TextData) => string) & {
+  _: (key: string, param?: TextData) => string;
+  rich: (key: string, param?: TextData) => ReactNode;
   trans: <Returns extends ReactNode>(
     translation: Record<"en" | "ko" | (string & {}), Returns>,
   ) => Returns extends string ? string : Returns;

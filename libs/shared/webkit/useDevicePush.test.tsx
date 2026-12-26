@@ -4,10 +4,18 @@ import type { PushOff as PushOffClass } from "../../util/webkit/pushOff";
 const originals = { window: globalThis.window, document: globalThis.document };
 
 describe("useDevicePush", () => {
-  const device = { selfId: "" as string, permission: "granted", token: "token-1" as string | null, isDown: false };
+  const device = {
+    selfId: "" as string,
+    isExpired: false,
+    permission: "granted",
+    token: "token-1" as string | null,
+    isDown: false,
+  };
   const kept = new Map<string, string>();
   const told: string[] = [];
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, Set<() => void>>();
+  let revoke: () => void = () => undefined;
+  let forgotten = 0;
   let turnToken: (token: { token: string }) => void = () => undefined;
   let leave: () => void = () => undefined;
   let pushOff: typeof PushOffClass;
@@ -27,21 +35,23 @@ describe("useDevicePush", () => {
     return told.splice(0);
   };
   const on = async (event: string) => {
-    listeners.get(event)?.();
+    for (const listener of listeners.get(event) ?? []) listener();
     await settled();
     return told.splice(0);
   };
 
   beforeEach(async () => {
-    Object.assign(device, { selfId: "me", permission: "granted", token: "token-1", isDown: false });
+    Object.assign(device, { selfId: "me", isExpired: false, permission: "granted", token: "token-1", isDown: false });
+    forgotten = 0;
     kept.clear();
     told.length = 0;
     listeners.clear();
     leave = () => undefined;
     const target = {
       visibilityState: "visible",
-      addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
-      removeEventListener: (name: string) => listeners.delete(name),
+      addEventListener: (name: string, listener: () => void) =>
+        listeners.set(name, (listeners.get(name) ?? new Set()).add(listener)),
+      removeEventListener: (name: string, listener: () => void) => listeners.get(name)?.delete(listener),
     };
     Object.defineProperty(globalThis, "window", { value: target, configurable: true, writable: true });
     Object.defineProperty(globalThis, "document", { value: target, configurable: true, writable: true });
@@ -57,9 +67,20 @@ describe("useDevicePush", () => {
       },
     }));
     ({ PushOff: pushOff } = await import("../../util/webkit/pushOff"));
-    void mock.module("./cookie", () => ({ getLiveSelf: () => (device.selfId ? { id: device.selfId } : undefined) }));
+    const selfOf = () => (device.selfId ? { id: device.selfId } : undefined);
+    void mock.module("./cookie", () => ({
+      getSelf: selfOf,
+      getLiveSelf: () => (device.isExpired ? undefined : selfOf()),
+    }));
     void mock.module("@libs/util/webkit", () => ({
       PushOff: pushOff,
+      DesktopPush: {
+        forget: async () => await Promise.resolve(void (forgotten += 1)),
+        onRevoked: (listener: () => void) => {
+          revoke = listener;
+          return () => (revoke = () => undefined);
+        },
+      },
       usePushNotification: () => ({
         getPermission: async () => await Promise.resolve(device.permission),
         getToken: async () => await Promise.resolve(device.token ? { token: device.token } : undefined),
@@ -109,6 +130,27 @@ describe("useDevicePush", () => {
     device.permission = "granted";
     expect(await on("visibilitychange")).toEqual(["token-1"]);
     expect(await on("visibilitychange")).toEqual([]);
+  });
+
+  it("gives a desktop's key up when the person signed out, not when their token only ran out", async () => {
+    await open();
+    device.isExpired = true;
+    await on("akan:auth");
+    expect(forgotten).toBe(0);
+    device.selfId = "";
+    await on("akan:auth");
+    expect(forgotten).toBe(1);
+  });
+
+  it("says that a desktop's token is gone, and registers again once the person looks at the app", async () => {
+    await open();
+    revoke();
+    expect(told.splice(0)).toEqual(["none:granted"]);
+    expect(await on("visibilitychange")).toEqual(["token-1"]);
+    await pushOff.keep("me", true);
+    revoke();
+    expect(told.splice(0)).toEqual(["none:granted"]);
+    expect(await on("visibilitychange")).toEqual(["none:granted"]);
   });
 
   it("tries again once the server is back", async () => {

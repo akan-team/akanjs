@@ -100,7 +100,7 @@ export interface AkanNativeAndroidConfig {
   push?: NonNullable<AkanNativeConfig["push"]>["android"];
   /** Media plays with sound without a tap first, as it does on iOS and the desktop: a signage screen. */
   autoplay?: boolean;
-  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37 to try the next. */
+  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37, Android 17. */
   targetSdk?: 36 | 37;
   /** XML at the `<manifest>` level; `${applicationId}` is replaced. */
   manifest?: string[];
@@ -156,8 +156,9 @@ export interface AkanNativeDesktopConfig {
    */
   server?: boolean | AkanNativeDesktopServerConfig;
   /**
-   * `false`: closing the last window hides it and the app goes on, with its `schedule` and its server, until it quits.
-   * Give Windows and Linux a tray icon to bring it back with; on macOS a click on the Dock does. Default true.
+   * `false`: closing the last window hides it and the app goes on, with its `schedule`, its server and the pushes it
+   * gets, until it quits. A click on the Dock, the tray (the `tray` plugin: give Windows and Linux its icon) or a
+   * notification shows it again. By default the app quits with its last window.
    */
   quitOnLastWindowClosed?: boolean;
   /**
@@ -290,6 +291,8 @@ export interface AkanNativeSettings {
    * the id of a lib's plugin that brings outside libraries, which no Android app gets unasked.
    */
   plugins?: string[];
+  /** `access: true` for an app that reaches devices on the network it is on: brings the `local-network` plugin. */
+  localNetwork?: AkanNativeConfig["localNetwork"];
   /**
    * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
    * manifest entries and in an Android library's manifest. Anyone who has the app can read them.

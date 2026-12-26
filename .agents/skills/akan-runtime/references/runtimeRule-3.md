@@ -83,6 +83,8 @@ const config: AppConfig = {
   `appId`, `0.0.1` and `1`.
 - **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
   adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
+- **An app that calls a local network device sets `localNetwork: { access: true }`** and first asks with
+  `localNetwork.requestPermission()`.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or
@@ -181,6 +183,9 @@ const config: AppConfig = {
   on a desktop, `updates.setChannel({ channel })` moves the installed app to another manifest until set back with
   `null` — a server putting a device on a pilot channel — and never to a release older than the one running. A
   release that does not come up is rolled back to the one before.
+- **Push on a desktop comes from the app's own server**: `permissions: ["push"]` brings it, the app holds one
+  connection while it runs, and nothing arrives while it is closed. `desktop.quitOnLastWindowClosed: false` (default
+  `true`) keeps it running with its windows closed.
 - **An unattended screen** — signage, a kiosk — takes `desktop.recovery: "reload"` (a crashed page loads again,
   and the app relaunches when the webview ends), `desktop.window: { fullscreen, skipTaskbar, frameless }`,
   `desktop.screenCapture: "auto"` (Windows answers `getDisplayMedia()` with the first screen, no picker) and
@@ -205,7 +210,7 @@ const config: AppConfig = {
   only, `evaluate`, a trusted `sendKey`, `capture`, and `loadFailed` / `gone` (it reloads, or is rebuilt, by itself;
   the reason is `terminated` on macOS, and `rebuildFailed` when a rebuild failed and the view is closed, to be opened
   again) / `consoleMessage` events. Every method on Windows and Linux, where a visible view also holds the keyboard
-  focus and no `consoleMessage` is sent; macOS 14+ lacks `sendKey`, `setMuted` and `capture`. A view opens only the
+  focus and no `consoleMessage` is sent; macOS 14+ lacks `sendKey` and `setMuted`. A view opens only the
   exact origins `native.desktop.externalView.allowOrigins` lists (none without it), over the calling page's own window:
   its own `allowOrigins` narrow within them, and opening it again while it is open never adds one. Closed, its id opens
   again for any listed origins with the same profile, which belongs to the id. `evaluate` and `initScript` need

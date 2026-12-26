@@ -240,6 +240,7 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    localNetwork?: LocalNetworkConfig;
     incoming?: IncomingConfig;
     appGroup?: string;
     splash?: {
@@ -276,6 +277,7 @@ export interface AppFeatures {
     updates: boolean;
     widgets: boolean;
     liveActivities: boolean;
+    localNetwork: boolean;
     incoming?: boolean;
     documents?: boolean;
 }
@@ -368,6 +370,11 @@ export interface IncomingShareConfig {
 export interface LiveActivitiesConfig {
     kinds: string[];
     frequentUpdates?: boolean;
+}
+
+export interface LocalNetworkConfig {
+    access?: boolean;
+    services?: string[];
 }
 
 export type NativeValue = NativeValue[] | boolean | number | string | {

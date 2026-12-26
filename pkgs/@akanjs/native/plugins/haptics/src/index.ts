@@ -11,8 +11,11 @@ export type NotificationType = "success" | "warning" | "error";
  *
  * A call resolves once the feedback was handed to the system. Devices without haptic hardware
  * (iOS simulator, iPads, most Android tablets and desktop browsers) resolve and feel nothing.
- * Hosts without any haptics API reject UNSUPPORTED: macOS, and browsers without navigator.vibrate
+ * Hosts without any haptics API reject UNSUPPORTED: Windows, Linux, and browsers without navigator.vibrate
  * (Safari, so every iOS browser).
+ *
+ * macOS plays them on a Force Touch trackpad while a finger rests on it. It has three patterns, so some styles feel
+ * alike, and no `vibrate`.
  *
  * impact, notification and selection are UI feedback: on iOS and Android they follow the user's
  * system haptics / touch feedback setting.
