@@ -1,5 +1,6 @@
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import type { IncomingApi, IncomingEvents, IncomingItem } from "./index.ts";
+import { OpenedFiles } from "./openedFiles.ts";
 import { splitSharedText } from "./sharedText.ts";
 
 /** @internal Where the page akanjs answers an installed web app's share with leaves it: a JSON list of `StoredShare`. */
@@ -20,6 +21,7 @@ const listeners = new Set<(data: Record<string, never>) => void>();
 const changed = () => {
   for (const emit of listeners) emit({});
 };
+const opened = new OpenedFiles(changed);
 
 const isStoredShare = (value: unknown): value is StoredShare => {
   if (!value || typeof value !== "object") return false;
@@ -67,31 +69,34 @@ const itemOf = (share: StoredShare): IncomingItem => {
 export const web = defineWebPlugin<IncomingApi, IncomingEvents>({
   methods: {
     async list() {
-      const mine = read().filter((share) => (share.account ?? null) === account);
-      return { items: mine.sort((a, b) => a.at - b.at).map(itemOf), receiving: 0 };
+      opened.watch(() => account);
+      const shared = read().filter((share) => (share.account ?? null) === account);
+      const items = [...shared.map(itemOf), ...(await opened.list(account))];
+      return { items: items.sort((a, b) => a.at - b.at), receiving: opened.receiving };
     },
     async done(args) {
       if (typeof args?.id !== "string" || !args.id)
         throw new AkanNativeError("INVALID_ARGS", "id must be the id of an item");
       const shares = read();
       const left = shares.filter(({ id }) => id !== args.id);
-      if (left.length === shares.length) return;
-      write(left);
+      if (left.length !== shares.length) write(left);
+      else if (!(await opened.done(args.id))) return;
       changed();
     },
     async setAccount(args) {
-      const next = args?.account ?? null;
+      const [before, next] = [account, args?.account ?? null];
+      account = next; // before any wait: a later call must win
       const shares = read();
       const unclaimed = next === null ? [] : shares.filter((share) => share.account === undefined);
       if (unclaimed.length && next !== null) {
         for (const share of unclaimed) share.account = next;
         write(shares);
       }
-      if (next === account && !unclaimed.length) return;
-      account = next;
+      const claimed = next !== null && (await opened.claim(next));
+      if (next === before && !unclaimed.length && !claimed) return;
       changed();
     },
-    //* A browser opens the share's own address, so there is no page to open for it.
+    //* A browser opens the address the manifest names, so there is no page to open for an item.
     takeArrived: async () => ({ count: 0 }),
   },
   events: {

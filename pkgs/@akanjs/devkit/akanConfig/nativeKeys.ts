@@ -62,8 +62,9 @@ export const nativeKeys = {
   dmg: ["background", "background2x", "window", "iconSize", "textSize", "app", "applications"],
   deepLinks: ["schemes", "domains"],
   widgets: ["kinds", "liveActivities", "controls", "appGroup", "images"],
-  incoming: ["page", "share"],
+  incoming: ["page", "share", "documents"],
   incomingShare: ["text", "links", "files", "maxFiles"],
+  incomingDocument: ["name", "mime", "extensions", "role", "uti"],
   serverUrl: ["debug", "develop", "main"],
   allowedServerOrigins: ["debug", "develop", "main"],
 } as const;

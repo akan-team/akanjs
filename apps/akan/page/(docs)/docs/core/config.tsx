@@ -261,9 +261,9 @@ const nativeFields = [
   },
   {
     key: "incoming",
-    type: "{ page, share: { text?, links?, files?, maxFiles? } }",
-    en: "What other apps may share with this one, and the route that shows it. iPhone and Android.",
-    ko: "다른 앱이 이 앱에 공유할 수 있는 것과 그것을 보여 줄 경로입니다. iPhone과 Android에서 동작합니다.",
+    type: "{ page, share?: { text?, links?, files?, maxFiles? }, documents?: { name, mime, extensions?, role?, uti? }[] }",
+    en: "What other apps may share with it (phones), the files it opens (every platform), and the route that shows them.",
+    ko: "다른 앱이 이 앱에 공유할 수 있는 것(iPhone, Android), 이 앱으로 여는 파일(모든 플랫폼), 그것을 보여 줄 경로입니다.",
   },
   {
     key: "appGroup",

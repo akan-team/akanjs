@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { openedType } from "../../../packages/core/src/fileTypes.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { incoming, INCOMING_STORAGE_KEY, splitSharedText } from "../src/index.ts";
 import { takesType } from "../src/sharedText.ts";
@@ -47,6 +48,17 @@ describe("a shared text", () => {
   for (const { accepts, mime, taken } of vectors.types)
     test(`${mime} for ${accepts.join(", ") || "nothing"}`, () => {
       expect(takesType(accepts, mime)).toBe(taken);
+    });
+});
+
+describe("the type of an opened file", () => {
+  const kinds = [
+    { mime: "application/vnd.example.board", extensions: ["board"] },
+    { mime: "image/*", extensions: ["png", "jpg"] },
+  ];
+  for (const { name, reported, type } of vectors.opened)
+    test(`${name} as ${reported || "nothing"}`, () => {
+      expect(openedType(kinds, name, reported)).toBe(type);
     });
 });
 
