@@ -25,30 +25,23 @@ import { ConfiguredSingletons } from "./configuredSingletons";
 import { DiLifecycle } from "./di/diLifecycle";
 import type { StartProblem } from "./di/startCheck";
 import { HostedApps } from "./hosted/hostedApps";
-import { HeldWork } from "./lifecycle/heldWork";
 import { ParentChannel } from "./lifecycle/parentChannel";
+import { ServerStop } from "./lifecycle/serverStop";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
 import { ServerLogging } from "./logging/serverLogging";
 import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
 import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
 import { McpSettings } from "./mcp/mcpSettings";
-import { statementMetrics } from "./metrics/statementMetrics";
 import { OtlpExporter } from "./otlp/otlpExporter";
-import { WebProxyRunner } from "./proxy";
-import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { SignalResolver } from "./resolver";
-import { ApiRouter } from "./routing/apiRouter";
 import { BuiltinRoutes } from "./routing/builtinRoutes";
-import { RouteHosts } from "./routing/routeHosts";
 import { type AkanAppPrepared, ServerListener } from "./routing/serverListener";
-import type { WebSurfaceHold } from "./routing/webSurfaceHold";
 import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
 import { awaitsDevArtifact } from "./serverEnv";
 import { ServerMetrics } from "./serverMetrics";
-import { StoredFiles } from "./web/storedFiles";
-import type { WebRouter } from "./web/webRouter";
+import { WebMount } from "./web/webMount";
 
 /** @internal */
 export interface AkanServerProps extends AkanLibProps {
@@ -88,19 +81,9 @@ export interface AkanServerConsoleInfo {
   adaptorStages: string[][];
 }
 
-const apiOnlyOf = (base: ApiSurface, builtinRoutes: AkanAppPrepared["builtinRoutes"]): AkanAppPrepared => ({
-  ...base,
-  builtinRoutes,
-  renderEnvRoutes: {},
-  hmrHub: null,
-  webProxyRunner: null,
-});
-
 export class AkanServer {
   status: "stopped" | "initializing" | "initialized" | "starting" | "running" | "stopping" = "stopped";
   #prepared: AkanAppPrepared | null = null;
-  #webRouter: WebRouter | null = null;
-  #webHold: { hold: WebSurfaceHold; web: AkanWebConfig } | null = null;
   readonly logger: Logger;
   readonly name: string;
   readonly libs: AkanLib[];
@@ -122,14 +105,14 @@ export class AkanServer {
   shutdownTimeoutMs = ServerConfig.defaultShutdownTimeoutMs();
 
   #di: DiLifecycle;
-  readonly #initTimings = new Map<string, number>();
   readonly #logging: ServerLogging;
   readonly #listener: ServerListener;
-  readonly #heldWork: HeldWork;
   readonly #metrics: ServerMetrics;
   readonly #parent: ParentChannel;
   readonly #builtinRoutes: BuiltinRoutes;
+  readonly #web: WebMount;
   readonly #start: StartGuard;
+  readonly #stop: ServerStop;
   #schedules = true;
   constructor(
     name = "AkanServer",
@@ -147,7 +130,10 @@ export class AkanServer {
     this.name = name;
     this.logger = new Logger(name);
     this.#logging = new ServerLogging(solo, this.logger);
-    this.#start = new StartGuard(this.logger, () => this.#teardown());
+    this.#start = new StartGuard(this.logger, async () => {
+      this.#prepared = null;
+      await this.#stop.run();
+    });
     this.libs = libs;
     this.env = libs.reduce((current, lib) => lib.option.resolveEnv(current), { ...env });
     //? An edge server runs on premises for its own screens and machines: no agent there is one to serve unasked.
@@ -178,17 +164,14 @@ export class AkanServer {
       },
       ...libs,
     );
-    const webRouter = () => this.#webRouter;
+    const webRouter = () => this.#web.router;
     const hosted = HostedApps.from(
       libs.flatMap((lib) => lib.option.getHostedApps()),
       this.logger,
     );
     this.#listener = new ServerListener(this, this.#di, solo, hosted);
-    this.#heldWork = new HeldWork(this, this.#di, this.#listener, this.#logging);
     this.#metrics = new ServerMetrics(this, this.#listener, webRouter);
-    this.#parent = new ParentChannel(this, this.#logging, webRouter, () =>
-      this.#webHold?.hold.pending ? "starting" : (this.#webRouter?.rscWorkerStatus ?? null),
-    );
+    this.#parent = new ParentChannel(this, this.#logging, webRouter, () => this.#web.rscWorkerStatus);
     this.#builtinRoutes = new BuiltinRoutes({
       owner: this,
       di: this.#di,
@@ -196,6 +179,22 @@ export class AkanServer {
       listener: this.#listener,
       metrics: this.#metrics,
       logging: this.#logging,
+    });
+    this.#web = new WebMount({
+      owner: this,
+      di: this.#di,
+      start: this.#start,
+      listener: this.#listener,
+      logging: this.#logging,
+      builtinRoutes: this.#builtinRoutes,
+    });
+    this.#stop = new ServerStop({
+      owner: this,
+      di: this.#di,
+      listener: this.#listener,
+      logging: this.#logging,
+      metrics: this.#metrics,
+      web: this.#web,
     });
   }
   setPrefix(prefix: string) {
@@ -328,10 +327,10 @@ export class AkanServer {
     assertStopped(this.status);
     ServerConfig.assertPrefixClearsBasePaths(this.prefix);
     const start = performance.now();
-    this.#initTimings.clear();
-    const init = () => this.#init(option, listensBeforeWeb);
+    const timings = new Map<string, number>();
+    const init = () => this.#init(option, listensBeforeWeb, timings);
     if (await this.#start.unwound(() => this.#start.stoppedDuring(init))) return this;
-    const stages = [...this.#di.initTimings, ...this.#initTimings].map(([stage, ms]) => `${stage} ${ms.toFixed(1)}`);
+    const stages = [...this.#di.initTimings, ...timings].map(([stage, ms]) => `${stage} ${ms.toFixed(1)}`);
     this.logger.debug(`Initialized in ${(performance.now() - start).toFixed(1)}ms (${stages.join(" · ")})`);
     return this;
   }
@@ -339,6 +338,7 @@ export class AkanServer {
   async #init(
     { routes: initRoutes = true, web }: { routes?: boolean; web?: AkanWebOption },
     listensBeforeWeb: boolean,
+    timings: Map<string, number>,
   ) {
     this.status = "initializing";
     AgentTools.provide(this.#di, this);
@@ -347,82 +347,19 @@ export class AkanServer {
       this.status = "stopped";
       throw error;
     });
-    if (this.#start.stopHeld) return this;
-    if (!initRoutes) {
-      this.#prepared = null;
-      this.status = "initialized";
-      return this;
+    if (this.#start.stopHeld) return;
+    if (initRoutes) {
+      const api = { routes, wsRoutes, routeOptions };
+      const requestedWeb = ServerConfig.narrowWeb(this.web, web);
+      //? Beside the first base build the api listens now, and a request it does not route waits for the artifact.
+      const prepared =
+        listensBeforeWeb && awaitsDevArtifact()
+          ? await this.#web.holdBack(api, requestedWeb)
+          : await this.#web.mount(api, requestedWeb, timings);
+      if (!prepared) return;
+      this.#prepared = prepared;
     }
-    const requestedWeb = ServerConfig.narrowWeb(this.web, web);
-    //? Beside the first base build the api listens now, and a request it does not route waits for the artifact.
-    if (listensBeforeWeb && awaitsDevArtifact()) {
-      const { WebSurfaceHold } = await import("./routing/webSurfaceHold");
-      this.#webHold = { hold: new WebSurfaceHold(), web: requestedWeb };
-      this.#prepared = apiOnlyOf({ routes, wsRoutes, routeOptions }, {});
-      this.status = "initialized";
-      return this;
-    }
-    const prepared = await this.#mountWeb({ routes, wsRoutes, routeOptions }, requestedWeb);
-    if (!prepared) return this;
-    this.#prepared = prepared;
     this.status = "initialized";
-    return this;
-  }
-
-  async #mountWeb(base: ApiSurface, requestedWeb: AkanWebConfig): Promise<AkanAppPrepared | null> {
-    const artifactWaitMs = awaitsDevArtifact()
-      ? await (await import("./hmr/devBaseArtifact")).DevBaseArtifact.arrived({ stopped: () => this.#start.stopHeld })
-      : 0;
-    if (this.#start.stopHeld) return null;
-    if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
-    RouteHosts.declare();
-    CsrOnlyPages.on = false;
-    const storedFiles = StoredFiles.of(base.routes, (route) =>
-      ApiRouter.applyGlobalPrefix(this.prefix, route, base.routeOptions?.[route]),
-    );
-    if (!requestedWeb.ssr) {
-      const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
-      this.web = { ssr: false, csr: !!csrOnly };
-      const apiOnly = apiOnlyOf(base, await this.#builtinRoutes.timed(null, this.#initTimings));
-      if (!csrOnly) {
-        if (requestedWeb.csr)
-          this.logger.warn("AKAN_CSR is on, but this build has no CSR document to serve: serving the api only");
-        else this.logger.debug("web off: serving api only (AKAN_SSR=false, or a build with `web: false`)");
-        return apiOnly;
-      }
-      this.logger.verbose("web on: ssr=false csr=true");
-      return {
-        ...apiOnly,
-        renderEnvRoutes: csrOnly.routes({ storedFiles }),
-        webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
-      };
-    }
-    const webStart = performance.now();
-    const { WebRouter } = await import("./web/webRouter");
-    if (this.#start.stopHeld) return null;
-    const webRouter = await WebRouter.create({
-      web: requestedWeb,
-      upgradeHmrWs: (req, data) => this.#listener.upgradeHmrWs(req, data),
-    });
-    // A build without web artifacts boots the api and warns once rather than restart-looping on the missing file.
-    if (!webRouter) {
-      this.web = { ssr: false, csr: false };
-      this.logger.warn("web off: no build artifact under .akan/artifact; serving api only");
-      return apiOnlyOf(base, await this.#builtinRoutes.timed(null, this.#initTimings));
-    }
-    this.#webRouter = webRouter;
-    this.web = webRouter.web;
-    this.#di.getWebsocketAdaptor()?.onPageDrop?.((drop) => webRouter.invalidateRouteCaches(drop));
-    this.logger.verbose(`web on: ssr=${this.web.ssr} csr=${this.web.csr}`);
-    const { renderEnvRoutes, hmrHub } = await webRouter.initializeRoute({ storedFiles });
-    this.#initTimings.set("web", performance.now() - webStart);
-    return {
-      ...base,
-      builtinRoutes: await this.#builtinRoutes.timed(webRouter, this.#initTimings),
-      renderEnvRoutes,
-      hmrHub,
-      webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
-    };
   }
 
   async listen() {
@@ -436,11 +373,11 @@ export class AkanServer {
     this.status = "starting";
     Logger.role = this.serverMode;
     OtlpExporter.install();
-    if (await this.#start.stoppedDuring(() => this.#logging.startTransport(listen ? this.#webRouter : null)))
+    if (await this.#start.stoppedDuring(() => this.#logging.startTransport(listen ? this.#web.router : null)))
       return this;
     if ((listen || this.#schedules) && (await this.#start.stoppedDuring(() => this.#di.serveAll()))) return this;
     if (listen) this.#logging.startFileLogging(this.serverMode);
-    const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
+    const bound = listen ? this.#listener.listen(listen, this.#web.router, this.#web.hold) : null;
     this.status = "running";
     this.#metrics.start(this.#di.jobQueue());
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
@@ -453,15 +390,15 @@ export class AkanServer {
         bound && {
           ...bound,
           wsPort: this.#listener.wsPort,
-          webPending: this.#webHold?.hold.pending,
+          webPending: this.#web.hold?.pending,
           hostedPaths: this.#listener.hosted?.paths,
           unsignedMcp: this.mcpRouter?.unsigned,
         },
       );
     sendReady();
     if (bound) void this.#listener.hosted?.restore();
-    if (bound && this.#webHold) {
-      if (await this.#start.stoppedDuring(() => this.#attachWeb())) return this;
+    if (bound && this.#web.hold) {
+      if (await this.#start.stoppedDuring(() => this.#web.attach())) return this;
       sendReady();
     }
     if (this.#schedules) await this.#di.startBackups(() => this.status === "running");
@@ -475,27 +412,6 @@ export class AkanServer {
     return this;
   }
 
-  async #attachWeb() {
-    const held = this.#webHold;
-    const base = this.#prepared;
-    if (!held || !base) return;
-    const start = performance.now();
-    this.#initTimings.clear();
-    try {
-      const prepared = await this.#mountWeb(base, held.web);
-      if (!prepared || this.#start.stopHeld) return;
-      this.#prepared = prepared;
-      this.#listener.attachWeb(prepared, this.#webRouter);
-      this.#logging.attachWeb(this.#webRouter);
-      held.hold.open();
-    } catch (error) {
-      held.hold.fail(error instanceof Error ? error.message : String(error));
-      throw error;
-    }
-    const stages = [...this.#initTimings].map(([stage, ms]) => `${stage} ${ms.toFixed(1)}`);
-    this.logger.debug(`Web surface attached in ${(performance.now() - start).toFixed(1)}ms (${stages.join(" · ")})`);
-  }
-
   /**
    * `listen: false` serves no HTTP and still runs the internals, as a batch replica does; `schedules: false` runs
    * none of them (init, interval, cron, queue workers), as a test or a script wants.
@@ -505,7 +421,7 @@ export class AkanServer {
     const isNoListenCommand = process.env.AKAN_COMMAND_TYPE === "script" || process.env.AKAN_COMMAND_TYPE === "console";
     const shouldListen = (listen ?? !isNoListenCommand) && this.serverMode !== "batch";
     //? Before init: once an adaptor listens for `message`, Bun emits `disconnect` at the close only to listeners there.
-    if (shouldListen || !isNoListenCommand) this.#parent.register(this.#heldWork.stopTold);
+    if (shouldListen || !isNoListenCommand) this.#parent.register(this.#stop.told);
     await this.#initialize({ routes: shouldListen, web }, shouldListen);
     if (this.#parent.gone || this.status !== "initialized") return this;
     if (shouldListen) return this.listen();
@@ -527,42 +443,7 @@ export class AkanServer {
   stop(): Promise<void> {
     return this.#start.stop(() => this.status === "running" || this.status === "initialized");
   }
-
-  async #teardown() {
-    if (this.status === "stopped") return;
-    const now = performance.now();
-    this.#heldWork.begin();
-    try {
-      this.logger.info("Shutting down gracefully...");
-      this.status = "stopping";
-      this.#metrics.stop();
-      this.#di.getWebsocketAdaptor()?.clearEventHandler();
-      await this.#webHold?.hold.settle("the server stopped before the first base build finished");
-      this.#webHold = null;
-      await this.#heldWork.settle();
-
-      this.#webRouter?.dispose();
-      this.#webRouter = null;
-      await statementMetrics.planCheck?.flush();
-      await this.#heldWork.cleanUp();
-      this.#prepared = null;
-      this.status = "stopped";
-      this.logger.info(`Shutdown completed successfully in ${Math.round(performance.now() - now)}ms`);
-    } catch (error) {
-      //? The failure line that reaches the gateway: logging closes below, before a caller could log its own.
-      this.logger.error(`Error during shutdown: ${error instanceof Error ? error.message : String(error)}`);
-      this.status = "stopped";
-      throw error;
-    } finally {
-      const flushMs = Math.min(OtlpExporter.shutdownBudgetMs, this.#heldWork.flushMs);
-      await OtlpExporter.shutdown(ServerConfig.exportFlushBudgetMs(now, flushMs));
-      // Last, so the lines above still have a hub — and in ndjson mode a stdout — to reach.
-      await this.#logging.stop();
-    }
-  }
 }
-
-type ApiSurface = Pick<AkanAppPrepared, "routes" | "routeOptions" | "wsRoutes">;
 
 const assertStopped = (status: AkanServer["status"], what?: string) => {
   if (status === "stopped") return;
