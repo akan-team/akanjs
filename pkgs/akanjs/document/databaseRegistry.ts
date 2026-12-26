@@ -67,6 +67,9 @@ export class DatabaseRegistry {
       throw new DocumentDeclarationError("notRegistered", `No database document model info for ${refName}`);
     return info as AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel;
   }
+  static getDatabases(): DatabaseModel[] {
+    return [...DatabaseRegistry.#database.values()];
+  }
   static setScalar(refName: string, Model: DatabaseCls) {
     DatabaseRegistry.#scalar.set(refName, Model);
   }

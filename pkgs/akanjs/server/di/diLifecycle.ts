@@ -421,6 +421,16 @@ export class DiLifecycle {
     throwStageFailures("schedule", failures, internals.length);
   }
 
+  async startBackups(isRunning: () => boolean) {
+    if (!process.env.AKAN_BACKUP_SCHEDULE?.trim()) return;
+    const { BackupSchedule } = await import("../ops/backupSchedule");
+    const backups = await BackupSchedule.prepare({
+      scheduler: this.#getScheduler(),
+      getAdaptor: (refName) => this.getAdaptor(refName),
+    });
+    if (isRunning()) backups?.register();
+  }
+
   async runSchedulerInit() {
     await this.#getScheduler()._runInit();
   }

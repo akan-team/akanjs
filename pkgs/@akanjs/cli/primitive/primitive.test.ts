@@ -601,7 +601,7 @@ export class NoteService extends serve(db.note, ({ use, service }) => ({})) {
         "export class Task extends by(cnst.Task) {\n  // any → archived.\n  archive() {\n    return this;\n  }\n}",
       );
       expect(await module.readFile("task.service.ts")).toContain(
-        "  async archive(taskId: string) {\n    const task = await this.getTask(taskId);\n    return await task.archive().save();\n  }",
+        "  async archive(taskId: string) {\n    const task = await this.getTask(taskId);\n    return await task.archive().save({ refuseOverwrite: true });\n  }",
       );
       const signal = await module.readFile("task.signal.ts");
       expect(signal).toContain('import { Staff } from "@apps/demo/srvkit";\nimport { ID } from "akanjs/base";');
@@ -650,7 +650,7 @@ describe("Task Signal", () => {
         [
           "    return await this.transaction(async () => {",
           "      const task = await this.getTask(taskId);",
-          "      await task.archive().save();",
+          "      await task.archive().save({ refuseOverwrite: true });",
           "      await this.noteService.touchNote(task.id);",
           "      await this.afterCommit(() => this.noteService.sendArchived(task));",
           "      return task;",

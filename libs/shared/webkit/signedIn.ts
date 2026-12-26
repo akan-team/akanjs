@@ -1,5 +1,6 @@
 import { withRedirectQuery } from "@libs/shared/common";
-import { getSelf } from "./cookie";
+import { getLiveSelf } from "./cookie";
+import { SignOutPress } from "./signOutPress";
 
 interface SignedInOption {
   path?: string;
@@ -8,7 +9,8 @@ interface SignedInOption {
 
 export const signedIn = (option: string | SignedInOption = "/signin") => {
   const { path, unauthorize = "/signin" } = typeof option === "string" ? { unauthorize: option } : option;
-  getSelf({
-    unauthorize: path && unauthorize !== "notFound" ? withRedirectQuery(unauthorize, { redirect: path }) : unauthorize,
+  const redirect = SignOutPress.returnTo(path);
+  getLiveSelf({
+    unauthorize: redirect && unauthorize !== "notFound" ? withRedirectQuery(unauthorize, { redirect }) : unauthorize,
   });
 };

@@ -1,7 +1,14 @@
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { EndpointCacheControl, serve, ServiceModel } from "akanjs/service";
+import {
+  EndpointCacheControl,
+  PageCacheControl,
+  type PageCacheDrop,
+  serve,
+  ServiceModel,
+  WebsocketAdaptorRole,
+} from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
 import { HostContext } from "../signal/hostContext";
@@ -50,7 +57,14 @@ const crossItemDatabase = DatabaseRegistry.buildModel(
 
 export class CrossItemService extends serve(crossItemDatabase, ({ plug }) => ({
   endpointCache: plug(EndpointCacheControl),
-})) {}
+  pageCache: plug(PageCacheControl),
+  websocket: plug(WebsocketAdaptorRole),
+})) {
+  readonly droppedPages: PageCacheDrop[] = [];
+  override async onInit() {
+    this.websocket.onPageDrop?.((drop) => this.droppedPages.push(drop));
+  }
+}
 export const crossItemServiceModel = ServiceModel.fromModel(CrossItemService, crossItemConstant, crossItemDatabase);
 
 class CrossItemInternal extends internal(crossItemServiceModel, () => ({})) {}
@@ -77,6 +91,17 @@ export class CrossItemEndpoint extends endpoint(crossItemServiceModel, (builder)
       const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
       return crossItemService.endpointCache.invalidate("crossSlowAnswer", args ?? undefined);
     }),
+  dropCrossPages: builder
+    .mutation(Boolean, { guards: [Public] })
+    .body("tag", String)
+    .exec(function (tag) {
+      const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
+      return crossItemService.pageCache.invalidate({ tags: [tag] });
+    }),
+  droppedCrossPages: builder.query([String], { guards: [Public] }).exec(function () {
+    const { crossItemService } = this as unknown as { crossItemService: CrossItemService };
+    return crossItemService.droppedPages.map((drop) => JSON.stringify(drop));
+  }),
   crossHostRole: builder
     .query(String, { guards: [Public] })
     .with(HostContext)
