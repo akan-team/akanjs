@@ -465,6 +465,14 @@ describe("desktop plugin modules", () => {
   });
 });
 
+describe("the sample", () => {
+  test("bundles minified, as a release build does", async () => {
+    const entry = join(import.meta.dir, "../../../examples/sample/src/main.tsx");
+    const { logs } = await Bun.build({ entrypoints: [entry], target: "browser", minify: true, throw: false });
+    expect(logs.map(String)).toEqual([]);
+  });
+});
+
 describe("command flags", () => {
   test("unknown flags are errors, not ignored", async () => {
     const { checkFlags, parseArgs } = await import("../src/lib/args.ts");
