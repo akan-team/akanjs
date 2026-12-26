@@ -156,9 +156,18 @@ function Open-NotificationCenter([string]$how) {
   }
 }
 
+# On a small screen the open calendar leaves the notifications above it one line, and Windows remembers that it is open.
+function Close-Calendar {
+  $open = Find-Shown (New-Match ([Windows.Automation.AutomationElement]::NameProperty) 'Collapse Calendar')
+  if (-not $open) { return }
+  Click-Middle $open | Out-Null
+  Start-Sleep -Milliseconds 600
+}
+
 # The center shows one notification of an app and "+2 notifications" for the others. Of two that came at once, which one
 # that is differs from run to run.
 function Open-Groups {
+  Close-Calendar
   foreach ($window in Get-Shown | Where-Object { $_.Current.ClassName -match 'CoreWindow|ControlCenter' }) {
     $window.FindAll($within, [Windows.Automation.Condition]::TrueCondition) |
       Where-Object { $_.Current.Name -match '^\+\d+ notification' } | Select-Object -First 1 | ForEach-Object {
@@ -180,25 +189,46 @@ function Find-Notification([string]$text) {
   throw $last
 }
 
-# A field or a button of the notification `title`. The notification center folds it: an arrow beside the title opens it.
+# Finds it as a person would who then clicks in it: in view, and asked for again once it stands still.
+function Show-Notification([string]$title) {
+  Find-Notification $title | Out-Null
+  Close-Calendar
+  Start-Sleep -Milliseconds 600
+}
+
+# Everything in the notification around `$said`, its title: each one in the center has a button that clears it alone.
+function Get-Parts($window, $said) {
+  $clears = New-Match ([Windows.Automation.AutomationElement]::NameProperty) 'Clear this notification'
+  $around = $said
+  do {
+    $around = [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($around)
+    if (-not $around -or [Windows.Automation.Automation]::Compare($around, $window)) { $around = $window; break }
+  } until ($around.FindFirst($within, $clears))
+  return $around.FindAll($within, [Windows.Automation.Condition]::TrueCondition)
+}
+
+# A field or a button of the notification `title`. The center folds it: an arrow beside its time opens it.
 function Find-Part([string]$title, $kind, [string]$name) {
   $says = New-Match ([Windows.Automation.AutomationElement]::NameProperty) $title
-  $type = [Windows.Automation.AutomationElement]::ControlTypeProperty
-  $isButton = New-Match $type ([Windows.Automation.ControlType]::Button)
+  $seen = 'nothing'
   $until = (Get-Date).AddSeconds(8)
   do {
     foreach ($window in Get-Shown) {
       try {
-        if (-not $window.FindFirst($within, $says)) { continue }
-        $found = $window.FindAll($within, (New-Match $type $kind)) | Where-Object { -not $name -or $_.Current.Name -eq $name } | Select-Object -First 1
+        $said = $window.FindFirst($within, $says)
+        if (-not $said) { continue }
+        $parts = Get-Parts $window $said
+        $found = $parts | Where-Object { $_.Current.ControlType.Id -eq $kind.Id -and (-not $name -or $_.Current.Name -eq $name) } | Select-Object -First 1
         if ($found) { return $found }
-        $arrow = $window.FindAll($within, $isButton) | Where-Object { $_.Current.Name -match '^(Expand|See more|Show more)' } | Select-Object -First 1
+        $seen = ($parts | Select-Object -First 40 | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)'" }) -join ', '
+        # In full: "Expand Calendar" is a button of the same window.
+        $arrow = $parts | Where-Object { $_.Current.Name -like '*Expand this notification*' } | Select-Object -First 1
         if ($arrow) { Click-Middle $arrow | Out-Null }
-      } catch { }
+      } catch { $seen = "$_" }
     }
     Start-Sleep -Milliseconds 600
   } while ((Get-Date) -lt $until)
-  throw "the notification '$title' has no $($kind.ProgrammaticName) '$name'. The windows:`n     $(Get-Windows)"
+  throw "the notification '$title' has no $($kind.ProgrammaticName) '$name'. In it: $seen. The windows:`n     $(Get-Windows)"
 }
 
 # A PC that nobody used yet asks for its owner's privacy settings, over the whole screen and before there is a taskbar.
@@ -237,8 +267,17 @@ function Close-FirstQuestions {
   throw "no taskbar after 120 s; done: $($done -join ', '). The windows:`n     $(Get-Windows)"
 }
 
+# What is out of view has an empty box, without a middle, and what slides in has another box a moment later.
 function Click-Middle($element) {
-  $box = $element.Current.BoundingRectangle
+  $box = $null
+  $until = (Get-Date).AddSeconds(3)
+  do {
+    $before = $box
+    $box = $element.Current.BoundingRectangle
+    if (-not $box.IsEmpty -and $box -eq $before) { break }
+    Start-Sleep -Milliseconds 150
+  } while ((Get-Date) -lt $until)
+  if ($box.IsEmpty) { throw "'$($element.Current.Name)' is out of view" }
   $x = [int]($box.X + $box.Width / 2)
   $y = [int]($box.Y + $box.Height / 2)
   [Person]::Click($x, $y)
@@ -260,16 +299,13 @@ function Invoke-Act {
     'package' { return [Person]::PackageOf([int]$asked.one) }
     'callToastClass' { [Person]::CallToastClass($asked.one, $asked.two); return 'called' }
     'click' {
-      Find-Notification $asked.one | Out-Null
-      # A banner and the center slide in: it is asked again where it is once it stands still.
-      Start-Sleep -Milliseconds 600
+      Show-Notification $asked.one
       return Click-Middle (Find-OnScreen $asked.one 2)
     }
     'press' {
       # "Reply=On my way": this text into its field first.
       $button, $text = $asked.two -split '=', 2
-      Find-Notification $asked.one | Out-Null
-      Start-Sleep -Milliseconds 600
+      Show-Notification $asked.one
       if ($text) {
         Click-Middle (Find-Part $asked.one ([Windows.Automation.ControlType]::Edit)) | Out-Null
         [Windows.Forms.SendKeys]::SendWait($text)

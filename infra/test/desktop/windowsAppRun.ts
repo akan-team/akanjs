@@ -181,6 +181,8 @@ export abstract class WindowsAppRun {
     await this.running();
     const permission = await this.page.ask("local-notifications", "requestPermission");
     console.info(`   permission: ${JSON.stringify(permission)}`);
+    //? What a failed step left behind would stand above this one's, or hide it in a group.
+    await this.page.ask("local-notifications", "removeAllDelivered", {});
     await this.page.ask("local-notifications", "schedule", normalizeSchedule({ notifications }, Date.now()));
   }
 
