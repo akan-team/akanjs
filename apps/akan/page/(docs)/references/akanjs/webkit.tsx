@@ -98,8 +98,8 @@ export default page()
         name: "useStoreReview",
         href: "#useStoreReview",
         desc: l.trans({
-          en: "Asks for a review in the App Store's own sheet, and opens the app's store page.",
-          ko: "App Store의 리뷰 창으로 리뷰를 부탁하고, 앱의 스토어 페이지를 엽니다.",
+          en: "Asks for a review in the store's own sheet, and opens the app's store page.",
+          ko: "스토어의 리뷰 창으로 리뷰를 부탁하고, 앱의 스토어 페이지를 엽니다.",
         }),
       },
       {
@@ -677,6 +677,14 @@ export default page()
         }),
       },
       {
+        key: "microsoftStoreId",
+        type: "string",
+        desc: l.trans({
+          en: "The app's Store ID in Partner Center, such as `9WZDNCRFHVJL`, for the store page on Windows.",
+          ko: "Partner Center에 있는 앱의 Store ID입니다(예: `9WZDNCRFHVJL`). Windows에서 스토어 페이지를 열 때 씁니다.",
+        }),
+      },
+      {
         key: "ask",
         type: "() => Promise<unknown>",
         desc: l.trans({
@@ -697,15 +705,15 @@ export default page()
       {
         name: "openStorePage()",
         desc: l.trans({
-          en: "Opens the App Store's page for writing a review, or the app's Google Play page. Answers `{ opened }`.",
-          ko: "App Store의 리뷰 쓰기 페이지나 앱의 Google Play 페이지를 열고 `{ opened }`로 답합니다.",
+          en: "Opens the store where a review is written, on Android the app's Google Play page. Answers `{ opened }`.",
+          ko: "스토어의 리뷰 쓰기 화면을, Android에서는 앱의 Google Play 페이지를 열고 `{ opened }`로 답합니다.",
         }),
       },
       {
         name: "canOpenStorePage",
         desc: l.trans({
-          en: "`false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.",
-          ko: "브라우저, Windows, Linux에서, 그리고 `appStoreId` 없는 Apple 기기에서 `false`입니다. 이때 버튼을 숨깁니다.",
+          en: "`false` in a browser, on Linux, and on Apple devices or Windows without that store's ID: hide the button.",
+          ko: "브라우저와 Linux에서, 그리고 그 스토어의 ID가 없는 Apple 기기와 Windows에서 `false`입니다. 이때 버튼을 숨깁니다.",
         }),
       },
     ];
@@ -2065,8 +2073,8 @@ await purchaseProduct("pro_yearly", {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "`useStoreReview` asks for a review without leaving the app, in the sheet iOS draws. Elsewhere `askForReview` answers `{ asked: false }` and does nothing, so a shared page may call it anywhere.",
-                ko: "`useStoreReview`는 앱을 떠나지 않고 iOS가 그리는 창으로 리뷰를 부탁합니다. 다른 곳에서 `askForReview`는 아무 일도 하지 않고 `{ asked: false }`로 답하므로, 함께 쓰는 페이지에서 그대로 불러도 됩니다.",
+                en: "`useStoreReview` asks for a review without leaving the app, in the sheet the store draws: on iOS, and on Windows in an app from the Microsoft Store. Elsewhere `askForReview` answers `{ asked: false }` and does nothing, so a shared page may call it anywhere.",
+                ko: "`useStoreReview`는 앱을 떠나지 않고 스토어가 그리는 창으로 리뷰를 부탁합니다. iOS에서, 그리고 Windows에서는 Microsoft Store에서 받은 앱에서 됩니다. 다른 곳에서 `askForReview`는 아무 일도 하지 않고 `{ asked: false }`로 답하므로, 함께 쓰는 페이지에서 그대로 불러도 됩니다.",
               })}
             </div>
             <code className={chip}>{'import { useStoreReview } from "akanjs/webkit";'}</code>
@@ -2101,7 +2109,10 @@ interface RateButtonProps {
   className?: string;
 }
 export const RateButton = ({ className }: RateButtonProps) => {
-  const { canOpenStorePage, openStorePage } = useStoreReview({ appStoreId: "1234567890" });
+  const { canOpenStorePage, openStorePage } = useStoreReview({
+    appStoreId: "1234567890",
+    microsoftStoreId: "9WZDNCRFHVJL",
+  });
   if (!canOpenStorePage) return null;
   return (
     <button
@@ -2122,14 +2133,14 @@ export const RateButton = ({ className }: RateButtonProps) => {
                     <span>
                       <strong>Add the plugin to the native app.</strong> Name it with{" "}
                       <code>native: {'{ plugins: ["store-review"] }'}</code> in <code>akan.config.ts</code>. The store
-                      page needs no plugin.
+                      page needs no plugin, except on Windows, where the browser shows it without one.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>네이티브 앱에 플러그인을 넣습니다.</strong> <code>akan.config.ts</code>에{" "}
                       <code>native: {'{ plugins: ["store-review"] }'}</code>로 적습니다. 스토어 페이지를 여는 데에는
-                      플러그인이 필요 없습니다.
+                      플러그인이 필요 없지만, Windows에서는 플러그인이 없으면 브라우저로 열립니다.
                     </span>
                   ),
                 })}
@@ -2159,8 +2170,8 @@ export const RateButton = ({ className }: RateButtonProps) => {
                       <strong>
                         <code>asked</code> is not a review.
                       </strong>{" "}
-                      No store tells whether the sheet was shown or what came of it. A development build always shows
-                      it, TestFlight never does.
+                      No store tells what came of the sheet, and Apple not even whether it was shown. A development
+                      build for iOS always shows it, TestFlight never does.
                     </span>
                   ),
                   ko: (
@@ -2168,8 +2179,8 @@ export const RateButton = ({ className }: RateButtonProps) => {
                       <strong>
                         <code>asked</code>는 리뷰를 받았다는 뜻이 아닙니다.
                       </strong>{" "}
-                      창이 떴는지, 리뷰를 남겼는지는 어느 스토어도 알려 주지 않습니다. 개발 빌드에서는 늘 뜨고
-                      TestFlight에서는 뜨지 않습니다.
+                      리뷰를 남겼는지는 어느 스토어도 알려 주지 않고, Apple은 창이 떴는지도 알려 주지 않습니다. iOS 개발
+                      빌드에서는 늘 뜨고 TestFlight에서는 뜨지 않습니다.
                     </span>
                   ),
                 })}

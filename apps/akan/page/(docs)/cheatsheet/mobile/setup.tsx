@@ -534,8 +534,8 @@ export default page()
           {
             name: "store-review",
             desc: l.trans({
-              en: "The App Store's review sheet on iOS, called with `useStoreReview`.",
-              ko: "iOS에 App Store 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
+              en: "The store's review sheet, on iOS and in an app from the Microsoft Store. Called with `useStoreReview`.",
+              ko: "iOS와 Microsoft Store에서 받은 앱에 스토어의 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
             }),
             marks: byName,
           },

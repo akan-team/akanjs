@@ -483,7 +483,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 기능 | 단계 | iOS | Android |
 |---|---|---|---|
 | 인앱 결제 (`@akanjs/native/plugins/iap`) | ✓ (akanjs O6-3) | StoreKit 2 (OS 프레임워크) | Play Billing Library 9.1.0 (옵트인 고정 폐포) |
-| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
+| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`; 데스크톱은 아래) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
 | Sign in with Apple | P3 | AuthenticationServices (entitlement, 서명 필요) | – |
 | Google 로그인 | 결정 (Q-P5) | auth-session | Credential Manager (androidx.credentials) |
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
@@ -496,6 +496,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android: BillingClient 하나, 연결이 끊겼으면 호출이 다시 연결한다(자동 재연결은 쓰지 않는다: Play 결제가 없는 기기에서 설정을 OK로 알리고 호출마다 3초 재시도 뒤 SERVICE_DISCONNECTED가 된다). 일회성 상품의 결제 대기를 켠다. 상품 종류는 `oneTime`과 `subscription`뿐이다(소모 여부는 앱이 `finish`에서 정한다). `accountId`는 obfuscatedAccountId(64자 이하).
   - 요금제 변경: `purchase({ replaces: { transactionId, mode? } })`. 페이지는 이 호출을 `changePlan` 메서드로 보낸다. 인자만 더하면 전 바이너리가 무시하고 두 번째 구독을 팔기 때문이다. manifest `optional`이라 `nativeApi`는 그대로다. Android는 보유 구독에서 옛 토큰과 상품 id를 찾아 `SubscriptionProductReplacementParams`(Billing 8.1+)로 넘긴다. 같은 상품의 다른 요금제에서 `mode`가 없으면 아무것도 넘기지 않아 Play Console의 설정이 쓰인다. `startAtRenewal`(DEFERRED)의 새 구매는 갱신 때까지 옛 상품 id를 달고 온다. iOS는 같은 구독 그룹인지 확인하고 시점은 App Store가 정한다.
   - 오류: 사용자 취소 `CANCELLED`, 없는 상품 `NOT_FOUND`, 결제를 못 하는 기기 `UNSUPPORTED`, 이미 소유·잘못된 인자 `INVALID_ARGS`, 네트워크·서비스 `INTERNAL`.
+- **store-review** 데스크톱(셸 op `review.request`): 스토어에서 받은 앱만 창을 띄우고, 나머지는 `UNSUPPORTED`다. 스토어에 없는 앱의 별점을 묻게 되기 때문이다. 앞에 있지 않은 창과 `recovery: "reload"` 앱은 묻지 않고 `asked: false`다.
+  - macOS(`native/desktop/src/review.rs`): App Store가 넣는 영수증(`appStoreReceiptURL`의 파일)이 있거나 `--sandbox` 빌드일 때 부른다. Mac App Store용 앱은 아직 만들지 않으므로 지금은 `--sandbox`로만 볼 수 있다. `AppStore.requestReview(in:)`은 Swift에만 있어 `SKStoreReviewController.requestReview`를 부른다(macOS 15부터 deprecated).
+  - Windows(`win/review.rs`): 패키지의 `SignatureKind`가 `Store`일 때만이다. 폴더, 설치 프로그램, 직접 서명한 `.msix`는 아니다. 창이 닫힌 뒤에 답하고, 네트워크가 없거나 관리자 권한으로 켠 앱이면 `asked: false`다.
+  - `openPage({ productId })`는 Windows의 Store 앱에서 리뷰 쓰기 화면을 연다. `opener`는 `ms-windows-store:`를 받지 않는다. 나중에 더한 메서드라 `optional`이고, 그래서 iOS와 Android의 지문은 그대로다.
 
 ## 5. 데스크톱 전용 플러그인
 

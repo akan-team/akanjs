@@ -47,6 +47,7 @@ import { share } from "@akanjs/native/plugins/share";
 import { singleInstance } from "@akanjs/native/plugins/single-instance";
 import { splashScreen } from "@akanjs/native/plugins/splash-screen";
 import { sqlite } from "@akanjs/native/plugins/sqlite";
+import { storeReview } from "@akanjs/native/plugins/store-review";
 import { toast } from "@akanjs/native/plugins/toast";
 import { tray } from "@akanjs/native/plugins/tray";
 import { updates } from "@akanjs/native/plugins/updates";
@@ -1583,6 +1584,16 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   await check("external-view", checkExternalView);
   await check("print", checkPrint);
   await check("barcode", checkBarcode);
+  await check("store review", async () => {
+    //? iOS shows its sheet in every development build, and macOS in one built with --sandbox.
+    if (platform === "ios" || platform === "macos") {
+      assert(storeReview.isSupported("request") && !storeReview.isSupported("openPage"), "a sheet and no page");
+      return "has the sheet; not asked here";
+    }
+    const refused = await rejects(storeReview.request());
+    assert(isAkanNativeError(refused, "UNSUPPORTED"), `expected UNSUPPORTED: ${refused}`);
+    return `UNSUPPORTED: ${refused.message}`;
+  });
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
       assert(isAkanNativeError(await rejects(volume.getVolume()), "UNSUPPORTED"), "expected UNSUPPORTED");
