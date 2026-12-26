@@ -130,6 +130,7 @@ export type QueryMethodPart<
   _ListQueryOption = ListQueryOption<Sort, Obj>,
   _QueryOfDoc = QueryOf<Doc>,
 > = MergedValues<QueryMethodMap<Query, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc>>;
+/** @internal */
 export type DatabaseInstanceWithQuerySort<
   T extends string = string,
   Input = any,
@@ -202,6 +203,7 @@ export type DatabaseInstanceWithQuerySort<
   [K in `remove${_CapitalizedRefName}`]: (id: string) => Promise<Doc>;
 } & QueryMethodPart<Query, Sort, Obj, Doc, Insight, _FindQueryOption, _ListQueryOption, _QueryOfDoc>;
 
+/** @internal */
 export type DatabaseInstance<
   T extends string = string,
   Input = any,

@@ -105,9 +105,16 @@ it names, rewrite the reports and commit them with the change:
 bun run api:report
 ```
 
+`bun run api:report --names` lists the exports nobody has decided on: not marked, and not explained anywhere.
+
 CI fails when the reports no longer match the source, and on a pull request it compares them with the base branch:
 
-- Adding an export or an entry point needs nothing more.
+- A new export says who it is for, or CI fails: name it on a docs page, in a guide or in a README, or mark its
+  declaration `/** @internal */`. One that an app, a library or a scaffold here imports, or that a public name's
+  declaration states, is public already.
+- An `@internal` name may change without a note once its mark is on the base branch. Removing one still needs what any
+  removal needs. CI also fails on a mark that has become wrong, because a page names the name or a public declaration
+  states it.
 - Removing an export, or changing its declaration or a referenced one, needs a changeset that bumps `akanjs` by
   `minor` (or `major`) and says how to upgrade. CI prints the old and the new text of each change.
 - A change that only adds to a declaration, such as a new optional property or union member, counts too: the check

@@ -49,6 +49,7 @@ import { ServerMetrics } from "./serverMetrics";
 import { StoredFiles } from "./web/storedFiles";
 import type { WebRouter } from "./web/webRouter";
 
+/** @internal */
 export interface AkanServerProps extends AkanLibProps {
   env?: BackendEnv;
   prefix?: string;

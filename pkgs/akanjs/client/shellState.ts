@@ -12,6 +12,7 @@ export interface ShellMessage {
   key: string;
 }
 
+/** @internal */
 export interface ShellStateValue {
   path: string;
   pathname: string;
@@ -47,6 +48,7 @@ const secondsToRead = ({ type, content }: UntimedMessage) =>
 /**
  * What the page shell (`System`, `Link`, the toasts) reads and writes, so a page that uses no store does not load one.
  * `akanjs/store` copies each key to and from its own state of the same name once it is on the page.
+ * @internal
  */
 export class ShellState {
   static readonly keys = [

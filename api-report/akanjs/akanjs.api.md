@@ -31,6 +31,7 @@ export interface AkanBinUrlSource {
     file?: string;
 }
 
+/** @internal */
 export type AkanConfigFile = object;
 
 export interface AkanDatabaseConfig {
@@ -384,6 +385,7 @@ export interface AppPipelineInput {
 
 export type AppPipelineStageInput = PipelineActionStageInput | PipelineDesktopOtaStageInput | PipelineOtaStageInput | PipelineShellStageInput;
 
+/** @internal */
 export interface AppScanResult extends ScanResult {
     akanConfig: AppConfigResult;
     routes: string[];
@@ -535,6 +537,7 @@ export interface LibInfo {
     getServiceModules(): string[];
 }
 
+/** @internal */
 export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
@@ -687,12 +690,14 @@ export interface PipelineWhen {
     changed?: PipelineGlob;
 }
 
+/** @internal */
 export interface PkgScanResult {
     name: string;
     pkgDeps: string[];
     dependencies: string[];
 }
 
+/** @internal */
 export interface ScanResult {
     name: string;
     type: "app" | "lib";
@@ -741,6 +746,7 @@ export interface WorkspacePipelineInput {
 
 export type WorkspacePipelineStageInput = PipelineMatrixStageInput | PipelineParallelStageInput | PipelineShellStageInput;
 
+/** @internal */
 export interface WorkspaceScanResult {
     appNames: string[];
     libNames: string[];

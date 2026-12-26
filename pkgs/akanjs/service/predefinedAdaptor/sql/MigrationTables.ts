@@ -34,7 +34,7 @@ const ledgerTable = <Column extends string>(
   indexes,
 });
 
-/** The data-migration ledger, kept beside the rows it describes so each environment records what was applied to it. */
+/** @internal The data-migration ledger, kept beside the rows it describes so each environment records what was applied to it. */
 export class MigrationTables {
   static readonly run = migrationRunTable;
   static readonly change = migrationChangeTable;

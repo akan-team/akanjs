@@ -120,6 +120,7 @@ export declare const createSitemapPage: (clientHttpUri: string, paths: string[])
     lastModified: Date;
 }[];
 
+/** @internal */
 export declare const isPageKeyboardAvoidance: () => boolean;
 
 export declare const lazy: <Loaded>(loader: () => Promise<Loaded>, option?: LazyOption) => LoadedOf<Loaded> & LazyPreload;

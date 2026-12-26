@@ -169,6 +169,7 @@ export interface DraftMeta {
     uploadingKey: string;
 }
 
+/** @internal */
 export interface DraftRecord {
     v: number;
     savedAt: string;
@@ -189,6 +190,7 @@ export interface DraftState {
     appliedAt: Date | null;
 }
 
+/** @internal */
 export declare class DraftStore {
     static identity(): string;
     static editScope(modelId: string): string;
@@ -270,6 +272,7 @@ export type InternalSlice<SlceInfo extends SliceInfo = any, RefName extends stri
     id: string;
 } = any, Insight = any, Filter extends FilterInstance = any, _CapitalizedRefName extends string = Capitalize<RefName>, _Default = DefaultOf<Full>, _Sort = ExtractSort<Filter>, _Args extends any[] = SliceInfoArgs<SlceInfo>, _SliceState = SliceState<RefName, "", Full, Light, _Args, Insight, Filter, _CapitalizedRefName, "", _Default, _Sort>, _SliceAction = SliceAction<RefName, "", Input, Light, _Args, Filter, _CapitalizedRefName, "", _Sort>, _SliceName extends string = StoreSliceName<RefName, Suffix>> = SliceStateAction<RefName, Suffix, _SliceName, _SliceState, _SliceAction>;
 
+/** @internal */
 export interface LivePlacementProps {
     list: LiveSortableRow[];
     row: LiveSortableRow;
@@ -287,6 +290,7 @@ export interface LivePlacementProps {
     };
 }
 
+/** @internal */
 export type LiveSortableRow = {
     [key: string]: unknown;
 };
@@ -319,6 +323,7 @@ export interface PersistSessionOptions<T> {
     nullable?: boolean;
 }
 
+/** @internal */
 export type ReactAPI = {
     useSyncExternalStore: <T>(subscribe: (onStoreChange: () => void) => () => void, getSnapshot: () => T, getServerSnapshot?: () => T) => T;
     useRef: <T>(initialValue: T) => {
@@ -327,6 +332,7 @@ export type ReactAPI = {
     useEffect: (effect: EffectCallback, deps?: any[]) => void;
 };
 
+/** @internal */
 export interface RelationFieldSource<T extends {
     id: string;
 }> {
@@ -394,6 +400,7 @@ export interface SetGetWritable<WritableState = any, State = WritableState> {
     pick: PickFunc<State>;
 }
 
+/** @internal */
 export interface SetPick<State = any> {
     set: (setState: ((state: State) => void) | Partial<State>) => void;
     pick: PickFunc<State>;
@@ -714,51 +721,67 @@ export type WritableStateOf<State> = {
 
 export declare const actionTagOf: (value: unknown) => ActionTag | undefined;
 
+/** @internal */
 export declare const attachAgentic: <T extends object>(instance: T) => T & StAgentic;
 
 export declare const base: typeof BaseStore;
 
+/** @internal */
 export declare const createDatabaseState: (refName: string) => {
     [x: string]: boolean | null | object | string;
 };
 
+/** @internal */
 export declare const createDerivedStateBuilder: <WritableState>() => DerivedStateBuilder<WritableState>;
 
+/** @internal */
 export declare const createEmptyDerivedMeta: () => StateDerivedMeta;
 
+/** @internal */
 export declare const createSliceState: (refName: string, slice: {
     [key: string]: SerializedSlice;
 }) => Record<string, unknown>;
 
+/** @internal */
 export declare const createStateInitializerMap: (state: Record<string, unknown>) => StateInitializerMap;
 
+/** @internal */
 export declare const createWritableStateBuilder: () => WritableStateBuilder;
 
+/** @internal */
 export declare const draftMetaOf: (refName: string) => DraftMeta;
 
+/** @internal */
 export declare const evaluateInitializers: (initializers: StateInitializerMap) => Record<string, unknown>;
 
 export declare const formUploadOf: (setter: unknown) => FormUpload | null;
 
+/** @internal */
 export declare const livePlacementIndex: ({ list, row, page, limit, count, cumulative, hasMore, sortKey, allowedSorts, sorts, }: LivePlacementProps) => null | number;
 
+/** @internal */
 export declare const makeActions: (refName: string, slice: {
     [key: string]: SerializedSlice;
 }, fetch: FetchProxy<any>) => {};
 
+/** @internal */
 export declare const makeDefaultFactory: (value: unknown) => StateInitializer;
 
+/** @internal */
 export declare const makeFormSetter: (refName: string, fetch: FetchProxy<any>) => {
     [x: string]: (this: SetGet, path: (number | string)[] | string, value: any) => void;
 };
 
+/** @internal */
 export declare const mergeDerivedMeta: (...metas: (StateDerivedMeta | undefined)[]) => StateDerivedMeta;
 
+/** @internal */
 export declare const resolveDerivedState: <_WritableState>(state: Record<string, unknown>, writableKeys: Set<string>) => {
     shape: Record<string, unknown>;
     meta: StateDerivedMeta;
 };
 
+/** @internal */
 export declare const resolveWritableState: (refName: string, state: Record<string, unknown>) => {
     shape: Record<string, unknown>;
     initializers: StateInitializerMap;
@@ -770,6 +793,7 @@ export declare const st: import("./withSelector").WithSelectors<typeof RootStore
 export declare function store<Sig extends ClientSignal<any, any, any> | string, State, LibStores extends StoreCls[]>(sigRefOrRefName: Sig, state: StateFactory<State>, ...libStores: LibStores): StoreReturn<Sig, WritableStateOf<State>, LibStores>;
 export declare function store<Sig extends ClientSignal<any, any, any> | string, State, DerivedState, LibStores extends StoreCls[]>(sigRefOrRefName: Sig, state: StateFactory<State>, derivedState: DerivedStateFactory<WritableStateOf<State>, DerivedState>, ...libStores: LibStores): StoreReturn<Sig, WritableStateOf<State>, LibStores, DerivedStateOf<DerivedState>>;
 
+/** @internal */
 export declare const tagAction: <T extends (...args: never[]) => unknown>(fn: T, tag: ActionTag) => T;
 
 export declare const useAgentReference: () => <T extends AgentFieldType>({ type, value, ...pointer }: AgentReferenceInput<T>) => void;
@@ -780,8 +804,10 @@ export declare const useFileFieldTool: <T extends {
     id: string;
 }>(onChange: unknown, { read, label, max, min, disabled }: FileFieldSource<T>) => void;
 
+/** @internal */
 export declare const useFormTools: (refName: null | string, write: (action: string, value: unknown) => void) => void;
 
+/** @internal */
 export declare const useRelationFieldTool: <T extends {
     id: string;
 }>(onChange: unknown, { read, load, label, disabled }: RelationFieldSource<T>) => void;

@@ -3,6 +3,7 @@ import { Logger } from "akanjs/common";
 import { type ExtractInjectInfoObject, type InjectBuilder, type InjectInfo, injectionBuilder } from "akanjs/service";
 import type { SignalContext } from "./signalContext";
 
+/** @internal */
 export type InterceptorCls<
   Methods = Record<never, never>,
   InjectMap extends { [key: string]: InjectInfo } = Record<never, never>,
@@ -17,13 +18,16 @@ export type InterceptorCls<
   { readonly [INJECT_META]: InjectMap; readonly refName: string }
 >;
 
+/** @internal */
 export function intercept<Name extends string>(name: Name): InterceptorCls;
 
+/** @internal */
 export function intercept<Name extends string, Injection extends InjectBuilder<"use" | "env" | "memory">>(
   refName: Name,
   injectBuilder: Injection,
 ): InterceptorCls<Record<never, never>, ReturnType<Injection>>;
 
+/** @internal */
 export function intercept(refName: string, injectBuilder?: InjectBuilder) {
   const injectInfoMap = injectBuilder?.(injectionBuilder(refName)) ?? {};
   return class Interceptor {
