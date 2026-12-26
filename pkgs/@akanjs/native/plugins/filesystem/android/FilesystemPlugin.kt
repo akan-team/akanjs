@@ -54,7 +54,7 @@ import org.json.JSONObject
  */
 class FilesystemPlugin(private val context: AkanNativePluginContext) : FilesystemPluginSpec {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-filesystem") }
-    private val activity get() = context.activity
+    private val app get() = context.app
 
     private class Problem(val code: String, message: String) : Exception(message)
 
@@ -65,10 +65,10 @@ class FilesystemPlugin(private val context: AkanNativePluginContext) : Filesyste
     }
 
     private fun dir(name: String): File? = when (name) {
-        "data" -> activity.filesDir
-        "cache" -> File(activity.cacheDir, "files")
-        "documents" -> activity.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
-        "temp" -> File(activity.cacheDir, "temp")
+        "data" -> app.filesDir
+        "cache" -> File(app.cacheDir, "files")
+        "documents" -> app.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+        "temp" -> File(app.cacheDir, "temp")
         else -> null
     }
 

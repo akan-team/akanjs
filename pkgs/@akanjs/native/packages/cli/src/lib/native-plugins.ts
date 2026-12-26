@@ -49,6 +49,11 @@ export function pluginDecls(plugins: ResolvedPlugin[], platform: NativePlatform)
   return decls;
 }
 
+/** The plugins that work with no window on the screen (`windowless` in the manifest). */
+export function windowlessPlugins(plugins: ResolvedPlugin[]): string[] {
+  return plugins.filter(({ manifest }) => manifest.windowless).map(({ manifest }) => manifest.id);
+}
+
 /** What the page is told: the declarations without the methods a phone only refuses (`unsupported` in its entry). */
 export function pageDecls(
   decls: Record<string, PluginDecl>,

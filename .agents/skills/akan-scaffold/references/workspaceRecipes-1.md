@@ -165,6 +165,9 @@ Injecting a file/image field is usually simpler than calling
 storage directly: declare `image: field(File).optional()` (or `images: field([File])`) on the model and let the
 store's generated `upload<Field>On<Model>(fileList)` action handle the upload. Add `{ cascade: "removeRef" }` to that
 field when the file belongs to the model alone, and removing the model removes the file and its stored object.
+A video or any file over 100 MB goes in parts: `st.do.sendFileInParts(file, "<model>", { title, network, onFile })` of
+`libs/shared` hands `onFile` the `File` still `uploading`, to be stored at once; with
+`native.background: ["transfers"]` a phone sends it on while the app is closed.
 
 **D. An adapter you own — `adapt()` in `srvkit/`**
 

@@ -13,6 +13,7 @@ import { CsrHead } from "./CsrHead";
 import { CsrPageErrors } from "./CsrPageErrors";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { CsrStack } from "./CsrStack";
+import { NativeAccount } from "./nativeAccount";
 import { NativeSplash } from "./nativeSplash";
 import { RenderFailure } from "./RenderFailure";
 import { RenderLayer } from "./RenderLayer";
@@ -74,6 +75,7 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
 
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
+  NativeAccount.listen();
   followTabAccount(() => router.refresh());
   //? After the auth, which says whose stack it may be; a launch link still lays its own stack once the page is up.
   if (isAppStart) CsrStack.resume(device.lang);
@@ -164,7 +166,13 @@ function initializeMobileTargetFromSearch() {
 
   const basePath = params.get("akanMobileBasePath")?.replace(/^\/+|\/+$/g, "") ?? "";
   const indexPath = params.get("akanMobileIndexPath") ?? undefined;
-  window.__AKAN_MOBILE_TARGET__ = { name, basePath, ...(indexPath ? { indexPath } : {}) };
+  const incomingPage = params.get("akanMobileIncomingPage") ?? undefined;
+  window.__AKAN_MOBILE_TARGET__ = {
+    name,
+    basePath,
+    ...(indexPath ? { indexPath } : {}),
+    ...(incomingPage ? { incomingPage } : {}),
+  };
 }
 
 type PageAddress = Pick<Location, "pathname" | "search" | "hash">;

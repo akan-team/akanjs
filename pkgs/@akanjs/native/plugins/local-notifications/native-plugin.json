@@ -13,6 +13,7 @@
     "requestPermission"
   ],
   "events": ["received", "action"],
+  "windowless": true,
   "codegen": true,
   "web": "./src/web.ts",
   "desktop": "./src/desktop.ts",

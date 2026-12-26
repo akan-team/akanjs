@@ -107,6 +107,32 @@ enum AkanNativeResources {
     }
 }
 
+/// What every page of the app reads before its own scripts.
+@MainActor
+enum AkanNativeInitScript {
+    private static let prefix = "window.__AKAN_NATIVE__=(function(o,b,e){for(var k in b)o[k]=b[k];o.env=e;return o})(window.__AKAN_NATIVE__||{},"
+    private static let suffix = ");\n"
+
+    /// INIT_PREFIX + boot.json + "," + env.runtime.json + ");" (architecture §3.1). Dev builds take
+    /// AKAN_NATIVE_PUBLIC_* from the process environment (`SIMCTL_CHILD_AKAN_NATIVE_PUBLIC_*` with simctl launch).
+    /// `bundle`: the downloaded web bundle being served, which brings the env it was published with (UP-2).
+    static func text(bundle: URL?, dev: Bool) -> String {
+        let boot = AkanNativeResources.text("boot.json").trimmingCharacters(in: .whitespacesAndNewlines)
+        let envFile = bundle?.appendingPathComponent("env.runtime.json") ?? AkanNativeResources.url("env.runtime.json")
+        var env = ((try? String(contentsOf: envFile, encoding: .utf8)) ?? "{}").trimmingCharacters(in: .whitespacesAndNewlines)
+        if dev {
+            let overrides = ProcessInfo.processInfo.environment.filter { $0.key.hasPrefix("AKAN_NATIVE_PUBLIC_") }
+            if !overrides.isEmpty, var merged = (try? JSONSerialization.jsonObject(with: Data(env.utf8))) as? [String: Any] {
+                for (key, value) in overrides { merged[String(key.dropFirst("AKAN_NATIVE_".count))] = value }
+                env = AkanNativeBridge.encode(merged) ?? env
+            }
+        }
+        // The shell's origin and engine: one value every origin comparison uses (`__AKAN_NATIVE__.origin`).
+        let engine = "window.__AKAN_NATIVE__.origin=\"app://localhost\";window.__AKAN_NATIVE__.engine=\"wkwebview\";window.__AKAN_NATIVE__.engineVersion=\"\(UIDevice.current.systemVersion)\";\n"
+        return prefix + boot + "," + env + suffix + engine
+    }
+}
+
 extension UIColor {
     convenience init?(hex: String) {
         var s = hex.trimmingCharacters(in: .whitespaces)

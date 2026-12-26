@@ -1,16 +1,9 @@
 // Desktop: claims the instance socket in the launch phase, before a window exists, so a second
 // launch exits without ever showing one.
 import { RetainedEvents } from "../../../packages/core/src/kernel.ts";
-import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { bringToFront, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { SecondInstance, SingleInstanceEvents } from "./index.ts";
 import { claim, socketPath } from "./socket.ts";
-
-/** Shows, un-minimizes (keeping it maximized if it was) and focuses the window. */
-async function bringToFront(ctx: DesktopContext): Promise<void> {
-  await ctx.shell("window.show");
-  await ctx.shell("window.unminimize");
-  await ctx.shell("window.focus");
-}
 
 export function createDesktopSingleInstance(
   options: { path?: (appId: string) => string; args?: () => string[]; cwd?: () => string } = {},
@@ -24,9 +17,11 @@ export function createDesktopSingleInstance(
     console.info(
       `[akan-native] single-instance: a second launch handed over to this one (${message.args.length} arguments)`,
     );
-    bringToFront(ctx).catch((error) => console.error("[akan-native] single-instance: cannot focus the window", error));
-    // Windows and Linux open a deep link by starting the app again (D6): it arrives here.
-    ctx.openLinks(message.args);
+    bringToFront(ctx.shell).catch((error) =>
+      console.error("[akan-native] single-instance: cannot focus the window", error),
+    );
+    // Windows and Linux open a deep link or a file by starting the app again (D6): it arrives here.
+    ctx.openLinks(message.args, message.cwd);
     messages.emit(message, true);
   };
 

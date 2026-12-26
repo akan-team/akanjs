@@ -11,6 +11,8 @@
 
 import { chmodSync, cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { entryMimeTypes } from "../../../desktop/src/fileTypes.ts";
+import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { iconArt } from "../lib/icons.ts";
 import { resize } from "../lib/image.ts";
@@ -25,7 +27,7 @@ import { targetArch } from "./desktop.ts";
  * matched by the app id, the window's program name (native/desktop lib.rs): AppImageLauncher and appimaged rename the
  * file they install, so StartupWMClass is what still ties the window to it.
  */
-export function desktopEntry(input: { id: string; name: string; fileName: string; schemes: string[] }): string {
+export function desktopEntry(input: { id: string; name: string; fileName: string; mimeTypes: string }): string {
   const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n");
   return [
     "[Desktop Entry]",
@@ -36,7 +38,7 @@ export function desktopEntry(input: { id: string; name: string; fileName: string
     `StartupWMClass=${input.id}`,
     "Terminal=false",
     "Categories=Utility;",
-    ...(input.schemes.length ? [`MimeType=${input.schemes.map((s) => `x-scheme-handler/${s};`).join("")}`] : []),
+    ...(input.mimeTypes ? [`MimeType=${input.mimeTypes}`] : []),
     "",
   ].join("\n");
 }
@@ -78,7 +80,7 @@ export async function buildAppImage(ctx: BuildContext, folder: string): Promise<
       id: config.app.id,
       name: config.app.name,
       fileName: config.app.fileName,
-      schemes: config.deepLinks.schemes,
+      mimeTypes: entryMimeTypes(config.deepLinks.schemes, documentTypes(config.incoming?.documents)),
     }),
   );
   const art = iconArt(config);

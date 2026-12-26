@@ -2,6 +2,7 @@
 // (docs/architecture.md §6). One TypeScript implementation serves macOS, Windows and Linux.
 
 import { EXTERNAL_OPENS_PER_SECOND } from "../../core/src/contract.ts";
+import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, CallScope, FileRef } from "../../core/src/index.ts";
 import type { DesktopProcess, DesktopSpawnOptions, ResolvedCommand } from "./commands.ts";
 import type { QuitReason, Veto } from "./lifecycle.ts";
@@ -99,6 +100,8 @@ export interface DesktopContext {
   emit(event: string, data?: unknown, target?: EmitTarget): number[];
   /** Serves a local file at /__akan_native/file/<id> for the rest of the session (PL-7). */
   registerFile(path: string, mime: string, options?: RegisterFileOptions): FileRef;
+  /** Whether a FileRef's address still answers: the page may have released it. */
+  servesFile(url: string): boolean;
   /**
    * Runs a native shell command on the main thread, e.g. shell("window.setTitle", { title }).
    * Window ops act on `args.window`; without it, on the calling window in a method call, else on
@@ -111,17 +114,20 @@ export interface DesktopContext {
   readonly deepLinkSchemes: readonly string[];
   /** The service types the app may look for on the local network (localNetwork.services). */
   readonly localServices: readonly string[];
+  /** The file types the app opens (native.incoming.documents). */
+  readonly fileTypes: readonly FileType[];
   /**
    * What may be handed to the OS (L0): http, https, mailto, tel and security.shell.externalSchemes.
    * Plugins that open URLs outside the app check them and call `externalOpenAllowed()` first.
    */
   readonly externalSchemes: readonly string[];
   /**
-   * Hands a launch's arguments to the "opened" listeners when they are a deep link (D6). Windows
-   * and Linux start a new process for a link; single-instance passes that process's arguments
-   * here. Anything but a single URL of one of the app's schemes is ignored (deeplinks.ts).
+   * Hands a launch's arguments to the "opened" listeners when they are a deep link (D6) or, in an app
+   * that opens files, existing files. Windows and Linux start a new process for either;
+   * single-instance passes that process's arguments and folder here. Other command lines are ignored
+   * (deeplinks.ts, fileTypes.ts).
    */
-  openLinks(args: readonly string[]): void;
+  openLinks(args: readonly string[], cwd?: string): void;
   /** Ends the app with an exit code, after the onQuit hooks. Does not ask onBeforeQuit. */
   quit(code?: number): void;
   /**
@@ -279,6 +285,13 @@ export interface DesktopPlugin<Api = any, Events = any> {
  */
 let lastExternalOpen = -Infinity;
 const linkClaimers = new Set<(url: string) => boolean>();
+
+/** Shows, un-minimizes (keeping it maximized if it was) and focuses the window. */
+export async function bringToFront(shell: DesktopContext["shell"]): Promise<void> {
+  await shell("window.show");
+  await shell("window.unminimize");
+  await shell("window.focus");
+}
 
 /**
  * A plugin that answers some links itself (auth-session's sign-in callback, R10) takes them before

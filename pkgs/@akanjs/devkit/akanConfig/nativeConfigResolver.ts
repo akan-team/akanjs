@@ -103,6 +103,12 @@ export class NativeConfigResolver {
           throw new Error(
             `${where}.updates in ${configPath} has both publicKey and publicKeys${named ? ", native.updates merged in: give one, in native.updates' own form when overriding its keys" : ": give one"}.`,
           );
+        if (merged.incoming && !merged.incoming.page?.startsWith("/"))
+          throw new Error(
+            `${where}.incoming in ${configPath} has no page: name the route that shows what arrived, such as "/incoming".`,
+          );
+        if (merged.incoming && !merged.incoming.share && !merged.incoming.documents)
+          throw new Error(`${where}.incoming in ${configPath} takes nothing: set share, documents or both.`);
         NativeFileSettings.assert(own ?? {}, where, configPath);
         const {
           basePath: _basePath,
@@ -217,6 +223,11 @@ export class NativeConfigResolver {
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
     check(settings.localNetwork, nativeKeys.localNetwork, `${where}.localNetwork`, "localNetwork");
     check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
+    check(settings.incoming, nativeKeys.incoming, `${where}.incoming`, "incoming");
+    check(settings.incoming?.share, nativeKeys.incomingShare, `${where}.incoming.share`, "incomingShare");
+    settings.incoming?.documents?.forEach?.((document, i) => {
+      check(document, nativeKeys.incomingDocument, `${where}.incoming.documents[${i}]`, "incomingDocument");
+    });
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
     check(
       settings.allowedServerOrigins,

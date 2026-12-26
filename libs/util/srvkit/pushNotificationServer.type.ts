@@ -34,6 +34,16 @@ export interface PushTarget {
   token: string;
   // An `akan` token is a desktop app's, which `NotificationService.push()` reaches and this server does not.
   provider: "apns" | "fcm" | "akan";
+  // A stored device's own, which leaves browsers out of a silent push.
+  platform?: string;
+}
+
+// What a phone app is told without its user: the `push` handler of its background.ts, or the page that is open.
+export interface SilentPush {
+  data: Record<string, string>;
+  // Of several with one tag, a phone that was out of reach gets the newest.
+  tag?: string;
+  expireAt?: Date;
 }
 
 export interface PushSendResult {
