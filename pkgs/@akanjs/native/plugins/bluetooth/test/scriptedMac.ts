@@ -133,6 +133,12 @@ export class ScriptedMac {
     if (this.scanning) this.#news({ type: "bluetooth", event: "found", id, name, rssi, services });
   }
 
+  /** The system gives the scan up. */
+  endsScan(message: string) {
+    this.scanning = null;
+    this.#news({ type: "bluetooth", event: "scanError", code: "INTERNAL", message });
+  }
+
   /** The device has other services now. */
   renew(id: string) {
     this.#news({ type: "bluetooth", event: "changed", id });

@@ -17,7 +17,8 @@
 //!   bluetooth.notify {id, service, characteristic, on} → null once the device agreed
 //! Events of type "bluetooth": {"event":"state","authorization","state"}, {"event":"found","id","name","rssi","services"},
 //! {"event":"value","id","service","characteristic","value"}, {"event":"changed","id"} when the device has other services,
-//! and {"event":"lost","id","code","message"}, which comes before the answers of the calls it ends.
+//! {"event":"scanError","code","message"} when the system ended the scan (Windows), and {"event":"lost","id","code",
+//! "message"}, which comes before the answers of the calls it ends.
 //! UUIDs cross whole and in lower case, values as base64.
 
 use std::{

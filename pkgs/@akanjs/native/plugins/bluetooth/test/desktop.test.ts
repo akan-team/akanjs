@@ -499,6 +499,18 @@ describe("the pages of two windows", () => {
     expect(mac.scanning).toEqual([]);
   });
 
+  test("a scan that the system ends is over for both, and starts again when a page asks", async () => {
+    const second = two();
+    await mac.call("startScan", { services: [] });
+    await mac.call("startScan", { services: [long(RATE)] }, second);
+    mac.endsScan("the radio was taken");
+    for (const window of [1, 2])
+      expect(mac.told(window, "scanError")).toEqual([{ code: "INTERNAL", message: "the radio was taken" }]);
+    expect(mac.scanning).toBeNull();
+    await mac.call("startScan", { services: [long(RATE)] }, second);
+    expect(mac.scanning).toEqual([long(RATE)]);
+  });
+
   test("the scan is for both, each hears its own part, and it ends with the last", async () => {
     const second = two();
     const ids = (window: number) =>

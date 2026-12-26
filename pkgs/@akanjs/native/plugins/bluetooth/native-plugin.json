@@ -29,20 +29,7 @@
       "write",
       "subscribe",
       "unsubscribe"
-    ],
-    "unsupported": {
-      "windows": [
-        "getState",
-        "startScan",
-        "stopScan",
-        "connect",
-        "disconnect",
-        "read",
-        "write",
-        "subscribe",
-        "unsubscribe"
-      ]
-    }
+    ]
   },
   "macos": {
     "infoPlist": {

@@ -1,4 +1,4 @@
-// The radio is the shell's: Core Bluetooth (native/desktop/src/bluetooth.rs) or BlueZ (linux/bluetooth.rs). Windows has none.
+// The radio is the shell's: Core Bluetooth (native/desktop/src/bluetooth.rs), WinRT (win/bluetooth.rs) or BlueZ (linux/bluetooth.rs).
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { BluetoothPage } from "./bluetoothPage.ts";
 import { ComputerRadio } from "./computerRadio.ts";

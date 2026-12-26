@@ -1,5 +1,5 @@
-//! The ops of Bluetooth, their answers and the events, for a radio that is not Core Bluetooth (linux/bluetooth.rs). They are
-//! those of bluetooth.rs, whose numbers for the state are Core Bluetooth's.
+//! What Bluetooth on Linux (linux/bluetooth.rs) and Windows (win/bluetooth.rs) share. The ops, their answers and the
+//! events are those of bluetooth.rs, whose numbers for the state are Core Bluetooth's.
 
 use std::collections::HashMap;
 use std::time::Duration;
