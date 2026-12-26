@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import { DateLocales } from "../transforms/dateLocales";
-import { ZonedDates } from "../transforms/zonedDates";
 import { CsrDevPaths } from "./csrDevPaths";
 import type { CsrDevContext } from "./csrDevTypes";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
+import { ZonedDates } from "./zonedDates";
 
 interface MetafileImport {
   path: string;

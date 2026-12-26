@@ -7,7 +7,6 @@ import { ModuleParts } from "../transforms/moduleParts";
 import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { RuntimeImports } from "../transforms/runtimeImports";
-import { ZonedDates } from "../transforms/zonedDates";
 import { BuildMetafile } from "./buildMetafile";
 import { BuildTarget } from "./buildTarget";
 import { allowsFastRefresh } from "./bundleDefine";
@@ -30,6 +29,7 @@ import { CompileHint } from "./compileHint";
 import { GeneratedEntry } from "./generatedEntry";
 import { ModuleGraph } from "./moduleGraph";
 import { WorkerChunks } from "./workerChunks";
+import { ZonedDates } from "./zonedDates";
 
 const workspaceFile = /^(?:apps|libs)\//;
 const WITH_WHOLE_NAMES = { whitespace: true, syntax: true, identifiers: false } as const;

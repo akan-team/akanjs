@@ -4,9 +4,9 @@ import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
 import { DateLocales } from "../transforms/dateLocales";
 import { RuntimeImports } from "../transforms/runtimeImports";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
-import { ZonedDates } from "../transforms/zonedDates";
 import type { BuildTarget } from "./buildTarget";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
+import { ZonedDates } from "./zonedDates";
 
 export class CsrBundle {
   //? No `env` option: Bun inlines the `.env` it read at process start over `define`, so a native build's `--env` lost.

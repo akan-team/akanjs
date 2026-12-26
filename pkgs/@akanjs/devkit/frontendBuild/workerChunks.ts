@@ -1,8 +1,8 @@
 import { rename } from "node:fs/promises";
 import path from "node:path";
 import { RuntimeImports } from "../transforms/runtimeImports";
-import { ZonedDates } from "../transforms/zonedDates";
 import { CLIENT_BUNDLE_NAMING, type MetafileOutput } from "./clientBuildTypes";
+import { ZonedDates } from "./zonedDates";
 
 export interface WorkerChunkBuild {
   workspaceRoot: string;

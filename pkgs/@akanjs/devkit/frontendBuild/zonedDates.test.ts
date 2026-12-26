@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { tempDirs } from "../test/testHelpers";
-import { DateLocales } from "./dateLocales";
+import { DateLocales } from "../transforms/dateLocales";
 import { ZonedDates } from "./zonedDates";
 
 const makeTempRoot = tempDirs("akan-zoned-dates-");

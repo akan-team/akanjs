@@ -7,7 +7,6 @@ import { readModuleSource } from "../transforms/moduleSource";
 import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
-import { ZonedDates } from "../transforms/zonedDates";
 import { allowsFastRefresh } from "./bundleDefine";
 import { CsrDevFactoryCheck } from "./csrDevFactoryCheck";
 import { CsrDevPaths } from "./csrDevPaths";
@@ -23,6 +22,7 @@ import type {
 import { DevBarrelImports } from "./devBarrelImports";
 import { DevRouteRuntime } from "./devRouteRuntime";
 import { RouteClientBuilder } from "./routeClientBuilder";
+import { ZonedDates } from "./zonedDates";
 
 interface OutputMetafile {
   outputs: Record<string, { entryPoint?: string; inputs: Record<string, unknown> }>;
