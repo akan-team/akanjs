@@ -262,7 +262,8 @@ jobs:
   native-vectors:
     name: Native vectors (Swift, Kotlin)
     if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-vectors ') }}
-    runs-on: macos-latest
+    # Not macos-latest: this job was cancelled unstarted three runs in a row, as those of packages-macos had been.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     defaults:
       run:
