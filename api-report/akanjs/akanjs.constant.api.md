@@ -340,7 +340,7 @@ export type FieldState<T> = T extends {
     id: string;
 } ? T | null : T;
 
-export type FieldToValue<Field, MapValue = any> = Field extends null ? FieldToValue<Exclude<Field, null>> | null : Field extends MapConstructor ? Map<string, FieldToValue<MapValue>> : Field extends (infer F)[] ? FieldToValue<F>[] : Field extends BooleanConstructor | DateConstructor | StringConstructor | typeof PrimitiveScalar ? Field[typeof SERVER_VALUE] : Field extends ConstantModelRef ? UnCls<Field> : Field extends {
+export type FieldToValue<Field, MapValue = any> = Field extends null ? null : Field extends MapConstructor ? Map<string, FieldToValue<MapValue>> : Field extends (infer F)[] ? FieldToValue<F>[] : Field extends BooleanConstructor | DateConstructor | StringConstructor | typeof PrimitiveScalar ? Field[typeof SERVER_VALUE] : Field extends ConstantModelRef ? UnCls<Field> : Field extends {
     [SERVER_VALUE]: infer V;
 } ? V : Field extends Cls ? UnCls<Field> : never;
 
