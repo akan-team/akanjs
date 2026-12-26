@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { Any, dayjs, Float, Int } from "akanjs/base";
+import { Any, dayjs, enumOf, Float, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { ConformanceEnv } from "../../test/conformance";
 import { adapt } from "../adapt";
@@ -13,6 +13,40 @@ import { CacheAdaptorRole } from "./role.adaptor";
 class MemoryEntry extends via((f) => ({ name: f(String), score: f(Int, { default: 0 }) })) {}
 ConstantRegistry.buildScalar("memoryEntry", MemoryEntry, { MemoryEntry });
 
+class GrownMode extends enumOf("grownMode", ["list", "grid"] as const) {}
+class GrownPart extends via((f) => ({ name: f(String), size: f(Int, { default: 3 }), notes: f([String]) })) {}
+//? As the release after reads it: the entries of the one before hold `name` alone.
+class GrownEntry extends via((f) => ({
+  name: f(String),
+  flag: f(Boolean, { default: false }),
+  count: f(Int, { default: 0 }),
+  ratio: f(Float, { default: 0.5 }),
+  text: f(String, { default: "" }),
+  mode: f(GrownMode, { default: "grid" }),
+  at: f(Date, { default: () => dayjs(1_727_000_000_123) }),
+  slug: f(String, { default: ((kept?: { name: string }) => `${kept?.name}-slug`) as never }),
+  tags: f([String]),
+  days: f([Int], { default: [1, 2] }),
+  counts: f(Map, { of: Int, default: (() => new Map([["a", 1]])) as never }),
+  part: f(GrownPart),
+  parts: f([GrownPart]),
+  note: f(String).optional(),
+  sums: f(Map, { of: Int }).optional(),
+  spare: f(GrownPart).optional(),
+  token: f.secret(String, { default: "seed" }),
+})) {}
+class GrownTree extends via((f) => ({
+  part: f(GrownPart),
+  parts: f([GrownPart]),
+  byName: f(Map, { of: GrownPart }),
+  listsByName: f(Map, { of: [GrownPart] as never }),
+})) {}
+class RequiredEntry extends via((f) => ({ name: f(String), late: f(String) })) {}
+ConstantRegistry.buildScalar("grownPart", GrownPart, { GrownPart });
+ConstantRegistry.buildScalar("grownEntry", GrownEntry, { GrownEntry });
+ConstantRegistry.buildScalar("grownTree", GrownTree, { GrownTree });
+ConstantRegistry.buildScalar("requiredEntry", RequiredEntry, { RequiredEntry });
+
 class MemoryProbe extends adapt("memoryProbe", ({ memory }) => ({
   count: memory(Int, { default: 0 }),
   ratio: memory(Float),
@@ -21,6 +55,10 @@ class MemoryProbe extends adapt("memoryProbe", ({ memory }) => ({
   at: memory(Date),
   blob: memory(Any),
   entries: memory(Map, { of: MemoryEntry }),
+  grown: memory(Map, { of: GrownEntry }),
+  grownList: memory([GrownPart]),
+  tree: memory(GrownTree),
+  required: memory(Map, { of: RequiredEntry }),
 })) {}
 
 interface MemoryValue<T> {
@@ -30,6 +68,15 @@ interface MemoryValue<T> {
   getDel(): Promise<T>;
   incr(by?: number): Promise<number>;
 }
+interface MemoryMap {
+  set(key: string, value: unknown): Promise<void>;
+  get(key: string): Promise<unknown>;
+  getDel(key: string): Promise<unknown>;
+  getOrInsert(key: string, value: unknown): Promise<unknown>;
+  keys(): Promise<string[]>;
+  entries(): Promise<[string, unknown][]>;
+  clear(): Promise<void>;
+}
 interface MemoryProbeFields {
   count: MemoryValue<number>;
   ratio: MemoryValue<number>;
@@ -37,14 +84,11 @@ interface MemoryProbeFields {
   label: MemoryValue<string>;
   at: MemoryValue<unknown>;
   blob: MemoryValue<unknown>;
-  entries: {
-    set(key: string, value: unknown): Promise<void>;
-    get(key: string): Promise<unknown>;
-    getDel(key: string): Promise<unknown>;
-    getOrInsert(key: string, value: unknown): Promise<unknown>;
-    keys(): Promise<string[]>;
-    clear(): Promise<void>;
-  };
+  entries: MemoryMap;
+  grown: MemoryMap;
+  grownList: MemoryValue<GrownPart[]>;
+  tree: MemoryValue<GrownTree>;
+  required: MemoryMap;
 }
 
 const memoryProbeOn = async (cache: CacheAdaptor) => {
@@ -367,6 +411,100 @@ for (const kind of kinds) {
         await probe.entries.set("a", new MemoryEntry().set({ name: "first", score: 3 }));
         expect(await probe.entries.get("a")).toMatchObject({ name: "first", score: 3 });
         expect(await probe.entries.keys()).toEqual(["a"]);
+      });
+
+      describe("a value kept before its scalar gained a field", () => {
+        const memoryTopic = "akan:memory:memoryProbe";
+        const keepEntry = async (field: "grown" | "required", key: string, value: object) => {
+          await alpha.cache.hset(memoryTopic, field, key, JSON.stringify(value));
+        };
+        afterEach(async () => {
+          await Promise.all([
+            probe.grown.clear(),
+            probe.required.clear(),
+            probe.grownList.delete(),
+            probe.tree.delete(),
+          ]);
+        });
+
+        test("reads each field it lacks as the field's default, and a list as an empty one", async () => {
+          await keepEntry("grown", "old", { name: "first" });
+          const { at, ...kept } = (await probe.grown.get("old")) as GrownEntry;
+          const { at: _at, name: _name, slug: _slug, token: _token, ...fresh } = new GrownEntry();
+          expect(kept).toEqual({ ...fresh, name: "first", slug: "first-slug", token: "seed" } as never);
+          expect(kept).toMatchObject({
+            flag: false,
+            count: 0,
+            ratio: 0.5,
+            text: "",
+            mode: "grid",
+            tags: [],
+            parts: [],
+          });
+          expect(kept).toMatchObject({
+            days: [1, 2],
+            counts: new Map([["a", 1]]),
+            note: null,
+            sums: null,
+            spare: null,
+          });
+          expect(kept.part).toBeInstanceOf(GrownPart);
+          expect(at.valueOf()).toBe(1_727_000_000_123);
+          expect(await probe.grown.entries()).toEqual([["old", expect.any(GrownEntry)]]);
+          expect(await probe.grown.getDel("old")).toMatchObject({ name: "first", flag: false });
+        });
+
+        test("reads a null as the default where the field was optional before, and keeps one where it still is", async () => {
+          await keepEntry("grown", "old", { name: "first", flag: null, tags: null, note: null, text: null });
+          expect(await probe.grown.get("old")).toMatchObject({ flag: false, tags: [], note: null, text: null });
+        });
+
+        test("hands two reads no list or map that they share", async () => {
+          await keepEntry("grown", "old", { name: "first" });
+          const [one, other] = (await Promise.all([probe.grown.get("old"), probe.grown.get("old")])) as GrownEntry[];
+          one?.days.push(3);
+          one?.counts.set("b", 2);
+          expect(other).toMatchObject({ days: [1, 2], counts: new Map([["a", 1]]) });
+          expect(await probe.grown.get("old")).toMatchObject({ days: [1, 2], counts: new Map([["a", 1]]) });
+        });
+
+        test("fills a scalar inside a scalar, a list or a map as well", async () => {
+          const old = { name: "a" };
+          const filled = { name: "a", size: 3, notes: [] };
+          const tree = { part: old, parts: [old], byName: { x: old }, listsByName: { x: [old] } };
+          await alpha.cache.set(memoryTopic, "tree", JSON.stringify(tree));
+          await alpha.cache.set(memoryTopic, "grownList", JSON.stringify([old, { ...filled, size: 5 }]));
+          const readTree = await probe.tree.get();
+          expect(readTree.byName.get("x")).toBeInstanceOf(GrownPart);
+          expect(JSON.parse(JSON.stringify(ConstantRegistry.serialize(GrownTree, readTree)))).toEqual({
+            part: filled,
+            parts: [filled],
+            byName: { x: filled },
+            listsByName: { x: [filled] },
+          });
+          expect(await probe.grownList.get()).toMatchObject([filled, { ...filled, size: 5 }]);
+        });
+
+        test("is refused by the memory's name where a required field declares no default", async () => {
+          await keepEntry("required", "old", { name: "first" });
+          const refusal =
+            'A value in memory "required" of "memoryProbe" cannot be read. Missing value for "late" (String)';
+          await expect(probe.required.get("old")).rejects.toThrow(refusal);
+          await expect(probe.required.entries()).rejects.toThrow(refusal);
+          await keepEntry("required", "old", { name: "first", late: "now" });
+          expect(await probe.required.get("old")).toMatchObject({ name: "first", late: "now" });
+        });
+
+        test("reads back what is written now, an optional map without a value too", async () => {
+          const written = new GrownEntry({
+            name: "new",
+            flag: true,
+            tags: ["a"],
+            counts: new Map([["z", 9]]),
+          } as never);
+          await probe.grown.set("new", written);
+          expect(await probe.grown.get("new")).toEqual(written);
+        });
       });
     });
   });

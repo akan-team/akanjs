@@ -1192,6 +1192,16 @@ export default page()
       },
     ];
 
+    const nextRows = [
+      {
+        name: l.trans({ en: "An endpoint with no .exec()", ko: ".exec()가 없는 엔드포인트" }),
+        desc: l.trans({
+          en: "The server no longer starts; it only warned. `akan verify` names it. A `pubsub` may still go without one.",
+          ko: "경고만 하던 서버가 이제 시작하지 않습니다. `akan verify`가 이름을 알려 줍니다. `pubsub`에는 없어도 됩니다.",
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1830,6 +1840,11 @@ export default migration("Count each vote under its whole key").apply(async ({ t
         <Scroll.Slide id="from-4-0-2" title={l.trans({ en: "From 4.0.2 To 4.0.3", ko: "4.0.2에서 4.0.3으로" })}>
           <Docs.Title>{l.trans({ en: "From 4.0.2 To 4.0.3", ko: "4.0.2에서 4.0.3으로" })}</Docs.Title>
           <Docs.Description>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What to do", ko: "할 일" })}
+              items={nextRows}
+            />
             <Docs.SubSubTitle>{l.trans({ en: "Works differently", ko: "다르게 동작하는 것" })}</Docs.SubSubTitle>
             <Docs.IntroTable
               type={l.trans({ en: "What", ko: "대상" })}

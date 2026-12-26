@@ -39,7 +39,8 @@ export class VerifyDiagnostics {
         col: record.col,
         code: record.code,
         severity: record.severity,
-        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message, ...(detail ? { detail } : {}) }),
+        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ??
+          VerifyDiagnostics.#handlerMiss(record.message) ?? { message, ...(detail ? { detail } : {}) }),
       };
     });
   }
@@ -57,6 +58,16 @@ export class VerifyDiagnostics {
       fix: `mend them, ${BunOnlyErrors.wayBack}`,
     };
     return [said, ...VerifyDiagnostics.fromTypecheck(records)];
+  }
+
+  //? `endpoint()` names the key in the type it refuses with, at the end of a line that spells the whole builder out.
+  static #handlerMiss(message: string): { message: string; fix: string } | null {
+    const keys = new Set([...message.matchAll(/"([\w$]+) has no \.exec\(\)"/g)].map(([, key]) => key));
+    if (!keys.size) return null;
+    return {
+      message: `${[...keys].join(", ")}: declared with no .exec(), which also hides every other name of this signal`,
+      fix: "end each with .exec(…); only a pubsub may go without one",
+    };
   }
 
   //? TS cuts the dictionary's key union short (`... 47 more ...`), so the missing key is the only useful part.

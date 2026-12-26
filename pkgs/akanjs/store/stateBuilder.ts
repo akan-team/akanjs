@@ -10,7 +10,7 @@ import {
   type PrimitiveScalar,
 } from "akanjs/base";
 import { databaseStateNames } from "akanjs/common";
-import { ConstantRegistry } from "akanjs/constant";
+import { ConstantRegistry, deserializeKept, deserializeValue } from "akanjs/constant";
 import { StoreDeclarationError } from "./storeDeclarationError";
 import { StoreStateError } from "./storeStateError";
 
@@ -360,7 +360,7 @@ const createTypedDefaultFactory = (type: any, options: { default?: any; nullable
 const createCodec = (type: any, options: { nullable?: boolean }) => {
   const parse = (value: unknown) => {
     if (options.nullable && (value === null || value === undefined)) return null;
-    return parseTypedValue(type, value, options);
+    return parseTypedValue(type, value, { nullable: options.nullable, isKept: true });
   };
   const serialize = (value: unknown) => {
     if (options.nullable && (value === null || value === undefined)) return null;
@@ -369,7 +369,7 @@ const createCodec = (type: any, options: { nullable?: boolean }) => {
   return { parse, serialize };
 };
 
-const parseTypedValue = (type: any, value: any, options: { nullable?: boolean }): any => {
+const parseTypedValue = (type: any, value: any, options: { nullable?: boolean; isKept?: boolean }): any => {
   const [modelRef, arrDepth] = getNonArrayModel(type);
   if (arrDepth > 0) {
     if (!Array.isArray(value)) throw new StoreStateError("invalidStateValue", "Expected array value");
@@ -384,7 +384,7 @@ const parseTypedValue = (type: any, value: any, options: { nullable?: boolean })
   if (PrimitiveRegistry.has(modelRef as Cls))
     return (modelRef as typeof PrimitiveScalar)._parse(value, { optional: options.nullable });
   if (ConstantRegistry.has(modelRef as Cls))
-    return ConstantRegistry.deserialize(modelRef as Cls, value, Boolean(options.nullable));
+    return (options.isKept ? deserializeKept : deserializeValue)(modelRef as Cls, value, Boolean(options.nullable));
   throw new StoreDeclarationError("invalidStateType", `Invalid state type: ${String(modelRef)}`);
 };
 
