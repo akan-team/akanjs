@@ -13,6 +13,7 @@
 // with an unlocked gnome-keyring, like a desktop session.
 
 import { resolve } from "node:path";
+import { LINUX_SESSION } from "./linux-session.ts";
 
 // rsync --delete onto the copy: another tree synced into this package's volume would replace it.
 if (process.env.AKAN_NATIVE_LINUX_SRC && !process.env.AKAN_NATIVE_LINUX_WORK)
@@ -63,23 +64,12 @@ const args = process.argv.slice(2);
 const interactive = args[0] === "--shell";
 const command = interactive ? "bash" : args.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(" ") || "true";
 
-// The desktop session: a D-Bus session bus, gnome-keyring's Secret Service unlocked with an empty
-// password (the login keyring of a desktop session), and an X server on :99. The password is read
-// as a line: without the newline gnome-keyring creates no login keyring, so there is no "default"
-// collection and storing a secret waits for a password prompt that never comes (checked).
 const session = `
 set -e
 rsync -a --delete --exclude node_modules --exclude target --exclude .akan --exclude dist --exclude .git --exclude .claude --exclude local /src/ ${HOME}/work/akan-native/
 cd ${HOME}/work/akan-native
 [ -d node_modules ] || bun install --silent >/dev/null
-export DISPLAY=:99 NO_AT_BRIDGE=1
-Xvfb :99 -screen 0 1440x900x24 -nolisten tcp >/dev/null 2>&1 &
-eval "$(dbus-launch --sh-syntax)"
-printf '\\n' | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 || true
-# A stand-in browser (does nothing), so URL handler lookups answer as on a desktop with one.
-mkdir -p ~/.local/share/applications ~/.config
-printf '[Desktop Entry]\\nType=Application\\nName=Test browser\\nExec=true %%u\\nNoDisplay=true\\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\\n' > ~/.local/share/applications/akan-native-test-browser.desktop
-printf '[Default Applications]\\nx-scheme-handler/http=akan-native-test-browser.desktop;\\nx-scheme-handler/https=akan-native-test-browser.desktop;\\n' > ~/.config/mimeapps.list
+${LINUX_SESSION}
 ${command}
 `;
 

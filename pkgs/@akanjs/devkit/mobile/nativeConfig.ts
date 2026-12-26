@@ -178,6 +178,7 @@ export class NativeConfig {
         ...DEBUG_SUFFIXES,
         ...(googleServices ? { googleServices: abs(googleServices) } : {}),
         ...(target.android?.autoplay ? { autoplay: true } : {}),
+        ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
     } satisfies Pick<AkanNativeConfig, "ios" | "android">;
   }
@@ -268,6 +269,7 @@ export class NativeConfig {
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
       publisher: desktop?.publisher,
+      msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
       server,
       bin,

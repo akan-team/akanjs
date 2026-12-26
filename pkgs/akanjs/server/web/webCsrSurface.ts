@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getBasePathFromPathname } from "akanjs/common";
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { CSR_NONCE_PLACEHOLDER } from "../csrChunks";
-import { ForwardedPrefix } from "../forwardedPrefix";
 import type { BuilderRpc } from "../hmr/builderRpc";
 import type { CsrDevShell } from "../hmr/csrDevShell";
 import { PageCall, UNMATCHED_ROUTE } from "../metrics/requestMetrics";

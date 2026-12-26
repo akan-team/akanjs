@@ -374,18 +374,14 @@ export default page()
       l.trans({
         en: (
           <span>
-            <strong>
-              Of the insight, only <code>count</code> follows.
-            </strong>{" "}
-            Any other counter keeps its value until the list is read again.
+            <strong>The insight follows too.</strong> <code>count</code> moves with the event, and the other counters
+            are read again within seconds. A list loaded with <code>{"{ insight: false }"}</code> reads none.
           </span>
         ),
         ko: (
           <span>
-            <strong>
-              insight에서는 <code>count</code>만 따라갑니다.
-            </strong>{" "}
-            다른 집계는 목록을 다시 읽을 때까지 값이 그대로입니다.
+            <strong>insight도 따라갑니다.</strong> <code>count</code>는 이벤트와 함께 바뀌고, 다른 집계는 몇 초 안에
+            다시 읽습니다. <code>{"{ insight: false }"}</code>로 불러온 목록은 집계를 읽지 않습니다.
           </span>
         ),
       }),
@@ -1079,7 +1075,7 @@ import * as db from "../db";
 export class ChatService extends serve(db.chat, () => ({})) {
   async removeMember(chatId: string, userId: string) {
     const chat = await this.getChat(chatId);
-    const left = await chat.subMember(userId).save();
+    const left = await chat.subMember(userId).save({ refuseOverwrite: true });
     WsCredentialRevocation.recheckRooms({ "self.id": [userId] }); // [!code highlight]
     return left;
   }

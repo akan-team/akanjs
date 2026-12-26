@@ -29,6 +29,8 @@ here calls another server's MCP tools as that user.
 - Disconnecting hands the grant back (RFC 7009) and forgets it whether or not the other server answers. A renewal on its
   way at that moment hands back what it was given instead of storing it.
 - A server that lists its tools to a caller with no credential is connected at once, with no token to hold.
+- `resourceOf` reads the MCP address a server names as its own (RFC 9728) through the same fetch, and keeps the
+  answer ten minutes, or one when it names none.
 - The endpoints take `Person` and stay off `/mcp`: an agent, least of all one reached through another connection,
   never connects, lists or disconnects a server.
 

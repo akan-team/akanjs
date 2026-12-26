@@ -8,6 +8,7 @@ import { RscWorker } from "../web/rscWorkerHost";
 
 interface Rendered {
   outcome: "stream" | "not-found" | "redirect" | "failed";
+  status?: number;
   body: string;
   lateControl: SsrLateControl | null;
 }
@@ -43,7 +44,7 @@ const withPrestartWorker = async (nodeEnv: string, run: (harness: Harness) => Pr
         if (result instanceof Error) return { outcome: "failed", body: result.message, lateControl: null };
         if (result.type !== "stream") return { outcome: result.type, body: "", lateControl: null };
         const body = await new Response(result.stream).text();
-        return { outcome: "stream", body, lateControl: await result.lateControl };
+        return { outcome: "stream", status: result.status, body, lateControl: await result.lateControl };
       },
       logged: async () => {
         await Bun.sleep(300);
@@ -58,6 +59,10 @@ const withPrestartWorker = async (nodeEnv: string, run: (harness: Harness) => Pr
     }
   }
 };
+
+//? What a layout raises before Flight's first row is read is the answer's own status or type, and after it a late word.
+const answerOf = ({ outcome, status, lateControl }: Rendered) =>
+  lateControl?.type ?? (status === 404 ? "not-found" : outcome);
 
 const spanOf = (body: string, name: string) => {
   const match = body.match(new RegExp(`${name} ([\\d.]+) ([\\d.]+)`));
@@ -82,15 +87,11 @@ for (const nodeEnv of ["production", "development"]) {
 
     test("a layout that redirects, answers not-found or fails discards the page under it without logging it", async () => {
       await withPrestartWorker(nodeEnv, async ({ render, logged }) => {
-        const redirected = await render("redirected");
-        const kind = redirected.outcome === "redirect" ? redirected.outcome : redirected.lateControl?.type;
-        expect(kind).toBe("redirect");
-
-        const missing = await render("missing");
-        expect(missing.outcome === "not-found" || missing.lateControl?.type === "not-found").toBe(true);
-
-        const broken = await render("broken");
-        expect(broken).toMatchObject({ outcome: "failed", body: "layout broke" });
+        for (const when of ["at-once", "later"]) {
+          expect([when, answerOf(await render(`${when}/redirected`))]).toEqual([when, "redirect"]);
+          expect([when, answerOf(await render(`${when}/missing`))]).toEqual([when, "not-found"]);
+          expect(await render(`${when}/broken`)).toMatchObject({ outcome: "failed", body: "layout broke" });
+        }
 
         const messages = await logged();
         expect(messages.some((message) => message.includes("layout broke"))).toBe(true);

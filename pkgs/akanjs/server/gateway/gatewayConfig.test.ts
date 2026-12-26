@@ -9,6 +9,38 @@ const configOf = (runtimeDir: string, replica = "0,0,1") => new GatewayConfig(se
 const socketOf = (config: GatewayConfig, idx: number) =>
   config.childUpstreamOf(idx, config.roleOf(idx)).http.socketPath;
 
+test("GatewayConfig hands a replica Bun's fetch cap raised, or the number the operator set", () => {
+  const previous = process.env.BUN_CONFIG_MAX_HTTP_REQUESTS;
+  const handed = () => configOf("/srv/app/runtime").childEnv(0, "all").BUN_CONFIG_MAX_HTTP_REQUESTS;
+  try {
+    delete process.env.BUN_CONFIG_MAX_HTTP_REQUESTS;
+    expect(handed()).toBe("65535");
+    process.env.BUN_CONFIG_MAX_HTTP_REQUESTS = "300";
+    expect(handed()).toBe("300");
+  } finally {
+    if (previous === undefined) delete process.env.BUN_CONFIG_MAX_HTTP_REQUESTS;
+    else process.env.BUN_CONFIG_MAX_HTTP_REQUESTS = previous;
+  }
+});
+
+test("GatewayConfig hands its replicas one key for their own calls, new for every gateway, and none to a server without one", () => {
+  const previous = process.env.AKAN_OWN_CALL_KEY;
+  process.env.AKAN_OWN_CALL_KEY = "inherited";
+  try {
+    const config = configOf("/srv/app/runtime", "0,0,2");
+    const keys = [0, 1].map((idx) => config.childEnv(idx, "all").AKAN_OWN_CALL_KEY);
+    expect(keys).toEqual([config.ownCallKey, config.ownCallKey]);
+    expect(config.ownCallKey).toMatch(/^[\w-]{43}$/);
+    expect(config.ownCallKey).not.toBe(config.childEnv(0, "all").AKAN_CLIENT_REPORT_KEY);
+    expect(configOf("/srv/app/runtime").ownCallKey).not.toBe(config.ownCallKey);
+    const solo = new GatewayConfig(serverPath, { runtimeDir: "/srv/app/runtime", solo: true });
+    expect(Object.keys(solo.childEnv(0, "all"))).not.toContain("AKAN_OWN_CALL_KEY");
+  } finally {
+    if (previous === undefined) delete process.env.AKAN_OWN_CALL_KEY;
+    else process.env.AKAN_OWN_CALL_KEY = previous;
+  }
+});
+
 describe("GatewayConfig child sockets", () => {
   test("names a child's socket by a random run id, with one length for every run and replica", () => {
     const configs = Array.from({ length: 20 }, () => configOf("/srv/app/runtime", "0,0,100"));

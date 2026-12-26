@@ -16,8 +16,6 @@ interface DevIdleSuspendLinks {
 }
 
 export class DevIdleSuspend {
-  //? fs.watch events can arrive a minute late or never (a wedged macOS fseventsd), and nothing else wakes the host.
-  static readonly pollMs = 2_000;
   readonly #app: App;
   readonly #logger: Logger;
   readonly #links: DevIdleSuspendLinks;
@@ -26,6 +24,7 @@ export class DevIdleSuspend {
   #waking = false;
   #stopped = false;
   #activity = 0;
+  #armedAt = 0;
   #wokeAtMono: number | null = null;
   #watcher: HmrWatcher | null = null;
   #suspendedChanges: ChangeBatch | null = null;
@@ -54,6 +53,7 @@ export class DevIdleSuspend {
     const idleMs = DevIdleSuspend.idleMs();
     this.#cancel();
     if (idleMs === null || this.#stopped) return;
+    this.#armedAt = Date.now();
     this.#timer = setTimeout(() => {
       this.#timer = null;
       void this.#suspendWhenIdle(idleMs);
@@ -163,7 +163,8 @@ export class DevIdleSuspend {
       watcher = new HmrWatcher({
         roots,
         logger: this.#logger,
-        pollMs: DevIdleSuspend.pollMs,
+        //? The builder has sent nothing since then, so a source written later is a save it has not noticed.
+        since: this.#armedAt,
         onBatch: (batch) => {
           this.#recordSuspendedChange(batch);
           void this.wake(`${batch.files.length} file(s) changed`);

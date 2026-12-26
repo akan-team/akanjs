@@ -6,12 +6,15 @@ type Node = Record<string, unknown>;
 
 //* A page dictionary cut into the groups its files are packed from (`dictionaryTextGroupOf`), and put together again.
 export class DictionaryTextGroups {
+  //? A text, and the language a text taken from another locale is written in (`DictionaryFileSource.ofLocale`).
+  static readonly #textKeys = new Set<string | undefined>(["t", "@lang"]);
+
   static of(page: Dictionary): Dictionary {
     const groups: Dictionary = DictionaryTextGroups.#node();
     for (const [module, node] of Object.entries(page)) {
       groups[module] = DictionaryTextGroups.#node();
       DictionaryTextGroups.#cut(node, [], (path, value) => {
-        const isText = path.at(-1) === "t" && typeof value === "string";
+        const isText = DictionaryTextGroups.#textKeys.has(path.at(-1)) && typeof value === "string";
         const group = isText ? dictionaryTextGroupOf([module, ...path.slice(0, -1)].join(".")) : "";
         DictionaryTextGroups.#put((groups[group || module] ??= DictionaryTextGroups.#node()), path, value);
       });
