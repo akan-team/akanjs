@@ -247,6 +247,18 @@ describe("the worker", () => {
     expect(rows.size).toBe(100);
   });
 
+  test("what nobody finished in seven days takes no room from a new share", async () => {
+    const old = { kind: "share", at: Date.now() - 8 * 24 * 60 * 60 * 1000, skipped: [] };
+    const large = Object.defineProperty(new Blob(["film"]), "size", { value: 499 * 1024 * 1024 });
+    rows.set("large", { ...old, id: "large", files: [{ name: "film.png", blob: large }] });
+    for (let index = 0; index < 100; index++) rows.set(`${index}`, { ...old, id: `${index}`, files: [] });
+    const cat = Object.defineProperty(png("cat.png"), "size", { value: 2 * 1024 * 1024 });
+    const form = formOf([]);
+    form.getAll = () => [cat];
+    await workerOf(target)(target.action, { form });
+    expect((await incoming.list()).items).toMatchObject([{ files: [{ name: "cat.png" }], skipped: [] }]);
+  });
+
   test("a form it cannot read still opens the page", async () => {
     const warned = spyOn(console, "warn").mockImplementation(() => undefined);
     Object.assign(globals, { indexedDB: { open: () => asked(() => Promise.reject(new Error("closed"))) } });
