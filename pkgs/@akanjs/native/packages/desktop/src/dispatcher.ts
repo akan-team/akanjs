@@ -59,6 +59,12 @@ export const GATE_TIMEOUT_MS = 30_000;
  */
 export const SETUP_WAIT_MS = 5000;
 
+/** What in akan.config.ts opens a method that its plugin's `defaultPermissions` leave out. */
+const OPENED_BY: Record<string, string> = {
+  "print.sendFile": "native.desktop.print.sendFile",
+  "print.sendRaw": "native.desktop.print.sendRaw",
+};
+
 export interface HostServices {
   app: AppInfo;
   /** replaced.ts replacedBy; an app that no package upgrades has none. */
@@ -378,7 +384,13 @@ async function runCall(
     const access = aclCheck(options.acl, plugin.id, item, window);
     if (!access.allowed) {
       const what = req.method === LISTEN ? `${event} events` : `${req.method}()`;
-      return errorResponse(req.id, "NOT_ALLOWED", `${req.plugin}.${what} is not allowed by the app's capabilities`);
+      const setting = own(OPENED_BY, `${plugin.id}.${item}`);
+      const opened = setting ? `: ${setting}: true in akan.config.ts allows it` : "";
+      return errorResponse(
+        req.id,
+        "NOT_ALLOWED",
+        `${req.plugin}.${what} is not allowed by the app's capabilities${opened}`,
+      );
     }
     scope = access.scope;
   }

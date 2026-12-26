@@ -131,6 +131,10 @@ export interface AkanNativeDesktopConfig {
         evaluate?: boolean;
         sendKey?: boolean;
     };
+    print?: {
+        sendFile?: boolean;
+        sendRaw?: boolean;
+    };
 }
 
 export interface AkanNativeDesktopServerConfig {

@@ -8,6 +8,7 @@ import { buildCsp, cspHash, parseCsp } from "../../native/packages/cli/src/lib/c
 import { rewriteDevHtml } from "../../native/packages/cli/src/lib/hmr";
 import { aclCheck } from "../../native/packages/core/src/acl";
 import externalViewManifest from "../../native/plugins/external-view/native-plugin.json";
+import printManifest from "../../native/plugins/print/native-plugin.json";
 import type { AkanNativeTarget } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
 import { NativeApi } from "./nativeApi";
@@ -1162,6 +1163,30 @@ describe("NativeConfig.build", () => {
       expect(() => externalView({ allowOrigins: [origin] })).toThrow(
         `native.desktop.externalView.allowOrigins holds "${origin}", which is not an exact http(s) origin`,
       );
+  });
+
+  test("an app prints files and raw bytes without a dialog only when native.desktop.print says so", () => {
+    const allowed = (print?: NonNullable<AkanNativeTarget["desktop"]>["print"]) => {
+      const { config } = NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, plugins: ["print"], ...(print ? { desktop: { print } } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "windows",
+        publicEnv: cloudEnv,
+      });
+      const permissions = config.capabilities?.[0]?.permissions.filter((p) => String(p).startsWith("print:"));
+      const plugin = { spec: "print", dir: "/plugins/print", manifest: printManifest as never };
+      const acl = resolveAcl([{ identifier: "app", permissions: permissions ?? [] }], [plugin], "windows");
+      return printManifest.methods.filter((method) => aclCheck(acl, "print", method).allowed);
+    };
+    const always = ["open", "openFile", "printers", "send", "toPdf"];
+    expect(allowed()).toEqual(always);
+    expect(allowed({ sendFile: false })).toEqual(always);
+    expect(allowed({ sendFile: true })).toEqual(["open", "openFile", "printers", "send", "sendFile", "toPdf"]);
+    expect(allowed({ sendRaw: true })).toEqual(["open", "openFile", "printers", "send", "sendRaw", "toPdf"]);
+    expect(allowed({ sendFile: true, sendRaw: true })).toEqual(printManifest.methods);
   });
 });
 

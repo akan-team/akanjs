@@ -220,6 +220,7 @@ export class NativeConfigResolver {
     check(settings.desktop?.dmg, nativeKeys.dmg, `${where}.desktop.dmg`, "dmg");
     check(settings.desktop?.msix, nativeKeys.msix, `${where}.desktop.msix`, "msix");
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
+    check(settings.desktop?.print, nativeKeys.print, `${where}.desktop.print`, "print");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
     check(settings.localNetwork, nativeKeys.localNetwork, `${where}.localNetwork`, "localNetwork");
     check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");

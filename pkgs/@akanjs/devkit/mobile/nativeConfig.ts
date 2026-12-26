@@ -311,6 +311,7 @@ export class NativeConfig {
       if (id === "transfers")
         return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
+      if (id === "print") return NativeConfig.#print(target);
       return [`${id}:default`];
     });
   }
@@ -327,6 +328,16 @@ export class NativeConfig {
       { identifier: "external-view:default", allow: origins.map((origin) => ({ origin })) },
       ...(evaluate ? ["external-view:allow-evaluate"] : []),
       ...(sendKey ? ["external-view:allow-sendKey"] : []),
+    ];
+  }
+
+  //? `print:default` alone leaves out sendFile and sendRaw (the plugin's manifest).
+  static #print({ desktop }: AkanNativeTarget) {
+    const { sendFile, sendRaw } = desktop?.print ?? {};
+    return [
+      "print:default",
+      ...(sendFile ? ["print:allow-sendFile"] : []),
+      ...(sendRaw ? ["print:allow-sendRaw"] : []),
     ];
   }
 

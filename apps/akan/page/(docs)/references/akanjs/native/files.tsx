@@ -594,15 +594,15 @@ if (value) await share.share({ title: "Akan.js", url: "https://akanjs.com" });`}
             {
               key: "sendFile({ file, printer, copies })",
               desc: l.trans({
-                en: "The same for a PDF. `send` calls it for you.",
-                ko: "PDF를 바로 보냅니다. `send`가 대신 부릅니다.",
+                en: "The same for a PDF, once `desktop.print.sendFile` is true in the config. `send` calls it for you.",
+                ko: "PDF를 바로 보냅니다. 설정의 `desktop.print.sendFile`이 true여야 합니다. `send`가 대신 부릅니다.",
               }),
             },
             {
               key: "sendRaw({ data, printer })",
               desc: l.trans({
-                en: "Bytes in the printer's own language.",
-                ko: "프린터가 직접 읽는 바이트를 보냅니다.",
+                en: "Bytes in the printer's own language, once `desktop.print.sendRaw` is true in the config.",
+                ko: "프린터가 직접 읽는 바이트를 보냅니다. 설정의 `desktop.print.sendRaw`가 true여야 합니다.",
               }),
             },
             {

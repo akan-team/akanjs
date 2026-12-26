@@ -860,6 +860,10 @@ export default page()
 
     const printFileNotes = [
       l.trans({
+        en: "`sendFile` is for `send({ file })`, `sendRaw` for `sendRaw`. Without its setting a call answers `NOT_ALLOWED`. `open`, and `send` for the page, need neither.",
+        ko: "`sendFile`은 `send({ file })`, `sendRaw`는 `sendRaw`의 설정입니다. 설정이 없으면 호출이 `NOT_ALLOWED`로 답합니다. `open`과 페이지를 인쇄하는 `send`에는 필요 없습니다.",
+      }),
+      l.trans({
         en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`. Linux does not look: the queue takes it, and nothing is printed.",
         ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다. Linux는 확인하지 않습니다. 대기열이 받지만 아무것도 인쇄되지 않습니다.",
       }),
@@ -1987,11 +1991,19 @@ export const usePrintReceipt = () => ({
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows:",
-                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다:",
+                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows. An app at a till or a label printer turns on what it prints without asking:",
+                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다. 계산대나 라벨 프린터 앞의 앱은 묻지 않고 인쇄할 것을 켭니다:",
                 })}
               </Docs.CodeText>
             </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/till/akan.config.ts"
+              code={`native: {
+  plugins: ["print"],
+  desktop: { print: { sendFile: true, sendRaw: true } },
+},`}
+            />
             <Code.Snippet
               className="w-full"
               title="apps/myapp/webkit/usePrintOrder.tsx"

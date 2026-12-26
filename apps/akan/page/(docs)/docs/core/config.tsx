@@ -567,6 +567,20 @@ const nativeFields = [
     ko: "페이지가 sendKey로 external-view에 키를 입력하게 합니다.",
   },
   {
+    key: "desktop.print.sendFile",
+    type: "boolean",
+    default: "false",
+    en: "Lets a page print a PDF without the system's window, such as a label: print.send({ file }).",
+    ko: "페이지가 라벨 같은 PDF를 시스템 창 없이 인쇄하게 합니다(print.send({ file })).",
+  },
+  {
+    key: "desktop.print.sendRaw",
+    type: "boolean",
+    default: "false",
+    en: "Lets a page send a till's receipt printer or a label printer its own commands: print.sendRaw.",
+    ko: "페이지가 계산대의 영수증 프린터나 라벨 프린터에 그 프린터의 명령을 보내게 합니다(print.sendRaw).",
+  },
+  {
     key: "targets",
     type: "Record<string, AkanNativeSettings>",
     default: "{ default: {} }",
