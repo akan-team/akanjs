@@ -32,9 +32,11 @@ object AccountOwner {
     fun set(context: Context, account: String?, signedOut: Boolean) {
         val owner = of(context)
         val left = owner != null && (signedOut || account != null && account != owner)
+        // The owner is written last: what an ended process or a full disk left of theirs is deleted at the next sign-in.
+        val failures = if (left) keepers.toList().mapNotNull { runCatching(it::forget).exceptionOrNull() } else emptyList()
+        failures.firstOrNull()?.let { throw it }
         if (account != null) store(context).edit().putString(OWNER, account).apply()
         else if (left) store(context).edit().remove(OWNER).apply()
-        if (left) for (keeper in keepers) keeper.forget()
         for (listener in listeners.values) listener(account)
     }
 

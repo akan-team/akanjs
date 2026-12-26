@@ -21,7 +21,8 @@ const warn = (what: string) => (error: unknown) =>
 
 /** This installation as the server knows it: its key, the one connection opened with it, and what came over that. */
 export class PushDevice {
-  readonly tokens = new Set<(token: PushToken) => unknown>();
+  readonly #tokens = new Set<(token: PushToken) => unknown>();
+  #unheardToken: PushToken | null = null;
   readonly revoked = new Set<(ended: { token: string }) => unknown>();
   readonly #screen: PushScreen;
   readonly #options: PushDeviceOptions;
@@ -36,6 +37,13 @@ export class PushDevice {
   constructor(screen: PushScreen, options: PushDeviceOptions) {
     this.#screen = screen;
     this.#options = options;
+  }
+
+  listenToken(emit: (token: PushToken) => unknown) {
+    this.#tokens.add(emit);
+    if (this.#unheardToken) emit(this.#unheardToken);
+    this.#unheardToken = null;
+    return () => this.#tokens.delete(emit);
   }
 
   async register(ctx: DesktopContext) {
@@ -112,6 +120,7 @@ export class PushDevice {
     const registration = this.#registrationOf(ctx);
     const hadShown = registration.exists;
     registration.forget();
+    this.#unheardToken = null;
     if (hadShown) await this.#screen.clear(ctx).catch(() => undefined);
   }
 
@@ -157,7 +166,8 @@ export class PushDevice {
     if (!registration.serves(address)) {
       await this.#forget(ctx);
       const token = this.#tokenOf(await registration.makeKey());
-      for (const emit of this.tokens) emit(token);
+      if (!this.#tokens.size) this.#unheardToken = token;
+      for (const emit of this.#tokens) emit(token);
       throw new AkanNativeError(
         "NOT_ALLOWED",
         "the key belongs to another server; the new one came as the event token",

@@ -96,28 +96,60 @@ self.addEventListener("push", (event) => event.waitUntil(countPushOnBadge(event)
 
 const pushButtons = ${JSON.stringify(pushButtonsPlace)};
 
-const heldButtons = async () => {
-  const stored = await (await caches.open(pushButtons.cache)).match(pushButtons.path);
-  return stored ? await stored.json() : [];
+const heldAt = async (path) => {
+  const stored = await (await caches.open(pushButtons.cache)).match(path);
+  return stored ? await stored.json() : null;
 };
 
 // A push names its buttons only, so the page leaves them here and hears what this browser draws. Safari draws none.
 const holdButtons = async (event) => {
   const cache = await caches.open(pushButtons.cache);
-  await cache.put(pushButtons.path, new Response(JSON.stringify(event.data.sets)));
-  const drawn = self.Notification?.maxActions > 0 ? event.data.sets : [];
-  event.ports[0]?.postMessage(drawn.map(({ name }) => \`buttons:\${name}\`));
+  const { sets, answers = null } = event.data;
+  await cache.put(pushButtons.path, new Response(JSON.stringify(sets)));
+  await cache.put(pushButtons.answersPath, new Response(JSON.stringify(answers)));
+  const drawn = sets.map(({ name }) => \`buttons:\${name}\`);
+  event.ports[0]?.postMessage(!(self.Notification?.maxActions > 0) ? [] : answers ? ["answers", ...drawn] : drawn);
 };
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === pushButtons.message) event.waitUntil(holdButtons(event));
 });
 
+const buttonsOf = async (name) => {
+  const sets = await heldAt(pushButtons.path).catch(() => null);
+  return sets?.find((set) => set.name === name)?.buttons ?? [];
+};
+
 const actionsOf = async (name) => {
   if (!name) return {};
-  const sets = await heldButtons().catch(() => []);
-  const buttons = sets.find((set) => set.name === name)?.buttons ?? [];
-  return { actions: buttons.map(({ id, title }) => ({ action: id, title })) };
+  return { actions: (await buttonsOf(name)).map(({ id, title }) => ({ action: id, title })) };
+};
+
+const isTaken = async (url, body) => {
+  for (const wait of [0, 2000, 4000]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    // A redirect would hand the ticket to another address, or let one answer in the server's place.
+    const init = { method: "POST", headers: { "Content-Type": "application/json" }, body, credentials: "omit" };
+    const sent = fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(6000) });
+    const status = await sent.then((response) => response.status, () => 0);
+    if (status >= 200 && status < 300) return true;
+    // Not reached, still at it, busy, or a server from before the answers beside a newer one.
+    if (![0, 404, 408, 425, 429].includes(status) && status < 500) return false;
+  }
+  return false;
+};
+
+// The server carries an answer out once however often it hears of it. False: this button opens the app.
+const answerPush = async ({ title, icon, data, actions }, id) => {
+  const pushed = data.FCM_MSG.data;
+  const ticket = pushed[pushButtons.ticket];
+  const button = (await buttonsOf(pushed.buttons)).find((each) => each.id === id);
+  const answers = await heldAt(pushButtons.answersPath).catch(() => null);
+  if (!button || !answers || button.input || button.opens) return false;
+  if (await isTaken(answers.url, JSON.stringify({ ticket, button: id }))) return true;
+  const notSent = { body: \`\${answers.notSent}: \${button.title}\`, icon, data, actions };
+  await self.registration.showNotification(title, notSent);
+  return true;
 };
 
 const notificationUrl = (payload) =>
@@ -145,9 +177,14 @@ const openDeepLink = async (url) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification?.close();
   const url = event.notification?.data?.url || event.notification?.data?.FCM_MSG?.data?.url;
-  if (!url) return;
+  const answers = event.action && event.notification?.data?.FCM_MSG?.data?.[pushButtons.ticket];
+  if (!url && !answers) return;
   event.stopImmediatePropagation();
-  event.waitUntil(openDeepLink(url));
+  const open = async () => {
+    if (answers && (await answerPush(event.notification, event.action))) return;
+    await openDeepLink(url || "/");
+  };
+  event.waitUntil(open());
 });
 
 if (firebaseConfig) {

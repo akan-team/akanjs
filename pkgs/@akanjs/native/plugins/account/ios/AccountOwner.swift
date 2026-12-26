@@ -34,8 +34,9 @@ enum AccountOwner {
     static func set(_ account: String?, signedOut: Bool) {
         let owner = mark
         let left = owner != nil && (signedOut || account != nil && account != owner)
-        if account != nil || left { mark = account }
+        // The owner is written last: what an ended process left of theirs is deleted at the next sign-in.
         if left { for keeper in keepers { keeper.forget() } }
+        if account != nil || left { mark = account }
         for listener in listeners.values { listener(account) }
     }
 

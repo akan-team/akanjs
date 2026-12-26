@@ -11,6 +11,7 @@ const shell = {
   requested: 0,
   registered: 0,
   buttons: [] as unknown[],
+  answers: [] as unknown[],
   draws: undefined as string[] | undefined,
   withDesktopPush: false,
   connected: [] as unknown[],
@@ -33,8 +34,9 @@ mock.module("akanjs/client/native/push", () => ({
       shell.requested += 1;
       return { display: shell.display };
     },
-    register: async (args?: { buttons?: unknown }) => {
+    register: async (args?: { buttons?: unknown; answers?: unknown }) => {
       shell.registered += 1;
+      shell.answers.push(args?.answers);
       shell.buttons.push(args?.buttons);
       return page.__AKAN_NATIVE__?.platform === "macos"
         ? { token: "hash", provider: "akan", platform: "macos" }
@@ -102,6 +104,7 @@ afterEach(() => {
     requested: 0,
     registered: 0,
     buttons: [],
+    answers: [],
     draws: undefined,
     withDesktopPush: false,
     connected: [],
@@ -142,9 +145,11 @@ describe("usePushNotification", () => {
     page.__AKAN_NATIVE__ = { platform: "ios" };
     const buttons = { chat: [{ id: "reply", title: "Reply", input: true }] } as const;
     shell.draws = ["buttons:chat"];
-    expect((await (await hookOf({ buttons })).getToken())?.draws).toEqual(["buttons:chat"]);
+    const answers = { url: "https://app.example/api/notification/answerPush", notSent: "Not sent" };
+    expect((await (await hookOf({ buttons, answers })).getToken())?.draws).toEqual(["buttons:chat"]);
     expect((await (await hookOf()).register())?.draws).toEqual(["buttons:chat"]);
     expect(shell.buttons).toEqual([buttons, buttons]);
+    expect(shell.answers).toEqual([answers, answers]);
   });
 
   test("an app from before the buttons takes them and names none, so its token says nothing of them", async () => {

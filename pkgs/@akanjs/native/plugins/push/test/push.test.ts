@@ -56,19 +56,10 @@ describe("push", () => {
       chat: [
         { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
         { id: "mute", title: { en: "Mute" } },
-        { id: "open", title: "Open" },
+        { id: "open", title: "Open", opens: true, locked: true },
       ],
     } satisfies PushButtons;
-    const page = globalThis as { document?: unknown };
-    const original = page.document;
-    try {
-      for (const lang of ["ko", "ko-KR", "fr"]) {
-        page.document = { documentElement: { lang } };
-        expect(await push.register({ buttons })).toEqual(token);
-      }
-    } finally {
-      page.document = original;
-    }
+    const answers = { url: "https://app.example/api/notification/answerPush", notSent: "Not sent" };
     const set = (reply: string) => ({
       buttons: [
         {
@@ -76,14 +67,27 @@ describe("push", () => {
           buttons: [
             { id: "reply", title: reply, input: true },
             { id: "mute", title: "Mute" },
-            { id: "open", title: "Open" },
+            { id: "open", title: "Open", opens: true, locked: true },
           ],
         },
       ],
     });
+    const page = globalThis as { document?: unknown };
+    const original = page.document;
+    try {
+      for (const lang of ["ko", "ko-KR", "fr"]) {
+        page.document = { documentElement: { lang } };
+        expect(await push.register({ buttons })).toEqual(token);
+      }
+      await push.register({ buttons, answers });
+      expect(asked.pop()).toEqual({ ...set("Reply"), answers });
+    } finally {
+      page.document = original;
+    }
     expect(asked).toEqual([set("답장"), set("답장"), set("Reply")]);
     await push.register();
-    expect(asked.at(-1)).toBeUndefined();
+    await push.register({ answers });
+    expect(asked.slice(-2)).toEqual([undefined, undefined]);
   });
 
   test("the manifest: APNs entitlement and background mode on iOS, the FCM module and its service on Android", () => {
@@ -96,6 +100,9 @@ describe("push", () => {
     ]);
     expect(manifest.android.applicationXml).toContain("com.google.firebase.MESSAGING_EVENT");
     expect(manifest.android.applicationXml).toContain('"com.akanjs.plugins.push.PushPictureJob"');
+    const own = (name: string) => `"com.akanjs.plugins.push.${name}" android:exported="false"`;
+    for (const name of ["PushAnswerJob", "PushAnswerReceiver"])
+      expect(manifest.android.applicationXml).toContain(own(name));
   });
 });
 

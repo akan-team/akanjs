@@ -30,6 +30,11 @@ Sends push notifications per user and keeps the ones an administrator wrote.
   `syncBadgeOfUser` sends the number alone, without a notification.
 - A push that names `buttons` carries them only to a device whose `draws` holds that set; every other one gets the same push
   without. On Android such a push is a `data` message, which an older app would not show at all.
+- `useAnswers` takes the buttons of a set while the app is closed. The push then carries a ticket (`PushAnswerTicket`) for
+  one user, one push and its buttons to each device that says `answers`, and that device posts it to `answerPush`. The ticket
+  is no sign-in, but Google and Apple carry it and could give that one answer, so no payment goes by it: it opens this
+  endpoint alone, until `expireAt` or three days, and only while the session its device registered on lives. One push takes
+  one answer from one person: the same again is told it went well without running, another is refused.
 - A shared library cannot hold texts for every app, so it points to its own module's dictionary by `contentKey`. The locale is
   the app's `defaultLocale`; there is no locale per user yet.
 - A kept notification holds who received it (`userId`), and that field is not secret, so the slice's `get` is `Admin`.
