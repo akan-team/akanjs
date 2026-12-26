@@ -1,18 +1,11 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-
-// Type-only (erased) so the module under test is still first evaluated by the in-test dynamic import,
-// after `mock.module` has replaced react / akanjs.
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { mount } from "akanjs/test/ui";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
-import type { PushNotificationGlobals } from "./usePushNotification";
+import type { PushNotificationGlobals, usePushNotification } from "./usePushNotification";
 
-const pushGlobals = globalThis as unknown as PushNotificationGlobals;
-
-const originalWindow = globalThis.window;
-const effectCleanups: Array<() => void> = [];
+const page = globalThis as unknown as PushNotificationGlobals & { __AKAN_NATIVE__?: { platform: "ios" | "macos" } };
 
 const shell = {
-  native: false,
-  desktop: null as "macos" | null,
   display: "granted" as "granted" | "denied" | "prompt",
   requested: 0,
   registered: 0,
@@ -20,118 +13,79 @@ const shell = {
     (token: { token: string; provider: "apns" | "fcm"; platform: "ios" | "android" }) => void
   >,
 };
-const stored = new Map<string, string>();
-const deepLinks: string[] = [];
 const swMessageListeners: Array<(event: { data: unknown }) => void> = [];
 let firebaseImports = 0;
 const tabs: ((payload: { messageId: string; notification: object; data?: object }) => void)[] = [];
 
-beforeAll(() => {
-  mock.module("react", () => ({
-    useEffect: (fn: () => (() => undefined) | undefined) => {
-      const cleanup = fn();
-      if (cleanup) effectCleanups.push(cleanup);
+mock.module("akanjs/client/native/push", () => ({
+  push: {
+    isSupported: () => page.__AKAN_NATIVE__?.platform === "ios",
+    checkPermission: async () => ({ display: shell.display }),
+    requestPermission: async () => {
+      shell.requested += 1;
+      return { display: shell.display };
     },
-  }));
-  mock.module("akanjs/client", () => ({
-    isNativeApp: () => shell.native,
-    desktopPlatform: () => shell.desktop,
-    router: {
-      enterDeepLink: (href: string) => {
-        deepLinks.push(href);
-        return true;
-      },
+    register: async () => {
+      shell.registered += 1;
+      return { token: "apns-token", provider: "apns", platform: "ios" };
     },
-    storage: {
-      getItem: async (key: string) => stored.get(key) ?? null,
-      setItem: async (key: string, value: string) => {
-        stored.set(key, value);
-      },
+    listen: (_event: "token", listener: (typeof shell.tokenListeners)[number]) => {
+      shell.tokenListeners.push(listener);
+      return () => {
+        shell.tokenListeners = shell.tokenListeners.filter((each) => each !== listener);
+      };
     },
-  }));
-  mock.module("akanjs/client/native/push", () => ({
-    push: {
-      isSupported: () => shell.native,
-      checkPermission: async () => ({ display: shell.display }),
-      requestPermission: async () => {
-        shell.requested += 1;
-        return { display: shell.display };
-      },
-      register: async () => {
-        shell.registered += 1;
-        return { token: "apns-token", provider: "apns", platform: "ios" };
-      },
-      listen: (_event: "token", listener: (typeof shell.tokenListeners)[number]) => {
-        shell.tokenListeners.push(listener);
-        return () => {
-          shell.tokenListeners = shell.tokenListeners.filter((each) => each !== listener);
-        };
-      },
-    },
-  }));
-  mock.module("@firebase/app", () => {
-    firebaseImports += 1;
-    return { getApps: () => [], initializeApp: () => ({}) };
-  });
-  mock.module("@firebase/messaging", () => ({
-    getMessaging: () => ({}),
-    getToken: async () => "",
-    onMessage: (_messaging: unknown, listener: (typeof tabs)[number]) => void tabs.push(listener),
-  }));
+  },
+}));
+mock.module("@firebase/app", () => {
+  firebaseImports += 1;
+  return { getApps: () => [], initializeApp: () => ({}) };
 });
+mock.module("@firebase/messaging", () => ({
+  getMessaging: () => ({}),
+  getToken: async () => "",
+  onMessage: (_messaging: unknown, listener: (typeof tabs)[number]) => void tabs.push(listener),
+}));
 
-const installWindow = () => {
-  const window = {
-    location: { origin: "https://example.test" },
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  } as unknown as Window & typeof globalThis;
-  Object.defineProperty(globalThis, "window", { value: window, configurable: true });
-  Object.defineProperty(globalThis, "navigator", {
-    value: {
-      serviceWorker: {
-        addEventListener: (eventName: string, listener: (event: { data: unknown }) => void) => {
-          if (eventName === "message") swMessageListeners.push(listener);
-        },
-        getRegistration: async () => undefined,
-      },
-    },
-    configurable: true,
-  });
+const define = (target: object, values: object) => {
+  for (const [key, value] of Object.entries(values)) Object.defineProperty(target, key, { value, configurable: true });
 };
+
+define(navigator, {
+  serviceWorker: {
+    addEventListener: (eventName: string, listener: (event: { data: unknown }) => void) => {
+      if (eventName === "message") swMessageListeners.push(listener);
+    },
+    getRegistration: async () => undefined,
+  },
+});
 
 //? A fresh module per test: the hook keeps one native token subscription per page in module state.
 let instance = 0;
 const hookOf = async () => {
-  const { usePushNotification } = (await import(
-    `./usePushNotification?instance=${instance}`
-  )) as typeof import("./usePushNotification");
-  return usePushNotification();
+  const module = (await import(`./usePushNotification?instance=${instance}`)) as typeof import("./usePushNotification");
+  const drawn: { push?: ReturnType<typeof usePushNotification> } = {};
+  const Probe = () => {
+    drawn.push = module.usePushNotification();
+    return null;
+  };
+  await mount(<Probe />);
+  if (!drawn.push) throw new Error("the hook was not drawn");
+  return drawn.push;
 };
 
 afterEach(() => {
   instance += 1;
-  Object.defineProperty(globalThis, "window", { value: originalWindow, configurable: true });
-  Object.assign(shell, {
-    native: false,
-    desktop: null,
-    display: "granted",
-    requested: 0,
-    registered: 0,
-    tokenListeners: [],
-  });
-  stored.clear();
-  deepLinks.length = 0;
+  Object.assign(shell, { display: "granted", requested: 0, registered: 0, tokenListeners: [] });
   swMessageListeners.length = 0;
   firebaseImports = 0;
   tabs.length = 0;
-  Reflect.deleteProperty(globalThis, "Notification");
-  pushGlobals.__AKAN_PUSH_WEB_CLICK__ = undefined;
-  pushGlobals.__AKAN_PUSH_FOREGROUND__ = undefined;
-  pushGlobals.__AKAN_CLIENT_ENV__ = undefined;
-  effectCleanups.splice(0).forEach((cleanup) => {
-    cleanup();
-  });
+  page.__AKAN_NATIVE__ = undefined;
+  page.__AKAN_PUSH_WEB_CLICK__ = undefined;
+  page.__AKAN_PUSH_FOREGROUND__ = undefined;
+  page.__AKAN_CLIENT_ENV__ = undefined;
+  for (const key of ["Notification", "PushManager"]) Reflect.deleteProperty(window, key);
+  for (const key of ["userAgent", "platform", "maxTouchPoints"]) Reflect.deleteProperty(navigator, key);
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -139,8 +93,7 @@ const rotate = (token: string) => shell.tokenListeners[0]?.({ token, provider: "
 
 describe("usePushNotification", () => {
   test("registers a native shell with its provider and one installation id, and never loads firebase", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     const push = await hookOf();
 
     const first = await push.register();
@@ -149,14 +102,13 @@ describe("usePushNotification", () => {
     expect(first).toMatchObject({ token: "apns-token", provider: "apns", platform: "ios" });
     expect(first?.deviceId).toHaveLength(32);
     expect(again?.deviceId).toBe(first?.deviceId);
-    expect(stored.get("akan:pushDeviceId")).toBe(first?.deviceId);
+    expect(first?.deviceId).toBe(localStorage.getItem("akan:pushDeviceId") ?? "");
     expect([shell.requested, shell.registered]).toEqual([1, 2]);
     expect(firebaseImports).toBe(0);
   });
 
   test("hands back nothing when the person refuses, and asks for nothing just to read the token", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     shell.display = "denied";
     const push = await hookOf();
 
@@ -167,8 +119,7 @@ describe("usePushNotification", () => {
   });
 
   test("hands each rotated native token to the listeners subscribed now, over one native subscription", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     const push = await hookOf();
     const { deviceId } = (await push.getToken()) ?? {};
     const early: unknown[] = [];
@@ -194,8 +145,7 @@ describe("usePushNotification", () => {
   });
 
   test("keeps the latest token rotated while no listener is mounted for the next listener", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     const push = await hookOf();
     const { deviceId } = (await push.getToken()) ?? {};
     const later: unknown[] = [];
@@ -219,8 +169,7 @@ describe("usePushNotification", () => {
   });
 
   test("hands a token to the listener that replaced its own before the device id resolved", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     const push = await hookOf();
     const { deviceId } = (await push.getToken()) ?? {};
     const remounted: unknown[] = [];
@@ -246,8 +195,7 @@ describe("usePushNotification", () => {
   });
 
   test("holds the newest token whose listeners all left before the device id resolved", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     const push = await hookOf();
     const { deviceId } = (await push.getToken()) ?? {};
     const later: unknown[] = [];
@@ -271,8 +219,7 @@ describe("usePushNotification", () => {
   });
 
   test("leaves a native shell's taps to the framework and watches no service worker", async () => {
-    installWindow();
-    shell.native = true;
+    page.__AKAN_NATIVE__ = { platform: "ios" };
     const push = await hookOf();
 
     expect(await push.initClickBridge()).toBe(true);
@@ -280,21 +227,21 @@ describe("usePushNotification", () => {
   });
 
   test("routes a worker's notification-click handover through the client router", async () => {
-    installWindow();
     const push = await hookOf();
 
     expect(await push.initClickBridge()).toBe(true);
     expect(swMessageListeners).toHaveLength(1);
 
+    const depth = window.history.length;
     swMessageListeners[0]?.({ data: { type: pushNavigateMessage, url: "/notified" } });
     swMessageListeners[0]?.({ data: { type: "unrelated", url: "/ignored" } });
     swMessageListeners[0]?.({ data: { type: pushNavigateMessage } });
     swMessageListeners[0]?.({ data: { type: pushNavigateMessage, url: "https://elsewhere.test/x" } });
-    expect(deepLinks).toEqual(["/notified"]);
+    expect(window.location.pathname).toBe("/en/notified");
+    expect(window.history.length - depth).toBe(1);
   });
 
   test("offers no web push without the firebase config", async () => {
-    installWindow();
     const push = await hookOf();
 
     expect(await push.isSupported()).toBe(false);
@@ -303,15 +250,14 @@ describe("usePushNotification", () => {
   });
 
   test("offers no web push in the desktop shell and asks the system nothing", async () => {
-    installWindow();
-    shell.desktop = "macos";
+    page.__AKAN_NATIVE__ = { platform: "macos" };
     let asked = 0;
     const requestPermission = async () => {
       asked += 1;
       return "granted";
     };
-    Object.assign(globalThis.window, { Notification: { permission: "granted", requestPermission } });
-    pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
+    define(window, { Notification: { permission: "granted", requestPermission } });
+    page.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
     const push = await hookOf();
 
     expect(await push.isSupported()).toBe(false);
@@ -324,9 +270,8 @@ describe("usePushNotification", () => {
   describe("enable", () => {
     const fullConfig = { apiKey: "key", projectId: "p", messagingSenderId: "s", appId: "a" };
     const browser = (permission: string, answer: string, userAgent = "Mozilla/5.0 (X11; Linux x86_64)") => {
-      installWindow();
       const prompts: string[] = [];
-      Object.assign(globalThis.window, {
+      define(window, {
         PushManager: {},
         Notification: {
           permission,
@@ -336,18 +281,17 @@ describe("usePushNotification", () => {
           },
         },
       });
-      Object.assign(globalThis.navigator, { userAgent, platform: "Linux", maxTouchPoints: 0 });
-      pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: fullConfig };
+      define(navigator, { userAgent, platform: "Linux", maxTouchPoints: 0 });
+      page.__AKAN_CLIENT_ENV__ = { firebase: fullConfig };
       return prompts;
     };
 
     test("names an iPhone tab without Notification as needing the Home Screen, and prompts nothing", async () => {
-      installWindow();
-      Object.assign(globalThis.navigator, {
+      define(navigator, {
         userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)",
         platform: "iPhone",
       });
-      pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: fullConfig };
+      page.__AKAN_CLIENT_ENV__ = { firebase: fullConfig };
       const push = await hookOf();
 
       expect(await push.enable()).toEqual({ failure: "needsHomeScreen" });
@@ -356,7 +300,7 @@ describe("usePushNotification", () => {
 
     test("tells a build without the firebase config apart from an unsupported browser", async () => {
       const prompts = browser("default", "granted");
-      pushGlobals.__AKAN_CLIENT_ENV__ = undefined;
+      page.__AKAN_CLIENT_ENV__ = undefined;
       const push = await hookOf();
 
       expect(await push.enable()).toEqual({ failure: "notConfigured" });
@@ -391,16 +335,17 @@ describe("usePushNotification", () => {
     const tray = new Map<string, string>();
     const showNotification = async (title: string, { tag }: { tag?: string }) =>
       void tray.set(tag ?? `untagged ${tray.size}`, title);
+    define(window, { Notification: { permission: "granted" } });
+    page.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
+    const workers = navigator.serviceWorker as unknown as { getRegistration: () => Promise<object | undefined> };
+    const registered = spyOn(workers, "getRegistration").mockResolvedValue({ showNotification });
     for (let tab = 0; tab < 3; tab += 1) {
-      installWindow();
-      pushGlobals.__AKAN_PUSH_FOREGROUND__ = undefined;
-      pushGlobals.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
-      Object.assign(globalThis.window, { Notification: { permission: "granted" } });
-      Object.defineProperty(globalThis, "Notification", { value: { permission: "granted" }, configurable: true });
-      Object.assign(globalThis.navigator.serviceWorker, { getRegistration: async () => ({ showNotification }) });
-      const { initPushNotificationClickBridge } = await import("./usePushNotification");
-      expect(await initPushNotificationClickBridge()).toBe(true);
+      instance += 1;
+      page.__AKAN_PUSH_FOREGROUND__ = undefined;
+      await hookOf();
+      await tick();
     }
+    registered.mockRestore();
     expect(tabs).toHaveLength(3);
     for (const tab of tabs) tab({ messageId: "m1", notification: { title: "sign in, please" } });
     expect([...tray.values()]).toEqual(["sign in, please"]);

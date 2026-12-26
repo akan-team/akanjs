@@ -1,4 +1,7 @@
-import { beforeAll, describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
+import { mount } from "akanjs/test/ui";
+import type { VoiceEngine } from "akanjs/ui";
+import { useSpeech } from "./useSpeech";
 
 type Result = { isFinal: boolean; 0: { transcript: string } };
 
@@ -48,38 +51,34 @@ class FakeRecognition {
   }
 }
 
-let useSpeech: typeof import("./useSpeech").useSpeech;
-
-beforeAll(async () => {
-  mock.module("react", () => ({
-    useMemo: <T,>(factory: () => T) => factory(),
-  }));
-  const scope = globalThis as unknown as Record<string, unknown>;
-  scope.window = {
-    get SpeechRecognition() {
-      return speech.ctor ? FakeRecognition : undefined;
+Object.defineProperties(window, {
+  SpeechRecognition: { get: () => (speech.ctor ? FakeRecognition : undefined) },
+  speechSynthesis: { get: () => speech.synthesis },
+  SpeechSynthesisUtterance: {
+    value: class {
+      lang = "";
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(readonly text: string) {}
     },
-    get speechSynthesis() {
-      return speech.synthesis;
-    },
-  };
-  scope.SpeechSynthesisUtterance = class {
-    lang = "";
-    onend: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    constructor(readonly text: string) {}
-  };
-  scope.navigator = { language: "ko-KR" };
-  ({ useSpeech } = await import("./useSpeech"));
+  },
 });
+Object.defineProperty(navigator, "language", { value: "ko-KR" });
 
-const engineOf = () => {
+const engineOf = async () => {
   speech.recognitions = [];
   speech.spoken = [];
   speech.cancelled = 0;
   speech.ctor = true;
   speech.synth = true;
-  return useSpeech();
+  const drawn: { engine?: VoiceEngine } = {};
+  const Probe = () => {
+    drawn.engine = useSpeech();
+    return null;
+  };
+  await mount(<Probe />);
+  if (!drawn.engine) throw new Error("the hook was not drawn");
+  return drawn.engine;
 };
 
 const handlersOf = () => {
@@ -99,8 +98,8 @@ const handlersOf = () => {
 };
 
 describe("useSpeech on the web", () => {
-  test("reports interim text while speaking and the final result once", () => {
-    const engine = engineOf();
+  test("reports interim text while speaking and the final result once", async () => {
+    const engine = await engineOf();
     const { interim, final, handlers } = handlersOf();
     engine.listen(handlers);
     const recognition = speech.recognitions[0];
@@ -119,8 +118,8 @@ describe("useSpeech on the web", () => {
     expect(final).toEqual(["작업 목록 보여줘"]);
   });
 
-  test("recognition ending on its own still reports, so the microphone cannot stay lit", () => {
-    const engine = engineOf();
+  test("recognition ending on its own still reports, so the microphone cannot stay lit", async () => {
+    const engine = await engineOf();
     const { final, handlers } = handlersOf();
     engine.listen(handlers);
     const recognition = speech.recognitions[0];
@@ -129,8 +128,8 @@ describe("useSpeech on the web", () => {
     expect(final).toEqual(["half a sentence"]);
   });
 
-  test("a press with nothing said is not an error the user hears about", () => {
-    const engine = engineOf();
+  test("a press with nothing said is not an error the user hears about", async () => {
+    const engine = await engineOf();
     const { final, errors, handlers } = handlersOf();
     engine.listen(handlers);
     speech.recognitions[0].onerror?.({ error: "no-speech" });
@@ -138,8 +137,8 @@ describe("useSpeech on the web", () => {
     expect(final).toEqual([""]);
   });
 
-  test("a real failure is reported and no final result is invented", () => {
-    const engine = engineOf();
+  test("a real failure is reported and no final result is invented", async () => {
+    const engine = await engineOf();
     const { final, errors, handlers } = handlersOf();
     engine.listen(handlers);
     const recognition = speech.recognitions[0];
@@ -149,8 +148,8 @@ describe("useSpeech on the web", () => {
     expect(final).toEqual([]);
   });
 
-  test("stop ends the run through the browser", () => {
-    const engine = engineOf();
+  test("stop ends the run through the browser", async () => {
+    const engine = await engineOf();
     const { handlers } = handlersOf();
     const listener = engine.listen(handlers);
     listener.stop();
@@ -158,7 +157,7 @@ describe("useSpeech on the web", () => {
   });
 
   test("speaking resolves when the utterance ends, and cancel reaches the synthesizer", async () => {
-    const engine = engineOf();
+    const engine = await engineOf();
     const utterance = engine.speak("Two words.");
     await utterance.done;
     expect(speech.spoken).toEqual(["Two words."]);
@@ -167,7 +166,7 @@ describe("useSpeech on the web", () => {
   });
 
   test("a browser without recognition is unavailable, and one without synthesis stays silent", async () => {
-    const engine = engineOf();
+    const engine = await engineOf();
     expect(engine.available?.()).toBe(true);
     speech.ctor = false;
     expect(engine.available?.()).toBe(false);
