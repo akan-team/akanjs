@@ -161,6 +161,33 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 100, does: "back" },
     ],
   },
+  "a tab pressed after a page that waits for a slide to end": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: 100, does: "push", to: "/d" },
+      { after: 10, does: "push", to: "/a" },
+    ],
+  },
+  "the page sliding in, pressed after one that waits for it": {
+    opensOn: "/c",
+    pages: [
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: 100, does: "push", to: "/d" },
+      { after: 10, does: "push", to: "/b" },
+    ],
+  },
   "a press in the step a guard sends the visitor on in": {
     opensOn: "/b",
     pages: [

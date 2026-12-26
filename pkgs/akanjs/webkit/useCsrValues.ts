@@ -31,6 +31,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { dropWaiting } from "./csrWaiting";
 import { NativeNavigation } from "./nativeNavigation";
 import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
@@ -69,7 +70,7 @@ const leaveDocument = (kind: "push" | "replace", href: string) => {
 };
 
 const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
-  const { pageContentRef, waitingNavigation, onBack } = refs;
+  const { pageContentRef, onBack } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, history } = nav;
   const { setHistoryForward, setHistoryBack, setHistoryJump } = nav;
   const { cancelPendingNavigation, broadcastSyncNavigation, settle } = navigation;
@@ -86,8 +87,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     if (at === idx) return;
     CsrSlide.release();
     //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry.
-    CsrMoves.settle(waitingNavigation.current);
-    waitingNavigation.current = null;
+    dropWaiting(refs);
     CsrPendingNavigation.end();
     CsrMoves.settle(cancelPendingNavigation());
     if (!routeType) {
@@ -166,7 +166,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const location = getCurrentLocation();
       debugFrame(`router.${kind}`, { from: location.href, to: href, scrollToTop });
       //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
-      const inPlaceOf = (move: NavigationIntent | null) => (move?.kind === "push" ? "push" : kind);
+      const inPlaceOf = (move: { kind: string } | null) => (move?.kind === "push" ? "push" : kind);
+      const { isPressed } = VisitorMove;
       if (Href.hasWebScheme(href)) {
         //? Left to go on, the page that redirects gets its entry while the other site loads, and Back meets it again.
         const redirected = isRedirectMove(options) ? cancelPendingNavigation() : null;
@@ -188,11 +189,13 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
       const held = kind === "replace" ? CsrLinkOpening.hold(pending?.to ?? location, href, options) : null;
       if (held) return held === "again" ? openAgain(navigation) : CsrMoves.of(pending);
+      const waiting = isPressed ? waitingNavigation.current : null;
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
       const laysUnder = kind === "replace" && !!LaidUnder.of(options).length;
       if (location.href === href && !isElsewhere && !laysUnder) {
         CsrMoves.settle(cancelled);
+        if (waiting) dropWaiting(refs);
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
         if (!pageContentRef.current) return;
@@ -200,9 +203,9 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         return;
       }
       //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
-      const isSentOn = kind === "replace" && !VisitorMove.isPressed && !laysUnder;
+      const isSentOn = kind === "replace" && !isPressed && !laysUnder;
       const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.ofLink(cancelled) } : {}) };
-      const made = runForwardNavigation(inPlaceOf(cancelled), href, options, replaced);
+      const made = runForwardNavigation(inPlaceOf(cancelled ?? waiting), href, options, replaced);
       if (!cancelled && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);
@@ -221,8 +224,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         const isSentOn = !!pendingNavigation.current && sentByRedirect.has(pendingNavigation.current);
         //? The page on screen redirected and draws nothing: a back leaves it, or lets the redirect go on with none under it.
         if (isSentOn && !getPrevLocation()) return;
-        CsrMoves.settle(waitingNavigation.current);
-        waitingNavigation.current = null;
+        dropWaiting(refs);
         CsrPendingNavigation.end();
         //? Back from a page still preparing returns to the one on screen, which is where the frame already is.
         const cancelled = cancelPendingNavigation();

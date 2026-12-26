@@ -11,21 +11,10 @@ import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { dropWaiting, pressedBefore, queueMove } from "./csrWaiting";
 import type { CsrKeyboard } from "./useCsrKeyboard";
-import type { CsrRefs, WaitingNavigation } from "./useCsrRefs";
 import { prepareForFrameTransition } from "./useFrameRuntime";
 import { useBroadcastSyncNavigation } from "./useSyncNavigation";
-
-//? Run once the page sliding in has settled: dropped, a redirect from that page's guard would leave it blank.
-const queueAfterSlide = (waitingNavigation: CsrRefs["waitingNavigation"], move: WaitingNavigation, from: string) => {
-  const waiting = waitingNavigation.current;
-  const queued = { ...move, kind: waiting?.kind === "push" ? ("push" as const) : move.kind };
-  waitingNavigation.current = queued;
-  debugFrame("navigation.wait", { kind: move.kind, from, to: move.href });
-  const made = CsrMoves.open(queued);
-  CsrMoves.follow(waiting, made);
-  return made;
-};
 
 interface CsrNavigationInput extends CsrCommitInput {
   keyboard: CsrKeyboard;
@@ -116,7 +105,7 @@ const beginMove = (
 export const useCsrNavigation = (input: CsrNavigationInput) => {
   const { viewport, slots, refs, nav } = input;
   const { clearPendingSlots, promotePendingSlots } = slots;
-  const { navigationLocked, pendingNavigation, waitingNavigation, pageContentRef } = refs;
+  const { navigationLocked, pendingNavigation, pageContentRef } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, setLocationState, prevLocation } = nav;
   const { shouldPrepareFrameTransition, startFrameTransition } = useFrameTransitionStart(input);
   //? A page asked for while a Back played the leave is still on its way as that Back lands: dropped from the stack here,
@@ -155,12 +144,11 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         writeEntry(nav, { ...entry, scrollTop: pageContentRef.current?.scrollTop ?? 0 });
         settle(getPrevLocation());
       };
-      const waiting = waitingNavigation.current;
       const isPressed = VisitorMove.isPressed;
       const isQueued = slides && navigationLocked.current;
-      //? A page that leaves by itself as it slides in is no newer wish than the press made over it: in front again, it may
-      //? leave then.
-      if (isQueued && waiting?.isPressed && !isPressed) return CsrMoves.of(waiting);
+      const pressed = isQueued ? pressedBefore(refs) : null;
+      if (pressed) return CsrMoves.of(pressed);
+      if (!isQueued && isPressed) dropWaiting(refs);
       //? A page the stack holds shows what it last drew. While another page slides in, the move is made at once as
       //? well: that slide's end clears the pending page, so one drawn ahead would be dropped and drawn again.
       const isHeld = CsrStack.holds(
@@ -175,8 +163,8 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         commitInPlace();
         return;
       }
-      if (isQueued)
-        return queueAfterSlide(waitingNavigation, { kind: asked, href, options, isPressed }, fromLocation.href);
+      //? Dropped, a redirect from the guard of the page sliding in would leave it blank.
+      if (isQueued) return queueMove(refs, { kind: asked, href, options, isPressed }, fromLocation.href);
       if (slides) navigationLocked.current = true;
       const intent = beginMove(input, landing);
       if (slides) commitWhenFrameReady(input, intent, entry);

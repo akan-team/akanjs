@@ -1,6 +1,5 @@
 "use client";
 import { csrLocation, debugFrame, type Location, type NavigationIntent, type PageState } from "akanjs/client";
-import { VisitorMove } from "../client/visitorMove";
 import { BrowserEntry } from "./browserEntry";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrLazyRoute } from "./CsrLazyRoute";
@@ -8,8 +7,9 @@ import { CsrMoves } from "./CsrMoves";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { makeWaiting } from "./csrWaiting";
 import type { CsrLocationState } from "./useCsrLocationState";
-import { type CsrRefs, currentRouter } from "./useCsrRefs";
+import type { CsrRefs } from "./useCsrRefs";
 import {
   createFrameSnapshot,
   createTransitionPlan,
@@ -97,7 +97,7 @@ const settleSlide = (
   {
     slots: { clearPendingSlots },
     setTransitionPageStateSnapshot,
-    refs: { navigationLocked, waitingNavigation, latestRouter },
+    refs,
     nav: { setLocationState, getPrevLocation },
     frame: { latestPageStateByPath },
   }: CsrCommitInput,
@@ -113,17 +113,10 @@ const settleSlide = (
     navigationIntent: null,
     phase: "idle",
   }));
-  navigationLocked.current = false;
+  refs.navigationLocked.current = false;
   clearPendingSlots();
   debugFrame("transition.actionEnd", { id: planId, phase: "idle" });
-  const waiting = waitingNavigation.current;
-  waitingNavigation.current = null;
-  if (!waiting) return;
-  const { kind, href, options, isPressed } = waiting;
-  CsrMoves.follow(
-    waiting,
-    VisitorMove.as(isPressed, () => currentRouter(latestRouter)[kind](href, options)),
-  );
+  makeWaiting(refs);
 };
 
 const slideIn = async (input: CsrCommitInput, intent: NavigationIntent, entry: EntryWrite, timedOut: boolean) => {
