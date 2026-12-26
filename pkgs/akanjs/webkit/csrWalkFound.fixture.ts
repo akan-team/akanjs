@@ -457,4 +457,13 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 16, does: "replace", to: "/a" },
     ],
   },
+  "a page under a layout that keeps, left before it was drawn and opened again": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "layoutGuard", how: "redirect", to: "/c", ms: 0 } },
+      { name: "c", transition: "none", sends: { by: "effect", how: "replace", to: "/d", ms: 0 } },
+      { name: "d", transition: "none", isKept: true, guardMs: 0, layoutMs: 90 },
+    ],
+    moves: [{ after: 0, does: "link", to: "/a" }],
+  },
 };

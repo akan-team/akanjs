@@ -54,6 +54,8 @@ const prestartContext = /* @__PURE__ */ createContext<Map<number, RenderedRoute>
 const aboveContext = /* @__PURE__ */ createContext<() => Promise<void>>(async () => undefined);
 
 interface RenderedRoute {
+  /** The stack entry it was started for, `undefined` for one started above every page. */
+  entryId: string | undefined;
   render: RouteRender["render"];
   argsKey: string;
   result: ReactNode | Promise<ReactNode>;
@@ -427,6 +429,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   );
   const run: RenderedRoute = {
     render: routeRender.render,
+    entryId,
     argsKey: input.argsKey,
     result,
     decided,
@@ -483,11 +486,14 @@ function logFailure(layer: string, run: RenderedRoute, error: unknown) {
   else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
 }
 
+//? Under a cut several pages take from one map, and the run was started for one of them, or for its last entry.
+const isStartedFor = ({ entryId }: RenderedRoute, { location }: LayerRunInput) =>
+  !entryId || entryId === location?.entryId;
+
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
 function takePrestart(inherited: Map<number, RenderedRoute> | null, input: LayerRunInput): RenderedRoute | null {
   const run = inherited?.get(input.index);
-  //? Under a cut several pages take from one map, and the run was started for one of them: another page's is left.
-  if (!run || run.render !== input.routeRender.render) return null;
+  if (!run || run.render !== input.routeRender.render || !isStartedFor(run, input)) return null;
   inherited?.delete(input.index);
   const isSame = run.argsKey === input.argsKey && run.refreshEpoch === input.refreshEpoch;
   if (!isSame || run.refusedAt || run.redirected || run.failure || run.passedOver) return null;
@@ -503,7 +509,8 @@ function prestartBelow(
   const below = new Map(inherited);
   for (let index = input.index + 1; index < renders.length; index++) {
     const routeRender = renders[index];
-    if (!routeRender || !CsrPageReadiness.isAsync(routeRender) || below.has(index)) continue;
+    const started = below.get(index);
+    if (!routeRender || !CsrPageReadiness.isAsync(routeRender) || (started && isStartedFor(started, input))) continue;
     const argsKey = argsKeyOf(routeRender, input.params, input.searchParams);
     below.set(index, startRun({ ...input, routeRender, index, argsKey, isAsyncRender: true }, false));
   }
