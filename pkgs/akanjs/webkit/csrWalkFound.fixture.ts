@@ -523,4 +523,19 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "browserBack" },
     ],
   },
+  "a page that leaves by itself under the one a back leads to": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "render", how: "replace", to: "/b", ms: 0 } },
+      { name: "b", transition: "stack", sends: { by: "effect", how: "replace", to: "/d", ms: 0 } },
+      { name: "d", transition: "stack", sends: { by: "effect", how: "replace", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: 0, does: "launch", to: "/e" },
+      { after: "rest", does: "push", to: "/d" },
+      { after: "rest", does: "switch", to: "/b" },
+      { after: "rest", does: "switch" },
+    ],
+  },
 };

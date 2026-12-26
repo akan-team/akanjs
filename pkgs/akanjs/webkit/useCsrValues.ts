@@ -217,7 +217,12 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const isAsked = !!pending && pending.to.href === href && !CsrServer.isElsewhere(pending.to.entryId);
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
       const held = kind === "replace" ? CsrLinkOpening.hold(pending?.to ?? location, href, options) : null;
-      if (held) return held === "again" ? openAgain(navigation) : CsrMoves.of(pending);
+      if (held === "again") return openAgain(navigation);
+      if (held) {
+        //? Where it waited for a back to land, it was told of as a move on its way.
+        if (!pending && !waitingNavigation.current) CsrPendingNavigation.end();
+        return CsrMoves.of(pending);
+      }
       const waiting = isPressed ? waitingNavigation.current : null;
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
