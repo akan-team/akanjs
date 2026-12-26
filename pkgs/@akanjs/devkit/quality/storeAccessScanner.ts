@@ -1,4 +1,4 @@
-import { localNamesOf } from "../transforms/moduleRecord";
+import { localNamesOf } from "../util/moduleRecord";
 import { forEachChild, ts } from "../util/typescript";
 import { ComponentSizeScanner } from "./componentSizeScanner";
 import type { WritingActionIndex } from "./writingActionIndex";

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
+import type { CodeAgent } from "../agent/CodeAgent";
+import type { CodeTranscript } from "../wire";
+import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { type CodeTuiCommandContext, CodeTuiCommands } from "./CodeTuiCommands";
+import type { CodeTuiOverlay } from "./CodeTuiOverlay";
 
 describe("CodeTuiCommands", () => {
   test("the menu opens only while a bare command is being typed", () => {
@@ -70,6 +74,35 @@ describe("CodeTuiCommands", () => {
     expect(sent[1]?.text).toEndWith("Goal: add a login page");
     expect(planModes).toEqual([true, false]);
     expect(aborts).toEqual([{ all: true }]);
+  });
+
+  test("/peers and /msg without a text list the sessions running here", () => {
+    const opened: string[] = [];
+    let peers = [
+      { id: "11111111-2222", name: "store-work", cwd: "/repo/one" },
+      { id: "33333333-4444", name: "ui", cwd: "/repo/two" },
+    ];
+    const agent = { peers: () => peers } as unknown as CodeAgent;
+    const overlay = { open: (title: string, body: string) => opened.push(`${title}: ${body}`) };
+    const runner = new CodeTuiCommandRunner(agent, {} as CodeTranscript, overlay as unknown as CodeTuiOverlay, {
+      say: () => undefined,
+      note: () => undefined,
+      fail: () => undefined,
+      leave: () => undefined,
+      openBrowser: () => undefined,
+    });
+    const ctx = { agent, overlay, runner } as unknown as CodeTuiCommandContext;
+    CodeTuiCommands.run("/peers", ctx);
+    CodeTuiCommands.run("/msg store-work", ctx);
+    peers = [];
+    CodeTuiCommands.run("/peers", ctx);
+    const list =
+      "store-work  11111111  /repo/one\nui          33333333  /repo/two\n\n/msg <peer> <text> hands one of them a message.";
+    expect(opened).toEqual([
+      `peers: ${list}`,
+      `msg: Usage: /msg <peer> <text>\n\n${list}`,
+      "peers: No other akan code session is running in this workspace.",
+    ]);
   });
 
   test("no two entries answer to the same name", () => {

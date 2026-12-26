@@ -1,4 +1,5 @@
-import { type BridgeErrorBody, ERROR_CODES, type ErrorCode } from "./protocol.ts";
+import { ERROR_CODES } from "./contract.ts";
+import type { BridgeErrorBody, ErrorCode } from "./protocol.ts";
 
 /**
  * The web-standard name of each code (bridge v1.1), so `error.name === "AbortError"` works as it does

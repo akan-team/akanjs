@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Logger } from "akanjs/common";
+import { StartRefusal } from "./startRefusal";
 
 interface StartStep {
   stop: PromiseWithResolvers<void> | null;
@@ -74,7 +75,10 @@ export class StartGuard {
     } catch (error) {
       //? A teardown finished since this start began took down what it brought up; one more would hit the start after it.
       if (teardowns !== this.#teardowns) throw error;
-      this.#logger.error(`AkanServer failed to start, tearing down: ${error instanceof Error ? error.message : error}`);
+      const failure = StartRefusal.read(error);
+      //? Whoever asked for the start is handed the error, and `AkanApp` tells a refusal in its own line.
+      const reason = StartRefusal.messageOf(failure) === null ? `: ${failure.message}` : "";
+      this.#logger.error(`AkanServer failed to start, tearing down${reason}`);
       //? Shares a stop already under way rather than destroying again; the teardown logs its own failure.
       await this.#once(this.#teardown).catch(() => undefined);
       throw error;

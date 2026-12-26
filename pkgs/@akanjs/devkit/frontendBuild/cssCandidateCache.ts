@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
-import { readModuleSource } from "../transforms/moduleSource";
 import { FileSys } from "../util/fileSys";
+import { readModuleSource } from "../util/moduleSource";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 
 // A bracket may hold one nested bracket (`[&_[data-slot=x]]:p-2`, `has-[[aria-expanded=true]]:x`) or one quoted text with
