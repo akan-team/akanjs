@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 
 export interface SqliteWriteLineOptions {
@@ -12,6 +13,8 @@ export interface SqliteWait {
   owner?: object;
   /** Waits this long even while the tables are prepared. */
   patienceMs?: number;
+  /** Whether it may leave the line and ask again: it holds nothing yet, and nothing of it has run. */
+  mayGiveWay?: boolean;
 }
 
 /**
@@ -28,6 +31,9 @@ export class SqliteWriteLine {
   static readonly #longWaitMs = 10_000;
   //? An index built over a large table holds the lock for minutes, and the replicas starting beside it need it too.
   static readonly #preparingPatienceMs = 5 * 60_000;
+  static readonly #giveWayMs = 50;
+  static readonly #gaveWay = Symbol("gaveWay");
+  readonly #patient = new AsyncLocalStorage<AbortSignal>();
   readonly #patienceMs: number;
   readonly #onLongWait: (waitedMs: number) => void;
   #tail: Promise<void> = Promise.resolve();
@@ -38,6 +44,7 @@ export class SqliteWriteLine {
   #lockedSince: number | null = null;
   #lockedAt = 0;
   #preparing = 0;
+  #toldAt = Number.NEGATIVE_INFINITY;
 
   constructor({ patienceMs, onLongWait = () => undefined }: SqliteWriteLineOptions) {
     this.#patienceMs = patienceMs;
@@ -93,7 +100,30 @@ export class SqliteWriteLine {
   /** Writes as soon as no other process's lock is in the way: next in line, or in the transaction that holds it. */
   async outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T> {
     if (owner && owner === this.#holder) return await this.#retry(attempt, waiting);
-    return await this.hold({}, async () => await this.#retry(attempt, waiting));
+    return await this.givingWay(
+      async () => await this.hold({}, async () => await this.#retry(attempt, { ...waiting, mayGiveWay: true })),
+    );
+  }
+
+  /** Runs `write` again each time a wait in it gave way to the writes behind it. */
+  async givingWay<T>(write: () => Promise<T>): Promise<T> {
+    for (;;) {
+      try {
+        return await write();
+      } catch (error) {
+        if (error !== SqliteWriteLine.#gaveWay) throw error;
+      }
+      // Those behind it get in line only once they were told that it is free.
+      await Bun.sleep(SqliteWriteLine.#lookEveryMs);
+    }
+  }
+
+  /**
+   * Has what `run` writes wait for minutes for another process, until `signal` is aborted: work that goes on behind
+   * the requests. Theirs wait no longer than ever, and are let past while it waits.
+   */
+  async patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+    return await this.#patient.run(signal, run);
   }
 
   /** A read waits for a lock only under a rollback journal, while another process commits, and beside other reads. */
@@ -111,36 +141,46 @@ export class SqliteWriteLine {
     }
   }
 
-  async #retry<T>(attempt: () => T, { askedAt, patienceMs }: SqliteWait): Promise<T> {
+  async #retry<T>(attempt: () => T, { askedAt, patienceMs, mayGiveWay }: SqliteWait): Promise<T> {
+    const isPatient = mayGiveWay && patienceMs === undefined && !!this.#patient.getStore();
+    const giveWayAt = isPatient ? performance.now() + SqliteWriteLine.#giveWayMs : Number.POSITIVE_INFINITY;
     const waitedMsOf = () => {
       const now = performance.now();
       if (this.#lockedSince === null || now - this.#lockedAt > SqliteWriteLine.#sameLockMs) this.#lockedSince = now;
       this.#lockedAt = now;
       return now - Math.max(askedAt, this.#lockedSince);
     };
-    const result = await this.#repeat(attempt, waitedMsOf, patienceMs);
+    const result = await this.#repeat(attempt, waitedMsOf, patienceMs, giveWayAt);
     this.#lockedSince = null;
     return result;
   }
 
-  async #repeat<T>(attempt: () => T, waitedMsOf: () => number, patienceMs?: number): Promise<T> {
-    for (let told = 0; ;) {
+  async #repeat<T>(
+    attempt: () => T,
+    waitedMsOf: () => number,
+    patienceMs?: number,
+    giveWayAt = Number.POSITIVE_INFINITY,
+  ): Promise<T> {
+    for (;;) {
       try {
         return attempt();
       } catch (error) {
         if (!SqliteWriteLine.isLocked(error)) throw error;
         const waitedMs = waitedMsOf();
         if (waitedMs >= (patienceMs ?? this.#patience)) throw SqliteWriteLine.#gaveUp(waitedMs, error);
-        if (waitedMs >= (told + 1) * SqliteWriteLine.#longWaitMs) {
-          told++;
+        if (Math.min(waitedMs, performance.now() - this.#toldAt) >= SqliteWriteLine.#longWaitMs) {
+          this.#toldAt = performance.now();
           this.#onLongWait(waitedMs);
         }
+        if (performance.now() >= giveWayAt) throw SqliteWriteLine.#gaveWay;
       }
       await Bun.sleep(SqliteWriteLine.#lookEveryMs);
     }
   }
 
   get #patience() {
+    const signal = this.#patient.getStore();
+    if (signal) return signal.aborted ? 0 : SqliteWriteLine.#preparingPatienceMs;
     return this.#preparing ? Math.max(SqliteWriteLine.#preparingPatienceMs, this.#patienceMs) : this.#patienceMs;
   }
 

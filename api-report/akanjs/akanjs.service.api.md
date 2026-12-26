@@ -1610,6 +1610,10 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
+    holdsTriggers(table: string, triggers: [
+        name: string,
+        sql: string
+    ][]): Promise<boolean>;
     buildIndexConcurrently({ name, next, create, replace, table, declared, record }: ConcurrentIndexBuild): Promise<void>;
     dropIndexLeftAside(name: string, table: string, declared: string[]): Promise<void>;
     dropIndexConcurrently(name: string, table?: string, declared?: string[]): Promise<void>;
@@ -2188,6 +2192,8 @@ export declare class SqlDocumentStore {
 
 export declare class SqliteDatabase extends SqliteDatabase_base implements DatabaseAdaptor {
     readonly dialect: SqliteDialect;
+    /** @internal */
+    readonly searchFile: SqliteSearchFile;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
@@ -2968,6 +2974,34 @@ interface IndexColumn {
     descending?: boolean;
 }
 
+interface IndexReplacement {
+    isOpen(): Promise<boolean>;
+    begunFor(hash: string): Promise<null | string>;
+    drop(): Promise<void>;
+    isCramped(): Promise<boolean>;
+    lacking(after: number, limit: number): Promise<null | {
+        rows: LackedRow[];
+        upTo: number;
+    }>;
+    copy(from: number, to: number): Promise<void>;
+    noteWhole(begun: string): Promise<void>;
+    wholeFor(hash: string): Promise<null | string>;
+    oversize(): Promise<null | {
+        table: string;
+        size: number;
+        most: number;
+    }>;
+    readAhead(onStep: (ms: number) => Promise<boolean>): Promise<void>;
+    takePlace(): Promise<void>;
+}
+
+interface IndexRoom {
+    needed: number;
+    reserved: number;
+    free: number;
+    spare: number;
+}
+
 interface InjectBuilderOptions<ReturnType> {
     generateFactory?: (options: any) => ReturnType;
     adaptor?: AdaptorCls;
@@ -2989,6 +3023,11 @@ interface InsightSession {
 declare const JsonCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 type JsonSchema = Record<string, unknown>;
+
+interface LackedRow {
+    fid: number;
+    size: number;
+}
 
 interface LedgerColumn {
     type: LedgerColumnType;
@@ -3282,6 +3321,8 @@ interface ReportedQueue {
     getJob(id: string): Promise<ReportedJob | undefined>;
 }
 
+type RowIndexer = (ref: string, after: string, upTo: null | string) => Promise<void>;
+
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
@@ -3292,14 +3333,18 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 
 interface SearchEngine {
     schemaDescriptor(): unknown;
-    ensureSchema(current: boolean): Promise<string[]>;
+    ensureSchema(current: boolean, hash: string): Promise<{
+        gained: string[];
+        room?: IndexRoom;
+    }>;
+    readonly replacement?: IndexReplacement;
     columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
     holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
     createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
     holdsScope(): Promise<boolean>;
-    indexRows?(ref: string, after: string, upTo: null | string): Promise<void>;
+    rowIndexer?(): Promise<RowIndexer>;
     readonly backfillLock: string;
     readonly unindexed: string;
     readonly rowSize: string;
@@ -3322,6 +3367,16 @@ interface SearchHits {
     newest?: NewestHits;
 }
 
+interface SearchIndexFile {
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): null | {
+        free: number;
+        held: number;
+        spare: number;
+    };
+    renameTable(from: string, to: string): Promise<void>;
+}
+
 interface SearchIndexOwner {
     getConnection(): AkanSqlClient;
     getMeta(key: string): Promise<string | undefined> | string | undefined;
@@ -3329,12 +3384,16 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
-    preparing?<T>(run: () => Promise<T>): Promise<T>;
+    readonly searchFile?: SearchIndexFile;
     transactionKey?(): object | undefined;
 }
 
 interface SearchJoin extends SearchFound {
     alias: string;
+}
+
+declare class SearchLayouts {
+    of(db: Database, ref: string): string;
 }
 
 interface SearchQuery {
@@ -3417,10 +3476,29 @@ interface SqliteEnv {
 
 type SqliteReader = () => Database | null;
 
+declare class SqliteSearchFile implements SearchIndexFile {
+    readonly layouts: SearchLayouts;
+    constructor(host: () => SqliteSearchHost);
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): null | {
+        free: number;
+        held: number;
+        spare: number;
+    };
+    renameTable(from: string, to: string): Promise<void>;
+}
+
+interface SqliteSearchHost {
+    db: Database;
+    line: SqliteWriteLine;
+    wait: Parameters<SqliteWriteLine["outwait"]>[1];
+}
+
 interface SqliteWait {
     askedAt: number;
     owner?: object;
     patienceMs?: number;
+    mayGiveWay?: boolean;
 }
 
 declare class SqliteWriteLine {
@@ -3430,6 +3508,8 @@ declare class SqliteWriteLine {
     hold<T>(owner: object, run: () => Promise<T>): Promise<T>;
     run(write: () => unknown, wait: SqliteWait): Promise<unknown> | null;
     outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T>;
+    givingWay<T>(write: () => Promise<T>): Promise<T>;
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
     outwaitRead<T>(attempt: () => T, askedAt?: number): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
 }

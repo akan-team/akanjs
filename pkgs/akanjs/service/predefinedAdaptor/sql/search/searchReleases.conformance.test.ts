@@ -129,6 +129,34 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await back.found("hidden")).toEqual([]);
     });
 
+    test.if(kind === "sqlite")("another process sees all of a ref's triggers replaced at once", async () => {
+      const first = await start(byHeadline);
+      const { server, store } = await serverOf(bySummary);
+      const owner = server.database as Pick<SearchIndexOwner, "getConnection">;
+      const connection = owner.getConnection();
+      const outside = driver.database
+        .getConnection()
+        .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = 'releaseConf'`);
+      const seen = new Set<string>();
+      const statements = spyOn(owner, "getConnection").mockReturnValue({
+        prepare: (sql) => connection.prepare(sql),
+        close: () => connection.close(),
+        execute: async (sql, params) => {
+          const done = await connection.execute(sql, params);
+          seen.add(JSON.stringify(await outside.all()));
+          return done;
+        },
+      });
+      try {
+        await store.ensure();
+      } finally {
+        statements.mockRestore();
+      }
+      expect(seen.size).toBe(2);
+      const made = await first.make("three", "Newcomer");
+      expect(await store.findIds(q.search("newcomer"))).toEqual([made]);
+    });
+
     describe("and leaves its hash as it was, as 4.0.0 does,", () => {
       const markOf = async () => (await driver.database.getMeta("search:ref:releaseConf")) ?? "";
       const leaveMark = async (mark: string) => {
@@ -160,6 +188,46 @@ const describeDriver = (kind: SqlDriverKind) => {
 
         const back = await start(byHeadline);
         expect(await back.found("newcomer")).toEqual([made]);
+      });
+    });
+
+    describe.if(kind === "postgres")("on a trigger that is in place under its name", () => {
+      const triggersOf = async () => {
+        const rows = await driver.database
+          .getConnection()
+          .prepare(
+            `SELECT tgname AS "name", xmin::text AS "madeBy", pg_get_triggerdef(oid) AS "definition"
+             FROM pg_trigger WHERE tgrelid = to_regclass('"releaseConf"') AND NOT tgisinternal ORDER BY tgname`,
+          )
+          .all<{ name: string; madeBy: string; definition: string }>();
+        expect(rows).toHaveLength(4);
+        return rows;
+      };
+
+      test("replaces it where it is another one, and only there", async () => {
+        const first = await start(byHeadline);
+        const made = await triggersOf();
+        await driver.database.setMeta("search:ref:releaseConf", "another release");
+        await start(byHeadline);
+        expect(await triggersOf()).toEqual(made);
+
+        const { definition = "" } = made.find(({ name }) => name.endsWith("_au")) ?? {};
+        const deaf = definition
+          .replace("CREATE TRIGGER", "CREATE OR REPLACE TRIGGER")
+          .replace(/WHEN .+ EXECUTE/, "WHEN (false) EXECUTE");
+        await driver.database.getConnection().execute(deaf);
+        const id = await first.make("Quarterly", "none");
+        await first.store.updateOneByQuery({ id }, { headline: "Turned" });
+        expect(await first.found("turned")).toEqual([]);
+
+        await driver.database.setMeta("search:ref:releaseConf", "another release");
+        const next = await start(byHeadline);
+        expect((await triggersOf()).map((trigger) => trigger.definition)).toEqual(
+          made.map((trigger) => trigger.definition),
+        );
+        expect(await next.found("turned")).toEqual([id]);
+        await next.store.updateOneByQuery({ id }, { headline: "Again" });
+        expect(await next.found("again")).toEqual([id]);
       });
     });
 
