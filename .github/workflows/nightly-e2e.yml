@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates outages host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -181,6 +181,18 @@ jobs:
       - run: bun run runAkan sync shared
       # The bundle gate runs in the Route JS budget and bundle size job of ci.yml.
       - run: bun run testGates --only=type,scaling,heap
+        timeout-minutes: 20
+
+  # An app is started, and Postgres, Redis, the disk under SQLite or one of its processes is taken away and given back.
+  outages:
+    name: An app lives through what goes away
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' outages ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun infra/test/runOutages.ts
         timeout-minutes: 20
 
   # Tests that skip themselves in ci.yml, whose hosts have neither the age CLI nor a synced app beside devkit's tests.
@@ -692,6 +704,7 @@ jobs:
       - random-plans
       - desktop-e2e
       - gates
+      - outages
       - host-bound
       - packages-macos
       - docker-image
