@@ -40,3 +40,9 @@ export const READ_ONLY_TOOLS = new Set([
 ]);
 
 export const isMutatingTool = (toolName: string): boolean => !READ_ONLY_TOOLS.has(toolName);
+
+//? They last as long as a sub-agent works, whose own calls say what it changed.
+const subagentTools = new Set(["task", "task_message", "task_stop", "tell_main"]);
+
+export const isCommandTool = (toolName: string): boolean =>
+  isMutatingTool(toolName) && !FILE_WRITE_TOOLS.has(toolName) && !subagentTools.has(toolName);

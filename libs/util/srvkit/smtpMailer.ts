@@ -1,4 +1,5 @@
 import type { Logger } from "akanjs/common";
+import { outsideCall } from "akanjs/server";
 import type { MailCarrier, MailDelivery, SendMailOptions, SMTPSentMessageInfo, Transporter } from "./emailApi.helper";
 import { MailRecipient } from "./mailRecipient";
 
@@ -64,7 +65,11 @@ export class SmtpMailer implements MailCarrier {
   async deliver(mail: SendMailOptions): Promise<MailDelivery> {
     try {
       const transport = await this.#transport();
-      const { accepted, rejected: refused = [], rejectedErrors = [] } = await transport.sendMail(mail);
+      const {
+        accepted,
+        rejected: refused = [],
+        rejectedErrors = [],
+      } = await outsideCall("mail", async () => await transport.sendMail(mail));
       this.#logger.debug(`sendMail: ${MailRecipient.mask(mail.to)} ${accepted.length}`);
       if (refused.length)
         this.#logger.warn(

@@ -17,9 +17,11 @@ import {
   upsertAgentBlock,
 } from "../guideline/agentsIndex";
 import { CodegenLock } from "../workspace/codegenLock";
+import { DictionaryTexts } from "../workspace/dictionaryTexts";
 import { EnvSeed } from "../workspace/envSeed";
-import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
+import { IgnoredLayerPaths, type IgnoredPath } from "../workspace/ignoredLayerPaths";
 import { LibEnvFile } from "../workspace/libEnvFile";
+import { LocaleFiles } from "../workspace/localeFiles";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
@@ -75,14 +77,28 @@ export class SysExecutor extends Executor {
   }
 
   static readonly #warnedIgnored = new Set<string>();
-  async #warnIgnoredLayerPaths() {
-    const ignored = await IgnoredLayerPaths.of(this.workspace.workspaceRoot, this.cwdPath);
-    for (const found of ignored) {
-      const key = `${this.workspace.workspaceRoot}\n${found.path}`;
-      if (SysExecutor.#warnedIgnored.has(key)) continue;
-      SysExecutor.#warnedIgnored.add(key);
-      this.logger.warn(IgnoredLayerPaths.hintOf(found));
-    }
+  async #warnIgnoredLayerPaths(written: SysExecutor[]) {
+    const { workspaceRoot } = this.workspace;
+    const keyOf = (found: IgnoredPath) => `${workspaceRoot}\n${IgnoredLayerPaths.lineOf(found)}`;
+    const ignored = await IgnoredLayerPaths.of(workspaceRoot, ...written.map(({ cwdPath }) => cwdPath));
+    const fresh = ignored.filter((found) => !SysExecutor.#warnedIgnored.has(keyOf(found)));
+    for (const found of fresh) SysExecutor.#warnedIgnored.add(keyOf(found));
+    for (const hint of IgnoredLayerPaths.hintsOf(fresh)) this.logger.warn(hint);
+  }
+
+  async #checkDictionaryTexts(scanInfo: AppInfo | LibInfo) {
+    const app = scanInfo.type === "app" ? scanInfo : null;
+    const files = app?.localeTexts ?? {};
+    //? A dictionary that does not load stops a build with its own error: here it only leaves the app's files unchecked.
+    const texts = await DictionaryTexts.read(this.cwdPath, this.workspace.workspaceRoot, files).catch((error) => {
+      if (Object.keys(files).length) throw error;
+      return null;
+    });
+    LocaleFiles.refuse(texts?.problems() ?? []);
+    if (!texts) return;
+    const warning = texts.warning();
+    if (warning) this.logger.warn(warning);
+    if (app) for (const lacking of texts.lacking(app.akanConfig.i18n, this.name)) this.logger.warn(lacking);
   }
 
   #scanInfo: AppInfo | LibInfo | null = null;
@@ -268,12 +284,12 @@ export class SysExecutor extends Executor {
             refresh,
           });
     scanInfo.orderLibDeps();
-    if (write) await this.#warnIgnoredLayerPaths();
+    const libInfos = write && writeLib ? [...scanInfo.getLibInfos().values()] : [];
+    const written = [this, ...libInfos.map((libInfo) => libInfo.exec)];
+    if (write) await this.#warnIgnoredLayerPaths(written);
     //* Locked: `writeLib` rewrites dependency-lib barrels that other dev servers regenerate and watch too.
     if (write)
       await CodegenLock.run(this.workspace.workspaceRoot, `scan:${this.name}`, async () => {
-        const libInfos = writeLib ? [...scanInfo.getLibInfos().values()] : [];
-        const written = [this, ...libInfos.map((libInfo) => libInfo.exec)];
         await Promise.all(written.map((e) => LibEnvFile.assertUnedited(e)));
         await Promise.all(written.map((e) => e.#removeLeftoverModuleIndexes()));
         await Promise.all(this.#getScanTemplateTasks(scanInfo));
@@ -287,6 +303,7 @@ export class SysExecutor extends Executor {
         ]);
         await this.syncAgentsIndex(scanInfo);
       });
+    if (write) await this.#checkDictionaryTexts(scanInfo);
     this.#scanInfo = scanInfo;
     return scanInfo;
   }

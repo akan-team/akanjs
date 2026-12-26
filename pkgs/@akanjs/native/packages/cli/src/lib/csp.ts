@@ -88,8 +88,10 @@ const overlaid = (base: Readonly<Record<string, readonly string[]>>, overlay: Re
   return policy;
 };
 
+/** @internal */
 export const APP_CSP: Readonly<Record<string, readonly string[]>> = overlaid(STRICT_CSP, APP_CSP_OVERLAY);
 
+/** @internal */
 export function appCsp(asked: CspDirectives = {}, plainOrigins: readonly string[] = []): Record<string, string[]> {
   const policy = overlaid(APP_CSP, {
     "connect-src": [...plainOrigins, ...plainOrigins.map((origin) => origin.replace(/^http/, "ws"))],

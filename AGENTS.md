@@ -47,7 +47,7 @@ by `akan agent install`; edit anything outside the markers freely.
   `pkgs/@akanjs/devkit/codeAgent/skills/`. Edit those sources, then run `akan agent install`.
 
 <!-- akan:agent:start -->
-<!-- akan:agent:version 4.0.0 -->
+<!-- akan:agent:version 4.0.1 -->
 
 ## Workspace
 
@@ -203,7 +203,7 @@ as any other agent does before editing a match.
 | `{apps,libs}/**/*.{service,signal,document}.ts`, `{apps,libs}/**/srvkit/**` | `server.md` |
 | `{apps,libs}/**/*.tsx`, `{apps,libs}/**/page/**` | `ssr.md` |
 | `{apps,libs}/**/*.tsx`, `{apps,libs}/**/*.css`, `{apps,libs}/*/ui/Recipe/**` | `style.md` |
-| `{apps,libs}/**/*.{test,spec}.ts` | `test.md` |
+| `{apps,libs}/**/*.{test,spec}.{ts,tsx}` | `test.md` |
 | `{apps,libs}/**/*.{ts,tsx}` | `ts.md` |
 | `{apps,libs}/**/*.tsx` | `tsx.md` |
 

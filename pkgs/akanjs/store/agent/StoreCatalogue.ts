@@ -25,13 +25,14 @@ const sliceStateModelTypes: { [key in SliceStateKey]?: SerializedStoreState["mod
 };
 
 // The agent catalogue masks a read by this declared class: `immerify` drops the constructor from the live value.
+/** @internal */
 export const databaseStateModelTypes = {
   model: "full",
   modelForm: "input",
   defaultModel: "full",
 } as const satisfies { [key in keyof ReturnType<typeof databaseStateNames>]?: SerializedStoreState["modelType"] };
 
-/** Every store key an agent may read and the model its reads are masked by. Keys only: tools come from `st.tool`. */
+/** @internal Every store key an agent may read and the model its reads are masked by. Keys only: tools come from `st.tool`. */
 export class StoreCatalogue {
   readonly state: { [key: string]: SerializedStoreState };
   readonly refusals: AgentRefusal[] = [];

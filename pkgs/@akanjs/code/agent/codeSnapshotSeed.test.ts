@@ -80,10 +80,10 @@ const undone = async (
     expect(await store.captureAsync("one")).toBeDefined();
     const blobs = blobsIn(stores);
     await change();
-    await store.stageRevertAsync();
+    await store.stageRevertAsync(undefined, { all: true });
     expect(bytes()).toEqual(before.files);
     await store.redoAsync();
-    await store.stageRevertAsync("snap-1");
+    await store.stageRevertAsync("snap-1", { all: true });
     expect(bytes()).toEqual(before.files);
     expect(printOf(gitDir)).toEqual(before.git);
     return blobs;
@@ -172,7 +172,7 @@ describe("a store started from the workspace's own git", () => {
     const store = new CodeSnapshotStore(work, stores);
     await store.captureAsync("one");
     await writeText(at("a.ts"), "export const a = 9;\n");
-    await store.stageRevertAsync();
+    await store.stageRevertAsync(undefined, { all: true });
     expect(readFileSync(at("a.ts"), "utf8")).toBe("export const a = 7;\n");
     await store.dispose();
   }, 60_000);
@@ -270,7 +270,10 @@ describe("a workspace whose git cannot start the store", () => {
         const store = new CodeSnapshotStore(work, stores);
         await store.captureAsync("one");
         await change();
-        expect((await store.stageRevertAsync())?.restored.toSorted()).toEqual(["lib/b.ts", "lib/deep/c.ts"]);
+        expect((await store.stageRevertAsync(undefined, { all: true }))?.restored.toSorted()).toEqual([
+          "lib/b.ts",
+          "lib/deep/c.ts",
+        ]);
         await store.dispose();
       } else await undone(work, stores, change, gitDir);
       expect(readFileSync(at("lib/b.ts"), "utf8")).toBe(files["lib/b.ts"]);
@@ -303,7 +306,7 @@ describe("objects git removes while a session runs", () => {
     git(work, "reset", "-q");
     forget(work);
     expect(await store.captureAsync("two")).toBeDefined();
-    await store.stageRevertAsync("snap-1");
+    await store.stageRevertAsync("snap-1", { all: true });
     expect(readFileSync(at("a.ts"), "utf8")).toBe("only staged\n");
     await store.dispose();
   }, 60_000);
@@ -317,7 +320,7 @@ describe("objects git removes while a session runs", () => {
     git(work, "add", "-A");
     git(work, "commit", "-q", "--amend", "-m", "another history");
     forget(work);
-    await expect(store.stageRevertAsync()).rejects.toThrow("a.ts");
+    await expect(store.stageRevertAsync(undefined, { all: true })).rejects.toThrow("a.ts");
     expect(readFileSync(at("a.ts"), "utf8")).toBe("by the agent\n");
     expect(existsSync(at("new.ts"))).toBe(true);
     expect(store.canRedo).toBe(false);

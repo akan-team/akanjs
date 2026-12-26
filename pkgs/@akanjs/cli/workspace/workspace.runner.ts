@@ -27,6 +27,7 @@ import { Ed25519Key } from "akanjs/server/ed25519Key";
 import { getLatestPackageVersion, getNpmRegistryUrl } from "../npmRegistry";
 import { MaintainabilityPaths } from "../workflows/maintainabilityPaths";
 import { WorkspaceDraft } from "./workspaceDraft";
+import { WorkspaceInstall } from "./workspaceInstall";
 
 //? No `tailwindcss`: the CLI compiles with its own copy, and an app's `@import "tailwindcss"` resolves to it.
 const defaultWorkspacePeerDependencies = new Set([
@@ -173,7 +174,7 @@ export class WorkspaceRunner extends runner("workspace") {
     if (init) {
       const installSpinner = workspace.spinning("Installing dependencies with bun...");
       try {
-        await workspace.spawn("bun", ["install"]);
+        await new WorkspaceInstall(workspace).create();
       } catch (error) {
         installSpinner.fail(
           `Dependencies were not installed from ${normalizedRegistryUrl ?? getNpmRegistryUrl()}. Run the same command again to go on from here`,
@@ -354,6 +355,8 @@ export class WorkspaceRunner extends runner("workspace") {
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return { messages, maintainability: [] };
     const contract = await this.maintainabilityContractOf(exec);
     const failures = await contract.enforce({ fix });
+    const lostBaseline = failures.length ? await contract.lostBaselineNote() : null;
+    if (lostBaseline) messages.push(lostBaseline);
     const maintainability = MaintainabilityReport.entriesOf(
       contract.sysPath,
       failures,
@@ -404,7 +407,9 @@ export class WorkspaceRunner extends runner("workspace") {
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return;
     const contract = await this.maintainabilityContractOf(exec);
     const failures = await contract.enforce({ fix });
-    if (failures.length) throw new Error(contract.describe(failures, WorkspaceRunner.#maintainabilityCommandsOf(exec)));
+    if (!failures.length) return;
+    const report = contract.describe(failures, WorkspaceRunner.#maintainabilityCommandsOf(exec));
+    throw new Error([report, await contract.lostBaselineNote()].filter(Boolean).join("\n"));
   }
 
   //? The workflows that replace a breach scaffold app and lib modules; none splits a package's code.

@@ -67,6 +67,9 @@ const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 //* Rewrites an import of an object module's object to imports of the members the importer writes out
 //* (`Memo.Zone.View`, `<Field.Text />`, `const { Util } = Memo`); any other use keeps the whole object for that file.
+//* What a member's file does at load (a dayjs plugin, a global, a listener) comes with that member alone, as it does for
+//* an import from a barrel, which runs none of the files it does not name. It does not keep the object whole: such files
+//* mostly sit further down than the member's own, and nearly every member of an app reaches one.
 export class ObjectMemberImports {
   static readonly keyPrefix = "object:";
   readonly #modules: ObjectModuleAnalyzer;

@@ -3,6 +3,7 @@ import type { ConstantField, FieldObject } from "./fieldInfo";
 import { FieldObjectCache } from "./fieldObjectCache";
 import type { DefaultOf } from "./types";
 
+/** @internal */
 export interface DefaultPlan {
   /** Fields whose default is a value that can be shared: a primitive, `null`, or the field's own literal. */
   shared: Record<string, unknown>;
@@ -10,6 +11,7 @@ export interface DefaultPlan {
   perCall: Map<string, (thunkArg?: unknown) => unknown>;
 }
 
+/** @internal */
 export interface MissingFieldRule {
   masksSecrets: boolean;
   copiesThunkArrays: boolean;
@@ -17,11 +19,13 @@ export interface MissingFieldRule {
   nullsUndefinedPrimitive: boolean;
 }
 
+/** @internal */
 export const missingFieldRules = {
   form: { masksSecrets: true, copiesThunkArrays: false, declaredOnly: false, nullsUndefinedPrimitive: false },
   read: { masksSecrets: false, copiesThunkArrays: true, declaredOnly: false, nullsUndefinedPrimitive: true },
   write: { masksSecrets: false, copiesThunkArrays: true, declaredOnly: true, nullsUndefinedPrimitive: true },
 } as const satisfies Record<string, MissingFieldRule>;
+/** @internal */
 export type MissingFieldUse = keyof typeof missingFieldRules;
 
 /** A thunk default runs per call and an array or nested-scalar default is fresh, so no two results share one. */
@@ -32,13 +36,27 @@ export const getDefault = <T>(fieldObj: FieldObject): DefaultOf<T> => {
   return result as DefaultOf<T>;
 };
 
-/** Read per field by `HydrationPlan`, so a present value skips its default thunk. */
+/** @internal Read per field by `HydrationPlan`, so a present value skips its default thunk. */
 export const defaultPlanOf = (fieldObj: FieldObject, use: MissingFieldUse = "form"): DefaultPlan =>
   plans[use].of(fieldObj);
 
+/** @internal */
 export const hasMissingFieldValue = (plan: DefaultPlan, key: string) =>
   plan.perCall.has(key) || Object.hasOwn(plan.shared, key);
 
+/** @internal */
+/** Those a row must hold: not nullable, with no default of their own or of the scalar they embed. */
+export const requiredFieldsOf = (fieldObj: FieldObject) => {
+  const plan = defaultPlanOf(fieldObj, "write");
+  return Object.entries(fieldObj)
+    .filter(
+      ([key, field]) =>
+        !field.nullable && !field.isMap && field.fieldType !== "resolve" && !hasMissingFieldValue(plan, key),
+    )
+    .map(([key]) => key);
+};
+
+/** @internal */
 export const missingFieldValue = (plan: DefaultPlan, key: string, thunkArg?: unknown): unknown => {
   const make = plan.perCall.get(key);
   return make ? make(thunkArg) : plan.shared[key];
@@ -91,5 +109,5 @@ const plans = {
   write: new FieldObjectCache(planBuilderOf(missingFieldRules.write)),
 } satisfies Record<MissingFieldUse, FieldObjectCache<DefaultPlan>>;
 
-/** Copies a plain object or array; an instance (`Dayjs`, `Uint8Array`) is returned as is, keeping its prototype. */
+/** @internal Copies a plain object or array; an instance (`Dayjs`, `Uint8Array`) is returned as is, keeping its prototype. */
 export const freshPrimitiveValue = <T>(value: T): T => (isStructured(value) ? structuredClone(value) : value);

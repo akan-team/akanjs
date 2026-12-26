@@ -55,6 +55,7 @@ import {
 } from "react";
 import { followTabAccount } from "../../client/cookie";
 import { NativeThemeColor } from "../../client/nativeThemeColor";
+import type { PageNotices } from "../../client/pageNotices";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { readRscRoutePatch, subscribeRscRoutePatch } from "../../client/rscRoutePatch";
 import { CsrSlide } from "../../webkit/csrSlide";
@@ -403,10 +404,13 @@ function resolveThemePolicy(theme: AkanTheme): string | null {
   return theme;
 }
 
-export const ClientInner = () => (
+interface ClientInnerProps {
+  notices?: PageNotices;
+}
+export const ClientInner = ({ notices }: ClientInnerProps) => (
   <>
     <div key="modal-root" id="modal-root" />
-    <Messages key="messages" />
+    <Messages key="messages" notices={notices} />
   </>
 );
 Client.Inner = ClientInner;

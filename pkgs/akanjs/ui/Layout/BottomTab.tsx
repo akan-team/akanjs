@@ -61,7 +61,7 @@ export const BottomTab = ({ className, tabs, height = 64, label, renderTab }: Bo
             <span
               className={cn(
                 "absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-medium text-destructive-foreground",
-                custom !== undefined ? "top-1 left-[calc(50%+0.5rem)]" : "-top-1 -right-2",
+                custom !== undefined ? "inset-s-[calc(50%+0.5rem)] top-1" : "-inset-e-2 -top-1",
               )}
             >
               {tab.notiCount > 99 ? "99+" : tab.notiCount}
@@ -75,7 +75,7 @@ export const BottomTab = ({ className, tabs, height = 64, label, renderTab }: Bo
               aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex w-full flex-col items-center justify-end gap-1 py-1.5 transition-colors",
-                active ? "font-medium text-primary" : "text-foreground/55 hover:text-foreground/80",
+                active ? "font-medium text-primary" : "text-foreground/60 hover:text-foreground/80",
               )}
             >
               {custom !== undefined ? (

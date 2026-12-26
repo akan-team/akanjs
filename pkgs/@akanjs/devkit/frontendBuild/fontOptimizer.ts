@@ -82,13 +82,13 @@ export class FontOptimizer {
     this.#target = target;
     this.#letters = new FontLetters(app);
     this.#artifactRoot = target.artifactDir;
-    //? A build reads fonts from fresh `dist/public` copies, whose stamps never match, so it caches beside its output.
-    this.#cacheRoot = target.production ? this.#artifactRoot : path.join(app.cwdPath, ".akan/cache");
+    this.#cacheRoot = path.join(app.cwdPath, ".akan/cache");
   }
 
   async optimize(): Promise<OptimizeAppFontsResult> {
     const fonts = await this.discoverFonts();
-    const cacheKey = await this.#buildCacheKey(fonts);
+    //? A build starts by removing its last output, and may run beside the dev server that owns the cache.
+    const cacheKey = this.#target.production ? null : await this.#buildCacheKey(fonts);
     const cached = cacheKey ? await this.#readCache(cacheKey) : null;
     if (cached) {
       this.#app.verbose(`[font] reused ${cached.files.length} cached file(s); skipped subsetting`);
@@ -147,7 +147,6 @@ export class FontOptimizer {
     const lockfile = await this.#lockfileDigest();
     return this.#cacheDigest({
       version: FontOptimizer.#cacheVersion,
-      command: this.#target.production ? "build" : "start",
       format: this.#format,
       lockfile,
       fonts,
@@ -204,7 +203,7 @@ export class FontOptimizer {
     for (const file of cache.files) {
       const bytes = await this.#readIntact(this.#cacheRoot, file);
       if (!bytes) return null;
-      if (this.#cacheRoot !== this.#artifactRoot && !(await this.#readIntact(this.#artifactRoot, file)))
+      if (!(await this.#readIntact(this.#artifactRoot, file)))
         await Bun.write(path.join(this.#artifactRoot, file.path), bytes);
       files.push(path.join(this.#artifactRoot, file.path));
     }
@@ -228,7 +227,7 @@ export class FontOptimizer {
       const bytes = await Bun.file(filePath).bytes();
       const relativePath = path.relative(this.#artifactRoot, filePath);
       const cachedPath = path.join(this.#cacheRoot, relativePath);
-      if (cachedPath !== filePath) await FileSys.writeTextAtomic(cachedPath, bytes);
+      await FileSys.writeTextAtomic(cachedPath, bytes);
       files.push({ path: relativePath, size: bytes.byteLength, sha256: this.#sha256(bytes) });
     }
     const cache: FontOptimizerCache = {
@@ -244,7 +243,6 @@ export class FontOptimizer {
   }
 
   async #pruneCachedFonts(kept: FontCacheFile[]) {
-    if (this.#cacheRoot === this.#artifactRoot) return;
     const dir = path.join(this.#cacheRoot, FONT_URL_PREFIX.replace(/^\/_akan\//, ""));
     const keep = new Set(kept.map((file) => path.join(this.#cacheRoot, file.path)));
     const names = await readdir(dir).catch(() => [] as string[]);
@@ -259,18 +257,16 @@ export class FontOptimizer {
 
   async discoverFonts(): Promise<ReactFont[]> {
     const pageKeys = await this.#app.getPageKeys();
-    const fonts: ReactFont[] = [];
-    await Promise.all(
+    const found = await Promise.all(
       pageKeys.map(async (key) => {
         const filePath = path.resolve(this.#app.cwdPath, "page", key);
         const file = Bun.file(filePath);
-        if (!(await file.exists())) return;
+        if (!(await file.exists())) return [];
         const source = await file.text();
-        if (!source.includes("fonts")) return;
-        fonts.push(...this.#fontsDeclaredIn(source, filePath));
+        return source.includes("fonts") ? this.#fontsDeclaredIn(source, filePath) : [];
       }),
     );
-    return [...new Map(fonts.map((font) => [JSON.stringify(font), font] as const)).values()];
+    return [...new Map(found.flat().map((font) => [JSON.stringify(font), font] as const)).values()];
   }
 
   async #optimizeFont(font: ReactFont) {

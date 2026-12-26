@@ -81,15 +81,17 @@
     "chance": "^1.1.13",
     "happy-dom": "21.0.4",
     "typescript": "^6.0.3",
-    "use-agentic": "workspace:*"
+    "use-agentic": "workspace:*",
+    "zxing-wasm": "^3.1.9"
   },
   "dependencies": {
-    "@aws-sdk/client-cloudfront": "^3.1193.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@excalidraw/excalidraw": "^0.18.1",
+    "@firebase/app": "^0.16.3",
+    "@firebase/messaging": "^0.13.3",
     "@inquirer/prompts": "^10.0.1",
     "@lexical/code": "^0.52.0",
     "@lexical/code-prism": "^0.52.0",
@@ -117,8 +119,6 @@
     "chartjs-adapter-dayjs-4": "^1.0.4",
     "commander": "^15.1.0",
     "dayjs": "^1.11.23",
-    "firebase": "^13.0.0",
-    "firebase-admin": "^13.10.0",
     "fontaine": "^1.1.1",
     "fonteditor-core": "^2.6.3",
     "fontverter": "^2.1.0",

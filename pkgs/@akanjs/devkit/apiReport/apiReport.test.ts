@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { tempDirs, writeText } from "../test/testHelpers";
+import { ApiNameUse } from "./apiNameUse";
 import { ApiReport } from "./apiReport";
 import { ApiReportDiff } from "./apiReportDiff";
 import { ApiReportPolicy } from "./apiReportPolicy";
@@ -642,6 +643,23 @@ describe("ApiReportPolicy", () => {
     await writeText(note, `${changeset("patch")}\nAPI-compatible: nobody used \`b\`.\n`);
     await writeText(report, reportOf("export declare const a: number | string;"));
     expect((await policy.check("main"))?.compatible).toBeNull();
+  });
+
+  test("lets a name the base marked internal change, not go, and names a new export nothing explains", async () => {
+    const inner = (type: string) => `/** @internal */\nexport declare const inner: ${type};`;
+    const { root, policy } = await makeRepo({ "demo.api.md": reportOf(inner("string")) });
+    const report = path.join(root, "api-report/demo/demo.api.md");
+    const use = new ApiNameUse("akanjs");
+    use.addPage("`shown`");
+    await writeText(
+      report,
+      reportOf(inner("number"), "export declare const shown: 1;", "export declare const stray: 1;"),
+    );
+    expect((await policy.check("main"))?.breaks).toEqual([]);
+    expect((await policy.unexplainedSince("main", use))?.map(({ name }) => name)).toEqual(["stray"]);
+    expect(await policy.unexplainedSince("nowhere", use)).toBeNull();
+    await writeText(report, reportOf("export declare const shown: 1;"));
+    expect((await policy.check("main"))?.breaks.map(({ name, kind }) => [name, kind])).toEqual([["inner", "removed"]]);
   });
 
   test("takes a patch that says how to upgrade past a removed export or a changed declaration", async () => {

@@ -18,6 +18,7 @@ interface PlanOwner {
   [FIELD_META]: FieldObject;
 }
 
+/** @internal */
 export class HydrationPlan {
   static readonly #byFieldObj = new FieldObjectCache((fieldObj) => new HydrationPlan(fieldObj));
   static of(cls: PlanOwner): HydrationPlan {

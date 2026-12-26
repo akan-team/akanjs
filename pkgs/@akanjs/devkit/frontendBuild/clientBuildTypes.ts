@@ -57,6 +57,8 @@ export interface BundleClientEntriesResult {
   /** Each entry's served URL and the chunks it imports statically, the entry first. */
   entryChunkUrlsByAbsPath: Map<string, string[]>;
   externalsByChunkUrl: Map<string, string[]>;
+  /** By the module an `import()` names: the file it became and the ones that imports statically. */
+  lateChunkUrlsByModule: Map<string, string[]>;
   /** Workspace-relative client reference id per absolute source entry. */
   clientReferenceIdByAbsPath: Map<string, string>;
   graph: ClientBundleGraph;
@@ -69,6 +71,8 @@ export interface ClientBundleGraph {
   importsByModule: Map<string, ClientModuleImport[]>;
   /** With what each module loads by `import()` too: for what a page can show, not for what has to load in order. */
   shownByModule?: Map<string, ClientModuleImport[]>;
+  /** The files whose `import()` waits for texts of their own, by the id it asks for them by. */
+  lateTexts?: ReadonlyMap<string, string>;
   chunksByModule: Map<string, string[]>;
   /** Static imports only: a chunk loaded by `import()` runs after the chunk asking for it. */
   importsByChunk: Map<string, string[]>;

@@ -1,4 +1,5 @@
 import { type DocumentSaveOptions, sanitizeJson } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -21,6 +22,7 @@ export class DocumentHydrator {
     const isNew = !originalData.id;
     const hydratedData = isNew ? this.#codec.prepareDocument(data) : data;
     const doc = Object.assign(Object.create(this.#documentPrototype()), hydratedData);
+    if (!isNew) UnsetFields.hold(doc, UnsetFields.standInsOf(data));
     if (!track) return doc;
     Object.defineProperty(doc, MODIFICATION_STATE, {
       value: {
@@ -50,13 +52,14 @@ export class DocumentHydrator {
         },
       },
       save: {
-        async value(this: DocumentRecord, { touch, refuseOverwrite }: DocumentSaveOptions = {}) {
+        async value(this: DocumentRecord, { touch, refuseOverwrite }: DocumentSaveOptions<string> = {}) {
           if (!this.id) return store.create(this);
           rows.assertLiveRow(this);
+          const reliedOn = Array.isArray(refuseOverwrite) ? refuseOverwrite : [];
           return rows.save(this, (changes) =>
             store.update(this.id as string, changes, {
               ...(touch === false ? { touch } : {}),
-              ...(refuseOverwrite ? { expected: rows.readValuesOf(this, Object.keys(changes)) } : {}),
+              ...(refuseOverwrite ? { expected: rows.readValuesOf(this, Object.keys(changes), reliedOn) } : {}),
             }),
           );
         },

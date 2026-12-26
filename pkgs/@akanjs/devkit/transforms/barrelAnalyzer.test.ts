@@ -44,6 +44,31 @@ describe("BarrelAnalyzer — names exported under another name", () => {
   });
 });
 
+describe("BarrelAnalyzer — forms of a re-export", () => {
+  test("a minified entry is followed to the files behind it", async () => {
+    expect(
+      await exportsOf({
+        "index.ts": `export{a as Card}from"./Card";export*from"./Tabs";`,
+        "Card.tsx": `export const a = 1;\n`,
+        "Tabs.tsx": `export const Tabs = 1;\n`,
+      }),
+    ).toEqual({
+      Card: { subpath: "@apps/demo/ui/Card", originalName: "a" },
+      Tabs: { subpath: "@apps/demo/ui/Tabs", originalName: "Tabs" },
+    });
+  });
+
+  test("a star of types brings no name a value import could take", async () => {
+    expect(
+      await exportsOf({
+        "index.ts": `export type * from "./types";\nexport * from "./Card";\n`,
+        "types.ts": `export const Card = 0;\nexport const helper = 1;\n`,
+        "Card.tsx": `export const Card = 1;\n`,
+      }),
+    ).toEqual({ Card: { subpath: "@apps/demo/ui/Card", originalName: "Card" } });
+  });
+});
+
 describe("BarrelAnalyzer — text that only looks like an export", () => {
   test("a re-export inside a comment or a string is not followed", async () => {
     expect(

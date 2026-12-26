@@ -4,6 +4,7 @@ type LocaleRouting = Pick<AkanI18nConfig, "defaultLocale" | "locales" | "localeP
 
 //? The server routes every page under `/:lang` whatever the mode; `"as-needed"` only changes the URL a visitor sees,
 //? which the locale proxy maps back onto `/<defaultLocale>/…`.
+/** @internal */
 export class LocalePath {
   static omits(locale: string, { defaultLocale, localePrefix }: Omit<LocaleRouting, "locales">) {
     return localePrefix === "as-needed" && locale === defaultLocale;

@@ -21,6 +21,11 @@ export const applySecurityHeaders = (
 
 export { isOff };
 
+//? A build's file is named for what it holds, but for the one of every text of a locale (`currentTextsUrlOf`): each build
+//? writes that anew, and a cache that kept it would give an older build's texts to a tab waiting for the newest.
+export const builtFileCacheControl = (pathname: string): string =>
+  /\/_akan\/dict\/[^/]+\.json$/.test(pathname) ? "no-cache" : "public, max-age=31536000, immutable";
+
 //? base-uri: an injected <base> would re-point the root-relative module scripts and import map at another origin.
 export const DEFAULT_HTML_CONTENT_SECURITY_POLICY = "frame-ancestors 'self'; base-uri 'self'";
 
