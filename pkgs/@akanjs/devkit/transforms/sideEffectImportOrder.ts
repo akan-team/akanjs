@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { ModuleRecord } from "../util/moduleRecord";
+import { readModuleSource } from "../util/moduleSource";
 import { parseSourceWithoutParents, ts } from "../util/typescript";
-import { ModuleRecord } from "./moduleRecord";
-import { readModuleSource } from "./moduleSource";
 
 //* Without splitting, Bun (1.4.4 included) wraps a module that only an `import()` reaches, and the wrapper runs its ESM
 //* imports before its CommonJS ones whatever their order: `@lexical/code-prism` imports `prismjs`, then language files

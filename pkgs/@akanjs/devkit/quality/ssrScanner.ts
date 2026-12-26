@@ -1,4 +1,4 @@
-import { type ModuleStatement, statementsIn } from "../transforms/moduleRecord";
+import { type ModuleStatement, statementsIn } from "../util/moduleRecord";
 import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import { RenderMutationScanner } from "./renderMutationScanner";

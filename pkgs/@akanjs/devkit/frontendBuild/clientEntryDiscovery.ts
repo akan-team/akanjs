@@ -5,12 +5,12 @@ import { BarrelAnalyzer, type BarrelExportMap } from "../transforms/barrelAnalyz
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { ExportReach } from "../transforms/exportReach";
 import { resolveFileCandidate } from "../transforms/moduleResolution";
-import { isNodeModule, isUseClient } from "../transforms/moduleSyntax";
 import { ObjectMemberImports } from "../transforms/objectMemberImports";
+import { ModuleRecord } from "../util/moduleRecord";
+import { isNodeModule, isUseClient, scanLoaderFor } from "../util/moduleSyntax";
 import type { AkanConfig, ClientEntryDiscovery, DiscoverOptions, ScannedImport } from "./clientBuildTypes";
 import { RenderedEntries, type RenderedFile } from "./renderedEntries";
 
-const EXPORT_STAR_RE = /^\s*export\s*\*/m;
 const HOOK_NAME_RE = /^use[A-Z0-9]/;
 // Bun's scanImports also surfaces CSS and asset imports, none of which can be a client component.
 const NON_SOURCE_EXT_RE = /\.(css|scss|sass|less|json|svg|png|jpe?g|webp|gif|avif|ico|woff2?|ttf|otf|mp3|mp4|wav)$/i;
@@ -40,14 +40,18 @@ const exportsKeyOf = (map: BarrelExportMap | null): string =>
 
 /** `"use client"` discovery over the import graph (dynamic imports included), flattening barrels as the bundler does. */
 const RENDER_ENV = "process.env.AKAN_PUBLIC_RENDER_ENV";
-const bareImportsOf = (source: string) =>
-  new Set([...source.matchAll(/^\s*import\s*["']([^"']+)["']/gm)].map(([, path = ""]) => path));
+const bareImportsOf = (file: string, source: string) =>
+  new Set(
+    ModuleRecord.of(file, source)
+      .statements.filter((statement) => statement.kind === "import" && !statement.default && !statement.namespace)
+      .filter(({ names }) => !names?.length)
+      .map(({ specifier }) => specifier),
+  );
 
 export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
   #akanConfig: Pick<AkanConfig, "barrelImports">;
   #resolvePackage: PackageResolver;
   #analyzer: BarrelAnalyzer;
-  #tsTranspiler = new Bun.Transpiler({ loader: "tsx" });
   #webTranspiler = new Bun.Transpiler({
     loader: "tsx",
     define: { [RENDER_ENV]: JSON.stringify("ssr") },
@@ -278,9 +282,9 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
           .catch(() => null);
         if (content === null) return null;
         this.#readFiles.add(absPath);
-        if (isUseClient(content)) return { isClientEntry: !this.#exportsOnlyHooks(content), imports: [] };
+        if (isUseClient(content)) return { isClientEntry: !this.#exportsOnlyHooks(absPath, content), imports: [] };
         const rewritten = await this.#rewrite(content, absPath);
-        const imports = this.#scanImports(rewritten);
+        const imports = this.#scanImports(absPath, rewritten);
         return this.#rendered
           ? { isClientEntry: false, imports, reach: ExportReach.read(rewritten, absPath) }
           : { isClientEntry: false, imports };
@@ -327,23 +331,24 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
   }
 
   //? A hook is never rendered, so no flight row names its file; `export *` hides names from the scan, so it stays an entry.
-  #exportsOnlyHooks(content: string): boolean {
-    if (EXPORT_STAR_RE.test(content)) return false;
+  #exportsOnlyHooks(absPath: string, content: string): boolean {
     try {
-      const { exports } = this.#tsTranspiler.scan(content);
-      return exports.length > 0 && exports.every((name) => HOOK_NAME_RE.test(name));
+      const record = ModuleRecord.of(absPath, content);
+      const names = [...record.exports];
+      return names.length > 0 && names.every((name) => HOOK_NAME_RE.test(name)) && record.stars.length === 0;
     } catch {
       return false;
     }
   }
 
-  #scanImports(source: string): ScannedImport[] {
+  #scanImports(absPath: string, source: string): ScannedImport[] {
     try {
-      const imports = this.#tsTranspiler.scanImports(source);
+      const imports = [...ModuleRecord.of(absPath, source).followed];
       if (!source.includes(RENDER_ENV)) return imports;
       //? What only a branch for the phone app names is no page's: its page stack would ride in the chunk of the small
       //? files every page loads. Bun drops the branch and leaves the name's import behind as a bare one.
-      const bare = bareImportsOf(this.#webTranspiler.transformSync(source)).difference(bareImportsOf(source));
+      const kept = this.#webTranspiler.transformSync(source, scanLoaderFor(absPath));
+      const bare = bareImportsOf(absPath, kept).difference(bareImportsOf(absPath, source));
       return imports.filter((imported) => !bare.has(imported.path));
     } catch {
       return [];

@@ -180,6 +180,26 @@ describe("declaredCustomProperties", () => {
 });
 
 describe("CssCompiler.discoverCssAndSources", () => {
+  test("follows the imports of a `.ts` file with a generic arrow function", async () => {
+    const appDir = path.join(await makeTempRoot(), "apps/demo");
+    await write(path.join(appDir, "page/_index.tsx"), 'import { pick } from "../common/pick";\nexport default pick;\n');
+    await write(
+      path.join(appDir, "common/pick.ts"),
+      'import { Card } from "../ui/Card";\nexport const pick = <T>(value: T) => [Card, value];\n',
+    );
+    await write(path.join(appDir, "ui/Card.tsx"), 'export const Card = () => <p className="p-4" />;\n');
+    const app = {
+      cwdPath: appDir,
+      workspace: { workspaceRoot: path.dirname(path.dirname(appDir)) },
+      getTsConfig: async () => ({ compilerOptions: {} }),
+      getConfig: async () => ({ barrelImports: [] }),
+    };
+
+    const { sourcePaths } = await new CssCompiler(app as never).discoverCssAndSources({ pageKeys: ["_index.tsx"] });
+
+    expect(sourcePaths).toContain(path.join(appDir, "ui/Card.tsx"));
+  });
+
   test("scans the files a page reaches through a client barrel's narrowed imports, never the barrel's other modules", async () => {
     const root = await makeTempRoot();
     const paths = { "@apps/*": ["./apps/*"], "@libs/*": ["./libs/*"] };

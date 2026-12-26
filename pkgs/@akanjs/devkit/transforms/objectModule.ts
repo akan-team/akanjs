@@ -1,5 +1,6 @@
+import { ModuleRecord } from "../util/moduleRecord";
+import { isUseClient } from "../util/moduleSyntax";
 import { getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
-import { isUseClient } from "./moduleSyntax";
 
 export type ObjectModuleClause =
   | "bare-import"
@@ -34,7 +35,7 @@ export interface ObjectModuleFacts {
 }
 
 export interface ModuleExports {
-  names: Set<string>;
+  names: ReadonlySet<string>;
   star: boolean;
   useClient: boolean;
 }
@@ -51,7 +52,6 @@ interface Collected {
   exported: Map<string, string>;
 }
 
-const STAR_EXPORT_RE = /(?:^|\n)\s*export\s*\*\s*from\b/;
 const ASSIGN_OPERATORS = new Set([
   ts.SyntaxKind.EqualsToken,
   ts.SyntaxKind.PlusEqualsToken,
@@ -86,18 +86,14 @@ export class ObjectModule {
     return reader.#facts(isUseClient(source));
   }
 
-  static readonly #tsTranspiler = new Bun.Transpiler({ loader: "ts" });
-  static readonly #tsxTranspiler = new Bun.Transpiler({ loader: "tsx" });
-
   static exportsOf(source: string, file: string): ModuleExports {
-    const jsx = [ts.ScriptKind.TSX, ts.ScriptKind.JSX].includes(ObjectModule.scriptKindOf(file));
-    let names: string[] = [];
+    const useClient = isUseClient(source);
     try {
-      names = (jsx ? ObjectModule.#tsxTranspiler : ObjectModule.#tsTranspiler).scan(source).exports;
+      const { exports, stars } = ModuleRecord.of(file, source);
+      return { names: exports, star: stars.length > 0, useClient };
     } catch {
-      return { names: new Set(), star: true, useClient: isUseClient(source) };
+      return { names: new Set(), star: true, useClient };
     }
-    return { names: new Set(names), star: STAR_EXPORT_RE.test(source), useClient: isUseClient(source) };
   }
 
   readonly #sourceFile: ts.SourceFile;

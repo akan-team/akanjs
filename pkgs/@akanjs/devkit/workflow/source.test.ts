@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   appendTopLevelTestCases,
   classMethodParameters,
+  ensureConstantTypeImport,
+  ensureEnumImport,
   ensureImportDeclaration,
   ensureNamedImport,
+  ensureNamespaceImport,
   hasClassMethod,
   hasConstantInputField,
   hasDictionaryEndpointEntry,
@@ -208,6 +211,51 @@ import * as srv from "../srv";
 
     expect(next).toContain('import type { Guard } from "akanjs/signal";');
     expect(next).toContain('import { Public } from "akanjs/signal";');
+  });
+
+  test("takes a name for imported only where it is imported as a value, and adds it once", () => {
+    const enumOf = 'import { enumOf } from "akanjs/base";\n';
+    const via = 'import { via } from "akanjs/constant";\n';
+    for (const [content, expected] of [
+      ["", `${enumOf}\n`],
+      [`// enumOf comes later\n${via}`, `// enumOf comes later\n${enumOf}${via}`],
+      [`${via}// import { enumOf } from "akanjs/base";\n`, `${enumOf}${via}// import { enumOf } from "akanjs/base";\n`],
+      ['import { type enumOf } from "akanjs/base";\n', enumOf],
+      ['import {\n  dayjs,\n  Int,\n} from "akanjs/base";\n', 'import { dayjs, enumOf, Int } from "akanjs/base";\n'],
+      ["import { Int } from 'akanjs/base';\n", "import { enumOf, Int } from 'akanjs/base';\n"],
+      ["import { enumOf } from 'akanjs/base';\n", "import { enumOf } from 'akanjs/base';\n"],
+      [`import { Int } from "akanjs/base";\n${enumOf}`, `import { Int } from "akanjs/base";\n${enumOf}`],
+    ] as const)
+      expect([content, ensureEnumImport(content)]).toEqual([content, expected]);
+  });
+
+  test("imports a constant's type once, whichever way the dictionary names the file", () => {
+    const add = (content: string) => ensureConstantTypeImport(content, "./memo.constant", "MemoKind");
+    for (const content of [
+      'import type { Memo, MemoKind } from "./memo.constant";\n',
+      'import { type Memo, type MemoKind } from "./memo.constant";\n',
+      'import { MemoKind } from "./memo.constant";\n',
+      "import type { MemoKind } from './memo.constant';\n",
+      'import type {\n  // its kinds\n  MemoKind,\n} from "./memo.constant";\n',
+    ])
+      expect(add(content)).toBe(content);
+    expect(add('import type {\n  Memo,\n  MemoInsight,\n} from "./memo.constant";\n')).toBe(
+      'import type { Memo, MemoInsight, MemoKind } from "./memo.constant";\n',
+    );
+    expect(add('import { modelDictionary } from "akanjs/dictionary";\n\nexport {};\n')).toBe(
+      'import { modelDictionary } from "akanjs/dictionary";\n\nimport type { MemoKind } from "./memo.constant";\n\nexport {};\n',
+    );
+  });
+
+  test("imports a namespace once, in either quotes", () => {
+    for (const content of ["import * as cnst from '../cnst';\n", 'import * as cnst from "../cnst";\n'])
+      expect(ensureNamespaceImport(content, "../cnst", "cnst")).toBe(content);
+    expect(ensureNamespaceImport('import type * as srv from "../srv";\n', "../srv", "srv", { isType: true })).toBe(
+      'import type * as srv from "../srv";\n',
+    );
+    expect(ensureNamespaceImport("", "../srv", "srv", { isType: true })).toBe(
+      'import type * as srv from "../srv";\n\n',
+    );
   });
 
   test("puts a new declaration in its chunk, in source order", () => {

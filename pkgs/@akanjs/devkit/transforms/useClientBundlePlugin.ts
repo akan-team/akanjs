@@ -1,6 +1,6 @@
 import type { BunPlugin } from "bun";
-import { readModuleSource } from "./moduleSource";
-import { loaderFor } from "./moduleSyntax";
+import { readModuleSource } from "../util/moduleSource";
+import { loaderFor } from "../util/moduleSyntax";
 import { transformUseClient } from "./rscUseClientTransform";
 
 /** `workspaceRoot` makes reference keys workspace-relative; they must match the client manifest's keys. */
