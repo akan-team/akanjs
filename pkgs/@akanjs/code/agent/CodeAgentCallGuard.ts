@@ -1,7 +1,7 @@
 import type { ExtensionAPI, InlineExtension, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import type { CodeAgentChanges } from "./CodeAgentChanges";
 import type { CodeAgentGate } from "./CodeAgentGate";
-import type { CodeAgentInteraction } from "./CodeAgentInteraction";
+import type { CodeAgentApprovalOutcome, CodeAgentInteraction } from "./CodeAgentInteraction";
 
 export interface CodeAgentCallGuardOptions {
   gate: CodeAgentGate;
@@ -10,6 +10,12 @@ export interface CodeAgentCallGuardOptions {
   canPrompt: boolean;
   onRefused: (call: ToolCallEvent, reason: string) => void;
 }
+
+const refusals: Record<CodeAgentApprovalOutcome, string | undefined> = {
+  approved: undefined,
+  declined: "The user declined this action.",
+  parked: "This waits for the user's approval. End your turn here: their answer opens the next one.",
+};
 
 // Stands before every tool call: the gate judges it, and a person settles what the gate leaves to them.
 export class CodeAgentCallGuard {
@@ -34,14 +40,13 @@ export class CodeAgentCallGuard {
     };
   }
 
-  async #refusal({ toolCallId, toolName, input }: ToolCallEvent) {
+  async #refusal(call: ToolCallEvent) {
     const { gate, interaction, canPrompt } = this.#options;
-    const verdict = gate.verdict(toolName, input);
+    const verdict = gate.verdict(call.toolName, call.input);
     if (verdict.block) return verdict.block;
-    if (!verdict.approval) return undefined;
+    if (interaction.takePermit(call) || !verdict.approval) return undefined;
     // Nobody to ask refuses the risky calls alone: a pod would otherwise deny every write it was created to make.
-    if (!canPrompt) return gate.unattendedRefusal(toolName, verdict);
-    const approved = await interaction.requestApproval(toolCallId, toolName, verdict.approval, verdict.remember);
-    return approved ? undefined : "The user declined this action.";
+    if (!canPrompt) return gate.unattendedRefusal(call.toolName, verdict);
+    return refusals[await interaction.requestApproval(call, verdict.approval, verdict.remember)];
   }
 }

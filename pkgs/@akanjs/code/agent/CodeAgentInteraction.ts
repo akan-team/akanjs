@@ -13,6 +13,7 @@ import type { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentAsks } from "./CodeAgentAsks";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 import { CodeApprovalCache } from "./CodePolicyEngine";
+import { type CodeAgentToolCall, toolCallDigest } from "./toolCallDigest";
 
 export interface CodeAgentInteractionHost {
   profile: CodeAgentProfile;
@@ -24,6 +25,8 @@ export interface CodeAgentInteractionHost {
   /** The turn in flight ends on an ask that is parked, not on an answer. */
   onAwaiting: () => void;
 }
+
+export type CodeAgentApprovalOutcome = "approved" | "declined" | "parked";
 
 // What a session asks its person: an ask holds its turn open, or is parked and answered by a turn of its own.
 export class CodeAgentInteraction {
@@ -49,6 +52,12 @@ export class CodeAgentInteraction {
 
   clear() {
     this.#asks.clear();
+  }
+
+  /** What is parked can still be answered after a stop; what was approved before it has to be asked again. */
+  stop() {
+    this.clear();
+    this.#suspended.dropPermits();
   }
 
   clearSuspended() {
@@ -90,7 +99,11 @@ export class CodeAgentInteraction {
     return true;
   }
 
-  async requestApproval(toolCallId: string, name: string, summary: string, offered?: string[]) {
+  async requestApproval(
+    call: CodeAgentToolCall,
+    summary: string,
+    offered?: string[],
+  ): Promise<CodeAgentApprovalOutcome> {
     const { profile, allowed, emit, onAwaiting } = this.#host;
     const approvalId = this.#asks.nextId("a");
     const suspends = profile.interaction.approval === "suspend";
@@ -98,22 +111,22 @@ export class CodeAgentInteraction {
     const remember = suspends ? undefined : offered;
     const request = {
       approvalId,
-      toolCallId,
-      name,
+      toolCallId: call.toolCallId,
+      name: call.toolName,
       summary: codeAgentClip(summary, codeAgentLabelChars),
       policy: profile.approval,
       ...(remember ? { remember } : {}),
     };
     emit({ type: "approval", request });
     if (suspends) {
-      this.#suspended.addApproval(request);
+      this.#suspended.addApproval(request, toolCallDigest(call));
       onAwaiting();
-      return false;
+      return "parked";
     }
     if (remember) allowed.offer(approvalId, remember);
     const approved = await this.#asks.openApproval(approvalId);
     allowed.settle(approvalId, false);
-    return approved;
+    return approved ? "approved" : "declined";
   }
 
   async approve(approvalId: string, approved: boolean, remember?: "session") {
@@ -128,10 +141,20 @@ export class CodeAgentInteraction {
       return true;
     }
     if (profile.interaction.approval !== "suspend") return false;
-    if (!this.#suspended.takeApproval(approvalId)) return false;
+    const request = this.#suspended.takeApproval(approvalId, approved);
+    if (!request) return false;
     emit({ type: "approval_resolved", approvalId, approved });
-    if (approved) await prompt("The user approved the pending action. Retry it and continue.", { kind: "answer" });
+    if (approved)
+      await prompt(
+        `The user approved this call of yours: ${request.summary}\nMake that \`${request.name}\` call again with exactly the input it had, then continue the task. The approval covers that one call: any other input is asked about again.`,
+        { kind: "answer" },
+      );
     return true;
+  }
+
+  /** Whether an approved call may run now. It uses the approval up, so ask only for a call that is about to run. */
+  takePermit(call: CodeAgentToolCall) {
+    return this.#suspended.hasPermits && this.#suspended.takePermit(toolCallDigest(call));
   }
 
   #persist(remembered: string[]) {
