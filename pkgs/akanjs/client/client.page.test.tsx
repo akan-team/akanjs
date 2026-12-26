@@ -238,6 +238,9 @@ describe("makePageProto", () => {
     expect(richWithParam).toMatchObject({
       props: { dangerouslySetInnerHTML: { __html: "Hello &lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;" } },
     });
+    const at = new Date(0);
+    const richWithDate = usePage().l.rich("user.hello" as never, { name: at });
+    expect(richWithDate).toMatchObject({ props: { dangerouslySetInnerHTML: { __html: `Hello ${at}` } } });
     const richOverridingBr = usePage().l.rich("user.rich" as never, { br: "<script>" });
     expect(richOverridingBr).toMatchObject({ props: { dangerouslySetInnerHTML: { __html: "Line<br />" } } });
     expect(new Err("user.failure" as never).message).toBe("user.failure");

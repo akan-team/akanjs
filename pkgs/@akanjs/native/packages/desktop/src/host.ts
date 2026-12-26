@@ -114,6 +114,7 @@ export function createShellCalls(send: (id: number, json: string) => void, deadl
 interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
+  localServices?: string[];
   externalSchemes?: string[];
   recovery?: "errorPage" | "reload";
   devServer?: string;
@@ -608,6 +609,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       ),
       shell,
       deepLinkSchemes,
+      localServices: shellConfig.localServices ?? [],
       externalSchemes: shellConfig.externalSchemes ?? [],
       openLinks,
       onNativeEvent: onNativeEventOf(nativeListeners),

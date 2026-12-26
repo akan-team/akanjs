@@ -16,6 +16,8 @@ export const bundleDefine = (
     //? "files" in a split CSR build alone, which writes a dictionary file per locale (`CsrDictionaryFiles`); a bundle
     //? under "inline" carries every locale's texts, as a dev artifact and an MCP App view, each one file, must.
     "process.env.AKAN_CSR_DICTIONARY": JSON.stringify("inline"),
+    //? Empty rather than absent: a page of an app that names no zone then drops the lines that read it.
+    "process.env.AKAN_PUBLIC_TIME_ZONE": JSON.stringify(""),
     //? Sorted: Windows hands a child its environment sorted, while keys the config sets at runtime trail the parent's,
     //? and the dev registries hash this object to tell a worker's build from the builder's.
     ...Object.fromEntries(

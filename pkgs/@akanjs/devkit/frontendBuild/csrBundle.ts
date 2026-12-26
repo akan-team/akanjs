@@ -6,6 +6,7 @@ import { RuntimeImports } from "../transforms/runtimeImports";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
 import type { BuildTarget } from "./buildTarget";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
+import { ZonedDates } from "./zonedDates";
 
 export class CsrBundle {
   //? No `env` option: Bun inlines the `.env` it read at process start over `define`, so a native build's `--env` lost.
@@ -21,6 +22,7 @@ export class CsrBundle {
       // A raw `.css` in the route graph is Tailwind source; the base artifact's compiled sheet is the only stylesheet.
       plugins: [
         DateLocales.plugin(),
+        ZonedDates.plugin(target.workspaceRoot),
         RuntimeImports.plugin(target),
         PagesBundleBuilder.createCssStubPlugin(),
         createBrowserDirnamePlugin(),

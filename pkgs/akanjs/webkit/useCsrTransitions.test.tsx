@@ -1,8 +1,9 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
-import type { RouteState, UseCsrTransition } from "akanjs/client";
+import type { Location, RouteState, UseCsrTransition } from "akanjs/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { locationOf, router, transitionsOf, useCsrTransitions, valueOf } from "./csrTransitions.fixture";
 
 const at = (transition: UseCsrTransition, unit: number) => {
@@ -67,7 +68,7 @@ describe("a swipe back with no page under", () => {
   }
   const swipeOf = (
     kind: "stack" | "bottomUp",
-    { path, onReplace }: { path: string; onReplace?: (s: Stack) => void },
+    { path, onReplace, under = null }: { path: string; onReplace?: (s: Stack) => void; under?: Location | null },
   ) => {
     const stack: Stack = { entries: [{ entryId: "first", path }], moves: [] };
     router.init({
@@ -95,7 +96,7 @@ describe("a swipe back with no page under", () => {
       clientWidth: 400,
       clientHeight: 800,
       location,
-      prevLocation: null,
+      prevLocation: under,
       history: {
         get current() {
           return { type: "replace", idx: stack.entries.length - 1, locations: stack.entries };
@@ -142,6 +143,13 @@ describe("a swipe back with no page under", () => {
   const settle = async () => await new Promise((resolve) => setTimeout(resolve, 20));
 
   for (const kind of ["stack", "bottomUp"] as const) {
+    test(`${kind}: begins by making the page a deep link laid under this one`, () => {
+      const under = Object.assign(locationOf({}), { entryId: `laid-under-${kind}` });
+      CsrLaidPages.lay(under);
+      swipeOf(kind, { path: "/ticket", under });
+      expect(CsrLaidPages.has(under)).toBe(false);
+    });
+
     test(`${kind}: goes to the app's first page, the page on its way out`, async () => {
       const { stack, goal } = swipeOf(kind, { path: "/ticket" });
       await settle();

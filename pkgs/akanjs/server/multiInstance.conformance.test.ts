@@ -183,6 +183,13 @@ for (const mode of modes)
         list.close();
         return list.ack.current;
       };
+      //? Redis may bring the holder a write of the reader after its answer: the subscription hears of it then.
+      const isTold = async (cursor: string, id: string) => {
+        const list = await subscribe(holder, "crossItemLiveInCategory", ["weather"], undefined, [cursor]);
+        const isHeard = list.ack.current === false || (await list.next("pub"))?.data?.id === id;
+        list.close();
+        return isHeard;
+      };
       const create = (instance: Instance, category: string) =>
         call(instance, "createCrossItem", { data: { title: "Rain", category, score: 1 } });
       const idle = await readList(reader, "weather");
@@ -192,7 +199,7 @@ for (const mode of modes)
         await create(writer, "traffic");
         expect(await isCurrent(before.cursor)).toBe(true);
         const { id } = await create(writer, "weather");
-        expect(await isCurrent(before.cursor)).toBe(false);
+        expect(await isTold(before.cursor, id)).toBe(true);
         expect((await readList(reader, "weather")).rows.map((row) => row.id)).toContain(id);
         await call(writer, `updateCrossItem/${id}`, { data: { title: "Rain", category: "traffic", score: 1 } });
         const left = await readList(reader, "weather");
@@ -215,7 +222,7 @@ for (const mode of modes)
           return list.ack.current;
         };
         expect(await ask(before.cursor)).toBe(false);
-        expect(await ask((await readList(reader, "harbor")).cursor)).toBe(true);
+        await until(async () => await ask((await readList(reader, "harbor")).cursor));
       } finally {
         await late.stop();
       }

@@ -49,6 +49,13 @@ export const useHistory = (
     if (location.pathRoute.pageState.cache) history.current.cachedLocationMap.set(location.pathRoute.path, location);
     if (type === "push" || type === "popForward") history.current.idx++;
   }, []);
+  /** Puts pages under the one just moved to, which the visitor meets only on the way back. */
+  const setHistoryUnder = useCallback((under: Location[]) => {
+    const { locations, idx, idxMap } = history.current;
+    history.current.locations = [...locations.slice(0, idx), ...under, locations[idx]];
+    history.current.idx = idx + under.length;
+    idxMap.set(locations[idx].href, history.current.idx);
+  }, []);
   const setHistoryBack = useCallback(({ location, scrollTop = 0, scrollToTop = false }: setBackOptions) => {
     const prevLocation = history.current.locations[history.current.idx - 1] as Location | undefined;
     //? Two backs in one leave may both arrive here, and a frame with no page under it to draw is a blank app.
@@ -89,6 +96,7 @@ export const useHistory = (
   return {
     history,
     setHistoryForward,
+    setHistoryUnder,
     setHistoryBack,
     setHistoryJump,
     getNextLocation,

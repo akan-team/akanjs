@@ -29,6 +29,7 @@ import { CompileHint } from "./compileHint";
 import { GeneratedEntry } from "./generatedEntry";
 import { ModuleGraph } from "./moduleGraph";
 import { WorkerChunks } from "./workerChunks";
+import { ZonedDates } from "./zonedDates";
 
 const workspaceFile = /^(?:apps|libs)\//;
 const WITH_WHOLE_NAMES = { whitespace: true, syntax: true, identifiers: false } as const;
@@ -114,6 +115,7 @@ export class ClientEntriesBundler {
         allowsFastRefresh(define),
       plugins: [
         DateLocales.plugin(),
+        ZonedDates.plugin(this.#buildTarget.workspaceRoot),
         RuntimeImports.plugin(this.#buildTarget),
         ...this.#plugins,
         ...(this.#external.length > 0 ||

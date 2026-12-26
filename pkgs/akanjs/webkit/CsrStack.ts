@@ -11,6 +11,7 @@ import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
 import { sessionAccount } from "../client/sessionIdentity";
 import { pageStorage } from "../common/pageStorage";
 import { CsrGuards } from "./CsrGuards";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
 
 interface CsrStackState {
@@ -23,7 +24,7 @@ interface CsrStackState {
 
 interface StoredStack {
   idx: number;
-  entries: { href: string; entryId: string; admitted?: string }[];
+  entries: { href: string; entryId: string; admitted?: string; isLaid?: true }[];
 }
 
 interface KeptStack extends StoredStack {
@@ -71,7 +72,8 @@ export class CsrStack {
   static #storable(history: History): StoredStack | null {
     const entries = history.locations.flatMap((location) => {
       const { href, entryId } = location;
-      return entryId ? [{ href, entryId, admitted: CsrGuards.admittedAccount(location) }] : [];
+      const isLaid = CsrLaidPages.has(location) || undefined;
+      return entryId ? [{ href, entryId, admitted: CsrGuards.admittedAccount(location), isLaid }] : [];
     });
     return entries.length === history.locations.length ? { idx: history.idx, entries } : null;
   }
@@ -144,8 +146,9 @@ export class CsrStack {
       const dormant = new Set(
         stored.entries.filter((_, idx) => idx < stored.idx - 1 || idx > stored.idx).map((entry) => entry.entryId),
       );
-      stored.entries.forEach(({ admitted }, idx) => {
+      stored.entries.forEach(({ admitted, isLaid }, idx) => {
         if (admitted) CsrGuards.restoreAdmitted(locations[idx], admitted);
+        if (isLaid) CsrLaidPages.lay(locations[idx]);
       });
       return { locations, idx: stored.idx, dormant };
     } catch {
@@ -276,14 +279,14 @@ export class CsrStack {
       if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
     claim(location, "current", history.idx);
-    if (prevLocation) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
+    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
     if (pendingLocation && phase === "preparing") claim(pendingLocation, "pending", history.idx + 1);
     const dormant = (kept: Location) => !!kept.entryId && !!history.dormant?.has(kept.entryId);
     let retained = 0;
     for (let idx = history.idx - 1; idx >= 0 && retained < CsrStack.retainLimit; idx -= 1) {
       const kept = history.locations[idx];
-      if (kept.pathRoute.pageState.cache || dormant(kept) || entries.has(CsrStack.#mountKeyOf(state, kept, "cached")))
-        continue;
+      if (kept.pathRoute.pageState.cache || dormant(kept) || CsrLaidPages.has(kept)) continue;
+      if (entries.has(CsrStack.#mountKeyOf(state, kept, "cached"))) continue;
       claim(kept, "cached", 0);
       retained += 1;
     }

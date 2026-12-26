@@ -280,6 +280,21 @@ const describeDriver = (kind: SqlDriverKind) => {
         }
       });
 
+      test("cuts days in the app's zone where a query names none, and by the offset one asks for", async () => {
+        const daysOf = async (day: object) =>
+          (await store.group(isChange, { day: { of: "sentAt", ...day } })).map(({ day, count }) => [day, count]);
+        const [utc, newYork] = [await daysOf({}), await daysOf({ timeZone: "America/New_York" })];
+        expect(newYork).not.toEqual(utc);
+        process.env.AKAN_PUBLIC_TIME_ZONE = "America/New_York";
+        try {
+          expect(await daysOf({})).toEqual(newYork);
+          expect(await daysOf({ utcOffset: 0 })).toEqual(utc);
+          expect(await daysOf({ timeZone: "UTC" })).toEqual(utc);
+        } finally {
+          delete process.env.AKAN_PUBLIC_TIME_ZONE;
+        }
+      });
+
       test("holds in each day what the range of that day does", async () => {
         const zone = TimeZone.of("America/New_York");
         const groups = await store.group(isChange, {

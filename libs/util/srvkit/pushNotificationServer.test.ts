@@ -3,6 +3,7 @@ import * as base from "akanjs/base";
 
 import { ApnsClient } from "./apnsClient";
 import { PushNotificationServer } from "./pushNotificationServer";
+import { SignalTestHarness } from "./signalTestHarness";
 
 const ok = { success: true };
 const failed = (code: string) => ({ success: false, error: { code } });
@@ -105,6 +106,21 @@ describe("PushNotificationServer.onInit", () => {
     expect(await warningsAt("debug", { ...apns, environment: "sandbox" })).toEqual([]);
     expect(await warningsAt("debug", undefined)).toEqual([]);
     expect(await warningsAt("main", apns)).toEqual([]);
+  });
+});
+
+describe("PushNotificationServer.sendEach", () => {
+  test("leaves a desktop's token to NotificationService.push() and drops none", async () => {
+    const running = spyOn(SignalTestHarness, "isRunning").mockReturnValue(false);
+    const env = spyOn(base, "getEnv").mockReturnValue({ operationMode: "local" } as never);
+    const warn = mock((_line: string) => undefined);
+    const logger = { info: () => undefined, warn };
+    const server = Object.assign(new PushNotificationServer(), { apns: undefined, firebase: undefined, logger });
+    const result = await server.sendEach([{ provider: "akan", token: "a".repeat(64) }], { title: "t", body: "b" });
+    running.mockRestore();
+    env.mockRestore();
+    expect(result).toEqual({ successCount: 0, failureCount: 1, invalidTokens: [] });
+    expect(warn.mock.calls).toEqual([["Skipped 1 desktops: only NotificationService.push() reaches them."]]);
   });
 });
 

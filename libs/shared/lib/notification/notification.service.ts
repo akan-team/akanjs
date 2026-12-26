@@ -5,6 +5,7 @@ import { parseAkanI18nEnv } from "akanjs/common";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { serve } from "akanjs/service";
 
+import type { DesktopTarget } from "../_desktopPush/desktopPush.service";
 import type * as cnst from "../cnst";
 import * as db from "../db";
 import { Err } from "../dict";
@@ -21,6 +22,7 @@ export class NotificationService extends serve(db.notification, ({ service, plug
   fileService: service<srv.FileService>(),
   userService: service<srv.UserService>(),
   pushLogService: service<srv.PushLogService>(),
+  desktopPushService: service<srv.DesktopPushService>(),
   pushNotificationServer: plug(PushNotificationServer),
 })) {
   // `fewer` keeps only what the person has to act on. Every other level is silenced for that setting.
@@ -30,7 +32,7 @@ export class NotificationService extends serve(db.notification, ({ service, plug
   private dictionaryLookup: DictionaryLookup | null = null;
   private badgeCounter: BadgeCounter | null = null;
 
-  /** Hands over the app's count of what each person has not read, which `push` and `syncBadgeOfUser` put on iPhones. */
+  /** Hands over the app's count of what each person has not read, which `push` and `syncBadgeOfUser` put on iPhones and desktops. */
   useBadgeCounter(badgeCounter: BadgeCounter | null) {
     this.badgeCounter = badgeCounter;
   }
@@ -97,17 +99,22 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     };
     const badgeOf = payload.badge === undefined ? await this.countBadges(tokenOwners) : new Map<string, number>();
     const targetsByBadge = new Map<number | undefined, PushTarget[]>();
+    const desktops: DesktopTarget[] = [];
     for (const [token, { ownerId, provider }] of tokenOwners) {
-      const badge = payload.badge ?? (provider === "apns" ? badgeOf.get(ownerId) : undefined);
-      targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider }]);
+      const badge = payload.badge ?? (NotificationService.isBadged(provider) ? badgeOf.get(ownerId) : undefined);
+      if (provider === "akan") desktops.push({ userId: ownerId, token, badge });
+      else targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider }]);
     }
-    const results = await Promise.all(
-      [...targetsByBadge].map(([badge, targets]) =>
-        this.pushNotificationServer.sendEach(targets, { ...message, badge }),
+    const [desktopNum, results] = await Promise.all([
+      desktops.length ? this.desktopPushService.send(desktops, message) : 0,
+      Promise.all(
+        [...targetsByBadge].map(([badge, targets]) =>
+          this.pushNotificationServer.sendEach(targets, { ...message, badge }),
+        ),
       ),
-    );
+    ]);
     const invalidTokens = results.flatMap((result) => result.invalidTokens);
-    outcome.successCount = results.reduce((sum, { successCount }) => sum + successCount, 0);
+    outcome.successCount = results.reduce((sum, { successCount }) => sum + successCount, desktopNum);
     outcome.prunedTokens = invalidTokens;
     // Grouped by owner and written in one batch: removing dead tokens one by one would race and drop each other's removals.
     const deadTokensByOwner = new Map<string, string[]>();
@@ -119,6 +126,10 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     return outcome;
   }
 
+  private static isBadged(provider: cnst.PushProvider["value"]) {
+    return provider === "apns" || provider === "akan";
+  }
+
   private dropDeadTokens(deadTokensByOwner: Map<string, string[]>) {
     if (!deadTokensByOwner.size) return;
     void this.userService
@@ -127,8 +138,8 @@ export class NotificationService extends serve(db.notification, ({ service, plug
   }
 
   private async countBadges(tokenOwners: Map<string, PushTokenOwner>) {
-    const ownersOnIos = [...tokenOwners.values()].filter(({ provider }) => provider === "apns");
-    const ownerIds = [...new Set(ownersOnIos.map(({ ownerId }) => ownerId))];
+    const badgedOwners = [...tokenOwners.values()].filter(({ provider }) => NotificationService.isBadged(provider));
+    const ownerIds = [...new Set(badgedOwners.map(({ ownerId }) => ownerId))];
     if (!this.badgeCounter || !ownerIds.length) return new Map<string, number>();
     return await this.badgeCounter(ownerIds).catch((error: unknown) => {
       this.logger.warn(`Badge count failed, pushing without one: ${String(error)}`);
@@ -137,8 +148,8 @@ export class NotificationService extends serve(db.notification, ({ service, plug
   }
 
   /**
-   * Puts a person's current count on their iPhones' app icon without showing anything. An iOS icon keeps the number the
-   * last push named, so an app calls this once the person has read something, or the number only ever goes up.
+   * Puts a person's current count on the app icon of their iPhones and desktops without showing anything. An icon keeps
+   * the number the last push named, so an app calls this once the person has read something, or it only ever goes up.
    */
   async syncBadgeOfUser(userId: string) {
     if (!this.badgeCounter) return null;
@@ -146,8 +157,11 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     const { setting, deviceTokens = [] } = row?.notiInfo ?? {};
     if (setting === "block" || setting === "disagree") return null;
     const targets = deviceTokens.filter(({ provider }) => provider === "apns");
-    if (!targets.length) return null;
+    const desktops = deviceTokens.filter(({ provider }) => provider === "akan");
+    if (!targets.length && !desktops.length) return null;
     const badge = (await this.badgeCounter([userId])).get(userId) ?? 0;
+    if (desktops.length)
+      await this.desktopPushService.sendBadge(desktops.map(({ token }) => ({ userId, token, badge })));
     const { invalidTokens } = await this.pushNotificationServer.sendBadge(targets, badge);
     if (invalidTokens.length) this.dropDeadTokens(new Map([[userId, invalidTokens]]));
     return badge;

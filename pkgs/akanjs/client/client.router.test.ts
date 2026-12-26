@@ -355,7 +355,15 @@ describe("router", () => {
     "/:lang/office/org/:orgId/pageBlock/archive",
     "/:lang/office/org/:orgId/pageBlock/:pageBlockId",
   ];
-  const initOrgRouter = async (calls: unknown[], stackOn?: { [route: string]: string }) => {
+  const orgStackOn = {
+    "/:lang/office/org/:orgId/chat/:channelId": "/org/:orgId",
+    "/:lang/office/org/:orgId/chat/:channelId/thread/:threadId": "/org/:orgId/chat/:channelId",
+  };
+  const initOrgRouter = async (
+    calls: unknown[],
+    stackOn?: { [route: string]: string },
+    instance: Partial<RouterInstance> = {},
+  ) => {
     envState.side = "client";
     envState.basePaths = "office";
     installClientWindow("/en/office/home");
@@ -373,7 +381,7 @@ describe("router", () => {
       prefix: "office",
       routeManifest: { routes: orgRoutes, ...(stackOn ? { stackOn } : {}) },
       indexPath: "/home",
-      router: recordingRouter(calls),
+      router: { ...recordingRouter(calls), ...instance },
     });
     return router;
   };
@@ -450,6 +458,58 @@ describe("router", () => {
       ["replace", "/en/office/org/o1", {}],
       ["push", "/en/office/org/o1/chat/c1", {}],
       ["push", "/en/office/org/o1/chat/c1/thread/t1", {}],
+    ]);
+    restoreTimeout();
+  });
+
+  test("a CSR app opens a deep link in one move that carries the pages under it", async () => {
+    const calls: unknown[] = [];
+    const under: string[][] = [];
+    const restoreTimeout = queueTimeouts();
+    const { LaidUnder } = await import("./laidUnder");
+    const record = (kind: string) => (href: string, options?: object) => {
+      calls.push([kind, href]);
+      under.push(LaidUnder.of(options));
+    };
+    const router = await initOrgRouter([], orgStackOn, {
+      push: record("push"),
+      replace: record("replace"),
+      laysUnder: true,
+    });
+
+    expect(router.enterDeepLink("/org/o1/chat/c1/thread/t1")).toBe(true);
+    for (let i = 0; i < 3; i++) flushTimeouts();
+    expect(router.enterDeepLink("/org/o1/chat/c1", { resetStack: true })).toBe(true);
+    for (let i = 0; i < 3; i++) flushTimeouts();
+    expect(calls).toEqual([
+      ["push", "/en/office/org/o1/chat/c1/thread/t1"],
+      ["replace", "/en/office/org/o1/chat/c1"],
+    ]);
+    expect(under).toEqual([["/en/office/org/o1", "/en/office/org/o1/chat/c1"], ["/en/office/org/o1"]]);
+    restoreTimeout();
+  });
+
+  test("opened page by page, a deep link stops at what the visitor presses, not at a page that leaves by itself", async () => {
+    const calls: unknown[] = [];
+    const restoreTimeout = queueTimeouts();
+    const router = await initOrgRouter(calls, orgStackOn);
+    const { VisitorMove } = await import("./visitorMove");
+    const enter = async (then: () => void) => {
+      calls.length = 0;
+      expect(router.enterDeepLink("/org/o1/chat/c1")).toBe(true);
+      then();
+      for (let i = 0; i < 3; i++) flushTimeouts();
+      return (calls as [string, string][]).map(([kind, to]) => `${kind} ${to}`);
+    };
+
+    expect(await enter(() => void router.push("/org/o2"))).toEqual([
+      "push /en/office/org/o1",
+      "push /en/office/org/o2",
+      "push /en/office/org/o1/chat/c1",
+    ]);
+    expect(await enter(() => VisitorMove.make(() => void router.push("/org/o2")))).toEqual([
+      "push /en/office/org/o1",
+      "push /en/office/org/o2",
     ]);
     restoreTimeout();
   });

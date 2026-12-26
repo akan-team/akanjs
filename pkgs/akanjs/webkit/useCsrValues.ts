@@ -18,7 +18,10 @@ import {
   type TransitionType,
 } from "akanjs/client";
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { LaidUnder } from "../client/laidUnder";
+import { VisitorMove } from "../client/visitorMove";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrLazyRoute } from "./CsrLazyRoute";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
@@ -108,6 +111,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
       return;
     }
     broadcastSyncNavigation(routeType === "back" ? "back" : "pop", getSyncRouteHref(getLocation(href)));
+    if (routeType === "back") CsrLaidPages.reveal(history.current, getPrevLocation());
     //? What moved the stack while the page played its leave has the last word on the entry; the browser on the place.
     const isOvertaken = (location: Location) => {
       if (getCurrentLocation() === location) return false;
@@ -145,7 +149,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getCurrentLocation, getPrevLocation, getScrollTop, history, location, findPage, setHistoryBack } = nav;
-  const { cancelPendingNavigation, runForwardNavigation, broadcastSyncNavigation, settle } = navigation;
+  const { cancelPendingNavigation, rewriteUnder, runForwardNavigation, broadcastSyncNavigation, settle } = navigation;
   const { shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
     const playBack = (transition: TransitionType) => onBack.current[transition]?.();
@@ -166,6 +170,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       //? address there would pass for the page on screen.
       if ((history.current.account?.server ?? null) !== CsrServer.active)
         CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
+      if (rewriteUnder(href, options)) return;
       const isElsewhere = CsrServer.isElsewhere(location.entryId);
       const pending = pendingNavigation.current;
       //? The page on its way may itself lead back to the one that redirected to it, which is then asked again.
@@ -175,7 +180,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
-      if (location.href === href && !isElsewhere) {
+      if (location.href === href && !isElsewhere && !LaidUnder.of(options).length) {
         CsrMoves.settle(cancelled);
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
@@ -183,7 +188,10 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         pageContentRef.current.scrollTop = getScrollTop(location);
         return;
       }
-      const made = runForwardNavigation(inPlaceOf(cancelled), href, options);
+      //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
+      const isSentOn = kind === "replace" && !VisitorMove.isPressed && !LaidUnder.of(options).length;
+      const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.of(cancelled) } : {}) };
+      const made = runForwardNavigation(inPlaceOf(cancelled), href, options, replaced);
       if (!cancelled && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);
@@ -213,6 +221,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         if (!targetLocation) return;
         const location = getCurrentLocation();
         debugFrame("router.back", { from: location.href, to: targetLocation.href, scrollToTop });
+        CsrLaidPages.reveal(history.current, targetLocation);
         //? Sent before the animation, so the screens following this one play their back alongside it, not after it.
         broadcastSyncNavigation("back", getSyncRouteHref(targetLocation));
         if (shouldPrepareFrameTransition()) await startFrameTransition();
@@ -249,6 +258,7 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
   const [transitionPageStateSnapshot, setTransitionPageStateSnapshot] = useState<Map<string, PageState> | null>(null);
   const refs = useCsrRefs();
   const nav = useCsrLocationState(rootRouteGuide);
+  useSyncExternalStore(CsrLaidPages.subscribe, CsrLaidPages.revealed, CsrLaidPages.revealed);
   const frame = useResolvedFrame({ pathRoutes, slots, transitionPageStateSnapshot, refs, nav });
   const keyboard = useCsrKeyboard({
     viewport,

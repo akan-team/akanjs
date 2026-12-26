@@ -20,6 +20,7 @@
   "AKAN_OWN_CALL_KEY": "set by the gateway for each replica",
   "AKAN_PUBLIC_AGENT": "an alias of AKAN_AGENT, which the docs name",
   "AKAN_PUBLIC_OPENAPI": "an alias of AKAN_OPENAPI, which the docs name",
+  "AKAN_PUBLIC_TIME_ZONE": "set from i18n.timeZone of akan.config.ts by the akan command and the image",
   "AKAN_REDIRECT": "the name of an error, not a variable",
   "AKAN_RENDER_ERROR": "the name of an error, not a variable",
   "AKAN_REPLICA_IDX": "set by the gateway for each replica",

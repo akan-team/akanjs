@@ -19,6 +19,7 @@ import { GatewayWebSocketRelay, type GatewayWsData } from "./gateway/gatewayWebS
 import { ListeningPort } from "./gateway/listeningPort";
 import { LocalhostHolder } from "./gateway/localhostHolder";
 import { OpenRequests } from "./gateway/openRequests";
+import { AppTimeZone } from "./lifecycle/appTimeZone";
 import { EnvProfile } from "./lifecycle/envProfile";
 import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
@@ -147,6 +148,7 @@ export class AkanApp {
       process.exit(await runOps(process.argv.slice(3), { importServer: async () => await this.#importServer() }));
     //? Security: a profile's env file holds no secret, which its build refuses, so it reads none of the declared names.
     if (!EnvProfile.active()) SecretEnv.check(this.logger);
+    AppTimeZone.tell(this.logger);
     if (this.#config.solo) return await this.#startSolo();
     if (SelfExec.carried)
       throw new AkanError(

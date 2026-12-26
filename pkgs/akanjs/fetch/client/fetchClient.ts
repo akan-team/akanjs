@@ -1,78 +1,37 @@
-import { ByteStream, getApiPrefix, getEnv } from "akanjs/base";
-import {
-  AbortSignals,
-  endpointNames,
-  type FetchPolicy,
-  fileUploadContract,
-  Logger,
-  modelNames,
-  readSessionToken,
-  type RetryPolicy,
-  sliceNames,
-} from "akanjs/common";
-import { type BaseInsight, type BaseObject, ConstantRegistry } from "akanjs/constant";
-import type {
-  DatabaseSignal,
-  HttpMutationMethod,
-  SerializedArg,
-  SerializedEndpoint,
-  SerializedSignal,
-  SerializedSlice,
-  ServiceSignal,
-} from "akanjs/signal";
+import { getEnv } from "akanjs/base";
+import { fileUploadContract, Logger, type RetryPolicy, sliceNames } from "akanjs/common";
+import { ConstantRegistry } from "akanjs/constant";
+import type { DatabaseSignal, SerializedArg, SerializedEndpoint, SerializedSignal, ServiceSignal } from "akanjs/signal";
 import "../agentTurn";
-import { AppScope } from "../appScope";
 import type { FetchClientType, FetchSignalInput, MergeAllFetchTypes, SliceMeta } from "../fetchType";
-import { RenderScope } from "../renderScope";
-import { cookieJar as requestCookieJar, headers as requestHeaders, recordRequestQuery } from "../requestStorage";
 import type { GetSliceMetaObjFromDatabaseSignals } from "../types";
-import { budgetOf } from "./callBudget";
-import { ChangedInput } from "./changedInput";
+import type { CallHost } from "./callHost";
+import { refuseInApp, refuseInRender } from "./callRefusals";
 import { ClientHandlers } from "./clientHandlers";
+import { FetchCaller } from "./fetchCaller";
 import { FetchClaims } from "./fetchClaims";
-import { FetchClientError } from "./fetchClientError";
 import type {
   ClientSignalMap,
   FetchBridge,
   FetchBridgeCall,
   FetchClaim,
   FetchHandler,
-  FetchHandlerFactory,
   FetchProxy,
   SharedClientState,
-  UnknownRecord,
 } from "./fetchClientTypes";
 import { FetchTarget } from "./fetchTarget";
-import { GeneratedEndpoints } from "./generatedEndpoints";
 import { classifyArgs } from "./httpArgs";
-import { HttpClient } from "./httpClient";
+import { HttpCall } from "./httpCall";
+import type { HttpClient } from "./httpClient";
 import { InflightQueries } from "./inflightQueries";
-import type { LiveSubscribePolicy } from "./liveReads";
 import { ModelRuntimes } from "./modelRuntimes";
-import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
-import {
-  deepCopy,
-  forwardedVisitorHeaders,
-  makeRequestQueryCacheKey,
-  namesCaller,
-  originFromEnv,
-  sameOrigin,
-} from "./requestScope";
-import { roomHandlersOf, roomIdOf } from "./roomHandlers";
-import {
-  helpersOf,
-  makeArgSerializer,
-  makeReturnParser,
-  mergeSerializedSignalInto,
-  refusingUndeclaredNull,
-  sendsRawBytes,
-  sharedSignalRegistry,
-} from "./signalCatalog";
-import { SliceInitHandle } from "./sliceInitHandle";
-import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
-import { assertStreamable } from "./streamCall";
+import type { ErrorConstructor } from "./remoteError";
+import { deepCopy, originFromEnv, sameOrigin } from "./requestScope";
+import { mergeSerializedSignalInto, sharedSignalRegistry } from "./signalCatalog";
+import { SignalRegistrar } from "./signalRegistrar";
 import { TestClientIps } from "./testClientIps";
 import { hasUploadFilesEndpoint, uploadCallOf, uploadFilesOf } from "./uploadCall";
+import { ViewBridge } from "./viewBridge";
 import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
@@ -81,9 +40,6 @@ const SHARED_CLIENT_KEY = Symbol.for("akanjs.fetch.sharedClient");
 const globalWithSharedClient = globalThis as typeof globalThis & { [SHARED_CLIENT_KEY]?: SharedClientState };
 const sharedClientState: SharedClientState = globalWithSharedClient[SHARED_CLIENT_KEY] ?? { proxy: null, origin: null };
 globalWithSharedClient[SHARED_CLIENT_KEY] = sharedClientState;
-
-const FETCH_BRIDGE_KEY = Symbol.for("akanjs.fetch.bridge");
-const globalWithFetchBridge = globalThis as typeof globalThis & { [FETCH_BRIDGE_KEY]?: FetchBridge | null };
 
 export class FetchClient {
   readonly logger = new Logger("FetchClient");
@@ -94,13 +50,10 @@ export class FetchClient {
   readonly sortValueMap = new Map<string, { [key: string]: { [path: string]: 1 | -1 } }>();
   readonly filterQueryMap = new Map<string, { [queryKey: string]: SerializedArg[] }>();
   readonly #inflight = new InflightQueries(deepCopy);
+  readonly #caller: FetchCaller;
   readonly #handlers: ClientHandlers;
-  #sharedRegistryAppliedVersion = 0;
-  #clientIp: string | null = null;
-  /** Cloned toward another server: the request being served is this server's visitor, not that server's caller. */
-  #foreign = false;
+  readonly #signals: SignalRegistrar;
   serializedSignal: { [key: string]: SerializedSignal } = {};
-  #ownSignal: { [key: string]: SerializedSignal } = {};
   jwt: string | null = null;
 
   constructor(
@@ -110,34 +63,33 @@ export class FetchClient {
     private ErrorCls?: ErrorConstructor,
   ) {
     this.#target = new FetchTarget(origin, ErrorCls);
-    this.#handlers = new ClientHandlers(handler, () => {
-      if (this.#sharedRegistryAppliedVersion === sharedSignalRegistry.version) return;
-      this.applySignal(sharedSignalRegistry.signal, { share: false });
-      this.#sharedRegistryAppliedVersion = sharedSignalRegistry.version;
-    });
+    this.#caller = new FetchCaller(this);
+    this.#handlers = new ClientHandlers(handler, () => this.#signals.sync());
     this.handler = this.#handlers.proxy;
+    const host: CallHost = { target: this.#target, caller: this.#caller, inflight: this.#inflight, ErrorCls };
+    this.#signals = new SignalRegistrar(this, this.#handlers, host);
     this.applySignal(serializedSignal);
-    this.#setHandlerFactory(
+    this.#handlers.set(
       fileUploadContract.handlerKey,
       () =>
         uploadCallOf({
           serializedSignal: () => this.serializedSignal,
-          bridged: () => !!this.#bridgeOf(),
+          bridged: () => !!this.#caller.bridgeOf(),
           refuse: (name, option) => {
-            this.#refuseInApp(name);
-            this.#refuseInRender(name, option);
+            refuseInApp(name, ErrorCls);
+            refuseInRender(name, option, ErrorCls);
           },
           write: (send, keepsReads) => this.#inflight.writing(send, keepsReads),
           post: ({ endpointKey, prefix }, endpoint, body, option) =>
-            this.http.post(FetchClient.makeHttpUrl(endpointKey, endpoint, prefix, new Map()), body, {
-              headers: this.#makeRequestHeaders(option),
-              baseUrl: this.#baseUrlOf(endpoint),
+            this.http.post(HttpCall.urlOf(endpointKey, endpoint, prefix, new Map()), body, {
+              headers: this.#caller.headersOf(option),
+              baseUrl: this.#target.baseUrlOf(endpoint),
             }),
         }) as FetchHandler,
     );
     // An app endpoint of this name keeps it: one applied above is left alone, a later one replaces this.
     if (!hasUploadFilesEndpoint(this.serializedSignal))
-      this.#setHandlerFactory("uploadFiles", () => uploadFilesOf(this.handler[fileUploadContract.handlerKey]));
+      this.#handlers.set("uploadFiles", () => uploadFilesOf(this.handler[fileUploadContract.handlerKey]));
   }
   get origin(): string {
     return this.#target.origin;
@@ -166,10 +118,10 @@ export class FetchClient {
   }
   /** Every client in this tab sends its queries and mutations through `bridge`, and opens no socket; `null` restores HTTP. */
   static setBridge(bridge: FetchBridge | null) {
-    globalWithFetchBridge[FETCH_BRIDGE_KEY] = bridge;
+    ViewBridge.set(bridge);
   }
   static get bridge(): FetchBridge | null {
-    return globalWithFetchBridge[FETCH_BRIDGE_KEY] ?? null;
+    return ViewBridge.current;
   }
   static get bridged() {
     return !!FetchClient.bridge;
@@ -204,46 +156,15 @@ export class FetchClient {
    * a `getSerializedSignal` macro reads this, so a lib's bundle cannot depend on which app's signals loaded first.
    */
   get ownSerializedSignal(): { [key: string]: SerializedSignal } {
-    return this.#ownSignal;
+    return this.#signals.own;
   }
   /** For calls neither the caller nor the endpoint budgets; `false` waits as long as the runtime will (minutes). */
   setTimeout(timeout?: number | false) {
     this.http.setTimeout(timeout);
   }
   applySignal(serializedSignal: { [key: string]: SerializedSignal }, { share = true }: { share?: boolean } = {}) {
-    if (share && Object.keys(serializedSignal).length > 0) {
-      //? Only a client already holding every earlier share is current after its own; another still owes a sync.
-      const isSynced = this.#sharedRegistryAppliedVersion === sharedSignalRegistry.version;
-      for (const [refName, signal] of Object.entries(serializedSignal)) {
-        mergeSerializedSignalInto(sharedSignalRegistry.signal, refName, signal);
-        mergeSerializedSignalInto(this.#ownSignal, refName, signal);
-      }
-      sharedSignalRegistry.version++;
-      if (isSynced) this.#sharedRegistryAppliedVersion = sharedSignalRegistry.version;
-    }
-    for (const [refName, signal] of Object.entries(serializedSignal))
-      mergeSerializedSignalInto(this.serializedSignal, refName, signal);
-    // Registered from the merged entry: a lib's signal applied after the app's must not mount the lib's facts again.
-    for (const refName of Object.keys(serializedSignal)) {
-      const signal = this.serializedSignal[refName];
-      if (!signal) continue;
-      for (const [key, endpoint] of Object.entries(signal.endpoint))
-        this.#registerEndpoint(key, endpoint, signal.prefix);
-      if (signal.slice) {
-        this.#registerModelBaseEndpoint(refName, signal);
-        for (const [suffix, slice] of Object.entries(signal.slice))
-          this.#registerSlice(refName, suffix, slice, signal.prefix);
-      }
-      if (signal.filter) {
-        this.sortKeyMap.set(refName, signal.filter.sortKeys);
-        if (signal.filter.sorts) this.sortValueMap.set(refName, signal.filter.sorts);
-        this.filterQueryMap.set(refName, signal.filter.filter);
-      }
-    }
+    this.#signals.apply(serializedSignal, { share });
     return this;
-  }
-  #setHandlerFactory(key: string, factory: FetchHandlerFactory, generatedBy?: string) {
-    this.#handlers.set(key, factory, generatedBy);
   }
   //? A bridged tab has no network: the socket would fail, or under a lenient host reach whatever origin hosts the view.
   connect() {
@@ -260,7 +181,7 @@ export class FetchClient {
   // A server cloning toward another origin makes one-off calls; a socket it opened would reconnect forever, unclosed.
   clone({
     origin,
-    connect = !((origin || this.#foreign) && typeof window === "undefined"),
+    connect = !((origin || this.#caller.foreign) && typeof window === "undefined"),
     jwt,
     clientIp,
     ws,
@@ -277,16 +198,13 @@ export class FetchClient {
     retry?: RetryPolicy | false;
   } = {}) {
     const instance = new FetchClient(origin ?? this.origin, {}, {}, this.ErrorCls);
-    //? Never shared again: what this client holds came through the registry, and a new version makes every client apply it all.
-    instance.applySignal(this.serializedSignal, { share: false });
-    instance.#ownSignal = { ...this.serializedSignal };
-    instance.#sharedRegistryAppliedVersion = this.#sharedRegistryAppliedVersion;
+    instance.#signals.takeOver(this.#signals);
     instance.configureWs({ ...this.#target.wsOptions, ...ws });
     instance.http.setRetry(retry ?? this.http.retry);
     instance.http.setTimeout(this.http.timeout);
-    instance.#foreign = this.#foreign || (!!origin && !sameOrigin(origin, this.origin));
-    instance.#clientIp =
-      clientIp !== undefined ? clientIp : TestClientIps.enabled ? TestClientIps.next() : this.#clientIp;
+    instance.#caller.foreign = this.#caller.foreign || (!!origin && !sameOrigin(origin, this.origin));
+    instance.#caller.clientIp =
+      clientIp !== undefined ? clientIp : TestClientIps.enabled ? TestClientIps.next() : this.#caller.clientIp;
     Object.entries(this.handler).forEach(([key, handler]) => {
       if (!(key in instance.handler)) instance.handler[key] = handler;
     });
@@ -306,284 +224,6 @@ export class FetchClient {
     if (changed) this.#inflight.forget();
     else this.#inflight.detach();
   }
-  #makeRequestHeaders(option?: FetchPolicy): Record<string, string> {
-    const visitor = this.#forwardedVisitor(option);
-    if (this.#clientIp) visitor["x-real-ip"] = this.#clientIp;
-    const caller = HttpClient.callerHeaders(this.#ownOrigin(option), option?.origin ?? this.origin);
-    return { ...this.#makeAuthHeaders(option), ...visitor, ...caller };
-  }
-  #forwardedVisitor(option?: FetchPolicy): Record<string, string> {
-    if (!this.#forwardsVisitor(option)) return {};
-    try {
-      return getEnv().side === "server" ? forwardedVisitorHeaders(requestHeaders()) : {};
-    } catch {
-      return {};
-    }
-  }
-  #ownOrigin(option?: FetchPolicy) {
-    return !option?.origin || sameOrigin(option.origin, this.origin);
-  }
-  // Security: the request being rendered and the token `setJwt` holds belong to this server's visitor; a call aimed at
-  // another server carries only the token its caller gave it, or the session would reach a server they never signed in to.
-  #forwardsVisitor(option?: FetchPolicy) {
-    return option?.forwardVisitor !== false && !this.#foreign && this.#ownOrigin(option);
-  }
-  #makeAuthHeaders(option?: FetchPolicy): Record<string, string> {
-    if (option?.token) return { Authorization: `Bearer ${option.token}` };
-    try {
-      if (getEnv().side === "server" && this.#forwardsVisitor(option)) {
-        const authorization = requestHeaders().get("authorization");
-        if (authorization) return { Authorization: authorization };
-        const session = readSessionToken(requestCookieJar());
-        if (session.token) return { Authorization: `Bearer ${session.token}` };
-        if (session.duplicate) return {};
-      }
-    } catch {
-      // Tests and standalone clients can run without Akan public env. Fall back to instance JWT.
-    }
-    return this.jwt && this.#ownOrigin(option) ? { Authorization: `Bearer ${this.jwt}` } : {};
-  }
-  #baseUrlOf(endpoint: SerializedEndpoint, origin?: string) {
-    if (endpoint.globalPrefix !== false) return origin;
-    const base = (origin ?? this.origin).replace(/\/$/, "");
-    const apiPrefix = getApiPrefix();
-    return base.endsWith(apiPrefix) ? base.slice(0, -apiPrefix.length) : base;
-  }
-  #makeHttpFn(key: string, endpoint: SerializedEndpoint, prefix?: string) {
-    const argLength = endpoint.args.length;
-    const serializerMap = makeArgSerializer(endpoint.args, this.ErrorCls);
-    const parseReturn = refusingUndeclaredNull(key, endpoint, makeReturnParser(endpoint.returns));
-    const { bodyArgs, uploadArgs } = FetchClient.classifyHttpArgs(endpoint.args);
-    const requestOf = (argData: unknown[]) => {
-      const args = argData.slice(0, argLength);
-      const option = argData[argLength] as FetchPolicy | undefined;
-      const changed = ChangedInput.of(endpoint, option);
-      const argMap = new Map(
-        [...serializerMap].map(([name, serializer], idx) => [
-          name,
-          changed?.serialize(name, args[idx]) ?? serializer(args[idx]),
-        ]),
-      );
-      return { option, argMap, changed, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
-    };
-    const streams = endpoint.returns.refName === ByteStream.refName;
-    const openStream = async (argData: unknown[], method?: HttpMutationMethod) => {
-      const { option, argMap, url } = requestOf(argData);
-      assertStreamable(key, option, !!this.#bridgeOf(option?.origin));
-      const body = method && HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
-      return await this.http.open(url, method && body ? { method, body } : null, {
-        headers: this.#makeRequestHeaders(option),
-        baseUrl: this.#baseUrlOf(endpoint, option?.origin),
-        timeout: option?.timeout ?? endpoint.timeout,
-        declaredTimeout: endpoint.timeout,
-        retry: option?.retry,
-        signal: option?.signal,
-      });
-    };
-    switch (endpoint.type) {
-      case "query":
-        if (streams) return async (...argData: unknown[]) => await openStream(argData);
-        return async (...argData: unknown[]) => {
-          const { option, argMap, url } = requestOf(argData);
-          const signal = option?.signal;
-          if (signal?.aborted) throw HttpClient.abortErrorOf(signal, this.ErrorCls);
-          const bridge = this.#bridgeOf(option?.origin);
-          if (bridge) {
-            const call = this.#viaBridge(bridge, { key, type: "query", endpoint, option, argMap, signal });
-            return parseReturn(await this.#untilAborted(call, signal), { crystalize: option?.crystalize ?? true });
-          }
-          const headers = this.#makeRequestHeaders(option);
-          const baseUrl = this.#baseUrlOf(endpoint, option?.origin);
-          const { timeout, retry } = budgetOf(
-            { ...option, timeout: option?.timeout ?? endpoint.timeout },
-            this.http.retry,
-          );
-          // An origin override targets another server, so it bypasses the request-query cache keyed by this origin.
-          const requestQuery = (requestSignal?: AbortSignal) =>
-            this.http.get(url, {
-              headers,
-              baseUrl,
-              timeout,
-              declaredTimeout: endpoint.timeout,
-              retry,
-              signal: requestSignal,
-            });
-          // A caller that did not start the request parses a copy: the memo hands one response to every caller in
-          // the request, and a parsed model can hold references into it.
-          const budget = { timeout: timeout ?? this.http.timeout, retry: retry ?? this.http.retry };
-          const claim = baseUrl
-            ? { value: requestQuery(signal), owned: true }
-            : this.#inflight.claimQuery(
-                makeRequestQueryCacheKey(this.origin, url, headers, budget),
-                requestQuery,
-                signal,
-              );
-          recordRequestQuery({ key, args: Object.fromEntries(argMap), returns: endpoint.returns, value: claim.value });
-          const response = await this.#untilAborted(claim.value, signal);
-          const payload = claim.owned ? response : deepCopy(response);
-          return parseReturn(payload, { crystalize: option?.crystalize ?? true });
-        };
-      case "mutation": {
-        const send = async (...argData: unknown[]) => {
-          if (streams) return await openStream(argData, endpoint.method ?? "POST");
-          const { option, argMap, changed, url } = requestOf(argData);
-          const bridge = this.#bridgeOf(option?.origin);
-          if (bridge) {
-            const call = {
-              key,
-              type: "mutation",
-              endpoint,
-              option,
-              argMap: changed?.narrowed(argMap) ?? argMap,
-            } as const;
-            return parseReturn(await this.#viaBridge(bridge, call), { crystalize: option?.crystalize ?? true });
-          }
-          const whole = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
-          const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
-          const headers = this.#makeRequestHeaders(option);
-          const taken = globalThis.__AKAN_WRITE_SENT__?.(argMap);
-          const response = await this.http.send(endpoint.method ?? "POST", url, body, {
-            headers,
-            baseUrl: this.#baseUrlOf(endpoint, option?.origin),
-            timeout: option?.timeout ?? endpoint.timeout,
-            declaredTimeout: endpoint.timeout,
-            retry: namesCaller(headers, !this.#foreign && this.#ownOrigin(option)) ? option?.retry : false,
-            idempotencyKey: option?.idempotencyKey,
-            keepalive: option?.keepalive,
-          });
-          taken?.();
-          return parseReturn(response, { crystalize: option?.crystalize ?? true });
-        };
-        //? Refused as the call is made, not in its promise: a `void fetch.markRead(id)` in a load would drop it unseen.
-        return (...argData: unknown[]) => {
-          const option = argData[argLength] as FetchPolicy | undefined;
-          this.#refuseInApp(key);
-          this.#refuseInRender(key, option);
-          return this.#inflight.writing(() => send(...argData), option?.keepsReads);
-        };
-      }
-      default:
-        throw new FetchClientError("unsupportedEndpoint", `Unsupported endpoint type: ${endpoint.type}`);
-    }
-  }
-  #untilAborted<T>(promise: Promise<T>, signal?: AbortSignal) {
-    return AbortSignals.race(promise, signal).catch((error: unknown) => {
-      throw signal?.aborted ? HttpClient.abortErrorOf(signal, this.ErrorCls) : error;
-    });
-  }
-  #registerEndpoint(key: string, endpoint: SerializedEndpoint, prefix?: string) {
-    switch (endpoint.type) {
-      case "query":
-      case "mutation":
-        this.#setHandlerFactory(key, () => this.#makeHttpFn(key, endpoint, prefix));
-        return;
-      case "pubsub": {
-        this.#setHandlerFactory(endpointNames(key).subscribe, () => {
-          const roomArgs = endpoint.args.filter((arg) => arg.type === "room");
-          const roomArgLength = roomArgs.length;
-          const serializerMap = makeArgSerializer(endpoint.args);
-          const parseReturn = makeReturnParser(endpoint.returns);
-          return (...argData: unknown[]) => {
-            this.#refuseInApp(key);
-            //? A bridged tab has no socket to subscribe on: the room never fires, and a queued frame would never leave.
-            if (FetchClient.bridged) return () => undefined;
-            const args = argData.slice(0, roomArgLength);
-            const handleEvent = argData[roomArgLength] as (data: unknown) => void;
-            const fetchPolicy = argData[roomArgLength + 1] as LiveSubscribePolicy | undefined;
-            const data = roomArgs.map((arg, idx) => serializerMap.get(arg.name)?.(args[idx]) ?? null);
-            const wrapped = (data: unknown) => {
-              this.#inflight.detach();
-              const parsedReturn = parseReturn(data, { crystalize: fetchPolicy?.crystalize ?? true });
-              handleEvent(parsedReturn);
-            };
-            const ws = this.#target.wsOf(fetchPolicy?.origin);
-            const detach = () => this.#inflight.detach();
-            const roomId = roomIdOf(key, roomArgs, data);
-            const room = { key, data, roomId, handleEvent: wrapped, ...roomHandlersOf(fetchPolicy, detach) };
-            ws.subscribe(room);
-            return () => ws.unsubscribe(room);
-          };
-        });
-        return;
-      }
-      case "message": {
-        this.#setHandlerFactory(key, () => {
-          const msgArgs = endpoint.args.filter((arg) => arg.type === "msg");
-          const msgArgLength = msgArgs.length;
-          const serializerMap = makeArgSerializer(endpoint.args);
-          return (...argData: unknown[]) => {
-            this.#refuseInApp(key);
-            const fetchPolicy = argData[msgArgLength] as FetchPolicy | undefined;
-            this.#refuseInRender(key, fetchPolicy);
-            if (FetchClient.bridged) return;
-            const args = argData.slice(0, msgArgLength);
-            const data = msgArgs.map((arg, idx) =>
-              sendsRawBytes(arg, args[idx]) ? args[idx] : (serializerMap.get(arg.name)?.(args[idx]) ?? null),
-            );
-            if (!fetchPolicy?.keepsReads) this.#inflight.forget();
-            this.#target.wsOf(fetchPolicy?.origin).emit(key, data);
-          };
-        });
-        this.#setHandlerFactory(endpointNames(key).listen, () => {
-          const parseReturn = makeReturnParser(endpoint.returns);
-          return ((handleEvent: (data: unknown) => void, fetchPolicy: FetchPolicy = {}) => {
-            const wrapped = (data: unknown) => {
-              this.#inflight.detach();
-              const parsedReturn = parseReturn(data, { crystalize: fetchPolicy?.crystalize ?? true });
-              handleEvent(parsedReturn);
-            };
-            const ws = this.#target.wsOf(fetchPolicy.origin);
-            ws.on(key, wrapped);
-            return () => ws.off(key, wrapped);
-          }) as FetchHandler;
-        });
-        return;
-      }
-      default:
-        this.logger.error(`Unsupported endpoint type: ${endpoint.type}`);
-        break;
-    }
-  }
-  //? Thrown before anything is built or sent, so the write never reaches a server that would run it.
-  #refuseInApp(endpoint: string) {
-    const app = AppScope.current();
-    if (app)
-      throw restoreRemoteError({ error: "base.error.mutationInApp", data: { app, endpoint } }, 400, this.ErrorCls);
-  }
-  #refuseInRender(endpoint: string, option?: FetchPolicy) {
-    if (RenderScope.active() && !option?.duringRender)
-      throw restoreRemoteError({ error: "base.error.mutationInRender", data: { endpoint } }, 400, this.ErrorCls);
-  }
-  //? The host relays to the server that rendered the view, so a call aimed at any other server stays off the bridge.
-  #bridgeOf(origin?: string) {
-    return origin || this.#foreign ? null : FetchClient.bridge;
-  }
-  // A refusal the server described arrives as a payload, and becomes the app's own `Err` the way an HTTP one does.
-  async #viaBridge(
-    bridge: FetchBridge,
-    {
-      endpoint,
-      option,
-      argMap,
-      ...call
-    }: Pick<FetchBridgeCall, "key" | "type" | "signal"> & {
-      endpoint: SerializedEndpoint;
-      option?: FetchPolicy;
-      argMap: Map<string, unknown>;
-    },
-  ) {
-    try {
-      return await bridge.call({
-        ...call,
-        args: Object.fromEntries(argMap),
-        returns: endpoint.returns,
-        timeout: option?.timeout ?? endpoint.timeout ?? this.http.timeout,
-      });
-    } catch (error) {
-      const payload = (error as RestoredError | null)?.toJSON?.();
-      throw payload && this.ErrorCls ? this.ErrorCls.fromJSON(payload) : error;
-    }
-  }
 
   static makeHttpUrl(
     key: string,
@@ -591,117 +231,11 @@ export class FetchClient {
     prefix: string | undefined,
     argMap: Map<string, unknown>,
   ) {
-    const { paramArgs, searchArgs } = FetchClient.classifyHttpArgs(endpoint.args);
-    const path = endpoint.path ?? HttpClient.makePath(key, paramArgs, prefix);
-    return HttpClient.makeUrl(path, searchArgs, argMap);
+    return HttpCall.urlOf(key, endpoint, prefix, argMap);
   }
 
   static claimsOf(refName: string, signal: SerializedSignal) {
     return FetchClaims.of(refName, signal);
-  }
-  #registerModelBaseEndpoint(refName: string, signal: SerializedSignal) {
-    const names = modelNames(refName);
-    // The tab-wide client may have applied a lib's signal first; a later slice denying a verb takes its handler back.
-    this.#handlers.dropGenerated(refName, Object.values(names));
-    const endpoint = GeneratedEndpoints.crud(refName, signal);
-    Object.entries(endpoint).forEach(([key, value]) => {
-      this.#setHandlerFactory(key, () => this.#makeHttpFn(key, value, signal.prefix), refName);
-    });
-
-    const helpers = helpersOf(signal);
-    const handlerFor = (key: string, owner: string) => this.#handlers.require(key, owner);
-    if (helpers.view) {
-      this.#setHandlerFactory(
-        names.viewModel,
-        () => ModelRuntimes.modelHandleFn(refName, names.modelView, () => handlerFor(names.model, names.viewModel)),
-        refName,
-      );
-      this.#setHandlerFactory(
-        names.getModelView,
-        () => ModelRuntimes.modelObjFn(refName, () => handlerFor(refName, names.getModelView)),
-        refName,
-      );
-    }
-    if (helpers.edit) {
-      this.#setHandlerFactory(
-        names.editModel,
-        () => ModelRuntimes.modelHandleFn(refName, names.modelEdit, () => handlerFor(names.model, names.editModel)),
-        refName,
-      );
-      this.#setHandlerFactory(
-        names.getModelEdit,
-        () => ModelRuntimes.modelObjFn(refName, () => handlerFor(refName, names.getModelEdit)),
-        refName,
-      );
-    }
-    if (helpers.merge) {
-      this.#setHandlerFactory(
-        names.mergeModel,
-        () =>
-          ((modelOrId: string | { id: string }, data: UnknownRecord, option?: FetchPolicy) => {
-            const id = typeof modelOrId === "string" ? modelOrId : modelOrId.id;
-            const changed = Object.keys(data).filter((field) => data[field] !== undefined);
-            return this.#handlers.require(names.updateModel, names.mergeModel)(id, data, { ...option, changed });
-          }) as FetchHandler,
-        refName,
-      );
-    }
-  }
-
-  #registerSlice(refName: string, suffix: string, slice: SerializedSlice, prefix?: string) {
-    const { slice: sliceName, endpoint: names } = sliceNames(refName, suffix);
-
-    const endpoint = GeneratedEndpoints.slice(refName, suffix, slice);
-    // Through `#registerEndpoint`: a slice may also generate a pubsub entry, which is no request.
-    Object.entries(endpoint).forEach(([key, value]) => {
-      this.#registerEndpoint(key, value, prefix);
-    });
-
-    const argLength = slice.args.length;
-    this.slice[sliceName] = ModelRuntimes.sliceOf(refName, sliceName, argLength);
-    this.#setHandlerFactory(names.init, () => (...argData: unknown[]) => {
-      const cnst = ConstantRegistry.getDatabase(refName);
-      const queryArgs = normalizeQueryArgs(
-        Array.from({ length: Math.min(argData.length, argLength) }, (_, idx) => argData[idx]),
-        slice.args,
-      );
-      const fetchQueryArgs = expandQueryArgs(queryArgs, slice.args);
-      const option = (argData[argLength] ?? {}) as { page?: number; limit?: number; sort?: string; insight?: boolean };
-      const { page = 1, limit = 20, sort = "latest", insight: fetchInsight = true } = option;
-      const skip = (page - 1) * limit;
-      const listFn = this.#handlers.require<(...args: unknown[]) => Promise<unknown[]>>(names.list, names.init);
-      const insightFn = this.#handlers.require<(...args: unknown[]) => Promise<unknown>>(names.insight, names.init);
-
-      // Both calls leave now, before anything reads a field — splitting the result must not serialize them.
-      const listRequest = listFn(...fetchQueryArgs, skip, limit, sort, {
-        ...option,
-        crystalize: false,
-      }) as Promise<BaseObject[]>;
-      const insightRequest = (
-        fetchInsight ? insightFn(...fetchQueryArgs, { ...option, crystalize: false }) : Promise.resolve(null)
-      ) as Promise<BaseInsight | null>;
-      return new SliceInitHandle({
-        refName,
-        suffix,
-        sliceName,
-        argLength,
-        queryArgs,
-        page,
-        limit,
-        sort,
-        listRequest,
-        insightRequest,
-        light: cnst.light as unknown as new (obj?: unknown) => BaseObject,
-        insight: cnst.insight as unknown as new (obj?: unknown) => object,
-      }).build();
-    });
-    this.#setHandlerFactory(names.getInit, () => async (...args: unknown[]) => {
-      const initFn = this.#handlers.require<(...args: unknown[]) => Record<string, Promise<unknown>>>(
-        names.init,
-        names.getInit,
-      );
-      return (await initFn(...args))[names.initResult];
-    });
   }
   static classifyHttpArgs(args: SerializedArg[]) {
     return classifyArgs(args);

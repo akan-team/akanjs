@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { dayjs } from "akanjs/base";
 import { interpolateTranslation } from "./interpolateTranslation";
 
 const nbsp = "\u00a0";
@@ -122,5 +123,60 @@ describe("interpolateTranslation", () => {
     ["{n, plural, other {# users'}} of {name}", "{n, plural, other {# users'}} of Ada"],
   ])("a text that does not count has its apostrophes as typed: %s", (text, shown) => {
     expect(interpolateTranslation(text, { n: 2, name: "Ada" })).toBe(shown);
+  });
+});
+
+describe("a date in a text", () => {
+  const own = process.env.TZ;
+  const at = new Date("2026-12-25T02:30:00Z");
+  beforeEach(() => {
+    process.env.AKAN_PUBLIC_TIME_ZONE = process.env.TZ = "America/New_York";
+  });
+  afterEach(() => {
+    process.env.TZ = own;
+    delete process.env.AKAN_PUBLIC_TIME_ZONE;
+  });
+  const shown = (message: string, lang = "en", value: unknown = at) =>
+    interpolateTranslation(message, { at: value }, lang);
+
+  test("is written in the app's zone and the words of the text's language", async () => {
+    await import("dayjs/locale/ko");
+    await import("dayjs/locale/de");
+    await import("dayjs/locale/zh-cn");
+    const styles = (lang: string) =>
+      ["{at, date, short}", "{at, date}", "{at, date, medium}", "{ at , date , long }"].map((text) =>
+        shown(text, lang),
+      );
+    expect(styles("en")).toEqual(["12/24/2026", "Dec 24, 2026", "Dec 24, 2026", "December 24, 2026"]);
+    expect(styles("ko")).toEqual(["2026.12.24.", "2026년 12월 24일", "2026년 12월 24일", "2026년 12월 24일"]);
+    expect(styles("de")).toEqual(["24.12.2026", "24. Dez. 2026", "24. Dez. 2026", "24. Dezember 2026"]);
+    expect(styles("zhChs")[3]).toBe("2026年12月24日");
+    expect(styles("no locale!")[0]).toBe("12/24/2026");
+  });
+
+  test("takes a dayjs format, and what a date comes as", async () => {
+    await import("dayjs/locale/ko");
+    expect(shown("{at, date, ddd, MMM D [at] h:mm A}까지", "ko")).toBe("목, 12월 24 at 9:30 오후까지");
+    expect(shown("by {at, date, M월 D일}")).toBe("by 12월 24일");
+    expect([dayjs(at), at.toISOString(), at.getTime()].map((value) => shown("{at, date}", "en", value))).toEqual(
+      Array(3).fill("Dec 24, 2026"),
+    );
+    expect(shown("{at, date}", "en", "soon")).toBe("soon");
+    expect(interpolateTranslation("{at, date}", {})).toBe("{at, date}");
+    expect(interpolateTranslation("{n, plural, one {# by {at, date}} other {#}}", { n: 1, at })).toBe(
+      "1 by Dec 24, 2026",
+    );
+  });
+
+  test.each(["{at, date, full}", "{at, date, yyyy-MM-dd}", "{at, date, relative}", "{at, date, }", "{at, dates}"])(
+    "leaves what it cannot write as typed: %s",
+    (text) => {
+      expect(shown(text)).toBe(text);
+    },
+  );
+
+  test("stays as typed in an app that names no zone, where the server and a visitor differ on the day", () => {
+    delete process.env.AKAN_PUBLIC_TIME_ZONE;
+    expect(shown("by {at, date, short}")).toBe("by {at, date, short}");
   });
 });

@@ -15,6 +15,7 @@ import {
   tweenedSafeAreas,
   tweenedTopInset,
 } from "./csrFrameStyles";
+import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrSlide, type CsrSlideFrame } from "./csrSlide";
 import { isDragLift } from "./isDragLift";
 import { scrollerTakesDrag, SWIPE_BACK_EDGE_PX } from "./scrollerTakesDrag";
@@ -217,6 +218,7 @@ export const useStackTrans = (routeState: RouteState): UseCsrTransition => {
         gestureIntent.current = "gesture";
         dragOriginRef.current = holdSlide();
         lockPageScroll();
+        CsrLaidPages.reveal(routeState.history.current, prevLocation);
         void Device.getDevice().hideKeyboard();
       }
       if (gestureIntent.current !== "gesture") {

@@ -4,7 +4,7 @@ import { PendingNavigation, type PendingNavigationEntry } from "../../client/pen
 import { normalizeHref, RscClientCache } from "./rscClientCache";
 import { commitRscPatch, commitRscPatchWithBase } from "./rscClientPatch";
 import { RscDocumentLoad } from "./rscDocumentLoad";
-import { beginMove, isOverLoadingMove, takeOverMove } from "./rscLoadingMove";
+import { beginMove, isOverLoadingMove, keepsMoveOnItsWay, takeOverMove } from "./rscLoadingMove";
 import { RscFetchFailed, RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
 import { RscMoveLine } from "./rscMoveLine";
 import type { RscNavigation } from "./rscNavigation";
@@ -65,7 +65,8 @@ export class RscMove {
         !isOverLoadingMove(asked, entries.renderedHref) &&
         entries.writeShallow(target, asked.replace)
       ) {
-        navigation.keepPage();
+        const isLeaving = requests.isLeaving(entries.renderedHref);
+        if (!keepsMoveOnItsWay(asked, isLeaving)) navigation.keepPage();
         return;
       }
       await new RscMove(navigation, root, target, takeOverMove(asked, target, entries.renderedHref)).#run();

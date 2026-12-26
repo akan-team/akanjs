@@ -14,6 +14,7 @@ import { AkanBin } from "./akanBin";
 import { AkanConfigKeys } from "./akanConfigKeys";
 import { AkanPreview } from "./akanPreview";
 import { AkanWorkers, type LibWorkers } from "./akanWorkers";
+import { AppTimeZone } from "./appTimeZone";
 import { DesktopServerConfig } from "./desktopServerConfig";
 import { dockerfileOf } from "./dockerImage";
 import { AppImageParts, type ImageParts, imagePartsOf, type LibImageParts, mergeLibImageParts } from "./imageParts";
@@ -246,7 +247,7 @@ export class AkanAppConfig implements AppConfigResult {
     ];
     this.optimizeImports = [...new Set([...DEFAULT_OPTIMIZE_IMPORTS, ...(config?.optimizeImports ?? [])])];
     this.images = mergeImageConfig(config?.images as Partial<AkanImageConfig> | undefined);
-    this.i18n = resolveAkanI18nConfig(config?.i18n);
+    this.i18n = AppTimeZone.added(resolveAkanI18nConfig(config?.i18n), config?.i18n?.timeZone, owner);
     this.api = {
       prefix: normalizeRoutePrefix(config?.api?.prefix) ?? "/api",
       websocketPrefix: normalizeRoutePrefix(config?.api?.websocketPrefix) ?? "/ws",
@@ -429,6 +430,7 @@ export class AkanAppConfig implements AppConfigResult {
     check(settings.desktop?.msix, nativeKeys.msix, `${where}.desktop.msix`, "msix");
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
+    check(settings.localNetwork, nativeKeys.localNetwork, `${where}.localNetwork`, "localNetwork");
     check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
     check(
@@ -482,6 +484,7 @@ export class AkanAppConfig implements AppConfigResult {
       AKAN_PUBLIC_DEFAULT_LOCALE: this.i18n.defaultLocale,
       AKAN_PUBLIC_LOCALES: this.i18n.locales.join(","),
       ...(this.i18n.localePrefix === "as-needed" ? { AKAN_PUBLIC_LOCALE_PREFIX: this.i18n.localePrefix } : {}),
+      ...(this.i18n.timeZone ? { AKAN_PUBLIC_TIME_ZONE: this.i18n.timeZone } : {}),
       AKAN_PUBLIC_API_PREFIX: this.api.prefix,
       AKAN_PUBLIC_WS_PREFIX: this.api.websocketPrefix,
       AKAN_PUBLIC_OPERATION_MODE: "cloud",
@@ -517,7 +520,8 @@ export class AkanAppConfig implements AppConfigResult {
     if (!docker)
       throw new Error(`[docker] apps/${this.app.name}/akan.config.ts declares no docker variant "${variant}"`);
     const isLocal = (environment ?? this.baseDevEnv.env) === "local";
-    return dockerfileOf(docker, { env, lockfile, guard: isLocal ? AkanAppConfig.localImageGuard : undefined });
+    const guard = isLocal ? AkanAppConfig.localImageGuard : undefined;
+    return dockerfileOf(docker, { env, lockfile, guard, timeZone: this.i18n.timeZone });
   }
   static #importGeneration = 0;
   // Bun caches dynamic imports by path; a fresh query string re-evaluates the config module (its imports stay cached).

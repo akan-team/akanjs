@@ -4,6 +4,7 @@ import {
   type AuthTokenMeta,
   browserRefreshGraceMs,
   DepartedMembers,
+  DesktopInbox,
   emitSecuritySignal,
   type HeldRefreshTokens,
   isAgentToken,
@@ -74,6 +75,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
         }),
     );
     this.adminService.useSelfReader(async (userId) => await this.findSignableSelf(userId));
+    this.userModel.useAfterCommit(async (work) => await this.afterCommit(work));
     SelfSeen.use(async (userId) => {
       await this.userModel.markSeen(userId);
       if (this.signupPolicy.oneAccountPerMailbox) await this.userModel.fillFoldedAccountId(userId);
@@ -636,7 +638,15 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   async addNotiDeviceTokenOfUser(userId: string, deviceToken: db.DeviceToken, account?: Account) {
     const user = await this.getUser(userId);
     const { selfSid, sid } = (account ?? {}) as AuthTokenMeta;
+    if (deviceToken.provider === "akan" && !DesktopInbox.isToken(deviceToken.token))
+      throw new Err("user.error.desktopKeyNotHashed");
     return await this.userModel.addNotiDeviceToken(user.id, { ...deviceToken, sessionId: selfSid ?? sid });
+  }
+  async isDesktopOfUser(userId: string, token: string) {
+    return await this.userModel.isDesktop(userId, token);
+  }
+  get desktopInbox() {
+    return this.userModel.desktopInbox;
   }
   async subNotiDeviceTokenOfUser(userId: string, notiDeviceToken: string) {
     const user = await this.getUser(userId);

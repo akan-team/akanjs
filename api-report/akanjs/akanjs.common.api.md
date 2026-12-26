@@ -100,6 +100,7 @@ export interface AkanI18nConfig {
     defaultLocale: string;
     locales: string[];
     localePrefix?: AkanLocalePrefix;
+    timeZone?: string;
 }
 
 /** @internal */
@@ -969,6 +970,8 @@ export interface TableBlock {
     head: string[];
     rows: string[][];
 }
+
+export type TextData = Record<string, Date | Dayjs | number | string>;
 
 export declare class TrustedProxy {
     static configure(list: null | string | undefined): void;

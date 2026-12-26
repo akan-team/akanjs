@@ -141,6 +141,7 @@ describe("app permissions (plugins.md C8)", () => {
       updates: false,
       widgets: false,
       liveActivities: false,
+      localNetwork: false,
     };
     expect(appPlugins(none, [], [])).toEqual([...BASE_PLUGINS]);
     expect(appPlugins({ ...none, deepLinkSchemes: true }, ["camera"], ["iap", "camera"])).toEqual([
@@ -151,11 +152,27 @@ describe("app permissions (plugins.md C8)", () => {
     ]);
     expect(
       appPlugins(
-        { deepLinkSchemes: false, desktopServer: true, updates: true, widgets: true, liveActivities: true },
+        {
+          deepLinkSchemes: false,
+          desktopServer: true,
+          updates: true,
+          widgets: true,
+          liveActivities: true,
+          localNetwork: true,
+        },
         ["push"],
         ["./native/kiosk"],
       ),
-    ).toEqual([...BASE_PLUGINS, "push", "single-instance", "updates", "widget", "live-activity", "./native/kiosk"]);
+    ).toEqual([
+      ...BASE_PLUGINS,
+      "push",
+      "single-instance",
+      "updates",
+      "widget",
+      "live-activity",
+      "local-network",
+      "./native/kiosk",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false })).toEqual([]);
   });

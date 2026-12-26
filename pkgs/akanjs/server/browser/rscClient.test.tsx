@@ -448,6 +448,55 @@ describe("rscClient overtaken navigation", () => {
     expect(shown()).toBe("/catalog");
   });
 
+  test("a shallow replace writes the address of the page on screen and lets the page pressed before it open over it", async () => {
+    await navigate("/porch?from=push");
+    const { held, respond } = heldUntilReleased("/porch/next");
+    served.set("/porch/next", respond);
+    let pending: Promise<void> | undefined;
+    await act(async () => {
+      pending = globalThis.__AKAN_RSC_NAVIGATE__?.("/porch/next");
+      await sleep(10);
+    });
+    const entries = window.history.length;
+    await navigate("/porch", { shallow: true, replace: true });
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/porch");
+    expect(PendingNavigation.target()).toBe(`${origin}/porch/next`);
+
+    await act(async () => {
+      held.release();
+      await pending;
+    });
+    await waitFor(() => shown() === "/porch/next");
+    expect(window.location.pathname).toBe("/porch/next");
+    expect(window.history.length).toBe(entries + 1);
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe("/porch");
+  });
+
+  test("a shallow replace made while a Back loads ends that Back, which has moved the address already", async () => {
+    await navigate("/hall");
+    await navigate("/hall/next");
+    await refresh();
+    const { held, respond } = heldUntilReleased("/hall");
+    served.set("/hall", respond);
+    await act(async () => {
+      window.history.back();
+      await sleep(30);
+    });
+    expect(PendingNavigation.target()).toBe(`${origin}/hall`);
+    await navigate("/hall/next?tab=2", { shallow: true, replace: true });
+    expect(PendingNavigation.target()).toBeNull();
+    await act(async () => {
+      held.release();
+      await sleep(30);
+    });
+    served.delete("/hall");
+    expect(shown()).toBe("/hall/next");
+  });
+
   const replacedWhileLoading = async (pushed: string, replacement: string) => {
     const { held, respond } = heldUntilReleased(pushed);
     served.set(new URL(pushed, origin).pathname, respond);

@@ -268,7 +268,7 @@ export class McpClient {
     try {
       if (this.ref.transport === "http") return await Promise.race([this.#post(request, dropped.signal), promise]);
       this.#pending.set(id, resolve);
-      this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
+      void this.#tell(request);
       return await promise;
     } finally {
       clearTimeout(timer);
@@ -280,7 +280,19 @@ export class McpClient {
   async #notify(method: string, params?: unknown) {
     const request = { ...McpWire.notification(method), ...(params ? { params } : {}) };
     if (this.ref.transport === "http") await this.#post(request, AbortSignal.timeout(McpClient.requestMs));
-    else this.#proc?.stdin.write(`${JSON.stringify(request)}\n`);
+    else await this.#tell(request);
+  }
+
+  //? Bun drops a failed write until `flush` throws it. A server that is ending tells why itself, a moment later.
+  async #tell(message: object) {
+    const stdin = this.#proc?.stdin;
+    try {
+      await stdin?.write(`${JSON.stringify(message)}\n`);
+      await stdin?.flush();
+    } catch {
+      await Bun.sleep(McpClient.#lastWordsMs * 2);
+      this.#end(`MCP server "${this.ref.name}" no longer reads what it is sent`);
+    }
   }
 
   async #post(body: McpWireRequest, signal: AbortSignal): Promise<JsonRpcResponse> {

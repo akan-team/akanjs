@@ -53,9 +53,9 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   invariants the code cannot show, an optional workflow chain (`draft -> signed -> active`). Never restate fields or
   types; update it when an invariant or workflow changes.
 
-- **`{name}`, never `{{name}}`** (`no-double-brace-placeholder`), in a dictionary `.error()` / `.translate()` entry —
-  only single braces interpolate. For a number, each language writes its own forms:
-  `{count, plural, one {# item} other {# items}}`; `'#'` is a plain `#`, `''` an apostrophe before a brace.
+- **`{name}`, never `{{name}}`** (`no-double-brace-placeholder`), in a dictionary's `.error()` / `.translate()`.
+  A number, per language: `{count, plural, one {# item} other {# items}}`; `'#'` is a plain `#`, `''` an
+  apostrophe before a brace. A date: `{at, date, short}` or a dayjs format, with `i18n.timeZone`.
 - **Never return a value from a store action** (`no-return-in-store-action`) — actions dispatch through `st.do.*` as
   `void`; write state with `this.set({ ... })`. A bare `return;`, a nested callback's `return`, a getter, and a `static`
   helper are fine.

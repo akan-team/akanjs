@@ -637,7 +637,7 @@ export default page()
       {
         key: "timeZone",
         type: "string",
-        default: l.trans({ en: "the visitor's", ko: "방문자의 시간대" }),
+        default: l.trans({ en: "the app's, or else the visitor's", ko: "앱의 시간대, 없으면 방문자의 시간대" }),
         desc: l.trans({
           en: 'The zone everybody sees it in, as `"Asia/Seoul"`.',
           ko: '모두에게 보여 줄 시간대입니다. 예: `"Asia/Seoul"`.',
@@ -1513,8 +1513,8 @@ export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "`<Time>` shows a moment in the visitor's time zone, or in the one you name. A date written with `dayjs(at).format()` is in the server's zone instead.",
-                ko: "`<Time>`은 시각을 방문자의 시간대나 지정한 시간대로 보여 줍니다. `dayjs(at).format()`으로 쓴 날짜는 서버의 시간대입니다.",
+                en: "`<Time>` shows a moment in the visitor's time zone, or in the one you name. A date written with `dayjs(at).format()` is in the server's zone instead. In an app that sets `i18n.timeZone`, both are in that one.",
+                ko: "`<Time>`은 시각을 방문자의 시간대나 지정한 시간대로 보여 줍니다. `dayjs(at).format()`으로 쓴 날짜는 서버의 시간대입니다. `i18n.timeZone`을 정한 앱에서는 둘 다 그 시간대를 씁니다.",
               })}
             </div>
             <Docs.SubSubTitle>Props</Docs.SubSubTitle>

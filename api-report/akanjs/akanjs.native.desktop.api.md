@@ -37,6 +37,7 @@ export interface DesktopContext {
     shell(op: string, args?: Record<string, unknown>): Promise<unknown>;
     onNativeEvent(type: string, listener: (event: NativeEvent) => void): () => void;
     readonly deepLinkSchemes: readonly string[];
+    readonly localServices: readonly string[];
     readonly externalSchemes: readonly string[];
     openLinks(args: readonly string[]): void;
     quit(code?: number): void;

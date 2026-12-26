@@ -7,6 +7,7 @@ import { googleServicesXml } from "../lib/googleservices.ts";
 import { writeAndroidRes } from "../lib/icons.ts";
 import { libraryFiles, type PackagedFile } from "../lib/library-files.ts";
 import { librarySymbols } from "../lib/library-r.ts";
+import { localNetworkPermissions } from "../lib/local-network.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { mergeLibraryManifests, withoutRemovals } from "../lib/manifestmerge.ts";
 import { licenseNotices } from "../lib/maven.ts";
@@ -182,7 +183,10 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
     ...appManifest.kept,
   ];
   const isRemoved = (permission: string) => removed.has(`uses-permission ${permission}`);
-  const asked = androidPermissions(plugins, androidPermissionsFor(config.permissions)); // app-level C8 too
+  const asked = androidPermissions(plugins, [
+    ...androidPermissionsFor(config.permissions), // app-level C8 too
+    ...localNetworkPermissions(config.localNetwork, targetSdk(ctx)),
+  ]);
   const permissions = asked.filter((permission) => !isRemoved(permission));
   // The libraries' manifests merged (O8): their permissions, features, <queries> and components.
   const libraryManifest = mergeLibraryManifests(

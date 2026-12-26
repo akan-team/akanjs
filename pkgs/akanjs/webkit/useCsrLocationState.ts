@@ -14,6 +14,7 @@ export const useCsrLocationState = (rootRouteGuide: RouteGuide) => {
   const {
     history,
     setHistoryForward,
+    setHistoryUnder,
     setHistoryBack,
     setHistoryJump,
     getNextLocation,
@@ -39,6 +40,7 @@ export const useCsrLocationState = (rootRouteGuide: RouteGuide) => {
     findPage,
     history,
     setHistoryForward,
+    setHistoryUnder,
     setHistoryBack,
     setHistoryJump,
     getNextLocation,
