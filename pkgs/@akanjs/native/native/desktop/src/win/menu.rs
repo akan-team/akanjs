@@ -301,7 +301,7 @@ unsafe extern "system" fn subclass(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
       let style = &mut *(lparam.0 as *mut STYLESTRUCT);
       style.styleNew = tool_style(style.styleNew);
     }
-    //? tao shows a window with ShowWindow(SW_SHOW) after its first time, which activates even a WS_EX_NOACTIVATE one.
+    //? tao shows a window with ShowWindow(SW_SHOW), which activates even a WS_EX_NOACTIVATE one.
     WM_WINDOWPOSCHANGING if unfocusable(hwnd) => {
       let pos = &mut *(lparam.0 as *mut WINDOWPOS);
       pos.flags |= SWP_NOACTIVATE;

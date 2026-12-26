@@ -22,5 +22,6 @@ export { usePageLocation } from "./usePageLocation";
 export { usePageTool } from "./usePageTool";
 export type { ScreenScopeItem } from "./useScreenScope";
 export { useScreenScope } from "./useScreenScope";
+export { type AskForReviewOptions, type StoreReviewOptions, useStoreReview } from "./useStoreReview";
 export { useThrottle } from "./useThrottle";
 export { isPageKeyboardAvoidance, useVisualViewportFrame, type VisualViewportFrame } from "./useVisualViewportFrame";

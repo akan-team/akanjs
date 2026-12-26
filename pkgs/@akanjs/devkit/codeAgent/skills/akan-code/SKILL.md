@@ -152,34 +152,50 @@ akan code -i "<prompt>"         open the session with the prompt already sent
 ```
 
 `--sandbox` wraps `bash` commands in macOS Seatbelt or Linux Bubblewrap (with `.git` read-only and credential
-folders masked). Note that host-side tools such as `akan verify` and formatters still load workspace code outside
+folders masked). On macOS a command cannot open an app, send Apple events, reach the keychain, the clipboard or the
+simulators, or stop a process of yours either; it can still read from the launch service what is running. Note that host-side tools such as `akan verify` and formatters still load workspace code outside
 the bash sandbox; use `--profile pod` inside a container for full isolation.
 
 `local` runs as the user: it refuses known secret files and the home credential stores, and asks before it
 runs a shell command, fetches a page from a host off a short documentation list, or runs a shell command that
-reaches the network (`curl`, `ssh`, …). Where nobody can answer, as in a one-shot `akan code "<prompt>"` or
-inside a sub-agent, ordinary allowable commands run unasked, while network calls and always-asked commands
-(`rm`, `git push`, `* publish`, `sudo`, wrappers, file redirections, unparseable lines) are refused outright
-unless `--no-ask-commands` or `--no-ask` is passed. It is not a sandbox; `pod` in a container is.
+reaches the network (`curl`, `ssh`, …). It is not a sandbox: it writes files in its folder unasked and may run the
+project's tests, so what it writes can run. `--sandbox` limits that, and `pod` in a container isolates it. The first
+line of a run says what it does unasked, asks about and refuses.
+
+Where nobody can answer, as in a one-shot `akan code "<prompt>"` or inside a sub-agent, only the project's ordinary
+work runs, and the rest is refused with a sentence naming the option that allows it (`--no-ask-commands`, or
+`--no-ask-network` for a host). Ordinary work is:
+
+- `akan` (verify, test, sync, lint, build, start, preview, `workflow`, `create-*` …), `bun test`, `bun lint` and a
+  script file inside the project;
+- `tsc`, `tsgo`, `eslint`, `prettier`, `oxlint`, `oxfmt`, `biome`, `vitest`, `playwright test`, `changeset status` and
+  `changeset add` where a dependency installed them, with their usual options. Any other installed tool is asked about,
+  since its name does not say whether it runs code, sends something out or deletes;
+- a `package.json` script whose text is ordinary work, with the scripts it starts and its `pre` and `post` scripts;
+- `git` that reads, stages, commits, merges or makes a branch;
+- searches and filters: `rg`, `grep`, `find`, `ls`, `cat`, `sed`, `awk`, `jq`, `sort` …;
+- `mkdir`, `cp`, `mv`, `tee` and `sed -i` on paths inside the project;
+- `gh` that reads (`gh pr view`), `docker ps` and `docker logs`.
 
 An approval for a shell command reads `approve? run: <command>  [y/n/a]`. `y` runs it once, `n` or esc refuses
-it, and `a` runs it and stops asking about that command until the session ends. What `a` remembers is the
-program, and the sub-command too for `git`, `bun`, `bunx`, `npm`, `npx`, `pnpm`, `yarn`, `akan`, `docker`,
-`kubectl`, `helm`, `cargo` and `go`: allowing `git status` leaves `git diff` asked about, and allowing
-`bun test` leaves `bun x` asked about. `gh` is remembered two words deep, so allowing `gh pr view` leaves
-`gh pr merge` asked about. A line of several commands (`&&`, `;`, `|`, `$(…)`, a subshell) runs unasked only
-once every command in it is allowed, and its prompt names the ones `a` would add. `/allowed` lists what the
-session has allowed and `/allowed clear` forgets it. Nothing is written down: a resumed, forked or reloaded
-session asks again.
+it, and `a` runs it and stops asking until the session ends. For ordinary work `a` remembers the program, and what it
+runs: allowing `git status` leaves `git diff` asked about, `bun run build` leaves `bun run seed`, `gh pr view` leaves
+`gh pr merge`, and `python3 script/a.py` leaves `python3 script/b.py`. For anything else `a` remembers that exact line:
+allowing `python3 -c 'print(1)'` allows no other `python3 -c`. A package script that is not ordinary work is asked about
+every time, since its text can change. A line of several commands (`&&`, `;`, `|`, `$(…)`, a
+subshell) runs unasked only once every command in it is allowed, and its prompt names the ones `a` would add.
+`/allowed` lists what the session has allowed and `/allowed clear` forgets it. Nothing is written down: a resumed,
+forked or reloaded session asks again.
 
 Some lines are asked about every time and their prompt offers only `[y/n]`:
 
 - a networking command: `curl`, `wget`, `nc`, `ncat`, `netcat`, `socat`, `telnet`, `ssh`, `scp`, `sftp`,
   `rsync`, `ftp`, and a redirection to or from `/dev/tcp/…` or `/dev/udp/…`;
 - a command that sends something out of the machine: `git push`, `npm publish`, `pnpm publish`,
-  `yarn publish`, `yarn npm`, `bun publish`, `cargo publish`, `gh api`, and a `docker` line with `push` or
+  `yarn publish`, `yarn npm`, `bun publish`, `cargo publish`, `changeset publish`, `gh api`, and a `docker` line with `push` or
   `--push` in it (`docker push`, `docker image push`, `docker build --push`);
-- `rm`;
+- a command that throws work away: `rm`, `find -delete`, `git reset --hard`, `git clean`, `git restore`,
+  `git checkout` other than `-b`, `git stash drop`, `git branch -D`, `akan remove-*`, `truncate`, `dd`;
 - a command that runs another, or sets what a later one runs: `sudo`, `env`, `command`, `exec`, `nohup`,
   `time`, `timeout`, `nice`, `watch`, `stdbuf`, `xargs`, `sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `eval`,
   `builtin`, `source`, `.`, `trap`, `alias`, `coproc`, `export`, `declare`, `typeset`, `readonly`, `find -exec`;
@@ -187,7 +203,12 @@ Some lines are asked about every time and their prompt offers only `[y/n]`:
   `LC_ALL`, `TERM`, `DEBUG` or `PORT` given one plain word (`CI=1 bun test` is read as `bun test`);
 - a line that writes a file with `>` or `>>` (other than to `/dev/null`);
 - a line the reader cannot split with confidence: a loop or `if`, backticks, a here-document, a program named
-  by a variable, a flag between `git` and its sub-command.
+  by a variable, an option that comes out of a variable, a flag between `git` and its sub-command;
+- a line that would be remembered exactly but holds a variable or does not fit the prompt.
+
+A rule in `~/.akan/code/policy.jsonc` allows what you run often, with or without a terminal:
+`{ "rules": [{ "tool": "bash", "match": "bun install", "effect": "allow" }] }`. It covers exactly that line:
+`bun install --frozen-lockfile` takes a rule of its own.
 
 `--no-ask` is `--no-ask-commands --no-ask-network` under one name, for a run where the user has decided not to
 be asked: it prints one line at start saying so. It changes nothing else: the secret files stay refused, this
@@ -210,7 +231,8 @@ starts it without the rest of the CLI in about half the memory.
 ## The rest of the commands
 
 `/help` prints all of this list · `/new` starts a fresh session · `/resume [query]` opens the session picker ·
-`/diff` shows file changes since the last session checkpoint · `/undo` / `/redo` / `/rewind [id]` revert or restore file checkpoints ·
+`/diff` shows file changes since the last session checkpoint · `/undo` takes back what this session changed since the
+last prompt, `/undo all` everybody's changes too · `/rewind [id] [all]` goes further back · `/redo` returns ·
 `/status` shows session cost, context and limits · `/tasks` lists running background tasks · `/hub` (`Alt+A`) opens
 the interactive sub-agent hub · `/plan [goal|off]` locks the session into read-only planning mode (writes restricted
 to `.akan/code/plans/*.md` until the plan is approved or `/plan off`) · `/review` asks the current session to

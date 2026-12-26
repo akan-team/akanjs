@@ -143,7 +143,7 @@ export const SelectControl = <T,>({
               aria-describedby={joinIds(hasSelection && valueId, naming["aria-describedby"])}
               aria-autocomplete="list"
               disabled={disabled}
-              className="w-full flex-1 border-none bg-transparent shadow-none outline-none focus:border-none focus:shadow-none focus:outline-none"
+              className="w-full flex-1 border-none bg-transparent shadow-none outline-none placeholder:text-muted-foreground focus:border-none focus:shadow-none focus:outline-none"
               placeholder={hasSelection ? "" : placeholder}
               value={searchText}
               onChange={(e) => {

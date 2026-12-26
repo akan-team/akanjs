@@ -60,6 +60,10 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       wakeInMs = Number(url.searchParams.get("in"));
       return new Response("booked");
     }
+    if (url.pathname === "/late") {
+      await Bun.sleep(Number(url.searchParams.get("ms")));
+      return new Response("late");
+    }
     if (url.pathname === "/exit") {
       setTimeout(() => process.exit(3), 10);
       return new Response("bye");

@@ -75,7 +75,7 @@ export const BottomTab = ({ className, tabs, height = 64, label, renderTab }: Bo
               aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex w-full flex-col items-center justify-end gap-1 py-1.5 transition-colors",
-                active ? "font-medium text-primary" : "text-foreground/55 hover:text-foreground/80",
+                active ? "font-medium text-primary" : "text-foreground/60 hover:text-foreground/80",
               )}
             >
               {custom !== undefined ? (

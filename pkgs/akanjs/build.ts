@@ -168,21 +168,20 @@ const stripDeclarationAssetImports = (targetDir: string) =>
     source.replace(/^import\s+["'][^"']+\.(?:css|scss|sass)["'];\r?\n/gm, ""),
   );
 
+//? TypeScript refuses a plain import of a `.d.ts` path (TS2846) and reads the declaration behind a `.js` one.
 const resolveDeclarationSpecifier = async (fromFilePath: string, specifier: string) => {
-  if (!specifier.startsWith("./") && !specifier.startsWith("../")) return specifier;
-  if (path.extname(specifier)) return specifier;
-
   const basePath = path.resolve(path.dirname(fromFilePath), specifier);
-  if (await Bun.file(`${basePath}.d.ts`).exists()) return `${specifier}.d.ts`;
-  if (await Bun.file(path.join(basePath, "index.d.ts")).exists()) return `${specifier}/index.d.ts`;
+  const namesFolder = /(?:^|\/)\.{1,2}$/.test(specifier);
+  if (!namesFolder && (await Bun.file(`${basePath}.d.ts`).exists())) return `${specifier}.js`;
+  if (await Bun.file(path.join(basePath, "index.d.ts")).exists()) return `${specifier}/index.js`;
   return specifier;
 };
 
-const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
+export const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
   rewriteFiles(targetDir, "**/*.d.ts", async (source, filePath) => {
     let rewritten = "";
     let cursor = 0;
-    for (const match of source.matchAll(/(from\s+|import\()(["'])(\.{1,2}\/[^"']+?)\2/g)) {
+    for (const match of source.matchAll(/(from\s+|import\()(["'])(\.{1,2}(?:\/[^"']+?)?)\2/g)) {
       const index = match.index ?? 0;
       const [fullMatch, prefix, quote, specifier] = match;
       rewritten += source.slice(cursor, index);
@@ -192,11 +191,19 @@ const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
     return rewritten + source.slice(cursor);
   });
 
+//? A bundler asks the nearest manifest whether a file may be left out, and the one of akanjs does not say it.
+export const keepSideEffects = async ({ dir, outDir }: Pick<Embedded, "dir" | "outDir">) => {
+  const { type, sideEffects } = (await Bun.file(`${dir}/package.json`).json()) as Record<string, unknown>;
+  if (sideEffects === undefined) return;
+  await Bun.write(`${outDir}/package.json`, `${JSON.stringify({ type, sideEffects }, null, 2)}\n`);
+};
+
 const embedPackageSource = async (embedded: Embedded) => {
   await $`mkdir -p ${embedded.outDir}`;
   await $`cp -R ${embedded.dir}/. ${embedded.outDir}`;
   for (const entry of ["node_modules", "CHANGELOG.md", ...embedded.nonSourceEntries])
     await rm(`${embedded.outDir}/${entry}`, { recursive: true, force: true });
+  await keepSideEffects(embedded);
   if (!embedded.nestedTests) return;
   const testDirs = await Array.fromAsync(new Bun.Glob("**/test").scan({ cwd: embedded.outDir, onlyFiles: false }));
   for (const testDir of testDirs) await rm(`${embedded.outDir}/${testDir}`, { recursive: true, force: true });

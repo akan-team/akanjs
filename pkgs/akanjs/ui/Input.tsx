@@ -18,6 +18,7 @@ import { afterOwn } from "./afterOwn";
 import { agentAttrs } from "./agentAttrs";
 import { createOverridableControl, joinIds } from "./controlName";
 import { isEnterPress, isEscapePress } from "./enterPress";
+import { InvalidMessage, invalidMessageOf } from "./InvalidMessage";
 import { inputRecipe } from "./recipe";
 import { decimalMarkOf, isNumber, keypadOf, readNumber, stripFormat } from "./typedNumber";
 import { useUiRecipe } from "./UiOverride";
@@ -52,12 +53,6 @@ const LeadingIcon = ({ icon, className }: { icon: ReactNode; className?: string 
   );
 };
 
-export const invalidMessageOf = (
-  skip: unknown,
-  result: boolean | string | undefined,
-  l: (key: "base.invalidValueError") => string,
-) => (skip || result === true ? null : result === false ? l("base.invalidValueError") : result);
-
 export type InputStyleType = "bordered" | "borderless" | "underline";
 const styleTypeClassOf = (inputStyleType: InputStyleType | undefined) =>
   inputStyleType === "borderless"
@@ -86,17 +81,6 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
     },
   };
 };
-
-interface InvalidMessageProps {
-  id: string;
-  message: ReactNode;
-}
-// Mounted while empty: a reader announces a change in a live region it already knows, not one that arrives with its text.
-export const InvalidMessage = ({ id, message }: InvalidMessageProps) => (
-  <div id={id} aria-live="polite" className="absolute -bottom-4">
-    {message ? <div className="animate-fadeIn text-xs text-destructive">{message}</div> : null}
-  </div>
-);
 
 /** Ties the message drawn under a control to the control, for as long as it shows. */
 export const invalidAttrsOf = (describedBy: string | undefined, messageId: string, message: ReactNode) =>

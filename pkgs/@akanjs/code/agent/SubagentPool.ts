@@ -16,6 +16,7 @@ import {
 } from "../wire";
 import type { CodeAgentModelRef } from "./akanCodeModel";
 import type { CodeAgent, CodeAgentFolder } from "./CodeAgent";
+import type { CodeAgentChanges } from "./CodeAgentChanges";
 import { SubagentCatalog, type SubagentCategory } from "./SubagentCatalog";
 
 export type SubagentTaskEvent = Extract<CodeAgentEventBody, { type: "task_start" | "task_end" | "tasks" }>;
@@ -47,6 +48,7 @@ export interface SubagentPoolOptions {
   authorizedProviders?: () => ReadonlySet<string>;
   allowedProviders?: string[];
   allowedCommands?: () => string[];
+  changes?: CodeAgentChanges;
   catalog?: AkanToolCatalog;
   depth: number;
   /** What the tree above this pool has spent and has running; a root pool starts its own. */
@@ -605,6 +607,7 @@ export class SubagentPool {
       profile: SubagentPool.childOf(this.#options.parent, kind),
       ...(model ? { model } : {}),
       ...(allowedCommands?.length ? { allowedCommands } : {}),
+      ...(this.#options.changes ? { changes: this.#options.changes } : {}),
       ...(appendPrompt ? { systemPrompt: { append: appendPrompt } } : {}),
       ...(defaults ? { subagentDefaults: defaults } : {}),
       ...(this.#options.catalog ? { catalog: this.#options.catalog } : {}),

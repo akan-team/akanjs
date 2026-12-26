@@ -15,6 +15,7 @@ export class OauthRequest extends via((field) => ({
   codeChallenge: field(String),
   state: field(String, { default: "" }),
   resource: field(String),
+  spansTeams: field(Boolean, { default: false }), // the primary resource, where it serves every team of the person
   scope: field(String, { default: "" }),
   subjectType: field(OauthSubjectType, { default: "user" }),
   subjectId: field(String, { default: "" }), // empty until the first signed-in account opens the request

@@ -88,7 +88,7 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
             className={buttonRecipe({ variant: "ghost", size: "sm" }, "font-mono text-foreground/80")}
           >
             {origin}
-            <AiOutlineCopy className="text-foreground/40" />
+            <AiOutlineCopy className="text-foreground/60" />
           </button>
         </Copy>
       </ToolbarField>
@@ -101,7 +101,7 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
             value={
               <>
                 <span className="max-w-40 truncate">{selectionLabel}</span>
-                <BiChevronDown className="text-foreground/40" />
+                <BiChevronDown className="text-foreground/60" />
               </>
             }
             content={
@@ -144,7 +144,7 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
       {onSearch ? (
         <Input
           className="ms-auto"
-          icon={<AiOutlineSearch className="text-foreground/40" />}
+          icon={<AiOutlineSearch className="text-foreground/60" />}
           iconClassName="-me-8 z-10 ps-3"
           inputClassName="w-56 ps-9"
           nullable
@@ -248,7 +248,7 @@ export const DocSignal = ({ refName, fetch = runtimeFetch }: DocSignalProps) => 
             <span className="text-lg font-bold">{refName}</span>
             <span className={docPill("muted")}>{l.trans(signalText.signal)}</span>
           </div>
-          {desc ? <div className="text-sm text-foreground/55">{desc}</div> : null}
+          {desc ? <div className="text-sm text-foreground/60">{desc}</div> : null}
         </div>
       }
     >

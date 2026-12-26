@@ -2,7 +2,7 @@
 import { type DataAction, type DataColumn, usePage } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { type ReactNode, useEffect } from "react";
+import { type MouseEvent, type ReactNode, useEffect } from "react";
 
 import { Loading } from "../Loading";
 import { Model } from "../Model";
@@ -12,7 +12,11 @@ import { dictLabel } from "./dataText";
 import { Action, convToAntdColumn } from "./Item";
 import DataPagination from "./Pagination";
 import SliceEditModal from "./SliceEditModal";
+import { useFirstLoad } from "./useFirstLoad";
 import { useSliceList } from "./useSliceList";
+
+// React hands a click in an action's confirmation, portalled out of the table, up to the row as well.
+const keepFromRow = (event: MouseEvent) => event.stopPropagation();
 
 interface TableListProps<
   _T extends string,
@@ -52,9 +56,10 @@ export default function TableList<
 }: TableListProps<T, Input, Full, Light, Filter>) {
   const { l } = usePage();
   const { sliceName } = slice;
-  const { initModel, modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
+  const { modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
+  const { load, loadFailure } = useFirstLoad(slice, () => [...queryArgs, init]);
   useEffect(() => {
-    if (queryArgs.length) void initModel(...(queryArgs as object[]), init);
+    if (queryArgs.length) load();
   }, []);
   const firstCol = {
     ...convToAntdColumn(columns[0]),
@@ -69,17 +74,20 @@ export default function TableList<
       render: (value, model: Light, idx: number) => (
         <div key={`${model.id}-${idx}`} className="flex items-center">
           <div className="me-2">{firstCol.render ? firstCol.render(value, model) : value}</div>
-          {actions &&
-            (typeof actions === "function" ? actions(model, idx) : actions)
-              .filter((action) => typeof action === "string")
-              .map((action, idx) => (
-                <Action
-                  key={`${model.id}-${action as unknown as string}`}
-                  model={model}
-                  action={action}
-                  slice={slice}
-                />
-              ))}
+          {actions ? (
+            <div className="contents" onClick={keepFromRow}>
+              {(typeof actions === "function" ? actions(model, idx) : actions)
+                .filter((action) => typeof action === "string")
+                .map((action) => (
+                  <Action
+                    key={`${model.id}-${action as unknown as string}`}
+                    model={model}
+                    action={action}
+                    slice={slice}
+                  />
+                ))}
+            </div>
+          ) : null}
         </div>
       ),
     },
@@ -97,7 +105,7 @@ export default function TableList<
             dataIndex: "id",
             title: l("base.actions"),
             render: (_: any, model: Light, idx: number) => (
-              <div className="flex gap-1">
+              <div className="flex gap-1" onClick={keepFromRow}>
                 {(typeof actions === "function" ? actions(model, idx) : actions)
                   .filter((action) => typeof action !== "string")
                   .map((action, idx) => (
@@ -115,16 +123,20 @@ export default function TableList<
       {modelListLoading && !modelList.length ? (
         <Loading.Skeleton className="rounded-box border border-border bg-card p-4" active />
       ) : (
-        <Table
-          dataSource={[...modelList] as unknown[]}
-          columns={cols}
-          loading={!!modelListLoading && !isRefreshing}
-          bordered
-          size="small"
-          rowKey={(model: Light) => model.id}
-          pagination={false}
-          onRow={onItemClick ? (model: Light, idx: number) => ({ onClick: () => onItemClick(model, idx) }) : undefined}
-        />
+        (loadFailure ?? (
+          <Table
+            dataSource={[...modelList] as unknown[]}
+            columns={cols}
+            loading={!!modelListLoading && !isRefreshing}
+            bordered
+            size="small"
+            rowKey={(model: Light) => model.id}
+            pagination={false}
+            onRow={
+              onItemClick ? (model: Light, idx: number) => ({ onClick: () => onItemClick(model, idx) }) : undefined
+            }
+          />
+        ))
       )}
       <DataPagination slice={slice} />
       {renderTemplate ? (

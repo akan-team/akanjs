@@ -68,6 +68,7 @@ const CSRProvider = ({
   layoutStyle = "web",
   reconnect = getEnv().operationMode === "local",
   wsConnect,
+  notices,
   of,
 }: CSRProviderProps) => {
   return (
@@ -93,7 +94,7 @@ const CSRProvider = ({
               {children}
             </CSRWrapper>
           </Client.Wrapper>
-          <Client.Inner />
+          <Client.Inner notices={notices} />
           <CSRInner />
           <Client.Bridge
             lang={lang}

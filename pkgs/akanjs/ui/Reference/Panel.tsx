@@ -74,7 +74,7 @@ export const Code = ({ className, label, code, tone, meta, placeholder = "—", 
       <>
         {meta}
         <Copy text={code}>
-          <button className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/50")} type="button">
+          <button className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/60")} type="button">
             <AiOutlineCopy />
           </button>
         </Copy>
@@ -108,7 +108,7 @@ export const Collapse = ({ summary, children, open, className, contentClassName 
   >
     <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
       <div className="min-w-0 flex-1">{summary}</div>
-      <BiChevronDown className="mt-1 shrink-0 text-foreground/30 transition-transform group-open:rotate-180" />
+      <BiChevronDown className="mt-1 shrink-0 text-foreground/60 transition-transform group-open:rotate-180" />
     </summary>
     <div className={cn("flex w-full flex-col gap-4 border-t border-border/70 p-4", contentClassName)}>{children}</div>
   </details>

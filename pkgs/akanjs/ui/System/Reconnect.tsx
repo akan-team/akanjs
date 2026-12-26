@@ -85,7 +85,7 @@ const ReconnectOverlay = () => {
         <div
           className={cn(
             "flex size-20 items-center justify-center rounded-full text-4xl",
-            connectStatus === "connected" ? "bg-success/15 text-success" : "bg-muted text-foreground/40",
+            connectStatus === "connected" ? "bg-success/15 text-success" : "bg-muted text-foreground/60",
             connectStatus === "connecting" && "animate-pulse",
           )}
         >

@@ -337,7 +337,7 @@ export const Tags = ({
             }}
           >
             <AiOutlinePlus />
-            {l.trans({ en: "New Tag", ko: "태그 추가" })}
+            {l("base.newTag")}
           </button>
         ) : null}
       </div>

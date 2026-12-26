@@ -54,7 +54,7 @@ const CloseButton = () => {
   return (
     <button
       aria-label={l("base.close")}
-      className={buttonRecipe({ variant: "ghost", size: "icon" }, "rounded-full text-foreground/50")}
+      className={buttonRecipe({ variant: "ghost", size: "icon" }, "rounded-full text-foreground/60")}
       type="button"
     >
       <BiX className="text-2xl" />

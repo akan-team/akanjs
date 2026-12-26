@@ -91,13 +91,14 @@ export class CodeTui {
         if (!text.trim() || this.#transcript.streaming) return;
         void this.#snapshots.commitRevert();
         const taken = this.#snapshots.captureAsync(text.trim());
-        agent.holdTools(taken);
+        agent.changes.holdTools(taken);
         const slow = setTimeout(() => say("taking the checkpoint /undo goes back to; tools wait for it"), 4_000);
         void taken.catch(() => undefined).finally(() => clearTimeout(slow));
       },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
     this.#snapshots = new CodeSnapshotStore(agent.profile.paths.root);
+    agent.changes.recorder = this.#snapshots;
     this.#runner = new CodeTuiCommandRunner(agent, this.#transcript, this.#overlay, {
       say,
       note: (text) => {

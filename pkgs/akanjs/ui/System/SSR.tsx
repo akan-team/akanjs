@@ -41,6 +41,7 @@ const SSRProvider = ({
   layoutStyle = "web",
   reconnect = getEnv().operationMode === "local",
   wsConnect,
+  notices,
   allDictionary,
   of,
 }: SSRProviderProps) => {
@@ -77,7 +78,7 @@ const SSRProvider = ({
           <ClientWrapper theme={theme} lang={lang} path={path} reconnect={reconnect} serverLocale>
             <Fragment key="children">{Children.toArray(children)}</Fragment>
             <Suspense key="client-inner" fallback={null}>
-              <ClientInner />
+              <ClientInner notices={notices} />
             </Suspense>
             <Suspense key="client-bridge" fallback={null}>
               <ClientBridge

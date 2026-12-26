@@ -4,7 +4,7 @@ import { type ComponentType, createElement, Fragment, type ReactNode, useId } fr
 
 import { buttonRecipe } from "./Button";
 import { type ControlNameProps, createOverridableControl, joinIds, useControlName } from "./controlName";
-import { InvalidMessage, invalidMessageOf } from "./Input";
+import { InvalidMessage, invalidMessageOf } from "./InvalidMessage";
 import { useUiOverride, useUiRecipe } from "./UiOverride";
 
 const selectedCls = "border-transparent bg-primary text-primary-foreground hover:bg-primary/90";

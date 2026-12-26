@@ -1,6 +1,8 @@
 export type { Access, AclGrant, CallScope, ResolvedAcl, ScopeEntry } from "./acl.ts";
 export { aclCheck, aclProblem, DENY_ALL, globMatch, listenItem, loadAcl, scopePermits, urlMatch } from "./acl.ts";
 export type { AkanNativeBoot, AppInfo, Platform, PluginDecl } from "./boot.ts";
+export type { EndKind, KeptEnd, RunEnd } from "./endRules.ts";
+export { runEnds, runEndsSent } from "./ends.ts";
 export { AkanNativeError, type AkanNativeErrorOptions, isAkanNativeError } from "./errors.ts";
 export { type FileReadOptions, fileBlob, fileStream, releaseFile } from "./files.ts";
 export type { LiveValue } from "./live.ts";
