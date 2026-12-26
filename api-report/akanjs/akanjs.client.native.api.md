@@ -114,12 +114,14 @@ export interface PickFilesOptions {
     types?: string[];
     multiple?: boolean;
     forServer?: boolean;
+    keep?: boolean;
     restoreKey?: string;
 }
 
 export interface PickedFile extends FileRef {
     name: string;
     grant?: string;
+    document?: ReadDocument;
 }
 
 export type Plugin<Api, Events = Record<never, never>> = PluginMethods<Api> & PluginHandle<Api, Events>;

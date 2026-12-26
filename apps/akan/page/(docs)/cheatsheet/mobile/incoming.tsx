@@ -130,10 +130,10 @@ export default page()
       },
       {
         key: "files",
-        type: "{ url, name, mime, size }[]",
+        type: "{ url, name, mime, size, document? }[]",
         desc: l.trans({
-          en: "On the device. `url` works in an `<img>` as it is.",
-          ko: "기기에 있는 파일입니다. `url`은 `<img>`에 바로 씁니다.",
+          en: "On the device. `url` works in an `<img>` as it is, and `document` saves into an opened file.",
+          ko: "기기에 있는 파일입니다. `url`은 `<img>`에 바로 쓰고, 앱으로 연 파일은 `document`로 저장합니다.",
         }),
       },
       {
@@ -143,6 +143,73 @@ export default page()
           en: "What was left out: `type`, `size`, `count` or `unreadable`.",
           ko: "받지 못한 것입니다. 이유는 `type`, `size`, `count`, `unreadable`입니다.",
         }),
+      },
+    ];
+
+    const againColumns = [
+      { key: "ios", label: "iPhone" },
+      { key: "android", label: "Android" },
+      { key: "desktop", label: l.trans({ en: "Desktop app", ko: "데스크톱 앱" }) },
+      { key: "web", label: l.trans({ en: "Chrome, Edge on a computer", ko: "컴퓨터의 Chrome, Edge" }) },
+    ];
+    const againGroups = [
+      {
+        label: "recent",
+        rows: [
+          {
+            name: l.trans({ en: "Picked with keep", ko: "keep으로 고른 파일" }),
+            desc: l.trans({ en: "Found again after a restart.", ko: "앱을 다시 켜도 찾습니다." }),
+            marks: { ios: true, android: true, desktop: true, web: true },
+          },
+          {
+            name: l.trans({ en: "Opened with the app", ko: "앱으로 연 파일" }),
+            desc: l.trans({
+              en: "Without a mark `lasting` is false: it can be saved until the app is closed.",
+              ko: "표시가 없으면 `lasting`이 false입니다. 앱을 닫을 때까지 저장할 수 있습니다.",
+            }),
+            marks: { ios: true, desktop: true, web: true },
+          },
+          {
+            name: l.trans({ en: "Moved or renamed", ko: "옮기거나 이름을 바꾼 파일" }),
+            desc: l.trans({
+              en: "Without a mark the answer is `gone`, and the person picks it again.",
+              ko: "표시가 없으면 답이 `gone`이고, 사용자가 다시 고릅니다.",
+            }),
+            marks: { ios: true },
+          },
+        ],
+      },
+    ];
+
+    const reasonRows = [
+      {
+        key: "changed",
+        type: "reason",
+        desc: l.trans({
+          en: "Another app saved it since your page read it. Ask, then save with `overwrite: true` or open it again.",
+          ko: "페이지가 읽은 뒤 다른 앱이 저장했습니다. 사용자에게 묻고 `overwrite: true`로 저장하거나 다시 엽니다.",
+        }),
+      },
+      {
+        key: "gone",
+        type: "reason",
+        desc: l.trans({
+          en: "Deleted, moved, or no longer the app's to open.",
+          ko: "지워졌거나, 옮겨졌거나, 앱이 더는 열 수 없는 파일입니다.",
+        }),
+      },
+      {
+        key: "refused",
+        type: "reason",
+        desc: l.trans({
+          en: "It is there, but the system or the person does not let the app write it.",
+          ko: "파일은 있지만 시스템이나 사용자가 쓰기를 허용하지 않습니다.",
+        }),
+      },
+      {
+        key: "size",
+        type: "reason",
+        desc: l.trans({ en: "No room left for it.", ko: "저장할 공간이 없습니다." }),
       },
     ];
 
@@ -511,6 +578,142 @@ export const SharedNotes = () => {
                     <span>
                       <strong>항목은 한 계정의 것입니다.</strong> 도착할 때 로그인한 사람에게, 아무도 없었으면 다음에
                       로그인하는 사람에게 갑니다. 7일이 지나면 보관함에서 빠지며, 보관함은 500MB까지입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="save-in-place" title={l.trans({ en: "Save In Place", ko: "원본에 저장하기" })}>
+          <Docs.Title>{l.trans({ en: "Save In Place", ko: "원본에 저장하기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A file opened with your app, or picked with <code>keep</code>, carries a <code>document</code>.{" "}
+                    <code>documents</code> saves into that same file and lists the last 100. Name{" "}
+                    <code>file-picker</code>, <code>documents</code> and <code>account</code> in{" "}
+                    <code>native.plugins</code>; <code>incoming.documents</code> brings the last two by itself.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    앱으로 연 파일과 <code>keep</code>으로 고른 파일에는 <code>document</code>가 있습니다.{" "}
+                    <code>documents</code>는 바로 그 파일에 저장하고, 최근 100개를 돌려줍니다.{" "}
+                    <code>native.plugins</code>에 <code>file-picker</code>, <code>documents</code>, <code>account</code>
+                    를 적습니다. <code>incoming.documents</code>를 쓰면 뒤의 둘은 저절로 들어옵니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/boardFile.ts"
+              language="typescript"
+              code={`import { fileBlob } from "akanjs/client/native";
+import { documents, type ReadDocument } from "akanjs/client/native/documents";
+import { filePicker } from "akanjs/client/native/file-picker";
+
+export const pickBoard = async () => {
+  const { files } = await filePicker.pickFiles({ types: ["board"], keep: true });
+  const file = files.at(0);
+  return file ? { text: await (await fileBlob(file)).text(), document: file.document } : null;
+};
+
+// The next save takes the document that this one answers.
+export const saveBoard = (document: ReadDocument, text: string) => documents.save({ document, data: text });
+
+export const recentBoards = async () =>
+  documents.isSupported("recent") ? (await documents.recent()).documents : [];
+
+export const openBoard = (id: string) => documents.open({ id });`}
+            />
+            <div>
+              {l.trans({
+                en: "A save that does not go through leaves the file as it was, and its answer has a reason:",
+                ko: "저장하지 못하면 파일은 이전 내용 그대로이고, 답에 이유가 있습니다:",
+              })}
+            </div>
+            <Docs.OptionTable items={reasonRows} />
+            <Docs.Matrix
+              type={l.trans({ en: "File", ko: "파일" })}
+              columns={againColumns}
+              groups={againGroups}
+              markLabel={l.trans({ en: "Found again", ko: "다시 찾음" })}
+              emptyLabel={l.trans({ en: "Not found again", ko: "찾지 못함" })}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Ask <code>isSupported("save")</code> first.
+                      </strong>{" "}
+                      It is false in Safari, in Firefox, in a phone's browser and in an app installed before you added
+                      this. A picked file is a copy without a <code>document</code> there, so offer{" "}
+                      <code>filePicker.saveFile</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        먼저 <code>isSupported("save")</code>를 묻습니다.
+                      </strong>{" "}
+                      Safari, Firefox, 폰의 브라우저, 이 기능을 넣기 전에 설치한 앱에서는 false입니다. 그때 고른 파일은{" "}
+                      <code>document</code> 없는 복사본이니 <code>filePicker.saveFile</code>로 저장하게 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A document belongs to one account.</strong> Another person on the device does not see it,
+                      and signing out forgets the list. The files themselves stay. The page never learns a path.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>문서는 한 계정의 것입니다.</strong> 같은 기기의 다른 사람에게는 보이지 않고, 로그아웃하면
+                      목록이 지워집니다. 파일은 그대로 남습니다. 페이지는 경로를 알 수 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Call it from a click or a key.</strong> On a later visit a browser asks the person again
+                      before it opens or saves a file.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>클릭이나 키 입력에서 부릅니다.</strong> 브라우저는 다음 방문에 파일을 열거나 저장하기 전에
+                      사용자에게 다시 묻습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet,</strong> nor with files in iCloud or Google
+                      Drive. It ran on the iPhone simulator, an Android emulator and a Mac.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰과 iCloud, Google Drive의 파일로는 아직 시험하지 않았습니다.</strong> iPhone
+                      시뮬레이터, Android 에뮬레이터, Mac에서 실행했습니다.
                     </span>
                   ),
                 })}
