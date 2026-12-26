@@ -192,7 +192,7 @@ export async function buildMsix(ctx: BuildContext, dir: string): Promise<string>
       locales: app.locales,
       schemes: config.deepLinks.schemes,
       ...(uses("autostart") ? { startupTask: STARTUP_TASK } : {}),
-      ...(uses("local-notifications") ? { toastActivator: toastActivator(app.id) } : {}),
+      ...(uses("local-notifications") || uses("push") ? { toastActivator: toastActivator(app.id) } : {}),
     }),
   );
 

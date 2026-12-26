@@ -1,0 +1,21 @@
+{
+  "id": "barcode",
+  "apiVersion": 1,
+  "methods": ["read", "scan"],
+  "optional": ["read", "scan"],
+  "events": [],
+  "codegen": true,
+  "web": null,
+  "desktop": {
+    "macos": { "module": "./src/desktop.ts", "methods": ["read"] }
+  },
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "BarcodePlugin",
+    "frameworks": ["AVFoundation", "Vision", "VisionKit"],
+    "infoPlist": {
+      "NSCameraUsageDescription": "Take photos with the camera."
+    }
+  },
+  "android": null
+}

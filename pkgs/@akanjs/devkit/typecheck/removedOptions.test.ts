@@ -47,3 +47,21 @@ describe("an option TypeScript 7 removed", () => {
     ]);
   }, 60_000);
 });
+
+describe("a path in `paths` without its leading ./", () => {
+  const paths = '"paths": { "@apps/*": ["apps/*", "./generated/*"], "@libs/*": ["libs/*"] }';
+  const written = (from: string) => [
+    ["tsconfig.json:4:26", `Non-relative paths are not allowed. Write "${from}apps/*".`],
+    ["tsconfig.json:4:66", `Non-relative paths are not allowed. Write "${from}libs/*".`],
+  ];
+
+  test("is reported in the tsconfig that writes it, each with the path to write", async () => {
+    expect(await refusedIn(`{ "types": [],\n  ${paths} }`)).toEqual(written("./"));
+  }, 60_000);
+
+  test("is written from the folder `baseUrl` names, as long as that is set", async () => {
+    const refused = await refusedIn(`{ "types": [], "baseUrl": "./src",\n  ${paths} }`);
+    expect(refused).toEqual(expect.arrayContaining(written("./src/")));
+    expect(refused.filter(([place = ""]) => !place.startsWith("tsconfig.json:"))).toEqual([]);
+  }, 60_000);
+});

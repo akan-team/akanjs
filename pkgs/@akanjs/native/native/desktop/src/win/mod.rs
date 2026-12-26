@@ -26,6 +26,7 @@ pub mod power;
 mod print;
 mod print_file;
 pub mod registry;
+mod review;
 mod screen;
 mod toast_activator;
 mod volume;
@@ -100,6 +101,8 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
     || print::async_op(id, json, windows)
     // biometric.*: Windows Hello
     || biometric::async_op(id, json, windows)
+    // review.*: the Microsoft Store's review sheet
+    || review::async_op(id, json, windows)
 }
 
 /// lib.rs open_window, for every window: the app menu bar, menu accelerators and taskbar state.

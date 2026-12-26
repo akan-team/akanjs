@@ -440,6 +440,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
   events: string[];

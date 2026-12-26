@@ -2,8 +2,8 @@
 "akanjs": patch
 ---
 
-The server's half of push for desktop apps. Nothing a person can use is there yet: a desktop app that registers for push
-comes in a later version, and this one goes out first so that every server of an app already knows such a device.
+The server's half of push for desktop apps. Deploy the server before you release a desktop app that registers for push: an
+older server does not know such a device and refuses its token.
 
 A stored `DeviceToken` can hold the provider `akan` and the platforms `macos`, `windows` and `linux`, and
 `notificationService.push()` sends to such a device over a connection to your own server. What the device does not confirm

@@ -569,6 +569,21 @@ describe("NativeConfig.build", () => {
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);
   });
 
+  test("a desktop app quits with its last window unless its section says otherwise", () => {
+    const build = (desktop?: AkanNativeTarget["desktop"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: ["push"], ...(desktop ? { desktop } : {}) },
+        webDir: "/web",
+        contributions: [{ permission: "push", plugins: ["push"] }],
+        locales: ["en"],
+        platform: "macos",
+      }).config;
+    expect(build().desktop).toBeUndefined();
+    expect(build({ quitOnLastWindowClosed: false }).desktop).toEqual({ quitOnLastWindowClosed: false });
+    expect(build().plugins).toContain("push");
+  });
+
   test("a desktop app's own entitlements reach the macOS build, and the runtime accepts them", async () => {
     const root = await makeTempRoot();
     const entitlements = { "com.apple.security.cs.disable-library-validation": true };

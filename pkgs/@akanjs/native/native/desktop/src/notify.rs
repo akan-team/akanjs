@@ -345,7 +345,7 @@ fn run(id: u64, op: &str, cmd: &V) -> Result<(), String> {
 /// One UNNotificationRequest. `at` is epoch ms; `every` makes it a repeating calendar trigger on
 /// the components of `at` (so day and week keep the local time across DST, like iOS).
 fn request(item: &V) -> Result<Retained<AnyObject>, String> {
-  let id = item.get("id").and_then(|v| v.as_f64()).filter(|n| n.fract() == 0.0).ok_or("id must be an integer")?;
+  let id = crate::notify_id::of(item)?;
   let title = item.get("title").and_then(|v| v.as_str()).ok_or("title must be a string")?;
   let body = item.get("body").and_then(|v| v.as_str()).unwrap_or("");
   let at = item.get("at").and_then(|v| v.as_f64()).filter(|n| n.is_finite()).ok_or("at must be epoch ms")?;
@@ -401,11 +401,26 @@ fn request(item: &V) -> Result<Retained<AnyObject>, String> {
         }
       }
     };
-    let identifier = ns(&format!("{}", id as i64));
+    let identifier = ns(&id);
     Ok(msg_send![class(c"UNNotificationRequest")?, requestWithIdentifier: &*identifier, content: &*content, trigger: trigger.as_deref()])
   }
 }
 
 fn now_seconds() -> f64 {
   std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_request_keeps_the_id_its_plugin_gave_it() {
+    for (id, kept) in [("7", "7"), (r#""push-9f86d081884c7d659a2feaa0c55ad015""#, "push-9f86d081884c7d659a2feaa0c55ad015")] {
+      let item = json::parse(&format!(r#"{{"id":{id},"title":"T","body":"b","at":1,"data":"{{}}"}}"#)).unwrap();
+      let read = json::parse(&request_json(&request(&item).unwrap(), None)).unwrap();
+      assert_eq!(read.get("id").and_then(V::as_str), Some(kept));
+      assert_eq!((read.get("title").and_then(V::as_str), read.get("ours").and_then(V::as_bool)), (Some("T"), Some(true)));
+    }
+  }
 }
