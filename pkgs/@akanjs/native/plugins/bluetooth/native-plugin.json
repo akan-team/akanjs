@@ -18,9 +18,20 @@
   "codegen": true,
   "web": "./src/web.ts",
   "desktop": {
-    "macos": {
-      "module": "./src/desktop.ts",
-      "methods": [
+    "module": "./src/desktop.ts",
+    "methods": [
+      "getState",
+      "startScan",
+      "stopScan",
+      "connect",
+      "disconnect",
+      "read",
+      "write",
+      "subscribe",
+      "unsubscribe"
+    ],
+    "unsupported": {
+      "windows": [
         "getState",
         "startScan",
         "stopScan",

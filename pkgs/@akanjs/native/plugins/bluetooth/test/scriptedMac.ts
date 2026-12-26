@@ -76,7 +76,7 @@ export class ScriptedMac {
       plugins: {
         bluetooth: {
           events: EVENTS,
-          methods: Object.fromEntries(manifest.desktop.macos.methods.map((name) => [name, method(name)])),
+          methods: Object.fromEntries(manifest.desktop.methods.map((name) => [name, method(name)])),
         },
       },
     });

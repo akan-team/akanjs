@@ -1274,7 +1274,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       return `pickDevice ${bluetooth.isSupported("pickDevice")}`;
     }
     assert(isAkanNativeError(await rejects(pickDevice()), "UNSUPPORTED"), "only a browser has a list of its own");
-    if (platform === "windows" || platform === "linux") {
+    if (platform === "windows") {
       assert(!bluetooth.isSupported("connect"), "not there yet");
       assert(isAkanNativeError(await rejects(connectDevice("any")), "UNSUPPORTED"), "expected UNSUPPORTED");
       return "UNSUPPORTED";
