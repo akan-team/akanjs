@@ -7,6 +7,11 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
     static let id = "bluetooth"
 
     private static let usage = "NSBluetoothAlwaysUsageDescription"
+    #if targetEnvironment(simulator)
+        private static let hasRadio = false
+    #else
+        private static let hasRadio = true
+    #endif
     private let events: BluetoothEvents
     private let hub = BluetoothHub<BluetoothSession>()
     private var central: CBCentralManager?
@@ -27,6 +32,7 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
     // MARK: state
 
     func getState(_ reply: AkanNativeReply<BluetoothGetStateResult>) {
+        guard Self.hasRadio else { return reply.resolve(BluetoothGetStateResult(state: .unsupported)) }
         switch CBManager.authorization {
         case .notDetermined: reply.resolve(BluetoothGetStateResult(state: .prompt))
         case .restricted, .denied: reply.resolve(BluetoothGetStateResult(state: .denied))
@@ -35,7 +41,7 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
     }
 
     func startListening(_ event: String) {
-        if event == "state", CBManager.authorization == .allowedAlways, Self.hasUsage { _ = manager() }
+        if event == "state", Self.hasRadio, CBManager.authorization == .allowedAlways, Self.hasUsage { _ = manager() }
     }
 
     private static func name(_ state: CBManagerState) -> BluetoothState {
@@ -62,6 +68,7 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
 
     /// Once the system knows the state, which it says a moment after the first question, or after the person's answer.
     private func settled<T>(_ reply: AkanNativeReply<T>, _ go: @escaping (CBManagerState) -> Void) {
+        guard Self.hasRadio else { return go(.unsupported) }
         guard Self.hasUsage else { return reply.reject(.internalError, "Info.plist has no \(Self.usage)") }
         let state = manager().state
         if isKnown(state) { go(state) } else { waiting.append(go) }
