@@ -849,7 +849,7 @@ fn build(
 
 #[cfg(target_os = "macos")]
 mod platform {
-  use wry::WebView;
+  use wry::{WebView, WebViewExtMacOS};
 
   use super::Reply;
 
@@ -867,7 +867,10 @@ mod platform {
     Err(NO_MUTE.into())
   }
 
-  pub(super) fn cdp(_webview: &WebView, method: &str, _params: &str, reply: Reply) {
+  pub(super) fn cdp(webview: &WebView, method: &str, _params: &str, reply: Reply) {
+    if method == "Page.captureScreenshot" {
+      return crate::snapshot::capture(&webview.webview(), move |answer| reply.send(answer));
+    }
     reply.send(Err(format!("UNSUPPORTED: {method} reaches no view on macOS")));
   }
 

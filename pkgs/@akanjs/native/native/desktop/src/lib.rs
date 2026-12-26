@@ -68,7 +68,15 @@ mod autostart;
 #[cfg(target_os = "macos")]
 mod biometric;
 #[cfg(target_os = "macos")]
+mod contacts;
+#[cfg(target_os = "macos")]
+mod frameworks;
+#[cfg(target_os = "macos")]
+mod haptics;
+#[cfg(target_os = "macos")]
 mod keychain;
+#[cfg(target_os = "macos")]
+mod snapshot;
 #[cfg(target_os = "windows")]
 mod win;
 #[cfg(target_os = "linux")]
@@ -2064,8 +2072,8 @@ impl Windows {
       "debug.stats" if dev_build() => return Ok(stats_json()),
       _ => {}
     }
-    // App-wide ops, not a window's: menu, tray, global shortcut, dock, screen and volume plugins, and the
-    // updates plugin's App Nap hold (menu.rs, tray.rs, hotkey.rs, dock.rs, screen.rs, volume.rs, activity.rs).
+    // App-wide ops, not a window's: menu, tray, global shortcut, dock, screen, volume and haptics plugins, and the
+    // updates plugin's App Nap hold (menu.rs, tray.rs, hotkey.rs, dock.rs, screen.rs, volume.rs, haptics.rs, activity.rs).
     #[cfg(target_os = "macos")]
     if let Some(result) = menu::shell_op(op, &cmd)
       .or_else(|| tray::shell_op(op, &cmd, &self.shell.app_dir))
@@ -2074,6 +2082,7 @@ impl Windows {
       .or_else(|| screen::shell_op(op, target))
       .or_else(|| volume::shell_op(op, &cmd))
       .or_else(|| activity::shell_op(op, &cmd))
+      .or_else(|| haptics::shell_op(op, &cmd))
     {
       return result;
     }
@@ -2439,10 +2448,10 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.* and biometric.* answer later, from completion
-        // handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs, biometric.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.* and contacts.* answer later, from
+        // completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs, biometric.rs, contacts.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || keychain::shell_op(id, &json) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || contacts::shell_op(id, &json) || keychain::shell_op(id, &json) {
           return;
         }
         #[cfg(target_os = "windows")]
