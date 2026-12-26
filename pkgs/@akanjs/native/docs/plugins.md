@@ -426,7 +426,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
-| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones } }) → { contacts: [{ id, name, phones: [{ number, label }] }] }` | – | – | ✓ | ✓ |
+| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
+| `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | P3 | 읽기·추가 | – | ✓ | ✓ | ✓ |
 
 - **geolocation**
@@ -443,10 +444,18 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Windows: Windows Hello(`win/biometric.rs`). `IUserConsentVerifierInterop`으로 앱 창 위에 띄운다(문서상 Windows 11부터, 없으면 `UNSUPPORTED`). Hello는 늘 PIN도 받으므로 `available`은 언제나 `false`이고 `allowDeviceCredential` 없이는 `UNSUPPORTED`다. 센서 종류는 `winbio.dll`에 묻는데 지문만 문서에 있어, 얼굴 카메라는 `none`으로 나올 수 있다.
   - Linux: 앱이 사용자를 확인해 달라고 할 공통 API가 없어 `UNSUPPORTED`다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
-- **contacts**: 읽기만 한다. 추가와 macOS는 아직이다.
+- **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. macOS는 아직이다.
   - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
-  - Android: `ContactsContract`와 `READ_CONTACTS`. 연락처와 전화번호를 두 번의 쿼리로 읽어 메모리에서 합친다.
+  - Android: `ContactsContract`와 `READ_CONTACTS`. 연락처, 전화번호, 이메일을 한 번씩 쿼리해 메모리에서 합친다. Google Play는 2027-01-27부터 target 37 이상 앱에 선택기로 부족한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
+  - 이메일은 `projection.emails`가 true일 때만 읽는다. 그 전에 나온 셸은 이 필드를 빼고 답한다.
   - 번호는 주소록에 적힌 그대로다(정규화하지 않는다).
+- **contact-picker**: `contacts`와 따로 둔 이유는 매니페스트다. 한 플러그인이면 고르기만 하는 앱에도 `READ_CONTACTS`가 붙는다.
+  - iOS: `CNContactPickerViewController`(앱 밖에서 돈다)와 `CNContactViewController(forNewContact:)`. 선택기는 delegate가 목록을 받는 메서드를 가지면 여러 명 선택이 되므로 delegate 클래스가 둘이다.
+  - Android 17: `ACTION_PICK_CONTACTS`. 컴파일 SDK가 36이라 상수는 문자열이다. target이 36 이하인 앱은 extra `USE_SYSTEM_CONTACTS_PICKER`를 함께 줘야 한다. 없으면 "No apps can perform this action"만 뜬다(에뮬레이터에서 확인 2026-12-25). 전화번호만 요청하면 사용자가 번호를 하나씩 고르고, 여러 종류를 요청하면 사람을 고른다. Android 10~16: 전화번호나 이메일 행의 `ACTION_PICK`. 연락처를 고르면 이름만 읽을 수 있고 번호는 읽을 수 없어서 행을 고른다.
+  - Android 추가(`ACTION_INSERT`)는 결과가 문서에 없어, `RESULT_OK`가 아니면 `cancelled` 대신 `unknown`을 준다. Google 주소록(4.74)은 처음 뜨는 시트에서 저장하면 `RESULT_OK`를 주지 않고, "More details"의 전체 화면에서 저장하면 준다.
+  - iOS에서도 권한을 묻지 않지만 usage 문구는 넣는다. Apple은 선택기에 접근 권한이 필요 없다고만 적고(<https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller>), 추가 화면과 App Store 업로드 검사에 대해서는 적지 않는다. 문구 없이 연락처에 접근하면 앱이 죽는다. iOS 26.5에서는 문구 없이도 둘 다 됐고, 18.4~26.4는 확인하지 않았다. `contacts`와 문구가 다르면 빌드가 실패하므로 두 플러그인의 문구는 같다.
+  - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). 그래서 `context.present(_, patience: 10)`으로 거절 판단을 미룬다.
+  - 데스크톱: vCard를 앱 임시 폴더에 쓰고 기본 앱으로 연다(`packages/desktop/src/openText.ts`). 폴더는 다음 시작 때 비운다. macOS 선택기(`CNContactPicker`)는 만들지 않았다: 권한을 묻는지 Apple 문서에 없고, 확인하려면 실제 주소록이 필요하다.
 - **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
 

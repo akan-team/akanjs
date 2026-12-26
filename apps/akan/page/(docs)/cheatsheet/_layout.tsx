@@ -159,6 +159,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Contacts", ko: "연락처" }),
+            href: "/cheatsheet/mobile/contacts",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
             href: "/cheatsheet/mobile/purchase",
             audience: "both",
