@@ -1,5 +1,5 @@
 import { modelNames } from "akanjs/common";
-import { localNamesOf } from "../transforms/moduleRecord";
+import { localNamesOf } from "../util/moduleRecord";
 import { forEachChild, getModifiers, ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 

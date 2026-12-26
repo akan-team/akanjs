@@ -1,6 +1,6 @@
 import path from "node:path";
-import { ModuleRecord } from "./moduleRecord";
-import { isUseClient } from "./moduleSyntax";
+import { ModuleRecord } from "../util/moduleRecord";
+import { isUseClient } from "../util/moduleSyntax";
 
 const IMPLICIT_ROOT_LAYOUT_RE =
   /[/\\]\.akan[/\\]generated[/\\](?:implicit-root-layout|root-layouts[/\\][^/\\]*__root_layout)\.(tsx|ts|jsx|js)$/;

@@ -1,5 +1,5 @@
 import { GENERATED_ROOT_LAYOUT_EXPORTS, getRouteExports } from "akanjs/common";
-import { ModuleRecord } from "../transforms/moduleRecord";
+import { ModuleRecord } from "../util/moduleRecord";
 import { getModifiers, parseSource, ts } from "../util/typescript";
 import { DevOnlyConfig } from "./devOnlyConfig";
 

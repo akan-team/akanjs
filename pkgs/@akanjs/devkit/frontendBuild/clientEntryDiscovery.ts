@@ -4,10 +4,10 @@ import type { App } from "../command";
 import { BarrelAnalyzer, type BarrelExportMap } from "../transforms/barrelAnalyzer";
 import { createTsconfigPackageResolver, rewriteBarrelImports } from "../transforms/barrelImportsPlugin";
 import { ExportReach } from "../transforms/exportReach";
-import { ModuleRecord } from "../transforms/moduleRecord";
 import { resolveFileCandidate } from "../transforms/moduleResolution";
-import { isNodeModule, isUseClient, scanLoaderFor } from "../transforms/moduleSyntax";
 import { ObjectMemberImports } from "../transforms/objectMemberImports";
+import { ModuleRecord } from "../util/moduleRecord";
+import { isNodeModule, isUseClient, scanLoaderFor } from "../util/moduleSyntax";
 import type { AkanConfig, ClientEntryDiscovery, DiscoverOptions, ScannedImport } from "./clientBuildTypes";
 import { RenderedEntries, type RenderedFile } from "./renderedEntries";
 

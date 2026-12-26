@@ -1,6 +1,6 @@
+import { ModuleRecord } from "../util/moduleRecord";
+import { isUseClient } from "../util/moduleSyntax";
 import { getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
-import { ModuleRecord } from "./moduleRecord";
-import { isUseClient } from "./moduleSyntax";
 
 export type ObjectModuleClause =
   | "bare-import"

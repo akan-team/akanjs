@@ -1,4 +1,4 @@
-import { readModuleSource } from "./moduleSource";
+import { readModuleSource } from "../util/moduleSource";
 
 const DIRNAME = "__akanDirname";
 const FILENAME = "__akanFilename";

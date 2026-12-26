@@ -1,5 +1,5 @@
 import type { Sys } from "../command";
-import { statementsIn } from "../transforms/moduleRecord";
+import { statementsIn } from "../util/moduleRecord";
 import { ts } from "../util/typescript";
 import { getSysRoot, moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import { sourceFileFor } from "./sourceAst";

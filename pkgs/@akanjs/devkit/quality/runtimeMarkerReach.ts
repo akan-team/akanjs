@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { statementsIn } from "../transforms/moduleRecord";
+import { statementsIn } from "../util/moduleRecord";
 import { getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface RuntimeMarkerPin {

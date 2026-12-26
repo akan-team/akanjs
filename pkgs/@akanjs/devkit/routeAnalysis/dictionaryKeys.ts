@@ -1,5 +1,5 @@
 import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
-import { type ModuleStatement, statementsIn } from "../transforms/moduleRecord";
+import { type ModuleStatement, statementsIn } from "../util/moduleRecord";
 import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { DictionaryStaticKeys } from "./dictionaryConstantKeys";
 import { DictionaryKeyKinds } from "./dictionaryKeyKinds";

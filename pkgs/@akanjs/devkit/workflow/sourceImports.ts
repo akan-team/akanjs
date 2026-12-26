@@ -1,6 +1,6 @@
 import { compareImportNames, compareImportPaths } from "../templates/importOrder";
-import { statementsIn } from "../transforms/moduleRecord";
 import { lineEndAt, lineStartAt, spliceText } from "../transforms/sourceText";
+import { statementsIn } from "../util/moduleRecord";
 import { ts } from "../util/typescript";
 import { sourceFileFor } from "./sourceAst";
 

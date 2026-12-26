@@ -1,9 +1,9 @@
 import path from "node:path";
+import { ModuleRecord } from "../util/moduleRecord";
+import { isNodeModule, isUseClient } from "../util/moduleSyntax";
 import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { PackageEntry } from "./barrelAnalyzer";
-import { ModuleRecord } from "./moduleRecord";
 import { resolveModuleFile } from "./moduleResolution";
-import { isNodeModule, isUseClient } from "./moduleSyntax";
 import {
   type ObjectImportCandidate as Candidate,
   ObjectImportEdits,

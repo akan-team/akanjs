@@ -1,7 +1,7 @@
 import { tryParseRouteModuleKey } from "akanjs/common";
 import type { PageEntry } from "../artifact/implicitRootLayout";
 import { type RouteChainStage, RouteSourceValidator } from "../routeAnalysis/routeSourceValidator";
-import { statementsIn } from "../transforms/moduleRecord";
+import { statementsIn } from "../util/moduleRecord";
 import { getModifiers, parseSource, ts } from "../util/typescript";
 
 type LiteralValue = string | number | boolean | LiteralObject;

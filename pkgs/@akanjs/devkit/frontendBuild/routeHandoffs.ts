@@ -1,9 +1,9 @@
 import path from "node:path";
 import { RuntimeSource } from "../routeAnalysis/runtimeSource";
 import { RuntimeUse } from "../routeAnalysis/runtimeUse";
-import { ModuleRecord, type ModuleStatement, statementsIn } from "../transforms/moduleRecord";
-import { readModuleSource } from "../transforms/moduleSource";
 import type { RouteRuntime } from "../transforms/routeRuntime";
+import { ModuleRecord, type ModuleStatement, statementsIn } from "../util/moduleRecord";
+import { readModuleSource } from "../util/moduleSource";
 import { forEachChild, parseSource, ts } from "../util/typescript";
 
 export interface RouteHandoffRead {

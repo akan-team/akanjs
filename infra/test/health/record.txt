@@ -257,7 +257,6 @@ pkgs/@akanjs/devkit/routeAnalysis/runtimeModuleFacts.ts
 pkgs/@akanjs/devkit/transforms/browserDirnamePlugin.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/transforms/moduleSyntax.test.ts
-  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/transforms/objectModule.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/transforms/routeRuntime.ts
@@ -270,6 +269,8 @@ pkgs/@akanjs/devkit/transforms/signalDescriptors.test.ts
   waits 1 -- held when the count came in
 pkgs/@akanjs/devkit/util/boundedChild.test.ts
   clocks 1 -- held when the count came in
+pkgs/@akanjs/devkit/util/moduleSyntax.test.ts
+  clocks 1
 pkgs/@akanjs/devkit/workspace/codegenLock.test.ts
   clocks 3 -- held when the count came in
 pkgs/@akanjs/devkit/workspace/gitHooks.test.ts

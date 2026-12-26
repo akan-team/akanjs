@@ -1,6 +1,6 @@
-import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 import { readModuleSource } from "./moduleSource";
 import { importCall, importsHead, loaderFor, type NamedItem, scanLoaderFor } from "./moduleSyntax";
+import { forEachChild, parseSourceWithoutParents, ts } from "./typescript";
 
 export interface ModuleName extends NamedItem {
   /** Written as a string: `"a-b" as c`. */

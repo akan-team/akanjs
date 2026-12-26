@@ -3,8 +3,8 @@ import * as path from "node:path";
 import { Logger } from "akanjs/common";
 import ignore from "ignore";
 import type { App, Lib, Pkg } from "../command";
-import { importCall, importsHead } from "../transforms/moduleSyntax";
 import { FileSys } from "../util/fileSys";
+import { importCall, importsHead } from "../util/moduleSyntax";
 import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 import type { PackageJson, TsConfigJson } from "./types";
 
