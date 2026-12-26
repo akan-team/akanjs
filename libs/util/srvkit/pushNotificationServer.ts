@@ -62,6 +62,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   #apnsClient: ApnsClient | null = null;
   #fcmSender: FcmSender | null = null;
   readonly #fcmClient = new FcmClient();
+  static readonly #phoneProviders = new Set<string>(["apns", "fcm"]);
 
   //? Google fetches a picture from outside, so a path of the app needs its host in front.
   static webUrlOf(url: string | undefined, origin: string | null) {
@@ -268,12 +269,14 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   }
 
   /**
-   * Wakes the apps on `targets` with `data` and shows nothing. Not for what has to arrive: a phone delivers it when it
+   * Wakes the apps of the phones among `targets` with `data` and shows nothing. Not for what has to arrive: a phone delivers it when it
    * sees fit, a few times an hour at most, and an iPhone not at all once its user swiped the app away.
    */
   async sendSilent(targets: PushTarget[], push: SilentPush): Promise<PushSendResult> {
-    //? A browser shows a notice of its own for a push that brings none.
-    const phones = targets.filter(({ platform }) => platform !== "web");
+    //? A browser shows a notice of its own for a push that brings none, and Apple and Google wake no desktop app.
+    const phones = targets.filter(
+      ({ provider, platform }) => PushNotificationServer.#phoneProviders.has(provider) && platform !== "web",
+    );
     return await this.#sendAll(phones, {
       fcm: () => PushNotificationServer.silentFcmPayloadOf(push),
       apns: (client, token) => client.sendSilent(token, push),

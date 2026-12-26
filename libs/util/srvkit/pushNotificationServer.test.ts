@@ -2,7 +2,8 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as base from "akanjs/base";
 
 import { ApnsClient } from "./apnsClient";
-import { PushNotificationServer } from "./pushNotificationServer";
+import { PushNotificationServer, type PushTarget } from "./pushNotificationServer";
+import { SignalTestHarness } from "./signalTestHarness";
 
 const ok = { success: true };
 const failed = (code: string) => ({ success: false, error: { code } });
@@ -76,6 +77,27 @@ describe("PushNotificationServer.silentFcmPayloadOf", () => {
     });
     const { android } = PushNotificationServer.silentFcmPayloadOf({ data: {}, tag: "sync", expireAt: new Date(0) });
     expect(android).toEqual({ priority: "normal", ttl: 1_000, collapseKey: "sync" });
+  });
+});
+
+describe("PushNotificationServer.sendSilent", () => {
+  afterEach(() => mock.restore());
+
+  test("goes to phones alone: a browser and a desktop app count neither as sent nor as failed", async () => {
+    spyOn(SignalTestHarness, "isRunning").mockReturnValue(true);
+    const server = Object.assign(new PushNotificationServer(), { logger: { debug: () => undefined } });
+    const desktop = "akan" as string as PushTarget["provider"];
+    const targets: PushTarget[] = [
+      { token: "iphone", provider: "apns", platform: "ios" },
+      { token: "android", provider: "fcm" },
+      { token: "browser", provider: "fcm", platform: "web" },
+      { token: "mac", provider: desktop, platform: "macos" },
+    ];
+    expect(await server.sendSilent(targets, { data: { kind: "sync" } })).toEqual({
+      successCount: 2,
+      failureCount: 0,
+      invalidTokens: [],
+    });
   });
 });
 
