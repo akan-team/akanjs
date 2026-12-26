@@ -259,4 +259,47 @@ describe("CsrBundle.barrelImportsPlugin", () => {
     expect(stderr).toBe("");
     expect(stdout.trim().split("\n")).toEqual(["runtime", "store", "memo-ui", "3"]);
   });
+
+  test("a page with a text field alone carries no other field, also through an object an app copies Field into", async () => {
+    const root = await makeTempRoot();
+    const akanjs = path.resolve(import.meta.dir, "../../../akanjs");
+    const paths = { "akanjs/*": [`${akanjs}/*`], "@libs/*": ["./libs/*"] };
+    await writeText(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { paths } }));
+    await writeText(
+      path.join(root, "libs/kit/ui/Field.ts"),
+      [
+        '"use client";',
+        'import { Field as Base } from "akanjs/ui";',
+        "const Section = (props: Parameters<typeof Base>[0]) => Base(props);",
+        "export const Field = Object.assign(Section, Base, { Extra: () => null });",
+        "",
+      ].join("\n"),
+    );
+    await writeText(path.join(root, "libs/kit/ui/index.ts"), 'export { Field } from "./Field";\n');
+    const app = {
+      workspace: { workspaceRoot: root },
+      getConfig: async () => ({ barrelImports: ["akanjs/ui", "@libs/kit/ui"] }),
+      getTsConfig: async () => ({ compilerOptions: { paths } }),
+      dist: { cwdPath: path.join(root, "dist") },
+      getPublicEnv: () => ({}),
+    };
+    const fieldsOf = async (page: string) => {
+      const entry = path.join(root, "page.ts");
+      await writeText(entry, page);
+      const options = CsrBundle.options(BuildTarget.production(app as never));
+      const plugins = [...options.plugins, await CsrBundle.barrelImportsPlugin(app as never)];
+      const result = await Bun.build({ ...options, plugins, entrypoints: [entry], metafile: true });
+      const held = Object.values(result.metafile?.outputs ?? {}).flatMap(({ inputs }) =>
+        Object.entries(inputs).flatMap(([file, { bytesInOutput }]) => (bytesInOutput > 0 ? [file] : [])),
+      );
+      return held.flatMap((file) => /ui\/Field\/(\w+)\.tsx$/.exec(file)?.[1] ?? []).sort();
+    };
+
+    const drawn = ["FieldShell", "Label", "Text"];
+    expect(await fieldsOf('import { Field } from "akanjs/ui";\nconsole.info(Field.Text);\n')).toEqual(drawn);
+    expect(await fieldsOf('import { Field } from "@libs/kit/ui";\nconsole.info(Field.Text);\n')).toEqual(drawn);
+    expect(await fieldsOf('import { Field } from "akanjs/ui";\nconsole.info(Field);\n')).toEqual(
+      expect.arrayContaining([...drawn, "Collection", "DateField", "NumberField", "Relation"]),
+    );
+  }, 60_000);
 });
