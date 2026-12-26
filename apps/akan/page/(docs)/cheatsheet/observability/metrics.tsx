@@ -1702,6 +1702,30 @@ AKAN_MEMORY_GC_ON_REPORT=1`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        <code>jscObjectCount</code> tells a leak from a full cache.
+                      </strong>{" "}
+                      Memory climbs until the framework's caches are full. With the forced GC, compare the count in{" "}
+                      <code>/_akan/app/metrics</code> at a quiet hour of several days. If it always climbs, look for a{" "}
+                      <code>Map</code> or a list in the app's server code that gains an entry per visitor.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        누수와 가득 찬 캐시는 <code>jscObjectCount</code>로 구분합니다.
+                      </strong>{" "}
+                      메모리는 프레임워크의 캐시가 다 찰 때까지 늘어납니다. 강제 GC를 켜고{" "}
+                      <code>/_akan/app/metrics</code>의 값을 며칠 동안 한가한 시간에 비교하세요. 계속 커진다면, 앱의
+                      서버 코드에서 방문자마다 항목이 하나씩 느는 <code>Map</code>이나 목록을 찾아보세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>The gateway's own line is at verbose.</strong> That is below the default <code>info</code>
                       , so set <code>AKAN_PUBLIC_LOG_LEVEL=verbose</code> to see it in the console.
                     </span>
