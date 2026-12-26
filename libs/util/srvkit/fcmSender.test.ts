@@ -19,7 +19,7 @@ const account = {
   client_email: "push@shop.iam.example",
   private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString().replaceAll("\n", "\\n"),
 };
-const payload = PushNotificationServer.fcmPayloadOf({
+const payload = PushNotificationServer.buildFcmPayload({
   title: "New reply",
   body: "Mina answered",
   imageUrl: "https://example.com/a.png",
@@ -146,7 +146,7 @@ describe("FcmSender", () => {
 
   test("writes the very bytes firebase-admin 13.10.0 wrote for the same message", async () => {
     const { at, received } = await google();
-    const { android, ...rest } = PushNotificationServer.fcmPayloadOf(
+    const { android, ...rest } = PushNotificationServer.buildFcmPayload(
       { title: "새 답글", body: '네 "그림"', url: "/p", tag: "p", badge: 0, imageUrl: "https://example.com/a.png" },
       { webIcon: "/icon.png" },
     );
