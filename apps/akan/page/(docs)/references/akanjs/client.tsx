@@ -3207,14 +3207,14 @@ export class MemberStore extends store(sig.member, () => ({})) {
                     <span>
                       <strong>Sign-out swaps the token too.</strong> The <code>libs/shared</code> stores call{" "}
                       <code>setAuth</code> after sign-in, and after sign-out with the token{" "}
-                      <code>fetch.signoutUser()</code> returns.
+                      <code>fetch.signoutUser(…)</code> returns.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>로그아웃도 token을 바꿔 끼웁니다.</strong> <code>libs/shared</code>의 store는 로그인 뒤에{" "}
-                      <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser()</code>가 돌려준 token으로
-                      다시 부릅니다.
+                      <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser(…)</code>가 돌려준
+                      token으로 다시 부릅니다.
                     </span>
                   ),
                 })}

@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v4-0-1release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 4.0.1: less goes wrong in silence",
+      ko: "Akan.js 4.0.1: 말없이 틀리던 것들을 고쳤습니다",
+    },
+    desc: {
+      en: "Apps work in older browsers, a form saves what its person changed, a server outlives its database, and lists and pages are faster. Plus what to do before and after akan update.",
+      ko: "오래된 브라우저에서도 앱이 동작하고, 폼은 바꾼 것만 저장하며, 데이터베이스가 내려가도 서버가 버티고, 목록과 페이지가 빨라졌습니다. akan update 전과 후에 할 일도 함께 정리했습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Not released yet", ko: "아직 배포 전" },
+    image: "/akanjsImage/diagrams/runtime-gateway.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v4-0release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {

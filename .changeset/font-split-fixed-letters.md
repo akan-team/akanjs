@@ -6,9 +6,9 @@
 
 A font can be split so that a page first fetches the letters it is likely to show. With `split: "auto"` and
 `subsets: ["latin", "ks-x-1001"]` in `.fonts([...])`, the first file, the only one preloaded, holds Latin, the 1,200
-most common Hangul letters, single jamo and common symbols. The rest of `subsets` is cut into the next 400 Hangul
-letters, the other Hangul, symbols, kana with full-width forms, and Han letters 500 at a time. A browser fetches one of
-those files once a page shows one of its letters. The build writes the `unicode-range` of each, and warns where nothing
+most common Hangul letters, those of menus, dates, shops and settings among them, single jamo and common symbols. The
+rest of `subsets` is cut into the next 400 Hangul letters, the other Hangul, symbols, kana with full-width forms, and
+Han letters 500 at a time. A browser fetches one of those files once a page shows one of its letters. The build writes the `unicode-range` of each, and warns where nothing
 is left to split.
 
 The letters come from a fixed list and not from the app's source, so a change of the app's text renames no file and a

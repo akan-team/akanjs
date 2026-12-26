@@ -2,7 +2,7 @@
 "akanjs": patch
 ---
 
-Servers that start together no longer stop each other's index builds on Postgres.
+Servers of this version that start together no longer stop each other's index builds on Postgres.
 
 When a deployed app gains an index on a table with rows, each server that starts builds it with `CREATE INDEX
 CONCURRENTLY`, one server at a time. The others waited for their turn inside a statement, and the build waits for every
