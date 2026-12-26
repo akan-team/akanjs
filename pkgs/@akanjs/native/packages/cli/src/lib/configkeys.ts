@@ -23,6 +23,7 @@ const KNOWN: Shape = {
   usageDescriptions: true,
   privacy: { tracking: true, trackingDomains: true, collectedDataTypes: true, accessedApis: true },
   permissions: { camera: true, microphone: true, location: true, speech: true },
+  localNetwork: { access: true, services: true },
   updates: {
     url: true,
     publicKey: true,

@@ -1,4 +1,7 @@
 import { forEachChild, ts } from "../util/typescript";
+import { Expressions } from "./expressions";
+import { LocalNames } from "./localNames";
+import { type RefusalTerm, RefusalTerms } from "./refusalTerms";
 import { RunOrder } from "./runOrder";
 
 /** One use of a field, or of a method of the document that uses it. */
@@ -18,14 +21,40 @@ export interface GivenField {
   value: ValuePath;
 }
 
+/** With which values of a field, or answer of a method of the document, the code refuses. */
+export interface RefusedWhen {
+  name: string;
+  values: string[] | null;
+  /** The answer, where the name is a method's. */
+  answer: boolean | null;
+  isOfList: boolean;
+}
+
 export interface FieldCheck extends FieldUse {
   /** The value it is compared with. */
   equals: ValuePath | null;
+  refusedWhen: RefusedWhen;
+  /** What all holds where it refuses, itself included. */
+  together: RefusedWhen[];
+}
+
+/** `given` is made of nothing but what the caller gave; `made` of the document, or of what the code read or waited for. */
+export type WrittenValue =
+  | { is: "literal"; text: string }
+  | { is: "time" }
+  | { is: "given"; path: ValuePath | null }
+  | { is: "made" };
+
+export interface WrittenField {
+  field: string;
+  value: WrittenValue;
 }
 
 export interface DocumentCall extends FieldUse {
   /** What the caller names a value of the called method. */
   valueOf: (value: ValuePath) => ValuePath | null;
+  /** What a value the called method writes is to its caller. */
+  writtenBy: (value: WrittenValue) => WrittenValue;
 }
 
 export interface FieldChanges {
@@ -38,6 +67,7 @@ export interface FieldChanges {
   remakes: FieldUse[];
   /** Written with a value as the code was given it. */
   given: GivenField[];
+  sets: WrittenField[];
   calls: DocumentCall[];
 }
 
@@ -59,6 +89,13 @@ interface FieldWrite {
   value: ts.Expression | null;
 }
 
+/** The `branch` runs where the condition is `isTrue`. */
+interface Condition {
+  node: ts.Expression;
+  isTrue: boolean;
+  branch: ts.Statement;
+}
+
 /** A `copy` holds the field's value as it was, a `made` one a value built out of it. */
 type FieldAlias = FieldPlace & { is: "field" | "copy" | "made" };
 
@@ -72,47 +109,26 @@ export class DocumentChanges {
     ts.SyntaxKind.BarBarEqualsToken,
     ts.SyntaxKind.AmpersandAmpersandEqualsToken,
   ]);
-  static readonly #either = new Set([
-    ts.SyntaxKind.QuestionQuestionToken,
-    ts.SyntaxKind.BarBarToken,
-    ts.SyntaxKind.AmpersandAmpersandToken,
-  ]);
-  static readonly #equals = new Set([
-    ts.SyntaxKind.EqualsEqualsToken,
-    ts.SyntaxKind.EqualsEqualsEqualsToken,
-    ts.SyntaxKind.ExclamationEqualsToken,
-    ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ]);
   readonly #scope: ts.Node;
+  readonly #path: readonly ts.Node[];
   readonly #isDocument: (node: ts.Expression) => boolean;
   readonly #aliases = new Map<string, FieldAlias>();
-  readonly #values = new Map<string, ValuePath>();
   readonly #writes: FieldWrite[] = [];
   readonly #calls: { node: ts.CallExpression; name: ts.MemberName }[] = [];
-  readonly #checks: ts.Expression[] = [];
+  readonly #checks: Condition[] = [];
+  readonly #gates: Condition[] = [];
   readonly #returns: ts.ReturnStatement[] = [];
+  readonly #names: LocalNames;
+  readonly #terms = new RefusalTerms((name) => this.#names.conditionOf(name));
 
-  constructor(scope: ts.Node, isDocument: (node: ts.Expression) => boolean) {
+  /** `path` holds the code that asks for this one, so that helpers which call each other end. */
+  constructor(scope: ts.Node, isDocument: (node: ts.Expression) => boolean, path: readonly ts.Node[] = []) {
     this.#scope = scope;
     this.#isDocument = isDocument;
+    this.#path = [...path, scope];
+    this.#names = new LocalNames(scope);
     this.#collectAliases(scope);
     this.#collectChanges(scope);
-  }
-
-  static unwrap(node: ts.Expression): ts.Expression {
-    return ts.isParenthesizedExpression(node) ||
-      ts.isAwaitExpression(node) ||
-      ts.isNonNullExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node)
-      ? DocumentChanges.unwrap(node.expression)
-      : node;
-  }
-
-  static isAssignment(node: ts.Node): node is ts.BinaryExpression {
-    if (!ts.isBinaryExpression(node)) return false;
-    const { kind } = node.operatorToken;
-    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
   }
 
   static isInPlace(method: string) {
@@ -128,8 +144,42 @@ export class DocumentChanges {
     ]);
   }
 
+  /** With which values of the fields alone it answers `isTrue`, where all it does is to answer. */
+  answeredWith(isTrue: boolean) {
+    const { body } = this.#scope as ts.MethodDeclaration;
+    const [only, ...more] = body?.statements ?? [];
+    if (!only || more.length || !ts.isReturnStatement(only) || !only.expression) return new Map<string, string[]>();
+    const [first = new Map<string, string[]>(), ...others] = this.#terms
+      .waysOf(only.expression, isTrue)
+      .map(
+        (terms) =>
+          new Map(
+            this.#readsOf(terms).flatMap(({ name, refusedWhen: { values } }) => (values ? [[name, values]] : [])),
+          ),
+      );
+    return new Map(
+      [...first]
+        .filter(([name]) => others.every((way) => way.has(name)))
+        .map(([name, values]) => [name, [...values, ...others.flatMap((way) => way.get(name) ?? [])]]),
+    );
+  }
+
   all() {
     return this.#changesOf(() => true);
+  }
+
+  /** The conditions of the branches `isMeant` picks, each with the values that keep the code out of it. */
+  gates(isMeant: (branch: ts.Statement) => boolean): FieldChanges {
+    const gates = this.#gates.filter(({ branch }) => isMeant(branch));
+    return { ...this.all(), checks: gates.flatMap(({ node, isTrue }) => this.#checksIn(node, !isTrue)) };
+  }
+
+  before(node: ts.Node) {
+    return this.#changesOf((one) => one.end <= node.getStart());
+  }
+
+  after(node: ts.Node) {
+    return this.#changesOf((one) => one.getStart() >= node.end);
   }
 
   /** What this one expression does, not what stands inside it. */
@@ -142,23 +192,22 @@ export class DocumentChanges {
     const reads = isMeant(this.#scope) ? this.#readsIn(this.#scope) : [];
     return {
       reads: new Set(reads.map(({ name }) => name)),
-      checks: this.#checks.filter(isMeant).flatMap((condition) =>
-        this.#readsIn(condition).map(({ name, node, since }) => ({
-          ...this.#useOf(name, since),
-          equals: this.#comparedWith(node),
-        })),
-      ),
+      checks: this.#checks
+        .filter(({ node }) => isMeant(node))
+        .flatMap(({ node, isTrue }) => this.#checksIn(node, isTrue)),
       writes: new Set(writes.map(({ field }) => field)),
       remakes: writes.flatMap(({ field, from }) => (from ? this.#useOf(field, from) : [])),
       given: writes.flatMap(({ field, value: written }) => {
-        const value = written && this.#valueOf(written);
+        const value = written && this.#names.callersValue(written);
         return value ? { field, value } : [];
       }),
+      sets: writes.map(({ field, value }) => ({ field, value: value ? this.#writtenAs(value) : { is: "made" } })),
       calls: this.#calls
         .filter(({ node }) => isMeant(node))
         .map(({ node, name }) => ({
           ...this.#useOf(name.text, name),
           valueOf: (value) => this.#valueGiven(node, value),
+          writtenBy: (value) => this.#writtenBy(node, value),
         })),
     };
   }
@@ -182,21 +231,52 @@ export class DocumentChanges {
     };
   }
 
+  #checksIn(condition: ts.Expression, isTrue: boolean): FieldCheck[] {
+    return this.#terms.waysOf(condition, isTrue).flatMap((terms) => {
+      const reads = this.#readsOf(terms);
+      return reads.map(({ name, node, since, refusedWhen }) => ({
+        ...this.#useOf(name, since),
+        equals: this.#comparedWith(node),
+        refusedWhen,
+        together: reads.map((read) => read.refusedWhen),
+      }));
+    });
+  }
+
+  #readsOf(terms: RefusalTerm[]) {
+    return terms.flatMap((term) => {
+      const asked = Expressions.unwrap(term.node);
+      const { isTrue, isOfList } = term;
+      return this.#readsIn(term.node).map((read) => {
+        const isAnswer = asked === read.node || (ts.isCallExpression(asked) && asked.expression === read.node);
+        const refusedWhen: RefusedWhen = {
+          name: read.name,
+          values: read.isWhole ? RefusalTerms.valuesOf(term, read.node) : null,
+          answer: isAnswer ? isTrue : null,
+          isOfList,
+        };
+        return { ...read, refusedWhen };
+      });
+    });
+  }
+
+  //* `order.image?.id !== image.id` and `order.at.isSame(at)` ask whether the new value differs, as `!==` does.
   #comparedWith(read: ts.Expression) {
-    const { parent } = read;
-    if (!ts.isBinaryExpression(parent) || !DocumentChanges.#equals.has(parent.operatorToken.kind)) return null;
-    return this.#valueOf(parent.left === read ? parent.right : parent.left);
+    const keys: string[] = [];
+    let node = read;
+    for (; ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node; node = node.parent)
+      keys.push(node.parent.name.text);
+    const { parent } = node;
+    if (keys.length === 1 && keys[0] === "isSame" && ts.isCallExpression(parent) && parent.arguments[0])
+      return this.#names.callersValue(parent.arguments[0]);
+    if (Expressions.equalityOf(parent) === null || !ts.isBinaryExpression(parent)) return null;
+    const value = this.#names.callersValue(parent.left === node ? parent.right : parent.left);
+    const isOfKey = keys.length > 0 && value?.endsWith(`.${keys.join(".")}`);
+    if (isOfKey) return value?.slice(0, -keys.join(".").length - 1) ?? null;
+    return keys.length === 0 || (keys.length === 1 && keys[0] === "id") ? value : null;
   }
 
-  //* A literal is no value here: `status === "paid"` before `status = "paid"` keeps a step from being taken twice.
-  #valueOf(expression: ts.Expression): ValuePath | null {
-    const node = DocumentChanges.unwrap(expression);
-    if (ts.isIdentifier(node)) return this.#values.get(node.text) ?? null;
-    const holder = ts.isPropertyAccessExpression(node) ? this.#valueOf(node.expression) : null;
-    return holder && ts.isPropertyAccessExpression(node) ? `${holder}.${node.name.text}` : null;
-  }
-
-  #valueGiven(call: ts.CallExpression, value: ValuePath) {
+  #argumentAt(call: ts.CallExpression, value: ValuePath) {
     const [parameter = "", ...keys] = value.split(".");
     let given: ts.Expression | undefined = /^\d+$/.test(parameter) ? call.arguments[Number(parameter)] : undefined;
     while (given && keys.length && ts.isObjectLiteralExpression(given)) {
@@ -206,8 +286,61 @@ export class DocumentChanges {
       );
       given = property && DocumentChanges.#valueIn(property);
     }
-    const found = given && this.#valueOf(given);
+    return { given, keys };
+  }
+
+  #valueGiven(call: ts.CallExpression, value: ValuePath) {
+    const { given, keys } = this.#argumentAt(call, value);
+    const found = given && this.#names.callersValue(given);
     return found ? [found, ...keys].join(".") : null;
+  }
+
+  #writtenBy(call: ts.CallExpression, value: WrittenValue): WrittenValue {
+    if (value.is !== "given") return value;
+    if (!value.path) {
+      const kinds = call.arguments.map((one) => this.#writtenAs(one).is);
+      return kinds.includes("given") && !kinds.includes("made") ? value : { is: "made" };
+    }
+    const { given, keys } = this.#argumentAt(call, value.path);
+    const written: WrittenValue = given ? this.#writtenAs(given) : { is: "made" };
+    if (!keys.length) return written;
+    return written.is === "given" ? { is: "given", path: this.#valueGiven(call, value.path) } : { is: "made" };
+  }
+
+  #writtenAs(expression: ts.Expression, seen: ts.Node[] = []): WrittenValue {
+    const literal = Expressions.literalOf(expression);
+    if (literal !== null) return { is: "literal", text: literal };
+    if (Expressions.isTimeNow(expression)) return { is: "time" };
+    const path = this.#names.valueOf(expression);
+    if (path && DocumentChanges.#isOfParameter(path)) return { is: "given", path };
+    const node = Expressions.unwrap(expression);
+    const origin = ts.isIdentifier(node) ? this.#names.originOf(node.text) : undefined;
+    if (origin?.from && origin.isWhole && !seen.includes(node)) return this.#writtenAs(origin.from, [...seen, node]);
+    return this.#isGiven(expression) ? { is: "given", path: null } : { is: "made" };
+  }
+
+  static #isOfParameter(path: ValuePath) {
+    return /^\d/.test(path);
+  }
+
+  #isGiven(expression: ts.Expression, seen: ts.Node[] = []): boolean {
+    let isGiven = false;
+    let isMade = false;
+    const visit = (node: ts.Node) => {
+      if (ts.isAwaitExpression(node) || node.kind === ts.SyntaxKind.ThisKeyword) isMade = true;
+      else if (ts.isIdentifier(node) && !DocumentChanges.#isName(node)) {
+        const path = this.#names.valueOf(node);
+        const origin = this.#names.originOf(node.text);
+        if (this.#isDocument(node) || this.#aliases.has(node.text)) isMade = true;
+        else if (path && DocumentChanges.#isOfParameter(path)) isGiven = true;
+        else if (origin?.from && !seen.includes(origin.from) && this.#isGiven(origin.from, [...seen, origin.from]))
+          isGiven = true;
+        else if (origin) isMade = true;
+      }
+      if (!isMade) forEachChild(node, visit);
+    };
+    visit(expression);
+    return isGiven && !isMade;
   }
 
   static #valueIn(property: ts.ObjectLiteralElementLike): ts.Expression | undefined {
@@ -221,11 +354,16 @@ export class DocumentChanges {
         const isStep = [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator);
         const place = isStep ? this.#placeOf(node.operand) : null;
         if (place) this.#remade(node, place);
-      } else if (DocumentChanges.isAssignment(node)) this.#collectAssignment(node);
+      } else if (Expressions.isAssignment(node)) this.#collectAssignment(node);
       else if (ts.isCallExpression(node)) this.#collectCall(node);
       else if (ts.isIfStatement(node)) {
-        if ([node.thenStatement, node.elseStatement].some((branch) => branch && DocumentChanges.#refuses(branch)))
-          this.#checks.push(node.expression);
+        for (const branch of [node.thenStatement, node.elseStatement])
+          if (branch)
+            (DocumentChanges.#refuses(branch) ? this.#checks : this.#gates).push({
+              node: node.expression,
+              isTrue: branch === node.thenStatement,
+              branch,
+            });
       } else if (ts.isReturnStatement(node) && !isNested) this.#returns.push(node);
       forEachChild(node, (child) => visit(child, isNested || (node !== scope && ts.isFunctionLike(node))));
     };
@@ -265,12 +403,61 @@ export class DocumentChanges {
       return;
     }
     const [values] = node.arguments;
-    for (const property of values && ts.isObjectLiteralExpression(values) ? values.properties : [null]) {
+    if (values) this.#collectSet(node, values);
+  }
+
+  #collectSet(node: ts.CallExpression, given: ts.Expression) {
+    const values = Expressions.unwrap(given);
+    if (ts.isConditionalExpression(values)) {
+      this.#collectSet(node, values.whenTrue);
+      this.#collectSet(node, values.whenFalse);
+      return;
+    }
+    const helper = this.#helperIn(values);
+    if (helper) {
+      for (const { field, isMade } of helper.answeredFields)
+        this.#writes.push({ node, field, isWhole: field !== "*", from: isMade ? values : null, value: values });
+      return;
+    }
+    for (const property of ts.isObjectLiteralExpression(values) ? values.properties : [null]) {
       const key = property?.name;
       const field = key && (ts.isIdentifier(key) || ts.isStringLiteral(key)) ? key.text : "*";
       const value = (property && DocumentChanges.#valueIn(property)) ?? null;
       this.#writes.push({ node, field, isWhole: field !== "*", from: value && this.#madeFrom(value, field), value });
     }
+  }
+
+  //* `Order.added(this, item)` of the class itself: what it is given as the document is read as the document is here.
+  #helperIn(call: ts.Expression) {
+    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return null;
+    const index = call.arguments.findIndex((one) => this.#isDocument(one));
+    const { expression: receiver, name } = call.expression;
+    const cls = ts.findAncestor(this.#scope, ts.isClassLike);
+    const isOwn = receiver.kind === ts.SyntaxKind.ThisKeyword || receiver.getText() === cls?.name?.text;
+    if (index < 0 || !cls || !isOwn) return null;
+    const helper = cls.members.find(
+      (one): one is ts.MethodDeclaration => ts.isMethodDeclaration(one) && one.name.getText() === name.text,
+    );
+    const given = helper?.parameters[index]?.name;
+    if (!helper || !given || !ts.isIdentifier(given) || this.#path.includes(helper)) return null;
+    return new DocumentChanges(helper, (node) => ts.isIdentifier(node) && node.text === given.text, this.#path);
+  }
+
+  /** The fields of the objects it answers, and whether each is made from the document's old value of it. */
+  get answeredFields() {
+    return this.#returns.flatMap(({ expression }) => {
+      const values = expression && Expressions.unwrap(expression);
+      if (!values || !ts.isObjectLiteralExpression(values)) return [{ field: "*", isMade: false }];
+      return values.properties.map((property) => {
+        const field = property.name && ts.isIdentifier(property.name) ? property.name.text : "*";
+        const value = DocumentChanges.#valueIn(property);
+        return { field, isMade: !!value && !!this.#madeFrom(value, field) };
+      });
+    });
+  }
+
+  isAnswerMadeFrom(field: string) {
+    return this.#returns.some(({ expression }) => !!expression && !!this.#madeFrom(expression, field));
   }
 
   //* A service answers `null` or `false` for what is not allowed; a bare `return` or the document says there is no need.
@@ -284,9 +471,6 @@ export class DocumentChanges {
 
   #collectAliases(scope: ts.Node) {
     const visit = (node: ts.Node) => {
-      if (ts.isParameter(node) && node.parent === scope && ts.isFunctionLike(scope))
-        this.#nameValues(node.name, `${scope.parameters.indexOf(node)}`);
-      else if (ts.isVariableDeclaration(node) || ts.isParameter(node)) this.#nameValues(node.name, null);
       if (ts.isVariableDeclaration(node) && node.initializer) this.#aliasDeclared(node.name, node.initializer);
       else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer))
         this.#aliasElement(node.initializer.declarations[0]?.name, node.expression);
@@ -302,19 +486,6 @@ export class DocumentChanges {
       forEachChild(node, visit);
     };
     visit(scope);
-  }
-
-  #nameValues(name: ts.BindingName, value: ValuePath | null) {
-    if (ts.isIdentifier(name)) {
-      if (!this.#values.has(name.text)) this.#values.set(name.text, value ?? name.text);
-      return;
-    }
-    for (const element of name.elements) {
-      if (!ts.isBindingElement(element)) continue;
-      const key = element.propertyName ?? element.name;
-      const isKeyed = ts.isObjectBindingPattern(name) && !element.dotDotDotToken && ts.isIdentifier(key);
-      this.#nameValues(element.name, value !== null && isKeyed ? `${value}.${key.text}` : null);
-    }
   }
 
   #aliasElement(name: ts.BindingName | undefined, list: ts.Expression) {
@@ -353,7 +524,7 @@ export class DocumentChanges {
   }
 
   #placeOf(expression: ts.Expression): FieldPlace | null {
-    const node = DocumentChanges.unwrap(expression);
+    const node = Expressions.unwrap(expression);
     if (ts.isIdentifier(node)) {
       const alias = this.#aliases.get(node.text);
       return alias?.is === "field" ? alias : null;
@@ -376,9 +547,10 @@ export class DocumentChanges {
 
   #fieldRead(node: ts.Expression) {
     if (ts.isPropertyAccessExpression(node) && this.#isDocument(node.expression))
-      return { name: node.name.text, node, since: node };
+      return { name: node.name.text, node, since: node, isWhole: true };
     const alias = ts.isIdentifier(node) && !DocumentChanges.#isName(node) ? this.#aliases.get(node.text) : null;
-    return alias ? { name: alias.field, node, since: alias.since } : null;
+    if (!alias) return null;
+    return { name: alias.field, node, since: alias.since, isWhole: alias.is === "field" && alias.at === "whole" };
   }
 
   static #isName(node: ts.Identifier) {
@@ -392,7 +564,7 @@ export class DocumentChanges {
   }
 
   #readsIn(root: ts.Node) {
-    const reads: { name: string; node: ts.Expression; since: ts.Node }[] = [];
+    const reads: { name: string; node: ts.Expression; since: ts.Node; isWhole: boolean }[] = [];
     const visit = (node: ts.Node) => {
       const read = ts.isExpression(node) ? this.#fieldRead(node) : null;
       if (read) reads.push(read);
@@ -402,22 +574,26 @@ export class DocumentChanges {
     return reads;
   }
 
-  #madeFrom(value: ts.Expression, field: string) {
-    return this.#readsIn(value).find(({ name, node }) => name === field && !this.#isKept(node, value))?.since ?? null;
+  #madeFrom(value: ts.Expression, field: string): ts.Node | null {
+    const read = this.#readsIn(value).find(({ name, node }) => name === field && !this.#isKept(node, value));
+    if (read) return read.since;
+    const helper = this.#helperIn(Expressions.unwrap(value));
+    return helper?.isAnswerMadeFrom(field) ? value : null;
   }
 
-  //? `this.x ?? now` and `isNew ? now : this.x` leave the old value as it is, and a condition only looks at it.
+  //? `this.x ?? now` and `isNew ? now : this.x` leave the old value as it is; `this.x === next ? "" : next` turns it.
   #isKept(read: ts.Expression, value: ts.Expression) {
     let isWhole = !ts.isIdentifier(read) || this.#aliases.get(read.text)?.is !== "made";
     for (let node: ts.Node = read; node !== value; node = node.parent) {
       const { parent } = node;
-      if (ts.isConditionalExpression(parent) && parent.condition === node) return true;
+      if (ts.isConditionalExpression(parent) && parent.condition === node)
+        return [parent.whenTrue, parent.whenFalse].some((one) => Expressions.unwrap(one).getText() === read.getText());
       const isEither =
         ts.isParenthesizedExpression(parent) ||
         ts.isAsExpression(parent) ||
         ts.isNonNullExpression(parent) ||
         ts.isConditionalExpression(parent) ||
-        (ts.isBinaryExpression(parent) && DocumentChanges.#either.has(parent.operatorToken.kind));
+        (ts.isBinaryExpression(parent) && Expressions.isEither(parent));
       if (!isEither) isWhole = false;
     }
     return isWhole;

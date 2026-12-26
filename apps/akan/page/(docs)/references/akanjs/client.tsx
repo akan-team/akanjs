@@ -231,6 +231,13 @@ export default page()
         }),
       },
       {
+        name: "getFullPath(withLang?)",
+        desc: l.trans({
+          en: "The current route with the locale and basePath, as `/en/office/docs/7`. `false` leaves the locale out. Browser only.",
+          ko: "locale과 basePath를 붙인 현재 route입니다(예: `/en/office/docs/7`). `false`를 넘기면 locale을 뺍니다. 브라우저에서만 됩니다.",
+        }),
+      },
+      {
         name: "getDestination()",
         desc: l.trans({
           en: "Where the app is going, or is: a `PendingLocation`. Add a query value to its `href`, never to `getPath()`.",
@@ -790,8 +797,8 @@ export default page()
         type: "string",
         default: l.trans({ en: "the link's leading routes", ko: "링크 앞쪽 경로의 route" }),
         desc: l.trans({
-          en: "The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. On a layout, it covers every page below.",
-          ko: "딥링크가 뒤에 아무것도 없이 네이티브 앱을 이 페이지로 열 때 그 밑에 깔 화면입니다. 링크의 param으로 채우는 route 패턴(`/org/:orgId`)이며, 그 화면의 `stackOn`이 이어집니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
+          en: "The screen a native app's deep link lays under the page with nothing behind it: a route pattern taking the link's params (`/org/:orgId`), whose `stackOn` chains on. It is drawn once the visitor goes back to it. On a layout, it covers every page below.",
+          ko: "딥링크가 뒤에 아무것도 없이 네이티브 앱을 이 페이지로 열 때 그 밑에 깔 화면입니다. 링크의 param으로 채우는 route 패턴(`/org/:orgId`)이며, 그 화면의 `stackOn`이 이어집니다. 사용자가 그 화면으로 돌아갈 때 그려집니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
         }),
       },
       {
@@ -1555,10 +1562,10 @@ export class ProjectStore extends store(sig.project, () => ({
                       <strong>
                         <code>shallow</code> keeps the page.
                       </strong>{" "}
-                      An SSR push or replace that keeps the path writes the URL and the store's search params without
-                      asking the server, as do back and forward between them. Client components see it at once, a server
-                      component's <code>.search()</code> at the next full navigation. A new path, one still loading and
-                      a CSR app navigate normally.
+                      An SSR move that keeps the path writes the URL and the store's search params without asking the
+                      server, back and forward included. Client components see it at once, a server{" "}
+                      <code>.search()</code> at the next full navigation. A new path, one loading and a CSR app navigate
+                      normally. A shallow <code>replace</code> stops no other move.
                     </span>
                   ),
                   ko: (
@@ -1569,7 +1576,8 @@ export class ProjectStore extends store(sig.project, () => ({
                       SSR 페이지에서 경로가 같은 push·replace는 서버에 페이지를 묻지 않고 URL과 store의 search param만
                       바꾸며, 그런 항목 사이의 뒤로·앞으로 가기도 그대로 shallow입니다. 클라이언트 컴포넌트는 바로 보고,
                       서버 컴포넌트의 <code>.search()</code>는 다음 전체 이동 때 봅니다. 경로가 다르거나, CSR 앱이거나,
-                      같은 경로의 페이지를 아직 불러오는 중이면 평소처럼 이동합니다.
+                      같은 경로의 페이지를 아직 불러오는 중이면 평소처럼 이동합니다. shallow <code>replace</code>는 이미
+                      열리고 있는 다른 페이지를 멈추지 않습니다.
                     </span>
                   ),
                 })}

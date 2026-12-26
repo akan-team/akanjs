@@ -193,8 +193,12 @@ describe("the counters of a live list", () => {
     await pass(soon);
     check("Milk");
     await import("./liveCounters");
-    //? The store waits for the same file: how many turns later it goes on to read is the loader's to say, not a clock's.
-    for (let turn = 0; turn < 100 && counted()[0] !== 2; turn += 1) await pass(100);
+    //? The store waits for the same file: when it goes on to read is the loader's to say, and the test's clock is not real,
+    //? so each turn reads a file, which takes real time.
+    for (const end = Bun.nanoseconds() + 5e9; counted()[0] !== 2 && Bun.nanoseconds() < end;) {
+      await Bun.file(import.meta.path).text();
+      await pass(10);
+    }
     expect(counted()).toEqual([2, 4]);
   });
 

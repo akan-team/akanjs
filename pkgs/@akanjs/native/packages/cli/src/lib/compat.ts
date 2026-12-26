@@ -129,7 +129,11 @@ export function nativeApi(
     platform,
     plugins,
     acl: acl ? comparedAcl(acl, compared) : null,
-    permissions: Object.keys(project.config.permissions).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    permissions: [
+      ...Object.keys(project.config.permissions),
+      ...(project.config.localNetwork?.access ? ["local-network"] : []),
+      ...(project.config.localNetwork?.services ?? []).map((type) => `local-network ${type}`),
+    ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     deepLinks: [...project.config.deepLinks.schemes].sort(),
   };
 }

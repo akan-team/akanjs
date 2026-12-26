@@ -267,6 +267,7 @@ export function writeDesktopResources(
       frameless: config.desktop.window.frameless,
       // Windows and Linux register them at startup (packages/desktop/src/deeplinks.ts); macOS has Info.plist.
       deepLinks: config.deepLinks.schemes,
+      localServices: config.localNetwork?.services,
       // L0: schemes the app adds to what links and the opener may hand to the OS.
       externalSchemes: config.security?.shell?.externalSchemes ?? [],
       // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.

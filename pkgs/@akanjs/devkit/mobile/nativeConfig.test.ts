@@ -344,6 +344,27 @@ describe("NativeConfig.build", () => {
     expect(build()).toBeUndefined();
   });
 
+  test("localNetwork reaches the runtime, and access or services bring its plugin", () => {
+    const build = (localNetwork?: AkanNativeTarget["localNetwork"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(localNetwork ? { localNetwork } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+      }).config;
+    const config = build({ access: true });
+    expect(config.localNetwork).toEqual({ access: true });
+    expect(config.plugins).toContain("local-network");
+    expect(config.capabilities?.[0]?.permissions).toContain("local-network:default");
+    expect(build({ services: ["_ipp._tcp"] }).localNetwork).toEqual({ services: ["_ipp._tcp"] });
+    expect(build({ services: ["_ipp._tcp"] }).plugins).toContain("local-network");
+    expect(build()).not.toHaveProperty("localNetwork");
+    expect(build().plugins).not.toContain("local-network");
+    expect(build({ access: false }).plugins).not.toContain("local-network");
+  });
+
   test("widgets reach the runtime with the widget plugin, which ships only then", () => {
     const build = (widgets?: AkanNativeTarget["widgets"]) =>
       NativeConfig.build({

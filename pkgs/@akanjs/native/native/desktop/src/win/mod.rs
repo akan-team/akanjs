@@ -24,6 +24,7 @@ pub mod notify;
 pub mod open;
 pub mod power;
 mod print;
+mod print_file;
 pub mod registry;
 mod review;
 mod screen;

@@ -1,7 +1,15 @@
 import { capitalize } from "akanjs/common";
 import { modulePathOf, moduleRoleFileOf } from "akanjs/common/moduleConvention.ts";
 import { forEachChild, ts } from "../util/typescript";
-import { DocumentChanges, type FieldChanges, type GivenField, type ValuePath } from "./documentChanges";
+import {
+  DocumentChanges,
+  type FieldChanges,
+  type GivenField,
+  type RefusedWhen,
+  type ValuePath,
+  type WrittenField,
+} from "./documentChanges";
+import { Expressions } from "./expressions";
 import type { SourceFileInfo } from "./qualityScanner";
 import { getLine } from "./sourceDeclarations";
 
@@ -14,15 +22,30 @@ export interface DocumentMethod extends FieldChanges {
   isAsync: boolean;
   /** The fields that surely have a new value after it, and the methods it surely ran. */
   replaced: Set<string>;
+  /** With which values of its fields alone it answers `true` and `false`. */
+  answered: { [answer in "true" | "false"]: ReadonlyMap<string, string[]> };
 }
 
-interface CheckedField {
+export interface RefusedField {
+  field: string;
+  /** The only values of the field it refuses. */
+  values: string[];
+  isOfList: boolean;
+}
+
+export interface CheckedField {
   field: string;
   equals: ValuePath | null;
   /** The fields written after the check. */
   writtenAfter: ReadonlySet<string>;
   /** Checked by a method that the code calls, not by itself. */
   isCalled: boolean;
+  /** The only values of the field it refuses, `null` where the source does not say. */
+  refused: string[] | null;
+  /** What else holds where it refuses, the field itself included. */
+  together: RefusedField[];
+  /** Whether it is asked of the rows of a list, and so of others than the saved one. */
+  isOfList: boolean;
 }
 
 /** What a piece of code does together with the methods of the document it calls. */
@@ -31,6 +54,7 @@ export interface WholeChanges {
   writes: Set<string>;
   remakes: Set<string>;
   given: GivenField[];
+  sets: WrittenField[];
 }
 
 interface ModelClass {
@@ -38,6 +62,8 @@ interface ModelClass {
   owner: string;
   methods: Map<string, DocumentMethod>;
   filterKeys: string[];
+  /** What the rows of each unique index have in common: `{ status: "live" }` of one with that `where`. */
+  uniqueWhere: Map<string, string>[];
   extendsLibs: boolean;
 }
 
@@ -59,6 +85,10 @@ export class DocumentModel {
     return new Set(this.#classes.flatMap(({ methods }) => [...methods.values()].flatMap(({ writes }) => [...writes])));
   }
 
+  isUniqueWhere(field: string, value: string) {
+    return this.#classes.some(({ uniqueWhere }) => uniqueWhere.some((where) => where.get(field) === value));
+  }
+
   method(name: string) {
     return this.#classes.flatMap(({ methods }) => methods.get(name) ?? []).at(0) ?? null;
   }
@@ -70,40 +100,59 @@ export class DocumentModel {
     return answers === "this" || (!!answers && this.isChained(answers, seen.add(name)));
   }
 
+  reachedBy(name: string, seen = new Set<string>()): Set<string> {
+    if (!seen.has(name)) for (const call of this.method(name)?.calls ?? []) this.reachedBy(call.name, seen.add(name));
+    return seen.add(name);
+  }
+
   changesOf(name: string, callers: readonly string[] = []): WholeChanges {
     const known = this.#changes.get(name);
     if (known) return known;
     const method = this.method(name);
     const changes = method
       ? this.wholeOf(method, [...callers, name])
-      : { checks: [], writes: new Set<string>(), remakes: new Set<string>(), given: [] };
+      : { checks: [], writes: new Set<string>(), remakes: new Set<string>(), given: [], sets: [] };
     if (!callers.length) this.#changes.set(name, changes);
     return changes;
   }
 
-  wholeOf({ checks, writes, remakes, given, calls }: FieldChanges, callers: readonly string[] = []): WholeChanges {
+  wholeOf(
+    { checks, writes, remakes, given, sets, calls }: FieldChanges,
+    callers: readonly string[] = [],
+  ): WholeChanges {
     const whole: WholeChanges = {
-      checks: checks.flatMap(({ name, after, before, equals }) => {
+      checks: checks.flatMap(({ name, after, before, equals, refusedWhen, together }) => {
         const [replaced, writtenAfter] = [this.#fieldsBy("replaced", after), this.#fieldsBy("writes", before)];
+        const refused = this.#refusedBy(refusedWhen);
         return [...this.#fieldsBy("reads", [name])]
           .filter((field) => !replaced.has(field))
-          .map((field) => ({ field, equals: field === name ? equals : null, writtenAfter, isCalled: false }));
+          .map((field) => ({
+            field,
+            equals: field === name ? equals : null,
+            writtenAfter,
+            isCalled: false,
+            refused: refused.find((one) => one.field === field)?.values ?? null,
+            together: together.flatMap((one) => this.#refusedBy(one)).filter((one) => !replaced.has(one.field)),
+            isOfList: refusedWhen.isOfList,
+          }));
       }),
       writes: new Set(writes),
       remakes: new Set(remakes.flatMap(({ name, after }) => (this.#fieldsBy("replaced", after).has(name) ? [] : name))),
       given: [...given],
+      sets: [...sets],
     };
-    for (const { name, after, before, valueOf } of calls) {
+    for (const { name, after, before, valueOf, writtenBy } of calls) {
       if (callers.includes(name) || !this.method(name)) continue;
       const inner = this.changesOf(name, callers);
       const [replaced, later] = [this.#fieldsBy("replaced", after), this.#fieldsBy("writes", before)];
-      for (const { field, equals, writtenAfter } of inner.checks)
-        if (!replaced.has(field))
+      for (const check of inner.checks)
+        if (!replaced.has(check.field))
           whole.checks.push({
-            field,
-            equals: equals && valueOf(equals),
-            writtenAfter: new Set([...writtenAfter, ...later]),
+            ...check,
+            equals: check.equals && valueOf(check.equals),
+            writtenAfter: new Set([...check.writtenAfter, ...later]),
             isCalled: true,
+            together: check.together.filter((one) => !replaced.has(one.field)),
           });
       for (const field of inner.writes) whole.writes.add(field);
       for (const field of inner.remakes) if (!replaced.has(field)) whole.remakes.add(field);
@@ -111,11 +160,19 @@ export class DocumentModel {
         const value = valueOf(innerValue);
         if (value) whole.given.push({ field, value });
       }
+      for (const { field, value } of inner.sets) whole.sets.push({ field, value: writtenBy(value) });
     }
     //* Whoever saves last wins with such a check as without it: `title !== this.title` before `this.title = title`.
     const isWritten = ({ field, equals }: CheckedField) =>
       whole.given.some((one) => one.field === field && one.value === equals);
     return { ...whole, checks: whole.checks.filter((check) => !isWritten(check)) };
+  }
+
+  #refusedBy({ name, values, answer, isOfList }: RefusedWhen): RefusedField[] {
+    const method = this.method(name);
+    if (!method) return values ? [{ field: name, values, isOfList }] : [];
+    if (answer === null) return [];
+    return [...method.answered[`${answer}`]].map(([field, among]) => ({ field, values: among, isOfList }));
   }
 
   /** The fields behind names of which some are methods: a condition may ask `isPaid()`, which reads them for it. */
@@ -151,7 +208,9 @@ export class DocumentModels {
   static moduleOf(file: string) {
     const module = modulePathOf(file);
     if (!module) return null;
-    const role = (["document", "service"] as const).find((one) => module.file === moduleRoleFileOf(module.name, one));
+    const role = (["document", "service", "constant"] as const).find(
+      (one) => module.file === moduleRoleFileOf(module.name, one),
+    );
     return role ? { ...module, role } : null;
   }
 
@@ -193,6 +252,7 @@ export class DocumentModels {
       owner: module.owner,
       methods: DocumentModels.#methodsOf(document, file, sourceFile),
       filterKeys: filter ? DocumentModels.#filterKeysOf(filter) : [],
+      uniqueWhere: DocumentModels.#uniqueWhereIn(sourceFile),
       extendsLibs: DocumentModels.#baseOf(document)?.arguments.some((given) => ts.isSpreadElement(given)) ?? false,
     };
   }
@@ -211,6 +271,7 @@ export class DocumentModels {
       methods.set(member.name.getText(sourceFile), {
         ...changes.all(),
         replaced: changes.replaced,
+        answered: { true: changes.answeredWith(true), false: changes.answeredWith(false) },
         file,
         line: getLine(sourceFile, member),
         lastLine: sourceFile.getLineAndCharacterOfPosition(member.getEnd()).line + 1,
@@ -226,7 +287,7 @@ export class DocumentModels {
     const visit = (node: ts.Node) => {
       if (ts.isFunctionLike(node)) return;
       if (ts.isReturnStatement(node) && node.expression) {
-        const answered = DocumentChanges.unwrap(node.expression);
+        const answered = Expressions.unwrap(node.expression);
         if (answered.kind === ts.SyntaxKind.ThisKeyword) answer = "this";
         else if (ts.isCallExpression(answered) && ts.isPropertyAccessExpression(answered.expression)) {
           let receiver = answered.expression.expression;
@@ -239,6 +300,28 @@ export class DocumentModels {
     };
     visit(body);
     return answer;
+  }
+
+  static #uniqueWhereIn(sourceFile: ts.SourceFile) {
+    const found: Map<string, string>[] = [];
+    const literalsOf = (node: ts.ObjectLiteralExpression) =>
+      new Map(
+        node.properties.flatMap((property) => {
+          const literal = ts.isPropertyAssignment(property) ? Expressions.literalOf(property.initializer) : null;
+          return property.name && literal !== null ? [[property.name.getText(sourceFile), literal]] : [];
+        }),
+      );
+    const visit = (node: ts.Node) => {
+      const [, options] = ts.isCallExpression(node) ? node.arguments : [];
+      if (options && ts.isObjectLiteralExpression(options) && literalsOf(options).get("unique") === "true") {
+        const where = options.properties.find((one) => one.name?.getText(sourceFile) === "where");
+        if (where && ts.isPropertyAssignment(where) && ts.isObjectLiteralExpression(where.initializer))
+          found.push(literalsOf(where.initializer));
+      }
+      forEachChild(node, visit);
+    };
+    visit(sourceFile);
+    return found;
   }
 
   static #filterKeysOf(cls: ts.ClassDeclaration) {

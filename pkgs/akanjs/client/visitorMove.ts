@@ -1,20 +1,46 @@
+//? A press alone: a page's own effect or timer runs under none of them.
+const PRESSES = new Set(["click", "submit", "pointerdown", "pointerup", "touchend", "keydown", "keyup"]);
+
 /**
- * A press on a link or a back button of the framework's: the one kind of move that is surely not a route guard's, which
- * a CSR app cannot tell from any other once the guard has awaited.
+ * A press on a link or a back button of the framework's, or a link the system hands the app: the kinds of move that are
+ * surely not a route guard's, which a CSR app cannot tell from any other once the guard has awaited.
  */
 export class VisitorMove {
   static #isMade = false;
+  static #isPressed = false;
 
   static get isMade(): boolean {
     return VisitorMove.#isMade;
   }
 
-  static make(move: () => void) {
+  /**
+   * Whether the visitor asks for the move being made, the app's own press handlers included. Weaker than `isMade`: a
+   * guard whose wait ends within a press's event reads as pressed too.
+   */
+  static get isPressed(): boolean {
+    if (VisitorMove.#isMade || VisitorMove.#isPressed) return true;
+    const event = globalThis.window?.event;
+    return !!event?.isTrusted && PRESSES.has(event.type);
+  }
+
+  static make<Result>(move: () => Result): Result {
+    const outer = VisitorMove.#isMade;
     VisitorMove.#isMade = true;
     try {
-      move();
+      return move();
     } finally {
-      VisitorMove.#isMade = false;
+      VisitorMove.#isMade = outer;
+    }
+  }
+
+  /** Makes a move held back until now as what it was when it was asked for. */
+  static as<Result>(isPressed: boolean, move: () => Result): Result {
+    const outer = VisitorMove.#isPressed;
+    VisitorMove.#isPressed = isPressed;
+    try {
+      return move();
+    } finally {
+      VisitorMove.#isPressed = outer;
     }
   }
 }
