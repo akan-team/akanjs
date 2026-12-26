@@ -28,6 +28,7 @@ final class IncomingPlugin: IncomingPluginSpec {
         inbox = IncomingInbox.ofApp(opensFiles: !types.isEmpty)
         Self.current = self
         inbox?.clean()
+        AccountOwner.hears(Self.id) { [weak self] account in self?.signIn(account) }
         observer = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -88,12 +89,12 @@ final class IncomingPlugin: IncomingPluginSpec {
         reply.resolve()
     }
 
-    func setAccount(_ args: IncomingSetAccountArgs, _ reply: AkanNativeReply<Void>) {
+    private func signIn(_ account: String?) {
         do {
-            if try inbox?.setAccount(args.account.flatMap { $0.isEmpty ? nil : $0 }) == true { changed() }
-            reply.resolve()
+            if try inbox?.setAccount(account) == true { changed() }
         } catch {
-            reply.reject(.internalError, "the inbox failed: \(error.localizedDescription)")
+            NSLog("[akan-native] incoming: the inbox does not know who is signed in: \(error)")
+            changed()
         }
     }
 

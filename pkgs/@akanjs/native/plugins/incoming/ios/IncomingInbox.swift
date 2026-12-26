@@ -96,10 +96,9 @@ struct IncomingInbox {
     func setAccount(_ account: String?) throws -> Bool {
         let before = signedIn
         let marker = root.appendingPathComponent(Self.account)
-        guard let account else {
-            if before != nil { try files.removeItem(at: marker) }
-            return before != nil
-        }
+        //? First: on a full disk the inbox is nobody's, not still that of the one before.
+        if before != nil, account != before { try files.removeItem(at: marker) }
+        guard let account else { return before != nil }
         if account != before { try Data(account.utf8).write(to: marker, options: .atomic) }
         let unclaimed = items().filter { mark($0) == nil }
         for folder in unclaimed {

@@ -14,10 +14,16 @@ protocol AccountKeeper: AnyObject {
 enum AccountOwner {
     private static let key = "akan-native.account.owner"
     private static var keepers: [any AccountKeeper] = []
+    private static var listeners: [String: @MainActor (String?) -> Void] = [:]
 
     /// `last`: the hidden page, which ends what the others gave it. Deleted by then, they come with no more of it.
     static func keeps(_ keeper: any AccountKeeper, last: Bool = false) {
         if !keepers.contains(where: { $0 === keeper }) { keepers.insert(keeper, at: last ? keepers.count : 0) }
+    }
+
+    /// Tells a plugin who is signed in, nil when nobody is, each time the page does: the same person again, too.
+    static func hears(_ plugin: String, _ listener: @escaping @MainActor (String?) -> Void) {
+        listeners[plugin] = listener
     }
 
     private(set) static var mark: String? {
@@ -30,6 +36,7 @@ enum AccountOwner {
         let left = owner != nil && (signedOut || account != nil && account != owner)
         if account != nil || left { mark = account }
         if left { for keeper in keepers { keeper.forget() } }
+        for listener in listeners.values { listener(account) }
     }
 
     static func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) {

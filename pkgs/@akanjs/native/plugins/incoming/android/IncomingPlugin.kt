@@ -56,8 +56,6 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
         answer(reply) { inbox.done(args.id) }
     }
 
-    override fun setAccount(args: IncomingSetAccountArgs, reply: AkanNativeVoidReply) = answer(reply) { inbox.setAccount(args.account?.ifEmpty { null }) }
-
     override fun takeArrived(reply: AkanNativeReply<IncomingTakeArrivedResult>) = answer(reply) { IncomingTakeArrivedResult(count = inbox.takeArrived().toDouble()) }
 
     private fun <T> answer(reply: AkanNativeReply<T>, work: () -> T) = inbox.onDisk {

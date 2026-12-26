@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
+import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.runtime.AkanNativeFileProvider
 import java.io.File
 import java.io.InputStream
@@ -45,6 +46,16 @@ internal class IncomingInbox private constructor(private val context: Context) {
 
     init {
         disk.execute { clean() }
+        AccountOwner.hears("incoming") { account ->
+            onDisk {
+                try {
+                    setAccount(account)
+                } catch (e: Exception) {
+                    Log.e(TAG, "incoming: the inbox does not know who is signed in", e)
+                    changed()
+                }
+            }
+        }
     }
 
     fun listen(listener: () -> Unit) = listeners.add(listener)
@@ -85,11 +96,14 @@ internal class IncomingInbox private constructor(private val context: Context) {
         if (removed != null) changed()
     }
 
-    fun setAccount(account: String?) {
+    private fun setAccount(account: String?) {
         val moved = synchronized(this) {
             val before = signedIn()
             root.mkdirs()
-            if (account == null) File(root, ACCOUNT).delete() else if (account != before) write(File(root, ACCOUNT), account)
+            if (account != before) {
+                File(root, ACCOUNT).delete() // first: on a full disk it is nobody's, not still that of the one before
+                if (account != null) write(File(root, ACCOUNT), account)
+            }
             val unclaimed = if (account == null) emptyList() else items().filter { ownerOf(it) == null }
             if (account != null) for (folder in unclaimed) {
                 write(File(folder, ACCOUNT), account)
