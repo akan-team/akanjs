@@ -62,7 +62,7 @@ export function appPlugins(
       ...(features.updates ? ["updates"] : []),
       ...(features.widgets ? ["widget"] : []),
       ...(features.liveActivities ? ["live-activity"] : []),
-      ...(features.incoming ? ["incoming"] : []),
+      ...(features.incoming ? ["account", "incoming"] : []),
       ...listed,
     ]),
   ];

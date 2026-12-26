@@ -15,10 +15,16 @@ interface AccountKeeper {
 object AccountOwner {
     private const val OWNER = "owner"
     private val keepers = ArrayList<AccountKeeper>()
+    private val listeners = HashMap<String, (String?) -> Unit>()
 
     /** [last]: the hidden page, which ends what the others gave it. Deleted by then, they come with no more of it. */
     fun keeps(keeper: AccountKeeper, last: Boolean = false) {
         if (keeper !in keepers) keepers.add(if (last) keepers.size else 0, keeper)
+    }
+
+    /** Tells a plugin who is signed in, null when nobody is, each time the page does: the same person again, too. */
+    fun hears(plugin: String, listener: (String?) -> Unit) {
+        listeners[plugin] = listener
     }
 
     fun of(context: Context): String? = store(context).getString(OWNER, null)
@@ -29,6 +35,7 @@ object AccountOwner {
         if (account != null) store(context).edit().putString(OWNER, account).apply()
         else if (left) store(context).edit().remove(OWNER).apply()
         if (left) for (keeper in keepers) keeper.forget()
+        for (listener in listeners.values) listener(account)
     }
 
     fun left(answer: (Map<String, Int>) -> Unit) {

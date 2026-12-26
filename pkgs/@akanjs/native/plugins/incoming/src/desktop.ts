@@ -8,11 +8,14 @@ import { fileURLToPath } from "node:url";
 import { openedType } from "../../../packages/core/src/fileTypes.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { claimLinks, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { hearsAccount } from "../../account/src/desktopAccount.ts";
 import { DesktopInbox, type OpenedFile, type OpenedItem } from "./desktopInbox.ts";
 import type { IncomingApi, IncomingEvents, IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
 
 /** A drive that is gone answers after minutes, or never. */
 const ANSWERS_WITHIN_MS = 3000;
+/** A disk that sleeps takes some seconds to wake, and nothing else waits for a file just opened. */
+const OPENS_WITHIN_MS = 30_000;
 
 const isFileUrl = (url: string) => /^file:/i.test(url);
 
@@ -38,9 +41,9 @@ const look = async (path: string): Promise<Found | null> => {
 };
 
 /** Looks a file up, at most once at a time for each path: null for one that is not there, or does not answer. */
-function createFinder(withinMs: number, find: typeof look) {
+function createFinder(find: typeof look) {
   const asked = new Map<string, Promise<Found | null>>();
-  return async (path: string): Promise<Found | null> => {
+  return async (path: string, withinMs: number): Promise<Found | null> => {
     const answer = asked.get(path) ?? find(path).catch(() => null);
     asked.set(path, answer);
     void answer.then(() => asked.delete(path));
@@ -55,7 +58,7 @@ function createFinder(withinMs: number, find: typeof look) {
 export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = look } = {}) {
   let inbox: DesktopInbox | null = null;
   let receiving = 0;
-  const finder = createFinder(withinMs, find);
+  const finder = createFinder(find);
   /** One address for a file as it is now, however often the list is read, and a new one after the page released it. */
   const served = new Map<string, { url: string; size: number; changedAt: number }>();
   const open = (ctx: DesktopContext) => (inbox ??= new DesktopInbox(ctx.appLocalDataDir, ctx.dev));
@@ -68,7 +71,7 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
       const parts = await Promise.all(
         urls.map(async (url): Promise<OpenedFile | SkippedPart> => {
           const path = pathOf(url);
-          const found = path && (await finder(path));
+          const found = path && (await finder(path, OPENS_WITHIN_MS));
           if (!found) return { name: path ? basename(path) : "file", reason: "unreadable" };
           const name = basename(found.path);
           const mime = openedType(ctx.fileTypes, name, mimeFor(name));
@@ -97,9 +100,9 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
     const parts = await Promise.all(
       files.map(async (file): Promise<IncomingFile | SkippedPart> => {
         const { name, mime, path } = file;
-        const found = await finder(path);
+        const found = await finder(path, withinMs);
         try {
-          if (found) return { url: addressOf(ctx, found, file), mime, size: found.size, name };
+          if (found?.path === path) return { url: addressOf(ctx, found, file), mime, size: found.size, name };
         } catch (error) {
           console.warn(`[akan-native] incoming: ${path} cannot be served`, error); // no longer the app's to read
         }
@@ -118,6 +121,9 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
   return defineDesktopPlugin<IncomingApi, IncomingEvents>({
     id: "incoming",
     setup(ctx) {
+      hearsAccount("incoming", (account) => {
+        if (open(ctx).setAccount(account)) ctx.emit("changed", {});
+      });
       if (!ctx.fileTypes.length) return;
       claimLinks(isFileUrl);
       ctx.onNativeEvent("opened", (event) => {
@@ -141,9 +147,6 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
         if (typeof args?.id !== "string" || !args.id)
           throw new AkanNativeError("INVALID_ARGS", "id must be the id of an item");
         if (open(ctx).done(args.id)) ctx.emit("changed", {});
-      },
-      setAccount(args, ctx) {
-        if (open(ctx).setAccount(args?.account || null)) ctx.emit("changed", {});
       },
       takeArrived: (_args, ctx) => ({ count: open(ctx).takeArrived() }),
     },

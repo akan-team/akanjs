@@ -4,11 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type DesktopContext, linkClaimed } from "../../../packages/desktop/src/plugin.ts";
+import { DesktopAccountOwner, hearsAccount } from "../../account/src/desktopAccount.ts";
 import { createDesktopIncoming } from "../src/desktop.ts";
 import type { IncomingList } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-incoming-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  hearsAccount("incoming", () => undefined);
+  rmSync(root, { recursive: true, force: true });
+});
 
 const board = { name: "Board", mime: "application/vnd.acme.board", extensions: ["board"], own: true };
 const file = (name: string, text = name) => {
@@ -16,6 +20,8 @@ const file = (name: string, text = name) => {
   writeFileSync(path, text);
   return path;
 };
+
+const signIn = (person: string) => new DesktopAccountOwner(join(root, "account.json")).set(person, false);
 
 type Lookup = NonNullable<Parameters<typeof createDesktopIncoming>[0]>;
 
@@ -45,7 +51,7 @@ const start = async (
   } as unknown as DesktopContext;
   const plugin = createDesktopIncoming(lookup);
   await plugin.setup?.(ctx);
-  const call = async <T>(method: "list" | "done" | "setAccount" | "takeArrived", args = {}) =>
+  const call = async <T>(method: "list" | "done" | "takeArrived", args = {}) =>
     (await plugin.methods[method]?.(args as never, ctx as never)) as T;
   const send = (...paths: string[]) => opened?.({ urls: paths.map((path) => pathToFileURL(path).href) });
   const receiving = async () => (await call<IncomingList>("list")).receiving;
@@ -116,26 +122,26 @@ describe("files a desktop app is opened with", () => {
     await open(file("one.board"));
     expect(await call<{ count: number }>("takeArrived")).toEqual({ count: 1 });
     expect(await call<{ count: number }>("takeArrived")).toEqual({ count: 0 });
-    await call("setAccount", { account: "ann" });
+    signIn("ann");
     expect(await call<{ count: number }>("takeArrived")).toEqual({ count: 1 });
-    await call("setAccount", { account: "bob" });
+    signIn("bob");
     expect(await list()).toEqual([]);
     await open(file("two.board"));
     expect((await list()).map(({ files }) => files[0]?.name)).toEqual(["two.board"]);
-    await call("setAccount", { account: "ann" });
+    signIn("ann");
     expect((await list()).map(({ files }) => files[0]?.name)).toEqual(["one.board"]);
   });
 
   test("one still being looked up is for who opened it, not for who signs in meanwhile", async () => {
     const slow = Promise.withResolvers<{ path: string; size: number; changedAt: number }>();
-    const { send, list, call, receiving } = await start(mkdtempSync(join(root, "data-")), { find: () => slow.promise });
-    await call("setAccount", { account: "ann" });
+    const { send, list, receiving } = await start(mkdtempSync(join(root, "data-")), { find: () => slow.promise });
+    signIn("ann");
     send(file("slow.board"));
-    await call("setAccount", { account: "bob" });
+    signIn("bob");
     slow.resolve({ path: join(root, "slow.board"), size: 1, changedAt: 1 });
     while (await receiving()) await Bun.sleep(1);
     expect(await list()).toEqual([]);
-    await call("setAccount", { account: "ann" });
+    signIn("ann");
     expect(await list()).toHaveLength(1);
   });
 
@@ -164,6 +170,20 @@ describe("files a desktop app is opened with", () => {
       { files: [{ name: "real.board", size: 6 }], skipped: [{ name: "id_key", reason: "type" }] },
     ]);
     expect([...served.values()].map((path) => readFileSync(path, "utf8"))).toEqual(["a plan"]);
+    rmSync(real);
+    link("real.board", join(root, "id_key"));
+    expect((await list())[0]?.files).toEqual([]);
+  });
+
+  test("one on a disk that has to wake is still taken in", async () => {
+    let wakes: Promise<unknown> | null = null;
+    const find = async (path: string) => {
+      await (wakes ??= Bun.sleep(30));
+      return { path, size: 1, changedAt: 1 };
+    };
+    const { open, list } = await start(mkdtempSync(join(root, "data-")), { find, withinMs: 10 });
+    await open(file("asleep.board"));
+    expect(await list()).toMatchObject([{ files: [{ name: "asleep.board" }], skipped: [] }]);
   });
 
   test("one on a drive that is gone is unreadable for now, and holds nothing else up", async () => {

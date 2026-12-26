@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createDesktopAccount } from "../src/desktop.ts";
-import { keepsForAccount } from "../src/desktopAccount.ts";
+import { hearsAccount, keepsForAccount } from "../src/desktopAccount.ts";
 import type { AccountMark } from "../src/index.ts";
 
 const start = (dir = mkdtempSync(join(tmpdir(), "akan-account-"))) => {
@@ -59,6 +59,20 @@ describe("what waits on a computer for the person signed in", () => {
     await set({ account: null });
     await set({ account: "ann" });
     expect(push.kept.forgotten).toBe(0);
+  });
+
+  test("a plugin that keeps things for each person hears who it is, the same one again and nobody too", async () => {
+    const heard: (string | null)[] = [];
+    hearsAccount("test", (account) => heard.push(account));
+    const { set } = start();
+    await set({ account: "ann" });
+    await set({ account: "ann" });
+    await set({ account: null });
+    await set({ account: "ben" });
+    await set({ account: "", signedOut: true });
+    hearsAccount("test", () => undefined);
+    await set({ account: "ann" });
+    expect(heard).toEqual(["ann", "ann", null, "ben", null]);
   });
 
   test("is counted by kind, what there is none of left out", async () => {

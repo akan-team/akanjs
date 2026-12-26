@@ -1,9 +1,10 @@
 {
   "id": "incoming",
   "apiVersion": 1,
-  "methods": ["list", "done", "setAccount", "takeArrived"],
+  "methods": ["list", "done", "takeArrived"],
   "events": ["changed"],
   "codegen": true,
+  "dependencies": ["account"],
   "web": "./src/web.ts",
   "desktop": "./src/desktop.ts",
   "ios": {

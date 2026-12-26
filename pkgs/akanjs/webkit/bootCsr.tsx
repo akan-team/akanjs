@@ -73,9 +73,9 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
   CsrDictionary.install(dictionaries ?? {});
   const texts = CsrDictionary.pending(device.lang);
 
-  NativeAccount.listen();
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
+  NativeAccount.listen();
   followTabAccount(() => router.refresh());
   //? After the auth, which says whose stack it may be; a launch link still lays its own stack once the page is up.
   if (isAppStart) CsrStack.resume(device.lang);
