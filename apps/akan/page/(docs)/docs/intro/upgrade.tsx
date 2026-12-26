@@ -641,6 +641,13 @@ export default page()
 
     const refusedRows = [
       {
+        name: l.trans({ en: "Your own change<Model> on a service", ko: "service에 직접 만든 change<Model>" }),
+        desc: l.trans({
+          en: "Other arguments fail the typecheck: `change<Model>(id, change)` is generated now. Rename yours; it runs until then.",
+          ko: "`change<Model>(id, change)`가 생성되므로, 인자가 다르면 typecheck가 실패합니다. 이름을 바꾸세요. 그때까지는 그대로 동작합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "NaN, infinity or an invalid date", ko: "NaN, 무한대, 잘못된 날짜" }),
         desc: l.trans({
           en: "A write answers 400 `base.error.invalidField`. It was stored as `null`. Guard the sum: `count ? total / count : 0`.",

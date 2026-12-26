@@ -20,7 +20,7 @@ const publicEnv = {
   AKAN_PUBLIC_REPO_NAME: "akan",
   AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
   AKAN_PUBLIC_ENV: "testing",
-  AKAN_PUBLIC_OPERATION_MODE: "local",
+  AKAN_PUBLIC_OPERATION_MODE: "cloud",
   SERVER_MODE: "all",
   NODE_ENV: "test",
 };
@@ -50,6 +50,7 @@ describe("a server hosting another server", () => {
   let holdFile = "";
   let wakerDir = "";
   let tenantDir = "";
+  let logPath = "";
   let host: Bun.Subprocess | null = null;
   let remove: (() => Promise<void>) | null = null;
   const pidOf = async () => Number(await Bun.file(pidFile).text());
@@ -113,7 +114,7 @@ describe("a server hosting another server", () => {
       },
     };
     const port = TestPort.next();
-    const logPath = path.join(temp.dir, "host.log");
+    logPath = path.join(temp.dir, "host.log");
     host = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {
       cwd: packageDir,
       env: {
@@ -125,12 +126,14 @@ describe("a server hosting another server", () => {
         PORT: String(port),
       },
       stdout: Bun.file(logPath),
-      stderr: Bun.file(logPath),
+      stderr: Bun.file(`${logPath}.err`),
     });
     const logged = async () =>
-      await Bun.file(logPath)
+      `${await Bun.file(`${logPath}.err`)
         .text()
-        .catch(() => "");
+        .catch(() => "")}${await Bun.file(logPath)
+        .text()
+        .catch(() => "")}`;
     if (!(await until(async () => (await logged()).includes("ready") || host?.exitCode !== null, 45_000)))
       throw new Error(`the host did not start:\n${(await logged()).slice(-2000)}`);
     if (host.exitCode !== null) throw new Error(`the host exited:\n${(await logged()).slice(-2000)}`);
@@ -258,6 +261,24 @@ describe("a server hosting another server", () => {
     expect(listed.text).toContain("crossHostRole");
     const called = await rpc("tools/call", { name: "crossHostRole", arguments: {} });
     expect(called.text).toContain("member");
+  }, 60_000);
+
+  test("says that a caller it let through to a hosted server's MCP endpoint has nowhere to sign in", async () => {
+    const list = async (query: string) => {
+      const res = await fetch(`${origin}/apps/cross/mcp${query}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      return await res.text();
+    };
+    const said = async () => (await Bun.file(logPath).text()).split("publishes 1 guarded MCP tool(s) at").length - 1;
+    expect(await list("?as=member")).toContain("crossForNamed");
+    expect(await said()).toBe(0);
+    expect(await list("")).not.toContain("crossForNamed");
+    await list("");
+    expect(await until(async () => (await said()) === 1)).toBe(true);
+    expect(await Bun.file(logPath).text()).not.toContain("no authorization server is configured");
   }, 60_000);
 
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {
