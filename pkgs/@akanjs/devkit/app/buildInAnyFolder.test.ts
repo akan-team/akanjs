@@ -143,7 +143,10 @@ const buildIn = async (root: string) => {
   const files = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: dist, dot: true }));
   return new Map(
     await Promise.all(
-      files.map(async (file) => [file, Buffer.from(await Bun.file(path.join(dist, file)).bytes())] as const),
+      files.map(async (file) => {
+        const bytes = await Bun.file(path.join(dist, file)).bytes();
+        return [file.replaceAll("\\", "/"), Buffer.from(bytes)] as const;
+      }),
     ),
   );
 };
