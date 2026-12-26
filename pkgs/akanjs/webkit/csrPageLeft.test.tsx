@@ -121,6 +121,14 @@ describe("how long the page before it stays", () => {
     await drawnWithin(3000);
   });
 
+  test("is none at all with 0: the page shows at once, with its loading view", async () => {
+    const frame = await lateAfter(1500, 0);
+    await drawnWithin(200);
+    expect(frame.text()).toBe("loading");
+    await drawnWithin(1500);
+    expect(frame.text()).toBe("late");
+  });
+
   test("has no end with `untilDrawn`, and the move shows as one on its way all along", async () => {
     const frame = await lateAfter(6000, "untilDrawn");
     await drawnWithin(5500);
