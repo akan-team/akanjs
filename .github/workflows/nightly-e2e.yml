@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates outages host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates outages two-versions host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -194,6 +194,25 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bun infra/test/runOutages.ts
         timeout-minutes: 20
+
+  # One app, built with the last release and with this commit, over one Postgres, one Redis and one SQLite file.
+  two-versions:
+    name: The last release and this commit run side by side
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' two-versions ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run release:build-packages
+        timeout-minutes: 5
+      # Its libraries come from its tag, and the framework itself from npm.
+      - name: Fetch the last release
+        run: |
+          tag=$(git ls-remote --tags --refs origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -1)
+          git fetch --depth=1 origin tag "$tag"
+      - run: bun infra/test/runVersions.ts
+        timeout-minutes: 10
 
   # Tests that skip themselves in ci.yml, whose hosts have neither the age CLI nor a synced app beside devkit's tests.
   host-bound:
@@ -739,6 +758,7 @@ jobs:
       - desktop-e2e
       - gates
       - outages
+      - two-versions
       - host-bound
       - packages-macos
       - docker-image
