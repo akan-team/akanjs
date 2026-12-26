@@ -323,6 +323,8 @@ export function devices(options: {
 /**
  * Rejects with what a build for the platform would say of this computer (its system, its SDK, its JDK), for a caller
  * that has a long web build of its own to do first. It installs nothing; kotlinc comes with the build.
+ *
+ * @internal
  */
 export function checkToolchain(options: {
   platform: "ios" | "android";

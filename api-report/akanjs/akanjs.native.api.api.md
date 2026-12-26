@@ -712,6 +712,7 @@ export declare function checkPublishUpdate(options: PublishCheckOptions): {
     out: string;
 };
 
+/** @internal */
 export declare function checkToolchain(options: {
     platform: "android" | "ios";
     device?: boolean;
