@@ -1,7 +1,5 @@
 package com.akanjs.plugins.push
 
-import android.app.ActivityManager
-import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -52,9 +50,10 @@ internal class SenderNotification private constructor(
         val photo = SenderPhoto.load(data[PHOTO].orEmpty())
         if (photo == null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(shown.body))
         else drawSender(context, builder, IconCompat.createWithBitmap(photo))
+        val slot = shown.tag ?: "FCM-Notification:${SystemClock.uptimeMillis()}"
+        ButtonNotification.addButtons(context, builder, message, look, slot)
         try {
-            context.getSystemService(NotificationManager::class.java)
-                .notify(shown.tag ?: "FCM-Notification:${SystemClock.uptimeMillis()}", 0, builder.build())
+            context.getSystemService(NotificationManager::class.java).notify(slot, 0, builder.build())
         } catch (e: SecurityException) { // POST_NOTIFICATIONS was taken back
             Log.w("AkanNative", "push: cannot show a notification", e)
         }
@@ -114,7 +113,7 @@ internal class SenderNotification private constructor(
         /** Before Firebase sees it: a notification message to show while the app is not in front becomes ours. */
         fun claim(context: Context, intent: Intent) {
             val extras = intent.extras?.takeIf { it.containsKey(PHOTO) && !it.containsKey(NO_UI) } ?: return
-            if (!drawable(RemoteMessage(extras)) || !PushLook(context).senderPhoto || inFront(context)) return
+            if (!drawable(RemoteMessage(extras)) || !PushLook(context).senderPhoto || PushLook.inFront(context)) return
             intent.removeExtra(SHOW)
             intent.removeExtra(SHOW_OLD)
             intent.putExtra(CLAIMED, "1")
@@ -123,8 +122,11 @@ internal class SenderNotification private constructor(
         fun claimed(context: Context, message: RemoteMessage): SenderNotification? {
             val extras = message.toIntent().extras?.takeIf { it.containsKey(CLAIMED) } ?: return null
             extras.putString(SHOW, "1")
-            val whole = RemoteMessage(extras)
-            val look = PushLook(context)
+            return away(RemoteMessage(extras), PushLook(context))
+        }
+
+        fun away(whole: RemoteMessage, look: PushLook): SenderNotification? {
+            if (!look.senderPhoto || !drawable(whole)) return null
             return whole.notification?.let { SenderNotification(whole, it, look, look.channelAway(it.channelId)) }
         }
 
@@ -133,13 +135,6 @@ internal class SenderNotification private constructor(
             val kept = ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED
             val ids = ShortcutManagerCompat.getShortcuts(context, kept).map { it.id }.filter { it.startsWith(SHORTCUT) }
             if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
-        }
-
-        /** What Firebase asks before it shows a message itself. */
-        private fun inFront(context: Context): Boolean {
-            if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
-            val state = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
-            return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         }
     }
 }

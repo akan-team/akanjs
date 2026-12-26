@@ -267,7 +267,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
 | `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
-| `secure-storage`† | P2 ✓ | `get`, `set`, `remove` | – | ✓ | ✓ | ✓ |
+| `secure-storage`† | P2 ✓ | `get`, `set`, `remove`, `keys`, `clear`, `setLocked`·`getLocked`(`biometric`을 함께 쓰는 iOS·Android 30+ 앱, 프로파일이 있는 macOS 앱) | – | ✓ | ✓ | ✓ |
 | `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
 
@@ -299,6 +299,21 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 - **secure-storage**
   - iOS·macOS는 Keychain을 쓴다.
   - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다.
+  - 잠근 비밀 값(`setLocked`·`getLocked`, #1512): 시스템이 본인을 확인한 뒤에만 값을 준다. `set`의 옵션으로 두면 이전 셸이 옵션을 무시하고 그냥 저장하므로 메서드를 따로 뒀고, manifest의 `optional`이라 nativeApi는 그대로다. macOS와 휴대폰에서 된다. 없는 키는 묻지 않고 null이고, 저장·교체·삭제는 묻지 않으며, 읽을 때마다 묻는다.
+    - macOS: 셸 op `locked.*`(`native/desktop/src/locked.rs`)이 데이터 보호 키체인에 `WhenPasscodeSetThisDeviceOnly`와 `kSecAccessControlUserPresence`로 둔다. Touch ID나 암호로 열린다.
+    - 이 키체인은 프로파일이 보증하는 앱 id가 있어야 열린다. 셸은 매번 자기 서명에서 `com.apple.application-identifier`를 먼저 찾고, 없으면 키체인을 부르지 않고 -34018을 준다. 프로파일 없는 빌드는 boot.json에서 두 메서드를 빼므로 `isSupported`가 false다.
+    - 항목의 그룹은 앱 id로 적는다. 적지 않으면 `keychain-access-groups`의 첫 그룹, 곧 팀의 다른 앱과 나누는 그룹에 들어간다.
+    - 창 없는 페이지(`background.ts`)에서 `getLocked`는 `UNSUPPORTED`다(manifest의 `windowless.except`). 본인을 확인할 사람이 화면 앞에 없다. `setLocked`·`remove`·`clear`는 아무것도 묻지 않으므로 된다.
+    - `remove`·`clear`는 잠근 값도 지우고, `keys`는 세지 않는다. 일반 값은 저절로 잠기지 않는다.
+    - macOS는 실제 인증서와 프로파일로 아직 확인하지 않았다. 메모리 키체인으로만 시험했다.
+    - 휴대폰: `biometric`을 `plugins`에 적은 앱만 된다. 그 플러그인이 `NSFaceIDUsageDescription`과 `USE_BIOMETRIC`을 가져온다. 없으면 플러그인의 `unsupported`가 두 메서드를 내놓아 `isSupported`가 false이고, iOS 앱에는 LocalAuthentication도 들어가지 않는다(swiftc 조건 `AKAN_NATIVE_BIOMETRIC`).
+    - iOS(`LockedSecrets.swift`): `<앱 id>.akan-native.secure-storage.locked` 서비스에 `WhenPasscodeSetThisDeviceOnly`와 `userPresence`로 둔다. 읽을 때마다 새 `LAContext`로 묻고 그 컨텍스트를 Keychain에 넘긴다. 바꿀 때는 지우고 다시 넣는다. `SecItemUpdate`는 본인을 묻기 때문이다.
+    - 시뮬레이터(iOS 26.5에서 확인)의 Keychain은 접근 제어를 지키지 않는다: 묻지 않고 값을 주고, 암호가 없어도 저장하고, `evaluateAccessControl`은 -1020이다. 시뮬레이터에서 묻는 것은 플러그인의 첫 질문뿐이다. 기기에서만 볼 수 있는 것: Keychain이 스스로 거절하는지, 묻는 창이 한 번인지, 암호를 끄면 지워지는지.
+    - Android(`LockedSecrets.kt`): 값마다 AES-256-GCM 키를 만들고 Keystore의 RSA 키로 감싼다. AES 키 하나로는 저장할 때도 물어야 해서다. 공개 키로 저장하고, 개인 키는 `BiometricPrompt`의 `CryptoObject`를 통과한 한 번만 연다(`setUserAuthenticationParameters(0, 생체|화면 잠금)`).
+    - Android 10(API 29)은 `UNSUPPORTED`다. 매번 묻는 키가 생체만 받고 화면 잠금을 받지 못한다.
+    - 키는 화면 잠금에 묶인다. 나중에 등록한 지문으로도 열리고, PIN을 바꿔도 남는다. 화면 잠금을 없애면 키가 죽어 값도 지우고 null을 준다.
+    - 파일은 `noBackupFilesDir`에 있어 백업과 기기 간 이전에 들어가지 않는다. 키 없이 파일만 있으면 지우고 null을 준다.
+    - androidx.biometric은 쓰지 않는다. API 29 이하의 대체 화면이 하는 일이라 30부터는 더해 주는 것이 없다. StrongBox도 느려서 청하지 않는다.
   - 근거: Expo `expo-secure-store`†, Tauri stronghold
 - **sqlite**
   - 세 플랫폼 모두 OS에 SQLite가 있어서 의존성이 늘지 않는다: iOS `libsqlite3`, Android `android.database.sqlite`, 데스크톱 `bun:sqlite`.
@@ -359,10 +374,16 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 |---|---|---|---|---|---|---|
 | `share` | P1 ✓ | `share({ title, text, url, files: [url] }) → { completed, target? }`, `canShare()` | ✓ | `web` | ✓ | ✓ |
 | `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `takeArrived`는 akanjs가 부른다. 항목은 `account` 플러그인이 알려 준 사람의 것이라 그 플러그인이 있어야 한다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (파일) | ✓ | ✓ |
+| `shortcuts` | P3 ✓ | `set({ shortcuts: [{ id, title, url, icon }] })`: 페이지가 아는 항목(최근 대화 등)을 설정의 `shortcuts` 뒤에 붙인다. 부를 때마다 앞의 목록을 대신하고, 로그아웃하면 사라지므로 `account` 플러그인이 있어야 한다. 데스크톱은 macOS와 Windows만, 고정 목록인 Linux와 .msix는 `UNSUPPORTED` | – (매니페스트의 `shortcuts`) | ✓ | ✓ | ✓ |
 | `opener` | P1 ✓ | `openUrl(url)`, `canOpenUrl(url)`, `openSettings()`. 데스크톱은 `openPath`, `revealInFolder`, `moveToTrash` 추가(이후) | ✓ | ✓ | ✓ | △ (`canOpenUrl` UNSUPPORTED) |
 | `browser` (인앱 브라우저) | P2 ✓ | `open({ url, toolbarColor })`, `close()`, 이벤트 `finished` | ✓ | – | ✓ | ✓ |
 | `auth-session`† | P2 ✓ | `start({ url, callbackScheme }) → { url }` | △ | ✓ | ✓ | ✓ |
 
+- **shortcuts** (앱 아이콘의 바로가기)
+  - 고른 항목은 딥링크와 같은 길로 간다: 휴대폰은 `AkanNativeLinks.open`, 데스크톱은 셸 이벤트 `opened`이고, 페이지는 `app.urlOpen` 하나만 듣는다. 앱 안의 경로만 받는다.
+  - iOS: 설정의 목록은 `UIApplicationShortcutItems`, 페이지의 목록은 `UIApplication.shortcutItems`다. 꺼진 앱은 `connectionOptions.shortcutItem`으로 받는다. 제목은 `<언어>.lproj/InfoPlist.strings`가 옮긴다. `phrases`가 있는 항목마다 빌드가 App Intent를 하나 쓰고(`lib/ios-shortcuts.ts`), 위젯과 같은 `appintentsmetadataprocessor`에 이어 `appintentsnltrainingprocessor`가 문장을 읽는다. 메타데이터에 필요한 값은 모듈 전체 컴파일에서만 나오므로, 그런 앱은 디버그 빌드도 `-whole-module-optimization`이다.
+  - Android: 설정의 목록은 `res/xml/akan_shortcuts.xml`, 페이지의 목록은 동적 바로가기(`page:` id)다. 푸시가 만드는 대화 바로가기는 건드리지 않고 남은 자리만 쓴다. 정적 바로가기는 여는 태스크의 액티비티를 모두 끝내므로(`FLAG_ACTIVITY_CLEAR_TASK`), 자기 태스크를 가진 비공개 `ShortcutActivity`가 받아 주소를 넘기고 앱을 있던 그대로 앞으로 부른다. 홈 화면에 고정한 항목은 지울 수 없어서, 로그아웃하면 꺼 둔다.
+  - macOS: `applicationDockMenu:`로 앱이 켜져 있는 동안만 나온다(`native/desktop/src/shortcuts.rs`). Windows: `ICustomDestinationList`의 작업이며 `--akan-shortcut=<이름>`으로 앱을 다시 시작한다(`win/shortcuts.rs`). Linux: 데스크톱 항목의 `Actions`(`packages/desktop/src/shortcuts.ts`). 인자에는 주소가 아니라 이름만 실린다: 다른 프로그램이 이 앱을 어떤 인자로든 시작할 수 있기 때문이다. 모르는 이름은 창만 앞으로 부른다.
 - **incoming** (다른 앱이 보낸 것과 앱으로 연 파일)
   - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다. 항목마다 스레드가 따로라서, 답하지 않는 앱이 다른 항목을 막지 않는다.
   - 이 앱 자신의 provider를 가리키는 URI(`0@authority` 꼴 포함)와 `file:`은 받지 않는다. 다른 앱이 이 앱의 비공개 파일을 끌어내는 길이 된다.
@@ -455,8 +476,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 |---|---|---|---|---|---|---|
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
-| `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
-| `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
+| `nfc` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| unsupported }`, `readTag({ message }) → { records: [{ type: url \| text \| mime \| other, … }] }`, `writeTag({ message, records })` | △ | – | ✓ | ✓ |
+| `bluetooth` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| prompt \| denied \| unsupported }`, `scanDevices({ services, onError }, onDevices)`, `pickDevice({ services, optionalServices })` → `BluetoothDevice \| null`(브라우저), `connectDevice(id, { reconnect, bond })` → `services`·`read`·`write`·`subscribe`·`onState`·`disconnect` | △ | ✓(Windows·Linux는 없음) | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
@@ -471,6 +492,19 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Capacitor와 Tauri는 Play Services Fused Location을 쓴다 (`tauri-plugins-workspace/plugins/geolocation/android/build.gradle.kts`). akan-native는 `LocationManager.FUSED_PROVIDER`를 쓴다.
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
   - 웹 쪽 위치 API는 보안 컨텍스트가 필요하다. https 계열 오리진을 쓰는 이유 중 하나다 (`dioxus/packages/desktop/src/protocol.rs:15-16`).
+- **bluetooth**: Bluetooth LE의 central 쪽. 실제 폰·Mac과 장치로는 아직 확인하지 못했다. Windows·Linux는 아직 없다(`UNSUPPORTED`).
+  - 연결 하나의 생애(재시도, 구독 복원, 상태 순서)는 라디오를 모르는 `BluetoothLink`가 정하고, TS·Swift·Kotlin 셋이 같다. `test/vectors/link.json`을 `bun test`와 `scripts/bluetooth-vectors.ts`(`native-vectors.ts`가 부른다)가 셋에 돌린다. 하나를 고치면 셋을 고친다. 페이지 하나의 스캔과 연결(`BluetoothHub`, `BluetoothFinds`)도 같은 방식이고, TS 것은 macOS가 쓴다.
+  - 값은 합치지 않는다. `values` 이벤트는 목록을 싣는다: 나중에 네이티브가 여러 값을 한 번에 보내도 API가 그대로다. `coalesce`는 목록 전체를 싣는 `devices`만 쓴다.
+  - 쓰기: 응답이 있으면 512바이트(특성 값의 최대 길이)씩, 없으면 협상한 패킷 크기(MTU-3)씩 나눈다. 브라우저는 패킷 크기를 알려 주지 않아 20바이트씩이다. Android는 요청을 한 번에 하나만 받고 나머지를 버리므로 줄을 세운다.
+  - 다시 연결: iOS 17은 `CBConnectPeripheralOptionEnableAutoReconnect`, Android는 `autoConnect`, 그 밖에는 0.5초에서 30초까지 늘리며 다시 시도한다. iOS의 연결 요청은 시간 초과가 없어 첫 연결만 30초로 끊는다.
+  - 권한: Android 12부터 `BLUETOOTH_SCAN`(`neverForLocation`: 비콘 일부가 걸러진다)·`BLUETOOTH_CONNECT`, 10·11은 스캔에 정확한 위치와 켜진 위치 기능이 필요하다(<https://developer.android.com/develop/connectivity/bluetooth/bt-permissions>). iOS는 `CBCentralManager`를 만들 때 묻는다. `getState`는 묻지 않고 `prompt`를 준다.
+  - iOS 시뮬레이터에는 블루투스가 없어 `unsupported`를 주고 `CBCentralManager`를 만들지 않는다.
+  - macOS: 셸(`native/desktop/src/bluetooth.rs`)은 라디오만 맡고 Core Bluetooth를 처음 부를 때 읽는다. 연결의 생애와 쓰기 나누기는 플러그인 호스트의 TS(`src/desktop.ts`)가 한다. 창마다 hub와 연결이 따로 있고 장치의 실제 연결 하나를 함께 쓴다(`SharedDevice`): 마지막 창이 떠나야 끊긴다. 스캔은 모든 창의 서비스를 합쳐 하나만 돌고 창마다 자기 몫만 준다.
+    - 끊기면 바로 다시 청한다. Core Bluetooth의 연결 요청에는 시간 초과가 없어 `CBConnectPeripheralOptionEnableAutoReconnect`(macOS 14)를 쓰지 않는다.
+    - 잠자기를 따로 다루지 않는다. 깨어날 때 오는 끊김이나 블루투스의 상태 변화를 폰과 같이 처리한다.
+    - `com.apple.security.device.bluetooth`는 App Sandbox의 권한이라 그 빌드에만 넣는다. hardened runtime의 목록에는 블루투스가 없다(<https://developer.apple.com/documentation/security/hardened-runtime>).
+    - Windows(WinRT)와 Linux(BlueZ, D-Bus)는 같은 `bluetooth.*` 셸 op만 만들면 TS를 그대로 쓴다.
+  - 브라우저: 이름을 대지 않은 서비스는 모두 거절되므로 `optionalServices`가 있다(<https://webbluetoothcg.github.io/web-bluetooth/>).
 - **biometric**
   - iOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
   - macOS: 셸의 `LAContext`(`native/desktop/src/biometric.rs`). Touch ID에는 문구도 entitlement도 필요 없다. 프레임워크는 처음 부를 때 읽는다. `allowDeviceCredential`이면 Apple Watch와 암호도 받는다. 프롬프트는 `reason`을 "<앱>이(가) …하려고 합니다"라는 문장에 넣는다.
@@ -504,7 +538,14 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 종류는 설정 `localNetwork.services`에 있어야 한다. 없으면 어느 플랫폼에서든 `NOT_ALLOWED`다.
   - Android 에뮬레이터 안에서 보낸 멀티캐스트는 호스트의 실제 네트워크로 나간다. 가짜 서비스는 맥에서 `dns-sd -i lo0 -R`로 알린다(`-lo`로 알린 것은 `NWBrowser`가 보지 못한다).
   - Google Play는 2027-08-25부터 target 37 이상 앱에 이 권한이 필요한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
-- **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.
+- **nfc**: NDEF 태그 읽기와 쓰기. 실제 폰과 태그로는 아직 확인하지 못했다. 데스크톱은 없다(`UNSUPPORTED`). 카드 흉내(HCE), ISO 7816 명령, 결제 카드는 다루지 않는다.
+  - 한 번의 읽기·쓰기가 거치는 단계는 리더를 모르는 `TagTask`가 정하고, TS·Swift·Kotlin 셋이 같다. `test/vectors/task.json`을 `bun test`와 `scripts/nfc-vectors.ts`(`native-vectors.ts`가 부른다)가 셋에 돌린다. 하나를 고치면 셋을 고친다.
+  - 레코드는 형식 번호, 타입, base64 payload 그대로 브리지를 건넌다. 메시지는 시스템이 나누고, payload를 읽는 곳은 `src/ndef.ts` 하나다.
+  - iOS: `NFCNDEFReaderSession`. 시스템 시트가 뜨고 60초 뒤나 앱이 화면을 떠날 때 끝난다. entitlement `com.apple.developer.nfc.readersession.formats` = `["TAG"]`이므로 App ID에 NFC Tag Reading을 켜야 서명된다. iPad와 시뮬레이터에는 NFC가 없다. 앞 세션의 시트가 닫히는 중이면 새 세션이 "system busy"로 끝나므로 0.5초 간격으로 다시 연다. 포맷되지 않은 태그는 포맷하지 못한다.
+  - Android: `enableReaderMode`. 시트가 없어 `message`를 주면 대화상자를 띄운다. 끝낼 때 `NfcAdapter.ignore`를 먼저 부른다. 부르지 않으면 폰에 닿아 있는 태그를 시스템이 새로 찾아 그 주소를 앱 위에 연다.
+  - 쓰는 중에 페이지가 떠나면 쓰기가 끝난 뒤에 세션을 닫는다. 중간에 끊긴 태그는 아무도 읽지 못한다. 쓰기를 시작한 뒤 끝내지 못했으면 `CANCELLED`·`TIMEOUT`에 `reason: unfinished`가 붙는다.
+  - 자리에 있으면서 거절하는 태그(암호, 자체 키를 쓰는 카드, 깨진 데이터)는 세 번 시도하고 `readOnly`나 `notNdef`로 답한다. 떠난 태그는 다시 댈 때까지 기다린다.
+  - 브라우저: Android의 Chrome만 Web NFC가 있다(<https://w3c.github.io/web-nfc/>). Chrome은 읽기 전용, 용량 부족, 너무 일찍 떨어진 태그를 모두 `NetworkError`로 알려 주어 구별할 수 없다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
 
 ### 4.8 스토어·결제·계정
@@ -555,7 +596,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | `schedule` | P3 ✓ | `list() → { schedules: [{ name, every, charging, last }] }`. `background.ts`의 `schedule` 핸들러를 되풀이해서 실행한다. 이름과 간격은 웹 번들의 `_akan/background.json`에 있어서 OTA로 바뀌고, 셸이 시작할 때마다 읽는다. `background` 플러그인이 있어야 한다 | — | iOS는 `BGAppRefreshTask` 하나로 모두를, `charging`이면 `BGProcessingTask`로 돌린다(식별자 둘, 모드 `fetch`·`processing`). Android는 이름마다 재부팅 뒤에도 남는 주기 작업 하나(15분 이상, 네트워크가 있을 때). 데스크톱은 앱이 켜져 있는 동안 Bun이 1분마다 시계를 본다 | 시뮬레이터에는 BGTaskScheduler가 없어서 `background.run()`으로만 시험한다 |
 | `track` | P3 ✓ | `start({ title, distance, append })`, `stop()`, `getState() → { recording, since, count }`, `points({ after, limit }) → { points }`, 이벤트 `point`. 지점은 백업에서 빠지는 CSV 파일에 한 줄씩 남고, 1분쯤마다 `background.ts`의 `positions`로 간다(실패하면 다음에 다시). 포그라운드 서비스와 모드가 위치만 묻는 앱에 실리지 않도록 `geolocation`과 따로 둔다 | — | iOS는 화면에서 시작한 `CLLocationManager` 갱신을 `allowsBackgroundLocationUpdates`로 이어 간다(모드 `location`, 위치 표시). Android는 `location` 포그라운드 서비스(`AkanNativeOngoing`)와 알림. 둘 다 "앱을 사용하는 동안" 권한이면 된다 | 앱을 밀어서 끄면 iOS는 기록을 끝내고 Android는 이어 간다 |
 | `places` | P3 ✓ | `checkPermission()`, `requestPermission() → { location, precise, always }`(두 번 부른다: 먼저 `location`, 다음에 `always`), `set({ places })`(20곳, 반지름 100m 이상, 앞의 목록을 대신한다), `list()`, 이벤트 `place`. 화면에 듣는 페이지가 없으면 `background.ts`의 `place`로 가고, 받지 못한 것은 `late: true`로 남는다. `background` 플러그인이 있어야 한다 | — | iOS는 `CLCircularRegion` 감시로, 시스템이 앱을 켠다(배경 모드 없음, `CLMonitor`는 iOS 17부터라 쓰지 않는다). Android는 Google 라이브러리 없이 `LocationManager.addProximityAlert`이며, 재부팅과 앱 업데이트 뒤, 그리고 백업으로 옮겨 온 새 휴대폰에서(iOS도) 다시 건다. 같은 상태를 두 번 알리지 않도록 안팎을 기기에 적어 둔다 | Android는 30분마다, 또는 다른 앱이 위치를 물을 때 확인한다(`GeofenceManager`의 `location_background_throttle_proximity_alert_interval_ms`). 강제 종료한 앱은 다시 열 때까지 깨우지 않는다 |
-| `account` | P3 ✓ | `set({ account, signedOut })`, `left() → { left }`. 앱은 부르지 않는다: 페이지가 뜰 때와 로그인·로그아웃할 때 akanjs가 부르고, 앱은 `background.left()`로 묻는다. 사람을 위해 무언가 남겨 두는 플러그인(`background`, `track`, `places`, `transfers`)이 `dependencies`로 부른다: `AccountOwner.keeps(keeper)`로 등록하면 로그아웃하거나 다른 사람이 로그인할 때 `forget()`이 온다. 사람마다 따로 남기는 `incoming`은 `AccountOwner.hears(plugin, listener)`로 지금 로그인한 사람을 듣는다. 브라우저에서도 `incoming`이 이 플러그인으로 듣는다 | — | 세션이 저절로 끝나면(`account: null`, `signedOut` 없음) 주인을 그대로 둔다 | — |
+| `account` | P3 ✓ | `set({ account, signedOut })`, `left() → { left }`. 앱은 부르지 않는다: 페이지가 뜰 때와 로그인·로그아웃할 때 akanjs가 부르고, 앱은 `background.left()`로 묻는다. 사람을 위해 무언가 남겨 두는 플러그인(`background`, `track`, `places`, `transfers`, `shortcuts`)이 `dependencies`로 부른다: `AccountOwner.keeps(keeper)`로 등록하면 로그아웃하거나 다른 사람이 로그인할 때 `forget()`이 온다. 사람마다 따로 남기는 `incoming`은 `AccountOwner.hears(plugin, listener)`로 지금 로그인한 사람을 듣는다. 브라우저에서도 `incoming`이 이 플러그인으로 듣는다 | — | 세션이 저절로 끝나면(`account: null`, `signedOut` 없음) 주인을 그대로 둔다 | — |
 | `updates` | ✓ (UP-1·UP-2) | `getState`, `check`, `download`, `apply`, `notifyReady`, `reset`, 이벤트 `progress` (iOS·Android는 웹 번들, macOS는 앱) | | Windows는 예약 작업으로 적용한다 (`electrobun/package/src/sdks/main/core/WindowsUpdateTask.ts`) | Electrobun Updater bsdiff 체인 (`electrobun/package/src/sdks/main/core/Updater.ts:1235-1258`), Tauri updater 서명 |
 
 파일 대화상자, 메시지 박스, 알림, 클립보드, 경로는 공통 플러그인(`file-picker`, `dialog`, `local-notifications`, `clipboard`, `filesystem`)의 desktop 구현으로 처리한다.

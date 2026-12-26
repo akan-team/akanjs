@@ -283,6 +283,7 @@ describe("a download", () => {
         told.push(work);
         return outcomes.shift() ?? "failed";
       },
+      opened: async () => false,
     });
     try {
       const { id } = await app.call("download", { url: `${origin}/file`, to: { base: "data", path: "one" } });

@@ -104,6 +104,10 @@ final class AkanNativeSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(urls.first) }
         show(in: windowScene)
         AkanNativeLinks.shared.connected(urls.filter { !claimed($0) }.first)
+        // A cold start by a quick action delivers it here alone; the shortcuts plugin has the method that takes one.
+        if let item = connectionOptions.shortcutItem {
+            (self as any UIWindowSceneDelegate).windowScene?(windowScene, performActionFor: item) { _ in }
+        }
     }
 
     /// Whether a plugin took the link as its own answer (AkanNativePlugin.claimsLink).
@@ -256,6 +260,8 @@ final class AkanNativeNotifications: NSObject, UNUserNotificationCenterDelegate 
     private var handlers: [String: Handler] = [:]
     private var owners: [String: ObjectIdentifier] = [:]
     private var pending: [UNNotificationResponse] = []
+    /// Set at launch by the push plugin, for a button that needs no page: false leaves the response to the pages.
+    var away: ((UNNotificationResponse, @escaping () -> Void) -> Bool)?
 
     /// Registers (or replaces) a plugin's handler and hands it the taps it claims that were kept.
     /// `owner`: the window (AkanNativePluginContext.owner); the handler goes when it ends.
@@ -298,6 +304,7 @@ final class AkanNativeNotifications: NSObject, UNUserNotificationCenterDelegate 
         let box = UncheckedBox((response, completionHandler))
         Self.onMain {
             let (response, done) = box.value
+            if self.away?(response, done) == true { return AkanNativeLog.info("notification \(response.actionIdentifier): answered without a page") }
             let claimed = self.handlers.first { $0.value.claims(response.notification.request) }
             let taken = claimed?.value.didReceive(response) == true
             AkanNativeLog.info("notification \(response.actionIdentifier): \(response.notification.request.identifier) → \(claimed?.key ?? "no plugin"), \(taken ? "delivered" : "kept for the page")")

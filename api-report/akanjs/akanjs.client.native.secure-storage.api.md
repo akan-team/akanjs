@@ -20,6 +20,16 @@ export interface SecureStorageApi {
         keys: string[];
     }>;
     clear(): Promise<void>;
+    setLocked(args: {
+        key: string;
+        value: string;
+    }): Promise<void>;
+    getLocked(args: {
+        key: string;
+        reason: string;
+    }): Promise<{
+        value: null | string;
+    }>;
 }
 
 export declare const secureStorage: import("akanjs/client/native.ts").Plugin<SecureStorageApi, Record<never, never>>;

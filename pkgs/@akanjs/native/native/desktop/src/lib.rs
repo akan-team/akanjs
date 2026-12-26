@@ -61,6 +61,8 @@ mod tray;
 #[cfg(target_os = "macos")]
 mod dock;
 #[cfg(target_os = "macos")]
+mod shortcuts;
+#[cfg(target_os = "macos")]
 mod screen;
 #[cfg(target_os = "macos")]
 mod volume;
@@ -73,6 +75,8 @@ mod barcode;
 #[cfg(target_os = "macos")]
 mod biometric;
 #[cfg(target_os = "macos")]
+mod bluetooth;
+#[cfg(target_os = "macos")]
 mod contacts;
 #[cfg(target_os = "macos")]
 mod frameworks;
@@ -82,6 +86,8 @@ mod haptics;
 mod location;
 #[cfg(target_os = "macos")]
 mod keychain;
+#[cfg(target_os = "macos")]
+mod locked;
 #[cfg(target_os = "macos")]
 mod review;
 #[cfg(target_os = "macos")]
@@ -1244,7 +1250,7 @@ fn open_external(url: &str, window: u32) {
 
 /// Op families of the plugins' native parts (menu.rs, tray.rs, … on macOS; win/, linux/).
 #[cfg(not(target_os = "macos"))]
-const PLATFORM_OPS: [&str; 13] = ["menu.", "tray.", "hotkey.", "dock.", "screen.", "notify.", "camera.", "panel.", "alert.", "autostart.", "keychain.", "clipboard.", "activity."];
+const PLATFORM_OPS: [&str; 14] = ["menu.", "tray.", "hotkey.", "dock.", "screen.", "notify.", "camera.", "panel.", "alert.", "autostart.", "keychain.", "clipboard.", "activity.", "shortcuts."];
 #[cfg(target_os = "windows")]
 const OS_NAME: &str = "Windows";
 #[cfg(target_os = "linux")]
@@ -2081,8 +2087,9 @@ impl Windows {
       "debug.stats" if dev_build() => return Ok(stats_json()),
       _ => {}
     }
-    // App-wide ops, not a window's: menu, tray, global shortcut, dock, screen, volume and haptics plugins, and the
-    // updates plugin's App Nap hold (menu.rs, tray.rs, hotkey.rs, dock.rs, screen.rs, volume.rs, haptics.rs, activity.rs).
+    // App-wide ops, not a window's: menu, tray, global shortcut, dock, screen, volume, haptics and shortcuts plugins,
+    // and the updates plugin's App Nap hold (menu.rs, tray.rs, hotkey.rs, dock.rs, screen.rs, volume.rs, haptics.rs,
+    // shortcuts.rs, activity.rs).
     #[cfg(target_os = "macos")]
     if let Some(result) = menu::shell_op(op, &cmd)
       .or_else(|| tray::shell_op(op, &cmd, &self.shell.app_dir))
@@ -2090,6 +2097,7 @@ impl Windows {
       .or_else(|| dock::shell_op(op, &cmd, target))
       .or_else(|| screen::shell_op(op, target))
       .or_else(|| volume::shell_op(op, &cmd))
+      .or_else(|| shortcuts::shell_op(op, &cmd))
       .or_else(|| activity::shell_op(op, &cmd))
       .or_else(|| haptics::shell_op(op, &cmd))
     {
@@ -2461,11 +2469,11 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.*, contacts.* and location.* answer later,
-        // from completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs, biometric.rs,
-        // contacts.rs, location.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.*, locked.*, contacts.*, location.* and
+        // bluetooth.* answer later, from completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs,
+        // autostart.rs, biometric.rs, locked.rs, contacts.rs, location.rs, bluetooth.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || contacts::shell_op(id, &json) || location::shell_op(id, &json) || keychain::shell_op(id, &json) || review::shell_op(id, &json, &windows) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || locked::shell_op(id, &json) || contacts::shell_op(id, &json) || location::shell_op(id, &json) || bluetooth::shell_op(id, &json) || keychain::shell_op(id, &json) || review::shell_op(id, &json, &windows) {
           return;
         }
         #[cfg(target_os = "windows")]

@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
-          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
+          en: "Features to prepare: `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech` 아홉 가지입니다.",
         }),
       },
       {
@@ -265,6 +265,15 @@ export default page()
         android: "`CAMERA`",
       },
       {
+        permission: "bluetooth",
+        plugin: "`bluetooth`",
+        ios: l.trans({ en: "Bluetooth usage text, on macOS too", ko: "블루투스 사용 안내 문구 (macOS도)" }),
+        android: l.trans({
+          en: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. On Android 10 and 11 `ACCESS_FINE_LOCATION`",
+          ko: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. Android 10과 11에서는 `ACCESS_FINE_LOCATION`",
+        }),
+      },
+      {
         permission: "camera",
         plugin: l.trans({
           en: "`camera`: takes, picks and saves photos. On a desktop `saveToGallery` writes into the Pictures folder",
@@ -302,6 +311,15 @@ export default page()
         }),
         ios: l.trans({ en: "Microphone usage text, on macOS too", ko: "마이크 사용 안내 문구 (macOS도)" }),
         android: "`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`",
+      },
+      {
+        permission: "nfc",
+        plugin: "`nfc`",
+        ios: l.trans({
+          en: "NFC usage text and the tag-reading entitlement, for which the App ID needs NFC Tag Reading",
+          ko: "NFC 사용 안내 문구와 태그 읽기 entitlement. App ID에 NFC Tag Reading이 켜져 있어야 합니다",
+        }),
+        android: "`NFC`",
       },
       {
         permission: "push",
@@ -508,6 +526,22 @@ export default page()
             marks: byPermission,
           },
           {
+            name: "bluetooth",
+            desc: l.trans({
+              en: "Finds Bluetooth LE devices and talks to them, on phones and Macs. A preview, brought by `bluetooth`.",
+              ko: "폰과 Mac에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
+            }),
+            marks: byPermission,
+          },
+          {
+            name: "nfc",
+            desc: l.trans({
+              en: "Reads and writes NFC tags on phones. A preview, brought by `nfc`.",
+              ko: "폰에서 NFC 태그를 읽고 씁니다. 미리 보기이며, `nfc`가 가져옵니다.",
+            }),
+            marks: byPermission,
+          },
+          {
             name: "push",
             desc: l.trans({
               en: "APNs on iOS, FCM on Android, your own server on desktops. Brought by `push`.",
@@ -690,6 +724,54 @@ export default page()
             <strong>Windows Hello는 늘 PIN도 받습니다.</strong> 그래서 Windows에서 <code>biometric.isAvailable()</code>
             은 <code>available: false</code>입니다. <code>deviceCredential</code>을 보고{" "}
             <code>allowDeviceCredential: true</code>로 물으세요. Mac에서는 이 옵션이 암호도 받습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>
+              <code>biometric</code> guards no value.
+            </strong>{" "}
+            It only answers whether the person is there. With it, <code>secureStorage.setLocked</code> and{" "}
+            <code>getLocked</code> keep a secret that the phone hands out only after a face, a finger or the passcode.
+            On a Mac they need a provisioning profile instead: see{" "}
+            <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
+              Desktop Release
+            </Link>
+            .
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              <code>biometric</code>은 값을 지켜 주지 않습니다.
+            </strong>{" "}
+            본인이 있는지만 답합니다. 이 플러그인이 있으면 <code>secureStorage.setLocked</code>와 <code>getLocked</code>
+            로, 휴대폰이 얼굴, 지문, 암호를 확인한 뒤에만 내주는 비밀 값을 둘 수 있습니다. Mac에서는 대신 프로비저닝
+            프로파일이 필요합니다.{" "}
+            <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
+              데스크톱 배포
+            </Link>
+            를 보세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A guarded secret stays on its phone.</strong> No backup carries it, and removing the passcode or
+            screen lock deletes it: <code>getLocked</code> then gives <code>null</code> without asking. Look at{" "}
+            <code>{`secureStorage.isSupported("setLocked")`}</code> first. It is false on Android 10 and in an app from
+            an older store build.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>잠근 비밀 값은 그 휴대폰에만 있습니다.</strong> 백업에 들어가지 않고, 암호나 화면 잠금을 없애면
+            지워져 <code>getLocked</code>가 묻지 않고 <code>null</code>을 줍니다. 먼저{" "}
+            <code>{`secureStorage.isSupported("setLocked")`}</code>를 보세요. Android 10과 이전 스토어 빌드의 앱에서는
+            false입니다.
           </>
         ),
       }),

@@ -14,6 +14,7 @@ import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
+import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
 import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.ts";
 import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
@@ -29,6 +30,7 @@ import { createSecretStore } from "./secretStore.ts";
 import { createDesktopServer, createServerStatus, readServerManifest, type ServerManifest } from "./server.ts";
 import { MIGRATE_ENV_KEY } from "./serverData.ts";
 import { fileServing } from "./serving.ts";
+import { shortcutArgument } from "./shortcuts.ts";
 
 declare const self: Worker;
 
@@ -118,6 +120,7 @@ interface ShellJson {
   deepLinks?: string[];
   localServices?: string[];
   fileTypes?: FileType[];
+  shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
   recovery?: "errorPage" | "reload";
   devServer?: string;
@@ -148,6 +151,7 @@ interface HostBoot {
   dev?: boolean;
   acl?: unknown;
   plugins?: Record<string, unknown>;
+  windowed?: Record<string, string[]>;
 }
 
 interface HostCounters {
@@ -545,6 +549,17 @@ function reloadOnDevChange(appDir: string, windows: Set<number>, emitJs: (window
   });
 }
 
+// D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
+const argumentOpener =
+  (schemes: readonly string[], fileTypes: readonly FileType[], onEvent: (event: NativeEvent) => void) =>
+  (args: readonly string[], cwd = process.cwd()) => {
+    const shortcut = shortcutArgument(args);
+    if (shortcut !== null) return onEvent({ type: "shortcut", shortcut });
+    const links = linkArguments(args, schemes);
+    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
+    if (urls.length) onEvent({ type: "opened", urls });
+  };
+
 export function startHost(plugins: DesktopPlugin[]): void {
   const paths = resolvePaths();
   const binDir = appBinFirst(paths.resources);
@@ -568,13 +583,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
   // Quit and close sequence (plugins.md D4). shell.json carries desktop.quitOnLastWindowClosed.
   const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
   const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
-  // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
-  const fileTypes = shellConfig.fileTypes ?? [];
-  const openLinks = (args: readonly string[], cwd = process.cwd()) => {
-    const links = linkArguments(args, deepLinkSchemes);
-    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
-    if (urls.length) onEvent({ type: "opened", urls });
-  };
+  const { fileTypes = [], shortcuts = [] } = shellConfig;
+  const openLinks = argumentOpener(deepLinkSchemes, fileTypes, (event) => onEvent(event));
   const onNativeEvent = onNativeEventOf(nativeListeners);
   const forward = forwardWhenOpened(() => bringToFront(shell));
   onNativeEvent("pageLoad", forward);
@@ -635,12 +645,14 @@ export function startHost(plugins: DesktopPlugin[]): void {
       deepLinkSchemes,
       localServices: shellConfig.localServices ?? [],
       fileTypes,
+      shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],
       openLinks,
+      openPage: (path) => onEvent({ type: "opened", urls: path === null ? [] : [path] }),
       onNativeEvent,
       lifecycle,
     },
-    { acl, declarations: boot.plugins },
+    { acl, declarations: boot.plugins, windowed: boot.windowed },
   );
 
   const alerts = serverAlerts(shell, boot.app.name);
@@ -682,7 +694,11 @@ export function startHost(plugins: DesktopPlugin[]): void {
       openLinks(process.argv.slice(2));
       const links = boot.app.packagedAs
         ? claimForPackage(boot.app.id, deepLinkSchemes)
-        : registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png"), types: fileTypes });
+        : registerDeepLinks(boot.app, deepLinkSchemes, {
+            icon: join(paths.resources, "icon.png"),
+            types: fileTypes,
+            shortcuts,
+          });
       links.catch((error) => console.warn("[akan-native] cannot register the deep link schemes and file types", error));
     })
     .catch((error: unknown) => console.error("[akan-native] the launch phase failed", error));

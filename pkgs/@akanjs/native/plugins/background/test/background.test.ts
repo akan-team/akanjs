@@ -7,7 +7,8 @@ import {
   type DesktopBackgroundOutcome,
   type DesktopBackgroundWork,
 } from "../../../packages/desktop/src/background.ts";
-import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { DesktopAccountOwner } from "../../account/src/desktopAccount.ts";
 import { createDesktopBackground } from "../src/desktop.ts";
 import type { BackgroundTask } from "../src/index.ts";
@@ -123,6 +124,44 @@ describe("the background page of a desktop app", () => {
     expect(await app.closed()).toEqual([2]);
     void run();
     expect(app.opened()).toBe(2);
+  });
+
+  test("is refused what needs a window, by the host and at once, and any other page is not", async () => {
+    const app = start();
+    const asked: number[] = [];
+    const vault = defineDesktopPlugin<{ open(): Promise<string>; keep(): Promise<string> }>({
+      id: "vault",
+      methods: {
+        open: (_, { window }) => {
+          asked.push(window ?? 0);
+          return "opened";
+        },
+        keep: () => "kept",
+      },
+    });
+    const host = createDispatcher(
+      [vault],
+      {
+        app: { id: "dev.test", name: "Test", version: "1.0.0" },
+        appDataDir: appDir,
+        emit: () => {},
+        registerFile: (_, mime) => ({ url: "/__akan_native/file/x", mime, size: 0 }),
+      },
+      { windowed: { vault: ["open"] } },
+    );
+    const from = (window: number, method: string) =>
+      host.handle(JSON.stringify({ v: 1, id: window * 10 + method.length, plugin: "vault", method }), window);
+    const refused = { ok: false, error: { code: "UNSUPPORTED" } };
+    const work = run();
+    expect(await from(2, "open")).toMatchObject(refused);
+    expect(await from(2, "keep")).toMatchObject({ ok: true, result: "kept" });
+    expect(await from(1, "open")).toMatchObject({ ok: true, result: "opened" });
+    const task = await app.task(2);
+    await app.call(2, "done", { id: task?.id, outcome: "new" });
+    expect(await work).toBe("new");
+    expect(await app.task(2)).toBeUndefined();
+    expect(await from(2, "open")).toMatchObject(refused); // on its way out
+    expect(asked).toEqual([1]);
   });
 
   test("gives work to no other page", async () => {

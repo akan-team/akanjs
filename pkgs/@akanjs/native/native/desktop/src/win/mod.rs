@@ -28,6 +28,7 @@ mod print_file;
 pub mod registry;
 mod review;
 mod screen;
+mod shortcuts;
 mod toast_activator;
 mod volume;
 mod tray;
@@ -72,6 +73,8 @@ pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEven
     .or_else(|| dock::shell_op(op, cmd))
     .or_else(|| screen::shell_op(op, target))
     .or_else(|| volume::shell_op(op, cmd))
+    // shortcuts.set: the jump list
+    .or_else(|| shortcuts::shell_op(op, cmd))
 }
 
 /// Ops on one window. None: not handled here.

@@ -150,6 +150,7 @@ export interface AkanNativeConfig {
             };
         };
         bin?: string;
+        provisioningProfile?: string;
         dmg?: DmgConfig;
     };
     icon?: string | {
@@ -159,6 +160,7 @@ export interface AkanNativeConfig {
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
     incoming?: IncomingConfig;
+    shortcuts?: ShortcutConfig[];
     appGroup?: string;
     splash?: {
         backgroundColor?: string | {

@@ -1,12 +1,16 @@
 {
   "id": "secure-storage",
   "apiVersion": 1,
-  "methods": ["get", "set", "remove", "keys", "clear"],
+  "methods": ["get", "set", "remove", "keys", "clear", "setLocked", "getLocked"],
+  "optional": ["setLocked", "getLocked"],
   "events": [],
-  "windowless": true,
+  "windowless": { "except": ["getLocked"] },
   "codegen": true,
   "web": null,
-  "desktop": "./src/desktop.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "windows": ["setLocked", "getLocked"], "linux": ["setLocked", "getLocked"] }
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "SecureStoragePlugin",

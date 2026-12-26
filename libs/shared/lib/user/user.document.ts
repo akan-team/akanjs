@@ -604,13 +604,14 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
   }
   // The same token, or a new token from the same installation, replaces the entry it had, and the account that held it
   // before lets it go: a device tells one person's news to whoever holds it now.
-  async addNotiDeviceToken(userId: string, { token, provider, platform, deviceId, sessionId }: db.DeviceToken) {
+  async addNotiDeviceToken(userId: string, deviceToken: db.DeviceToken) {
+    const { token, provider, platform, deviceId, sessionId, draws } = deviceToken;
     const isWritten = await this.notiInfoLock.hold([userId], async () => {
       const notiInfo = await this.getNotiInfo(userId);
       const others = (notiInfo?.deviceTokens ?? []).filter(
         (each) => each.token !== token && !(deviceId && each.deviceId === deviceId),
       );
-      const registered: db.DeviceToken = { token, provider, platform, deviceId, sessionId, updatedAt: dayjs() };
+      const registered: db.DeviceToken = { token, provider, platform, deviceId, sessionId, draws, updatedAt: dayjs() };
       const deviceTokens = [...others, registered].slice(-UserModel.maxDeviceTokens);
       return await this.writeNotiInfo(userId, { deviceTokens });
     });

@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { FileType } from "../../core/src/fileTypes.ts";
+import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import {
   entryMimeTypes,
   keepOpeners,
@@ -33,6 +34,7 @@ import {
   typeValues,
 } from "./fileTypes.ts";
 import { appLauncher } from "./relaunch.ts";
+import { entryActions } from "./shortcuts.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -53,15 +55,18 @@ export function linkArguments(args: readonly string[], schemes: readonly string[
  * Exec= of a desktop entry: the path quoted with the characters the spec reserves escaped, then every backslash
  * doubled, as in any string value (GLib drops an Exec without that), and a literal % as %%.
  */
-export function desktopExec(exe: string): string {
+export function desktopExec(exe: string, argument = "%u"): string {
   const quoted = exe.replace(/[\\"`$]/g, (c) => `\\${c}`);
-  return `"${quoted.replace(/\\/g, "\\\\").replace(/%/g, "%%")}" %u`;
+  return `"${quoted.replace(/\\/g, "\\\\").replace(/%/g, "%%")}" ${argument}`;
 }
 
 /** What marks the launcher entry install.sh wrote (packages/cli/src/platforms/linux-install.ts). */
 export const INSTALLED_MARKER = "X-AkanNative-Installed=true";
 
-/** `categories`: the entry is install.sh's launcher entry, and stays one with these Categories. */
+/**
+ * `categories`: the entry is install.sh's launcher entry, and stays one with these Categories. Only such a one has
+ * `shortcuts`: the others are in no menu.
+ */
 export function desktopEntry(
   name: string,
   exe: string,
@@ -71,9 +76,17 @@ export function desktopEntry(
     icon = false,
     categories,
     types = [],
-  }: { id?: string; icon?: boolean; categories?: string; types?: readonly FileType[] } = {},
+    shortcuts = [],
+  }: {
+    id?: string;
+    icon?: boolean;
+    categories?: string;
+    types?: readonly FileType[];
+    shortcuts?: readonly ListedShortcut[];
+  } = {},
 ): string {
   const mimeTypes = entryMimeTypes(schemes, types);
+  const actions = entryActions(categories === undefined ? [] : shortcuts, (argument) => desktopExec(exe, argument));
   return [
     "[Desktop Entry]",
     "Type=Application",
@@ -85,7 +98,9 @@ export function desktopEntry(
     // A link handler, not a launcher entry: the app's package (CLI-9) brings the visible one.
     ...(categories === undefined ? ["NoDisplay=true"] : [`Categories=${categories}`]),
     ...(mimeTypes ? [`MimeType=${mimeTypes}`] : []),
+    ...actions.key,
     ...(categories === undefined ? [] : [INSTALLED_MARKER]),
+    ...actions.groups,
     "",
   ].join("\n");
 }
@@ -186,7 +201,15 @@ async function registerLinux(
     runner,
     icon,
     types,
-  }: { env: Env; home: string; runner: Runner; icon?: string; types: readonly FileType[] },
+    shortcuts,
+  }: {
+    env: Env;
+    home: string;
+    runner: Runner;
+    icon?: string;
+    types: readonly FileType[];
+    shortcuts?: readonly ListedShortcut[];
+  },
 ): Promise<void> {
   const { applications, file, theme, icon: target, defaults, mime, mimeTypes } = userFiles(app.id, env, home);
   const launcher = launcherEntry(join(applications, file), exe);
@@ -196,6 +219,7 @@ async function registerLinux(
     icon: installIcon(theme, target, icon),
     categories: launcher?.categories,
     types,
+    shortcuts,
   });
   const known = mimePackage(types);
   if (known && writeIfChanged(mimeTypes, known)) await runner(["update-mime-database", mime]).catch(() => undefined);
@@ -329,6 +353,7 @@ export async function registerDeepLinks(
     run?: Runner;
     icon?: string;
     types?: readonly FileType[];
+    shortcuts?: readonly ListedShortcut[];
   } = {},
 ): Promise<void> {
   const platform = options.platform ?? process.platform;
@@ -347,5 +372,6 @@ export async function registerDeepLinks(
       runner,
       icon: options.icon,
       types,
+      shortcuts: options.shortcuts,
     });
 }
