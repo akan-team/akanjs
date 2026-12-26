@@ -6,7 +6,8 @@ import { TestFolders } from "../test/testFolders";
 import { until } from "../test/until";
 import { AkanApp } from "./akanApp";
 import { ListeningPort } from "./gateway/listeningPort";
-import { UnixSocketPath, UnixSocketPathTooLongError } from "./lifecycle/unixSocketPath";
+import { ProcessExit } from "./lifecycle/processExit";
+import { UnixSocketPath } from "./lifecycle/unixSocketPath";
 import { LogTailClient } from "./logging/logTailClient";
 
 const roots: string[] = [];
@@ -129,20 +130,23 @@ test("a socket path too long even under temp refuses to start before any replica
   const limit = spyOn(UnixSocketPath, "limitOf").mockReturnValue(40);
   const spawn = spyOn(Bun, "spawn");
   const { serverPath, runtimeDir } = await makeApp(150);
+  const exited = spyOn(ProcessExit, "with").mockImplementation(() => undefined);
   const app = new AkanApp(serverPath, { replica: 1, runtimeDir, port: 0 });
+  const said = spyOn(app.logger, "error").mockImplementation(() => undefined);
   try {
-    const refused = await app.start().catch((error: unknown) => error);
+    await app.start();
 
-    expect(refused).toBeInstanceOf(UnixSocketPathTooLongError);
-    const { socketPath, length } = refused as UnixSocketPathTooLongError;
+    expect(exited.mock.calls).toEqual([[1]]);
+    expect(said).toHaveBeenCalledTimes(1);
+    const [, socketPath = "", length] =
+      /^The unix socket path (.+) is (\d+) bytes long/.exec(String(said.mock.calls[0]?.[0])) ?? [];
     expect(socketPath.startsWith(UnixSocketPath.fallbackDirOf(runtimeDir))).toBe(true);
-    expect((refused as Error).message).toContain(`${socketPath} is ${length} bytes long`);
-    expect((refused as Error).message).toContain("allows at most 40");
+    expect(Number(length)).toBe(UnixSocketPath.lengthOf(socketPath));
+    expect(said.mock.calls[0]?.[0]).toContain("allows at most 40");
     expect(spawn).not.toHaveBeenCalled();
     expect(ListeningPort.of(app)).toBeUndefined();
   } finally {
     await app.stop();
-    spawn.mockRestore();
-    limit.mockRestore();
+    for (const spied of [spawn, limit, exited, said]) spied.mockRestore();
   }
 });
