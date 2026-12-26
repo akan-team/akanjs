@@ -1565,6 +1565,14 @@ export default page()
 
     const nextLinks = [
       {
+        href: "/references/akanjs/native/overview",
+        title: l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" }),
+        desc: l.trans({
+          en: "What an app can call, and where each feature works.",
+          ko: "앱이 부를 수 있는 기능과 기능마다 되는 플랫폼입니다.",
+        }),
+      },
+      {
         href: "/cheatsheet/mobile/push",
         title: l.trans({ en: "Push Notifications", ko: "푸시 알림" }),
         desc: l.trans({
@@ -1901,6 +1909,18 @@ export default config;`}
               markLabel={l.trans({ en: "Yes", ko: "해당" })}
               emptyLabel={l.trans({ en: "No", ko: "해당 없음" })}
             />
+            <div>
+              {l.trans({
+                en: "What each one does, call by call:",
+                ko: "플러그인마다 하는 일과 호출은 여기에 있습니다:",
+              })}{" "}
+              <Link
+                href="/references/akanjs/native/overview"
+                className="font-semibold text-primary underline underline-offset-4"
+              >
+                {l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" })}
+              </Link>
+            </div>
             <div>
               {l.trans({
                 en: "Beyond the base set and the permissions, name only the plugins the app actually calls. In-app purchase, for example, has no permission of its own:",
