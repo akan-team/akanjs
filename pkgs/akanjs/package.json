@@ -1,6 +1,6 @@
 {
   "name": "akanjs",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "sourceType": "module",
   "type": "module",
   "publishConfig": {
@@ -24,6 +24,7 @@
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",
     "./common/moduleConvention.ts": "./common/moduleConvention.ts",
     "./common/routeConvention.ts": "./common/routeConvention.ts",
+    "./common/textParts": "./common/textParts.ts",
     "./fetch": "./fetch/index.ts",
     "./document": "./document/index.ts",
     "./signal": "./signal/index.ts",
@@ -68,6 +69,7 @@
     "./client/native/network": "./client/native/network.ts",
     "./client/native/opener": "./client/native/opener.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
+    "./client/native/print": "./client/native/print.ts",
     "./client/native/push": "./client/native/push.ts",
     "./client/native/screen": "./client/native/screen.ts",
     "./client/native/screen-orientation": "./client/native/screen-orientation.ts",
@@ -76,6 +78,7 @@
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
+    "./client/native/store-review": "./client/native/store-review.ts",
     "./client/native/toast": "./client/native/toast.ts",
     "./client/native/tray": "./client/native/tray.ts",
     "./client/native/updates": "./client/native/updates.ts",
@@ -97,6 +100,7 @@
     "./service": "./service/index.ts",
     "./constant": "./constant/index.ts",
     "./dictionary": "./dictionary/index.ts",
+    "./dictionary/dictionaryTree": "./dictionary/dictionaryTree.ts",
     "./test": "./test/index.ts",
     "./ui/styles.css": "./ui/styles.css",
     "./server/rsc-worker": {
@@ -148,6 +152,11 @@
       "import": "./server/lifecycle/buildEnv.ts",
       "types": "./server/lifecycle/buildEnv.ts",
       "default": "./server/lifecycle/buildEnv.ts"
+    },
+    "./server/lifecycle/fetchCap": {
+      "import": "./server/lifecycle/fetchCap.ts",
+      "types": "./server/lifecycle/fetchCap.ts",
+      "default": "./server/lifecycle/fetchCap.ts"
     },
     "./server/lifecycle/envProfile": {
       "import": "./server/lifecycle/envProfile.ts",
@@ -244,7 +253,6 @@
     "@playwright/test": "^1.64.1",
     "bullmq": "^5.81.5",
     "chance": "^1.1.13",
-    "firebase": "^13.0.0",
     "happy-dom": "^21.0.4",
     "ioredis": "^5.11.1",
     "postgres": "^3.4.9",
@@ -266,9 +274,6 @@
       "optional": true
     },
     "chance": {
-      "optional": true
-    },
-    "firebase": {
       "optional": true
     },
     "happy-dom": {

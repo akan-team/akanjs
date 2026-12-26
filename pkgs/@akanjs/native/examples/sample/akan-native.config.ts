@@ -43,6 +43,7 @@ const PLUGINS = [
   "accessibility",
   "sqlite",
   "http",
+  "print",
 ];
 
 export default defineConfig({

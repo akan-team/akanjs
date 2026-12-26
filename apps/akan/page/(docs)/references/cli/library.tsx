@@ -97,6 +97,14 @@ export default page()
             marks: { lib: true },
           },
           {
+            name: "update-library",
+            desc: l.trans({
+              en: "Merge a newer release in and keep your edits.",
+              ko: "새 릴리스를 병합하고 내 수정은 그대로 둡니다.",
+            }),
+            marks: { lib: true, root: true },
+          },
+          {
             name: "library-status",
             desc: l.trans({
               en: "Check whether installed libraries changed after the install.",
@@ -122,16 +130,18 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>Name the library, or pick it from a list.</strong> <code>remove-library</code> and{" "}
-            <code>sync-library</code> list the libraries in <code>libs/</code> when the name is missing or unknown;{" "}
-            <code>create-library</code> and <code>install-library</code> ask you to type one when it is left out.
+            <strong>Name the library, or pick it from a list.</strong> <code>remove-library</code>,{" "}
+            <code>sync-library</code> and <code>update-library</code> list the libraries in <code>libs/</code> when the
+            name is missing or unknown; <code>create-library</code> and <code>install-library</code> ask you to type one
+            when it is left out.
           </>
         ),
         ko: (
           <>
-            <strong>라이브러리 이름을 적거나, 목록에서 고릅니다.</strong> <code>remove-library</code>와{" "}
-            <code>sync-library</code>는 이름이 없거나 틀리면 <code>libs/</code>의 라이브러리 목록을 띄웁니다.{" "}
-            <code>create-library</code>와 <code>install-library</code>는 이름을 빼면 입력하라고 묻습니다.
+            <strong>라이브러리 이름을 적거나, 목록에서 고릅니다.</strong> <code>remove-library</code>,{" "}
+            <code>sync-library</code>, <code>update-library</code>는 이름이 없거나 틀리면 <code>libs/</code>의
+            라이브러리 목록을 띄웁니다. <code>create-library</code>와 <code>install-library</code>는 이름을 빼면
+            입력하라고 묻습니다.
           </>
         ),
       }),
@@ -301,10 +311,10 @@ akan sync-library`,
       },
       {
         name: "install-library",
-        signature: "akan install-library <lib-name>",
+        signature: "akan install-library <lib-name> [--overwrite]",
         desc: l.trans({
-          en: "Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`.\nYou can run it again: the copy replaces the library source, and is refused while that source has uncommitted edits.",
-          ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리 템플릿을 `libs/<lib-name>/`에 설치합니다.\n다시 실행해도 됩니다. 라이브러리 소스를 새로 바꾸며, 커밋하지 않은 수정이 있으면 거절합니다.",
+          en: "Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`.\nRun again, it replaces a copy nobody edited and refuses an edited one: `update-library` is what keeps edits.",
+          ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리 템플릿을 `libs/<lib-name>/`에 설치합니다.\n다시 실행하면 고치지 않은 사본만 새로 바꾸고, 고친 사본은 거절합니다. 수정을 지키려면 `update-library`를 씁니다.",
         }),
         args: [
           {
@@ -317,12 +327,30 @@ akan sync-library`,
             }),
           },
         ],
+        options: [
+          {
+            name: "--overwrite",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Replaces an edited copy too. Its edits stay in git history alone; uncommitted ones are still refused.",
+              ko: "고친 사본도 바꿉니다. 수정은 git 기록에만 남으며, 커밋하지 않은 수정이 있으면 그래도 거절합니다.",
+            }),
+          },
+        ],
         notes: [
           {
             name: l.trans({ en: "source", ko: "원본" }),
             desc: l.trans({
               en: "The installed `akanjs` package when it ships the library; otherwise its version's tag in the Akan.js repository.",
               ko: "설치된 `akanjs` 패키지에 라이브러리가 있으면 거기서, 없으면 Akan.js 저장소의 그 버전 태그에서 복사합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "what it replaces", ko: "바꾸는 파일" }),
+            desc: l.trans({
+              en: "Every file but `env/` and what git ignores. A file the release no longer has is removed and named.",
+              ko: "`env/`와 git이 무시하는 파일을 뺀 전부입니다. 릴리스에 더는 없는 파일은 지우고 이름을 알려 줍니다.",
             }),
           },
           {
@@ -370,7 +398,82 @@ akan sync-library`,
         ],
         examples: `akan install-library
 akan install-library util
-akan install-library shared`,
+akan install-library shared --overwrite`,
+      },
+      {
+        name: "update-library",
+        signature: "akan update-library [lib] [--to <version>] [--from <version>]",
+        desc: l.trans({
+          en: "Bring a newer release into your copy and keep your edits.\nWhere both changed the same lines, git marks the conflict.",
+          ko: "새 릴리스를 내 사본에 가져오고 내 수정은 그대로 둡니다.\n양쪽이 같은 줄을 고쳤으면 git이 충돌로 표시합니다.",
+        }),
+        args: [libArg],
+        options: [
+          {
+            name: "--to",
+            type: "String",
+            defaultValue: l.trans({ en: "installed akanjs", ko: "설치된 akanjs" }),
+            desc: l.trans({
+              en: "Release to bring in. An older one than the copy's has to be named here.",
+              ko: "가져올 릴리스입니다. 사본보다 오래된 릴리스는 여기에 직접 적어야 합니다.",
+            }),
+          },
+          {
+            name: "--from",
+            type: "String",
+            desc: l.trans({
+              en: "Release the copy is of. Needed only when it has no stamp.",
+              ko: "지금 사본의 릴리스입니다. 스탬프가 없을 때만 필요합니다.",
+            }),
+          },
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "before you run it", ko: "실행하기 전에" }),
+            desc: l.trans({
+              en: "Commit your changes to the library; it refuses while some are in no commit.",
+              ko: "라이브러리의 변경을 커밋합니다. 커밋하지 않은 것이 있으면 거절합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "result", ko: "결과" }),
+            desc: l.trans({
+              en: "Staged and not committed. Run `akan verify <lib>`, look it over with `git diff --staged`, then commit.",
+              ko: "스테이지에만 올라가고 커밋하지 않습니다. `akan verify <lib>`과 `git diff --staged`로 확인한 뒤 커밋합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "conflicts", ko: "충돌" }),
+            desc: l.trans({
+              en: "Listed by file with exit code 1. Resolve them as in any merge, then commit.",
+              ko: "파일별로 알려 주고 종료 코드 1로 끝납니다. 여느 병합처럼 해결한 뒤 커밋합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "take it back", ko: "되돌리기" }),
+            desc: l.trans({
+              en: "`git restore --staged --worktree libs/<lib>`, before you commit.",
+              ko: "커밋하기 전에 `git restore --staged --worktree libs/<lib>`을 실행합니다.",
+            }),
+          },
+          {
+            name: "env/",
+            desc: l.trans({
+              en: "Stays yours. A file the release changed there is named, as it may hold a new key.",
+              ko: "내 것 그대로 둡니다. 릴리스가 바꾼 파일은 새 키가 있을 수 있어 이름을 알려 줍니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "subspace", ko: "서브스페이스" }),
+            desc: l.trans({
+              en: "Refused: a subspace gets its libraries by the push of the workspace it belongs to, so update it there.",
+              ko: "거절합니다. 서브스페이스는 원래 워크스페이스의 push로 라이브러리를 받으므로 거기서 업데이트합니다.",
+            }),
+          },
+        ],
+        examples: `akan update-library shared
+akan update-library util --to 4.0.2
+akan update-library shared --from 4.0.0`,
       },
       {
         name: "library-status",
@@ -395,15 +498,22 @@ akan install-library shared`,
           {
             name: "clean",
             desc: l.trans({
-              en: "The library's files hash to the value in its `akan.source` stamp.",
-              ko: "라이브러리 파일의 해시가 `akan.source` 스탬프의 값과 같습니다.",
+              en: "The library's files hash to the value in its `akan.source` stamp. `akan verify` then reports only errors in it.",
+              ko: "라이브러리 파일의 해시가 `akan.source` 스탬프의 값과 같습니다. 이때 `akan verify`는 이 라이브러리의 오류만 알려 줍니다.",
             }),
           },
           {
             name: "drifted",
             desc: l.trans({
-              en: "A file changed since the library was installed.",
-              ko: "라이브러리를 설치한 뒤로 파일이 바뀌었습니다.",
+              en: "A file changed since the library was installed. The package versions `akan sync` writes do not count.",
+              ko: "라이브러리를 설치한 뒤로 파일이 바뀌었습니다. `akan sync`가 적는 패키지 버전은 세지 않습니다.",
+            }),
+          },
+          {
+            name: "behind",
+            desc: l.trans({
+              en: "The copy is of an older release than the installed `akanjs`; `update-library` brings it up.",
+              ko: "설치된 `akanjs`보다 오래된 릴리스의 사본입니다. `update-library`로 올립니다.",
             }),
           },
           {
@@ -416,15 +526,15 @@ akan install-library shared`,
           {
             name: l.trans({ en: "compared files", ko: "비교 대상" }),
             desc: l.trans({
-              en: "Every file in `libs/<lib>/`, committed or not, except gitignored files and `env/`.",
-              ko: "`libs/<lib>/`에서 gitignore된 파일과 `env/`를 뺀 모든 파일이며, 아직 커밋하지 않은 파일도 들어갑니다.",
+              en: "Every file in `libs/<lib>/`, committed or not, except gitignored files, `env/` and `akan.baseline.json`.",
+              ko: "`libs/<lib>/`에서 gitignore된 파일, `env/`, `akan.baseline.json`을 뺀 모든 파일이며, 커밋 전 파일도 들어갑니다.",
             }),
           },
           {
             name: "akan.source",
             desc: l.trans({
-              en: "Holds `origin`, `sha` (commit or package version), `hash` and `syncedAt`.",
-              ko: "`origin`, `sha`(커밋 또는 패키지 버전), `hash`, `syncedAt`을 담습니다.",
+              en: "Holds `origin`, `sha` (commit or package version), `version`, `hash` and `syncedAt`.",
+              ko: "`origin`, `sha`(커밋 또는 패키지 버전), `version`, `hash`, `syncedAt`을 담습니다.",
             }),
           },
           {
@@ -449,14 +559,14 @@ akan library-status --format json`,
               {l.trans({
                 en: (
                   <span>
-                    Five commands that create, install, sync, check and remove the shared libraries in{" "}
+                    Six commands that create, install, update, sync, check and remove the shared libraries in{" "}
                     <code>libs/</code>. Use a library for domain, utility, UI or platform code that several apps import.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>libs/</code>의 공유 라이브러리를 만들고, 설치하고, 동기화하고, 점검하고, 지우는 명령 다섯
-                    가지입니다. 여러 앱이 import할 도메인, 유틸리티, UI, 플랫폼 코드를 라이브러리에 둡니다.
+                    <code>libs/</code>의 공유 라이브러리를 만들고, 설치하고, 업데이트하고, 동기화하고, 점검하고, 지우는
+                    명령 여섯 가지입니다. 여러 앱이 import할 도메인, 유틸리티, UI, 플랫폼 코드를 라이브러리에 둡니다.
                   </span>
                 ),
               })}
@@ -489,16 +599,14 @@ akan library-status --format json`,
             {l.trans({
               en: (
                 <>
-                  <strong>Commit your own work before these.</strong> <code>install-library</code> stages the whole
-                  working tree with <code>git add .</code> and commits it, and <code>remove-library</code> deletes the
-                  folder without asking.
+                  <strong>Commit the library before you remove it.</strong> <code>remove-library</code> deletes the
+                  folder without asking, uncommitted edits included.
                 </>
               ),
               ko: (
                 <>
-                  <strong>실행하기 전에 작업 중인 변경을 먼저 커밋합니다.</strong> <code>install-library</code>는 작업
-                  트리 전체를 <code>git add .</code>로 올려 커밋하고, <code>remove-library</code>는 확인 없이 폴더를
-                  지웁니다.
+                  <strong>지우기 전에 라이브러리를 커밋합니다.</strong> <code>remove-library</code>는 확인 없이,
+                  커밋하지 않은 수정까지 폴더째 지웁니다.
                 </>
               ),
             })}

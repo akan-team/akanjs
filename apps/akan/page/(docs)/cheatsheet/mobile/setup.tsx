@@ -304,6 +304,42 @@ export default page()
       },
     ];
 
+    const pageMediaRows = [
+      {
+        feature: l.trans({ en: "Camera, microphone", ko: "카메라, 마이크" }),
+        macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({ en: "Open to the app's own pages", ko: "앱의 페이지에 바로 열립니다" }),
+      },
+      {
+        feature: l.trans({ en: "Screen: `getDisplayMedia`", ko: "화면: `getDisplayMedia`" }),
+        macos: l.trans({ en: "The system asks", ko: "시스템이 묻습니다" }),
+        windows: l.trans({ en: "WebView2's picker", ko: "WebView2의 선택 창" }),
+        linux: l.trans({
+          en: "The desktop's sharing dialog, through its ScreenCast portal",
+          ko: "데스크톱의 공유 대화상자 (ScreenCast 포털)",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Location", ko: "위치" }),
+        macos: l.trans({ en: "Not supported", ko: "지원하지 않습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({
+          en: "For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`",
+          ko: "`location`을 적은 앱에 GeoClue가 줍니다. 출처가 없는 PC에서는 `NOT_FOUND`입니다",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Calls: `RTCPeerConnection`", ko: "통화: `RTCPeerConnection`" }),
+        macos: l.trans({ en: "Works", ko: "됩니다" }),
+        windows: l.trans({ en: "Works", ko: "됩니다" }),
+        linux: l.trans({
+          en: "Missing in the engine of Ubuntu, Debian and Fedora",
+          ko: "Ubuntu, Debian, Fedora의 엔진에는 없습니다",
+        }),
+      },
+    ];
+
     const configPitfalls = [
       l.trans({
         en: (
@@ -465,6 +501,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "store-review",
+            desc: l.trans({
+              en: "The App Store's review sheet on iOS, called with `useStoreReview`.",
+              ko: "iOS에 App Store 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "appearance",
             desc: l.trans({
               en: "Light or dark for the whole app, and status bar icons that follow the page's theme color.",
@@ -473,7 +517,23 @@ export default page()
             marks: byName,
           },
           {
-            name: "share · biometric · …",
+            name: "biometric",
+            desc: l.trans({
+              en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
+              ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "sqlite",
+            desc: l.trans({
+              en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
+              ko: "기기 안의 데이터베이스입니다. SQL은 OS의 SQLite를 따릅니다. Android 10은 3.22, 12·13은 3.32, 15는 3.44입니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "share · contacts · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
               ko: "런타임의 다른 플러그인은 id로, 직접 만든 플러그인 폴더는 절대 경로로 적습니다.",
@@ -518,6 +578,22 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>SQLite is the phone&apos;s own.</strong> SQL its version lacks is refused with{" "}
+            <code>INVALID_ARGS</code>, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an
+            older store build has no SQLite there at all, which <code>sqlite.isSupported()</code> tells.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>SQLite는 폰에 있는 것을 씁니다.</strong> 그 버전에 없는 SQL은 <code>INVALID_ARGS</code>로 거절하고,
+            Android 10~14에서는 64MB가 넘는 결과도 거절합니다. 이전 스토어 빌드의 앱은 그 버전들에서 SQLite를 쓸 수
+            없으며, <code>sqlite.isSupported()</code>로 알 수 있습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Rerun after a change.</strong> After changing permissions or <code>native</code>, run{" "}
             <code>start-ios</code>, <code>start-android</code> or a build command again; the app is generated anew each
             time.
@@ -530,6 +606,45 @@ export default page()
             만들어집니다.
           </>
         ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Windows Hello always takes its PIN too.</strong> <code>biometric.isAvailable()</code> says{" "}
+            <code>available: false</code> there. Look at <code>deviceCredential</code>, and ask with{" "}
+            <code>allowDeviceCredential: true</code>, which on a Mac also takes the password.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>Windows Hello는 늘 PIN도 받습니다.</strong> 그래서 Windows에서 <code>biometric.isAvailable()</code>
+            은 <code>available: false</code>입니다. <code>deviceCredential</code>을 보고{" "}
+            <code>allowDeviceCredential: true</code>로 물으세요. Mac에서는 이 옵션이 암호도 받습니다.
+          </>
+        ),
+      }),
+    ];
+
+    const printNotes = [
+      l.trans({
+        en: "Only the element reaches the paper, in the page's own style. `@media print` rules still apply, and a background is printed only with `print-color-adjust: exact`.",
+        ko: "종이에는 그 요소만 페이지의 스타일 그대로 나옵니다. `@media print` 규칙도 적용되고, 배경은 `print-color-adjust: exact`일 때만 인쇄됩니다.",
+      }),
+      l.trans({
+        en: "`send` ends when the system has the job, not when the paper is out: a printer that is off keeps it in its queue. A name the system does not know is `NOT_FOUND`.",
+        ko: "`send`는 종이가 나왔을 때가 아니라 시스템이 작업을 받았을 때 끝납니다. 꺼진 프린터의 작업은 대기열에 남습니다. 시스템에 없는 이름은 `NOT_FOUND`입니다.",
+      }),
+      l.trans({
+        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.",
+        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
+      }),
+      l.trans({
+        en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
+        ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
+      }),
+      l.trans({
+        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
+        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
       }),
     ];
 
@@ -933,6 +1048,20 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Stored data is migrated only if you ask for it.</strong> No migration reaches a user's computer
+            until <code>desktop.server.migrate</code> is on, and new code must read every older shape until then.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>저장된 데이터는 켜야만 마이그레이션됩니다.</strong> <code>desktop.server.migrate</code>를 켜기
+            전에는 사용자의 컴퓨터에서 마이그레이션이 돌지 않으므로, 새 코드가 이전 모양을 모두 읽어야 합니다.
+          </>
+        ),
+      }),
     ];
 
     const updateNotes = [
@@ -953,6 +1082,24 @@ export default page()
             </strong>{" "}
             릴리스를 스스로 찾지도, 종료할 때 설치하지도 않으므로, 밤에 적용하는 키오스크라면 <code>updates</code>를
             직접 부릅니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated
+            by its package, so <code>updates.check()</code> finds nothing there and{" "}
+            <code>updates.isSupported("download")</code> is false, as it is for <code>apply</code> and{" "}
+            <code>setChannel</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>업데이트 버튼은 지원하는지 물어보고 그리세요.</strong> <code>--package</code>로 만든 앱은 패키지가
+            업데이트하므로, <code>updates.check()</code>는 아무것도 찾지 않고{" "}
+            <code>updates.isSupported("download")</code>는 false입니다. <code>apply</code>와 <code>setChannel</code>도
+            같습니다.
           </>
         ),
       }),
@@ -1010,6 +1157,28 @@ export default page()
             <code>&lt;os&gt;-&lt;arch&gt;/&lt;channel&gt;/app.json</code>입니다. 이전 데스크톱 앱이 읽는{" "}
             <code>&lt;channel&gt;.json</code>은 그 <code>.sig</code> 다음에 올리며, 다른 릴리스의 서명과 짝지어지면 그
             앱들의 업데이트가 멈춥니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>The server outlives the builds that call it.</strong> An app nobody updated keeps calling the
+            endpoints it was built with, so{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              retire an endpoint
+            </Link>{" "}
+            instead of renaming it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>서버는 옛 빌드의 호출도 받습니다.</strong> 업데이트하지 않은 앱은 빌드할 때의 endpoint를 계속
+            부르므로, 이름을 바꾸지 말고{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              endpoint를 걷어내는 순서
+            </Link>
+            를 따르세요.
           </>
         ),
       }),
@@ -1522,6 +1691,35 @@ export default config;`}
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Printing", ko: "인쇄" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:",
+                  ko: "`native.plugins`에 `print`를 넣으면 페이지 전체나 그 안의 한 요소를 인쇄합니다. `open`은 시스템의 대화상자를 띄우고, 브라우저에서도 됩니다. 묻지 않고 인쇄하는 `send`와 파일을 쓰는 `toPdf`는 데스크톱 앱에서만 됩니다. 폰은 `UNSUPPORTED`로 답합니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/usePrintReceipt.tsx"
+              code={`import { print } from "akanjs/client/native/print";
+
+export const usePrintReceipt = () => ({
+  ask: () => print.open({ element: "#receipt", title: "Receipt 1042" }),
+  printers: () => print.printers(), // { printers: [{ name, isDefault }] }
+  send: (printer: string) =>
+    print.send({ element: "#receipt", printer, paper: { width: 80, height: 200 } }),
+  save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
+});`}
+            />
+            <ul className={bulletList}>
+              {printNotes.map((note, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{note}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
             <Docs.SubSubTitle>{l.trans({ en: "Your Own Plugins", ko: "앱이 가진 플러그인" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -1557,7 +1755,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code> comes from <code>akanjs/client/native</code> and{" "}
                     <code>defineDesktopPlugin</code> from <code>akanjs/native/desktop</code>; the runtime's own package
                     is not installed in an app's workspace. A <code>webkit/</code> hook imports the plugin's API from{" "}
-                    <code>../native/kiosk/src</code>, and pages call the hook.
+                    <code>../native/kiosk/src</code>, and pages call the hook. A desktop method hands a page a file with{" "}
+                    <code>ctx.registerFile(path, mime)</code>; with <code>{"{ temporary: true }"}</code>,{" "}
+                    <code>releaseFile</code> deletes it.
                   </span>
                 ),
                 ko: (
@@ -1565,7 +1765,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code>은 <code>akanjs/client/native</code>에서, <code>defineDesktopPlugin</code>
                     은 <code>akanjs/native/desktop</code>에서 가져옵니다. 런타임 패키지 자체는 앱의 작업 공간에 설치되지
                     않습니다. 플러그인 API는 <code>webkit/</code> 훅이 <code>../native/kiosk/src</code>에서 가져오고,
-                    페이지는 그 훅을 부릅니다.
+                    페이지는 그 훅을 부릅니다. 데스크톱 메서드는 <code>ctx.registerFile(path, mime)</code>로 페이지에
+                    파일을 건네고, <code>{"{ temporary: true }"}</code>를 주면 <code>releaseFile</code>이 그 파일을
+                    지웁니다.
                   </span>
                 ),
               })}
@@ -2131,6 +2333,37 @@ await NativeSecret.remove("llm.apiKey");`}
               })}
             </Docs.Alert>
 
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Camera, screen, location and calls", ko: "카메라, 화면, 위치, 통화" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A page uses the web's own calls, and each system's engine asks in its own way. A call that has to
+                    work on Linux opens in the person's browser, where{" "}
+                    <code>typeof RTCPeerConnection === "undefined"</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    페이지는 웹의 API를 그대로 쓰고, 묻는 방식은 시스템의 엔진마다 다릅니다. Linux에서도 되어야 하는
+                    통화는 <code>typeof RTCPeerConnection === "undefined"</code>일 때 사용자의 브라우저에서 엽니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              columns={[
+                { key: "feature", label: l.trans({ en: "What", ko: "기능" }) },
+                { key: "macos", label: "macOS" },
+                { key: "windows", label: "Windows" },
+                { key: "linux", label: "Linux" },
+              ]}
+              rows={pageMediaRows}
+              stacked
+            />
+
             <Docs.SubSubTitle>{l.trans({ en: "An app nobody attends", ko: "지키는 사람이 없는 앱" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -2300,6 +2533,26 @@ export const useAppUpdates = () => {
               rows={symbolRows}
               stacked
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The Bun runtime in a desktop app sends a crash report of its own to Bun's service. Akan turns that
+                    off on macOS and for the carried server; on Windows the app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started. Set{" "}
+                    <code>1</code> to turn it on again.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱에 든 Bun 런타임은 크래시가 나면 Bun의 서비스로 따로 리포트를 보냅니다. Akan은 macOS 앱과
+                    함께 싣는 서버에서 이것을 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다. 다시 켜려면 <code>1</code>로 두세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

@@ -70,13 +70,11 @@ export class ServiceResolver {
   }
   static resolveDatabaseService(database: DatabaseModel, srvRef: ServiceCls, cascade: CascadeRunner): ServiceCls {
     const className = capitalize(database.refName);
-    //? `create<Model>Many` came after services had written their own under that name; assigning would replace theirs.
-    const createMany = modelNames(database.refName).createModelMany;
+    //? These two came after services had written their own under the name; assigning would replace theirs.
+    const { createModelMany, changeModel } = modelNames(database.refName);
+    const isKept = (key: string) => [createModelMany, changeModel].includes(key) && key in srvRef.prototype;
     const methods = Object.entries(ServiceResolver.#getDefaultDbServiceMethods(database.refName, className, cascade));
-    Object.assign(
-      srvRef.prototype,
-      Object.fromEntries(methods.filter(([key]) => key !== createMany || !(key in srvRef.prototype))),
-    );
+    Object.assign(srvRef.prototype, Object.fromEntries(methods.filter(([key]) => !isKept(key))));
     DatabaseResolver.applyFilterMethods(srvRef.prototype, database, className);
     return srvRef;
   }

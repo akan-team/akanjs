@@ -1,6 +1,6 @@
 import { AppHosts, IpLiteral, originFromRequest, TrustedProxy } from "akanjs/common";
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { SignalContext } from "../../signal/signalContext";
-import { ForwardedPrefix } from "../forwardedPrefix";
 
 /** Where a request says it reached this app: the origin and the path the app is mounted under. */
 export class PublicAddress {

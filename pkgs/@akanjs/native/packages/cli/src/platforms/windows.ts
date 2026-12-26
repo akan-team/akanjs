@@ -1,5 +1,6 @@
 // akan-native build windows: a folder with the Bun runtime, the TAO/WRY DLL and the web app
-// (docs/architecture.md §3.3, §8), and with --installer an NSIS setup program (windows-installer.ts).
+// (docs/architecture.md §3.3, §8), with --installer an NSIS setup program (windows-installer.ts), and with
+// --package msix a package for the Microsoft Store and device management (windows-msix.ts).
 //
 //   <Name>/
 //     <exe>.exe          bun build --compile (main + plugin host Worker), with icon and version info
@@ -25,6 +26,7 @@ import {
   writeDesktopResources,
 } from "./desktop.ts";
 import { buildWindowsInstaller } from "./windows-installer.ts";
+import { buildMsix } from "./windows-msix.ts";
 import { windowsVersion } from "./windows-version.ts";
 
 /** Characters left for the app id under C:\Users\<name>\AppData\Local\ before WebView2's own paths reach MAX_PATH. */
@@ -109,6 +111,7 @@ export async function buildWindows(ctx: BuildContext): Promise<string> {
       "not signed: SmartScreen warns on a downloaded copy (pass --sign with AKAN_NATIVE_WINDOWS_CERTIFICATE, _THUMBPRINT or _SIGN_COMMAND set)",
     );
   if (ctx.windows?.installer) ctx.artifacts.push({ kind: "installer", path: await buildWindowsInstaller(ctx, dir) });
+  if (ctx.windows?.msix) ctx.artifacts.push({ kind: "installer", path: await buildMsix(ctx, dir) });
   return dir;
 }
 

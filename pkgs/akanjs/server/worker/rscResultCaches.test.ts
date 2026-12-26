@@ -22,6 +22,7 @@ const resultOf = (pathname: string, chunks: Uint8Array[]): CachedRscResult => ({
   chunksCount: chunks.length,
   pathname,
   cacheState: { cacheable: true },
+  expiresAt: 0,
 });
 
 describe("RscResultCaches", () => {

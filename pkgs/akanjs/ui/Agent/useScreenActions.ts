@@ -15,8 +15,8 @@ export interface ScreenAction {
 }
 
 /**
- * The actions the current screen publishes that need no argument — what a command palette can offer, and exactly
- * what the agent can do here. A person's pick is not recorded as an agent call.
+ * The actions the current screen publishes that need no argument — what a command palette can offer, and what
+ * the agent can do with this screen. A person's pick is not recorded as an agent call.
  */
 export const useScreenActions = ({ surface = AgenticSurface.shared }: { surface?: AgenticSurface } = {}) => {
   const subscribe = useCallback((listener: () => void) => surface.subscribe(listener), [surface]);
@@ -28,6 +28,8 @@ export const useScreenActions = ({ surface = AgenticSurface.shared }: { surface?
   return surface
     .snapshot()
     .tools.filter((tool) => {
+      //? The runtime's own tools join only once a chat has a session, and are the agent's means, not the screen's actions.
+      if (!surface.declares(tool.name)) return false;
       const required = tool.parameters?.required;
       return (!Array.isArray(required) || required.length === 0) && !surface.tool(tool.name)?.card;
     })

@@ -41,9 +41,10 @@ export class CsrDeparture {
     this.#run = CsrDeparture.runOf(option.entryId);
   }
 
-  static runOf(entryId: string | undefined): RouteRun {
+  static runOf(entryId: string | undefined, isAside = false): RouteRun {
     return new RouteRun({
       entryId,
+      isAside,
       isInFront: () => !entryId || !CsrDeparture.#frontId() || CsrDeparture.isInFront(entryId),
     });
   }
