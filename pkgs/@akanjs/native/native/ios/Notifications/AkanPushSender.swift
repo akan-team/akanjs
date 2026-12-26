@@ -5,6 +5,9 @@ import UserNotifications
 /// Who a push is from, out of the payload's keys beside `aps`:
 /// `sender: { id, name, avatarUrl }` and, for a talk of several people, `conversationTitle`.
 struct AkanPushSender: Sendable {
+    /// PushPlugin deletes what was donated under it when the app stops its pushes.
+    private static let group = "akan.push"
+
     let id: String
     let name: String
     let photo: URL
@@ -45,6 +48,7 @@ struct AkanPushSender: Sendable {
         if conversation != nil { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
         let interaction = INInteraction(intent: intent, response: nil)
         interaction.direction = .incoming
+        interaction.groupIdentifier = Self.group
         // Not awaited: iOS may take a donation and never call back, which would hold the push.
         interaction.donate(completion: nil)
         return try? content.updating(from: intent)

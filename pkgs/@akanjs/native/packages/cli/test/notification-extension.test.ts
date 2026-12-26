@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { extensionBundleId, extensionInfoPlist, neededAppId } from "../src/lib/ios-extension.ts";
 import { iosEntitlements, iosInfoPlist, type NativePlugin } from "../src/lib/native-plugins.ts";
 import {
-  NOTIFICATIONS_MODULE,
   notificationExtension,
+  NOTIFICATIONS_MODULE,
   senderEntitlements,
   senderEntries,
 } from "../src/lib/notification-extension.ts";
@@ -21,7 +22,13 @@ const extensionsOf = (push: ResolvedConfig["push"], ids: string[]) => {
 
 describe("push.ios.senderPhoto", () => {
   test("off, the app says nothing of messages and carries no extension", () => {
-    for (const push of [undefined, {}, { android: { senderPhoto: true } }, { ios: {} }, { ios: { senderPhoto: false } }]) {
+    for (const push of [
+      undefined,
+      {},
+      { android: { senderPhoto: true } },
+      { ios: {} },
+      { ios: { senderPhoto: false } },
+    ]) {
       expect(senderEntitlements({ push })).toEqual({});
       expect(senderEntries({ push })).toEqual({});
       expect(extensionsOf(push, ["push"])).toEqual([]);
@@ -44,7 +51,14 @@ describe("push.ios.senderPhoto", () => {
     if (!extension) throw new Error("no extension");
     expect(others).toEqual([]);
     expect(extensionBundleId("com.akanjs.w.debug", extension)).toBe("com.akanjs.w.debug.notifications");
-    const input = { appId: "com.akanjs.w", displayName: "W", version: "1", build: "1", minimumOs: "18.4", device: true };
+    const input = {
+      appId: "com.akanjs.w",
+      displayName: "W",
+      version: "1",
+      build: "1",
+      minimumOs: "18.4",
+      device: true,
+    };
     expect(extensionInfoPlist({ ...input, languages: {}, buildEnvironment: {} }, extension)).toMatchObject({
       CFBundleExecutable: NOTIFICATIONS_MODULE,
       NSExtension: {
@@ -58,6 +72,14 @@ describe("push.ios.senderPhoto", () => {
       "needs the App ID com.akanjs.w.notifications",
     );
     expect(extension.profileSetting).toBeUndefined();
+  });
+
+  test("unregister() deletes the senders under the name the extension donates them with", () => {
+    const [extension] = extensionsOf(on, ["push"]);
+    const swift = extension?.sources.map((path) => readFileSync(path, "utf8")).join("\n") ?? "";
+    const group = /static let group = "([^"]+)"/.exec(swift)?.[1] ?? "no group";
+    const plugin = readFileSync(join(import.meta.dir, "../../../plugins/push/ios/PushPlugin.swift"), "utf8");
+    expect(plugin).toContain(`INInteraction.delete(with: "${group}"`);
   });
 
   test("without the push plugin the setting is refused, and the refusal names the plugin", () => {
