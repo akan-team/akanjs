@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e firefox-e2e random-plans desktop-e2e gates outages soak two-versions host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e firefox-e2e random-plans desktop-e2e gates soak outages two-versions host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
