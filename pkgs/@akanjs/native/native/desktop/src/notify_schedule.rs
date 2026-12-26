@@ -23,6 +23,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::json::{self, V};
+use crate::notify_id;
 
 /// Longest wait between checks: the thread sleeps on a monotonic clock, while due times are
 /// wall-clock (a suspended machine, a changed clock or another time zone is noticed within this).
@@ -76,7 +77,7 @@ impl Every {
 
 #[derive(Clone)]
 pub struct Item {
-  /// The plugin's 32-bit id as text (the request identifier on macOS).
+  /// The plugin's id as text (the request identifier on macOS), see notify_id.rs.
   pub id: String,
   pub title: String,
   pub body: String,
@@ -117,7 +118,7 @@ impl Item {
   fn saved(&self) -> String {
     format!(
       r#"{{"id":{},"title":{},"body":{},"data":{},"at":{},"every":{},"due":{},"count":{},"clock":{}}}"#,
-      self.id,
+      notify_id::json(&self.id),
       json::quote(&self.title),
       json::quote(&self.body),
       self.data.as_deref().map_or_else(|| "null".into(), json::quote),
@@ -149,7 +150,7 @@ pub fn items(cmd: &V) -> Result<Vec<Item>, String> {
 }
 
 fn item(v: &V) -> Result<Item, String> {
-  let id = v.get("id").and_then(|v| v.as_f64()).filter(|n| n.fract() == 0.0 && n.abs() <= 2_147_483_648.0).ok_or("id must be an integer")?;
+  let id = notify_id::of(v)?;
   let title = v.get("title").and_then(|v| v.as_str()).ok_or("title must be a string")?;
   let body = v.get("body").and_then(|v| v.as_str()).unwrap_or("");
   let at = v.get("at").and_then(|v| v.as_f64()).filter(|n| n.is_finite()).ok_or("at must be epoch ms")?;
@@ -158,7 +159,7 @@ fn item(v: &V) -> Result<Item, String> {
     None => None,
   };
   let data = v.get("data").and_then(|v| v.as_str()).map(str::to_string);
-  Ok(Item { id: format!("{}", id as i64), title: title.into(), body: body.into(), data, at, every, due: at, count: 0, clock: None })
+  Ok(Item { id, title: title.into(), body: body.into(), data, at, every, due: at, count: 0, clock: None })
 }
 
 /// notify.removePending's and notify.removeDelivered's ids.

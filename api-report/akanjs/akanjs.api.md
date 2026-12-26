@@ -108,6 +108,7 @@ export interface AkanNativeDeepLinks {
 export interface AkanNativeDesktopConfig {
     indexPath?: string;
     server?: AkanNativeDesktopServerConfig | boolean;
+    quitOnLastWindowClosed?: boolean;
     recovery?: "errorPage" | "reload";
     window?: {
         fullscreen?: boolean;

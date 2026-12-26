@@ -589,8 +589,12 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
       notiInfo?: db.NotiInfo;
     } | null;
     if (!user || user.status === "restricted") return false;
-    const desktopTokens = UserModel.desktopTokensOf(UserModel.withRoutableTokens(user.notiInfo)?.deviceTokens);
-    return desktopTokens.some((held) => DesktopInbox.isSameToken(held, token));
+    const { deviceTokens = [] } = UserModel.withRoutableTokens(user.notiInfo) ?? {};
+    const desktop = deviceTokens.find(
+      (each) => each.provider === "akan" && DesktopInbox.isSameToken(each.token, token),
+    );
+    //? A session that ran out signs nobody out, so nothing took the token off.
+    return !!desktop && (await this.listRefreshSessions(userId)).some(({ id }) => id === desktop.sessionId);
   }
   async setNotiSetting(userId: string, notiSetting: cnst.NotiSetting["value"]) {
     return await this.notiInfoLock.hold(

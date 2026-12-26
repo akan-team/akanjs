@@ -13,6 +13,7 @@ const answerOnceBack = async <T>(value: T, policy?: { untilAnswered?: boolean })
 };
 
 const offOf = new Map<string, boolean>();
+const connected: string[] = [];
 
 class FakeRoot {
   state: Record<string, unknown> = { deviceToken: null, pushPermission: "default", pushRegistered: "unknown" };
@@ -33,14 +34,16 @@ describe("Notification Store", () => {
     void mock.module("@libs/shared/webkit", () => ({ getLiveSelf: () => ({ id: "me" }) }));
     void mock.module("@libs/util/webkit", () => ({
       PushOff: { keep: async (userId: string, isOff: boolean) => await Promise.resolve(void offOf.set(userId, isOff)) },
+      DesktopPush: { connect: async (userId: string) => await Promise.resolve(void connected.push(userId)) },
     }));
     offOf.clear();
+    connected.length = 0;
     void mock.module("../useClient", () => ({
       sig: {},
       fetch: {
         hasNotiDeviceTokenOfSelf: async (token: string, policy?: { untilAnswered?: boolean }) =>
           await answerOnceBack(token === "token-1", policy),
-        addNotiDeviceTokenOfSelf: async () => await answer(true),
+        addNotiDeviceTokenOfSelf: async ({ token }: { token: string }) => await answer(token !== "refused"),
         subNotiDeviceTokenOfSelf: async () => await answer(true),
       },
     }));
@@ -89,6 +92,16 @@ describe("Notification Store", () => {
     expect([offOf.get("me"), notifications.get().pushRegistered]).toEqual([true, false]);
     await notifications.registerPushToken({ token: "token-1" } as never);
     expect([offOf.get("me"), notifications.get().pushRegistered]).toEqual([false, true]);
+  });
+
+  it("has a desktop connect once its token is stored, and only then", async () => {
+    const desktop = { provider: "akan", platform: "macos" };
+    await notifications.renewPushToken({ ...desktop, token: "refused" } as never);
+    expect([connected, notifications.get().pushRegistered]).toEqual([[], "unknown"]);
+    await notifications.renewPushToken({ provider: "fcm", token: "token-1" } as never);
+    expect(connected).toEqual([]);
+    await notifications.renewPushToken({ ...desktop, token: "token-1" } as never);
+    expect([connected, notifications.get().pushRegistered]).toEqual([["me"], true]);
   });
 
   it("keeps push on when turning it off did not reach the server", async () => {

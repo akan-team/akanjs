@@ -42,6 +42,7 @@ export const nativeKeys = {
   desktop: [
     "indexPath",
     "server",
+    "quitOnLastWindowClosed",
     "recovery",
     "window",
     "screenCapture",
