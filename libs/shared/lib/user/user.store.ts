@@ -280,6 +280,11 @@ export class UserStore extends store(sig.user, () => ({
       if (this.get().signBusy === step) this.set({ signBusy: null });
     }
   }
+  //? `this` handed out of this file would make each page with this store load every module's code and texts.
+  private async runPhoneCodeSend(send: () => Promise<unknown>) {
+    const sentAt = () => this.get().phoneCodeAt;
+    await PhoneCodeSend.run({ sentAt, set: (state) => this.set({ ...state }) }, send);
+  }
   async changePassword() {
     const { password, prevPassword } = this.pick("password", "prevPassword");
     await fetch.changePassword(password, prevPassword);
@@ -289,7 +294,7 @@ export class UserStore extends store(sig.user, () => ({
     const { phone } = this.get();
     if (PhoneCodeSend.isCoolingDown(this.get().phoneCodeAt) || !isPhoneNumber(phone)) return;
     this.set({ phoneVerifiedAt: null, signToken: null });
-    await PhoneCodeSend.run(this, () => fetch.requestPhoneCodeForSetPassword(phone, hash));
+    await this.runPhoneCodeSend(() => fetch.requestPhoneCodeForSetPassword(phone, hash));
   }
   async getSignTokenForSetPassword() {
     const { phone, phoneCode } = this.pick("phone", "phoneCode");
@@ -327,7 +332,7 @@ export class UserStore extends store(sig.user, () => ({
       if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
     };
     try {
-      await PhoneCodeSend.run(this, () => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
+      await this.runPhoneCodeSend(() => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
     } catch (error) {
       if (PhoneCodeSend.textAfter(error) === "maybe") goOn();
       throw error;
@@ -343,7 +348,7 @@ export class UserStore extends store(sig.user, () => ({
   }
   async requestPhoneCodeForSignin(phone: string, hash = "signin") {
     if (PhoneCodeSend.isCoolingDown(this.get().phoneCodeAt)) return;
-    await PhoneCodeSend.run(this, () => fetch.requestPhoneCodeForSignin(phone, hash));
+    await this.runPhoneCodeSend(() => fetch.requestPhoneCodeForSignin(phone, hash));
   }
   async signinWithPhoneCode(phone: string, { redirect }: { redirect: string }) {
     const { phoneCode } = this.pick("phoneCode");
@@ -356,30 +361,19 @@ export class UserStore extends store(sig.user, () => ({
     router.push(safeRedirectPath(redirect));
   }
   // An existing number signs in; a new one starts a sign-up, so neither page needs the account id in its URL.
-  async startPhoneSign({
-    signinHref,
-    signupHref,
-    hash = "sign",
-  }: {
-    signinHref: string;
-    signupHref: string;
-    hash?: string;
-  }) {
+  async startPhoneSign(hrefs: { signinHref: string; signupHref: string; hash?: string }) {
+    const { signinHref, signupHref, hash = "sign" } = hrefs;
     const { phone, phoneCodeAt } = this.get();
     if (PhoneCodeSend.isCoolingDown(phoneCodeAt) || !isPhoneNumber(phone)) return;
     const query = `phone=${encodeURIComponent(phone)}&hash=${hash}`;
-    const ticket = await PhoneCodeSend.run(this, () =>
-      fetch.startPhoneSign(phone, hash, loadSignupToken() || null),
-    ).catch((error: unknown) => {
+    await this.runPhoneCodeSend(async () => {
+      const ticket = await fetch.startPhoneSign(phone, hash, loadSignupToken() || null);
+      if (ticket) saveSignupToken(ticket.signupToken);
+      router.push(ticket ? `${signupHref}?userId=${ticket.userId}&${query}` : `${signinHref}?${query}`);
+    }).catch((error: unknown) => {
       this.set({ phoneCodeAt }); // the code is entered on the next page, which a failure does not name
       throw error;
     });
-    if (!ticket) {
-      router.push(`${signinHref}?${query}`);
-      return;
-    }
-    saveSignupToken(ticket.signupToken);
-    router.push(`${signupHref}?userId=${ticket.userId}&${query}`);
   }
 
   async setNameOfPrepareUser(userId: string, name: string, { redirect }: { redirect: string }) {
