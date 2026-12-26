@@ -41,7 +41,7 @@ import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
 import { type CsrLocationState, useCsrLocationState } from "./useCsrLocationState";
 import { type CsrNavigation, useCsrNavigation } from "./useCsrNavigation";
-import { type CsrRefs, currentRouter, useCsrRefs } from "./useCsrRefs";
+import { type CsrRefs, currentRouter, useCsrRefs, type WaitingNavigation } from "./useCsrRefs";
 import { useCsrRenderTrace } from "./useCsrRenderTrace";
 import { useCsrStackLifecycle } from "./useCsrStackLifecycle";
 import { useCsrTransitions } from "./useCsrTransitions";
@@ -155,6 +155,27 @@ const openAgain = ({ cancelPendingNavigation, runForwardNavigation }: CsrNavigat
   return made;
 };
 
+/** Keeps `move`, which leads to `target`, until the back on its way has landed. */
+const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigation, target: Location) => {
+  const { pendingNavigation, waitingNavigation, leave, latestRouter } = refs;
+  const { href, options } = move;
+  const location = nav.getCurrentLocation();
+  //? The address a page writes takes the place of no press that waits with it.
+  if (options?.shallow && waitingNavigation.current && isSamePath(target, location))
+    return leave.current?.write(() => currentRouter(latestRouter).replace(href, options));
+  const pressed = pressedBefore(refs);
+  const { current: onItsWay } = pendingNavigation;
+  if (pressed && (!onItsWay || RouteRun.askerOf(options) !== onItsWay.to.entryId)) return CsrMoves.of(pressed);
+  //? A page on its way that sends the visitor on is given up for the press: kept, it would ask again and again.
+  const cancelled = navigation.cancelPendingNavigation();
+  const next = pressed ?? { ...move, kind: cancelled?.kind === "push" ? "push" : move.kind };
+  const to = pressed ? nav.getLocation(pressed.href) : target;
+  CsrPendingNavigation.begin(next.href, location, to, CsrPageReadiness.drawsLater(to));
+  const made = queueMove(refs, next, location.href);
+  CsrMoves.follow(cancelled, made);
+  return made;
+};
+
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, getScrollTop, setHistoryBack } = nav;
@@ -183,18 +204,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
       const leaving = refs.leave.current;
       const target = leaving ? getLocation(href) : null;
-      if (target && leaving?.holds(history.current, target, options, isPressed)) {
-        //? The address a page writes takes the place of no press that waits with it.
-        if (options?.shallow && waitingNavigation.current && isSamePath(target, location))
-          return leaving.write(() => currentRouter(latestRouter).replace(href, options));
-        const pressed = pressedBefore(refs);
-        if (pressed) return CsrMoves.of(pressed);
-        const cancelled: NavigationIntent | null = cancelPendingNavigation();
-        CsrPendingNavigation.begin(href, location, target, CsrPageReadiness.drawsLater(target));
-        const made = queueMove(refs, { kind: inPlaceOf(cancelled), href, options, isPressed }, location.href);
-        CsrMoves.follow(cancelled, made);
-        return made;
-      }
+      if (target && leaving?.holds(history.current, target, options, isPressed))
+        return waitToLand({ refs, nav, navigation }, { kind, href, options, isPressed }, target);
       if (rewriteUnder(href, options)) return;
       const isElsewhere = CsrServer.isElsewhere(location.entryId);
       const pending = pendingNavigation.current;

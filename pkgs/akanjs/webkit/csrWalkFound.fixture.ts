@@ -480,4 +480,19 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 16, does: "switch", to: "/e" },
     ],
   },
+  "a page that redirects while a page pressed over a back waits": {
+    opensOn: "/e",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "guard", how: "redirect", to: "/e", ms: 0 } },
+      { name: "b", transition: "stack", stackOn: "/a" },
+      { name: "c", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/c" },
+      { after: "rest", does: "browserBack" },
+      { after: 30, does: "link", to: "/b" },
+      { after: 60, does: "switch", to: "/a" },
+    ],
+  },
 };
