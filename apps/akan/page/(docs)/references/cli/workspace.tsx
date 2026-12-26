@@ -248,6 +248,13 @@ export default page()
         }),
       },
       {
+        name: "akan.database.driver",
+        desc: l.trans({
+          en: "A warning per `bullmq`, `ioredis` or `postgres` of a newer major than Akan.js works with, in an app whose database modes use it. The line ends with the `bun add` that takes the right one.",
+          ko: "데이터베이스 모드가 쓰는 `bullmq`, `ioredis`, `postgres`가 Akan.js가 지원하는 것보다 새 메이저 버전이면 하나씩 경고합니다. 맞는 버전을 받는 `bun add` 명령이 줄 끝에 나옵니다.",
+        }),
+      },
+      {
         name: "akan.native-lock",
         desc: l.trans({
           en: "The app's `native/native.lock.json` does not fit the outside libraries of its plugins. Checked without the network, only in an app whose plugins bring some.",

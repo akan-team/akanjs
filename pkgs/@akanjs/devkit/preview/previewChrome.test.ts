@@ -66,6 +66,18 @@ describe("PreviewChrome", () => {
     expect(reason).toContain(PreviewChrome.pathEnvKey);
   });
 
+  test.skipIf(process.platform === "darwin")("webkit off macOS names what chose it, the option or the variable", () => {
+    delete process.env[PreviewChrome.backendEnvKey];
+    process.env[PreviewChrome.pathEnvKey] = "/opt/custom/chrome";
+    expect(PreviewChrome.unavailableReason("webkit")).toBe(
+      "The webkit engine exists only on macOS. Use `--engine chrome`.",
+    );
+    process.env[PreviewChrome.backendEnvKey] = "webkit";
+    expect(PreviewChrome.unavailableReason()).toBe(
+      `The webkit engine exists only on macOS. Unset ${PreviewChrome.backendEnvKey}, which names it.`,
+    );
+  });
+
   test("the image steps install fonts, or every rendered glyph is a box", () => {
     const step = PreviewChrome.dockerRuns.join(" ");
     expect(step).toContain("chromium");

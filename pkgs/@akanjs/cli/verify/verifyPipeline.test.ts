@@ -11,8 +11,10 @@ import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalName
 import { createTempApp, createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { VerifyDiagnostics } from "@akanjs/devkit/verify/verifyDiagnostics";
 import { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyPipeline } from "./verifyPipeline";
 import { VerifyReport } from "./verifyReport";
 import { VerifyScope } from "./verifyScope";
@@ -288,6 +290,29 @@ describe("VerifyPipeline", () => {
       "apps/demo/akan.budget.json warning akan.budget /:lang/new has no entry; akan build --check-budget fails on it fix: record it with akan build demo --update-budget",
       "apps/demo/lib/note/note.store.ts:12 warning akan.runtime.whole 85 of 90 pages load every module's code and texts for this line, 226 KB more each: `patch` fix: spread it",
     ]);
+  }, 60_000);
+
+  test("warns of the drivers of each app it verifies, which fails nothing", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/common/value.ts"), "export const value = 1;\n");
+    const warning = VerifyDiagnostics.fromMessage("server", "bullmq 6.9.2 is newer", VerifyDrivers.code);
+    const found = spyOn(VerifyDrivers, "found").mockResolvedValue([{ ...warning, severity: "warning" }]);
+    spies.push(found);
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/common/value.ts" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+
+    const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner);
+    const result = await pipeline.run(scope, { build: false });
+
+    expect(found.mock.calls.map(([apps]) => apps.map(({ name }) => name))).toEqual([["demo"]]);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics.map(({ code }) => code)).toEqual([VerifyDrivers.code]);
   }, 60_000);
 
   test("warns of a changed component's class that the app's stylesheet makes no CSS of", async () => {
