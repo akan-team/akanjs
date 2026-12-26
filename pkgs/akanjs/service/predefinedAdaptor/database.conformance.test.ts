@@ -24,6 +24,9 @@ import { serve } from "../serve";
 import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
 import { PreparedStatements } from "./sql/PreparedStatements";
+import { evenPace } from "./sql/rowPace.fixture";
+import { queryPlanOf, sentQueries } from "./sql/sentStatements.fixture";
+import type { AkanSqlClient } from "./sql/types";
 import { descriptorHash } from "./sql/values";
 
 // Every case states the SQLite answer, the contract live sync's in-memory evaluator is pinned to. A known divergence is
@@ -921,6 +924,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       const warnings: string[] = [];
       const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "info" });
       const textIndexes = () => new DocumentSchema().index({ note: "text" }).index({ title: "text" });
+      const appName = process.env.AKAN_PUBLIC_APP_NAME;
+      process.env.AKAN_PUBLIC_APP_NAME = "probe";
       try {
         const booted = await storeOf(await sibling(), confConstant, confDatabase, textIndexes());
         expect((await validIndexNamesOf(driver, "dialectConf")).sort()).toEqual([
@@ -932,6 +937,7 @@ const describeDriver = (kind: SqlDriverKind) => {
             message.includes("dialectConf_note_0 on dialectConf is no longer built by a declaration"),
           ),
         ).toHaveLength(1);
+        expect(warnings.join("\n")).toContain("`akan migrate probe prune-indexes`");
         expect(warnings.filter((message) => message.includes("dialectConf_title_1"))).toHaveLength(0);
 
         expect(await booted.pruneUndeclaredIndexes()).toEqual([
@@ -953,6 +959,8 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(warnings.filter((message) => message.includes("changed its descriptor"))).toHaveLength(0);
       } finally {
         removeSink();
+        if (appName === undefined) delete process.env.AKAN_PUBLIC_APP_NAME;
+        else process.env.AKAN_PUBLIC_APP_NAME = appName;
       }
     });
 
@@ -1284,6 +1292,36 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await validIndexNamesOf(driver, "uniqueConf")).toEqual(["uniqueConf_code"]);
       await store.create({ label: "again", code: "A" });
     });
+
+    test.if(onPostgres)(
+      "[DDL-4] an index that a start left beside the declared one goes at the next start",
+      async () => {
+        await storeOf(driver, uniqueConstant, uniqueDatabase, codeIndex(false));
+        await driver.database
+          .getConnection()
+          .execute(`CREATE UNIQUE INDEX "uniqueConf_code_next" ON "uniqueConf" (("_doc"->>'code'))`);
+        const next = await storeOf(await sibling(), uniqueConstant, uniqueDatabase, codeIndex(false));
+        expect(await validIndexNamesOf(driver, "uniqueConf")).toEqual(["uniqueConf_code"]);
+        await next.create({ label: "first", code: "A" });
+        await next.create({ label: "repeat", code: "A" });
+      },
+    );
+
+    test.if(onPostgres)(
+      "[DDL-4] a start does not wait for a server that builds an index beside the declared one",
+      async () => {
+        await storeOf(driver, uniqueConstant, uniqueDatabase, codeIndex(false));
+        await driver.database.getConnection().execute(`CREATE INDEX "uniqueConf_code_next" ON "uniqueConf" ("id")`);
+        const builder = await sibling();
+        await builder.database.transaction(async () => {
+          await builder.database
+            .getConnection()
+            .execute(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'akan:index:uniqueConf_code'))`);
+          await storeOf(await sibling(), uniqueConstant, uniqueDatabase, codeIndex(false));
+        });
+        expect(await validIndexNamesOf(driver, "uniqueConf")).toContain("uniqueConf_code_next");
+      },
+    );
 
     test("a unique index with `where` binds only the rows it matches, so a removed row gives its key back", async () => {
       const store = await storeOf(
@@ -2325,6 +2363,7 @@ const describeDriver = (kind: SqlDriverKind) => {
 
   describe(`sql purge (${kind})`, () => {
     let driver: SqlDriver;
+    let endEvenPace: () => void;
     let store: SqlDocumentStore;
     const sorted = (titles: string[]) => titles.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const oldRows = (length: number) =>
@@ -2339,8 +2378,10 @@ const describeDriver = (kind: SqlDriverKind) => {
     beforeAll(async () => {
       driver = await ConformanceEnv.openSqlDriver(kind);
       store = await storeOf(driver, confConstant, confDatabase);
+      endEvenPace = evenPace();
     });
     afterAll(async () => {
+      endEvenPace?.();
       await driver?.close();
     });
     beforeEach(async () => {
@@ -2438,6 +2479,112 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(await store.purgeManyByQuery({ status: "old" })).toBe(2_500);
       }
       expect(remaining).toContain(1_500);
+    });
+
+    test("a purge looks for its rows once for many batches, and deletes them by their ids", async () => {
+      await store.importRows(oldRows(2_500));
+      const sent = await sentQueries(driver, async () => {
+        expect(await store.purgeManyByQuery({ status: "old" })).toBe(2_500);
+      });
+      expect(sent.map(({ sql }) => sql.split(" ")[0])).toEqual(["SELECT", "DELETE", "DELETE", "DELETE"]);
+      if (!onPostgres)
+        expect(await queryPlanOf(driver, sent[1])).toStartWith("SEARCH dialectConf USING INDEX sqlite_auto");
+      await store.importRows(oldRows(10_500));
+      //? The search trigger's DELETE keeps the scan planned while its table was empty until the next analyze: 1 ms a row.
+      if (onPostgres) await driver.database.getConnection().execute(`ANALYZE "search_doc"`);
+      expect(await store.purgeManyByQuery({ status: "old" })).toBe(10_500);
+      expect(await store.count({})).toBe(0);
+    });
+
+    test("a purge leaves a row that stopped matching after it was found", async () => {
+      const rows = oldRows(1_500);
+      const { id } = rows[rows.length - 1];
+      await store.importRows(rows);
+      const connection = driver.database.getConnection();
+      const spy = spyOn(driver.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+        execute: (sql, params) => connection.execute(sql, params),
+        close: () => connection.close(),
+        prepare: (sql) => {
+          const statement = connection.prepare(sql);
+          if (!sql.startsWith("DELETE")) return statement;
+          const run = async (...params: unknown[]) => {
+            const written = await statement.run(...params);
+            spy.mockRestore();
+            await store.updateOneByQuery({ id }, { status: "kept" });
+            return written;
+          };
+          return Object.assign(Object.create(statement) as typeof statement, { run });
+        },
+      });
+      try {
+        expect(await store.purgeManyByQuery({ status: "old" })).toBe(1_499);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await store.find({})).map((row) => row.id)).toEqual([id]);
+    });
+
+    test("purges with a limit that run at once each take rows of their own", async () => {
+      await store.importRows(oldRows(40));
+      const purges = Array.from({ length: 8 }, () => store.purgeManyByQuery({ status: "old" }, { limit: 2 }));
+      expect(await Promise.all(purges)).toEqual(new Array(8).fill(2));
+      expect(await store.count({ status: "old" })).toBe(24);
+    });
+
+    test("a purge looks again when every row it found changed before it was deleted", async () => {
+      await store.importRows(oldRows(60));
+      const connection = driver.database.getConnection();
+      let looks = 0;
+      const spy = spyOn(driver.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+        execute: (sql, params) => connection.execute(sql, params),
+        close: () => connection.close(),
+        prepare: (sql) => {
+          const statement = connection.prepare(sql);
+          if (!sql.startsWith('SELECT "id"') || looks++) return statement;
+          const all = async (...params: unknown[]) => {
+            const found = await statement.all<{ id: string }>(...params);
+            spy.mockRestore();
+            await store.updateManyByQuery({ id: q.oneOf(found.map(({ id }) => id)) }, { status: "kept" });
+            return found;
+          };
+          return Object.assign(Object.create(statement) as typeof statement, { all });
+        },
+      });
+      try {
+        expect(await store.purgeManyByQuery({ status: "old" }, { limit: 10 })).toBe(10);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await store.count({ status: "kept" })).toBe(10);
+      expect(await store.count({ status: "old" })).toBe(40);
+    });
+
+    test("a purge whose rows the database keeps deletes the others and warns how many are left", async () => {
+      const connection = driver.database.getConnection();
+      const rows = oldRows(5);
+      await store.importRows(rows);
+      const kept = `WHEN (OLD."id" IN (${rows.slice(0, 3).map(({ id }) => `'${id}'`)}))`;
+      if (onPostgres)
+        await connection.execute(
+          `CREATE FUNCTION "keep_row"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
+        );
+      await connection.execute(
+        onPostgres
+          ? `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" FOR EACH ROW ${kept} EXECUTE FUNCTION "keep_row"()`
+          : `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" ${kept} BEGIN SELECT RAISE(IGNORE); END`,
+      );
+      const warnings: string[] = [];
+      const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "warn" });
+      try {
+        expect(await store.purgeManyByQuery({ status: "old" }, { limit: 5 })).toBe(2);
+        expect(
+          warnings.filter((text) => text.includes("deleted 2 rows") && text.includes("3 rows still")),
+        ).toHaveLength(1);
+      } finally {
+        removeSink();
+        await connection.execute(`DROP TRIGGER "keep"${onPostgres ? ` ON "dialectConf"` : ""}`);
+      }
+      expect(await store.purgeManyByQuery({ status: "old" })).toBe(3);
     });
 
     test("a purge refuses a query that matches every row, and one with q.search()", async () => {

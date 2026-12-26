@@ -152,6 +152,7 @@ interface RemovalModel {
 }
 interface RemovalService {
   __remove(id: string): Promise<StoredRow>;
+  __removeMany(query: object, options?: { batches: boolean }): Promise<{ modifiedCount: number }>;
   __databaseModel: RemovalModel;
 }
 
@@ -377,6 +378,14 @@ const describeDriver = (kind: SqlDriverKind) => {
       failing.clear();
       await errorOf(post.__remove(postId));
       expect(await live()).toEqual(nothing);
+    });
+
+    test("a removal by query runs no hook and leaves what its rows own, in batches as in one statement", async () => {
+      const { part, live, ran } = await setupOf(driver);
+      expect((await part.__removeMany({ name: "p0" })).modifiedCount).toBe(1);
+      expect((await part.__removeMany({ name: "p1" }, { batches: true })).modifiedCount).toBe(1);
+      expect(await live()).toEqual({ ...everything, parts: ["p2", "p3"] });
+      expect(ran).toEqual([]);
     });
 
     test("a document that never was, and one that owns nothing, answer as before", async () => {

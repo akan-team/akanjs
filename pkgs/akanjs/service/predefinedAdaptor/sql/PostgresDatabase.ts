@@ -14,6 +14,7 @@ import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres"
 import { PostgresPool } from "./driver/postgresPool";
 import { PostgresReach } from "./driver/postgresReach";
 import { PostgresUrl } from "./driver/postgresUrl";
+import { HeldWrites } from "./HeldWrites";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { PostgresIndexLock } from "./PostgresIndexLock";
@@ -292,11 +293,30 @@ export class PostgresDatabase
   async afterCommit(fn: () => PromiseOrObject<void>, options: AfterCommitOptions = {}) {
     const active = TransactionScope.live(this.#transaction);
     if (!active) return await fn();
-    TransactionScope.queue(active, fn, options);
+    TransactionScope.queue(active.root ?? active, fn, options);
   }
 
   transactionKey(): object | undefined {
-    return TransactionScope.live(this.#transaction);
+    const context = TransactionScope.live(this.#transaction);
+    return context?.root ?? context;
+  }
+
+  holdWrite(write: () => Promise<void>): () => Promise<void> {
+    const context = TransactionScope.live(this.#transaction);
+    if (!context) return write;
+    context.held ??= this.#heldWrites(context);
+    const { held } = context;
+    held.add(write);
+    return async () => await held.send();
+  }
+
+  #heldWrites(context: TransactionContext & { client: PostgresAkanClient }) {
+    const link = { ...(context.client.link as PostgresSessionLink), isAhead: true };
+    const ahead: typeof context = Object.assign(Object.create(context), {
+      client: new PostgresAkanClient(link, this.#plans),
+      root: context,
+    });
+    return new HeldWrites(async (write) => await this.#transaction.run(ahead, write));
   }
 
   // One at a time in-process, and across processes through an advisory lock the transaction releases.
@@ -367,6 +387,13 @@ export class PostgresDatabase
     }
   }
 
+  // Two `CONCURRENTLY` on one table wait for each other until Postgres ends one, so a table has one lock. A server of
+  // 4.0.0 locks the index it builds and no other: the locks of all of them keep it apart as well.
+  static #indexLocks(names: string[], table?: string) {
+    const locks = [...new Set(names)].sort().map((name) => `akan:index:${name}`);
+    return table ? [`akan:indexes:${table}`, ...locks] : locks;
+  }
+
   //? Postgres prints a trigger in its own words, so two are the same only as it prints them both.
   async holdsTriggers(table: string, triggers: [name: string, sql: string][]) {
     const printedOn = async (client: AkanSqlClient, on: string) => {
@@ -401,6 +428,7 @@ export class PostgresDatabase
     const probe = PostgresDatabase.#probe;
     return await this.transaction(async () => {
       const { session, transaction } = this.getConnection().link as PostgresSessionLink;
+      await transaction.held?.send();
       const probed = async (savepoint: TransactionSql) =>
         await PostgresTransaction.whileOpen(transaction, async () => {
           const client = new PostgresAkanClient({ session: savepoint, transaction });
@@ -414,8 +442,8 @@ export class PostgresDatabase
   }
 
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid
-  // index `IF NOT EXISTS` keeps. A per-index session lock replaces the schema lock, which would stall other schemas.
-  async buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild) {
+  // index `IF NOT EXISTS` keeps. Session locks replace the schema lock, which would stall other schemas.
+  async buildIndexConcurrently({ name, next, create, replace, table, declared = [], record }: ConcurrentIndexBuild) {
     const build = async (send: PostgresSend) => {
       const valid = async (index: string) =>
         (
@@ -423,13 +451,18 @@ export class PostgresDatabase
             quoteIdent(index),
           ])
         ).at(0)?.valid as boolean | undefined;
+      const recorded = async () => {
+        if (record) await send(this.#meta.writing, [record.key, record.hash, String(Date.now())]);
+      };
+      const state = await valid(name);
       if (!replace) {
-        const state = await valid(name);
         if (state) return;
         if (state === false) await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
         await send(create(name));
+        await recorded();
         return;
       }
+      if (state && record && (await send(this.#meta.reading, [record.key])).at(0)?.value === record.hash) return;
       // Built beside the old one and swapped in, so the rows refusing the new definition leaves the old in place.
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
       try {
@@ -444,14 +477,28 @@ export class PostgresDatabase
         `ALTER INDEX IF EXISTS ${now} RENAME TO ${was}; ALTER INDEX ${built} RENAME TO ${now}; ALTER INDEX IF EXISTS ${was} RENAME TO ${built}`,
       );
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${built}`);
+      await recorded();
     };
     //? A server of 4.0.0 may leave the lock behind with the index built.
-    await this.#indexLock.hold(name, build, async () => !replace && (await this.hasValidIndex(name)));
+    const isNeedless = async () =>
+      (!replace || (!!record && (await this.#meta.get(record.key)) === record.hash)) &&
+      (await this.hasValidIndex(name));
+    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), build, isNeedless);
     StatementProbe.schemaChanged();
   }
 
-  async dropIndexConcurrently(name: string) {
-    await this.#indexLock.hold(name, async (send) => {
+  async dropIndexLeftAside(name: string, table: string, declared: string[]) {
+    const drop = async (send: PostgresSend) => {
+      await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
+      this.logger.info(`Dropped index ${name} on ${table}, which a start that ended early left there`);
+    };
+    //? Whoever has the locks may be building this very one. A start does not wait for that; the next one looks again.
+    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), drop, async () => true);
+    StatementProbe.schemaChanged();
+  }
+
+  async dropIndexConcurrently(name: string, table?: string, declared: string[] = []) {
+    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), async (send) => {
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
     });
     StatementProbe.schemaChanged();

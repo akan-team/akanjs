@@ -3,6 +3,7 @@ import type { InternalInfo } from "./internalInfo";
 import type { SignalContext } from "./signalContext";
 import { SignalContractError } from "./signalContractError";
 
+/** @internal */
 export class ResolveFieldContext {
   signalContext: SignalContext | null;
   internalInfo: InternalInfo<"resolveField">;

@@ -21,3 +21,17 @@ test("a message about a bound names one that is itself allowed", () => {
     "100 이하여야 합니다.",
   ]);
 });
+
+test("a text that names a number reads right for one of it", () => {
+  const said = (key: string, name: string, lang = "en") =>
+    [1, 2, 1200].map((n) => translate(lang, key as never, { [name]: n }));
+  expect(said("base.selectTooShortError", "minlength")).toEqual([
+    "Select at least 1 item",
+    "Select at least 2 items",
+    "Select at least 1,200 items",
+  ]);
+  expect(said("base.error.tooManyRequests", "seconds")[0]).toBe("Too many requests. Please try again in 1 second.");
+  expect(said("base.error.tooManyRequests", "seconds", "ko")[0]).toBe(
+    "요청이 너무 많습니다. 1초 후 다시 시도해주세요.",
+  );
+});

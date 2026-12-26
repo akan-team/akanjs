@@ -13,6 +13,7 @@ import { SCHEMA_META_KEY, SearchSwap } from "./sql/search/searchSwap";
 import {
   DOC_TABLE,
   type ModelTriggers,
+  REF_META_PREFIX,
   type RowIndexer,
   type SearchColumns,
   type SearchEngine,
@@ -25,10 +26,10 @@ import { descriptorHash, quoteIdent } from "./sql/values";
 export { Fts5SearchEngine } from "./sql/search/fts5";
 export { PostgresSearchEngine } from "./sql/search/postgres";
 export type { SearchEngine, SearchIndexOwner, SearchQuery } from "./sql/search/types";
+/** @internal */
 export const DEFAULT_TOKENIZER = "unicode61 remove_diacritics 2";
 
 const DISABLED_META_KEY = "search:disabled";
-const REF_META_PREFIX = "search:ref:";
 const LOOK_MS = 3000;
 const RETRY_MS = 60_000;
 // One long statement, in which nothing is renewed.
@@ -486,12 +487,19 @@ export class SearchIndex {
         name: "search",
         expected: `at most ${this.#maxTerms} words and ${this.#maxLength} characters`,
       });
-    return this.#engine.join({ ...query, text, scopes: this.#scopesOf(query.ref, within) });
+    const isWhole = this.#scoped.has(query.ref) && this.#isOwnLayout(query.ref);
+    const isAll = SearchScope.isAll(within, isWhole ? (this.#scopePaths.get(query.ref) ?? []) : []);
+    return this.#engine.join({
+      ...query,
+      text,
+      scopes: isWhole ? this.#scopesOf(query.ref, within) : [],
+      isWhole,
+      isAll,
+    });
   }
 
   // A model with no scope field is one scope of its own, told apart by the empty value.
   #scopesOf(ref: string, within: DocumentQuery | undefined) {
-    if (!this.#scoped.has(ref) || !this.#isOwnLayout(ref)) return [];
     const paths = this.#scopePaths.get(ref) ?? [];
     return paths.length ? SearchScope.valuesOf(within, paths) : [[""]];
   }

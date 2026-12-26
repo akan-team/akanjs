@@ -7,7 +7,7 @@ const otherNames: Record<string, string> = {
   no: "nb",
 };
 
-/** The dayjs locales that can write an app locale's dates, the closest first: `fr-BE` is `fr-be`, then `fr`. */
+/** @internal The dayjs locales that can write an app locale's dates, the closest first: `fr-BE` is `fr-be`, then `fr`. */
 export const dateLocaleNames = (locale: string): string[] => {
   const parts = locale.trim().toLowerCase().replaceAll("_", "-").split("-");
   const names = parts.map((_, idx) => parts.slice(0, parts.length - idx).join("-"));

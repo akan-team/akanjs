@@ -1,5 +1,5 @@
 // Runs the shared vectors (packages/core/vectors: scope, routes, ranges, ids, bridge,
-// navigation, updates) against the TypeScript reference (packages/core/test/kernel.test.ts) and the
+// navigation, updates, ends) against the TypeScript reference (packages/core/test/kernel.test.ts) and the
 // Swift and Kotlin kernels (AkanNativeKernel, AkanNativeAcl; runners AkanNativeVectors.*); cargo test
 // runs them against the desktop:
 //
@@ -34,6 +34,7 @@ const SWIFT = [
   "AkanNativeContract.swift",
   "AkanNativeKernel.swift",
   "AkanNativeAcl.swift",
+  "AkanNativeEndRules.swift",
   "AkanNativeVectors.swift",
 ].map((f) => join(REPO, "native/ios/Sources", f));
 const KOTLIN = [
@@ -41,6 +42,7 @@ const KOTLIN = [
   "AkanNativeKernel.kt",
   "AkanNativeAcl.kt",
   "AkanNativeEd25519.kt",
+  "AkanNativeEndRules.kt",
   "AkanNativeVectors.kt",
 ].map((f) => join(REPO, "native/android/src/com/akanjs/runtime", f));
 
@@ -237,12 +239,282 @@ ${cases
   );
 }
 
+/** What a system dialog answered after the app was ended (AkanNativeRestored.kt): handed out once, to its own mark. */
+async function kotlinRestored(): Promise<boolean> {
+  const jdk = resolveJdk();
+  const sdk = androidSdkRoot();
+  if (!jdk || !sdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "restored", "RestoredMain.kt");
+  mkdirSync(join(work, "restored"), { recursive: true });
+  writeFileSync(
+    main,
+    `package com.akanjs.runtime
+
+import kotlin.system.exitProcess
+
+fun main() {
+    var now = 0L
+    var answers = ArrayList<String?>()
+    val restored = AkanNativeRestored<String> { now }
+    val steps = listOf<Triple<String, () -> Unit, List<String?>>>(
+        Triple("nothing was kept", { restored.take("anna", answers::add) }, listOf(null)),
+        Triple("another mark", { restored.expect("anna"); restored.arrived("photo"); restored.take("ben", answers::add) }, listOf(null)),
+        Triple("its mark, once", { restored.take("anna", answers::add); restored.take("anna", answers::add) }, listOf("photo", null)),
+        Triple("asked before it was read", { restored.expect("anna"); restored.take("anna", answers::add); restored.arrived("late") }, listOf("late")),
+        Triple("and not again", { restored.take("anna", answers::add) }, listOf(null)),
+        Triple("asked twice before it was read", { restored.expect("anna"); restored.take("anna", answers::add); restored.take("anna", answers::add); restored.arrived("late") }, listOf(null, "late")),
+        Triple("it could not be read", { restored.expect("anna"); restored.arrived(null); restored.take("anna", answers::add) }, listOf(null)),
+        Triple("a newer result", { restored.expect("anna"); restored.arrived("old"); restored.expect("anna"); restored.arrived("new"); restored.take("anna", answers::add) }, listOf("new")),
+        Triple("after an hour", { restored.expect("anna"); restored.arrived("photo"); now += 3_600_001; restored.take("anna", answers::add) }, listOf(null)),
+    )
+    var failed = 0
+    for ((name, step, wanted) in steps) {
+        answers = ArrayList()
+        step()
+        if (answers != wanted) { println("FAIL restored: $name: $answers, not $wanted"); failed++ }
+    }
+    println("kotlin restored results: \${steps.size - failed}/\${steps.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "restored", "restored.jar");
+  const androidJar = join(sdk, "platforms", `android-${TOOLCHAIN.android.compileSdk}`, "android.jar");
+  const source = join(REPO, "native/android/src/com/akanjs/runtime/AkanNativeRestored.kt");
+  return (
+    run([kotlinc, "-nowarn", "-cp", androidJar, source, main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.runtime.RestoredMainKt"], env)
+  );
+}
+
+/** The sqlite plugin's refusals (SqlStatements.swift, SqlStatements.kt) over plugins/sqlite/test/vectors/refused.json. */
+const sqliteCases = (
+  (await Bun.file(join(REPO, "plugins/sqlite/test/vectors/refused.json")).json()) as {
+    cases: [string, string | null][];
+  }
+).cases;
+const escaped = (v: string, unit: (hex: string) => string) =>
+  `"${v.replace(/[^ !#%-[\]-~]/g, (c) => unit(c.charCodeAt(0).toString(16).padStart(4, "0")))}"`;
+
+function swiftSqlite(): boolean {
+  const main = join(work, "sqlite", "main.swift");
+  mkdirSync(join(work, "sqlite"), { recursive: true });
+  const lit = (v: string | null) => (v === null ? "nil" : escaped(v, (hex) => `\\u{${hex}}`));
+  writeFileSync(
+    main,
+    `import Foundation
+import SQLite3
+let cases: [(String, String?)] = [
+${sqliteCases.map(([sql, why]) => `    (${lit(sql)}, ${lit(why)}),`).join("\n")}
+]
+var failed = 0
+for (sql, expected) in cases {
+    let refused = SqlStatements.refused(sql)
+    if expected.map({ refused?.hasPrefix($0) ?? false }) ?? (refused == nil) { continue }
+    print("FAIL sqlite \\(sql.debugDescription): \\(refused ?? "nil")"); failed += 1
+}
+// SQLite's own lock, for a text the rule above would have let through.
+let folder = ${lit(join(work, "sqlite"))}
+var db: OpaquePointer?
+sqlite3_open(folder + "/own.db", &db)
+SqlStatements.keepToItsFile(db!)
+let locked: [(String, Bool)] = [
+    ("CREATE TABLE t (a)", true), ("VACUUM", true), ("VACUUM main", true), ("CREATE VIRTUAL TABLE f USING fts5(a)", true),
+    ("ATTACH '\\(folder)/a.db' AS a", false), ("ATTACH '\\(folder)/' || 'b.db' AS b", false), ("VACUUM INTO '\\(folder)/c.db'", false),
+    ("VACUUM INTO '\\(folder)/' || 'd.db'", false),
+]
+for (sql, runs) in locked where (sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK) != runs {
+    print("FAIL sqlite lock \\(sql): \\(String(cString: sqlite3_errmsg(db)))"); failed += 1
+}
+sqlite3_close(db)
+let files = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".db") }
+if files != ["own.db"] { print("FAIL sqlite lock left \\(files)"); failed += 1 }
+print("swift sqlite: \\(cases.count + locked.count + 1 - failed)/\\(cases.count + locked.count + 1)")
+exit(failed == 0 ? 0 : 1)
+`,
+  );
+  const exe = join(work, "sqlite", "swift-sqlite");
+  return (
+    run([
+      "xcrun",
+      "swiftc",
+      "-swift-version",
+      "6",
+      join(REPO, "plugins/sqlite/ios/SqlStatements.swift"),
+      main,
+      "-o",
+      exe,
+    ]) && run([exe])
+  );
+}
+
+async function kotlinSqlite(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "sqlite", "SqliteMain.kt");
+  mkdirSync(join(work, "sqlite"), { recursive: true });
+  const lit = (v: string | null) => (v === null ? "null" : escaped(v, (hex) => `\\u${hex}`));
+  writeFileSync(
+    main,
+    `import com.akanjs.plugins.sqlite.SqlStatements
+import kotlin.system.exitProcess
+
+fun main() {
+    val cases = listOf<Pair<String, String?>>(
+${sqliteCases.map(([sql, why]) => `        ${lit(sql)} to ${lit(why)},`).join("\n")}
+    )
+    var failed = 0
+    for ((sql, expected) in cases) {
+        val refused = SqlStatements.refused(sql)
+        if (if (expected == null) refused == null else refused?.startsWith(expected) == true) continue
+        println("FAIL sqlite $sql: $refused"); failed++
+    }
+    println("kotlin sqlite: \${cases.size - failed}/\${cases.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "sqlite", "sqlite.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/sqlite/android/SqlStatements.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "SqliteMainKt"], env)
+  );
+}
+
+/** What each phone shell keeps of a crash report (AkanNativeEndTraces) over scripts/vectors/traces.json. */
+interface Traces {
+  anr: { trace: string; frames: string }[];
+  tombstones: {
+    tid: number;
+    signal: string;
+    threads: {
+      id: number;
+      frames: { pc: number; function?: string; offset?: number; file: string; build?: string }[];
+    }[];
+    frames: string;
+  }[];
+  callStacks: { tree: object; frames: string }[];
+  names: [number | null, number | null, string][];
+  reasons: [string | null, string | null][];
+}
+const traces = (await Bun.file(join(REPO, "scripts/vectors/traces.json")).json()) as Traces;
+
+/** A tombstone.proto message: field numbers of AOSP's system/core/debuggerd/proto/tombstone.proto. */
+function tombstoneBytes({ tid, signal, threads }: Traces["tombstones"][number]): Buffer {
+  const varint = (value: number): number[] =>
+    value < 128 ? [value] : [(value % 128) + 128, ...varint(Math.floor(value / 128))];
+  const field = (number: number, value: number | string | number[] | undefined): number[] => {
+    if (value === undefined) return [];
+    if (typeof value === "number") return [...varint(number * 8), ...varint(value)];
+    const bytes = typeof value === "string" ? [...Buffer.from(value)] : value;
+    return [...varint(number * 8 + 2), ...varint(bytes.length), ...bytes];
+  };
+  return Buffer.from([
+    ...field(2, "a fingerprint this reader skips"),
+    ...field(6, tid),
+    ...field(10, [...field(1, 11), ...field(2, signal)]),
+    ...threads.flatMap(({ id, frames }) =>
+      field(16, [
+        ...field(1, id),
+        ...field(2, [
+          ...field(1, id),
+          ...frames.flatMap((f) =>
+            field(4, [
+              ...field(1, f.pc),
+              ...field(4, f.function),
+              ...field(5, f.offset),
+              ...field(6, f.file),
+              ...field(8, f.build),
+            ]),
+          ),
+        ]),
+      ]),
+    ),
+  ]);
+}
+
+async function kotlinTraces(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "traces", "TracesMain.kt");
+  mkdirSync(join(work, "traces"), { recursive: true });
+  const k = (v: string) => JSON.stringify(v).replace(/\$/g, "\\$");
+  const tombstones = traces.tombstones.map((t) => ({ ...t, base64: tombstoneBytes(t).toString("base64") }));
+  writeFileSync(
+    main,
+    `import com.akanjs.runtime.AkanNativeEndTraces
+import java.util.Base64
+import kotlin.system.exitProcess
+
+fun main() {
+    var passed = 0
+    var failed = 0
+    fun check(what: String, got: Any?, expected: Any?) { if (got == expected) passed++ else { println("FAIL $what: $got, not $expected"); failed++ } }
+${traces.anr.map((c, i) => `    check("anr ${i}", AkanNativeEndTraces.anr(${k(c.trace)}), ${k(c.frames)})`).join("\n")}
+${tombstones.map((c, i) => `    check("tombstone ${i}", AkanNativeEndTraces.tombstone(Base64.getDecoder().decode(${k(c.base64)})), ${k(c.signal)} to ${k(c.frames)})`).join("\n")}
+    val whole = Base64.getDecoder().decode(${k(tombstones[0]?.base64 ?? "")})
+    for (size in whole.indices) AkanNativeEndTraces.tombstone(whole.copyOf(size))
+    check("no tombstone", AkanNativeEndTraces.tombstone(ByteArray(0)), null)
+    val error = IllegalStateException("card 4111 1111", java.io.IOException("someone@example.com"))
+    val told = AkanNativeEndTraces.exception(error).lines()
+    check("an exception's frames", told.first().startsWith("at TracesMainKt.main(TracesMain.kt:"), true)
+    check("its cause", told.count { it == "Caused by: java.io.IOException" }, 1)
+    check("neither message", told.none { "4111" in it || "example" in it }, true)
+    println("kotlin traces: $passed/\${passed + failed}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "traces", "traces.jar");
+  const source = join(REPO, "native/android/src/com/akanjs/runtime/AkanNativeEndRules.kt");
+  return (
+    run([kotlinc, "-nowarn", source, main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "TracesMainKt"], env)
+  );
+}
+
+function swiftTraces(): boolean {
+  const main = join(work, "traces", "main.swift");
+  mkdirSync(join(work, "traces"), { recursive: true });
+  const lit = (v: unknown) => (v === null ? "nil" : JSON.stringify(v));
+  writeFileSync(
+    main,
+    `import Foundation
+var passed = 0
+var failed = 0
+@MainActor func check(_ what: String, _ got: String?, _ expected: String?) { if got == expected { passed += 1 } else { print("FAIL \\(what): \\(got ?? "nil")"); failed += 1 } }
+${traces.callStacks.map((c, i) => `check("call stack ${i}", AkanNativeEndTraces.callStack(Data(${lit(JSON.stringify(c.tree))}.utf8)), ${lit(c.frames)})`).join("\n")}
+${traces.names.map(([e, s, n]) => `check("name ${e} ${s}", AkanNativeEndTraces.name(exception: ${lit(e)}, signal: ${lit(s)}), ${lit(n)})`).join("\n")}
+${traces.reasons.map(([t, r], i) => `check("reason ${i}", AkanNativeEndTraces.reason(${lit(t)}), ${lit(r)})`).join("\n")}
+print("swift traces: \\(passed)/\\(passed + failed)")
+exit(failed == 0 ? 0 : 1)
+`,
+  );
+  const exe = join(work, "traces", "swift-traces");
+  const source = join(REPO, "native/ios/Sources/AkanNativeEndRules.swift");
+  return run(["xcrun", "swiftc", "-swift-version", "6", source, main, "-o", exe]) && run([exe]);
+}
+
 const which = process.argv[2];
 let ok = true;
 try {
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && ok;
-  if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && ok;
+  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && ok;
+  if (!which || which === "kotlin")
+    ok =
+      (await kotlin()) &&
+      (await kotlinHttp()) &&
+      (await kotlinSeries()) &&
+      (await kotlinRestored()) &&
+      (await kotlinSqlite()) &&
+      (await kotlinTraces()) &&
+      ok;
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

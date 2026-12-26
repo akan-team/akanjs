@@ -57,6 +57,22 @@ describe("RouteModulePreloads", () => {
     });
   });
 
+  test("lists what a route opens later with its vendors, and without what the route has loaded by then", () => {
+    const files: Record<string, string[]> = {
+      "/later.tsx": ["/_akan/client/memo.js", "/_akan/client/chunks/s.js"],
+      "/package.js": ["/_akan/client/vendor-part.js"],
+    };
+    const opened = new Map([
+      ["/:lang", new Set(["/later.tsx", "/package.js", "/unbuilt.tsx"])],
+      ["/:lang/memo", new Set(["/later.tsx"])],
+    ]);
+
+    expect(preloads.openedByRoute(opened, (module) => files[module] ?? [])).toEqual({
+      "/:lang": ["/_akan/client/store.js", "/_akan/client/memo.js", "/_akan/client/vendor-part.js"],
+      "/:lang/memo": [],
+    });
+  });
+
   test("a route asking an entry for some exports lists the chunks of those alone, and of them all when it asks for the file", () => {
     const pair = entry("Pair");
     const byExport = new RouteModulePreloads({

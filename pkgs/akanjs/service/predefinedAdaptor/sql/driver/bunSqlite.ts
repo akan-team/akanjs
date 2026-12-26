@@ -35,6 +35,7 @@ const sentAgain = <T>(send: () => T): T => {
 class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   readonly #reads: boolean;
   readonly shape: StatementShape;
+  heldMs = 0;
   #onReader: { reader: Database; statement: Statement } | null = null;
   constructor(
     readonly sql: string,
@@ -99,6 +100,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
       if (this.#reads) return await this.line.outwaitRead(attempt, askedAt);
       return await this.line.outwait(attempt, { owner, askedAt });
     } finally {
+      this.heldMs = ms;
       StatementProbe.sent(this, params, ms, waited ? startedAt - askedAt : 0, rows);
     }
   }

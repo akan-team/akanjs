@@ -1,13 +1,21 @@
 import type { NativeEnv } from "@akanjs/devkit/akanConfig";
-import type { App } from "@akanjs/devkit/command";
+import type { App, Sys } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
+  type MobilePlatform,
   NativeApp,
   NativeBuildFolder,
+  NativeLibraries,
+  type NativeLibraryOptions,
+  NativeLibraryPlan,
+  type NativeLockOptions,
+  type NativeLockReport,
   type NativePlatform,
   NativePublicEnv,
   resolveMobileTargets,
+  StorePrivacy,
 } from "@akanjs/devkit/mobile";
+import { FileJournal } from "@akanjs/devkit/util/fileJournal";
 import { BuildLock } from "@akanjs/devkit/workspace/buildLock";
 import { ApplicationRunner } from "../application/application.runner";
 import { InterruptTeardown } from "../application/interruptTeardown";
@@ -30,6 +38,8 @@ export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptio
   profile?: "debug" | "release";
   /** What a person downloads too: a Windows setup program, a macOS dmg, a Linux AppImage and an installing tar.gz. */
   installer?: boolean;
+  /** A package the next one updates: "deb" (Debian, Ubuntu), "pkg" (a Mac's device management), "msix" (Microsoft Store). */
+  packageAs?: "deb" | "pkg" | "msix";
   /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. */
   arch?: "arm64" | "x64";
 }
@@ -47,7 +57,38 @@ export interface IosReleaseOptions extends MobileTargetOptions, MobilePublicEnvO
   adHoc?: boolean;
 }
 
+export interface AppLockReport {
+  appName: string;
+  report: NativeLockReport;
+}
+
 export class NativeRunner extends runner("native") {
+  async planNativeLibrary(sys: Sys, options: NativeLibraryOptions): Promise<NativeLibraryPlan> {
+    return await NativeLibraryPlan.of(sys, options);
+  }
+  /** The plugin and the locks of its apps change together: an error or a Ctrl+C on the way puts all of them back. */
+  async addNativeLibrary(
+    plan: Pick<NativeLibraryPlan, "paths" | "apps" | "write">,
+    { audit = true, interrupt = new InterruptTeardown() }: { audit?: boolean; interrupt?: InterruptTeardown } = {},
+  ): Promise<AppLockReport[]> {
+    const journal = new FileJournal(plan.paths);
+    interrupt.add(async () => journal.restore(), "Abandoning the plugin and the locks as they are now.", 130);
+    try {
+      await plan.write();
+      const locks: AppLockReport[] = [];
+      for (const app of plan.apps)
+        locks.push({ appName: app.name, report: await NativeLibraries.lock(app, { audit }) });
+      journal.close();
+      return locks;
+    } catch (error) {
+      await interrupt.unlessInterrupted();
+      journal.restore();
+      throw error;
+    }
+  }
+  async lockNative(app: App, options: NativeLockOptions): Promise<NativeLockReport> {
+    return await NativeLibraries.lock(app, options);
+  }
   async buildMobile(
     app: App,
     platform: NativePlatform,
@@ -56,6 +97,7 @@ export class NativeRunner extends runner("native") {
       env = "debug",
       profile = "release",
       installer = false,
+      packageAs,
       arch,
       sign = false,
       notarize = false,
@@ -64,6 +106,7 @@ export class NativeRunner extends runner("native") {
   ) {
     const targets = await resolveMobileTargets(app, target);
     NativeApp.assertInstaller(platform, installer);
+    NativeApp.assertPackage(platform, packageAs);
     if (arch && platform !== "macos" && platform !== "windows" && platform !== "linux")
       throw new Error(`--arch picks a desktop app's CPU; ${platform} builds for its own.`);
     if (arch === "x64" && platform === "macos") throw new Error("A macOS app is built for Apple silicon (arm64) only.");
@@ -82,6 +125,7 @@ export class NativeRunner extends runner("native") {
             profile,
             ...(carried && NativeStage.carriesServer(mobileTarget, platform) ? { server: carried } : {}),
             ...(installer ? { installer } : {}),
+            ...(packageAs ? { packageAs } : {}),
             ...(arch ? { arch } : {}),
             sign,
             notarize,
@@ -171,5 +215,9 @@ export class NativeRunner extends runner("native") {
           await new NativeApp(app, mobileTarget, env).releaseAndroid({ formats: [format] }),
         );
     });
+  }
+
+  async storePrivacyNote(app: App, platform: MobilePlatform) {
+    return await StorePrivacy.note(app, platform);
   }
 }

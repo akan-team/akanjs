@@ -136,8 +136,9 @@ export class SqliteSampler {
     const isLed = SqliteIndexKey.leadsWithRemoval(index.table, index.definition);
     const live = isLed ? Math.round((held * (count.live ?? 0)) / count.rows) : held;
     const columns = key.columns.slice(isLed ? 1 : 0);
+    const order = key.order.slice(isLed ? 1 : 0);
     const runs = new SqliteRunLengths(columns.length);
-    const { read, isWhole } = await this.#readPieces(index, key, columns, isLed, runs, count.places);
+    const { read, isWhole } = await this.#readPieces(index, key, { columns, order }, isLed, runs, count.places);
     //? Few rows of an index that holds only some are hit by a probe, and none of a rare one.
     const entries = isWhole && !isLed ? read : Math.max(held, read);
     return { ...index, entries, matches: runs.matchesOf(isWhole ? read : Math.max(live, read)) };
@@ -147,7 +148,7 @@ export class SqliteSampler {
   async #readPieces(
     { table, name }: SqliteIndex,
     { where }: SqliteIndexKey,
-    columns: string[],
+    { columns, order }: Pick<SqliteIndexKey, "columns" | "order">,
     isLed: boolean,
     runs: SqliteRunLengths,
     places: number[],
@@ -168,7 +169,7 @@ export class SqliteSampler {
       const piece = await this.#read((db) =>
         SqliteSampler.#values(
           db,
-          `SELECT ${list} FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)}${wheres.length ? ` WHERE ${wheres.join(" AND ")}` : ""} ORDER BY ${list} LIMIT ${SqliteSampler.#pieceRows}`,
+          `SELECT ${list} FROM ${quoteIdent(table)} INDEXED BY ${quoteIdent(name)}${wheres.length ? ` WHERE ${wheres.join(" AND ")}` : ""} ORDER BY ${order.join(", ")} LIMIT ${SqliteSampler.#pieceRows}`,
           ...(isFirst || after === null ? [] : [after as SQLQueryBindings]),
         ),
       );

@@ -4,6 +4,7 @@ export * from "./agentAccounts";
 export { AgentKept } from "./agentKept";
 export * from "./agentLoop/agentLoopTypes";
 export * from "./agentMeter";
+export * from "./agentRelayFiles";
 export * from "./agentRelayPolicy";
 export { AgentSecret } from "./agentSecret";
 export * from "./base.service";
@@ -57,6 +58,7 @@ export {
   type DownloadRequest,
   descriptorHash,
   EndpointCacheControl,
+  type FailedJob,
   getSolidConfig,
   InsightQuery,
   type InsightQueryOptions,
@@ -69,6 +71,7 @@ export {
   type LlmAdaptor,
   LlmAdaptorRole,
   LlmContext,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   LlmOverflow,
@@ -87,6 +90,8 @@ export {
   OpenaiDialect,
   OpenaiLlm,
   type OpenaiLlmOption,
+  PageCacheControl,
+  type PageCacheDrop,
   PostgresDatabase,
   type PostgresDatabaseConfig,
   PostgresDialect,
@@ -96,6 +101,7 @@ export {
   pageContentInstruction,
   type QueueAdaptor,
   QueueAdaptorRole,
+  type QueueStats,
   RateLimit,
   RawDocumentTable,
   type RawFilter,
@@ -148,3 +154,4 @@ export * from "./serverHold";
 export * from "./serverWake";
 export * from "./serviceModule";
 export * from "./types";
+export * from "./valueTooLongError";

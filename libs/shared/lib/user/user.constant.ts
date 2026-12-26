@@ -44,16 +44,18 @@ export class UserObject extends via(UserInput, (field) => ({
   name: field.secret(String).optional(),
   agreePolicies: field.secret([String]),
   discord: field.secret<{ nickname?: string; user?: { username: string } }>(Any, { default: {} }),
-  accountId: field.secret(String).optional(),
+  //? 870 letters are the longest an index of Postgres takes.
+  accountId: field.secret(String, { maxlength: 800 }).optional(),
   foldedAccountId: field.secret(String).optional(), // `foldAccountId` of accountId, one per mailbox; older rows lack it
   password: field.secret(String).optional(),
-  phone: field.secret(String).optional(),
+  phone: field.secret(String, { maxlength: 800 }).optional(),
   notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
   imageNum: field.secret(Int, { default: 0 }),
   encourageInfo: field.secret(EncourageInfo, { default: () => new EncourageInfo() }),
   restrictInfo: field.secret(RestrictInfo).optional(),
   leaveInfo: field.secret(LeaveInfo).optional(),
   signupEndsAt: field.secret(Date).optional(), // when a sign-up draft's last token ends; other rows have none
+  emptiedAt: field.secret(Date).optional(), // when a removed row lost what tells who the member was; only with `leave.purgeAfterDays`
   verifies: field([Verify]),
   verifiedEmails: field.secret([String]), // addresses proven after sign-up, lowercased; none of them signs in
   appleRefreshToken: field.secret(String).optional(), // from the latest Sign in with Apple, revoked at Apple on removal

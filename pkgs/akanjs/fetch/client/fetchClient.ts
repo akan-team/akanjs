@@ -308,7 +308,8 @@ export class FetchClient {
   #makeRequestHeaders(option?: FetchPolicy): Record<string, string> {
     const visitor = this.#forwardedVisitor(option);
     if (this.#clientIp) visitor["x-real-ip"] = this.#clientIp;
-    return { ...this.#makeAuthHeaders(option), ...visitor, ...HttpClient.callerHeaders(this.#ownOrigin(option)) };
+    const caller = HttpClient.callerHeaders(this.#ownOrigin(option), option?.origin ?? this.origin);
+    return { ...this.#makeAuthHeaders(option), ...visitor, ...caller };
   }
   #forwardedVisitor(option?: FetchPolicy): Record<string, string> {
     if (!this.#forwardsVisitor(option)) return {};
@@ -439,15 +440,17 @@ export class FetchClient {
           const whole = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
           const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
           const headers = this.#makeRequestHeaders(option);
+          const taken = globalThis.__AKAN_WRITE_SENT__?.(argMap);
           const response = await this.http.send(endpoint.method ?? "POST", url, body, {
             headers,
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
             timeout: option?.timeout ?? endpoint.timeout,
             declaredTimeout: endpoint.timeout,
-            retry: namesCaller(headers, this.#ownOrigin(option)) ? option?.retry : false,
+            retry: namesCaller(headers, !this.#foreign && this.#ownOrigin(option)) ? option?.retry : false,
             idempotencyKey: option?.idempotencyKey,
             keepalive: option?.keepalive,
           });
+          taken?.();
           return parseReturn(response, { crystalize: option?.crystalize ?? true });
         };
         //? Refused as the call is made, not in its promise: a `void fetch.markRead(id)` in a load would drop it unseen.

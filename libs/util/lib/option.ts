@@ -6,6 +6,7 @@ import type {
   ObjectStorageOptions,
   PurpleApiOptions,
   PushNotificationServerOptions,
+  StorePurchaseOptions,
 } from "@libs/util/srvkit";
 import { assertJwtSecretConfigured, generateHost, generateHosts, resolveJwtSecret } from "@libs/util/srvkit";
 import { getEnv, type SshOptions } from "akanjs/base";
@@ -80,10 +81,8 @@ export type ModulesOptions = LibOptions & {
   cloudflare?: unknown; //? no longer read (Turnstile and the Cloudflare adaptor are gone); env files outside git still set it
   githubAppInfo?: GithubOptions;
   pushNoti?: PushNotificationServerOptions;
-  iapVerify?: {
-    google: GoogleAccount;
-    apple: string;
-  };
+  storePurchase?: StorePurchaseOptions;
+  iapVerify?: unknown; //? never read; env files outside git still set it
 };
 
 export const option = new AkanOption<ModulesOptions>().use((options) => {

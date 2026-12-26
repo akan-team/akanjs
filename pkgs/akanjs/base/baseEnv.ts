@@ -82,7 +82,7 @@ type RoutePrefixOverride = { api?: string; ws?: string };
 
 const globalWithPrefix = globalThis as typeof globalThis & { __AKAN_PREFIX__?: RoutePrefixOverride };
 
-/** Leading slash, no trailing slash; a blank value or a bare `/` (it would swallow every page route) is no prefix. */
+/** @internal Leading slash, no trailing slash; a blank value or a bare `/` (it would swallow every page route) is no prefix. */
 export const normalizeRoutePrefix = (value: string | undefined | null): string | undefined => {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
@@ -116,6 +116,7 @@ const globalWithMount = globalThis as typeof globalThis & { __AKAN_MOUNT__?: str
  * The path a host serves this app under (`/apps/ticket`), or `""` at the origin's root. A browser reads it off the
  * document's `<base data-akan-mount>`, which the server writes for a request a host forwarded; a server has none, as
  * the host takes the path off before the request reaches it.
+ * @internal
  */
 export const getMountPath = (): string => {
   //? Security: a string only. An element with this id is a property of `window` too, and its text would become the
@@ -131,7 +132,7 @@ export const getMountPath = (): string => {
   return mount;
 };
 
-/** `AkanApp` rewrites `process.env` for the replica it runs in-process, after this module may already have cached. */
+/** @internal `AkanApp` rewrites `process.env` for the replica it runs in-process, after this module may already have cached. */
 export const resetEnvCache = () => {
   cachedEnv = undefined;
   movedEnv = undefined;
@@ -210,7 +211,7 @@ export const getEnv = (): ClientEnv => {
   return movedEnv;
 };
 
-/** The origin of the server the app was built or launched to call, whichever server it switched to since. */
+/** @internal The origin of the server the app was built or launched to call, whichever server it switched to since. */
 export const getHomeServerOrigin = (): string => {
   cachedEnv ??= homeEnv();
   return new URL(cachedEnv.serverHttpUri).origin;

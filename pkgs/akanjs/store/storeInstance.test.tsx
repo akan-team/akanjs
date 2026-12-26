@@ -209,6 +209,7 @@ describe("StoreInstance draft writes", () => {
       slotNoteFormDraft: { pending: { form: { title: string } } | null; appliedAt: Date | null } | null;
     };
     do: { [key: string]: (...args: unknown[]) => Promise<void> };
+    hasChangedForm: () => boolean;
   }
   let server: { [id: string]: { title: string; updatedAt: Date } } = {};
   let rootIdx = 0;
@@ -294,6 +295,17 @@ describe("StoreInstance draft writes", () => {
     expect(instance.get().slotNoteForm.title).toBe("first moved");
     expect(instance.get().slotNoteFormDraft?.pending?.form.title).toBe("typed in first");
     expect(storedFormOf(firstId)?.title).toBe("typed in first");
+  });
+
+  test("a form counts as changed from its first typed letter until it reads as it was opened", async () => {
+    const instance = makeDraftInstance();
+    expect(instance.hasChangedForm()).toBe(false);
+    await open(instance, firstId);
+    expect(instance.hasChangedForm()).toBe(false);
+    await instance.do.setTitleOnSlotNote("typed in first");
+    expect(instance.hasChangedForm()).toBe(true);
+    await instance.do.setTitleOnSlotNote("first on server");
+    expect(instance.hasChangedForm()).toBe(false);
   });
 
   test("discarding an applied draft right after typing leaves nothing stored", async () => {

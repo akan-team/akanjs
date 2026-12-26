@@ -446,8 +446,8 @@ export default page()
       {
         name: ["updateOne", "updateMany", "removeOne", "removeMany"],
         desc: l.trans({
-          en: "Query-level writes: one statement, no hooks. `One` hits the newest match.",
-          ko: "쿼리 단위 쓰기입니다. 문장 하나로 실행되고 훅은 없습니다. `One`은 가장 최근 매치를 건드립니다.",
+          en: "One statement, no hooks. `One` hits the newest match; `Many` takes `{ batches: true }` for very many rows.",
+          ko: "문장 하나로 실행되고 훅은 없습니다. `One`은 가장 최근 매치를 건드리고, `Many`는 행이 아주 많을 때 `{ batches: true }`를 받습니다.",
         }),
       },
       {
@@ -1490,8 +1490,8 @@ export class Ticket extends by(cnst.Ticket) {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The service loads, chains and saves:",
-                ko: "service는 불러오고, 이어 부르고, 저장합니다:",
+                en: "The service names the document and the chain. `change<Model>` loads, runs it and saves:",
+                ko: "service는 document와 이어 부를 메서드를 정합니다. `change<Model>`이 불러와 실행하고 저장합니다:",
               })}
             </div>
           </Docs.Description>
@@ -1499,8 +1499,7 @@ export class Ticket extends by(cnst.Ticket) {
             className="w-full"
             title="apps/koyo/lib/ticket/ticket.service.ts"
             code={`async open(ticketId: string, userId: string) {
-  const ticket = await this.getTicket(ticketId);
-  return await ticket.open().assign(userId).save({ refuseOverwrite: true });
+  return await this.changeTicket(ticketId, (ticket) => ticket.open().assign(userId));
 }`}
           />
           <Docs.Description>
@@ -1552,21 +1551,23 @@ export class Ticket extends by(cnst.Ticket) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One that hangs on
-                      its old value, a status checked first or a list with one more, still undoes another save of it.{" "}
-                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
-                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
-                      <code>refresh()</code>, change it again and save.
+                      <strong>Two saves at once.</strong> <code>change&lt;Model&gt;</code> takes them one by one. A{" "}
+                      <code>save()</code> of your own may undo the other where a value hangs on the old one, such as a
+                      count. <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
+                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: <code>refresh()</code>
+                      , change it and save again. Name a field you only check:{" "}
+                      <code className="wrap-anywhere">{'{ refuseOverwrite: ["status"] }'}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 먼저 검사한 상태나 하나를
-                      더한 배열처럼 이전 값에 기대는 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
-                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
-                      <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
+                      <strong>동시에 저장할 때.</strong> <code>change&lt;Model&gt;</code>은 하나씩 차례로 저장합니다.
+                      직접 부르는 <code>save()</code>는 개수처럼 이전 값에서 나온 값이면 그 사이의 다른 저장을 되돌릴 수
+                      있습니다. <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는
+                      대신 <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
                       <code>refresh()</code>
-                      한 뒤 다시 바꿔 저장하세요.
+                      한 뒤 다시 바꿔 저장하세요. 검사만 하는 필드는{" "}
+                      <code className="wrap-anywhere">{'{ refuseOverwrite: ["status"] }'}</code>처럼 이름을 적습니다.
                     </span>
                   ),
                 })}
@@ -2273,13 +2274,15 @@ export class StoryModel extends into(
                   en: (
                     <span>
                       <strong>Named sorts are indexed for you.</strong> Each order in the filter's <code>sort</code>{" "}
-                      already has an index, so declare one only for a lookup you run often.
+                      already has an index, and one that mixes directions gets it in those directions. Declare your own
+                      only for a lookup you run often, in the directions of its sort.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>이름 붙인 정렬에는 인덱스가 저절로 생깁니다.</strong> filter의 <code>sort</code>에 있는
-                      정렬마다 인덱스가 이미 있으므로, 자주 하는 조회에만 직접 선언합니다.
+                      정렬마다 인덱스가 이미 있고, 방향이 섞인 정렬은 그 방향대로 만들어집니다. 직접 선언하는 인덱스는
+                      자주 하는 조회에만, 그 정렬의 방향대로 적습니다.
                     </span>
                   ),
                 })}
@@ -2300,6 +2303,26 @@ export class StoryModel extends into(
                       <code>{"schema.index({ removedAt: 1, members: 1, createdAt: -1 })"}</code>은 <code>members</code>
                       에 어떤 사람이 든 행을 다른 행은 읽지 않고 최신순으로 찾습니다. 인덱스 하나에는 일반 값이나 id의
                       리스트를 하나만 넣고, 그 앞에는 필터가 항상 지정하는 필드만 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Postgres takes a short text only.</strong> Give an indexed or sorted <code>String</code> a{" "}
+                      <code>maxlength</code> of 870 or less. A longer one saves in SQLite, and in <code>cluster</code>{" "}
+                      mode the write is a 400 <code>base.error.tooLong</code>. <code>akan verify</code> lists the fields
+                      without a limit.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Postgres 인덱스에는 짧은 글만 들어갑니다.</strong> 인덱스나 정렬에 쓰는{" "}
+                      <code>String</code>에는 870 이하의 <code>maxlength</code>를 정합니다. 더 긴 글은 SQLite에는
+                      저장되지만 <code>cluster</code> 모드에서는 400 <code>base.error.tooLong</code>으로 거부됩니다.{" "}
+                      <code>akan verify</code>가 제한이 없는 필드를 알려 줍니다.
                     </span>
                   ),
                 })}

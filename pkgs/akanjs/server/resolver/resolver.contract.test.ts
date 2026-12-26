@@ -220,7 +220,7 @@ const makeFakeStore = () => {
     updateOneByQuery: async (query: unknown, update: unknown, options?: unknown) =>
       rec("updateOneByQuery", [query, update, options], written()),
     updateManyByQuery: async (...args: unknown[]) => rec("updateManyByQuery", args, written()),
-    removeManyByQuery: async (query: unknown) => rec("removeManyByQuery", [query], written()),
+    removeManyByQuery: async (...args: unknown[]) => rec("removeManyByQuery", args, written()),
     removeOneByQuery: async (query: unknown) => rec("removeOneByQuery", [query], written()),
     purgeManyByQuery: async (...args: unknown[]) => rec("purgeManyByQuery", args, 2),
     bulkWrite: async (operations: unknown) => rec("bulkWrite", [operations], written()),
@@ -866,6 +866,46 @@ describe("DatabaseResolver declaration contracts", () => {
       expect(last()?.args).toStrictEqual([news, { title: "Beta" }]);
       await instance.__updateOne(news, { title: "Beta" }, on);
       expect(last()?.args[2]).toBeUndefined();
+    }
+  });
+
+  test("threads { batches: true } from the facade and the filter primitives to the store, and leaves it out when off", async () => {
+    const { instance } = await bootModel<{
+      __store: ReturnType<typeof makeFakeStore>;
+      __updateMany: (query: unknown, update: unknown, options?: unknown) => Promise<unknown>;
+      __removeMany: (query: unknown, options?: unknown) => Promise<unknown>;
+      removeInCategory: (...args: unknown[]) => Promise<unknown>;
+      ServerResolverTestItem: {
+        updateMany: (query: unknown, update: unknown, options?: unknown) => Promise<unknown>;
+        removeMany: (query: unknown, options?: unknown) => Promise<unknown>;
+      };
+    }>();
+    const model = instance.ServerResolverTestItem;
+    const last = () => instance.__store.calls.at(-1);
+    const [news, beta, inBatches] = [{ category: "news" }, { title: "Beta" }, { batches: true }];
+    const inCategory = { kind: "all", queries: [news, {}] };
+
+    await model.updateMany(news, beta, { ...inBatches, touch: false, withRemoved: true });
+    expect(last()).toEqual({
+      method: "updateManyByQuery",
+      args: [news, beta, { withRemoved: true, touch: false, batches: true }],
+    });
+    await instance.__updateMany(news, beta, inBatches);
+    expect(last()).toEqual({ method: "updateManyByQuery", args: [news, beta, inBatches] });
+    await model.removeMany(news, inBatches);
+    expect(last()).toEqual({ method: "removeManyByQuery", args: [news, inBatches] });
+    await instance.__removeMany(news, inBatches);
+    expect(last()).toEqual({ method: "removeManyByQuery", args: [news, inBatches] });
+    await instance.removeInCategory("news", true, inBatches);
+    expect(last()).toEqual({ method: "removeManyByQuery", args: [inCategory, inBatches] });
+
+    for (const off of [undefined, { batches: false }]) {
+      await model.updateMany(news, beta, off);
+      expect(last()?.args).toStrictEqual([news, beta]);
+      await instance.__updateMany(news, beta, off);
+      expect(last()?.args).toStrictEqual([news, beta]);
+      await model.removeMany(news, off);
+      expect(last()?.args).toStrictEqual([news]);
     }
   });
 
@@ -1696,6 +1736,45 @@ describe("ServiceResolver declaration contracts", () => {
     expect(typeof service.__createMany).toBe("function");
   });
 
+  test("changes a stored document through the service in one call, typed as the document, and a service's own change<Model> stays", async () => {
+    const driver = await ConformanceEnv.openSqlDriver("sqlite", { memory: true });
+    const resolved = <Service>(srvRef: Parameters<typeof ServiceResolver.resolveDatabaseService>[1]) => {
+      const cascade = new CascadeRunner();
+      cascade.register(serverResolverTestConstant, new DocumentSchema(), srvRef);
+      cascade.seal(() => null as never);
+      const ServiceRef = ServiceResolver.resolveDatabaseService(serverResolverTestDatabase, srvRef, cascade);
+      return new ServiceRef() as unknown as Service;
+    };
+    try {
+      const { instance } = await bootModel(driver.database as unknown as FakeSqliteDatabase);
+      class ChangingService extends serve(serverResolverTestDatabase, () => ({})) {
+        async rename(id: string, title: string) {
+          return await this.changeServerResolverTestItem(id, (item) => item.set({ title: `${item.title} ${title}` }));
+        }
+        async renameLater(id: string) {
+          // @ts-expect-error A change that awaits would hold the row for as long as what it waits for takes.
+          return await this.changeServerResolverTestItem(id, async (item) => await Promise.resolve(item));
+        }
+      }
+      const service = Object.assign(resolved<ChangingService>(ChangingService), { __databaseModel: instance });
+      const row = { ownerId: validId, category: "news", nested: { label: "n" }, secret: "s", resolvedLabel: "r" };
+      const { id } = (await service.__databaseModel.__create({ ...row, title: "Alpha" } as never)) as { id: string };
+      const changed = await Promise.all([service.rename(id, "b"), service.rename(id, "c")]);
+      expect(changed.map(({ title }) => title)).toEqual(["Alpha b", "Alpha b c"]);
+      await expect(service.renameLater(id)).rejects.toThrow("returns the document it was given");
+
+      class OwnChangeService extends serve(serverResolverTestDatabase, () => ({})) {
+        // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.
+        async changeServerResolverTestItem(title: string) {
+          return `own ${title}`;
+        }
+      }
+      expect(await resolved<OwnChangeService>(OwnChangeService).changeServerResolverTestItem("one")).toBe("own one");
+    } finally {
+      await driver.close();
+    }
+  });
+
   test("keeps a create<Model>Many a lib service declares, mixed in through serve()", async () => {
     class LibBatchService extends serve(serverResolverTestDatabase, () => ({})) {
       // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.
@@ -1748,6 +1827,8 @@ describe("ServiceResolver declaration contracts", () => {
 
     await service.removeInCategory("news");
     expect(calls.at(-1)).toEqual({ method: "__removeMany", args: [query] });
+    await service.removeInCategory("news", { batches: true });
+    expect(calls.at(-1)).toEqual({ method: "__removeMany", args: [query, { batches: true }] });
     await service.removeOneInCategory("news");
     expect(calls.at(-1)).toEqual({ method: "__removeOne", args: [query] });
     await service.purgeInCategory("news");
@@ -1756,6 +1837,8 @@ describe("ServiceResolver declaration contracts", () => {
     expect(calls.at(-1)).toEqual({ method: "__purgeMany", args: [query, { limit: 3 }] });
     await service.updateInCategory("news").set({ title: "Beta" });
     expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }] });
+    await service.updateInCategory("news").set({ title: "Beta" }, { batches: true });
+    expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }, { batches: true }] });
     await service.updateInCategory("news").set({ title: "Beta" }, { touch: false });
     expect(calls.at(-1)).toEqual({ method: "__updateMany", args: [query, { title: "Beta" }, { touch: false }] });
     await service.updateOneInCategory("news").set({ title: "Beta" });

@@ -179,9 +179,40 @@ describe("PrivFile Upload Failures", () => {
       await privFileService.erasePrivFile(privFile.id);
       expect(await storage.getDataSize(privatePath)).toBeNull();
       expect(await privFileService.privFileModel.loadPrivFile(privFile.id)).toBeNull();
+      deletion.mockClear();
       await privFileService.erasePrivFile(privFile.id);
-      expect(deletion).toHaveBeenCalledTimes(2);
+      expect(deletion).not.toHaveBeenCalled();
       deletion.mockRestore();
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("leaves no row of an erased file, live or removed before, that says whose it was", async () => {
+    const { server, cleanup } = await makeTestServer();
+    try {
+      const privFileService = server.getService<srv.PrivFileService>("privFile");
+      const storage = privFileService.privStorageApi;
+      const { PrivFile } = privFileService.privFileModel;
+      const add = async () =>
+        await privFileService.addPrivFileFromStream(
+          new Response("proof").body as ReadableStream<Uint8Array>,
+          backup,
+          "proof",
+          "x",
+        );
+      const [live, removed, other] = [await add(), await add(), await add()];
+      const deletion = spyOn(storage, "deleteDataByPath").mockResolvedValueOnce(false);
+      await privFileService.removePrivFile(removed.id);
+      deletion.mockRestore();
+      expect(await storage.getDataSize(removed.privatePath ?? "")).toBe(5);
+
+      await privFileService.erasePrivFile(live.id);
+      await privFileService.erasePrivFile(removed.id);
+      expect((await PrivFile.find({}, null, { withRemoved: true })).map(({ id }) => id)).toEqual([other.id]);
+      expect(await storage.getDataSize(live.privatePath ?? "")).toBeNull();
+      expect(await storage.getDataSize(removed.privatePath ?? "")).toBeNull();
+      expect(await storage.getDataSize(other.privatePath ?? "")).toBe(5);
     } finally {
       await cleanup();
     }
