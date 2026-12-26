@@ -1859,6 +1859,14 @@ android/KioskPlugin.kt`}
             <div>
               <Docs.CodeText>
                 {l.trans({
+                  en: "If that repository asks for a login, set it in your shell and in CI as `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`, with `<user>:<password>` in it. The name is the host's, with `_` for a dot and `__` for a dash. It is sent to that host alone and written nowhere, and it works for an XCFramework's address too.",
+                  ko: "그 저장소에 로그인이 필요하면 셸과 CI에 `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`을 두고 `<사용자>:<비밀번호>`를 넣습니다. 이름은 호스트에서 오며 점은 `_`, 하이픈은 `__`로 바꿉니다. 이 호스트에만 보내고 어디에도 적지 않습니다. XCFramework 주소에도 쓸 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
                   en: "A key the vendor gave your app goes into `native.values`. The build puts it into the plugin's `infoPlist`, `entitlements`, `applicationXml` and `manifestXml`, and into the library's own manifest, and stops when one is missing. Anyone who has the app can read it, so a secret stays on the server.",
                   ko: "회사가 앱에 발급한 키는 `native.values`에 적습니다. 빌드가 플러그인의 `infoPlist`, `entitlements`, `applicationXml`, `manifestXml`과 라이브러리의 manifest에 채워 넣고, 빠진 값이 있으면 멈춥니다. 앱을 가진 누구나 읽을 수 있으므로 비밀 값은 서버에 둡니다.",
                 })}

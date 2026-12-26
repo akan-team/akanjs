@@ -267,7 +267,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
   - 검사가 보지 못하는 것은 직접 확인한다: 인라인 상수(`RECEIVER_*`, 새 권한 이름, `FLAG_MUTABLE`), 나중에 붙은 인터페이스(`TypedArray.use {}`는 31), 문자열로 고르는 알고리즘과 인텐트 액션.
   - 공용 분기는 `AkanNativeCompat`(`display`, `parcelableExtra`)에 있다.
   - Google의 Maven 라이브러리가 꼭 필요하면(FCM, Play Billing, ML Kit 문서 스캐너) manifest의 `"android": { "maven": ["group:artifact:version"] }`에 루트를 적는다. 내장 플러그인의 폐포는 `native/android/maven.lock.json`에 고정되어 있어야 하고(루트 조합마다 하나, SHA-256), 그 플러그인을 쓰는 앱에만 들어간다. AndroidX·kotlinx 금지의 예외는 이 고정 폐포뿐이다(architecture.md "고정 Maven 라이브러리").
-  - 앱의 플러그인은 다른 라이브러리도 적을 수 있다. 정확한 버전 하나만 받고, Google 저장소와 Maven Central에 없는 것은 `"mavenRepositories": [{ "url": "https://…/", "groups": ["com.example"] }]`로 받을 곳을 적는다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 좌표를 적는 일까지 한다.
+  - 앱의 플러그인은 다른 라이브러리도 적을 수 있다. 정확한 버전 하나만 받고, Google 저장소와 Maven Central에 없는 것은 `"mavenRepositories": [{ "url": "https://…/", "groups": ["com.example"] }]`로 받을 곳을 적는다. 로그인이 필요한 저장소의 로그인은 manifest가 아니라 환경 변수 `AKAN_NATIVE_LOGIN_<HOST>`에 둔다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 좌표를 적는 일까지 한다.
   - 플러그인 전체가 더 새 Android를 요구하면 manifest에 `"android": { "minSdk": 35 }`. 그 아래에서는 플러그인이 만들어지지 않고, 페이지의 `isSupported()`가 false이며, 모든 호출이 `UNSUPPORTED`다.
 - 검사: `akan-native plugin compile android`(셸과 함께 컴파일하고 API 수준까지 검사), 직접이라면 `kotlinc native/android/src plugins/*/android <registry stub> -d /tmp/x.jar -classpath $ANDROID_HOME/platforms/android-36/android.jar:<kotlin-stdlib.jar> -jvm-target 17 -no-jdk -no-stdlib -no-reflect`
 
