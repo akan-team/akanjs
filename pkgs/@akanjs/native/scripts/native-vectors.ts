@@ -385,6 +385,72 @@ ${sqliteCases.map(([sql, why]) => `        ${lit(sql)} to ${lit(why)},`).join("\
   );
 }
 
+/** The local-network plugin's lookups before Android 14 (LookupQueue.kt), against a system that does one at a time. */
+async function kotlinLookups(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "lookups", "LookupsMain.kt");
+  mkdirSync(join(work, "lookups"), { recursive: true });
+  writeFileSync(
+    main,
+    `package com.akanjs.plugins.localnetwork
+
+import kotlin.system.exitProcess
+
+private class System {
+    val later = ArrayList<Pair<Long, () -> Unit>>()
+    val found = ArrayList<String>()
+    var refused = 0
+    private var busy = false
+    private var now = 0L
+
+    fun at(ms: Long, block: () -> Unit) { later.add(now + ms to block) }
+
+    fun run() {
+        while (later.isNotEmpty()) later.minBy { it.first }.let { next -> later.remove(next); now = next.first; next.second() }
+    }
+
+    val queue = LookupQueue<String>(
+        resolve = { name, answered ->
+            if (busy) { refused++; at(1) { answered(null) } } else {
+                busy = true
+                if (name != "switched off") at(200) { busy = false; answered(name) }
+            }
+        },
+        later = ::at,
+        renew = { busy = false },
+    )
+}
+
+fun main() {
+    val steps = listOf<Triple<String, System.() -> Unit, List<String>>>(
+        Triple("two searches at once", { queue.add("ipp", "laser", found::add); queue.add("raw", "receipt", found::add) }, listOf("laser", "receipt")),
+        Triple("one that has left, before two others", { for (name in listOf("switched off", "laser", "receipt")) queue.add("ipp", name, found::add) }, listOf("laser", "receipt")),
+        Triple("a search that ended", { queue.add("old", "laser", found::add); queue.add("old", "receipt", found::add); queue.remove("old") { true }; queue.add("new", "receipt", found::add) }, listOf("laser", "receipt")),
+        Triple("one that left while it waited", { queue.add("ipp", "laser", found::add); queue.add("ipp", "receipt", found::add); queue.remove("ipp") { it == "receipt" } }, listOf("laser")),
+    )
+    var failed = 0
+    for ((name, step, wanted) in steps) {
+        val system = System().apply(step).apply(System::run)
+        if (system.found != wanted || system.refused != 0) { println("FAIL lookups: $name: \${system.found}, \${system.refused} refused, not $wanted"); failed++ }
+    }
+    println("kotlin lookups: \${steps.size - failed}/\${steps.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "lookups", "lookups.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/local-network/android/LookupQueue.kt"), main, "-d", jar], env) &&
+    run(
+      [join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.plugins.localnetwork.LookupsMainKt"],
+      env,
+    )
+  );
+}
+
 /** What each phone shell keeps of a crash report (AkanNativeEndTraces) over scripts/vectors/traces.json. */
 interface Traces {
   anr: { trace: string; frames: string }[];
@@ -514,6 +580,7 @@ try {
       (await kotlinRestored()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
+      (await kotlinLookups()) &&
       ok;
 } finally {
   rmSync(work, { recursive: true, force: true });

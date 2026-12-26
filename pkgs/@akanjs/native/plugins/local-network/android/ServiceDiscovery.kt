@@ -19,6 +19,7 @@ internal class ServiceDiscovery(
     private val nsd: NsdManager,
     private val type: String,
     private val locks: Boolean,
+    private val queue: Lazy<LookupQueue<NsdServiceInfo>>,
     private val onServices: (List<LocalNetworkLocalService>) -> Unit,
     private val onError: (String) -> Unit,
 ) {
@@ -112,48 +113,30 @@ internal class ServiceDiscovery(
             if (name in present && service.addresses.isNotEmpty() && services.put(name, service) != service) tell()
         }
 
-        /** Before Android 14 the system looks up one service at a time, and never answers for one that has left. */
         private inner class QueuedLookups : Lookups {
-            private val waiting = ArrayDeque<NsdServiceInfo>()
-            private var running: NsdManager.ResolveListener? = null
-            private val giveUp = Runnable { next() }
-
-            override fun add(info: NsdServiceInfo) {
-                waiting.addLast(info)
-                if (running == null) next()
-            }
-
-            override fun remove(name: String) {
-                waiting.removeAll { it.serviceName == name }
-            }
-
-            override fun end() {
-                waiting.clear()
-                main.removeCallbacks(giveUp)
-            }
-
-            private fun next() {
-                main.removeCallbacks(giveUp)
-                running = null
-                val info = waiting.removeFirstOrNull() ?: return
-                val name = info.serviceName
-                val listener = object : NsdManager.ResolveListener {
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        found(name, info)
-                        done(this)
-                    }
-
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = done(this)
-                }
-                running = listener
-                main.postDelayed(giveUp, 5_000)
-                @Suppress("DEPRECATION")
-                nsd.resolveService(info, listener)
-            }
-
-            private fun done(listener: NsdManager.ResolveListener) = here { if (running === listener) next() }
+            override fun add(info: NsdServiceInfo) = queue.value.add(this, info) { found(info.serviceName, it) }
+            override fun remove(name: String) = queue.value.remove(this) { it.serviceName == name }
+            override fun end() = queue.value.remove(this) { true }
         }
     }
+}
+
+internal fun lookupQueue(activity: Activity): LookupQueue<NsdServiceInfo> {
+    val main = Handler(Looper.getMainLooper())
+    // Each context has an NsdManager of its own.
+    val client = { activity.createConfigurationContext(activity.resources.configuration).getSystemService(NsdManager::class.java) }
+    var nsd = client()
+    return LookupQueue(
+        resolve = { service, answered ->
+            @Suppress("DEPRECATION")
+            nsd.resolveService(service, object : NsdManager.ResolveListener {
+                override fun onServiceResolved(info: NsdServiceInfo) { main.post { answered(info) } }
+                override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) { main.post { answered(null) } }
+            })
+        },
+        later = { ms, block -> main.postDelayed(block, ms) },
+        renew = { nsd = client() },
+    )
 }
 
 internal interface Lookups {
