@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc, ExternalLink } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, ExternalLink, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -319,6 +319,7 @@ export const useTagText = () => {
               })}
               <ExternalLink href="https://developer.mozilla.org/en-US/docs/Web/API/Web_NFC_API" label="Web NFC" />
             </div>
+            <NativeMore to="device#nfc" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="open-the-app" title={l.trans({ en: "Open The App From A Tag", ko: "태그로 앱 열기" })}>

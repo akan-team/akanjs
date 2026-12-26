@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, NativeMore, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -742,6 +742,7 @@ if (shortcuts.isSupported("set"))
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#shortcuts" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

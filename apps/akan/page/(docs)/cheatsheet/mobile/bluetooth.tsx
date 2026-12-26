@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc, ExternalLink } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, ExternalLink, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -312,6 +312,7 @@ export const usePickedStrap = () => ({
   },
 });`}
             />
+            <NativeMore to="device#bluetooth" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />
