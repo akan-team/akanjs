@@ -216,8 +216,7 @@ export default page()
             <strong>
               An <code>Upload</code> argument makes the request multipart form data.
             </strong>{" "}
-            <code>fetch.uploadPurposeFiles</code> accepts a <code>FileList</code> or <code>File[]</code> and builds the
-            form for you.
+            <code>fetch.uploadPurposeFile</code> takes the <code>File</code> and builds the form for you.
           </>
         ),
         ko: (
@@ -225,8 +224,7 @@ export default page()
             <strong>
               <code>Upload</code> 인자가 있으면 요청이 multipart 폼 데이터가 됩니다.
             </strong>{" "}
-            <code>fetch.uploadPurposeFiles</code>는 <code>FileList</code>나 <code>File[]</code>를 받아 폼을 알아서
-            만듭니다.
+            <code>fetch.uploadPurposeFile</code>은 <code>File</code>을 받아 폼을 알아서 만듭니다.
           </>
         ),
       }),
@@ -935,8 +933,8 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "Keep the endpoint boring. It takes the files and a purpose, and hands the real work to the service:",
-                ko: "엔드포인트는 단순하게 둡니다. 파일과 용도를 받아서, 실제 작업은 서비스에 넘깁니다:",
+                en: "Keep the endpoint boring. It takes one file and a purpose, and hands the real work to the service:",
+                ko: "엔드포인트는 단순하게 둡니다. 파일 하나와 용도를 받아서, 실제 작업은 서비스에 넘깁니다:",
               })}
             </div>
           </Docs.Description>
@@ -959,11 +957,11 @@ export class FileSlice extends slice(
 ) {}
 
 export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  uploadPurposeFiles: mutation([cnst.File], { guards: [User] })
-    .body("files", [Upload])
+  uploadPurposeFile: mutation(cnst.File, { guards: [User] })
+    .body("file", Upload)
     .body("purpose", cnst.FilePurpose)
-    .exec(async function (files, purpose) {
-      return await this.fileService.uploadFiles(files, purpose);
+    .exec(async function (file, purpose) {
+      return await this.fileService.uploadFile(file, purpose);
     }),
 })) {}`}
           />
@@ -980,8 +978,8 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The service is the heart of the feature. For each file it does three things:",
-                ko: "서비스가 파일 기능의 중심입니다. 파일마다 세 가지를 합니다:",
+                en: "The service is the heart of the feature. It does three things:",
+                ko: "서비스가 파일 기능의 중심입니다. 세 가지를 합니다:",
               })}
             </div>
             <ol className="my-4 list-decimal space-y-2 pl-5">
@@ -1000,10 +998,6 @@ import * as db from "../db";
 export class FileService extends serve(db.file, ({ plug }) => ({
   storage: plug(StorageAdaptorRole),
 })) {
-  async uploadFiles(files: File[], purpose: string) {
-    return await Promise.all(files.map((file) => this.uploadFile(file, purpose)));
-  }
-
   async uploadFile(file: File, purpose: string) {
     const record = await this.fileModel.createFile({
       filename: file.name,
@@ -1085,10 +1079,9 @@ export class FileStore extends store(sig.file, () => ({
   uploadedFile: null as cnst.File | null,
 })) {
   // action
-  async uploadProfileFile(fileList: FileList | File[]) {
-    if (!fileList.length) return;
-    const [file] = await fetch.uploadPurposeFiles(fileList, "profile");
-    this.set({ uploadedFile: file ?? null });
+  async uploadProfileFile(file: File | undefined) {
+    if (!file) return;
+    this.set({ uploadedFile: await fetch.uploadPurposeFile(file, "profile") });
   }
   async refreshUploadedFile() {
     const { uploadedFile } = this.get();
@@ -1125,7 +1118,7 @@ export const Upload = () => {
     <div className="flex flex-col gap-2">
       <input
         type="file"
-        onChange={(e) => void st.do.uploadProfileFile(e.target.files ?? [])}
+        onChange={(e) => void st.do.uploadProfileFile(e.target.files?.[0])}
       />
       {uploadedFile?.status === "active" ? (
         <>
