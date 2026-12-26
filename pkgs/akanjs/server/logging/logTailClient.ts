@@ -4,6 +4,7 @@ import { LogControlError } from "./logControlError";
 import { type LogControlRequest, type LogControlResponse, LogControlSocket } from "./logControlSocket";
 import type { LogHubCoverage, LogHubEntry } from "./logHub";
 
+/** @internal */
 export interface LogTailHandlers {
   onRecord: (entry: LogHubEntry) => void;
   onEvent?: (response: LogControlResponse) => void;
@@ -25,6 +26,7 @@ export class LogControlUnavailableError extends AkanError<"logControlUnavailable
 }
 
 // Every non-record line answers the oldest pending request, because the control socket answers in order.
+/** @internal */
 export class LogTailClient {
   static socketPath(runtimeDir: string) {
     return LogControlSocket.pathIn(runtimeDir);

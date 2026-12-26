@@ -1,5 +1,6 @@
 import type { AkanI18nConfig } from "./localeConfig";
 
+/** @internal */
 export interface RequestLocaleInput {
   localeHeader?: string | null;
   pathHeader?: string | null;
@@ -9,6 +10,7 @@ export interface RequestLocaleInput {
 
 //? One resolver for the RSC worker's `usePage()` and the host that picks the page's dictionary: a disagreement ships
 //? one locale's text to a page rendered in another.
+/** @internal */
 export class RequestLocale {
   static resolve(
     { localeHeader: rawLocaleHeader, pathHeader, pathname }: RequestLocaleInput,

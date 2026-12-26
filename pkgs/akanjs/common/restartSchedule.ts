@@ -1,9 +1,11 @@
 import { Backoff, type BackoffPolicy } from "./backoff";
 
+/** @internal */
 export interface RestartPolicy extends BackoffPolicy {
   maxAttempts?: number;
 }
 
+/** @internal */
 export class RestartSchedule {
   readonly #policy: RestartPolicy;
   #attempts = 0;

@@ -16,6 +16,9 @@ const isDataEntryOf = (node: AstNode) => {
   return false;
 };
 
+//? The outer brace of `one {{name} left}` opens a form of a plural, after the comma or the form before it.
+const doubled = /(?<![,}]\s*(?:=\d+|zero|one|two|few|many|other)\s*)\{\{/;
+
 export const noDoubleBracePlaceholder = defineRule(
   "error",
   {
@@ -24,7 +27,7 @@ export const noDoubleBracePlaceholder = defineRule(
   },
   (context) =>
     stringTextVisitor((node, text) => {
-      if (node.parent?.type !== "JSXAttribute" && text.includes("{{") && isDataEntryOf(node))
+      if (node.parent?.type !== "JSXAttribute" && doubled.test(text) && isDataEntryOf(node))
         context.report({ node, messageId: "doubleBrace" });
     }),
 );

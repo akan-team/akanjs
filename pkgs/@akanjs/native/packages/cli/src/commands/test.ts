@@ -9,7 +9,7 @@ import { bold, CliError, dim, green, log, red } from "../lib/log.ts";
 import { hostTargets, type TargetPlatform } from "../platforms/index.ts";
 import { BOOLEAN_FLAGS, buildOptionsFromArgs, runFromArgs } from "./build.ts";
 
-export const TEST_USAGE = `akan-native test <${PLATFORMS.join("|")}|all> [--app <dir>] [--mode <mode>] [--skip-web-build] [--timeout <s>] [--device <name>] [--avd <name>]`;
+export const TEST_USAGE = `akan-native test <${PLATFORMS.join("|")}|all> [--app <dir>] [--mode <mode>] [--skip-web-build] [--timeout <s>] [--device <name>] [--avd <name>] [--sandbox]`;
 
 const MARKER = "AKAN_NATIVE_SELFTEST ";
 /** The report in base64 parts (`AKAN_NATIVE_SELFTEST_PART 1/3 …`): host logs cut long lines (Android ~4 KB). */
@@ -24,7 +24,7 @@ interface Report {
 export async function test(argv: string[]): Promise<number> {
   const args = parseArgs(argv, BOOLEAN_FLAGS);
   // Always a debug build: the self-test needs the runtime env override (PUBLIC_SELFTEST).
-  checkFlags(args, ["app", "mode", "skip-web-build", "timeout", "device", "avd"], TEST_USAGE);
+  checkFlags(args, ["app", "mode", "skip-web-build", "timeout", "device", "avd", "sandbox"], TEST_USAGE);
   const which = args.positional[0] ?? "all";
   // all: what this machine can build (desktop apps and iOS only on their own OS).
   const platforms: TargetPlatform[] = which === "all" ? hostTargets() : [which as TargetPlatform];

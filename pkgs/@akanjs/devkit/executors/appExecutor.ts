@@ -16,6 +16,8 @@ import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/imp
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
 import { DateLocales } from "../transforms/dateLocales";
+import { MacroStandIn } from "../transforms/macroStandIn";
+import { CliError } from "../util/cliError";
 import { FileSys } from "../util/fileSys";
 import { BuildLock } from "../workspace/buildLock";
 import { DevEnv } from "../workspace/devEnv";
@@ -196,6 +198,8 @@ export class AppExecutor extends SysExecutor {
     return { env, publicEnv };
   }
   async prepareCommand(type: "build" | "start", published?: { env: Record<string, string> }) {
+    const refusal = MacroStandIn.refusalOf(this.workspace.workspaceRoot);
+    if (refusal) throw new CliError("refused", refusal);
     const akanConfig = await this.getConfig();
     const { env } = published ?? (await this.publishCommandEnv(type));
     if (this.hasScanInfo()) AkanWorkers.publish(await this.selectWorkers());

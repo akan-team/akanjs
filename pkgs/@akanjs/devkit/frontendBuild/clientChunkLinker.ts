@@ -3,10 +3,11 @@ import { BundledChunk, type ChunkBinding, type ChunkImport } from "./bundledChun
 import { ChunkJoiner } from "./chunkJoiner";
 import { ChunkLoads } from "./chunkLoads";
 import { ChunkMergePlan } from "./chunkMergePlan";
+import { ChunkMinifier } from "./chunkMinifier";
 import { ChunkRoutes, type LoadedRoutes } from "./chunkRoutes";
 import type { MetafileInput, MetafileOutput } from "./clientBuildTypes";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
-import { type ChunkExport, type ChunkHome, type LinkedChunk, LinkedChunkWriter } from "./linkedChunkWriter";
+import { type ChunkHome, type LinkedChunk, LinkedChunkWriter } from "./linkedChunkWriter";
 import { ModuleGraph } from "./moduleGraph";
 
 export interface ClientChunkLinkerInput {
@@ -22,6 +23,8 @@ export interface ClientChunkLinkerInput {
   roots: ReadonlyMap<string, ClientBundleRoot>;
   /** The routes loading each entry output that is not a root. */
   routesByEntry?: ReadonlyMap<string, readonly string[]>;
+  /** The entry outputs whose `import()` brings their texts along, by the id it asks for them by. */
+  lateTexts?: ReadonlyMap<string, string>;
   minify: boolean;
 }
 
@@ -43,6 +46,10 @@ interface BuiltChunk {
   source: string;
   read: BundledChunk;
   info: MetafileOutput;
+  /** As served, so with short names. */
+  bytes: number;
+  /** False for a file that has to stay one of its own, or that Bun left nothing in. */
+  joins: boolean;
   /** What its code takes from other chunks: of a root, only what the code left in the root's own file uses. */
   imports: ChunkImport[];
   /** Every chunk that has to run before this one, in the order they run. */
@@ -67,7 +74,6 @@ export class ClientChunkLinker {
   readonly #linked = new Map<string, LinkedChunk>();
   /** The linked chunk each built one went into, and the name each of its exports has there. */
   readonly #home = new Map<string, ChunkHome>();
-  #preload: ChunkExport | null = null;
 
   private constructor(input: ClientChunkLinkerInput) {
     this.#input = input;
@@ -97,18 +103,23 @@ export class ClientChunkLinker {
   async #read(): Promise<void> {
     const { outputs, roots } = this.#input;
     const files = [...outputs.keys()].filter((file) => file.endsWith(".js"));
-    const sources = await Promise.all(files.map((file) => Bun.file(file).text()));
+    const written = await Promise.all(files.map((file) => Bun.file(file).text()));
+    const short = this.#input.minify ? await ChunkMinifier.minify(written) : written;
     files.forEach((file, index) => {
       const info = outputs.get(file);
-      const source = sources[index];
-      if (!info || source === undefined) return;
+      const [whole, served] = [written[index], short[index]];
+      if (!info || whole === undefined || served === undefined) return;
+      const isKept = info.entryPoint !== undefined || whole.includes("import.meta");
+      const source = isKept ? served : whole;
       const read = BundledChunk.read(source, (specifier) => this.#chunkOf(file, specifier));
       const imports = !roots.has(file)
         ? read.imports
         : read.imports
             .map(({ chunk, bindings }) => ({ chunk, bindings: bindings.filter(({ local }) => read.uses(local)) }))
             .filter(({ bindings }) => bindings.length > 0);
-      this.#built.set(file, { file, source, read, info, imports, first: [] });
+      const bytes = Buffer.byteLength(served);
+      const joins = !isKept && whole.trim() !== "";
+      this.#built.set(file, { file, source, read, info, bytes, joins, imports, first: [] });
     });
     for (const built of this.#built.values()) {
       const { file, info, read } = built;
@@ -118,18 +129,7 @@ export class ClientChunkLinker {
       const loaders = this.#loads.loadersOf(file);
       //? Bun left a chunk out of an entry's files when nothing in it is used there, whatever the module graph says.
       built.first = [...new Set([...needed, ...inBunOrder])].filter((chunk) => this.#loads.isThereFor(chunk, loaders));
-      if (read.preloadTable && !this.#preload) this.#preload = ClientChunkLinker.#preloadHelper(file, read);
     }
-  }
-
-  //? The helper is in the entry's own file where nothing else needs it, and has to be exported to be found there.
-  static #preloadHelper(file: string, { preloadTable, imports, exports }: BundledChunk) {
-    for (const { chunk, bindings } of imports)
-      for (const { imported, local } of bindings) if (local === preloadTable) return { chunk, name: imported };
-    if (!preloadTable) return null;
-    const name = "akanChunks";
-    exports.push({ imported: name, local: preloadTable });
-    return { chunk: file, name };
   }
 
   #staticClosure(entry: string): Set<string> {
@@ -229,16 +229,21 @@ export class ClientChunkLinker {
   async #join(): Promise<void> {
     const routes = this.#routesByChunk();
     const groups = ChunkMergePlan.of(
-      [...this.#built.values()].map(({ file, source, read, info }) => ({
+      [...this.#built.values()].map(({ file, read, info, bytes, joins }) => ({
         chunk: file,
-        key: this.#graph.firstIn(file) ?? path.basename(file),
-        bytes: info.bytes ?? source.length,
+        //? Bun's own helpers are no module's code, and their file is named by a hash of the ones the app needs.
+        key: this.#graph.firstIn(file) ?? info.entryPoint ?? "bun",
+        bytes,
         ...(routes.get(file) ?? { first: new Set<string>(), later: new Map<string, Set<string>>() }),
-        joins: !info.entryPoint && !source.includes("import.meta"),
+        joins,
         outside: read.outside,
       })),
       (chunk) => this.#mustRunBefore(chunk),
     );
+    if (this.#input.minify) {
+      const grouped = new Set(groups.flat());
+      for (const { file, joins } of this.#built.values()) if (joins && !grouped.has(file)) groups.push([file]);
+    }
     if (groups.length === 0) return;
     const ordered = groups.map((members) => this.#inRunOrder(members));
     const joined = await ChunkJoiner.join(ordered, {
@@ -313,14 +318,13 @@ export class ClientChunkLinker {
     const holding = new Set([...references.values()].flatMap(({ chunk, missing }) => [chunk, ...missing]));
     for (const { file, read, imports } of this.#built.values()) {
       const isRoot = this.#input.roots.has(file);
-      const helper = this.#preload?.chunk === file ? this.#preload.name : null;
-      if (this.#home.has(file) || (isRoot && !holding.has(file) && !helper)) continue;
+      if (this.#home.has(file) || (isRoot && !holding.has(file))) continue;
       this.#home.set(file, { key: file, names: new Map(read.exports.map(({ imported }) => [imported, imported])) });
       this.#hold(file, file, read, imports, [file], "");
       const linked = this.#linked.get(file);
       if (!linked || !isRoot) continue;
       const own = new Set([...references.values()].filter(({ chunk }) => chunk === file).map(({ name }) => name));
-      linked.exports = read.exports.filter(({ imported }) => own.has(imported) || imported === helper);
+      linked.exports = read.exports.filter(({ imported }) => own.has(imported));
     }
   }
 
@@ -375,7 +379,7 @@ export class ClientChunkLinker {
       linked: this.#linked,
       home: this.#home,
       builtFiles: [...this.#built.keys()],
-      preload: this.#preload,
+      lateTexts: this.#input.lateTexts ?? new Map(),
     }).write();
     return {
       outputs,

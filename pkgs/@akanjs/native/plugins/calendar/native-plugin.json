@@ -1,0 +1,18 @@
+{
+  "id": "calendar",
+  "apiVersion": 1,
+  "methods": ["addEvent"],
+  "events": [],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "CalendarPlugin",
+    "frameworks": ["EventKit", "EventKitUI"]
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.calendar.CalendarPlugin"
+  }
+}

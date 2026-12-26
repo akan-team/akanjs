@@ -11,7 +11,7 @@ export interface AgentVisualOption {
   cursor?: boolean;
 }
 
-/** Draws where an agent call lands, from tool activity: a store action cannot tell agent writes from the user's. */
+/** @internal Draws where an agent call lands, from tool activity: a store action cannot tell agent writes from the user's. */
 export class AgentVisual {
   /** Past this many calls in one turn the reveal only rings, without scrolling. */
   static readonly revealCap = 4;

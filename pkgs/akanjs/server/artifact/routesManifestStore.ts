@@ -4,6 +4,7 @@ import type { SsrManifest, SsrManifestEntry } from "../shared/ssrTypes";
 import type { ClientManifest } from "./clientManifest";
 import type { ModulePreloadTable } from "./modulePreloadPlan";
 
+/** @internal */
 export interface RoutesManifest {
   routeIds: string[];
   clientManifest: ClientManifest;
@@ -15,6 +16,7 @@ export interface RoutesManifest {
 
 type SerializedRoutesManifest = Omit<RoutesManifest, "knownEntries"> & Partial<Pick<RoutesManifest, "knownEntries">>;
 
+/** @internal */
 export class RoutesManifestStore {
   static serialize(manifest: RoutesManifest, artifactDir: string): RoutesManifest {
     const normalizedArtifactDir = path.resolve(artifactDir);

@@ -1,15 +1,18 @@
+/** @internal */
 export const fileUploadContract = {
   fields: { files: "files", metas: "metas", type: "type", parentId: "parentId" },
   buildMetas: (fileList: FileList | File[]) =>
     Array.from(fileList).map((f) => ({ lastModifiedAt: new Date(f.lastModified).toISOString(), size: f.size })),
 } as const;
 
+/** @internal */
 export interface FileUploadCapability {
   refName: string;
   endpointKey: string;
   prefix?: string;
 }
 
+/** @internal */
 export const resolveFileUploadCapability = (
   serializedSignal: Record<string, { prefix?: string; endpoint: Record<string, { fileUpload?: boolean }> }>,
 ): FileUploadCapability | null => {

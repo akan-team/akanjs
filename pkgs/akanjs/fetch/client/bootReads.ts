@@ -1,5 +1,7 @@
+import { appBuildContract } from "../../common/appBuild";
 import { decodeJwtPayload } from "../../common/jwtDecode";
 import { EarlyReadsSlot } from "./earlyReads";
+import { shellAppBuild } from "./shellAppBuild";
 
 export interface BootRead {
   url: string;
@@ -107,7 +109,11 @@ export class BootReads {
     for (const { url, headers, isSigned } of record.reads.slice(0, BootReads.maxReads)) {
       if (!origins.some((origin) => url.startsWith(`${origin}/`))) continue;
       if (isSigned && !jwt) continue;
-      const sent = isSigned ? { ...headers, Authorization: `Bearer ${jwt}` } : headers;
+      //? The build that recorded a read may be the one an update replaced, and the app's own request names this one.
+      const own = headers.Accept
+        ? { ...headers, Accept: appBuildContract.acceptOf(headers.Accept, shellAppBuild()) }
+        : headers;
+      const sent = isSigned ? { ...own, Authorization: `Bearer ${jwt}` } : own;
       const controller = new AbortController();
       const response = fetch(url, { headers: sent, signal: controller.signal });
       //? Unhandled when no request takes it: the taker reads the failure off the same promise.

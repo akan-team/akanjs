@@ -57,7 +57,7 @@ const List = ({ className, items }: ListProps) => {
     rows.push(
       <li key={at}>
         {spans(item.text)}
-        {nested.length ? <List className="pl-4" items={nested} /> : null}
+        {nested.length ? <List className="ps-4" items={nested} /> : null}
       </li>,
     );
   }
@@ -86,7 +86,7 @@ const Table = ({ block }: TableProps) => {
         <thead>
           <tr className="bg-muted/40">
             {block.head.map((cell, idx) => (
-              <th className={cn("border-b border-border px-2 py-1 text-left", cellClass[idx])} key={idx}>
+              <th className={cn("border-b border-border px-2 py-1 text-start", cellClass[idx])} key={idx}>
                 {spans(cell)}
               </th>
             ))}
@@ -96,7 +96,7 @@ const Table = ({ block }: TableProps) => {
           {block.rows.map((row, rowIdx) => (
             <tr key={rowIdx}>
               {row.map((cell, idx) => (
-                <td className={cn("border-b border-border/60 px-2 py-1 text-left", cellClass[idx])} key={idx}>
+                <td className={cn("border-b border-border/60 px-2 py-1 text-start", cellClass[idx])} key={idx}>
                   {spans(cell)}
                 </td>
               ))}
@@ -143,7 +143,7 @@ const Block = ({ block }: BlockProps) => {
       return <Table block={block} />;
     case "quote":
       return (
-        <blockquote className="border-l-2 border-foreground/20 pl-2 text-foreground/70">{spans(block.text)}</blockquote>
+        <blockquote className="border-s-2 border-foreground/20 ps-2 text-foreground/70">{spans(block.text)}</blockquote>
       );
     case "rule":
       return <hr className="border-foreground/10" />;

@@ -119,7 +119,8 @@ worker per web-serving replica.
   page call is counted and timed with tracing off — `akan_endpoint_requests_total{endpoint, status_class}`,
   `akan_page_requests_total{route, status_class}` and their `_duration_seconds` histograms (12 buckets, 1 ms to
   10 s) — labelled `<type>:<key>` or the route id and the process `role`, never a URL, user or query; a path no
-  route matches is `unmatched`, and a label past 2,000 values is `other`. Behind a gateway each replica reports its
+  route matches is `unmatched`, and a label past 2,000 values is `other`. `outsideCall(name, fn)` counts a call to
+  another service: `akan_outside_calls_total{service, outcome}`. Behind a gateway each replica reports its
   own and the gateway adds them, as fresh as `AKAN_MEMORY_LOG_INTERVAL_MS`. A new series is one line,
   `metricRegistry.counter|gauge|histogram(name, help, labels)` from `server/metrics/metricRegistry`, in the server
   or in its RSC worker, whose series reach the same scrape as fresh as that interval and survive a worker restart. The

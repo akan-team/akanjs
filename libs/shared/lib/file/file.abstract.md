@@ -16,7 +16,11 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - `eraseUploadsOf` deletes every file one person uploaded, object and row, and answers how many are still stored. An upload in
   flight, or an object the storage did not delete, keeps its row, so calling it again finishes those. A file on another
   storage cannot be deleted from here: its removed row keeps the address alone, names nobody, and the log tells of it.
-  `eraseSomeUploadsOf` does the same for the files named, and passes over any that somebody else uploaded.
+  `eraseSomeUploadsOf` does the same for the files named, and passes over any that somebody else uploaded
+  (`listIdsOfOthers` tells which).
+- Neither asks who still shows the file: `fieldsNaming` does, over the live rows of every model with a `File` field, one inside
+  an embedded value included. A model of a module this server does not run cannot be asked and counts as one that names the
+  file, unless its table is empty.
 - Only a signed-in account (`Every`) may upload (`addFiles`).
 - An upload by a user's session (`addFiles`, and `addFilesByTicket` with a ticket of theirs) records who made it in `uploader`,
   which no answer shows. It is empty for an administrator, a copy the server made and a file from before this rule. When a user

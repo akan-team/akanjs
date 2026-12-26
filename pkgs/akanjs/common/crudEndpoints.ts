@@ -26,6 +26,7 @@ export const crudEndpointsOf = (refName: string): CrudEndpointShape[] => {
   ];
 };
 
+/** @internal */
 export const slicePageArgs = [
   { name: "skip", refName: "Int" },
   { name: "limit", refName: "Int" },

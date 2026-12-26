@@ -322,6 +322,7 @@ export class StoreSurfaceSource implements SurfaceSource {
   }
 }
 
+/** @internal */
 export interface StoreSurface {
   bridge: AgentBridge;
   source: StoreSurfaceSource;
@@ -330,7 +331,7 @@ export interface StoreSurface {
 
 const SURFACE_KEY = Symbol.for("akanjs.store.agentSurface");
 
-/** Once per runtime, lazily; never attached on the server, where one global surface would span requests. */
+/** @internal Once per runtime, lazily; never attached on the server, where one global surface would span requests. */
 export const ensureStoreSurface = (): StoreSurface => {
   const holder = globalThis as typeof globalThis & { [SURFACE_KEY]?: StoreSurface };
   if (!holder[SURFACE_KEY]) {

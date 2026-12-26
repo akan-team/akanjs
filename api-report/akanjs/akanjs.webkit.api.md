@@ -3,6 +3,10 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+export interface AskForReviewOptions {
+    minDays?: number;
+}
+
 export interface BootCsrOptions {
     dictionaries?: Record<string, string>;
     bootReads?: boolean;
@@ -82,6 +86,11 @@ export interface ScreenScopeItem {
     label?: string;
 }
 
+export interface StoreReviewOptions {
+    appStoreId?: string;
+    ask?: () => Promise<unknown>;
+}
+
 export interface VisualViewportFrame {
     keyboardHeight: number;
     height: number;
@@ -111,6 +120,7 @@ export declare const createSitemapPage: (clientHttpUri: string, paths: string[])
     lastModified: Date;
 }[];
 
+/** @internal */
 export declare const isPageKeyboardAvoidance: () => boolean;
 
 export declare const lazy: <Loaded>(loader: () => Promise<Loaded>, option?: LazyOption) => LoadedOf<Loaded> & LazyPreload;
@@ -123,12 +133,11 @@ export declare const replacePages: (context: CsrRouteContext) => Promise<boolean
 
 export declare const useBodyScrollLock: (active: boolean) => void;
 
-export declare const useCamera: ({ promptLabels }?: {
-    promptLabels?: CameraPromptLabels;
-}) => {
+export declare const useCamera: ({ promptLabels, restoreKey }?: UseCameraOptions) => {
     permissions: {
         camera: PermissionState;
     };
+    restored: RestoredCall | null;
     getPhoto: (src?: "camera" | "photos" | "prompt") => Promise<undefined | {
         dataUrl: string;
     }>;
@@ -195,6 +204,16 @@ export declare const usePageLocation: () => {
 export declare const usePageTool: ({ name, model, page, lastPage, total, onSelect }: PageToolOptions) => (args_0: number) => Promise<void>;
 
 export declare const useScreenScope: ({ id, kind, label, items }: ScreenScopeOptions) => string;
+
+export declare const useStoreReview: ({ appStoreId, ask }?: StoreReviewOptions) => {
+    askForReview: ({ minDays }?: AskForReviewOptions) => Promise<{
+        asked: boolean;
+    }>;
+    openStorePage: () => Promise<{
+        opened: boolean;
+    }>;
+    canOpenStorePage: boolean;
+};
 
 export declare const useThrottle: <Args extends unknown[], Return>(func: (...args: Args) => Return, delay?: number, deps?: unknown[]) => (...args: Args) => void;
 
@@ -264,10 +283,22 @@ interface PageToolOptions {
 
 type PermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
 
+interface RestoredCall {
+    call: "getPhoto" | "pickImage";
+    photos: {
+        dataUrl: string;
+    }[];
+}
+
 interface ScreenScopeOptions {
     id: string;
     kind: string;
     label?: string;
     items?: () => ScreenScopeItem[];
+}
+
+interface UseCameraOptions {
+    promptLabels?: CameraPromptLabels;
+    restoreKey?: string;
 }
 ```

@@ -24,23 +24,23 @@ export const docUi = {
   card: "rounded-box border border-border bg-card",
   panel: "rounded-box border border-border bg-background",
   tablePanel: "overflow-x-auto rounded-box border border-border bg-background",
-  sectionLabel: "font-semibold text-foreground/45 text-xs uppercase tracking-wider",
+  sectionLabel: "font-semibold text-foreground/60 text-xs uppercase tracking-wider",
   sectionTitle: "font-bold text-xl",
   pageTitle: "font-bold text-3xl",
   sectionDescription: "text-foreground/70 text-sm",
   prose: "text-foreground/75 text-sm leading-relaxed",
   key: "font-medium font-mono",
-  subLabel: "text-foreground/45 text-xs",
+  subLabel: "text-foreground/60 text-xs",
   tableClass:
-    "w-full text-left text-sm [&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold [&_th]:text-foreground/45 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wider [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_tbody_tr]:border-border/70 [&_tbody_tr]:border-t [&_tbody_tr]:transition-colors hover:[&_tbody_tr]:bg-muted/40",
-  emptyPanel: "rounded-box border border-border border-dashed p-8 text-center text-foreground/40 text-sm",
+    "w-full text-start text-sm [&_th]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2 [&_th]:font-semibold [&_th]:text-foreground/60 [&_th]:text-xs [&_th]:uppercase [&_th]:tracking-wider [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_tbody_tr]:border-border/70 [&_tbody_tr]:border-t [&_tbody_tr]:transition-colors hover:[&_tbody_tr]:bg-muted/40",
+  emptyPanel: "rounded-box border border-border border-dashed p-8 text-center text-foreground/60 text-sm",
 };
 
 export const docPill = (tone: Tone, className?: string) => cn(pill, toneFill[tone], className);
 
 export const docBorder = (tone: Tone) => toneBorder[tone];
 
-export const docDash = "text-foreground/25";
+export const docDash = "text-foreground/60";
 
 interface Translator {
   _: (key: string) => string;

@@ -1,6 +1,7 @@
 import { Any, type BackendEnv } from "akanjs/base";
-import { clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
+import { type AppBuild, clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
 import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
+import { appBuildContract } from "../common/appBuild";
 import { websocketRoomContract } from "../common/websocketContract";
 import { CallEnd } from "../service/callEnd";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
@@ -96,6 +97,8 @@ export class SignalContext<
         : (getCurrentTrace() ?? SignalTrace.create(key, endpointInfo.type, origin ?? this.transport));
     if (this.trace && this.transport === "http")
       this.trace.applyDebugHeader((reqOrWsReq as { headers?: Headers }).headers?.get?.("x-akan-debug"));
+    const app = this.trace && this.getAppBuild();
+    if (app) this.trace?.setAttr("appBuild", appBuildContract.textOf(app));
   }
 
   getAdaptor<T extends Adaptor>(adaptorCls: AdaptorCls<T>): T {
@@ -395,6 +398,12 @@ export class SignalContext<
   get<T = unknown>(key: string): T | null {
     if (this.transport === "http") return this.getHttpContext<{ [key: string]: T }>().req[key] ?? null;
     return this.getWebSocketContext<{ [key: string]: T }>().ws.data[key] ?? null;
+  }
+  /** The installed app this call names itself as; `null` for a browser. */
+  getAppBuild(): AppBuild | null {
+    if (this.transport === "websocket")
+      return this.getWebSocketContext<{ appBuild?: AppBuild | null }>().ws.data?.appBuild ?? null;
+    return appBuildContract.readAccept(this.getHttpContext().req.headers?.get?.("accept"));
   }
   /**
    * What a proxy recorded before the socket peer (behind the gateway every peer is the gateway), IPv4 unwrapped from

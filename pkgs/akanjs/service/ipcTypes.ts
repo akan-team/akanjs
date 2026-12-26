@@ -1,13 +1,16 @@
 import type { LogRecord } from "akanjs/common";
-import type { LiveChange, WsCredentialClaims } from "./predefinedAdaptor/websocket.adaptor";
+import type { LiveChange, PageCacheDrop, WsCredentialClaims } from "./predefinedAdaptor/websocket.adaptor";
 
+/** @internal */
 export type AkanChildRole = "all" | "federation" | "batch";
 
+/** @internal */
 export type AkanChildStatus = "starting" | "ready" | "healthy" | "draining" | "unhealthy" | "exited" | "crashed";
 
-/** A replica's RSC worker; `null` on a replica that renders no pages. */
+/** @internal A replica's RSC worker; `null` on a replica that renders no pages. */
 export type AkanRscWorkerStatus = "starting" | "ready" | "restarting" | "stopped" | null;
 
+/** @internal */
 export type AkanUpstream = { type: "unix"; socketPath: string } | { type: "tcp"; host: string; port: number };
 
 export interface AkanJobOptions {
@@ -36,11 +39,13 @@ export interface AkanWorker {
   close(): Promise<void> | void;
 }
 
+/** @internal */
 export interface AkanMetricSample {
   labels: Record<string, string>;
   value: number;
 }
 
+/** @internal */
 export interface AkanHistogramSample {
   labels: Record<string, string>;
   /** One count per bucket, not cumulative; the last counts what passed every bound. */
@@ -49,16 +54,19 @@ export interface AkanHistogramSample {
   count: number;
 }
 
+/** @internal */
 export type AkanMetricFamily =
   | { name: string; help: string; type: "counter" | "gauge"; samples: AkanMetricSample[] }
   | { name: string; help: string; type: "histogram"; buckets: number[]; samples: AkanHistogramSample[] };
 
+/** @internal */
 export interface AkanStatementSender {
   endpoint: string;
   count: number;
   totalMs: number;
 }
 
+/** @internal */
 export interface AkanStatementStat {
   fingerprint: string;
   text: string;
@@ -75,6 +83,7 @@ export interface AkanStatementStat {
   sentBy: AkanStatementSender[];
 }
 
+/** @internal */
 export interface AkanMetricsReport {
   role?: string;
   pid?: number;
@@ -194,6 +203,7 @@ export interface AkanMetricsReport {
   trace?: unknown;
 }
 
+/** @internal */
 export type AkanIpcMessage =
   | {
       type: "ready";
@@ -225,6 +235,7 @@ export type AkanIpcMessage =
    */
   | { type: "live.mark"; models: string[]; id: string }
   | { type: "ws.revoke"; claims: WsCredentialClaims; origin?: string; recheck?: boolean }
+  | { type: "pages.drop"; drop: PageCacheDrop; origin?: string }
   /** Child → gateway: every model whose changes the child wants. */
   | { type: "live.models"; models: string[]; pid?: number }
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }
@@ -268,6 +279,7 @@ export type AkanIpcMessage =
   | { type: "secret.answer"; id: string; value?: string | null; error?: string }
   | { type: "error"; message: string; stack?: string; pid?: number };
 
+/** @internal */
 export const sendAkanIpc = (message: AkanIpcMessage) => {
   process.send?.(message);
 };

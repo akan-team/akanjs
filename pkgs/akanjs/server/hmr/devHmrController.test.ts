@@ -42,6 +42,12 @@ describe("DevHmrController runtime metadata detection", () => {
     expect(isAkanRuntimeMetadataFile("/repo/libs/shared/lib/admin/admin.signal.ts")).toBe(true);
   });
 
+  test("detects an app's own texts by language", () => {
+    expect(isAkanRuntimeMetadataFile("/repo/apps/demo/lib/__locale/ja.json")).toBe(true);
+    expect(isAkanRuntimeMetadataFile("C:\\repo\\apps\\demo\\lib\\__locale\\pt-BR.json")).toBe(true);
+    expect(isAkanRuntimeMetadataFile("/repo/apps/demo/lib/task/ja.json")).toBe(false);
+  });
+
   test("ignores unrelated source files", () => {
     expect(isAkanRuntimeMetadataFile("/repo/apps/demo/page/_index.tsx")).toBe(false);
     expect(isAkanRuntimeMetadataFile("/repo/apps/demo/lib/task/task.service.ts")).toBe(false);

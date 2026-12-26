@@ -5,6 +5,7 @@ import { Logger } from "akanjs/common";
 import { type MigrationLedgerTable, MigrationTables } from "./sql/MigrationTables";
 import type { DatabaseAdaptor, TransferRow } from "./sql/types";
 
+/** @internal */
 export interface TransferReport {
   table: string;
   rows: number;
@@ -14,6 +15,7 @@ export interface TransferReport {
  * Model tables to one NDJSON file each and back, rows as stored. `_akan_meta`, the search mirror, the cache and the
  * queue stay behind: the target writes its own meta and rebuilds the mirror; sessions and pending jobs do not move.
  * The migration ledger moves with the rows, or the target would run again the scripts its data already went through.
+ * @internal
  */
 export class DocumentTransfer {
   static readonly #chunk = 1000;

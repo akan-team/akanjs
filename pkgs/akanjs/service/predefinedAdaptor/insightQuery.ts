@@ -10,6 +10,7 @@ export interface InsightQueryOptions {
   timeoutMs?: number;
 }
 
+/** @internal */
 export interface InsightQueryResult {
   columns: string[];
   rows: Record<string, unknown>[];
