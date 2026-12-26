@@ -1,3 +1,4 @@
+import Intents
 import UIKit
 import UserNotifications
 
@@ -109,6 +110,8 @@ final class PushPlugin: PushPluginSpec {
 
     func unregister(_ reply: AkanNativeReply<Void>) {
         UIApplication.shared.unregisterForRemoteNotifications()
+        // Who wrote: AkanPushSender donates each sender to the system under this name (push.ios.senderPhoto).
+        INInteraction.delete(with: "akan.push", completion: nil)
         lastToken = nil
         reply.resolve()
     }

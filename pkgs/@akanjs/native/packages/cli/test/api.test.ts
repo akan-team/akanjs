@@ -122,6 +122,20 @@ describe("programmatic API", () => {
     ]);
   });
 
+  test("push senderPhoto is checked on both, and Android's becomes manifest meta-data", async () => {
+    const on = { android: { senderPhoto: true }, ios: { senderPhoto: true } };
+    expect(validateConfig(config({ push: on }), { appDir: app("sender") })).toEqual([]);
+    const bad = { android: { senderPhoto: 1 as never }, ios: { senderPhoto: "yes" as never } };
+    expect(validateConfig(config({ push: bad }), { appDir: app("sender2") })).toEqual([
+      "push.android.senderPhoto must be a boolean",
+      "push.ios.senderPhoto must be a boolean",
+    ]);
+    const { pushResources } = await import("../src/platforms/android.ts");
+    expect(pushResources(join(root, "sender-res"), { push: on }, root)).toEqual([
+      '<meta-data android:name="com.akanjs.push.sender_photo" android:value="true" />',
+    ]);
+  });
+
   test("updateKeygen makes the update key once and reads it after; publishUpdate needs updates first", async () => {
     const previous = process.env.AKAN_NATIVE_UPDATE_KEY;
     process.env.AKAN_NATIVE_UPDATE_KEY = join(root, "keys", "apitest.update.key");

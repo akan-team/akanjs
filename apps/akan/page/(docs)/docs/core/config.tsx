@@ -372,6 +372,12 @@ const nativeFields = [
     ko: "입력칸에 포커스가 가면 WebKit이 키보드 위에 띄우는 바를 없애며, 페이지에서는 숨길 수 없습니다. 기본값은 false입니다.",
   },
   {
+    key: "ios.push",
+    type: "{ senderPhoto? }",
+    en: "Draws the sender's photo on a push in place of the app icon; needs an App ID and a profile of its own.",
+    ko: "푸시에 앱 아이콘 대신 보낸 사람의 사진을 그립니다. 전용 App ID와 프로파일이 필요합니다.",
+  },
+  {
     key: "android.sha256CertFingerprints",
     type: "string[]",
     en: "assetlinks.json signing fingerprints: debug for a local build, release for Play Store.",
@@ -385,9 +391,9 @@ const nativeFields = [
   },
   {
     key: "android.push",
-    type: "{ channel?, smallIcon?, color? }",
-    en: "The channel pushes arrive in, the status bar icon (an app-relative PNG) and the accent color.",
-    ko: "푸시가 들어갈 알림 채널, 상태 표시줄 아이콘(앱 폴더 기준 PNG), 강조 색입니다.",
+    type: "{ channel?, smallIcon?, color?, senderPhoto? }",
+    en: "The channel pushes arrive in, the status bar icon (an app-relative PNG), the accent color and the sender's photo.",
+    ko: "푸시가 들어갈 알림 채널, 상태 표시줄 아이콘(앱 폴더 기준 PNG), 강조 색, 보낸 사람 사진입니다.",
   },
   {
     key: "android.autoplay",
