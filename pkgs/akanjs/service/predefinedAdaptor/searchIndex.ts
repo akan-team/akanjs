@@ -166,12 +166,12 @@ export class SearchIndex {
     const room = await this.#withSchemaLock(ensure);
     if (!room) return;
     this.#keepsEarlier = true;
-    const [needed, kept, free] = [room.needed, room.reserved, room.free].map(
+    const [needed, kept, free, spare] = [room.needed, room.reserved, room.free, room.spare].map(
       (size) => `${Math.ceil(size / 1024 ** 2)} MB`,
     );
     if (!(await this.#engine.replacement?.isOpen())) {
       this.#logger.warn(
-        `The new search index is not written: it needs up to ${needed} beside the one in place and leaves ${kept} for everything else, but the disk of the database has ${free} free. Searches go on with the one in place; the next start looks again`,
+        `The new search index is not written: it needs up to ${needed} beside the one in place and leaves ${kept} for everything else, but the disk of the database has ${free} free${room.spare ? ` and the file ${spare} of its own` : ""}. Searches go on with the one in place; the next start looks again`,
       );
       return;
     }
@@ -202,7 +202,10 @@ export class SearchIndex {
     const plan = await this.#planOf(constant, database);
     if (plan) this.#models.set(plan.ref, [constant, database]);
     if (!plan || (await this.#isWritten(plan))) return await this.#note(database.refName, true);
-    const written = this.#write(plan, [constant, database]);
+    const written = this.#write(plan, [constant, database]).catch(async (error: unknown) => {
+      if (!(await this.#giveRoomBack(error))) throw error;
+      return await this.#write(plan, [constant, database]);
+    });
     //? In a transaction the caller's own table may not be there for anyone else yet, and nothing outlasts it.
     if (this.#owner.transactionKey?.()) return await written;
     const inTime = await Promise.race([written, this.#startWaited.promise]);
@@ -364,9 +367,11 @@ export class SearchIndex {
       const why = error instanceof Error ? error.message : String(error);
       //? Only a lock or a disk changes by itself, and each try drops the whole index in place before that is taken back.
       if (!DatabaseUnavailableError.is(error) && ++this.#refusals >= MOST_REFUSALS)
-        return await this.#giveUp(`It could not be put in place (${why})`);
-      this.#logger.warn(`The new search index is tried again: ${why}`);
-      await this.#giveRoomBack(error);
+        await this.#giveUp(`It could not be put in place (${why})`);
+      else {
+        this.#logger.warn(`The new search index is tried again: ${why}`);
+        await this.#giveRoomBack(error);
+      }
     }
   }
 
@@ -424,9 +429,9 @@ export class SearchIndex {
   /** Takes the new index away where it leaves others too little to write: the one in place is whole all the while. */
   async #giveRoomBack(error?: unknown) {
     const { replacement } = this.#engine;
-    if (!this.#replacedBy || !replacement) return;
-    if (error ? SqliteFailure.isFull(error) : await replacement.isCramped())
-      await this.#giveUp("The disk is nearly full");
+    if (!this.#replacedBy || !replacement) return false;
+    const isShort = error ? SqliteFailure.isFull(error) : await replacement.isCramped();
+    return isShort && (await this.#giveUp("The disk is nearly full"));
   }
 
   async #giveUp(why: string) {
@@ -435,11 +440,12 @@ export class SearchIndex {
       () => true,
       () => false,
     );
-    if (!isGiven) return;
+    if (!isGiven) return false;
     this.#replacedBy = null;
     this.#logger.warn(
       `${why}, so the new search index is given up. Searches go on with the one in place; the next start looks again`,
     );
+    return true;
   }
 
   async #failed(model: SearchedModel, error: unknown) {

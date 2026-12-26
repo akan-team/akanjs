@@ -46,6 +46,11 @@ describe("a SQLite file whose disk is full", () => {
     const told = await database.disk();
     expect(told?.held).toBeGreaterThanOrEqual(Bun.file(database.config.filePath).size);
     expect(told?.free).toBeGreaterThan(0);
+    expect(told?.spare).toBe(0);
+    await allow(100);
+    await insert(100_000);
+    await connection().execute(`DELETE FROM "probe"`);
+    expect((await database.disk())?.spare).toBeGreaterThan(90_000);
   });
 
   test.each([

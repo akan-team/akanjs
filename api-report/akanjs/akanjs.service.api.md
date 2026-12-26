@@ -2108,6 +2108,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     disk(): Promise<null | {
         free: number;
         held: number;
+        spare: number;
     }>;
     renameTable(from: string, to: string): Promise<void>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
@@ -2820,6 +2821,7 @@ interface IndexRoom {
     needed: number;
     reserved: number;
     free: number;
+    spare: number;
 }
 
 interface InjectBuilderOptions<ReturnType> {
@@ -3149,6 +3151,7 @@ interface SearchIndexOwner {
     disk?(): Promise<null | {
         free: number;
         held: number;
+        spare: number;
     }>;
     renameTable?(from: string, to: string): Promise<void>;
     transactionKey?(): object | undefined;

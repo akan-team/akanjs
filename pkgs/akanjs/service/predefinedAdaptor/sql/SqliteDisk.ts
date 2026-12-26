@@ -5,7 +5,7 @@ import { mainFileOf } from "./sqliteMain";
 
 /** The file system that holds a SQLite file, and the `-wal` beside it. */
 export class SqliteDisk {
-  /** What it has free for the file and what the file takes of it, in bytes; null where it does not tell. */
+  /** What it has free, what the file takes of it and what of that holds nothing, in bytes; null where it does not tell. */
   static async of(db: Database) {
     const file = mainFileOf(db);
     if (!file) return null;
@@ -16,7 +16,7 @@ export class SqliteDisk {
       )
       .get() as { held: number; spare: number };
     const answer = await statfs(file).catch(() => null);
-    return answer && SqliteDisk.isSound(answer, held) ? { free: answer.bavail * answer.bsize + spare, held } : null;
+    return answer && SqliteDisk.isSound(answer, held) ? { free: answer.bavail * answer.bsize, held, spare } : null;
   }
 
   //? Some network volumes answer with zeros, or with a size that the very file on them would not fit in.

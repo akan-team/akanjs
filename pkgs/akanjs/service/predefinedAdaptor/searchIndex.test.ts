@@ -721,9 +721,8 @@ describe("SearchIndex reconcile", () => {
       const mb = 1024 ** 2;
       let warned: string[];
       let warn: ReturnType<typeof spyOn<Logger, "warn">>;
-      const disk = { free: 0, held: 0 };
-      const roomFor = (free: number, held = 0) =>
-        Object.assign(owner, { disk: async () => Object.assign(disk, { free, held }) });
+      const roomFor = (free: number, held = 0, spare = 0) =>
+        Object.assign(owner, { disk: async () => ({ free, held, spare }) });
       beforeEach(() => {
         warned = [];
         warn = spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text));
@@ -761,6 +760,18 @@ describe("SearchIndex reconcile", () => {
         expect(warned).toHaveLength(2);
       });
 
+      test("takes the room inside the file for the new index, and never for what else the disk needs", async () => {
+        roomFor(31 * mb, 0, 1000 * mb);
+        await (await build()).close();
+        expect(warned).toEqual([expect.stringMatching(/has 31 MB free and the file 1000 MB of its own/)]);
+        expect(tables()).toEqual(["search_fts"]);
+
+        roomFor(32 * mb, 0, 1 * mb);
+        const index = await build();
+        expect(tables()).toHaveLength(2);
+        await index.close();
+      });
+
       test("gives the new index up when the disk runs short on the way", async () => {
         roomFor(1000 * mb);
         const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
@@ -776,19 +787,24 @@ describe("SearchIndex reconcile", () => {
         await index.close();
       });
 
-      test("gives the new index up when a write of it finds a disk full that does not tell", async () => {
+      test.each([
+        ["the start", '"ref" = ?'],
+        ["the last step", "BETWEEN"],
+      ])("gives the new index up when %s finds a disk full that does not tell", async (_, refused) => {
+        hold("gone", "g1", "Kenny of old");
         Object.assign(owner, { disk: async () => null });
-        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER, startWaitMs: 1 });
+        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
         await index.ensureSchema();
         const client = owner.getConnection();
         const execute = client.execute.bind(client);
         client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
-          if (sql.startsWith(`INSERT INTO "search_fts_next"`))
+          if (sql.startsWith(`INSERT INTO "search_fts_next"`) && sql.includes(refused))
             throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
           return await execute(sql, params);
         };
-        await index.ensureRef(searchTestConstant as never, searchTestDatabase as never).catch(() => false);
-        while (tables().length > 1) await Bun.sleep(5);
+        expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(true);
+        await index.retryPending();
+        expect(tables()).toEqual(["search_fts"]);
         expect(warned.at(-1)).toContain("The disk is nearly full");
         expect(checked()).toEqual(ids);
         await index.close();
