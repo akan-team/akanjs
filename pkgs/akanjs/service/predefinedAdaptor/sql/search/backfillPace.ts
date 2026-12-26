@@ -7,6 +7,8 @@ export class BackfillPace {
   //? A short row costs its lookups, not its text.
   static readonly #rowSize = 1024;
   static readonly #pages = { least: 4, steps: 2 };
+  /** So many rows are never one step, however short they are. */
+  static readonly tooManyRows = BackfillPace.#sizes.first / BackfillPace.#rowSize + 1;
   readonly #restMs: number;
   #size = BackfillPace.#sizes.first;
   #heldMs = 0;
@@ -15,6 +17,11 @@ export class BackfillPace {
   /** `restMs` is how long others get the database after some steps. */
   constructor(restMs: number) {
     this.#restMs = restMs;
+  }
+
+  /** Whether writing them all takes about one step. */
+  static isOneStep(sizes: number[]) {
+    return sizes.reduce((sum, size) => sum + size + BackfillPace.#rowSize, 0) <= BackfillPace.#sizes.first;
   }
 
   /** How many rows to read the sizes of: what the next steps take, as far as the last one tells. */

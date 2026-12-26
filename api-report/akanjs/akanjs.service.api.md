@@ -945,6 +945,7 @@ export interface DatabaseAdaptor {
     transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey?(): object | undefined;
+    holdWrite?(write: () => Promise<void>): () => Promise<void>;
     getSearchIndex(): SearchIndex | null;
     openInsight?(): Promise<InsightSession>;
 }
@@ -969,10 +970,10 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
     __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
-    __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
+    __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
-    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
+    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions & DocumentBatchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
     __listIds(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<string[]>;
@@ -1070,12 +1071,12 @@ export interface DocumentStore {
         modifiedCount: number;
         upsertedId: null | string;
     }>;
-    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<{
+    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
     }>;
-    removeManyByQuery(query: DocumentQuery): Promise<{
+    removeManyByQuery(query: DocumentQuery, options?: DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
@@ -1606,12 +1607,17 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
+    holdWrite(write: () => Promise<void>): () => Promise<void>;
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     schemaName(): string;
     hasTable(table: string): Promise<boolean>;
     indexesBuilt(table: string): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
+    holdsTriggers(table: string, triggers: [
+        name: string,
+        sql: string
+    ][]): Promise<boolean>;
     buildIndexConcurrently({ name, next, create, replace, table, declared, record }: ConcurrentIndexBuild): Promise<void>;
     dropIndexLeftAside(name: string, table: string, declared: string[]): Promise<void>;
     dropIndexConcurrently(name: string, table?: string, declared?: string[]): Promise<void>;
@@ -2074,6 +2080,7 @@ export interface SqlDialect {
     docValuePlaceholder(): string;
     extract(path: ModelPathRef, kind?: PathKind): string;
     sumOf(path: ModelPathRef): string;
+    indexedSum?(path: ModelPathRef): IndexedSum;
     numberOf?(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): unknown;
@@ -2138,12 +2145,12 @@ export declare class SqlDocumentStore {
         modifiedCount: number;
         upsertedId: any;
     }>;
-    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<{
+    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
     }>;
-    removeManyByQuery(query: DocumentQuery): Promise<{
+    removeManyByQuery(query: DocumentQuery, options?: DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
@@ -2190,6 +2197,8 @@ export declare class SqlDocumentStore {
 
 export declare class SqliteDatabase extends SqliteDatabase_base implements DatabaseAdaptor {
     readonly dialect: SqliteDialect;
+    /** @internal */
+    readonly searchFile: SqliteSearchFile;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
@@ -2213,7 +2222,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
-    narrowsByIndex(sql: string): Promise<boolean>;
+    narrowsByIndex(sql: string, terms?: number): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
@@ -2238,6 +2247,7 @@ export declare class SqliteDialect implements SqlDialect {
     docValuePlaceholder(): string;
     extract(path: ModelPathRef): string;
     sumOf(path: ModelPathRef): string;
+    indexedSum(path: ModelPathRef): IndexedSum;
     numberOf(path: ModelPathRef): string;
     projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): any;
@@ -2289,6 +2299,7 @@ export interface StatementPlanner {
     declaresPath?(table: string, path: string): boolean;
     listsValues?(table: string, path: string): boolean;
     leadsIndex?(table: string, path: string): boolean;
+    holdsFields?(table: string, paths: readonly string[]): boolean;
     partialIndexes?(table: string): Promise<ReadonlySet<string>>;
 }
 
@@ -2676,6 +2687,7 @@ declare const AgentService_base: import("./serve").ServiceCls<"agent", {}, {
 }>;
 
 interface AkanSqlStatement {
+    readonly heldMs?: number;
     run(...params: unknown[]): Promise<unknown>;
     get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
     all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
@@ -2903,7 +2915,7 @@ interface DocumentDatabaseOwner {
     hasTable?(table: string): Promise<boolean>;
     schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
-    narrowsByIndex?(sql: string): Promise<boolean>;
+    narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;
@@ -2956,11 +2968,51 @@ type FindOneOptions = DocumentScopeOptions & {
 
 type GetFieldValue<ValueRef, ExplicitType, MapValue = never> = unknown extends ExplicitType ? FieldToValue<ValueRef, MapValue> : ExplicitType;
 
+declare class HeldWrites {
+    constructor(within: (write: Write) => Promise<void>);
+    add(write: Write): void;
+    send(): Promise<void>;
+}
+
 interface IndexColumn {
     path: string;
     expr: string;
     isArray: boolean;
     descending?: boolean;
+}
+
+interface IndexReplacement {
+    isOpen(): Promise<boolean>;
+    begunFor(hash: string): Promise<null | string>;
+    drop(): Promise<void>;
+    isCramped(): Promise<boolean>;
+    lacking(after: number, limit: number): Promise<null | {
+        rows: LackedRow[];
+        upTo: number;
+    }>;
+    copy(from: number, to: number): Promise<void>;
+    noteWhole(begun: string): Promise<void>;
+    wholeFor(hash: string): Promise<null | string>;
+    oversize(): Promise<null | {
+        table: string;
+        size: number;
+        most: number;
+    }>;
+    readAhead(onStep: (ms: number) => Promise<boolean>): Promise<void>;
+    takePlace(): Promise<void>;
+}
+
+interface IndexRoom {
+    needed: number;
+    reserved: number;
+    free: number;
+    spare: number;
+}
+
+interface IndexedSum {
+    sql: string;
+    isOne: string;
+    isTrue: string;
 }
 
 interface InjectBuilderOptions<ReturnType> {
@@ -2984,6 +3036,11 @@ interface InsightSession {
 declare const JsonCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 type JsonSchema = Record<string, unknown>;
+
+interface LackedRow {
+    fid: number;
+    size: number;
+}
 
 interface LedgerColumn {
     type: LedgerColumnType;
@@ -3025,6 +3082,11 @@ type ModelTriggers = [
     name: string,
     sql: string
 ][];
+
+interface NewestHits {
+    beyond: SqlFrag;
+    page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
+}
 
 interface OpenaiAnswer {
     choices?: {
@@ -3189,6 +3251,7 @@ interface PostgresPoolProps {
 interface PostgresSessionLink {
     session: TransactionSql;
     transaction: TransactionContext;
+    isAhead?: boolean;
 }
 
 type PostgresWork<T> = (sql: Sql, taken: () => void, line: PostgresLine) => Promise<T>;
@@ -3207,6 +3270,7 @@ declare class QueryCompiler {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
+    termsBy(terms: SortTerms): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
     propsOf(path: string): FieldProps | undefined;
@@ -3271,6 +3335,8 @@ interface ReportedQueue {
     getJob(id: string): Promise<ReportedJob | undefined>;
 }
 
+type RowIndexer = (ref: string, after: string, upTo: null | string) => Promise<void>;
+
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
@@ -3281,14 +3347,18 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 
 interface SearchEngine {
     schemaDescriptor(): unknown;
-    ensureSchema(current: boolean): Promise<string[]>;
+    ensureSchema(current: boolean, hash: string): Promise<{
+        gained: string[];
+        room?: IndexRoom;
+    }>;
+    readonly replacement?: IndexReplacement;
     columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
     holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
     createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
     holdsScope(): Promise<boolean>;
-    indexRows?(ref: string, after: string, upTo: null | string): Promise<void>;
+    rowIndexer?(): Promise<RowIndexer>;
     readonly backfillLock: string;
     readonly unindexed: string;
     readonly rowSize: string;
@@ -3308,6 +3378,17 @@ interface SearchHits {
     count: SqlFrag;
     holds: SqlFrag;
     live?: SqlFrag;
+    newest?: NewestHits;
+}
+
+interface SearchIndexFile {
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): null | {
+        free: number;
+        held: number;
+        spare: number;
+    };
+    renameTable(from: string, to: string): Promise<void>;
 }
 
 interface SearchIndexOwner {
@@ -3317,12 +3398,16 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
-    preparing?<T>(run: () => Promise<T>): Promise<T>;
+    readonly searchFile?: SearchIndexFile;
     transactionKey?(): object | undefined;
 }
 
 interface SearchJoin extends SearchFound {
     alias: string;
+}
+
+declare class SearchLayouts {
+    of(db: Database, ref: string): string;
 }
 
 interface SearchQuery {
@@ -3333,6 +3418,7 @@ interface SearchQuery {
     weights: readonly number[];
     scopes?: readonly (readonly string[])[];
     isWhole?: boolean;
+    isAll?: boolean;
 }
 
 interface SentQuery {
@@ -3378,6 +3464,11 @@ declare const SolidQueue_base: import("..").AdaptorCls<{}, {
 
 type SortOption = Record<string, -1 | 1> | null | undefined;
 
+type SortTerms = readonly (readonly [
+    path: string,
+    direction: -1 | 1
+])[];
+
 interface SqlFrag {
     sql: string;
     params: unknown[];
@@ -3404,10 +3495,29 @@ interface SqliteEnv {
 
 type SqliteReader = () => Database | null;
 
+declare class SqliteSearchFile implements SearchIndexFile {
+    readonly layouts: SearchLayouts;
+    constructor(host: () => SqliteSearchHost);
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): null | {
+        free: number;
+        held: number;
+        spare: number;
+    };
+    renameTable(from: string, to: string): Promise<void>;
+}
+
+interface SqliteSearchHost {
+    db: Database;
+    line: SqliteWriteLine;
+    wait: Parameters<SqliteWriteLine["outwait"]>[1];
+}
+
 interface SqliteWait {
     askedAt: number;
     owner?: object;
     patienceMs?: number;
+    mayGiveWay?: boolean;
 }
 
 declare class SqliteWriteLine {
@@ -3417,6 +3527,8 @@ declare class SqliteWriteLine {
     hold<T>(owner: object, run: () => Promise<T>): Promise<T>;
     run(write: () => unknown, wait: SqliteWait): Promise<unknown> | null;
     outwait<T>(attempt: () => T, { owner, ...waiting }: SqliteWait): Promise<T>;
+    givingWay<T>(write: () => Promise<T>): Promise<T>;
+    patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
     outwaitRead<T>(attempt: () => T, askedAt?: number): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
 }
@@ -3448,6 +3560,8 @@ interface TransactionContext {
     closed?: boolean;
     failure?: unknown;
     line?: PostgresLine;
+    held?: HeldWrites;
+    root?: TransactionContext;
 }
 
 type TurnStop = "end" | "length" | "toolUse";
@@ -3492,6 +3606,8 @@ type WorkerLike = AkanWorker & BullEmitter & {
     on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
+
+type Write = () => Promise<void>;
 
 type WriteHookOptions = DocumentTouchOptions & {
     runSaveHooks?: boolean;

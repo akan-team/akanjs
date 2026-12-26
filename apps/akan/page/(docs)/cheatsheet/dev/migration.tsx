@@ -688,17 +688,33 @@ akan migrate koyo rollback 202610211000_orderToppings`}
                   en: (
                     <span>
                       <strong>Going back to an older release takes the data back too.</strong> That release reads
-                      migrated rows as empty. Its <code>list</code> names what it does not carry, also when that was
-                      applied only in part, and <code>rollback</code> works there without the file. Rows the newer
-                      release added keep the new shape.
+                      migrated rows as empty. Its <code>list</code> names what it does not carry, also when applied only
+                      in part, and <code>rollback</code> works there without the file.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>이전 릴리스로 돌아가면 데이터도 되돌립니다.</strong> 이전 릴리스는 마이그레이션된 행을 빈
                       값으로 읽습니다. 그 릴리스의 <code>list</code>가 자기에게 없는 마이그레이션을 일부만 적용된 것까지
-                      알려 주고, <code>rollback</code>은 파일 없이도 됩니다. 새 릴리스가 추가한 행은 새 모양으로
-                      남습니다.
+                      알려 주고, <code>rollback</code>은 파일 없이도 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Rows the newer release added keep the new shape.</strong> The rollback counts those stored
+                      since the apply began and names the <code>createdAt</code> they begin at. It cannot tell those
+                      stored between the deploy and the apply: look for the new fields yourself.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>새 릴리스가 추가한 행은 새 모양으로 남습니다.</strong> 되돌리기는 apply를 시작한 뒤 저장된
+                      행의 수와 어느 <code>createdAt</code>부터인지 알려 줍니다. 배포와 apply 사이에 저장된 행은
+                      가려내지 못하므로 새 필드로 직접 찾습니다.
                     </span>
                   ),
                 })}
@@ -777,8 +793,8 @@ akan migrate koyo rollback 202610211000_orderToppings`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "An apply runs in one transaction, so a failure leaves nothing half done. On SQLite that transaction holds the only write lock, and once it passes about five seconds the live server's writes start to fail. For a table that takes longer, commit as you go:",
-                ko: "apply는 트랜잭션 하나로 실행되므로, 실패해도 반쯤 된 상태가 남지 않습니다. SQLite에서는 그 트랜잭션이 하나뿐인 쓰기 잠금을 쥐고 있어서, 5초쯤 넘어가면 서비스 중인 서버의 쓰기가 실패하기 시작합니다. 그보다 오래 걸리는 테이블은 진행하면서 커밋합니다:",
+                en: "An apply runs in one transaction, so a failure leaves nothing half done. On SQLite it holds the only write lock: past about five seconds the live server's writes fail. On Postgres it fails whole, changing nothing, when the app writes to a row before it does. For a large table, or one in use, commit as you go:",
+                ko: "apply는 트랜잭션 하나로 실행되므로, 실패해도 반쯤 된 상태가 남지 않습니다. SQLite에서는 하나뿐인 쓰기 잠금을 쥐고 있어서, 5초쯤 넘어가면 서비스 중인 서버의 쓰기가 실패하기 시작합니다. Postgres에서는 앱이 어떤 행을 먼저 고치면 아무것도 바꾸지 않고 전체가 실패합니다. 큰 테이블이나 사용 중인 테이블은 진행하면서 커밋합니다:",
               })}
             </div>
           </Docs.Description>
@@ -836,6 +852,28 @@ export default migration("Move each order's topping into its toppings list")
                     <span>
                       <strong>두 번 돌려도 바뀌는 것이 없게 씁니다.</strong> 이어 가는 apply도 <code>apply</code>를
                       처음부터 다시 실행합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Read what the function needs before the <code>rewrite</code>.
+                      </strong>{" "}
+                      On Postgres a whole batch is written in one statement, unless the function asks the database in
+                      between: the rows before are then written first.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        함수에 필요한 값은 <code>rewrite</code> 전에 읽어 둡니다.
+                      </strong>{" "}
+                      Postgres에서는 묶음 전체를 문장 하나로 씁니다. 함수가 중간에 데이터베이스에 물으면 그 앞의 행부터
+                      먼저 쓰느라 문장이 나뉩니다.
                     </span>
                   ),
                 })}

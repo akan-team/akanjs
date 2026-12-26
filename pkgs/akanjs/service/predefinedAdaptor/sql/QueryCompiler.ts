@@ -15,11 +15,13 @@ import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
+import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
 import { nestedListOf } from "./nestedList";
 import type {
   CompileContext,
   CompiledQuery,
+  NewestHits,
   PathKind,
   QueryLeafOps,
   SearchFound,
@@ -35,6 +37,12 @@ let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => Compil
 
 export class QueryCompiler {
   readonly #lists: BoundList;
+
+  //? SQLite: a `+` hides a column from its index and takes its affinity as well, so that no "createdAt" equals '5'. A
+  //? CAST turns the ISO text of an old row into its year. The subquery changes neither the value nor the affinity.
+  static #unindexed(path: string, expr: string) {
+    return baseDocumentColumns.has(path) ? `(SELECT ${expr})` : `+${expr}`;
+  }
 
   static {
     compileWrittenOut = (compiler, where) => compiler.#compile(where, { writtenLists: true });
@@ -85,6 +93,11 @@ export class QueryCompiler {
   orderBy(sort: Record<string, 1 | -1> = { createdAt: -1 }) {
     const terms = Object.entries(sort);
     if (!terms.some(([path]) => path === "id")) terms.push(["id", terms.at(-1)?.[1] ?? -1]);
+    return this.termsBy(terms);
+  }
+
+  /** An order by these keys alone, as that of an index is. */
+  termsBy(terms: SortTerms) {
     return terms.map(([path, direction]) => this.dialect.orderTerm(this.fieldExpr(path), direction)).join(", ");
   }
 
@@ -190,7 +203,7 @@ export class QueryCompiler {
       const part = this.compileField(path, value, ctx);
       if (!ctx.unindexed?.has(path)) return [part];
       const expr = this.fieldExpr(path);
-      return [{ ...part, sql: part.sql.replaceAll(expr, () => `+${expr}`) }];
+      return [{ ...part, sql: part.sql.replaceAll(expr, () => QueryCompiler.#unindexed(path, expr)) }];
     });
     if (!parts.length) return { sql: "1 = 1", params: [] };
     return {
@@ -231,7 +244,16 @@ export class QueryCompiler {
   // the outer `"id"` unambiguous so the base table stays un-aliased.
   #searchJoin({ sql, params, hits }: SearchFound): SearchJoin {
     const alias = "__s0";
-    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params, hits };
+    const joined = (found: string) => `JOIN ${found} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`;
+    const newest = hits?.newest;
+    const paged: NewestHits | undefined = newest && {
+      ...newest,
+      page: (filter, limit, skip) => {
+        const found = newest.page(filter, limit, skip);
+        return { ...found, sql: joined(found.sql) };
+      },
+    };
+    return { alias, sql: joined(sql), params, hits: hits && { ...hits, newest: paged } };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {

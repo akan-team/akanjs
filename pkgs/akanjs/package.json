@@ -14,6 +14,27 @@
     "url": "https://github.com/akan-team/akanjs.git",
     "directory": "pkgs/akanjs"
   },
+  "sideEffects": [
+    "./*.ts",
+    "./base/**",
+    "./client/**",
+    "./common/**",
+    "./constant/**",
+    "./dictionary/**",
+    "./document/**",
+    "./fetch/**",
+    "./native/**",
+    "./server/**",
+    "./signal/**",
+    "./store/**",
+    "./test/**",
+    "./ui/**",
+    "./vendor/**",
+    "./webkit/**",
+    "./service/*.ts",
+    "./service/agentLoop/**",
+    "./service/predefinedAdaptor/*.ts"
+  ],
   "exports": {
     ".": "./index.ts",
     "./package.json": "./package.json",

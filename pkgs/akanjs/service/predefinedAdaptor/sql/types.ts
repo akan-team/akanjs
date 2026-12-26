@@ -2,6 +2,7 @@ import type { Cls, PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type {
   DatabaseModel,
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentQuery,
   DocumentQueryNode,
@@ -93,10 +94,11 @@ export interface DocumentStore {
   updateManyByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options?: DocumentScopeOptions & DocumentTouchOptions,
+    options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeManyByQuery(
     query: DocumentQuery,
+    options?: DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeOneByQuery(
     query: DocumentQuery,
@@ -140,6 +142,8 @@ export interface SqlResultRows<Row = Record<string, unknown>> {
 }
 
 export interface AkanSqlStatement {
+  /** How long the last call held the event loop, without its wait for other writers, where the driver tells it. */
+  readonly heldMs?: number;
   run(...params: unknown[]): Promise<unknown>;
   get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
   all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
@@ -172,6 +176,11 @@ export interface DatabaseAdaptor {
   afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
   /** The open transaction the caller runs in, as an identity: work batched across callers must not cross it. */
   transactionKey?(): object | undefined;
+  /**
+   * Has `write` wait inside the open transaction, for a caller that sends many at once: it is done before anything else
+   * is asked there, or when the function returned is called. Left out where a statement costs no way there and back.
+   */
+  holdWrite?(write: () => Promise<void>): () => Promise<void>;
   // `null` without text search; declared so a service can `suspend`/`resume` around a bulk import without casting.
   getSearchIndex(): SearchIndex | null;
   openInsight?(): Promise<InsightSession>;
@@ -194,7 +203,7 @@ export interface SqliteEnv {
 export type { TransactionContext } from "./TransactionScope";
 
 export const RESERVED_RE =
-  /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts$/i;
+  /^sqlite_|^_akan_meta$|^_akan_migration_run$|^_akan_migration_change$|^search_doc$|^search_fts(?:_next)?$/i;
 export const REF_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 export const toSafeRefName = (value: string) => value.replace(/[^A-Za-z0-9_]+/g, "_").replace(/_+/g, "_");
 export type DocumentRecord = Record<string, unknown>;
@@ -286,8 +295,11 @@ export interface DocumentDatabaseOwner {
   schemaName?(): string;
   /** Whether `sql` is answered from an index alone, in the index's own order, without reading one stored row. */
   readsIndexOnly?(sql: string): Promise<boolean>;
-  /** Whether `sql` reads one table, through an index that narrows it by more than whether a row is live. */
-  narrowsByIndex?(sql: string): Promise<boolean>;
+  /**
+   * Whether `sql` reads one table, through an index that narrows it by more than whether a row is live, and answers at
+   * least `terms` of its comparisons.
+   */
+  narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
   hasValidIndex?(name: string): Promise<boolean>;
   /** The `definition` `indexesOf` would read for each index, without building it on `table`; undefined if unknown. */
   indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
@@ -336,6 +348,15 @@ export interface SearchHits {
   holds: SqlFrag;
   /** The live rows of the model among them, for a count alone; absent while the index may lack some or hold others. */
   live?: SqlFrag;
+  /** Pages by relevance that score the newest of them alone; absent where the filter asks for more than they tell. */
+  newest?: NewestHits;
+}
+
+export interface NewestHits {
+  /** Returns a row where there are more matches than are scored. */
+  beyond: SqlFrag;
+  /** The rows of one page among those `filter` holds for: the newest by score, then the rest from the newest back. */
+  page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
 }
 
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
@@ -361,6 +382,20 @@ export interface CompiledQuery {
 export interface AggregateSql extends SqlFrag {
   /** Whether it answers the same until something is written. */
   isSteady: boolean;
+  /** The same numbers from an index that holds the added field; its row says in `exact` whether they are. */
+  indexed?: IndexedAggregate;
+}
+
+export interface IndexedAggregate extends SqlFrag {
+  /** Each read of the statement by itself, beside the one it stands for. */
+  reads: { sql: string; plain: string }[];
+}
+
+/** A sum of what an index holds of a field, where a stored `true` is a 1 like any other. */
+export interface IndexedSum {
+  sql: string;
+  isOne: string;
+  isTrue: string;
 }
 
 export interface CompileContext {
@@ -410,6 +445,8 @@ export interface SqlDialect {
   extract(path: ModelPathRef, kind?: PathKind): string;
   /** The aggregate summing a stored number at `path`; a value that is not a number counts as nothing. */
   sumOf(path: ModelPathRef): string;
+  /** Absent where a sum opens the documents even with the field in an index. */
+  indexedSum?(path: ModelPathRef): IndexedSum;
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
   numberOf?(path: ModelPathRef): string;
   projectExpr(path: ModelPathRef): string;

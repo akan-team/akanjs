@@ -20,6 +20,8 @@ type PostgresSearchMode = { kind: "word"; unaccent: boolean } | { kind: "trigram
 
 export interface PostgresSearchOwner extends SearchIndexOwner {
   lockSchema<T>(fn: () => Promise<T>): Promise<T>;
+  /** Whether `table` has these very triggers, and not others of their names. */
+  holdsTriggers(table: string, triggers: ModelTriggers): Promise<boolean>;
 }
 
 /**
@@ -175,6 +177,10 @@ export class PostgresSearchEngine implements SearchEngine {
   }
 
   async ensureSchema(current: boolean) {
+    return { gained: await this.#ensureDoc(current) };
+  }
+
+  async #ensureDoc(current: boolean) {
     const mode = this.#mode;
     const conn = this.#owner.getConnection();
     const extension = await this.#extension(mode);
@@ -274,7 +280,8 @@ $akan$`,
     ];
   }
 
-  //? Postgres keeps a function's body as it was sent, but prints a trigger in its own words: of those the names must do.
+  //? Asked for each model at every start, so of the triggers, which Postgres prints in its own words, the names must do:
+  //? every release that changes one leaves another hash or another body.
   async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
     const [[upsert, definition], ...rest] = triggers;
     const conn = this.#owner.getConnection();
@@ -303,20 +310,9 @@ $akan$`,
     await this.#owner.lockSchema(async () => {
       const conn = this.#owner.getConnection();
       await conn.execute(definition);
-      if (await this.#hasTriggers(ref, rest)) return;
+      if (await this.#owner.holdsTriggers(`${this.#schemaIdent}.${quoteIdent(ref)}`, rest)) return;
       for (const [, sql] of rest) await conn.execute(sql);
     });
-  }
-
-  async #hasTriggers(ref: string, triggers: ModelTriggers) {
-    const row = await this.#owner
-      .getConnection()
-      .prepare(`SELECT count(*) AS "count" FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])`)
-      .get<{ count: number }>(
-        `${this.#schemaIdent}.${quoteIdent(ref)}`,
-        triggers.map(([name]) => name),
-      );
-    return Number(row?.count) === triggers.length;
   }
 
   // Every boot drops triggers for each model without a text role; reading the catalog first spares a schema-lock turn.

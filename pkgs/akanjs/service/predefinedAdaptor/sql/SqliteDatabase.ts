@@ -18,13 +18,13 @@ import { SqliteFailure } from "./driver/sqliteFailure";
 import { SqliteWriteLine } from "./driver/sqliteWriteLine";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
-import { SearchLayouts } from "./search/searchLayouts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
-import { isWal, mainFileOf } from "./sqliteMain";
+import { closeFile, isWal, mainFileOf } from "./sqliteMain";
 import type { SqliteIndex } from "./SqliteSampler";
+import { SqliteSearchFile } from "./SqliteSearchFile";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
@@ -76,7 +76,8 @@ export class SqliteDatabase
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
   #steadyCounts!: SteadyCounts;
-  readonly #searchLayouts = new SearchLayouts();
+  /** @internal */
+  readonly searchFile = new SqliteSearchFile(() => ({ db: this.#db, line: this.#line, wait: this.#wait() }));
   readonly #stores = new DocumentStores();
   readonly #statistics = new SqliteStatistics();
   #insights = new SqliteInsightProcesses();
@@ -102,7 +103,7 @@ export class SqliteDatabase
       patienceMs: this.config.busyTimeoutMs ?? 5000,
       onLongWait: (waitedMs) =>
         this.logger.warn(
-          `Another process has been writing to ${this.config.filePath} for ${Math.round(waitedMs / 1000)} s; its tables are prepared once it is done`,
+          `Another process has been writing to ${this.config.filePath} for ${Math.round(waitedMs / 1000)} s; what this one has to write waits until it is done`,
         ),
     });
     await this.preparing(async () => {
@@ -164,8 +165,7 @@ export class SqliteDatabase
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
     this.#plans?.close();
-    this.#db?.run("PRAGMA wal_checkpoint(TRUNCATE)");
-    await this.#client?.close();
+    if (this.#db) closeFile(this.#db, this.logger);
   }
 
   async analyze() {
@@ -264,7 +264,7 @@ export class SqliteDatabase
   }
 
   searchLayout(ref: string) {
-    return this.#searchLayouts.of(this.#readerOf() ?? this.#db, ref);
+    return this.searchFile.layouts.of(this.#readerOf() ?? this.#db, ref);
   }
 
   async openInsight(): Promise<InsightSession> {
@@ -305,12 +305,19 @@ export class SqliteDatabase
     const turn = LoopTurn.before("write");
     if (turn) await turn;
     const askedAt = performance.now();
+    const { value, context } = await this.#line.givingWay(async () => await this.#transact(fn, askedAt));
+    await TransactionScope.runAfterCommit(context);
+    return value;
+  }
+
+  async #transact<T>(fn: () => PromiseOrObject<T>, askedAt: number) {
     const context: TransactionContext = { afterCommit: [] };
-    const result = await this.#line.hold(context, async () => {
+    const value = await this.#line.hold(context, async () => {
       this.#keepCommitted();
       try {
         return await this.#transaction.run(context, async () => {
-          const begun = this.#line.run(() => this.#db.run("BEGIN IMMEDIATE"), { owner: context, askedAt });
+          const begin = () => this.#db.run("BEGIN IMMEDIATE");
+          const begun = this.#line.run(begin, { owner: context, askedAt, mayGiveWay: true });
           if (begun) await begun;
           StatementProbe.sent(SqliteDatabase.#begin, [], 0, performance.now() - askedAt, 0);
           try {
@@ -331,8 +338,7 @@ export class SqliteDatabase
         this.#dropCommitted();
       }
     });
-    await TransactionScope.runAfterCommit(context);
-    return result;
+    return { value, context };
   }
 
   async lockSchema<T>(fn: () => Promise<T>): Promise<T> {
@@ -361,8 +367,8 @@ export class SqliteDatabase
     return (await this.#plans?.readsIndexOnly(sql).catch(() => false)) ?? false;
   }
 
-  async narrowsByIndex(sql: string): Promise<boolean> {
-    return (await this.#plans?.narrowsByIndex(sql).catch(() => false)) ?? false;
+  async narrowsByIndex(sql: string, terms?: number): Promise<boolean> {
+    return (await this.#plans?.narrowsByIndex(sql, terms).catch(() => false)) ?? false;
   }
 
   // A private in-memory database cannot be opened a second time, so work outside a transaction reads a copy of the

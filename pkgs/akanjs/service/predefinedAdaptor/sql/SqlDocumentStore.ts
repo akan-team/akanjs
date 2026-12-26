@@ -3,6 +3,7 @@ import { Logger } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
   type DatabaseModel,
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   type DocumentQuery,
   type DocumentSchema,
@@ -17,6 +18,7 @@ import {
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
+import { AggregateReader } from "./AggregateReader";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
@@ -37,7 +39,6 @@ import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
 import type {
-  AggregateSql,
   DocumentDatabaseOwner,
   DocumentRecord,
   DocumentTextReader,
@@ -82,6 +83,7 @@ export class SqlDocumentStore {
   readonly #writer: DocumentWriter;
   readonly #queryWriter: QueryWriter;
   readonly #aggregates: AggregateQuery;
+  readonly #aggregateRows: AggregateReader;
   readonly #groups: GroupedQuery;
   readonly #writes: WriteListeners;
   readonly #lists: ListReader;
@@ -173,8 +175,12 @@ export class SqlDocumentStore {
       referee: writeReferee,
       members: membersBy(writeReferee),
       unique,
+      written: () => this.#writes.tell(),
+      indexes: listRoutes,
+      sides: memberRoutes,
     });
-    this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
+    this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope, schema.indexes);
+    this.#aggregateRows = new AggregateReader(owner, this.#statements);
     this.#groups = new GroupedQuery({
       table: this.table,
       dialect,
@@ -282,17 +288,15 @@ export class SqlDocumentStore {
   async updateManyByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options: DocumentScopeOptions & DocumentTouchOptions = {},
+    options: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions = {},
   ) {
-    return await this.#writes.after(await this.#queryWriter.updateMany(query, update, options, "updateManyByQuery"));
+    return await this.#queryWriter.updateMany(query, update, options);
   }
 
   // No scope: an already-removed row keeps its `removedAt`, so a cascade reaching it again changes nothing.
-  async removeManyByQuery(query: DocumentQuery) {
+  async removeManyByQuery(query: DocumentQuery, options: DocumentBatchOptions = {}) {
     // "remove", not "delete": the row survives; `purgeManyByQuery` is the DELETE.
-    return await this.#writes.after(
-      await this.#queryWriter.updateMany(query, { removedAt: dayjs() }, {}, "removeManyByQuery"),
-    );
+    return await this.#queryWriter.removeMany(query, options);
   }
 
   async removeOneByQuery(query: DocumentQuery) {
@@ -305,7 +309,7 @@ export class SqlDocumentStore {
   //* Live and removed rows alike, unlike every other write: retention purges by age, and most rows past it were removed
   //* long ago. The search mirror's rows go through its AFTER DELETE trigger; no hook, cascade or live room runs.
   async purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions) {
-    return await this.#writes.after(await this.#queryWriter.purgeMany(query, options));
+    return await this.#queryWriter.purgeMany(query, options);
   }
 
   async bulkWrite(
@@ -408,14 +412,18 @@ export class SqlDocumentStore {
 
   async count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
     const found = await this.#members.matches(query, { ...options, isCount: true });
-    const row = await this.#aggregate<{ count: number }>(this.#aggregates.count(query, { ...options, found }));
+    const row = await this.#aggregateRows.first<{ count: number }>(
+      this.#aggregates.count(query, { ...options, found }),
+    );
     return row?.count ?? 0;
   }
 
   /** The stored numbers at `path` added up over the live rows the query matches; 0 when none. */
   async sum(path: string, query?: DocumentQuery) {
     const found = await this.#members.matches(query);
-    const row = await this.#aggregate<{ total: number | string | null }>(this.#aggregates.sum(path, query, { found }));
+    const row = await this.#aggregateRows.first<{ total: number | string | null }>(
+      this.#aggregates.sum(path, query, { found }),
+    );
     return Number(row?.total ?? 0);
   }
 
@@ -436,7 +444,7 @@ export class SqlDocumentStore {
       else accumulated.push({ key });
     }
     if (!accumulated.length) return result;
-    const row = await this.#aggregate<Record<string, number | string | null>>(
+    const row = await this.#aggregateRows.first<Record<string, number | string | null>>(
       this.#aggregates.insight(accumulated, query, {
         found: await this.#members.matches(query, { isCount: AggregateQuery.onlyCounts(accumulated) }),
       }),
@@ -479,10 +487,5 @@ export class SqlDocumentStore {
     if (!stored) return this.deserialize(this.serialize(doc));
     const copy = this.#rows.withStoredRow(this.#rows.hydrateStored(stored, String(doc.id)), stored);
     return this.#rows.readAs(copy, { removedAt: (doc as Record<symbol, unknown>)[StoredRows.readRemoved] });
-  }
-
-  async #aggregate<Row>({ sql, params, isSteady }: AggregateSql) {
-    const read = async () => await this.#statements.of(sql).get<Row>(...params);
-    return isSteady && this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
   }
 }

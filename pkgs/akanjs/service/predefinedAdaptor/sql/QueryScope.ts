@@ -10,9 +10,10 @@ import { PLANNED_PER_RUN } from "./driver/postgres";
 import { FilterParts } from "./FilterParts";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import type { ListRoutes, Routes } from "./ListRoutes";
+import { ListRoutes, type Routes } from "./ListRoutes";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
+import { NewestMatches } from "./NewestMatches";
 import type { QueryCompiler } from "./QueryCompiler";
 import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
@@ -100,7 +101,21 @@ export class QueryScope {
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
-    const raceOf = () => (joins.length ? this.#searchRaceOf(query, options, joins) : this.raceOf(query, options));
+    const raceOf = () => {
+      if (!joins.length) return this.raceOf(query, options);
+      const [{ hits, ...join }] = joins;
+      const newest = Object.keys(options.sort ?? {}).length ? null : hits?.newest;
+      if (!newest) return this.#searchRaceOf(query, options, joins);
+      if (options.sample || limitValue <= 0 || skipValue < 0 || !Number.isSafeInteger(limitValue + skipValue))
+        return null;
+      return new NewestMatches(newest.beyond, () => {
+        const found = [{ ...join, ...newest.page({ sql: where, params }, limitValue, skipValue) }];
+        return {
+          tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(found)} ${order}`,
+          args: this.joinParams(found),
+        };
+      });
+    };
     return {
       race: raws.length ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
@@ -166,9 +181,10 @@ export class QueryScope {
     const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
     const order = this.#compiler.orderBy(keys);
-    const readBy = ({ sql, params }: SqlFrag, by = order) => ({
-      tail: `FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${by}${page.sql}`,
-      args: [...params, ...page.params],
+    const table = quoteIdent(this.#table);
+    const readBy = ({ sql, params }: SqlFrag, by = order, from: SqlFrag = { sql: table, params: [] }) => ({
+      tail: `FROM ${from.sql} WHERE ${sql} ORDER BY ${by}${page.sql}`,
+      args: [...from.params, ...params, ...page.params],
     });
     if (this.#dialect.name === "postgres") {
       //? Postgres walks along the sort only for one that names `removedAt`.
@@ -184,7 +200,11 @@ export class QueryScope {
         order: led,
         looksOnce: QueryScope.#ledRows * QueryScope.#passedPerLed,
         walk: () => readBy(filter, led),
-        through: () => readBy(filter),
+        through: (route) => {
+          if (!route.stretches) return readBy(filter);
+          const { sql, params } = ListRoutes.rowsOf(route, table, "*");
+          return readBy(filter, order, { sql: `(${sql}) AS ${table}`, params });
+        },
       });
     }
     const contested = QueryScope.#pathsOf(routes);
@@ -196,14 +216,15 @@ export class QueryScope {
         const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
         return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
       },
-      through: ({ held, rest }) => {
-        const { sql, params } = this.#filterOf(rest, {
+      through: (route) => {
+        const found = ListRoutes.rowsOf(route, table, "rowid");
+        const { sql, params } = this.#filterOf(route.rest, {
           unindexed: contested,
           live: QueryScope.#liveUnindexed,
         });
         return readBy({
-          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${sql}`,
-          params: [...held.params, ...params],
+          sql: `rowid IN (${found.sql}) AND ${sql}`,
+          params: [...found.params, ...params],
         });
       },
     });

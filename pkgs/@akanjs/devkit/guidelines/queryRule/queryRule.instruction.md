@@ -120,8 +120,8 @@ this is the full contract behind them.
 - **`purge<Filter>(...)` / `purgeMany(query)` is the one hard delete**, for data you mean to lose, such as logs past
   their retention. It deletes every row the query matches, removed rows too (`{ removedAt: q.lt(cutoff) }` clears old
   removals), and returns the count. The search mirror's rows go with each row, and it runs no hook, cascade or live
-  event and has no undo. A trailing `{ limit: n }` (`purgeMany(query, { limit })`) caps one call at `n` rows, for a
-  sweep that deletes a slice per run. It deletes 1,000 rows per statement and refuses `q.search()` and a query empty in shape —
+  event and has no undo. A trailing `{ limit: n }` (`purgeMany(query, { limit })`) caps one call at `n` rows.
+  It refuses `q.search()` and a query empty in shape —
   `{}` (a fallen-through `q.when` builds one), a `q.all()` of only those or nothing, a `q.any()` holding one or
   nothing — but not a condition that happens to match every row: `{ id: q.notOneOf([]) }` deletes them all.
 - **`{ withRemoved: true }` reaches removed rows**: the third argument of `find` / `findOne` / `findById`
@@ -139,6 +139,9 @@ this is the full contract behind them.
   `find` stops every request until it ends; between two batches the others run. The rows are those that matched at the
   start, in the find's order and as they are when read; one removed since is left out. The whole read takes about twice
   as long: a total wants an aggregate, and a list of a few hundred rows a plain `find`.
+- **`{ batches: true }`, last in `updateMany`, `removeMany`, `remove<Filter>` or `.set()`**, lets others in during a
+  write of tens of thousands. Each batch is stored alone: after a stop run it again, so its rows must leave the filter.
+  Never in a transaction.
 - The facade spells `Many`/`One` out on its writes (`updateOne` / `updateMany` / `removeOne` / `removeMany`); only
   the count was shortened to `count(query)`.
 - **`updateById(id, update)` and `removeById(id)` are those same query-level writes narrowed to one id, not the
@@ -194,6 +197,8 @@ this is the full contract behind them.
   compiler's own, not a model-defined default — redefining `latest` on the model does not change it.
 - **A slice endpoint never reaches "unspecified".** The resolver fills `latest` before the query is built, so a
   client asking for the score order has to name `relevance`; leaving `sort` off gets `latest`, not relevance.
+- On SQLite, `relevance` scores the newest 20,000 matches only, where the search is the whole filter or the rest is held
+  to a scope field: older rows come after them, newest first, even where one fits better.
 - `prefix: true` opens the last word (`Ken` finds `Kenny`) and every Korean word, whose particle is written attached
   (`회의` finds `회의에서`): pass it for any text a person typed. A word inside a word (`단가` in `판매단가`) is found by no
   tokenizer but `trigram`, which matches no word under three characters — most Korean nouns.
@@ -243,11 +248,11 @@ this is the full contract behind them.
   re-enabling reconciles every ref. **Give every process the same value** — a process cannot drop triggers for models
   it does not mount, so a mixed fleet leaves stale triggers behind.
 - The tokenizer is `AKAN_SEARCH_TOKENIZER` (or `database.search.tokenizer`, which wins), defaulting to
-  `unicode61 remove_diacritics 2`. Changing it rebuilds the index from the mirror on the next boot — the model
-  tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. The schema
-  is ensured in one write turn — a SQLite write transaction, a Postgres schema lock — so of a fleet restarted at
-  once the first rebuilds and the rest find it current. A SQLite process waits up to five minutes for that turn, so
-  stagger the restart when the mirror takes longer.
+  `unicode61 remove_diacritics 2`. Changing it writes a new index from the mirror on the next boot — the model
+  tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. A fleet
+  restarted at once writes it once. On SQLite it is written beside the old one, in steps behind the start: searches
+  read the old one until the new one is whole, and the file needs room for both. On a disk with too little the old
+  one stays, with a warning at each start.
 
 ## Cascade Remove — the `cascade` option
 
