@@ -16,7 +16,11 @@ const HOOKS = {
   AKAN_NATIVE_TEST_NO_THROTTLING: "1",
 };
 
-async function resources(name: string, profile: BuildProfile): Promise<{ boot: { dev: boolean }; shell: object }> {
+async function resources(
+  name: string,
+  profile: BuildProfile,
+  extra: Partial<AkanNativeConfig> = {},
+): Promise<{ boot: { dev: boolean }; shell: object }> {
   const dir = join(root, name);
   mkdirSync(join(dir, "web"), { recursive: true });
   writeFileSync(join(dir, "web", "index.html"), "<!doctype html><html><head></head><body>hi</body></html>");
@@ -24,6 +28,7 @@ async function resources(name: string, profile: BuildProfile): Promise<{ boot: {
     app: { id: "com.akanjs.desktoptest", name: "Desktop Test", version: "1.0.0" },
     web: { dir: "web" },
     shell: { devtools: true },
+    ...extra,
   };
   const outDir = join(dir, "out");
   mkdirSync(outDir, { recursive: true });
@@ -67,6 +72,18 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("the shell is told of the location when the app lists it, as a permission or as the plugin", async () => {
+    expect((await resources("no-location", "release")).shell).toMatchObject({ location: false });
+    const listed = {
+      "by-permission": { permissions: { location: true } },
+      "by-plugin": { plugins: ["geolocation"] },
+    } as const;
+    for (const [name, extra] of Object.entries(listed))
+      expect((await resources(name, "release", extra as Partial<AkanNativeConfig>)).shell).toMatchObject({
+        location: true,
+      });
+  });
+
   test("devtools in a release build is the inspector alone: the build's environment never makes it a dev build", async () => {
     const saved = Object.keys(HOOKS).map((key) => [key, process.env[key]] as const);
     Object.assign(process.env, HOOKS);

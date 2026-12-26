@@ -53,6 +53,39 @@ test("a field with buttons or a map in it is a group named by its label", () => 
     expect(nameIn(node, 'role="group"')).toBe("Photo");
 });
 
+test("a field holding a file whose upload failed says so, and offers to take it out", () => {
+  const file = { id: "f1", filename: "a.png", url: "", status: "failed", size: 1, imageSize: [0, 0] } as never;
+  for (const node of [
+    <Field.Img key="img" label="photo" slice={slice} value={file} onChange={none} />,
+    <Field.Img key="inline" layout="inline" label="photo" slice={slice} value={file} onChange={none} />,
+    <Field.Imgs key="imgs" label="photo" slice={slice} value={[file]} onChange={none} />,
+    <Field.File key="file" label="photo" slice={slice} value={file} onChange={none} />,
+    <Field.Files key="files" label="photo" slice={slice} value={[file]} onChange={none} />,
+  ]) {
+    const html = renderToStaticMarkup(node);
+    expect(html).toMatch(/util\.upload(Status)?Failed/);
+    expect(html).toContain("a.png");
+    expect(tagWith(html, 'aria-label="base.remove"')).toStartWith("<button");
+  }
+});
+
+test("a picture of a gallery that failed names no way to choose it again, since a pick there adds another", () => {
+  const file = { id: "f1", filename: "a.png", url: "", status: "failed", size: 1, imageSize: [0, 0] } as never;
+  const html = renderToStaticMarkup(<Field.Imgs label="photo" slice={slice} value={[file]} onChange={none} />);
+  expect(html).not.toContain("util.uploadFailed");
+  expect(tagWith(html, 'aria-label="util.uploadStatusFailed"')).toContain('disabled=""');
+});
+
+test("a field with a picture on its way is marked busy, in a row too", () => {
+  const file = { id: "f1", filename: "a.png", url: "", status: "uploading", size: 1, imageSize: [0, 0] } as never;
+  for (const layout of ["stack", "inline"] as const) {
+    const html = renderToStaticMarkup(
+      <Field.Img layout={layout} label="photo" slice={slice} value={file} onChange={none} />,
+    );
+    expect(tagWith(html, 'aria-busy="true"')).toStartWith("<button");
+  }
+});
+
 test("the address box is named by its label, and says that it opens a dialog", () => {
   const html = renderToStaticMarkup(
     <Field.Postcode label="home" desc="Where to send it" kakaoKey="" address="1 Main St" onChange={none} />,

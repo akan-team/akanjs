@@ -16,20 +16,20 @@ export const LabSurfaces = () => (
         {CARD_TONES.map((tone) => (
           <div key={tone} className={appCard({ tone }, "rounded-box p-4")}>
             <div className="text-sm font-medium">{tone}</div>
-            <p className="mt-1 text-xs text-foreground/55">{`appCard({ tone: "${tone}" })`}</p>
+            <p className="mt-1 text-xs text-foreground/60">{`appCard({ tone: "${tone}" })`}</p>
           </div>
         ))}
       </div>
       <div className={appCard({ tone: "card" }, "mt-4 max-w-sm overflow-hidden rounded-box")}>
         <div className="border-b border-border px-4 py-3">
           <div className="font-semibold">프로 플랜</div>
-          <div className="text-xs text-card-foreground/55">월 정기 결제</div>
+          <div className="text-xs text-card-foreground/60">월 정기 결제</div>
         </div>
         <div className="px-4 py-4 text-sm text-card-foreground/75">
           header/body/footer 를 tone:card 표면 위에 조립합니다.
           <div className="mt-3 flex items-baseline gap-1">
             <span className="text-2xl font-bold text-foreground">₩12,000</span>
-            <span className="text-xs text-card-foreground/55">/월</span>
+            <span className="text-xs text-card-foreground/60">/월</span>
           </div>
         </div>
         <div className="flex gap-2 border-t border-border px-4 py-3">
@@ -47,7 +47,7 @@ export const LabSurfaces = () => (
         {BOX_TONES.map((tone) => (
           <div key={tone} className={appBox({ tone })}>
             <div className="text-sm font-medium">{tone}</div>
-            <p className="mt-1 text-xs text-foreground/50">{`tone: "${tone}"`}</p>
+            <p className="mt-1 text-xs text-foreground/60">{`tone: "${tone}"`}</p>
           </div>
         ))}
       </div>

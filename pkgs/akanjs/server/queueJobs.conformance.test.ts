@@ -123,6 +123,7 @@ for (const mode of modes)
       await until(() => seen.failed.length === 1);
       expect(await command("list", "bill")).toBe(0);
       expect(said.at(-1)).toMatch(new RegExp(`^${id}  \\S+Z  1 run  Error: no paper for May\n$`));
+      expect(said.filter((text) => text.includes("WARN"))).toEqual([]);
       expect(seen.runs).toEqual([1]);
 
       seen.isMended = true;

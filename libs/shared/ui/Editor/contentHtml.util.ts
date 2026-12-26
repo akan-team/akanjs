@@ -1,5 +1,5 @@
 import { RichNode, type RichNodeLike, RichUrl } from "@libs/shared/common";
-import { resolveServerUrl } from "akanjs/client";
+import { cn, resolveServerUrl } from "akanjs/client";
 
 import {
   akanEditorTheme,
@@ -261,15 +261,20 @@ export class ContentHtml {
     if (node.type === "autolink" && node.isUnlinked) return this.#children(node);
     const url = RichUrl.link(node.url);
     if (!url) return this.#fail();
-    if (this.#options.disableHref) return this.#tag("a", akanEditorTheme.link ?? "", this.#children(node));
+    // An address keeps to one line; a link written as words wraps with the sentence it sits in.
+    const className = cn(
+      akanEditorTheme.link,
+      node.type === "autolink" && "inline-block max-w-full truncate align-bottom",
+    );
+    const [only] = node.children ?? [];
+    const isBareAddress =
+      node.type === "autolink" && node.children?.length === 1 && only?.type === "text" && !only.format;
+    const body =
+      isBareAddress && only.text === node.url ? ContentHtml.escape(RichUrl.readable(url)) : this.#children(node);
+    if (this.#options.disableHref) return this.#tag("a", className, body);
     const target =
       node.target === "_blank" || RichUrl.external(url) ? ' target="_blank" rel="noreferrer noopener"' : "";
-    return this.#tag(
-      "a",
-      akanEditorTheme.link ?? "",
-      this.#children(node),
-      ` href="${ContentHtml.escape(url)}"${target}`,
-    );
+    return this.#tag("a", className, body, ` href="${ContentHtml.escape(url)}"${target}`);
   }
 
   #codeHighlight(node: ContentNode) {

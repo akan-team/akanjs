@@ -51,12 +51,22 @@ const rowsOf = (filePath: string) => {
   }
 };
 
+interface ClaimRow {
+  status: string;
+  lockedBy: string | null;
+  lockedUntil: number | null;
+  attempts: number;
+  lastError: string | null;
+}
+
 const claimRowOf = (filePath: string, id: string) => {
   const db = new Database(filePath, { readonly: true });
   try {
     return db
-      .query(`SELECT "status", "lockedBy", "attempts", "lastError" FROM "_akan_solid_jobs" WHERE "id" = ?`)
-      .get(id) as { status: string; lockedBy: string | null; attempts: number; lastError: string | null } | null;
+      .query(
+        `SELECT "status", "lockedBy", "lockedUntil", "attempts", "lastError" FROM "_akan_solid_jobs" WHERE "id" = ?`,
+      )
+      .get(id) as ClaimRow | null;
   } finally {
     db.close();
   }
@@ -309,7 +319,16 @@ describe("SolidQueue leases", () => {
       const filePath = newFilePath();
       const solid = { queueLeaseMs: 120, queuePollIntervalMs: 20 };
       const [first, second] = [await openQueue(filePath, solid), await openQueue(filePath, solid)];
-      Object.assign(second, { workerId: "other-worker" });
+      let at = 1_000_000;
+      let looks = 0;
+      const claim = second.claimJob.bind(second);
+      first.now = () => at;
+      Object.assign(second, {
+        workerId: "other-worker",
+        now: () => at,
+        claimJob: async (name: string) => await claim(name).finally(() => (looks += 1)),
+      });
+      const ended = Promise.withResolvers<void>();
       const runs: string[] = [];
       const failed: string[] = [];
       const onFailed = (job: AkanJob) => void failed.push(job.id);
@@ -318,12 +337,22 @@ describe("SolidQueue leases", () => {
         "mail",
         async (job) => {
           runs.push(job.id);
-          await Bun.sleep(400);
+          await ended.promise;
         },
         { onFailed },
       );
       await until(() => runs.length === 1);
       second.registerProcessWorker("mail", async (job) => void runs.push(job.id), { onFailed });
+      try {
+        for (let renewal = 0; renewal < 4; renewal += 1) {
+          at += 100;
+          await until(() => claimRowOf(filePath, id)?.lockedUntil === at + solid.queueLeaseMs);
+          const looked = looks;
+          await until(() => looks > looked + 1);
+        }
+      } finally {
+        ended.resolve();
+      }
       await until(() => claimRowOf(filePath, id)?.status === "completed");
       expect(runs).toEqual([id]);
       expect(failed).toEqual([]);

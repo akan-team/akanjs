@@ -421,12 +421,23 @@ export class DiLifecycle {
     throwStageFailures("schedule", failures, internals.length);
   }
 
+  async startBackups(isRunning: () => boolean) {
+    if (!process.env.AKAN_BACKUP_SCHEDULE?.trim()) return;
+    const { BackupSchedule } = await import("../ops/backupSchedule");
+    const backups = await BackupSchedule.prepare({
+      scheduler: this.#getScheduler(),
+      getAdaptor: (refName) => this.getAdaptor(refName),
+    });
+    if (isRunning()) backups?.register();
+  }
+
   async runSchedulerInit() {
     await this.#getScheduler()._runInit();
   }
 
+  //? A container that opened one role alone has no scheduler, and no job of its own to end.
   async runSchedulerDestroy() {
-    await this.#getScheduler()._runDestroy();
+    await this.#ofRole<Scheduler>("schedule")?._runDestroy();
   }
 
   async #destroyStages<T extends { logger: Logger }>(

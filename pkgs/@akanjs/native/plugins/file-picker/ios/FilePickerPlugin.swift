@@ -71,6 +71,10 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
         }
     }
 
+    func takeRestored(_ args: FilePickerTakeRestoredArgs, _ reply: AkanNativeReply<FilePickerRestoredFiles>) {
+        reply.reject(.unsupported, "iOS does not keep a file dialog when it ends the app")
+    }
+
     func saveFile(_ args: FilePickerSaveFileOptions, _ reply: AkanNativeReply<FilePickerSaveFileResult>) {
         attempt(reply) { try stage(args, reply) }
     }

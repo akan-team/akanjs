@@ -9,23 +9,34 @@ import { type InsightAnswer, type InsightCell, insightProcessCode, type InsightQ
  * and a statement in it cannot be ended, a process can.
  */
 export class SqliteInsightProcesses {
-  static readonly #atOnce = 2;
   //? Where SQLite sorts what does not fit in memory, what Windows needs to start a process, and what 'localtime' reads.
   static readonly #env = ["SystemRoot", "TMPDIR", "TEMP", "TMP", "SQLITE_TMPDIR", "TZ"];
   //? SQLITE_ERROR, READONLY, TOOBIG, MISMATCH, AUTH and RANGE are about the statement, the others about the database.
   static readonly #refusals = new Set([1, 8, 18, 20, 23, 25]);
 
+  readonly #atOnce: number;
+  readonly #longestMs: number;
   readonly #stopped = new AbortController();
   readonly #waiting: (() => void)[] = [];
   readonly #asked = new Set<Promise<unknown>>();
   #running = 0;
 
+  /**
+   * `writePatienceMs` is given for a database without WAL, where a query keeps every commit waiting until it ends: one
+   * runs at a time then, and it ends before a write gives up.
+   */
+  constructor({ writePatienceMs = 0 }: { writePatienceMs?: number } = {}) {
+    this.#atOnce = writePatienceMs ? 1 : 2;
+    this.#longestMs = writePatienceMs ? writePatienceMs * 0.8 : Number.POSITIVE_INFINITY;
+  }
+
   /** The rows of `question`; the time it waits for its turn counts toward `timeoutMs`. */
   async ask(question: InsightQuestion, timeoutMs: number, closed: AbortSignal): Promise<Record<string, unknown>[]> {
+    const limitMs = Math.min(timeoutMs, this.#longestMs);
     const late = new AbortController();
     const timer = setTimeout(
-      () => late.abort(new InsightQueryError("insightTimeout", `Insight query exceeded ${timeoutMs}ms.`)),
-      timerMs(timeoutMs),
+      () => late.abort(new InsightQueryError("insightTimeout", `Insight query exceeded ${limitMs}ms.`)),
+      timerMs(limitMs),
     );
     const answer = this.#answer(question, AbortSignal.any([this.#stopped.signal, closed, late.signal]));
     const settled = answer.catch(() => undefined);
@@ -57,7 +68,7 @@ export class SqliteInsightProcesses {
 
   async #turn(signal: AbortSignal) {
     signal.throwIfAborted();
-    if (this.#running < SqliteInsightProcesses.#atOnce) {
+    if (this.#running < this.#atOnce) {
       this.#running += 1;
       return;
     }

@@ -109,6 +109,19 @@ describe("SqliteStatistics", () => {
     expect(statOf("line_owner")).toEndWith("share=80");
   });
 
+  test("an index in mixed directions is counted as the ascending one is, by a sample and whole", async () => {
+    for (const rows of [60_000, 5000]) {
+      fill(rows);
+      db.run(`CREATE INDEX "line_down" ON "line" ("removedAt", ${field("owner")}, "createdAt" DESC)`);
+      await gather();
+      const [down, up] = ["line_down", "line_owner"].map((name) => statOf(name).split(" "));
+      expect(down).toHaveLength(5);
+      expect(down?.slice(0, 2)).toEqual(up?.slice(0, 2) ?? []);
+      expect(Number(down?.[2])).toBeWithin(Number(up?.[2]) / 2, Number(up?.[2]) * 2 + 1);
+      db.close();
+    }
+  });
+
   test("the rows an earlier release told of are counted again, and those of this one are not", async () => {
     fill(5000);
     const statistics = await gather();
@@ -150,5 +163,16 @@ describe("SqliteIndexKey", () => {
     expect(SqliteIndexKey.of("line", `CREATE INDEX x ON line(createdAt)`)).toBeNull();
     expect(SqliteIndexKey.of("line", `CREATE INDEX "x" ON "line" ("createdAt" DESC)`)).toBeNull();
     expect(SqliteIndexKey.of("line", `CREATE INDEX "x" ON "line" ("id" COLLATE NOCASE)`)).toBeNull();
+    expect(SqliteIndexKey.of("line", `CREATE INDEX "x" ON "line" ("removedAt", "createdAt" DESC)`)).toBeNull();
+  });
+
+  test("a column that descends behind the first one is read without its direction", () => {
+    const definition = `CREATE INDEX "x" ON "line" ("removedAt", "createdAt", "id" DESC)`;
+    expect(SqliteIndexKey.of("line", definition)).toEqual(
+      expect.objectContaining({
+        columns: [`"removedAt"`, `"createdAt"`, `"id"`],
+        order: [`"removedAt"`, `"createdAt"`, `"id" DESC`],
+      }),
+    );
   });
 });

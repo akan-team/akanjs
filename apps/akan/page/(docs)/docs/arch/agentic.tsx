@@ -178,15 +178,15 @@ export default page()
         en: (
           <>
             <strong>Limits are per message:</strong> 4 MB per file, 8 MB and five files per message, and the same file
-            twice is refused by name. A provider refuses the sum, and a request that cannot be sent leaves the user
-            emptying the composer.
+            twice is refused by name. A photo over 1 MB is first redrawn to the 2,576 pixels a model reads. A provider
+            refuses the sum, and a request that cannot be sent leaves the user emptying the composer.
           </>
         ),
         ko: (
           <>
             <strong>상한은 메시지 단위입니다.</strong> 파일당 4MB, 메시지당 8MB와 5개이고, 같은 파일을 두 번 넣으면
-            이름을 밝혀 거절합니다. 프로바이더가 거절하는 것은 합계이고, 보낼 수 없는 요청은 사용자가 작성창을 비워야만
-            빠져나올 수 있기 때문입니다.
+            이름을 밝혀 거절합니다. 1MB가 넘는 사진은 먼저 모델이 읽는 2,576픽셀로 다시 그립니다. 프로바이더가 거절하는
+            것은 합계이고, 보낼 수 없는 요청은 사용자가 작성창을 비워야만 빠져나올 수 있습니다.
           </>
         ),
       }),
@@ -1258,13 +1258,15 @@ export default page()
         en: (
           <>
             <strong>timeoutMs is a limit on silence.</strong> A streamed answer takes as long as it needs while pieces
-            of it arrive; after 120 seconds without one it is given up. A busy provider is asked up to twice more.
+            of it arrive; after 120 seconds without one it is given up. A busy provider is asked up to twice more, or as
+            often as retries says.
           </>
         ),
         ko: (
           <>
             <strong>timeoutMs는 침묵의 한도입니다.</strong> 스트리밍 답변은 조각이 오는 동안 얼마든지 길어져도 되고,
-            120초 동안 아무것도 오지 않으면 그만둡니다. 바쁜 프로바이더에는 최대 두 번 더 요청합니다.
+            120초 동안 아무것도 오지 않으면 그만둡니다. 바쁜 프로바이더에는 최대 두 번 더, 또는 retries에 적은 만큼 더
+            요청합니다.
           </>
         ),
       }),
@@ -1844,8 +1846,8 @@ export const AgentDefaults = () => null;`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow and timeoutMs for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
-                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
+                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs and retries for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
+                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs, retries를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
               })}
             </div>
             <div>

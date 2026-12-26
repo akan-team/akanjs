@@ -61,10 +61,10 @@ const workspaceTargets = ({ public: target }: ApplicationBuilderContext) => ({
 
 const migrationTargets = ({ public: target }: ApplicationBuilderContext) => ({
   migrate: target({
-    desc: "List, plan, apply, verify or roll back the app's data migrations in script/migration, or list and prune the indexes it no longer declares",
+    desc: "List, plan, apply, verify or roll back the app's data migrations in script/migration, count rows without a required field, or list and prune the indexes it no longer declares",
     stdio: true,
     usageExitCode: 2,
-    readOnly: ({ action }) => ["list", "plan", "verify", "indexes"].includes(String(action)),
+    readOnly: ({ action }) => ["list", "plan", "verify", "check", "indexes"].includes(String(action)),
     //? A `--json` caller parses the last line, so a failure before the app ran answers in the app's shape too.
     onFailure: async (error, { usage, given }) => {
       if (given.json !== true) return;
@@ -73,7 +73,7 @@ const migrationTargets = ({ public: target }: ApplicationBuilderContext) => ({
   })
     .with(App)
     .arg("action", String, {
-      desc: "list, plan, apply, verify, rollback, indexes or prune-indexes",
+      desc: "list, plan, apply, verify, rollback, check, indexes or prune-indexes",
       default: "list",
     })
     .arg("target", String, { desc: "migration id; for rollback, an apply's run id too", nullable: true })
