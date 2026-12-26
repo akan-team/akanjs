@@ -13,6 +13,7 @@ const servers = {
     export const server = { start: async () => undefined };
   `,
   "has a bug": `export const server = { start: async () => { const shop = undefined; return shop.items; } };`,
+  "is declared or set wrong": `export { server } from ${JSON.stringify(path.join(import.meta.dir, "refusedStart.fixture.ts"))};`,
 };
 const main = (options: object) => `
   import { AkanApp } from ${JSON.stringify(path.join(import.meta.dir, "akanApp.ts"))};
@@ -22,12 +23,17 @@ const main = (options: object) => `
   void run();
 `;
 
-const start = async (kind: keyof typeof servers, { solo, until }: { solo: boolean; until?: string }) => {
+interface StartOption {
+  solo: boolean;
+  until?: string;
+  env?: Record<string, string>;
+}
+const start = async (kind: keyof typeof servers, { solo, until, env }: StartOption) => {
   const { dir, remove } = TestFolders.make("akan-start-refusal");
   try {
     await Bun.write(path.join(dir, "server.ts"), servers[kind]);
     await Bun.write(path.join(dir, "main.ts"), main({ solo, runtimeDir: path.join(dir, "runtime") }));
-    const { SHOP_TOKEN: _token, ...inherited } = process.env;
+    const { SHOP_TOKEN: _token, REDIS_URI: _redis, ...inherited } = process.env;
     const proc = Bun.spawn([process.execPath, "main.ts"], {
       cwd: dir,
       env: {
@@ -37,6 +43,7 @@ const start = async (kind: keyof typeof servers, { solo, until }: { solo: boolea
         AKAN_PUBLIC_APP_NAME: "shop",
         AKAN_PUBLIC_ENV: "main",
         SHOP_OTHER: sentinel,
+        ...env,
       },
       stdout: "pipe",
       stderr: "pipe",
@@ -80,6 +87,29 @@ describe.each([
     expect(said).not.toContain(sentinel);
     expect(said).not.toMatch(/^\s+at /m);
   }, 30_000);
+
+  test.each([
+    ["REDIS_URI is not set", { AKAN_DATABASE_MODE: "multiple" }],
+    ["Invalid AKAN_SEARCH_ENABLED value", { AKAN_SEARCH_ENABLED: "ture" }],
+    ["openShop declares no guards", { AKAN_TEST_DECLARED: "no guards" }],
+    ["GET /shop/open is declared more than once", { AKAN_TEST_DECLARED: "one path twice" }],
+    ["Exec function is not set for restockShop", { AKAN_TEST_DECLARED: "a job with no exec" }],
+  ])(
+    "shows no stack and exits 1 where %s",
+    async (reason, env) => {
+      const { code, said } = await start("is declared or set wrong", {
+        solo,
+        until: "restarting in",
+        env: { AKAN_PUBLIC_REPO_NAME: "shops", AKAN_PUBLIC_SERVE_DOMAIN: "example.com", ...env },
+      });
+
+      expect(said).toContain(reason);
+      expect(said).not.toMatch(/^\s+at /m);
+      expect(said).not.toContain("restarting in");
+      expect(code).toBe(1);
+    },
+    30_000,
+  );
 });
 
 describe("a server with a bug in its start", () => {
