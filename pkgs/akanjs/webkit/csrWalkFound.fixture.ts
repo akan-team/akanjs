@@ -36,4 +36,16 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 0, does: "link", to: "/a" },
     ],
   },
+  "an address written in the step the page was replaced in": {
+    opensOn: "/d",
+    pages: [
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "replace", to: "/c" },
+      { after: "rest", does: "replace", to: "/d" },
+      { after: 0, does: "shallow", query: "" },
+    ],
+  },
 };
