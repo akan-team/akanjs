@@ -13,13 +13,17 @@ export interface ReferenceRow {
   desc: ReactNode;
 }
 
+export interface ReferenceNote extends ReferenceRow {
+  href?: string;
+}
+
 export interface CommandReferenceItem {
   name: string;
   signature: string;
   desc: ReactNode;
   args?: ReferenceRow[];
   options?: ReferenceRow[];
-  notes?: ReferenceRow[];
+  notes?: ReferenceNote[];
   examples: string;
 }
 
@@ -77,6 +81,7 @@ export const CommandReferenceSlide = ({ command }: CommandReferenceSlideProps) =
             type={l.trans({ en: "Name", ko: "이름" })}
             items={command.notes.map((note) => ({
               name: <span className="font-sans">{note.name}</span>,
+              href: note.href,
               desc: note.desc,
             }))}
           />

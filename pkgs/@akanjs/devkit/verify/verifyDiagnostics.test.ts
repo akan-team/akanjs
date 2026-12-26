@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { LintSeverity } from "@akanjs/devkit/lint/linter";
+import { Linter, type LintSeverity } from "@akanjs/devkit/lint/linter";
 import { VerifyDiagnostics } from "./verifyDiagnostics";
 
 describe("VerifyDiagnostics", () => {
@@ -103,6 +103,19 @@ describe("VerifyDiagnostics", () => {
         message: "Don't use console.",
       },
     ]);
+  });
+
+  test("keeps what the linter tells to write in a tsconfig it refuses", () => {
+    const [refused] = VerifyDiagnostics.fromLint([
+      {
+        severity: "error",
+        message: "Invalid tsconfig: Option 'baseUrl' has been removed.",
+        help: `Use '"paths": {"*": ["./*"]}' instead.`,
+        category: Linter.tsconfigError,
+        location: { path: "tsconfig.json", start: { line: 37, column: 5 } },
+      },
+    ]);
+    expect(refused).toMatchObject({ file: "tsconfig.json", line: 37, fix: `Use '"paths": {"*": ["./*"]}' instead.` });
   });
 
   test("withholds the message of a diagnostic in an env file", () => {

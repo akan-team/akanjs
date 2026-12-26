@@ -5,8 +5,8 @@ import {
   DEFAULT_TOP_INSET,
   type InsetBreakpoint,
   insetBreakpoints,
+  isClosingTransition,
   type PageState,
-  type TransitionType,
   usePathCtx,
   valuesByBreakpoint,
 } from "akanjs/client";
@@ -29,9 +29,6 @@ export interface NavbarProps {
   right?: ReactNode;
 }
 
-const closeIconTransitions = new Set<TransitionType>(["bottomUp", "scaleOut", "fade"]);
-const isClosing = (transition: TransitionType) => closeIconTransitions.has(transition);
-
 const widths: InsetBreakpoint[] = ["base", ...insetBreakpoints.map(([name]) => name)];
 const drawnFrom: { [bp in InsetBreakpoint]: [shown: string, hidden: string] } = {
   base: ["block", "hidden"],
@@ -44,11 +41,11 @@ const drawnFrom: { [bp in InsetBreakpoint]: [shown: string, hidden: string] } = 
 
 //? By CSS where the transition follows the width: the server that draws the bar first does not know it.
 const BackIcon = ({ pageState }: { pageState?: PageState }) => {
-  const { transition = "none", responsiveTransition } = pageState ?? {};
-  if (!responsiveTransition) return isClosing(transition) ? <BiX /> : <BiChevronLeft />;
+  const { transition, responsiveTransition } = pageState ?? {};
+  if (!responsiveTransition) return isClosingTransition(transition) ? <BiX /> : <BiChevronLeft />;
   const types = valuesByBreakpoint(responsiveTransition);
   const drawnWhere = (closing: boolean) =>
-    widths.map((name) => drawnFrom[name][isClosing(types[name]) === closing ? 0 : 1]).join(" ");
+    widths.map((name) => drawnFrom[name][isClosingTransition(types[name]) === closing ? 0 : 1]).join(" ");
   return (
     <>
       <BiX className={drawnWhere(true)} />

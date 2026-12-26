@@ -29,21 +29,27 @@ export interface AppFeatures {
   incoming?: boolean;
   /** Files a person opens with the app (incoming.documents). */
   documents?: boolean;
+  /** The app icon's shortcuts, those the page sets among them. */
+  shortcuts?: boolean;
 }
 
-// deepLinks: Windows and Linux open a link by starting the app again; without the hand-over it runs as a second app
+// deepLinks: Windows and Linux open a link, a file or a shortcut by starting the app again; without the hand-over it runs as a second app
 // and the instance whose auth-session start() waits for the callback never hears it.
 export const SINGLE_INSTANCE_WARNINGS = {
   deepLinks: (os: string) =>
     `deepLinks.schemes on ${os} need the single-instance plugin: without it every link starts another copy of the app`,
   documents: (os: string) =>
     `incoming.documents on ${os} need the single-instance plugin: without it every file opens another copy of the app`,
+  shortcuts: (os: string) =>
+    `shortcuts on ${os} need the single-instance plugin: without it every shortcut starts another copy of the app`,
   desktopServer: () =>
     "desktop.server without the single-instance plugin: every launch starts another server on the same data",
 } as const;
 
-export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer" | "documents">) =>
-  (["deepLinks", "documents", "desktopServer"] as const).filter((need) =>
+export const singleInstanceNeeds = (
+  features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer" | "documents" | "shortcuts">,
+) =>
+  (["deepLinks", "documents", "shortcuts", "desktopServer"] as const).filter((need) =>
     need === "deepLinks" ? features.deepLinkSchemes : features[need],
   );
 
@@ -57,7 +63,7 @@ export function appPlugins(
   return [
     ...new Set([
       ...BASE_PLUGINS,
-      ...(needs.includes("deepLinks") || needs.includes("documents") ? [SINGLE_INSTANCE] : []),
+      ...(needs.some((need) => need !== "desktopServer") ? [SINGLE_INSTANCE] : []),
       ...permissionPlugins,
       ...(needs.includes("desktopServer") ? [SINGLE_INSTANCE] : []),
       ...(features.updates ? ["updates"] : []),
@@ -65,6 +71,7 @@ export function appPlugins(
       ...(features.liveActivities ? ["live-activity"] : []),
       ...(features.localNetwork ? ["local-network"] : []),
       ...(features.incoming ? ["account", "incoming"] : []),
+      ...(features.shortcuts ? ["account", "shortcuts"] : []),
       ...listed,
     ]),
   ];

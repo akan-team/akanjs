@@ -228,11 +228,23 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   static #fitted(message: PushNotificationMessage, payloadOf: (message: PushNotificationMessage) => object) {
     let { body } = message;
     for (;;) {
-      const excess = Buffer.byteLength(JSON.stringify(payloadOf({ ...message, body }))) - payloadMaxBytes;
+      const fitted = { ...message, body };
+      const excess = Buffer.byteLength(JSON.stringify(payloadOf(fitted))) - payloadMaxBytes;
       const bodyChars = [...body].length;
-      if (excess <= 0 || bodyChars <= 1) return { ...message, body };
+      if (excess <= 0 || bodyChars <= 1) return fitted;
       body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 16)));
     }
+  }
+
+  //? One text for every device, so it leaves room for the longest of their tickets.
+  static #longestOf(tickets: Map<string, string>) {
+    return [...tickets.values()].reduce((a, b) => (a.length < b.length ? b : a), "");
+  }
+
+  #fittedForApple(message: PushNotificationMessage, tickets: Map<string, string>) {
+    const resolved = PushNotificationServer.resolveMessage(message, this.#webOrigin());
+    const ticket = PushNotificationServer.#longestOf(tickets);
+    return PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf({ ...each, ticket }));
   }
 
   static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
@@ -246,47 +258,36 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     message: PushNotificationMessage & { buttons: string },
     { isBrowser, tickets, ...options }: FcmPayloadOption & { isBrowser: boolean; tickets?: Map<string, string> },
   ): FcmPayload {
-    const payloadOf = (each: PushNotificationMessage) =>
-      PushNotificationServer.#drawnFcmPayloadOf({ ...each, buttons: message.buttons }, isBrowser, options);
+    const payloadOf = (each: PushNotificationMessage): FcmPayload => {
+      const whole = PushNotificationServer.#wholeFcmPayloadOf(each, options);
+      const { buttons } = message;
+      const { title, body, imageUrl: image } = whole.notification;
+      if (!isBrowser) {
+        const { ttl, notification } = whole.android;
+        const drawn = JSON.stringify({ title, body, image, tag: notification.tag, buttons });
+        return { data: { ...whole.data, "akan.push": drawn }, android: { priority: "high" as const, ttl } };
+      }
+      const { notification, headers, data = whole.data } = whole.webpush;
+      const drawn = {
+        ...(notification.image ? { image: notification.image } : {}),
+        ...(notification.icon ? { icon: notification.icon } : {}),
+        ...(notification.badge ? { badge: notification.badge } : {}),
+        ...(notification.tag ? { tag: notification.tag } : {}),
+        title,
+        body,
+        buttons,
+      };
+      const own = Object.entries(data ?? {}).filter(([key]) => !PushNotificationServer.#drawnKeys.has(key));
+      return { data: { ...Object.fromEntries(own), ...drawn }, webpush: { headers } };
+    };
     if (!tickets?.size) return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
-    const longest = [...tickets.values()].reduce((a, b) => (a.length < b.length ? b : a));
-    const fitted = PushNotificationServer.#fitted(message, (each) => [
-      payloadOf(each),
-      pushButtonsPlace.ticket,
-      longest,
-    ]);
+    const room = PushNotificationServer.#longestOf(tickets);
+    const fitted = PushNotificationServer.#fitted(message, (each) => [payloadOf(each), pushButtonsPlace.ticket, room]);
     const dataOf = (token: string): Record<string, string> => {
       const ticket = tickets.get(token);
       return ticket ? { [pushButtonsPlace.ticket]: ticket } : {};
     };
     return { ...payloadOf(fitted), dataOf };
-  }
-
-  static #drawnFcmPayloadOf(
-    message: PushNotificationMessage & { buttons: string },
-    isBrowser: boolean,
-    options: FcmPayloadOption,
-  ): FcmPayload {
-    const whole = PushNotificationServer.#wholeFcmPayloadOf(message, options);
-    const { buttons } = message;
-    const { title, body, imageUrl: image } = whole.notification;
-    if (!isBrowser) {
-      const { ttl, notification } = whole.android;
-      const drawn = JSON.stringify({ title, body, image, tag: notification.tag, buttons });
-      return { data: { ...whole.data, "akan.push": drawn }, android: { priority: "high" as const, ttl } };
-    }
-    const { notification, headers, data = whole.data } = whole.webpush;
-    const drawn = {
-      ...(notification.image ? { image: notification.image } : {}),
-      ...(notification.icon ? { icon: notification.icon } : {}),
-      ...(notification.badge ? { badge: notification.badge } : {}),
-      ...(notification.tag ? { tag: notification.tag } : {}),
-      title,
-      body,
-      buttons,
-    };
-    const own = Object.entries(data ?? {}).filter(([key]) => !PushNotificationServer.#drawnKeys.has(key));
-    return { data: { ...Object.fromEntries(own), ...drawn }, webpush: { headers } };
   }
 
   #webOrigin() {
@@ -345,15 +346,12 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     } = {},
   ) {
     const { webIcon, webBadge } = this;
-    const origin = this.#webOrigin();
+    let forApple: PushNotificationMessage | undefined;
     return await this.#sendAll(targets, {
-      fcm: () => fcmPayloadOf({ origin, webIcon, webBadge }),
+      fcm: () => fcmPayloadOf({ origin: this.#webOrigin(), webIcon, webBadge }),
       apns: (client, token) => {
-        const resolved = PushNotificationServer.resolveMessage(message, origin);
-        const ticket = tickets.get(token);
-        if (!ticket) return client.send(token, resolved);
-        const fitted = PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf({ ...each, ticket }));
-        return client.send(token, { ...fitted, ticket });
+        forApple ??= this.#fittedForApple(message, tickets);
+        return client.send(token, { ...forApple, ticket: tickets.get(token) });
       },
       tag: message.tag,
     });

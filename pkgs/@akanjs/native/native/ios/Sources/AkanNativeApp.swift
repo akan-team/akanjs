@@ -104,6 +104,10 @@ final class AkanNativeSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(urls.first) }
         show(in: windowScene)
         AkanNativeLinks.shared.connected(urls.filter { !claimed($0) }.first)
+        // A cold start by a quick action delivers it here alone; the shortcuts plugin has the method that takes one.
+        if let item = connectionOptions.shortcutItem {
+            (self as any UIWindowSceneDelegate).windowScene?(windowScene, performActionFor: item) { _ in }
+        }
     }
 
     /// Whether a plugin took the link as its own answer (AkanNativePlugin.claimsLink).

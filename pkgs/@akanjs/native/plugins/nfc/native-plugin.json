@@ -1,0 +1,25 @@
+{
+  "id": "nfc",
+  "apiVersion": 1,
+  "methods": ["getState", "readTag", "writeTag"],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "NfcPlugin",
+    "frameworks": ["CoreNFC"],
+    "infoPlist": {
+      "NFCReaderUsageDescription": "Read and write NFC tags."
+    },
+    "entitlements": {
+      "com.apple.developer.nfc.readersession.formats": ["TAG"]
+    }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.nfc.NfcPlugin",
+    "permissions": ["android.permission.NFC"],
+    "manifestXml": "<uses-feature android:name=\"android.hardware.nfc\" android:required=\"false\" />"
+  }
+}

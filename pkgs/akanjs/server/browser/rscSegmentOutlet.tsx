@@ -57,12 +57,6 @@ export function layAkanSegmentOutletPatch(segmentKey: string, thenable: RscSegme
   for (const listener of store.listeners.get(segmentKey) ?? []) listener();
 }
 
-export function commitAkanSegmentOutletPatch(segmentKey: string, thenable: RscSegmentThenable): boolean {
-  if (!hasAkanSegmentOutlet(segmentKey)) return false;
-  layAkanSegmentOutletPatch(segmentKey, thenable);
-  return true;
-}
-
 export function whenAkanSegmentOutletDraws(segmentKey: string, thenable: RscSegmentThenable, done: () => void): void {
   const store = getStore();
   if (store.drawn.get(segmentKey) === thenable) done();

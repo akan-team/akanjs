@@ -2455,7 +2455,7 @@ async readAll(userId: string) {
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="apps/myapp/ui/PushAnswers.tsx"
+            title="apps/myapp/lib/chat/Chat.Util.tsx"
             code={`import { push } from "akanjs/client/native/push";
 
 useEffect(

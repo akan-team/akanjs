@@ -24,6 +24,7 @@ const PLUGINS = [
   "secure-storage",
   "biometric",
   "geolocation",
+  "bluetooth",
   "contact-picker",
   "contacts",
   "calendar",

@@ -32,7 +32,7 @@ interface Sent {
   notification?: { title: string; body: string };
   android?: { priority?: string; ttl?: string };
   webpush?: { notification?: object; headers: Record<string, string> };
-  aps?: { category?: string; alert: object };
+  aps?: { category?: string; alert: { body: string } };
 }
 
 describe("a push with buttons, at stand-ins for Apple and Google", () => {
@@ -226,6 +226,21 @@ describe("a push with buttons, at stand-ins for Apple and Google", () => {
       expect(Buffer.byteLength(JSON.stringify(told))).toBeLessThanOrEqual(4_096);
       expect(JSON.stringify(told)).toContain("…");
     }
+  });
+
+  test("beside the app's own data a long text is cut for an iPhone too, which Apple would refuse whole", async () => {
+    const message = {
+      ...push,
+      title: "주문하신 상품이 도착했어요 ".repeat(10),
+      body: "お届けの内容をご確認ください。".repeat(50),
+      data: { chatId: "1", note: "x".repeat(2_400) },
+    };
+    await server.sendEach([{ token: "iphone", provider: "apns", platform: "ios", draws }, ...old], message);
+    for (const token of ["iphone", "old-android"])
+      expect(Buffer.byteLength(JSON.stringify(sent.get(token)))).toBeLessThanOrEqual(4_096);
+    const { aps, ...own } = sent.get("iphone") ?? {};
+    expect(own).toMatchObject(message.data);
+    expect(aps?.alert.body).toMatch(/^お届け.+…$/);
   });
 
   test("a long text is cut until Google takes it, and stays readable for the app", () => {

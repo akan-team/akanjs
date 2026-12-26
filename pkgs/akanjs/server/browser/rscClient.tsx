@@ -23,7 +23,6 @@ import { RscMove } from "./rscMove";
 import { watchMoveChunks } from "./rscMoveChunks";
 import { RscMoveLine } from "./rscMoveLine";
 import { RscNavigation } from "./rscNavigation";
-import { rendersSameRoute } from "./rscNavigationState";
 import { refreshOf } from "./rscRefresh";
 import type { ScrollRequest } from "./rscScrollRestoration";
 import { resetAkanSegmentOutletPatches } from "./rscSegmentOutlet";
@@ -89,9 +88,8 @@ function clearCache(): void {
     void globalThis.__AKAN_RSC_REFRESH__?.();
     return;
   }
-  const { base } = screen;
-  const here = pageKeyOf(normalizeHref(window.location.href));
-  if (!base || pageKeyOf(base.href) !== here || !rendersSameRoute(base, screen.routerState)) {
+  const base = screen.frame?.base;
+  if (!base || pageKeyOf(base.href) !== pageKeyOf(normalizeHref(window.location.href))) {
     screen.forgetLayouts();
     return;
   }

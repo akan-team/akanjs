@@ -88,6 +88,53 @@ describe("Linter", () => {
     expect(await Linter.run({ root, targets: ["apps"], typeAware: false })).toHaveLength(1);
   }, 60_000);
 
+  describe("a tsconfig TypeScript 7 refuses", () => {
+    const refusedIn = async (rootOptions: string) => {
+      const root = await workspace();
+      const project = (options: object) =>
+        JSON.stringify({ extends: "../../tsconfig.json", compilerOptions: options, include: ["./**/*.ts"] }, null, 2);
+      await writeText(path.join(root, "tsconfig.json"), `{\n  "compilerOptions": ${rootOptions}\n}\n`);
+      await writeText(path.join(root, "apps/demo/tsconfig.json"), project({ allowJs: true }));
+      await writeText(path.join(root, "libs/util/tsconfig.json"), project({ allowJs: true }));
+      await writeText(path.join(root, "libs/util/common/one.ts"), "export const one = 1;\n");
+      const found = await Linter.run({ root, targets: ["apps", "libs"], typeAware: true });
+      const refused = found.filter(({ category }) => category === Linter.tsconfigError);
+      return { found, refused: refused.map(({ location, message, help }) => ({ location, message, help })) };
+    };
+    const said = "Invalid tsconfig, so the rules that read types skipped its files:";
+
+    test("is named once, where the option is written, with what to write there", async () => {
+      const { found, refused } = await refusedIn('{ "strict": true, "baseUrl": "." }');
+      expect(refused).toEqual([
+        {
+          location: { path: "tsconfig.json", start: { line: 2, column: 40 } },
+          message: `${said} Option 'baseUrl' has been removed. Please remove it from your configuration.`,
+          help: `Use '"paths": {"*": ["./*"]}' instead.`,
+        },
+      ]);
+      expect(linesOf(found)).toContain("apps/demo/lib/user/user.service.ts:5 error akan/no-throw-raw-error");
+    }, 60_000);
+
+    test("is named for each path without its leading ./", async () => {
+      const { refused } = await refusedIn('{ "paths": { "@apps/*": ["apps/*"], "@libs/*": ["libs/*"] } }');
+      expect(refused.map(({ location, message }) => [location?.start?.column, message])).toEqual([
+        [47, `${said} Non-relative paths are not allowed. Write "./apps/*".`],
+        [70, `${said} Non-relative paths are not allowed. Write "./libs/*".`],
+      ]);
+    }, 60_000);
+
+    test("is said in the linter's words where the cause is another", async () => {
+      const { refused } = await refusedIn('{ "nonsense": 1 }');
+      expect(refused).toEqual([
+        {
+          location: { path: "tsconfig.json", start: { line: 2, column: 24 } },
+          message: `${said} Unknown compiler option 'nonsense'.`,
+          help: undefined,
+        },
+      ]);
+    }, 60_000);
+  });
+
   test("refuses a workspace with no lint config, naming the repair that writes one", async () => {
     const root = await workspace({ config: false });
     const error = await Linter.run({ root, targets: ["apps"], typeAware: false }).catch((e: unknown) => e);

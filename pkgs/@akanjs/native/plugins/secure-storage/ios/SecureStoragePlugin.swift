@@ -12,10 +12,13 @@ import Security
 /// - SecItem calls block on securityd, so they run on a serial queue (also keeps set/get ordered).
 /// - Update first, add on errSecItemNotFound: SecItemAdd on an existing item fails with errSecDuplicateItem.
 /// Arguments arrive decoded and type-checked by the generated SecureStoragePluginSpec (PL-10).
+/// Guarded secrets (setLocked, getLocked) are in LockedSecrets.swift.
 final class SecureStoragePlugin: SecureStoragePluginSpec {
     static let id = "secure-storage"
     private let service: String
-    private let queue = DispatchQueue(label: "com.akanjs.secure-storage")
+    let queue = DispatchQueue(label: "com.akanjs.secure-storage")
+    /// The LAContext of the guarded secret being asked for.
+    var prompt: AnyObject?
 
     init(context: AkanNativePluginContext) {
         service = "\(Bundle.main.bundleIdentifier ?? "akan-native").akan-native.secure-storage"
@@ -38,13 +41,7 @@ final class SecureStoragePlugin: SecureStoragePluginSpec {
 
     func remove(_ args: SecureStorageRemoveArgs, _ reply: AkanNativeReply<Void>) {
         guard Self.valid(args.key, reply) else { return }
-        let key = args.key
-        let service = self.service
-        queue.async {
-            Self.finish(reply) {
-                try Self.check(SecItemDelete(Self.query(service, key) as CFDictionary), allowNotFound: true)
-            }
-        }
+        delete(args.key, reply)
     }
 
     func keys(_ reply: AkanNativeReply<SecureStorageKeysResult>) {
@@ -52,17 +49,22 @@ final class SecureStoragePlugin: SecureStoragePluginSpec {
         queue.async { Self.finish(reply) { try SecureStorageKeysResult(keys: Self.accounts(service)) } }
     }
 
-    func clear(_ reply: AkanNativeReply<Void>) {
-        let service = self.service
+    func clear(_ reply: AkanNativeReply<Void>) { delete(nil, reply) }
+
+    var lockedService: String { "\(service).locked" }
+
+    /// A key's plain value and its guarded one, or all of both. The system asks nobody before it deletes.
+    private func delete(_ key: String?, _ reply: AkanNativeReply<Void>) {
+        let services = [service, lockedService]
         // On iOS SecItemDelete removes every match (on macOS' file-based keychain only the first).
         queue.async {
             Self.finish(reply) {
-                try Self.check(SecItemDelete(Self.query(service, nil) as CFDictionary), allowNotFound: true)
+                for service in services { try Self.check(SecItemDelete(Self.query(service, key) as CFDictionary), allowNotFound: true) }
             }
         }
     }
 
-    private static func valid<T>(_ key: String, _ reply: AkanNativeReply<T>) -> Bool {
+    static func valid<T>(_ key: String, _ reply: AkanNativeReply<T>) -> Bool {
         if !key.isEmpty { return true }
         reply.reject(.invalidArgs, "key must be a non-empty string")
         return false
@@ -70,11 +72,11 @@ final class SecureStoragePlugin: SecureStoragePluginSpec {
 
     // MARK: Keychain (off the main actor)
 
-    private struct KeychainError: Error {
+    struct KeychainError: Error {
         let status: OSStatus
     }
 
-    nonisolated private static func finish<T>(_ reply: AkanNativeReply<T>, _ body: () throws -> T) {
+    nonisolated static func finish<T>(_ reply: AkanNativeReply<T>, _ body: () throws -> T) {
         do {
             reply.resolve(try body())
         } catch let error as KeychainError {
@@ -94,13 +96,13 @@ final class SecureStoragePlugin: SecureStoragePluginSpec {
         }
     }
 
-    nonisolated private static func query(_ service: String, _ account: String?) -> [String: Any] {
+    nonisolated static func query(_ service: String, _ account: String?) -> [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         if let account { query[kSecAttrAccount as String] = account }
         return query
     }
 
-    nonisolated private static func check(_ status: OSStatus, allowNotFound: Bool = false) throws {
+    nonisolated static func check(_ status: OSStatus, allowNotFound: Bool = false) throws {
         if status == errSecSuccess || (allowNotFound && status == errSecItemNotFound) { return }
         throw KeychainError(status: status)
     }

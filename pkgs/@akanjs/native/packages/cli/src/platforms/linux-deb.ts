@@ -22,6 +22,7 @@ import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
+import { builtShortcuts, desktopShortcuts } from "../lib/shortcuts.ts";
 import type { DesktopArch } from "../lib/updates.ts";
 import { markPackaged, targetArch } from "./desktop.ts";
 import { folderSize } from "./windows-installer.ts";
@@ -130,6 +131,7 @@ export async function buildDeb(ctx: BuildContext, folder: string): Promise<strin
       icon: existsSync(icon),
       categories: "Utility;",
       types,
+      shortcuts: desktopShortcuts(builtShortcuts(ctx.project), app.locales),
     }),
   );
   if (mimes) {
