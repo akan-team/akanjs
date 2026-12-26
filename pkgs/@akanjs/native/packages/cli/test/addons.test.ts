@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { addonReport, binaryInfo, packageRoot, requiredGlibc } from "../src/lib/addons.ts";
+import { MACOS_MIN, newerThanTheApp } from "../src/platforms/macos.ts";
 
 // CLI-9: the server's native addons must load on a user's computer.
 
@@ -10,8 +11,9 @@ const LC_LOAD_DYLIB = 0xc;
 const LC_RPATH = 0x8000001c;
 
 /** A 64-bit thin Mach-O with load commands naming `paths` (dylibs, then rpaths). */
-function macho(cpu: "arm64" | "x64", dylibs: string[] = [], rpaths: string[] = []): Buffer {
+function macho(cpu: "arm64" | "x64", dylibs: string[] = [], rpaths: string[] = [], more: Buffer[] = []): Buffer {
   const commands = [
+    ...more,
     ...dylibs.map((p) => command(LC_LOAD_DYLIB, 24, p)),
     ...rpaths.map((p) => command(LC_RPATH, 12, p)),
   ];
@@ -29,6 +31,17 @@ function command(cmd: number, nameOffset: number, name: string): Buffer {
   out.writeUInt32LE(size, 4);
   out.writeUInt32LE(nameOffset, 8);
   out.write(name, nameOffset, "utf8");
+  return out;
+}
+
+/** The command naming the first OS a Mach-O is built for: LC_BUILD_VERSION, or LC_VERSION_MIN_MACOSX of older linkers. */
+function builtFor(major: number, minor: number, platform?: number): Buffer {
+  const packed = (major << 16) | (minor << 8);
+  const out = Buffer.alloc(platform ? 24 : 16);
+  out.writeUInt32LE(platform ? 0x32 : 0x24, 0);
+  out.writeUInt32LE(out.length, 4);
+  if (platform) out.writeUInt32LE(platform, 8);
+  out.writeUInt32LE(packed, platform ? 12 : 8);
   return out;
 }
 
@@ -140,6 +153,30 @@ describe("native addons", () => {
     expect(binaryInfo(elf(0xb7))).toEqual({ format: "elf", archs: ["arm64"], absoluteLinks: [] });
     expect(binaryInfo(pe(0x8664))).toEqual({ format: "pe", archs: ["x64"], absoluteLinks: [] });
     expect(binaryInfo(Buffer.from("module.exports = 1;".padEnd(80)))).toBeNull();
+  });
+
+  test("reads the first macOS a file is built for, and nothing where a Mach-O is for another OS", () => {
+    const minimum = (command: Buffer) => binaryInfo(macho("arm64", [], [], [command]))?.minimumOs;
+    expect(minimum(builtFor(26, 5, 1))).toBe("26.5");
+    expect(minimum(builtFor(11, 0))).toBe("11.0");
+    expect(minimum(builtFor(18, 4, 2))).toBeUndefined();
+  });
+
+  test("a macOS build names a carried file built for a later macOS than the app opens on", () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-minos-"));
+    put(root, "bin/new", macho("arm64", [], [], [builtFor(26, 5, 1)]));
+    put(
+      root,
+      "bin/same",
+      macho("arm64", [], [], [builtFor(Number.parseInt(MACOS_MIN), Number(MACOS_MIN.split(".")[1]), 1)]),
+    );
+    put(root, "server/old.node", macho("arm64", [], [], [builtFor(11, 0)]));
+    const files = ["bin/new", "bin/same", "server/old.node"].map((file) => join(root, file));
+    expect(newerThanTheApp(root, files)).toEqual([
+      expect.stringMatching(
+        /^bin.new is built for macOS 26\.5 and later, and the app opens from .*MACOSX_DEPLOYMENT_TARGET=/,
+      ),
+    ]);
   });
 
   test("the newest glibc an app's files ask for is the oldest one it runs on", () => {

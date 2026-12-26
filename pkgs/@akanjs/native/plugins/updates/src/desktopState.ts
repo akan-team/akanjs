@@ -6,7 +6,7 @@ import { errorCode } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { isUpdatePublicKey } from "../../../packages/core/src/kernel.ts";
 import { relaunchAfterExit, type RelaunchOptions } from "../../../packages/desktop/src/relaunch.ts";
-import { createUpdateReports, type ReportedRelease, type ReportReason } from "./reports.ts";
+import { createUpdateReports, macosVersion, type ReportedRelease, type ReportReason } from "./reports.ts";
 import { runSignatureTool, type SignatureTool } from "./signer.ts";
 
 export interface UpdatesConfig {
@@ -97,6 +97,8 @@ export interface Manifest {
   patches?: { from: string; url: string; sha256: string; size: number }[];
   /** Whether the release carries a server (resources/server.json); a manifest published before it says nothing. */
   server?: boolean;
+  /** macOS: the first version the release's app opens on; a manifest published before it says nothing. */
+  minimumOs?: string;
   target?: string;
   revokeKeys?: string[];
   resetSequence?: boolean;
@@ -171,13 +173,14 @@ function appPath(mac: boolean): string | null {
 export const resourcesOf = (app: string, mac: boolean) =>
   mac ? join(app, "Contents", "Resources") : join(app, "resources");
 
+const plistValue = (app: string, key: string): string => {
+  const plist = join(app, "Contents", "Info.plist");
+  const { success, stdout } = Bun.spawnSync(["/usr/bin/plutil", "-extract", key, "raw", "-o", "-", plist]);
+  return success ? stdout.toString().trim() : "";
+};
+
 export function appIdOf(app: string, mac: boolean): string {
-  if (mac) {
-    const plist = join(app, "Contents", "Info.plist");
-    return Bun.spawnSync(["/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-", plist])
-      .stdout.toString()
-      .trim();
-  }
+  if (mac) return plistValue(app, "CFBundleIdentifier");
   try {
     const boot = JSON.parse(readFileSync(join(resourcesOf(app, mac), "boot.json"), "utf8")) as {
       app?: { id?: string };
@@ -216,6 +219,8 @@ export interface DesktopUpdatesOptions {
   autoCheckInterval?: number;
   /** Runs codesign (macOS) or PowerShell (Windows) on a signature; runSignatureTool by default. */
   signatureTool?: SignatureTool;
+  /** The Mac's own version; read from the system by default. */
+  macosVersion?: string;
 }
 
 export interface Updater {
@@ -240,6 +245,7 @@ export interface Updater {
     executableIn: (app: string) => string;
   };
   readonly reports: ReturnType<typeof createUpdateReports>;
+  readonly macosVersion: string;
   readonly refusalsTold: Set<string>;
   dir: string;
   onTrial: boolean;
@@ -287,6 +293,7 @@ export const createUpdater = (options: DesktopUpdatesOptions): Updater => {
       executableIn,
     },
     reports: createUpdateReports({ url: config?.reportUrl, platform }),
+    macosVersion: options.macosVersion ?? (mac ? macosVersion() : ""),
     refusalsTold: new Set<string>(),
     dir: "",
     onTrial: false,
@@ -416,3 +423,17 @@ export const serverRefusal = (u: Updater, release: boolean, app: string) =>
   release === carries(u, app)
     ? null
     : `the release ${release ? "carries a server, and this app does not" : "carries no server, and this app does"}; install it instead`;
+
+const isOlder = (version: string, than: string) => {
+  const have = version.split(".").map(Number);
+  for (const [i, part] of than.split(".").map(Number).entries())
+    if ((have[i] ?? 0) !== part) return (have[i] ?? 0) < part;
+  return false;
+};
+//? LaunchServices opens no app whose LSMinimumSystemVersion is later than the Mac: installed, the release would take
+//? the working app's place and never open again.
+export const systemRefusal = (u: Updater, minimumOs: string | undefined) =>
+  u.macosVersion && minimumOs && isOlder(u.macosVersion, minimumOs)
+    ? `the release opens on macOS ${minimumOs} and later, and this Mac has ${u.macosVersion}; update macOS first`
+    : null;
+export const minimumOsOf = (app: string, mac: boolean) => (mac ? plistValue(app, "LSMinimumSystemVersion") : "");

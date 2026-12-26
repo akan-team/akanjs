@@ -21,6 +21,8 @@ export interface BinaryInfo {
   archs: (AddonArch | "other")[];
   /** Libraries it loads by an absolute path, and the absolute search paths it names (rpath, runpath). */
   absoluteLinks: string[];
+  /** Mach-O: the first macOS it is built for, "15.4". */
+  minimumOs?: string;
 }
 
 export interface AddonReport {
@@ -139,10 +141,14 @@ const LC_LOAD_DYLIB = 0xc;
 const LC_LOAD_WEAK_DYLIB = 0x80000018;
 const LC_REEXPORT_DYLIB = 0x8000001f;
 const LC_RPATH = 0x8000001c;
+const LC_VERSION_MIN_MACOSX = 0x24;
+const LC_BUILD_VERSION = 0x32;
+const PLATFORM_MACOS = 1;
 
 interface MachoSlice {
   arch: AddonArch | "other";
   links: string[];
+  minimumOs?: string;
 }
 
 function machoSlice(bytes: Buffer, at: number): MachoSlice {
@@ -151,6 +157,7 @@ function machoSlice(bytes: Buffer, at: number): MachoSlice {
   const count = bytes.readUInt32LE(at + 16);
   let offset = at + (is64 ? 32 : 28);
   const links: string[] = [];
+  let minimumOs: string | undefined;
   for (let i = 0; i < count && offset + 8 <= bytes.length; i++) {
     const cmd = bytes.readUInt32LE(offset);
     const size = bytes.readUInt32LE(offset + 4);
@@ -159,16 +166,23 @@ function machoSlice(bytes: Buffer, at: number): MachoSlice {
       const name = cString(bytes, offset + bytes.readUInt32LE(offset + 8), offset + size);
       if (name.startsWith("/")) links.push(name);
     }
+    if (cmd === LC_VERSION_MIN_MACOSX) minimumOs = packedVersion(bytes.readUInt32LE(offset + 8));
+    if (cmd === LC_BUILD_VERSION && bytes.readUInt32LE(offset + 8) === PLATFORM_MACOS)
+      minimumOs = packedVersion(bytes.readUInt32LE(offset + 12));
     offset += size;
   }
-  return { arch, links };
+  return { arch, links, ...(minimumOs ? { minimumOs } : {}) };
 }
 
+const packedVersion = (packed: number) => `${packed >>> 16}.${(packed >>> 8) & 0xff}`;
+
 function machoInfo(slices: MachoSlice[]): BinaryInfo {
+  const minimumOs = (slices.find((s) => s.arch === "arm64") ?? slices[0])?.minimumOs;
   return {
     format: "mach-o",
     archs: slices.map((s) => s.arch),
     absoluteLinks: [...new Set(slices.flatMap((s) => s.links))],
+    ...(minimumOs ? { minimumOs } : {}),
   };
 }
 

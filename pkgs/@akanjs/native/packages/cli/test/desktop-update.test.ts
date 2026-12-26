@@ -37,6 +37,7 @@ import {
   verifyManifest,
 } from "../src/lib/updates.ts";
 import { packAppUpdate, publishAppUpdate, publishedApp, readAppArchive } from "../src/platforms/desktop-update.ts";
+import { MACOS_MIN } from "../src/platforms/macos.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -97,6 +98,30 @@ describe("publishing a desktop release", () => {
     expect(names).toContain("Sample/sample");
     expect(names.filter((name) => !name.startsWith("Sample/") && name !== "Sample")).toEqual([]);
     expect(names.filter((name) => name.split("/").some((part) => part.startsWith("._")))).toEqual([]);
+  });
+
+  //? Only the tar of macOS can leave a Mac's own metadata out of the archive.
+  test.if(process.platform === "darwin")("a macOS release names the first macOS it opens on", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    const resources = join(root, "Sample.app", "Contents", "Resources");
+    mkdirSync(resources, { recursive: true });
+    writeFileSync(join(resources, "updates.json"), JSON.stringify({ embeddedSequence: 100 }));
+    const { manifest } = await publishAppUpdate(
+      ctx,
+      "macos",
+      join(root, "Sample.app"),
+      join(root, "out"),
+      "production",
+      1000,
+    );
+    expect(manifest.minimumOs).toBe(MACOS_MIN);
+  });
+
+  test("a release for another system names no first version of it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-publish-"));
+    roots.push(root);
+    expect((await publish(root, join(root, "out"), {}, 1000)).manifest.minimumOs).toBeUndefined();
   });
 
   test("names the app folder of a Windows release in plain letters, which an older app's tar.exe reads", async () => {
