@@ -45,7 +45,7 @@ export const useHistory = (
     if (type === "push")
       history.current.locations = [...history.current.locations.slice(0, history.current.idx + 1), location];
     else if (type === "replace")
-      history.current.locations = [...history.current.locations.slice(0, history.current.idx), location];
+      history.current.locations = history.current.locations.toSpliced(history.current.idx, 1, location);
     if (location.pathRoute.pageState.cache) history.current.cachedLocationMap.set(location.pathRoute.path, location);
     if (type === "push" || type === "popForward") history.current.idx++;
   }, []);

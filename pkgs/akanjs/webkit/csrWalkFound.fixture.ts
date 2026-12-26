@@ -59,4 +59,17 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "replace", to: "/a" },
     ],
   },
+  "a replace on a page the browser can go forward from": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "c", transition: "stack", sends: { by: "layoutGuard", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: 30, does: "link", to: "/a" },
+      { after: "rest", does: "back" },
+      { after: "rest", does: "browserForward" },
+    ],
+  },
 };
