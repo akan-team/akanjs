@@ -91,6 +91,33 @@ describe("files an installed web app is opened with", () => {
     expect(db.rows.size).toBe(0);
   });
 
+  test("are served as plain bytes unless they are media, and keep their type in `mime`", async () => {
+    const files = watched();
+    const html = "<p>plan</p>";
+    const sent = [
+      new File([html], "plan.html", { type: "text/html" }),
+      new File(["<svg/>"], "plan.svg", { type: "image/svg+xml" }),
+      new File(["png"], "plan.png", { type: "image/png" }),
+      new File([html], "plan"),
+    ];
+    await receive({ files: sent.map(handle) });
+    const listed = (await files.list(null))[0]?.files ?? [];
+    expect(listed.map(({ mime }) => mime)).toEqual([
+      "text/html",
+      "image/svg+xml",
+      "image/png",
+      "application/octet-stream",
+    ]);
+    const blobs = await Promise.all(listed.map(async ({ url }) => await (await fetch(url)).blob()));
+    expect(blobs.map(({ type }) => type)).toEqual([
+      "application/octet-stream",
+      "image/svg+xml",
+      "image/png",
+      "application/octet-stream",
+    ]);
+    expect(await blobs[0]?.text()).toBe(html);
+  });
+
   test("belong to who was signed in, and go to who signs in next when nobody was", async () => {
     const files = watched();
     account = "ann";

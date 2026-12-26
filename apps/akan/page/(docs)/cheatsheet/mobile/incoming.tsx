@@ -452,13 +452,15 @@ export const SharedNotes = () => {
                   en: (
                     <span>
                       <strong>Never save without a press.</strong> Any app or link can send an item, so treat it as you
-                      would treat text typed by a stranger.
+                      would treat text typed by a stranger. A file comes from a stranger too: show an SVG with{" "}
+                      <code>{"<img>"}</code> only, never in a frame.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>누르기 전에는 저장하지 않습니다.</strong> 어떤 앱이나 링크든 항목을 보낼 수 있으니, 모르는
-                      사람이 입력한 글처럼 다룹니다.
+                      사람이 입력한 글처럼 다룹니다. 파일도 모르는 사람이 보낸 것이니, SVG는 <code>{"<img>"}</code>
+                      로만 보여 주고 프레임에는 넣지 않습니다.
                     </span>
                   ),
                 })}

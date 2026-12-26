@@ -1,5 +1,6 @@
 // The files an installed web app is opened with (Chromium's launchQueue, from the manifest's file_handlers). The page
 // may read a file only for a while, so each is copied, and a copy is too large for localStorage.
+import { fileRefSandboxed } from "../../../packages/core/src/kernel.ts";
 import type { IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
 
 interface StoredFiles {
@@ -26,6 +27,13 @@ const answered = <T>(request: IDBRequest<T>) =>
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("IndexedDB did not answer"));
   });
+
+//* A blob: address carries no header, so what a host serves sandboxed is served here as plain bytes. An <img> draws an
+//* SVG by its type alone, so an SVG keeps it.
+const served = (blob: Blob) =>
+  blob.type !== "image/svg+xml" && fileRefSandboxed(blob.type)
+    ? blob.slice(0, blob.size, "application/octet-stream")
+    : blob;
 
 export class OpenedFiles {
   readonly #changed: () => void;
@@ -96,7 +104,7 @@ export class OpenedFiles {
   }
 
   #itemOf({ id, at, files, skipped }: StoredFiles): IncomingItem {
-    const urls = this.#urls.get(id) ?? files.map(({ blob }) => URL.createObjectURL(blob));
+    const urls = this.#urls.get(id) ?? files.map(({ blob }) => URL.createObjectURL(served(blob)));
     this.#urls.set(id, urls);
     return {
       id,
