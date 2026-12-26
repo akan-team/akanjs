@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { until } from "../../../pkgs/akanjs/test/until";
 import { OpenPage } from "./OpenPage";
 import { Person } from "./Person";
 import type { SideName } from "./Side";
@@ -54,10 +55,15 @@ describe.if(TwoSides.areBuilt)("a page of one version, and servers of the other"
 
       const file = `new File(["hello"], "a.txt", { type: "text/plain" })`;
       const upload = `sides.fetch.addFiles([${file}], JSON.stringify([{ lastModifiedAt: new Date(), size: 5 }]), "test", null)`;
-      expect(await page.run<unknown[]>(`${upload}.then(([{ filename, size }]) => [filename, size])`)).toEqual([
-        "a.txt",
-        5,
-      ]);
+      const fileId = await page.run<string>(`${upload}.then(([{ id }]) => id)`);
+      const stored = await until(async () => {
+        const { data } = await person.ask(own, `file/file/${fileId}`);
+        return data.status === "active" && data;
+      });
+      expect(stored).toMatchObject({ filename: "a.txt", size: 5 });
+      const headers = { cookie: person.cookie };
+      const bytes = await fetch(new URL(String(stored.url), sides[own].origin), { headers });
+      expect(await bytes.text()).toBe("hello");
 
       const before = await page.run<number>("document.querySelectorAll('.parcel').length");
       await sides.addParcel("old", "live", "front");
