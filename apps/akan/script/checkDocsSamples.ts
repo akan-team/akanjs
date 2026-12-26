@@ -33,7 +33,9 @@ const configTypes = ["AppConfig", "LibConfig", "WorkspaceConfig"];
 const sampleDir = path.join(repoRoot, "__docsSamples__");
 
 //? With an app's own modules read as `any`, most codes only say what a sample left out. These still mean a mistake.
-const telling = new Set([2305, 2307, 2322, 2345, 2353, 2554, 2555, 2561, 2613, 2614, 2724, 2739, 2740, 2741, 2820, 17001]);
+const telling = new Set([
+  2305, 2307, 2322, 2345, 2353, 2554, 2555, 2561, 2613, 2614, 2724, 2739, 2740, 2741, 2820, 17001,
+]);
 
 //? What the checker says of a class built on such an `any`, whatever the sample wrote.
 const appNoise = [/BuildEndpoint<any>/, /to (parameter of )?type 'never'/, /^Argument of type 'unknown'/];
