@@ -13,6 +13,10 @@ Infrastructure adaptors, security primitives and generic UI that every other lib
 | `@libs/util/ui` | `Upload`, `CropImage`, `Signature`, `MapView`, `Chart`, `PdfViewer`, `QRCode`, `Print`, `CodeInput`, `TryButton`, … and the workspace recipes (`buttonRecipe`, `inputRecipe`, …) |
 | `@libs/util/plugin` | `createFirebaseMessagingServiceWorker` |
 
+The adaptors count and time each call to a provider through `outsideCall`: `sms`, `mail`, `discord`, `github`,
+`storage`, `cloudfront`, `apns` and `fcm` are the `service` in the metrics and the trace. The sign-in of `@libs/shared`
+goes by the provider's name.
+
 The camera, contacts, location, push-notification and speech plugins in `plugin/*.plugin.ts` are registered by this lib's
 `akan.config.ts`, so every app that mounts it inherits them.
 

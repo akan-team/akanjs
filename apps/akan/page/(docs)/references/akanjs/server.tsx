@@ -137,6 +137,14 @@ export default page()
         }),
       },
       {
+        name: "outsideCall",
+        href: "/conventions/applib/srvkit#adaptor-plug",
+        desc: l.trans({
+          en: "Runs a call to another service and shows its time in the trace and in the metrics.",
+          ko: "다른 서비스를 부르는 호출을 실행하고, 걸린 시간을 trace와 metrics에 남깁니다.",
+        }),
+      },
+      {
         name: <span className="font-sans">{l.trans({ en: "Everything else", ko: "그 밖의 export" })}</span>,
         desc: l.trans({
           en: "Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.",

@@ -1,3 +1,5 @@
+import { outsideCall, type OutsideOutcome } from "akanjs/server";
+
 import type { FcmPayload, FcmSender, FcmSendResponse } from "./fcmSender.helper";
 
 export class FcmClient {
@@ -10,6 +12,8 @@ export class FcmClient {
   static readonly batchSize = 500;
   static readonly retryDelaysMs = [500, 2_000, 5_000];
   static readonly retryAfterMaxMs = 60_000;
+  //? FCM answers with one of these when the device has uninstalled the app or cleared its site data.
+  static readonly goneCodes = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"];
   static readonly untakenCodes = ["messaging/internal-error", "messaging/server-unavailable", FcmClient.unsentCode];
   //? May come after FCM took the push. A second one of the same tag takes the first one's place in the tray.
   static readonly maybeTakenCodes: string[] = [FcmClient.cutCode, FcmClient.slowCode];
@@ -39,7 +43,9 @@ export class FcmClient {
         if (delayMs) await Bun.sleep(Math.max(delayMs, ...leftTokens.map((token) => retryAfterMsOf(token))));
         const sentTokens = delayMs ? leftTokens.filter(isNewest) : leftTokens;
         if (!sentTokens.length) break;
-        const responses = await sender.send(sentTokens, payload);
+        const responses = await outsideCall("fcm", async () => await sender.send(sentTokens, payload), {
+          outcomeOfAnswer: FcmClient.#outcomeOf,
+        });
         for (const [idx, token] of sentTokens.entries()) if (responses[idx]) answerOf.set(token, responses[idx]);
         leftTokens = sentTokens.filter((token) => FcmClient.isOwed(answerOf.get(token), tag));
       }
@@ -47,6 +53,12 @@ export class FcmClient {
     } finally {
       if (tag) for (const token of tokens) if (isNewest(token)) this.#newestOf.delete(slotOf(token));
     }
+  }
+
+  //? A phone that is gone got its answer. FCM failed where no phone of the batch got one.
+  static #outcomeOf(responses: FcmSendResponse[]): OutsideOutcome {
+    if (responses.some(({ success, error }) => success || FcmClient.goneCodes.includes(error?.code ?? ""))) return "ok";
+    return responses.every(({ error }) => error?.code === FcmClient.slowCode) ? "timeout" : "failed";
   }
 
   static isOwed(response: FcmSendResponse | undefined, tag?: string) {

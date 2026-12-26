@@ -779,6 +779,7 @@ export declare class RestClient {
     readonly baseUrl: string;
     readonly headers: Headers;
     readonly timeout: number | undefined;
+    readonly name: string | undefined;
     constructor(options?: RestClientOptions | string);
     get<Returns>(url: string, options?: RestRequestOptions): Promise<Returns>;
     post<Returns>(url: string, data?: unknown, options?: RestRequestOptions): Promise<Returns>;
@@ -790,6 +791,7 @@ export interface RestClientOptions {
     baseUrl?: string;
     headers?: HeadersInit;
     timeout?: number;
+    name?: string;
 }
 
 export interface RestRefusal {

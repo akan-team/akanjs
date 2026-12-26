@@ -1,4 +1,5 @@
 import { AbortSignals } from "./abortSignals";
+import { OutsideCalls } from "./OutsideCalls";
 import { OutsideRefusal } from "./outsideRefusal";
 import { isJsonContentType } from "./requestOrigin";
 import { RestRequestError } from "./restRequestError";
@@ -8,6 +9,8 @@ export interface RestClientOptions {
   baseUrl?: string;
   headers?: HeadersInit;
   timeout?: number;
+  /** A fixed word for the service. On a server its calls are then measured as `outsideCall(name, …)` measures one. */
+  name?: string;
 }
 
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {
@@ -24,12 +27,14 @@ export class RestClient {
   readonly baseUrl: string;
   readonly headers: Headers;
   readonly timeout: number | undefined;
+  readonly name: string | undefined;
 
   constructor(options: string | RestClientOptions = {}) {
     const normalized = typeof options === "string" ? { baseUrl: options } : options;
     this.baseUrl = trimTrailingSlashes(normalized.baseUrl ?? "");
     this.headers = new Headers(normalized.headers);
     this.timeout = normalized.timeout;
+    this.name = normalized.name;
   }
 
   async get<Returns>(url: string, options?: RestRequestOptions): Promise<Returns> {
@@ -59,14 +64,16 @@ export class RestClient {
     const timeout = options.timeout ?? this.timeout;
     const { signal, dispose } = AbortSignals.join([options.signal, timeout ? AbortSignal.timeout(timeout) : undefined]);
     try {
-      const response = await this.#send(address, RestClient.#merged(headers, options.headers), {
-        ...options,
-        method,
-        ...body,
-        signal,
+      return await OutsideCalls.observed(this.name, async () => {
+        const response = await this.#send(address, RestClient.#merged(headers, options.headers), {
+          ...options,
+          method,
+          ...body,
+          signal,
+        });
+        if (!response.ok) throw await RestClient.#refusalOf(method, address, response);
+        return await RestClient.#answerOf<Returns>(response);
       });
-      if (!response.ok) throw await RestClient.#refusalOf(method, address, response);
-      return await RestClient.#answerOf<Returns>(response);
     } finally {
       dispose();
     }

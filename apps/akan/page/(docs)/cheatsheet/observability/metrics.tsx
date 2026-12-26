@@ -402,6 +402,13 @@ export default page()
         }),
       },
       {
+        name: ["akan_outside_calls_total", "akan_outside_call_duration_seconds"],
+        desc: l.trans({
+          en: "Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout` when it said nothing in time, or `cancelled` by your own `abort()`. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.",
+          ko: "다른 서비스를 부른 횟수와 시간입니다. `service`와 `outcome`(`ok`, `failed`, 제때 답이 없는 `timeout`, 내 `abort()`가 끊은 `cancelled`) label이 붙습니다. `outsideCall(name, fn)`, `name`을 준 `RestClient`, `util`·`shared`의 발송·파일 저장소·소셜 로그인 호출을 셉니다.",
+        }),
+      },
+      {
         name: ["akan_route_cache_lookups_total"],
         desc: l.trans({
           en: "Route cache lookups by `cache` (`rsc` in the render worker, `html` in the web server) and `outcome`: a `hit` or `miss` whose `reason` is `requested-query` or `rewritten-query`, or a `bypass` whose `reason` says why the request skipped the cache, such as `request-not-public`.",
@@ -1056,6 +1063,28 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
                       <strong>label 수는 묶여 있습니다.</strong> label에 URL, 사용자, 계정, 쿼리, 값은 들어가지 않고,
                       label 하나는 값을 2,000개까지 받고 나머지는 <code>other</code>로 셉니다. 요청 지연 시간 bucket은
                       1ms부터 10s까지 12개입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Watch a provider by <code>outcome=~"failed|timeout"</code>, as a share of its calls.
+                      </strong>{" "}
+                      A single <code>failed</code> is often a person's: a provider also refuses a wrong phone number or
+                      a sign-in code used twice.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        제공자 상태는 전체 호출 중 <code>outcome=~"failed|timeout"</code>의 비율로 보세요.
+                      </strong>{" "}
+                      <code>failed</code> 한 건은 사용자 실수일 때가 많습니다. 잘못된 전화번호나 두 번 쓴 로그인 code도
+                      제공자가 거절합니다.
                     </span>
                   ),
                 })}
