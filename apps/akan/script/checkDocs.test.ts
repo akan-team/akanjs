@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CheckDocsNames } from "./checkDocsNames";
 import { CheckDocsQuotes } from "./checkDocsQuotes";
 import { CheckDocsSamples } from "./checkDocsSamples";
+import { DocsSampleLayout } from "./docsSampleLayout";
 import { type DocsSample, DocsSamples } from "./docsSamples";
 import { ForeignNames } from "./foreignNames";
 
@@ -45,6 +46,33 @@ describe("the check of the docs' samples", () => {
       "twice.tsx TS17001 JSX elements cannot have multiple attributes with the same name",
     ]);
   }, 120_000);
+
+  test("holds a piece of a config to the config's type", () => {
+    const piece = (setting: string) => sampleOf("apps/shop/akan.config.ts", `native: {\n  ${setting}\n},`);
+    const { findings } = new CheckDocsSamples().check([
+      piece('permissions: ["push"],'),
+      piece('permissions: ["pushes"],'),
+      piece("shortcut: [],"),
+    ]);
+    expect(findings.map(({ message }) => message.split(" ", 1)[0])).toEqual(["TS2820", "TS2561"]);
+  }, 120_000);
+
+  test("names what sync would refuse of the files the samples are titled with", async () => {
+    const samples = [
+      "apps/shop/akan.config.ts",
+      "apps/shop/native/kiosk",
+      "apps/shop/lib/order/order.service.ts",
+      "apps/<app>/anywhere.ts",
+      "apps/shop/later.ts",
+      "libs/pay/lib/order/note.md",
+    ].map((title) => sampleOf(title, "x"));
+    const refused = await DocsSampleLayout.check(samples);
+    expect(refused.map(({ sample }) => sample?.title).toSorted()).toEqual([
+      "apps/shop/later.ts",
+      "libs/pay/lib/order/note.md",
+    ]);
+    expect(refused[0]?.message).toStartWith("`akan sync` refuses ");
+  });
 
   test("reads a page's snippets with their constants, and the files a recipe shows in one block", () => {
     const page = [

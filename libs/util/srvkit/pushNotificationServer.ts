@@ -21,7 +21,7 @@ export type { PushNotificationMessage, PushNotificationSender, PushSenderKind, P
 // Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
 const titleMaxChars = 100;
-const fcmMaxBytes = 4_096;
+const payloadMaxBytes = 4_096;
 
 const webTtlSec = 86_400;
 const reasonMaxChars = 200;
@@ -224,21 +224,25 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
 
   //? A letter is at most four bytes and FCM's payload holds the body up to four times, so no step takes more of it than it
   //? must.
-  static #fitted<Payload>(message: PushNotificationMessage, payloadOf: (message: PushNotificationMessage) => Payload) {
+  static #fitted(message: PushNotificationMessage, payloadOf: (message: PushNotificationMessage) => object) {
     let { body } = message;
     for (;;) {
-      const payload = payloadOf({ ...message, body });
-      const excess = Buffer.byteLength(JSON.stringify(payload)) - fcmMaxBytes;
+      const fitted = { ...message, body };
+      const excess = Buffer.byteLength(JSON.stringify(payloadOf(fitted))) - payloadMaxBytes;
       const bodyChars = [...body].length;
-      if (excess <= 0 || bodyChars <= 1) return payload;
+      if (excess <= 0 || bodyChars <= 1) return fitted;
       body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 16)));
     }
   }
 
+  #fittedForApple(message: PushNotificationMessage) {
+    const resolved = PushNotificationServer.resolveMessage(message, this.#webOrigin());
+    return PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf(each));
+  }
+
   static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
-    return PushNotificationServer.#fitted(message, (fitted) =>
-      PushNotificationServer.#wholeFcmPayloadOf(fitted, options),
-    );
+    const payloadOf = (each: PushNotificationMessage) => PushNotificationServer.#wholeFcmPayloadOf(each, options);
+    return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
   }
 
   //? Google draws no buttons, so the app draws this one out of `data` alone, or the browser's worker, which has long
@@ -247,8 +251,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     message: PushNotificationMessage & { buttons: string },
     { isBrowser, ...options }: FcmPayloadOption & { isBrowser: boolean },
   ): FcmPayload {
-    return PushNotificationServer.#fitted(message, (fitted) => {
-      const whole = PushNotificationServer.#wholeFcmPayloadOf(fitted, options);
+    const payloadOf = (each: PushNotificationMessage): FcmPayload => {
+      const whole = PushNotificationServer.#wholeFcmPayloadOf(each, options);
       const { buttons } = message;
       const { title, body, imageUrl: image } = whole.notification;
       if (!isBrowser) {
@@ -268,7 +272,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       };
       const own = Object.entries(data ?? {}).filter(([key]) => !PushNotificationServer.#drawnKeys.has(key));
       return { data: { ...Object.fromEntries(own), ...drawn }, webpush: { headers } };
-    });
+    };
+    return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
   }
 
   #webOrigin() {
@@ -322,9 +327,10 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     fcmPayloadOf = (look: FcmPayloadOption): FcmPayload => PushNotificationServer.buildFcmPayload(message, look),
   ) {
     const { webIcon, webBadge } = this;
+    let forApple: PushNotificationMessage | undefined;
     return await this.#sendAll(targets, {
       fcm: () => fcmPayloadOf({ origin: this.#webOrigin(), webIcon, webBadge }),
-      apns: (client, token) => client.send(token, PushNotificationServer.resolveMessage(message, this.#webOrigin())),
+      apns: (client, token) => client.send(token, (forApple ??= this.#fittedForApple(message))),
       tag: message.tag,
     });
   }

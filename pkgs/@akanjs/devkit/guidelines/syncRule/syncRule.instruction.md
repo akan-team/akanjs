@@ -6,7 +6,7 @@ The layout `akan sync` holds an app or lib to, the files it writes, and the `pac
 ## Root Allowlists
 
 - App root files: `AGENTS.md`, `CLAUDE.md`, `akan.app.json`, `akan.baseline.json`, `akan.budget.json`,
-  `akan.config.ts`, `client.ts`, `main.ts`, `package.json`, `server.ts`, `tsconfig.json`;
+  `akan.config.ts`, `background.ts`, `client.ts`, `main.ts`, `package.json`, `server.ts`, `tsconfig.json`;
   folders: `.akan`, `common`, `env`, `lib`, `native`, `page`, `plugin`, `private`, `public`, `script`, `secrets`,
   `srvkit`, `ui`, `webkit`. A Capacitor-era `ios` / `android` / `mobile` folder or `capacitor.config.*` in an app root
   is refused as a leftover (native projects live under `dist/native/<app>/<target>`).

@@ -6,6 +6,7 @@ import { Logger, sleep } from "akanjs/common";
 import type * as cnst from "../lib/cnst";
 
 type UploadKey = Pick<cnst.FileUploadKey, "fileId" | "key" | "partSize" | "expiresAt">;
+type Upload = UploadKey & { url: string };
 
 /** What a native plugin answers with for a picked file or a photo. */
 export type NativeFile = Pick<PickedFile, "url" | "mime" | "size"> & { name?: string };
@@ -64,7 +65,7 @@ const sweepCopies = async ({ transfers, filesystem }: System) => {
 const sendFromSystem = async (
   system: System,
   file: File | NativeFile,
-  { fileId, key, partSize }: UploadKey,
+  { url, fileId, key, partSize }: Upload,
   options: SendFileOptions,
 ) => {
   const from = { base: "data", path: `${folder}/${fileId}` } as const;
@@ -73,7 +74,7 @@ const sendFromSystem = async (
     await copyForSystem(system, file, from.path);
     await system.transfers.upload({
       ...options,
-      url: partsUrl(),
+      url,
       from,
       form: { field: "part", fields: { fileId, key } },
       parts: { size: partSize, field: "index" },
@@ -85,29 +86,29 @@ const sendFromSystem = async (
   }
 };
 
-const sendPart = async (part: Blob, index: number, { fileId, key }: UploadKey) => {
+const sendPart = async (part: Blob, index: number, { url, fileId, key }: Upload) => {
   const form = new FormData();
   form.append("part", part, "part");
   for (const [name, value] of Object.entries({ fileId, key, index })) form.append(name, String(value));
-  return await globalThis.fetch(partsUrl(), { method: "POST", body: form }).then(
+  return await globalThis.fetch(url, { method: "POST", body: form }).then(
     ({ status }) => status,
     () => 0,
   );
 };
 
-const sendFromPage = async (file: Blob, key: UploadKey): Promise<boolean> => {
+const sendFromPage = async (file: Blob, upload: Upload): Promise<boolean> => {
   let pause = firstPauseMs;
-  for (let index = 0; index * key.partSize < file.size;) {
+  for (let index = 0; index * upload.partSize < file.size;) {
     //? Read before it is sent: a file that is gone from the disk fails here and not as a line that is down.
-    const part = await file.slice(index * key.partSize, (index + 1) * key.partSize).arrayBuffer();
-    const status = await sendPart(new Blob([part]), index, key);
+    const part = await file.slice(index * upload.partSize, (index + 1) * upload.partSize).arrayBuffer();
+    const status = await sendPart(new Blob([part]), index, upload);
     if (status >= 200 && status < 300) {
       index += 1;
       pause = firstPauseMs;
       continue;
     }
     const isWorthMore = status === 0 || [408, 425, 429].includes(status) || status >= 500;
-    if (!isWorthMore || key.expiresAt.isBefore(dayjs())) {
+    if (!isWorthMore || upload.expiresAt.isBefore(dayjs())) {
       Logger.warn(`Sending a file stopped at ${status}`);
       return false;
     }
@@ -127,11 +128,13 @@ export const sendFileParts = async (
   options: SendFileOptions = {},
   onNotSent?: () => void,
 ) => {
+  //? Before anything is awaited: neither the key nor the file is for a server the app moves to meanwhile.
+  const upload = { ...key, url: partsUrl() };
   const system = isNativeShell() ? await loadSystem() : null;
-  if (system) return await sendFromSystem(system, file, key, options);
+  if (system) return await sendFromSystem(system, file, upload, options);
   const blob =
     file instanceof Blob ? file : await globalThis.fetch(file.url).then(async (answer) => await answer.blob());
-  void sendFromPage(blob, key)
+  void sendFromPage(blob, upload)
     .catch((error) => Logger.warn(`Sending a file stopped: ${String(error)}`))
     .then((isSent) => isSent || onNotSent?.());
 };

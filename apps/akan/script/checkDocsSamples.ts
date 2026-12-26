@@ -1,4 +1,5 @@
 import path from "node:path";
+import { DocsSampleLayout } from "./docsSampleLayout";
 import { type DocsSample, DocsSamples, repoRoot, ts } from "./docsSamples";
 
 interface FacetExport {
@@ -32,7 +33,9 @@ const configTypes = ["AppConfig", "LibConfig", "WorkspaceConfig"];
 const sampleDir = path.join(repoRoot, "__docsSamples__");
 
 //? With an app's own modules read as `any`, most codes only say what a sample left out. These still mean a mistake.
-const telling = new Set([2305, 2307, 2322, 2345, 2353, 2554, 2555, 2613, 2614, 2724, 2739, 2740, 2741, 2820, 17001]);
+const telling = new Set([
+  2305, 2307, 2322, 2345, 2353, 2554, 2555, 2561, 2613, 2614, 2724, 2739, 2740, 2741, 2820, 17001,
+]);
 
 //? What the checker says of a class built on such an `any`, whatever the sample wrote.
 const appNoise = [/BuildEndpoint<any>/, /to (parameter of )?type 'never'/, /^Argument of type 'unknown'/];
@@ -48,6 +51,10 @@ const wrappers: ((code: string) => string)[] = [
   (code) => `const __sample = <>\n${code}\n</>;`,
   (code) => `const __sample = <div\n${code}\n/>;`,
 ];
+
+//? A piece of a config is held to the config's type: as a plain object it could name a setting that does not exist.
+const configPiece = (code: string) =>
+  `const __sample: import("akanjs").AppConfig = {\n${code.replace(/([^,\s])\s*$/, "$1,")}\n};`;
 
 export class CheckDocsSamples {
   readonly #options: ts.CompilerOptions;
@@ -107,7 +114,8 @@ export class CheckDocsSamples {
     const { imports, body } = CheckDocsSamples.#splitImports(code);
     const isPlainTs = sample.title.endsWith(".ts");
     //? A class body takes `export const name() {}` without a syntax error, so what exports is read as a whole file only.
-    const fitting = /^export /m.test(body) ? wrappers.slice(0, 1) : wrappers;
+    const isConfigPiece = /(^|\/)akan\.config\.ts$/.test(sample.title) && /^\w+:/.test(body.trim());
+    const fitting = isConfigPiece ? [configPiece] : /^export /m.test(body) ? wrappers.slice(0, 1) : wrappers;
     for (const kind of isPlainTs ? [ts.ScriptKind.TS, ts.ScriptKind.TSX] : [ts.ScriptKind.TSX, ts.ScriptKind.TS])
       for (const wrap of fitting) {
         const text = `${imports}${wrap(body)}`;
@@ -208,8 +216,14 @@ export class CheckDocsSamples {
   }
 
   static async run() {
-    const samples = (await DocsSamples.read()).filter(DocsSamples.isTypeScript);
+    const all = await DocsSamples.read();
+    const samples = all.filter(DocsSamples.isTypeScript);
     const { checked, findings } = new CheckDocsSamples().check(samples);
+    for (const { sample, message } of await DocsSampleLayout.check(all))
+      findings.push({
+        where: sample ? `${sample.file}:${sample.line} [${sample.title}]` : "a sample's title",
+        message,
+      });
     for (const { where, message } of findings) console.info(`${where}\n    ${message}`);
     console.info(`\n${samples.length} samples · ${checked} typechecked · ${findings.length} finding(s)`);
     if (findings.length > 0) process.exit(1);
