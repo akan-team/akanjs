@@ -114,7 +114,7 @@ export class ChunkMergePlan {
     plan.#joinNear();
     return [...plan.#groups]
       .filter(({ members }) => members.length > 1)
-      .map(({ members }) => members.flatMap((place) => plan.#candidates[place]?.chunk ?? []));
+      .map(({ members }) => members.toSorted((a, b) => a - b).flatMap((place) => plan.#candidates[place]?.chunk ?? []));
   }
 
   static #outsideName(this: void, name: string): string {

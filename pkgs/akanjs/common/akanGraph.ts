@@ -1,3 +1,4 @@
+/** @internal */
 export type AkanGraphNodeKind =
   | "model"
   | "scalar"
@@ -14,16 +15,20 @@ export type AkanGraphNodeKind =
   | "internal"
   | "adaptor";
 
+/** @internal */
 export type AkanGraphEdgeKind = "field" | "guard" | "calls" | "fetches" | "uses" | "wraps" | "plugs" | "binds";
 
+/** @internal */
 export type AkanGraphChange = "added" | "removed" | "changed";
 
+/** @internal */
 export interface AkanGraphLocation {
   file: string;
   line: number;
   column: number;
 }
 
+/** @internal */
 export interface AkanGraphField {
   name: string;
   type: string | null;
@@ -36,6 +41,7 @@ export interface AkanGraphField {
   change?: AkanGraphChange;
 }
 
+/** @internal */
 export interface AkanGraphNode {
   id: string;
   kind: AkanGraphNodeKind;
@@ -53,6 +59,7 @@ export interface AkanGraphNode {
   change?: AkanGraphChange;
 }
 
+/** @internal */
 export interface AkanGraphEdge {
   from: string;
   to: string;
@@ -63,17 +70,20 @@ export interface AkanGraphEdge {
   change?: Exclude<AkanGraphChange, "changed">;
 }
 
+/** @internal */
 export interface AkanGraph {
   version: 1;
   nodes: AkanGraphNode[];
   edges: AkanGraphEdge[];
 }
 
+/** @internal */
 export interface AkanChangedFile {
   file: string;
   change: AkanGraphChange;
 }
 
+/** @internal */
 export interface AkanChangeMap extends AkanGraph {
   since: string;
   summary: { [change in AkanGraphChange]: number };

@@ -9,6 +9,7 @@ interface LayeredRoute<Render> {
   pageIncludesOwnLayout?: boolean;
 }
 
+/** @internal */
 export interface RouteLayer<Render> {
   /** The URL pattern down to this node; a route group adds nothing to it. */
   path: string;
@@ -25,6 +26,7 @@ export interface RouteLayer<Render> {
 
 //* Which layouts of a route tree render as root layouts, around the page stack, and which render with each page. The
 //* SSR route tree and the CSR route table both read it, so a page gets the same layouts on either side.
+/** @internal */
 export class RouteLayering {
   static readonly #group = /^\/\(.*\)$/;
 

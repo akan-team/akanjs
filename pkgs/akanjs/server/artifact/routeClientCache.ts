@@ -4,7 +4,7 @@ import type { ClientManifest } from "./clientManifest";
 import type { BuildRouteClientResult } from "./ipcTypes";
 import type { RoutesManifest } from "./routesManifestStore";
 
-/** One HMR generation's merged route builds; render from a `snapshot()`, which an invalidate cannot mutate. */
+/** @internal One HMR generation's merged route builds; render from a `snapshot()`, which an invalidate cannot mutate. */
 export interface MergedManifest {
   generation: number;
   clientManifest: ClientManifest;
@@ -28,6 +28,7 @@ interface RouteClientCacheOptions {
 }
 
 type PendingBuild = { generation: number; promise: Promise<BuildRouteClientResult> };
+/** @internal */
 export interface InvalidateClientEntriesOptions {
   routePredicate: (routeId: string) => boolean;
   staleEntries: Iterable<string>;
@@ -46,6 +47,7 @@ interface Invalidation {
   batch?: number;
 }
 
+/** @internal */
 export class RouteClientCache {
   static readonly #minEnsureAttempts = 3;
   static readonly #ensureBudgetMs = 15_000;

@@ -30,6 +30,7 @@ enableMapSet();
 type StoreStateRecord = Record<string, unknown>;
 type Slices = { [refName: string]: { [suffix: string]: SerializedSlice } };
 
+/** @internal */
 export type ReactAPI = {
   useSyncExternalStore: <T>(
     subscribe: (onStoreChange: () => void) => () => void,
@@ -46,6 +47,12 @@ const producedFrom = (prev: StoreStateRecord, updater: (draft: StoreStateRecord)
   for (const key of Object.keys(produced)) if (!Object.is(produced[key], prev[key])) changedKeys.add(key);
   for (const key of Object.keys(prev)) if (!(key in produced)) changedKeys.add(key);
   return [{ ...produced }, changedKeys] as const;
+};
+
+const formRefNameOf = (key: string) => {
+  if (!key.endsWith("Form")) return null;
+  const refName = key.slice(0, -"Form".length);
+  return ConstantRegistry.database.has(refName) ? refName : null;
 };
 
 export class StoreInstance {
@@ -120,6 +127,10 @@ export class StoreInstance {
     [flushDraftsKey]: () => this.flushDrafts(),
     [openedFormsKey]: this.#persistence.openedForms,
   });
+
+  /** Whether a form holds what nobody saved yet, which the page shell asks before a new document takes it. */
+  hasChangedForm = () =>
+    [...this.#persistence.openedForms].some(([key, opened]) => opened.changedIn(this.#state[key] ?? {}).length);
 
   subscribe = (listener: () => void) => {
     this.#listeners.add(listener);
@@ -420,12 +431,6 @@ export class StoreInstance {
     return next;
   }
 
-  static #formRefNameOf(key: string) {
-    if (!key.endsWith("Form")) return null;
-    const refName = key.slice(0, -"Form".length);
-    return ConstantRegistry.database.has(refName) ? refName : null;
-  }
-
   #mergeActions(actions: { [key: string]: StoreAction }) {
     for (const [k, method] of Object.entries(actions)) {
       if (!this.#built.takeAction(k, method)) continue;
@@ -439,7 +444,7 @@ export class StoreInstance {
     for (const k of keys) {
       if (typeof this.#state[k] !== "function") {
         // Subscribing a `<model>Form` publishes its fill tool: the component that shows the form opts it in.
-        const formRefName = StoreInstance.#formRefNameOf(k);
+        const formRefName = formRefNameOf(k);
         //? Made again only for a key whose model was registered since: its form has tools to publish now.
         if (!Object.hasOwn(this.use, k) || (formRefName && !this.#built.hasFormUse(k))) {
           this.use[k] = formRefName

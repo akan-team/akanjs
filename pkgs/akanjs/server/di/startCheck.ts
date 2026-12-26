@@ -2,7 +2,7 @@ import type { DatabaseMode } from "akanjs";
 import { INJECT_META } from "akanjs/base";
 import { modelNames } from "akanjs/common";
 import type { AdaptorCls, InjectInfo, ServiceCls } from "akanjs/service";
-import { declaredIndexRefusal } from "../../service/predefinedAdaptor/sql/declaredIndexRefusal";
+import { declaredIndexRefusal, declaredIndexWarning } from "../../service/predefinedAdaptor/sql/declaredIndexRefusal";
 import type { DatabaseModule, ServiceModule } from "../akanLib";
 import type { CascadeRunner } from "../resolver";
 import { modelSchemaOf } from "../resolver/modelSchema";
@@ -13,6 +13,8 @@ export interface StartProblem {
   message: string;
   /** The module and the layer that declare what is refused; absent when no one module does. */
   source?: { refName: string; layer: "constant" | "document" | "service" | "signal" };
+  /** The start takes it, and a write may fail for it later. */
+  isWarning?: boolean;
 }
 
 export interface StartCheckProps {
@@ -27,9 +29,9 @@ export interface StartCheckProps {
 type InjectSource = { [INJECT_META]?: unknown };
 
 /**
- * What a boot would refuse, found without booting: nothing is constructed, no `onInit` runs and no `use` is read, so
- * it opens no database, port or outside service. A value only the running app knows (a missing `use`, an env key) stays
- * for the boot to report.
+ * What a boot would refuse or warn of, found without booting: nothing is constructed, no `onInit` runs and no `use` is
+ * read, so it opens no database, port or outside service. A value only the running app knows (a missing `use`, an env
+ * key) stays for the boot to report.
  */
 export class StartCheck {
   readonly #props: StartCheckProps;
@@ -66,13 +68,16 @@ export class StartCheck {
   }
 
   async #indexes(): Promise<StartProblem[]> {
-    const refusals = await Promise.all(
+    const problems = await Promise.all(
       [...this.#props.database].map(async ([refName, { constant, database }]): Promise<StartProblem | null> => {
-        const message = await declaredIndexRefusal(database, modelSchemaOf(constant, database), this.#props.modes);
-        return message ? { message, source: { refName, layer: "document" } } : null;
+        const declared = [database, modelSchemaOf(constant, database), this.#props.modes] as const;
+        const message = await declaredIndexRefusal(...declared);
+        if (message) return { message, source: { refName, layer: "document" } };
+        const warning = declaredIndexWarning(...declared);
+        return warning ? { message: warning, source: { refName, layer: "constant" }, isWarning: true } : null;
       }),
     );
-    return refusals.filter((refusal) => refusal !== null);
+    return problems.filter((problem) => problem !== null);
   }
 
   #injections(): StartProblem[] {

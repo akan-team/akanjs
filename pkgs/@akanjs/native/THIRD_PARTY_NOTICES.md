@@ -77,7 +77,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [memchr](https://github.com/BurntSushi/memchr) | 2.8.3 | Unlicense OR MIT |  |  | ✓ |
 | [memoffset](https://github.com/Gilnaa/memoffset) | 0.9.1 | MIT |  |  | ✓ |
 | [num-conv](https://github.com/jhpratt/num-conv) | 0.2.2 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
-| [objc2](https://github.com/madsmtm/objc2) | 0.6.4 | MIT | ✓ |  |  |
+| [objc2](https://github.com/madsmtm/objc2) | 0.6.5 | MIT | ✓ |  |  |
 | [objc2-app-kit](https://github.com/madsmtm/objc2) | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ✓ |  |  |
 | [objc2-core-foundation](https://github.com/madsmtm/objc2) | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ✓ |  |  |
 | [objc2-encode](https://github.com/madsmtm/objc2) | 4.1.0 | MIT | ✓ |  |  |
@@ -103,7 +103,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [soup3](https://gitlab.gnome.org/World/Rust/soup3-rs) | 0.5.0 | MIT |  |  | ✓ |
 | [soup3-sys](https://gitlab.gnome.org/World/Rust/soup3-rs) | 0.5.0 | MIT |  |  | ✓ |
 | [stable_deref_trait](https://github.com/storyyeller/stable_deref_trait) | 1.2.1 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
-| [tao](https://github.com/tauri-apps/tao) | 0.37.0 | Apache-2.0 | ✓ | ✓ | ✓ |
+| [tao](https://github.com/tauri-apps/tao) | 0.37.3 | Apache-2.0 | ✓ | ✓ | ✓ |
 | [thiserror](https://github.com/dtolnay/thiserror) | 1.0.69 | MIT OR Apache-2.0 |  |  | ✓ |
 | [thiserror](https://github.com/dtolnay/thiserror) | 2.0.21 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [time](https://github.com/time-rs/time) | 0.3.55 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |

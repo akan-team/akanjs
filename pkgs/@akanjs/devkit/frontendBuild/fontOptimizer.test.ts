@@ -176,6 +176,16 @@ describe("FontOptimizer cache", () => {
     expect((await Bun.file(indexPath).json())[field]).toBe(index[field]);
   });
 
+  test("is neither read nor written by a production build, which removes its last output first", async () => {
+    const { app, cwdPath, root, reusedCount } = await makeApp(layoutWith());
+    const target = BuildTarget.production(app);
+    await optimize(app, target);
+    await optimize(app, target);
+    expect(reusedCount()).toBe(0);
+    for (const dir of [cwdPath, path.join(root, "dist")])
+      expect(await Array.fromAsync(new Bun.Glob("**/fontCache.json").scan({ cwd: dir, dot: true }))).toEqual([]);
+  });
+
   test("resubsets when the lockfile changes, since a font tool version may have moved", async () => {
     const { app, root, reusedCount } = await makeApp(layoutWith());
     await writeFile(path.join(root, "bun.lock"), '{ "lockfileVersion": 1 }\n');
@@ -379,6 +389,19 @@ describe("FontOptimizer discovery", () => {
     expect(result.files).toHaveLength(1);
     expect(result.css).toContain("@font-face");
     expect(warnings).toEqual([]);
+  });
+
+  test("lists fonts in the order of the pages, whichever file is read first", async () => {
+    const { app, cwdPath } = await makeApp(layoutWith());
+    const named = (name: string, padding: number) =>
+      `${"// long\n".repeat(padding)}${layoutWith().replace('name: "Assistant"', `name: "${name}"`)}`;
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), named("First", 400_000));
+    await writeFile(path.join(cwdPath, "page/more.tsx"), named("Second", 0));
+    app.getPageKeys = async () => ["./_layout.tsx", "./more.tsx"];
+
+    const fonts = await new FontOptimizer(app, BuildTarget.dev(app)).discoverFonts();
+
+    expect(fonts.map((font) => font.name)).toEqual(["First", "Second"]);
   });
 
   test("keeps reading the legacy fonts export", async () => {

@@ -38,6 +38,7 @@ export interface SubscribeRateSetting {
 type ResolvedBudget = Required<RateLimitBudget>;
 type WindowBudget = Omit<ResolvedBudget, "by">;
 
+/** @internal */
 export class EndpointRateLimit {
   static readonly #logger = new Logger("EndpointRateLimit");
   static readonly #defaultWindowMs = 60_000;

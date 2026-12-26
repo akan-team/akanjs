@@ -60,6 +60,7 @@ describe("MigrationCommand", () => {
     expect(usage(["rollback", "x", "--param", "a=1"])).toBe("usage");
     expect(usage(["list", "--actor", "u1"])).toBe("usage");
     expect(usage(["indexes", "x"])).toBe("usage");
+    expect(usage(["check", "task"])).toBe("usage");
     expect(usage(["indexes", "--actor", "u1"])).toBe("usage");
     expect(usage(["prune-indexes", "searchConf_scope"])).toBe("usage");
   });
@@ -116,6 +117,14 @@ describe("MigrationCommand", () => {
       failed: [failed],
     });
     expect(MigrationCommand.exitCode(result)).toBe(1);
+  });
+
+  test("says how many rows lack each required field", () => {
+    const render = (fields: unknown[]) => MigrationCommand.render({ ok: true, action: "check", fields }, false);
+    expect(render([])).toBe("Every stored row holds a value in each field this release requires");
+    expect(render([{ table: "task", field: "heading", missing: 1204, rows: 1300 }])).toBe(
+      "Rows with no value in a field this release requires, which it reads as empty:\ntask.heading  1204 of 1300",
+    );
   });
 
   test("lists the indexes an earlier release left for a person to read, unique ones marked", () => {

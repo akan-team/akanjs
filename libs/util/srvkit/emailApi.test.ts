@@ -305,6 +305,32 @@ describe("EmailApi on the wire", () => {
     expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnanswered: false });
   });
 
+  it("counts in the metrics how the mail server answered", async () => {
+    const { __akanMetricRegistry: registry } = process as unknown as {
+      __akanMetricRegistry: {
+        snapshot: () => { name: string; samples: { labels: Record<string, string>; value: number }[] }[];
+      };
+    };
+    const countsOf = () => {
+      const samples = registry.snapshot().find(({ name }) => name === "akan_outside_calls_total")?.samples ?? [];
+      const mails = samples.filter(({ labels }) => labels.service === "mail");
+      return ["ok", "failed", "timeout"].map(
+        (outcome) => mails.find(({ labels }) => labels.outcome === outcome)?.value ?? 0,
+      );
+    };
+    const mail = { to: "ann@client.test", subject: "s", html };
+    for (const [replyTo, added] of [
+      [() => undefined, [1, 0, 0]],
+      [(line: string) => (line === "BODY" ? "554 refused" : undefined), [0, 1, 0]],
+      [() => null, [0, 0, 1]],
+    ] as const) {
+      const { port } = await smtpStandIn(replyTo);
+      const before = countsOf();
+      await apiOn(port).api.sendMail(mail);
+      expect(countsOf().map((count, idx) => count - (before[idx] ?? 0))).toEqual([...added]);
+    }
+  });
+
   it("names the recipients the server refused, and writes no address of theirs in the log", async () => {
     const refuseNo = (line: string) =>
       /^RCPT TO:<(no|gone)/.test(line) ? `550 no such user ${line.slice(9, -1)}` : undefined;

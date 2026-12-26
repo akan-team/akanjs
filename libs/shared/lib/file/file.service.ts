@@ -1,4 +1,9 @@
-import type { AddFileFromUriOptions, ResolvedOAuthOptions, SaveImageFromUriOptions } from "@libs/shared/srvkit";
+import {
+  type AddFileFromUriOptions,
+  FileHolders,
+  type ResolvedOAuthOptions,
+  type SaveImageFromUriOptions,
+} from "@libs/shared/srvkit";
 import {
   createOpaqueToken,
   FileManager,
@@ -14,7 +19,7 @@ import { dayjs, getApiPrefix } from "akanjs/base";
 import { StoredFileUrl } from "akanjs/common";
 import { createDocumentId } from "akanjs/document";
 import type { LocalFile } from "akanjs/server";
-import { serve } from "akanjs/service";
+import { DatabaseAdaptorRole, serve } from "akanjs/service";
 
 import * as cnst from "../cnst";
 import * as db from "../db";
@@ -24,6 +29,7 @@ import type * as option from "../option";
 export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   storageApi: plug(StorageApi),
   ipfsApi: plug(IpfsApi),
+  database: plug(DatabaseAdaptorRole),
   oauthOption: use<ResolvedOAuthOptions>(),
   uploadPolicy: use<option.UploadPolicy>(),
   uploadTicketDirs: memory(Map, { of: String }),
@@ -38,6 +44,10 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   override async _postRemove(file: db.File) {
     await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
     return file;
+  }
+  /** Those of the files a live record names in a `File` field, whichever its model, each with that field: `banner.image`. */
+  async fieldsNaming(fileIds: string[]) {
+    return await new FileHolders(this.database).fieldsNaming(fileIds);
   }
   async failStaleUploads() {
     return await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
@@ -129,6 +139,9 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   //? Hands files uploaded before `uploader` was recorded to the person whose rows name them.
   async claimFiles(fileIds: string[], uploader: string) {
     await this.fileModel.claimUnowned([...new Set(fileIds)], uploader);
+  }
+  async listIdsOfOthers(fileIds: string[], uploader: string) {
+    return await this.fileModel.listIdsOfOthers([...new Set(fileIds)], uploader);
   }
   async listUnownedIds(fileIds: string[]) {
     return await this.fileModel.listUnownedIds([...new Set(fileIds)]);

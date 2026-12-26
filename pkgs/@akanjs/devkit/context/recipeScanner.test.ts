@@ -131,6 +131,9 @@ describe("findInlineRecipeDuplicates", () => {
 
   test("does not flag a className that consumes the recipe", () => {
     expect(hits(EIGHT, `<div className={cardRecipe({}, "w-full")} />`)).toEqual([]);
+    const extra = "flex rounded-box border border-border bg-card p-4";
+    expect(hits(EIGHT, `<button className={cn("w-full", buttonRecipe({}, "${extra}"))} />`)).toEqual([]);
+    expect(hits(EIGHT, `<button className={cn("${extra}", buttonRecipe({}, "w-full"))} />`)).toEqual(["cardRecipe"]);
   });
 });
 

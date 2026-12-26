@@ -2,33 +2,40 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { RouteSeedMatcher } from "./routeSeedMatcher";
 
+/** @internal */
 export interface RouteSeedEntry {
   routeId: string;
   pattern: string;
   seeds: string[];
 }
 
+/** @internal */
 export interface RouteSeedIndex {
   entries: RouteSeedEntry[];
   globalLayoutFiles: string[];
 }
 
+/** @internal */
 export interface MatchedRoute {
   entry: RouteSeedEntry;
   params: Record<string, string>;
 }
 
+/** @internal */
 export type SerializedRouteSeedEntry = Pick<RouteSeedEntry, "routeId"> &
   Partial<Pick<RouteSeedEntry, "pattern" | "seeds">>;
 
+/** @internal */
 export interface SerializedRouteSeedIndex {
   entries: SerializedRouteSeedEntry[];
   globalLayoutFiles?: string[];
 }
 
+/** @internal */
 export const ROUTE_SEED_INDEX_JSON = "route-seed-index.json";
 
 // Built by devkit's `routeSeedIndex.ts` at build time; computing it in-process (Function#toString) drifted from it.
+/** @internal */
 export class RouteSeedIndexStore {
   static async load(artifactDir: string): Promise<RouteSeedIndex> {
     const absPath = path.join(path.resolve(artifactDir), ROUTE_SEED_INDEX_JSON);

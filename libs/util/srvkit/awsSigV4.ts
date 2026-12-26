@@ -29,7 +29,14 @@ export class AwsSigV4 {
     return now.toISOString().replace(/[-:]|\.\d{3}/g, "");
   }
 
-  //? `query` is taken as already canonical (sorted, RFC 3986 encoded); the callers here send none.
+  static queryOf(params: URLSearchParams) {
+    return [...params]
+      .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+      .sort()
+      .join("&");
+  }
+
+  //? `query` is taken as already canonical (sorted, RFC 3986 encoded), as `queryOf` writes it.
   static sign({
     method,
     host,
@@ -46,8 +53,9 @@ export class AwsSigV4 {
     const amzDate = AwsSigV4.stampOf(now);
     const day = amzDate.slice(0, 8);
     const payloadHash = AwsSigV4.#hash(body);
-    //? S3 refuses a request without x-amz-content-sha256 and checks it against the payload hash signed below.
-    const payload = service === "s3" ? { "x-amz-content-sha256": payloadHash } : {};
+    //? S3 refuses a request without x-amz-content-sha256 and checks it against the payload hash signed below; AWS's own
+    //? CloudFront client sends it too.
+    const payload = ["s3", "cloudfront"].includes(service) ? { "x-amz-content-sha256": payloadHash } : {};
     const signed: Record<string, string> = Object.fromEntries(
       Object.entries({ ...headers, ...payload, host, "x-amz-date": amzDate }).map(([name, value]) => [
         name.toLowerCase(),

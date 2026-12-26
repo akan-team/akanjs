@@ -1,12 +1,12 @@
 import { trimSlashes } from "akanjs/common";
 
-/** Where an SSR document links its root layout's `.manifest()`; the server answers it from that layout. */
+/** @internal Where an SSR document links its root layout's `.manifest()`; the server answers it from that layout. */
 export const webManifestHref = (basePath?: string | null) =>
   basePath ? `/${basePath}/manifest.webmanifest` : "/manifest.webmanifest";
 
 const trimBasePath = (value: string) => trimSlashes(value.trim());
 
-/** The basePath a `/manifest.webmanifest` request asks for: by a visible prefix, else by the request's basePath. */
+/** @internal The basePath a `/manifest.webmanifest` request asks for: by a visible prefix, else by the request's basePath. */
 export const getWebManifestBasePath = (
   pathname: string,
   basePaths: readonly string[],
@@ -24,7 +24,7 @@ const camelToSnake = (key: string) => key.replace(/[A-Z]/g, (match) => `_${match
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   Object.prototype.toString.call(value) === "[object Object]";
 
-/** A `.manifest()` object in the browser's own snake_case keys, at every depth. */
+/** @internal A `.manifest()` object in the browser's own snake_case keys, at every depth. */
 export const toManifestJson = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(toManifestJson);
   if (!isPlainObject(value)) return value;

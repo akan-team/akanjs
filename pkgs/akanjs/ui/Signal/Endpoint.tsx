@@ -59,7 +59,7 @@ export const EndpointCollapse = ({
           <div className="flex flex-wrap items-center gap-2">
             {badge}
             <span className="font-mono text-sm font-medium break-all">{title}</span>
-            <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            <span className="ms-auto flex flex-wrap items-center gap-1.5">
               {guardsOf(endpoint).map((guard) => (
                 <span className={getGuardBadgeClassName(guard)} key={guard}>
                   {guard}
@@ -68,7 +68,7 @@ export const EndpointCollapse = ({
               {extraBadge}
             </span>
           </div>
-          {label ? <div className="text-sm text-foreground/55">{label}</div> : null}
+          {label ? <div className="text-sm text-foreground/60">{label}</div> : null}
         </div>
       }
     >

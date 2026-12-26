@@ -1,10 +1,9 @@
 import "../../test/registerDom";
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { TransformStream } from "node:stream/web";
-import { act, type ComponentType } from "react";
+import { act } from "react";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { TranslatorState } from "../../client/translatorState";
-import { lazy } from "../../webkit/lazy";
 import { chunkServedAgain, claimEmptiedPageReload } from "./rscClientChunks";
 import { RscEmptiedPage } from "./rscEmptiedPage";
 
@@ -25,8 +24,10 @@ const until = async (isDone: () => boolean, ms: number) => {
   for (const end = Date.now() + ms; Date.now() < end && !isDone();) await sleep(25);
 };
 const open = async (path: string) => {
-  const Lazy = lazy<{ default: ComponentType }>(() => Promise.reject(failure));
-  Object.assign(globalThis, { __webpack_require__: Object.assign(() => ({ Host: () => <Lazy /> }), { u: () => "" }) });
+  const Broken = () => {
+    throw failure;
+  };
+  Object.assign(globalThis, { __webpack_require__: Object.assign(() => ({ Host: Broken }), { u: () => "" }) });
   await globalThis.__AKAN_RSC_NAVIGATE__?.(path);
 };
 
@@ -89,6 +90,7 @@ describe("rscClient page an uncaught error emptied because a script did not arri
   test("waits while the server is away and reloads once it serves the script again", async () => {
     failure = new TypeError(`Failed to fetch dynamically imported module: ${late}`);
     answers = [502, "unanswered", 200];
+    globalThis.__AKAN_ASK_RELOAD__ = () => true;
 
     await open("/blank");
     await until(() => probes.length >= 2, 6_000);

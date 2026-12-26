@@ -91,11 +91,14 @@ export declare class ServedMcpCatalogue {
 
 export type Settled<T> = Exclude<Awaited<T>, false | null | undefined>;
 
+/** @internal */
 export declare class SignalSandbox {
     static isLive(): boolean;
     static install(): void;
     static envOf<T>(value: T): T;
     static calls(): readonly OutboundCall[];
+    static forgetCalls(): void;
+    static replyOf(request: Request): Promise<Response | null>;
     static stub(match: OutboundMatch, reply: OutboundReply): () => void;
 }
 
@@ -176,10 +179,13 @@ export declare const getScheduledJobs: () => import("akanjs/server").ScheduledJo
 
 export declare const getServedMcpCatalogue: (options?: McpCatalogueOptions) => Promise<ServedMcpCatalogue>;
 
+/** @internal */
 export declare const getSignalTestContext: <Fetch = FetchProxy>() => SignalTestContext<Fetch>;
 
+/** @internal */
 export declare const getSignalTestFetch: <Fetch = FetchProxy>() => Fetch;
 
+/** @internal */
 export declare const hasSignalTestContext: () => boolean;
 
 export declare const joined: <Leave extends () => unknown>(subscribe: (policy: RoomPolicy) => Leave, timeoutMs?: number) => Promise<Leave>;
@@ -204,6 +210,7 @@ export declare const sample: Chance.Chance & {
 
 export declare const sampleOf: <Model, FieldObj extends FieldObject>(modelRef: ConstantCls<Model, FieldObj>) => SampleOf<Model>;
 
+/** @internal */
 export declare const setupSignalTestTarget: <Fetch = FetchProxy>({ type, name, libNames, }?: {
     type?: "app" | "lib";
     name?: string;
@@ -212,6 +219,7 @@ export declare const setupSignalTestTarget: <Fetch = FetchProxy>({ type, name, l
 
 export declare const stubOutbound: (match: OutboundMatch, reply: OutboundReply) => () => void;
 
+/** @internal */
 export declare const terminateSignalTestContext: () => Promise<void>;
 
 export declare const until: <T>(read: () => T, timeoutMs?: number, intervalMs?: number) => Promise<Settled<T>>;

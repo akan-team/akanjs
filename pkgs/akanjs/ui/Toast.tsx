@@ -11,7 +11,7 @@ export interface ToastMessage {
   key: string;
   type: ToastType;
   content: ReactNode;
-  /** Seconds shown before the exit starts. */
+  /** Seconds shown before the exit starts; 0 or less for one that stays until it is closed. */
   duration: number;
   /** The exit started: play the leave animation, then call `onClosed`. */
   leaving: boolean;
@@ -58,7 +58,8 @@ export const DefaultToastItem = ({ className, message, onClose, onClosed }: Toas
     >
       <div
         className={cn(
-          "flex w-full items-start gap-3 rounded-box border bg-popover/95 p-3 text-popover-foreground shadow-lg backdrop-blur-sm",
+          "flex w-full items-start gap-3 rounded-box border p-3 text-popover-foreground shadow-lg",
+          message.duration > 0 ? "bg-popover/95 backdrop-blur-sm" : "bg-popover",
           tone.card,
         )}
       >
@@ -68,7 +69,7 @@ export const DefaultToastItem = ({ className, message, onClose, onClosed }: Toas
         <span className="min-w-0 flex-1 self-center text-sm leading-snug break-words">{message.content}</span>
         <button
           aria-label={l("base.close")}
-          className="-mr-1 shrink-0 self-center rounded-full p-1 text-foreground/30 transition-colors hover:text-foreground/70"
+          className="-me-1 shrink-0 self-center rounded-full p-1 text-foreground/60 transition-colors hover:text-foreground/70"
           onClick={onClose}
           type="button"
         >

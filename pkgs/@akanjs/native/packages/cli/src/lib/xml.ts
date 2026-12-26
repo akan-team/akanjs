@@ -7,6 +7,8 @@ export interface XmlElement {
   /** In source order; names keep their prefix ("android:name"). */
   attrs: [name: string, value: string][];
   children: XmlElement[];
+  /** Of an element without children: what it holds, when that is more than white space. */
+  text?: string;
 }
 
 export const unescapeXml = (text: string) =>
@@ -27,18 +29,28 @@ export const unescapeXml = (text: string) =>
 export const escapeXml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Parses a document's root element. Text between elements is ignored (manifests have none that matters). */
+const textIn = (source: string) =>
+  source
+    .split(/<!--[\s\S]*?-->|(<!\[CDATA\[[\s\S]*?\]\]>)/)
+    .map((part = "") => (part.startsWith("<![CDATA[") ? part.slice(9, -3) : unescapeXml(part)))
+    .join("")
+    .trim();
+
+/** Parses a document's root element. Text beside child elements is ignored (manifests and POMs have none that matters). */
 export function parseXml(source: string): XmlElement {
   const tag =
-    /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+    /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
   const stack: XmlElement[] = [];
   let root: XmlElement | null = null;
+  let opened = 0;
   for (let m = tag.exec(source); m; m = tag.exec(source)) {
     const [, closing, name, attrText, selfClosing] = m;
     if (name === undefined) continue;
     if (closing) {
       const open = stack.pop();
       if (!open || open.name !== name) throw new Error(`XML: </${name}> does not close <${open?.name ?? "nothing"}>`);
+      const text = open.children.length ? "" : textIn(source.slice(opened, m.index));
+      if (text) open.text = text;
       continue;
     }
     const attrs: [string, string][] = [...attrText!.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((a) => [
@@ -49,7 +61,9 @@ export function parseXml(source: string): XmlElement {
     if (stack.length) stack[stack.length - 1]!.children.push(element);
     else if (!root) root = element;
     else throw new Error("XML: more than one root element");
-    if (!selfClosing) stack.push(element);
+    if (selfClosing) continue;
+    stack.push(element);
+    opened = tag.lastIndex;
   }
   if (stack.length) throw new Error(`XML: <${stack[stack.length - 1]!.name}> is not closed`);
   if (!root) throw new Error("XML: no element");

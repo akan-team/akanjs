@@ -81,14 +81,7 @@ export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProp
     .desc("Turn push notifications on or off for this device.")
     .arg("on", Boolean)
     .exec(toggle);
-  return (
-    <Switch
-      className={className}
-      aria-label={l.trans({ en: "Push notifications", ko: "푸시 알림" })}
-      checked={checked}
-      onChange={toggle}
-    />
-  );
+  return <Switch className={className} aria-label={l("user.pushNotifications")} checked={checked} onChange={toggle} />;
 };
 
 interface AdminFieldProps {

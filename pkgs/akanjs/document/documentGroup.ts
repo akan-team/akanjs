@@ -12,7 +12,9 @@ export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
 
 export interface GroupDay<Raw = any> {
   of: GroupDateKey<Raw>;
-  /** Minutes the calendar is ahead of UTC: 540 in Seoul. A zone that moves its clocks needs a query for each half. */
+  /** The zone whose midnights cut the days, by IANA name: `"Europe/Paris"`. UTC when neither this nor `utcOffset` is given. */
+  timeZone?: string;
+  /** Minutes the calendar is ahead of UTC all year, instead of a zone: 540 in Seoul. */
   utcOffset?: number;
 }
 

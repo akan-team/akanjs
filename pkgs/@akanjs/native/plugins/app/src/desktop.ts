@@ -39,18 +39,23 @@ export default defineDesktopPlugin<AppApi, AppEvents>({
     });
   },
   methods: {
-    getInfo: (_args, ctx) => ({
-      id: ctx.app.id,
-      name: ctx.app.name,
-      version: ctx.app.version,
-      build: ctx.app.build ?? 1,
-    }),
+    getInfo: (_args, ctx) => {
+      const replacedBy = ctx.replacedBy();
+      return {
+        id: ctx.app.id,
+        name: ctx.app.name,
+        version: ctx.app.version,
+        build: ctx.app.build ?? 1,
+        ...(ctx.app.packagedAs ? { packagedAs: ctx.app.packagedAs } : {}),
+        ...(replacedBy ? { replacedBy } : {}),
+      };
+    },
     getLaunchUrl: () => ({ url: launchUrl }),
     exit: (_args, ctx) => {
       setTimeout(() => ctx.quit(0), 50); // answer the call first
     },
     relaunch: async (_args, ctx) => {
-      await relaunchAfterExit(appLauncher());
+      await relaunchAfterExit(appLauncher(), [], { msix: ctx.app.packagedAs === "msix" });
       setTimeout(() => ctx.quit(0), 50);
     },
     answerBeforeQuit: (args, ctx) => quitVeto.answer(args, ctx.window),

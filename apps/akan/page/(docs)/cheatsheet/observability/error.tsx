@@ -267,8 +267,8 @@ export default page()
       {
         name: "kind",
         desc: l.trans({
-          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled one.",
-          ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, 처리되지 않은 rejection의 `rejection`입니다.",
+          en: "React's `uncaught`, `caught` and `recoverable`, `window.onerror`'s `error`, `rejection`, or a native app's last `crash`.",
+          ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, `rejection`, 네이티브 앱의 지난 실행이 죽은 `crash`입니다.",
         }),
       },
       {
@@ -295,8 +295,8 @@ export default page()
       {
         name: "shell",
         desc: l.trans({
-          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error` instead of `Browser error`.",
-          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Browser error` 대신 `Native <shell> page error`로 기록합니다.",
+          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`, by name and message alone: the frames are in `stack`.",
+          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Native <shell> page error`로, 크래시는 `Native <shell> app error`로 기록합니다. 로그에는 이름과 메시지만 남고, 프레임은 `stack`에 있습니다.",
         }),
       },
     ];
@@ -582,13 +582,13 @@ export class Order extends by(cnst.Order) {
               className="w-full"
               title="apps/myapp/lib/order/order.service.ts"
               code={`async addItem(orderId: string, productId: string, quantity: number) {
-  const order = await this.getOrder(orderId);
-  if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
-
   const product = await this.productService.loadProduct(productId);
   if (!product) throw new Err.NotFound("order.error.productNotFound");
 
-  return await order.addItem(product, quantity).save({ refuseOverwrite: true });
+  return await this.changeOrder(orderId, (order) => {
+    if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
+    return order.addItem(product, quantity);
+  });
 }`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
@@ -1224,19 +1224,58 @@ export const option = new AkanOption<ModulesOptions>()
                 en: (
                   <span>
                     A native app's page loads from <code>app://localhost</code> (iOS, macOS, Linux) or{" "}
-                    <code>https://app.localhost</code> (Android, Windows), so it starts without an id. At its first{" "}
-                    <code>window.onerror</code> or unhandled rejection, which covers React's uncaught and recoverable
-                    errors and a failed native plugin call, it asks <code>GET /_akan/client-report</code> for one. The
-                    ask counts against <code>perAddress</code> and is drawn against <code>sampleRate</code>.
+                    <code>https://app.localhost</code> (Android, Windows), so it starts without an id. At the first of
+                    those errors, or a failed native plugin call, it asks <code>GET /_akan/client-report</code> for one.
+                    The ask counts against <code>perAddress</code> and is drawn against <code>sampleRate</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     네이티브 앱의 페이지는 <code>app://localhost</code>(iOS, macOS, Linux)나{" "}
-                    <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. React의
-                    uncaught·recoverable 에러와 실패한 네이티브 plugin 호출을 포함해 첫 <code>window.onerror</code>나
-                    처리되지 않은 rejection이 나면 <code>GET /_akan/client-report</code>로 id를 요청합니다. 이 요청은{" "}
-                    <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
+                    <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. 위의
+                    에러나 네이티브 plugin 호출 실패가 처음 나면 <code>GET /_akan/client-report</code>로 id를
+                    요청합니다. 이 요청은 <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    That page also reports, once, an earlier run that ended badly: a native crash, an Android app that
+                    stopped answering, or a page process that ended in front. It names the version that ended and its
+                    frames, never the exception's message. The release's <code>symbols</code> folder turns them into
+                    files and lines. Declare crash data in the store forms and <code>native.ios.privacy</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    그 페이지는 나쁘게 끝난 지난 실행도 한 번 보고합니다. 네이티브 코드의 크래시, 응답이 없어 Android가
+                    끝낸 앱, 앞에 있을 때 끝난 페이지 프로세스입니다. 보고에는 끝난 버전과 프레임이 있고 예외 메시지는
+                    없습니다. 프레임의 파일과 줄은 릴리스의 <code>symbols</code> 폴더로 찾습니다. 스토어 개인정보 양식과{" "}
+                    <code>native.ios.privacy</code>에 크래시 데이터를 적으세요.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun,
+                    whatever <code>setClientReport</code> says. Akan turns it off on macOS and for the server an app
+                    carries; a Windows app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱을 실행하는 Bun에는 자체 크래시 리포트가 따로 있습니다. <code>setClientReport</code>와
+                    상관없이 Bun 개발팀에 Bun에 대해 알리는 보고입니다. Akan은 macOS에서, 그리고 앱에 함께 싣는 서버에서
+                    이를 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다.
                   </span>
                 ),
               })}
@@ -1339,7 +1378,8 @@ export const option = new AkanOption<ModulesOptions>()
                     <span>
                       <strong>What the limits leave.</strong> Each server process counts alone, so N replicas take up to
                       N times <code>perServer</code>. Visitors behind one address share its <code>perAddress</code>, and
-                      all visitors one <code>perServer</code>: past it, that minute's reports are dropped.
+                      all visitors one <code>perServer</code>: past it, that minute's reports are dropped. A native app
+                      keeps a crash that was turned away for its next start.
                     </span>
                   ),
                   ko: (
@@ -1347,7 +1387,7 @@ export const option = new AkanOption<ModulesOptions>()
                       <strong>한도가 남기는 것.</strong> 서버 프로세스마다 따로 세므로 replica가 N개면{" "}
                       <code>perServer</code>의 N배까지 받습니다. 한 주소 뒤의 방문자들은 그 주소의{" "}
                       <code>perAddress</code>를, 모든 방문자는 <code>perServer</code> 하나를 나눠 씁니다. 한도를 넘으면
-                      그 분의 나머지 보고는 버립니다.
+                      그 분의 나머지 보고는 버립니다. 네이티브 앱은 거절된 크래시를 다음 시작까지 보관합니다.
                     </span>
                   ),
                 })}
