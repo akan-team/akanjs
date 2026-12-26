@@ -1,6 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { browserName, openBrowser } from "../../test/browserView.fixture";
 import { drawnCode } from "./barcodePictures.fixture";
 
 const ticket = "https://example.com/t/8K2P";
@@ -39,6 +40,8 @@ const publicEnv = {
   AKAN_PUBLIC_ENV: "testing",
   AKAN_PUBLIC_OPERATION_MODE: "cloud",
 };
+//? Firefox's own stand-in for a camera shows no file, so there the page draws the same picture itself.
+const cameraCode = browserName === "firefox" ? { ...code, data: Buffer.from(code.data).toString("base64") } : undefined;
 //* What Tailwind compiles these classes to, for the ones the picture's place depends on.
 const css = `body{margin:0}.relative{position:relative}.absolute{position:absolute}.fixed{position:fixed}.inset-0{inset:0}
 .size-full{width:100%;height:100%}.object-cover{object-fit:cover}.overflow-hidden{overflow:hidden}`;
@@ -52,7 +55,7 @@ const server = Bun.serve({
   async fetch(request) {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname === "/") {
-      const setup = `globalThis.process=${JSON.stringify({ env: publicEnv })};addEventListener("error",(event)=>console.error(event.message));${searchParams.has("detector") ? "" : "delete globalThis.BarcodeDetector;"}`;
+      const setup = `globalThis.process=${JSON.stringify({ env: publicEnv })};globalThis.cameraCode=${JSON.stringify(cameraCode)};addEventListener("error",(event)=>console.error(event.message));${searchParams.has("detector") ? "" : "delete globalThis.BarcodeDetector;"}`;
       return new Response(
         `<!doctype html><html lang="en"><head><style>${css}</style></head><body><script>${setup}</script><script type="module" src="${entry}"></script></body></html>`,
         { headers: { "content-type": "text/html", "content-security-policy": policy } },
@@ -67,15 +70,13 @@ const server = Bun.serve({
 });
 
 const errors: string[] = [];
-const view = new Bun.WebView({
-  backend: {
-    type: "chrome",
-    argv: [
-      "--use-fake-ui-for-media-stream",
-      "--use-fake-device-for-media-stream",
-      `--use-file-for-fake-video-capture=${cameraFile}`,
-    ],
-  },
+const view = openBrowser({
+  argv: [
+    "--use-fake-ui-for-media-stream",
+    "--use-fake-device-for-media-stream",
+    `--use-file-for-fake-video-capture=${cameraFile}`,
+  ],
+  preferences: { "media.navigator.permission.disabled": true, "media.navigator.streams.fake": true },
   width: 390,
   height: 700,
   console: (type: string, ...args: unknown[]) => {

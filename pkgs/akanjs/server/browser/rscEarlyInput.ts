@@ -27,6 +27,31 @@ const reachesReact = (target: Element): boolean => {
 const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);
 
+//? A date, a range or a color can hold a value its markup does not spell, so an element of the same markup is asked.
+const drawnValueOf = (field: HTMLInputElement): string => {
+  const drawn = document.createElement("input");
+  for (const name of ["type", "min", "max", "step", "value"]) {
+    const given = field.getAttribute(name);
+    if (given !== null) drawn.setAttribute(name, given);
+  }
+  return drawn.value;
+};
+
+//? A file is left out: a field that uploads what is picked would send it a second time.
+const isAsDrawn = (field: Field): boolean => {
+  if (field instanceof HTMLTextAreaElement) return field.value === field.defaultValue;
+  if (field instanceof HTMLSelectElement) {
+    const options = [...field.options];
+    const marked = options.filter((option) => option.defaultSelected);
+    const drawn = marked.length || field.multiple ? marked : options.filter((option) => !option.disabled).slice(0, 1);
+    return drawn.length === field.selectedOptions.length && drawn.every((option) => option.selected);
+  }
+  if (field.type === "file") return true;
+  if (field.type === "radio") return !field.checked || field.defaultChecked;
+  if (field.type === "checkbox") return field.checked === field.defaultChecked;
+  return field.value === field.defaultValue || field.value === drawnValueOf(field);
+};
+
 //? React takes what a field holds as it hydrates for the value it already knows, so it calls no `onChange` for it. A
 //? page that joined what was typed to a draft it kept has it already.
 const changeOf = (field: Field): (() => void) => {
@@ -60,6 +85,7 @@ export class RscEarlyInput {
   readonly #startedAt = performance.now();
   //? Read as the person types: a part that comes to life later renders its empty state over the field at once.
   readonly #changes = new WeakMap<Event, () => void>();
+  readonly #restored = new WeakSet<Field>();
   #waiting = false;
 
   static hydrating(hydrate: () => unknown): void {
@@ -67,14 +93,35 @@ export class RscEarlyInput {
     if (!early) return void hydrate();
     early.stop();
     const input = new RscEarlyInput(early);
+    const [arrival] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    const isReturn = arrival?.type === "reload" || arrival?.type === "back_forward";
+    if (isReturn) input.#keepRestored();
     hydrate();
     input.#keepMissed();
     if (early.held.size) queueMicrotask(() => input.#replay());
+    if (!isReturn) return;
+    const onShown = () => {
+      input.#keepRestored();
+      input.#replay();
+    };
+    addEventListener("pageshow", onShown, { once: true });
   }
 
   private constructor(early: EarlyInputState) {
     this.#early = early;
     for (const event of early.held.values()) this.#noteChange(event);
+  }
+
+  //? What a field held before a reload or a way back, Firefox puts back as it reads the page and Chrome as it shows it.
+  //? No event tells of it, and the person sees a form filled in that the page takes for empty.
+  #keepRestored(): void {
+    for (const field of document.querySelectorAll<Field>("input,select,textarea")) {
+      if (this.#restored.has(field) || this.#early.held.has(field) || isAsDrawn(field)) continue;
+      this.#restored.add(field);
+      const event = Object.defineProperty(new Event("input"), "target", { value: field });
+      this.#early.held.set(field, event);
+      this.#noteChange(event);
+    }
   }
 
   #noteChange(event: Event): void {

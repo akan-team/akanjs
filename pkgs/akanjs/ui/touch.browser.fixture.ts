@@ -1,4 +1,5 @@
 import path from "node:path";
+import { openBrowser } from "../test/browserView.fixture";
 
 const built = await Bun.build({
   entrypoints: [path.join(import.meta.dir, "touch.page.fixture.tsx")],
@@ -39,8 +40,7 @@ const server = Bun.serve({
 });
 
 const errors: string[] = [];
-const view = new Bun.WebView({
-  backend: "chrome",
+const view = openBrowser({
   width: 390,
   height: 700,
   console: (type: string, ...args: unknown[]) => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 
-//? Drives headless Chrome through Bun.WebView with a video file as its camera: AKAN_BROWSER_E2E=1 turns it on.
+//? Drives a headless browser (`test/browserView.fixture.ts`) with a video file as its camera: AKAN_BROWSER_E2E=1 turns it on.
 const enabled = process.env.AKAN_BROWSER_E2E === "1";
 const ticket = "https://example.com/t/8K2P";
 

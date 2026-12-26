@@ -69,6 +69,12 @@ describe("ThemeValidator.parseThemeTokens", () => {
     expect(ThemeValidator.parseThemeTokens(css)).toEqual({ ":root": { background: "#fff", foreground: "#111" } });
   });
 
+  test("passes over a block that sets no token, so a weak pair is told once", () => {
+    const css = `:root { --background: #fff; --foreground: #eee; } @supports not selector(::-webkit-scrollbar) { :root { scrollbar-width: none; } }`;
+    expect(Object.keys(ThemeValidator.parseThemeTokens(css))).toEqual([":root"]);
+    expect(new ThemeValidator().validate(css).map(({ scope }) => scope)).toEqual([":root"]);
+  });
+
   test("merges a scope declared twice, the later value winning", () => {
     const css = `:root { --background: #fff; --foreground: #000; } :root { --foreground: #111; }`;
     expect(ThemeValidator.parseThemeTokens(css)).toEqual({ ":root": { background: "#fff", foreground: "#111" } });
