@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { INJECT_META } from "akanjs/base";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
@@ -14,11 +14,6 @@ class S3ClientStandIn {
     return { stream: () => new Blob([]).stream(), delete: async () => undefined };
   }
 }
-const cloudFrontClient = mock(() => ({ send: async () => ({}) }));
-mock.module("@aws-sdk/client-cloudfront", () => ({
-  CloudFrontClient: cloudFrontClient,
-  CreateInvalidationCommand: class {},
-}));
 const realS3Client = Bun.S3Client;
 //? mock.module cannot replace "bun" and `import { S3Client } from "bun"` binds at load, so swap the global before any dynamic import.
 Object.assign(Bun, { S3Client: S3ClientStandIn });
@@ -132,7 +127,6 @@ describe("StorageApi inside the signal-test harness", () => {
 
   test("never constructed or called the S3 client and never wrote under the workspace root", () => {
     expect(s3Calls).toEqual([]);
-    expect(cloudFrontClient).not.toHaveBeenCalled();
     expect(existsSync(`${workspace}/local`)).toBe(false);
   });
 });

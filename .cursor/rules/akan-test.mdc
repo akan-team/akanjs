@@ -1,6 +1,6 @@
 ---
-description: Tests: Bun's runner, one suite per module file, the signal test split and how to run them.
-globs: apps/**/*.test.ts,apps/**/*.spec.ts,libs/**/*.test.ts,libs/**/*.spec.ts
+description: Tests: Bun's runner, one suite per module file, signal and component tests, and how to run them.
+globs: apps/**/*.test.ts,apps/**/*.test.tsx,apps/**/*.spec.ts,apps/**/*.spec.tsx,libs/**/*.test.ts,libs/**/*.test.tsx,libs/**/*.spec.ts,libs/**/*.spec.tsx
 alwaysApply: false
 ---
 

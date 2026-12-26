@@ -7,32 +7,50 @@
 //! As on iOS (native/ios AkanNativeViewController, S7): no page URL in the title, prompt keeps its
 //! default text, and a panel that cannot be shown completes at once: a completion handler that is
 //! never called hangs the page.
+//!
+//! D8 for a frame inside the page: WebKit asks the same delegate, through a private method, to print a frame
+//! (core/src/runtime.ts replaces print on the top window only). The print sheet shows that frame alone, in an app
+//! window whose capabilities grant core:print, never in an app nobody attends.
 
-use std::sync::{
-  atomic::{AtomicBool, Ordering},
-  Once,
+use std::{
+  cell::RefCell,
+  sync::{
+    atomic::{AtomicBool, Ordering},
+    Once,
+  },
 };
 
 use block2::{Block, RcBlock};
 use objc2::{
   msg_send,
-  rc::Retained,
+  rc::{Retained, Weak},
   runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
   sel, ClassType, MainThreadMarker,
 };
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSApplication, NSModalResponse, NSWindow};
-use objc2_foundation::NSString;
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSApplication, NSModalResponse, NSModalResponseCancel, NSPrintInfo, NSPrintOperation, NSWindow};
+use objc2_foundation::{NSCopying, NSPoint, NSRect, NSSize, NSString};
 
 use crate::panels::{end_alert_later, make_alert, TestAnswers};
 
 static DEV: AtomicBool = AtomicBool::new(false);
 
+thread_local! {
+  /// The app's windows by their WKWebView. Any other webview of WRY's delegate class (an external view) prints nothing.
+  static WINDOWS: RefCell<Vec<(Weak<AnyObject>, u32)>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Adds the panel methods to the class of the webview's UI delegate (WRY's `WryWebViewUIDelegate`,
 /// registered by objc2 under a versioned module path) once, then sets the delegate again: WebKit
 /// reads which delegate methods exist when the delegate is set, so this webview would not see them.
-pub fn install(dev: bool, webview: &wry::WebView) {
+pub fn install(dev: bool, webview: &wry::WebView, window: u32) {
   use wry::WebViewExtMacOS;
   let wk = webview.webview();
+  let wk_object: &AnyObject = &wk;
+  WINDOWS.with(|windows| {
+    let mut windows = windows.borrow_mut();
+    windows.retain(|(view, _)| view.load().is_some());
+    windows.push((Weak::new(wk_object), window));
+  });
   let delegate: *mut AnyObject = unsafe { msg_send![&*wk, UIDelegate] };
   let Some(delegate_ref) = (unsafe { delegate.as_ref() }) else {
     log!("the webview has no UI delegate: JavaScript alert/confirm/prompt stay silent");
@@ -51,11 +69,13 @@ fn add_methods(dev: bool, class: &'static AnyClass) {
     let alert = alert_panel as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, *mut NSString, *mut AnyObject, *mut Block<dyn Fn()>);
     let confirm = confirm_panel as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, *mut NSString, *mut AnyObject, *mut Block<dyn Fn(Bool)>);
     let prompt = prompt_panel as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, *mut NSString, *mut NSString, *mut AnyObject, *mut Block<dyn Fn(*mut NSString)>);
-    // Safety: each signature matches its type encoding (void; self, _cmd, objects, a block).
+    let print = print_frame as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, *mut AnyObject, NSSize, *mut Block<dyn Fn()>);
+    // Safety: each signature matches its type encoding (void; self, _cmd, objects, print_frame's CGSize, a block).
     unsafe {
       add(class, sel!(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:), std::mem::transmute::<_, Imp>(alert), c"v@:@@@@?");
       add(class, sel!(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:), std::mem::transmute::<_, Imp>(confirm), c"v@:@@@@?");
       add(class, sel!(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:), std::mem::transmute::<_, Imp>(prompt), c"v@:@@@@@?");
+      add(class, sel!(_webView:printFrame:pdfFirstPageSize:completionHandler:), std::mem::transmute::<_, Imp>(print), c"v@:@@{CGSize=dd}@?");
     }
   });
 }
@@ -132,4 +152,55 @@ extern "C-unwind" fn prompt_panel(
       handler.call((std::ptr::null_mut(),));
     }
   });
+}
+
+extern "C-unwind" fn print_frame(_this: &AnyObject, _cmd: Sel, webview: *mut AnyObject, frame: *mut AnyObject, _pdf_first_page: NSSize, handler: *mut Block<dyn Fn()>) {
+  let Some(handler) = (unsafe { RcBlock::copy(handler) }) else { return };
+  if let Err(e) = open_sheet(webview, frame) {
+    log!("a frame's print() opens nothing: {e}");
+  }
+  handler.call(());
+}
+
+fn window_of(webview: &AnyObject) -> Option<u32> {
+  WINDOWS.with(|windows| windows.borrow().iter().find(|(view, _)| view.load().is_some_and(|view| std::ptr::eq(&*view, webview))).map(|(_, id)| *id))
+}
+
+fn open_sheet(webview: *mut AnyObject, frame: *mut AnyObject) -> Result<(), String> {
+  let (Some(webview), Some(frame)) = (unsafe { webview.as_ref() }, unsafe { frame.as_ref() }) else { return Err("WebKit named no frame".into()) };
+  let id = window_of(webview).ok_or("the webview is not an app window's")?;
+  if crate::unattended() {
+    return Err("an app nobody attends (desktop.recovery \"reload\") opens no print dialog".into());
+  }
+  if !crate::navigation::acl().is_none_or(|acl| acl.permits("core", "print", id)) {
+    return Err(format!("window {id} is not granted core:print"));
+  }
+  let window: Option<Retained<NSWindow>> = unsafe { msg_send![webview, window] };
+  //? A sheet on a hidden window never appears and never ends.
+  let window = window.filter(|window| window.isVisible()).ok_or("the window is not visible")?;
+  let private = sel!(_printOperationWithPrintInfo:forFrame:);
+  let known: bool = unsafe { msg_send![webview, respondsToSelector: private] };
+  if !known {
+    return Err("this WebKit has no _printOperationWithPrintInfo:forFrame:".into());
+  }
+  let info = NSPrintInfo::sharedPrintInfo().copy();
+  let operation: Option<Retained<NSPrintOperation>> = unsafe { msg_send![webview, _printOperationWithPrintInfo: &*info, forFrame: frame] };
+  let operation = operation.ok_or("WebKit made no print operation for the frame")?;
+  operation.setShowsPrintPanel(true);
+  operation.setShowsProgressPanel(true);
+  operation.setCanSpawnSeparateThread(true);
+  //? WKWebView gives its printing view no size, and AppKit refuses to count the pages of an empty view.
+  if let Some(view) = operation.view() {
+    view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), info.paperSize()));
+  }
+  // Safety: no delegate, so AppKit calls no selector with the context.
+  unsafe { operation.runOperationModalForWindow_delegate_didRunSelector_contextInfo(&window, None, None, std::ptr::null_mut()) };
+  if let Some(t) = TestAnswers::get(DEV.load(Ordering::Relaxed)) {
+    t.later(move || {
+      if let Some(sheet) = window.attachedSheet() {
+        window.endSheet_returnCode(&sheet, NSModalResponseCancel);
+      }
+    });
+  }
+  Ok(())
 }

@@ -3,8 +3,9 @@ import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch } from "akanjs/server/buildContract";
 import type { App } from "../command";
-import { heldMtimeIndex, saveUntil, tempDirs, writeText } from "../test/testHelpers";
+import { heldMtimeIndex, reportsByHand, tempDirs, until } from "../test/testHelpers";
 
+const report = reportsByHand();
 const held = heldMtimeIndex();
 let root = "";
 mock.module("../frontendBuild/sourceMtimeIndex", () => ({ SourceMtimeIndex: held.SourceMtimeIndex }));
@@ -42,50 +43,6 @@ afterEach(() => {
 test("a save while the idle watcher primes stays with the awake builder, and the next wake does not replay it", async () => {
   root = await makeRoot();
   const source = path.join(root, "lib/a.ts");
-  await writeText(source, "export const x = 0;\n");
-  let released = 0;
-  const wokenWith: (ChangeBatch | null)[] = [];
-  const idle = new DevIdleSuspend(
-    {} as App,
-    { logger },
-    {
-      readiness: () => ({ builderReady: true, backendReady: true, buildFailed: false, restartPending: false }),
-      release: () => {
-        released++;
-      },
-      wake: async (batch) => {
-        wokenWith.push(batch);
-      },
-      wakeFailed: () => undefined,
-      flushHeld: () => undefined,
-      awake: () => undefined,
-    },
-  );
-  idle.arm();
-  expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
-  idle.markActivity();
-  held.primes[0].resolve();
-  await tick();
-  expect(released).toBe(0);
-  held.scans[0].resolve([]);
-  await tick(20);
-  expect(held.primes).toHaveLength(2);
-  held.primes[1].resolve();
-  await tick();
-  expect(released).toBe(1);
-  const woken = idle.wake("a route request");
-  await tick();
-  held.scans[1].resolve([]);
-  await woken;
-  expect(wokenWith).toEqual([null]);
-  idle.stop();
-}, 15_000);
-
-test("a config save found by the scan a wake interrupts reaches that wake", async () => {
-  root = await makeRoot();
-  const source = path.join(root, "lib/a.ts");
-  const config = path.join(root, "akan.config.ts");
-  await writeText(source, "export const x = 0;\n");
   let released = 0;
   const wokenWith: (ChangeBatch | null)[] = [];
   const idle = new DevIdleSuspend(
@@ -106,10 +63,50 @@ test("a config save found by the scan a wake interrupts reaches that wake", asyn
   );
   idle.arm();
   while (held.primes.length === 0) await tick(5);
-  held.primes[0].resolve();
+  idle.markActivity();
+  held.primes[0].resolve([source]);
+  while (held.primes.length === 1) await tick(5);
+  expect(released).toBe(0);
+  held.primes[1].resolve([]);
   await tick();
   expect(released).toBe(1);
-  expect(await saveUntil(source, () => held.scans.length > 0)).toBe(true);
+  const woken = idle.wake("a route request");
+  await tick();
+  for (const scan of held.scans) scan.resolve([]);
+  await woken;
+  expect(wokenWith).toEqual([null]);
+  idle.stop();
+}, 15_000);
+
+test("a config save found by the scan a wake interrupts reaches that wake", async () => {
+  root = await makeRoot();
+  const source = path.join(root, "lib/a.ts");
+  const config = path.join(root, "akan.config.ts");
+  let released = 0;
+  const wokenWith: (ChangeBatch | null)[] = [];
+  const idle = new DevIdleSuspend(
+    {} as App,
+    { logger },
+    {
+      readiness: () => ({ builderReady: true, backendReady: true, buildFailed: false, restartPending: false }),
+      release: () => {
+        released++;
+      },
+      wake: async (batch) => {
+        wokenWith.push(batch);
+      },
+      wakeFailed: () => undefined,
+      flushHeld: () => undefined,
+      awake: () => undefined,
+    },
+  );
+  idle.arm();
+  while (held.primes.length === 0) await tick(5);
+  held.primes[0].resolve([]);
+  await tick();
+  expect(released).toBe(1);
+  report(root, source);
+  expect(await until(() => held.scans.length > 0, 5_000)).toBe(true);
   const woken = idle.wake("a route request");
   held.scans[0].resolve([config]);
   await tick();

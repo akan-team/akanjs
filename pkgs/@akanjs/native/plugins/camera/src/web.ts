@@ -197,7 +197,8 @@ async function captureWithPreview(options: TakePhotoOptions): Promise<Photo> {
   document.body.appendChild(root);
 
   try {
-    await video.play().catch(() => {});
+    //? Not awaited: an engine that cannot start the camera never answers, and Cancel has to work then too.
+    void video.play().catch(() => {});
     return await new Promise<Photo>((resolve, reject) => {
       const onKey = (e: KeyboardEvent) => {
         if (e.key === "Escape") finish(() => reject(cancelled()));

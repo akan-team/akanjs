@@ -1,0 +1,80 @@
+import { UiError } from "../uiError";
+import { type Barcode, type BarcodeFormat, barcodeOf } from "./barcodeFormats";
+import { loadPageDecoder } from "./pageDecoder";
+
+interface Detector {
+  detect(source: HTMLCanvasElement): Promise<{ rawValue: string; format: string }[]>;
+}
+
+interface DetectorClass {
+  new (options: { formats: string[] }): Detector;
+  getSupportedFormats(): Promise<string[]>;
+}
+
+//? A small code in a large photo is lost once the photo is scaled down, and a large one is found faster in a small one.
+const pictureSides = [1600, 4096];
+
+/** Finds codes in a drawn picture: with the browser's own detector where it reads every format asked for, else in the page. */
+export class BarcodeReader {
+  //? On Android the detector may lean on Play services, so it can be there and still fail at every call.
+  static #isDetectorBroken = false;
+  readonly #formats: readonly BarcodeFormat[];
+  #detector: Promise<Detector | null> | null = null;
+
+  constructor(formats: readonly BarcodeFormat[]) {
+    this.#formats = formats;
+  }
+
+  async read(canvas: HTMLCanvasElement): Promise<Barcode[]> {
+    const detected = await this.#detect(canvas);
+    if (detected) return detected;
+    const pen = canvas.getContext("2d", { willReadFrequently: true });
+    if (!pen) return [];
+    const decode = await loadPageDecoder();
+    return await decode(pen.getImageData(0, 0, canvas.width, canvas.height), this.#formats);
+  }
+
+  async readPicture(file: Blob): Promise<Barcode[]> {
+    const picture = await createImageBitmap(file, { imageOrientation: "from-image" }).catch((cause: unknown) => {
+      throw new UiError("pictureNotRead", "this file is no picture the browser can show", { cause });
+    });
+    try {
+      const longest = Math.max(picture.width, picture.height);
+      const canvas = document.createElement("canvas");
+      for (const side of pictureSides.filter((side, index) => !index || longest > (pictureSides[index - 1] ?? 0))) {
+        const scale = Math.min(1, side / longest);
+        canvas.width = Math.max(1, Math.round(picture.width * scale));
+        canvas.height = Math.max(1, Math.round(picture.height * scale));
+        canvas.getContext("2d", { willReadFrequently: true })?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        const codes = await this.read(canvas);
+        if (codes.length) return codes;
+      }
+      return [];
+    } finally {
+      picture.close();
+    }
+  }
+
+  async #detect(canvas: HTMLCanvasElement): Promise<Barcode[] | null> {
+    if (BarcodeReader.#isDetectorBroken) return null;
+    try {
+      this.#detector ??= this.#openDetector();
+      const detector = await this.#detector;
+      if (!detector) return null;
+      const codes = await detector.detect(canvas);
+      return codes.flatMap(({ rawValue, format }) => barcodeOf(format, rawValue, this.#formats) ?? []);
+    } catch {
+      BarcodeReader.#isDetectorBroken = true;
+      return null;
+    }
+  }
+
+  async #openDetector(): Promise<Detector | null> {
+    const { BarcodeDetector } = globalThis as { BarcodeDetector?: DetectorClass };
+    if (!BarcodeDetector) return null;
+    const known = await BarcodeDetector.getSupportedFormats();
+    const formats = this.#formats.map((format) => (format === "upc_a" && !known.includes(format) ? "ean_13" : format));
+    if (!formats.every((format) => known.includes(format))) return null;
+    return new BarcodeDetector({ formats: [...new Set(formats)] });
+  }
+}

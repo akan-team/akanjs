@@ -7,9 +7,11 @@ import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex, type RouteSeedIndex, saveRouteSeedIndex } from "../artifact/routeSeedIndex";
 import type { App } from "../command";
 import type { BuildTarget } from "./buildTarget";
+import type { ClientManifest } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { CssCompiler } from "./cssCompiler";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
+import type { DictionaryLatePart } from "./dictionaryPageLists";
 import { FontOptimizer } from "./fontOptimizer";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { RouteClientBuilder } from "./routeClientBuilder";
@@ -26,6 +28,7 @@ export interface BuildSsrBaseArtifactResult {
   cssCompiler: CssCompiler;
   optimizedFonts: Awaited<ReturnType<FontOptimizer["optimize"]>>;
   runtimeChunks: RuntimeChunks;
+  lateChunkUrlsByModule: ReadonlyMap<string, string[]>;
   phaseMs: Record<BaseBuildPhase, number>;
 }
 
@@ -38,13 +41,17 @@ export class SsrBaseArtifactBuilder {
   #serverEnv: BunPlugin | undefined;
   #vendorExports: Partial<Record<VendorSpecifier, readonly string[]>>;
   #dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+  #dictionaryLate?: ReadonlyMap<string, DictionaryLatePart>;
   #vendorsByRoute: ReadonlyMap<string, readonly string[]>;
+  #clientManifest: ClientManifest;
 
   /**
    * `serverEnv`: the build's server env plugin, so the route bundle carries the env files the backend does and no more.
    * `vendorExports`: the only names a vendor entry exports, for a build whose every client module is already bundled.
    * `vendorsByRoute`: the vendors each route's code imports, for a build that joins the runtime files they share.
    * `dictionaryRoutes`: the dictionary groups each route can show, for a build that cuts the page dictionary by route.
+   * `dictionaryLate`: the files opened by `import()`, each of which asks for its texts itself.
+   * `clientManifest`: the routes' own client files, for a build whose id follows what a tab may hold of it.
    */
   constructor(
     app: App,
@@ -54,11 +61,15 @@ export class SsrBaseArtifactBuilder {
       vendorExports = {},
       vendorsByRoute = new Map(),
       dictionaryRoutes,
+      dictionaryLate,
+      clientManifest = {},
     }: {
       serverEnv?: BunPlugin;
       vendorExports?: Partial<Record<VendorSpecifier, readonly string[]>>;
       vendorsByRoute?: ReadonlyMap<string, readonly string[]>;
       dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+      dictionaryLate?: ReadonlyMap<string, DictionaryLatePart>;
+      clientManifest?: ClientManifest;
     } = {},
   ) {
     this.#app = app;
@@ -67,6 +78,8 @@ export class SsrBaseArtifactBuilder {
     this.#vendorExports = vendorExports;
     this.#vendorsByRoute = vendorsByRoute;
     this.#dictionaryRoutes = dictionaryRoutes;
+    this.#dictionaryLate = dictionaryLate;
+    this.#clientManifest = clientManifest;
     this.#artifactDir = target.artifactDir;
     this.#absArtifactDir = path.resolve(this.#artifactDir);
   }
@@ -88,10 +101,14 @@ export class SsrBaseArtifactBuilder {
         phaseMs[phase] = Math.round(performance.now() - started);
       }
     };
-    const { rscClientUrl, rscRuntimeClientManifest, rscRuntimeSsrManifest, vendorMap, runtimeChunks } = await timed(
-      "runtime",
-      () => this.buildRuntimeClientEntries(),
-    );
+    const {
+      rscClientUrl,
+      rscRuntimeClientManifest,
+      rscRuntimeSsrManifest,
+      vendorMap,
+      runtimeChunks,
+      lateChunkUrlsByModule,
+    } = await timed("runtime", () => this.buildRuntimeClientEntries());
     const pageEntries = await timed("routes", async () => {
       const pageKeys = await this.#app.getPageKeys();
       this.#app.verbose(`[base-artifact] discovered ${pageKeys.length} route files under ${this.#app.cwdPath}/page`);
@@ -127,9 +144,7 @@ export class SsrBaseArtifactBuilder {
       dictAssets,
       ...(dictRoutes ? { dictRoutes } : {}),
       ...(dictGroups ? { dictGroups } : {}),
-      pagesBundlePath: this.#target.production
-        ? path.relative(this.#absArtifactDir, pagesBundle.bundlePath)
-        : pagesBundle.bundlePath,
+      pagesBundlePath: this.#artifactPathOf(pagesBundle.bundlePath),
       pagesBundleBuildId: pagesBundle.buildId,
       domains: [...akanConfig.domains],
       subRoutes: Object.fromEntries(
@@ -151,11 +166,24 @@ export class SsrBaseArtifactBuilder {
           androidSha256CertFingerprints: target.android?.sha256CertFingerprints,
         })),
     };
+    if (this.#target.production) artifact.pagesBundleBuildId = this.#contentIdOf(artifact);
     await SsrBaseArtifactBuilder.writeArtifact(this.#absArtifactDir, artifact);
     phaseMs.total = Date.now() - this.#started;
     this.#app.verbose(`[base-artifact] complete in ${phaseMs.total}ms`);
 
-    return { artifact, seedIndex, cssCompiler, optimizedFonts, runtimeChunks, phaseMs };
+    return { artifact, seedIndex, cssCompiler, optimizedFonts, runtimeChunks, lateChunkUrlsByModule, phaseMs };
+  }
+
+  //? A build runs elsewhere than where it was made, so its server reads each path from the artifact's own folder.
+  #artifactPathOf<File extends string | undefined>(file: File): File | string {
+    if (!file || !this.#target.production) return file;
+    return path.relative(this.#absArtifactDir, file).split(path.sep).join("/");
+  }
+
+  //? A tab drawn by a build of another id is sent its next page whole, layouts included: a build that wrote the same
+  //? files under another clock keeps the id.
+  #contentIdOf({ pagesBundleBuildId: _, ...artifact }: BaseBuildArtifact): number {
+    return Number(BigInt.asUintN(53, Bun.hash(JSON.stringify([artifact, this.#clientManifest]))));
   }
 
   //? A dev build worker runs it again for a signal or dictionary save, in a process of its own: `lib/dict.ts` imported
@@ -165,6 +193,7 @@ export class SsrBaseArtifactBuilder {
     return await new DictionaryAssetBuilder(this.#app, this.#absArtifactDir).buildAll(akanConfig.i18n, {
       splitApi: true,
       routes: this.#dictionaryRoutes,
+      late: this.#dictionaryLate,
       everyGroupAlone: !this.#target.production,
     });
   }
@@ -180,6 +209,7 @@ export class SsrBaseArtifactBuilder {
     Pick<BaseBuildArtifact, "rscClientUrl" | "rscRuntimeClientManifest" | "rscRuntimeSsrManifest"> & {
       vendorMap: Record<VendorSpecifier, string>;
       runtimeChunks: RuntimeChunks;
+      lateChunkUrlsByModule: ReadonlyMap<string, string[]>;
     }
   > {
     const akanServerPath = await VendorNarrowing.akanServerPath(this.#app.workspace.workspaceRoot);
@@ -209,7 +239,7 @@ export class SsrBaseArtifactBuilder {
       moduleMap: SsrBaseArtifactBuilder.outletModuleMap(
         clientBundle.manifest,
         clientBundle.clientReferenceIdByAbsPath.get(rscSegmentOutletEntry),
-        ssrBundle.entryOutputAbsByAbsPath.get(rscSegmentOutletEntry),
+        this.#artifactPathOf(ssrBundle.entryOutputAbsByAbsPath.get(rscSegmentOutletEntry)),
       ),
     };
     const vendorMap = Object.fromEntries(
@@ -225,6 +255,7 @@ export class SsrBaseArtifactBuilder {
       ),
       rscRuntimeSsrManifest,
       vendorMap,
+      lateChunkUrlsByModule: clientBundle.lateChunkUrlsByModule,
       runtimeChunks: {
         runtime: [...new Set([...chunksOf(rscClientEntry), ...chunksOf(rscSegmentOutletEntry)])],
         vendors: Object.fromEntries(vendorEntries.map(({ specifier, absPath }) => [specifier, chunksOf(absPath)])),

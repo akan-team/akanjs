@@ -245,6 +245,104 @@ export default page()
         }),
       },
     ];
+    const screenKindRows = [
+      {
+        name: <span className="font-sans">{l.trans({ en: "Component", ko: "컴포넌트" })}</span>,
+        desc: l.trans({
+          en: "A `*.ui.test.tsx` beside it, with `mount` from `akanjs/test/ui`.",
+          ko: "옆에 둔 `*.ui.test.tsx`에서 `akanjs/test/ui`의 `mount`로 그립니다.",
+        }),
+      },
+      {
+        name: <span className="font-sans">{l.trans({ en: "Store action", ko: "스토어 액션" })}</span>,
+        desc: l.trans({
+          en: "The same file and `mount(null, { answers })`, then `await st.do.startTask(id)` and `st.get()`.",
+          ko: "같은 파일에서 `mount(null, { answers })` 뒤에 `await st.do.startTask(id)`와 `st.get()`을 씁니다.",
+        }),
+      },
+      {
+        name: <span className="font-sans">{l.trans({ en: "Page", ko: "페이지" })}</span>,
+        desc: l.trans({
+          en: "`akan preview <app> <path>`: a page needs its server, and only a browser knows its layout.",
+          ko: "`akan preview <app> <path>`로 봅니다. 페이지에는 서버가 있어야 하고, 배치는 브라우저만 압니다.",
+        }),
+      },
+    ];
+
+    const mountOptionRows = [
+      {
+        key: "answers",
+        type: "{ [endpoint]: value | (...args) => value }",
+        desc: l.trans({
+          en: "What each endpoint answers; a function may throw an `Err`. A call you did not name fails the test by name.",
+          ko: "endpoint마다 줄 답입니다. 함수는 `Err`를 던져도 됩니다. 적지 않은 endpoint를 부르면 그 이름과 함께 실패합니다.",
+        }),
+      },
+      {
+        key: "state",
+        type: "object",
+        desc: l.trans({
+          en: "Store state to start from, over the store's own start.",
+          ko: "스토어의 시작 값 위에 덮어쓸 상태입니다.",
+        }),
+      },
+      {
+        key: "lang",
+        type: "string",
+        desc: l.trans({
+          en: "Default: the app's `i18n.defaultLocale`.",
+          ko: "기본값은 앱의 `i18n.defaultLocale`입니다.",
+        }),
+      },
+      {
+        key: "path",
+        type: "string",
+        default: "/",
+        desc: l.trans({
+          en: "The address, without its locale, such as `/task?status=todo`.",
+          ko: "locale을 뺀 주소입니다. 예: `/task?status=todo`.",
+        }),
+      },
+    ];
+
+    const screenRows = [
+      {
+        name: "byRole, allByRole, byText",
+        desc: l.trans({
+          en: "Find as a person does, by role and name. A miss lists what is on the screen.",
+          ko: "사람처럼 역할과 이름으로 찾습니다. 없으면 화면에 있는 것을 알려 줍니다.",
+        }),
+      },
+      {
+        name: "press, type, key",
+        desc: l.trans({
+          en: "Act, and wait until React and the answers have come to rest.",
+          ko: "조작한 뒤 React와 답이 모두 끝날 때까지 기다립니다.",
+        }),
+      },
+      {
+        name: "messages(), calls(name)",
+        desc: l.trans({
+          en: "The toasts shown now, and the arguments of each call an endpoint got.",
+          ko: "지금 떠 있는 toast와, endpoint가 받은 호출마다의 인자입니다.",
+        }),
+      },
+      {
+        name: "waitFor(read), settle()",
+        desc: l.trans({
+          en: "Wait for something on a timer, and draw what a fake clock or a held answer has changed.",
+          ko: "타이머로 바뀌는 것을 기다리고, 가짜 시계나 붙잡아 둔 답이 바꾼 것을 그립니다.",
+        }),
+      },
+      {
+        name: "rerender(node), unmount()",
+        desc: l.trans({
+          en: "Draw again with other props, or take it away early. After each test that happens by itself.",
+          ko: "다른 props로 다시 그리거나 일찍 걷어 냅니다. 테스트가 끝나면 저절로 걷힙니다.",
+        }),
+      },
+    ];
+
     const targetRows = [
       {
         name: <span className="font-sans">{l.trans({ en: "Happy path", ko: "정상 흐름" })}</span>,
@@ -920,6 +1018,70 @@ it("refunds through the provider", async () => {
                 </li>
               ))}
             </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="components" title={l.trans({ en: "Components And Stores", ko: "컴포넌트와 스토어" })}>
+          <Docs.Title>{l.trans({ en: "Components And Stores", ko: "컴포넌트와 스토어" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Name a test `*.ui.test.tsx` to draw a component with your app's store and texts, and answer its endpoints yourself. No server starts and nothing reaches a network.",
+                  ko: "테스트 이름을 `*.ui.test.tsx`로 지으면 앱의 스토어와 문구 그대로 컴포넌트를 그리고, endpoint의 답은 테스트가 직접 줍니다. 서버는 뜨지 않고, 네트워크로 나가는 호출도 없습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "What", ko: "대상" })} items={screenKindRows} />
+            <div>
+              {l.trans({
+                en: "The page is drawn on happy-dom. Install it once, in the workspace root:",
+                ko: "화면은 happy-dom 위에 그립니다. 워크스페이스 루트에서 한 번 설치합니다:",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code="bun add -d @happy-dom/global-registrator"
+            />
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/task/Task.Util.ui.test.tsx"
+            code={`import { expect, test } from "bun:test";
+import { mount } from "akanjs/test/ui";
+import { Err } from "../dict";
+import * as Task from "./Task.Util";
+
+test("a task that cannot start says why", async () => {
+  const screen = await mount(<Task.Start taskId="t1" />, {
+    answers: {
+      startTask: () => {
+        throw new Err("task.error.cannotStartFromNonTodo");
+      },
+    },
+  });
+  await screen.press(screen.byRole("button", "Start"));
+
+  expect(screen.messages()).toEqual(["Task can only start from todo status"]);
+  expect(screen.calls("startTask")).toEqual([["t1"]]);
+});`}
+          />
+          <Docs.Description>
+            <Docs.SubSubTitle>{l.trans({ en: "What mount takes", ko: "mount가 받는 값" })}</Docs.SubSubTitle>
+            <Docs.OptionTable items={mountOptionRows} />
+            <Docs.SubSubTitle>{l.trans({ en: "What the screen does", ko: "screen이 하는 일" })}</Docs.SubSubTitle>
+            <Docs.IntroTable type={l.trans({ en: "Method", ko: "메서드" })} items={screenRows} />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Each test starts with a clean page, store, session and storage; a value a module keeps in its own variable stays. An answer built with `sampleOf(cnst.Task)` is sent as the server would send it. Layout, colours, animation and scrolling are not computed here.",
+                  ko: "테스트마다 화면, 스토어, 세션, 저장소가 비워진 채로 시작합니다. 모듈이 자기 변수에 담아 둔 값은 남습니다. `sampleOf(cnst.Task)`로 만든 답은 서버가 보내는 모양 그대로 전달됩니다. 배치, 색, 애니메이션, 스크롤은 계산하지 않습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

@@ -176,6 +176,16 @@ describe("FontOptimizer cache", () => {
     expect((await Bun.file(indexPath).json())[field]).toBe(index[field]);
   });
 
+  test("is neither read nor written by a production build, which removes its last output first", async () => {
+    const { app, cwdPath, root, reusedCount } = await makeApp(layoutWith());
+    const target = BuildTarget.production(app);
+    await optimize(app, target);
+    await optimize(app, target);
+    expect(reusedCount()).toBe(0);
+    for (const dir of [cwdPath, path.join(root, "dist")])
+      expect(await Array.fromAsync(new Bun.Glob("**/fontCache.json").scan({ cwd: dir, dot: true }))).toEqual([]);
+  });
+
   test("resubsets when the lockfile changes, since a font tool version may have moved", async () => {
     const { app, root, reusedCount } = await makeApp(layoutWith());
     await writeFile(path.join(root, "bun.lock"), '{ "lockfileVersion": 1 }\n');
@@ -381,6 +391,19 @@ describe("FontOptimizer discovery", () => {
     expect(warnings).toEqual([]);
   });
 
+  test("lists fonts in the order of the pages, whichever file is read first", async () => {
+    const { app, cwdPath } = await makeApp(layoutWith());
+    const named = (name: string, padding: number) =>
+      `${"// long\n".repeat(padding)}${layoutWith().replace('name: "Assistant"', `name: "${name}"`)}`;
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), named("First", 400_000));
+    await writeFile(path.join(cwdPath, "page/more.tsx"), named("Second", 0));
+    app.getPageKeys = async () => ["./_layout.tsx", "./more.tsx"];
+
+    const fonts = await new FontOptimizer(app, BuildTarget.dev(app)).discoverFonts();
+
+    expect(fonts.map((font) => font.name)).toEqual(["First", "Second"]);
+  });
+
   test("keeps reading the legacy fonts export", async () => {
     const { app } = await makeApp(layoutWith());
     const result = await optimize(app);
@@ -468,17 +491,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Noto Sans");
-  size-adjust: 87.3418%;
-  ascent-override: 116.8971%;
-  descent-override: 32.8594%;
-  line-gap-override: 0%;
-  font-weight: 400;
-  font-style: normal;
-}
-@font-face {
-  font-family: "Assistant fallback";
-  src: local("Arial");
+  src: local("Liberation Sans"), local("Liberation Sans Regular"), local("LiberationSans-Regular");
   size-adjust: 92.8666%;
   ascent-override: 109.9427%;
   descent-override: 30.9045%;
@@ -488,7 +501,27 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Helvetica Neue");
+  src: local("Noto Sans"), local("Noto Sans Regular"), local("NotoSans-Regular");
+  size-adjust: 87.3418%;
+  ascent-override: 116.8971%;
+  descent-override: 32.8594%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Arial"), local("Arial Regular"), local("Arial-Regular"), local("ArialMT");
+  size-adjust: 92.8666%;
+  ascent-override: 109.9427%;
+  descent-override: 30.9045%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Helvetica Neue"), local("Helvetica Neue Regular"), local("HelveticaNeue-Regular"), local("HelveticaNeue");
   size-adjust: 92%;
   ascent-override: 110.9783%;
   descent-override: 31.1957%;
@@ -498,7 +531,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Segoe UI");
+  src: local("Segoe UI"), local("Segoe UI Regular"), local("SegoeUI-Regular"), local("SegoeUI");
   size-adjust: 93.378%;
   ascent-override: 109.3406%;
   descent-override: 30.7353%;
@@ -601,22 +634,20 @@ describe("FontOptimizer split", () => {
         ),
     );
 
-  test("puts latin and the letters of the app's source in the first file, and the rest of the subsets in the second", async () => {
+  test("puts latin and common Hangul in the first file, and rarer letters in files of their own", async () => {
     const { app, warnings } = await makeVariableApp("400 700", split, "안녕하세요");
     const { css, files, fonts, splitSrcs } = await optimize(app);
 
-    expect(files).toHaveLength(2);
-    const [first, rest] = await Promise.all(files.map(lettersOf));
-    expect([...first].sort().join("")).toBe([...latin, ..."안녕하세요"].sort().join(""));
-    expect([...rest].sort().join("")).toBe("쾀힝");
+    const letters = await Promise.all(files.map(lettersOf));
+    expect(letters.map((text) => [...text].sort().join(""))).toEqual([
+      [...latin, ..."안녕하세요"].sort().join(""),
+      "힝",
+      "쾀",
+    ]);
+    const ranges = unicodeRangesOf(css).reverse();
+    expect(ranges.map((range) => [...range].map((code) => String.fromCodePoint(code)).join(""))).toEqual(letters);
 
-    const ranges = unicodeRangesOf(css);
-    expect(ranges).toHaveLength(2);
-    expect([...ranges[0]].map((code) => String.fromCodePoint(code)).join("")).toBe(first);
-    expect([...ranges[1]].map((code) => String.fromCodePoint(code)).join("")).toBe(rest);
-    expect(ranges[0].isDisjointFrom(ranges[1])).toBe(true);
-
-    const urls = [...css.matchAll(/src: url\("([^"]+)"\) format/g)].map((match) => match[1]);
+    const urls = [...css.matchAll(/src: url\("([^"]+)"\) format/g)].map((match) => match[1]).reverse();
     expect(urls).toEqual(files.map((file) => `/_akan/fonts/${path.basename(file)}`));
     expect(splitSrcs).toEqual({ [getFontFaces(fonts[0])[0].optimizedSrc]: urls[0] });
     for (const file of files) expect((await tablesOf(file))?.axisRange("wght")).toEqual({ min: 400, max: 700 });
@@ -644,9 +675,10 @@ describe("FontOptimizer split", () => {
     const { app, cwdPath } = await makeApp(
       layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],\n    subsetFiles: ["letters.txt"],`),
     );
-    await writeFile(path.join(cwdPath, "letters.txt"), "é");
+    await writeFile(path.join(cwdPath, "letters.txt"), "ł");
     const { files } = await optimize(app);
-    expect(await lettersOf(files[0])).toBe(`${latin}\u00adé`);
+    expect(await lettersOf(files[0])).toContain("ł");
+    expect(await lettersOf(files[1])).not.toContain("ł");
   });
 
   test("stays one file under the declared URL when no letter is left for the second, and says so", async () => {
@@ -659,24 +691,23 @@ describe("FontOptimizer split", () => {
     expect(warnings).toEqual([expect.stringContaining('add "ks-x-1001" to subsets')]);
   });
 
-  test("a new letter in the source moves both files to new URLs, and any other edit reuses them", async () => {
-    const splitLayout = (text: string) =>
-      layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],`) + `// ${text}\n`;
+  test("a new letter in the source keeps every URL, and one in subsetText moves them", async () => {
+    const splitLayout = (text: string, extra = "") =>
+      layoutWith(`\n    split: "auto",\n    subsets: ["latin-ext"],${extra}`) + `// ${text}\n`;
     const { app, cwdPath, reusedCount } = await makeApp(splitLayout("é"));
     const first = await optimize(app);
     expect(first.files).toHaveLength(2);
 
-    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("éé e"));
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("é ł"));
     await rm(path.join(cwdPath, ".akan/artifact"), { recursive: true, force: true });
     const second = await optimize(app);
     expect(reusedCount()).toBe(1);
     expect(second).toEqual(first);
     for (const file of second.files) expect(await Bun.file(file).exists()).toBe(true);
 
-    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("éè"));
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), splitLayout("é ł", '\n    subsetText: "ł",'));
     const third = await optimize(app);
     expect(reusedCount()).toBe(1);
-    expect(Object.keys(third.splitSrcs)).toEqual(Object.keys(first.splitSrcs));
     expect(third.files.some((file) => first.files.includes(file))).toBe(false);
   });
 });

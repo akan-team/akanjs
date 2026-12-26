@@ -19,6 +19,7 @@ import type { ConstantFilterMeta } from "./types";
 const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
+/** @internal */
 export const getFilterMeta = <AllowEmpty extends boolean = false>(
   filterRef: Cls<unknown, { [FILTER_META]?: ConstantFilterMeta }> | FilterCls,
   { allowEmpty = false as AllowEmpty }: { allowEmpty?: AllowEmpty } = {},
@@ -70,6 +71,7 @@ export const getFilterInfoByKey = <ArgNames extends string[] = [], Args extends 
   if (!queryMeta) throw new DocumentDeclarationError("notRegistered", `queryMeta is not defined for key: ${key}`);
   return queryMeta;
 };
+/** @internal */
 export const getFilterSortByKey = (modelRef: FilterCls, key: string) => {
   const { sort } = getFilterMeta(modelRef);
   return Object.hasOwn(sort, key) ? sort[key] : undefined;
@@ -80,7 +82,7 @@ export const fillMissingFilterArgs = (filterInfo: FilterInfo, args: unknown[]) =
   return [...args, ...Array(filterInfo.args.length - args.length).fill(undefined)];
 };
 
-const queryOptionKeys = new Set(["select", "skip", "limit", "sort", "sample"]);
+const queryOptionKeys = new Set(["select", "skip", "limit", "sort", "sample", "batches"]);
 // A trailing plain object whose every key names a query option is the option: a filter arg is never that shape, and
 // `{}` read as a filter arg would be a truthy value nobody passed on purpose.
 const isQueryOptionArg = (value: unknown) => {
@@ -90,7 +92,7 @@ const isQueryOptionArg = (value: unknown) => {
   return Object.keys(value).every((key) => queryOptionKeys.has(key));
 };
 
-/** Shared by the database and service resolvers, so the two cannot disagree about what a query option is. */
+/** @internal Shared by the database and service resolvers, so the two cannot disagree about what a query option is. */
 export const splitFilterArgs = (filterInfo: FilterInfo, args: unknown[]) => {
   const hasQueryOption = args.length > filterInfo.args.length || isQueryOptionArg(args.at(-1));
   return {
@@ -99,6 +101,7 @@ export const splitFilterArgs = (filterInfo: FilterInfo, args: unknown[]) => {
   };
 };
 
+/** @internal */
 export interface FilterArgInfo {
   name: string;
   argRef: ConstantFieldType;
@@ -110,6 +113,7 @@ export interface FilterArgInfo {
 }
 
 // Each item of a list arg is one bound parameter, and a caller of the root slice picks how many it sends.
+/** @internal */
 export const DEFAULT_FILTER_ARG_MAX_ITEMS = 1000;
 /** Unwraps a filter arg's declaration the way `EndpointInfo.getArgInfo` unwraps an endpoint's. */
 const getFilterArgInfo = (arg: FilterInfo["args"][number]): FilterArgInfo => {
@@ -125,6 +129,7 @@ const getFilterArgInfo = (arg: FilterInfo["args"][number]): FilterArgInfo => {
     maxItems: arg.option?.maxItems ?? DEFAULT_FILTER_ARG_MAX_ITEMS,
   };
 };
+/** @internal */
 export const getFilterArgInfos = (filterInfo: FilterInfo): FilterArgInfo[] => filterInfo.args.map(getFilterArgInfo);
 
 /** A caller named a filter that does not exist, or gave it arguments it cannot take. Its callers answer 400. */
@@ -211,6 +216,7 @@ export const assertFilterFitsCrud = (refName: string, queryKey: string, classNam
 
 export type BaseFilterSortKey = "latest" | "oldest" | "relevance";
 export type BaseFilterQueryKey = "any";
+/** @internal */
 export type BaseFilterKey = BaseFilterSortKey | BaseFilterQueryKey;
 
 export type FilterInstance<

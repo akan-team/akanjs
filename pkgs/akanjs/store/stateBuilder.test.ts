@@ -89,6 +89,17 @@ describe("state builder declarations", () => {
     expect(resolved.meta.persistSession.address.serialize(parsedAddress)).toEqual({ city: "Busan", zip: 12345 });
   });
 
+  test("reads what the browser kept before its scalar gained a field", () => {
+    setupEnv();
+    const kept = resolveWritableState("prefs", {
+      place: createWritableStateBuilder().persist(StateBuilderTestAddress, { default: { city: "Seoul", zip: 1 } }),
+      places: createWritableStateBuilder().session([StateBuilderTestAddress], { default: [] }),
+    } as never).meta.persistSession;
+    expect(kept.place.parse({ city: "Busan" })).toEqual({ city: "Busan", zip: 10000 });
+    expect(kept.places.parse([{ city: "Busan" }])).toEqual([{ city: "Busan", zip: 10000 }]);
+    expect(() => kept.place.parse({ zip: 5 })).toThrow('Missing value for "city" (String)');
+  });
+
   test("parses search state from repeated params and JSON object params", () => {
     setupEnv();
     const builder = createDerivedStateBuilder<{ searchParams: Record<string, string | string[]> }>();

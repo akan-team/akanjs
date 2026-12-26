@@ -40,7 +40,6 @@ const folderOf = (file: string, spec: string) => {
 const folderImports = (): FolderImport[] => {
   const found: FolderImport[] = [];
   for (const file of new Bun.Glob("*/**/*.{ts,tsx}").scanSync({ cwd: root })) {
-    //? `local/` holds the temp workspaces other test files create and delete while this one reads.
     if (/^(node_modules|local)[\\/]/.test(file) || testFile.test(file)) continue;
     const from = file.split("/")[0] ?? "";
     const source = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true);

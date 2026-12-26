@@ -17,7 +17,9 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
+import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
+import { keyOf, lockedLibraries, versionOf } from "./native-lock.ts";
 import type { Project } from "./project.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
@@ -30,7 +32,7 @@ export interface NativeApi {
   /** @akanjs/native/core major.minor, or major alone from 1.0 on (semver caret compatibility). */
   runtime: string;
   platform: Platform;
-  /** Every plugin the binary declares, with the package version of native implementations. */
+  /** Every plugin the binary declares, without its `optional` methods, and the package version of native implementations. */
   plugins: Record<string, { decl: PluginDecl; version?: string }>;
   /** The capabilities the binary enforces (PL-11). */
   acl: ResolvedAcl | null;
@@ -45,6 +47,8 @@ export interface BundleInfo {
   platform: Platform;
   runtimeVersion: string;
   nativeApi: { hash: string; inputs: NativeApi };
+  /** Android: the pinned Maven libraries in the binary, "group:artifact:version". No part of the hash. */
+  libraries?: string[];
   /** sha256 of the web files (index.html as served and public/), for update integrity later. */
   web: {
     hash: string;
@@ -79,6 +83,18 @@ function packageVersion(dir: string): string | undefined {
   return typeof version === "string" ? version : undefined;
 }
 
+/** The capabilities without the methods a page asks for first (a manifest's `optional`). */
+function comparedAcl(acl: ResolvedAcl, compared: (id: string, items: string[]) => string[]): ResolvedAcl {
+  const denied = Object.entries(acl.denied ?? {}).map(([id, items]) => [id, compared(id, items)] as const);
+  return {
+    ...acl,
+    grants: acl.grants
+      .map((grant) => (grant.items === "*" ? grant : { ...grant, items: compared(grant.plugin, grant.items) }))
+      .filter(({ items }) => items.length > 0),
+    ...(acl.denied ? { denied: Object.fromEntries(denied.filter(([, items]) => items.length > 0)) } : {}),
+  };
+}
+
 export function nativeApi(
   project: Project,
   platform: Platform,
@@ -87,13 +103,16 @@ export function nativeApi(
   runtimeVersion: string,
 ): NativeApi {
   const dirs = new Map(project.plugins.map((p) => [p.manifest.id, p.dir]));
+  const optional = new Map(project.plugins.map((p) => [p.manifest.id, p.manifest.optional ?? []]));
+  const compared = (id: string, names: string[]) => names.filter((name) => !optional.get(id)?.includes(name));
   const plugins: NativeApi["plugins"] = {};
   for (const [id, decl] of Object.entries(decls)) {
     // A builtin plugin ships with the runtime and has its version; another one its package's.
     const dir = dirs.get(id) ?? "";
     const version =
       decl === "web" ? undefined : dir.startsWith(join(PACKAGE_ROOT, "plugins")) ? runtimeVersion : packageVersion(dir);
-    plugins[id] = { decl, ...(version ? { version } : {}) };
+    const known = decl === "web" ? decl : { ...decl, methods: compared(id, decl.methods) };
+    plugins[id] = { decl: known, ...(version ? { version } : {}) };
   }
   return {
     protocol: 1,
@@ -101,7 +120,7 @@ export function nativeApi(
     runtime: runtimeLine(runtimeVersion),
     platform,
     plugins,
-    acl: acl ?? null,
+    acl: acl ? comparedAcl(acl, compared) : null,
     permissions: Object.keys(project.config.permissions).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     deepLinks: [...project.config.deepLinks.schemes].sort(),
   };
@@ -186,6 +205,29 @@ function webHash(webDir: string, html: string): { hash: string; files: number } 
   return { hash: hash.digest("hex"), files: files.length };
 }
 
+/** The pinned libraries the binary of `platform` carries. */
+export function bundledLibraries(
+  { plugins, appDir }: Pick<Project, "plugins" | "appDir">,
+  platform: Platform,
+): string[] {
+  if (platform === "ios") return iosLibraryNames(appDir, plugins);
+  if (platform !== "android") return [];
+  const roots = plugins.flatMap(({ manifest: { android } }) =>
+    android && typeof android === "object" ? (android.maven ?? []) : [],
+  );
+  return lockedLibraries(appDir, roots).map(({ coordinate }) => coordinate);
+}
+
+/** Libraries that differ from the binary's, which a web-only update leaves as they are there. */
+export function libraryChanges(installed: string[], now: string[]): string[] {
+  const [before, after] = [installed, now].map((list) => new Map(list.map((c) => [keyOf(c), versionOf(c)])));
+  const names = [...new Set([...(before?.keys() ?? []), ...(after?.keys() ?? [])])].sort();
+  return names.flatMap((name) => {
+    const [had, has] = [before?.get(name), after?.get(name)];
+    return had === has ? [] : `${name} ${had ?? "none"} in the app, ${has ?? "none"} now`;
+  });
+}
+
 /** Writes <outDir>/bundle.json for a native build. */
 export function writeBundleInfo(
   outDir: string,
@@ -197,12 +239,14 @@ export function writeBundleInfo(
   html: string,
 ): BundleInfo {
   const { app } = project.config;
+  const libraries = bundledLibraries(project, platform);
   const info: BundleInfo = {
     schema: 1,
     app: { id: app.id, version: app.version, build: app.build },
     platform,
     runtimeVersion,
     nativeApi: { hash: nativeApiHash(api), inputs: api },
+    ...(libraries.length ? { libraries } : {}),
     web: webHash(webDir, html),
   };
   writeFileSync(join(outDir, BUNDLE_FILE), `${JSON.stringify(info, null, 2)}\n`);

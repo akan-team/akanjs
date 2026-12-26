@@ -10,6 +10,7 @@ export const commandModules = {
   update: async () => (await import("./update/update.command")).UpdateCommand,
   db: async () => (await import("./db/db.command")).DbCommand,
   env: async () => (await import("./env/env.command")).EnvCommand,
+  locale: async () => (await import("./locale/locale.command")).LocaleCommand,
   library: async () => (await import("./library/library.command")).LibraryCommand,
   localRegistry: async () => (await import("./localRegistry/localRegistry.command")).LocalRegistryCommand,
   package: async () => (await import("./package/package.command")).PackageCommand,

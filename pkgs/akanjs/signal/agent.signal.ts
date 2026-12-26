@@ -2,6 +2,7 @@ import { Any } from "akanjs/base";
 import {
   AgentKept,
   AgentMeter,
+  AgentRelayFiles,
   AgentRelayPolicy,
   type AgentWireContext,
   type AgentWireMessage,
@@ -11,6 +12,7 @@ import {
 import { AgentTurn } from "./agentTurn";
 import { AgentTurnStream } from "./agentTurnStream";
 import { endpoint } from "./endpoint";
+import { ForwardedPrefix } from "./forwardedPrefix";
 import { AgentRelayAccess } from "./guards";
 import { internal } from "./internal";
 import { CallerAccount, Ip, Req } from "./internalArg";
@@ -34,7 +36,7 @@ export class AgentEndpoint extends endpoint(srv.agent, ({ mutation }) => ({
       const http = request as Bun.BunRequest;
       const scope = AgentMeter.turnOf(account, { headers: http.headers, ip });
       // Before the stream opens, so a refusal answers with its own status rather than as an error event.
-      const turn = await AgentRelayPolicy.apply(
+      const allowed = await AgentRelayPolicy.apply(
         {
           messages: AgentKept.opened(messages as unknown as AgentWireMessage[]),
           tools: tools as unknown as AgentWireTool[],
@@ -43,6 +45,8 @@ export class AgentEndpoint extends endpoint(srv.agent, ({ mutation }) => ({
         },
         scope,
       );
+      //? After the app's policy, which may turn an address into bytes, and whatever policy an app sets.
+      const turn = await AgentRelayFiles.checked(allowed, this.agentService.llm, { mount: ForwardedPrefix.of(http) });
       if (AgentTurnStream.wants(http))
         return AgentTurnStream.response((onDelta, signal) =>
           AgentMeter.run(account, () => this.agentService.runTurn(turn, { onDelta, signal }), {

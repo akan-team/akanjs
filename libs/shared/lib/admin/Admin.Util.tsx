@@ -99,9 +99,7 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
         <div className="flex flex-col items-center gap-2">
           {logo ? <div className="flex items-center justify-center text-white">{logo}</div> : null}
           <div className="text-lg font-semibold text-white">{l("admin.modelName")}</div>
-          <div className="text-xs text-white/40">
-            {l.trans({ en: "Sign in to continue", ko: "계속하려면 로그인하세요" })}
-          </div>
+          <div className="text-xs text-white/40">{l("admin.signinToContinue")}</div>
         </div>
         {password ? (
           <form
@@ -149,7 +147,7 @@ export const Auth = ({ logo, password, ssoTypes = [], redirect }: AuthProps) => 
         {password && ssos.length ? (
           <div className="mt-6 flex items-center gap-3">
             <span className="h-px flex-1 bg-white/10" />
-            <span className="text-xs text-white/30">{l.trans({ en: "or", ko: "또는" })}</span>
+            <span className="text-xs text-white/30">{l("admin.orSignin")}</span>
             <span className="h-px flex-1 bg-white/10" />
           </div>
         ) : null}

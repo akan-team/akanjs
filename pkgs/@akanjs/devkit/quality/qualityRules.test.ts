@@ -9,7 +9,7 @@ import { RuntimeScopeReport } from "./runtimeScopeReport";
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
 const docsPage = path.join(repoRoot, "apps/akan/page/(docs)/references/cli/quality.tsx");
-const scanScopes = "agent|comment|convention|file|global|layout|ssr";
+const scanScopes = "agent|comment|convention|file|global|layout|save|ssr";
 const ruleIds = QualityRules.table.map(({ rule }) => rule);
 const runtimeNotes = [RuntimeScopeReport.rule, RuntimeScopeReport.constantsRule, RuntimeMarkerReach.rule];
 

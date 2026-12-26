@@ -4,6 +4,7 @@ import type { SerAccount } from "@libs/shared/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { RemoteError, RemoteFetch, RemoteOAuth } from "akanjs/server";
 import { getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
+import { inOneMoment } from "../../srvkit/oneMoment.spec";
 
 import type * as srv from "../srv";
 import { RemoteService } from "./remote.service";
@@ -80,6 +81,19 @@ describe("Remote Signal", () => {
     await expect(other.fetch.connectRemote("https://blocked.example.com")).rejects.toThrow(
       /remote\.error\.urlRejected/,
     );
+  });
+
+  it("reads the MCP address a server names as its own, keeps it, and names none for a refused address", async () => {
+    const resource = await service.resourceOf(base);
+    expect(resource).toBe(`${base}/mcp`);
+    const { fetcher } = service.remoteOption;
+    Object.assign(service.remoteOption, { fetcher: new RemoteFetch() });
+    try {
+      expect(await service.resourceOf(base)).toBe(resource);
+      expect(await service.resourceOf(`${base}/elsewhere`)).toBeNull();
+    } finally {
+      Object.assign(service.remoteOption, { fetcher });
+    }
   });
 
   it("sends the person to the other server's sign-in, registered as this app with a secret", async () => {
@@ -463,16 +477,18 @@ describe("Remote Signal", () => {
 
   it("limits how often one account completes, disconnects or lists connections", async () => {
     const caller = await userSpec.getUserAgentWithPassword();
-    for (let idx = 0; idx < 10; idx++)
+    await inOneMoment(async () => {
+      for (let idx = 0; idx < 10; idx++)
+        await expect(caller.fetch.completeRemoteConnection("no-such-state", "code", null)).rejects.toThrow(
+          /authorizationNotFound/,
+        );
       await expect(caller.fetch.completeRemoteConnection("no-such-state", "code", null)).rejects.toThrow(
-        /authorizationNotFound/,
+        /tooManyRequests/,
       );
-    await expect(caller.fetch.completeRemoteConnection("no-such-state", "code", null)).rejects.toThrow(
-      /tooManyRequests/,
-    );
-    for (let idx = 0; idx < 20; idx++) expect(await caller.fetch.disconnectRemote(base)).toBe(false);
-    await expect(caller.fetch.disconnectRemote(base)).rejects.toThrow(/tooManyRequests/);
-    for (let idx = 0; idx < 60; idx++) expect(await caller.fetch.listRemoteConnections()).toEqual([]);
-    await expect(caller.fetch.listRemoteConnections()).rejects.toThrow(/tooManyRequests/);
+      for (let idx = 0; idx < 20; idx++) expect(await caller.fetch.disconnectRemote(base)).toBe(false);
+      await expect(caller.fetch.disconnectRemote(base)).rejects.toThrow(/tooManyRequests/);
+      for (let idx = 0; idx < 60; idx++) expect(await caller.fetch.listRemoteConnections()).toEqual([]);
+      await expect(caller.fetch.listRemoteConnections()).rejects.toThrow(/tooManyRequests/);
+    });
   });
 });

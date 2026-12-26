@@ -41,7 +41,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "서버 응답이 지연되고 있습니다. 잠시 후 다시 시도해주세요.",
     ],
     tooManyRequests: [
-      "Too many requests. Please try again in {seconds} seconds.",
+      "Too many requests. Please try again in {seconds, plural, one {# second} other {# seconds}}.",
       "요청이 너무 많습니다. {seconds}초 후 다시 시도해주세요.",
     ],
     liveRoomLimit: [
@@ -60,14 +60,22 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     ],
     immutableField: ["{field} cannot be changed after creation.", "{field}은(는) 생성 후에는 바꿀 수 없습니다."],
     changedMeanwhile: [
+      "{field} was changed meanwhile. Look at it again and try once more.",
+      "그 사이 {field}이(가) 바뀌었습니다. 다시 확인한 뒤 한 번 더 시도해주세요.",
+    ],
+    changedWhileEditing: [
       "Someone else changed {field} while you were editing. Save again to replace it.",
       "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
     ],
     invalidArgument: ["{name} has an invalid value.", "{name} 값이 올바르지 않습니다."],
     requiredArgument: ["{name} is required.", "{name}은(는) 필수 값입니다."],
-    tooManyItems: ["{name} takes at most {max} items.", "{name}에는 최대 {max}개까지 보낼 수 있습니다."],
+    tooManyItems: [
+      "{name} takes at most {max, plural, one {# item} other {# items}}.",
+      "{name}에는 최대 {max}개까지 보낼 수 있습니다.",
+    ],
     invalidField: ["{field} has an invalid value.", "{field} 값이 올바르지 않습니다."],
     duplicate: ["{field} is already in use.", "{field} 값이 이미 사용 중입니다."],
+    tooLong: ["{field} is too long.", "{field} 값이 너무 깁니다."],
     documentNotFound: ["The requested item does not exist.", "요청한 항목을 찾을 수 없습니다."],
     relationNotFound: [
       "The {model} that {field} refers to no longer exists.",
@@ -76,6 +84,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     idempotencyInFlight: [
       "The same request is still being handled. Please try again in a moment.",
       "같은 요청을 아직 처리하고 있습니다. 잠시 후 다시 시도해주세요.",
+    ],
+    alreadyDone: [
+      "This was already received, but its answer was lost.",
+      "이미 접수된 요청입니다. 처음 요청의 응답은 전달되지 못했습니다.",
     ],
     endpointClosed: [
       "{endpoint} is closed: the slice's guards name none that allows it.",
@@ -127,6 +139,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     cancel: ["Cancel", "취소"],
     retry: ["Try again", "다시 시도"],
     copy: ["Copy", "복사"],
+    copied: ["Copied", "복사되었습니다"],
     close: ["Close", "닫기"],
     clear: ["Clear", "지우기"],
     add: ["Add", "추가"],
@@ -138,17 +151,39 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     theme: ["Theme", "테마"],
     devMode: ["Dev Mode", "개발 모드"],
     nameOfModel: ["{model} name", "{model} 이름"],
+    selectModel: ["Select {model}", "{model} 선택"],
+    rowsWithoutLabel: [
+      'These rows show their id because "{model}" has no label. Add a label() method to {light}, or mark one field with { text: "title" }.',
+      '"{model}"에 라벨이 없어 id를 표시합니다. {light}에 label() 메서드를 추가하거나 필드 하나에 { text: "title" }을 지정하세요.',
+    ],
+    optional: ["(optional)", "(선택)"],
+    newTag: ["New Tag", "태그 추가"],
     removeItem: ["Remove {name}", "{name} 삭제"],
     moveItem: ["Move {name}", "{name} 옮기기"],
     itemMoved: ["Moved to {position} of {total}", "{total}개 중 {position}번째로 옮겼습니다"],
     rangeStart: ["Start", "시작"],
     rangeEnd: ["End", "끝"],
+    dateFrom: ["From", "시작"],
+    dateTo: ["To", "끝"],
     showPassword: ["Show password", "비밀번호 보기"],
     pages: ["Pages", "페이지"],
     previousPage: ["Previous page", "이전 페이지"],
     nextPage: ["Next page", "다음 페이지"],
+    prev: ["Prev", "이전"],
+    next: ["Next", "다음"],
     pageLoadFailed: ["This page could not be loaded.", "이 화면을 불러오지 못했습니다."],
     loadFailed: ["This could not be loaded.", "불러오지 못했습니다."],
+    appReplaced: [
+      "A new version of the app is installed. Restart the app to use it.",
+      "앱의 새 버전이 설치되었습니다. 앱을 다시 시작하면 사용할 수 있습니다.",
+    ],
+    restartApp: ["Restart", "다시 시작"],
+    newVersion: ["A new version is available.", "새 버전이 있습니다."],
+    refreshClears: ["Refreshing may clear unsaved changes.", "새로고침하면 저장하지 않은 내용은 사라질 수 있습니다."],
+    lineLost: [
+      "Slow or lost connection. This page continues once you're back online.",
+      "연결이 느리거나 끊겼습니다. 연결되면 저절로 이어집니다.",
+    ],
     pageNotFound: ["This page does not exist.", "없는 화면입니다."],
     goBack: ["Go back", "돌아가기"],
     unauthorized: ["Unauthorized", "권한 없음"],
@@ -174,7 +209,7 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     agentAttachUnsupported: ["{name} cannot be attached here.", "{name}은(는) 여기에 첨부할 수 없습니다."],
     agentAttachDuplicate: ["{name} is already attached.", "{name}은(는) 이미 첨부되어 있습니다."],
     agentAttachTooMany: [
-      "One message can carry {count} files at most.",
+      "One message can carry {count, plural, one {# file} other {# files}} at most.",
       "한 메시지에는 파일을 최대 {count}개까지 첨부할 수 있습니다.",
     ],
     agentAttachTooMuch: [
@@ -233,10 +268,22 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     approve: ["Approve", "승인"],
     decline: ["Decline", "거절"],
     confirmClose: ["Are you sure you want to close the modal?", "모달을 닫으시겠습니까?"],
-    textTooShortError: ["At least {minlength} characters", "{minlength}자 이상 입력해주세요."],
-    textTooLongError: ["At most {maxlength} characters", "{maxlength}자 이하로 입력해주세요."],
-    selectTooShortError: ["Select at least {minlength} item(s)", "{minlength}개 이상 선택해야합니다."],
-    selectTooLongError: ["Select at most {maxlength} item(s)", "{maxlength}개 이하로 선택해야합니다."],
+    textTooShortError: [
+      "At least {minlength, plural, one {# character} other {# characters}}",
+      "{minlength}자 이상 입력해주세요.",
+    ],
+    textTooLongError: [
+      "At most {maxlength, plural, one {# character} other {# characters}}",
+      "{maxlength}자 이하로 입력해주세요.",
+    ],
+    selectTooShortError: [
+      "Select at least {minlength, plural, one {# item} other {# items}}",
+      "{minlength}개 이상 선택해야합니다.",
+    ],
+    selectTooLongError: [
+      "Select at most {maxlength, plural, one {# item} other {# items}}",
+      "{maxlength}개 이하로 선택해야합니다.",
+    ],
     numberTooSmallError: ["Must be {min} or more", "{min} 이상이어야 합니다."],
     numberTooBigError: ["Must be {max} or less", "{max} 이하여야 합니다."],
     passwordNotMatchError: ["Password does not match", "비밀번호가 일치하지 않습니다."],

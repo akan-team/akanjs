@@ -1138,6 +1138,22 @@ JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>What the gateway costs.</strong> A small API call typically takes 0.07 ms longer. One
+                      gateway passes on some 12,000 of them a second, so past that add pods, not replicas.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>gateway의 비용.</strong> 작은 API 호출 하나가 보통 0.07ms 더 걸립니다. gateway 하나가
+                      넘기는 작은 호출은 초당 12,000개쯤이므로, 그보다 많으면 replica가 아니라 pod를 늘립니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Bringing the gateway back.</strong> Set <code>AKAN_SOLO=false</code> (or <code>0</code>
                       ); <code>true</code> does nothing. <code>akan start</code> and a <code>replica</code> passed to{" "}
                       <code>new AkanApp(...)</code> keep it too.

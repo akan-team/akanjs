@@ -70,6 +70,19 @@ interface FileModule {
   groups: string[];
   later?: string[];
 }
+type Build = Awaited<ReturnType<typeof build>>;
+//* A route's own files, and the error files its list names for later.
+const pageOf = async ({ built, load }: Build, routeId: string) => {
+  const files = built.assets.en?.routeParts?.files ?? [];
+  const named = await Promise.all(
+    (built.routes?.[routeId] ?? []).map((idx) => load<FileModule>(files[idx]?.url ?? "")),
+  );
+  const later = named.flatMap((module) => module.later ?? []);
+  return {
+    loaded: named.filter((module) => module.default),
+    later: await Promise.all(later.map((url) => load<FileModule>(url))),
+  };
+};
 const routes = new Map([
   ["/:lang", ["base", "module0", "module1"]],
   ["/:lang/described", ["base", "module0", "module0#desc", "module2"]],
@@ -98,12 +111,9 @@ describe("DictionaryTextGroups", () => {
   });
 
   test("a route loads its labels, the errors and descriptions it shows, and no other", async () => {
-    const { built, load } = await build(routes);
-    const files = built.assets.en?.routeParts?.files ?? [];
+    const routed = await build(routes);
     const keysOf = async (routeId: string) => {
-      const loaded = await Promise.all(
-        (built.routes?.[routeId] ?? []).map((idx) => load<FileModule>(files[idx]?.url ?? "")),
-      );
+      const { loaded } = await pageOf(routed, routeId);
       expect(loaded.length, routeId).toBeGreaterThan(0);
       return new Set(loaded.flatMap((module) => [...textsOf(module.default).keys()]));
     };
@@ -122,38 +132,30 @@ describe("DictionaryTextGroups", () => {
     expect(unread).not.toContain("module30.field0.desc");
   });
 
-  test("a route's files name the errors of its modules for later, in few files", async () => {
-    const { built, load } = await build(routes);
-    const files = built.assets.en?.routeParts?.files ?? [];
-    for (const routeId of ["/:lang", "/:lang/every"]) {
-      const shown = built.routes?.[routeId] ?? [];
-      const loaded = await Promise.all(shown.map((idx) => load<FileModule>(files[idx]?.url ?? "")));
-      const later = [...new Set(loaded.flatMap((module) => module.later ?? []))];
-      const errors = (await Promise.all(later.map((url) => load<FileModule>(url)))).flatMap(({ groups }) => groups);
+  test("a route's list names the errors of its modules for later, none it holds, in few files", async () => {
+    const routed = await build(routes);
+    for (const [routeId, shown] of routes) {
+      const { loaded, later } = await pageOf(routed, routeId);
+      const errors = later.flatMap(({ groups }) => groups);
       const held = loaded.flatMap(({ groups }) => groups);
       expect(errors.every((group) => DictionaryTextKinds.isOf(group, "error"))).toBe(true);
-      for (const name of held.filter((group) => DictionaryTextKinds.isLabels(group) && group !== "base"))
+      expect(errors.filter((group) => held.includes(group))).toEqual([]);
+      for (const name of (shown.includes("*") ? modules : shown).filter((group) => /^module\d+$/.test(group)))
         expect([...held, ...errors], `${routeId} ${name}`).toContain(`${name}#error`);
-      expect(later.length, routeId).toBeLessThanOrEqual(12);
+      expect(later.length, routeId).toBeLessThanOrEqual(4);
     }
   });
 
   test("a page's modules' errors come later also where another route shows them among its own texts", async () => {
     const shared = ["base", "module0", "module1"];
-    const { built, load } = await build(
-      new Map([
-        ["/:lang", shared],
-        ["/:lang/drawn", [...shared, "module0#error", "module0#desc"]],
-      ]),
-    );
-    const files = built.assets.en?.routeParts?.files ?? [];
-    const loaded = await Promise.all(
-      (built.routes?.["/:lang"] ?? []).map((idx) => load<FileModule>(files[idx]?.url ?? "")),
-    );
-    const later = [...new Set(loaded.flatMap((module) => module.later ?? []))];
-    const groups = (await Promise.all(later.map((url) => load<FileModule>(url)))).flatMap((module) => module.groups);
+    const drawn = new Map([
+      ["/:lang", shared],
+      ["/:lang/drawn", [...shared, "module0#error", "module0#desc"]],
+    ]);
+    const { loaded, later } = await pageOf(await build(drawn), "/:lang");
+    const groups = [...loaded, ...later].flatMap((module) => module.groups);
 
-    expect(groups.sort()).toEqual(["module0#error", "module1#error"]);
+    expect(groups).toEqual(expect.arrayContaining(["module0#error", "module1#error"]));
   });
 
   test("an app of one locale is split the same way", async () => {

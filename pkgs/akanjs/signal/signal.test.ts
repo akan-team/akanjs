@@ -18,6 +18,7 @@ import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into, type ModelCls, NoDocumentError } from "akanjs/document";
 import {
   adapt,
+  type CacheAdaptor,
   CacheAdaptorRole,
   type DatabaseService,
   EndpointCacheControl,
@@ -330,6 +331,12 @@ const makeSignalContext = ({
     env: {} as never,
     live,
     middleware: middlewareMap,
+  });
+
+const controlOf = (cache: Partial<CacheAdaptor>) =>
+  Object.assign(new EndpointCacheControl(), {
+    cache,
+    database: { afterCommit: async (run: () => Promise<void>) => await run() },
   });
 
 class FakeCacheAdaptor {
@@ -1359,7 +1366,7 @@ describe("SignalContext execution", () => {
         return answer;
       });
     const cache = new FakeCacheAdaptor();
-    const control = Object.assign(new EndpointCacheControl(), { cache });
+    const control = controlOf(cache);
     const call = async (category: string) => {
       const context = makeSignalContext({
         endpointInfo: info,
@@ -1400,11 +1407,9 @@ describe("SignalContext execution", () => {
     expect(await control.invalidate("noSuchEndpoint")).toBe(true);
     expect(livesAboutADay(cache.expiries.get("cacheGeneration:noSuchEndpoint"))).toBe(true);
 
-    const broken = Object.assign(new EndpointCacheControl(), {
-      cache: {
-        set: async () => {
-          throw new Error("cache down");
-        },
+    const broken = controlOf({
+      set: async () => {
+        throw new Error("cache down");
       },
     });
     expect(await broken.invalidate("contextKey")).toBe(false);
@@ -1423,7 +1428,7 @@ describe("SignalContext execution", () => {
           return `${category}-${run}`;
         });
       const cache = new FakeCacheAdaptor();
-      const control = Object.assign(new EndpointCacheControl(), { cache });
+      const control = controlOf(cache);
       const call = async (category: string, option: { headers?: Record<string, string>; timeout?: boolean } = {}) => {
         const context = makeSignalContext({
           endpointInfo: info,
@@ -3422,6 +3427,21 @@ describe("SignalContext caller address", () => {
     // Unwrapped from its IPv4-mapped form, so it can address a socket as well as identify a caller.
     expect(context.getClientIp()).toBe("198.51.100.4");
     expect(context.getClientPort()).toBe(44_100);
+  });
+
+  test("keeps the peer a request came in with after its caller has left", () => {
+    let peer: { address: string; port: number } | null = { address: "198.51.100.4", port: 44_100 };
+    SignalContext.setHttpPeerResolver(() => peer ?? undefined);
+    const original = new Request("http://localhost/original", { headers: { "x-real-ip": "203.0.113.66" } });
+    expect(SignalContext.clientIpOf(original)).toBe("198.51.100.4");
+    peer = null;
+    const context = makeSignalContext({ request: makeHttpRequest() });
+
+    expect(context.getClientIp()).toBeNull();
+    expect(SignalContext.clientIpOf(original)).toBe("198.51.100.4");
+    const rebuilt = new Request("http://localhost/rebuilt", { headers: original.headers });
+    SignalContext.carryClientIp(rebuilt, original);
+    expect(SignalContext.clientIpOf(rebuilt)).toBe("198.51.100.4");
   });
 
   test("is null rather than a placeholder when there is no header and no peer", () => {

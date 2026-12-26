@@ -153,7 +153,15 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const scrollToTop = options?.scrollToTop;
       const location = getCurrentLocation();
       debugFrame(`router.${kind}`, { from: location.href, to: href, scrollToTop });
-      if (Href.hasWebScheme(href)) return leaveDocument(kind, href);
+      //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
+      const inPlaceOf = (move: NavigationIntent | null) => (move?.kind === "push" ? "push" : kind);
+      if (Href.hasWebScheme(href)) {
+        //? Left to go on, the page that redirects gets its entry while the other site loads, and Back meets it again.
+        const redirected = isRedirectMove(options) ? cancelPendingNavigation() : null;
+        CsrMoves.settle(redirected);
+        if (redirected) CsrPendingNavigation.end();
+        return leaveDocument(inPlaceOf(redirected), href);
+      }
       //? Before the move is weighed: one that changes the server as it begins is told of only after, and the same
       //? address there would pass for the page on screen.
       if ((history.current.account?.server ?? null) !== CsrServer.active)
@@ -165,7 +173,6 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const isStale = isRedirectMove(options) && !isLedBack && !!pending && sentByRedirect.has(pending);
       const isAsked = !!pending && pending.to.href === href && !CsrServer.isElsewhere(pending.to.entryId);
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
-      //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
       if (location.href === href && !isElsewhere) {
@@ -176,7 +183,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         pageContentRef.current.scrollTop = getScrollTop(location);
         return;
       }
-      const made = runForwardNavigation(cancelled?.kind === "push" ? "push" : kind, href, options);
+      const made = runForwardNavigation(inPlaceOf(cancelled), href, options);
       if (!cancelled && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);

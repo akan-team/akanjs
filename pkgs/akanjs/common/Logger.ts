@@ -6,6 +6,7 @@ export const logLevels = ["trace", "verbose", "debug", "info", "warn", "error"] 
 export type LogLevel = (typeof logLevels)[number];
 
 // OTel SeverityNumber bands: TRACE 1-4, DEBUG 5-8, INFO 9-12, WARN 13-16, ERROR 17-20. `verbose` is TRACE's upper tier.
+/** @internal */
 export const logSeverity = { trace: 1, verbose: 3, debug: 5, info: 9, warn: 13, error: 17 } as const satisfies {
   [key in LogLevel]: number;
 };

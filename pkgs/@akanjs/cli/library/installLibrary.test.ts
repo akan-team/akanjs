@@ -3,6 +3,7 @@ import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { isolateEnv, makeCliTempWorkspace, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";
+import { LibraryRunner } from "./library.runner";
 import { LibraryScript } from "./library.script";
 
 const track = tempRoots();
@@ -61,7 +62,8 @@ describe("install-library", () => {
       workspace,
       git,
       printed,
-      install: async (name = "util") => await script.installLibrary(workspace, name),
+      install: async (name = "util", options: { overwrite?: boolean } = {}) =>
+        await script.installLibrary(workspace, name, options),
       committed: async () =>
         (await git("log", "--name-only", "--format=%s", "HEAD", "--not", start))
           .split("\n")
@@ -93,6 +95,23 @@ describe("install-library", () => {
     expect(await status()).toEqual(before);
   });
 
+  test("names a library the installed one uses and the workspace lacks, until it is there", async () => {
+    const { root, install, printed } = await setup();
+    const shared = path.join(root, "node_modules/akanjs/libs/shared");
+    await writeJson(path.join(shared, "package.json"), { name: "@shared" });
+    await writeText(path.join(shared, "common/b.ts"), 'export { a } from "@libs/util/common";\n');
+    const hint = "libs/shared uses libs/util, which is not here yet: `akan install-library util`.";
+
+    await install("shared");
+    expect(printed).toContain(hint);
+
+    printed.length = 0;
+    await writeText(path.join(root, "node_modules/akanjs/libs/util/akan.config.ts"), "export default {};\n");
+    await install("util");
+    await install("shared");
+    expect(printed).not.toContain(hint);
+  });
+
   test("leaves a package.json with edits of the person's own uncommitted, and says so", async () => {
     const { root, install, committed, status, printed } = await setup();
     await writeJson(path.join(root, "package.json"), { name: "repo", version: "2.0.0", dependencies: {} });
@@ -121,7 +140,7 @@ describe("install-library", () => {
     expect(printed.join("\n")).toContain("git has no user.name and user.email here");
   });
 
-  test("refuses a library with changes in no commit, naming them, and installs again once they are committed", async () => {
+  test("refuses a library with changes in no commit, naming them, and with committed ones until told to overwrite", async () => {
     const { root, git, install, status } = await setup();
     await install();
     const edited = path.join(root, "libs/util/common/a.ts");
@@ -137,7 +156,8 @@ describe("install-library", () => {
 
     await git("add", "libs/util");
     await git("commit", "--quiet", "-m", "own edits");
-    await install();
+    await expect(install()).rejects.toThrow("libs/util was edited since it was installed");
+    await install("util", { overwrite: true });
     expect(await Bun.file(edited).text()).toBe("export const a = 1;\n");
   });
 
@@ -147,14 +167,22 @@ describe("install-library", () => {
     await install();
     await writeText(path.join(root, "libs/util/common/a.ts"), "export const a = 'mine';\n");
 
-    await expect(install()).rejects.toThrow("libs/util differs from the library that was installed");
+    await expect(install()).rejects.toThrow("libs/util was edited since it was installed");
     expect(await Bun.file(path.join(root, "libs/util/common/a.ts")).text()).toContain("mine");
   });
 
-  test("names the libraries there are for one it does not know, and leaves nothing behind", async () => {
-    const { install, status } = await setup();
+  test("names the libraries there are for one it does not know, before it fetches anything", async () => {
+    const { workspace, install, status } = await setup();
+    const isFetch = (args: string[] = []) => ["clone", "ls-remote"].includes(args[0] ?? "");
 
     await expect(install("nosuch")).rejects.toThrow('Akan.js has no library "nosuch"; it has shared and util.');
+    expect(spyOn(workspace, "spawn").mock.calls.filter(([, args]) => isFetch(args))).toEqual([]);
     expect(await status()).toEqual([]);
+  });
+
+  test("knows each library this repository holds", async () => {
+    const libs = path.join(import.meta.dir, "../../../../libs");
+    const held = [...new Bun.Glob("*/package.json").scanSync({ cwd: libs })].map((file) => path.dirname(file));
+    expect(held.toSorted()).toEqual([...LibraryRunner.libraries]);
   });
 });

@@ -30,6 +30,11 @@ const tree: Record<string, string> = {
   "pkgs/@scope/tool/templates/page.md": "# page\n",
   "libs/kit/lib/note/note.service.ts": "export const note = 1;\n",
   "libs/kit/lib/note/note.signal.test.ts": 'import { test } from "bun:test";\ntest("boots the lib", () => {});\n',
+  "apps/shop/lib/note/Note.Util.ui.test.tsx": 'import { test } from "bun:test";\ntest("draws", () => {});\n',
+  "pkgs/akanjs/package.json": "{}",
+  "pkgs/akanjs/page.ts": "export const page = 1;\n",
+  "pkgs/akanjs/test/signalTest.preload.ts": 'import "./uiTest.preload";\n',
+  "pkgs/akanjs/test/uiTest.preload.ts": 'await import("../page");\n',
 };
 
 describe("AffectedTests", () => {
@@ -81,6 +86,11 @@ describe("AffectedTests", () => {
 
   test("takes every test of a lib for a change in it, as its signal tests boot the whole lib", () => {
     expect(select("libs/kit/lib/note/note.service.ts").tests).toEqual({ "libs/kit": ["lib/note/note.signal.test.ts"] });
+  });
+
+  test("takes the tests that draw for a change in what only their preload loads, and no other test of a lib or app", () => {
+    expect(select("pkgs/akanjs/page.ts").tests).toEqual({ "apps/shop": ["lib/note/Note.Util.ui.test.tsx"] });
+    expect(Object.keys(select("pkgs/akanjs/test/signalTest.preload.ts").tests)).toEqual(["apps/shop", "libs/kit"]);
   });
 
   test("names the files whose change no selection can bound", () => {

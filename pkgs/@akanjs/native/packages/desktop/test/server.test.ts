@@ -81,7 +81,10 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
 }
 
 const until = async (check: () => boolean) => {
-  for (let i = 0; i < 100 && !check(); i++) await Bun.sleep(5);
+  for (let turn = 0; !check(); turn++) {
+    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${check}`);
+    await Bun.sleep(5);
+  }
 };
 
 describe("the server a desktop app carries", () => {
@@ -118,6 +121,7 @@ describe("the server a desktop app carries", () => {
       HOME: "/Users/me",
       AKAN_PUBLIC_APP_NAME: "demo",
       BUN_BE_BUN: "1",
+      BUN_ENABLE_CRASH_REPORTING: "0",
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(data, "runtime", "transpiler-cache"),
       PORT: "52345",
       AKAN_LISTEN_HOST: "127.0.0.1",
@@ -127,6 +131,15 @@ describe("the server a desktop app carries", () => {
       AKAN_WORKSPACE_ROOT: data,
       AKAN_RUNTIME_DIR: join(data, "runtime"),
     });
+  });
+
+  test("tells the server which run of the app started it, the same one after a restart", async () => {
+    const { server, children } = setup({ session: "this run" });
+    void server.start();
+    await until(() => children.length === 1);
+    children[0]?.exit(1);
+    await until(() => children.length === 2);
+    expect(children.map(({ options }) => options.env?.AKAN_SHELL_SESSION)).toEqual(["this run", "this run"]);
   });
 
   test("hands the server the PATH the host runs with, where the app's own bin comes first (host.ts)", async () => {
@@ -813,7 +826,7 @@ describe("where the carried server is", () => {
     children[0]?.exit(1);
     await until(() => children.length === 2);
     children[1]?.ready();
-    for (let n = 2; n <= 6; n++) {
+    for (let n = 2; n <= MAX_FAILURES; n++) {
       await until(() => children.length === n);
       children[n - 1]?.exit(1);
     }

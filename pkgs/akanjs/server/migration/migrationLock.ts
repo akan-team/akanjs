@@ -5,6 +5,7 @@ import { MigrationError } from "./migrationError";
  * One run at a time across every replica and channel: a lease in `_akan_meta` holding its holder's token, `updatedAt`
  * the epoch ms it was last renewed at. A holder that dies is replaced once the lease is `ttlMs` old; a live one renews
  * well inside that, and every renewal names its token, so a holder that was replaced finds out on its next one.
+ * @internal
  */
 export class MigrationLock {
   static readonly key = "migration:lock";
@@ -60,6 +61,15 @@ export class MigrationLock {
     }, MigrationLock.renewMs);
     this.#timer.unref?.();
     return true;
+  }
+
+  /** Ms until a holder that renews no more is replaced; 0 when nobody holds the lease or it is free to take. */
+  async heldFor() {
+    const lease = await this.#connection()
+      .prepare(`SELECT "updatedAt" FROM "_akan_meta" WHERE "key" = ?`)
+      .get<{ updatedAt: number | string }>(MigrationLock.key);
+    if (!lease) return 0;
+    return Math.min(MigrationLock.ttlMs, Math.max(0, Number(lease.updatedAt) + MigrationLock.ttlMs - Date.now()));
   }
 
   /**
