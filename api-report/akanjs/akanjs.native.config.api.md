@@ -20,6 +20,16 @@ export declare const APP_PERMISSIONS: {
             "camera"
         ];
     };
+    readonly bluetooth: {
+        readonly plugins: readonly [
+            "bluetooth"
+        ];
+        readonly usage: {
+            readonly bluetoothAlwaysUsageDescription: "$(PRODUCT_NAME) requires access to Bluetooth to connect to your devices.";
+        };
+        readonly web: readonly [
+        ];
+    };
     readonly camera: {
         readonly plugins: readonly [
             "camera"
