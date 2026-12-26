@@ -201,6 +201,11 @@
       "types": "./server/lifecycle/secretEnv.ts",
       "default": "./server/lifecycle/secretEnv.ts"
     },
+    "./server/lifecycle/startRefusal": {
+      "import": "./server/lifecycle/startRefusal.ts",
+      "types": "./server/lifecycle/startRefusal.ts",
+      "default": "./server/lifecycle/startRefusal.ts"
+    },
     "./server/lifecycle/hostPlatform": {
       "import": "./server/lifecycle/hostPlatform.ts",
       "types": "./server/lifecycle/hostPlatform.ts",

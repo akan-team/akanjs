@@ -1,10 +1,12 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
+import { ModuleRecord, type ModuleStatement } from "../util/moduleRecord";
+import { readModuleSource } from "../util/moduleSource";
+import { hasMacroImport, importsHead, isNodeModule, loaderFor, type NamedItem } from "../util/moduleSyntax";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { KeptFiles } from "./keptFiles";
 import { ModuleParts } from "./moduleParts";
-import { ModuleRecord, type ModuleStatement } from "./moduleRecord";
 import {
   hasModuleExt,
   resolveFileCandidate,
@@ -12,8 +14,6 @@ import {
   resolveNamedFile,
   TsconfigPaths,
 } from "./moduleResolution";
-import { readModuleSource } from "./moduleSource";
-import { hasMacroImport, importsHead, isNodeModule, loaderFor, type NamedItem } from "./moduleSyntax";
 import { ObjectMemberImports } from "./objectMemberImports";
 import { PartModules, type PartSource } from "./partModules";
 import type { RouteRuntime } from "./routeRuntime";

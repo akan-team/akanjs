@@ -64,6 +64,26 @@ describe("the pages a framework component reading models by name makes load the 
     ]);
   });
 
+  test("follows a name a barrel imports and lists in an `export` of its own to the one file it comes from", () => {
+    const heavy =
+      '"use client";\nimport { Field } from "akanjs/ui";\nexport const Heavy = () => Field;\nexport default Heavy;\n';
+    const chainWith = (barrel: string, name: "Heavy" | "Light") =>
+      pinsOf({
+        "apps/demo/page/memo.tsx": `import { ${name} } from "@libs/kit/ui";\nexport default () => ${name};\n`,
+        "libs/kit/ui/index.ts": barrel,
+        "libs/kit/ui/Heavy.tsx": heavy,
+        "libs/kit/ui/Light.tsx": '"use client";\nexport const Light = () => null;\nexport default Light;\n',
+      }).map(({ chain }) => chain.slice(1, 2));
+    for (const barrel of [
+      'import { Heavy } from "./Heavy";\nimport { Light } from "./Light";\nexport { Heavy, Light };\n',
+      'import Heavy from "./Heavy";\nimport Light from "./Light";\nexport { Heavy, Light };\n',
+      'import * as Heavy from "./Heavy";\nimport * as Light from "./Light";\nexport { Heavy, Light };\n',
+    ]) {
+      expect([barrel, chainWith(barrel, "Light")]).toEqual([barrel, []]);
+      expect([barrel, chainWith(barrel, "Heavy")]).toEqual([barrel, [["libs/kit/ui/Heavy.tsx"]]]);
+    }
+  });
+
   test("leaves the pages of an app with a build report to that report, which names the routes really held", () => {
     const pins = ["apps/demo/page/a.tsx", "apps/demonstration/page/a.tsx", "libs/kit/page/a.tsx"].map((page) => ({
       page,

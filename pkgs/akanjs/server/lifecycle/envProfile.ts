@@ -22,7 +22,7 @@ export class EnvProfile {
     const carries = names.length ? `it carries ${names.join(", ")}` : "it carries none";
     throw new AkanError(
       "envProfileUnbuilt",
-      `${EnvProfile.key}=${profile} names a server env profile this server was not built with (${carries}), so it does not start: it would run on the environment's own env file. \`docker.variants.<name>.profile\` in akan.config.ts makes \`akan build\` carry one.`,
+      `${EnvProfile.key} names a server env profile this server was not built with (${carries}), so it does not start: it would run on the environment's own env file. \`docker.variants.<name>.profile\` in akan.config.ts makes \`akan build\` carry one.`,
     );
   }
 }

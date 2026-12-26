@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { readModuleSource } from "../transforms/moduleSource";
-import { isUseClient } from "../transforms/moduleSyntax";
 import { scanUseClientExports } from "../transforms/rscUseClientTransform";
 import { FileSys } from "../util/fileSys";
+import { readModuleSource } from "../util/moduleSource";
+import { isUseClient } from "../util/moduleSyntax";
 import { CsrDevPaths } from "./csrDevPaths";
 
 export interface ServerGraph {

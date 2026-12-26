@@ -137,6 +137,33 @@ describe("the models a route's server modules hand to client components", () => 
     expect(await unreadOf("sliced", "export const tags = () => fetch.slice.tag;")).toBe("apps/demo/page/sliced.tsx");
   });
 
+  test("are every model once a file passes the server barrel's `fetch` on, or a server module loads it as it runs", async () => {
+    const lineOf = async (name: string, source: string) =>
+      Number(
+        (await readOf({ [`apps/demo/common/${name}.ts`]: source })).unread?.why.match(/^line (\d+): `fetch`/)?.[1],
+      );
+
+    expect(await lineOf("named", 'export { a } from "./a";\nexport { fetch as api } from "@apps/demo/server";\n')).toBe(
+      2,
+    );
+    expect(await lineOf("star", 'export * from "../server";\n')).toBe(1);
+    expect(await lineOf("space", 'export * as server from "../server";\n')).toBe(1);
+    expect(await lineOf("listed", 'import { fetch } from "../server";\nexport { fetch };\n')).toBe(1);
+    expect(
+      await lineOf(
+        "loaded",
+        'export const view = async () => {\n  const { fetch } = await import("../server");\n  return fetch.viewMemo("1");\n};\n',
+      ),
+    ).toBe(2);
+    expect(
+      await readOf({
+        "apps/demo/common/lib.ts": 'export { lib } from "../server";\nexport type { fetch } from "../server";\n',
+        "apps/demo/common/count.ts":
+          'export const count = async (ids: string[]) => [ids.slice(1), (await import("../server")).fetch.tagCount()];\n',
+      }),
+    ).toEqual({ referenceFiles: [], unread: null });
+  });
+
   test("name only models with a reference file, so a model the app's sync wrote none for adds nothing", async () => {
     const { demo } = await runtimeFixtureTables();
     const only = new RouteHandoffs(

@@ -74,6 +74,18 @@ export class HashlineCore {
     return { line, hash };
   }
 
+  /** The lines from `anchor` to `endAnchor`, unless the source has others there by now. */
+  static linesAt(source: string, { anchor, endAnchor }: { anchor?: unknown; endAnchor?: unknown }) {
+    const [from, to] = [anchor, endAnchor || anchor].map((ref) => anchorPattern.exec(String(ref).trim()));
+    const lines = source.replace(/^\uFEFF|\r?\n$/g, "").split(/\r?\n/);
+    const [first, last] = [from, to].map((ref) => {
+      const line = Number(ref?.[1]);
+      const text = lines[line - 1];
+      return text !== undefined && HashlineCore.lineHash(text, line) === ref?.[2]?.toUpperCase() ? line : 0;
+    });
+    return first && last && last >= first ? lines.slice(first - 1, last) : undefined;
+  }
+
   static apply(source: string, ops: HashlineEditOp[]): { content: string; applied: number } {
     if (!ops.length) return { content: source, applied: 0 };
     const hasBom = source.startsWith("\uFEFF");
