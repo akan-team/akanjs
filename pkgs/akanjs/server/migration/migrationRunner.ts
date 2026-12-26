@@ -365,7 +365,7 @@ export class MigrationRunner {
       } catch (error) {
         if ((await this.#ledger.get(run.id))?.status !== "done") {
           const changes = await MigrationChangeLog.count(this.#database.getConnection(), run.id);
-          throw await this.#failed(run.id, error, {
+          throw await this.#failed(run.id, settings.transaction ? MigrationRunner.#outpaced(error, id) : error, {
             status: MigrationError.codeOf(error) === "planChanged" ? "aborted" : "failed",
             planHash: planned.hash || null,
             summary: { plan: planned.summary, changes, ...recorded },
@@ -653,6 +653,16 @@ export class MigrationRunner {
       finishedAt: null,
       error: null,
     });
+  }
+
+  //* 40001 is Postgres's serialization_failure: the app wrote to a row after the run's transaction began.
+  static #outpaced(error: unknown, id: string) {
+    if ((error as { code?: unknown } | null)?.code !== "40001") return error;
+    return new MigrationError(
+      "failed",
+      `${id} changed nothing: the app wrote to a row before the migration reached it (${MigrationError.messageOf(error)}). Apply it while nothing writes to the table, or declare .config({ transaction: false }) to commit batch by batch`,
+      { cause: error },
+    );
   }
 
   async #failed(
