@@ -145,6 +145,13 @@ export default page()
         example: 'splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }',
       },
       {
+        name: ["StoreAccountId.toUuid", "StoreAccountId.fromUuid"],
+        desc: l.trans({
+          en: "Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.",
+          ko: "id를 App Store가 구매와 함께 보관하는 UUID에 넣고, 서버에서 다시 꺼냅니다.",
+        }),
+      },
+      {
         name: ["objectify", "plainFieldsOf"],
         desc: l.trans({
           en: "Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.",
@@ -326,6 +333,14 @@ export default page()
         desc: l.trans({
           en: "Aborts a slower request; unset means no limit, and a call's own `timeout` wins.",
           ko: "이보다 오래 걸리는 요청을 중단하며, 없으면 제한이 없고 호출에서 준 `timeout`이 우선합니다.",
+        }),
+      },
+      {
+        key: "name",
+        type: "string",
+        desc: l.trans({
+          en: "A fixed word for the service. On the server its calls then show in traces and metrics.",
+          ko: "서비스를 부르는 고정된 단어입니다. 서버에서 한 호출이 trace와 metrics에 나타납니다.",
         }),
       },
     ];
@@ -974,6 +989,7 @@ const api = new RestClient({
   baseUrl: "https://api.example.com",
   headers: { "X-Client": "myapp" },
   timeout: 20_000,
+  name: "example",
 });
 
 const user = await api.get<{ id: string; name: string }>("/users/1");

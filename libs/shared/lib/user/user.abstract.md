@@ -138,6 +138,19 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   before the removal (no write reaches a removed row) and answers with the session cookies cleared. What another lib must
   finish first (`useLeavePreparer`) runs once ahead of the removal, outside its transaction, so both endpoints get ten
   minutes. Both go through `leave`, so an app that overrides it is asked on every way out.
+- A removed user's row and pictures stay, unless the app sets `leave.purgeAfterDays`. Then an hourly cron (`purgeDepartures`)
+  empties the row of whoever is removed, by themselves or by an administrator, before the option was set or after: the
+  nickname, every secret field, an app's own too, and the pictures in `image` and `images`. The survey, the restriction, the
+  agreed policies and an Apple token Apple did not revoke (it is asked once more) stay until the row is purged, which happens
+  the given number of days after the removal, and so is what `pushLog` still holds of the pushes to them. The keyed departure
+  record stays for `signup.leaveRecordDays`.
+- Only a picture the member uploaded (`file.uploader`) is deleted, and only while no other record names it in a `File` field:
+  a banner or a notification made with it keeps it. A removed record does not count, and an id or address kept as plain text
+  is not seen. What an administrator set, the server fetched, or was uploaded before uploaders were recorded stays too. The
+  log names each picture that stays, and nothing deletes it later.
+- Each step of that cron may be run again. A row whose picture the storage did not delete is not marked (`emptiedAt`), so the
+  next run goes on with it, and it is not purged before: it is the only trace of the picture. One run takes 1,000 rows, the
+  least recently tried first, so rows it can never finish hold back no other.
 - A sign-in step that failed (`SignStep`) is told by the `SignProblemNote` that stands for it, and in a toast on a screen
   that has none.
 - A draft that takes a provider's identity (`setSsoInPrepareUser`) loses the password written on it before, whether its

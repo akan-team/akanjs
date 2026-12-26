@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
+import * as fileSpec from "@libs/shared/lib/file/file.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { adminRefreshTokenKey, SsoProvider, userRefreshTokenKey } from "@libs/shared/srvkit";
+import { adminRefreshTokenKey, DepartedMembers, SsoProvider, userRefreshTokenKey } from "@libs/shared/srvkit";
 import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { authTokenKey, sessionTokenContract } from "akanjs/common";
@@ -622,6 +623,201 @@ describe("Leaving", () => {
     expect((stored?.notiInfo?.deviceTokens ?? []).map((each) => each.deviceId)).not.toContain(device.deviceId);
     expect(stored?.leaveInfo?.type).toBe("unsatisfied");
     expect(await agent.fetch.getSelf()).toBeNull();
+  });
+
+  describe("with `leave.purgeAfterDays`", () => {
+    let fileService: srv.FileService;
+    const asked = {
+      ...{ nickname: true, image: true, images: true, accountId: true, password: true, name: true, phone: true },
+      ...{ verifiedEmails: true, notiInfo: true, appleRefreshToken: true, leaveInfo: true, emptiedAt: true },
+      foldedAccountId: true,
+    };
+    const rowOf = async (userId: string) =>
+      (await userService.userModel.User.findById(userId, asked, { withRemoved: true })) as unknown;
+    const fieldsOf = async (userId: string) => ({ ...((await rowOf(userId)) as Record<string, unknown> | null) });
+    const setPurgeAfterDays = (purgeAfterDays: number | null) => {
+      userService.leavePolicy.purgeAfterDays = purgeAfterDays;
+    };
+    const sizeOf = async ({ url }: cnst.LightFile) =>
+      await fileService.storageApi.getDataSize(url.slice(url.indexOf("/test/") + 1));
+    const storedOf = async (fileId: string) =>
+      await fileService.fileModel.File.findById(fileId, null, { withRemoved: true });
+    const memberWithPictures = async (others: cnst.LightFile[] = []) => {
+      const agent = await userSpec.getUserAgentWithPassword();
+      const [image, ...images] = await fileSpec.getActiveFiles(2, agent.fetch);
+      await userService.userModel.User.updateById(agent.user.id, {
+        image: image?.id,
+        images: [...images, ...others].map(({ id }) => id),
+        name: "Ann Lee",
+        phone: "010-9999-0000",
+        verifiedEmails: ["ann@example.com"],
+      });
+      return { agent, userId: agent.user.id, pictures: [image, ...images].filter((each) => !!each) };
+    };
+
+    beforeAll(() => {
+      fileService = getLiveService<srv.FileService>("file");
+    });
+    afterEach(() => {
+      setPurgeAfterDays(null);
+      setSystemTime();
+    });
+
+    it("keeps the row and the pictures of a member who left, unless an app asks", async () => {
+      const { agent, userId, pictures } = await memberWithPictures();
+      await agent.fetch.leaveSelf(null);
+      setSystemTime(dayjs().add(3, "day").toDate());
+      await runInternal("user", "purgeDepartures");
+      expect(await rowOf(userId)).toMatchObject({ name: "Ann Lee", phone: "010-9999-0000" });
+      for (const picture of pictures) expect(await sizeOf(picture)).toBeGreaterThan(0);
+    });
+
+    it("empties what tells who the member was, deletes their own pictures, and the row once its days are over", async () => {
+      const adminAgent = await adminAgentOnce();
+      const [shared] = await fileSpec.getActiveFiles(1, adminAgent.fetch);
+      if (!shared) throw new Error("the administrator's file was not stored");
+      const left = await memberWithPictures([shared]);
+      const stayed = await memberWithPictures();
+      const [leaveKey] = await userService.userModel.getLeaveKeys(left.userId);
+      await left.agent.fetch.leaveSelf(survey);
+      setPurgeAfterDays(2);
+      const leftAt = dayjs();
+
+      await runInternal("user", "purgeDepartures");
+      const row = await fieldsOf(left.userId);
+      expect(row).toMatchObject({ nickname: "", images: [], verifiedEmails: [], leaveInfo: { reason: "too slow" } });
+      for (const field of ["accountId", "foldedAccountId", "password", "name", "phone", "image"])
+        expect(row[field] ?? null).toBeNull();
+      expect(row.emptiedAt).toBeTruthy();
+      for (const picture of left.pictures) {
+        expect(await sizeOf(picture)).toBeNull();
+        expect((await storedOf(picture.id)) ?? null).toBeNull();
+      }
+      expect(await sizeOf(shared)).toBeGreaterThan(0);
+
+      setSystemTime(leftAt.add(47, "hour").toDate());
+      await runInternal("user", "purgeDepartures");
+      expect(await rowOf(left.userId)).toBeTruthy();
+      setSystemTime(leftAt.add(49, "hour").toDate());
+      await runInternal("user", "purgeDepartures");
+      expect(await rowOf(left.userId)).toBeNull();
+      await expect(userService.userModel.assertResignable(leaveKey ?? "", 60)).rejects.toThrow(/resignupNotAvailable/);
+
+      expect(await rowOf(stayed.userId)).toMatchObject({ name: "Ann Lee", phone: "010-9999-0000" });
+      for (const picture of stayed.pictures) expect(await sizeOf(picture)).toBeGreaterThan(0);
+    });
+
+    it("keeps a picture another record shows, and says in which field, but not for a record itself removed", async () => {
+      const { bannerModel } = getLiveService<srv.BannerService>("banner");
+      const left = await memberWithPictures();
+      const [shown, unseen] = left.pictures;
+      const bannerWith = async (image?: string) =>
+        await bannerModel.createBanner({ image, href: "/", target: "_self", from: dayjs() });
+      const banner = await bannerWith(shown?.id);
+      await bannerModel.removeBanner((await bannerWith(unseen?.id)).id);
+      await left.agent.fetch.leaveSelf(null);
+      setPurgeAfterDays(1);
+      const warn = spyOn(userService.logger, "warn");
+      try {
+        await runInternal("user", "purgeDepartures");
+        expect(warn.mock.calls.flat().join()).toContain(`${shown?.id} (shown in banner.image)`);
+      } finally {
+        warn.mockRestore();
+      }
+      expect(await fieldsOf(left.userId)).toMatchObject({ nickname: "", images: [] });
+      expect((await fieldsOf(left.userId)).emptiedAt).toBeTruthy();
+      expect((await bannerModel.getBanner(banner.id)).image).toBe(shown?.id ?? "");
+      if (shown && unseen) expect([await sizeOf(shown), await sizeOf(unseen)]).toEqual([expect.any(Number), null]);
+      expect(await storedOf(shown?.id ?? "")).toMatchObject({ status: "active" });
+    });
+
+    it("empties the row though the other records cannot be asked, and keeps its pictures for a later run", async () => {
+      const { agent, userId, pictures } = await memberWithPictures();
+      await agent.fetch.leaveSelf(null);
+      setPurgeAfterDays(1);
+      const asking = spyOn(fileService, "fieldsNaming").mockRejectedValue(new Error("the statement timed out"));
+      try {
+        await runInternal("user", "purgeDepartures");
+        const row = await fieldsOf(userId);
+        for (const field of ["accountId", "phone", "emptiedAt"]) expect(row[field] ?? null).toBeNull();
+        for (const picture of pictures) expect(await sizeOf(picture)).toBeGreaterThan(0);
+      } finally {
+        asking.mockRestore();
+      }
+      await runInternal("user", "purgeDepartures");
+      for (const picture of pictures) expect(await sizeOf(picture)).toBeNull();
+    });
+
+    it("deletes no row while the storage keeps its picture, and goes on with it in a later run", async () => {
+      const stuck = await memberWithPictures();
+      const next = await memberWithPictures();
+      for (const { agent } of [stuck, next]) await agent.fetch.leaveSelf(null);
+      setPurgeAfterDays(0);
+      const refused = stuck.pictures.at(-1)?.url;
+      const { storageApi } = fileService;
+      const deleteData = storageApi.deleteData.bind(storageApi);
+      const refusing = spyOn(storageApi, "deleteData").mockImplementation(
+        async (url) => url !== refused && (await deleteData(url)),
+      );
+      try {
+        await runInternal("user", "purgeDepartures");
+        await runInternal("user", "purgeDepartures");
+        const row = await fieldsOf(stuck.userId);
+        expect(row).toMatchObject({ nickname: "", images: [stuck.pictures[1]?.id] });
+        for (const field of ["accountId", "phone", "emptiedAt"]) expect(row[field] ?? null).toBeNull();
+        expect(await rowOf(next.userId)).toBeNull();
+      } finally {
+        refusing.mockRestore();
+      }
+      await runInternal("user", "purgeDepartures");
+      expect(await rowOf(stuck.userId)).toBeNull();
+      for (const picture of [...stuck.pictures, ...next.pictures]) expect(await sizeOf(picture)).toBeNull();
+    });
+
+    it("takes the rows it tried last at the end, so those it cannot finish do not fill every run", async () => {
+      setPurgeAfterDays(1);
+      await runInternal("user", "purgeDepartures");
+      const [stuck, next] = [await memberWithPictures(), await memberWithPictures()];
+      for (const { agent } of [stuck, next]) await agent.fetch.leaveSelf(null);
+      const oneAtATime = new DepartedMembers(userService.userModel.User, { maxPerRun: 1 });
+      const erasePictures = async (_: string[], userId: string) => {
+        if (userId === stuck.userId) throw new Error("the storage refuses");
+        return [];
+      };
+      const runs = [];
+      for (let run = 0; run < 3; run++)
+        runs.push(
+          await oneAtATime.empty({
+            erasePictures,
+            fieldsNaming: async () => new Map(),
+            revokeApple: async () => {},
+          }),
+        );
+      expect(runs.map(({ emptiedNum, failures }) => [emptiedNum, failures.map(({ userId }) => userId)])).toEqual([
+        [0, [stuck.userId]],
+        [1, []],
+        [0, [stuck.userId]],
+      ]);
+    });
+
+    it("asks Apple again for a sign-in it did not revoke, and lets no refusal hold the row back", async () => {
+      const { agent, userId } = await memberWithPictures();
+      await userService.userModel.setAppleRefreshToken(userId, "apple-refresh-token");
+      const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValue(false);
+      try {
+        await agent.fetch.leaveSelf(null);
+        setPurgeAfterDays(1);
+        await until(() => revoke.mock.calls.length === 1);
+        await runInternal("user", "purgeDepartures");
+        expect(revoke).toHaveBeenCalledTimes(2);
+        expect(await rowOf(userId)).toMatchObject({ appleRefreshToken: "apple-refresh-token", images: [] });
+        setSystemTime(dayjs().add(2, "day").toDate());
+        await runInternal("user", "purgeDepartures");
+        expect(await rowOf(userId)).toBeNull();
+      } finally {
+        revoke.mockRestore();
+      }
+    });
   });
 });
 

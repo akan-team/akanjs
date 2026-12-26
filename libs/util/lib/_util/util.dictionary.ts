@@ -112,6 +112,19 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "The text service did not answer, so the text may or may not be on its way. If none arrives, ask for a new one",
       "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
     ],
+    receiptInvalid: ["The store does not confirm this purchase", "스토어에서 확인되지 않는 구매입니다."],
+    receiptHoldsSeveral: [
+      "This purchase holds several products at once and cannot be opened here. Google Play pays it back after three days",
+      "여러 상품을 한 번에 산 구매라 여기서는 열 수 없습니다. 사흘 뒤 Google Play가 환불합니다.",
+    ],
+    storeUnreachable: [
+      "The store does not answer right now. The purchase is not lost and is checked again when the app next opens",
+      "지금 스토어가 응답하지 않습니다. 구매는 사라지지 않으며, 앱을 다시 열 때 다시 확인합니다.",
+    ],
+    receiptStoreUnsupported: [
+      "This server cannot check a purchase of the store {store}",
+      "이 서버는 {store} 스토어의 구매를 확인할 수 없습니다.",
+    ],
     tooManyRecipients: ["A mail goes to at most {max} addresses", "메일은 {max}곳까지 보낼 수 있습니다."],
     untrustedUrlRejected: ["This URL cannot be fetched: {reason}", "이 주소는 가져올 수 없습니다: {reason}"],
     untrustedFetchFailed: ["The download failed with status {status}", "상태 {status}로 다운로드에 실패했습니다."],
@@ -206,6 +219,14 @@ export const dictionary = serviceDictionary(["en", "ko"])
     adaptorNotConfigured: [
       "{adaptor} is not configured: set `{option}` in the server env",
       "{adaptor} 설정이 없습니다. 서버 env 에 `{option}` 을 지정해야 합니다",
+    ],
+    serviceAccountKeyUnreadable: [
+      "The private key of the service account {account} cannot be read",
+      "서비스 계정 {account} 의 비공개 키를 읽을 수 없습니다",
+    ],
+    serviceAccountIncomplete: [
+      "The service account in the server env has no `{field}`",
+      "서버 env 의 서비스 계정에 `{field}` 가 없습니다",
     ],
     invalidServiceType: ["Invalid service type", "잘못된 서비스 유형입니다"],
     slideProviderRequiresSlide: [
