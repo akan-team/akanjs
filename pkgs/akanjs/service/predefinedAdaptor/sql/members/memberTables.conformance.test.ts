@@ -192,6 +192,29 @@ for (const kind of kinds)
       await expectHeld(next, rows);
     });
 
+    test("a text beside the list is set and taken away on a connection's first writes", async () => {
+      const schema = () => plainSchema().index({ removedAt: 1, nums: 1, title: 1 });
+      let driver = await open();
+      const store = storeOn(driver, schema());
+      await store.ensure();
+      const { id } = await store.create({ ...docOf([]), nums: [1] });
+      const writes = async (to: SqlDocumentStore) => {
+        for (const title of ["a", null, "b"]) {
+          await to.updateManyByQuery({ id }, { title });
+          expect(await to.findIds({ nums: 1, title }, { limit: 20 })).toEqual([String(id)]);
+        }
+      };
+      await writes(store);
+
+      const [side] = await sideTables(driver);
+      if (kind === "postgres") await driver.database.getConnection().execute(`ALTER FUNCTION "${side}_fn"() RESET ALL`);
+      driver = opened[0] = await driver.restart();
+      const next = storeOn(driver, schema());
+      await next.ensure();
+      await writes(next);
+      expect(await sideTables(driver)).toEqual([side]);
+    });
+
     test("an index declared in another way is a table of its own, and the old one is dropped by hand", async () => {
       const driver = await open();
       const rows = rowsOf(0, 60);
