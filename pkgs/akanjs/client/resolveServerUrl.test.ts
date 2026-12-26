@@ -85,6 +85,20 @@ describe("resolveServerUrl", () => {
     expect(resolveServerUrl(stored)).toBe("/api/localFile/getBlob/a.png");
   });
 
+  test("under the app's own API prefix a file is found there, one stored under /api as well", () => {
+    const moved = "/backend/localFile/getBlob/a.png";
+    const env = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_API_PREFIX: "/backend" };
+    holder.__AKAN_NATIVE__ = { platform: "ios", env: { PUBLIC_AKAN_SERVER_URL: "https://hub.example" } };
+    onPage("app://localhost/en", env);
+    for (const url of [moved, "/api/localFile/getBlob/a.png"])
+      expect(resolveServerUrl(url)).toBe(`https://hub.example${moved}`);
+    expect(resolveServerUrl("/api/other")).toBe("/api/other");
+
+    delete holder.__AKAN_NATIVE__;
+    onPage("https://minimal.example.com/en", { ...env, AKAN_PUBLIC_RENDER_ENV: "ssr" });
+    for (const url of [moved, "/api/localFile/getBlob/a.png"]) expect(resolveServerUrl(url)).toBe(moved);
+  });
+
   test("an SSR render and the server keep the relative URL", () => {
     onPage("https://minimal.example.com/en", { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_RENDER_ENV: "ssr" });
     expect(resolveServerUrl("/api/localFile/getBlob/a.png")).toBe("/api/localFile/getBlob/a.png");
