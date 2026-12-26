@@ -26,8 +26,6 @@ export interface BarrelImportsPluginOptions {
   pipeAfter?: (source: string, args: { path: string }) => string | Promise<string | null> | null;
   /** Barrels the bundle leaves external: a rewritten import would inline the modules the import map already serves. */
   external?: readonly string[];
-  /** The barrels to rewrite, instead of the app config's `barrelImports`: a CSR bundle's, which narrows no package barrel by member. */
-  barrels?: readonly string[];
   /** What `akanjs/ui/modelRuntime` holds instead of its empty source, in a build loading only the page runtime. */
   modelRuntime?: string;
   /** Gives each client module the runtime pieces of the modules it names, in a build loading only the page runtime. */
@@ -48,21 +46,16 @@ export const barrelImportsPlugins = async (
     skipPath = isNodeModule,
     pipeAfter,
     external = [],
-    barrels: only,
     modelRuntime,
     inParts = false,
     files,
   }: Omit<BarrelImportsPluginOptions, "routeRuntime">,
 ): Promise<(routeRuntime?: RouteRuntime | null) => BunPlugin> => {
-  const barrels = [...new Set(only ?? (await app.getConfig()).barrelImports)].filter(
+  const barrels = [...new Set((await app.getConfig()).barrelImports)].filter(
     (barrel) => barrel && !external.includes(barrel),
   );
-  const route = !only;
   const resolvePackage = await createTsconfigPackageResolver(app);
-  const analyzer = new BarrelAnalyzer({
-    resolvePackage,
-    ...(route ? { packageRoot: app.workspace.workspaceRoot } : {}),
-  });
+  const analyzer = new BarrelAnalyzer({ resolvePackage, packageRoot: app.workspace.workspaceRoot });
   const resolve = ObjectMemberImports.resolverOf(resolvePackage);
   const objects = new ObjectMemberImports({ resolve, barrels: { names: barrels, analyzer } });
 
@@ -75,7 +68,7 @@ export const barrelImportsPlugins = async (
     if (!macroHost) {
       const throughBarrels = async (text: string) =>
         (barrels.length > 0
-          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, reexports: route })
+          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, reexports: true })
           : null) ?? text;
       source = await throughBarrels(source);
       const narrowed = await objects.rewrite(source, realPath);
@@ -112,15 +105,14 @@ export const barrelImportsPlugins = async (
   return (routeRuntime) => ({
     name: "barrel-imports",
     setup(build) {
-      const partModules =
-        inParts && route
-          ? new PartModules({
-              workspaceRoot: app.workspace.workspaceRoot,
-              resolve,
-              read: (file) => read(file, routeRuntime),
-              files: files ?? new KeptFiles(),
-            })
-          : null;
+      const partModules = inParts
+        ? new PartModules({
+            workspaceRoot: app.workspace.workspaceRoot,
+            resolve,
+            read: (file) => read(file, routeRuntime),
+            files: files ?? new KeptFiles(),
+          })
+        : null;
       if (partModules) build.onResolve({ filter: ModuleParts.specifier }, ({ path: asked }) => ({ path: asked }));
       // node_modules/akanjs stays in: framework `"use client"` modules still need RSC stubbing in generated workspaces.
       // The optional `?v=N` tail matches HMR cache-busted paths; it is stripped before reading.
