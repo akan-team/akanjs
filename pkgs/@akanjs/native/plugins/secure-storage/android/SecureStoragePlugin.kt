@@ -41,7 +41,6 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePluginSpec {
     private val prefs = context.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-secure-storage") }
     private var key: SecretKey? = null // worker thread only
     private val locked = LockedSecrets(context, worker)
 
@@ -89,10 +88,7 @@ class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePlugi
         locked.remove(null)
     }
 
-    override fun destroy() {
-        locked.close()
-        worker.shutdown()
-    }
+    override fun destroy() = locked.close()
 
     private fun valid(key: String, reply: AkanNativeReply<*>): Boolean {
         if (key.isNotEmpty()) return true
@@ -192,6 +188,8 @@ class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePlugi
     private fun aad(name: String): ByteArray = "akan-native.secure-storage\u0000$name".toByteArray(Charsets.UTF_8)
 
     private companion object {
+        /** One for the app's page and its background page: the first key and the guarded secrets' file have one writer at a time. */
+        val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-secure-storage") }
         const val PREFS = "akan-native.secure-storage"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "akan-native.secure-storage"
