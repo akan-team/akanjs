@@ -453,6 +453,13 @@ const activityOf = (csr: CsrContextType, { pageType }: CsrStackEntry): PageActiv
   return pageType === "cached" || (pageType === "prev" && csr.isBackgrounded) || isLeftInPlace ? "hidden" : pageType;
 };
 
+//? A page drawn ahead reports that it is drawn from an effect, which a layout that is hidden around it would hold back.
+const activityOfNode = (csr: CsrContextType, node: KeptNode): PageActivity => {
+  const activity = activityOf(csr, node.lead);
+  const isDrawnAhead = node.kind === "kept" && node.entries.some(({ pageType }) => pageType === "pending");
+  return activity === "hidden" && isDrawnAhead ? "prev" : activity;
+};
+
 const rendersOf = ({ renderLayouts, renderPage }: CsrStackEntry["location"]["pathRoute"]) => [
   ...renderLayouts,
   renderPage,
@@ -508,7 +515,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
       : pageType === "prev"
         ? { page: prevPage, pageContentRef: prevPageContentRef, pageClassName: "", pageBind: () => ({}) }
         : { page: null, pageContentRef: null, pageClassName: "", pageBind: () => ({}) };
-  const activity = activityOf(csr, lead);
+  const activity = activityOfNode(csr, node);
   return (
     <Activity mode={activity === "hidden" ? "hidden" : "visible"}>
       {createPortal(
@@ -590,7 +597,7 @@ const KeptPage = ({ node, isLead, prefix }: KeptPageProps) => {
   const { location, pageType, key } = node.lead;
   const { pathRoute } = location;
   const renders = useMemo(() => rendersOf(pathRoute), [pathRoute.renderLayouts, pathRoute.renderPage]);
-  const activity = activityOf(csr, node.lead);
+  const activity = activityOfNode(csr, node);
   return (
     <Activity mode={activity === "hidden" ? "hidden" : "visible"}>
       <ClientPathWrapper

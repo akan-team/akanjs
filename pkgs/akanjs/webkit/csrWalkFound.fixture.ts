@@ -72,4 +72,36 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "browserForward" },
     ],
   },
+  "a tab in a layout that keeps, opened from outside it": {
+    opensOn: "/b",
+    pages: [
+      { name: "b", transition: "none", isKept: true },
+      { name: "d", transition: "none" },
+      { name: "e", transition: "none", isKept: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/d" },
+      { after: "rest", does: "replace", to: "/e" },
+    ],
+  },
+  "a tab in a layout that keeps, which a guard of another opens": {
+    opensOn: "/b",
+    pages: [
+      { name: "b", transition: "none", isKept: true, sends: { by: "guard", how: "replace", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", isKept: true },
+    ],
+    moves: [],
+  },
+  "a tab in a layout that keeps, opened on another server": {
+    opensOn: "/c",
+    pages: [
+      { name: "b", transition: "none" },
+      { name: "c", transition: "none", isKept: true },
+      { name: "e", transition: "none", isKept: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "switch", to: "/e" },
+    ],
+  },
 };

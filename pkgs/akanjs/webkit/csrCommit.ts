@@ -188,7 +188,8 @@ export const commitWhenDrawn = (
   const waitUntilDrawn = () => {
     if (pendingNavigation.current !== intent) return;
     const elapsedMs = Date.now() - intent.createdAt;
-    if (!CsrPageReadiness.isDrawn(intent.to.entryId) && elapsedMs < waitMs) {
+    const isWaiting = !CsrPageReadiness.isDrawn(intent.to.entryId) && !CsrPageReadiness.isShutOut(intent.to);
+    if (isWaiting && elapsedMs < waitMs) {
       window.setTimeout(waitUntilDrawn, 16);
       return;
     }

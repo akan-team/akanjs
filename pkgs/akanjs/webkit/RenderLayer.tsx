@@ -210,6 +210,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     if (renderedRef.current) renderedRef.current = { ...renderedRef.current, passedOver: true };
     redraw();
   });
+  const undrawnId = props.until !== undefined && (isLoading || isEmptied || isUndrawn) ? location?.entryId : undefined;
+  useEffect(() => (undrawnId ? CsrPageReadiness.holdUndrawn(undrawnId) : undefined), [undrawnId]);
   const isDrawnInFront = activity === "current" && routeRender?.kind === "page" && !isLoading && !isRefusedHere;
   useEffect(() => (isDrawnInFront ? RedirectCircle.drawn() : undefined), [isDrawnInFront, locationId]);
   useEffect(
