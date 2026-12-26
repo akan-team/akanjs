@@ -4,6 +4,8 @@ import { shareTargetParams } from "../../common/shareTargetParams";
 const MAX_WAITING = 100;
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_TEXT = 1_000_000;
+/** The one item that says what came when `MAX_WAITING` were there; the next such share takes its place. */
+const FULL = "full";
 /** As long as the page lists an item (`KEPT_MS` of the native plugin `incoming`). */
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -46,17 +48,18 @@ export class SharedFilesWorker {
     });
   };
   const keep = async (form) => {
-    const item = { id: crypto.randomUUID(), kind: "share", at: Date.now(), files: [], skipped: [] };
+    const kept = await answered((await store("readonly")).getAll());
+    const waiting = kept.filter(({ id, at }) => id !== "${FULL}" && at > Date.now() - ${KEPT_MS});
+    const isFull = waiting.length >= ${MAX_WAITING};
+    const id = isFull ? "${FULL}" : crypto.randomUUID();
+    const item = { id, kind: "share", at: Date.now(), files: [], skipped: [] };
     for (const [key, field] of Object.entries(${JSON.stringify(shareTargetParams)})) {
       const value = form.get(field);
       if (typeof value !== "string" || !value.trim()) continue;
-      if (value.length > ${MAX_TEXT}) item.skipped.push({ name: key, reason: "size" });
+      if (isFull || value.length > ${MAX_TEXT}) item.skipped.push({ name: key, reason: "size" });
       else item[key] = value;
     }
-    const kept = await answered((await store("readonly")).getAll());
-    const waiting = kept.filter(({ at }) => at > Date.now() - ${KEPT_MS});
-    if (waiting.length >= ${MAX_WAITING}) return;
-    let room = ${MAX_BYTES};
+    let room = isFull ? 0 : ${MAX_BYTES};
     for (const { files } of waiting) for (const { blob } of files) room -= blob.size;
     for (const file of form.getAll("${sharedFilesField}")) {
       if (typeof file === "string" || (!file.name && !file.size)) continue;

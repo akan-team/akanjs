@@ -242,9 +242,32 @@ describe("the worker", () => {
     expect(rows.size).toBe(0);
     for (let index = 0; index < 105; index++)
       await post(target.action, { form: formOf([], { "akan-share-text": `text ${index}` }) });
-    expect(rows.size).toBe(100);
+    expect(rows.size).toBe(101);
     await post(target.action, { form: formOf([], { "akan-share-text": "x".repeat(1_000_001) }) });
-    expect(rows.size).toBe(100);
+    expect(rows.size).toBe(101);
+  });
+
+  test("a share there is no place for is named, until there is one again", async () => {
+    const post = workerOf(target);
+    const share = (files: File[], text: string) =>
+      post(target.action, { form: formOf(files, { "akan-share-text": text }) });
+    for (let index = 0; index < 100; index++) await share([], `text ${index}`);
+    await share([], "one too many");
+    await share([png("cat.png")], "and another");
+    const { items } = await incoming.list();
+    expect(items.at(-1)).toMatchObject({
+      files: [],
+      skipped: [
+        { name: "text", reason: "size" },
+        { name: "cat.png", reason: "size" },
+      ],
+    });
+    expect(items.at(-1)?.text).toBeUndefined();
+    expect(items.filter(({ skipped }) => skipped.length)).toHaveLength(1);
+    await incoming.done({ id: items[0]?.id ?? "" });
+    await share([png("dog.png")], "in its place");
+    const later = (await incoming.list()).items.find(({ text }) => text === "in its place");
+    expect(later?.files).toHaveLength(1);
   });
 
   test("what nobody finished in seven days takes no room from a new share", async () => {
