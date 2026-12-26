@@ -429,7 +429,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
+| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data, buttons, group }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
 | `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action`. 데스크톱만: `connect`, 이벤트 `revoked` | – | ✓ (Windows·Linux도, 앱 서버와의 연결) | ✓ (APNs) | ✓ (옵트인 FCM) |
 | `badge` | P3 ✓ | `set({ count })`, `clear()`, `checkPermission()`, `requestPermission()` | △ | ✓ (Dock, `dock.setBadge` op) | ✓ | – |
 
@@ -439,6 +439,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 예약 목록을 SharedPreferences에 저장하고, `BOOT_COMPLETED`에서 다시 등록한다. 재부팅하면 알람이 사라지기 때문이다 (`…/LocalNotificationRestoreReceiver.java:30-40`).
     - `canScheduleExactAlarms()`가 false면 부정확 알람으로 대신한다 (`…/LocalNotificationManager.java:374-396`).
     - `POST_NOTIFICATIONS`는 런타임 권한이다. 알림 탭은 `onNewIntent`로 들어온다 (C2, C3).
+  - 버튼(#1509 8단계): `buttons`는 푸시 묶음과 같은 모양의 배열(1~3개)이고, 제목은 페이지가 자기 언어로 고른 뒤 보낸다. 어느 버튼이든 앱을 연다. `action`은 푸시와 같은 자리에 `actionId`(본문은 `"tap"`), `text`, `message`를 갖고, 전부터 있던 `id`·`title`·`body`·`data`도 그대로다.
+    - iOS·macOS: 카테고리 이름이 `akan.local.` + 버튼 JSON이라, 앞선 실행의 알림도 자기 버튼을 말한다. 시스템은 카테고리 목록을 통째로만 받으므로 iOS에서는 push와 함께 `AkanNativeNoticeButtons.change`로 차례대로 바꾼다. 기다리거나 보이는 알림이 쓰지 않는 것은 뺀다.
+    - Android: 본문과 버튼이 같은 일회용 토큰을 쓰므로 하나만 전해진다. 입력을 받는 인텐트만 바뀔 수 있고(`FLAG_MUTABLE`) 자기 액티비티를 가리킨다. 답한 알림은 트레이에 남으므로 다시 올린 뒤 지운다(`AkanNativeNotices.end`).
+    - Windows: 버튼의 `arguments`에 알림 전체가 들어간다(토스트가 이미 사라졌을 수 있다). XML이 5,000바이트를 넘으면 `INVALID_ARGS`다(`notify_toast.rs`).
+    - Linux: 서버의 `GetCapabilities`에 `actions`가 있을 때만 단다. 규격에 입력란이 없어 `text`는 오지 않는다.
+  - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다.
   - 매일·매주 반복은 기기의 현지 시각을 지킨다: 웹·Android·Windows·Linux는 첫 시각의 현지 시각(`clock`)을 함께 저장하고, 시간대나 시계가 바뀌면 다음 시각을 다시 잡는다(`src/schedule.ts` `Series`, `ReminderSeries.kt`, `notify_schedule.rs`; 공용 벡터 `test/vectors/series.json`). iOS·macOS는 calendar trigger가 그렇게 한다.
   - iOS
     - 반복 간격은 60초 이상이어야 한다.
