@@ -1,6 +1,6 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
 import type { ModelPathRef } from "../../../../document/modelPath";
-import type { CreateIndexProps, SqlDialect, SqlFrag } from "../types";
+import type { CreateIndexProps, IndexedSum, SqlDialect, SqlFrag } from "../types";
 import { encodeSqlValue, halvedSql, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class SqliteDialect implements SqlDialect {
@@ -25,6 +25,14 @@ export class SqliteDialect implements SqlDialect {
   }
   sumOf(path: ModelPathRef) {
     return `COALESCE(SUM(${this.numberOf(path)}), 0)`;
+  }
+  indexedSum(path: ModelPathRef): IndexedSum {
+    const value = this.extract(path);
+    return {
+      sql: `COALESCE(SUM(CASE WHEN typeof(${value}) IN ('integer', 'real') THEN ${value} END), 0)`,
+      isOne: `${value} = 1`,
+      isTrue: `json_type(${this.docColumn()}, ${this.#path(path)}) = 'true'`,
+    };
   }
   numberOf(path: ModelPathRef) {
     const at = `${this.docColumn()}, ${this.#path(path)}`;
