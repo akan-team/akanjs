@@ -153,7 +153,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
 
     /** A notification for a message that arrived in front, when the page asked for one; its tap is an "action". */
     private fun showInFront(message: RemoteMessage, notification: RemoteMessage.Notification) {
-        SenderNotification.of(app, message)?.let { sender -> thread { sender.show(app) }; return }
+        SenderNotification.of(app, message, Router.soundInFront)?.let { sender -> return run { thread { sender.show(app) } } }
         val id = message.messageId ?: ""
         val tap = look.openIntent(id, notification.title, notification.body, message.data) ?: return
         val builder = android.app.Notification.Builder(app, look.channelFor(notification.channelId, Router.soundInFront))

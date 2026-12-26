@@ -18,7 +18,8 @@ internal class PushLook(private val app: Context) {
     } catch (e: PackageManager.NameNotFoundException) {
         Bundle()
     }
-    private val channelId: String = meta.getString("com.google.firebase.messaging.default_notification_channel_id") ?: CHANNEL
+    private val configuredChannel = meta.getString("com.google.firebase.messaging.default_notification_channel_id")
+    private val channelId = configuredChannel ?: CHANNEL
     val smallIcon: Int = meta.getInt("com.google.firebase.messaging.default_notification_icon").takeIf { it != 0 }
         ?: app.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
     val color: Int? = meta.getInt("com.google.firebase.messaging.default_notification_color").takeIf { it != 0 }?.let { runCatching { app.getColor(it) }.getOrNull() }
@@ -50,6 +51,20 @@ internal class PushLook(private val app: Context) {
         return channel
     }
 
+    /**
+     * Where Firebase would put a message it shows itself: the channel the message names or the app's, whichever is there,
+     * else its own. The app's is made first: after an update the first push may come before the app is opened, and Android
+     * lets no app raise a channel that was once made with less importance.
+     */
+    fun channelAway(named: String?): String {
+        createConfiguredChannel()
+        listOfNotNull(named, configuredChannel).firstOrNull { manager.getNotificationChannel(it) != null }?.let { return it }
+        val label = app.resources.getIdentifier("${FIREBASE_CHANNEL}_label", "string", app.packageName)
+        val name = if (label == 0) "Miscellaneous" else app.getString(label)
+        manager.createNotificationChannel(NotificationChannel(FIREBASE_CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT))
+        return FIREBASE_CHANNEL
+    }
+
     /** What a tap opens: the app with the message in the intent's extras, which PushPlugin reads as an "action". */
     fun openIntent(messageId: String, title: String?, body: String?, data: Map<String, String>): Intent? =
         app.packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
@@ -68,5 +83,6 @@ internal class PushLook(private val app: Context) {
         const val TITLE = "akan-native.push.title"
         const val BODY = "akan-native.push.body"
         private const val CHANNEL = "akan_native_push"
+        private const val FIREBASE_CHANNEL = "fcm_fallback_notification_channel"
     }
 }

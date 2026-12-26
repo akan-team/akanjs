@@ -20,6 +20,6 @@ class AkanNativeMessagingService : FirebaseMessagingService() {
 
     /** Data messages always; notification messages only while the app is in front (Firebase shows them otherwise). */
     override fun onMessageReceived(message: RemoteMessage) {
-        SenderNotification.claimed(message)?.show(this) ?: PushPlugin.Router.message(this, message)
+        SenderNotification.claimed(this, message)?.show(this) ?: PushPlugin.Router.message(this, message)
     }
 }
