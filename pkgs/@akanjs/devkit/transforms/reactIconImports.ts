@@ -3,8 +3,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
-import { parseSourceWithoutParents, ts } from "../util/typescript";
-import { importsHead, type NamedItem } from "./moduleSyntax";
+import { ModuleRecord } from "./moduleRecord";
+import type { NamedItem } from "./moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;
 type Census = Map<string, Map<string, Set<string>>>;
@@ -213,36 +213,18 @@ export class ReactIconImports {
   }
 
   static #importsOf(source: string, importer: string): SetImport[] {
-    const kind = importer.endsWith(".tsx")
-      ? ts.ScriptKind.TSX
-      : importer.endsWith(".ts")
-        ? ts.ScriptKind.TS
-        : ts.ScriptKind.JSX;
-    const head = importsHead(source, ["react-icons/"]);
-    const sourceFile = parseSourceWithoutParents(importer, head, kind);
-    const found: SetImport[] = [];
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.attributes) continue;
-      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const specifier = statement.moduleSpecifier.text;
-      const clause = statement.importClause;
-      if (!ReactIconImports.#specifier.test(specifier) || !clause || clause.name) continue;
-      if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-      const bindings = clause.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      if (bindings.elements.some((element) => element.propertyName && !ts.isIdentifier(element.propertyName))) continue;
-      found.push({
-        start: statement.getStart(sourceFile),
-        end: statement.end,
-        specifier,
-        named: bindings.elements.map((element) => ({
-          imported: (element.propertyName ?? element.name).text,
-          local: element.name.text,
-          isType: element.isTypeOnly,
-        })),
-      });
-    }
-    return found;
+    return ModuleRecord.of(importer, source).statements.flatMap(
+      ({ kind, specifier, isType, hasAttributes, default: name, names, start, end }) =>
+        kind === "import" &&
+        names &&
+        !names.some(({ isQuoted }) => isQuoted) &&
+        !name &&
+        !isType &&
+        !hasAttributes &&
+        ReactIconImports.#specifier.test(specifier)
+          ? [{ start, end, specifier, named: names }]
+          : [],
+    );
   }
 
   static #named(item: NamedItem): string {
