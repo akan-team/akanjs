@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { capitalize } from "akanjs/common";
 import { TestFolders, writeText } from "../test/testHelpers";
 import { VerifyLostWrites } from "./verifyLostWrites";
 
@@ -61,6 +62,21 @@ describe("VerifyLostWrites", () => {
     expect(await lines(service)).toEqual([]);
     await write(service, serviceOf("id").replace("return await", "await"));
     expect(await lines(service)).toEqual([lost]);
+  });
+
+  test("names the save of another service of the app where only the document's method changed", async () => {
+    const { write, lines } = await repo('this.status = "processing";');
+    await write(document, documentOf(checks));
+    for (const field of ["orderService", "orderModel"]) {
+      const desk = `apps/shop/lib/_${field}Desk/${field}Desk.service.ts`;
+      const load = field === "orderService" ? "this.orderService.getOrder(id)" : "this.orderModel.getOrder(id)";
+      await write(desk, serviceOf("id", capitalize(`${field}Desk`)).replace(/this\.get\w+\(id\)/, load));
+    }
+    expect((await lines(document)).map((line) => line.split(" ")[0]).sort()).toEqual([
+      "apps/shop/lib/_orderModelDesk/orderModelDesk.service.ts:4",
+      "apps/shop/lib/_orderServiceDesk/orderServiceDesk.service.ts:4",
+      `${service}:4`,
+    ]);
   });
 
   test("names the save where only the document's method changed, and one in a file git does not know yet", async () => {
