@@ -318,6 +318,17 @@ export const nativeSupport: Record<string, NativeSupport> = {
     },
     events: {},
   },
+  health: {
+    name: "health",
+    setup: { by: "setting", name: "health" },
+    methods: {
+      requestAccess: ["ios", "android"],
+      readDaily: ["ios", "android"],
+      readSamples: ["ios", "android"],
+      writeSamples: ["ios", "android"],
+    },
+    events: {},
+  },
   http: {
     name: "http",
     setup: { by: "plugins", name: "http" },

@@ -190,6 +190,14 @@ export default page()
         }),
       },
       {
+        key: "health",
+        type: "{ read?: string[]; write?: string[]; page: string }",
+        desc: l.trans({
+          en: "The kinds of health data the app reads and writes, and its page that says what it does with them.",
+          ko: "앱이 읽고 쓰는 건강 데이터의 종류와, 그 데이터를 어디에 쓰는지 설명하는 페이지입니다.",
+        }),
+      },
+      {
         key: "indexPath",
         type: "string",
         default: "/",
@@ -570,6 +578,14 @@ export default page()
             desc: l.trans({
               en: "Asks for the local network and finds printers and servers on it. Brought by `localNetwork`.",
               ko: "로컬 네트워크 권한을 묻고 그 안의 프린터와 서버를 찾습니다. `localNetwork`가 가져옵니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "health",
+            desc: l.trans({
+              en: "Reads and writes health data on phones. A preview, brought by `health`.",
+              ko: "폰에서 건강 데이터를 읽고 씁니다. 미리 보기이며, `health`가 가져옵니다.",
             }),
             marks: byName,
           },

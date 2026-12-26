@@ -247,6 +247,12 @@ const nativeFields = [
     ko: "access: true면 앱이 로컬 네트워크를 요청해 그 안의 기기나 서버에 연결할 수 있습니다. services에는 찾을 서비스 종류를 적습니다.",
   },
   {
+    key: "health",
+    type: "{ read?: string[]; write?: string[]; page: string }",
+    en: "The kinds of health data the app reads and writes, and the route that says what it does with them.",
+    ko: "앱이 읽고 쓰는 건강 데이터의 종류와, 그 데이터를 어디에 쓰는지 설명하는 라우트를 적습니다.",
+  },
+  {
     key: "values",
     type: "Record<string, string>",
     default: "{}",

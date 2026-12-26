@@ -96,6 +96,7 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
       ko: "`NOT_ALLOWED`로 끝납니다. `fetch`를 쓰세요",
     },
   ],
+  health: [{ platforms: ["android"], state: "partly", en: "Android 14 and newer", ko: "Android 14부터" }],
   "local-network": [
     {
       platforms: ["windows", "linux", "web"],

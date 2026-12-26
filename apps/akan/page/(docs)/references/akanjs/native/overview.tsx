@@ -105,7 +105,7 @@ export default page()
         desc: l.trans({ en: "Everything else, by its name.", ko: "나머지 기능의 이름입니다." }),
       },
       {
-        key: "updates, widgets, incoming, shortcuts, localNetwork",
+        key: "updates, widgets, incoming, shortcuts, localNetwork, health",
         desc: l.trans({
           en: "Features with settings of their own. Writing the setting adds the feature.",
           ko: "자기 설정이 따로 있는 기능입니다. 설정을 적으면 기능도 들어갑니다.",
@@ -466,6 +466,11 @@ export const useTicketScan = () => {
                 id: "biometric",
                 name: l.trans({ en: "Biometrics", ko: "생체 인증" }),
                 desc: l.trans({ en: "Asks for a face or a finger.", ko: "얼굴이나 지문을 묻습니다." }),
+              },
+              {
+                id: "health",
+                name: l.trans({ en: "Health Data", ko: "건강 데이터" }),
+                desc: l.trans({ en: "Reads steps, sleep and more.", ko: "걸음 수, 수면 등을 읽습니다." }),
               },
               {
                 id: "nfc",
