@@ -57,10 +57,7 @@ export class BackgroundPageBuilder {
     if (result.metafile) BackgroundPageBuilder.assertWindowless(result.metafile.inputs);
     const script = await output.text();
     await Bun.write(path.join(this.outputDir, BackgroundPageBuilder.page), this.#htmlOf(script));
-    await Bun.write(
-      path.join(this.outputDir, BackgroundPageBuilder.handlers),
-      `${JSON.stringify({ handlers: source.handlers })}\n`,
-    );
+    await Bun.write(path.join(this.outputDir, BackgroundPageBuilder.handlers), `${JSON.stringify(source.listed)}\n`);
     const kb = Math.round(Buffer.byteLength(script) / 1024);
     this.#app.log(`${BackgroundSource.fileName}: ${source.handlers.join(", ")} in a page of ${kb} KB`);
     return source;

@@ -5,6 +5,7 @@ import type {
   DesktopBackground,
   DesktopBackgroundOutcome,
   DesktopBackgroundWork,
+  DesktopScheduleEntry,
 } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { DesktopAccountKeeper } from "../../account/src/desktopAccount.ts";
@@ -21,6 +22,7 @@ interface Item {
 /** One piece of work after the other, in a window that is never shown: made for the first, gone after the last. */
 export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
   readonly #ctx: DesktopContext;
+  readonly schedule: Readonly<Record<string, DesktopScheduleEntry>>;
   readonly #handlers: Set<string>;
   readonly #waiting: Item[] = [];
   #running: Item | null = null;
@@ -32,17 +34,16 @@ export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
 
   constructor(ctx: DesktopContext, appDir: string) {
     this.#ctx = ctx;
-    this.#handlers = DesktopRunner.#read(appDir);
+    const { handlers, schedule = {} } = DesktopRunner.#read(appDir);
+    this.#handlers = new Set(handlers);
+    this.schedule = schedule;
   }
 
-  static #read(appDir: string): Set<string> {
+  static #read(appDir: string): { handlers: string[]; schedule?: Record<string, DesktopScheduleEntry> } {
     try {
-      const { handlers } = JSON.parse(readFileSync(join(appDir, "_akan", "background.json"), "utf8")) as {
-        handlers: string[];
-      };
-      return new Set(handlers);
+      return JSON.parse(readFileSync(join(appDir, "_akan", "background.json"), "utf8"));
     } catch {
-      return new Set();
+      return { handlers: [] };
     }
   }
 

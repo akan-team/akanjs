@@ -180,7 +180,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, schedule, transfers.`,
     );
   });
 
@@ -239,6 +239,27 @@ describe("NativeConfig.build", () => {
       'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',
       'background.ts has a `transfer` handler, which nothing calls without `native.background: ["transfers"]`',
     ]);
+  });
+
+  test('background "schedule" brings the clock, and a desktop app may outlive its last window', () => {
+    const { config, warnings } = NativeConfig.build({
+      appPath: "/repo/apps/minimal",
+      target: {
+        ...minimalTarget,
+        permissions: [],
+        deepLinks: undefined,
+        background: ["schedule"],
+        desktop: { quitOnLastWindowClosed: false },
+      },
+      webDir: "/web",
+      contributions: [],
+      locales: ["en"],
+      platform: "macos",
+      backgroundHandlers: ["schedule"],
+    });
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "account", "background", "schedule"]);
+    expect(config.desktop?.quitOnLastWindowClosed).toBe(false);
+    expect(warnings).toEqual([]);
   });
 
   test("a release names what the stores ask of its background work, on the phones alone", () => {

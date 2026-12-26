@@ -81,6 +81,18 @@ describe("bootBackground", () => {
     expect(reported).toEqual([new Error("offline")]);
   });
 
+  test("runs a schedule by its name", async () => {
+    const hourly: BackgroundTask = { id: "a", kind: "schedule", name: "news", data: {}, limit: 25_000 };
+    tasks.push(hourly, { ...hourly, id: "b", name: "gone" });
+    const seen: boolean[] = [];
+    await boot({ schedule: { news: { every: "1h", run: ({ signal }) => void seen.push(signal.aborted) } } });
+    expect(seen).toEqual([false]);
+    expect(done).toEqual([
+      { id: "a", outcome: "new" },
+      { id: "b", outcome: "failed" },
+    ]);
+  });
+
   test("signed in, runs handlers that bring no client and tells them who it is", async () => {
     forgetClient();
     openIn({ location: new URL("http://localhost/") });

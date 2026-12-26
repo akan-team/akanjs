@@ -56,11 +56,16 @@ object BackgroundRunner : AkanNativeBackgroundPage, AccountKeeper {
 
     private fun open(bundle: File?, path: String): InputStream = if (bundle == null) app.assets.open("app/$path") else File(bundle, path).inputStream()
 
+    private fun listed(): JSONObject = runCatching {
+        JSONObject(open(AkanNativeApp.confirmedRoot(), "_akan/background.json").bufferedReader().use { it.readText() })
+    }.getOrDefault(JSONObject())
+
     override fun handles(kind: String): Boolean {
-        val text = runCatching { open(AkanNativeApp.confirmedRoot(), "_akan/background.json").bufferedReader().use { it.readText() } }.getOrNull() ?: return false
-        val handlers = runCatching { JSONObject(text).getJSONArray("handlers") }.getOrNull() ?: return false
+        val handlers = listed().optJSONArray("handlers") ?: return false
         return (0 until handlers.length()).any { handlers.optString(it) == kind }
     }
+
+    override fun schedule(): JSONObject = listed().optJSONObject("schedule") ?: JSONObject()
 
     override fun run(work: AkanNativeBackgroundWork, done: (AkanNativeBackgroundOutcome) -> Unit) {
         waiting.addLast(Item(work, done))
@@ -126,8 +131,7 @@ object BackgroundRunner : AkanNativeBackgroundPage, AccountKeeper {
         if (page == null) load(next.work)
     }
 
-    /** The system wants back the time it gave for [work]. */
-    fun giveUp(work: AkanNativeBackgroundWork) {
+    override fun giveUp(work: AkanNativeBackgroundWork) {
         if (running?.work === work) return broken("its job was stopped")
         val item = waiting.find { it.work === work } ?: return
         waiting.remove(item)

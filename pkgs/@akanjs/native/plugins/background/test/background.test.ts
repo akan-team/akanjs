@@ -17,7 +17,10 @@ let appDir = "";
 beforeAll(() => {
   appDir = mkdtempSync(join(tmpdir(), "akan-background-"));
   mkdirSync(join(appDir, "_akan"));
-  writeFileSync(join(appDir, "_akan", "background.json"), '{"handlers":["transfer"]}');
+  writeFileSync(
+    join(appDir, "_akan", "background.json"),
+    '{"handlers":["transfer","schedule"],"schedule":{"news":{"every":60}}}',
+  );
 });
 afterAll(() => rmSync(appDir, { recursive: true, force: true }));
 
@@ -120,6 +123,7 @@ describe("the background page of a desktop app", () => {
   test("answers only to the handlers the web bundle has, and run() only in a debug build", async () => {
     start();
     expect(desktopBackgroundFor("push")).toBeNull();
+    expect(desktopBackgroundFor("schedule")?.schedule).toEqual({ news: { every: 60 } });
     start({ dir: join(appDir, "nothing") });
     expect(desktopBackgroundFor("transfer")).toBeNull();
     expect(await codeOf(start().call(1, "run", { kind: "transfer" }))).toBe("UNSUPPORTED");

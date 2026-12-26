@@ -15,6 +15,9 @@ interface AkanNativeBackgroundPage {
     /** Whether the web bundle that would run has a handler for [kind]. */
     fun handles(kind: String): Boolean
 
+    /** Its `schedule` handlers: by name, `every` in minutes and `charging`. */
+    fun schedule(): JSONObject
+
     /**
      * Runs it once the work before it is done. The caller keeps the process awake until [done], which is called in any
      * case. Main thread.
@@ -23,6 +26,9 @@ interface AkanNativeBackgroundPage {
 
     /** [run] in a job of its own, for a caller the system leaves no time; what fails is kept. [network]: only with one. */
     fun post(work: AkanNativeBackgroundWork, network: Boolean)
+
+    /** The system wants back the time it gave for [work], running or waiting: it fails, and nothing else with it. */
+    fun giveUp(work: AkanNativeBackgroundWork)
 
     /** What no handler could take, the last twenty of a kind, for the next page that listens. */
     fun takeKept(kind: String): List<JSONObject>

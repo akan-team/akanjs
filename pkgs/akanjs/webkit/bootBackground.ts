@@ -6,13 +6,22 @@ import { getStoredAuthToken } from "../client/cookie";
 
 const abortAheadMs = 5000;
 
-const run = async (handlers: BackgroundHandlers, { kind, data, limit }: BackgroundTask): Promise<BackgroundOutcome> => {
+const handlerOf = (
+  { schedule, ...handlers }: BackgroundHandlers,
+  { kind, name = "", data }: BackgroundTask,
+): ((run: BackgroundRun) => unknown) | undefined => {
+  if (kind === "schedule") return schedule?.[name]?.run;
   const handler = (handlers as Record<string, ((event: unknown, run: BackgroundRun) => unknown) | undefined>)[kind];
+  return handler && ((run) => handler(data, run));
+};
+
+const run = async (handlers: BackgroundHandlers, task: BackgroundTask): Promise<BackgroundOutcome> => {
+  const handler = handlerOf(handlers, task);
   if (!handler) return "failed";
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), Math.max(0, limit - abortAheadMs));
+  const timer = setTimeout(() => abort.abort(), Math.max(0, task.limit - abortAheadMs));
   try {
-    return (await handler(data, { signal: abort.signal })) === false ? "none" : "new";
+    return (await handler({ signal: abort.signal })) === false ? "none" : "new";
   } catch (error) {
     //? As an error nobody caught: the shell reports those, and a page nobody sees has no other way to say it.
     reportError(error);
