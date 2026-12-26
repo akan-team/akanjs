@@ -2,7 +2,7 @@ import { type Dayjs, dayjs } from "akanjs/base";
 import { hasErrKey, isUnreachable } from "akanjs/common";
 
 interface PhoneCodeStore {
-  get(): { phoneCodeAt: Dayjs | null };
+  sentAt(): Dayjs | null;
   set(state: { phoneCode?: string; phoneCodeAt: Dayjs | null }): void;
 }
 
@@ -21,14 +21,14 @@ export class PhoneCodeSend {
   }
   //? Counted as sent before the answer, against a double tap; a refused one must not hold back the next press.
   static async run<T>(store: PhoneCodeStore, send: () => Promise<T>) {
-    const { phoneCodeAt } = store.get();
+    const phoneCodeAt = store.sentAt();
     const sentAt = dayjs();
     store.set({ phoneCode: "", phoneCodeAt: sentAt });
     try {
       return await send();
     } catch (error) {
       const text = PhoneCodeSend.textAfter(error);
-      const isLatest = !!store.get().phoneCodeAt?.isSame(sentAt);
+      const isLatest = !!store.sentAt()?.isSame(sentAt);
       if (isLatest && text === "none") store.set({ phoneCodeAt });
       if (isLatest && text === "answerLost") store.set({ phoneCodeAt: sentAt.subtract(resendCooldownSec, "second") });
       throw error;
