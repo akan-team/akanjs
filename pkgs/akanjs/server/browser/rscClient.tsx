@@ -1,6 +1,7 @@
 import { createElement, type ReactNode, type Usable, use, useLayoutEffect, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { FrozenWork } from "../../client/frozenWork";
 import { isUnsureReload } from "../../client/goneChunk";
 import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation } from "../../client/pendingNavigation";
@@ -114,6 +115,7 @@ function Root(): ReactNode {
   return use(thenable as Usable<ReactNode>);
 }
 
+FrozenWork.watch();
 entries.listen({ keepPage: () => navigation.keepPage(), unanswered: () => navigation.retry.failed() });
 
 window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));

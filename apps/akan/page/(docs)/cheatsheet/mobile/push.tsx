@@ -2391,8 +2391,8 @@ export class OrderService extends serve(db.order, ({ service }) => ({
                     An iOS or desktop icon keeps the number the last push named, so the server has to bring it down too.
                     Hand <code>notificationService.useBadgeCounter</code> a function that counts what each person has
                     not read, in your service&apos;s <code>onInit</code>, and call <code>syncBadgeOfUser(userId)</code>{" "}
-                    after someone has read: it sends the number alone, without a notification. Android and browsers
-                    count for themselves.
+                    after someone has read: it sends the number alone. Android and browsers count for themselves;
+                    Firefox draws none.
                   </span>
                 ),
                 ko: (
@@ -2400,7 +2400,8 @@ export class OrderService extends serve(db.order, ({ service }) => ({
                     iOS와 데스크톱 앱의 아이콘은 마지막 푸시가 적은 숫자를 그대로 둡니다. 그래서 숫자를 줄이는 일도
                     서버가 합니다. 서비스의 <code>onInit</code>에서 <code>notificationService.useBadgeCounter</code>에
                     사람마다 안 읽은 수를 세는 함수를 넘기고, 누가 읽고 나면 <code>syncBadgeOfUser(userId)</code>를
-                    부르세요. 알림 없이 숫자만 보냅니다. Android와 브라우저는 스스로 셉니다.
+                    부르세요. 알림 없이 숫자만 보냅니다. Android와 브라우저는 스스로 세고, Firefox는 아이콘에 숫자를
+                    그리지 않습니다.
                   </span>
                 ),
               })}

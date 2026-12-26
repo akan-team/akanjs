@@ -98,7 +98,9 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
       if (!SqliteWriteLine.isLocked(error)) throw this.#failed(error);
       waited = true;
       if (this.#reads) return await this.line.outwaitRead(attempt, askedAt);
-      return await this.line.outwait(attempt, { owner, askedAt });
+      return await this.line.outwait(attempt, { owner, askedAt }).catch((late: unknown) => {
+        throw this.#failed(late);
+      });
     } finally {
       this.heldMs = ms;
       StatementProbe.sent(this, params, ms, waited ? startedAt - askedAt : 0, rows);
