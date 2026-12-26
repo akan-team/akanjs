@@ -88,6 +88,7 @@ export class ThemeValidator {
         .filter((scope) => THEME_SCOPES.has(scope));
       if (scopes.length === 0) return null;
       const tokens = ThemeValidator.#customProperties(node);
+      if (!Object.keys(tokens).length) return null;
       for (const scope of scopes) {
         const key = condition ? `${condition} ${scope}` : scope;
         result[key] = Object.assign(result[key] ?? {}, tokens);
