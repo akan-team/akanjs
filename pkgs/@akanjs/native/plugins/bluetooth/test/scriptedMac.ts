@@ -36,6 +36,8 @@ export class ScriptedMac {
   /** Ops that the next device call gets no answer to until its connection ends, and ops that fail once. */
   readonly holds = new Set<string>();
   readonly fails = new Set<string>();
+  /** The person's answer to the system's question whether to pair, where a test does not leave it open. */
+  pairs = true;
   host!: MockHost;
   readonly #devices: Map<string, ScriptedDevice>;
   readonly #linked = new Set<string>();
@@ -148,6 +150,7 @@ export class ScriptedMac {
       case "state":
         return { authorization: this.authorization, state: null };
       case "scan":
+        if (this.fails.delete(op)) throw new AkanNativeError("INTERNAL", `${op} failed`);
         this.scanning = args.services;
         return null;
       case "still":
@@ -180,6 +183,10 @@ export class ScriptedMac {
     }
     const key = `${args.service} ${args.characteristic}`;
     switch (op) {
+      case "pair":
+        device.log.push("pair");
+        if (!this.pairs) throw new AkanNativeError("PERMISSION_DENIED", "the device was not paired");
+        return null;
       case "discover":
         device.log.push("prepare");
         return { name: device.name, services: device.services };
