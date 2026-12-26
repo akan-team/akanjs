@@ -40,13 +40,17 @@ describe("a built server whose port is taken", () => {
   test.each([
     ["in one process", true],
     ["behind its gateway", false],
-  ])("says so in a line and exits 1, %s", async (_, solo) => {
-    const { code, said } = await startOn(Number(taken.port), { solo });
+  ])(
+    "says so in a line and exits 1, %s",
+    async (_, solo) => {
+      const { code, said } = await startOn(Number(taken.port), { solo });
 
-    expect(code).toBe(1);
-    expect(said).toContain(line);
-    expect(said).not.toContain("EADDRINUSE");
-  }, 30_000);
+      expect(code).toBe(1);
+      expect(said).toContain(line);
+      expect(said).not.toContain("EADDRINUSE");
+    },
+    30_000,
+  );
 
   test("leaves the error of another port that the app opens itself as it is", async () => {
     const { code, said } = await startOn(Number(taken.port), { solo: true, port: String(taken.port) });

@@ -27,6 +27,7 @@ import { IgnoredLayerPaths } from "@akanjs/devkit/workspace/ignoredLayerPaths";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyLibraries } from "./verifyLibraries";
 import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
@@ -81,7 +82,12 @@ export class VerifyPipeline {
         recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
       );
     const synced = !this.#failed("sync");
-    if (!lintOnly && synced) this.#diagnostics.push(...(await this.#ignoredByGit(systems)));
+    const servers = scope.targets.filter((target) => target.type === "app");
+    if (!lintOnly && synced)
+      this.#diagnostics.push(
+        ...(await this.#ignoredByGit(systems)),
+        ...(await VerifyDrivers.found(servers.map((target) => AppExecutor.from(this.#workspace, target.name)))),
+      );
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
     for (const target of edited.filter((target) => target.type !== "pkg"))
@@ -113,7 +119,6 @@ export class VerifyPipeline {
         ...(await this.#sinceForkPoint()),
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
-    const servers = scope.targets.filter((target) => target.type === "app");
     if (!lintOnly && synced)
       await this.#each("native", await this.#withNativeLibraries(servers), (app) => this.#lock(app));
     if (!lintOnly && servers.length) {
