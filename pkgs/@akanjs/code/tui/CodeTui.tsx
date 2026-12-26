@@ -3,6 +3,7 @@ import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { codeAgentEventLabel, CodeTranscript } from "../wire";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
+import { CodeTuiApproval } from "./CodeTuiApproval";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
 import { CodeTuiEditor } from "./CodeTuiEditor";
@@ -134,6 +135,7 @@ export class CodeTui {
           toggle: this.#question.toggle,
           answerConfirm: this.#question.answerConfirm,
           allowForSession: this.#question.allowForSession,
+          readCall: this.#readCall,
           cancel: this.#cancel,
           interrupt: this.#interrupt,
           palette: () => this.#runner.palette(),
@@ -332,6 +334,12 @@ export class CodeTui {
       return;
     }
     this.#lastEscapeAt = now;
+  };
+
+  #readCall = () => {
+    const approval = this.#transcript.approval;
+    const rows = approval ? CodeTuiApproval.rows(approval) : [];
+    if (approval && rows.length) this.#overlay.openRows(CodeTuiApproval.title(approval), rows);
   };
 
   #interrupt = () => {

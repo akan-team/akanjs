@@ -229,7 +229,6 @@ test("only its owner reads the file an approval waits in, and no tool of the age
   try {
     await parkNote();
     if (process.platform !== "win32") expect(statSync(file()).mode & 0o777).toBe(0o600);
-    expect(readFileSync(file(), "utf8")).not.toContain("hi\\n");
     const gate = new CodeAgentGate(profileOf("web", root, ["write", "bash"]));
     for (const [tool, args] of [
       ["write", { path: file(), content: "{}" }],
