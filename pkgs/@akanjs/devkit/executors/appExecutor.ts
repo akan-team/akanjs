@@ -19,6 +19,7 @@ import { DateLocales } from "../transforms/dateLocales";
 import { MacroStandIn } from "../transforms/macroStandIn";
 import { CliError } from "../util/cliError";
 import { FileSys } from "../util/fileSys";
+import { BuildData } from "../workspace/buildData";
 import { BuildLock } from "../workspace/buildLock";
 import { DevEnv } from "../workspace/devEnv";
 import type { AppInfo } from "../workspace/scanInfo";
@@ -209,7 +210,8 @@ export class AppExecutor extends SysExecutor {
       //* `scanSync` read the route set unfiltered; drop the cache so build phases re-read it without dev-only routes.
       this.#excludeDevOnlyPages = true;
       this.#pageKeys = null;
-      await this.dist.removeDir(this.dist.cwdPath);
+      const leftData = await BuildData.clearAround(this.dist);
+      if (leftData.length) this.logger.info(BuildData.notice(this.name, leftData));
       //? A verify build stops before anything reads these copies; the font optimizer falls back to the app's `public/`.
       if (!this.#verifyBuild) {
         await Promise.all([this.dist.mkdir("private"), this.dist.mkdir("public")]);

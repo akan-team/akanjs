@@ -730,6 +730,35 @@ describe("Workspace and app executor environment contracts", () => {
       expect(existsSync(path.join(akan, file))).toBe(false);
   });
 
+  //? One app is named as a folder its build writes, a name `getPath` folds into the build folder itself.
+  test.each(["buildkept", "csr"])("a build of %s empties its folder but for the data a server wrote", async (name) => {
+    const root = await makeTempRoot();
+    process.env.AKAN_PUBLIC_REPO_NAME = "repo";
+    process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
+    process.env.AKAN_PUBLIC_ENV = "local";
+    process.env.PORT_OFFSET = "0";
+    await writeJson(path.join(root, "package.json"), rootPackageJson());
+    await mkdir(path.join(root, `apps/${name}/page`), { recursive: true });
+    await writeFile(path.join(root, `apps/${name}/akan.config.ts`), "export default {};\n");
+    const dist = path.join(root, "dist/apps", name);
+    const data = ["sqlite/shop-main.db", "local/apps/shop/photo.png", "data/own.json"];
+    const built = ["main.js", "csr/index.html", ".akan/artifact/a.js", "runtime/akan.sock"];
+    const app = AppExecutor.from(new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" }), name);
+    const said: string[] = [];
+    app.logger.info = (message: string) => void said.push(message);
+
+    for (const file of built) await writeText(path.join(dist, file), "x");
+    await app.prepareCommand("build");
+    expect(existsSync(path.join(dist, "main.js"))).toBe(false);
+    expect(said).toEqual([]);
+
+    for (const file of [...built, ...data]) await writeText(path.join(dist, file), "x");
+    await app.prepareCommand("build");
+    for (const file of data) expect(await Bun.file(path.join(dist, file)).text()).toBe("x");
+    for (const file of built) expect(existsSync(path.join(dist, file))).toBe(false);
+    expect(said).toEqual([expect.stringContaining(`dist/apps/${name} keeps sqlite, local, data`)]);
+  });
+
   test("akan start keeps the client modules the last server built, and nothing a tab could load them through", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";

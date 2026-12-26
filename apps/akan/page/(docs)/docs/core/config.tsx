@@ -1918,7 +1918,8 @@ const config: AppConfig = {
                     <strong>The build writes a .dockerignore.</strong> A build started by hand in{" "}
                     <code>dist/apps/&lt;app&gt;</code> writes its database beside <code>main.js</code>, so{" "}
                     <code>sqlite</code>, <code>local</code>, <code>runtime</code>, <code>data</code>, the image cache
-                    and <code>node_modules</code> stay out of the image.
+                    and <code>node_modules</code> stay out of the image. The next build leaves <code>sqlite</code>,{" "}
+                    <code>local</code> and <code>data</code> as they are and says so.
                   </span>
                 ),
                 ko: (
@@ -1926,7 +1927,8 @@ const config: AppConfig = {
                     <strong>빌드가 .dockerignore를 씁니다.</strong> <code>dist/apps/&lt;app&gt;</code>에서 직접 실행한
                     빌드는 <code>main.js</code> 옆에 데이터베이스를 쓰므로, <code>sqlite</code>, <code>local</code>,{" "}
                     <code>runtime</code>, <code>data</code>, 이미지 캐시, <code>node_modules</code>는 이미지에 들어가지
-                    않습니다.
+                    않습니다. 다음 빌드는 <code>sqlite</code>, <code>local</code>, <code>data</code>를 그대로 두고,
+                    그렇게 했다고 알립니다.
                   </span>
                 ),
               })}

@@ -53,6 +53,8 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     const leftPackages = commit ? await this.libraryRunner.commitDependencies(lib, changedBefore) : null;
     for (const left of [leftLibrary, leftPackages])
       if (left) Logger.rawLog(`Not committed: ${left.paths.join(", ")}, since ${left.reason}. Commit them yourself.`);
+    for (const name of await this.libraryRunner.missingFor(lib))
+      Logger.rawLog(`libs/${libName} uses libs/${name}, which is not here yet: \`akan install-library ${name}\`.`);
   }
 
   async updateLibrary(lib: Lib, { to, from }: { to?: string | null; from?: string | null } = {}) {

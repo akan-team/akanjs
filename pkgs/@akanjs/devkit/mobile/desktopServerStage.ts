@@ -7,6 +7,7 @@ import type { AkanAppConfig, AkanNativeDesktopServerConfig, NativeEnv } from "..
 import { DOCKER_VARIANT_FILE_PREFIX } from "../akanConfig/dockerImage";
 import { ImageLibs } from "../akanConfig/imageLibs";
 import type { App } from "../command";
+import { BuildData } from "../workspace/buildData";
 import { AppInfo } from "../workspace/scanInfo";
 import type { PackageJson } from "../workspace/types";
 import { DesktopBin } from "./desktopBin";
@@ -31,7 +32,7 @@ export interface DesktopServerRun extends ServerPolicy {
 export class DesktopServerStage {
   //? An API-only server starts neither the RSC worker nor the akan console and serves no CSR, public/ or SSR
   //? artifact, and `install` wrote its own package.json and bun.lock. The rest of dist is the server's: its chunks,
-  //? a `.node`, a `.wasm`. The build's env file would hand it the PORT and AKAN_LOG_TO_FILE its launcher leaves out.
+  //? a `.node`, a `.wasm`, but the data of a server run there. The build's env file would hand it the PORT and AKAN_LOG_TO_FILE its launcher leaves out.
   static readonly uncarried = new Set([
     "Dockerfile",
     ".dockerignore",
@@ -46,6 +47,8 @@ export class DesktopServerStage {
     "public",
     "bin",
     ".akan",
+    "runtime",
+    ...BuildData.names,
   ]);
   //? Only the RSC worker loads it, and its peer webpack makes 35 of the 43 MB an install would add.
   static readonly rscRenderer = "react-server-dom-webpack";

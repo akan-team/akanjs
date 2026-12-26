@@ -41,7 +41,7 @@ interface RemoveProps {
 }
 
 export const Remove = ({ taskId }: RemoveProps) => (
-  <Model.Remove modelId={taskId} slice={fetch.slice.task}>
+  <Model.Remove modelId={taskId} slice={fetch.slice.task} redirect="/task">
     <button type="button" className={jellyButtonRecipe({ variant: "ghost", size: "xs" }, "text-destructive")}>
       {usePage().l("task.taskRemove")}
     </button>
