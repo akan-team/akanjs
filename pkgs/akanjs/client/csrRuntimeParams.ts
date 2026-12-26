@@ -3,7 +3,13 @@ import { Href } from "./href";
 
 /** The params a CSR boot reads off its address (`?csr=true`), which every address it moves to carries along. */
 export class CsrRuntimeParams {
-  static readonly #names = ["csr", "akanMobileTarget", "akanMobileBasePath", "akanMobileIndexPath"] as const;
+  static readonly #names = [
+    "csr",
+    "akanMobileTarget",
+    "akanMobileBasePath",
+    "akanMobileIndexPath",
+    "akanMobileIncomingPage",
+  ] as const;
 
   static carry(href: string) {
     if (typeof window === "undefined") return href;

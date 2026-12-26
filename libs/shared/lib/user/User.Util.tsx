@@ -89,7 +89,8 @@ interface AdminFieldProps {
   label: string;
   saved: string | null;
   isValid: (value: string) => boolean;
-  onSave: (value: string) => Promise<void>;
+  onSave: (value: string, toAnotherPerson: boolean) => Promise<void>;
+  isMove?: boolean;
   renderInput: (input: {
     "aria-label": string;
     value: string;
@@ -98,23 +99,24 @@ interface AdminFieldProps {
     onPressEnter: () => Promise<void>;
   }) => ReactNode;
 }
-const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: AdminFieldProps) => {
+const AdminField = ({ className, label, saved, isValid, onSave, isMove, renderInput }: AdminFieldProps) => {
   const { l } = usePage();
   const [draft, setDraft] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [toAnotherPerson, setToAnotherPerson] = useState(false);
   const canSave = !isSaving && draft !== null && draft !== saved && isValid(draft);
   const save = async () => {
     if (!canSave) return;
     setIsSaving(true);
     try {
-      await onSave(draft);
+      await onSave(draft, toAnotherPerson);
       setDraft(null);
     } finally {
       setIsSaving(false);
     }
   };
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <span className="w-24">{label}</span>
       {renderInput({
         "aria-label": label,
@@ -130,6 +132,7 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
           className={buttonRecipe({ variant: "default" })}
           onClick={() => {
             setDraft(saved ?? "");
+            setToAnotherPerson(false);
           }}
         >
           <AiOutlineEdit />
@@ -156,11 +159,40 @@ const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: A
           >
             <AiOutlineClose />
           </button>
+          {isMove ? (
+            <>
+              <PasskeysRemovedNote />
+              <label className="flex w-full items-start gap-2 text-sm">
+                <Input.Checkbox checked={toAnotherPerson} disabled={isSaving} onChange={setToAnotherPerson} />
+                <span>
+                  {l("user.toAnotherPerson")}
+                  <span className="block text-foreground/70">{l("user.toAnotherPersonDesc")}</span>
+                </span>
+              </label>
+            </>
+          ) : null}
         </>
       )}
     </div>
   );
 };
+
+const PasskeysRemovedNote = () => {
+  const { l } = usePage();
+  const userId = st.use.user()?.id;
+  const num = st.use.passkeyNumOfUser();
+  useEffect(() => {
+    if (userId) void st.do.countPasskeysOfUser(userId);
+  }, [userId]);
+  return num ? <p className="w-full text-sm text-warning">{l("passkey.removedByMove", { num })}</p> : null;
+};
+
+const confirmMove =
+  (what: string) =>
+  ({ toAnotherPerson }: Record<string, unknown>) =>
+    toAnotherPerson
+      ? `Change the ${what} of this account and give it to another person? Its member is signed out on every device, and the passkeys are removed.`
+      : `Change the ${what} of this account? Replacing one it has removes the passkeys of its member, who stays signed in.`;
 
 interface SetAccountIdByAdminProps {
   className?: string;
@@ -171,12 +203,12 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
   const [changedId, setChangedId] = useState<string | null>(null);
   const saved = changedId ?? accountId;
   const isValid = (value: string) => value.length >= 4 && (!isEmail(saved) || isEmail(value));
-  const save = async (next: string) => {
-    await st.do.setAccountIdByAdmin(next);
+  const save = async (next: string, toAnotherPerson: boolean | null) => {
+    await st.do.setAccountIdByAdmin(next, !!toAnotherPerson);
     setChangedId(next);
   };
   st.tool("setAccountIdByAdmin", {
-    confirm: "Change the sign-in id of this account?",
+    confirm: confirmMove("sign-in id"),
     guard: ({ accountId: next }) =>
       typeof next !== "string" || next.length < 4
         ? "An account id is at least four characters."
@@ -184,8 +216,11 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
           ? "This account signs in with an email, so the new id has to be an email too."
           : true,
   })
-    .desc("Change the account id this user signs in with.")
+    .desc(
+      "Change the account id this user signs in with. `toAnotherPerson` is for an account someone else uses from now on: its member is signed out everywhere.",
+    )
     .arg("accountId", String)
+    .opt("toAnotherPerson", Boolean)
     .exec(save);
   return (
     <AdminField
@@ -194,6 +229,7 @@ export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdmi
       saved={saved}
       isValid={isValid}
       onSave={save}
+      isMove
       renderInput={(input) => (
         <Input
           {...input}
@@ -241,20 +277,23 @@ interface SetPhoneByAdminProps {
 export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
   const { l } = usePage();
   const [changedPhone, setChangedPhone] = useState<string | null>(null);
-  const save = async (next: string) => {
-    await st.do.setPhoneByAdmin(next);
+  const save = async (next: string, toAnotherPerson: boolean | null) => {
+    await st.do.setPhoneByAdmin(next, !!toAnotherPerson);
     setChangedPhone(next);
   };
   st.tool("setPhoneByAdmin", {
-    confirm: "Change the verified phone number of this account?",
+    confirm: confirmMove("verified phone number"),
     guard: ({ phone: next }) =>
       typeof next !== "string" || !isPhoneNumber(formatPhone(next))
         ? "That is not a phone number this account can verify with."
         : true,
   })
-    .desc("Change the phone number this user verifies with.")
+    .desc(
+      "Change the phone number this user verifies with. `toAnotherPerson` is for an account someone else uses from now on: its member is signed out everywhere.",
+    )
     .arg("phone", String)
-    .exec((next) => save(formatPhone(next)));
+    .opt("toAnotherPerson", Boolean)
+    .exec((next, toAnotherPerson) => save(formatPhone(next), toAnotherPerson));
   return (
     <AdminField
       className={className}
@@ -262,6 +301,7 @@ export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
       saved={changedPhone ?? phone}
       isValid={isPhoneNumber}
       onSave={save}
+      isMove
       renderInput={({ onChange, ...input }) => (
         <Input
           {...input}

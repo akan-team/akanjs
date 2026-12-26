@@ -23,6 +23,7 @@ const board: MsixManifest = {
   exe: "board.exe",
   locales: ["en", "ko"],
   schemes: [],
+  fileTypes: [],
 };
 
 const elements = (root: XmlElement): XmlElement[] => [root, ...root.children.flatMap(elements)];
@@ -52,20 +53,34 @@ describe("an .msix's manifest", () => {
   });
 
   test("declares nothing of a feature the app does not use", () => {
-    expect(msixManifest(board)).not.toMatch(/<Extensions|protocol|startupTask|comServer|toast/i);
+    expect(msixManifest(board)).not.toMatch(/<Extensions|protocol|fileType|startupTask|comServer|toast/i);
   });
 
-  test("declares the app's links, its start at login, off until it asks, and the class a notification calls", () => {
+  test("declares the app's links and file types, its start at login, off until it asks, and the class a notification calls", () => {
     const toast = "8D3E0A51-2B6C-8F4A-A1D2-0123456789AB";
     const manifest = msixManifest({
       ...board,
       schemes: ["acmeboard", "acme"],
+      fileTypes: [
+        { name: "Board & plan", extensions: ["board"] },
+        { name: "Photo", extensions: ["jpg", "jpeg"] },
+      ],
       startupTask: "Start",
       toastActivator: toast,
     });
     expect(named(manifest, "uap3:Protocol")).toEqual([
       { Name: "acmeboard", Parameters: '"%1"' },
       { Name: "acme", Parameters: '"%1"' },
+    ]);
+    expect(named(manifest, "uap3:FileTypeAssociation")).toEqual([
+      { Name: "type0", MultiSelectModel: "Document", Parameters: '"%1"' },
+      { Name: "type1", MultiSelectModel: "Document", Parameters: '"%1"' },
+    ]);
+    expect(manifest).toContain("<uap:DisplayName>Board &amp; plan</uap:DisplayName>");
+    expect(manifest.match(/<uap:FileType>[^<]+/g)).toEqual([
+      "<uap:FileType>.board",
+      "<uap:FileType>.jpg",
+      "<uap:FileType>.jpeg",
     ]);
     expect(named(manifest, "desktop:StartupTask")).toEqual([
       { TaskId: "Start", Enabled: "false", DisplayName: "Board & Co" },

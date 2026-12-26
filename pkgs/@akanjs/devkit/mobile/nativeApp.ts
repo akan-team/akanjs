@@ -22,6 +22,7 @@ import { NativeDistribution } from "./nativeDistribution";
 import { type NativePluginFolder, NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
+import { NativeStartPath } from "./nativeStartPath";
 import { NativeWebDir } from "./nativeWebDir";
 import { type DesktopUpdatePack, UpdatePackFolder } from "./updatePackFolder";
 import { WebOnlyFiles } from "./webOnlyFiles";
@@ -112,8 +113,7 @@ export class NativeApp {
         html: path.join(dist, "csr", targetHtmlFilename(this.target.config)),
         publicDir,
         webOnly,
-        fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
-        stylesDir: path.join(dist, ".akan", "artifact", "styles"),
+        ...NativeWebDir.artifactsOf(dist),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
@@ -144,11 +144,12 @@ export class NativeApp {
     arch?: DesktopArch;
     folders?: NativePluginFolder[];
   }) {
-    const [appConfig, plugins, folders, publicEnv] = await Promise.all([
+    const [appConfig, plugins, folders, publicEnv, background] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
       given ?? NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
+      import("../frontendBuild/backgroundSource").then(({ BackgroundSource }) => BackgroundSource.of(this.app)),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
@@ -166,6 +167,7 @@ export class NativeApp {
         nativePlugins,
         //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
         publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
+        ...(background ? { backgroundHandlers: background.handlers } : {}),
         ...(server ? { desktopServer: server } : {}),
         ...(carried.length ? { desktopBin: this.binDir } : {}),
       });
@@ -270,6 +272,8 @@ export class NativeApp {
     await this.assembleWeb(platform);
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare(platform, server, arch);
+    if (profile === "release")
+      for (const duty of NativeConfig.storeDuties(this.target.config, platform)) this.app.logger.info(duty);
     const distribution = await NativeDistribution.of(this.app, api, {
       platform,
       profile,
@@ -717,23 +721,8 @@ export class NativeApp {
     return AndroidUploadKey.of(env);
   }
 
-  /** The first page of a dev build, the target's home as a release bundle opens it; the dev server answers the CSR
-   * shell only for `?csr=true`, under a locale, and `akanMobileLang=device` has the page swap `lang` for the device's. */
   startPath(lang: string, platform: NativePlatform) {
-    const basePath = this.target.config.basePath?.replace(/^\/+|\/+$/g, "");
-    const indexPath = this.indexPath(platform);
-    const [indexHref = "", hash = ""] = (indexPath ?? "").split("#");
-    const [indexPathname = "", query = ""] = indexHref.split("?");
-    const params = new URLSearchParams(query);
-    params.set("csr", "true");
-    params.set("akanMobileTarget", this.target.name);
-    params.set("akanMobileLang", "device");
-    if (basePath) params.set("akanMobileBasePath", basePath);
-    if (indexPath) params.set("akanMobileIndexPath", indexPath);
-    const home = [lang, basePath, indexPathname]
-      .flatMap((part) => (part ?? "").split("/"))
-      .filter((segment) => segment.length > 0);
-    return `/${home.join("/")}?${params}${hash ? `#${hash}` : ""}`;
+    return NativeStartPath.of(this.target, lang, this.indexPath(platform));
   }
 
   //* `installer` is what a person downloads: a setup program on Windows, a disk image on macOS, and on Linux an

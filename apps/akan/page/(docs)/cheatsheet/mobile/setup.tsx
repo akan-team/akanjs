@@ -166,6 +166,14 @@ export default page()
         }),
       },
       {
+        key: "background",
+        type: "NativeBackground[]",
+        desc: l.trans({
+          en: "What goes on while the app is not on the screen, such as `audio` or `transfers`. The background page lists them.",
+          ko: "앱이 화면에 없을 때도 이어질 일입니다. `audio`, `transfers` 같은 이름을 적으며, 백그라운드 문서에 모두 있습니다.",
+        }),
+      },
+      {
         key: "plugins",
         type: "string[]",
         desc: l.trans({
@@ -537,18 +545,18 @@ export default page()
             marks: byName,
           },
           {
-            name: "biometric",
-            desc: l.trans({
-              en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
-              ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
-            }),
-            marks: byName,
-          },
-          {
             name: "sqlite",
             desc: l.trans({
               en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
               ko: "기기 안의 데이터베이스입니다. SQL은 OS의 SQLite를 따릅니다. Android 10은 3.22, 12·13은 3.32, 15는 3.44입니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "biometric",
+            desc: l.trans({
+              en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
+              ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
             }),
             marks: byName,
           },

@@ -135,6 +135,8 @@ export const errorCodes: ErrorCodeData = {
         "noRootElement",
         "noRootLayout",
         "noRootRoute",
+        "passkeyFailed",
+        "passkeyHeldHere",
         "purchaseNotConfigured",
         "redirectCircle",
         "routeNotFound",

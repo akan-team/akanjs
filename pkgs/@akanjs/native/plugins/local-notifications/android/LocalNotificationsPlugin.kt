@@ -32,21 +32,21 @@ import org.json.JSONObject
  * its `at` is `string | number` in the spec, which the bindings cannot type, so it keeps the AkanNativeCall.
  */
 class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : LocalNotificationsPluginSpec {
-    private val app: Context = context.activity.applicationContext
+    private val app: Context = context.app
     private val manager: NotificationManager = app.getSystemService(NotificationManager::class.java)
     private val events = LocalNotificationsEvents(context)
     private var actionListening = false
     private var receivedListening = false
 
     init {
-        instance = WeakReference(this)
+        if (context.hasWindow) instance = WeakReference(this)
         // What a boot would do: alarms are gone after a force stop, and due items were missed.
         // Created reflectively, as the system creates it: R8 then keeps the no-argument constructor.
         // The release build's R8 does not read the manifest, and a plain LocalNotificationReceiver()
         // call got the constructor inlined and removed ("Unable to instantiate receiver", verified).
         LocalNotificationReceiver::class.java.getDeclaredConstructor().newInstance()
             .onReceive(app, Intent(LocalNotifications.ACTION_RESTORE))
-        tapOf(context.activity.intent)?.let(pendingActions::add)
+        if (context.hasWindow) tapOf(context.activity.intent)?.let(pendingActions::add)
     }
 
     override fun cancel(args: LocalNotificationsCancelArgs, reply: AkanNativeVoidReply) {
@@ -198,7 +198,7 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         // Only a tap of a notification this app posted, once (LocalNotifications.EXTRA_TOKEN).
         val token = intent.getStringExtra(LocalNotifications.EXTRA_TOKEN) ?: return null
-        if (!LocalNotifications.redeemToken(context.activity, token)) return null
+        if (!LocalNotifications.redeemToken(app, token)) return null
         return try {
             notificationEvent(JSONObject(text))
         } catch (e: JSONException) {

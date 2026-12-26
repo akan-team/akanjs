@@ -16,6 +16,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
+import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
@@ -61,11 +63,12 @@ import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib
 import { privacyApiProblems, privacyManifest, withLibraryPrivacy } from "../lib/privacy.ts";
 import { dependencyProblems, type IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import { SHARE_MODULE, shareExtensionSources } from "../lib/share-extension.ts";
 import { validIdentities } from "../lib/signing.ts";
 import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
-import { appIosEntitlements, appWidgetEntries, WIDGET_MODULE, widgetCheckSources } from "../lib/widget-extension.ts";
+import { WIDGET_MODULE, widgetCheckSources } from "../lib/widget-extension.ts";
 import {
   ensureSimulator,
   phoneDevice,
@@ -387,8 +390,9 @@ export async function iosAppInfo(
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
-    ...appWidgetEntries(config, iosAppId(ctx)),
+    ...appExtensionEntries(config, iosAppId(ctx)),
     ...senderEntries(config),
+    ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -769,6 +773,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
     let result = shell;
     for (const [module, sources] of [
       ...(has("widget", "live-activity") ? [[WIDGET_MODULE, widgetCheckSources(dir)] as const] : []),
+      ...(has("incoming") ? [[SHARE_MODULE, shareExtensionSources()] as const] : []),
       ...(has("push") ? [[NOTIFICATIONS_MODULE, notificationExtensionSources()] as const] : []),
     ]) {
       if (result.code !== 0) break;

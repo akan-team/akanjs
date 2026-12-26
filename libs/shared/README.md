@@ -19,6 +19,7 @@ Built on `@libs/util`; every app mounts it.
 Each module's invariants are in its abstract next to the code.
 
 - `user`: sign-up (signup token), password, phone and SSO sign-in, profile review, restriction, re-signup limit — [abstract](lib/user/user.abstract.md)
+- `passkey`: signing in with a fingerprint, a face or the screen lock, off until `security.passkey` is set — [abstract](lib/passkey/passkey.abstract.md)
 - `admin`: operator accounts, roles and sessions — [abstract](lib/admin/admin.abstract.md)
 - `_oauth`: the OAuth 2.1 server in front of `/mcp` — [abstract](lib/_oauth/oauth.abstract.md)
 - `file`, `privFile`: public and private uploads — [file](lib/file/file.abstract.md), [privFile](lib/privFile/privFile.abstract.md)
@@ -36,7 +37,7 @@ Each module's invariants are in its abstract next to the code.
 | `signup.codeLimits` | how often a sign-in code may be missed and sent: `dailyMisses` for one account (50), `hourlyMails` to one mailbox (5), `dailyTexts` to one phone (10), and `dailyCallerMisses` from one address, whichever accounts it tries. The last is not counted unless set, because people behind one office or carrier address share it. `hourlyDomainSignups` (`{ max, sharedDomains }`, not counted unless set) bounds the sign-up codes sent to the addresses of one mail domain; name in `sharedDomains` those that hold everybody's mailboxes. `SignCode.setLimits` sets the same from the app's `lib/option.ts` |
 | `signup.leaveRecordDays` | how long a deleted account's phone and address are remembered, for the re-signup limit (`setting.resignupDays`) to be told by; unset a year, `0` remembers none |
 | `signup.leaveHashKey` | the key of the hash they are remembered under; unset, one drawn from the JWT secret, whose change then lets the departed back in early |
-| `leave.purgeAfterDays` | days after which a removed member's row is deleted, and what `pushLog` still holds of the pushes to them. Setting it also empties, within the hour, the row's secret fields (your own too) and nickname, and deletes the profile pictures they uploaded, for members who left earlier as well; none of it can be undone. A picture another record names in a `File` field stays, and the log names it; one your app points at by an `ID` field, or by its address in a text, is deleted. Unset, the row and the pictures stay |
+| `leave.purgeAfterDays` | days after which a removed member's row is deleted, and what `pushLog` still holds of the pushes to them. Setting it also empties, within the hour, the row's secret fields (your own too) and nickname, and deletes their passkeys and the profile pictures they uploaded, for members who left earlier as well; none of it can be undone. A picture another record names in a `File` field stays, and the log names it; one your app points at by an `ID` field, or by its address in a text, is deleted. Unset, the row and the pictures stay |
 | `signup.oneAccountPerMailbox` | `true` refuses an email sign-up under another spelling of a live account's mailbox (`foldAccountId`: a `+tag`, the dots of a Gmail address); unset tells them apart. Capital letters never do |
 | `signup.memberSso` | the SSO providers a member may sign in or up with; unset admits every configured one, `[]` leaves SSO to administrators |
 | `nativeSso.callbackSchemes` | deep-link schemes a native app may take an SSO code back on; unset admits the app's own name |
@@ -49,6 +50,7 @@ Each module's invariants are in its abstract next to the code.
 | `offShelfEndpoints` | the endpoint names an OAuth client's token is refused at over HTTP, beside every `mcp: false` one. Repeat the list of `option.setMcp({ excludeEndpoints })` here: that one hides them from `/mcp` alone, and the same client could still call them directly |
 | `remote` | sign-in to other servers' MCP endpoints on a member's behalf (the `_remote` module), off until `enabled: true`, because it makes this server call an address a member names. Also `callbackPath`, `clientName`, `allowPrivate` (private and loopback addresses, unset only in a local run), `allowUrl` (a function that narrows the addresses) and `callTimeoutMs` (how long one tool call may take, two minutes unless set) |
 | `security.sso` | SSO provider credentials (`google`, `github`, `kakao`, `naver`, `facebook`, `apple`), declared in `@libs/util` |
+| `security.passkey` | `rpId`, the one domain passkeys are made for, without `https://` or a port (`example.com` serves its subdomains too, `localhost` on your own machine), and `name`, what a device shows beside them. Unset, passkeys are off. Changing `rpId` orphans every passkey made |
 
 Who may sign up, and with which providers, is a function rather than an option: `setMemberPolicy({ canSignup, canSso })`
 from `@libs/shared/srvkit`, called once in the app's `lib/option.ts`. `canSignup` hears the address, phone or SSO account

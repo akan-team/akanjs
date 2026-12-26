@@ -1,7 +1,10 @@
+import type { Self } from "@libs/shared/common";
 import {
   type AddFileFromUriOptions,
+  type AuthTokenMeta,
   FileHolders,
   type ResolvedOAuthOptions,
+  RevokedSessions,
   type SaveImageFromUriOptions,
 } from "@libs/shared/srvkit";
 import {
@@ -15,9 +18,10 @@ import {
   UntrustedFetch,
   withoutPhotoPlace,
 } from "@libs/util/srvkit";
-import { dayjs, getApiPrefix } from "akanjs/base";
-import { StoredFileUrl } from "akanjs/common";
+import { type Dayjs, dayjs, getApiPrefix } from "akanjs/base";
+import { KeyedQueue, StoredFileUrl } from "akanjs/common";
 import { createDocumentId } from "akanjs/document";
+import type { Account } from "akanjs/fetch";
 import type { LocalFile } from "akanjs/server";
 import { DatabaseAdaptorRole, serve } from "akanjs/service";
 
@@ -37,12 +41,27 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
 })) {
   private static readonly uriDownloadDir = "./data/uriDownload";
   private static readonly uploadTicketSeconds = 10 * 60;
+  //? Not under "private/": an app may have no private bucket. A part's name holds the secret of the file's own address.
+  private static readonly partsDir = "fileParts";
+  private static readonly partSize = 8 * 1024 * 1024;
+  //? A phone's `transfers` plugin sends no more parts of one file.
+  private static readonly maxParts = 1000;
+  //? More than one account may open in the five minutes between two runs (`startFileUpload`), so none outruns the cleaning.
+  private static readonly stalePerRun = 500;
+  private static readonly joinTries = 5;
+  //? A picture is cleaned whole in memory, so a process joins one after another; films only pass through, three at a time.
+  private static readonly joins = new KeyedQueue();
+  private static readonly joining = new Set<string>();
+  private static readonly filmJoins = 3;
   private static readonly progressIntervalMs = 1000;
   private static readonly servedTypePattern = /^(?:(?:image|video|audio)\/[a-z0-9][a-z0-9.+-]*|application\/pdf)$/;
   static readonly maxUploadBytes = 100 * 1024 * 1024;
 
   override async _postRemove(file: db.File) {
-    await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
+    await this.afterCommit(async () => {
+      await this.storageApi.deleteData(file.url);
+      if (file.parts && file.status === "uploading") await this._deleteParts(file);
+    });
     return file;
   }
   /** Those of the files a live record names in a `File` field, whichever its model, each with that field: `banner.image`. */
@@ -50,7 +69,17 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     return await new FileHolders(this.database).fieldsNaming(fileIds);
   }
   async failStaleUploads() {
-    return await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
+    const failed = await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
+    for (const file of await this.fileModel.listDroppedJoins(dayjs(), FileService.stalePerRun)) this._join(file);
+    for (const file of await this.fileModel.listLapsedParts(dayjs(), FileService.stalePerRun))
+      await this._giveUpParts(file);
+    return failed;
+  }
+  //? A part that arrives while its file is removed, or one storage would not delete, belongs to no row any more.
+  async sweepFileParts() {
+    const longDone = dayjs().subtract(9, "day");
+    for (const { path, lastModified } of await this.storageApi.listObjects(`${FileService.partsDir}/`))
+      if (longDone.isAfter(lastModified)) await this.storageApi.deleteDataByPath(path);
   }
 
   async addFiles(
@@ -130,6 +159,78 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     const lastModifiedAt = dayjs();
     const fileMetas = fileStreams.map(() => ({ lastModifiedAt, size: 0 }));
     return await this.addFiles(fileStreams, fileMetas, purpose, group, uploader);
+  }
+  async startFileUpload(
+    upload: Pick<db.File, "filename" | "mimetype" | "size"> & { lastModifiedAt: Dayjs | null },
+    purpose: string,
+    group = "default",
+    account?: Account<{ self?: Self } & AuthTokenMeta>,
+  ) {
+    const mimetype = FileService.contentTypeOf(upload.mimetype);
+    //? A picture is cleaned of the place it was taken in memory, so it keeps the limit of a whole upload.
+    const maxBytes = mimetype.startsWith("image/") ? FileService.maxUploadBytes : this.uploadPolicy.maxFileBytes;
+    if (upload.size < 1) throw new Err("file.error.fileEmpty", { filename: upload.filename }, { statusCode: 400 });
+    if (upload.size > maxBytes)
+      throw new Err(
+        "file.error.fileTooLarge",
+        { filename: upload.filename, maxSize: Math.floor(maxBytes / 1024 / 1024) },
+        { statusCode: 413 },
+      );
+    const key = createOpaqueToken();
+    const expiresAt = dayjs().add(this.uploadPolicy.keyHours, "hour");
+    const id = createDocumentId();
+    const partSize = Math.max(FileService.partSize, Math.ceil(upload.size / FileService.maxParts));
+    await this._createFileWithId(id, {
+      progress: 0,
+      url: "",
+      imageSize: [0, 0],
+      filename: upload.filename,
+      mimetype,
+      encoding: "7bit",
+      lastModifiedAt: upload.lastModifiedAt ?? dayjs(),
+      size: upload.size,
+      uploader: account?.self?.id,
+      partsUntil: expiresAt,
+      parts: {
+        keyHash: hashToken(key),
+        sessionId: account?.selfSid ?? account?.meSid ?? account?.sid,
+        partSize,
+        //? A disk refuses a folder name past 255 bytes, which would show only once the whole file is here.
+        path: FileService.pathOf(
+          { id, filename: upload.filename, mimetype },
+          purpose.slice(0, 100),
+          group.slice(0, 100),
+        ),
+        tries: 0,
+      },
+    });
+    return new cnst.FileUploadKey().set({ fileId: id, key, partSize, expiresAt });
+  }
+  async addFilePart(part: File, fileId: string, key: string, index: number): Promise<db.File> {
+    const file = await this.fileModel.loadFile(fileId);
+    const { parts, partsUntil } = file ?? {};
+    if (!file || !parts || parts.keyHash !== hashToken(key) || !partsUntil?.isAfter(dayjs()))
+      throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
+    //? A sender deletes its copy after an answer that all went well, so a file given up here must not get one.
+    if (file.status === "failed") throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
+    //? A part whose answer was lost comes again, also the last one.
+    if (file.status === "active" || file.joiningUntil) return file;
+    if (await RevokedSessions.has(parts.sessionId)) {
+      await this._giveUpParts(file);
+      throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
+    }
+    if (part.size !== FileService.partSizesOf(file)[index])
+      throw new Err("file.error.filePartMismatch", undefined, { statusCode: 400 });
+    await this.storageApi.uploadDataFromReadableStream({
+      path: `${FileService.partsPrefixOf(file)}${index}`,
+      body: part.stream(),
+      mimetype: "application/octet-stream",
+    });
+    const stored = await this.storageApi.listObjects(FileService.partsPrefixOf(file));
+    const loaded = stored.reduce((sum, { size }) => sum + size, 0);
+    if (loaded < file.size) await this.fileModel.progressUpload(file.id, loaded, file.size);
+    else if (await this.fileModel.readyToJoin(file.id)) this._join(file);
+    return file;
   }
   async isUploadedBy(fileIds: string[], uploader: string) {
     const ids = [...new Set(fileIds)];
@@ -307,8 +408,100 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     return response.body;
   }
 
+  // The parts of one file become the file in the background: the sender need not wait, nor be there at all.
+  private _join({ id, mimetype }: db.File) {
+    if (FileService.joining.has(id)) return;
+    FileService.joining.add(id);
+    const line = mimetype.startsWith("image/") ? "picture" : `film ${Bun.hash.crc32(id) % FileService.filmJoins}`;
+    void FileService.joins
+      .run(line, async () => await this._takeJoin(id))
+      .catch((error) => this.logger.error(`Taking the parts of file ${id} failed: ${String(error)}`))
+      .finally(() => FileService.joining.delete(id));
+  }
+  // Its turn has come, maybe hours after the last part: another instance may have it by now, or it was removed.
+  private async _takeJoin(id: string) {
+    const file = await this.fileModel.loadFile(id);
+    if (!file?.parts) return;
+    const tries = file.parts.tries + 1;
+    if (!(await this.fileModel.holdJoin(id, { ...file.parts, tries }, FileService.joinHold()))) return;
+    const isJoined =
+      tries <= FileService.joinTries &&
+      (await this._joinHeld(file).catch((error) => {
+        this.logger.error(`Joining the parts of file ${id} failed: ${String(error)}`);
+        return false;
+      }));
+    if (isJoined) return;
+    if (tries >= FileService.joinTries) await this._giveUpParts(file);
+    else await this.fileModel.keepJoin(id, dayjs().add(10 * 2 ** tries, "minute"));
+  }
+  private async _joinHeld(file: db.File) {
+    const prefix = FileService.partsPrefixOf(file);
+    const body = FileService.joined(
+      FileService.partSizesOf(file).map(
+        (_, index) => async () => await this.storageApi.readReadyData(`${prefix}${index}`),
+      ),
+    );
+    const image = file.mimetype.startsWith("image/")
+      ? new File([await new Response(body).arrayBuffer()], file.filename, { type: file.mimetype })
+      : null;
+    const cleaned = image && !this.uploadPolicy.keepPhotoPlace ? await withoutPhotoPlace(image) : image;
+    let heldAt = Date.now();
+    let isJoined = false;
+    await this.storageApi.uploadDataFromStream({
+      path: file.parts?.path ?? "",
+      body: cleaned?.stream() ?? body,
+      mimetype: file.mimetype,
+      updateProgress: async () => {
+        if (Date.now() - heldAt < 60_000) return;
+        heldAt = Date.now();
+        await this.fileModel
+          .keepJoin(file.id, FileService.joinHold())
+          .catch((error) => this.logger.warn(`Holding the join of file ${file.id} failed: ${String(error)}`));
+      },
+      uploadSuccess: async (url) => {
+        const abstract = cleaned ? await getImageAbstract(Buffer.from(await cleaned.arrayBuffer())) : {};
+        if (!(await this.fileModel.finishUpload(file.id, url, abstract))) await this.storageApi.deleteData(url);
+        isJoined = true;
+        await this._deleteParts(file);
+      },
+    });
+    return isJoined;
+  }
+  private async _giveUpParts(file: db.File) {
+    await this.fileModel.failUpload(file.id);
+    await this._deleteParts(file);
+  }
+  private async _deleteParts(file: db.File) {
+    for (const { path } of await this.storageApi.listObjects(FileService.partsPrefixOf(file)))
+      await this.storageApi.deleteDataByPath(path);
+  }
+  private static partsPrefixOf({ parts }: db.File) {
+    return `${FileService.partsDir}/${parts?.path.split("/").at(-1)}.`;
+  }
+  private static partSizesOf({ size, parts }: db.File) {
+    const partSize = parts?.partSize ?? FileService.partSize;
+    return Array.from({ length: Math.ceil(size / partSize) }, (_, index) =>
+      Math.min(partSize, size - index * partSize),
+    );
+  }
+  private static joinHold() {
+    return dayjs().add(10, "minute");
+  }
+  private static joined(reads: (() => Promise<ReadableStream<Uint8Array>>)[]) {
+    const chunks = (async function* () {
+      for (const read of reads) yield* await read();
+    })();
+    return new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        const { done, value } = await chunks.next();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel: async () => void (await chunks.return(undefined)),
+    });
+  }
   private _streamUpload(file: db.File, upload: File, purpose: string, group: string | null) {
-    const path = `${FileService.segmentOf(purpose)}/${FileService.segmentOf(group)}/${FileService.objectNameOf(file.id)}${FileService.extensionOf(upload.name, file.mimetype)}`;
+    const path = FileService.pathOf({ id: file.id, filename: upload.name, mimetype: file.mimetype }, purpose, group);
     let reportedAt = Date.now();
     void this.storageApi.uploadDataFromStream({
       path: path,
@@ -349,7 +542,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     // An edge or station copying a file down from the cloud keeps the source's id so both sides
     // resolve the same reference.
     const file = fileId ? await this._writeFileWithId(fileId, data) : await this.fileModel.createFile(data);
-    const path = `${FileService.segmentOf(purpose)}/${FileService.segmentOf(group)}/${FileService.objectNameOf(file.id)}${FileService.extensionOf(localFile.filename, mimetype)}`;
+    const path = FileService.pathOf({ id: file.id, filename: localFile.filename, mimetype }, purpose, group);
     const url = await this.storageApi.uploadDataFromLocal({ path, localPath: localFile.localPath, mimetype });
     const abstract = mimetype.startsWith("image/") ? await getImageAbstract(localFile.localPath) : {};
     await this.fileModel.finishUpload(file.id, url, abstract);
@@ -363,8 +556,11 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   private async _writeFileWithId(fileId: string, data: Partial<db.File>) {
     const existingFile = await this.fileModel.loadFile(fileId);
     if (existingFile) return await existingFile.set(data).save();
-    //? A document built with an id counts as stored and saves as an update; create inserts under the given id.
-    return await this.fileModel.createFile({ ...data, id: fileId } as unknown as db.FileInput);
+    return await this._createFileWithId(fileId, data);
+  }
+  //? A document built with an id counts as stored and saves as an update; create inserts under the given id.
+  private async _createFileWithId(id: string, data: Partial<db.File>) {
+    return await this.fileModel.createFile({ ...data, id } as unknown as db.FileInput);
   }
   async saveImageFromUri(
     uri: string,
@@ -396,6 +592,9 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     }
     const ext = basename.includes(".") ? `.${basename.split(".").pop()}` : "";
     return `${createDocumentId()}${ext}`;
+  }
+  private static pathOf(file: Pick<db.File, "id" | "filename" | "mimetype">, purpose: string, group: string | null) {
+    return `${FileService.segmentOf(purpose)}/${FileService.segmentOf(group)}/${FileService.objectNameOf(file.id)}${FileService.extensionOf(file.filename, file.mimetype)}`;
   }
   //? The bucket serves anyone who names a key, and a document id is guessable, so the key carries a secret of its own.
   private static objectNameOf(fileId: string) {

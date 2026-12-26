@@ -8,6 +8,8 @@ const refuse = () => {
 };
 const refused = "This account ID already exists";
 
+const userId = "0123456789abcdef01234567";
+
 const editors = [
   {
     name: "SetAccountIdByAdmin",
@@ -17,6 +19,7 @@ const editors = [
     before: "old@example.com",
     after: "new@example.com",
     done: "Account ID changed successfully.",
+    sent: [userId, "new@example.com", false],
   },
   {
     name: "SetPasswordByAdmin",
@@ -26,6 +29,7 @@ const editors = [
     before: "",
     after: "",
     done: "Password changed successfully.",
+    sent: [userId, "long-enough"],
   },
   {
     name: "SetPhoneByAdmin",
@@ -35,13 +39,15 @@ const editors = [
     before: "010-0000-0000",
     after: "010-1234-5678",
     done: "Phone Number changed successfully.",
+    sent: [userId, "010-1234-5678", false],
   },
 ] as const;
 
-const userId = "0123456789abcdef01234567";
-
-const open = async (node: (typeof editors)[number]["show"], action = "", answer: unknown = true) => {
-  const screen = await mount(node, { state: { user: { id: userId } }, answers: { [action]: answer } });
+const open = async (node: (typeof editors)[number]["show"], action = "", answer: unknown = true, passkeyNum = 0) => {
+  const screen = await mount(node, {
+    state: { user: { id: userId } },
+    answers: { passkeyInsightInUser: { count: passkeyNum }, [action]: answer },
+  });
   const field = () => screen.byRole("textbox");
   const button = (name: "Edit" | "Save" | "Cancel") => screen.byRole("button", name);
   return {
@@ -55,7 +61,7 @@ const open = async (node: (typeof editors)[number]["show"], action = "", answer:
   };
 };
 
-for (const { name, action, typed, show, before, after, done } of editors)
+for (const { name, action, typed, show, before, after, done, sent } of editors)
   describe(`User.Util.${name}`, () => {
     test("a refused save leaves the field open with what was typed, says why, and can be tried again", async () => {
       let answer: () => unknown = refuse;
@@ -70,10 +76,7 @@ for (const { name, action, typed, show, before, after, done } of editors)
 
       answer = () => true;
       await save();
-      expect(screen.calls(action)).toEqual([
-        [userId, typed],
-        [userId, typed],
-      ]);
+      expect(screen.calls(action)).toEqual([[...sent], [...sent]]);
       expect(field()).toMatchObject({ value: after, disabled: true });
       expect(screen.messages()).toEqual([done]);
     });
@@ -114,4 +117,63 @@ test("an account with no phone number yet opens an empty field, which cannot be 
   await edit();
   expect(field()).toHaveProperty("value", "");
   expect(button("Save")).toHaveProperty("disabled", true);
+});
+
+describe("the console before it moves an account", () => {
+  const note = /replacing it removes this member's passkeys \(\d+\)/;
+  //? Both fields are secret, so a console is never given what the account has and shows neither.
+  const consoles = {
+    address: <User.SetAccountIdByAdmin accountId={null} />,
+    number: <User.SetPhoneByAdmin phone={null} />,
+  };
+
+  for (const [moved, show] of Object.entries(consoles))
+    test(`says that the member's passkeys go with another ${moved}, once it is edited`, async () => {
+      const { screen, edit, cancel } = await open(show, "", true, 2);
+      expect(() => screen.byText(note)).toThrow("No element");
+      await edit();
+      expect(screen.byText(note).textContent).toContain("(2)");
+      expect(screen.calls("passkeyInsightInUser")[0]).toContain(userId);
+      await cancel();
+      expect(() => screen.byText(note)).toThrow("No element");
+    });
+
+  for (const [moved, action, show, first, second] of [
+    ["address", "setAccountIdByAdmin", consoles.address, "new@example.com", "other@example.com"],
+    ["number", "setPhoneByAdmin", consoles.number, "010-1234-5678", "010-8765-4321"],
+  ] as const)
+    test(`asks afresh at each edit of the ${moved} whether the account goes to another person, and says so`, async () => {
+      const { screen, edit, save, cancel, type } = await open(show, action);
+      const box = () => screen.byRole("checkbox", /This account goes to another person/);
+      expect(() => box()).toThrow("No checkbox");
+      await edit();
+      await screen.press(box());
+      expect(box()).toHaveProperty("checked", true);
+      await cancel();
+      await edit();
+      expect(box()).toHaveProperty("checked", false);
+      await type(first);
+      await save();
+      await edit();
+      await type(second);
+      await screen.press(box());
+      await save();
+      expect(screen.calls(action)).toEqual([
+        [userId, first, false],
+        [userId, second, true],
+      ]);
+    });
+
+  test("asks nothing of the kind for a new password", async () => {
+    const { screen, edit } = await open(<User.SetPasswordByAdmin />);
+    await edit();
+    expect(() => screen.byRole("checkbox")).toThrow("No checkbox");
+  });
+
+  test("says nothing of passkeys a member does not have", async () => {
+    const { screen, edit } = await open(consoles.address);
+    await edit();
+    expect(screen.calls("passkeyInsightInUser")).toHaveLength(1);
+    expect(() => screen.byText(note)).toThrow("No element");
+  });
 });

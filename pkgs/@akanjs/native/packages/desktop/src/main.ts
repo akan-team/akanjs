@@ -204,11 +204,11 @@ export async function startMain(workerUrl: string): Promise<never> {
     ...(existsSync(join(paths.resources, "icon.rgba")) ? { icon: join(paths.resources, "icon.rgba") } : {}),
     // Linux: the window's program name, which a dock matches to a launcher entry's StartupWMClass (deeplinks.ts).
     ...(appId ? { appId } : {}),
-    ...(appId && !dev ? { panicFile: panicFile(appId) } : {}),
     // Windows: the app's AppUserModelID is its package's (win/notify.rs claim_app_id).
     ...(packagedAs === "msix" ? { packaged: true } : {}),
     // Linux: the launcher entry the dock plugin's badge and progress go to.
     ...(appId && packagedAs === "deb" ? { launcherEntry: packageEntry(appId) } : {}),
+    ...(appId && !dev ? { panicFile: panicFile(appId) } : {}),
   };
   const code = lib.symbols.akan_native_run(cstr(JSON.stringify(config)));
   // akan_native_run only returns on failure: -1 not the main thread, -2 bad config, -3 window, -4 webview.

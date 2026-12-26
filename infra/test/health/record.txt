@@ -30,6 +30,10 @@ libs/shared/lib/admin/admin.store.ts
   casts 2
 libs/shared/lib/file/file.service.ts
   casts 2
+libs/shared/lib/passkey/passkey.signal.ts
+  casts 1 -- the passkey module answers a sign-in and calls another store the way every sign-in module does: the endpoint's type knows no Response, and a store's this knows only itself
+libs/shared/lib/passkey/passkey.store.ts
+  casts 1 -- the passkey module answers a sign-in and calls another store the way every sign-in module does: the endpoint's type knows no Response, and a store's this knows only itself
 libs/shared/lib/user/user.document.ts
   casts 4 -- held when the record came in
 libs/shared/lib/user/user.signal.ts
@@ -110,6 +114,7 @@ libs/shared/webkit/cookie.ts
 libs/shared/webkit/refreshToken.ts
   suppressions 1
 libs/util/common/validate.test.ts
+  clocks 1 -- held when the count came in
 libs/util/lib/_util/util.store.ts
   casts 2
 libs/util/srvkit/apnsClient.test.ts
@@ -121,6 +126,7 @@ libs/util/srvkit/faultText.test.ts
 libs/util/srvkit/githubApp.test.ts
   clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 libs/util/srvkit/photoPlace.test.ts
+  clocks 1 -- held when the count came in
 libs/util/srvkit/pushNotificationServer.ts
 libs/util/srvkit/secret.ts
 libs/util/srvkit/sesMailer.test.ts
@@ -277,7 +283,7 @@ pkgs/@akanjs/devkit/workspace/codegenLock.test.ts
 pkgs/@akanjs/devkit/workspace/gitHooks.test.ts
   skips 1
 pkgs/@akanjs/native/examples/sample/src/selftest.ts
-  waits 1 -- in the tree on the day this began to be counted
+  waits 1 -- held when the count came in
 pkgs/@akanjs/native/packages/cli/src/api-dev.ts
 pkgs/@akanjs/native/packages/cli/src/api.ts
 pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
@@ -696,7 +702,6 @@ pkgs/akanjs/server/resolver/sliceResolver.ts
   casts 6
 pkgs/akanjs/server/roomArguments.test.ts
 pkgs/akanjs/server/routing/apiRouter.ts
-pkgs/akanjs/server/routing/socketCaps.test.ts
 pkgs/akanjs/server/routing/wsPipe.test.ts
   waits 2 -- held when the count came in
 pkgs/akanjs/server/routing/wsPipe.ts
@@ -726,7 +731,6 @@ pkgs/akanjs/server/vendor/scheduler.ts
   suppressions 1
 pkgs/akanjs/server/web/csrHead.test.ts
   clocks 1 -- held when the count came in
-pkgs/akanjs/server/web/htmlResultCache.test.ts
 pkgs/akanjs/server/web/rscWorkerIdle.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/server/web/ssrFromRscRenderer.tsx

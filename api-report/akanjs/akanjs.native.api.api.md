@@ -157,6 +157,8 @@ export interface AkanNativeConfig {
         backgroundColor?: string;
     };
     widgets?: WidgetsConfig;
+    incoming?: IncomingConfig;
+    appGroup?: string;
     splash?: {
         backgroundColor?: string | {
             light: string;

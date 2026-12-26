@@ -4,6 +4,7 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 ## Rules
 - A file starts as uploading and becomes active once storage has it. An upload without progress for 15 minutes becomes failed:
   the instance that received it is gone, and no other can take over. One whose bytes storage refuses becomes failed at once.
+  A file sent in parts is spared the 15 minutes: it waits for its sender until its key ends.
 - A file removed while its upload is still running loses its object too, once the upload ends.
 - An uploaded picture is stored without the place it was taken (GPS in EXIF and XMP), because anybody with a public file's
   address can open it. Pixels, size and orientation stay. Only an app with `upload.keepPhotoPlace: true` keeps the place.
@@ -36,6 +37,19 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - An upload without a session (an agent working in a shell) needs a ticket a signed-in account got from `requestFileUpload`
   (`addFilesByTicket`). It expires after 10 minutes and is spent by the first upload. The server remembers only its hash and the
   directory set when it was issued, so the ticket decides where a file goes, not the upload.
+- A file sent in parts (`startFileUpload`, then `addFilePart`) has its row, `uploading`, before the first byte. The key it
+  gets is good for the parts of this one file, may come from anywhere without a session, and ends after `upload.keyHours`
+  (24, at most 168) or when the session that asked for it is signed out. The row keeps only its hash. One account opens 60 a
+  minute at most.
+- A part may come twice and in any order, and is taken only in the exact size its place asks for. Parts lie in storage
+  under `fileParts/`, by the secret name of the file they make. `failStaleUploads` fails a file whose key has ended, and
+  deletes its parts. A part for a failed file is refused, since a sender deletes its copy once all went well.
+- The part that completes the file sets `joiningUntil`: from then on the file waits for its turn to be joined, also past the
+  end of its key. A process joins one picture after another and three films at a time, and holds the one at hand for ten
+  minutes; `failStaleUploads` takes over what no process holds. After five tries (`parts.tries`), 20 minutes to three hours
+  apart, the file is failed.
+- A file in parts takes up to `upload.maxFileBytes` (2 GB, at most 15), a picture the 100 MB of any upload: it is cleaned in
+  memory.
 - A file's size is read from the stream received. The size and mimetype a client names are not believed.
 - An upload (`addFiles`, `addFilesByTicket`) takes up to `FileService.maxUploadBytes` (100 MB) per file. One file over it refuses
   the whole batch with `file.error.fileTooLarge` (413) before any row is made. Bun's `maxRequestBodySize` bounds the request

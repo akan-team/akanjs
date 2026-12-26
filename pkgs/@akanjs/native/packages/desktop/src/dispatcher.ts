@@ -1,6 +1,7 @@
 // Routes bridge requests to desktop plugins. Pure TypeScript, no FFI, so it is unit tested.
 
 import { mkdirSync } from "node:fs";
+import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, CallScope, FileRef, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, listenItem } from "../../core/src/index.ts";
 import { declares, externalSchemes } from "../../core/src/kernel.ts";
@@ -81,14 +82,16 @@ export interface HostServices {
   /** Windows by last focus, most recent first (SH-6). For EmitTarget "focused". */
   focusOrder?(): number[];
   registerFile(path: string, mime: string, options?: RegisterFileOptions): FileRef;
+  servesFile?(url: string): boolean;
   /** Stops serving a FileRef ($bridge.release). False when the URL is not one of this session's. */
   releaseFile?(url: string): boolean;
   shell?(op: string, args?: Record<string, unknown>): Promise<unknown>;
   onNativeEvent?(type: string, listener: (event: NativeEvent) => void): () => void;
   deepLinkSchemes?: readonly string[];
+  fileTypes?: readonly FileType[];
   /** security.shell.externalSchemes from shell.json (L0). */
   externalSchemes?: readonly string[];
-  openLinks?(args: readonly string[]): void;
+  openLinks?(args: readonly string[], cwd?: string): void;
   openedUrls?(): Promise<string[]>;
   quit?(code: number): void;
   /** Quit and close sequence (lifecycle.ts). Without it, quit() ends the app at once and nothing can veto. */
@@ -215,14 +218,16 @@ function pluginContexts(
         server: services.server ?? null,
         emit: (event, data, target) => deliver(plugin.id, event, data, target),
         registerFile: (path, mime, options) => services.registerFile(path, mime, options),
+        servesFile: (url) => services.servesFile?.(url) ?? false,
         shell: (op, args) =>
           services.shell
             ? services.shell(op, args)
             : Promise.reject(new AkanNativeError("UNSUPPORTED", "no native shell")),
         onNativeEvent: (type, listener) => services.onNativeEvent?.(type, listener) ?? (() => {}),
         deepLinkSchemes: services.deepLinkSchemes ?? [],
+        fileTypes: services.fileTypes ?? [],
         externalSchemes: externalSchemes(services.externalSchemes ?? []),
-        openLinks: (args) => services.openLinks?.(args),
+        openLinks: (args, cwd) => services.openLinks?.(args, cwd),
         quit: (code = 0) => quit(code),
         onQuit: (fn) => services.lifecycle?.onQuit(fn) ?? (() => {}),
         onDocumentEnd: (fn) => {

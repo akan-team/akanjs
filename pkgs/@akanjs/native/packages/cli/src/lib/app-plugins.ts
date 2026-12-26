@@ -25,6 +25,9 @@ export interface AppFeatures {
   updates: boolean;
   widgets: boolean;
   liveActivities: boolean;
+  incoming?: boolean;
+  /** Files a person opens with the app (incoming.documents). */
+  documents?: boolean;
 }
 
 // deepLinks: Windows and Linux open a link by starting the app again; without the hand-over it runs as a second app
@@ -32,13 +35,15 @@ export interface AppFeatures {
 export const SINGLE_INSTANCE_WARNINGS = {
   deepLinks: (os: string) =>
     `deepLinks.schemes on ${os} need the single-instance plugin: without it every link starts another copy of the app`,
+  documents: (os: string) =>
+    `incoming.documents on ${os} need the single-instance plugin: without it every file opens another copy of the app`,
   desktopServer: () =>
     "desktop.server without the single-instance plugin: every launch starts another server on the same data",
 } as const;
 
-export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer">) =>
-  (["deepLinks", "desktopServer"] as const).filter((need) =>
-    need === "deepLinks" ? features.deepLinkSchemes : features.desktopServer,
+export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer" | "documents">) =>
+  (["deepLinks", "documents", "desktopServer"] as const).filter((need) =>
+    need === "deepLinks" ? features.deepLinkSchemes : features[need],
   );
 
 /** @internal */
@@ -51,12 +56,13 @@ export function appPlugins(
   return [
     ...new Set([
       ...BASE_PLUGINS,
-      ...(needs.includes("deepLinks") ? [SINGLE_INSTANCE] : []),
+      ...(needs.includes("deepLinks") || needs.includes("documents") ? [SINGLE_INSTANCE] : []),
       ...permissionPlugins,
       ...(needs.includes("desktopServer") ? [SINGLE_INSTANCE] : []),
       ...(features.updates ? ["updates"] : []),
       ...(features.widgets ? ["widget"] : []),
       ...(features.liveActivities ? ["live-activity"] : []),
+      ...(features.incoming ? ["account", "incoming"] : []),
       ...listed,
     ]),
   ];

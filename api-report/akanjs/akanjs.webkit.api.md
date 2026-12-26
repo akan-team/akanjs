@@ -81,6 +81,27 @@ export interface McpHostContext {
     };
 }
 
+export interface PasskeyAnswer<Response> {
+    id: string;
+    rawId: string;
+    type: string;
+    clientExtensionResults: AuthenticationExtensionsClientOutputs;
+    response: Response;
+}
+
+export type PasskeyAssertion = PasskeyAnswer<{
+    clientDataJSON: string;
+    authenticatorData: string;
+    signature: string;
+    userHandle: null | string;
+}>;
+
+export type PasskeyCreation = PasskeyAnswer<{
+    clientDataJSON: string;
+    attestationObject: string;
+    transports: string[];
+}>;
+
 export interface ScreenScopeItem {
     id: string;
     label?: string;
@@ -89,6 +110,13 @@ export interface ScreenScopeItem {
 export interface StoreReviewOptions {
     appStoreId?: string;
     ask?: () => Promise<unknown>;
+}
+
+export interface UseIncoming {
+    items: IncomingItem[];
+    receiving: number;
+    ready: boolean;
+    done: (id: string) => Promise<void>;
 }
 
 export interface VisualViewportFrame {
@@ -183,6 +211,8 @@ export declare const useGeoLocation: () => {
     }) => Promise<import("@akanjs/native/plugins/geolocation").Position | undefined>;
 };
 
+export declare const useIncoming: () => UseIncoming;
+
 export declare const useInterval: (callback: (() => Promise<void>) | (() => void), delay: number) => import("react").RefObject<(() => Promise<void>) | (() => void) | null>;
 
 export declare const useMergedRef: <T>(...refs: (Ref<T> | undefined)[]) => RefCallback<T>;
@@ -202,6 +232,14 @@ export declare const usePageLocation: () => {
 };
 
 export declare const usePageTool: ({ name, model, page, lastPage, total, onSelect }: PageToolOptions) => (args_0: number) => Promise<void>;
+
+export declare const usePasskey: () => {
+    isSupported: boolean;
+    create: (options: PublicKeyCredentialCreationOptionsJSON) => Promise<import("./PasskeyCeremony").PasskeyCreation | null>;
+    get: (options: PublicKeyCredentialRequestOptionsJSON, { autofill }?: {
+        autofill?: boolean | undefined;
+    }) => Promise<import("./PasskeyCeremony").PasskeyAssertion | null>;
+};
 
 export declare const useScreenScope: ({ id, kind, label, items }: ScreenScopeOptions) => string;
 

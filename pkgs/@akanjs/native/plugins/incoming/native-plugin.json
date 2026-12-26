@@ -1,0 +1,22 @@
+{
+  "id": "incoming",
+  "apiVersion": 1,
+  "methods": ["list", "done", "takeArrived"],
+  "events": ["changed"],
+  "codegen": true,
+  "dependencies": ["account"],
+  "web": "./src/web.ts",
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "IncomingPlugin",
+    "privacyApis": {
+      "DiskSpace": ["E174.1"],
+      "FileTimestamp": ["C617.1"]
+    }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.incoming.IncomingPlugin"
+  }
+}

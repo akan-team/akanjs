@@ -88,6 +88,30 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+describe("a link or a file the app is opened with", () => {
+  test("brings the window forward, once its first page is there", async () => {
+    const { forwardWhenOpened } = await import("../src/host.ts");
+    const { bringToFront } = await import("../src/plugin.ts");
+    const ops: string[] = [];
+    let shown = Promise.withResolvers<void>();
+    const tell = forwardWhenOpened(async () => {
+      await bringToFront(async (op) => void ops.push(op));
+      shown.resolve();
+    });
+    tell({ type: "opened" });
+    tell({ type: "pageLoad", event: "started" });
+    await Bun.sleep(1);
+    ops.push("the first page");
+    tell({ type: "pageLoad", event: "finished" });
+    await shown.promise;
+    shown = Promise.withResolvers<void>();
+    tell({ type: "opened" });
+    await shown.promise;
+    const front = ["window.show", "window.unminimize", "window.focus"];
+    expect(ops).toEqual(["the first page", ...front, ...front]);
+  });
+});
+
 describe("shell calls", () => {
   test("an op an engine answers fails with TIMEOUT past its deadline, others wait, and a late answer is dropped", async () => {
     const { createShellCalls, SHELL_DEADLINES } = await import("../src/host.ts");

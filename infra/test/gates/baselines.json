@@ -6,19 +6,19 @@
   },
   "bundle-size": {
     "main.js": 58,
-    "main.bundle.js": 321198,
-    "ops.bundle.js": 139878,
-    "server.js": 1946269,
-    "rscWorker.js": 329216,
-    "console-runtime.js": 48684,
-    "chunk-*.js": 2548617,
+    "main.bundle.js": 319845,
+    "ops.bundle.js": 140007,
+    "server.js": 1951963,
+    "rscWorker.js": 331407,
+    "console-runtime.js": 48899,
+    "chunk-*.js": 2552386,
     "public/": 2524262,
-    "csr/": 1430028,
-    "page files (median)": 21,
-    "page files (most)": 32,
-    "page JS (median)": 229776,
-    "page JS (most)": 255798,
-    "page opens (median)": 0,
-    "page opens (most)": 11073
+    "csr/": 1437196,
+    "page files (median)": 20,
+    "page files (most)": 31,
+    "page JS (median)": 231704,
+    "page JS (most)": 257677,
+    "page opens (median)": 1781,
+    "page opens (most)": 12250
   }
 }

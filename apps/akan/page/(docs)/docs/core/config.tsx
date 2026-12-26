@@ -260,6 +260,18 @@ const nativeFields = [
     ko: "app link·universal link 호스트이며, 호스트만 남도록 정규화됩니다.",
   },
   {
+    key: "incoming",
+    type: "{ page, share?: { text?, links?, files?, maxFiles? }, documents?: { name, mime, extensions?, role?, uti? }[] }",
+    en: "What other apps may share with it (phones), the files it opens (every platform), and the route that shows them.",
+    ko: "다른 앱이 이 앱에 공유할 수 있는 것(iPhone, Android), 이 앱으로 여는 파일(모든 플랫폼), 그것을 보여 줄 경로입니다.",
+  },
+  {
+    key: "appGroup",
+    type: "string",
+    en: "The iOS App Group the app shares with its widgets and its share sheet entry. Default group.<appId>.",
+    ko: "iOS 앱이 위젯, 공유 목록 항목과 함께 쓰는 App Group입니다. 기본값은 group.<appId>입니다.",
+  },
+  {
     key: "updates",
     type: "{ url, publicKeys, revokedKeys?, channel?, readyTimeout?, report?, automatic? }",
     en: "Where installed apps find new releases. Each updates itself: a phone from its next start, a desktop app as it quits.",

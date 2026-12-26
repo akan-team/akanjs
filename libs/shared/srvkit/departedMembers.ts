@@ -7,8 +7,8 @@ import type { UserModel } from "../lib/user/user.document";
 
 export interface LeaveOptions {
   // Days after which a removed member's row is deleted, and what `pushLog` still holds of the pushes to them. Setting it also
-  // empties, within the hour, what the row says of who the member was, and deletes their profile pictures; that reaches the
-  // members who left before it was set. Unset keeps all.
+  // empties, within the hour, what the row says of who the member was, and deletes their profile pictures and passkeys; that
+  // reaches the members who left before it was set. Unset keeps all.
   // A picture another record names in a `File` field stays, but an id or address kept as plain text saves none.
   purgeAfterDays?: number;
 }
@@ -24,12 +24,14 @@ interface DepartedMember {
   appleRefreshToken?: string | null;
 }
 
-interface DepartureHooks {
+export interface DepartureHooks {
   /** Those of the pictures another record shows, each with the field that names it. They stay. */
   fieldsNaming: (fileIds: string[]) => Promise<Map<string, string>>;
   /** Answers those that are no upload of the member's, which stay, and throws while the storage still holds another. */
   erasePictures: (fileIds: string[], userId: string) => Promise<string[]>;
   revokeApple: (userId: string, appleRefreshToken: string) => Promise<void>;
+  /** Deletes the rows themselves, those of passkeys removed earlier too. */
+  purgePasskeys: (userId: string) => Promise<unknown>;
 }
 
 interface KeptPicture {
@@ -122,6 +124,7 @@ export class DepartedMembers {
       }),
       removedToo,
     );
+    await hooks.purgePasskeys(id);
     if (appleRefreshToken) await hooks.revokeApple(id, appleRefreshToken);
     const pictures = DepartedMembers.#picturesOf(member);
     const shownIn = pictures.length ? await hooks.fieldsNaming(pictures) : new Map<string, string>();

@@ -158,10 +158,10 @@ export class UserStore extends store(sig.user, () => ({
   async releaseUser(id: string) {
     this.setUser(await fetch.releaseUser(id));
   }
-  async setAccountIdByAdmin(accountId: string) {
+  async setAccountIdByAdmin(accountId: string, toAnotherPerson = false) {
     const { user } = this.pick("user");
     msg.loading("user.changeAccountIdLoading", { key: "setAccountIdByAdmin" });
-    await fetch.setAccountIdByAdmin(user.id, accountId);
+    await fetch.setAccountIdByAdmin(user.id, accountId, toAnotherPerson);
     msg.success("user.changeAccountIdSuccess", { key: "setAccountIdByAdmin" });
   }
   async setPasswordByAdmin(password: string) {
@@ -173,10 +173,10 @@ export class UserStore extends store(sig.user, () => ({
   setPhone(phone: string) {
     this.set({ phone: formatPhone(phone) });
   }
-  async setPhoneByAdmin(phone: string) {
+  async setPhoneByAdmin(phone: string, toAnotherPerson = false) {
     const { user } = this.pick("user");
     msg.loading("user.changePhoneLoading", { key: "setPhoneByAdmin" });
-    await fetch.setPhoneByAdmin(user.id, phone);
+    await fetch.setPhoneByAdmin(user.id, phone, toAnotherPerson);
     msg.success("user.changePhoneSuccess", { key: "setPhoneByAdmin" });
   }
 

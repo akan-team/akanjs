@@ -791,6 +791,7 @@ describe("Leaving", () => {
             erasePictures,
             fieldsNaming: async () => new Map(),
             revokeApple: async () => {},
+            purgePasskeys: async () => {},
           }),
         );
       expect(runs.map(({ emptiedNum, failures }) => [emptiedNum, failures.map(({ userId }) => userId)])).toEqual([

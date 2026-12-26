@@ -396,8 +396,8 @@ export default page()
       {
         lead: l.trans({ en: "A deleted account keeps its row.", ko: "삭제된 계정의 행은 남아 있습니다." }),
         body: l.trans({
-          en: "`leave: { purgeAfterDays: 30 }` in the server env deletes it, for earlier leavers too. Within the hour the row loses its secret fields and nickname, and the member's own profile pictures are deleted. Only a `File` field of another record keeps one, not an `ID` field or a text. After 30 days the row and its `pushLog` go too.",
-          ko: "완전히 지우려면 서버 env에 `leave: { purgeAfterDays: 30 }`을 적습니다. 먼저 탈퇴한 회원도 포함됩니다. 한 시간 안에 행의 secret 필드와 닉네임, 회원이 올린 프로필 사진이 지워집니다. 다른 기록의 `File` 필드가 가리키는 사진만 남고, `ID` 필드나 글로는 남지 않습니다. 30일 뒤에는 행과 `pushLog` 기록도 지워집니다.",
+          en: "`leave: { purgeAfterDays: 30 }` in the server env deletes it, for earlier leavers too. Within the hour the row loses its secret fields and nickname, and the member's passkeys and own profile pictures are deleted. Only a `File` field of another record keeps one, not an `ID` field or a text. After 30 days the row and its `pushLog` go too.",
+          ko: "완전히 지우려면 서버 env에 `leave: { purgeAfterDays: 30 }`을 적습니다. 먼저 탈퇴한 회원도 포함됩니다. 한 시간 안에 행의 secret 필드와 닉네임, 패스키, 회원이 올린 프로필 사진이 지워집니다. 다른 기록의 `File` 필드가 가리키는 사진만 남고, `ID` 필드나 글로는 남지 않습니다. 30일 뒤에는 행과 `pushLog` 기록도 지워집니다.",
         }),
       },
       {

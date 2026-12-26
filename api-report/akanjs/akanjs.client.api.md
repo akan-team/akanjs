@@ -44,6 +44,26 @@ export interface AllDictionary {
 
 export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
 
+export type BackgroundEvent<Kind extends BackgroundKind> = NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
+
+export interface BackgroundHandlers {
+    push?: (message: Omit<PushMessage, "late">, run: BackgroundRun) => BackgroundResult;
+    transfer?: (end: TransferEnd, run: BackgroundRun) => BackgroundResult;
+    place?: (event: Omit<PlaceEvent, "late">, run: BackgroundRun) => BackgroundResult;
+    positions?: (event: {
+        points: TrackPoint[];
+    }, run: BackgroundRun) => BackgroundResult;
+    schedule?: Record<string, BackgroundSchedule>;
+}
+
+export type BackgroundKind = keyof BackgroundHandlers;
+
+export type BackgroundResult = Promise<boolean | undefined | void> | boolean | undefined;
+
+export interface BackgroundRun {
+    signal: AbortSignal;
+}
+
 /** @internal */
 export declare const BreakpointWatch: ({ drawn, scope }: BreakpointWatchProps) => null;
 
@@ -1304,6 +1324,7 @@ export interface WebAppManifest {
     icons?: WebAppManifestIcon[];
     categories?: string[];
     screenshots?: WebAppManifestIcon[];
+    fileHandlers?: WebAppManifestFileHandler[];
     [key: string]: unknown;
 }
 
@@ -1316,6 +1337,15 @@ export interface WebAppManifestIcon {
 }
 
 export declare const authTokenKey: () => string;
+
+export declare const background: (<Handlers extends BackgroundHandlers>(handlers: Handlers) => Handlers) & {
+    isSupported: (kind: BackgroundKind) => true;
+    left: () => Promise<Partial<Record<BackgroundKind, number>>>;
+    run: <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => Promise<{
+        outcome: import("@akanjs/native/plugins/background").BackgroundOutcome;
+        ms: number;
+    }>;
+};
 
 /** @internal */
 export declare const breakpointAt: (widthPx: number) => InsetBreakpoint;
@@ -1600,6 +1630,16 @@ export declare const setCookie: (key: string, value: string, { path, sameSite, s
 
 export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
+export declare const shareTarget: (page: string) => {
+    action: string;
+    method: "GET";
+    params: {
+        title: "akan-share-title";
+        text: "akan-share-text";
+        url: "akan-share-url";
+    };
+};
+
 /** @internal */
 export declare const sharedContext: <T>(name: string, initial: T) => Context<T>;
 
@@ -1645,6 +1685,12 @@ export declare const webManifestHref: (basePath?: null | string) => string;
 The declarations above name these, and no entry point exports them.
 
 ```ts
+interface BackgroundSchedule {
+    every: `${number}${"d" | "h" | "m"}`;
+    charging?: boolean;
+    run: (run: BackgroundRun) => BackgroundResult;
+}
+
 interface BreakpointWatchProps {
     drawn: Partial<Record<TailwindBreakpoint, boolean>>;
     scope: NonNullable<RefreshOptions["scope"]>;
@@ -1819,4 +1865,12 @@ interface ToastProps {
 type UntimedMessage = Omit<ShellMessage, "duration"> & {
     duration?: number;
 };
+
+interface WebAppManifestFileHandler {
+    action: string;
+    accept: {
+        [mime: string]: string | string[];
+    };
+    [key: string]: unknown;
+}
 ```

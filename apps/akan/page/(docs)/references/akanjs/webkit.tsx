@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -76,6 +77,22 @@ export default page()
         desc: l.trans({
           en: "Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.",
           ko: "네이티브 런타임의 플러그인으로 카메라와 위치를 씁니다. 브라우저 대체 경로와 권한 요청까지 처리합니다.",
+        }),
+      },
+      {
+        name: "useIncoming",
+        href: "/cheatsheet/mobile/incoming",
+        desc: l.trans({
+          en: "What other apps shared with this one and the files opened with it, for the signed-in account.",
+          ko: "다른 앱이 공유한 항목과 이 앱으로 연 파일을 로그인한 계정 기준으로 돌려줍니다.",
+        }),
+      },
+      {
+        name: "usePasskey",
+        href: "#usePasskey",
+        desc: l.trans({
+          en: "Makes and uses passkeys in the browser, for a sign-in your own server checks.",
+          ko: "브라우저에서 패스키를 만들고 씁니다. 확인은 앱의 서버가 합니다.",
         }),
       },
       {
@@ -468,6 +485,30 @@ export default page()
       },
     ];
 
+    const passkeyRows = [
+      {
+        name: "isSupported",
+        desc: l.trans({
+          en: "`true` once the page runs in a browser that knows passkeys, over https or on localhost. Never in a native app.",
+          ko: "패스키를 아는 브라우저가 https나 localhost에서 페이지를 실행하면 `true`가 됩니다. 네이티브 앱에서는 늘 `false`입니다.",
+        }),
+      },
+      {
+        name: "create(options)",
+        desc: l.trans({
+          en: "Makes a passkey. Throws `passkeyHeldHere` when the device already holds one of the account's.",
+          ko: "패스키를 만듭니다. 기기에 이미 그 계정의 패스키가 있으면 `passkeyHeldHere`를 던집니다.",
+        }),
+      },
+      {
+        name: "get(options, { autofill })",
+        desc: l.trans({
+          en: '`autofill: true` waits under a field marked `autocomplete="username webauthn"` instead of opening a sheet.',
+          ko: '`autofill: true`면 창을 띄우지 않고 `autocomplete="username webauthn"`인 입력 칸의 자동 완성에서 기다립니다.',
+        }),
+      },
+    ];
+
     const geoRows = [
       {
         name: "getPosition({ enableHighAccuracy })",
@@ -629,44 +670,6 @@ export default page()
       },
     ];
 
-    const replaceModeRows = [
-      {
-        name: '"creditTime"',
-        desc: l.trans({
-          en: "Starts now. The money left on the old plan becomes time on the new one. The default.",
-          ko: "바로 시작합니다. 이전 요금제에 남은 금액이 새 요금제의 기간이 됩니다. 기본값입니다.",
-        }),
-      },
-      {
-        name: '"chargeDifference"',
-        desc: l.trans({
-          en: "Starts now and charges the difference until the same renewal date. Upgrades only.",
-          ko: "바로 시작하고, 같은 갱신일까지의 차액을 청구합니다. 더 비싼 요금제로만 됩니다.",
-        }),
-      },
-      {
-        name: '"chargeFullPrice"',
-        desc: l.trans({
-          en: "Starts now and charges the whole price; what was left is added as time.",
-          ko: "바로 시작하고 전액을 청구합니다. 남아 있던 만큼은 기간으로 더합니다.",
-        }),
-      },
-      {
-        name: '"chargeAtRenewal"',
-        desc: l.trans({
-          en: "Starts now; the new price is charged from the next renewal.",
-          ko: "바로 시작하고, 새 가격은 다음 갱신일부터 청구합니다.",
-        }),
-      },
-      {
-        name: '"startAtRenewal"',
-        desc: l.trans({
-          en: "Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.",
-          ko: "다음 갱신일에 시작합니다. 보통 더 싼 요금제로 갈 때 씁니다. 그때까지 구매에는 이전 상품 id가 적혀 있습니다.",
-        }),
-      },
-    ];
-
     const reviewOptionRows = [
       {
         key: "appStoreId",
@@ -706,6 +709,44 @@ export default page()
         desc: l.trans({
           en: "`false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.",
           ko: "브라우저, Windows, Linux에서, 그리고 `appStoreId` 없는 Apple 기기에서 `false`입니다. 이때 버튼을 숨깁니다.",
+        }),
+      },
+    ];
+
+    const replaceModeRows = [
+      {
+        name: '"creditTime"',
+        desc: l.trans({
+          en: "Starts now. The money left on the old plan becomes time on the new one. The default.",
+          ko: "바로 시작합니다. 이전 요금제에 남은 금액이 새 요금제의 기간이 됩니다. 기본값입니다.",
+        }),
+      },
+      {
+        name: '"chargeDifference"',
+        desc: l.trans({
+          en: "Starts now and charges the difference until the same renewal date. Upgrades only.",
+          ko: "바로 시작하고, 같은 갱신일까지의 차액을 청구합니다. 더 비싼 요금제로만 됩니다.",
+        }),
+      },
+      {
+        name: '"chargeFullPrice"',
+        desc: l.trans({
+          en: "Starts now and charges the whole price; what was left is added as time.",
+          ko: "바로 시작하고 전액을 청구합니다. 남아 있던 만큼은 기간으로 더합니다.",
+        }),
+      },
+      {
+        name: '"chargeAtRenewal"',
+        desc: l.trans({
+          en: "Starts now; the new price is charged from the next renewal.",
+          ko: "바로 시작하고, 새 가격은 다음 갱신일부터 청구합니다.",
+        }),
+      },
+      {
+        name: '"startAtRenewal"',
+        desc: l.trans({
+          en: "Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.",
+          ko: "다음 갱신일에 시작합니다. 보통 더 싼 요금제로 갈 때 씁니다. 그때까지 구매에는 이전 상품 id가 적혀 있습니다.",
         }),
       },
     ];
@@ -1705,6 +1746,43 @@ export const useMapCenter = () => {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="usePasskey" title="usePasskey">
+          <Docs.Title>usePasskey</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The browser's half of a passkey. <code>create</code> and <code>get</code> take the options your
+                    server made and resolve to the answer it checks, or to <code>null</code> when the person closed the
+                    sheet. With the shared library, <code>Passkey.Zone.Signin</code> and <code>Passkey.Zone.Self</code>{" "}
+                    do both halves:{" "}
+                    <Link href="/cheatsheet/general/signin#passkey" className="text-primary">
+                      Passkeys
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    패스키에서 브라우저가 맡는 절반입니다. <code>create</code>와 <code>get</code>은 서버가 만든 옵션을
+                    받아 서버가 확인할 응답을 돌려주고, 사용자가 창을 닫으면 <code>null</code>을 돌려줍니다. shared
+                    라이브러리의 <code>Passkey.Zone.Signin</code>과 <code>Passkey.Zone.Self</code>는 서버 쪽까지 모두
+                    처리합니다:{" "}
+                    <Link href="/cheatsheet/general/signin#passkey" className="text-primary">
+                      패스키
+                    </Link>
+                    .
+                  </span>
+                ),
+              })}
+            </div>
+            <code className={chip}>usePasskey()</code>
+            <Docs.IntroTable type={memberLabel} items={passkeyRows} />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="usePushNotification" title="usePushNotification">
           <Docs.Title>usePushNotification</Docs.Title>
           <Docs.Description>
@@ -1983,6 +2061,18 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                 })}
               </li>
             </ul>
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/cheatsheet/mobile/purchase",
+                  title: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
+                  desc: l.trans({
+                    en: "Checking a purchase on your server and giving it out once.",
+                    ko: "구매를 서버에서 확인하고 한 번만 지급하는 법입니다.",
+                  }),
+                },
+              ]}
+            />
             <Docs.SubSubTitle>{l.trans({ en: "Change a plan", ko: "요금제 바꾸기" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -2043,18 +2133,6 @@ await purchaseProduct("pro_yearly", {
                 })}
               </li>
             </ul>
-            <Docs.LinkGrid
-              items={[
-                {
-                  href: "/cheatsheet/mobile/purchase",
-                  title: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
-                  desc: l.trans({
-                    en: "Checking a purchase on your server and giving it out once.",
-                    ko: "구매를 서버에서 확인하고 한 번만 지급하는 법입니다.",
-                  }),
-                },
-              ]}
-            />
           </Docs.Description>
         </Scroll.Slide>
 

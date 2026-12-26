@@ -18,6 +18,7 @@ import {
   kotlinRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
+import { writePageScripts } from "../lib/page-scripts.ts";
 import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
@@ -116,6 +117,7 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   };
   const { bindings, services } = writeGeneratedSources(b);
   writeAssets(b);
+  await writePageScripts(plugins, join(assets, "akan-native"));
   const own = new Set([...new Bun.Glob("**/*").scanSync({ cwd: assets, dot: true })].map((name) => `assets/${name}`));
   const packaged = [...services, ...libraryFiles(libraries, own, release)];
   const linked = await linkResources(b);
@@ -134,7 +136,7 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   const res = join(gen, "res");
   rmSync(res, { recursive: true, force: true });
   const { icon } = writeAndroidRes(res, config);
-  const resourceXml = writePluginResources({ res, kotlin: join(gen, "kotlin"), dev: ctx.dev, config, plugins });
+  const fromPlugins = writePluginResources({ res, kotlin: join(gen, "kotlin"), dev: ctx.dev, config, plugins });
   // O6-2: the Firebase project's values, for the push plugin's FCM module.
   if (config.android?.googleServices) {
     const googleServices = resolve(project.appDir, config.android.googleServices);
@@ -173,7 +175,7 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   const applicationXml = [
     ...plugins.flatMap(({ native }) => (native.applicationXml ? [native.applicationXml] : [])),
     ...pushXml,
-    ...resourceXml,
+    ...fromPlugins.application,
     ...appApplication.kept,
   ];
   const manifestXml = [
@@ -209,7 +211,7 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
       libraryManifest.applicationXml,
       [...manifestXml, ...libraryManifest.manifestXml],
       icon,
-      appNative.activity ?? [],
+      [...fromPlugins.activity, ...(appNative.activity ?? [])],
       libraryManifest.applicationAttrs,
     ),
   );

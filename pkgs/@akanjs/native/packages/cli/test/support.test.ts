@@ -8,9 +8,12 @@ import { loadProject, type PluginManifest, resolvePlugins } from "../src/lib/pro
 import { readPluginSpec } from "../src/lib/spec.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
-const plugins = readdirSync(join(ROOT, "plugins"))
-  .filter((id) => existsSync(join(ROOT, "plugins", id, "native-plugin.json")))
-  .flatMap((id) => resolvePlugins(join(ROOT, "plugins", id), ["."]));
+const plugins = resolvePlugins(
+  join(ROOT, "plugins"),
+  readdirSync(join(ROOT, "plugins"))
+    .filter((id) => existsSync(join(ROOT, "plugins", id, "native-plugin.json")))
+    .map((id) => `./${id}`),
+);
 
 /** Methods whose whole native body is one UNSUPPORTED rejection, as "<plugin>.<method>". */
 const REFUSALS = {

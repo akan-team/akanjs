@@ -30,6 +30,7 @@ export interface WebAppManifest {
     icons?: WebAppManifestIcon[];
     categories?: string[];
     screenshots?: WebAppManifestIcon[];
+    fileHandlers?: WebAppManifestFileHandler[];
     [key: string]: unknown;
 }
 ```
@@ -82,5 +83,13 @@ interface SelectLanguageProps {
 
 interface ThemeToggleProps {
     themes?: string[];
+}
+
+interface WebAppManifestFileHandler {
+    action: string;
+    accept: {
+        [mime: string]: string | string[];
+    };
+    [key: string]: unknown;
 }
 ```
