@@ -3040,6 +3040,11 @@ type ModelTriggers = [
     sql: string
 ][];
 
+interface NewestHits {
+    beyond: SqlFrag;
+    page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
+}
+
 interface OpenaiAnswer {
     choices?: {
         message?: {
@@ -3324,6 +3329,7 @@ interface SearchHits {
     count: SqlFrag;
     holds: SqlFrag;
     live?: SqlFrag;
+    newest?: NewestHits;
 }
 
 interface SearchIndexOwner {
@@ -3349,6 +3355,7 @@ interface SearchQuery {
     weights: readonly number[];
     scopes?: readonly (readonly string[])[];
     isWhole?: boolean;
+    isAll?: boolean;
 }
 
 interface SentQuery {

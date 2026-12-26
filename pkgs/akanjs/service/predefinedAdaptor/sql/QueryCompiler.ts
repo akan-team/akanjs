@@ -21,6 +21,7 @@ import { nestedListOf } from "./nestedList";
 import type {
   CompileContext,
   CompiledQuery,
+  NewestHits,
   PathKind,
   QueryLeafOps,
   SearchFound,
@@ -243,7 +244,16 @@ export class QueryCompiler {
   // the outer `"id"` unambiguous so the base table stays un-aliased.
   #searchJoin({ sql, params, hits }: SearchFound): SearchJoin {
     const alias = "__s0";
-    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params, hits };
+    const joined = (found: string) => `JOIN ${found} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`;
+    const newest = hits?.newest;
+    const paged: NewestHits | undefined = newest && {
+      ...newest,
+      page: (filter, limit, skip) => {
+        const found = newest.page(filter, limit, skip);
+        return { ...found, sql: joined(found.sql) };
+      },
+    };
+    return { alias, sql: joined(sql), params, hits: hits && { ...hits, newest: paged } };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {
