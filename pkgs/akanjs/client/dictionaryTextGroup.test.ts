@@ -48,11 +48,11 @@ export const groups = ${JSON.stringify(groups)}; export default ${JSON.stringify
 };
 const drawnTwice = async (lang: string, key: string) => {
   let redraws = 0;
-  const stop = DictionaryGroups.onMerged(() => redraws++);
+  DictionaryGroups.install(() => redraws++);
   const first = Translator.translateByLocale(lang, key);
   await DictionaryGroups.pending(lang, key);
   await Promise.resolve();
-  stop();
+  DictionaryGroups.install(() => undefined);
   return { first, redraws, second: Translator.translateByLocale(lang, key) };
 };
 

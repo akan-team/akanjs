@@ -5,6 +5,7 @@ const config = {
   api: { prefix: "/api", websocketPrefix: "/ws" },
   i18n: { defaultLocale: "ko", locales: ["ko", "en"] },
   basePaths: new Set(["admin", "partner"]),
+  images: { remotePatterns: [{ protocol: "https" as const, hostname: "cdn.example.com" }] },
 };
 
 describe("AppPublicEnv", () => {
@@ -34,6 +35,7 @@ describe("AppPublicEnv", () => {
       AKAN_PUBLIC_DEFAULT_LOCALE: "ko",
       AKAN_PUBLIC_LOCALES: "ko,en",
       AKAN_PUBLIC_LOCALE_PREFIX: "always",
+      AKAN_PUBLIC_IMAGE_SOURCES: '[{"protocol":"https","hostname":"cdn.example.com"}]',
     });
     expect(Object.isFrozen(publicEnv)).toBe(true);
   });

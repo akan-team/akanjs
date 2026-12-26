@@ -16,7 +16,7 @@ export const Attach = ({ className, label, onPick }: AttachProps) => {
     <>
       <button
         aria-label={label}
-        className={cn("shrink-0 text-foreground/50 hover:text-foreground", className)}
+        className={cn("shrink-0 text-foreground/60 hover:text-foreground", className)}
         onClick={() => ref.current?.click()}
         title={label}
         type="button"
@@ -44,7 +44,7 @@ interface RemoveChipProps {
 }
 
 const RemoveChip = ({ label, onClick }: RemoveChipProps) => (
-  <button aria-label={label} className="text-foreground/40 hover:text-foreground" onClick={onClick} type="button">
+  <button aria-label={label} className="text-foreground/60 hover:text-foreground" onClick={onClick} type="button">
     <AiOutlineClose />
   </button>
 );
@@ -94,7 +94,7 @@ export const Chips = ({
     ))}
     {Array.from({ length: pending }, (_, idx) => (
       <span
-        className="flex animate-pulse items-center gap-1 rounded-field bg-muted px-2 py-0.5 text-xs text-foreground/50"
+        className="flex animate-pulse items-center gap-1 rounded-field bg-muted px-2 py-0.5 text-xs text-foreground/60"
         key={`pending-${idx}`}
       >
         <AiOutlinePaperClip />

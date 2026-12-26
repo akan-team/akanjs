@@ -3,6 +3,7 @@ import { type MessageAttachment, ToolOutput } from "use-agentic";
 import { AgentSurfaceError } from "./agentSurfaceError";
 import { ScreenTarget } from "./ScreenTarget";
 
+/** @internal */
 export interface ScreenImageView {
   attachment: MessageAttachment;
   /** The picture's size and how it was sent, for a model asked about its proportions or resolution. */
@@ -14,6 +15,7 @@ export interface ScreenImageView {
  * `maxEdge`, inlined as bytes. Redrawing turns HEIC, AVIF and SVG into a type every provider reads, bounds what one
  * picture costs, and leaves the provider nothing to download — a storage path or a `blob:` address it cannot reach,
  * or a signed URL that expires while the conversation still carries it.
+ * @internal
  */
 export class ScreenImage {
   /** The long edge Anthropic downscales past; a bigger picture spends upload and latency on pixels nobody reads. */

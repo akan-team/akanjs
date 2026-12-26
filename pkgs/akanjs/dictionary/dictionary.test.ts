@@ -683,6 +683,7 @@ describe("translate locale fallback", () => {
       dict: serviceDictionary(["en", "ko"] as [string, string]).translate({
         ready: ["Ready", "준비됨"],
         greeting: ["Hello {name}", "안녕 {name}"],
+        waiting: ["{n, plural, one {# guest} other {# guests}} waiting", "{n, number}명 대기 중"],
       }),
     } as never,
   });
@@ -707,5 +708,13 @@ describe("translate locale fallback", () => {
       "Hello Ada",
     );
     expect(twoLocaleTrans.translate("en", "dictionaryTestNarrow.greeting" as never)).toBe("Hello {name}");
+  });
+
+  test("counts a text the default locale lent by the default locale's rules", () => {
+    const waiting = (lang: string, n: number) =>
+      twoLocaleTrans.translate(lang, "dictionaryTestNarrow.waiting" as never, { n });
+    expect([waiting("en", 1), waiting("en", 1200)]).toEqual(["1 guest waiting", "1,200 guests waiting"]);
+    expect(waiting("ko", 1200)).toBe("1,200명 대기 중");
+    expect([waiting("ru", 1), waiting("ru", 21)]).toEqual(["1 guest waiting", "21 guests waiting"]);
   });
 });

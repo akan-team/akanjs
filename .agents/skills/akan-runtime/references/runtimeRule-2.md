@@ -39,8 +39,8 @@ refuses a call to it — write `.info()`. `AKAN_PUBLIC_LOG_LEVEL` takes one of t
   30 to 60 minutes, which the page's `Server-Timing` gives, and one with an older id is answered with the next. Its text
   is cleaned of query strings, email addresses and credentials. A native app's bundled page, from another origin, gets
   its id by a `GET` from a shell origin (`app://localhost`, `https://app.localhost`), counted per address and sampled
-  like a page view, and its reports carry `shell`. With more than one gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a
-  secret, 32+ characters, the same on each) so each takes the others' ids.
+  like a page view, and its reports carry `shell`; kind `crash` is an earlier run that ended badly. With more than one
+  gateway or pod, set `AKAN_CLIENT_REPORT_KEY` (a secret, 32+ characters, the same on each) so each takes the others' ids.
 - **Not everything carries context, by design.** The primitive query fast path (an unauthenticated GET of a
   primitive with no args, guards or middlewares) skips it; the schedule adaptor's own `started/finished/error`
   lines wrap the traced handler from outside; gateway lines written outside a request have none. `akan logs
@@ -153,6 +153,10 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   them, passes every signal on to the server and exits with its code, and `-s` keeps that true under
   `docker run --init` or a shared process namespace. `docker run <image> bun main.js ops …` runs under it as well.
   A Dockerfile written whole brings its own init.
+- **It lifts Bun's cap of 256 fetches at a time** (`BUN_CONFIG_MAX_HTTP_REQUESTS`, read at start only; `bun main.js`
+  restarts itself with it, on Windows set it). A gateway takes half as many requests as the memory has MiB, 4096 at
+  most (`AKAN_MAX_OPEN_REQUESTS`, `…_PER_IP`), then answers 503 or 429 (`akan_gateway_failures_total{reason}`). Of
+  answers over 256 KB fewer go out at a time; others wait.
 - **A device node needs its group beside `--device`.** The server is uid 1000 with no other group, and a node such
   as `/dev/video0` is `root:video 660` on the host: `docker run --device /dev/video0 --group-add "$(stat -c %g
   /dev/video0)"`, the host's numeric gid, since the number behind `video` or `render` differs between systems. In a

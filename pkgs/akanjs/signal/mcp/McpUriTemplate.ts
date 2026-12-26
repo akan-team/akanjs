@@ -1,11 +1,13 @@
 import { modelNames, sliceNames } from "akanjs/common";
 
+/** @internal */
 export interface McpResourceTarget {
   endpointKey: string;
   args: Record<string, string | string[]>;
 }
 
 // Parsed by hand, not through `URL`: a runtime may normalize a non-special scheme's authority, lowercasing `agentSession`.
+/** @internal */
 export class McpUriTemplate {
   static readonly scheme = "akan";
   /** Reserved second segment: a model id may never take one of these values, and none is a valid ObjectId. */

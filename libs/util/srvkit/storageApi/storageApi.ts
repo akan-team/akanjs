@@ -1,5 +1,5 @@
 import { getEnv } from "akanjs/base";
-import { adapt, BlobStorage } from "akanjs/service";
+import { adapt, AgentRelayFiles, BlobStorage } from "akanjs/service";
 import { Err } from "../../lib/dict";
 import type { ModulesOptions } from "../../lib/option";
 import { SignalTestHarness } from "../signalTestHarness";
@@ -33,7 +33,14 @@ export class StorageApi
   #privateStorage: StorageBackend | null = null;
 
   override onInit() {
-    if (!this.objectStorageOptions) BlobStorage.assertShared("Without `objectStorage`, libs/util storage");
+    if (!this.objectStorageOptions) {
+      BlobStorage.assertShared("Without `objectStorage`, libs/util storage");
+      return;
+    }
+    const urlPrefix = ObjectStorageApi.urlPrefixOf(this.objectStorageOptions);
+    AgentRelayFiles.declareStorage(urlPrefix);
+    //? A delivery host that is the app's own too names files by their folder alone, never as a whole host.
+    AgentRelayFiles.declareStorage(`${urlPrefix}/${ObjectStorageApi.rootOf(getEnv().appName)}`);
   }
 
   get #backend(): StorageBackend {

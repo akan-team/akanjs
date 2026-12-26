@@ -159,7 +159,19 @@ describe("CodeAgentGate allow for this session", () => {
     expect(local.verdict("bash", { command: "git status" })).toEqual({});
     expect(local.verdict("bash", { command: "bun test --isolate ./a.test.ts" })).toEqual({});
     expect(local.verdict("bash", { command: "git diff" }).remember).toEqual(["git diff"]);
-    expect(local.verdict("bash", { command: "bun x cowsay" }).remember).toEqual(["bun x"]);
+    expect(local.verdict("bash", { command: "bun x cowsay" }).remember).toEqual(["bun x cowsay"]);
+  });
+
+  test("an answer on one interpreter call covers that call and no other", () => {
+    const local = gate();
+    const command = "python3 -c 'print(1)'";
+    allow(local, local.verdict("bash", { command }).remember ?? []);
+    expect(local.verdict("bash", { command })).toEqual({});
+    for (const other of ["python3 -c 'print(2)'", "python3 script/a.py", "python3 -c 'print(1)' && ls"])
+      expect(local.verdict("bash", { command: other }).approval).toBe(`run: ${other}`);
+    allow(local, ["python3", "node", "find", "awk", "bun run", "bun x", "git reset"]);
+    for (const other of ["python3 -c 'x'", "node -e 'x'", "find . -delete", "bun run /tmp/x.ts", "git reset --hard"])
+      expect(local.verdict("bash", { command: other }).approval).toBeDefined();
   });
 
   test("a compound line runs unasked only once every command in it is allowed, and offers the ones that are not", () => {
@@ -176,7 +188,7 @@ describe("CodeAgentGate allow for this session", () => {
 
   test("a networking command, git push, rm and a command that runs another are asked every time with no session answer", () => {
     const local = gate();
-    allow(local, [...CodeAgentCommandLine.alwaysAsked, "git", "ls", "echo"]);
+    allow(local, [...CodeAgentCommandLine.alwaysAsked.keys(), "git", "ls", "echo"]);
     for (const command of [
       "curl https://example.com",
       "curl http://127.0.0.1:3000/health",
@@ -205,6 +217,7 @@ describe("CodeAgentGate allow for this session", () => {
     const quiet = new CodeAgentGate({ ...codeAgentPresets.local(root), network });
     expect(quiet.verdict("bash", { command: "curl https://example.com" })).toEqual({
       approval: "run: curl https://example.com",
+      risk: "network",
     });
   });
 
@@ -212,7 +225,7 @@ describe("CodeAgentGate allow for this session", () => {
     const local = gate();
     allow(local, ["echo", "ls", "wc"]);
     for (const command of ["echo `ls`", "for f in a b; do wc -l $f; done", "echo hi > ~/.zshrc", "ls | wc -l > n.txt"])
-      expect(local.verdict("bash", { command })).toEqual({ approval: `run: ${command}` });
+      expect(local.verdict("bash", { command })).toEqual({ approval: `run: ${command}`, risk: "unread" });
   });
 
   test("forgetting what was allowed asks again", () => {
@@ -510,6 +523,7 @@ describe("CodeAgentGate secrets", () => {
     expect(gate().verdict("bash", { command: "cat ~/.npmrc" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "cat ~/.config/gh/hosts.yml" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "cat .e?v" }).block).toBeDefined();
+    expect(gate().verdict("bash", { command: "cat .e''nv" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "cat .akan/code/mcp.json" }).block).toBeDefined();
     expect(gate().verdict("bash", { command: "grep -r TODO --include=*.ts ." })).toEqual({});
   });

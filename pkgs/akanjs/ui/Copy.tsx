@@ -18,7 +18,7 @@ export const Copy = ({ text, copyMessage, children }: CopyProps) => {
   const handleCopy = async () => {
     if (!(await copyText(text ?? ""))) return;
     ShellState.showMessage({
-      content: copyMessage ?? l.trans({ en: "Copied", ko: "복사되었습니다" }),
+      content: copyMessage ?? l("base.copied"),
       type: "success",
     });
   };

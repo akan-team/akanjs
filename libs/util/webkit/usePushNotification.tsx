@@ -1,9 +1,9 @@
 "use client";
 
+import type { Messaging } from "@firebase/messaging";
 import { desktopPlatform, isNativeApp, router } from "akanjs/client";
 import type { NativePushToken } from "akanjs/client/native";
 import { Logger } from "akanjs/common";
-import type { Messaging } from "firebase/messaging";
 import { useEffect } from "react";
 import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
@@ -85,8 +85,8 @@ const pushEnvironment = (): PushEnvironment => ({
 });
 
 //? firebase is web push only; loaded on first use so a native shell's bundle never evaluates it.
-let firebaseLoad: Promise<[typeof import("firebase/app"), typeof import("firebase/messaging")]> | null = null;
-const loadFirebase = () => (firebaseLoad ??= Promise.all([import("firebase/app"), import("firebase/messaging")]));
+let firebaseLoad: Promise<[typeof import("@firebase/app"), typeof import("@firebase/messaging")]> | null = null;
+const loadFirebase = () => (firebaseLoad ??= Promise.all([import("@firebase/app"), import("@firebase/messaging")]));
 
 //? Loaded on first use too: a static import puts @akanjs/native/core on every web page that renders this hook.
 const loadPush = async () => {

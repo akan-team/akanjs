@@ -10,6 +10,8 @@ export interface AkanRequestPolicy {
   routeId?: string;
   cacheable?: boolean;
   revalidate?: number | false;
+  /** The time the page asked to be kept, in place of the server's. */
+  ttlSeconds?: number;
   tags: Set<string>;
 }
 
@@ -102,6 +104,7 @@ function normalizeRequestStore(store: Request | AkanRequestStore): AkanRequestSt
   return isRequestStore(store) ? store : createRequestStore(store);
 }
 
+/** @internal */
 export function setRequestTheme(theme: AkanTheme | undefined): void {
   const store = getRequestStore();
   if (!store || theme === undefined) return;
@@ -112,7 +115,7 @@ export function getRequestTheme(): AkanTheme | undefined {
   return getRequestStore()?.theme;
 }
 
-/** The request header a document render carries the response's script nonce in; a navigation's render has none. */
+/** @internal The request header a document render carries the response's script nonce in; a navigation's render has none. */
 export const SCRIPT_NONCE_HEADER = "x-akan-script-nonce";
 
 //? A tracked header read, so the render counts as dynamic: a cached page would replay another response's nonce.
@@ -120,6 +123,7 @@ export function scriptNonce(): string | undefined {
   return headers().get(SCRIPT_NONCE_HEADER);
 }
 
+/** @internal */
 export function addRequestScriptHashes(hashes: string[]): void {
   const store = getRequestStore();
   if (!store) return;
@@ -127,36 +131,42 @@ export function addRequestScriptHashes(hashes: string[]): void {
   for (const hash of hashes) store.scriptHashes.add(hash);
 }
 
+/** @internal */
 export function getRequestScriptHashes(): string[] | undefined {
   const hashes = getRequestStore()?.scriptHashes;
   return hashes?.size ? [...hashes] : undefined;
 }
 
+/** @internal */
 export function setRequestRenderSearch(search: string): void {
   const store = getRequestStore();
   if (store) store.renderSearch = search;
 }
 
+/** @internal */
 export function getRequestRenderSearch(): string | undefined {
   return getRequestStore()?.renderSearch;
 }
 
+/** @internal */
 export function setRequestFrameState(frameState: unknown): void {
   const store = getRequestStore();
   if (!store) return;
   store.frameState = frameState;
 }
 
+/** @internal */
 export function getRequestFrameState<FrameState = unknown>(): FrameState | undefined {
   return getRequestStore()?.frameState as FrameState | undefined;
 }
 
-/** Of each split font face, the URL its declaration hashes to and the URL of the file a page preloads. */
+/** @internal Of each split font face, the URL its declaration hashes to and the URL of the file a page preloads. */
 export function setRequestSplitFontSrcs(splitFontSrcs: Record<string, string>): void {
   const store = getRequestStore();
   if (store) store.splitFontSrcs = splitFontSrcs;
 }
 
+/** @internal */
 export function getRequestSplitFontSrcs(): Record<string, string> {
   return getRequestStore()?.splitFontSrcs ?? {};
 }
@@ -178,11 +188,12 @@ export function getRequest(options: { trackDynamic?: boolean } = {}): Request | 
   return store.request;
 }
 
-/** Reads the framework's active server request without marking the user route dynamic. */
+/** @internal Reads the framework's active server request without marking the user route dynamic. */
 export function untrackedRequest(): Request | undefined {
   return getRequest({ trackDynamic: false });
 }
 
+/** @internal */
 export function getRequestPolicy(): AkanRequestPolicy | undefined {
   return getRequestStore()?.policy;
 }
@@ -197,6 +208,7 @@ function combineMinPolicyRevalidate(
   return Math.min(current, next);
 }
 
+/** @internal */
 export function updateRequestPolicy(
   patch: Partial<Omit<AkanRequestPolicy, "tags">> & { tags?: Iterable<string> },
 ): AkanRequestPolicy | undefined {
@@ -214,11 +226,12 @@ export function cacheTag(...tags: string[]): AkanRequestPolicy | undefined {
   return updateRequestPolicy({ tags: tags.filter(Boolean) });
 }
 
+/** @internal */
 export function getRequestDynamicUsage(): AkanDynamicUsage | undefined {
   return getRequestStore()?.dynamicUsage;
 }
 
-/** Deduplicates within the active request; `owned` means this caller started it and may skip the defensive copy. */
+/** @internal Deduplicates within the active request; `owned` means this caller started it and may skip the defensive copy. */
 export function claimRequestQuery<T>(key: string, factory: () => Promise<T>): { value: Promise<T>; owned: boolean } {
   const store = getRequestStore();
   if (!store) return { value: factory(), owned: true };
@@ -229,11 +242,12 @@ export function claimRequestQuery<T>(key: string, factory: () => Promise<T>): { 
   return { value: promise, owned: true };
 }
 
-/** Appends to the active request's query log; outside a request there is nothing to read it, so nothing is kept. */
+/** @internal Appends to the active request's query log; outside a request there is nothing to read it, so nothing is kept. */
 export function recordRequestQuery(record: RequestQueryRecord): void {
   getRequestStore()?.queryLog.push(record);
 }
 
+/** @internal */
 export function memoizeRequestQuery<T>(key: string, factory: () => Promise<T>): Promise<T> {
   return claimRequestQuery(key, factory).value;
 }
@@ -250,7 +264,7 @@ export function headers(options: { trackDynamic?: boolean } = {}): Map<string, s
   return map;
 }
 
-/** Reads headers for framework internals without marking the user route dynamic. */
+/** @internal Reads headers for framework internals without marking the user route dynamic. */
 export function untrackedHeaders(): Map<string, string> {
   return headers({ trackDynamic: false });
 }
@@ -263,7 +277,7 @@ export function cookieJar(options: { trackDynamic?: boolean } = {}): CookieJar {
   return CookieJar.parse(store.request.headers.get("cookie"));
 }
 
-/** Reads the cookie jar for framework internals without marking the user route dynamic. */
+/** @internal Reads the cookie jar for framework internals without marking the user route dynamic. */
 export function untrackedCookieJar(): CookieJar {
   return cookieJar({ trackDynamic: false });
 }
@@ -273,7 +287,7 @@ export function cookies(options: { trackDynamic?: boolean } = {}): Map<string, C
   return cookieJar(options).toMap();
 }
 
-/** Reads cookies for framework internals without marking the user route dynamic. */
+/** @internal Reads cookies for framework internals without marking the user route dynamic. */
 export function untrackedCookies(): Map<string, CookieEntry> {
   return cookies({ trackDynamic: false });
 }

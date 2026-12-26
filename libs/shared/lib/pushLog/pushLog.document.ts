@@ -13,6 +13,10 @@ export class PushLogFilter extends from(cnst.PushLog, (filter) => ({
     createdBefore: filter()
       .arg("cutoff", Date)
       .query((cutoff, q) => ({ createdAt: q.lt(cutoff) })),
+    // A row is removed only along with its person, so this is when they left.
+    removedBefore: filter()
+      .arg("cutoff", Date)
+      .query((cutoff, q) => ({ removedAt: q.lt(cutoff) })),
   },
   sort: {},
 })) {}

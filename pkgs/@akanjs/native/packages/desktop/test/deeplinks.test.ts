@@ -3,10 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  claimForPackage,
   desktopEntry,
   desktopExec,
   INSTALLED_MARKER,
   linkArguments,
+  packageEntry,
   registerDeepLinks,
   withDefaults,
 } from "../src/deeplinks.ts";
@@ -274,6 +276,55 @@ describe("deep links on Windows and Linux (D6)", () => {
       expect(runs).toEqual([["update-desktop-database", dirname(file)]]);
     },
   );
+
+  xdgTest("Linux: a package takes the links back from an AppImage that ran before it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
+    const runs: string[][] = [];
+    const run = async (argv: string[]) => {
+      runs.push(argv);
+      return { code: 0, stdout: "" };
+    };
+    const icon = join(home, "icon.png");
+    writeFileSync(icon, "old");
+    const appImage = { platform: "linux" as const, exe: "/home/x/Downloads/sample.AppImage", env: {}, home, run, icon };
+    await registerDeepLinks(app, ["akansample"], appImage);
+    const applications = join(home, ".local/share/applications");
+    const left = join(applications, `${app.id}.desktop`);
+    const leftIcon = join(home, `.local/share/icons/hicolor/256x256/apps/${app.id}.png`);
+    const defaults = join(home, ".config/mimeapps.list");
+    writeFileSync(defaults, `${readFileSync(defaults, "utf8")}text/html=firefox.desktop;\n`);
+    expect([existsSync(left), existsSync(leftIcon)]).toEqual([true, true]);
+    //? A desktop takes the entry in the person's folder over a package's of the same name.
+    expect(join(applications, packageEntry(app.id))).not.toBe(left);
+
+    const packaged = { platform: "linux" as const, env: {}, home, run };
+    await claimForPackage(app.id, ["akansample"], packaged);
+    expect([existsSync(left), existsSync(leftIcon)]).toEqual([false, false]);
+    expect(readFileSync(defaults, "utf8")).toBe(
+      `[Default Applications]\nx-scheme-handler/akansample=${packageEntry(app.id)};\ntext/html=firefox.desktop;\n`,
+    );
+    expect(runs.at(-1)).toEqual(["update-desktop-database", applications]);
+
+    writeFileSync(defaults, "[Default Applications]\nx-scheme-handler/akansample=other.desktop;\n");
+    runs.length = 0;
+    await claimForPackage(app.id, ["akansample"], packaged);
+    expect(readFileSync(defaults, "utf8")).toContain("x-scheme-handler/akansample=other.desktop;");
+    expect(runs).toEqual([]);
+  });
+
+  xdgTest("Linux: a package leaves the entry of an app install.sh installed", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-links-"));
+    const entry = join(home, ".local/share/applications", `${app.id}.desktop`);
+    mkdirSync(dirname(entry), { recursive: true });
+    const installed = desktopEntry(app.name, "/home/x/.local/opt/s", ["akansample"], {
+      id: app.id,
+      categories: "Utility;",
+    });
+    writeFileSync(entry, installed);
+    const run = async () => ({ code: 0, stdout: "" });
+    await claimForPackage(app.id, ["akansample"], { platform: "linux", env: {}, home, run });
+    expect(readFileSync(entry, "utf8")).toBe(installed);
+  });
 
   test("Windows: HKCU\\Software\\Classes keys, skipped when the command is already ours", async () => {
     const runs: string[][] = [];

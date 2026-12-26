@@ -78,7 +78,7 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
             <td>
               <div className="font-mono font-medium">{key}</div>
               {dictText(l, `${modelRefName}.${key}`) ? (
-                <div className="text-xs text-foreground/45">{dictText(l, `${modelRefName}.${key}`)}</div>
+                <div className="text-xs text-foreground/60">{dictText(l, `${modelRefName}.${key}`)}</div>
               ) : null}
             </td>
             <td>
@@ -92,7 +92,7 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
                 )}
                 {isMap ? (
                   <>
-                    <span className="text-foreground/35">⇒</span>
+                    <span className="text-foreground/60">⇒</span>
                     {(() => {
                       const [valueRef, valueArrDepth] = getNonArrayModel(of as Cls);
                       if (PrimitiveRegistry.has(of as Cls))
@@ -117,11 +117,11 @@ export const ObjectDetail = ({ className, objRef }: ObjectDetailProps) => {
                   ))}
                 </div>
               ) : (
-                <span className="text-foreground/25">—</span>
+                <span className="text-foreground/60">—</span>
               )}
             </td>
             <td className="text-foreground/70">
-              {dictText(l, `${modelRefName}.${key}.desc`) || <span className="text-foreground/25">—</span>}
+              {dictText(l, `${modelRefName}.${key}.desc`) || <span className="text-foreground/60">—</span>}
             </td>
           </tr>
         ),

@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { Logger } from "akanjs/common";
 import { RequestTrace } from "../../signal/requestTrace";
+import { until } from "../../test/until";
 import { type Fetch, OtlpBatcher } from "./otlpBatcher";
 import type { OtlpSignalConfig } from "./otlpConfig";
 
@@ -43,10 +44,7 @@ const harness = (answer: (call: number) => Promise<Response>, overrides: Partial
 
 const never = () => new Promise<Response>(() => undefined);
 const ok = async () => new Response(null, { status: 200 });
-const until = async (check: () => boolean, ms = 2_000) => {
-  const deadline = Date.now() + ms;
-  while (!check() && Date.now() < deadline) await Bun.sleep(5);
-};
+const soon = async (check: () => boolean) => await until(check, 2_000, 5);
 
 describe("OTLP batching under a failing collector", () => {
   test("a full queue drops its oldest entries, counts them, and stays at its bound", async () => {
@@ -77,7 +75,7 @@ describe("OTLP batching under a failing collector", () => {
       call < 3 ? new Response(null, { status: 503, headers: { "retry-after": "0" } }) : ok(),
     );
     for (let i = 0; i < 4; i++) batcher.push(i);
-    await until(() => batcher.stats.exported === 4);
+    await soon(() => batcher.stats.exported === 4);
 
     expect(sent.map((call) => call.body)).toEqual([
       [0, 1, 2, 3],
@@ -96,7 +94,7 @@ describe("OTLP batching under a failing collector", () => {
     //? Retries then come at 50, 150 and 350 ms, and the next, at 750 ms, is past the limit.
     const random = spyOn(Math, "random").mockReturnValue(0.1);
     for (let i = 0; i < 4; i++) batcher.push(i);
-    await until(() => batcher.stats.failedBatches === 1);
+    await soon(() => batcher.stats.failedBatches === 1);
     random.mockRestore();
 
     expect(batcher.stats).toMatchObject({ exported: 0, dropped: 4, failedBatches: 1 });
@@ -108,7 +106,7 @@ describe("OTLP batching under a failing collector", () => {
     for (const status of [400, 401, 413, 500]) {
       const { batcher, sent, lines } = harness(async () => new Response("no", { status }));
       for (let i = 0; i < 4; i++) batcher.push(i);
-      await until(() => batcher.stats.failedBatches === 1);
+      await soon(() => batcher.stats.failedBatches === 1);
 
       expect(sent).toHaveLength(1);
       expect(batcher.stats).toEqual({ queued: 0, exported: 0, dropped: 4, failedBatches: 1 });
@@ -129,7 +127,7 @@ describe("OTLP batching under a failing collector", () => {
     const random = spyOn(Math, "random").mockReturnValue(0.1);
     const startedAt = performance.now();
     for (let i = 0; i < 8; i++) batcher.push(i);
-    await until(() => batcher.stats.failedBatches === 2);
+    await soon(() => batcher.stats.failedBatches === 2);
     random.mockRestore();
 
     expect(performance.now() - startedAt).toBeLessThan(1_600);
@@ -145,9 +143,9 @@ describe("OTLP batching under a failing collector", () => {
   test("an export that answers again after failing says so once, with what it dropped", async () => {
     const { batcher, lines } = harness(async (call) => (call === 1 ? new Response(null, { status: 400 }) : ok()));
     for (let i = 0; i < 4; i++) batcher.push(i);
-    await until(() => batcher.stats.failedBatches === 1);
+    await soon(() => batcher.stats.failedBatches === 1);
     for (let i = 0; i < 8; i++) batcher.push(i);
-    await until(() => batcher.stats.exported === 8);
+    await soon(() => batcher.stats.exported === 8);
 
     expect(lines).toEqual([
       "OTLP traces export to collector.test:4318 failed (status 400): 4 dropped so far, 0/10 queued",
@@ -160,7 +158,7 @@ describe("OTLP batching under a failing collector", () => {
       Response.json({ partialSuccess: { rejectedSpans: "3", errorMessage: "span too large" } }),
     );
     for (let i = 0; i < 4; i++) batcher.push(i);
-    await until(() => batcher.stats.exported === 1);
+    await soon(() => batcher.stats.exported === 1);
 
     expect(sent).toHaveLength(1);
     expect(batcher.stats).toMatchObject({ exported: 1, dropped: 3 });
@@ -174,7 +172,7 @@ describe("OTLP batching outside a failure", () => {
     batcher.start();
     batcher.push(1);
     batcher.push(2);
-    await until(() => sent.length === 1);
+    await soon(() => sent.length === 1);
 
     expect(sent[0]?.body).toEqual([1, 2]);
     await batcher.shutdown(10);
@@ -194,7 +192,7 @@ describe("OTLP batching outside a failure", () => {
     RequestTrace.run(RequestTrace.fresh(), () => {
       for (let i = 0; i < 4; i++) batcher.push(i);
     });
-    await until(() => sent.length === 1);
+    await soon(() => sent.length === 1);
 
     expect(sent[0]?.inRequest).toBe(false);
   });
@@ -226,7 +224,7 @@ describe("OTLP batching outside a failure", () => {
     let answer: (response: Response) => void = () => undefined;
     const { batcher, lines } = harness(() => new Promise<Response>((resolve) => (answer = resolve)));
     for (let i = 0; i < 4; i++) batcher.push(i);
-    await until(() => batcher.stats.queued === 0);
+    await soon(() => batcher.stats.queued === 0);
     await batcher.shutdown(50);
     answer(new Response(null, { status: 200 }));
     await Bun.sleep(20);

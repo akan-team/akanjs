@@ -176,6 +176,16 @@ describe("FontOptimizer cache", () => {
     expect((await Bun.file(indexPath).json())[field]).toBe(index[field]);
   });
 
+  test("is neither read nor written by a production build, which removes its last output first", async () => {
+    const { app, cwdPath, root, reusedCount } = await makeApp(layoutWith());
+    const target = BuildTarget.production(app);
+    await optimize(app, target);
+    await optimize(app, target);
+    expect(reusedCount()).toBe(0);
+    for (const dir of [cwdPath, path.join(root, "dist")])
+      expect(await Array.fromAsync(new Bun.Glob("**/fontCache.json").scan({ cwd: dir, dot: true }))).toEqual([]);
+  });
+
   test("resubsets when the lockfile changes, since a font tool version may have moved", async () => {
     const { app, root, reusedCount } = await makeApp(layoutWith());
     await writeFile(path.join(root, "bun.lock"), '{ "lockfileVersion": 1 }\n');
@@ -381,6 +391,19 @@ describe("FontOptimizer discovery", () => {
     expect(warnings).toEqual([]);
   });
 
+  test("lists fonts in the order of the pages, whichever file is read first", async () => {
+    const { app, cwdPath } = await makeApp(layoutWith());
+    const named = (name: string, padding: number) =>
+      `${"// long\n".repeat(padding)}${layoutWith().replace('name: "Assistant"', `name: "${name}"`)}`;
+    await writeFile(path.join(cwdPath, "page/_layout.tsx"), named("First", 400_000));
+    await writeFile(path.join(cwdPath, "page/more.tsx"), named("Second", 0));
+    app.getPageKeys = async () => ["./_layout.tsx", "./more.tsx"];
+
+    const fonts = await new FontOptimizer(app, BuildTarget.dev(app)).discoverFonts();
+
+    expect(fonts.map((font) => font.name)).toEqual(["First", "Second"]);
+  });
+
   test("keeps reading the legacy fonts export", async () => {
     const { app } = await makeApp(layoutWith());
     const result = await optimize(app);
@@ -468,17 +491,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Noto Sans");
-  size-adjust: 87.3418%;
-  ascent-override: 116.8971%;
-  descent-override: 32.8594%;
-  line-gap-override: 0%;
-  font-weight: 400;
-  font-style: normal;
-}
-@font-face {
-  font-family: "Assistant fallback";
-  src: local("Arial");
+  src: local("Liberation Sans"), local("Liberation Sans Regular"), local("LiberationSans-Regular");
   size-adjust: 92.8666%;
   ascent-override: 109.9427%;
   descent-override: 30.9045%;
@@ -488,7 +501,27 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Helvetica Neue");
+  src: local("Noto Sans"), local("Noto Sans Regular"), local("NotoSans-Regular");
+  size-adjust: 87.3418%;
+  ascent-override: 116.8971%;
+  descent-override: 32.8594%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Arial"), local("Arial Regular"), local("Arial-Regular"), local("ArialMT");
+  size-adjust: 92.8666%;
+  ascent-override: 109.9427%;
+  descent-override: 30.9045%;
+  line-gap-override: 0%;
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Assistant fallback";
+  src: local("Helvetica Neue"), local("Helvetica Neue Regular"), local("HelveticaNeue-Regular"), local("HelveticaNeue");
   size-adjust: 92%;
   ascent-override: 110.9783%;
   descent-override: 31.1957%;
@@ -498,7 +531,7 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 }
 @font-face {
   font-family: "Assistant fallback";
-  src: local("Segoe UI");
+  src: local("Segoe UI"), local("Segoe UI Regular"), local("SegoeUI-Regular"), local("SegoeUI");
   size-adjust: 93.378%;
   ascent-override: 109.3406%;
   descent-override: 30.7353%;

@@ -1,6 +1,6 @@
 {
   "name": "@akanjs/cli",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "sourceType": "module",
   "type": "module",
   "publishConfig": {
@@ -29,28 +29,28 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@inquirer/prompts": "^8.7.3",
-    "@tailwindcss/node": "^4.3.3",
-    "akanjs": "4.0.0",
+    "@inquirer/prompts": "^10.0.1",
+    "@tailwindcss/node": "^4.3.5",
+    "akanjs": "4.0.1",
     "chalk": "^6.0.1",
-    "commander": "^15.0.0",
+    "commander": "^15.1.0",
     "dayjs": "^1.11.23",
-    "fontaine": "^1.0.1",
+    "fontaine": "^1.1.1",
     "fonteditor-core": "^2.6.3",
-    "fontverter": "^2.0.0",
-    "ignore": "^7.0.12",
+    "fontverter": "^2.1.0",
+    "ignore": "^7.0.18",
     "ink": "^6.8.0",
-    "ora": "^9.4.1",
+    "ora": "^10.0.0",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
-    "subset-font": "^2.9.0",
+    "subset-font": "^2.10.0",
     "tailwind-scrollbar": "^4.0.2",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "@akanjs/code": "^4.0.0",
-    "ssh2": "^1.17.0"
+    "ssh2": "^1.17.0 || ^2.0.0"
   },
   "peerDependenciesMeta": {
     "@akanjs/code": {

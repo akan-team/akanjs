@@ -8,10 +8,12 @@ export interface DistributionRequest {
   sign?: boolean;
   /** macOS: upload the signed app to Apple's notary service. */
   notarize?: boolean;
+  /** macOS: the build makes a .pkg too, which a signed build signs with an identity of its own. */
+  pkg?: boolean;
 }
 
 export interface Distribution {
-  macos?: { signing?: MacosSigning; notarize?: MacosNotarization };
+  macos?: { signing?: MacosSigning; pkgSigning?: MacosSigning; notarize?: MacosNotarization };
   windows?: { signing?: WindowsSigning };
   /** One line saying who signs and where the app goes, for before the build; null when nothing is signed. */
   notice: string | null;
@@ -20,14 +22,14 @@ export interface Distribution {
 }
 
 const SIGNING_ENV =
-  /^AKAN_NATIVE_(?:MACOS_(?:IDENTITY|CERTIFICATE|NOTARY_PROFILE|NOTARY_KEY)|WINDOWS_(?:CERTIFICATE|THUMBPRINT|SIGN_COMMAND))$/;
+  /^AKAN_NATIVE_(?:MACOS_(?:(?:INSTALLER_)?(?:IDENTITY|CERTIFICATE)|NOTARY_PROFILE|NOTARY_KEY)|WINDOWS_(?:CERTIFICATE|THUMBPRINT|SIGN_COMMAND))$/;
 
 //* The env says which identity a signature uses, never whether to sign: a shell profile exporting a Developer ID
 //* would otherwise sign every release build, and notarize it, which uploads the app to Apple unasked.
 export function requestedDistribution(
   platform: string,
   profile: "debug" | "release",
-  { sign = false, notarize = false }: DistributionRequest,
+  { sign = false, notarize = false, pkg = false }: DistributionRequest,
   env: Record<string, string | undefined> = process.env,
 ): Distribution {
   const unused = Object.keys(env)
@@ -52,24 +54,34 @@ export function requestedDistribution(
         : `the certificate in ${basename(signing.certificate?.path ?? "")}`;
     return { windows: { signing }, notice: `Signs the Windows app with ${by}.`, unused: [] };
   }
-  const { signing, notarize: notarization } = macosDistributionFromEnv(env);
+  const { signing, pkgSigning, notarize: notarization } = macosDistributionFromEnv(env);
   if (!signing)
     throw new CliError(
       "--sign needs the identity: AKAN_NATIVE_MACOS_IDENTITY, or AKAN_NATIVE_MACOS_CERTIFICATE (+ _PASSWORD)",
+    );
+  if (pkg && !pkgSigning)
+    throw new CliError(
+      "--sign needs the .pkg's own identity (Developer ID Installer): AKAN_NATIVE_MACOS_INSTALLER_IDENTITY, or AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE (+ _PASSWORD)",
     );
   if (notarize && !notarization)
     throw new CliError(
       "--notarize needs the credentials: AKAN_NATIVE_MACOS_NOTARY_PROFILE, or AKAN_NATIVE_MACOS_NOTARY_KEY + _KEY_ID",
     );
-  const identity = signing.identity ?? `the certificate in ${basename(signing.certificate?.path ?? "")}`;
+  const nameOf = ({ identity, certificate }: MacosSigning) =>
+    identity ?? `the certificate in ${basename(certificate?.path ?? "")}`;
+  const signs = `Signs the macOS app as ${nameOf(signing)}${pkg && pkgSigning ? ` and its .pkg as ${nameOf(pkgSigning)}` : ""}`;
   const notary = notarization?.profile
     ? `notarytool profile ${notarization.profile}`
     : `API key ${notarization?.keyId}`;
   return {
-    macos: { signing, ...(notarize && notarization ? { notarize: notarization } : {}) },
+    macos: {
+      signing,
+      ...(pkg && pkgSigning ? { pkgSigning } : {}),
+      ...(notarize && notarization ? { notarize: notarization } : {}),
+    },
     notice: notarize
-      ? `Signs the macOS app as ${identity} and uploads it to Apple's notary service (${notary}).`
-      : `Signs the macOS app as ${identity}; nothing is uploaded without --notarize.`,
+      ? `${signs}${pkg ? ", and uploads both" : " and uploads it"} to Apple's notary service (${notary}).`
+      : `${signs}; nothing is uploaded without --notarize.`,
     unused: [],
   };
 }

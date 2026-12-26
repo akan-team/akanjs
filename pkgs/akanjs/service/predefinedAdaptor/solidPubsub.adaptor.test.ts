@@ -61,6 +61,23 @@ describe("SolidPubSub", () => {
     ]);
   });
 
+  test("drops pages here and through the gateway, and those another replica dropped", async () => {
+    const drop = { tags: ["blog"] };
+    const heard: unknown[] = [];
+    pubsub.onPageDrop((received) => heard.push(received));
+    expect(await pubsub.publishPageDrop(drop)).toBe(true);
+    expect([heard, sent]).toEqual([[drop], [{ type: "pages.drop", drop, origin: "replica-0" }]]);
+
+    process.emit("message", { type: "pages.drop", drop: { paths: ["/about"] }, origin: "replica-1" });
+    process.emit("message", { type: "pages.drop", drop, origin: "replica-0" });
+    expect(heard).toEqual([drop, { paths: ["/about"] }]);
+  });
+
+  test("says that nobody heard a drop where no gateway and no page is", async () => {
+    process.send = undefined;
+    expect(await pubsub.publishPageDrop({ tags: ["blog"] })).toBe(false);
+  });
+
   test("delivers a room event another replica published once", () => {
     const delivered: unknown[] = [];
     pubsub.setEventHandler((roomId, data) => delivered.push([roomId, data]));

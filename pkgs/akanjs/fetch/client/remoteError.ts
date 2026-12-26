@@ -25,6 +25,7 @@ export interface ErrorConstructor {
   fromJSON: (payload: ErrorResponsePayload) => RestoredError;
 }
 
+/** @internal */
 export const restoreRemoteError = (
   body: unknown,
   fallbackStatusCode: number,

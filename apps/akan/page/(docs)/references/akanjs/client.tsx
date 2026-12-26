@@ -402,8 +402,8 @@ export default page()
           {
             name: ".head(node | fn)",
             desc: l.trans({
-              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX.",
-              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다.",
+              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.",
+              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다. CSR 앱은 `<title>`만 읽습니다.",
             }),
             marks: onEvery,
           },
@@ -522,6 +522,14 @@ export default page()
             }),
             marks: onRoot,
           },
+          {
+            name: ".notices(obj)",
+            desc: l.trans({
+              en: "What a page says of a newer version and of a lost line.",
+              ko: "새 버전이 나왔을 때와 연결이 끊겼을 때 페이지가 띄우는 알림입니다.",
+            }),
+            marks: onRoot,
+          },
         ],
       },
     ];
@@ -637,6 +645,15 @@ export default page()
           ko: "선언하지 않으면 첫 구독이나 메시지에서 websocket을 열고, `.reconnect()`가 켜져 있으면 로드 시 엽니다. `true`면 로드 시 연결합니다. `false`라면 구독 전에 `fetch.instance.connect()`를 부릅니다.",
         }),
       },
+      {
+        key: ".notices({ newVersion?, lineLost? })",
+        type: '{ newVersion?: "whenTyped" | "always" | "never"; lineLost?: boolean }',
+        default: '{ newVersion: "whenTyped", lineLost: true }',
+        desc: l.trans({
+          en: "Says when a deploy or a failed page needs a reload: `whenTyped` asks before losing typed text, `never` shows no toast.",
+          ko: "배포나 페이지 실패로 새로고침이 필요할 때의 알림입니다. `whenTyped`는 입력한 내용이 사라질 때만 묻고, `never`는 토스트를 띄우지 않습니다.",
+        }),
+      },
     ];
 
     const pageConfigRows = [
@@ -740,6 +757,14 @@ export default page()
         desc: l.trans({
           en: "`false` answers a Link's prefetch of the page without rendering it; the click renders it. On a layout, it covers every page below.",
           ko: "`false`면 Link의 prefetch에 페이지를 렌더하지 않고 답하며, 클릭하면 렌더합니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
+        }),
+      },
+      {
+        key: "pageCache",
+        type: "{ ttl?, tags? }",
+        desc: l.trans({
+          en: "How long (ms) the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.",
+          ko: "서버가 페이지를 보관하는 시간(`ttl`, 밀리초)과 `PageCacheControl`이 페이지를 버릴 때 쓰는 `tags`입니다. layout의 tag도 합칩니다.",
         }),
       },
       {
@@ -2082,6 +2107,23 @@ export default layout()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Work outside a field is not counted.</strong> A drawing or a picked date held only in a
+                      component's state is lost without a question. Keep it in a store form, or set{" "}
+                      <code>newVersion: "always"</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>입력 필드 밖의 작업은 세지 않습니다.</strong> 그림이나 고른 날짜처럼 컴포넌트 state에만
+                      있는 내용은 묻지 않고 사라집니다. store 폼에 두거나 <code>newVersion: "always"</code>로 정합니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
@@ -3207,14 +3249,14 @@ export class MemberStore extends store(sig.member, () => ({})) {
                     <span>
                       <strong>Sign-out swaps the token too.</strong> The <code>libs/shared</code> stores call{" "}
                       <code>setAuth</code> after sign-in, and after sign-out with the token{" "}
-                      <code>fetch.signoutUser()</code> returns.
+                      <code>fetch.signoutUser(…)</code> returns.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>로그아웃도 token을 바꿔 끼웁니다.</strong> <code>libs/shared</code>의 store는 로그인 뒤에{" "}
-                      <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser()</code>가 돌려준 token으로
-                      다시 부릅니다.
+                      <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser(…)</code>가 돌려준
+                      token으로 다시 부릅니다.
                     </span>
                   ),
                 })}

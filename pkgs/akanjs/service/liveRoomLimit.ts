@@ -14,6 +14,7 @@ export interface LiveRoomLimitSetting {
 
 type Env = Record<string, string | undefined>;
 
+/** @internal */
 export class LiveRoomLimit {
   //? A page holds one room per live slice and per feed it shows, so a socket nears this only by subscribing in a loop.
   static readonly defaultRoomsPerSocket = 256;
