@@ -121,7 +121,6 @@ export declare const queryNames: (queryKey: string) => {
     updateOne: string;
 };
 
-/** @internal */
 export declare const sliceNames: (refName: string, suffix?: string) => {
     slice: string;
     state: {
