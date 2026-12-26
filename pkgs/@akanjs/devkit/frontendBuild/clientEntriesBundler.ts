@@ -31,6 +31,7 @@ import { ModuleGraph } from "./moduleGraph";
 import { WorkerChunks } from "./workerChunks";
 
 const workspaceFile = /^(?:apps|libs)\//;
+const WITH_WHOLE_NAMES = { whitespace: true, syntax: true, identifiers: false } as const;
 
 export class ClientEntriesBundler {
   #app: BundleClientEntriesInternalOptions["app"];
@@ -102,7 +103,9 @@ export class ClientEntriesBundler {
       define,
       development: this.#buildTarget.development,
       conditions: this.#buildTarget.conditions,
-      minify: this.#buildTarget.minify,
+      //? Bun names the variables of all files at once, by how often the bundle uses each: one more import on a page
+      //? would rename those of every other page's files. Linking gives each file its short names by itself.
+      minify: this.#isLinked && this.#buildTarget.minify ? WITH_WHOLE_NAMES : this.#buildTarget.minify,
       optimizeImports: akanConfig.optimizeImports,
       reactFastRefresh:
         !this.#buildTarget.production &&

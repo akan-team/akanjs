@@ -12,7 +12,7 @@ describe("ChunkMergePlan", () => {
     outside?: string[];
   }
   const { pieceBytes, joinedBytes, requestBytes, unusedShare } = ChunkMergePlan;
-  const plan = (chunks: Record<string, Chunk>): string[][] =>
+  const groupsOf = (chunks: Record<string, Chunk>): string[][] =>
     ChunkMergePlan.of(
       Object.entries(chunks).map(
         ([chunk, { bytes = 100, first = ["/a"], later = {}, joins = true, outside = [] }]) => ({
@@ -26,9 +26,8 @@ describe("ChunkMergePlan", () => {
         }),
       ),
       (chunk) => chunks[chunk]?.imports ?? [],
-    )
-      .map((members) => members.toSorted())
-      .toSorted(([a = ""], [b = ""]) => (a < b ? -1 : 1));
+    ).toSorted(([a = ""], [b = ""]) => (a < b ? -1 : 1));
+  const plan = (chunks: Record<string, Chunk>): string[][] => groupsOf(chunks).map((members) => members.toSorted());
   const large = { bytes: pieceBytes + 1 };
   const everywhere = ["/a", "/b", "/c", "/d"];
 
@@ -116,6 +115,38 @@ describe("ChunkMergePlan", () => {
 
     expect(before.length).toBeGreaterThan(0);
     for (const grown of ["m0", "m17", "m42"]) expect(plan(chunksWith(grown))).toEqual(before);
+  });
+
+  test("an edit to a page leaves the files of a page that shares nothing with it", () => {
+    const partsOf = (name: string, pages: string[], count: number, from = 0): Record<string, Chunk> =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => {
+          const first = pages.filter((_page, at) => (index * 3 + at * 5) % 7 > 1);
+          return [`${name}${from + index}`, { bytes: 900 + index * 37, first }] as const;
+        }),
+      );
+    const other = partsOf("other", ["/other", "/other/new", "/other/list"], 24);
+    const edited = partsOf("edited", ["/edited", "/edited/new", "/edited/list"], 24);
+    const groupsOfOther = (rest: Record<string, Chunk>) =>
+      groupsOf({ ...rest, ...other }).filter(([chunk = ""]) => chunk.startsWith("other"));
+    const before = groupsOfOther(edited);
+    const { edited3: _taken, ...without } = edited;
+
+    expect(before.length).toBeGreaterThan(1);
+    expect(groupsOfOther({ ...edited, ...partsOf("edited", ["/edited"], 5, 24) })).toEqual(before);
+    expect(groupsOfOther({ ...edited, edited3: { bytes: 9000, first: ["/edited"] } })).toEqual(before);
+    expect(groupsOfOther(without)).toEqual(before);
+    expect(groupsOfOther({})).toEqual(before);
+  });
+
+  test("names the members of a file by their keys, whichever two were joined first", () => {
+    const page = { bytes: 200 * 1024, first: everywhere, joins: false };
+    const few = { bytes: 300, first: ["/a", "/b", "/c"] };
+    const all = { bytes: 300, first: everywhere };
+
+    expect(groupsOf({ page, a: few, b: all, c: all })).toEqual([["a", "b", "c"]]);
+    expect(groupsOf({ page, a: all, b: few, c: all })).toEqual([["a", "b", "c"]]);
+    expect(groupsOf({ page, a: all, b: all, c: few })).toEqual([["a", "b", "c"]]);
   });
 
   test("never joins two files that would import each other", () => {
