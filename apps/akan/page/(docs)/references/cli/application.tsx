@@ -1514,8 +1514,8 @@ akan studio myapp --view runtime`,
           {
             name: "bun check",
             desc: l.trans({
-              en: 'The default. `akan.typechecker: "tsc"` in the root `package.json` keeps `tsc`; `AKAN_TYPECHECKER` overrides both.',
-              ko: '기본값입니다. 루트 `package.json`의 `akan.typechecker: "tsc"`는 `tsc`를 유지하고, `AKAN_TYPECHECKER`가 둘보다 우선합니다.',
+              en: "Runs first; if it fails, `tsc` decides. `akan.typechecker` in the root `package.json`, or `AKAN_TYPECHECKER`, picks one.",
+              ko: "먼저 돌고, 실패하면 `tsc`가 판정합니다. 루트 `package.json`의 `akan.typechecker`나 `AKAN_TYPECHECKER`로 하나만 고를 수 있습니다.",
             }),
           },
           {
