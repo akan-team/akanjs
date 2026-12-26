@@ -6,7 +6,8 @@
 //! GtkPrintUnixDialog is not in gtk-rs (GTK's unix-print part), but in the libgtk-3 linked here.
 
 use std::{
-  cell::Cell,
+  cell::{Cell, RefCell},
+  collections::HashMap,
   ffi::{c_char, c_int, c_uint, c_void, CStr},
   rc::Rc,
 };
@@ -34,6 +35,19 @@ extern "C" {
   fn gtk_print_unix_dialog_get_page_setup(dialog: *mut c_void) -> *mut gtk::ffi::GtkPageSetup;
 }
 
+thread_local! {
+  /// The dialogs on screen by the tag the plugin gave them.
+  static OPEN: RefCell<HashMap<String, gtk::Dialog>> = RefCell::default();
+}
+
+/// `print.dismiss` {tag}: the page took the call back or is gone.
+pub fn dismiss(tag: &str) {
+  let dialog = OPEN.with(|open| open.borrow_mut().remove(tag));
+  if let Some(dialog) = dialog {
+    dialog.response(gtk::ResponseType::Cancel);
+  }
+}
+
 /// What the person picked.
 pub struct Picked {
   /// A GtkPrinter.
@@ -45,6 +59,7 @@ pub struct Picked {
 /// Shows the dialog. `print` answers shell request `id` when the person printed; a closed dialog answers null.
 pub fn ask(
   id: u64,
+  tag: &str,
   title: Option<&CStr>,
   parent: &gtk::Window,
   capabilities: c_uint,
@@ -82,11 +97,14 @@ pub fn ask(
     }
   });
   //? A dialog that goes with its window gives no response.
+  let gone = tag.to_string();
   dialog.connect_destroy(move |_| {
+    OPEN.with(|open| open.borrow_mut().remove(&gone));
     if closed.take().is_some() {
       crate::reply(id, Ok("null".into()));
     }
   });
+  OPEN.with(|open| open.borrow_mut().insert(tag.to_string(), dialog.clone()));
   dialog.show();
   if let Some(t) = test {
     later(t, move || dialog.response(gtk::ResponseType::Cancel));

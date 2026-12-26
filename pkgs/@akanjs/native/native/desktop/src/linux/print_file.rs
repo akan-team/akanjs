@@ -1,4 +1,4 @@
-//! `print.openFile` {path,title} on Linux: GTK's print dialog, the one WebKitGTK opens for a page, then the PDF as it is
+//! `print.openFile` {path,title,tag?} on Linux: GTK's print dialog, the one WebKitGTK opens for a page, then the PDF as it is
 //! to the printer the person picked. null when the dialog is closed, printed or not. `sendFile` needs no dialog and goes
 //! through `lp` (plugins/print/src/desktop.ts).
 //!
@@ -60,7 +60,8 @@ pub fn open(id: u64, cmd: &V, windows: &crate::Windows) -> Result<(), String> {
   let parent: &gtk::Window = win.window.gtk_window().upcast_ref();
   let test = TestAnswers::get(windows.shell.devtools);
   let window_title = title.clone();
-  print_dialog::ask(id, Some(&window_title), parent, print_dialog::GENERATE_PDF, test, move |picked| unsafe {
+  let tag = cmd.get("tag").and_then(|v| v.as_str()).unwrap_or("");
+  print_dialog::ask(id, tag, Some(&window_title), parent, print_dialog::GENERATE_PDF, test, move |picked| unsafe {
     print(id, picked, &title, &path)
   });
   Ok(())
