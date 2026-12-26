@@ -18,6 +18,7 @@ import { authSession } from "@akanjs/native/plugins/auth-session";
 import { autostart } from "@akanjs/native/plugins/autostart";
 import { badge } from "@akanjs/native/plugins/badge";
 import { biometric } from "@akanjs/native/plugins/biometric";
+import { bluetooth, connectDevice, pickDevice } from "@akanjs/native/plugins/bluetooth";
 import { browser } from "@akanjs/native/plugins/browser";
 import { calendar } from "@akanjs/native/plugins/calendar";
 import { camera } from "@akanjs/native/plugins/camera";
@@ -1263,6 +1264,23 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     const looks = ["android", "ios", "macos"].includes(platform);
     assert(code === (looks ? "NOT_ALLOWED" : "UNSUPPORTED"), code);
     return code;
+  });
+
+  //? A scan would ask the person, and nobody answers here; a Mac's or a desktop's radio is not touched at all.
+  await check("bluetooth without asking", async () => {
+    if (platform === "web") {
+      assert(!bluetooth.isSupported("startScan"), "no browser scans");
+      return `pickDevice ${bluetooth.isSupported("pickDevice")}`;
+    }
+    assert(isAkanNativeError(await rejects(pickDevice()), "UNSUPPORTED"), "only a browser has a list of its own");
+    if (desktop) {
+      assert(!bluetooth.isSupported("connect"), "no desktop yet");
+      assert(isAkanNativeError(await rejects(connectDevice("any")), "UNSUPPORTED"), "expected UNSUPPORTED");
+      return "UNSUPPORTED";
+    }
+    const { state } = await bluetooth.getState();
+    assert(["on", "off", "prompt", "denied", "unsupported"].includes(state), state);
+    return state;
   });
 
   await check("contacts", async () => {

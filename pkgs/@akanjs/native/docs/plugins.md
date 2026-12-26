@@ -477,7 +477,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
-| `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
+| `bluetooth` | P3 ✓(미리 보기) | `getState() → { state: on \| off \| prompt \| denied \| unsupported }`, `scanDevices({ services, onError }, onDevices)`, `pickDevice({ services, optionalServices })` → `BluetoothDevice \| null`(브라우저), `connectDevice(id, { reconnect, bond })` → `services`·`read`·`write`·`subscribe`·`onState`·`disconnect` | △ | – | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | ✓ | ✓ | ✓ |
 | `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | ✓(추가) | `addEvent({ title, start, end, allDay, location, notes, alertMinutes }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △ | ✓ | ✓ |
@@ -492,6 +492,14 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Capacitor와 Tauri는 Play Services Fused Location을 쓴다 (`tauri-plugins-workspace/plugins/geolocation/android/build.gradle.kts`). akan-native는 `LocationManager.FUSED_PROVIDER`를 쓴다.
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
   - 웹 쪽 위치 API는 보안 컨텍스트가 필요하다. https 계열 오리진을 쓰는 이유 중 하나다 (`dioxus/packages/desktop/src/protocol.rs:15-16`).
+- **bluetooth**: Bluetooth LE의 central 쪽. 실제 폰과 장치로는 아직 확인하지 못했다. 데스크톱은 없다(`UNSUPPORTED`).
+  - 연결 하나의 생애(재시도, 구독 복원, 상태 순서)는 라디오를 모르는 `BluetoothLink`가 정하고, TS·Swift·Kotlin 셋이 같다. `test/vectors/link.json`을 `bun test`와 `scripts/bluetooth-vectors.ts`(`native-vectors.ts`가 부른다)가 셋에 돌린다. 하나를 고치면 셋을 고친다.
+  - 값은 합치지 않는다. `values` 이벤트는 목록을 싣는다: 나중에 네이티브가 여러 값을 한 번에 보내도 API가 그대로다. `coalesce`는 목록 전체를 싣는 `devices`만 쓴다.
+  - 쓰기: 응답이 있으면 512바이트(특성 값의 최대 길이)씩, 없으면 협상한 패킷 크기(MTU-3)씩 나눈다. 브라우저는 패킷 크기를 알려 주지 않아 20바이트씩이다. Android는 요청을 한 번에 하나만 받고 나머지를 버리므로 줄을 세운다.
+  - 다시 연결: iOS 17은 `CBConnectPeripheralOptionEnableAutoReconnect`, Android는 `autoConnect`, 그 밖에는 0.5초에서 30초까지 늘리며 다시 시도한다. iOS의 연결 요청은 시간 초과가 없어 첫 연결만 30초로 끊는다.
+  - 권한: Android 12부터 `BLUETOOTH_SCAN`(`neverForLocation`: 비콘 일부가 걸러진다)·`BLUETOOTH_CONNECT`, 10·11은 스캔에 정확한 위치와 켜진 위치 기능이 필요하다(<https://developer.android.com/develop/connectivity/bluetooth/bt-permissions>). iOS는 `CBCentralManager`를 만들 때 묻는다. `getState`는 묻지 않고 `prompt`를 준다.
+  - iOS 시뮬레이터에는 블루투스가 없어 `unsupported`를 주고 `CBCentralManager`를 만들지 않는다.
+  - 브라우저: 이름을 대지 않은 서비스는 모두 거절되므로 `optionalServices`가 있다(<https://webbluetoothcg.github.io/web-bluetooth/>).
 - **biometric**
   - iOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
   - macOS: 셸의 `LAContext`(`native/desktop/src/biometric.rs`). Touch ID에는 문구도 entitlement도 필요 없다. 프레임워크는 처음 부를 때 읽는다. `allowDeviceCredential`이면 Apple Watch와 암호도 받는다. 프롬프트는 `reason`을 "<앱>이(가) …하려고 합니다"라는 문장에 넣는다.

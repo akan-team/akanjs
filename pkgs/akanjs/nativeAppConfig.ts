@@ -1,7 +1,15 @@
 import type { AkanNativeConfig } from "@akanjs/native/config";
 
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission =
+  | "barcode"
+  | "bluetooth"
+  | "camera"
+  | "contacts"
+  | "location"
+  | "microphone"
+  | "push"
+  | "speech";
 export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };

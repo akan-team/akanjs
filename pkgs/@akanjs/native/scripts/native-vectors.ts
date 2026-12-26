@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/lib/share-extension.ts";
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
+import { kotlinBluetooth, swiftBluetooth } from "./bluetooth-vectors.ts";
 
 const REPO = resolve(import.meta.dir, "..");
 const work = join(tmpdir(), `akan-native-native-vectors-${process.pid}`);
@@ -613,7 +614,14 @@ try {
   if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
   if (!which || which === "swift")
-    ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && swiftIncoming() && ok;
+    ok =
+      swift() &&
+      swiftHttp() &&
+      swiftSqlite() &&
+      swiftTraces() &&
+      swiftIncoming() &&
+      swiftBluetooth(run, work) &&
+      ok;
   if (!which || which === "kotlin")
     ok =
       (await kotlin()) &&
@@ -623,6 +631,7 @@ try {
       (await kotlinPress()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
+      (await kotlinBluetooth(run, work)) &&
       ok;
 } finally {
   rmSync(work, { recursive: true, force: true });

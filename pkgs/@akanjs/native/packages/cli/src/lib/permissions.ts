@@ -15,6 +15,7 @@ export type PermissionsConfig = Partial<Record<PermissionName, string | true>>;
 
 /** Apple's Info.plist keys do not follow the description names (photo → NSPhotoLibrary…), so each one is spelled out. */
 const USAGE_KEYS: Record<string, readonly string[]> = {
+  bluetoothAlwaysUsageDescription: ["NSBluetoothAlwaysUsageDescription"],
   cameraUsageDescription: ["NSCameraUsageDescription"],
   photoAddUsageDescription: ["NSPhotoLibraryAddUsageDescription"],
   photoUsageDescription: ["NSPhotoLibraryUsageDescription"],
@@ -57,6 +58,13 @@ export const APP_PERMISSIONS = {
     plugins: ["barcode"],
     usage: { cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes." },
     web: ["camera"],
+  },
+  bluetooth: {
+    plugins: ["bluetooth"],
+    usage: {
+      bluetoothAlwaysUsageDescription: "$(PRODUCT_NAME) requires access to Bluetooth to connect to your devices.",
+    },
+    web: [],
   },
   camera: {
     plugins: ["camera"],

@@ -70,6 +70,7 @@
     "./client/native/badge": "./client/native/badge.ts",
     "./client/native/barcode": "./client/native/barcode.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
+    "./client/native/bluetooth": "./client/native/bluetooth.ts",
     "./client/native/browser": "./client/native/browser.ts",
     "./client/native/calendar": "./client/native/calendar.ts",
     "./client/native/camera": "./client/native/camera.ts",
