@@ -348,6 +348,24 @@ const nativeFields = [
     ko: "릴리스 빌드에서도 웹 인스펙터를 엽니다. 내부 테스트 타깃에만 씁니다.",
   },
   {
+    key: "csp",
+    type: "false | string | Record<string, string | string[]>",
+    en: "What the page may load, and the servers it may call. Directives add to the default, a string replaces it.",
+    ko: "페이지가 불러올 수 있는 것과 요청할 수 있는 서버입니다. 지시어는 기본값에 더하고, 문자열은 통째로 바꿉니다.",
+  },
+  {
+    key: "openUrls",
+    type: "string[]",
+    en: 'The URL patterns opener may open. Default: https, mailto: and tel: links; ["*"] is any.',
+    ko: 'opener가 열 수 있는 URL 패턴입니다. 기본값은 https, mailto:, tel: 링크이며, ["*"]면 무엇이든 엽니다.',
+  },
+  {
+    key: "documentPaths",
+    type: "string[]",
+    en: "What filesystem may touch in the documents folder: globs such as My App/**, or ** for all of it. Default: nothing.",
+    ko: "filesystem이 문서 폴더에서 쓸 수 있는 곳입니다. My App/** 같은 glob으로 적으며, **면 전체입니다. 기본값은 없음입니다.",
+  },
+  {
     key: "ios.teamId",
     type: "string",
     en: "Apple Developer Team ID for apple-app-site-association; universal links need it.",

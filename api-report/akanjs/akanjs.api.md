@@ -213,6 +213,7 @@ export interface AkanNativeSettings {
     devtools?: boolean;
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
+    documentPaths?: string[];
     widgets?: AkanNativeConfig["widgets"];
     incoming?: {
         page: string;
