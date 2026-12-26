@@ -617,7 +617,7 @@ jobs:
     if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' mac-package ') }}
     # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup

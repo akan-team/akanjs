@@ -348,6 +348,15 @@ export interface SearchHits {
   holds: SqlFrag;
   /** The live rows of the model among them, for a count alone; absent while the index may lack some or hold others. */
   live?: SqlFrag;
+  /** Pages by relevance that score the newest of them alone; absent where the filter asks for more than they tell. */
+  newest?: NewestHits;
+}
+
+export interface NewestHits {
+  /** Returns a row where there are more matches than are scored. */
+  beyond: SqlFrag;
+  /** The rows of one page among those `filter` holds for: the newest by score, then the rest from the newest back. */
+  page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
 }
 
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
