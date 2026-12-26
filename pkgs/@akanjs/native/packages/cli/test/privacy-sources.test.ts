@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join, relative, resolve } from "node:path";
+import { notificationExtension } from "../src/lib/notification-extension.ts";
 import { PRIVACY_API_CATEGORIES } from "../src/lib/privacy.ts";
 import { shareExtension } from "../src/lib/share-extension.ts";
 import { widgetExtension } from "../src/lib/widget-extension.ts";
@@ -61,6 +62,7 @@ const under = (folder: string) =>
 test("each iOS source calls only what its part of the app gives Apple a reason for", async () => {
   const extensions = [
     shareExtension({ text: true }, "group.x"),
+    notificationExtension(new Set(["push"])),
     widgetExtension(
       {
         kinds: [{ id: "kind", name: "Kind", description: "Kind" }],
