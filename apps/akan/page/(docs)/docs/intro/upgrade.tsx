@@ -1207,6 +1207,13 @@ export default page()
           ko: "경고만 하던 서버가 이제 시작하지 않습니다. `akan verify`가 이름을 알려 줍니다. `pubsub`에는 없어도 됩니다.",
         }),
       },
+      {
+        name: l.trans({ en: "A Map in a job's argument", ko: "작업 인자 안의 Map" }),
+        desc: l.trans({
+          en: 'It arrived empty. The handler gets a real `Map` with its entries: `counts.get("tea")`, not `counts["tea"]`.',
+          ko: '지금까지는 빈 채로 왔습니다. 이제 핸들러가 항목이 든 진짜 `Map`을 받습니다. `counts["tea"]`가 아니라 `counts.get("tea")`입니다.',
+        }),
+      },
     ];
 
     const verifyRows = [

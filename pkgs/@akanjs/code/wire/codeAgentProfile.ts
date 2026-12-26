@@ -132,6 +132,8 @@ export const codeAgentDeniedPaths = [
   "**/.akan/code/policy.jsonc",
   "**/.akan/code/agents/**",
   "**/.claude/agents/**",
+  // Read at the next start as what a person was asked and has approved.
+  "**/*.suspended.json",
   // Host git commands read repo metadata outside the sandbox, so writing inside .git becomes command execution.
   "**/.git/**",
   "~/.akan/**",
