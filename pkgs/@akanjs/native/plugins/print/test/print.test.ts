@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
+import { type NativePlatform, pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
 import { createDesktopPrint } from "../src/desktop.ts";
-import { printPage, withPrintJob } from "../src/job.ts";
+import { loaded, printPage, withPrintJob } from "../src/job.ts";
 
 const MARK = "data-akan-native-print";
 
@@ -15,11 +15,13 @@ const rejection = (p: Promise<unknown>) =>
   );
 
 describe("print plugin: the desktop", () => {
-  test("every desktop has all of it, the phones none, a browser the dialog", () => {
+  test("every desktop has all of it, an iPhone the sheet and the PDF, Android its dialog", () => {
     const plugin = { spec: "print", dir: `${import.meta.dir}/..`, manifest: manifest as never };
+    const methods = (os: NativePlatform) => pluginDecls([plugin], os).print;
     for (const os of ["macos", "windows", "linux"] as const)
-      expect(pluginDecls([plugin], os)).toEqual({ print: { methods: manifest.methods, events: [] } });
-    expect([pluginDecls([plugin], "ios"), pluginDecls([plugin], "android")]).toEqual([{}, {}]);
+      expect(methods(os)).toEqual({ methods: manifest.methods, events: [] });
+    expect(methods("ios")).toEqual({ methods: ["open", "toPdf"], events: [] });
+    expect(methods("android")).toEqual({ methods: ["open"], events: [] });
   });
 
   test("a job reaches the shell with its defaults", async () => {
@@ -96,7 +98,9 @@ class FakeSheet {
 
 describe("print plugin: the page", () => {
   const g = globalThis as Record<string, unknown>;
-  const before = { document: g.document, Element: g.Element, CSSStyleSheet: g.CSSStyleSheet, window: g.window };
+  const before = Object.fromEntries(
+    ["document", "Element", "CSSStyleSheet", "window", "HTMLImageElement"].map((name) => [name, g[name]]),
+  );
   const html = new FakeElement("html");
   const body = new FakeElement("body", html);
   const list = new FakeElement("list", body);
@@ -162,6 +166,34 @@ describe("print plugin: the page", () => {
     expect(isAkanNativeError(await rejection(withPrintJob({ element: gone }, print)), "NOT_FOUND")).toBe(true);
     expect(isAkanNativeError(await rejection(withPrintJob({ element: 3 as never }, print)), "INVALID_ARGS")).toBe(true);
     expect(printed).toBe(false);
+  });
+
+  test("a job waits for the pictures, the ones below the screen too, and for no longer than its limit", async () => {
+    class FakeImage extends EventTarget {
+      loading = "lazy";
+      complete = false;
+      end(type: "load" | "error") {
+        this.complete = true;
+        this.dispatchEvent(new Event(type));
+      }
+    }
+    g.HTMLImageElement = FakeImage;
+    g.document = { fonts: { ready: Promise.resolve() } };
+    const [shown, slow, broken] = [new FakeImage(), new FakeImage(), new FakeImage()];
+    shown.complete = true;
+    const root = { querySelectorAll: () => [shown, slow, broken] } as unknown as ParentNode;
+    let ready = false;
+    const waiting = loaded(root).then(() => {
+      ready = true;
+    });
+    broken.end("error");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect([ready, slow.loading]).toEqual([false, "eager"]);
+    slow.end("load");
+    await waiting;
+    const never = Object.assign(new FakeImage(), { querySelectorAll: () => [] });
+    await loaded(never as unknown as ParentNode, 1);
+    expect([never.loading, never.complete]).toEqual(["eager", false]);
   });
 
   test("the browser's dialog ends with afterprint, and a print() that does nothing is refused", async () => {

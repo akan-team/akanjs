@@ -1,5 +1,27 @@
 import { checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
-import type { PrintPaper } from "./index.ts";
+import type { FileRef } from "../../../packages/core/src/index.ts";
+import type { Printer, PrintPaper } from "./index.ts";
+
+/** What crosses the bridge: the page prepares the element itself (job.ts). */
+interface OpenJob {
+  title?: string;
+}
+
+interface PdfJob extends OpenJob {
+  paper?: PrintPaper;
+}
+
+interface SendJob extends PdfJob {
+  printer?: string;
+  copies?: number;
+}
+
+export interface PrintBridge {
+  open(job?: OpenJob): Promise<void>;
+  printers(): Promise<{ printers: Printer[] }>;
+  send(job?: SendJob): Promise<void>;
+  toPdf(job?: PdfJob): Promise<{ file: FileRef }>;
+}
 
 //? The longest roll a label or receipt driver takes is a few metres; WebView2 fails without a message on huge pages.
 const MAX_MM = 5000;

@@ -6,6 +6,14 @@
   "codegen": true,
   "web": "./src/web.ts",
   "desktop": "./src/desktop.ts",
-  "ios": null,
-  "android": null
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "PrintPlugin",
+    "methods": ["open", "toPdf"]
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.print.PrintPlugin",
+    "methods": ["open"]
+  }
 }

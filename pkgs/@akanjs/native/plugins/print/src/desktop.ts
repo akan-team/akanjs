@@ -6,15 +6,15 @@ import { join } from "node:path";
 import { checkObject } from "../../../packages/core/src/args.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
-import { checkCopies, checkPaper, checkPrinter, checkTitle } from "./common.ts";
-import type { PrintApi, Printer } from "./index.ts";
+import { checkCopies, checkPaper, checkPrinter, checkTitle, type PrintBridge } from "./common.ts";
+import type { Printer } from "./index.ts";
 
 const pdfDir = (ctx: DesktopContext) => join(appTempDir(ctx.app.id), "print");
 
 export function createDesktopPrint() {
   let pdfs = 0;
 
-  return defineDesktopPlugin<PrintApi>({
+  return defineDesktopPlugin<PrintBridge>({
     id: "print",
     setup(ctx) {
       // PDFs of an earlier session are no longer reachable (their FileRefs are gone).

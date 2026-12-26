@@ -670,8 +670,16 @@ export default page()
         ko: "`send`는 종이가 나왔을 때가 아니라 시스템이 작업을 받았을 때 끝납니다. 꺼진 프린터의 작업은 대기열에 남습니다. 시스템에 없는 이름은 `NOT_FOUND`입니다.",
       }),
       l.trans({
-        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.",
-        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
+        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used, and an iPhone's PDF is A4 or Letter by its region.",
+        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 쓰고, iPhone의 PDF는 지역에 따라 A4나 Letter입니다.",
+      }),
+      l.trans({
+        en: "An app waits up to 5 seconds for the pictures and fonts of what it prints, also for pictures no one scrolled to. What takes longer is missing on paper.",
+        ko: "앱은 인쇄할 부분의 그림과 글꼴을 5초까지 기다립니다. 스크롤해서 본 적 없는 그림도 마찬가지입니다. 더 오래 걸리는 것은 종이에 나오지 않습니다.",
+      }),
+      l.trans({
+        en: "Android prints every background, and text in its own colour. In an app with a dark theme, set dark text on white with `@media print`.",
+        ko: "Android는 배경을 모두 인쇄하고 글자도 제 색 그대로 인쇄합니다. 어두운 테마를 쓰는 앱은 `@media print`로 흰 바탕에 어두운 글자를 지정하세요.",
       }),
       l.trans({
         en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
@@ -681,6 +689,36 @@ export default page()
         en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
         ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
       }),
+    ];
+
+    const printColumns = [
+      { key: "desktop", label: l.trans({ en: "Desktop", ko: "데스크톱" }) },
+      { key: "iphone", label: "iPhone" },
+      { key: "android", label: "Android" },
+      { key: "browser", label: l.trans({ en: "Browser", ko: "브라우저" }) },
+    ];
+
+    const printGroups = [
+      {
+        label: l.trans({ en: "The page or one element", ko: "페이지 전체나 한 요소" }),
+        rows: [
+          {
+            name: "open",
+            desc: l.trans({ en: "The system's dialog", ko: "시스템의 대화상자" }),
+            marks: { desktop: true, iphone: true, android: true, browser: true },
+          },
+          {
+            name: "toPdf",
+            desc: l.trans({ en: "A PDF file", ko: "PDF 파일" }),
+            marks: { desktop: true, iphone: true, android: false, browser: false },
+          },
+          {
+            name: "printers · send",
+            desc: l.trans({ en: "Without asking", ko: "묻지 않고 인쇄" }),
+            marks: { desktop: true, iphone: false, android: false, browser: false },
+          },
+        ],
+      },
     ];
 
     const androidCommandRows = [
@@ -1730,8 +1768,8 @@ export default config;`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:",
-                  ko: "`native.plugins`에 `print`를 넣으면 페이지 전체나 그 안의 한 요소를 인쇄합니다. `open`은 시스템의 대화상자를 띄우고, 브라우저에서도 됩니다. 묻지 않고 인쇄하는 `send`와 파일을 쓰는 `toPdf`는 데스크톱 앱에서만 됩니다. 폰은 `UNSUPPORTED`로 답합니다:",
+                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements, on a phone as on a desktop:",
+                  ko: "`native.plugins`에 `print`를 넣으면 폰과 데스크톱에서 페이지 전체나 그 안의 한 요소를 인쇄합니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -1747,6 +1785,21 @@ export const usePrintReceipt = () => ({
     print.send({ element: "#receipt", printer, paper: { width: 80, height: 200 } }),
   save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
 });`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'What a platform cannot do answers `UNSUPPORTED`. Ask with `print.isSupported("send")` before you show a button for it:',
+                  ko: '플랫폼이 못 하는 것은 `UNSUPPORTED`로 답합니다. 버튼을 보여 주기 전에 `print.isSupported("send")`로 물어보세요:',
+                })}
+              </Docs.CodeText>
+            </div>
+            <Docs.Matrix
+              type={l.trans({ en: "Method", ko: "메서드" })}
+              columns={printColumns}
+              groups={printGroups}
+              markLabel={l.trans({ en: "Yes", ko: "됨" })}
+              emptyLabel={l.trans({ en: "No", ko: "안 됨" })}
             />
             <ul className={bulletList}>
               {printNotes.map((note, idx) => (

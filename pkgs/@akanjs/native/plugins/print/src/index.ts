@@ -5,6 +5,7 @@ import {
   platform,
   type Plugin,
 } from "../../../packages/core/src/index.ts";
+import type { PrintBridge } from "./common.ts";
 import { printPage, withPrintJob } from "./job.ts";
 import { web } from "./web.ts";
 
@@ -25,7 +26,10 @@ export interface PrintPaper {
 }
 
 export interface PdfOptions extends PrintOptions {
-  /** Default: the default printer's paper with the system's margins. */
+  /**
+   * Default: the default printer's paper with the system's margins. An iPhone names no printer: A4, or Letter where the
+   * device's region uses it, with half an inch around.
+   */
   paper?: PrintPaper;
 }
 
@@ -54,11 +58,14 @@ export interface PrintApi {
    * switched off keeps it waiting in its queue. Rejects NOT_FOUND when there is no such printer.
    */
   send(options?: SendOptions): Promise<void>;
-  /** Writes the page or the element as a PDF. The file lasts until `releaseFile(file)`, else until the app starts again. */
+  /**
+   * Writes the page or the element as a PDF; not on Android. The file lasts until `releaseFile(file)`, else until the app
+   * starts again.
+   */
   toPdf(options?: PdfOptions): Promise<{ file: FileRef }>;
 }
 
-const handle = definePlugin<PrintApi>("print", {
+const handle = definePlugin<PrintBridge>("print", {
   methods: ["open", "printers", "send", "toPdf"],
   web,
 });
@@ -68,7 +75,7 @@ const pagePrints = platform === "windows";
 
 export type Print = Plugin<PrintApi>;
 
-/** Printing: the system's dialog everywhere it has one; without a dialog, and to a PDF, on the desktops. */
+/** Printing: the system's dialog everywhere it has one; without a dialog on the desktops; to a PDF there and on an iPhone. */
 export const print: Print = Object.freeze({
   ...handle,
   open: (options?: PrintOptions, call?: CallOptions) =>
