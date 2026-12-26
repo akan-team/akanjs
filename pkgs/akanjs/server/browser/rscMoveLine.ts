@@ -65,6 +65,7 @@ export class RscMoveLine {
     if (RscMoveLine.#undrawn === this) RscMoveLine.#undrawn = null;
     RedirectCircle.drawn();
     if (this.#entryIdx !== null) this.#options.scroll.shownAt(this.#entryIdx);
+    this.#options.scroll.arrived();
     PendingNavigation.end(this.#pending);
   }
 

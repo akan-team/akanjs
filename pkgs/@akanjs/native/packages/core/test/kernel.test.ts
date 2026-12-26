@@ -4,6 +4,17 @@ import { stale } from "../../../scripts/contract.ts";
 import { aclCheck, loadAcl } from "../src/acl.ts";
 import { ID_BUNDLE, ID_DOCUMENT, ID_FILE_REF, ID_NAME } from "../src/contract.ts";
 import {
+  END_STACK_LIMIT,
+  ENDS_KEPT,
+  ENDS_KEPT_FOR_MS,
+  ENDS_REPEAT_MS,
+  endsSent,
+  endStack,
+  endsToSend,
+  type KeptEnd,
+  noteEnd,
+} from "../src/endRules.ts";
+import {
   admitDocument,
   appManifestUrl,
   assetMime,
@@ -21,10 +32,13 @@ import {
   isUpdatePublicKey,
   manifestExpiry,
   MAX_REVOKE_KEYS,
+  MAX_TRIAL_STARTS,
   MAX_UPDATE_MANIFEST,
   parseRange,
   RetainedEvents,
   route,
+  TrialClock,
+  trialVerdict,
   UPDATE_REPORT_BATCH,
   UPDATE_REPORT_DESKTOP_REASONS,
   UPDATE_REPORT_EVENTS,
@@ -194,7 +208,15 @@ const updates = (await load("updates")) as {
   publicKeys: [string, boolean, string][];
   envelopeKeys: string[];
   envelopes: [string | [string, number, string], string, string, string[], string, string][];
-  limits: { revokeKeys: number; manifestBytes: number; reportEvents: number; reportBatch: number };
+  trials: [number, boolean, string, string][];
+  clocks: [number, ["run" | "stop", number][], number, number, string][];
+  limits: {
+    revokeKeys: number;
+    manifestBytes: number;
+    reportEvents: number;
+    reportBatch: number;
+    trialStarts: number;
+  };
   reports: {
     events: string[];
     reasons: string[];
@@ -264,7 +286,16 @@ describe("updates vectors", () => {
       manifestBytes: MAX_UPDATE_MANIFEST,
       reportEvents: UPDATE_REPORT_LIMIT,
       reportBatch: UPDATE_REPORT_BATCH,
+      trialStarts: MAX_TRIAL_STARTS,
     }).toEqual(updates.limits);
+  });
+  test.each(updates.trials)("%d starts, a newer download %p → %s (%s)", (starts, newer, expected) => {
+    expect(trialVerdict(starts, newer)).toBe(expected as ReturnType<typeof trialVerdict>);
+  });
+  test.each(updates.clocks)("a clock of %d after %j at %d has %d left (%s)", (timeout, turns, now, expected) => {
+    const clock = new TrialClock(timeout);
+    for (const [turn, at] of turns) clock[turn](at);
+    expect(clock.left(now)).toBe(expected);
   });
   const { reports } = updates;
   test("report vocabulary", () => {
@@ -335,6 +366,34 @@ describe("update names", () => {
     for (let i = 0; i < 200; i++) {
       const der = createPublicKey(generateKeyPairSync("ed25519").privateKey).export({ type: "spki", format: "der" });
       expect(isUpdatePublicKey(der.subarray(der.length - 32).toString("base64"))).toBe(true);
+    }
+  });
+});
+
+// What a shell keeps of runs that ended badly (endRules.ts, AkanNativeEndRules).
+const ends = await load("ends");
+type EndStep = ["note", number, string, string] | ["sent", number, number[]] | ["send", number, string[]];
+
+describe("ends of runs", () => {
+  test("limits", () => {
+    expect({ kept: ENDS_KEPT, keptForMs: ENDS_KEPT_FOR_MS, repeatMs: ENDS_REPEAT_MS, stack: END_STACK_LIMIT }).toEqual(
+      ends.limits,
+    );
+  });
+  test.each(ends.stacks as [string, number, number][])(
+    "a stack of %j, %d times, is kept to %d",
+    (line, times, kept) => {
+      expect(endStack(Array(times).fill(line).join("\n")).length).toBe(kept);
+    },
+  );
+  test.each(ends.cases as [string, EndStep[]][])("%s", (_, steps) => {
+    let kept: KeptEnd[] = [];
+    for (const step of steps) {
+      if (step[0] === "note") {
+        const [, at, name, version] = step;
+        kept = noteEnd(kept, { kind: "crash", name, stack: `at ${name}`, version, build: "1", bundle: null, at });
+      } else if (step[0] === "sent") kept = endsSent(kept, step[2], step[1]);
+      else expect(endsToSend(kept, step[1]).map((e) => `${e.name} ${e.version} x${e.count} @${e.at}`)).toEqual(step[2]);
     }
   });
 });

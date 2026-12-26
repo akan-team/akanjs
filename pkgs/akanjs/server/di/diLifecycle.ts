@@ -32,6 +32,7 @@ import { SignalRegistry } from "../../signal/signalRegistry";
 import type { AkanLib, DatabaseModule, ScalarModule, ServiceModule } from "../akanLib";
 import { createDefaultAkanOption } from "../akanOption";
 import { MachineAccount } from "../machine/machineAccount";
+import type { JobQueue } from "../metrics/queueGauges";
 import type { WebProxyRegistration } from "../proxy";
 import { CascadeRunner, DatabaseResolver, ServiceResolver, SignalResolver } from "../resolver";
 import { UnmountedRoutes } from "../resolver/unmountedRoutes";
@@ -247,14 +248,14 @@ export class DiLifecycle {
   }
 
   /**
-   * The database and the adaptors it is built on, and nothing else: no service, no signal and no other adaptor starts.
+   * One role's adaptor and those it is built on, and nothing else: no service, no signal and no other adaptor starts.
    * `models` opens each model's store beside it.
    */
-  async initializeDatabase({ models = false }: { models?: boolean } = {}) {
+  async initializeOnly(role: "database" | "queue", { models = false }: { models?: boolean } = {}) {
     await this.#unwound(async () => {
       this.initTimings.clear();
       await this.#initStage("uses", () => this.#initializeUses());
-      const wanted = [this.#predefinedAdaptor.database.refName, ...(models ? this.#modelStores : [])];
+      const wanted = [this.#predefinedAdaptor[role].refName, ...(models ? this.#modelStores : [])];
       await this.#initStage("adaptors", () => this.#initializeAdaptor(wanted));
     });
   }
@@ -311,6 +312,13 @@ export class DiLifecycle {
           })),
         );
     });
+  }
+
+  /** Jobs another server mode runs are named too: they go to the same queue. */
+  jobQueue(): JobQueue {
+    const metas = this.#allModules().map(({ signal: { internal } }) => Object.entries(internal[INTERNAL_META]));
+    const names = metas.flat().flatMap(([key, { type }]) => (type === "process" ? [key] : []));
+    return { queue: this.#ofRole<QueueAdaptor>("queue"), names };
   }
 
   async settleJobs(budgetMs: number) {
@@ -413,12 +421,23 @@ export class DiLifecycle {
     throwStageFailures("schedule", failures, internals.length);
   }
 
+  async startBackups(isRunning: () => boolean) {
+    if (!process.env.AKAN_BACKUP_SCHEDULE?.trim()) return;
+    const { BackupSchedule } = await import("../ops/backupSchedule");
+    const backups = await BackupSchedule.prepare({
+      scheduler: this.#getScheduler(),
+      getAdaptor: (refName) => this.getAdaptor(refName),
+    });
+    if (isRunning()) backups?.register();
+  }
+
   async runSchedulerInit() {
     await this.#getScheduler()._runInit();
   }
 
+  //? A container that opened one role alone has no scheduler, and no job of its own to end.
   async runSchedulerDestroy() {
-    await this.#getScheduler()._runDestroy();
+    await this.#ofRole<Scheduler>("schedule")?._runDestroy();
   }
 
   async #destroyStages<T extends { logger: Logger }>(

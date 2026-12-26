@@ -4,7 +4,7 @@ import { isNativeShell } from "../client/nativeShell";
 
 /** A script a deploy took away from a tab that was open over it: only a new document names the one that took its place. */
 export class CsrGoneScript {
-  //? A shell's scripts lie beside its page, so none it cannot load comes back with a reload.
+  //? A shell's scripts lie beside its page, so none it cannot load comes back with a reload (`AppRestart`).
   static mayBe(error: unknown): boolean {
     return !isNativeShell() && mayBeGoneChunk(error);
   }

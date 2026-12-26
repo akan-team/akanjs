@@ -6,7 +6,7 @@ import { ChunkMergePlan } from "./chunkMergePlan";
 import { ChunkRoutes, type LoadedRoutes } from "./chunkRoutes";
 import type { MetafileInput, MetafileOutput } from "./clientBuildTypes";
 import { type ClientBundleRoot, ClientRouteRoots } from "./clientRouteRoots";
-import { type ChunkExport, type ChunkHome, type LinkedChunk, LinkedChunkWriter } from "./linkedChunkWriter";
+import { type ChunkHome, type LinkedChunk, LinkedChunkWriter } from "./linkedChunkWriter";
 import { ModuleGraph } from "./moduleGraph";
 
 export interface ClientChunkLinkerInput {
@@ -67,7 +67,6 @@ export class ClientChunkLinker {
   readonly #linked = new Map<string, LinkedChunk>();
   /** The linked chunk each built one went into, and the name each of its exports has there. */
   readonly #home = new Map<string, ChunkHome>();
-  #preload: ChunkExport | null = null;
 
   private constructor(input: ClientChunkLinkerInput) {
     this.#input = input;
@@ -118,18 +117,7 @@ export class ClientChunkLinker {
       const loaders = this.#loads.loadersOf(file);
       //? Bun left a chunk out of an entry's files when nothing in it is used there, whatever the module graph says.
       built.first = [...new Set([...needed, ...inBunOrder])].filter((chunk) => this.#loads.isThereFor(chunk, loaders));
-      if (read.preloadTable && !this.#preload) this.#preload = ClientChunkLinker.#preloadHelper(file, read);
     }
-  }
-
-  //? The helper is in the entry's own file where nothing else needs it, and has to be exported to be found there.
-  static #preloadHelper(file: string, { preloadTable, imports, exports }: BundledChunk) {
-    for (const { chunk, bindings } of imports)
-      for (const { imported, local } of bindings) if (local === preloadTable) return { chunk, name: imported };
-    if (!preloadTable) return null;
-    const name = "akanChunks";
-    exports.push({ imported: name, local: preloadTable });
-    return { chunk: file, name };
   }
 
   #staticClosure(entry: string): Set<string> {
@@ -313,14 +301,13 @@ export class ClientChunkLinker {
     const holding = new Set([...references.values()].flatMap(({ chunk, missing }) => [chunk, ...missing]));
     for (const { file, read, imports } of this.#built.values()) {
       const isRoot = this.#input.roots.has(file);
-      const helper = this.#preload?.chunk === file ? this.#preload.name : null;
-      if (this.#home.has(file) || (isRoot && !holding.has(file) && !helper)) continue;
+      if (this.#home.has(file) || (isRoot && !holding.has(file))) continue;
       this.#home.set(file, { key: file, names: new Map(read.exports.map(({ imported }) => [imported, imported])) });
       this.#hold(file, file, read, imports, [file], "");
       const linked = this.#linked.get(file);
       if (!linked || !isRoot) continue;
       const own = new Set([...references.values()].filter(({ chunk }) => chunk === file).map(({ name }) => name));
-      linked.exports = read.exports.filter(({ imported }) => own.has(imported) || imported === helper);
+      linked.exports = read.exports.filter(({ imported }) => own.has(imported));
     }
   }
 
@@ -375,7 +362,6 @@ export class ClientChunkLinker {
       linked: this.#linked,
       home: this.#home,
       builtFiles: [...this.#built.keys()],
-      preload: this.#preload,
     }).write();
     return {
       outputs,

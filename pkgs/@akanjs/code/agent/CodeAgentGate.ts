@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import type { CodeAgentProfile } from "../wire";
 import { CodeAgentAllowed } from "./CodeAgentAllowed";
-import { CodeAgentCommandLine } from "./CodeAgentCommandLine";
+import { CodeAgentCommandLine, type CommandRisk } from "./CodeAgentCommandLine";
 import { codeAgentHostListed, codeAgentHostOf, codeAgentIsLoopback } from "./codeAgentHosts";
+import { CodeCommandJudge } from "./CodeCommandJudge";
 import { expandBraces, realOrResolved } from "./codePaths";
 import type { CodePolicyEngine } from "./CodePolicyEngine";
 import { AKAN_COMMAND_TOOLS, COMMAND_TOOLS, FILE_WRITE_TOOLS } from "./CodeToolKind";
@@ -31,9 +32,21 @@ export interface GateVerdict {
   strict?: boolean;
   restricted?: boolean;
   policyAsk?: boolean;
-  /** The command names an "allow for this session" answer stops asking about; absent when that answer is not offered. */
+  /** What an "allow for this session" answer covers: command names, or this very line; absent when none is offered. */
   remember?: string[];
+  /** Why the command is refused, not run, when nobody can be asked; absent for the project's ordinary work. */
+  risk?: CommandRisk;
 }
+
+const riskTexts: Record<CommandRisk, string> = {
+  code: "runs code that is not the project's own: handed to it on the line or its input, or from outside the project",
+  loss: "throws work away that cannot be brought back",
+  network: "reaches the network or sends something out",
+  write: "writes a file outside the project or through an option",
+  wrapper: "runs through a shell or another wrapper, whose name does not say what it does",
+  unknown: "does something this gate does not know",
+  unread: "cannot be read with confidence (a redirection, a loop, a here-document, an option from a variable …)",
+};
 
 interface NameRule {
   glob: Bun.Glob;
@@ -44,6 +57,7 @@ interface NameRule {
 export class CodeAgentGate {
   readonly allowed = new CodeAgentAllowed();
   readonly #profile: CodeAgentProfile;
+  readonly #commands: CodeCommandJudge;
   readonly #realRoot: string;
   readonly #dirs: string[];
   readonly #deny: Bun.Glob[];
@@ -61,6 +75,10 @@ export class CodeAgentGate {
     this.#dirs = (profile.paths.dirs ?? []).map((dir) =>
       path.resolve(profile.paths.root, CodeAgentGate.#expandPath(dir)),
     );
+    this.#commands = new CodeCommandJudge(profile.paths.root, {
+      dirs: this.#dirs,
+      ...(policy ? { workspaceRoot: policy.workspaceRoot } : {}),
+    });
     const home = homedir();
     const codeHome = path.resolve(akanCodePaths.globalDir());
     const patterns = [
@@ -128,24 +146,32 @@ export class CodeAgentGate {
         ...(policyHit.restricted ? { strict: true, restricted: true } : {}),
       };
     if (!this.#needsApproval(toolName)) return {};
-    const names = AKAN_COMMAND_TOOLS.has(toolName)
-      ? [toolName]
-      : command && COMMAND_TOOLS.has(toolName)
-        ? CodeAgentGate.#allowable(command)
-        : undefined;
+    const { remember: names, risk } = AKAN_COMMAND_TOOLS.has(toolName)
+      ? { remember: [toolName] }
+      : COMMAND_TOOLS.has(toolName)
+        ? this.#judge(command ?? "")
+        : {};
     const remember = names && this.allowed.missing(names);
     if (remember && !remember.length) return {};
-    return { approval: CodeAgentGate.#summarize(toolName, args), ...(remember ? { remember } : {}) };
+    return {
+      approval: CodeAgentGate.#summarize(toolName, args),
+      ...(remember ? { remember } : {}),
+      ...(risk ? { risk } : {}),
+    };
   }
 
   unattendedRefusal(toolName: string, verdict: GateVerdict): string | undefined {
     if (verdict.restricted) return "This target is inside a restricted folder and requires interactive user approval.";
     if (verdict.policyAsk) return "This action requires explicit user approval under policy and cannot run unattended.";
-    if (verdict.strict)
-      return "This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched.";
-    if (COMMAND_TOOLS.has(toolName) && !verdict.remember)
-      return "This shell command always requires approval (destructive, publishing, wrapper, redirection or unparseable) and cannot run unattended. Pass --no-ask-commands if intended.";
-    return undefined;
+    if (verdict.strict) {
+      const option =
+        COMMAND_TOOLS.has(toolName) && this.#needsApproval(toolName)
+          ? "--no-ask lets it run"
+          : "--no-ask-network lets it through";
+      return `This reaches a host outside the profile's list, which needs the user's approval, and nobody can be asked in this session. Use a listed host, or say what you need fetched. For the user: ${option}.`;
+    }
+    if (!COMMAND_TOOLS.has(toolName) || !verdict.risk) return undefined;
+    return `This shell command ${riskTexts[verdict.risk]}. It needs the user's approval and cannot run unattended: nobody can be asked in this session. Go on without it where you can, and say in your answer what is left to run. For the user: --no-ask-commands lets it run.`;
   }
 
   static #targetsOf(args: unknown): string[] {
@@ -166,8 +192,9 @@ export class CodeAgentGate {
   }
 
   // The network pattern is asked as well as the reader: either one naming a client keeps the line asked about.
-  static #allowable(command: string) {
-    return CodeAgentGate.#networkClientsIn(command).length ? undefined : CodeAgentCommandLine.allowable(command);
+  #judge(command: string): Pick<GateVerdict, "remember" | "risk"> {
+    if (CodeAgentGate.#networkClientsIn(command).length) return { risk: "network" };
+    return this.#commands.judge(command);
   }
 
   static #networkClientsIn(command: string) {
@@ -179,7 +206,10 @@ export class CodeAgentGate {
   #deniedCommandReason(command: string) {
     const hit =
       this.#deniedFragments.find((fragment) => command.includes(fragment)) ??
-      CodeAgentGate.#wordsOf(command).find((word) => this.#namesDeniedFile(word));
+      // The words as the shell joins them too: `.e''nv` is `.env`.
+      [...CodeAgentGate.#wordsOf(command), ...(CodeAgentCommandLine.parse(command)?.flat() ?? [])].find((word) =>
+        this.#namesDeniedFile(word),
+      );
     if (!hit) return undefined;
     return `The command names "${hit}", which the profile's deny list covers. Ask the user for the value instead of reading the file.`;
   }
