@@ -8,6 +8,16 @@ export declare const API_VERSION = "0.19.0";
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
 export declare const APP_PERMISSIONS: {
+    readonly barcode: {
+        readonly plugins: readonly [
+        ];
+        readonly usage: {
+            readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes.";
+        };
+        readonly web: readonly [
+            "camera"
+        ];
+    };
     readonly camera: {
         readonly plugins: readonly [
             "camera"

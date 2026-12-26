@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.",
-          ko: "준비할 기기 기능입니다. `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여섯 가지뿐입니다.",
+          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
         }),
       },
       {
@@ -243,12 +243,21 @@ export default page()
 
     const permissionRows = [
       {
+        permission: "barcode",
+        plugin: l.trans({
+          en: "None: `Scanner` and `useBarcode` use the page's camera",
+          ko: "없음. `Scanner`와 `useBarcode`가 페이지의 카메라를 씁니다",
+        }),
+        ios: l.trans({ en: "Camera usage text, on macOS too", ko: "카메라 사용 안내 문구 (macOS도)" }),
+        android: "`CAMERA`",
+      },
+      {
         permission: "camera",
         plugin: "`camera`",
         ios: l.trans({ en: "Camera and photo library usage texts", ko: "카메라·사진 보관함 사용 안내 문구" }),
         android: l.trans({
-          en: "None: the system camera and photo picker need no permission",
-          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다",
+          en: "None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`",
+          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다. `barcode`와 함께 쓰면 촬영할 때 `CAMERA`를 묻습니다",
         }),
       },
       {
