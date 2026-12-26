@@ -248,14 +248,14 @@ export class DiLifecycle {
   }
 
   /**
-   * The database and the adaptors it is built on, and nothing else: no service, no signal and no other adaptor starts.
+   * One role's adaptor and those it is built on, and nothing else: no service, no signal and no other adaptor starts.
    * `models` opens each model's store beside it.
    */
-  async initializeDatabase({ models = false }: { models?: boolean } = {}) {
+  async initializeOnly(role: "database" | "queue", { models = false }: { models?: boolean } = {}) {
     await this.#unwound(async () => {
       this.initTimings.clear();
       await this.#initStage("uses", () => this.#initializeUses());
-      const wanted = [this.#predefinedAdaptor.database.refName, ...(models ? this.#modelStores : [])];
+      const wanted = [this.#predefinedAdaptor[role].refName, ...(models ? this.#modelStores : [])];
       await this.#initStage("adaptors", () => this.#initializeAdaptor(wanted));
     });
   }
@@ -435,8 +435,9 @@ export class DiLifecycle {
     await this.#getScheduler()._runInit();
   }
 
+  //? A container that opened one role alone has no scheduler, and no job of its own to end.
   async runSchedulerDestroy() {
-    await this.#getScheduler()._runDestroy();
+    await this.#ofRole<Scheduler>("schedule")?._runDestroy();
   }
 
   async #destroyStages<T extends { logger: Logger }>(

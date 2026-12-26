@@ -7,6 +7,7 @@ import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
 import { AppInfo } from "./appInfo";
 import { BackupLedger, type LeftBackups } from "./backupLedger";
+import { jobUsage } from "./jobUsage";
 import { OpsCommandError } from "./opsCommandError";
 import { RestoreLeftovers } from "./restoreLeftovers";
 import { SnapshotKey } from "./snapshotKey";
@@ -34,6 +35,7 @@ export class OpsCommand {
     "  bun main.js ops uploads <manifest.json> [--identity <file>]",
     "  bun main.js ops backup [--json]",
     "  bun main.js ops migrate [list|plan|apply|verify|rollback|check|indexes|prune-indexes] [<id>] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <id>] [--json]",
+    jobUsage,
   ].join("\n");
 
   static async run(argv: string[], host?: OpsHost): Promise<number> {
@@ -44,6 +46,7 @@ export class OpsCommand {
       if (command === "uploads") return await OpsCommand.#uploads(rest);
       if (command === "backup") return await OpsCommand.#backup(rest);
       if (command === "migrate") return await OpsCommand.#migrate(rest, host);
+      if (command === "jobs") return await (await OpsCommand.#app(command, host)).server.runJobCommand(rest);
       process.stderr.write(`${OpsCommand.usage}\n`);
       return 2;
     } catch (error) {
@@ -235,9 +238,7 @@ export class OpsCommand {
   }
 
   static async #migratingApp(host?: OpsHost) {
-    if (!host) throw new OpsCommandError("notInMainJs", "migrate boots the app's server, so it runs through main.js");
-    const { server, migrations } = await host.importServer();
-    if (!server?.start) throw new OpsCommandError("serverNotExported", "server.js must export server");
+    const { server, migrations } = await OpsCommand.#app("migrate", host);
     if (!migrations)
       throw new OpsCommandError(
         "noMigrations",
@@ -253,6 +254,14 @@ export class OpsCommand {
 
   static #uploadFolders(values: { "uploads-dir"?: string; "private-uploads-dir"?: string }) {
     return UploadList.folders({ root: values["uploads-dir"], privateRoot: values["private-uploads-dir"] });
+  }
+
+  static async #app(command: string, host?: OpsHost) {
+    if (!host)
+      throw new OpsCommandError("notInMainJs", `${command} boots the app's server, so it runs through main.js`);
+    const { server, migrations } = await host.importServer();
+    if (!server?.start) throw new OpsCommandError("serverNotExported", "server.js must export server");
+    return { server, migrations };
   }
 
   static #sources(db?: string, solidDb?: string): SnapshotSources {

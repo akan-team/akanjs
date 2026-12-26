@@ -79,6 +79,17 @@ export interface QueueStats {
   oldestWaitingMs: number;
 }
 
+export interface FailedJob {
+  id: string;
+  name: string;
+  failedAt: Date;
+  /** How often it ran. */
+  attempts: number;
+  /** The stack of its last failure, or its message. */
+  error: string;
+  args: unknown[];
+}
+
 export interface QueueAdaptor {
   registerProcessWorker(
     key: string,
@@ -94,6 +105,12 @@ export interface QueueAdaptor {
   drain?(budgetMs?: number): Promise<void>;
   /** The jobs of these names as every server sees them. Without it the app's metrics hold no numbers of its queue. */
   stats?(names: string[]): Promise<QueueStats[]>;
+  /** The jobs of this name that failed for good and are still kept, the latest first, 50 unless told. */
+  failedJobs?(name: string, limit?: number): Promise<FailedJob[]>;
+  /** Puts a failed job back in the queue with all its attempts; `false` when none has this id. */
+  rerunFailed?(name: string, id: string): Promise<boolean>;
+  /** Forgets a failed job; `false` when none has this id. */
+  dropFailed?(name: string, id: string): Promise<boolean>;
 }
 
 export class BullQueue
@@ -270,6 +287,19 @@ export class BullQueue
     return await Promise.all(
       names.map(async (name) => await this.link.read(async () => await this.#reportOf(name).stats(name))),
     );
+  }
+  async failedJobs(name: string, limit = 50) {
+    return await this.link.read(async () => {
+      //? bullmq writes a key for every queue it opens, which a mistyped name would leave in Redis.
+      const isKnown = this.#queues.has(name) || (await this.redis.exists(`${this.prefix}:${name}:failed`));
+      return isKnown ? await this.#reportOf(name).failed(name, limit) : [];
+    });
+  }
+  async rerunFailed(name: string, id: string) {
+    return await this.link.write(async () => await this.#reportOf(name).rerun(id));
+  }
+  async dropFailed(name: string, id: string) {
+    return await this.link.write(async () => await this.#reportOf(name).drop(id));
   }
   async registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob> {
     //? A connection lost before Redis's answer has ioredis send the job again, and bullmq stores one id only once.

@@ -57,6 +57,7 @@ export {
   type DownloadRequest,
   descriptorHash,
   EndpointCacheControl,
+  type FailedJob,
   getSolidConfig,
   InsightQuery,
   type InsightQueryOptions,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import type { DatabaseMode } from "akanjs";
 import { type BackendEnv, resetEnvCache } from "akanjs/base";
@@ -106,5 +106,32 @@ for (const mode of modes)
       expect(jobsShown("onBatchOnly")).toEqual({ waiting: 0, delayed: 0, running: 0, failed: 0 });
       expect(jobsShown("everyHour")).toEqual({});
       expect(seen.most).toBe(3);
+    }, 30_000);
+
+    test("hands a job that failed to the command beside it, which has it run again", async () => {
+      const serverOf = await deployment();
+      const bill = await started(serverOf);
+      const said: string[] = [];
+      const written = spyOn(process.stdout, "write").mockImplementation(((text: string, done?: () => void) => {
+        said.push(text);
+        done?.();
+        return true;
+      }) as typeof process.stdout.write);
+      cleanups.push(() => written.mockRestore());
+      const command = async (...argv: string[]) => await serverOf().runJobCommand(argv);
+      const { id } = await bill("May");
+      await until(() => seen.failed.length === 1);
+      expect(await command("list", "bill")).toBe(0);
+      expect(said.at(-1)).toMatch(new RegExp(`^${id}  \\S+Z  1 run  Error: no paper for May\n$`));
+      expect(said.filter((text) => text.includes("WARN"))).toEqual([]);
+      expect(seen.runs).toEqual([1]);
+
+      seen.isMended = true;
+      expect(await command("rerun", "bill", id)).toBe(0);
+      await until(() => seen.runs.length === 2 && !seen.now);
+      expect(seen.runs).toEqual([1, 1]);
+      await until(() => jobsShown("bill").failed === 0);
+      expect(await command("drop", "bill", id)).toBe(1);
+      expect(said.at(-1)).toBe(`${id}  no failed job of bill\n`);
     }, 30_000);
   });

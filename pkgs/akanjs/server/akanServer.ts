@@ -319,17 +319,22 @@ export class AkanServer {
    * no adaptor of the app starts, so `get` answers for the database. `models` opens each model's store as well.
    */
   async openDatabase(option: { models?: boolean } = {}) {
-    assertStopped(this.status);
-    this.status = "initializing";
-    const open = async () => {
-      await this.#di.initializeDatabase(option).catch((error: unknown) => {
-        this.status = "stopped";
-        throw error;
-      });
-      this.status = "initialized";
-    };
-    await this.#start.unwound(() => this.#start.stoppedDuring(open));
+    await openAlone(this, this.#start, async () => await this.#di.initializeOnly("database", option));
     return this;
+  }
+
+  /**
+   * Answers `bun main.js ops jobs` and returns its exit code. It opens the queue alone, as `openDatabase` does the
+   * database: no service starts, and no job runs here.
+   */
+  async runJobCommand(argv: string[]): Promise<number> {
+    const { JobCommand } = await import("./ops/jobCommand");
+    const open = async () => {
+      await openAlone(this, this.#start, async () => await this.#di.initializeOnly("queue"));
+      assertCanGet(this.status);
+      return this.#di.jobQueue();
+    };
+    return await JobCommand.run({ open, stop: async () => await this.stop() }, argv);
   }
 
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
@@ -577,6 +582,19 @@ const assertStopped = (status: AkanServer["status"], what?: string) => {
     "alreadyInitialized",
     what ? `${what} must be set before app initialization.` : "AkanServer is not able to init. It is already running.",
   );
+};
+
+const openAlone = async (server: AkanServer, start: StartGuard, initialize: () => Promise<void>) => {
+  assertStopped(server.status);
+  server.status = "initializing";
+  const open = async () => {
+    await initialize().catch((error: unknown) => {
+      server.status = "stopped";
+      throw error;
+    });
+    server.status = "initialized";
+  };
+  await start.unwound(() => start.stoppedDuring(open));
 };
 
 const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName?: string) => {

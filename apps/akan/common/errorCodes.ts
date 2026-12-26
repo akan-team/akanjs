@@ -150,6 +150,7 @@ export const errorCodes: ErrorCodeData = {
     {
       codes: [
         "appRunning",
+        "jobsUnsupported",
         "manifestRequired",
         "noIdentity",
         "noMigrateResult",
@@ -157,7 +158,9 @@ export const errorCodes: ErrorCodeData = {
         "notInMainJs",
         "plaintextRefused",
         "serverNotExported",
+        "unknownJob",
         "unsupportedDatabaseMode",
+        "usage",
       ],
       byStatus: false,
       statusCode: 500,

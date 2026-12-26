@@ -190,6 +190,7 @@ export declare class AkanServer {
     openDatabase(option?: {
         models?: boolean;
     }): Promise<this>;
+    runJobCommand(argv: string[]): Promise<number>;
     listen(): Promise<this>;
     start({ listen, web, schedules }?: {
         listen?: boolean;
