@@ -3,6 +3,7 @@ import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as notificationSpec from "@libs/shared/lib/notification/notification.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import { PushAnswerTicket } from "@libs/shared/srvkit";
+import { jwtSign } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
 
@@ -288,6 +289,10 @@ describe("Notification Signal", () => {
         "ticket",
         mina.accessToken.jwt,
         await sign(mina.user.id, sessionId, "another secret"),
+        await jwtSign({ ...claims, sub: mina.user.id, sid: sessionId }, notificationService.jwtSecret, {
+          expiresAt: dayjs().add(1, "hour"),
+          jwtId: "p1",
+        }),
         `${head}.${Buffer.from(asJune).toString("base64url")}.${seal}`,
         `${Buffer.from('{"alg":"none"}').toString("base64url")}.${body}.`,
       ];
