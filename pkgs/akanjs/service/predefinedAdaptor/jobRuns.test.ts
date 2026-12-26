@@ -1,5 +1,60 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { until } from "../../test/until";
+import { DatabaseAway } from "./databaseAway";
 import { JobRuns } from "./jobRuns";
+
+describe("a job whose turn comes while the database is away", () => {
+  const job = { id: "1", name: "bill", data: [], attemptsMade: 1 };
+  const goAway = () => {
+    let isAway = true;
+    let asked = 0;
+    const unwatch = DatabaseAway.watch({
+      get isDoubted() {
+        return isAway;
+      },
+      answers: async () => {
+        asked++;
+        return !isAway;
+      },
+    });
+    const comeBack = () => {
+      isAway = false;
+    };
+    return { unwatch, comeBack, asked: () => asked };
+  };
+
+  beforeEach(() => {
+    DatabaseAway.askEveryMs = 10;
+  });
+  afterEach(() => {
+    DatabaseAway.askEveryMs = 500;
+  });
+
+  test("starts once the database answers", async () => {
+    const { unwatch, comeBack, asked } = goAway();
+    const ran: string[] = [];
+    const outcome = new JobRuns().outcomeOf(job, async () => {
+      ran.push("ran");
+      return "done";
+    });
+    await until(() => asked() > 2);
+    expect(ran).toEqual([]);
+    comeBack();
+    expect(await outcome).toBe("done");
+    unwatch();
+  });
+
+  test("goes back to the queue when the server stops meanwhile, and never starts", async () => {
+    const { unwatch } = goAway();
+    const runs = new JobRuns();
+    const ran: string[] = [];
+    const outcome = runs.outcomeOf(job, async () => void ran.push("ran"));
+    await runs.settle(async () => await outcome, 20_000, { warn: () => undefined });
+    expect(await outcome).toBe(JobRuns.takenBack);
+    expect(ran).toEqual([]);
+    unwatch();
+  });
+});
 
 describe("JobRuns.settle", () => {
   const running = () => {
