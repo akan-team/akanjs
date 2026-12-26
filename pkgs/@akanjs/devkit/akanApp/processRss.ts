@@ -1,19 +1,27 @@
+import { dlopen, FFIType } from "bun:ffi";
+
 const PS_RSS_TIMEOUT_MS = 2_000;
 
+// `rusage_info_v0` of <sys/resource.h>: a 16-byte uuid, then ten u64 fields, `ri_phys_footprint` the eighth.
+const RUSAGE_INFO_V0 = 0;
+const RUSAGE_INFO_V0_WORDS = 12;
+const PHYS_FOOTPRINT_WORD = 9;
+
+const openLibproc = () =>
+  dlopen("/usr/lib/libproc.dylib", {
+    proc_pid_rusage: { args: [FFIType.i32, FFIType.i32, FFIType.ptr], returns: FFIType.i32 },
+  }).symbols;
+
 export class ProcessRss {
+  static #libproc: ReturnType<typeof openLibproc> | null = null;
+
   static async bytesOf(pid: number): Promise<number | null> {
     if (process.platform === "win32")
       return await ProcessRss.#readRssKbVia(
         ["tasklist", "/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
         ProcessRss.#tasklistRssKb,
       );
-    if (process.platform === "darwin") {
-      const footprintBytes = await ProcessRss.#readRssKbVia(
-        ["footprint", "-p", String(pid), "-f", "bytes"],
-        ProcessRss.#footprintKb,
-      );
-      if (footprintBytes !== null) return footprintBytes;
-    }
+    if (process.platform === "darwin") return ProcessRss.#footprintBytes(pid);
     const status = await Bun.file(`/proc/${pid}/status`)
       .text()
       .catch(() => null);
@@ -53,9 +61,16 @@ export class ProcessRss {
     return memUsage ? Number(memUsage.replace(/\D/g, "")) : Number.NaN;
   }
 
-  // The footprint is what `process.memoryUsage.rss()` reports on macOS; `ps` also counts pages freed for reuse.
-  static #footprintKb(output: string): number {
-    const bytes = /Footprint: (\d+) B\b/.exec(output)?.[1];
-    return bytes ? Number(bytes) / 1024 : Number.NaN;
+  // The footprint is what `process.memoryUsage.rss()` reports on macOS; `ps` counts freed pages and misses compressed ones.
+  // Not the `footprint` command: with developer mode off, macOS holds it behind a password dialog.
+  static #footprintBytes(pid: number): number | null {
+    try {
+      ProcessRss.#libproc ??= openLibproc();
+      const usage = new BigUint64Array(RUSAGE_INFO_V0_WORDS);
+      if (ProcessRss.#libproc.proc_pid_rusage(pid, RUSAGE_INFO_V0, usage) !== 0) return null;
+      return Number(usage[PHYS_FOOTPRINT_WORD]) || null;
+    } catch {
+      return null;
+    }
   }
 }

@@ -26,7 +26,22 @@ describe("BundledChunk", () => {
       { imported: "default", local: "d" },
       { imported: "D", local: "d" },
     ]);
-    expect(chunk.preloadTable).toBeNull();
+  });
+
+  test("names the files of another bundle it loads with it, however they are imported, and none it opens later", () => {
+    const chunk = read(
+      'import{a}from"./x.js";import{store as A}from"pkg/store";import B,{c}from"react";import*as D from"pkg/view";import"pkg/effect";import{e}from"react";A(B,c,D,e,()=>import("pkg/later"),x.import("no"));',
+    );
+
+    expect(chunk.outside).toEqual(["pkg/effect", "pkg/store", "pkg/view", "react"]);
+  });
+
+  test("names no package only a text of the chunk imports", () => {
+    const chunk = read(
+      'import{a}from"react";var b=`import { z } from "zod"`,c=\'import"pkg/effect"\';a(b,c);export{b as code};',
+    );
+
+    expect(chunk.outside).toEqual(["react"]);
   });
 
   test("names the chunk a Windows path loads with its backslashes as they are", () => {
@@ -46,19 +61,18 @@ describe("BundledChunk", () => {
     expect(chunk.exports).toEqual([{ imported: "d", local: "d" }]);
   });
 
-  test("removes Bun's table of lazy chunks and names the helper it calls", () => {
+  test("removes Bun's table of lazy chunks", () => {
     const chunk = read(
       'import{p as $l}from"./r.js";$l(import.meta.url,["ab12","cd34"],[["./ab12.js",1],["./cd34.js"]],0);var d=1;',
     );
 
-    expect(chunk.preloadTable).toBe("$l");
     expect(chunk.code).toBe("var d=1;");
   });
 
   test("gives up at once on a long table that never ends", () => {
     const source = `$l(import.meta.url,["a"],[${"[] ".repeat(5_000)}`;
 
-    expect(cpuMsOf(() => expect(read(source).preloadTable).toBeNull())).toBeLessThan(1_000);
+    expect(cpuMsOf(() => expect(read(source).code).toBe(source.trim()))).toBeLessThan(1_000);
   });
 
   test("leaves a lazy import and text that only looks like an import where they are", () => {

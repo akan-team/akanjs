@@ -16,7 +16,7 @@ const escapeRichParams = (param: { [key: string]: string | number } | undefined)
   Object.fromEntries(
     Object.entries(param ?? {}).map(([key, value]) => [
       key,
-      String(value).replace(/[&<>"']/g, (char) => htmlEntities[char] ?? char),
+      typeof value === "number" ? value : String(value).replace(/[&<>"']/g, (char) => htmlEntities[char] ?? char),
     ]),
   );
 

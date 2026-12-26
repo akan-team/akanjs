@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package mac-package windows-package gates host-bound packages-macos docker-image native-vectors advisories native-compile
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -147,80 +147,6 @@ jobs:
       # --host: a runner missing a package fails here instead of building the container that stands in for one.
       - run: bun run testDesktopE2e --host
         timeout-minutes: 50
-
-  deb-package:
-    name: A Debian package on Debian and Ubuntu
-    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' deb-package ') }}
-    # The app needs the C library it was built with: this image's is older than Debian 12's.
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - name: Install what a Linux desktop build links
-        run: |
-          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
-          sudo apt-get update
-          sudo xargs -a infra/test/desktop/packages.txt apt-get install -y --no-install-recommends
-        timeout-minutes: 15
-      - name: What the build writes, read by Debian's own tool
-        run: bun test --isolate ./packages/cli/test/linux-deb.test.ts
-        working-directory: pkgs/@akanjs/native
-        timeout-minutes: 5
-      - run: bun infra/test/runDebPackage.ts
-        timeout-minutes: 35
-
-  mac-package:
-    name: A Mac package in /Applications
-    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' mac-package ') }}
-    # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: rustup toolchain install --no-self-update
-        working-directory: pkgs/@akanjs/native/native/desktop
-        timeout-minutes: 5
-      - run: bun infra/test/runMacPackage.ts
-        timeout-minutes: 30
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ failure() }}
-        with:
-          name: mac-package-crash-reports
-          path: ~/Library/Logs/DiagnosticReports/
-          if-no-files-found: ignore
-
-  # A certificate made on the runner and trusted by it alone signs the package. One is a Windows that people use, the
-  # other has the CPU they have.
-  windows-package:
-    name: A Windows package installed and removed (${{ matrix.system }})
-    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' windows-package ') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - system: Windows 11, arm64
-            os: windows-11-arm
-          - system: Windows Server, x64
-            os: windows-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - run: rustup toolchain install --no-self-update
-        working-directory: pkgs/@akanjs/native/native/desktop
-        timeout-minutes: 10
-      - run: bun infra/test/runWindowsPackage.ts
-        timeout-minutes: 50
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: windows-package-${{ matrix.os }}
-          path: ${{ runner.temp }}/windows-package/
-          retention-days: 7
-          if-no-files-found: ignore
 
   gates:
     name: Type, scaling and heap gates
@@ -426,6 +352,115 @@ jobs:
         working-directory: pkgs/@akanjs/native/native/desktop
         timeout-minutes: 30
 
+  # The sample app is built, started and asks every plugin what it does on this system. What a check needs and a hosted
+  # machine lacks comes from scripts/hosted/fixtures.
+  native-selftest:
+    name: The sample app tests itself (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-selftest ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            os: ubuntu-latest
+          - system: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what the Linux shell links and a desktop session has
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo xargs -a scripts/hosted/packages.txt apt-get install -y --no-install-recommends
+        timeout-minutes: 15
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - run: bun scripts/hosted/selftest.ts
+        timeout-minutes: 40
+
+  deb-package:
+    name: A Debian package on Debian and Ubuntu
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' deb-package ') }}
+    # The app needs the C library it was built with: this image's is older than Debian 12's.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what a Linux desktop build links
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo xargs -a infra/test/desktop/packages.txt apt-get install -y --no-install-recommends
+        timeout-minutes: 15
+      - name: What the build writes, read by Debian's own tool
+        run: bun test --isolate ./packages/cli/test/linux-deb.test.ts
+        working-directory: pkgs/@akanjs/native
+        timeout-minutes: 5
+      - run: bun infra/test/runDebPackage.ts
+        timeout-minutes: 35
+
+  mac-package:
+    name: A Mac package in /Applications
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' mac-package ') }}
+    # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - run: bun infra/test/runMacPackage.ts
+        timeout-minutes: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: mac-package-crash-reports
+          path: ~/Library/Logs/DiagnosticReports/
+          if-no-files-found: ignore
+
+  # A certificate made on the runner and trusted by it alone signs the package. One is a Windows that people use, the
+  # other has the CPU they have.
+  windows-package:
+    name: A Windows package installed and removed (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' windows-package ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows 11, arm64
+            os: windows-11-arm
+          - system: Windows Server, x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 10
+      - run: bun infra/test/runWindowsPackage.ts
+        timeout-minutes: 50
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-package-${{ matrix.os }}
+          path: ${{ runner.temp }}/windows-package/
+          retention-days: 7
+          if-no-files-found: ignore
+
   report:
     name: Open or close the failure issue
     needs:
@@ -434,9 +469,6 @@ jobs:
       - browser-e2e
       - random-plans
       - desktop-e2e
-      - deb-package
-      - mac-package
-      - windows-package
       - gates
       - host-bound
       - packages-macos
@@ -444,6 +476,10 @@ jobs:
       - native-vectors
       - advisories
       - native-compile
+      - native-selftest
+      - deb-package
+      - mac-package
+      - windows-package
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

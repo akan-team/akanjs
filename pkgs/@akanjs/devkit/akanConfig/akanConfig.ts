@@ -5,6 +5,7 @@ import type { AkanPlugin, AkanPreviewConfig } from "akanjs";
 import { DatabaseModes, normalizeRoutePrefix } from "akanjs/base";
 import { type AkanI18nConfig, resolveAkanI18nConfig, trimSlashes } from "akanjs/common";
 import type { AkanImageConfig } from "akanjs/server/buildContract";
+import { FetchCap } from "akanjs/server/lifecycle/fetchCap";
 import type { App, Lib } from "../command";
 import { akanjsFileOf } from "../workspace/akanjsFile";
 import { DevEnv } from "../workspace/devEnv";
@@ -482,6 +483,7 @@ export class AkanAppConfig implements AppConfigResult {
       // The web env matches what was built (a deployment can only narrow it).
       ...(this.web.ssr ? {} : { AKAN_SSR: "false" }),
       ...(this.web.csr ? {} : { AKAN_CSR: "false" }),
+      [FetchCap.key]: String(FetchCap.most),
     };
   }
   //? An image runs where the build cannot see, and AKAN_PUBLIC_ENV=local turns off its rate limits and boot checks there.

@@ -2,6 +2,7 @@
 import {
   BreakpointWatch,
   debugFrame,
+  type Location,
   RouteDefinition,
   router,
   type RouteRender,
@@ -29,10 +30,13 @@ import { isServerSwitched } from "../fetch/client/serverSwitched";
 import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
+import { CsrHead } from "./CsrHead";
+import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { RenderFailure } from "./RenderFailure";
+import { askerOfNow, staysDrawn } from "./staysDrawn";
 import { useFetch } from "./useFetch";
 import { usePageActivity } from "./usePageActivity";
 import { useShownFailure } from "./useShownFailure";
@@ -67,8 +71,14 @@ interface RenderedRoute {
   failure: { error: unknown } | null;
   /** What the run before it failed with, the line gone: the notice stays up while this one tries by itself. */
   retried: RenderedRoute["failure"];
-  /** It draws again what the layer already shows, so a line that fails it leaves that on screen. */
+  /** It draws again what the layer already shows. */
   isRedraw: boolean;
+  /** It failed in a way that says nothing of the page, so a redraw leaves on screen what the layer shows. */
+  leavesDrawn: boolean;
+  /** It is on screen in place of a later run that failed. */
+  wasKept: boolean;
+  /** The account the run asked as, and the server it asked. */
+  asker: string;
   isDrawn: boolean;
   /** Asked after the layer's last run was refused, so it draws nothing until its own answer arrives. */
   afterRefusal: boolean;
@@ -201,6 +211,11 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   });
   const isDrawnInFront = activity === "current" && routeRender?.kind === "page" && !isLoading && !isRefusedHere;
   useEffect(() => (isDrawnInFront ? RedirectCircle.drawn() : undefined), [isDrawnInFront, locationId]);
+  useEffect(
+    () => (isDrawnInFront && location ? CsrHead.follow(location, renderPath) : undefined),
+    //? An async page is run again by a refresh, and its heads are asked with it, once its guards have let it in.
+    [isDrawnInFront, locationId, isAsyncRender ? 0 : refresh.epoch, location?.pathRoute.renderPage],
+  );
   if (!routeRender) return null;
   if (isUndrawn) return Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params));
   if (isSyncDrawn) return createElement(routeRender.render as never, { children, params, searchParams } as never);
@@ -288,7 +303,7 @@ interface LayerRunInput {
   path: string;
   refreshEpoch: number;
   /** The stack entry the layer draws; the root layouts, drawn outside any, have none. */
-  location: { entryId?: string } | null;
+  location: Location | null;
   /** Whether the layer still shows the location this run asked for, on screen or drawn ahead. */
   isShown: () => boolean;
   isOnScreen: () => boolean;
@@ -314,6 +329,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   let refusedAt: string | null = null;
   let admittedKey: string | null = null;
   let hasLeft = false;
+  //? Set by the render alone: a guard that broke has let nobody in, so it takes the page away.
+  let hasBroken = false;
   let settleDecided = () => {};
   const decided = new Promise<void>((resolve) => {
     settleDecided = resolve;
@@ -330,11 +347,12 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       input.renderPath,
       () => routeRender.render({ children: layerOutlet, params, searchParams } as never) ?? null,
     );
-  const drawInStack = ({ entryId }: { entryId?: string }) => {
+  const drawInStack = (location: Location) => {
     if (RedirectCircle.ends()) return Promise.reject(CsrGuards.circleAt(input.path));
     const layout = routeRender.kind === "page" ? undefined : routeRender.render;
     const departure = new CsrDeparture({ entryId, layout, isOnScreen: input.isOnScreen });
     const drawn = departure.call(drawAsync);
+    if (!layout && !departure.hasSentOn) CsrHead.ask(location, input.renderPath);
     if (!isThenable(drawn)) return drawn;
     //? A page that may have sent the visitor on and answered with nothing has nothing to draw where they stay: it is
     //? asked again.
@@ -354,7 +372,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
         if (!run.owned && input.isOnScreen()) throw error;
         await input.above();
         const end = await endOf(false);
-        if (end === "here" && !isServerSwitched(error)) throw error;
+        hasBroken = end === "here" && !isServerSwitched(error);
+        if (hasBroken) throw error;
         if (end !== "left") return await passOver();
         hasLeft = true;
         return null;
@@ -374,6 +393,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       },
       (error: unknown) => {
         if (isServerSwitched(error)) return passOver();
+        hasBroken = true;
         throw error;
       },
     );
@@ -413,6 +433,9 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     failure: null,
     retried: null,
     isRedraw: false,
+    leavesDrawn: false,
+    wasKept: false,
+    asker: askerOfNow(),
     standing: null,
     isDrawn: !isThenable(result),
     afterRefusal: false,
@@ -437,17 +460,22 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       },
       (error: unknown) => {
         settleDecided();
-        //? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
-        const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
-        if (run.isRedraw && isUnreachable(error)) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
-        else if (run.retried && isUnreachable(error)) Logger.warn(`${layer} is still out of reach: ${String(error)}`);
-        else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
+        run.leavesDrawn = hasBroken ? staysDrawn(error, run.standing?.asker) : isUnreachable(error);
+        logFailure(layer, run, error);
         if (!input.location && router.redirectCount() !== redirectsBefore) return;
         run.failure = { error };
         run.onFailure?.();
       },
     );
   return run;
+}
+
+//? useFetch drops a rejection, so a render that throws would leave its layer blank with nothing in the console.
+function logFailure(layer: string, run: RenderedRoute, error: unknown) {
+  const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  if (run.isRedraw && run.leavesDrawn) Logger.warn(`${layer} stays as it was last drawn: ${String(error)}`);
+  else if (run.retried && isUnreachable(error)) Logger.warn(`${layer} is still out of reach: ${String(error)}`);
+  else if (run.owned) Logger.error(`render of ${layer} failed: ${reason}`);
 }
 
 //? One that settled refused, redirected or failed is left: the layer asks again, as it would have mounted on its own.
@@ -605,8 +633,8 @@ const useOwedRun = (renderedRef: RefObject<RenderedRoute | null>, redraw: () => 
   return line;
 };
 
-//? A run the line fails is owed. One that draws again what the layer shows leaves that on screen; a first one shows the
-//? notice, whose button need not be pressed once the line is back.
+//? A run the line fails is owed, and so is one that broke as it drew again what the layer shows, which stays on screen. A
+//? first one shows the notice, whose button need not be pressed once the line is back.
 function followRun(
   next: RenderedRoute,
   renderedRef: RefObject<RenderedRoute | null>,
@@ -615,17 +643,20 @@ function followRun(
 ) {
   next.onFailure = () => {
     if (renderedRef.current !== next) return;
-    if (isUnreachable(next.failure?.error)) {
+    const isKept = next.isRedraw && next.leavesDrawn;
+    if (isKept) {
       const { refreshEpoch } = next;
-      if (next.isRedraw)
-        renderedRef.current = { ...(next.standing ?? next), failure: null, passedOver: false, refreshEpoch };
-      line.owe();
+      CsrPageErrors.kept(next.failure?.error);
+      const stays = { failure: null, passedOver: false, wasKept: true, refreshEpoch };
+      renderedRef.current = { ...(next.standing ?? next), ...stays };
     }
+    if (isKept || isUnreachable(next.failure?.error)) line.owe();
     redraw();
   };
   next.onPassedOver = next.onFailure;
   void next.decided.then(() => {
     if (next.failure || next.passedOver) return;
+    if (next.standing?.wasKept) CsrPageErrors.renewed();
     next.standing = null;
     line.settle();
   });

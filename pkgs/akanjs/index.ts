@@ -281,6 +281,12 @@ export interface AkanNativeDesktopServerConfig {
   restart?: "forever" | number;
   /** Asks the running server's health route every `intervalMs` (10 s) and restarts it after `failures` (3) missed. */
   watchdog?: boolean | { intervalMs?: number; failures?: number };
+  /**
+   * The server applies the migrations of `script/migration` this computer has not run, before it serves and after a
+   * copy of the database, which an update that is rolled back puts back. Without it none runs there. `true` takes every
+   * migration; `{ from }` records those before that id as applied, for an app that was installed before it had this.
+   */
+  migrate?: boolean | { from: string };
 }
 
 export interface AkanNativeDesktopConfig {
@@ -736,6 +742,10 @@ export interface AppInfo {
   readonly file: FileConventionScanSets;
   /** `script/migration/*.ts` by id, each with its source's sha256. */
   readonly migrations: readonly { id: string; checksum: string }[];
+  /** The texts of `lib/__locale/<lang>.json`, by language and dotted key. */
+  readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** `i18n.defaultLocale` of the app's config. */
+  readonly defaultLocale: string;
   getLibs(): string[];
   getLibInfos(): Map<string, LibInfo>;
   getDatabaseModules(): string[];

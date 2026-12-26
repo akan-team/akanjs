@@ -19,7 +19,7 @@ const HOOKS = {
 async function resources(
   name: string,
   profile: BuildProfile,
-  desktop?: AkanNativeConfig["desktop"],
+  extra: Partial<AkanNativeConfig> = {},
 ): Promise<{ boot: { dev: boolean; unattended?: true }; shell: object }> {
   const dir = join(root, name);
   mkdirSync(join(dir, "web"), { recursive: true });
@@ -28,7 +28,7 @@ async function resources(
     app: { id: "com.akanjs.desktoptest", name: "Desktop Test", version: "1.0.0" },
     web: { dir: "web" },
     shell: { devtools: true },
-    desktop,
+    ...extra,
   };
   const outDir = join(dir, "out");
   mkdirSync(outDir, { recursive: true });
@@ -72,6 +72,18 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("the shell is told of the location when the app lists it, as a permission or as the plugin", async () => {
+    expect((await resources("no-location", "release")).shell).toMatchObject({ location: false });
+    const listed = {
+      "by-permission": { permissions: { location: true } },
+      "by-plugin": { plugins: ["geolocation"] },
+    } as const;
+    for (const [name, extra] of Object.entries(listed))
+      expect((await resources(name, "release", extra as Partial<AkanNativeConfig>)).shell).toMatchObject({
+        location: true,
+      });
+  });
+
   test("a page of a package's app is told that the app does not update itself", () => {
     const file = join(root, "packaged.json");
     const boot = (methods: string[], app: object) => ({
@@ -91,7 +103,7 @@ describe("desktop resources", () => {
 
   test("the page knows an app nobody attends, which asks no question", async () => {
     expect((await resources("attended", "release")).boot).not.toHaveProperty("unattended");
-    expect((await resources("kiosk", "release", { recovery: "reload" })).boot.unattended).toBe(true);
+    expect((await resources("kiosk", "release", { desktop: { recovery: "reload" } })).boot.unattended).toBe(true);
   });
 
   test("devtools in a release build is the inspector alone: the build's environment never makes it a dev build", async () => {

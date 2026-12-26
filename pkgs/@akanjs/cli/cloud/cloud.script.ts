@@ -16,11 +16,12 @@ import {
   UpdatePackFolder,
 } from "@akanjs/devkit/mobile";
 import { Logger } from "akanjs/common";
+import { LibraryRunner } from "../library/library.runner";
 import { PackageScript } from "../package/package.script";
 import { UpdateScript } from "../update/update.script";
 import { CloudRunner, type EnvScope } from "./cloud.runner";
 
-export class CloudScript extends script("cloud", [CloudRunner, UpdateScript, PackageScript]) {
+export class CloudScript extends script("cloud", [CloudRunner, LibraryRunner, UpdateScript, PackageScript]) {
   async login(workspace: Workspace, host?: string | null) {
     await this.cloudRunner.login(await GlobalConfig.hostFor(workspace, host), workspace);
   }
@@ -289,5 +290,14 @@ export class CloudScript extends script("cloud", [CloudRunner, UpdateScript, Pac
     );
     Logger.raw("> Akan version: ");
     await workspace.spawn("akan", ["--version"], { stdio: "inherit" });
+    if (from) await this.#nameLibrariesBehind(workspace, to);
+  }
+  async #nameLibrariesBehind(workspace: Workspace, to: string) {
+    //? The packages have moved by now, so a tag list that cannot be read is no failure of the update.
+    const behind = await this.libraryRunner.librariesBehind(workspace, to).catch(() => []);
+    if (!behind.length) return;
+    const names = behind.map(({ name, version }) => `libs/${name} (${version})`).join(" and ");
+    const commands = behind.map(({ name }) => `\`akan update-library ${name}\``).join(", then ");
+    Logger.rawLog(`Still of an older release: ${names}. Run ${commands} to merge this one in; your edits stay.`);
   }
 }

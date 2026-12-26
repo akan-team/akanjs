@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { Redis } from "ioredis";
 import { ConformanceEnv } from "../../test/conformance";
 import { BullQueue } from "./queue.adaptor";
@@ -6,6 +7,18 @@ import { SolidQueue } from "./solidQueue.adaptor";
 import { getSolidConfig } from "./solidSqlite";
 
 export type QueueKind = "solid" | "bull";
+
+/** One place both instances of a test meet: a SQLite file for Solid, a key prefix on the shared Redis for bullmq. */
+export const newBackend = async (kind: QueueKind) => {
+  if (kind === "solid") {
+    const { dir, remove } = await ConformanceEnv.tempDir("akan-queue");
+    return { location: path.join(dir, "queue.db"), remove };
+  }
+  return {
+    location: ConformanceEnv.uniqueName("queue-conformance").replaceAll("_", "-"),
+    remove: async () => undefined,
+  };
+};
 
 export interface OpenedQueue {
   queue: SolidQueue | BullQueue;

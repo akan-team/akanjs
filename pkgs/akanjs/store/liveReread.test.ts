@@ -5,7 +5,7 @@ import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import type { LiveEventPayload, SerializedSignal } from "akanjs/signal";
 import { LiveReread } from "./liveReread";
-import { SliceRequest } from "./SliceRequest";
+import { ReadOrder } from "./ReadOrder";
 import { store } from "./store";
 import { setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -429,15 +429,23 @@ describe("the wait before a live list is read again", () => {
   const rereadOf = (slowMs = 0) => {
     const readsAt: number[] = [];
     const start = Date.now();
-    const requests = new SliceRequest();
+    const order = new ReadOrder();
+    const server = { isRefusing: false };
     const read = async () => {
-      const begun = requests.begin();
+      const begun = order.begin();
       readsAt.push(Date.now() - start);
       if (slowMs) await new Promise((resolve) => setTimeout(resolve, slowMs));
-      requests.landed(begun);
+      if (!server.isRefusing) order.landed(begun);
     };
-    const target = { read, begun: () => requests.begun, hasReadSince: (begun: number) => requests.hasReadSince(begun) };
-    return { again: new LiveReread({ ...target, isLoading: () => false }), readsAt };
+    return { again: new LiveReread({ read, order, isLoading: () => false }), order, readsAt, server };
+  };
+  const readsWhileBusy = async ({ again, readsAt }: ReturnType<typeof rereadOf>, ms: number) => {
+    const before = readsAt.length;
+    for (let at = 0; at < ms; at += 500) {
+      again.ask();
+      await pass(500);
+    }
+    return readsAt.length - before;
   };
   const readsOf = async (count: number, viewers?: number) => {
     const pages = Array.from({ length: count }, () => rereadOf());
@@ -488,5 +496,23 @@ describe("the wait before a live list is read again", () => {
     const gaps = readsAt.slice(1).map((at, idx) => at - (readsAt[idx] ?? 0) - slowMs);
     expect(gaps.length).toBeGreaterThan(2);
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(2_000);
+  });
+
+  test("grows to a minute while no read brings anything, and is short again once one does", async () => {
+    random.mockReturnValue(0);
+    const page = rereadOf();
+    page.server.isRefusing = true;
+    expect(await readsWhileBusy(page, 600_000)).toBeLessThanOrEqual(15);
+    page.server.isRefusing = false;
+    page.order.landed(page.order.begin());
+    expect(await readsWhileBusy(page, 60_000)).toBeGreaterThanOrEqual(10);
+  });
+
+  test("grows with the time a server takes to answer", async () => {
+    random.mockReturnValue(0);
+    const quick = await readsWhileBusy(rereadOf(100), 120_000);
+    const slow = await readsWhileBusy(rereadOf(3_000), 120_000);
+    expect(quick).toBeGreaterThanOrEqual(20);
+    expect(slow).toBeLessThanOrEqual(10);
   });
 });

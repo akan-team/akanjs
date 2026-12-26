@@ -79,6 +79,48 @@ describe("CsrChunks", () => {
     expect(await holding(shop, '"row"')).toBe(false);
   });
 
+  test("has each chunk ask for the files a late one needs beyond what the document starts with", async () => {
+    const root = await makeTempRoot();
+    const out = path.join(root, "csr");
+    const both = 'import { started } from "./started";\nimport { shared } from "./shared";\n';
+    await write(path.join(root, "index.html"), page("index.ts"));
+    await write(path.join(root, "started.ts"), 'export const started = () => "started";\n');
+    await write(path.join(root, "shared.ts"), 'export const shared = () => "shared";\n');
+    await write(path.join(root, "one.ts"), `${both}export default () => "one " + started() + shared();\n`);
+    await write(path.join(root, "two.ts"), `${both}export default () => "two " + started() + shared();\n`);
+    await write(
+      path.join(root, "index.ts"),
+      'import { started } from "./started";\nglobalThis.pages = { one: () => import("./one"), two: () => import("./two"), started };\n',
+    );
+    await Bun.build({
+      ...CsrChunks.bundleOptions,
+      entrypoints: [path.join(root, "index.html")],
+      root,
+      outdir: out,
+      target: "browser",
+      minify: true,
+    });
+    await CsrChunks.writeLateImports(out);
+    const script = path.join(root, "run.js");
+    await write(
+      script,
+      `const [entry] = ${JSON.stringify(await Bun.file(path.join(out, "index.html")).text())}.match(/_akan\\/csr\\/[a-z0-9]+\\.js/);
+      await import(${JSON.stringify(`${out}/`)} + entry);
+      const said = [(await pages.one()).default()];
+      globalThis.__AKAN_LATE__ = async (chunk, rows, file, load) => {
+        const [, ...needs] = rows.find(([late]) => late === file);
+        said.push(...needs.map((index) => rows[index][0]));
+        return await load();
+      };
+      said.push((await pages.two()).default());
+      console.log(JSON.stringify(said));`,
+    );
+    const [one, shared, two, ...more] = await Bun.$`${process.execPath} ${script}`.json();
+
+    expect([one, two, more]).toEqual(["one startedshared", "two startedshared", []]);
+    expect(await Bun.file(path.join(out, "_akan/csr", shared)).text()).toContain('"shared"');
+  });
+
   test("marks the tags that load a chunk for a response's nonce, and no other tag", async () => {
     const { out } = await buildTwoPages();
     const built = await Bun.file(path.join(out, "index.html")).text();

@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { beforeAll, describe, expect, mock, test } from "bun:test";
 import { enumOf } from "akanjs/base";
-import { act, type ReactNode, useState } from "react";
+import { act, type ReactNode, useCallback, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { allByRole, byRole, mountAsync, setTestEnv, waitFor } from "./testHelpers.fixture";
@@ -468,6 +468,31 @@ describe("Select opened with a key", () => {
     } finally {
       Element.prototype.scrollIntoView = scrollIntoView;
     }
+  });
+
+  test("an arrow draws the two rows it moves between, and a pick is made on what is chosen by then", async () => {
+    let drawn: unknown[] = [];
+    const Picked = () => {
+      const [value, setValue] = useState<string[]>([]);
+      const renderOption = useCallback((option: string) => {
+        drawn.push(option);
+        return option;
+      }, []);
+      return (
+        <Select<string, true> multiple value={value} options={many} onChange={setValue} renderOption={renderOption} />
+      );
+    };
+    const { container, unmount } = await hydrateOpen(<Picked />);
+    await press(container, "ArrowDown");
+    drawn = [];
+    await press(container, "ArrowDown");
+    expect(drawn).toEqual(["c0", "c1"]);
+    drawn = [];
+    await click(rowsOf()[4]?.firstElementChild ?? undefined);
+    await click(rowsOf()[7]?.firstElementChild ?? undefined);
+    expect(drawn.length).toBeLessThan(6);
+    expect(rowsOf().flatMap((row, idx) => (row.querySelector('[aria-selected="true"]') ? [idx] : []))).toEqual([4, 7]);
+    unmount();
   });
 
   test("goes to the option whose name is typed, and one letter again and again walks them", async () => {
