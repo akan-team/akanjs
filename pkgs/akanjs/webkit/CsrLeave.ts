@@ -73,6 +73,11 @@ export class CsrLeave {
     return idx === this.#idx && locations[idx].entryId === this.#page.entryId;
   }
 
+  /** Whether it is the address of the page just left, asked for as the browser's own back landed on another. */
+  hasLeft(target: Location, location: Location, options: RouteOptions | undefined): boolean {
+    return !!options?.shallow && isSamePath(target, this.#page) && !isSamePath(target, location);
+  }
+
   /** Whether a move is made only once this has landed: it is to the page being left or the one under it, or of the latter. */
   holds(history: History, target: Location, options: RouteOptions | undefined, isPressed: boolean): boolean {
     const asker = RouteRun.askerOf(options);

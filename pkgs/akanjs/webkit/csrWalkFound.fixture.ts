@@ -510,4 +510,17 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 10, does: "browserBack" },
     ],
   },
+  "an address written as the browser's own back lands on another page": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "none", cache: true, stackOn: "/b", cleansMs: 0 },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/c" },
+      { after: "rest", does: "replace", to: "/c?q=1" },
+      { after: 0, does: "browserBack" },
+    ],
+  },
 };
