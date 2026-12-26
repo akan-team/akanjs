@@ -1,17 +1,9 @@
-import type { WebAppManifest } from "../../client/csrTypes";
 import { sharedFilesField, sharedFilesPath } from "../../common/sharedFilesPath";
 import { shareTargetParams } from "../../common/shareTargetParams";
 
-const DEFAULT_MAX_FILES = 10;
 const MAX_WAITING = 100;
 const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_TEXT = 1_000_000;
-
-interface FilesTarget {
-  action: string;
-  params: { files: { accept: string[] }[] };
-  maxFiles?: number;
-}
 
 /**
  * Files shared to an installed web app arrive as a form post, which only a service worker can take without sending
@@ -83,7 +75,6 @@ export class SharedFilesWorker {
   });
 })();
 `;
-  static readonly #version = Bun.hash(SharedFilesWorker.script).toString(36);
   static readonly #headers = {
     "Content-Type": "text/javascript; charset=utf-8",
     "Cache-Control": "no-cache",
@@ -106,29 +97,5 @@ export class SharedFilesWorker {
       status: 303,
       headers: { Location: `${page ? `../../${page}` : "../"}${url.search}`, "Cache-Control": "no-store" },
     });
-  }
-
-  /**
-   * The script a page registers the worker with, null without a share target for files. Only an installed app is
-   * offered in a share sheet, so a tab gets no worker, and other sites nothing to post to.
-   */
-  static registration({ shareTarget }: WebAppManifest): string | null {
-    if (!SharedFilesWorker.#isFilesTarget(shareTarget)) return null;
-    const { action, params, maxFiles = DEFAULT_MAX_FILES } = shareTarget;
-    const scope = action.split("?")[0] ?? action;
-    const rules = new URLSearchParams([
-      ...params.files.flatMap(({ accept }) => accept.map((type) => ["type", type])),
-      ["max", String(maxFiles)],
-      ["v", SharedFilesWorker.#version],
-    ]);
-    const [script, options] = [`${scope}.js?${rules}`, { scope }].map((value) =>
-      JSON.stringify(value).replaceAll("<", "\\u003c"),
-    );
-    return `addEventListener("load",()=>{const take=()=>navigator.serviceWorker?.register(${script},${options}).catch(()=>{});matchMedia("(display-mode: browser)").matches?addEventListener("appinstalled",take):take()})`;
-  }
-
-  static #isFilesTarget(target: unknown): target is FilesTarget {
-    const { action, params } = (target ?? {}) as Partial<FilesTarget>;
-    return typeof action === "string" && SharedFilesWorker.isShare(action.split("?")[0] ?? "") && !!params?.files;
   }
 }

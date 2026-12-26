@@ -6,9 +6,9 @@ import { RouteHead } from "../../client/route/RouteHead";
 import { ViewportMeta } from "../../client/viewportMeta";
 import { webManifestHref } from "../../client/webManifest";
 import { routeParts } from "../../common/routeConvention";
-import { ScriptPolicy } from "../scriptPolicy";
 import { localeAlternatePaths } from "../shared/localeAlternates";
-import { SharedFilesWorker } from "../web/sharedFilesWorker";
+import { scriptHash } from "../shared/scriptHash";
+import { SharedFilesRegistration } from "../shared/sharedFilesRegistration";
 import { PreviewUrls } from "./previewUrls";
 import type { RouteHeadSnapshots } from "./rscPatchPlanner";
 import { AkanRouteHeadReference } from "./rscSegmentOutletReference";
@@ -57,9 +57,9 @@ export class RscDocumentHead {
     //? The basePath the URL shows; one a host maps to (x-base-path) is not in the path, and the server reads it there.
     const basePath = getBasePathFromPathname(url.pathname, { basePaths: this.#basePaths, i18n: this.#i18n });
     const link = <link key="manifest" rel="manifest" href={webManifestHref(basePath)} />;
-    const register = SharedFilesWorker.registration(manifest);
+    const register = SharedFilesRegistration.scriptOf(manifest);
     if (!register) return link;
-    addRequestScriptHashes([ScriptPolicy.hashOf(register)]);
+    addRequestScriptHashes([scriptHash(register)]);
     return (
       <>
         {link}

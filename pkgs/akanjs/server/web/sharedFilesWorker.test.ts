@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { shareTarget, toManifestJson } from "akanjs/client";
 import { incoming } from "akanjs/client/native/incoming";
+import { SharedFilesRegistration } from "../shared/sharedFilesRegistration";
 import { SharedFilesWorker } from "./sharedFilesWorker";
 
 interface Kept {
@@ -65,7 +66,7 @@ afterEach(() => {
 /** The worker as the registration of `target` starts it; null: it leaves the request to the network. */
 const workerOf = ({ action }: { action: string }) => {
   const [, script = ""] =
-    /register\(("[^"]*")/.exec(SharedFilesWorker.registration({ shareTarget: target }) ?? "") ?? [];
+    /register\(("[^"]*")/.exec(SharedFilesRegistration.scriptOf({ shareTarget: target }) ?? "") ?? [];
   const handlers = new Map<string, (event: object) => void>();
   new Function("location", "registration", "addEventListener", "skipWaiting", SharedFilesWorker.script)(
     new URL(JSON.parse(script) as string, page),
@@ -116,15 +117,19 @@ test("a manifest takes files by a post to a path under the page, and text alone 
   expect(shareTarget("/incoming", { files: [] })).toMatchObject({ action: "/incoming", method: "GET" });
 });
 
+test("the version a page names is the script's: a browser that has the worker takes a changed one with the next page", () => {
+  expect(SharedFilesRegistration.version).toBe(Bun.hash(SharedFilesWorker.script).toString(36));
+});
+
 test("a page registers the worker for that path alone, and only for a target of ours that takes files", () => {
-  const script = SharedFilesWorker.registration({ shareTarget: target });
+  const script = SharedFilesRegistration.scriptOf({ shareTarget: target });
   expect(script).toContain('register("/en/incoming/_akan/share.js?type=image%2F*&type=application%2Fpdf&max=2&v=');
   expect(script).toContain('{"scope":"/en/incoming/_akan/share"}');
-  expect(SharedFilesWorker.registration({})).toBeNull();
-  expect(SharedFilesWorker.registration({ shareTarget: shareTarget("/incoming") })).toBeNull();
-  expect(SharedFilesWorker.registration({ shareTarget: { ...target, action: "/api/take" } })).toBeNull();
+  expect(SharedFilesRegistration.scriptOf({})).toBeNull();
+  expect(SharedFilesRegistration.scriptOf({ shareTarget: shareTarget("/incoming") })).toBeNull();
+  expect(SharedFilesRegistration.scriptOf({ shareTarget: { ...target, action: "/api/take" } })).toBeNull();
   expect(
-    SharedFilesWorker.registration({ shareTarget: { ...target, action: "/</script>/_akan/share" } }),
+    SharedFilesRegistration.scriptOf({ shareTarget: { ...target, action: "/</script>/_akan/share" } }),
   ).not.toContain("</script>");
 });
 
