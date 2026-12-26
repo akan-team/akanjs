@@ -605,7 +605,7 @@ export default page()
       {
         name: ["SQLITE_CONSTRAINT_UNIQUE", "23505"],
         desc: l.trans({
-          en: '`AkanError.is(error, "duplicateKey")`. No type error shows it, so search for both words. A `DuplicateKeyError` names its `index` and `fields`, never the value.',
+          en: '`AkanError.is(error, "duplicateKey")`; search for both words. It names its `index` and `fields`, never the value.',
           ko: '`AkanError.is(error, "duplicateKey")`를 씁니다. 타입 검사로는 드러나지 않으니 두 낱말을 검색합니다. `DuplicateKeyError`에 `index`와 `fields`가 있고 값은 없습니다.',
         }),
       },
