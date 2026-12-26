@@ -37,6 +37,8 @@ export interface SearchQuery {
   scopes?: readonly (readonly string[])[];
   /** Whether the mirror is known to hold each live row of the model and no other. */
   isWhole?: boolean;
+  /** Whether `scopes` and the text are all the filter asks. */
+  isAll?: boolean;
 }
 
 /** What differs between fts5 and Postgres; `SearchIndex` owns the rest (disabled marker, hashes, claims, backfill). */
