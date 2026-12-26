@@ -5,25 +5,13 @@ import { AkanError } from "akanjs/base";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
 import type { BullQueue } from "./queue.adaptor";
-import { openQueue, type QueueKind } from "./queue.conformance.fixture";
+import { newBackend, openQueue, type QueueKind } from "./queue.conformance.fixture";
 import { SolidQueue } from "./solidQueue.adaptor";
 
 // Solid's answers are the contract, except where `PLAN.md` decided otherwise (D9: priority reads the way bullmq reads
 // it). A known divergence is `test.failingIf(<kind>)` with its id from `local/database-modes/01-multiple-redis.md`.
 
 const instanceEntry = path.join(import.meta.dir, "queue.conformance.instance.ts");
-
-/** One place both instances of a test meet: a SQLite file for Solid, a key prefix on the shared Redis for bullmq. */
-const newBackend = async (kind: QueueKind) => {
-  if (kind === "solid") {
-    const { dir, remove } = await ConformanceEnv.tempDir("akan-queue");
-    return { location: path.join(dir, "queue.db"), remove };
-  }
-  return {
-    location: ConformanceEnv.uniqueName("queue-conformance").replaceAll("_", "-"),
-    remove: async () => undefined,
-  };
-};
 
 /** Has another process take the next "mail" job and kills it while the job runs, as a container out of memory is. */
 const killedMidRun = async (kind: QueueKind, location: string, leaseMs: number) => {
