@@ -515,6 +515,13 @@ const nativeFields = [
     ko: "`--package msix`가 쓰는 Partner Center의 Identity/Name과 Publisher입니다. 나중에 바꾸면 Windows가 다른 앱으로 봅니다.",
   },
   {
+    key: "desktop.provisioningProfile",
+    type: "string",
+    default: "none",
+    en: "The Mac app's provisioning profile, for a build with `--sign`. Entitlements outside com.apple.security need one.",
+    ko: "Mac 앱의 프로비저닝 프로파일이며 `--sign`으로 만든 빌드에 실립니다. com.apple.security에 속하지 않는 entitlement에 필요합니다.",
+  },
+  {
     key: "desktop.externalView.allowOrigins",
     type: "string[]",
     default: "[]",

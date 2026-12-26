@@ -150,6 +150,7 @@ export interface AkanNativeConfig {
             };
         };
         bin?: string;
+        provisioningProfile?: string;
         dmg?: DmgConfig;
     };
     icon?: string | {

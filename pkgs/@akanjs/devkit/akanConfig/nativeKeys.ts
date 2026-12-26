@@ -48,6 +48,7 @@ export const nativeKeys = {
     "publisher",
     "msix",
     "entitlements",
+    "provisioningProfile",
     "infoPlist",
     "dmg",
     "externalView",

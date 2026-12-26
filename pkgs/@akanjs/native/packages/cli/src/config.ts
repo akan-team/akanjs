@@ -217,6 +217,7 @@ export interface AkanNativeConfig {
       /**
        * Entitlements of the main executable, over the hardened runtime's (allow-jit, allow-unsigned-executable-memory)
        * and those the usage texts ask for (the camera's, the microphone's). Read when the app is signed with a team.
+       * One outside com.apple.security needs desktop.provisioningProfile, which must allow it.
        */
       entitlements?: Record<string, NativeValue>;
       /** Info.plist entries, such as usage texts in the app's language. Keys akan-native owns cannot be set. */
@@ -412,6 +413,12 @@ export interface AkanNativeConfig {
      * macOS builds sign every Mach-O file in it.
      */
     bin?: string;
+    /**
+     * macOS: the app's provisioning profile (.provisionprofile), relative to the app folder. A build signed with a
+     * Developer ID or an Apple Development certificate carries it, and says who the app is with the app id and team it
+     * allows; an entitlement of the app outside com.apple.security needs one. Any other build leaves it out.
+     */
+    provisioningProfile?: string;
     /**
      * macOS: the Finder window the disk image (`--installer`, API `macos.dmg`) opens in: no toolbar, sidebar or status
      * bar, the app's and the Applications link's icons on a background, and the app's icon on the mounted disk. Without
