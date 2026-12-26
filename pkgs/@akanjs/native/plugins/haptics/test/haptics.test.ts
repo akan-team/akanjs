@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
+import { fakeHost } from "../../menu/test/fake-host.ts";
+import manifest from "../native-plugin.json";
+import desktop from "../src/desktop.ts";
 import { haptics } from "../src/index.ts";
 
 let host: MockHost | null = null;
@@ -82,8 +86,42 @@ describe("native hosts", () => {
     expect(seen).toEqual([{ style: "rigid" }, { type: "warning" }, null, { duration: 50 }]);
   });
 
-  test("macOS has no implementation (desktop: null)", async () => {
-    host = installMockHost({ platform: "macos", plugins: {} });
+  test("macOS plays the trackpad's three patterns", async () => {
+    const trackpad = fakeHost(desktop);
+    const played = async (method: string, args?: unknown) => {
+      trackpad.shell.length = 0;
+      expect(await trackpad.call(method, args)).toMatchObject({ ok: true });
+      expect(trackpad.shell.map((s) => s.op)).toEqual(["haptics.perform"]);
+      return trackpad.shell[0]?.args?.pattern;
+    };
+    const styles = ["light", "soft", "medium", "rigid", "heavy"];
+    const impacts: unknown[] = [await played("impact")];
+    for (const style of styles) impacts.push(await played("impact", { style }));
+    expect(impacts).toEqual([0, 1, 1, 0, 0, 2]);
+    const outcomes: unknown[] = [];
+    for (const type of ["success", "warning", "error"]) outcomes.push(await played("notification", { type }));
+    expect(outcomes).toEqual([0, 2, 2]);
+    expect(await played("selection")).toBe(1);
+    trackpad.shell.length = 0;
+    expect(await trackpad.call("impact", { style: "huge" })).toMatchObject({ error: { code: "INVALID_ARGS" } });
+    expect(await trackpad.call("notification", { type: 1 })).toMatchObject({ error: { code: "INVALID_ARGS" } });
+    expect(trackpad.shell).toEqual([]);
+  });
+
+  test("a trackpad has no plain vibration, and Windows and Linux have no haptics", async () => {
+    const plugin = { spec: "haptics", dir: `${import.meta.dir}/..`, manifest: manifest as never };
+    const macos = pluginDecls([plugin], "macos");
+    expect(macos).toEqual({ haptics: { methods: ["impact", "notification", "selection"], events: [] } });
+    for (const platform of ["windows", "linux"] as const) expect(pluginDecls([plugin], platform)).toEqual({});
+
+    host = installMockHost({
+      platform: "macos",
+      plugins: { haptics: { methods: { impact: () => null, notification: () => null, selection: () => null } } },
+    });
+    expect([haptics.isSupported("impact"), haptics.isSupported("vibrate")]).toEqual([true, false]);
+    expect(isAkanNativeError(await haptics.vibrate().catch((e) => e), "UNSUPPORTED")).toBe(true);
+    host.uninstall();
+    host = installMockHost({ platform: "windows", plugins: {} });
     expect(haptics.isSupported("impact")).toBe(false);
     expect(isAkanNativeError(await haptics.impact().catch((e) => e), "UNSUPPORTED")).toBe(true);
   });
