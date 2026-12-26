@@ -32,6 +32,7 @@ import { StartGuard } from "./lifecycle/startGuard";
 import { ServerLogging } from "./logging/serverLogging";
 import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
 import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
+import { McpSettings } from "./mcp/mcpSettings";
 import { statementMetrics } from "./metrics/statementMetrics";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
@@ -220,22 +221,7 @@ export class AkanServer {
   }
   setMcp(mcp: boolean | McpServerOption = true) {
     assertStopped(this.status, "MCP config");
-    // An object without `enabled` only configures the surface, and the env switch can only narrow.
-    const requested = typeof mcp === "boolean" ? mcp : (mcp.enabled ?? this.mcp);
-    this.mcp = requested && McpServerEnv.enabled();
-    if (typeof mcp === "boolean") return this;
-    const { enabled: _enabled, readOnly, auth, excludeSignals, excludeEndpoints, shelves, ...rest } = mcp;
-    if (readOnly !== undefined) this.mcpReadOnly = readOnly;
-    if (auth) this.mcpAuth = { ...this.mcpAuth, ...ServerConfig.defined(auth) };
-    const added = (current: string[] | undefined, names: string[] | undefined) =>
-      names ? [...new Set([...(current ?? []), ...names])] : current;
-    this.mcpOption = ServerConfig.defined({
-      ...this.mcpOption,
-      ...ServerConfig.defined(rest),
-      excludeSignals: added(this.mcpOption.excludeSignals, excludeSignals),
-      excludeEndpoints: added(this.mcpOption.excludeEndpoints, excludeEndpoints),
-      shelves: shelves ? { ...this.mcpOption.shelves, ...shelves } : this.mcpOption.shelves,
-    });
+    Object.assign(this, McpSettings.merged(this, mcp));
     return this;
   }
   /** The router `/mcp` is served by once routes are built; `null` before, or when MCP is off. */
