@@ -8,6 +8,26 @@ setDefaultTimeout(60_000);
 const isDocument = (path: string) => /^\/en(?:\/|$)/.test(path);
 const isBuilt = (path: string) => path.startsWith("/_akan/");
 
+const isDrawnOnce = async ({ balancer }: TwoSides) => {
+  balancer.to = null;
+  for (let round = 0; round < 8; round += 1) {
+    const asked = balancer.answered.length;
+    const page = await OpenPage.open(`${balancer.origin}/en`);
+    try {
+      await page.untilItAnswers();
+      await page.untilShown("document.querySelectorAll('.parcel').length");
+      const answered = balancer.answered.slice(asked);
+      expect(answered.filter(({ path }) => isDocument(path))).toHaveLength(1);
+      expect(answered.filter(({ path, status }) => isBuilt(path) && status !== 200)).toEqual([]);
+    } finally {
+      page.close();
+    }
+  }
+  const servedBy = (side: SideName) => balancer.answered.filter((one) => isBuilt(one.path) && one.side === side);
+  expect(servedBy("old").length).toBeGreaterThan(0);
+  expect(servedBy("new").length).toBeGreaterThan(0);
+};
+
 //* A deploy of the app alone, behind a balancer that keeps nobody on one server.
 describe.if(TwoSides.areBuilt).each([
   ["servers", "true"],
@@ -23,24 +43,7 @@ describe.if(TwoSides.areBuilt).each([
   afterAll(async () => await sides?.close());
 
   test("a page is drawn once, with its scripts, its styles and its fonts, whoever is asked for them", async () => {
-    const { balancer } = sides;
-    balancer.to = null;
-    for (let round = 0; round < 8; round += 1) {
-      const asked = balancer.answered.length;
-      const page = await OpenPage.open(`${balancer.origin}/en`);
-      try {
-        await page.untilItAnswers();
-        await page.untilShown("document.querySelectorAll('.parcel').length");
-        const answered = balancer.answered.slice(asked);
-        expect(answered.filter(({ path }) => isDocument(path))).toHaveLength(1);
-        expect(answered.filter(({ path, status }) => isBuilt(path) && status !== 200)).toEqual([]);
-      } finally {
-        page.close();
-      }
-    }
-    const servedBy = (side: SideName) => balancer.answered.filter((one) => isBuilt(one.path) && one.side === side);
-    expect(servedBy("old").length).toBeGreaterThan(0);
-    expect(servedBy("new").length).toBeGreaterThan(0);
+    await isDrawnOnce(sides);
   });
 
   //* Both have the same vendor files, so the tab stays, with components of the one beside state of the other.
@@ -82,3 +85,15 @@ describe.if(TwoSides.areBuilt).each([
     }
   });
 });
+
+//* 4.0.2 gives out the files of its own build alone.
+test.if(TwoSides.areBuilt && TwoSides.isReleasedAfter("4.0.2"))(
+  "a page of the last release or of this tree is drawn once, whichever of them is asked for its files",
+  async () => {
+    const sides = await TwoSides.open("cluster");
+    await using _ = { [Symbol.asyncDispose]: async () => await sides.close() };
+    await sides.startBoth();
+    await sides.addParcel("old", "first", "front");
+    await isDrawnOnce(sides);
+  },
+);
