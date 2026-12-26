@@ -6,6 +6,7 @@ import { afterAll, describe, expect, jest, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createDesktopShortcuts } from "../../../plugins/shortcuts/src/desktop.ts";
 import * as paths from "../src/paths.ts";
 import type { DesktopPlugin, DesktopServerStatus } from "../src/plugin.ts";
 
@@ -16,7 +17,8 @@ writeFileSync(
   join(resources, "boot.json"),
   JSON.stringify({ app: { id: "dev.test.host", name: "Host Test", version: "1.0.0" } }),
 );
-writeFileSync(join(resources, "shell.json"), JSON.stringify({ deepLinks: ["akantest"] }));
+const inbox = { id: "inbox", title: "Inbox", url: "/inbox" };
+writeFileSync(join(resources, "shell.json"), JSON.stringify({ deepLinks: ["akantest"], shortcuts: [inbox] }));
 writeFileSync(join(resources, "server.json"), JSON.stringify({ env: {} }));
 
 const encoder = new TextEncoder();
@@ -192,6 +194,30 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
     await until(() => shellOps.length > 0);
     expect(shellOps).toHaveLength(1);
     expect(shellOps[0]).toMatchObject({ op: "alert.show", tag: "akan-server", title: "Host Test" });
+  });
+
+  test("a start by a shortcut opens its page once, as a link would, and an unlisted one opens none", async () => {
+    process.env.HOME = root;
+    process.env.XDG_DATA_HOME = join(root, "share");
+    const { startHost } = await import("../src/host.ts");
+    const opened: unknown[] = [];
+    const listener: DesktopPlugin = {
+      id: "app",
+      methods: {},
+      setup: (ctx) => void ctx.onNativeEvent("opened", ({ urls }) => opened.push(urls)),
+    };
+    const argv = process.argv;
+    for (const id of ["app:inbox", "app:/admin"]) {
+      posted.length = 0;
+      process.argv = [argv[0] ?? "bun", argv[1] ?? "test", `--akan-shortcut=${id}`];
+      try {
+        startHost([listener, createDesktopShortcuts("linux")]);
+        await until(() => posted.length > 0);
+      } finally {
+        process.argv = argv;
+      }
+    }
+    expect(opened).toEqual([["/inbox"], []]);
   });
 
   test("the server migrates under the session a plugin's setup went on with, and a plugin can take that back", async () => {

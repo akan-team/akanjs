@@ -532,7 +532,8 @@ export default background({
                       <strong>No component and no store.</strong> The build refuses them and names the import. Plugins
                       that need no window work: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
                       <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
-                      <code>sqlite</code>, <code>widget</code>.
+                      <code>sqlite</code>, <code>widget</code>. <code>secureStorage.getLocked</code> is{" "}
+                      <code>UNSUPPORTED</code> there, since nobody is there to confirm.
                     </span>
                   ),
                   ko: (
@@ -540,7 +541,8 @@ export default background({
                       <strong>컴포넌트와 스토어는 없습니다.</strong> 빌드가 거부하고 import 경로를 알려 줍니다. 창이
                       필요 없는 플러그인은 동작합니다: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
                       <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
-                      <code>sqlite</code>, <code>widget</code>.
+                      <code>sqlite</code>, <code>widget</code>. 확인해 줄 사람이 없으므로{" "}
+                      <code>secureStorage.getLocked</code>는 <code>UNSUPPORTED</code>입니다.
                     </span>
                   ),
                 })}

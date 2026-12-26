@@ -235,6 +235,11 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
   }
 
+  #fittedForApple(message: PushNotificationMessage) {
+    const resolved = PushNotificationServer.resolveMessage(message, this.#webOrigin());
+    return PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf(each));
+  }
+
   static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
     const payloadOf = (each: PushNotificationMessage) => PushNotificationServer.#wholeFcmPayloadOf(each, options);
     return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
@@ -322,12 +327,10 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     fcmPayloadOf = (look: FcmPayloadOption): FcmPayload => PushNotificationServer.buildFcmPayload(message, look),
   ) {
     const { webIcon, webBadge } = this;
-    const origin = this.#webOrigin();
-    const resolved = PushNotificationServer.resolveMessage(message, origin);
-    const forApple = PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf(each));
+    let forApple: PushNotificationMessage | undefined;
     return await this.#sendAll(targets, {
-      fcm: () => fcmPayloadOf({ origin, webIcon, webBadge }),
-      apns: (client, token) => client.send(token, forApple),
+      fcm: () => fcmPayloadOf({ origin: this.#webOrigin(), webIcon, webBadge }),
+      apns: (client, token) => client.send(token, (forApple ??= this.#fittedForApple(message))),
       tag: message.tag,
     });
   }

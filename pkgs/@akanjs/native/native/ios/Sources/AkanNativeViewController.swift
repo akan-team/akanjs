@@ -304,7 +304,7 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
     private func initScript() -> Data {
         let keyboard = keyboardResizes ? "" : "window.__AKAN_NATIVE__.keyboardAvoidance=\"page\";\n"
         // A new document starts with the current safe area (N14); later changes are pushed.
-        return Data((AkanNativeInitScript.text(bundle: AkanNativeAppServices.shared.bundleRoot(), dev: config.dev) + keyboard + Self.cssInsets(cssInsets)).utf8)
+        return Data((AkanNativeInitScript.text(bridge, bundle: AkanNativeAppServices.shared.bundleRoot(), dev: config.dev) + keyboard + Self.cssInsets(cssInsets)).utf8)
     }
 
     /// The safe area the page's --akan-native-safe-area-* variables hold (N14), in CSS px.

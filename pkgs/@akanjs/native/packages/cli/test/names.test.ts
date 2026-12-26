@@ -164,6 +164,23 @@ describe("plugin manifests", () => {
       expect(() => resolvePlugins(dir, [plugin(id, { optional })])).toThrow(/optional must list methods of the plugin/);
   });
 
+  test("windowless names the methods that need a window after all", () => {
+    const windowless = (value: unknown) => ({ windowless: value });
+    for (const [id, value] of [
+      ["quiet", true],
+      ["quiet-but", { except: ["go"] }],
+    ] as const)
+      expect(resolvePlugins(dir, [plugin(id, windowless(value))])[0]?.manifest.windowless).toEqual(value as never);
+    for (const [id, value] of [
+      ["quiet-name", { except: ["went"] }],
+      ["quiet-list", { except: "go" }],
+      ["quiet-empty", {}],
+    ] as const)
+      expect(() => resolvePlugins(dir, [plugin(id, windowless(value))])).toThrow(
+        /windowless.except must list methods of the plugin/,
+      );
+  });
+
   test("a phone's unsupported lists methods of its entry", () => {
     const ios = (unsupported: unknown) => ({ ios: { sources: [], class: "Lacks", methods: ["go"], unsupported } });
     expect(resolvePlugins(dir, [plugin("phone-lacks", ios(["go"]))])[0]?.manifest.id).toBe("phone-lacks");

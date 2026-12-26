@@ -358,6 +358,67 @@ akan build-desktop myapp --env main --installer true --sign true                
               })}
             </div>
             {envList(macosEnv)}
+            <div>
+              {l.trans({
+                en: "An entitlement outside `com.apple.security` (a shared keychain group, an iCloud container) also needs a provisioning profile. Make one for Developer ID on Apple's developer site, with the app's bundle id and the certificate you sign with, and name the file in `native.desktop.provisioningProfile`:",
+                ko: "`com.apple.security`에 속하지 않는 entitlement(공유 키체인 그룹, iCloud 컨테이너)에는 프로비저닝 프로파일도 필요합니다. Apple 개발자 사이트에서 앱의 번들 ID와 서명에 쓰는 인증서로 Developer ID용 프로파일을 만들고, 그 파일을 `native.desktop.provisioningProfile`에 적습니다:",
+              })}
+              <ExternalLink
+                href="https://developer.apple.com/help/account/reference/supported-capabilities-macos/"
+                label={l.trans({
+                  en: "See which capabilities Apple gives a Mac app",
+                  ko: "Mac 앱이 쓸 수 있는 권한 보기",
+                })}
+              />
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="akan.config.ts"
+              language="typescript"
+              code={`native: {
+  desktop: {
+    provisioningProfile: "native/MyApp.provisionprofile",
+    entitlements: { "keychain-access-groups": ["TEAMID.com.example.shared"] },
+  },
+}`}
+            />
+            <div>
+              {l.trans({
+                en: "The signed app carries the profile and says which app and team it is. A profile that does not fit the app, the certificate or an entitlement stops the build. Keep it valid: when it expires, installed copies stop opening until they get a build with a new one.",
+                ko: "서명한 앱은 프로파일을 싣고 자기 앱 ID와 팀을 밝힙니다. 프로파일이 앱, 인증서, entitlement 중 하나라도 맞지 않으면 빌드가 멈춥니다. 만료되지 않게 관리하세요. 만료되면 이미 설치된 앱도 새 프로파일을 실은 빌드를 받을 때까지 열리지 않습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "With a profile the app can also keep a guarded secret, which macOS hands out only after Touch ID or the user's password. It needs no entitlement of its own:",
+                ko: "프로파일이 있으면 잠근 비밀 값도 둘 수 있습니다. macOS가 Touch ID나 사용자의 암호를 확인한 뒤에만 내주는 값이며, entitlement를 따로 적지 않아도 됩니다:",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="webkit/useVault.tsx"
+              language="typescript"
+              code={`import { secureStorage } from "akanjs/client/native/secure-storage";
+
+export const useVault = () => ({
+  supported: secureStorage.isSupported("setLocked"),
+  keep: (value: string) => secureStorage.setLocked({ key: "vault", value }),
+  // macOS asks: "MyApp is trying to open your vault."
+  open: () => secureStorage.getLocked({ key: "vault", reason: "open your vault" }),
+});`}
+            />
+            <div>
+              {l.trans({
+                en: "Without a profile, `isSupported` is false and both calls reject with `UNSUPPORTED`, as they do in a build without `--sign` and, for now, on Windows and Linux. A phone needs the `biometric` plugin instead of a profile. Plain secrets work the same in every build.",
+                ko: "프로파일이 없으면 `isSupported`는 false이고 두 호출은 `UNSUPPORTED`로 거부됩니다. `--sign` 없는 빌드와, 아직은 Windows와 Linux에서도 같습니다. 휴대폰에서는 프로파일 대신 `biometric` 플러그인이 필요합니다. 일반 비밀 값은 어느 빌드에서나 똑같이 동작합니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "`remove` and `clear` delete guarded secrets too, and `keys` does not list them. The user needs a password on the Mac; taking it away deletes them. We have not yet tried this with a real Apple certificate.",
+                ko: "`remove`와 `clear`는 잠근 값도 지우고, `keys`에는 나오지 않습니다. Mac 사용자에게 암호가 있어야 하며, 암호를 없애면 잠근 값도 지워집니다. 실제 Apple 인증서로는 아직 시험하지 않았습니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>Windows</Docs.SubSubTitle>
             <div>
               {l.trans({

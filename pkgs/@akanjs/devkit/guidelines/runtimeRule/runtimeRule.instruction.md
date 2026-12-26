@@ -652,7 +652,10 @@ const config: AppConfig = {
   `AKAN_NATIVE_MACOS_NOTARY_KEY` + `_KEY_ID` + `_ISSUER` (an App Store Connect API key) or `_NOTARY_PROFILE` are the
   credentials `--notarize` staples the app and the dmg with. Every Mach-O file — the server's addons and `bin` included — is
   signed inside out with the hardened runtime and a timestamp; the executable gets Bun's JIT entitlements and the
-  camera's or microphone's when a usage text asks for them, and `desktop.entitlements` adds the app's own.
+  camera's or microphone's when a usage text asks for them, and `desktop.entitlements` adds the app's own; one outside
+  `com.apple.security` needs `desktop.provisioningProfile`, a `.provisionprofile` that allows it. Only an app with one
+  has `secureStorage.setLocked` / `getLocked` on a Mac, a secret the system hands out after Touch ID or the password; a
+  phone (Android 11 on) has them beside the `biometric` plugin.
   `publish-update --sign` signs with the same identity, since the updater checks the installed app's signature. Without a
   Developer ID the build warns, because Gatekeeper blocks a downloaded copy.
 - **A Windows release is signed with Authenticode.** `AKAN_NATIVE_WINDOWS_CERTIFICATE` +
@@ -907,6 +910,15 @@ use behind the check: `if (isNativeApp()) await (await import("akanjs/client/nat
 `for await (const bytes of port.readable)`; `SerialPort.list()` names the ports. Never the `serialport` package: under
 Bun it ends the whole process as it opens a port. A barcode reader types like a keyboard and needs neither, and a
 receipt printer goes through `print` first.
+
+**A Bluetooth LE device is the page's**: `permissions: ["bluetooth"]`, then
+`scanDevices({ services: ["180d"] }, onDevices)` and `connectDevice(id, { reconnect: true })` from
+`akanjs/client/native/bluetooth`, whose `read` and `subscribe` give a `DataView`. A browser has only `pickDevice`, from a
+click; desktop apps, Safari and Firefox have none of it. A preview.
+
+**An NFC tag is the page's**: `permissions: ["nfc"]`, then `nfc.readTag({ message })` and `nfc.writeTag({ records })` from
+`akanjs/client/native/nfc`, on phones and in Chrome on Android. A record is a `url`, a `text`, a `mime` or an `other`, and
+`error.data.reason` names a refusal. The App ID needs NFC Tag Reading. A preview.
 
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,

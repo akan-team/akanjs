@@ -1,0 +1,22 @@
+{
+  "id": "shortcuts",
+  "apiVersion": 1,
+  "methods": ["set"],
+  "events": [],
+  "codegen": true,
+  "dependencies": ["account"],
+  "web": null,
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "unsupported": { "linux": ["set"] }
+  },
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "ShortcutsPlugin"
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.shortcuts.ShortcutsPlugin",
+    "applicationXml": "<activity android:name=\"com.akanjs.plugins.shortcuts.ShortcutActivity\" android:exported=\"false\" android:taskAffinity=\"\" android:excludeFromRecents=\"true\" android:noHistory=\"true\" android:theme=\"@android:style/Theme.NoDisplay\" />"
+  }
+}

@@ -25,6 +25,7 @@ export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
   readonly schedule: Readonly<Record<string, DesktopScheduleEntry>>;
   readonly #handlers: Set<string>;
   readonly #waiting: Item[] = [];
+  readonly #opened = new Set<number>();
   #running: Item | null = null;
   #page: Promise<number> | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,6 +61,11 @@ export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
 
   async isPage(window: number | undefined) {
     return window !== undefined && window === (await this.#page?.catch(() => undefined));
+  }
+
+  async opened(window: number) {
+    await this.#page?.catch(() => undefined);
+    return this.#opened.has(window);
   }
 
   next(): BackgroundTask | undefined {
@@ -120,7 +126,11 @@ export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
         auxiliary: true,
         skipTaskbar: true,
       })
-      .then((info) => (info as { id: number }).id);
+      .then((info) => {
+        const { id } = info as { id: number };
+        this.#opened.add(id);
+        return id;
+      });
     this.#page = page;
     page.catch((error: unknown) => {
       if (page === this.#page) this.#broken(String(error));

@@ -48,6 +48,7 @@ const start = (dir: string, clock: { now: number }, schedule: Record<string, Des
       ran.push(work);
       return "new";
     },
+    opened: async () => false,
   });
   const plugin = createDesktopSchedule({ now: () => clock.now, startAfter: 1, lookEvery: 1 });
   const ctx = { appLocalDataDir: dir, dev: false, onQuit: (quit: () => void) => quits.push(quit) };

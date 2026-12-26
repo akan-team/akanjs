@@ -228,6 +228,10 @@ export class NativeConfigResolver {
     settings.incoming?.documents?.forEach?.((document, i) => {
       check(document, nativeKeys.incomingDocument, `${where}.incoming.documents[${i}]`, "incomingDocument");
     });
+    settings.shortcuts?.forEach?.((shortcut, i) => {
+      check(shortcut, nativeKeys.shortcut, `${where}.shortcuts[${i}]`, "shortcut");
+      check(shortcut?.icon, nativeKeys.shortcutIcon, `${where}.shortcuts[${i}].icon`, "shortcutIcon");
+    });
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
     check(
       settings.allowedServerOrigins,

@@ -16,6 +16,7 @@ import com.akanjs.runtime.AkanNativePages
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeWindowlessHost
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** `_akan/background.html` in a web view of its own: the same origin, storage and bridge as the app's page, no window. */
@@ -26,11 +27,13 @@ internal class BackgroundPage(app: Context, bundle: File?, private var ended: ((
     init {
         val boot = AkanNativePages.asset(app, "akan-native/boot.json").trim()
         val dev = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val windowless = JSONObject(boot).optJSONArray("windowless")?.let { list -> (0 until list.length()).mapTo(HashSet()) { list.optString(it) } } ?: emptySet()
+        val built = JSONObject(boot)
+        val windowed = built.optJSONObject("windowed") ?: JSONObject()
         AkanNativePages.settings(webView)
         bridge = AkanNativePages.bridge(webView, boot, dev)
+        bridge.windowed = windowed.keys().asSequence().associateWith { names(windowed.optJSONArray(it)) }
         val host = AkanNativeWindowlessHost(app, bridge)
-        AkanNativePages.register(bridge, windowless) { AkanNativePluginContext(it, app, null, webView, host) }
+        AkanNativePages.register(bridge, names(built.optJSONArray("windowless"))) { AkanNativePluginContext(it, app, null, webView, host) }
         val pageBoot = AkanNativePages.boot(boot, bridge)
         val server = AkanNativeAssetServer(app.assets, bridge) { AkanNativePages.initScript(app, pageBoot, bundle) }
         server.root = bundle
@@ -71,6 +74,8 @@ internal class BackgroundPage(app: Context, bundle: File?, private var ended: ((
         webView.stopLoading()
         webView.destroy()
     }
+
+    private fun names(list: JSONArray?): Set<String> = list?.let { (0 until it.length()).mapTo(HashSet(), it::optString) } ?: emptySet()
 
     private companion object {
         const val PATH = "_akan/background.html"

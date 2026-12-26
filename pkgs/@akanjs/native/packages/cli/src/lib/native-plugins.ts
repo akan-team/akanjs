@@ -54,6 +54,15 @@ export function windowlessPlugins(plugins: ResolvedPlugin[]): string[] {
   return plugins.filter(({ manifest }) => manifest.windowless).map(({ manifest }) => manifest.id);
 }
 
+/** Of those plugins, the methods that need a window after all (`windowless.except`). */
+export function windowedMethods(plugins: ResolvedPlugin[]): Record<string, string[]> {
+  return Object.fromEntries(
+    plugins.flatMap(({ manifest: { id, windowless } }) =>
+      typeof windowless === "object" ? [[id, windowless.except]] : [],
+    ),
+  );
+}
+
 /** What the page is told: the declarations without the methods a phone only refuses (`unsupported` in its entry). */
 export function pageDecls(
   decls: Record<string, PluginDecl>,
@@ -242,6 +251,21 @@ export function pluginMinSdk(id: string, native: AndroidManifest, appMinSdk: num
       `plugin ${id}: android.minSdk must be an API level up to ${compileSdk} (got ${JSON.stringify(native.minSdk)})`,
     );
   return Math.max(min, appMinSdk);
+}
+
+/**
+ * swiftc conditions for the shell's optional parts: AKAN_NATIVE_DEV (the self-test's $host methods and
+ * shared vectors) and AKAN_NATIVE_UPDATES (web bundle updates, AkanNativeUpdates.swift). AKAN_NATIVE_BIOMETRIC is the
+ * same for secure-storage's guarded secrets, whose Face ID text the biometric plugin brings. Code outside a condition
+ * reaches these parts only under it (architecture review stage 6; Capacitor #8436, #8580: an
+ * optional part that is still referenced breaks the builds without it).
+ */
+export function shellFeatureFlags(features: { dev: boolean; updates: boolean; plugins: string[] }): string[] {
+  return [
+    ...(features.dev ? ["-D", "AKAN_NATIVE_DEV"] : []),
+    ...(features.updates ? ["-D", "AKAN_NATIVE_UPDATES"] : []),
+    ...(features.plugins.includes("biometric") ? ["-D", "AKAN_NATIVE_BIOMETRIC"] : []),
+  ];
 }
 
 /**
