@@ -113,6 +113,7 @@ export const akanRuleScopes: AkanRuleScope[] = [
       "{apps,libs}/**/common/**/*.ts",
       "{apps,libs}/**/*.store.ts",
       "{apps,libs}/**/*.constant.ts",
+      "apps/*/background.ts",
     ],
     excludeFiles: testFiles,
     rules: ["no-import-server-in-client"],

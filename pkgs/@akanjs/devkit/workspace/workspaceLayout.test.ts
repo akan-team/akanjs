@@ -26,6 +26,11 @@ describe("app root layout allowlist", () => {
     expect(appRootAllowedFiles.has("CLAUDE.md")).toBe(true);
   });
 
+  test("admits what an app does without a window", () => {
+    expect(appRootAllowedFiles.has("background.ts")).toBe(true);
+    expect(libRootAllowedFiles.has("background.ts")).toBe(false);
+  });
+
   test("admits every documented app root folder", () => {
     for (const dirname of [".akan", "plugin", "script", "secrets", "srvkit", "webkit"]) {
       expect(appRootAllowedDirs.has(dirname)).toBe(true);
