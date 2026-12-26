@@ -40,6 +40,7 @@ describe("what the page is told a phone can do (PL-4)", () => {
       "app.minimize",
       "camera.takeRestored",
       "file-picker.takeRestored",
+      "incoming.setTargets",
       "widget.requestPin",
     ]);
     expect(refused("android")).toEqual(["widget.setControl"]);

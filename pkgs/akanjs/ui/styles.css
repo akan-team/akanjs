@@ -167,6 +167,16 @@ body.akan-mobile-document {
 ::-webkit-scrollbar {
   display: none;
 }
+/* Firefox has the standard property alone; in Chrome it would win over a bar an app styles itself. `:root` outweighs
+   the `* { scrollbar-width: initial }` of tailwind-scrollbar in the same layer. */
+@supports not selector(::-webkit-scrollbar) {
+  @layer base {
+    :root,
+    :root * {
+      scrollbar-width: none;
+    }
+  }
+}
 
 /* *,
 ::before,

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { openBrowser } from "../../test/browserView.fixture";
 
 //? A phone that needs longer than an early response used to be held to read and run the bundle.
 const BUNDLE_MS = 12_000;
@@ -33,7 +34,7 @@ const server = Bun.serve({
   },
 });
 
-const view = new Bun.WebView({ backend: "chrome", width: 400, height: 400 });
+const view = openBrowser({ width: 400, height: 400 });
 try {
   await view.navigate(`http://127.0.0.1:${server.port}/#${BUNDLE_MS}`);
   for (let waited = 0; waited < BUNDLE_MS + 5_000; waited += 100) {

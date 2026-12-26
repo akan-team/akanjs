@@ -75,6 +75,10 @@ export function appTempDir(
   return join(xdg(env.XDG_CACHE_HOME, join(home, ".cache")), id, "tmp");
 }
 
+/** The folder a Mac app shares with its extensions. In the App Sandbox the home folder is the app's own container. */
+export const appGroupDir = (group: string, home = homedir()): string =>
+  join(home.replace(/\/Library\/Containers\/[^/]+\/Data$/, ""), "Library", "Group Containers", group);
+
 export function makePrivateDir(dir: string, platform: NodeJS.Platform = process.platform): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (platform !== "win32") chmodSync(dir, 0o700);

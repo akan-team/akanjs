@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e firefox-e2e random-plans desktop-e2e gates outages host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
@@ -126,6 +126,38 @@ jobs:
         if: ${{ failure() }}
         with:
           name: ui-lab-e2e-logs
+          path: local/csr-e2e/
+          if-no-files-found: ignore
+
+  # The suites above and those of whole pages, where what they hold is the browser's own doing: focus, keys, gestures,
+  # overlays, the way back, what it restores by itself. The runner image carries Firefox.
+  firefox-e2e:
+    name: Pages in Firefox
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' firefox-e2e ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: firefox --version
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/scrollbar.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts ./client/frozenWork.e2e.test.ts ./server/browser/rscEarlyInput.e2e.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 8
+        env:
+          AKAN_BROWSER_E2E: "1"
+          AKAN_BROWSER: firefox
+      # Pages of apps/minimal, over a dev server each file starts itself.
+      - if: ${{ !cancelled() }}
+        run: bun test --isolate ./csrE2e/ssrBack.e2e.test.ts ./csrE2e/linkKeyboard.e2e.test.ts ./csrE2e/pageArrival.e2e.test.ts ./csrE2e/csrPageStack.e2e.test.ts ./csrE2e/csrEmptyStack.e2e.test.ts
+        working-directory: pkgs/@akanjs/devkit
+        timeout-minutes: 15
+        env:
+          AKAN_CSR_E2E: "1"
+          AKAN_CSR_E2E_BACKEND: firefox
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: firefox-e2e-logs
           path: local/csr-e2e/
           if-no-files-found: ignore
 
@@ -181,6 +213,18 @@ jobs:
       - run: bun run runAkan sync shared
       # The bundle gate runs in the Route JS budget and bundle size job of ci.yml.
       - run: bun run testGates --only=type,scaling,heap
+        timeout-minutes: 20
+
+  # An app is started, and Postgres, Redis, the disk under SQLite or one of its processes is taken away and given back.
+  outages:
+    name: An app lives through what goes away
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' outages ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun infra/test/runOutages.ts
         timeout-minutes: 20
 
   # Tests that skip themselves in ci.yml, whose hosts have neither the age CLI nor a synced app beside devkit's tests.
@@ -725,9 +769,11 @@ jobs:
       - dev-stability
       - library-modes
       - browser-e2e
+      - firefox-e2e
       - random-plans
       - desktop-e2e
       - gates
+      - outages
       - host-bound
       - packages-macos
       - docker-image

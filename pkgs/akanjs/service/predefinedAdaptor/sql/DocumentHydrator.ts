@@ -1,3 +1,4 @@
+import { plainFieldsOf } from "akanjs/common";
 import { type DocumentSaveOptions, sanitizeJson } from "akanjs/document";
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
@@ -47,7 +48,7 @@ export class DocumentHydrator {
     this.#docPrototype = Object.create(store.database.doc.prototype, {
       set: {
         value(this: DocumentRecord, patch: DocumentRecord) {
-          Object.assign(this, patch);
+          Object.assign(this, plainFieldsOf(patch));
           return this;
         },
       },

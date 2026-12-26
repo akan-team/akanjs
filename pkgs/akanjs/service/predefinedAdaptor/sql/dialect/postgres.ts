@@ -253,14 +253,18 @@ export class PostgresDialect implements SqlDialect {
         };
       case "pull":
         return {
-          sql: set(
-            `COALESCE((SELECT jsonb_agg(elem) FROM jsonb_array_elements(${arr}) elem WHERE elem <> ?::text::jsonb), '[]'::jsonb)`,
-          ),
+          sql: `jsonb_set(${acc}, ${this.#openPath(path)}, COALESCE((SELECT jsonb_agg(elem) FROM jsonb_array_elements(${arr}) elem WHERE elem <> ?::text::jsonb), '[]'::jsonb))`,
           params: [jsonStr(value)],
         };
       case "setOnInsert":
         return { sql: acc, params: [] };
     }
+  }
+  // For what takes something away: the set function would make the object above it where there is none.
+  #openPath(path: ModelPathRef) {
+    const above = ModelPath.stepsOf(path).slice(0, -1);
+    if (!above.length) return `${this.#path(path)}::text[]`;
+    return `CASE jsonb_typeof(${this.#jsonb(above)}) WHEN 'object' THEN ${this.#path(path)}::text[] ELSE '{}'::text[] END`;
   }
   // The set function makes a parent that is missing and does nothing under one that is `null`. With an empty path
   // `jsonb_set` hands the document back.

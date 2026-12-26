@@ -338,6 +338,9 @@ export declare const BASE_PLUGINS: readonly [
     "splash-screen"
 ];
 
+/** @internal */
+export declare const CARRIED_SERVER = "http://127.0.0.1:$server";
+
 export interface Capability {
     identifier: string;
     description?: string;
@@ -498,6 +501,12 @@ export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig
 
 /** @internal */
 export declare function folderFileName(folder: string): string;
+
+/** @internal */
+export declare function openSchemes(patterns: readonly string[]): {
+    external: string[];
+    never: string[];
+};
 
 /** @internal */
 export declare function serverPolicyOfSetting(raw: {

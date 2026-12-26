@@ -20,6 +20,10 @@ const shell = {
   >,
   revokedListeners: [] as Array<() => void>,
 };
+interface Registration {
+  active: object | null;
+  installing: { state: string; addEventListener: (name: string, listener: () => void) => void } | null;
+}
 const swMessageListeners: Array<(event: { data: unknown }) => void> = [];
 let firebaseImports = 0;
 const tabs: ((payload: { messageId: string; notification: object; data?: object }) => void)[] = [];
@@ -66,7 +70,11 @@ mock.module("@firebase/app", () => {
 });
 mock.module("@firebase/messaging", () => ({
   getMessaging: () => ({}),
-  getToken: async () => "",
+  //? As a browser does: it subscribes nothing while no worker is at work.
+  getToken: async (_messaging: unknown, { serviceWorkerRegistration }: { serviceWorkerRegistration: Registration }) => {
+    if (!serviceWorkerRegistration.active) throw new Error("Subscription failed - no active Service Worker");
+    return "web-token";
+  },
   onMessage: (_messaging: unknown, listener: (typeof tabs)[number]) => void tabs.push(listener),
 }));
 
@@ -413,6 +421,29 @@ describe("usePushNotification", () => {
 
       expect(await push.enable()).toEqual({ failure: "failed" });
       expect(prompts).toEqual(["granted"]);
+    });
+
+    test("a browser's first visit waits for the worker it brings, and one whose worker never starts fails", async () => {
+      const registrationThat = (ends: "activated" | "redundant") => {
+        const registration: Registration = { active: null, installing: null };
+        const addEventListener = (_name: string, listener: () => void) =>
+          setTimeout(() => {
+            worker.state = ends;
+            if (ends === "activated") registration.active = {};
+            registration.installing = null;
+            listener();
+          }, 5);
+        const worker = { state: "installing", addEventListener };
+        registration.installing = worker;
+        return registration;
+      };
+      const workers = navigator.serviceWorker as unknown as { register?: () => Promise<Registration> };
+      browser("default", "granted");
+      workers.register = async () => registrationThat("activated");
+      expect(await (await hookOf()).enable()).toMatchObject({ pushToken: { token: "web-token", platform: "web" } });
+      workers.register = async () => registrationThat("redundant");
+      expect(await (await hookOf()).enable()).toEqual({ failure: "failed" });
+      delete workers.register;
     });
   });
 

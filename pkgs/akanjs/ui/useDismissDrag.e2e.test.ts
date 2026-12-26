@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 
-//? Drives headless Chrome through Bun.WebView with trusted pointer events: AKAN_BROWSER_E2E=1 turns it on.
+//? Drives a headless browser (`test/browserView.fixture.ts`) with trusted pointer events: AKAN_BROWSER_E2E=1 turns it on.
 const enabled = process.env.AKAN_BROWSER_E2E === "1";
 
 type Entry = { drag: number } | { release: boolean } | { click: true };

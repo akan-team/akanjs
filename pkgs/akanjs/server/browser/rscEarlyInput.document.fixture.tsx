@@ -82,6 +82,20 @@ const Composer = () => {
   );
 };
 
+const Pick = () => {
+  const [isPicked, setIsPicked] = useState(false);
+  return (
+    <>
+      <button id="pick" type="button" onClick={() => setIsPicked(true)}>
+        pick
+      </button>
+      <button id="next" type="button" disabled={!isPicked}>
+        next
+      </button>
+    </>
+  );
+};
+
 export const EarlyInputDocument = (): ReactNode => (
   <html>
     <head>
@@ -99,6 +113,7 @@ export const EarlyInputDocument = (): ReactNode => (
       </a>
       <Fields />
       <Composer />
+      <Pick />
       <Suspense fallback={null}>
         <Late />
       </Suspense>

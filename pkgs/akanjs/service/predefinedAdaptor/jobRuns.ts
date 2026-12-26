@@ -1,12 +1,14 @@
 import { AkanError } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 import type { AkanJob } from "../ipcTypes";
+import { DatabaseAway } from "./databaseAway";
 
 export class JobRuns {
   /** The answer of a run whose job a stop took back: its handler still runs, and nothing it does counts. */
   static readonly takenBack: unique symbol = Symbol("takenBack");
   static readonly #takeBackMs = 1_000;
   readonly #running = new Map<(takenBack: typeof JobRuns.takenBack) => void, AkanJob>();
+  readonly #stopping = new AbortController();
   #workersEnd: Promise<unknown> | null = null;
   #endsAt = Number.POSITIVE_INFINITY;
 
@@ -22,6 +24,8 @@ export class JobRuns {
     const { promise, resolve } = Promise.withResolvers<typeof JobRuns.takenBack>();
     this.#running.set(resolve, job);
     try {
+      const isBack = DatabaseAway.over(this.#stopping.signal);
+      if (isBack && !(await isBack)) return JobRuns.takenBack;
       return await Promise.race([run(), promise]);
     } finally {
       this.#running.delete(resolve);
@@ -31,6 +35,7 @@ export class JobRuns {
   /** Called again as a stop learns more: the workers are ended once, and the least time any call gave counts. */
   async settle(endWorkers: () => Promise<unknown>, budgetMs: number, logger: Pick<Logger, "warn">) {
     this.#workersEnd ??= endWorkers();
+    this.#stopping.abort();
     const ended = this.#workersEnd;
     this.#endsAt = Math.min(this.#endsAt, performance.now() + budgetMs);
     const leftMs = Math.max(0, this.#endsAt - performance.now());

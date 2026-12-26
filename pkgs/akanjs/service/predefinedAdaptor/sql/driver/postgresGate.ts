@@ -15,10 +15,20 @@ export class PostgresGate {
   static readonly #tryEveryMs = 250;
   //? Counted from the start of the trial: one that hangs, as at a host that drops packets, would else slow every caller.
   static readonly #heardWithinMs = 250;
+  readonly #onTurn: (away: unknown, lastedMs: number) => void;
   #away: unknown = null;
+  #awaySince = 0;
   #tryAt = 0;
   #doubted = false;
   #trial: Trial | null = null;
+
+  constructor(onTurn: (away: unknown, lastedMs: number) => void = () => undefined) {
+    this.#onTurn = onTurn;
+  }
+
+  get isDoubted() {
+    return !!this.#away || this.#doubted;
+  }
 
   /**
    * Lets the caller through: `null` when that is now. Throws while Postgres is away, at once or, when a trial has just
@@ -70,9 +80,13 @@ export class PostgresGate {
   }
 
   #settle(away: unknown) {
+    const hasTurned = !this.#away !== !away;
     this.#away = away;
     this.#doubted = false;
     this.release();
+    if (!hasTurned) return;
+    if (away) this.#awaySince = performance.now();
+    this.#onTurn(away, performance.now() - this.#awaySince);
   }
 
   /** What was let through to find out will not. */

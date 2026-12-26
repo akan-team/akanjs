@@ -88,11 +88,16 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     try {
       await handler({ userId, button, text, data });
     } catch (error) {
-      await this.notificationModel.dropAnswer(slot);
+      await this.notificationModel.dropAnswer(slot).catch((lost: unknown) => this.warnUnkept(lost));
       throw error;
     }
-    await this.notificationModel.keepAnswer(slot, digest, expireAt);
+    await this.notificationModel.keepAnswer(slot, digest, expireAt).catch((lost: unknown) => this.warnUnkept(lost));
     return true;
+  }
+
+  //? The device hears how the handler ended, also when that could not be remembered.
+  private warnUnkept(error: unknown) {
+    this.logger.warn(`How a push answer ended is not remembered: ${String(error)}`);
   }
 
   //? One for each device, with the session that device registered on. A device that does not answer itself, or one the

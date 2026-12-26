@@ -359,6 +359,7 @@ export async function iosAppInfo(
   assets: Awaited<ReturnType<typeof compileAssets>>,
 ): Promise<Record<string, PlistValue>> {
   const { config } = ctx.project;
+  const externalSchemes = config.security?.shell?.externalSchemes ?? [];
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
   // UILaunchScreen (without it the app runs letterboxed at 320×480). The rest is recommended.
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
@@ -401,6 +402,8 @@ export async function iosAppInfo(
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
+    // canOpenURL answers false for a scheme the app does not list.
+    ...(externalSchemes.length ? { LSApplicationQueriesSchemes: externalSchemes } : {}),
     ...appExtensionEntries(config, iosAppId(ctx), ctx.project.plugins),
     ...senderEntries(config),
     ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),

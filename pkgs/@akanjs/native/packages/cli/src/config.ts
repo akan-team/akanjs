@@ -2,6 +2,7 @@
 
 import type { Platform } from "../../core/src/boot.ts";
 
+export { CARRIED_SERVER } from "../../core/src/acl.ts";
 export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
 export { API_VERSION } from "./lib/api-version.ts";
 export {
@@ -12,7 +13,7 @@ export {
   appBackgroundSettings,
 } from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
-export { APP_CSP, appCsp, connectUrls } from "./lib/csp.ts";
+export { APP_CSP, appCsp, connectUrls, openSchemes } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
 export { HEALTH_DUTIES } from "./lib/health.ts";
 export {
@@ -456,8 +457,8 @@ export interface AkanNativeConfig {
   health?: HealthConfig;
   /**
    * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
-   * `share` counts on Android and iOS: an iOS device build needs the App Group on the App IDs of the app and of
-   * "<bundle id>.share", and a profile for each. `documents` count on every platform.
+   * `share` counts on Android, iOS and macOS: an iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each; a macOS build a team's signature. `documents` count on every platform.
    */
   incoming?: IncomingConfig;
   /**
