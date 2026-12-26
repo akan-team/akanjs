@@ -42,8 +42,9 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
   (24, at most 168) or when the session that asked for it is signed out. The row keeps only its hash. One account opens 60 a
   minute at most.
 - A part may come twice and in any order, and is taken only in the exact size its place asks for. Parts lie in storage
-  under `fileParts/`, by the secret name of the file they make. `failStaleUploads` fails a file whose key has ended, and
-  deletes its parts. A part for a failed file is refused, since a sender deletes its copy once all went well.
+  under `fileParts/`, by the secret name of the file they make. `failStaleUploads` fails a file whose key has ended with
+  parts still missing, and deletes its parts. A part for a failed file is refused, also one that was on its way when the file
+  failed, since a sender deletes its copy once all went well.
 - The part that completes the file sets `joiningUntil`: from then on the file waits for its turn to be joined, also past the
   end of its key. A process joins one picture after another and three films at a time, and holds the one at hand for ten
   minutes; `failStaleUploads` takes over what no process holds. After five tries (`parts.tries`), 20 minutes to three hours

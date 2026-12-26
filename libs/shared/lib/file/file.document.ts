@@ -54,7 +54,8 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   }
   async progressUpload(id: string, loadSize: number | undefined, totalSize: number) {
     const progress = Math.floor(((loadSize ?? 0) / (totalSize || 1)) * 100);
-    await this.File.updateOne({ id, status: "uploading" }, { progress });
+    const { modifiedCount } = await this.File.updateOne({ id, status: "uploading" }, { progress });
+    return !!modifiedCount;
   }
   async finishUpload(id: string, url: string, data: Partial<db.FileInput>) {
     const { modifiedCount } = await this.File.updateOne({ id }, { ...data, url, progress: 100, status: "active" });
@@ -63,6 +64,14 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   // uploading -> failed: the storage refused the bytes or the row could not be finished.
   async failUpload(id: string) {
     const { modifiedCount } = await this.File.updateOne({ id, status: "uploading" }, { status: "failed" });
+    return !!modifiedCount;
+  }
+  // uploading -> failed: parts are still missing. A file whose last part has come was answered for, so it goes on.
+  async failUnsent(id: string) {
+    const { modifiedCount } = await this.File.updateOne(
+      { id, status: "uploading", ...q.empty("joiningUntil") },
+      { status: "failed" },
+    );
     return !!modifiedCount;
   }
   // uploading -> failed: no progress since `idleSince`, so the instance streaming it is gone and nothing will finish it.

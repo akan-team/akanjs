@@ -72,7 +72,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     const failed = await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
     for (const file of await this.fileModel.listDroppedJoins(dayjs(), FileService.stalePerRun)) this._join(file);
     for (const file of await this.fileModel.listLapsedParts(dayjs(), FileService.stalePerRun))
-      await this._giveUpParts(file);
+      await this._giveUpUnsent(file);
     return failed;
   }
   //? A part that arrives while its file is removed, or one storage would not delete, belongs to no row any more.
@@ -216,7 +216,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     //? A part whose answer was lost comes again, also the last one.
     if (file.status === "active" || file.joiningUntil) return file;
     if (await RevokedSessions.has(parts.sessionId)) {
-      await this._giveUpParts(file);
+      await this._giveUpUnsent(file);
       throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
     }
     if (part.size !== FileService.partSizesOf(file)[index])
@@ -228,8 +228,17 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     });
     const stored = await this.storageApi.listObjects(FileService.partsPrefixOf(file));
     const loaded = stored.reduce((sum, { size }) => sum + size, 0);
-    if (loaded < file.size) await this.fileModel.progressUpload(file.id, loaded, file.size);
-    else if (await this.fileModel.readyToJoin(file.id)) this._join(file);
+    const isWhole = loaded >= file.size;
+    const isTaken = isWhole
+      ? await this.fileModel.readyToJoin(file.id)
+      : await this.fileModel.progressUpload(file.id, loaded, file.size);
+    if (isTaken && isWhole) this._join(file);
+    if (isTaken) return file;
+    //? While this part was on its way, its twin completed the file, or the file was given up or removed.
+    const status = (await this.fileModel.loadFile(file.id))?.status;
+    if (status === "uploading") return file;
+    await this._deleteParts(file);
+    if (status !== "active") throw new Err("file.error.invalidUploadKey", undefined, { statusCode: 401 });
     return file;
   }
   async isUploadedBy(fileIds: string[], uploader: string) {
@@ -466,6 +475,9 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
       },
     });
     return isJoined;
+  }
+  private async _giveUpUnsent(file: db.File) {
+    if (await this.fileModel.failUnsent(file.id)) await this._deleteParts(file);
   }
   private async _giveUpParts(file: db.File) {
     await this.fileModel.failUpload(file.id);
