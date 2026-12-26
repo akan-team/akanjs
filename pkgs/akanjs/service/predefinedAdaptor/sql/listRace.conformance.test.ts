@@ -359,6 +359,35 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         expect(newest.plan).toMatch(walked);
         expect(passedIn(newest.looks)).toBeLessThanOrEqual(64);
       });
+
+      test("more matches than other rows are read along the sort at once, however old they are", async () => {
+        const wide: DocumentQuery[] = [
+          { expireAt: q.lte(3500) },
+          { expireAt: q.lte(3500), note: "n3" },
+          { expireAt: q.lte(3500), nextAt: q.gte(0) },
+        ];
+        for (const query of wide)
+          for (const page of [
+            { sort: latest, limit: 20 },
+            { sort: latest, limit: 20, skip: 1500 },
+          ]) {
+            const { looks, plan } = await pageSent(async () => await store.find(query, page));
+            expect(plan).toMatch(walked);
+            expect(passedIn(looks)).toBeLessThanOrEqual(64);
+          }
+        const owned = await pageSent(
+          async () => await store.find({ owner: "u7", expireAt: q.gte(1000) }, { sort: { createdAt: -1 }, limit: 20 }),
+        );
+        expect(owned.plan).toContain("raceRow_removedAt_owner_createdAt");
+      });
+
+      test("fewer matches than other rows, all of them old, are still found by their index", async () => {
+        const { plan } = await pageSent(
+          async () => await store.find({ expireAt: q.lte(1500) }, { sort: latest, limit: 20 }),
+        );
+        expect(plan).toContain("raceRow_removedAt_expireAt");
+        expect(plan).not.toMatch(walked);
+      });
     }
   });
 };
