@@ -31,6 +31,7 @@ import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { RuntimeImports } from "../transforms/runtimeImports";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
+import { createServerDirnamePlugin } from "../transforms/serverDirnamePlugin";
 import { ServerEnvEvaluationError } from "../transforms/serverEnvEvaluationError";
 import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
@@ -47,6 +48,7 @@ import {
   ApplicationBuildReporter,
   type ApplicationBuildResult,
 } from "./applicationBuildReporter";
+import { BuildInfo } from "./buildInfo";
 import { ClientServerBoundary } from "./clientServerBoundary";
 import { RouteFilesReport } from "./routeFilesReport";
 import { RouteJsBudget, type RouteJsBudgetMode, type RouteJsBudgetStatus, type RouteJsSize } from "./routeJsBudget";
@@ -465,11 +467,6 @@ export class ApplicationBuildRunner {
     const dockerfile = akanConfig.dockerfileFor(environment, imageParts);
     const variants = Object.keys(akanConfig.dockerVariants);
     const { dist } = this.#app;
-    const buildInfo = {
-      buildId: await this.#resolveBuildId(),
-      akanVersion: akanConfig.akanVersion,
-      builtAt: new Date().toISOString(),
-    };
     const silent = { silent: true };
     await Promise.all([
       dist.writeJson("package.json", packageJson, silent),
@@ -494,7 +491,7 @@ export class ApplicationBuildRunner {
       ),
       //? A build run by hand writes its database beside main.js, and `COPY . .` would carry it into the image.
       dist.writeFile(`${dist.cwdPath}/.dockerignore`, `${DOCKER_IGNORED.join("\n")}\n`, silent),
-      dist.writeJson("akan.build.json", buildInfo, silent),
+      dist.writeJson("akan.build.json", BuildInfo.of(this.#app, akanConfig.akanVersion), silent),
     ]);
   }
 
@@ -513,21 +510,6 @@ export class ApplicationBuildRunner {
       );
       return null;
     }
-  }
-
-  //* Read back at runtime as `buildId` on the ops channel; a deployment's own AKAN_BUILD_ID still wins over it there.
-  async #resolveBuildId() {
-    const fromEnv = process.env.AKAN_BUILD_ID?.trim();
-    if (fromEnv) return fromEnv;
-    const root = this.#app.workspace.workspaceRoot;
-    const sha = Bun.spawnSync(["git", "rev-parse", "--short=12", "HEAD"], { cwd: root, stderr: "ignore" });
-    if (sha.exitCode !== 0) return null;
-    const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=no"], {
-      cwd: root,
-      stderr: "ignore",
-    });
-    const suffix = dirty.exitCode === 0 && dirty.stdout.toString().trim() ? "-dirty" : "";
-    return `${sha.stdout.toString().trim()}${suffix}`;
   }
 
   #serverEnv: BunPlugin | null = null;
@@ -584,7 +566,12 @@ export class ApplicationBuildRunner {
     const backendConfig = {
       ...sharedConfig,
       metafile: true,
-      plugins: [...sharedConfig.plugins, this.#createExternalSpecifiersPlugin(externalLibs), serverEnvPlugin],
+      plugins: [
+        ...sharedConfig.plugins,
+        this.#createExternalSpecifiersPlugin(externalLibs),
+        serverEnvPlugin,
+        createServerDirnamePlugin(this.#app.dist.cwdPath),
+      ],
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
       ...sharedConfig,
@@ -727,6 +714,7 @@ void run().catch((error) => {
       vendorsByRoute: routes.vendorsByRoute(),
       dictionaryRoutes: allRoutes.dictionaryRoutes,
       dictionaryLate: allRoutes.dictionaryLate,
+      clientManifest: allRoutes.manifest.clientManifest,
     }).build();
     this.#modulesByRoute = (await routes.writeModulePreloads(base.runtimeChunks)).modulesByRoute();
     return { base, allRoutes };

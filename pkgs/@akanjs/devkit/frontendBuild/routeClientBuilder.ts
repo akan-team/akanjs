@@ -440,7 +440,9 @@ export class RouteClientBuilder {
 
   #wrap(absEntry: string, scope: ClientRuntimeScope, outdir: string): WrappedPart[] {
     const exportNames = this.#exportNamesOf(absEntry);
-    const hash = Bun.hash(`${this.#app.name}\n${absEntry}`).toString(36);
+    const hash = Bun.hash(
+      `${this.#app.name}\n${toClientReferencePath(absEntry, this.#app.workspace.workspaceRoot)}`,
+    ).toString(36);
     const base = path.basename(absEntry).replace(/[^A-Za-z0-9._-]/g, "_");
     const groups =
       this.#isByExport(scope) && PartModules.splits(this.#app.workspace.workspaceRoot, absEntry)
