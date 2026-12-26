@@ -43,10 +43,12 @@ const responseOf = (text: string) => new Response(rowOf(text), { headers: { "Con
 const shown = () => document.querySelector("main")?.textContent;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const waitFor = async (done: () => boolean) => {
-  for (let i = 0; i < 100 && !done(); i += 1)
+  for (let turn = 0; !done(); turn += 1) {
+    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${done}`);
     await act(async () => {
       await sleep(5);
     });
+  }
 };
 const navigate = async (href: string, options?: { shallow?: boolean; replace?: boolean }) => {
   await act(async () => {

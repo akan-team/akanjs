@@ -212,7 +212,8 @@ const fakeServer = (options?: Parameters<typeof createServerStatus>[0]) => {
 };
 
 const until = async (check: () => boolean, ms = 2000) => {
-  for (const started = performance.now(); !check() && performance.now() - started < ms;) await Bun.sleep(10);
+  for (const started = performance.now(); !check(); await Bun.sleep(10))
+    if (performance.now() - started >= ms) throw new Error(`not so within ${ms} ms: ${check}`);
 };
 
 /** A release on trial whose app is the running build, with the app it replaced beside it. */
@@ -2072,7 +2073,7 @@ describe("desktop updates: what became of a release is reported (updates.report.
       state: (app) => ({ ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 3 } }),
       reportUrl: relaunch.url,
     });
-    await until(() => again.quits.length > 0);
+    await until(() => again.relaunches.length > 0);
     await relaunch.reported(1);
     expect(relaunch.events()).toEqual([["rolledBack", "2000-aaaaaaaa", "relaunch"]]);
 

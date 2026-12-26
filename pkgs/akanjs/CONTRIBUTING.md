@@ -60,10 +60,12 @@ reverse-engineering unrelated context.
 
 ## Health Numbers
 
-`infra/test/health/record.txt` records, per file, four things that no other check holds: unchecked casts
+`infra/test/health/record.txt` records, per file, six things that no other check holds: unchecked casts
 (`as unknown as`, `as any`, `as never` and the non-null `!`, tests aside), comments that suppress the linter or the
 type checker, tests that never run (`.skip`, `.todo`, `.failing`), and value imports that lead back to their own file.
-A package may hold as many as its files are recorded for, and no more.
+The last two make a test fail by chance: a wait that goes on when what it waits for never came, and a claim on how
+long something took. Wait with `until` of `akanjs/test`, which throws at its end, and set the clock or count the steps
+instead of timing them. A package may hold as many as its files are recorded for, and no more.
 
 `bun run health` prints them per package and lowers the record to what the source holds now. Run it when you removed
 one of them or moved one to another file, and commit the record with the change. CI runs the same check in the Lint job.
