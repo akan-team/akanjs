@@ -52,7 +52,7 @@ export default page()
               en: "MIME types, up to `maxFiles` (10) at once.",
               ko: "MIME 타입입니다. 한 번에 `maxFiles`(10)개까지 받습니다.",
             }),
-            marks: { ios: true, android: true },
+            marks: { ios: true, android: true, web: true },
           },
         ],
       },
@@ -240,8 +240,20 @@ export default page()
             </ul>
             <div>
               {l.trans({
-                en: "A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:",
-                ko: "웹 앱은 같은 페이지를 매니페스트에 적습니다. 앱을 설치하면 Chrome과 Edge의 공유 목록에 나타납니다:",
+                en: (
+                  <span>
+                    A web app names the same page in its manifest. Chrome and Edge offer it once the app is installed,
+                    and shared files stay in the browser: your server never gets them. Leave <code>files</code> out for
+                    text and links alone.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    웹 앱은 같은 페이지를 매니페스트에 적습니다. 앱을 설치하면 Chrome과 Edge의 공유 목록에 나타나고,
+                    공유한 파일은 서버로 가지 않고 브라우저에 남습니다. 텍스트와 링크만 받으려면 <code>files</code>를
+                    뺍니다.
+                  </span>
+                ),
               })}
             </div>
             <Code.Snippet
@@ -250,7 +262,12 @@ export default page()
               code={`import { rootLayout, shareTarget } from "akanjs/client";
 
 export default rootLayout()
-  .manifest({ name: "My App", startUrl: "/", display: "standalone", shareTarget: shareTarget("/incoming") })
+  .manifest({
+    name: "My App",
+    startUrl: "/",
+    display: "standalone",
+    shareTarget: shareTarget("/incoming", { files: ["image/*"], maxFiles: 5 }),
+  })
   .render(({ children }) => <>{children}</>);`}
             />
           </Docs.Description>
@@ -451,15 +468,16 @@ export const SharedNotes = () => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Never save without a press.</strong> Any app or link can send an item, so treat it as you
-                      would treat text typed by a stranger. A file comes from a stranger too: show an SVG with{" "}
+                      <strong>Never save without a press.</strong> Any app, link or web page can send an item, so treat
+                      it as you would treat text typed by a stranger. A file comes from a stranger too: show an SVG with{" "}
                       <code>{"<img>"}</code> only, never in a frame.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>누르기 전에는 저장하지 않습니다.</strong> 어떤 앱이나 링크든 항목을 보낼 수 있으니, 모르는
-                      사람이 입력한 글처럼 다룹니다. 파일도 모르는 사람이 보낸 것이니, SVG는 <code>{"<img>"}</code>
+                      <strong>누르기 전에는 저장하지 않습니다.</strong> 어떤 앱, 링크, 웹 페이지든 항목을 보낼 수
+                      있으니, 모르는 사람이 입력한 글처럼 다룹니다. 파일도 모르는 사람이 보낸 것이니, SVG는{" "}
+                      <code>{"<img>"}</code>
                       로만 보여 주고 프레임에는 넣지 않습니다.
                     </span>
                   ),
