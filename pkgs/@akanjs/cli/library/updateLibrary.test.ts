@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { Executor, LibExecutor } from "@akanjs/devkit/executors";
+import { LibReleasedTree } from "@akanjs/devkit/library/libReleasedTree";
 import { isolateEnv, makeCliTempWorkspace, tempRoots, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { LibSource, type LibSourceStamp } from "@akanjs/devkit/workspace/libSource";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
@@ -90,12 +91,17 @@ beforeAll(async () => {
   await git("config", "uploadpack.allowFilter", "true");
   await git("config", "core.ignorecase", "false");
   await writeText(path.join(origin, "libs/shared/package.json"), manifestOf({}));
+  await writeText(path.join(origin, "libs/shared/akan.config.ts"), "export default {};\n");
   for (const [version, files] of Object.entries(releases)) {
     for (const [name, content] of Object.entries(files)) {
       const file = path.join(origin, "libs/util", name);
       if (content === null) await git("rm", "--quiet", `libs/util/${name}`);
       else await writeText(file, content);
     }
+    await writeText(
+      path.join(origin, "libs/shared/common/uses.ts"),
+      `import { a3 } from "@libs/util/common/a";\nexport const uses = [a3, "${version}"];\n`,
+    );
     await git("add", "-A");
     await git("commit", "--quiet", "-m", version);
     await git("tag", `v${version}`);
@@ -128,7 +134,7 @@ const setup = async ({
   const workspace = new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" });
   await writeText(
     path.join(top, ".gitignore"),
-    "node_modules\n.env\n**/env.server.testing.ts\n**/akan.*.json\n*.log\n",
+    "node_modules\n.akan\n.env\n**/env.server.testing.ts\n**/akan.*.json\n*.log\n",
   );
   await writeJson(path.join(root, "package.json"), {
     name: "repo",
@@ -158,10 +164,10 @@ const setup = async ({
   return {
     ...{ root, workspace, git, printed, at, read, status, drift, setAkan },
     manifest: async () => JSON.parse(await read("package.json")) as PackageJson & { akan: { source: LibSourceStamp } },
-    install: async (options: { overwrite?: boolean } = {}) =>
-      await CommandContainer.get(LibraryScript).installLibrary(workspace, "util", options),
-    update: async (options: { to?: string; from?: string } = {}) =>
-      await CommandContainer.get(LibraryScript).updateLibrary(LibExecutor.from(workspace, "util"), options),
+    install: async (options: { overwrite?: boolean } = {}, name = "util") =>
+      await CommandContainer.get(LibraryScript).installLibrary(workspace, name, options),
+    update: async (options: { to?: string; from?: string } = {}, name = "util") =>
+      await CommandContainer.get(LibraryScript).updateLibrary(LibExecutor.from(workspace, name), options),
     commit: async (message = "own") => {
       await git("add", "-A");
       await git("commit", "--quiet", "-m", message);
@@ -223,6 +229,29 @@ describe("update-library", () => {
     );
   });
 
+  test("tells the lines of the workspace from those the release wrote, until the update is taken back", async () => {
+    const { workspace, git, update, commit, at, read } = await installed();
+    const files = ["a.ts", "new.ts", "own.ts"].map((name) => `libs/util/common/${name}`);
+    const ownLines = async () => {
+      const own = await new LibReleasedTree(LibExecutor.from(workspace, "util")).ownLines(files);
+      return own && files.map((file) => [...(own.get(file) ?? ["all"])]);
+    };
+    await writeText(at("common/a.ts"), lines("a", { 25: "export const a25 = 'mine';" }));
+    await writeText(at("common/own.ts"), "export const own = 1;\n");
+    await commit();
+    expect(await ownLines()).toBeNull();
+
+    await update();
+    expect(await ownLines()).toEqual([[26], [], [1]]);
+    await writeText(at("common/new.ts"), `${await read("common/new.ts")}export const more = 1;\n`);
+    await writeText(at("common/own.ts"), "export const own = 2;\n");
+    await commit("update");
+    expect(await ownLines()).toEqual([[26], [2], [1]]);
+
+    await git("revert", "--no-edit", "HEAD");
+    expect(await ownLines()).toBeNull();
+  });
+
   test("an edit stays beside the release's changes, also in a file the release moved, and the copy reads drifted", async () => {
     const { update, commit, read, at, drift } = await installed();
     await writeText(at("common/a.ts"), lines("a", { 25: "export const a25 = 'mine';" }));
@@ -259,7 +288,7 @@ describe("update-library", () => {
     expect(text).toContain("export const a3 = 'release';");
     expect(process.exitCode).toBe(1);
     expect(printed).toContain("  conflict  common/a.ts");
-    expect(printed.at(-1)).toContain("Resolve what is listed, run `akan verify util`, then commit.");
+    expect(printed.at(-1)).toContain("Resolve and `git add` what is listed, then run `akan verify`, then commit.");
     await expect(update()).rejects.toThrow(
       "Settle the conflicts git has open first, and commit: libs/util/common/a.ts",
     );
@@ -591,6 +620,24 @@ describe("install-library over a copy that is there", () => {
 });
 
 describe("libraries behind akanjs", () => {
+  test("come behind those they import, and each update names the ones still left", async () => {
+    const { workspace, install, update, setAkan, printed, read } = await setup();
+    for (const name of ["shared", "util"]) await install({}, name);
+    await setAkan("1.1.0");
+    expect(await workspace.getLibs()).toEqual(["shared", "util"]);
+    const behind = await new LibraryRunner().librariesBehind(workspace, "1.1.0");
+    expect(behind.map(({ name }) => name)).toEqual(["util", "shared"]);
+
+    await update({}, "shared");
+    expect(printed.at(-1)).toBe(
+      "libs/util is still of an older release. Run `akan update-library util`, then `akan verify`, then commit. `git restore --staged --worktree libs/shared` takes the update back.",
+    );
+    await update();
+    expect(printed.at(-1)).toStartWith("Run `akan verify`, then commit.");
+    expect(await read("../shared/common/uses.ts")).toContain("1.1.0");
+    expect(await read("common/a.ts")).toContain("release");
+  });
+
   test("are named with their release, a stamp of twelve characters among them", async () => {
     const { workspace, at, commit, manifest, printed } = await installed();
     const runner = new LibraryRunner();

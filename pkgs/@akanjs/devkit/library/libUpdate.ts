@@ -8,6 +8,7 @@ import { GitRevision } from "../workspace/gitRevision";
 import { LibSource, type LibSourceStamp } from "../workspace/libSource";
 import type { PackageJson } from "../workspace/types";
 import { LibManifestMerge } from "./libManifestMerge";
+import { LibReleasedTree } from "./libReleasedTree";
 import { type LibRelease, LibReleases } from "./libReleases";
 import { pipedGit } from "./pipedGit";
 
@@ -164,6 +165,7 @@ export class LibUpdate {
       );
       const theirs = await this.#write(now, ours, sides.theirs, scratch);
       await this.#pick(await this.#commit(theirs, `Update libs/${this.#lib.name} from ${was} to ${is}`, base));
+      await new LibReleasedTree(this.#lib).write({ sha: to.sha, tree: theirs });
       const conflicts = [...(await this.#conflicts(`${is}`)), ...(await this.#writeIgnored(ignored, `${is}`))];
       return { ...(await this.#countSince(now, isStampAlone)), conflicts, keptEnv, dropped, manifest };
     } finally {
