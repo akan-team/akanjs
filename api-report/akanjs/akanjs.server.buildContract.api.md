@@ -22,6 +22,7 @@ export interface AkanImageConfig {
     dangerouslyAllowLocalIP?: boolean;
 }
 
+/** @internal */
 export type BaseBuildArtifact = {
     rscClientUrl: string;
     rscRuntimeClientManifest?: ClientManifest;
@@ -45,6 +46,7 @@ export type BaseBuildArtifact = {
     web?: AkanWebConfig;
 };
 
+/** @internal */
 export interface BuildChangesPayload {
     workspaceRoot: string;
     changes: AkanChangeMap | {
@@ -52,18 +54,22 @@ export interface BuildChangesPayload {
     };
 }
 
+/** @internal */
 export interface BuildFrameworkPayload {
     workspaceRoot: string;
     framework: FrameworkMap | null;
 }
 
+/** @internal */
 export interface BuildGraphPayload {
     workspaceRoot: string;
     graph: AkanGraph;
 }
 
+/** @internal */
 export type BuildPhase = "backend" | "barrel" | "csr" | "css" | "pages" | "route" | "scan" | "ssr";
 
+/** @internal */
 export interface BuildRouteClientResult {
     manifestDelta: ClientManifest;
     ssrManifestDelta: SsrManifest;
@@ -75,17 +81,20 @@ export interface BuildRouteClientResult {
     dictionaryGroups?: null | string[];
 }
 
+/** @internal */
 export type BuildRouteResultPayload = Omit<BuildRouteClientResult, "ssrManifestDelta"> & {
     ssrManifestDelta: SsrManifest["moduleMap"];
     routeId?: string;
     generation?: number;
 };
 
+/** @internal */
 export type BuilderControl = {
     type: "builder-shutdown";
     reason: string;
 };
 
+/** @internal */
 export type BuilderCsrReq = {
     type: "build-csr";
     id: number;
@@ -93,6 +102,7 @@ export type BuilderCsrReq = {
     shell?: boolean;
 };
 
+/** @internal */
 export type BuilderCsrRes = {
     type: "build-csr-res";
     id: number;
@@ -105,6 +115,7 @@ export type BuilderCsrRes = {
     ok: true;
 };
 
+/** @internal */
 export type BuilderEvent = {
     type: "backend-ready";
     pid: number;
@@ -139,8 +150,10 @@ export type BuilderEvent = {
     data: SsrUpdatedPayload;
 };
 
+/** @internal */
 export type BuilderFailureKind = "unavailable";
 
+/** @internal */
 export type BuilderGraphReq = {
     type: "build-graph";
     id: number;
@@ -150,6 +163,7 @@ export type BuilderGraphReq = {
     framework?: boolean;
 };
 
+/** @internal */
 export type BuilderGraphRes = {
     type: "build-graph-res";
     id: number;
@@ -163,14 +177,17 @@ export type BuilderGraphRes = {
     data: BuildChangesPayload | BuildFrameworkPayload | BuildGraphPayload;
 };
 
+/** @internal */
 export type BuilderMessage = BuilderControl | BuilderEvent | BuilderRequest | BuilderResponse;
 
+/** @internal */
 export interface BuilderMetrics {
     rssBytes: number;
     generation: number;
     workCount: number;
 }
 
+/** @internal */
 export type BuilderReq = {
     type: "build-route";
     id: number;
@@ -181,8 +198,10 @@ export type BuilderReq = {
     generation?: number;
 };
 
+/** @internal */
 export type BuilderRequest = BuilderCsrReq | BuilderGraphReq | BuilderReq;
 
+/** @internal */
 export type BuilderRes = {
     type: "build-route-res";
     id: number;
@@ -196,20 +215,26 @@ export type BuilderRes = {
     data: BuildRouteResultPayload;
 };
 
+/** @internal */
 export type BuilderResponse = BuilderCsrRes | BuilderGraphRes | BuilderRes;
 
+/** @internal */
 export type BuilderStateReason = "builder-recycle";
 
+/** @internal */
 export interface ChangeBatch {
     files: string[];
     kinds: Set<Exclude<ChangeKind, "ignore">>;
     trace?: HmrTrace;
 }
 
+/** @internal */
 export type ChangeKind = "code" | "config" | "css" | "ignore";
 
+/** @internal */
 export type ClientManifest = Record<string, ClientManifestEntry>;
 
+/** @internal */
 export interface ClientManifestEntry {
     id: string;
     chunks: string[];
@@ -217,6 +242,7 @@ export interface ClientManifestEntry {
     async?: boolean;
 }
 
+/** @internal */
 export interface CsrUpdatedPayload {
     generation: number;
     mode: "registry";
@@ -227,12 +253,14 @@ export interface CsrUpdatedPayload {
     trace?: HmrTrace;
 }
 
+/** @internal */
 export interface CssAsset {
     cssUrl: string;
     cssRelPath: string;
     splitFontSrcs?: Record<string, string>;
 }
 
+/** @internal */
 export interface CssPayload {
     cssAssets: Record<string, {
         cssUrl: string;
@@ -244,6 +272,7 @@ export interface CssPayload {
     reason?: BuilderStateReason;
 }
 
+/** @internal */
 export interface DevBuildStatus {
     generation: number;
     phase: BuildPhase;
@@ -253,8 +282,10 @@ export interface DevBuildStatus {
     scope?: string;
 }
 
+/** @internal */
 export type DevChangeAction = "rebuild-client" | "rebuild-css" | "report-error" | "restart-backend" | "restart-dev-host";
 
+/** @internal */
 export interface DevChangePlan {
     generation: number;
     files: string[];
@@ -266,8 +297,10 @@ export interface DevChangePlan {
     restartsBackend: boolean;
 }
 
+/** @internal */
 export type DevChangeRole = "barrel" | "client" | "config" | "css" | "server" | "shared";
 
+/** @internal */
 export interface DictAsset {
     url: string;
     relPath: string;
@@ -289,6 +322,7 @@ export interface DictAsset {
     };
 }
 
+/** @internal */
 export interface HmrTrace {
     eventAt?: number;
     flushAt?: number;
@@ -301,6 +335,7 @@ export interface HmrTrace {
     broadcastAt?: number;
 }
 
+/** @internal */
 export interface PagesBundlePayload {
     bundlePath: string;
     buildId: number;
@@ -311,6 +346,7 @@ export interface PagesBundlePayload {
     serverTouched?: boolean;
 }
 
+/** @internal */
 export interface RoutesManifest {
     routeIds: string[];
     clientManifest: ClientManifest;
@@ -319,6 +355,7 @@ export interface RoutesManifest {
     modulePreloads?: ModulePreloadTable;
 }
 
+/** @internal */
 export interface SsrManifest {
     moduleLoading: null | {
         prefix: string;
@@ -327,6 +364,7 @@ export interface SsrManifest {
     moduleMap: Record<string, Record<string, SsrManifestEntry>>;
 }
 
+/** @internal */
 export interface SsrManifestEntry {
     id: string;
     chunks: string[];
@@ -334,6 +372,7 @@ export interface SsrManifestEntry {
     async?: boolean;
 }
 
+/** @internal */
 export interface SsrUpdatedPayload {
     generation: number;
     reload: boolean;

@@ -13,6 +13,10 @@ Infrastructure adaptors, security primitives and generic UI that every other lib
 | `@libs/util/ui` | `Upload`, `CropImage`, `Signature`, `MapView`, `Chart`, `PdfViewer`, `QRCode`, `Print`, `CodeInput`, `TryButton`, … and the workspace recipes (`buttonRecipe`, `inputRecipe`, …) |
 | `@libs/util/plugin` | `createFirebaseMessagingServiceWorker` |
 
+The adaptors count and time each call to a provider through `outsideCall`: `sms`, `mail`, `discord`, `github`,
+`storage`, `cloudfront`, `apns` and `fcm` are the `service` in the metrics and the trace. The sign-in of `@libs/shared`
+goes by the provider's name.
+
 The camera, contacts, location, push-notification and speech plugins in `plugin/*.plugin.ts` are registered by this lib's
 `akan.config.ts`, so every app that mounts it inherits them.
 
@@ -30,7 +34,8 @@ The camera, contacts, location, push-notification and speech plugins in `plugin/
 | `security.jwtSecret` | access-token secret; required outside `local` |
 | `security.sso` | SSO provider credentials, read by `@libs/shared` |
 | `objectStorage`, `privateStorage` | public and private object storage |
-| `mailer` | SMTP server: `address`, `auth`, `from`, and `port` (587 unless set), `secure` (`true` on 465), `requireTLS` (`false` only for a mail catcher on your machine) |
+| `mailer` | an SMTP server: `address`, `auth`, `from`, and `port` (587 unless set), `secure` (`true` on 465), `requireTLS` (`false` only for a mail catcher on your machine); or Amazon SES: `region`, `accessKeyId`, `secretAccessKey`, `from`. Either takes `fromName`, `logoPath` and `lang` for the code and password mails |
 | `message`, `pushNoti`, `discord` | SMS, push (FCM/APNs) and Discord webhook settings |
-| `githubAppInfo`, `ipfs`, `iapVerify` | GitHub App, IPFS gateway, in-app purchase verification |
+| `githubAppInfo`, `ipfs` | GitHub App, IPFS gateway |
+| `storePurchase` | in-app purchases `StorePurchaseApi` checks: `apple.bundleId`; `google.packageName` and `google.account`, the key file of a service account. `StoreNotificationApi` reads the stores' notifications with the same, and with `google.push`: the `audience` and `serviceAccount` of the Pub/Sub push subscription |
 | `hostname` | public host name; unset, derived from the app and environment |

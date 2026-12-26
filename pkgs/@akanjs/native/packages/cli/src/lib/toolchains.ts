@@ -127,6 +127,8 @@ export const TOOLCHAIN = {
     /** Older build-tools still work (with a warning); below this they do not. */
     minBuildTools: "35.0.0",
     compileSdk: 36,
+    /** What an app may target (`android.targetSdk`), the default first. */
+    targetSdks: [36, 37],
   },
   /** Must match native/desktop/rust-toolchain.toml (a test checks it). wry 0.57 / tao 0.37 need 1.85+. */
   rust: { version: "1.98.1" },
@@ -572,7 +574,7 @@ export function resolveBuildTools(sdk: string): BuildToolsChoice | null {
   return {
     version: usable,
     dir: join(sdk, "build-tools", usable),
-    warning: `using build-tools ${usable} instead of the pinned ${pinned}; run \`akan-native doctor android --fix\` or: sdkmanager "build-tools;${pinned}"`,
+    warning: `using build-tools ${usable} instead of the pinned ${pinned}; for the pinned one: sdkmanager "build-tools;${pinned}"`,
   };
 }
 

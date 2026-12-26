@@ -1,3 +1,4 @@
+import { localNamesOf } from "../transforms/moduleRecord";
 import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import type { SignalMutationIndex } from "./signalMutationIndex";
@@ -22,7 +23,7 @@ export class RenderMutationScanner {
   }
 
   #scanRoute({ file, sourceFile }: SourceFileInfo): QualityWarning[] {
-    const fetchNames = RenderMutationScanner.#fetchBindingsOf(sourceFile);
+    const fetchNames = localNamesOf(sourceFile, "fetch");
     if (!fetchNames.size) return [];
     const functions = RenderMutationScanner.#functionsOf(sourceFile);
     const calls = new Set<ts.CallExpression>();
@@ -52,8 +53,8 @@ export class RenderMutationScanner {
   #isRenderMutation(file: string, node: ts.Node, fetchNames: Set<string>): node is ts.CallExpression {
     if (!ts.isCallExpression(node)) return false;
     const name = RenderMutationScanner.#endpointOf(node.expression, fetchNames);
-    if (!name || !this.#mutations.isMutation(file, name)) return false;
-    return !RenderMutationScanner.#optsIn(node, this.#mutations.policyIndexOf(file, name));
+    const policyIndex = name ? this.#mutations.policyIndexOf(file, name) : null;
+    return policyIndex !== null && !RenderMutationScanner.#optsIn(node, policyIndex);
   }
 
   static #isEventHandler(node: ts.Node) {
@@ -73,8 +74,7 @@ export class RenderMutationScanner {
   }
 
   //? The runtime reads only the policy slot, and a value there this cannot evaluate (a variable, a call) may opt in.
-  static #optsIn(call: ts.CallExpression, policyIndex: number | null) {
-    if (policyIndex === null) return false;
+  static #optsIn(call: ts.CallExpression, policyIndex: number) {
     const leading = call.arguments.slice(0, policyIndex + 1);
     if (leading.some((argument) => ts.isSpreadElement(argument))) return true;
     const policy = leading[policyIndex];
@@ -121,19 +121,6 @@ export class RenderMutationScanner {
       ts.isPrefixUnaryExpression(expression) ||
       [ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(expression.kind)
     );
-  }
-
-  static #fetchBindingsOf(sourceFile: ts.SourceFile) {
-    const names = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      for (const element of bindings.elements)
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === "fetch")
-          names.add(element.name.text);
-    }
-    return names;
   }
 
   static #functionsOf(sourceFile: ts.SourceFile) {

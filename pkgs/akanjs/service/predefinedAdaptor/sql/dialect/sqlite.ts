@@ -1,5 +1,6 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
-import type { CreateIndexProps, SqlDialect, SqlFrag } from "../types";
+import type { ModelPathRef } from "../../../../document/modelPath";
+import type { CreateIndexProps, IndexedSum, SqlDialect, SqlFrag } from "../types";
 import { encodeSqlValue, halvedSql, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class SqliteDialect implements SqlDialect {
@@ -16,22 +17,30 @@ export class SqliteDialect implements SqlDialect {
   docValuePlaceholder() {
     return "?";
   }
-  #path(path: string) {
+  #path(path: ModelPathRef) {
     return `'${jsonPath(path).replaceAll("'", "''")}'`;
   }
-  extract(path: string) {
+  extract(path: ModelPathRef) {
     return `json_extract(${this.docColumn()}, ${this.#path(path)})`;
   }
-  sumOf(path: string) {
+  sumOf(path: ModelPathRef) {
     return `COALESCE(SUM(${this.numberOf(path)}), 0)`;
   }
-  numberOf(path: string) {
+  indexedSum(path: ModelPathRef): IndexedSum {
+    const value = this.extract(path);
+    return {
+      sql: `COALESCE(SUM(CASE WHEN typeof(${value}) IN ('integer', 'real') THEN ${value} END), 0)`,
+      isOne: `${value} = 1`,
+      isTrue: `json_type(${this.docColumn()}, ${this.#path(path)}) = 'true'`,
+    };
+  }
+  numberOf(path: ModelPathRef) {
     const at = `${this.docColumn()}, ${this.#path(path)}`;
     return `CASE WHEN json_type(${at}) IN ('integer', 'real') THEN json_extract(${at}) END`;
   }
   // `json_extract` would unwrap a string holding '{"a":1}' into an object and a boolean into 0/1; `->` keeps the JSON
   // text, which `decodeProjected` parses back exactly.
-  projectExpr(path: string) {
+  projectExpr(path: ModelPathRef) {
     return `${this.docColumn()} -> ${this.#path(path)}`;
   }
   decodeProjected(value: unknown) {
@@ -48,7 +57,7 @@ export class SqliteDialect implements SqlDialect {
     const leaves = `SELECT "fullkey", CASE WHEN ${isNumber} THEN 'number' ELSE "type" END AS "type", CASE WHEN ${isNumber} THEN "atom" + 0.0 ELSE "atom" END AS "atom" FROM json_tree(${json}) ORDER BY "fullkey"`;
     return `(SELECT json_group_array(json_array("fullkey", "type", "atom")) FROM (${leaves}))`;
   }
-  #same(path: string, value: unknown, operator: "=" | "!="): SqlFrag {
+  #same(path: ModelPathRef, value: unknown, operator: "=" | "!="): SqlFrag {
     const stored = `${this.docColumn()} -> ${this.#path(path)}`;
     //? NULL for a field without a value, as a plain comparison is: `NOT` over a false would bring the row back.
     return {
@@ -63,29 +72,29 @@ export class SqliteDialect implements SqlDialect {
       params: [jsonStr(value)],
     };
   }
-  eq(path: string, value: unknown): SqlFrag {
+  eq(path: ModelPathRef, value: unknown): SqlFrag {
     if (holdsObject(value)) return this.#same(path, value, "=");
     return value === null
       ? { sql: `${this.extract(path)} IS NULL`, params: [] }
       : { sql: `${this.extract(path)} = ?`, params: [encodeSqlValue(value)] };
   }
-  ne(path: string, value: unknown): SqlFrag {
+  ne(path: ModelPathRef, value: unknown): SqlFrag {
     if (holdsObject(value)) return this.#same(path, value, "!=");
     return value === null
       ? { sql: `${this.extract(path)} IS NOT NULL`, params: [] }
       : { sql: `${this.extract(path)} != ?`, params: [encodeSqlValue(value)] };
   }
-  compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag {
+  compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag {
     const operators = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
     return { sql: `${this.extract(path)} ${operators[op]} ?`, params: [encodeSqlValue(value)] };
   }
-  between(path: string, from: unknown, to: unknown): SqlFrag {
+  between(path: ModelPathRef, from: unknown, to: unknown): SqlFrag {
     return {
       sql: `(${this.extract(path)} >= ? AND ${this.extract(path)} <= ?)`,
       params: [encodeSqlValue(from), encodeSqlValue(to)],
     };
   }
-  inList(path: string, values: unknown[]): SqlFrag {
+  inList(path: ModelPathRef, values: unknown[]): SqlFrag {
     if (values.some(holdsObject))
       return halvedSql(
         values.map((value) => this.eq(path, value)),
@@ -96,7 +105,7 @@ export class SqliteDialect implements SqlDialect {
       params: values.map(encodeSqlValue),
     };
   }
-  notInList(path: string, values: unknown[]): SqlFrag {
+  notInList(path: ModelPathRef, values: unknown[]): SqlFrag {
     if (values.some(holdsObject))
       return halvedSql(
         values.map((value) => this.ne(path, value)),
@@ -107,17 +116,17 @@ export class SqliteDialect implements SqlDialect {
       params: values.map(encodeSqlValue),
     };
   }
-  exists(path: string): SqlFrag {
+  exists(path: ModelPathRef): SqlFrag {
     return { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS NOT NULL`, params: [] };
   }
-  missing(path: string): SqlFrag {
+  missing(path: ModelPathRef): SqlFrag {
     return { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS NULL`, params: [] };
   }
-  empty(path: string): SqlFrag {
+  empty(path: ModelPathRef): SqlFrag {
     return this.eq(path, null);
   }
   // A list is held when each of its values is, as Postgres's `@>` answers it.
-  arrayHas(path: string, value: unknown): SqlFrag {
+  arrayHas(path: ModelPathRef, value: unknown): SqlFrag {
     if (Array.isArray(value)) {
       const isList = { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS 'array'`, params: [] };
       return halvedSql([isList, ...value.map((item) => this.arrayHas(path, item))], "AND");
@@ -125,14 +134,14 @@ export class SqliteDialect implements SqlDialect {
     const { sql, params } = SqliteDialect.#isElement(value);
     return { sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE ${sql})`, params };
   }
-  arrayHasAny(path: string, values: unknown[]): SqlFrag | null {
+  arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null {
     if (values.some(holdsObject)) return null;
     return {
       sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE json_each.value IN (${values.map(() => "?").join(", ")}))`,
       params: values.map(encodeSqlValue),
     };
   }
-  contains(path: string, value: unknown): SqlFrag {
+  contains(path: ModelPathRef, value: unknown): SqlFrag {
     return { sql: `${this.extract(path)} LIKE ? ESCAPE '\\'`, params: [likePattern(value)] };
   }
   orderTerm(expr: string, direction: 1 | -1) {
@@ -142,7 +151,7 @@ export class SqliteDialect implements SqlDialect {
     return name;
   }
   createIndex({ name, table, unique, columns, where }: CreateIndexProps) {
-    return `CREATE ${unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${quoteIdent(name)} ON ${quoteIdent(table)} (${columns.map(({ expr }) => expr).join(", ")})${where ? ` WHERE ${where}` : ""}`;
+    return `CREATE ${unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${quoteIdent(name)} ON ${quoteIdent(table)} (${columns.map(({ expr, descending }) => `${expr}${descending ? " DESC" : ""}`).join(", ")})${where ? ` WHERE ${where}` : ""}`;
   }
   // An index SQLite makes for a UNIQUE or PRIMARY KEY constraint has no `sql`.
   indexesOf(table: string): SqlFrag {
@@ -155,7 +164,7 @@ export class SqliteDialect implements SqlDialect {
   indexDefinition(props: CreateIndexProps) {
     return this.createIndex(props).replace(" IF NOT EXISTS", "");
   }
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag {
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag {
     const p = this.#path(path);
     // Reads target the param-free original `_doc`, so every operator of one update sees the pre-update document.
     const cur = `json_extract(${this.docColumn()}, ${p})`;
@@ -199,7 +208,7 @@ export class SqliteDialect implements SqlDialect {
     }
   }
   // `json_set` makes a parent that is missing and does nothing under one that is `null`. No object has a `$[0]`.
-  openParents(parents: string[]) {
+  openParents(parents: ModelPathRef[]) {
     const doc = this.docColumn();
     const opened = parents.map((parent) => {
       const p = this.#path(parent);

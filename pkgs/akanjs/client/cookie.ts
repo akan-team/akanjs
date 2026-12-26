@@ -180,6 +180,7 @@ export const getAccount = <AddData = unknown>(): Account<AddData> => {
   const jwt = getAuthToken() ?? bearerTokenOf(getHeader("authorization")) ?? getSessionClaims();
   return jwt && isOwnAuthToken(jwt) ? decodeJwtPayload<Account<AddData>>(jwt) : defaultAccount;
 };
+/** @internal */
 export interface GetOption {
   unauthorize: string;
 }

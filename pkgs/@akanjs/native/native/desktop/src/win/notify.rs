@@ -11,14 +11,15 @@
 //!   notify.add / notify.pending / notify.removePending → notify_schedule.rs, shown with Show
 //!   notify.delivered → the app's toasts in Action Center (ToastNotificationHistory), from any run
 //!   notify.removeDelivered {ids} → removed from Action Center
-//! Argument `app` {id, name}: the AUMID and its display name.
+//! Argument `app` {id, name}: the AUMID and its display name. An app from an .msix has Windows' own
+//! AUMID and no other, and its manifest gives the name and icon: then `app` has `activator`, the COM
+//! class a click calls (toast_activator.rs), also one that starts the app.
 //! A toast is tagged with the id (the same id replaces it), grouped as GROUP, and carries its
 //! request JSON as the launch argument, so the history lists it like the macOS center does.
 //! Events: "received" when one is shown; "action" when it is clicked while the app runs (the
-//! toast's Activated event). A click after the app quit does nothing: that needs a COM activator
-//! (INotificationActivationCallback, CustomActivator in the registration, a class factory the app
-//! registers at launch), not done yet; ScheduledToastNotification, which delivers while the app
-//! is closed, is only useful with it.
+//! toast's Activated event). Outside an .msix a click after the app quit does nothing: that needs
+//! the COM activator in the registration (CustomActivator), not done yet; ScheduledToastNotification,
+//! which delivers while the app is closed, is only useful with it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -30,7 +31,7 @@ use windows::Win32::Foundation::{ERROR_NOT_FOUND, ERROR_SUCCESS, FILETIME, SYSTE
 use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime, TzSpecificLocalTimeToSystemTime};
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
+use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier};
 
 use crate::json;
 use crate::notify_schedule::{self as schedule, Item};
@@ -40,8 +41,17 @@ const GROUP: &str = "akan-native.ln";
 
 #[derive(Clone)]
 struct App {
-  /// The AppUserModelID: the app id.
-  id: HSTRING,
+  /// The AppUserModelID: the app id. None in an .msix, where Windows knows the app by its package.
+  id: Option<HSTRING>,
+}
+
+impl App {
+  fn notifier(&self) -> windows::core::Result<ToastNotifier> {
+    match &self.id {
+      Some(id) => ToastNotificationManager::CreateToastNotifierWithId(id),
+      None => ToastNotificationManager::CreateToastNotifier(),
+    }
+  }
 }
 
 static APP: Mutex<Option<App>> = Mutex::new(None);
@@ -79,6 +89,12 @@ fn app(cmd: &json::V, resources: Option<&Path>) -> Result<App, String> {
     return Ok(app.clone());
   }
   let field = |name: &str| cmd.get("app").and_then(|a| a.get(name)).and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+  if let Some(activator) = field("activator") {
+    super::toast_activator::register(activator, clicked)?;
+    let app = App { id: None };
+    *current = Some(app.clone());
+    return Ok(app);
+  }
   let (id, name) = (field("id").ok_or("app.id is required")?, field("name").ok_or("app.name is required")?);
   // AppUserModelID: at most 128 characters, no spaces (Application User Model IDs, Microsoft Learn).
   if id.chars().count() > 128 || id.contains(char::is_whitespace) {
@@ -91,7 +107,7 @@ fn app(cmd: &json::V, resources: Option<&Path>) -> Result<App, String> {
   }
   let aumid = HSTRING::from(id);
   unsafe { SetCurrentProcessExplicitAppUserModelID(&aumid) }.map_err(failed("SetCurrentProcessExplicitAppUserModelID"))?;
-  let app = App { id: aumid };
+  let app = App { id: Some(aumid) };
   *current = Some(app.clone());
   Ok(app)
 }
@@ -208,8 +224,20 @@ fn xml(text: &str) -> String {
   out
 }
 
-fn event(kind: &str, item: &Item) -> String {
-  format!(r#"{{"type":"notification","event":"{kind}","notification":{}}}"#, item.json(None))
+fn event(kind: &str, notification: &str) -> String {
+  format!(r#"{{"type":"notification","event":"{kind}","notification":{notification}}}"#)
+}
+
+/// Whether a toast's `launch` text is a request of this plugin's.
+fn ours(launch: &str) -> bool {
+  json::parse(launch).is_ok_and(|v| v.get("ours").and_then(|o| o.as_bool()) == Some(true))
+}
+
+/// A click Windows brings through the .msix's COM class.
+fn clicked(launch: &str) {
+  if ours(launch) {
+    crate::push_event(&event("action", launch));
+  }
 }
 
 fn show(item: &Item) -> Result<(), String> {
@@ -217,19 +245,22 @@ fn show(item: &Item) -> Result<(), String> {
   let launch = item.json(Some(schedule::now_ms()));
   let body = if item.body.is_empty() { String::new() } else { format!("<text>{}</text>", xml(&item.body)) };
   let content = format!(r#"<toast launch="{}"><visual><binding template="ToastGeneric"><text>{}</text>{body}</binding></visual></toast>"#, xml(&launch), xml(&item.title));
-  let action = event("action", item);
+  let action = event("action", &item.json(None));
   let toast = (|| -> windows::core::Result<ToastNotification> {
     let doc = XmlDocument::new()?;
     doc.LoadXml(&HSTRING::from(content))?;
     let toast = ToastNotification::CreateToastNotification(&doc)?;
     toast.SetTag(&HSTRING::from(item.id.as_str()))?;
     toast.SetGroup(&HSTRING::from(GROUP))?;
-    // A click on the toast (or on it in Action Center) while the app runs; on a thread-pool thread.
-    toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-      crate::push_event(&action);
-      Ok(())
-    }))?;
-    ToastNotificationManager::CreateToastNotifierWithId(&app.id)?.Show(&toast)?;
+    // A click on the toast (or on it in Action Center) while the app runs; on a thread-pool thread. In an .msix the
+    // COM class hears it, and must be the only one: the page would get the same click twice.
+    if app.id.is_some() {
+      toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
+        crate::push_event(&action);
+        Ok(())
+      }))?;
+    }
+    app.notifier()?.Show(&toast)?;
     Ok(toast)
   })()
   .map_err(failed("showing the toast"))?;
@@ -238,12 +269,12 @@ fn show(item: &Item) -> Result<(), String> {
     toasts.retain(|(id, _)| id != &item.id);
     toasts.push((item.id.clone(), toast));
   }
-  crate::push_event(&event("received", item));
+  crate::push_event(&event("received", &item.json(None)));
   Ok(())
 }
 
 fn status(app: &App) -> Result<String, String> {
-  let enabled = match ToastNotificationManager::CreateToastNotifierWithId(&app.id).and_then(|n| n.Setting()) {
+  let enabled = match app.notifier().and_then(|n| n.Setting()) {
     Ok(setting) => setting == NotificationSetting::Enabled,
     // An unpackaged app has no entry in Settings > Notifications until its first toast, and Setting
     // fails with ERROR_NOT_FOUND until then (seen on Windows 11 26200). Nobody can have turned the
@@ -257,7 +288,12 @@ fn status(app: &App) -> Result<String, String> {
 }
 
 fn delivered(app: &App) -> Result<String, String> {
-  let list = ToastNotificationManager::History().and_then(|h| h.GetHistoryWithId(&app.id)).map_err(failed("reading Action Center"))?;
+  let list = ToastNotificationManager::History()
+    .and_then(|history| match &app.id {
+      Some(id) => history.GetHistoryWithId(id),
+      None => history.GetHistory(),
+    })
+    .map_err(failed("reading Action Center"))?;
   let mut out = Vec::new();
   for i in 0..list.Size().map_err(failed("reading Action Center"))? {
     let Ok(toast) = list.GetAt(i) else { continue };
@@ -266,7 +302,7 @@ fn delivered(app: &App) -> Result<String, String> {
     }
     let Ok(launch) = toast.Content().and_then(|c| c.DocumentElement()).and_then(|e| e.GetAttribute(&HSTRING::from("launch"))) else { continue };
     let launch = launch.to_string();
-    if json::parse(&launch).is_ok_and(|v| v.get("ours").and_then(|o| o.as_bool()) == Some(true)) {
+    if ours(&launch) {
       out.push(launch);
     }
   }
@@ -277,7 +313,11 @@ fn remove_delivered(app: &App, ids: &[String]) -> Result<String, String> {
   let history = ToastNotificationManager::History().map_err(failed("reading Action Center"))?;
   for id in ids {
     // Not there (dismissed meanwhile) is no error.
-    let _ = history.RemoveGroupedTagWithId(&HSTRING::from(id.as_str()), &HSTRING::from(GROUP), &app.id);
+    let (tag, group) = (HSTRING::from(id.as_str()), HSTRING::from(GROUP));
+    let _ = match &app.id {
+      Some(app) => history.RemoveGroupedTagWithId(&tag, &group, app),
+      None => history.RemoveGroupedTag(&tag, &group),
+    };
   }
   TOASTS.lock().unwrap().retain(|(id, _)| !ids.contains(id));
   Ok("null".into())

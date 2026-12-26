@@ -11,6 +11,7 @@ type RemovedAtTest = "isNull" | "isNotNull" | "value";
 /**
  * Why a query can never match a live row, or null: without `withRemoved` every read and write is scoped to
  * `removedAt IS NULL`. `q.raw()` is SQL this walk cannot read, so it goes unchecked.
+ * @internal
  */
 export class LiveRowScope {
   static conflictOf(query: DocumentQuery | undefined, negated = false): string | null {

@@ -1,6 +1,7 @@
 // Shared by the menu, tray and global-shortcut tests: a dispatcher around one desktop plugin with a
 // scripted native shell.
 
+import type { AppInfo } from "../../../packages/core/src/boot.ts";
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import type { DesktopPlugin, NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 
@@ -8,12 +9,13 @@ import type { DesktopPlugin, NativeEvent } from "../../../packages/desktop/src/p
 export function fakeHost(
   plugin: DesktopPlugin,
   answer: (op: string, args?: Record<string, unknown>) => unknown = () => null,
+  packagedAs?: AppInfo["packagedAs"],
 ) {
   const shell: { op: string; args?: Record<string, unknown> }[] = [];
   const emitted: { event: string; data: unknown; windows: number[] }[] = [];
   const listeners = new Map<string, Set<(e: NativeEvent) => void>>();
   const dispatcher = createDispatcher([plugin], {
-    app: { id: "dev.test", name: "Test", version: "1.0.0" },
+    app: { id: "dev.test", name: "Test", version: "1.0.0", packagedAs },
     appDataDir: "/nonexistent",
     // One entry per emit, with the windows it reached (the dispatcher sends one message per window).
     emit: (window, { event, data }) => {

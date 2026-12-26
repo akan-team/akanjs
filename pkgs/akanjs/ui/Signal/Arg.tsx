@@ -90,7 +90,7 @@ const ArgTable = ({ refName, endpointKey, args }: ArgTableProps) => {
             <tr key={idx}>
               <td>
                 <div className="font-mono font-medium">{arg.name}</div>
-                {label ? <div className="text-xs text-foreground/45">{label}</div> : null}
+                {label ? <div className="text-xs text-foreground/60">{label}</div> : null}
               </td>
               <td>
                 <ObjectType objRef={argRef as ConstantCls} arrDepth={arg.arrDepth ?? 0} nullable={arg.nullable} />
@@ -194,7 +194,7 @@ const ArgQuery = ({ endpointKey, arg, label, value, onChange, renderScalar }: Ar
               </FieldPart>
               <button
                 aria-label={l("base.removeItem", { name: `${rowLabel} ${idx + 1}` })}
-                className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/50")}
+                className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/60")}
                 onClick={() => {
                   onChange([...(value.slice(0, idx) as string[]), ...(value.slice(idx + 1) as string[])]);
                 }}
@@ -357,7 +357,7 @@ const ArgJson = ({ value, onChange }: ArgJsonProps) => {
     <Input.TextArea
       validate={(e) => true}
       className="w-full"
-      inputClassName="min-h-56 w-full rounded-box border border-border bg-background font-mono text-xs leading-relaxed"
+      inputClassName="min-h-56 w-full rounded-box border border-input bg-background font-mono text-xs leading-relaxed"
       value={value}
       onPressEnter={(value) => {
         onChange(value);
@@ -381,7 +381,7 @@ const ArgUpload = ({ value, onChange }: ArgUploadProps) => {
       {...naming}
       type="file"
       multiple
-      className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-sm text-foreground/70 file:mr-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
+      className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-sm text-foreground/70 file:me-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
       onChange={(e: ChangeEvent<HTMLInputElement>) => {
         onChange(e.target.files);
       }}

@@ -396,6 +396,8 @@ export default page()
 ├── _payment/         # service module
 │   └── payment.abstract.md
 ├── _notification/    # service module
+├── __locale/
+│   └── ja.json       # the texts of one more language
 └── __scalar/
     ├── address/
     └── money/
@@ -427,6 +429,15 @@ export default page()
                     {l.trans({
                       en: "Use this for reusable value shapes shared by models. Keep scalar.abstract.md here when validation meaning or reuse rules need explanation.",
                       ko: "여러 모델이 함께 쓰는 값 형태에 사용합니다. validation 의미나 재사용 규칙 설명이 필요하면 scalar.abstract.md를 함께 둡니다.",
+                    })}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-bold text-foreground">lib/__locale/&lt;lang&gt;.json: </span>
+                  <span className="text-sm text-foreground/70">
+                    {l.trans({
+                      en: "Use this for a language the dictionaries do not write, or to reword a text of a library. An app has it; a library does not.",
+                      ko: "dictionary가 쓰지 않는 언어를 더하거나 라이브러리의 문구를 바꿀 때 사용합니다. 앱에만 두고 라이브러리에는 두지 않습니다.",
                     })}
                   </span>
                 </div>

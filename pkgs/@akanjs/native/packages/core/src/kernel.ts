@@ -356,6 +356,45 @@ export const updateDecisionWire = (decision: UpdateDecision) =>
     ? `${decision.kind}:${decision.baseline}:${decision.revoke.join(",")}`
     : decision.kind;
 
+/** The starts a release on trial has to confirm itself in: one that ended early may have been closed, not broken. */
+export const MAX_TRIAL_STARTS = 3;
+
+export type TrialVerdict = "again" | "superseded" | "failed";
+
+/**
+ * What a start does with the release an earlier one left on trial (vectors/updates.json `trials`), which had `starts` and
+ * confirmed itself in none: it runs again or gives way to a `newer` download that waits, and after MAX_TRIAL_STARTS it is
+ * refused for good. A page that ran out its TrialClock is refused at once, not here.
+ */
+export function trialVerdict(starts: number, newer: boolean): TrialVerdict {
+  if (starts >= MAX_TRIAL_STARTS) return "failed";
+  return newer ? "superseded" : "again";
+}
+
+/**
+ * The time a phone's release on trial has to confirm itself, in ms of any monotonic clock (vectors/updates.json `clocks`):
+ * only while the app is in front, since behind another the system holds its page still, and in all, so a page that dies
+ * and is loaded again and again runs out of it.
+ */
+export class TrialClock {
+  readonly #timeout: number;
+  #spent = 0;
+  #since: number | null = null;
+  constructor(timeout: number) {
+    this.#timeout = timeout;
+  }
+  run(now: number) {
+    this.#since ??= now;
+  }
+  stop(now: number) {
+    if (this.#since !== null) this.#spent += now - this.#since;
+    this.#since = null;
+  }
+  left(now: number): number {
+    return Math.max(0, this.#timeout - this.#spent - (this.#since === null ? 0 : now - this.#since));
+  }
+}
+
 /** The v2 envelope of a channel for one native API: one file per binary generation, so each takes its own fixes. */
 export const updateManifestUrl = (url: string, platform: string, channel: string, nativeApi: string) =>
   `${url}/${platform}/${channel}/${nativeApi}.json`;

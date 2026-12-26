@@ -1,3 +1,4 @@
+import { statementsIn } from "../transforms/moduleRecord";
 import { forEachChild, getModifiers, parseSource, resolvedFileOf, ts } from "../util/typescript";
 import { ApiDeclarationPrinter } from "./apiDeclarationPrinter";
 
@@ -230,16 +231,11 @@ export class ApiTargets {
     const cached = this.#imports.get(file);
     if (cached) return cached;
     const bindings = new Map<string, ImportBinding>();
-    for (const statement of file.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const specifier = statement.moduleSpecifier.text;
-      const clause = statement.importClause;
-      if (clause?.name) bindings.set(clause.name.text, { specifier, imported: "default" });
-      const named = clause?.namedBindings;
-      if (named && ts.isNamespaceImport(named)) bindings.set(named.name.text, { specifier, imported: "*" });
-      if (named && ts.isNamedImports(named))
-        for (const element of named.elements)
-          bindings.set(element.name.text, { specifier, imported: (element.propertyName ?? element.name).text });
+    for (const { kind, specifier, default: name, namespace, names } of statementsIn(file)) {
+      if (kind !== "import") continue;
+      if (name) bindings.set(name, { specifier, imported: "default" });
+      if (namespace) bindings.set(namespace, { specifier, imported: "*" });
+      for (const { imported, local } of names ?? []) bindings.set(local, { specifier, imported });
     }
     this.#imports.set(file, bindings);
     return bindings;

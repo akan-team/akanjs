@@ -191,9 +191,8 @@ describe("routing", () => {
   test("manifest: every platform has all three methods", () => {
     const plugin = { spec: "file-picker", dir: `${import.meta.dir}/..`, manifest: manifest as never };
     for (const platform of ["macos", "ios", "android"] as const) {
-      expect(pluginDecls([plugin], platform)).toEqual({
-        "file-picker": { methods: ["pickFiles", "saveFile", "pickDirectory"], events: [] },
-      });
+      const { methods } = pluginDecls([plugin], platform)["file-picker"] as { methods: string[] };
+      expect(methods.filter((method) => method !== "takeRestored")).toEqual(["pickFiles", "saveFile", "pickDirectory"]);
     }
     expect(manifest.methods).toEqual([...filePicker.methods]);
   });
@@ -243,6 +242,7 @@ describe("desktop", () => {
     rmSync(appTempDir("dev.test.picker"), { recursive: true, force: true }); // the staged copies
   });
   const registered: string[] = [];
+  const copies: string[] = [];
 
   /** The plugin with a fake shell: the panel "answers" with `answer`; UTType gives these MIME types. */
   const withAnswer = (
@@ -256,8 +256,9 @@ describe("desktop", () => {
       dev,
       server: server ? { ready: Promise.resolve(true) } : null,
       appDataDir: join(root, "app"),
-      registerFile(path: string, mime: string) {
+      registerFile(path: string, mime: string, options?: { temporary?: boolean }) {
         registered.push(path);
+        if (options?.temporary) copies.push(path);
         return { url: `/__akan_native/file/r${registered.length}`, mime, size: readFileSync(path).length };
       },
       shell: async (op: string, args: Record<string, unknown>) => {
@@ -295,6 +296,7 @@ describe("desktop", () => {
     expect(copy.startsWith(join(appTempDir("dev.test.picker"), "file-picker"))).toBe(true);
     expect(statSync(dirname(copy)).mode & 0o077).toBe(0);
     expect(readFileSync(copy, "utf8")).toBe("%PDF");
+    expect(copies).toContain(copy);
   });
 
   macOnly("saveFile writes where the user chose", async () => {

@@ -85,7 +85,7 @@ export const DefaultTable = ({
         >
           <table
             aria-busy={loading || undefined}
-            className={cn("w-full border-collapse text-left text-sm", size === "small" && "[&_td]:py-1 [&_th]:py-1")}
+            className={cn("w-full border-collapse text-start text-sm", size === "small" && "[&_td]:py-1 [&_th]:py-1")}
           >
             {withHeader ? (
               <thead className="bg-muted/40">
@@ -93,7 +93,7 @@ export const DefaultTable = ({
                   {visible.map((column, idx) => (
                     <th
                       key={column.key ?? idx}
-                      className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground"
+                      className="px-3 py-2 text-start font-medium whitespace-nowrap text-muted-foreground"
                     >
                       {column.title}
                     </th>

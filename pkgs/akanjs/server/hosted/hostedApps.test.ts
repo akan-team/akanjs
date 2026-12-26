@@ -3,6 +3,10 @@ import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { CallerHops } from "../../signal/callerHops";
+import { OwnCall } from "../../signal/ownCall";
+import { SignalContext } from "../../signal/signalContext";
+import { configureTestEnv } from "../../test/testBaseEnv";
 import { TestFolders } from "../../test/testFolders";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
 import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
@@ -22,7 +26,10 @@ interface Echo {
   given: string | null;
   hostHeaders: string[];
   hostContext: unknown;
+  byOffice: string | null;
 }
+
+configureTestEnv("hostedApps");
 
 const fixture = { dir: import.meta.dir, entry: "hostedApp.fixture.ts" };
 const stops: { dir?: string; stop: () => Promise<void> }[] = [];
@@ -41,7 +48,7 @@ const host = (
   if (!hosted) throw new Error("no hosted apps");
   const server: Bun.Server<HostedWsData> = Bun.serve<HostedWsData>({
     port: 0,
-    routes: hosted.routes((req, data) => server.upgrade(req, { data })),
+    routes: hosted.routes({ upgrade: (req, data) => server.upgrade(req, { data }) }),
     fetch: () => new Response("host", { status: 404 }),
     websocket: {
       open: (ws) => HostedAppSocket.open(ws),
@@ -139,6 +146,92 @@ describe("HostedApps", () => {
     });
     socket.close();
     expect(opened).toBe(`open:/api/ws:${JSON.stringify(caller)}`);
+  }, 20_000);
+
+  describe("an app that issues no token for its guarded MCP tools", () => {
+    const unsigned = { ...fixture, env: { HOSTED_FIXTURE_MCP_TOOLS: "3" } };
+    const saidWhile = async (run: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const stop = Logger.addSink(({ message }) => void lines.push(message));
+      try {
+        await run();
+      } finally {
+        stop();
+      }
+      return lines.filter((line) => line.includes("guarded MCP tool(s)"));
+    };
+    const post = async (url: string, headers: Record<string, string> = {}) =>
+      await fetch(url, { method: "POST", body: "{}", headers });
+
+    test("has its host say so once, where a call there got through with no caller named", async () => {
+      const { origin } = host({
+        apps: { ticket: unsigned },
+        admit: (req) => (req.headers.has("x-session") ? { context: { userId: "u1" } } : undefined),
+      });
+      const quiet = await saidWhile(async () => {
+        await post(`${origin}/apps/ticket/api/x`);
+        await fetch(`${origin}/apps/ticket/mcp`, { method: "OPTIONS" });
+        await post(`${origin}/apps/ticket/mcp`, { "x-session": "s" });
+        await post(`${origin}/apps/ticket/mcp`, { authorization: "Bearer own" });
+      });
+      expect(quiet).toEqual([]);
+      const said = await saidWhile(async () => {
+        await post(`${origin}/apps/ticket/mcp?a=1`);
+        await post(`${origin}/apps/ticket/mcp`);
+      });
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("publishes 3 guarded MCP tool(s) at /apps/ticket/mcp");
+      expect(said[0]).toContain("`admit` let a call there through without naming its caller");
+    }, 20_000);
+
+    test("has its host say so on the first request where there is no admit to name one", async () => {
+      const { origin } = host({ apps: { ticket: unsigned } });
+      const said = await saidWhile(async () => await fetch(`${origin}/apps/ticket/`));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("hostApps has no `admit`");
+    }, 20_000);
+
+    test("is not spoken of where its host refuses such a call, nor is an app that has nothing to say", async () => {
+      const refusing = host({
+        apps: { ticket: unsigned },
+        admit: (req) => (req.method === "POST" ? new Response("Sign in", { status: 401 }) : undefined),
+      });
+      const open = host({ apps: { ticket: fixture } });
+      const said = await saidWhile(async () => {
+        await fetch(`${refusing.origin}/apps/ticket/`);
+        await post(`${refusing.origin}/apps/ticket/mcp`);
+        await post(`${open.origin}/apps/ticket/mcp`);
+      });
+      expect(said).toEqual([]);
+    }, 20_000);
+  });
+
+  test("hands the app what judging the caller's address by another proxy list takes, and nothing a caller made up", async () => {
+    const { origin } = host({
+      apps: { ticket: { ...fixture, env: { [OwnCall.keyEnv]: "the host's own" } } },
+      admit: () => ({ headers: { [CallerHops.header]: "admitted" } }),
+    });
+    const ask = async (headers: Record<string, string>) =>
+      ((await (await fetch(`${origin}/apps/ticket/api`, { headers })).json()) as Echo).byOffice;
+    const own = CallerHops.sealed(CallerHops.from(new Headers(), { address: "203.0.113.5" }), "guess");
+    try {
+      SignalContext.setHttpPeerResolver(() => ({ address: "10.0.0.2", port: 1 }));
+      expect(await ask({ "x-forwarded-for": "203.0.113.9, 10.0.0.3" })).toBe("10.0.0.3");
+      expect(await ask({ "x-forwarded-for": "203.0.113.9", [CallerHops.header]: own })).toBe("203.0.113.9");
+      const socket = new WebSocket(`${origin.replace("http", "ws")}/apps/ticket/api/ws?by`, {
+        headers: { "x-forwarded-for": "203.0.113.9, 10.0.0.3" },
+      } as unknown as string[]);
+      const opened = await new Promise<string>((resolve, reject) => {
+        socket.onmessage = (event) => resolve(String(event.data));
+        socket.onerror = () => reject(new Error("socket failed"));
+      });
+      socket.close();
+      expect(opened).toBe("open:/api/ws?by10.0.0.3");
+      SignalContext.setHttpPeerResolver(() => null);
+      expect(await ask({ "x-forwarded-for": "203.0.113.9", [CallerHops.header]: own })).toBeNull();
+    } finally {
+      SignalContext.setHttpPeerResolver(null);
+    }
   }, 20_000);
 
   test("keeps a redirect and the app's cookies under the mount", async () => {

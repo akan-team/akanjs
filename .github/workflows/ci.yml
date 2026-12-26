@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "release/[0-9]+.x"]
   workflow_call:
 
 concurrency:
@@ -85,7 +85,7 @@ jobs:
         run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/coverage ./infra/test/speed ./infra/test/browserFloor ./infra/test/gates ./infra/test/agentDocs ./infra/test/growth && bun run audit:deps
       - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
@@ -94,6 +94,11 @@ jobs:
       - name: Generated agent files match their sources
         if: ${{ !cancelled() }}
         run: bun run runAkan agent install --check
+      - name: Size of what an agent reads against the base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: bun infra/test/runAgentDocs.ts --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
       - name: Akan lint
         if: ${{ !cancelled() }}
         run: bun run runAkan lint-all --no-fix
@@ -187,6 +192,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
+      - name: Measure the processes the suites start, too
+        run: |
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4 --coverage --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
@@ -222,6 +231,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
+      - name: Measure the processes the suites start, too
+        run: |
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - if: ${{ !cancelled() }}
         run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --coverage --junit local/junit/code.xml
       - if: ${{ !cancelled() }}
@@ -349,6 +362,13 @@ jobs:
           SHARD: ${{ matrix.shard }}
       - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
         run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --junit local/junit/code.xml
+      # The one part of @akanjs/native whose outcome is Windows' own: which names an update can write.
+      - name: Unpack a desktop update whose files have names in other alphabets
+        if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
+        run: |
+          bun test --isolate ./packages/desktop/test/tar.test.ts
+          bun test --isolate -t "in another alphabet|in plain letters" ./plugins/updates/test/desktop.test.ts ./packages/cli/test/desktop-update.test.ts
+        working-directory: pkgs/@akanjs/native
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}
@@ -404,28 +424,44 @@ jobs:
 
   route-js-budget:
     name: Route JS budget and bundle size
-    # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: an app's budget never holds a release.
+    # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: a page's size never holds a release.
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Full history: a commit of the branch may say on a `Grows:` line why a size rises.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      # --fast skips the typecheck, which fails on the empty env files a fresh checkout seeds; the budget reads only bundles.
+      # --fast skips the typecheck, which fails on the empty env files a fresh checkout seeds; the size gates read only bundles.
       # The metafile lets a failing entry of the size gate list the inputs that put the most bytes into it.
-      - run: bun run runAkan build minimal --fast --check-budget
+      - run: bun run runAkan build minimal --fast
         env:
           AKAN_BUILD_METAFILE: "1"
-      - name: Bundle size
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan build akan --fast
+      # A pull request is tested as a merge commit, whose first parent is the base. Its build is made here too, so a pull
+      # request answers for what it adds itself, and two that each add a little pass one after the other.
+      - name: Sizes of the server, the client and each page against the base
         if: ${{ !cancelled() }}
-        run: bun run testGates --only=bundle
+        run: bun run testGates --only=bundle,pages ${{ github.event_name == 'pull_request' && '--base=HEAD^1' || '' }}
       - name: Start the build and ask it for two pages
         if: ${{ !cancelled() }}
         run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
-      - if: ${{ !cancelled() }}
-        run: bun run runAkan build akan --fast --check-budget
+      - name: The scripts a browser fetches on minimal are the ones the build lists
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/test/builtApp && bun infra/test/runPageScripts.ts minimal /en/explore /en/memo
+        env:
+          AKAN_PUBLIC_OPERATION_MODE: edge
+      - name: The same for two pages of akan
+        if: ${{ !cancelled() }}
+        run: bun infra/test/runPageScripts.ts akan /en/docs/arch/overview /en/references/ui/core
+      - name: Every name a built script uses is there, in both apps
+        if: ${{ !cancelled() }}
+        run: bun run testGates --only=names
       - name: Browser floor
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor
@@ -482,13 +518,15 @@ jobs:
             echo "::error::apps/akan/common/errorCodes.ts is behind the akanjs sources. Run bun run error:codes and commit the result."
             exit 1
           fi
-      - run: bun apps/akan/script/generateLlms.ts
-      - name: Fail when the llms mirror is behind the docs pages
+      - name: Write the search index and the llms mirror, as the docs site's deploy does
+        run: bun run docs:files
+      # A merge of a branch from before a file was ignored brings it back, and git goes on tracking it without a word.
+      - name: Fail when git holds a file it is told to ignore
         run: |
-          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
-            git status --short
-            git --no-pager diff --stat
-            echo "::error::apps/akan/public/llms is behind the docs pages. Run bun apps/akan/script/generateLlms.ts and commit the result."
+          tracked=$(git ls-files --cached --ignored --exclude-standard)
+          if [ -n "$tracked" ]; then
+            echo "$tracked"
+            echo "::error::These files are generated and .gitignore names them. Take them out with git rm --cached."
             exit 1
           fi
       - name: Hold docs entries and table cells to their length limits
@@ -539,6 +577,7 @@ jobs:
             redis: "7.2"
           - postgres: "18"
             redis: "8"
+            coverage: true
     services:
       postgres:
         image: postgres:${{ matrix.postgres }}
@@ -591,5 +630,38 @@ jobs:
       # A service container cannot mount infra/test/postgres-init.sql, so the same file is piped into the container.
       - name: Create the Postgres extensions the search engine needs
         run: docker exec -i ${{ job.services.postgres.id }} psql -U akan -d akan -v ON_ERROR_STOP=1 < infra/test/postgres-init.sql
+      - name: Measure the processes the suites start, too
+        if: matrix.coverage
+        run: |
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - name: Framework conformance suites
-        run: bun run testConformance --given
+        run: bun run testConformance --given ${{ matrix.coverage && '--coverage' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.coverage }}
+        with:
+          name: coverage-conformance
+          path: local/coverage/
+          if-no-files-found: warn
+
+  coverage:
+    name: Coverage
+    # Skips the run npm-publish.yml calls, as route-js-budget does: a release adds nothing a pull request was not held to.
+    needs: [tested, test, test-small-packages, conformance]
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # A pull request is tested as a merge commit, whose first parent is the base: two commits hold its change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: local/coverage
+      # A red suite leaves lines out of its report, so only green ones hold a pull request to the floor.
+      - run: bun infra/test/runCoverage.ts ${BASE:+"--base=$BASE"}
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && needs.test.result == 'success' && needs.test-small-packages.result == 'success' && needs.conformance.result == 'success' && 'HEAD^1' || '' }}

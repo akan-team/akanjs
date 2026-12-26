@@ -5,6 +5,7 @@ declare global {
 }
 
 //? Flight reports a rejected promise prop exactly as it reports a level's own throw; this mark is what tells them apart.
+/** @internal */
 export class StreamedRead {
   static readonly #reasons: WeakSet<object> = StreamedRead.#shared();
 

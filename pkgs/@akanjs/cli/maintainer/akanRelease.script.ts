@@ -70,9 +70,9 @@ export class AkanReleaseScript extends script("akanRelease", [AkanReleaseRunner,
     const nightly = await runs.lastNightly();
     if (nightly.passed) Logger.info(nightly.text);
     else Logger.warn(nightly.text);
-    const { version, sha } = await this.akanReleaseRunner.checkStableRelease(workspace, akanPkgs, { runs });
+    const { version, sha, tag } = await this.akanReleaseRunner.checkStableRelease(workspace, akanPkgs, { runs });
     Logger.info(
-      `akanjs ${version} can be released from ${sha.slice(0, 9)}: no changeset is left, npm has no ${version}, and CI passed on it`,
+      `akanjs ${version} can be released from ${sha.slice(0, 9)} under the npm tag ${tag}: no changeset is left, npm has no ${version}, and CI passed on it`,
     );
   }
   async testPlatforms(workspace: Workspace, { platforms, pkgs }: { platforms: RemoteTestPlatform[]; pkgs?: string[] }) {

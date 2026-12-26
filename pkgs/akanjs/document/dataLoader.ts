@@ -235,6 +235,7 @@ const groupBy = <T>(items: T[], getKey: (item: T) => unknown): Record<string, T[
 const findWhere = (model: LoaderModel, query: QueryOf<unknown>, field: string, op: "oneOf", value: unknown) =>
   Promise.resolve(model.find({ ...query, [field]: { kind: "op", op, value } }));
 
+/** @internal */
 export const createLoader = <Key, Value>(model: LoaderModel, fieldName = "id", defaultQuery: QueryOf<unknown> = {}) =>
   new DataLoader<Key, Value>(
     (fields) =>
@@ -244,6 +245,7 @@ export const createLoader = <Key, Value>(model: LoaderModel, fieldName = "id", d
       }) as unknown as Promise<Value[]>,
     { name: "dataloader" },
   );
+/** @internal */
 export const createArrayLoader = <K, V>(model: LoaderModel, fieldName = "id", defaultQuery: QueryOf<unknown> = {}) =>
   new DataLoader<K, V>(
     (fields) =>
@@ -259,6 +261,7 @@ export const createArrayLoader = <K, V>(model: LoaderModel, fieldName = "id", de
       ) as unknown as Promise<V[]>,
     { copy: (list) => (Array.isArray(list) ? ([...list] as V) : list) },
   );
+/** @internal */
 export const createArrayElementLoader = <K, V>(
   model: LoaderModel,
   fieldName = "id",
@@ -277,6 +280,7 @@ export const createArrayElementLoader = <K, V>(
     { name: "dataloader" },
   );
 
+/** @internal */
 export const createQueryLoader = <Key, Value>(
   model: LoaderModel,
   queryKeys: string[],

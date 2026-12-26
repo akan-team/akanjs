@@ -1,6 +1,7 @@
 // RFC 8628 §6.1: a user code a person types, from consonants only so it never spells a word. The CLI prints it and
 // the cloud recomputes it from the device code, so changing the derivation breaks login between versions.
 // Security: the sign-in URL carries only `loginIdOf(device code)`; the cloud answers a poll by the device code alone.
+/** @internal */
 export class RemoteAuthCode {
   static readonly alphabet = "BCDFGHJKLMNPQRSTVWXZ";
   static readonly symbolNum = 8;

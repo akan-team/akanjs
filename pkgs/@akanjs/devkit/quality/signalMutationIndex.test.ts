@@ -50,7 +50,7 @@ describe("SignalMutationIndex", () => {
 
   test("counts the CRUD a model's slice generates as mutations", () => {
     const index = new SignalMutationIndex([ticketSignal]);
-    for (const name of ["createTicket", "updateTicket", "removeTicket", "mergeTicket", "addTicketFiles"])
+    for (const name of ["createTicket", "updateTicket", "removeTicket", "mergeTicket"])
       expect(index.isMutation("apps/demo/page/x.tsx", name)).toBe(true);
     expect(index.isMutation("apps/demo/page/x.tsx", "ticket")).toBe(false);
   });
@@ -77,9 +77,25 @@ export class ItemEndpoint extends endpoint(srv.item, ({ query, mutation }) => ({
     expect(policyOf("noteItem")).toBe(3);
     expect(policyOf("touchItems")).toBe(0);
     expect([policyOf("createItem"), policyOf("removeItem")]).toEqual([1, 1]);
-    expect([policyOf("updateItem"), policyOf("mergeItem"), policyOf("addItemFiles")]).toEqual([2, 2, 2]);
+    expect([policyOf("updateItem"), policyOf("mergeItem"), policyOf("uploadFiles")]).toEqual([2, 2, 3]);
     expect(policyOf("itemCount")).toBeNull();
     expect(policyOf("unknownItem")).toBeNull();
+  });
+
+  test("keeps an upload out of the writes, and leaves the name to an app's own endpoint", () => {
+    const upload = (verb: string) =>
+      fileOf(
+        "apps/demo/lib/item/item.signal.ts",
+        `export class ItemEndpoint extends endpoint(srv.item, ({ ${verb} }) => ({ uploadFiles: ${verb}(Int, { guards: [User] }).param("itemId", ID).exec(() => 0) })) {}`,
+      );
+    const page = "apps/demo/page/x.tsx";
+    const answersOf = (index: SignalMutationIndex) => [
+      index.isMutation(page, "uploadFiles"),
+      index.policyIndexOf(page, "uploadFiles"),
+    ];
+    expect(answersOf(new SignalMutationIndex([ticketSignal]))).toEqual([false, 3]);
+    expect(answersOf(new SignalMutationIndex([upload("mutation")]))).toEqual([true, 1]);
+    expect(answersOf(new SignalMutationIndex([upload("query")]))).toEqual([false, null]);
   });
 
   test("reads a builder given as one parameter and a block body", () => {

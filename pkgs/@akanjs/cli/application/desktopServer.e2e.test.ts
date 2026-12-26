@@ -73,7 +73,7 @@ class DesktopApp {
     }
     if (process.platform !== "linux") return true;
     try {
-      return !/^\d+ \(.*\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+      return !/^\d+ \(.*\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
     } catch {
       return false;
     }

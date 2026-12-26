@@ -62,7 +62,7 @@ interface Line {
 
 const appRoot = path.resolve(import.meta.dir, "..");
 const docsRoot = path.join(appRoot, "page", "(docs)");
-const publicRoot = path.join(appRoot, "public");
+const publicRoot = path.resolve(Bun.argv[2] ?? path.join(appRoot, "public"));
 const pagesOutputRoot = path.join(publicRoot, "llms", "pages");
 const llmsTxtPath = path.join(publicRoot, "llms.txt");
 const llmsFullPath = path.join(publicRoot, "llms-full.txt");
@@ -107,8 +107,12 @@ const p0ExactHrefs = new Set([
   "/references/akanjs/base",
   "/references/akanjs/common",
   "/references/akanjs/constant",
-  "/references/akanjs/fetch",
+  "/references/akanjs/dictionary",
+  "/references/akanjs/document",
+  "/references/akanjs/service",
   "/references/akanjs/signal",
+  "/references/akanjs/store",
+  "/references/akanjs/fetch",
   "/references/akanjs/server",
   "/references/akanjs/client",
   "/references/akanjs/webkit",
