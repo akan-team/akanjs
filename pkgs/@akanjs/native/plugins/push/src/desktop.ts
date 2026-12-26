@@ -71,7 +71,7 @@ export function createDesktopPush(options: PushDeviceOptions = {}) {
       connect: async (args, ctx) => await device.connect(ctx, addressOf(args, ctx.dev)),
     },
     events: {
-      token: source(device.tokens),
+      token: (emit) => device.listenToken((token) => emit(token)),
       received: source(screen.received),
       revoked: source(device.revoked),
       action(emit) {
