@@ -215,6 +215,10 @@ const valueAt = <Value>(value: Value | ResponsiveValue<Value> | undefined, width
   return width === undefined ? value.base : valuesByBreakpoint(value)[breakpointAt(width)];
 };
 
+/** @internal The inset at each breakpoint, each one the nearest declared value at or below it. */
+export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in InsetBreakpoint]: number } =>
+  valuesByBreakpoint(isResponsive(inset) ? inset : { base: resolveInset(inset) });
+
 /** @internal The inset in force at `width` px, assuming a 16px rem. */
 export const insetAt = (inset: PageConfig["topInset"], width?: number): number =>
   resolveInset(valueAt<number | boolean>(inset, width));

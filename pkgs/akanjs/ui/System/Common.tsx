@@ -3,12 +3,12 @@ import {
   type AkanFrameCssVars,
   type InsetBreakpoint,
   insetBreakpoints,
+  insetsByBreakpoint,
   type PageNotices,
   type PageState,
   type RootLayoutProps,
   type RouteViewport,
   toManifestJson,
-  valuesByBreakpoint,
   type WebAppManifest,
   webManifestHref,
 } from "akanjs/client";
@@ -89,8 +89,8 @@ export function getFrameCssVars(pageState: PageState, { cssResolved }: { cssReso
     vars["--akan-bottom-inset-visibility"] = visibility(pageState.bottomInset);
     return vars;
   }
-  const top = valuesByBreakpoint(responsive.top);
-  const bottom = valuesByBreakpoint(responsive.bottom);
+  const top = insetsByBreakpoint(responsive.top);
+  const bottom = insetsByBreakpoint(responsive.bottom);
   for (const name of breakpointNames) {
     vars[`--akan-top-inset-${name}`] = px(top[name]);
     vars[`--akan-bottom-inset-${name}`] = px(bottom[name]);

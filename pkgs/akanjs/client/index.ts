@@ -151,6 +151,7 @@ export {
   type InsetBreakpoint,
   insetAt,
   insetBreakpoints,
+  insetsByBreakpoint,
   mergePageConfigs,
   type ResolvePageStateOptions,
   readCssSafeAreaInsets,

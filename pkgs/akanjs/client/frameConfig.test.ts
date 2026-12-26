@@ -7,10 +7,10 @@ import {
   getExplicitPageConfigKeys,
   insetAt,
   insetBreakpoints,
+  insetsByBreakpoint,
   mergePageConfigs,
   resolvePageState,
   validatePageConfig,
-  valuesByBreakpoint,
 } from "./frameConfig";
 
 describe("frameConfig", () => {
@@ -283,7 +283,7 @@ describe("responsive insets and the web safe area", () => {
       responsiveInset: { top: { base: 48, md: 0 }, bottom: { base: 64 } },
     });
     expect(resolvePageState({ ...web, configChain, width: 1024 }).topInset).toBe(0);
-    expect(valuesByBreakpoint({ base: 48, md: 0, xl: 12 })).toEqual({
+    expect(insetsByBreakpoint({ base: 48, md: 0, xl: 12 })).toEqual({
       base: 48,
       sm: 48,
       md: 0,

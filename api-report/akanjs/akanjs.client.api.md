@@ -1436,6 +1436,11 @@ export declare const insetBreakpoints: readonly [
 ];
 
 /** @internal */
+export declare const insetsByBreakpoint: (inset: PageConfig["topInset"]) => {
+    [bp in InsetBreakpoint]: number;
+};
+
+/** @internal */
 export declare const isClientRuntimeRegistered: () => boolean;
 
 /** @internal */
