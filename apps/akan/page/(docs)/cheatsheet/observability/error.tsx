@@ -582,13 +582,13 @@ export class Order extends by(cnst.Order) {
               className="w-full"
               title="apps/myapp/lib/order/order.service.ts"
               code={`async addItem(orderId: string, productId: string, quantity: number) {
-  const order = await this.getOrder(orderId);
-  if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
-
   const product = await this.productService.loadProduct(productId);
   if (!product) throw new Err.NotFound("order.error.productNotFound");
 
-  return await order.addItem(product, quantity).save({ refuseOverwrite: ["status"] });
+  return await this.changeOrder(orderId, (order) => {
+    if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
+    return order.addItem(product, quantity);
+  });
 }`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">

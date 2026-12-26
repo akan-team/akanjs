@@ -1490,8 +1490,8 @@ export class Ticket extends by(cnst.Ticket) {
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The service loads, chains and saves:",
-                ko: "service는 불러오고, 이어 부르고, 저장합니다:",
+                en: "The service names the document and the chain. `change<Model>` loads, runs it and saves:",
+                ko: "service는 document와 이어 부를 메서드를 정합니다. `change<Model>`이 불러와 실행하고 저장합니다:",
               })}
             </div>
           </Docs.Description>
@@ -1499,8 +1499,7 @@ export class Ticket extends by(cnst.Ticket) {
             className="w-full"
             title="apps/koyo/lib/ticket/ticket.service.ts"
             code={`async open(ticketId: string, userId: string) {
-  const ticket = await this.getTicket(ticketId);
-  return await ticket.open().assign(userId).save({ refuseOverwrite: true });
+  return await this.changeTicket(ticketId, (ticket) => ticket.open().assign(userId));
 }`}
           />
           <Docs.Description>
@@ -1552,24 +1551,23 @@ export class Ticket extends by(cnst.Ticket) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One that hangs on
-                      its old value, a status checked first or a list with one more, still undoes another save of it.{" "}
-                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
-                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
-                      <code>refresh()</code>, change it again and save. Name a field the method only checks:{" "}
-                      <code className="wrap-anywhere">{'save({ refuseOverwrite: ["status"] })'}</code>.
+                      <strong>Two saves at once.</strong> <code>change&lt;Model&gt;</code> takes them one by one. A{" "}
+                      <code>save()</code> of your own may undo the other where a value hangs on the old one, such as a
+                      count. <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
+                      <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: <code>refresh()</code>
+                      , change it and save again. Name a field you only check:{" "}
+                      <code className="wrap-anywhere">{'{ refuseOverwrite: ["status"] }'}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 먼저 검사한 상태나 하나를
-                      더한 배열처럼 이전 값에 기대는 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
-                      <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
-                      <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
+                      <strong>동시에 저장할 때.</strong> <code>change&lt;Model&gt;</code>은 하나씩 차례로 저장합니다.
+                      직접 부르는 <code>save()</code>는 개수처럼 이전 값에서 나온 값이면 그 사이의 다른 저장을 되돌릴 수
+                      있습니다. <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는
+                      대신 <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
                       <code>refresh()</code>
-                      한 뒤 다시 바꿔 저장하세요. 메서드가 검사만 하는 필드는{" "}
-                      <code className="wrap-anywhere">{'save({ refuseOverwrite: ["status"] })'}</code>처럼 이름을
-                      적습니다.
+                      한 뒤 다시 바꿔 저장하세요. 검사만 하는 필드는{" "}
+                      <code className="wrap-anywhere">{'{ refuseOverwrite: ["status"] }'}</code>처럼 이름을 적습니다.
                     </span>
                   ),
                 })}
