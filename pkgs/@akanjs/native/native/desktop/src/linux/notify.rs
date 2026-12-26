@@ -92,8 +92,20 @@ fn event(kind: &str, item: &Item) {
   crate::push_event(&format!(r#"{{"type":"notification","event":"{kind}","notification":{}}}"#, item.json(None)));
 }
 
+/// The body as a server shows it letter by letter: one with "body-markup" reads tags and entities, and drops a tag it does
+/// not know. The title is never markup.
+/// https://specifications.freedesktop.org/notification-spec/latest/markup.html
+fn body_text(body: &str, capabilities: &[String]) -> String {
+  if !capabilities.iter().any(|c| c == "body-markup") {
+    return body.to_string();
+  }
+  body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
 fn show(item: &Item) -> Result<(), String> {
   let conn = bus()?;
+  let capabilities = call(&conn, "GetCapabilities", None, "(as)").ok().and_then(|reply| reply.get::<(Vec<String>,)>());
+  let body = body_text(&item.body, &capabilities.unwrap_or_default().0);
   let mut hints: HashMap<String, Variant> = HashMap::new();
   if let Some(image) = IMAGE.get().and_then(Option::as_ref) {
     hints.insert("image-data".into(), image.clone());
@@ -104,7 +116,7 @@ fn show(item: &Item) -> Result<(), String> {
   // The same id again replaces the one on screen, as a request with the same identifier does on macOS.
   let replaces = shown.iter().find(|s| s.item.id == item.id).map_or(0, |s| s.server);
   // "default" is the click on the body (spec: the action key of the default action).
-  let args = (app_name, replaces, "", item.title.as_str(), item.body.as_str(), vec!["default", "Open"], hints, -1i32).to_variant();
+  let args = (app_name, replaces, "", item.title.as_str(), body.as_str(), vec!["default", "Open"], hints, -1i32).to_variant();
   let reply = call(&conn, "Notify", Some(&args), "(u)").map_err(|e| format!("the notification server refused it: {}", e.message()))?;
   let (server,) = reply.get::<(u32,)>().ok_or("Notify answered no id")?;
   shown.retain(|s| s.item.id != item.id && s.server != server);
@@ -211,4 +223,16 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   let op = op.to_string();
   std::thread::spawn(move || crate::reply(id, run(&op, &cmd)));
   true
+}
+
+#[cfg(test)]
+mod tests {
+  use super::body_text;
+
+  #[test]
+  fn a_body_is_shown_letter_by_letter() {
+    let markup = ["body".to_string(), "body-markup".to_string()];
+    assert_eq!(body_text("List<String> & 1 < 2", &markup), "List&lt;String&gt; &amp; 1 &lt; 2");
+    assert_eq!(body_text("List<String> & 1 < 2", &markup[..1]), "List<String> & 1 < 2");
+  }
 }
