@@ -11,6 +11,7 @@ import {
   DOC_TABLE,
   FTS_TABLE,
   type ModelTriggers,
+  type RowIndexer,
   type SearchColumns,
   type SearchEngine,
   type SearchIndexOwner,
@@ -115,18 +116,20 @@ export class Fts5SearchEngine implements SearchEngine {
     return { gained: added };
   }
 
-  async indexRows(ref: string, after: string, upTo: string | null) {
+  async rowIndexer(): Promise<RowIndexer> {
     const isReplaced = await this.replacement.isOpen();
-    try {
-      await (isReplaced ? this.replacement.table : this.#table).index(
-        `"ref" = ? AND "refId" > ?${upTo === null ? "" : ` AND "refId" <= ?`}`,
-        upTo === null ? [ref, after] : [ref, after, upTo],
-      );
-    } catch (error) {
-      //? Another process gave the new index its place meanwhile, or an earlier release put its own there: both whole,
-      //? and with triggers that keep them so.
-      if (isReplaced ? await this.replacement.isOpen() : await this.#table.holdsScope()) throw error;
-    }
+    return async (ref, after, upTo) => {
+      try {
+        await (isReplaced ? this.replacement.table : this.#table).index(
+          `"ref" = ? AND "refId" > ?${upTo === null ? "" : ` AND "refId" <= ?`}`,
+          upTo === null ? [ref, after] : [ref, after, upTo],
+        );
+      } catch (error) {
+        //? Another process gave the new index its place meanwhile, or an earlier release put its own there: both whole,
+        //? and with triggers that keep them so.
+        if (isReplaced ? await this.replacement.isOpen() : await this.#table.holdsScope()) throw error;
+      }
+    };
   }
 
   async holdsScope() {

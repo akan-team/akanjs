@@ -353,8 +353,8 @@ export class SqliteDatabase
     return await this.#line.patiently(signal, run);
   }
 
-  async disk() {
-    return await SqliteDisk.of(this.#db);
+  disk() {
+    return SqliteDisk.of(this.#db);
   }
 
   async renameTable(from: string, to: string) {

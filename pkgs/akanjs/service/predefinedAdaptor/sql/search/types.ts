@@ -22,7 +22,7 @@ export interface SearchIndexOwner {
   /** Has what `run` writes outwait for minutes what another process writes, until `signal` is aborted. */
   patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
   /** What the disk has free, how much the database takes of it, and what of that is unused; null where it is not told. */
-  disk?(): Promise<{ free: number; held: number; spare: number } | null>;
+  disk?(): { free: number; held: number; spare: number } | null;
   /** Renames a table, also where a view or a trigger of the app's own names what is gone. */
   renameTable?(from: string, to: string): Promise<void>;
   /** The open transaction the caller is in. */
@@ -39,6 +39,9 @@ export interface SearchQuery {
   /** Each list holds a value every wanted row has, so an engine may skip the rows without one. */
   scopes?: readonly (readonly string[])[];
 }
+
+/** Takes the mirror rows of `ref` after `after`, up to `upTo` or the end. */
+export type RowIndexer = (ref: string, after: string, upTo: string | null) => Promise<void>;
 
 export interface LackedRow {
   fid: number;
@@ -111,8 +114,8 @@ export interface SearchEngine {
   dropModelTriggers(ref: string): Promise<void>;
   /** Whether the index in place names the scope of each row; one an earlier release put there does not. */
   holdsScope(): Promise<boolean>;
-  /** Indexes the mirror rows after `after`, up to `upTo` or the end, that a new index lacks. */
-  indexRows?(ref: string, after: string, upTo: string | null): Promise<void>;
+  /** Looks which index is being filled, and returns what indexes the mirror rows of a stretch that it lacks. */
+  rowIndexer?(): Promise<RowIndexer>;
   /** Follows the backfill's `WHERE`. */
   readonly backfillLock: string;
   /**

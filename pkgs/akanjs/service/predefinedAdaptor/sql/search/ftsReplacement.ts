@@ -94,7 +94,7 @@ export class FtsReplacement implements IndexReplacement {
     await this.#current.createTriggers({ columns, isFilling: true, isNarrow: true });
     const isBegun = !!(await this.begunFor(hash));
     if (!isBegun) await this.drop();
-    const room = { needed: isBegun ? 0 : await this.#neededBytes(), ...(await this.#disk()) };
+    const room = { needed: isBegun ? 0 : await this.#neededBytes(), ...this.#disk() };
     if (!isBegun && !FtsReplacement.isEnough(room)) return room;
     if (!isBegun) {
       await this.table.create(this.#options.columns, this.#options.tokenizer);
@@ -109,13 +109,13 @@ export class FtsReplacement implements IndexReplacement {
   }
 
   async isCramped() {
-    const { reserved, free } = await this.#disk();
+    const { reserved, free } = this.#disk();
     return free < reserved / 2;
   }
 
   //? A disk that does not tell stops nothing: a write it refuses as full is what gives the room back then.
-  async #disk() {
-    const told = await this.#owner.disk?.();
+  #disk() {
+    const told = this.#owner.disk?.();
     const { free, held, spare } = told ?? { free: Number.POSITIVE_INFINITY, held: 0, spare: 0 };
     const { least, share } = FtsReplacement.#reserve;
     return { free, spare, reserved: Math.max(least, held * share) };

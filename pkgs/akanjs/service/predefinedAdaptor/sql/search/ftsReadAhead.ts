@@ -1,4 +1,5 @@
 import { totalmem } from "node:os";
+import { LoopTurn } from "../../../loopTurn";
 import { quoteIdent } from "../values";
 import type { SearchIndexOwner } from "./types";
 
@@ -50,6 +51,8 @@ export class FtsReadAhead {
     let rows = FtsReadAhead.#rows.first;
     for (const { table, value, most } of FtsReadAhead.#tables)
       for (let after = 0; ;) {
+        //? Before the clock: a wait for other requests says nothing of how long a step takes.
+        await LoopTurn.before("read");
         const from = performance.now();
         const last = await this.#read(`${this.#index}_${table}`, value, after, rows);
         const ms = performance.now() - from;

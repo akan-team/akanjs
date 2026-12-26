@@ -14,6 +14,7 @@ import {
   DOC_TABLE,
   type IndexReplacement,
   type ModelTriggers,
+  type RowIndexer,
   type SearchColumns,
   type SearchEngine,
   type SearchIndexOwner,
@@ -531,8 +532,10 @@ export class SearchIndex {
       do {
         const next = at + this.#pace.next(sizes, at);
         const upTo = isLast && next === rows.length ? null : rows[next - 1].id;
+        //? Before the clock: a question waits for other requests, and the pace would take that for a slow step.
+        const index = await this.#engine.rowIndexer?.();
         const from = performance.now();
-        await this.#writeStretch(ref, columns, cursor, upTo);
+        await this.#writeStretch(ref, columns, [cursor, upTo], index);
         await this.#rest(this.#pace.took(performance.now() - from, sizes.slice(at, next)));
         cursor = upTo ?? cursor;
         at = next;
@@ -551,7 +554,12 @@ export class SearchIndex {
     }
   }
 
-  async #writeStretch(ref: string, columns: SearchColumns, after: string, upTo: string | null) {
+  async #writeStretch(
+    ref: string,
+    columns: SearchColumns,
+    [after, upTo]: [after: string, upTo: string | null],
+    index?: RowIndexer,
+  ) {
     const conn = this.#owner.getConnection();
     const { unindexed } = this.#engine;
     const isWithin = (id: string) => (upTo === null ? `${id} > ?` : `${id} > ? AND ${id} <= ?`);
@@ -570,7 +578,7 @@ export class SearchIndex {
        ${SearchMirror.upsertTail(columns)} WHERE ${SearchMirror.outdated(columns)}`,
       bounds,
     );
-    await this.#engine.indexRows?.(ref, after, upTo);
+    await index?.(ref, after, upTo);
   }
 
   async #rest(ms: number) {

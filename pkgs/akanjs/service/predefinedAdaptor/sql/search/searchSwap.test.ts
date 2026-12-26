@@ -13,7 +13,10 @@ import {
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver } from "../../../../test/conformance";
 import { SqliteDatabase } from "../../database.adaptor";
+import { SearchIndex } from "../../searchIndex";
 import { SqlDocumentStore } from "../SqlDocumentStore";
+import { BackfillPace } from "./backfillPace";
+import { FtsReplacement } from "./ftsReplacement";
 
 class SwapInput extends via((f) => ({
   headline: f(String, { text: "title" }),
@@ -199,7 +202,7 @@ describe("a new search index beside the one in place", () => {
 
     test("is searched whole by a value of a field where the disk has no room for the new one", async () => {
       await open(earlier);
-      const disk = spyOn(SqliteDatabase.prototype, "disk").mockResolvedValue({ free: 0, held: 0, spare: 0 });
+      const disk = spyOn(SqliteDatabase.prototype, "disk").mockReturnValue({ free: 0, held: 0, spare: 0 });
       try {
         const { store } = await start(next);
         expect(await inPlace()).toEqual([`search_fts: ${earlier}`]);
@@ -213,7 +216,7 @@ describe("a new search index beside the one in place", () => {
       await open(earlier);
       const { database, store, look } = await start(next);
       await wholeFor(store);
-      spyOn(database, "disk").mockResolvedValue({ free: 0, held: 0, spare: 0 });
+      spyOn(database, "disk").mockReturnValue({ free: 0, held: 0, spare: 0 });
       await look();
       expect(await inPlace()).toEqual([`search_fts: ${earlier}`]);
       expect(await database.getSearchIndex()?.ensureRef(constant, model)).toBe(true);
@@ -264,6 +267,32 @@ describe("a new search index beside the one in place", () => {
         { team: TEAMS[0] },
       );
     expect(plan?.params[0]).toContain(TEAMS[0]);
+  });
+
+  test("is filled in steps that no wait for other requests makes smaller", async () => {
+    await open("unicode61");
+    //? As after an earlier release: without it the rows are only copied, and not written anew.
+    await driver.database.getConnection().execute(`DELETE FROM "_akan_meta" WHERE "key" = 'search:ref:searchSwap'`);
+    const now = performance.now.bind(performance);
+    let waited = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => now() + waited);
+    const isOpen = FtsReplacement.prototype.isOpen;
+    const asked = spyOn(FtsReplacement.prototype, "isOpen").mockImplementation(async function (this: FtsReplacement) {
+      waited += 10_000;
+      return await isOpen.call(this);
+    });
+    const took = spyOn(BackfillPace.prototype, "took");
+    const written = spyOn(SearchIndex.prototype, "reconcileRef");
+    try {
+      const { store, look } = await start(TOKENIZER.next);
+      await look();
+      const steps = took.mock.calls.map(([ms]) => ms);
+      expect([written.mock.calls.length, steps.length > 1]).toEqual([1, true]);
+      expect(Math.max(...steps)).toBeLessThan(10_000);
+      expect([await inPlace(), await found(store)]).toEqual([[`search_fts: ${TOKENIZER.next}`], ROWS]);
+    } finally {
+      for (const spied of [written, took, asked, clock]) spied.mockRestore();
+    }
   });
 
   describe("and the drop of the one in place", () => {

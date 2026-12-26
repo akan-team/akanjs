@@ -722,7 +722,7 @@ describe("SearchIndex reconcile", () => {
       let warned: string[];
       let warn: ReturnType<typeof spyOn<Logger, "warn">>;
       const roomFor = (free: number, held = 0, spare = 0) =>
-        Object.assign(owner, { disk: async () => ({ free, held, spare }) });
+        Object.assign(owner, { disk: () => ({ free, held, spare }) });
       beforeEach(() => {
         warned = [];
         warn = spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text));
@@ -792,7 +792,7 @@ describe("SearchIndex reconcile", () => {
         ["the last step", "BETWEEN"],
       ])("gives the new index up when %s finds a disk full that does not tell", async (_, refused) => {
         hold("gone", "g1", "Kenny of old");
-        Object.assign(owner, { disk: async () => null });
+        Object.assign(owner, { disk: () => null });
         const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
         await index.ensureSchema();
         const client = owner.getConnection();

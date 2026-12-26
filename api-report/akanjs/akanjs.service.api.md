@@ -2105,11 +2105,11 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
     patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
-    disk(): Promise<null | {
+    disk(): null | {
         free: number;
         held: number;
         spare: number;
-    }>;
+    };
     renameTable(from: string, to: string): Promise<void>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
@@ -3115,6 +3115,8 @@ declare class RedisLink {
     write<T>(command: () => Promise<T>): Promise<T>;
 }
 
+type RowIndexer = (ref: string, after: string, upTo: null | string) => Promise<void>;
+
 declare const Scheduler_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
@@ -3136,7 +3138,7 @@ interface SearchEngine {
     createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
     holdsScope(): Promise<boolean>;
-    indexRows?(ref: string, after: string, upTo: null | string): Promise<void>;
+    rowIndexer?(): Promise<RowIndexer>;
     readonly backfillLock: string;
     readonly unindexed: string;
     readonly rowSize: string;
@@ -3156,11 +3158,11 @@ interface SearchIndexOwner {
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
     patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
-    disk?(): Promise<null | {
+    disk?(): null | {
         free: number;
         held: number;
         spare: number;
-    }>;
+    };
     renameTable?(from: string, to: string): Promise<void>;
     transactionKey?(): object | undefined;
 }
