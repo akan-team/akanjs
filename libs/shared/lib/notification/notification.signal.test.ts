@@ -369,6 +369,18 @@ describe("Notification Signal", () => {
       expect(heard).toHaveLength(3);
     });
 
+    it("tells how the handler ended when the cache is gone right after it", async () => {
+      const lost = () => Promise.reject(new Error("the cache is away"));
+      const keepAnswer = spyOn(notificationService.notificationModel, "keepAnswer").mockImplementationOnce(lost);
+      const dropAnswer = spyOn(notificationService.notificationModel, "dropAnswer").mockImplementationOnce(lost);
+      expect(await post({ ticket: await ticketOf(), button: "reply", text: "Yes" })).toBe(200);
+      onAnswer = () => Promise.reject(new Err("notification.error.recipientRequired", undefined, { statusCode: 403 }));
+      expect(await post({ ticket: await ticketOf(), button: "reply", text: "Yes" })).toBe(403);
+      expect([keepAnswer.mock.calls.length, dropAnswer.mock.calls.length]).toEqual([1, 1]);
+      keepAnswer.mockRestore();
+      dropAnswer.mockRestore();
+    });
+
     it("refuses once the session of the device has ended, and nobody else's", async () => {
       const june = await userSpec.getUserAgentWithPassword();
       await june.fetch.addNotiDeviceTokenOfSelf({ ...phone, token: "june", draws, updatedAt: dayjs() });

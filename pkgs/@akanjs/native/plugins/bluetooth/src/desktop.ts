@@ -1,4 +1,4 @@
-// macOS: Core Bluetooth in the shell (native/desktop/src/bluetooth.rs), with the phones' answers. Windows and Linux have none.
+// The radio is the shell's: Core Bluetooth (native/desktop/src/bluetooth.rs), WinRT (win/bluetooth.rs) or BlueZ (linux/bluetooth.rs).
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { BluetoothPage } from "./bluetoothPage.ts";
 import { ComputerRadio } from "./computerRadio.ts";
@@ -42,7 +42,7 @@ export function createDesktopBluetooth() {
       getState: async (_args, ctx) => ({ state: await radioOf(ctx).state() }),
       startScan: ({ services }, ctx) => pageOf(ctx).scan(services, ctx.signal),
       stopScan: (_args, ctx) => pageOf(ctx).still(),
-      connect: ({ id, reconnect }, ctx) => pageOf(ctx).connect(id, reconnect, ctx.signal),
+      connect: (wants, ctx) => pageOf(ctx).connect(wants, ctx.signal),
       disconnect: ({ id }, ctx) => pageOf(ctx).hub.disconnect(id),
       read: ({ id, ...of }, ctx) => pageOf(ctx).session(id).read(of),
       write: ({ id, value, response, ...of }, ctx) => pageOf(ctx).session(id).write(of, value, response, ctx.signal),

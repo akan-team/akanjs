@@ -387,7 +387,9 @@ jobs:
         timeout-minutes: 10
       - name: The Windows shell and its tests
         if: ${{ runner.os == 'Windows' }}
-        run: cargo test --no-run --locked
+        run: |
+          cargo test --no-run --locked
+          cargo test --locked --lib bluetooth
         working-directory: pkgs/@akanjs/native/native/desktop
         timeout-minutes: 30
 
