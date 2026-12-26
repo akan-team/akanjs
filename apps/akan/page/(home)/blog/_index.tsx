@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v4-0-2release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 4.0.2: it backs itself up, and keeps what was typed",
+      ko: "Akan.js 4.0.2: 스스로 백업하고, 쓰던 글을 지킵니다",
+    },
+    desc: {
+      en: "A SQLite app backs itself up at night, a deploy leaves what somebody is writing, and large tables answer sooner. Phone and desktop apps get the most that is new. Plus what to do when you update from 4.0.1.",
+      ko: "SQLite 앱은 밤마다 스스로 백업하고, 배포해도 쓰던 글이 남고, 큰 테이블이 더 빨리 답합니다. 새 기능은 폰 앱과 데스크톱 앱에 가장 많습니다. 4.0.1에서 올릴 때 할 일도 함께 정리했습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Not released yet", ko: "아직 배포 전" },
+    image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v4-0-1release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {
