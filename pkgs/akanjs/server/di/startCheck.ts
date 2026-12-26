@@ -3,8 +3,10 @@ import { INJECT_META } from "akanjs/base";
 import { modelNames } from "akanjs/common";
 import type { AdaptorCls, InjectInfo, ServiceCls } from "akanjs/service";
 import { declaredIndexRefusal, declaredIndexWarning } from "../../service/predefinedAdaptor/sql/declaredIndexRefusal";
+import { EndpointInfo } from "../../signal/endpointInfo";
 import type { DatabaseModule, ServiceModule } from "../akanLib";
 import type { CascadeRunner } from "../resolver";
+import { missingHandlerRefusal } from "../resolver/missingHandlerRefusal";
 import { modelSchemaOf } from "../resolver/modelSchema";
 import { resolveAdaptorHierarchy, resolveServiceHierarchy } from "./resolveHierarchy";
 import { reasonMessage } from "./utils";
@@ -49,6 +51,7 @@ export class StartCheck {
   async problems(): Promise<StartProblem[]> {
     return [
       ...this.#injections(),
+      ...this.#handlers(),
       ...this.#cycle(() => resolveAdaptorHierarchy(this.#props.adaptor, this.#props.adaptorRole)),
       ...this.#cycle(() => resolveServiceHierarchy(this.#services)),
       ...this.#props.cascade
@@ -73,11 +76,18 @@ export class StartCheck {
         const declared = [database, modelSchemaOf(constant, database), this.#props.modes] as const;
         const message = await declaredIndexRefusal(...declared);
         if (message) return { message, source: { refName, layer: "document" } };
-        const warning = declaredIndexWarning(...declared);
+        const warning = await declaredIndexWarning(...declared);
         return warning ? { message: warning, source: { refName, layer: "constant" }, isWarning: true } : null;
       }),
     );
     return problems.filter((problem) => problem !== null);
+  }
+
+  #handlers(): StartProblem[] {
+    return this.#modules.flatMap(({ service: { srv }, signal }) => {
+      const message = missingHandlerRefusal(EndpointInfo.metaOf(signal.endpoint));
+      return message ? [{ message, source: { refName: srv.refName, layer: "signal" } }] : [];
+    });
   }
 
   #injections(): StartProblem[] {

@@ -188,7 +188,6 @@ const probes: { type: string; derived: (name: string) => boolean; names: string[
       model.getModelView,
       model.editModel,
       model.getModelEdit,
-      model.addModelFiles,
       model.mergeModel,
       ...slices.flatMap(({ endpoint }) => [endpoint.list, endpoint.insight, endpoint.init, endpoint.getInit]),
       "gizmoPartPing",

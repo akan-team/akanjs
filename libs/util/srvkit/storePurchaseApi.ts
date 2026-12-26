@@ -4,13 +4,17 @@ import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
 import type { GooglePlay, GooglePlayOptions } from "./googlePlay.helper";
+import type { GooglePushOptions } from "./googlePush.helper";
 import { PreviewMode } from "./previewMode";
 
 export interface StorePurchaseOptions {
   /** The bundle id the app is sold under. Apple signs what it sold, so no secret goes here. */
   apple?: { bundleId: string };
   /** Google Play is asked about each purchase, as the app's own service account. */
-  google?: GooglePlayOptions;
+  google?: GooglePlayOptions & {
+    /** Who calls when a sale changes: without it `StoreNotificationApi` takes no notification of Google Play. */
+    push?: GooglePushOptions;
+  };
 }
 
 export interface StoreSale {
@@ -48,6 +52,8 @@ export interface StoreSale {
   expiresAt: Dayjs | null;
   /** `sandbox` is TestFlight, a test account or a store's reviewer: nobody paid. */
   environment: "production" | "sandbox";
+  /** When the store said so: of two answers about one `key` the later one holds, whichever comes first. */
+  saidAt: Dayjs;
 }
 
 export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
@@ -112,6 +118,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       purchasedAt: dayjs(purchaseDate),
       expiresAt: expiresDate ? dayjs(expiresDate) : null,
       environment: transaction.environment === "Production" ? "production" : "sandbox",
+      saidAt: dayjs(transaction.signedDate),
     };
   }
 
@@ -120,6 +127,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
     const refuse = (why: string) => this.#refuse("A Google Play purchase", why);
     //? Either would name another address: a URL drops a path segment of one dot, and climbs at two.
     if (/^\.{0,2}$/.test(receipt)) return refuse("it is not a purchase token");
+    const saidAt = dayjs();
     const { body, refusal } = await googlePlay.read(receipt).catch((error: unknown) => {
       this.logger.error(`A Google Play purchase could not be checked: ${StorePurchaseApi.#whyOf(error)}`);
       throw error;
@@ -146,6 +154,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       purchasedAt: dayjs(purchasedAt),
       expiresAt: expiresAt ? dayjs(expiresAt) : null,
       environment: isTest ? "sandbox" : "production",
+      saidAt,
     };
   }
 

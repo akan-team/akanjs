@@ -74,4 +74,10 @@ describe("WritePlacementScanner", () => {
       scan("lib/court/Court.Zone.tsx", "export const Skip = ({ id }: { id: string }) => api.skipNvrOnCourt(id);"),
     ).toEqual({ line: 4, writes: ["api.skipNvrOnCourt"] });
   });
+
+  test("lets an upload control send the file it hands on", () => {
+    const control =
+      'export const Attach = ({ onChange }: Props) => async (files: File[]) => onChange(await api.uploadFiles(files, "court"));';
+    expect(scan("ui/Attach.tsx", control)).toBeNull();
+  });
 });

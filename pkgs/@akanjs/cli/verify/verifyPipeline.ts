@@ -9,6 +9,7 @@ import { Formatter } from "@akanjs/devkit/lint/formatter";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { NativeLibraries } from "@akanjs/devkit/mobile";
 import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
+import { WorkspaceSourceFiles } from "@akanjs/devkit/quality/workspaceSourceFiles";
 import { RuntimeModuleFacts } from "@akanjs/devkit/routeAnalysis/runtimeModuleFacts";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
 import type { RouteRuntimeWarning } from "@akanjs/devkit/transforms/routeRuntimeCosts";
@@ -18,6 +19,7 @@ import { ChangedSources, type VerifiedApp } from "@akanjs/devkit/verify/changedS
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { VerifyDeadClasses } from "@akanjs/devkit/verify/verifyDeadClasses";
 import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyLostWrites } from "@akanjs/devkit/verify/verifyLostWrites";
 import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
 import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
@@ -27,6 +29,7 @@ import { IgnoredLayerPaths } from "@akanjs/devkit/workspace/ignoredLayerPaths";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyLibraries } from "./verifyLibraries";
 import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
@@ -81,7 +84,12 @@ export class VerifyPipeline {
         recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
       );
     const synced = !this.#failed("sync");
-    if (!lintOnly && synced) this.#diagnostics.push(...(await this.#ignoredByGit(systems)));
+    const servers = scope.targets.filter((target) => target.type === "app");
+    if (!lintOnly && synced)
+      this.#diagnostics.push(
+        ...(await this.#ignoredByGit(systems)),
+        ...(await VerifyDrivers.found(servers.map((target) => AppExecutor.from(this.#workspace, target.name)))),
+      );
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
     for (const target of edited.filter((target) => target.type !== "pkg"))
@@ -113,7 +121,6 @@ export class VerifyPipeline {
         ...(await this.#sinceForkPoint()),
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
-    const servers = scope.targets.filter((target) => target.type === "app");
     if (!lintOnly && synced)
       await this.#each("native", await this.#withNativeLibraries(servers), (app) => this.#lock(app));
     if (!lintOnly && servers.length) {
@@ -261,7 +268,8 @@ export class VerifyPipeline {
     const found = files.length ? await this.#found(files, VerifyPipeline.#cssDirsOf(target), full) : [];
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
-    const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
+    const sources = new WorkspaceSourceFiles(this.#root);
+    const gates = await this.#workspaceRunner.lintGateFailures(exec, true, sources);
     if (full && target.files.length && !isReleased) {
       const own =
         target.type === "lib" ? await VerifyLibraries.ownLines(this.#workspace, target.name, target.files) : null;
@@ -273,6 +281,9 @@ export class VerifyPipeline {
       ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
       ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
       ...(full ? await this.#unreadSignals(target) : []),
+      ...(full && target.type !== "pkg"
+        ? await VerifyLostWrites.found(this.#root, target.dir, target.files, sources)
+        : []),
     ];
     return {
       diagnostics: isReleased

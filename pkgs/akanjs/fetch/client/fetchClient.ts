@@ -3,6 +3,7 @@ import {
   AbortSignals,
   endpointNames,
   type FetchPolicy,
+  fileUploadContract,
   Logger,
   modelNames,
   readSessionToken,
@@ -71,7 +72,7 @@ import { SliceInitHandle } from "./sliceInitHandle";
 import { expandQueryArgs, normalizeQueryArgs } from "./sliceQueryArgs";
 import { assertStreamable } from "./streamCall";
 import { TestClientIps } from "./testClientIps";
-import { hasUploadFilesEndpoint, UPLOAD_HANDLER_KEY, uploadCallOf, uploadFilesOf } from "./uploadCall";
+import { hasUploadFilesEndpoint, uploadCallOf, uploadFilesOf } from "./uploadCall";
 import type { WsClient, WsClientOptions } from "./wsClient";
 
 export type { FetchBridge, FetchBridgeCall, FetchClaim, FetchProxy };
@@ -117,7 +118,7 @@ export class FetchClient {
     this.handler = this.#handlers.proxy;
     this.applySignal(serializedSignal);
     this.#setHandlerFactory(
-      UPLOAD_HANDLER_KEY,
+      fileUploadContract.handlerKey,
       () =>
         uploadCallOf({
           serializedSignal: () => this.serializedSignal,
@@ -136,7 +137,7 @@ export class FetchClient {
     );
     // An app endpoint of this name keeps it: one applied above is left alone, a later one replaces this.
     if (!hasUploadFilesEndpoint(this.serializedSignal))
-      this.#setHandlerFactory("uploadFiles", () => uploadFilesOf(this.handler[UPLOAD_HANDLER_KEY]));
+      this.#setHandlerFactory("uploadFiles", () => uploadFilesOf(this.handler[fileUploadContract.handlerKey]));
   }
   get origin(): string {
     return this.#target.origin;
@@ -645,10 +646,6 @@ export class FetchClient {
         refName,
       );
     }
-
-    this.#setHandlerFactory(names.addModelFiles, () => (fileList, parentId, option) => {
-      return this.handler[UPLOAD_HANDLER_KEY](names.addModelFiles, fileList, refName, parentId, option);
-    });
   }
 
   #registerSlice(refName: string, suffix: string, slice: SerializedSlice, prefix?: string) {

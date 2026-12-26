@@ -105,15 +105,18 @@ interface JavaToolchain {
   env: Record<string, string>;
 }
 
+export function androidJdk(): Jdk {
+  const jdk = resolveJdk();
+  if (jdk) return jdk;
+  throw new ToolchainError(
+    `no JDK ${TOOLCHAIN.jdk.minMajor}+ found (JAVA_HOME, Android Studio, java_home, PATH). ` +
+      "Install Android Studio, or run `akan-native toolchain install jdk`, or set JAVA_HOME.",
+  );
+}
+
 /** The JDK and the pinned kotlinc (installed on first use, CLI-10). */
 export async function javaToolchain(): Promise<JavaToolchain> {
-  const jdk = resolveJdk();
-  if (!jdk) {
-    throw new ToolchainError(
-      `no JDK ${TOOLCHAIN.jdk.minMajor}+ found (JAVA_HOME, Android Studio, java_home, PATH). ` +
-        "Install Android Studio, or run `akan-native toolchain install jdk`, or set JAVA_HOME.",
-    );
-  }
+  const jdk = androidJdk();
   const env = javaEnv(jdk);
   const kotlin = await resolveKotlin({ javaEnv: env });
   if (kotlin.warning) log.warn(kotlin.warning);

@@ -35,6 +35,9 @@ by `akan agent install`; edit anything outside the markers freely.
   fails. Removing one lowers the section in the same change: `akan verify akanjs` writes it, and CI fails until it is
   committed. A new or changed code goes into the `errorCodes` guideline with `bun run error:codes`; the devkit test
   fails while it is stale.
+- CI compares the size of a build, a page and an agent document with the base's, and refuses a branch that adds much. A
+  growth on purpose has a line in a commit message, `Grows: server.js by 12 KB: <why>`; no recorded number changes
+  (`Sizes` in `pkgs/akanjs/CONTRIBUTING.md`). `bun run agent:budget` checks the documents after a guideline change.
 - `akan verify @akanjs/cli` lints and typechecks one package. Tests run with `bun run akan test <pkg> [files]` from
   the root, which also removes what they leave in the temp folder; never plain `bun test` from the root.
 - The docs site serves `docs-search-index.json`, `llms.txt`, `llms-full.txt` and `llms/**` from `apps/akan/public`.
