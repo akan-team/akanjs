@@ -364,4 +364,17 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "switch" },
     ],
   },
+  "a back from a page that writes its address as it leaves, and then redirects": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "d", transition: "stack", sends: { by: "render", how: "redirect", to: "/e", ms: 307 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/d" },
+      { after: 100, does: "back" },
+      { after: 0, does: "shallow", query: "q=1" },
+    ],
+  },
 };

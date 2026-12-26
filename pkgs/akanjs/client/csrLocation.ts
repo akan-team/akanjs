@@ -16,7 +16,7 @@ export class CsrLocation {
   #onBack: ((idx: number) => void) | null = null;
   #onPop: ((event: PopStateEvent) => void) | null = null;
   #heardWindow: object | null = null;
-  #backAsked: object | null = null;
+  #backAsked: { entry: object } | null = null;
   #backSent: object | null = null;
 
   //? Chrome calls a window's own listeners in the order they were added, the capturing ones too. A shell's, which draws
@@ -101,10 +101,13 @@ export class CsrLocation {
   }
 
   replace(state: unknown, href?: string) {
-    const indexed = CsrLocation.#rewritten(CsrLocation.#indexed(state, this.entry().idx ?? 0), window.history.state);
+    const rewritten = this.entry();
+    const indexed = CsrLocation.#rewritten(CsrLocation.#indexed(state, rewritten.idx ?? 0), window.history.state);
     if (href === undefined) window.history.replaceState(indexed, "");
     else window.history.replaceState(indexed, "", this.shown(href));
-    this.observe();
+    const entry = this.observe();
+    if (this.#backAsked?.entry === rewritten) this.#backAsked.entry = entry;
+    if (this.#backSent === rewritten) this.#backSent = entry;
   }
 
   static idxOf(state: unknown) {
@@ -151,10 +154,10 @@ export class CsrLocation {
 
   /** Holds the entry on screen as left until `moving`, a shell's back, settles; `back()` holds it until the pop lands. */
   leaving(moving: unknown) {
-    const entry = this.entry();
-    this.#backAsked = entry;
+    const asked = { entry: this.entry() };
+    this.#backAsked = asked;
     const release = () => {
-      if (this.#backAsked === entry) this.#backAsked = null;
+      if (this.#backAsked === asked) this.#backAsked = null;
     };
     void Promise.resolve(moving).then(release, release);
   }
@@ -162,7 +165,7 @@ export class CsrLocation {
   /** Whether a back has left the entry on screen and not landed yet. */
   isLeaving() {
     const entry = this.entry();
-    return entry === this.#backAsked || entry === this.#backSent;
+    return entry === this.#backAsked?.entry || entry === this.#backSent;
   }
 
   /** Settles once the back's pop has moved the address, or at once when no entry of this document is under it. */
