@@ -55,6 +55,7 @@ export interface CodeTuiActions {
   toggle: () => void;
   answerConfirm: (value: boolean) => void;
   allowForSession: () => void;
+  readCall?: () => void;
   cancel: () => void;
   interrupt: () => void;
   palette?: () => void;
@@ -200,6 +201,7 @@ const dispatchInputKey = (
     if (input === "y" || input === "Y") return actions.answerConfirm(true);
     if (input === "n" || input === "N") return actions.answerConfirm(false);
     if (input === "a" || input === "A") return actions.allowForSession();
+    if (input === "v" || input === "V") return actions.readCall?.();
     return;
   }
   if (snapshot.mode === "select") {

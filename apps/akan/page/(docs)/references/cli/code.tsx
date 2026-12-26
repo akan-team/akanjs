@@ -451,8 +451,8 @@ akan code --rpc true`,
           {
             name: "local",
             desc: l.trans({
-              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session. Where nobody can answer, only the project's ordinary commands run (`--no-ask` turns asking off).",
-              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용합니다. 답할 사람이 없으면 프로젝트의 일상적인 명령만 실행합니다 (`--no-ask`로 끕니다).",
+              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session, `v` to read all of it. Where nobody can answer, only the project's ordinary commands run (`--no-ask` turns asking off).",
+              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용이고, `v`를 누르면 전체 내용을 봅니다. 답할 사람이 없으면 프로젝트의 일상적인 명령만 실행합니다 (`--no-ask`로 끕니다).",
             }),
             marks: { write: true, web: true, mcp: true, ask: true, saved: true },
           },
@@ -552,6 +552,39 @@ akan code --rpc true`,
             </strong>{" "}
             <code>bash</code>는 승인을 묻지 않고 실행됩니다. <code>local</code>은 반대로 <code>bash</code> 전에 묻고,
             파일을 쓸 때는 묻지 않습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>You see what you approve.</strong> The prompt shows the start of the command, of what a{" "}
+            <code>write</code> puts down, or of the old and new text of an <code>edit</code>; <code>v</code> opens the
+            rest. A character that draws nothing is written out as <code>⟨U+202E⟩</code>, and a text too long for the
+            card says how much is missing.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>승인할 내용을 직접 봅니다.</strong> 프롬프트에 명령, <code>write</code>가 쓸 내용, <code>edit</code>
+            의 바꾸기 전후 내용이 앞부분부터 나오고, <code>v</code>를 누르면 나머지도 열립니다. 눈에 보이지 않는 문자는{" "}
+            <code>⟨U+202E⟩</code>처럼 풀어 쓰고, 너무 길어 잘린 내용은 얼마나 빠졌는지 알려 줍니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A host over --rpc draws the same card.</strong> The <code>request.input</code> of an{" "}
+            <code>approval</code> frame lists each <code>label</code> and <code>text</code>. Draw them as plain text in
+            a box that scrolls, and say so when a part has <code>omitted</code> characters.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>--rpc로 붙은 호스트도 같은 내용을 그립니다.</strong> <code>approval</code> 프레임의{" "}
+            <code>request.input</code>에 <code>label</code>과 <code>text</code>가 차례로 들어 있습니다. 스크롤되는
+            상자에 일반 텍스트로 그리고, <code>omitted</code>가 있으면 그만큼 빠졌다고 표시하세요.
           </>
         ),
       }),
