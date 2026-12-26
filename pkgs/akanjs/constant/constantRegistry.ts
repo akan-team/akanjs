@@ -6,10 +6,11 @@ import {
   PrimitiveRegistry,
   type PrimitiveScalar,
 } from "akanjs/base";
-import { capitalize, lowerlize } from "akanjs/common";
+import { lowerlize } from "akanjs/common";
 import { ConstantDeclarationError } from "./constantDeclarationError";
 import { type ConstantReference, ConstantReferenceIndex } from "./constantReferenceIndex";
 import type { FieldObject } from "./fieldInfo";
+import { ModelRefNames } from "./modelRefNames";
 import type { PurifiedModel } from "./purify";
 import { RefNameClaims, type RefNameOwner } from "./refNameClaims";
 import { RefNameClashes } from "./refNameClashes";
@@ -22,7 +23,7 @@ export class ConstantRegistry {
   static scalar = new Map<string, ScalarConstantModel>();
   static enum = new Map<string, EnumInstance>();
   static value = new Map<string, unknown>();
-  static modelRefNameMap = new Map<Cls, string>();
+  static modelRefNameMap = ModelRefNames.map;
   //? The app or lib that registered each entry, first registrant first: an app extending a lib model reads `["shared", "shop"]`.
   static origin = new Map<`${ConstantOriginKind}:${string}`, string[]>();
   //? Only a server's start asks about these, so a page's bundle and the page worker's, which have this set, leave them out.
@@ -72,38 +73,16 @@ export class ConstantRegistry {
       ).assertConsistent(ConstantRegistry.#claims?.entries.values() ?? [], new Set(skippedOrigins));
   }
   static has(modelRef: Cls): boolean {
-    return ConstantRegistry.modelRefNameMap.has(modelRef);
+    return ModelRefNames.has(modelRef);
   }
   static getRefName<AllowEmpty extends boolean = false>(
     modelRef: Cls,
     { allowEmpty }: { allowEmpty?: AllowEmpty } = {},
   ): AllowEmpty extends true ? string | undefined : string {
-    const refName = ConstantRegistry.modelRefNameMap.get(modelRef);
-    if (!refName && !allowEmpty)
-      throw new ConstantDeclarationError("notRegistered", `No ref name for modelRef: ${modelRef.name}`);
-    return refName as AllowEmpty extends true ? string | undefined : string;
+    return ModelRefNames.getRefName(modelRef, { allowEmpty });
   }
   static getModelName(modelRef: Cls): string {
-    if (PrimitiveRegistry.has(modelRef)) return PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar);
-    const refName = ConstantRegistry.getRefName(modelRef);
-    const capRefName = capitalize(refName);
-    const modelType = (modelRef as ConstantCls).modelType;
-    switch (modelType) {
-      case "input":
-        return `${capRefName}Input`;
-      case "object":
-        return `${capRefName}Object`;
-      case "full":
-        return capRefName;
-      case "light":
-        return `Light${capRefName}`;
-      case "insight":
-        return `${capRefName}Insight`;
-      case "scalar":
-        return capRefName;
-      default:
-        throw new ConstantDeclarationError("invalidModelType", `Invalid model type: ${modelType}`);
-    }
+    return ModelRefNames.getModelName(modelRef);
   }
   static isFull(modelRef: Cls<unknown, { modelType?: ConstantType }>) {
     return modelRef.modelType === "full";
