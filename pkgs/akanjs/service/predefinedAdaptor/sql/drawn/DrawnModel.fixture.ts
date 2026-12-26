@@ -19,6 +19,7 @@ import {
 import { modelSchemaOf } from "../../../../server/resolver/modelSchema";
 import type { SqlDriver } from "../../../../test/conformance";
 import { SqlDocumentStore } from "../SqlDocumentStore";
+import { DateSpoiler } from "./DateSpoiler.fixture";
 import type { DrawnCase, DrawnField, DrawnFields, DrawnSort, Plain, PlainObject } from "./drawnCase.fixture";
 import { DrawnQueries } from "./DrawnQueries.fixture";
 
@@ -63,7 +64,8 @@ export class DrawnModel {
       const { many: _many, ...each } = field;
       return new Map(Object.entries(value).map(([key, item]) => [key, DrawnModel.given(item, each)]));
     }
-    if (field.kind === "Date") return dayjs(value as number);
+    if (field.kind === "Date" && value === DateSpoiler.invalidDate) return dayjs(Number.NaN);
+    if (field.kind === "Date" && typeof value === "number") return dayjs(value);
     if (field.kind !== "Object" || !field.fields || typeof value !== "object" || Array.isArray(value)) return value;
     const given = DrawnModel.givenAll(value, field.fields);
     const Embedded = DrawnModel.#classes.get(field.fields);
