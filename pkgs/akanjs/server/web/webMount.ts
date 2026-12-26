@@ -1,5 +1,5 @@
 import type { AkanWebConfig } from "akanjs";
-import type { AkanRscWorkerStatus } from "akanjs/service";
+import type { AkanRscWorkerStatus, CacheAdaptor } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import type { DiLifecycle } from "../di/diLifecycle";
 import type { StartGuard } from "../lifecycle/startGuard";
@@ -78,11 +78,7 @@ export class WebMount {
     const storedFiles = StoredFiles.of(api.routes, (route) =>
       ApiRouter.applyGlobalPrefix(this.#owner.prefix, route, api.routeOptions?.[route]),
     );
-    if (web.ssr || web.csr) {
-      const { SharedClientFiles } = await import("./sharedClientFiles");
-      if (this.#start.stopHeld) return null;
-      this.#sharedFiles = SharedClientFiles.of(this.#di.getCache(), this.#owner.logger);
-    }
+    if (web.ssr || web.csr) await this.#openSharedFiles();
     const shared = this.#sharedFiles?.start();
     const prepared = web.ssr
       ? await this.#mountPages(api, web, storedFiles, timings)
@@ -129,6 +125,12 @@ export class WebMount {
     this.#sharedFiles = null;
     this.#router?.dispose();
     this.#router = null;
+  }
+
+  async #openSharedFiles() {
+    const { SharedClientFiles } = await import("./sharedClientFiles");
+    if (this.#start.stopHeld) return;
+    this.#sharedFiles = SharedClientFiles.of(this.#di.ofRole<CacheAdaptor>("cache"), this.#owner.logger);
   }
 
   async #mountPages(
