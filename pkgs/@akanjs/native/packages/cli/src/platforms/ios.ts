@@ -50,6 +50,12 @@ import {
   writePluginBindings,
 } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
+import {
+  notificationExtensionSources,
+  NOTIFICATIONS_MODULE,
+  senderEntitlements,
+  senderEntries,
+} from "../lib/notification-extension.ts";
 import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
@@ -111,6 +117,12 @@ export function moduleName(fileName: string): string {
   return /^[A-Za-z]/.test(name) ? name : `App${name}`;
 }
 
+/** What the app's settings ask for beside its plugins. */
+const appEntitlements = (ctx: BuildContext): Record<string, PlistValue> => ({
+  ...appIosEntitlements(ctx.project.config, iosAppId(ctx)),
+  ...senderEntitlements(ctx.project.config),
+});
+
 function shellJson(ctx: BuildContext): Record<string, unknown> {
   const { config } = ctx.project;
   return {
@@ -157,9 +169,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const entitlements = join(gen, "Entitlements.plist");
   writeFileSync(
     entitlements,
-    toPlist(
-      iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appIosEntitlements(config, iosAppId(ctx))),
-    ),
+    toPlist(iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx))),
   );
 
   // 1. compile, skipped when no source changed
@@ -381,6 +391,7 @@ export async function iosAppInfo(
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
     ...appExtensionEntries(config, iosAppId(ctx)),
+    ...senderEntries(config),
     ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
@@ -434,13 +445,7 @@ async function signForDevice(
   const profilesOf = profileSource(fromApp(signing?.provisioningProfiles));
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
-      ...iosEntitlements(
-        iosAppId(ctx),
-        plugins,
-        config.deepLinks.domains,
-        appIosEntitlements(config, iosAppId(ctx)),
-        profile.teamId,
-      ),
+      ...iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx), profile.teamId),
       "com.apple.developer.team-identifier": profile.teamId,
       "get-task-allow": profile.kind === "development",
       ...(profile.entitlements["beta-reports-active"] === true ? { "beta-reports-active": true } : {}),
@@ -531,7 +536,7 @@ function neededAppIds(
   const { config } = ctx.project;
   const appId = iosAppId(ctx);
   return [
-    neededAppId(appId, iosEntitlements(appId, plugins, config.deepLinks.domains, appIosEntitlements(config, appId))),
+    neededAppId(appId, iosEntitlements(appId, plugins, config.deepLinks.domains, appEntitlements(ctx))),
     ...extensions.map(({ extension }) => neededAppId(extensionBundleId(appId, extension), extension.entitlements)),
   ];
 }
@@ -716,7 +721,7 @@ export async function launchIos(
 
 /**
  * `akan-native plugin compile ios`: compiles the shell, these plugins and their generated bindings with a registry of
- * just them, and the widget extension when one of them draws there, in a fresh temporary folder (so several checks can
+ * just them, and the extension a plugin may bring into the app, in a fresh temporary folder (so several checks can
  * run at once). As far as SIL, where the compiler finds a missing return and what `-typecheck` lets through; nothing is
  * linked.
  */
@@ -769,6 +774,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
     for (const [module, sources] of [
       ...(has("widget", "live-activity") ? [[WIDGET_MODULE, widgetCheckSources(dir)] as const] : []),
       ...(has("incoming") ? [[SHARE_MODULE, shareExtensionSources()] as const] : []),
+      ...(has("push") ? [[NOTIFICATIONS_MODULE, notificationExtensionSources()] as const] : []),
     ]) {
       if (result.code !== 0) break;
       const extension = await compile(module, ["-application-extension", ...sources]);

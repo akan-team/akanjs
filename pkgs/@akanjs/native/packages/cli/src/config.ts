@@ -311,6 +311,27 @@ export interface AkanNativeConfig {
       smallIcon?: string;
       /** The notification's accent color, e.g. "#1a73e8". */
       color?: string;
+      /**
+       * Draws the photo of the person a push is from in place of the app icon, which moves to its corner, the way a
+       * messenger's do: for a notification message whose data carries `senderName` and an https `senderAvatarUrl`
+       * (`senderId`, and `conversationTitle` for the room of a group talk, `rawBody` for the words without the
+       * sender's name). Each sender or room becomes a shortcut of the app, which Android asks for, until
+       * push.unregister(). Any other push, or a photo that is not there within 5 seconds, shows as it does without
+       * this. Default false.
+       */
+      senderPhoto?: boolean;
+    };
+    ios?: {
+      /**
+       * Draws the photo of the person a push is from in place of the app icon, which moves to its corner, the way a
+       * messenger's do. The build adds a notification service extension ("<bundle id>.notifications", with a
+       * provisioning profile of its own) and the app's Communication Notifications capability, so the App ID needs
+       * both. A push is drawn this way when it carries "mutable-content": 1 and, beside aps, `sender`
+       * { id, name, avatarUrl } with an https avatarUrl; `conversationTitle` names the room of a group talk. iOS
+       * remembers each sender until push.unregister(). Any other push, or a photo that is not there within 8 seconds,
+       * shows as it does without this. Default false.
+       */
+      senderPhoto?: boolean;
     };
   };
   /**

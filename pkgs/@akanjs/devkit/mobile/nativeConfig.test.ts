@@ -583,7 +583,10 @@ describe("NativeConfig.build", () => {
         icon: { image: "assets/icon.png", backgroundColor: "#ffffff" },
         splash: { backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false },
         android: { push: { smallIcon: "assets/noti.png", color: "#ff5a5f", channel: { id: "chat", name: "Chat" } } },
-        ios: { privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } } },
+        ios: {
+          push: { senderPhoto: true },
+          privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } },
+        },
       },
       webDir: "/web",
       contributions: [],
@@ -594,6 +597,7 @@ describe("NativeConfig.build", () => {
     expect(config.icon).toEqual({ image: abs("assets/icon.png"), backgroundColor: "#ffffff" });
     expect(config.splash).toEqual({ backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false });
     expect(config.push).toEqual({
+      ios: { senderPhoto: true },
       android: { smallIcon: abs("assets/noti.png"), color: "#ff5a5f", channel: { id: "chat", name: "Chat" } },
     });
     expect(config.privacy).toEqual({ tracking: false, accessedApis: { DiskSpace: ["E174.1"] } });
