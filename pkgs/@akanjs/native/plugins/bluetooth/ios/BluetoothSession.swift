@@ -17,7 +17,8 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
     let link: BluetoothLink
     private let id: String
     private let central: CBCentralManager
-    private let events: BluetoothEvents
+    private let onConnection: (BluetoothConnectionEvent) -> Void
+    private let onValues: (BluetoothValuesEvent) -> Void
     private let onEnd: () -> Void
     private var peripheral: CBPeripheral
     private var services: [BluetoothService] = []
@@ -26,6 +27,7 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
     /// Whether an answer to `central.connect` is due, and whether the device is connected since.
     private var opening = false
     private var linked = false
+    private var restored = false
     private var timer: DispatchWorkItem?
     private var deadline: DispatchWorkItem?
     private var replies: [AkanNativeReply<BluetoothConnectResult>] = []
@@ -33,8 +35,10 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
     private var writes: [Write] = []
     private var toggles: [String: [(BluetoothFailure?) -> Void]] = [:]
 
-    init(_ peripheral: CBPeripheral, central: CBCentralManager, reconnect: Bool, events: BluetoothEvents, onEnd: @escaping () -> Void) {
-        (self.peripheral, self.central, self.events, self.onEnd) = (peripheral, central, events, onEnd)
+    init(_ peripheral: CBPeripheral, central: CBCentralManager, reconnect: Bool, onConnection: @escaping (BluetoothConnectionEvent) -> Void,
+         onValues: @escaping (BluetoothValuesEvent) -> Void, onEnd: @escaping () -> Void)
+    {
+        (self.peripheral, self.central, self.onConnection, self.onValues, self.onEnd) = (peripheral, central, onConnection, onValues, onEnd)
         id = peripheral.identifier.uuidString
         link = BluetoothLink(reconnect: reconnect)
         super.init()
@@ -46,6 +50,12 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
 
     private func work(_ run: @escaping @MainActor (BluetoothSession) -> Void) -> DispatchWorkItem {
         DispatchWorkItem { [weak self] in MainActor.assumeIsolated { if let self { run(self) } } }
+    }
+
+    /// The system started the app with this device, whose values come before Bluetooth says that it is on.
+    func restore() {
+        restored = true
+        peripheral.delegate = self
     }
 
     // MARK: calls of the page
@@ -139,7 +149,9 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
         //? A reset of the system's Bluetooth makes every CBPeripheral of before invalid.
         peripheral = central.retrievePeripherals(withIdentifiers: [peripheral.identifier]).first ?? peripheral
         peripheral.delegate = self
-        request()
+        let isUp = restored && peripheral.state == .connected
+        restored = false
+        if isUp { didConnect() } else { request() }
     }
 
     private func request() {
@@ -187,7 +199,7 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
         if state != .reconnecting { settle(state == .connected ? nil : Self.lost) }
         if state == .disconnected { onEnd() }
         guard let state = BluetoothConnectionEventState(rawValue: state.rawValue) else { return }
-        events.connection(BluetoothConnectionEvent(id: id, state: state, services: services))
+        onConnection(BluetoothConnectionEvent(id: id, state: state, services: services))
     }
 
     private func settle(_ failure: BluetoothFailure?) {
@@ -280,7 +292,7 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
         }
         // Core Bluetooth tells a read and a sent value apart nowhere: with both under way each value goes to both.
         guard error == nil, characteristic.isNotifying, let service = characteristic.service else { return }
-        events.values(BluetoothValuesEvent(values: [
+        onValues(BluetoothValuesEvent(values: [
             BluetoothValuesEventValuesItem(id: id, service: Self.full(service.uuid), characteristic: Self.full(characteristic.uuid), value: value),
         ]))
     }

@@ -1,8 +1,11 @@
 import { background as shell, type BackgroundOutcome, type BackgroundTask } from "@akanjs/native/plugins/background";
+import { keptDeviceEvent } from "@akanjs/native/plugins/bluetooth-background";
 import { isOwnAuthToken } from "akanjs/common";
 import type { BackgroundHandlers, BackgroundRun } from "../client/background";
 import { signInClientRuntime } from "../client/clientRuntime";
 import { getStoredAuthToken } from "../client/cookie";
+
+type ToldDevice = Parameters<typeof keptDeviceEvent>[0];
 
 const abortAheadMs = 5000;
 
@@ -12,7 +15,9 @@ const handlerOf = (
 ): ((run: BackgroundRun) => unknown) | undefined => {
   if (kind === "schedule") return schedule?.[name]?.run;
   const handler = (handlers as Record<string, ((event: unknown, run: BackgroundRun) => unknown) | undefined>)[kind];
-  return handler && ((run) => handler(data, run));
+  //? Bytes cross the bridge as text, and a handler gets what a page gets.
+  const event = kind === "device" ? keptDeviceEvent(data as unknown as ToldDevice) : data;
+  return handler && ((run) => handler(event, run));
 };
 
 const run = async (handlers: BackgroundHandlers, task: BackgroundTask): Promise<BackgroundOutcome> => {

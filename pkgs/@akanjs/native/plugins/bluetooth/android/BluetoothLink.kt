@@ -66,6 +66,13 @@ internal class BluetoothLink(private val driver: BluetoothLinkDriver, private va
 
     fun start() = open()
 
+    /** In place of [start], for a device the app keeps: it is waited for as long as it takes. [radio]: Bluetooth is on. */
+    fun resume(radio: Boolean) {
+        answered = true
+        this.radio = radio
+        open()
+    }
+
     /** A second connect of the same device that wants it to come back. */
     fun keep() {
         reconnects = true

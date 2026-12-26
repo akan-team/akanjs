@@ -66,6 +66,13 @@ final class BluetoothLink {
 
     func start() { open() }
 
+    /// In place of `start`, for a device the app keeps: it is waited for as long as it takes. `radio`: Bluetooth is on.
+    func resume(radio: Bool) {
+        answered = true
+        self.radio = radio
+        open()
+    }
+
     /// A second connect of the same device that wants it to come back.
     func keep() { reconnects = true }
 

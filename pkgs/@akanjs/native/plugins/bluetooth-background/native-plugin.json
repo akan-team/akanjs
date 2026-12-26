@@ -1,0 +1,30 @@
+{
+  "id": "bluetooth-background",
+  "apiVersion": 1,
+  "methods": ["keep", "release", "list"],
+  "events": ["device"],
+  "windowless": true,
+  "codegen": true,
+  "dependencies": ["account", "bluetooth"],
+  "web": null,
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "BluetoothBackgroundPlugin",
+    "frameworks": ["CoreBluetooth"],
+    "infoPlist": { "UIBackgroundModes": ["bluetooth-central"] }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.bluetoothbackground.BluetoothBackgroundPlugin",
+    "launched": true,
+    "permissions": [
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.WAKE_LOCK"
+    ],
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.bluetoothbackground.DeviceService\" android:exported=\"false\" android:foregroundServiceType=\"connectedDevice\" />\n        <receiver android:name=\"com.akanjs.plugins.bluetoothbackground.DeviceReceiver\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\" /><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" /></intent-filter></receiver>"
+  }
+}
