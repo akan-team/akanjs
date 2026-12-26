@@ -12,9 +12,24 @@ export const createBrowserDirnamePlugin = (): BunPlugin => ({
     build.onLoad({ filter: VendorDirname.script }, (args) => {
       const posixPath = args.path.replaceAll("\\", "/");
       const filename = posixPath.slice(posixPath.indexOf("/node_modules/"));
-      const define = { __dirname: JSON.stringify(path.posix.dirname(filename)), __filename: JSON.stringify(filename) };
-      const contents = VendorDirname.replaced(args.path, "browser", define);
-      return contents === null ? undefined : { loader: "js", contents };
+      const source = VendorDirname.sourceOf(args.path);
+      if (source === null) return undefined;
+      const transpiler = new Bun.Transpiler({
+        loader: "js",
+        target: "browser",
+        define: {
+          __dirname: JSON.stringify(path.posix.dirname(filename)),
+          __filename: JSON.stringify(filename),
+          //? Undefined here, the transpiler reads it as development, before the bundle's own definition is applied.
+          "process.env.NODE_ENV": "process.env.NODE_ENV",
+        },
+      });
+      try {
+        return { loader: "js", contents: transpiler.transformSync(source) };
+      } catch {
+        //? The bundler takes JSX in a `.js` file and the transpiler does not; it also names the place of a real fault.
+        return undefined;
+      }
     });
   },
 });

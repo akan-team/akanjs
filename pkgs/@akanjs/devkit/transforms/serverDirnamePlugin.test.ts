@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { realpath } from "node:fs/promises";
+import { cp, realpath, rename } from "node:fs/promises";
 import path from "node:path";
 import { AKAN_BACKEND_MINIFY } from "../app/applicationBuildRunner";
 import { tempDirs, writeText } from "../test/testHelpers";
@@ -14,8 +14,9 @@ const writePackage = async (root: string, name: string, source: string, manifest
   await writeText(path.join(dir, "lib/data.txt"), `beside ${name}`);
 };
 
-const build = async (root: string, define: Record<string, string> = {}) => {
-  const outdir = path.join(root, "dist/apps/demo");
+const build = async (root: string, define: Record<string, string> = {}, inDist = ".") => {
+  const dist = path.join(root, "dist/apps/demo");
+  const outdir = path.join(dist, inDist);
   const result = await Bun.build({
     entrypoints: [path.join(root, "entry.ts")],
     outdir,
@@ -26,13 +27,17 @@ const build = async (root: string, define: Record<string, string> = {}) => {
     minify: AKAN_BACKEND_MINIFY,
     naming: { entry: "[name].[ext]", chunk: "chunk-[hash].[ext]" },
     define,
-    plugins: [createServerDirnamePlugin()],
+    plugins: [createServerDirnamePlugin(dist)],
   });
   expect(result.success).toBe(true);
   const text = (await Promise.all(result.outputs.map((output) => output.text()))).join("\n");
-  const run = Bun.spawnSync([process.execPath, path.join(outdir, "entry.js")], { stdout: "pipe", stderr: "pipe" });
+  return { text, printed: printedFrom(outdir), dist };
+};
+
+const printedFrom = (dir: string) => {
+  const run = Bun.spawnSync([process.execPath, path.join(dir, "entry.js")], { stdout: "pipe", stderr: "pipe" });
   expect(run.stderr.toString()).toBe("");
-  return { text, printed: JSON.parse(run.stdout.toString()) as Record<string, unknown> };
+  return JSON.parse(run.stdout.toString()) as Record<string, unknown>;
 };
 
 describe("createServerDirnamePlugin", () => {
@@ -95,4 +100,102 @@ describe("createServerDirnamePlugin", () => {
       isDir: true,
     });
   });
+
+  test.each([
+    [
+      "an ES module that requires a file of its own and another package",
+      'import { sep } from "node:path";\nexport const seen = [require("./own.cjs"), require("other").name, __dirname.split(sep).length > 1];\n',
+      { type: "module" },
+      ["own", "other", true],
+    ],
+    [
+      "an ES module that makes its own `require`",
+      'import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);\nexport const seen = [typeof require("node:fs").readFileSync, __dirname.length > 0];\n',
+      { type: "module" },
+      ["function", true],
+    ],
+    [
+      "an ES module that declares `__dirname` and takes `__filename`",
+      'const __dirname = "its own";\nexport const seen = [__dirname, __filename.length > 0];\n',
+      { type: "module" },
+      ["its own", true],
+    ],
+    [
+      "a CommonJS module that declares `require`",
+      "var define, require;\nrequire = () => 1;\nexports.seen = [require(), __dirname.length > 0];\n",
+      {},
+      [1, true],
+    ],
+    [
+      "a CommonJS module that exports through `this`",
+      "this.seen = [this === module.exports, __dirname.length > 0];\n",
+      {},
+      [true, true],
+    ],
+    [
+      "a CommonJS module that reads both in a declared function",
+      "function both() {\n  return [__dirname.length > 0, __filename.length > 0];\n}\nexports.seen = both();\n",
+      {},
+      [true, true],
+    ],
+    [
+      "a command",
+      '#!/usr/bin/env node\n"use strict";\nexports.seen = [require.main === module, __dirname.length > 0];\n',
+      {},
+      [false, true],
+    ],
+    [
+      "a use in a branch for production alone",
+      'exports.seen = process.env.NODE_ENV === "production" ? [__dirname.length > 0] : [];\n',
+      {},
+      [true],
+    ],
+  ])("runs %s, with no folder in the bundle", async (_, source, manifest, seen) => {
+    const root = await realpath(await makeTempRoot());
+    await writePackage(root, "dep", source, manifest);
+    await writePackage(root, "other", 'exports.name = "other";\n');
+    await writeText(path.join(root, "node_modules/dep/lib/own.cjs"), 'module.exports = "own";\n');
+    await writeText(
+      path.join(root, "entry.ts"),
+      'import { seen } from "dep";\nconsole.info(JSON.stringify({ seen }));\n',
+    );
+
+    const { text, printed } = await build(root, { "process.env.NODE_ENV": '"production"' });
+
+    expect(printed).toEqual({ seen });
+    expect(text).not.toContain(root);
+  });
+
+  test.each([
+    ["the server's own bundle", "."],
+    ["the page bundle", ".akan/artifact/server"],
+  ])(
+    "in a copy of the build %s finds a package's files where the build was made, and looks from itself once they are gone",
+    async (_, inDist) => {
+      const root = await realpath(await makeTempRoot());
+      await writePackage(
+        root,
+        "dep",
+        'const { existsSync } = require("node:fs");\nexports.dir = __dirname;\nexports.isThere = existsSync(__dirname + "/data.txt");\n',
+      );
+      await writeText(
+        path.join(root, "entry.ts"),
+        'import { dir, isThere } from "dep";\nconsole.info(JSON.stringify({ dir, isThere }));\n',
+      );
+      const { printed, dist } = await build(root, {}, inDist);
+      const inPlace = { dir: path.join(root, "node_modules/dep/lib"), isThere: true };
+      expect(printed).toEqual(inPlace);
+      await writeText(path.join(dist, "akan.build.json"), JSON.stringify({ distDir: dist }));
+      const copy = path.join(root, "releases/first");
+      await cp(dist, copy, { recursive: true });
+
+      expect(printedFrom(path.join(copy, inDist))).toEqual(inPlace);
+
+      await rename(path.join(root, "node_modules"), path.join(root, "gone"));
+      expect(printedFrom(path.join(copy, inDist))).toEqual({
+        dir: path.resolve(copy, "../../../node_modules/dep/lib"),
+        isThere: false,
+      });
+    },
+  );
 });

@@ -94,7 +94,7 @@ export class PagesBundleBuilder {
                 }),
             })
           : createUseClientBundlePlugin({ workspaceRoot, onClientModule }),
-        ...(dev || this.#splitting ? [] : [createServerDirnamePlugin()]),
+        ...(dev || this.#splitting ? [] : [createServerDirnamePlugin(this.#app.dist.cwdPath)]),
       ],
     });
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, realpath, symlink } from "node:fs/promises";
+import { cp, mkdir, realpath, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createTempApp, tempRoots, writeJson, writeText } from "../test/testHelpers";
@@ -173,22 +173,27 @@ describe("akan build", () => {
     ])
       expect(written).toContain(dir);
     expect([...other.keys()].sort()).toEqual([...one.keys()].sort());
-    //? The one file that says when it was made.
+    //? The one file that says when and where it was made.
     one.delete("akan.build.json");
     expect([...one].filter(([file, bytes]) => !other.get(file)?.equals(bytes)).map(([file]) => file)).toEqual([]);
     expect([...one].filter(([, bytes]) => bytes.includes(path.basename(first))).map(([file]) => file)).toEqual([]);
 
-    const answered = Bun.spawnSync(
-      [
-        process.execPath,
-        "-e",
-        'const { option } = await import("./server.js"); console.log(option.beside.data, await option.beside.late());',
-      ],
-      { cwd: path.join(first, "dist/apps", appName), stdout: "pipe", stderr: "pipe" },
-    );
-    expect(answered.stdout.toString()).toContain(
-      `${besidePackage["lib/data.txt"]} ${besidePackage["lib/data.txt"]?.length}\n`,
-    );
+    const dist = path.join(first, "dist/apps", appName);
+    const copy = path.join(parent, "releases/one");
+    await cp(dist, copy, { recursive: true });
+    for (const cwd of [dist, copy]) {
+      const answered = Bun.spawnSync(
+        [
+          process.execPath,
+          "-e",
+          'const { option } = await import("./server.js"); console.log(option.beside.data, await option.beside.late());',
+        ],
+        { cwd, stdout: "pipe", stderr: "pipe" },
+      );
+      expect(answered.stdout.toString()).toContain(
+        `${besidePackage["lib/data.txt"]} ${besidePackage["lib/data.txt"]?.length}\n`,
+      );
+    }
 
     const details = path.join(second, "apps", appName, "ui/Details.tsx");
     await writeText(details, (await Bun.file(details).text()).replace('"open"', '"unfolded"'));
