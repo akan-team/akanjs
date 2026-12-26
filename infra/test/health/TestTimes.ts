@@ -1,4 +1,4 @@
-import { ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
+import { forEachChild, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 
 /** What makes a test fail by chance: a wait nobody hears the end of, and a claim on how long something took. */
 export class TestTimes {
@@ -80,6 +80,6 @@ export class TestTimes {
   }
 
   static #has(node: ts.Node, isIt: (node: ts.Node) => boolean): boolean {
-    return isIt(node) || !!ts.forEachChild(node, (child) => TestTimes.#has(child, isIt) || undefined);
+    return isIt(node) || !!forEachChild(node, (child) => TestTimes.#has(child, isIt) || undefined);
   }
 }
