@@ -1,3 +1,4 @@
+import { DateSpoiler } from "./DateSpoiler.fixture";
 import { Dice } from "./Dice.fixture";
 import type { DrawnCase, DrawnFields, DrawnRead, DrawnRecord, DrawnSort, DrawnStep } from "./drawnCase.fixture";
 import { DrawnValues } from "./DrawnValues.fixture";
@@ -45,7 +46,8 @@ export class CaseDrawer {
       ? first.map((record) => ({ do: "create", records: [record] }))
       : [{ do: "create", records: first }];
     const reads: DrawnStep[] = [];
-    for (let count = 8 + dice.upTo(18); count; count--) {
+    const later = 8 + dice.upTo(18);
+    for (let count = later; count; count--) {
       const step = reads.length && dice.isIn(1, 6) ? dice.of(reads) : this.#step();
       if (["read", "insight", "group", "latestPer"].includes(step.do)) reads.push(step);
       steps.push({ ...step, ...(dice.isIn(1, 2) ? { after: dice.of([1, 1000]) } : {}) });
@@ -57,6 +59,9 @@ export class CaseDrawer {
       return { where, ...(numbers.length && dice.isIn(1, 2) ? { sum: dice.of(numbers) } : {}) };
     });
     const instances = dice.isIn(1, 3) ? { instances: true as const } : {};
+    const dates = new DateSpoiler(dice, this.#fields);
+    for (const [idx, step] of steps.entries())
+      if (dice.isIn(1, 6)) steps[idx] = idx < steps.length - later ? dates.text(step) : dates.any(step);
     return { fields: this.#fields, indexes: this.#indexes, sorts: this.#sorts, insight, ...instances, steps };
   }
 
