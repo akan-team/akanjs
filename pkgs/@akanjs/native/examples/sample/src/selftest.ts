@@ -1164,7 +1164,15 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(["face", "fingerprint", "iris", "none"].includes(st.type), `type ${st.type}`);
     assert(st.available || typeof st.reason === "string", "reason when unavailable");
     assert(isAkanNativeError(await rejects(biometric.authenticate({ reason: "" })), "INVALID_ARGS"), "empty reason");
-    return `${st.type}, ${st.available ? "available" : st.reason}`;
+    //? Only where the system has nothing to ask with: anywhere else its prompt would wait for a person.
+    if (desktop && !st.deviceCredential) {
+      const refused = await rejects(biometric.authenticate({ reason: "run a test", allowDeviceCredential: true }));
+      assert(
+        isAkanNativeError(refused, "PERMISSION_DENIED") || isAkanNativeError(refused, "UNSUPPORTED"),
+        `nobody can answer: ${refused}`,
+      );
+    }
+    return `${st.type}, ${st.available ? "available" : st.reason}, credential ${st.deviceCredential}`;
   });
   await check("geolocation permission", async () => {
     if (!geolocation.isSupported("checkPermission")) {

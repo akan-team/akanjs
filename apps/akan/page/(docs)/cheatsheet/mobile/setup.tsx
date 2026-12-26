@@ -498,6 +498,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "biometric",
+            desc: l.trans({
+              en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
+              ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
+              }),
+              marks: byName,
+            },
+            {
             name: "sqlite",
             desc: l.trans({
               en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
@@ -506,7 +514,7 @@ export default page()
             marks: byName,
           },
           {
-            name: "share · biometric · …",
+            name: "share · contacts · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
               ko: "런타임의 다른 플러그인은 id로, 직접 만든 플러그인 폴더는 절대 경로로 적습니다.",
@@ -577,6 +585,22 @@ export default page()
             <strong>바꾼 뒤에는 다시 실행하세요.</strong> 권한이나 <code>native</code>를 바꾼 뒤에는{" "}
             <code>start-ios</code>, <code>start-android</code>, 빌드 명령 중 하나를 다시 실행합니다. 앱은 매번 새로
             만들어집니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Windows Hello always takes its PIN too.</strong> <code>biometric.isAvailable()</code> says{" "}
+            <code>available: false</code> there. Look at <code>deviceCredential</code>, and ask with{" "}
+            <code>allowDeviceCredential: true</code>, which on a Mac also takes the password.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>Windows Hello는 늘 PIN도 받습니다.</strong> 그래서 Windows에서 <code>biometric.isAvailable()</code>
+            은 <code>available: false</code>입니다. <code>deviceCredential</code>을 보고{" "}
+            <code>allowDeviceCredential: true</code>로 물으세요. Mac에서는 이 옵션이 암호도 받습니다.
           </>
         ),
       }),
