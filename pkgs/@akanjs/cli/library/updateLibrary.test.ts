@@ -290,7 +290,7 @@ describe("update-library", () => {
     expect(printed).toContain("  conflict  common/a.ts");
     expect(printed.at(-1)).toContain("Resolve and `git add` what is listed, then run `akan verify`, then commit.");
     await expect(update()).rejects.toThrow(
-      "Settle the conflicts git has open first, and commit: libs/util/common/a.ts",
+      "Resolve and `git add` the conflicts git has open first: libs/util/common/a.ts",
     );
 
     await writeText(at("common/a.ts"), lines("a", { 3: "export const a3 = 'mine';" }));
