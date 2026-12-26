@@ -9,8 +9,9 @@
 // state.json: { current?, pending?, trial?, failed: [bundle], rolledBack?, revokedKeys: [keyId] } with entries
 // { bundle, sequence, nativeApi, keyId, attempts? }. revokedKeys outlive reset(): a revocation is for good.
 // - A downloaded bundle is `pending`. At the next launch (or apply()) it becomes `trial` with one
-//   attempt. notifyReady() makes the trial `current`. A trial that is launched again without
-//   having confirmed (it crashed or hung) is marked failed and the previous bundle serves.
+//   attempt. notifyReady() makes the trial `current`. A trial launched again without having confirmed
+//   (closed too early, or broken) runs again; after AkanNativeKernel.maxTrialStarts starts, or as soon as
+//   its page ran out of updates.readyTimeout in front, it is marked failed and the previous bundle serves.
 // - Anything built for another native API (UP-3) or older than the binary's own bundle
 //   (embeddedSequence in updates.json) is dropped: Capacitor's "new binary resets the live
 //   update" rule (CAPBridgeViewController.swift:18-29, 327-339), keyed on the fingerprint.
@@ -148,6 +149,20 @@ enum AkanNativeUpdates {
     private(set) static var active: AkanNativeUpdateEntry?
     /// The served bundle has not confirmed yet (notifyReady), so the ready timer runs.
     private(set) static var onTrial = false
+    private static var clock = AkanNativeTrialClock(timeout: 0)
+    private static let began = SuspendingClock.now
+    //? Not ProcessInfo.systemUptime: the App Store refuses an app that reads it and declares no reason.
+    private static var awake: Double { began.duration(to: .now) / .milliseconds(1) }
+
+    /// The page on trial is in front: the time it has left to confirm itself, nil without a trial.
+    static func runTrial() -> TimeInterval? {
+        guard onTrial else { return nil }
+        let now = awake
+        clock.run(now)
+        return clock.left(now) / 1000
+    }
+
+    static func pauseTrial() { clock.stop(awake) }
 
     nonisolated static func isBundleId(_ s: String) -> Bool { AkanNativeKernel.isBundleId(s) }
 
@@ -253,25 +268,35 @@ enum AkanNativeUpdates {
         state.current = drop(state.current, config, revoked: state.revokedKeys, .rolledBack)
         state.pending = drop(state.pending, config, revoked: state.revokedKeys, .failed)
         state.trial = drop(state.trial, config, revoked: state.revokedKeys, .rolledBack)
-        if let trial = state.trial {
-            // Launched again without notifyReady(): the trial crashed or hung.
-            state.failed.append(trial.bundle)
-            state.rolledBack = trial.bundle
-            state.trial = nil
-            NSLog("[akan-native] updates: bundle %@ did not confirm; rolled back", trial.bundle)
-            AkanNativeUpdateReports.record(.rolledBack, trial, reason: .relaunch)
+        let last = state.trial
+        let pending = state.pending.flatMap { state.failed.contains($0.bundle) ? nil : $0 }
+        // Launched again without notifyReady(): closed, or ended by the system, before its first page was up, or broken.
+        if let last {
+            switch AkanNativeKernel.trialVerdict(starts: last.attempts, newer: pending != nil && pending?.bundle != last.bundle) {
+            case .again:
+                NSLog("[akan-native] updates: bundle %@ ended before it confirmed; on trial again", last.bundle)
+            case .superseded:
+                NSLog("[akan-native] updates: bundle %@ did not confirm; a newer one takes its place", last.bundle)
+            case .failed:
+                state.failed.append(last.bundle)
+                state.rolledBack = last.bundle
+                NSLog("[akan-native] updates: bundle %@ did not confirm in %d starts; rolled back", last.bundle, last.attempts)
+                AkanNativeUpdateReports.record(.rolledBack, last, reason: .relaunch)
+            }
         }
-        if var pending = state.pending, !state.failed.contains(pending.bundle) {
-            pending.attempts = 1
-            state.trial = pending
-            state.pending = nil
+        state.trial = nil
+        if var next = pending ?? last, !state.failed.contains(next.bundle) {
+            next.attempts = next.bundle == last?.bundle ? (last?.attempts ?? 0) + 1 : 1
+            state.trial = next
+            if pending != nil { state.pending = nil }
         }
         if !writeState(state), state.trial != nil {
-            state.trial = nil // not on record: the pending bundle waits for a launch that can record it
+            state.trial = nil // not on record: the bundle waits for a launch that can record its trial
         }
         if let trial = state.trial { AkanNativeUpdateReports.record(.applied, trial) }
         active = state.trial ?? state.current
         onTrial = state.trial != nil
+        clock = AkanNativeTrialClock(timeout: config.readyTimeout * 1000)
         AkanNativeUpdateReports.start()
         return active.map { bundleDirectory($0.bundle) }
     }
@@ -295,6 +320,7 @@ enum AkanNativeUpdates {
         guard writeState(state) else { return nil }
         active = pending
         onTrial = true
+        clock = AkanNativeTrialClock(timeout: config.readyTimeout * 1000)
         AkanNativeUpdateReports.record(.applied, pending)
         return bundleDirectory(pending.bundle)
     }

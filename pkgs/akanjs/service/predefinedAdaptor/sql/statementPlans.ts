@@ -27,7 +27,8 @@ const rowsUpToSql = (table: string, limit: number) =>
 //? copied into an empty one.
 export class SqlitePlans implements StatementPlanner {
   static readonly #limit = 256;
-  static readonly #narrowed = /^SEARCH .+ USING (?:COVERING )?INDEX \S+ \((?!removedAt=\?\)$)/;
+  static readonly #together = new Set(["COMPOUND QUERY", "LEFT-MOST SUBQUERY", "UNION ALL"]);
+  static readonly #narrowed = /^SEARCH .+ USING (?:COVERING )?INDEX \S+ \((?!removedAt=\?\)$)(.+)\)$/;
   readonly #judged = new Map<string, boolean>();
   readonly #source: string | Database;
   readonly #models: PlannedModels;
@@ -54,15 +55,25 @@ export class SqlitePlans implements StatementPlanner {
     return this.#models.has(table);
   }
 
+  holdsFields(table: string, paths: readonly string[]) {
+    const indexes = this.#models.get(table)?.schema?.indexes ?? [];
+    return indexes.some(({ fields, where }) => !where && paths.every((path) => path in fields));
+  }
+
   async readsIndexOnly(sql: string): Promise<boolean> {
     return await this.#judge("reads", sql, (step) => step.includes("USING COVERING INDEX"));
   }
 
-  async narrowsByIndex(sql: string): Promise<boolean> {
-    return await this.#judge("narrows", sql, (step) => SqlitePlans.#narrowed.test(step));
+  async narrowsByIndex(sql: string, terms = 1): Promise<boolean> {
+    const compared = (step: string) => SqlitePlans.#narrowed.exec(step)?.[1].split(" AND ").length ?? 0;
+    return await this.#judge(
+      `narrows ${terms}`,
+      sql,
+      (step) => SqlitePlans.#together.has(step) || compared(step) >= terms,
+    );
   }
 
-  async #judge(question: "reads" | "narrows", sql: string, holds: (step: string) => boolean): Promise<boolean> {
+  async #judge(question: string, sql: string, holds: (step: string) => boolean): Promise<boolean> {
     const key = `${question} ${sql}`;
     const known = this.#judged.get(key);
     if (known !== undefined) return known;

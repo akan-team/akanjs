@@ -395,6 +395,12 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                 },
               ]}
             />
+            <div>
+              {l.trans({
+                en: 'A guard that believes other proxies than AKAN_TRUSTED_PROXIES names them itself, in the same words: `context.getClientIp({ proxies: "10.0.3.7" })`. Each of them must set or append `X-Forwarded-For`, never pass it on as the caller sent it. The list holds for that one answer. `null` means the address is not known, so refuse the call.',
+                ko: 'AKAN_TRUSTED_PROXIES와 다른 프록시를 믿는 guard는 같은 형식으로 직접 적습니다: `context.getClientIp({ proxies: "10.0.3.7" })`. 적은 프록시는 `X-Forwarded-For`를 새로 쓰거나 덧붙여야 하며, 호출자가 보낸 값을 그대로 넘기면 안 됩니다. 이 목록은 그 답에만 적용됩니다. `null`은 주소를 알 수 없다는 뜻이니 호출을 거절합니다.',
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -705,8 +711,8 @@ REDIS_URI=redis://redis.internal:6379`}
             />
             <Docs.Alert type="warning">
               {l.trans({
-                en: "Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.",
-                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 색인을 다시 만듭니다. 한꺼번에 재시작하면 첫 프로세스가 다시 만들고 나머지는 기다립니다. SQLite에서는 5분까지 기다리므로, 다시 만드는 데 그보다 오래 걸린다면 재시작을 나눠서 하세요.",
+                en: "Changing the tokenizer writes a new index from the mirror on the next boot, once for all processes restarted together. On SQLite it is written beside the old one, which searches read until the new one is whole; the file needs room for both.",
+                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 새 색인을 만들며, 함께 재시작한 프로세스 전체에서 한 번만 만듭니다. SQLite에서는 기존 색인 옆에 만들고, 완성될 때까지 검색은 기존 색인을 읽습니다. 그동안 파일에는 둘 다 들어갈 공간이 필요합니다.",
               })}
             </Docs.Alert>
           </Docs.Description>
@@ -1325,6 +1331,12 @@ AKAN_LOG_MAX_FILES=100`}
               </li>
               <li>
                 {l.trans({
+                  en: "Two replicas and the gateway of an app with about 30 pages run in 512 MB, up to about 40 pages a second beside 20 slow downloads. Set 1 GB for twice that. 256 MB is too little for two replicas.",
+                  ko: "페이지가 30개쯤인 앱은 512MB에서 replica 2개와 gateway를 돌리며, 초당 40페이지쯤과 느린 다운로드 20개까지 감당합니다. 그 두 배라면 1GB를 줍니다. 256MB는 replica 2개에 부족합니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
                   en: "A page worker is replaced before the container runs out of memory. The workers of all replicas share 55% of it; `AKAN_RSC_WORKER_MAX_RSS_MB` sets a limit for each instead.",
                   ko: "컨테이너의 메모리가 바닥나기 전에 page worker를 교체합니다. 모든 replica의 worker가 컨테이너 메모리의 55%를 나눠 쓰며, `AKAN_RSC_WORKER_MAX_RSS_MB`로 worker마다 한도를 직접 정할 수 있습니다.",
                 })}
@@ -1530,10 +1542,18 @@ await ServerHold.during("export", () => this.writeExport(exportId));`}
 })) {}`}
             />
             <div>
-              {l.trans({
-                en: "The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.",
-                ko: "앱의 MCP 엔드포인트도 같은 방식으로 /apps/ticket/mcp에서 닿습니다. admit이 먼저 실행되므로 도구는 호스트가 지정한 호출자를 HostContext로 읽고, 호스트는 여기서 에이전트를 지정할 수 있습니다. 앱이 직접 토큰을 요구할 때는 리소스와 challenge가 가리키는 메타데이터 문서가 마운트 아래 주소로 표기됩니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.",
+                  ko: "앱의 MCP 엔드포인트도 같은 방식으로 /apps/ticket/mcp에서 닿습니다. admit이 먼저 실행되므로 도구는 호스트가 지정한 호출자를 HostContext로 읽고, 호스트는 여기서 에이전트를 지정할 수 있습니다. 앱이 직접 토큰을 요구할 때는 리소스와 challenge가 가리키는 메타데이터 문서가 마운트 아래 주소로 표기됩니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Where the app issues no token itself, admit has to sign MCP clients in: answer a call without a valid token with 401, and name the caller of any other in context. A client nobody signed in does not see the guarded tools, and the host's log says so once.",
+                  ko: "앱이 토큰을 직접 발급하지 않으면 admit이 MCP 클라이언트를 로그인시켜야 합니다. 유효한 토큰이 없는 호출에는 401로 답하고, 나머지는 호출자를 context로 알려 주세요. 로그인하지 않은 클라이언트에는 guard가 있는 도구가 보이지 않으며, 호스트 로그가 이를 한 번 알립니다.",
+                })}
+              </div>
             </div>
             <div>
               <div>

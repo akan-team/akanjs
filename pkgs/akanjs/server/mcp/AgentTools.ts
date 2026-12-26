@@ -12,6 +12,7 @@ import {
   type InjectRegistry,
   type LiveRegistry,
 } from "akanjs/service";
+import { CallerHops } from "../../signal/callerHops";
 import { carriedClientIps } from "../../signal/carriedClientIps";
 import { McpDocument, type McpExposedEndpoint } from "../../signal/mcp";
 import type { MiddlewareCls } from "../../signal/middleware";
@@ -43,7 +44,7 @@ interface AgentToolsProps extends AgentToolsCatalogue {
 
 export class AgentTools extends adapt("agentTools") implements AgentToolsAdaptor {
   static readonly #origin = "http://agent-tools.invalid";
-  static readonly #dropped = ["authorization", "cookie", "origin"];
+  static readonly #dropped = ["authorization", "cookie", "origin", CallerHops.header];
   readonly #props: AgentToolsProps;
   readonly #dispatcher: McpDispatcher;
   #document: McpDocument | null = null;

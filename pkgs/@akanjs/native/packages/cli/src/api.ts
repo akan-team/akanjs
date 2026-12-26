@@ -54,9 +54,10 @@ import { iosTargets, selectDevice } from "./lib/select-device.ts";
 import type { DesktopArch } from "./lib/updates.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./lib/windowssigning.ts";
 import { androidDevices } from "./platforms/android-devices.ts";
-import { androidAppId, androidSigningFromEnv } from "./platforms/android.ts";
+import { androidAppId, androidJdk, androidSigningFromEnv, androidTools } from "./platforms/android.ts";
 import { hostTargets, PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
 import { iosDevices } from "./platforms/ios-devices.ts";
+import { iosSdk } from "./platforms/ios.ts";
 import type { WebLaunchOptions } from "./platforms/web-run.ts";
 
 export {
@@ -81,6 +82,7 @@ export {
 /** How a desktop app's launcher keeps the server it carries running: desktop.server's restart and watchdog. */
 export type { ServerPolicy } from "../../desktop/src/serverPolicy.ts";
 export type { DevOptions, DevSession, LiveDevSession } from "./api-dev.ts";
+export { binaryHash, lockLibraries, lockProblem, outsideLibraries, type PluginLibraries } from "./api-lock.ts";
 export type {
   AppUpdatePack,
   PublishCheckOptions,
@@ -91,6 +93,9 @@ export type {
 export { API_VERSION } from "./lib/api-version.ts";
 /** A build's bundle.json, and the manifest and envelope of a release, as a signer or server reads them. */
 export type { BundleInfo, NativeApi } from "./lib/compat.ts";
+export type { LockReport } from "./lib/lock-libraries.ts";
+export { mavenProblems } from "./lib/maven-manifest.ts";
+export { type SwiftNeeds, swiftProblems } from "./lib/swift-needs.ts";
 export type { ManifestRelease, UpdateEnvelope, UpdateFile, UpdateManifest } from "./lib/updates.ts";
 /**
  * The update protocol as the apps run it, for a signer or a server that checks what it publishes or registers: the
@@ -311,6 +316,32 @@ export function devices(options: {
       return options.platform === "ios" ? await iosDevices() : await androidDevices();
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
+    }
+  });
+}
+
+/**
+ * Rejects with what a build for the platform would say of this computer (its system, its SDK, its JDK), for a caller
+ * that has a long web build of its own to do first. It installs nothing; kotlinc comes with the build.
+ *
+ * @internal
+ */
+export function checkToolchain(options: {
+  platform: "ios" | "android";
+  /** iOS: for an iPhone build, not a simulator's. */
+  device?: boolean;
+  log?: LogSink;
+  signal?: AbortSignal;
+}): Promise<void> {
+  return task(options, async () => {
+    try {
+      if (options.platform === "ios") await iosSdk(options.device ? "iphoneos" : "iphonesimulator");
+      else {
+        androidTools();
+        androidJdk();
+      }
+    } catch (error) {
+      throw toAkanNativeError(error, "NATIVE_BUILD_FAILED");
     }
   });
 }

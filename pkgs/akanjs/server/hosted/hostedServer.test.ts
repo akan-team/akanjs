@@ -4,6 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
 import { ConformanceEnv } from "../../test/conformance";
+import { TestPort } from "../../test/testPort";
 import type { HostedAppSpec } from "./hostedApp";
 
 interface Received {
@@ -19,7 +20,7 @@ const publicEnv = {
   AKAN_PUBLIC_REPO_NAME: "akan",
   AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
   AKAN_PUBLIC_ENV: "testing",
-  AKAN_PUBLIC_OPERATION_MODE: "local",
+  AKAN_PUBLIC_OPERATION_MODE: "cloud",
   SERVER_MODE: "all",
   NODE_ENV: "test",
 };
@@ -49,6 +50,7 @@ describe("a server hosting another server", () => {
   let holdFile = "";
   let wakerDir = "";
   let tenantDir = "";
+  let logPath = "";
   let host: Bun.Subprocess | null = null;
   let remove: (() => Promise<void>) | null = null;
   const pidOf = async () => Number(await Bun.file(pidFile).text());
@@ -111,10 +113,8 @@ describe("a server hosting another server", () => {
         },
       },
     };
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const port = probe.port as number;
-    await probe.stop(true);
-    const logPath = path.join(temp.dir, "host.log");
+    const port = TestPort.next();
+    logPath = path.join(temp.dir, "host.log");
     host = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {
       cwd: packageDir,
       env: {
@@ -126,12 +126,14 @@ describe("a server hosting another server", () => {
         PORT: String(port),
       },
       stdout: Bun.file(logPath),
-      stderr: Bun.file(logPath),
+      stderr: Bun.file(`${logPath}.err`),
     });
     const logged = async () =>
-      await Bun.file(logPath)
+      `${await Bun.file(`${logPath}.err`)
         .text()
-        .catch(() => "");
+        .catch(() => "")}${await Bun.file(logPath)
+        .text()
+        .catch(() => "")}`;
     if (!(await until(async () => (await logged()).includes("ready") || host?.exitCode !== null, 45_000)))
       throw new Error(`the host did not start:\n${(await logged()).slice(-2000)}`);
     if (host.exitCode !== null) throw new Error(`the host exited:\n${(await logged()).slice(-2000)}`);
@@ -238,6 +240,22 @@ describe("a server hosting another server", () => {
     expect(await (await ask("/api/crossItem/crossHostRoleOrNone?as=member")).json()).toBe("none");
   }, 30_000);
 
+  test("names a caller by address to a hosted server's socket message", async () => {
+    const socket = new WebSocket(`${origin.replace("http", "ws")}/apps/cross/api/ws`, {
+      headers: { "x-forwarded-for": "203.0.113.9" },
+    } as unknown as string[]);
+    const answer = new Promise<unknown>((resolve, reject) => {
+      socket.onmessage = (event) => resolve(JSON.parse(String(event.data)));
+      socket.onerror = () => reject(new Error("the socket failed"));
+    });
+    socket.onopen = () => socket.send(JSON.stringify({ key: "crossCallerAddress", data: [] }));
+    try {
+      expect(await answer).toMatchObject({ key: "crossCallerAddress", data: "203.0.113.9" });
+    } finally {
+      socket.close();
+    }
+  }, 30_000);
+
   test("reaches a hosted server's MCP endpoint under its path, with the tools of that server", async () => {
     const rpc = async (method: string, params: object) => {
       const res = await fetch(`${origin}/apps/cross/mcp?as=member`, {
@@ -261,11 +279,30 @@ describe("a server hosting another server", () => {
     expect(called.text).toContain("member");
   }, 60_000);
 
+  test("says that a caller it let through to a hosted server's MCP endpoint has nowhere to sign in", async () => {
+    const list = async (query: string) => {
+      const res = await fetch(`${origin}/apps/cross/mcp${query}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      return await res.text();
+    };
+    const said = async () => (await Bun.file(logPath).text()).split("publishes 1 guarded MCP tool(s) at").length - 1;
+    expect(await list("?as=member")).toContain("crossForNamed");
+    expect(await said()).toBe(0);
+    expect(await list("")).not.toContain("crossForNamed");
+    await list("");
+    expect(await until(async () => (await said()) === 1)).toBe(true);
+    const unconfigured = (await Bun.file(logPath).text())
+      .split("\n")
+      .filter((line) => line.includes("no authorization server is configured"));
+    expect(unconfigured.map((line) => line.includes("[cross]"))).toEqual([false]);
+  }, 60_000);
+
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {
     const temp = await ConformanceEnv.tempDir("akan-hosted-replica");
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const wsPort = probe.port as number;
-    await probe.stop(true);
+    const wsPort = TestPort.next();
     const socketPath = path.join(temp.dir, "replica.sock");
     const ready = Promise.withResolvers<Extract<AkanIpcMessage, { type: "ready" }>>();
     const replica = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {

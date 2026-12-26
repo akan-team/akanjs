@@ -6,10 +6,20 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Platform } from "../../../core/src/boot.ts";
 import type { PluginDecl } from "../../../core/src/index.ts";
 import { pluginBindings } from "./codegen.ts";
+import { desktopEntries, desktopEntry } from "./desktopentry.ts";
 import { CliError } from "./log.ts";
+import { fillValues } from "./native-values.ts";
 import { mergePlist } from "./nativeconfig.ts";
 import type { PlistValue } from "./plist.ts";
-import type { AndroidManifest, DesktopManifest, IosManifest, NativeSubset, ResolvedPlugin } from "./project.ts";
+import type {
+  AndroidManifest,
+  DesktopEntry,
+  DesktopManifest,
+  IosManifest,
+  NativeSubset,
+  ResolvedPlugin,
+} from "./project.ts";
+import { escapeXml } from "./xml.ts";
 
 export type NativePlatform = Exclude<Platform, "web">;
 
@@ -19,7 +29,7 @@ export function pluginDecls(plugins: ResolvedPlugin[], platform: NativePlatform)
   for (const { manifest } of plugins) {
     // One desktop module serves macOS, Windows and Linux; what one OS lacks is left out of its declaration.
     const mobile = platform === "ios" || platform === "android";
-    const entry = mobile ? manifest[platform] : manifest.desktop;
+    const entry = mobile ? manifest[platform] : desktopEntry(manifest, platform);
     if (entry === undefined || entry === null) continue;
     if (entry === "web") {
       if (manifest.web) decls[manifest.id] = "web";
@@ -69,8 +79,11 @@ export function pageDecls(
  * the plugin; setup runs in the app).
  */
 export async function desktopModuleProblems(plugin: ResolvedPlugin): Promise<string[]> {
+  return (await Promise.all(desktopEntries(plugin.manifest).map((entry) => entryProblems(plugin, entry)))).flat();
+}
+
+async function entryProblems(plugin: ResolvedPlugin, entry: DesktopEntry): Promise<string[]> {
   const { manifest } = plugin;
-  const entry = manifest.desktop;
   if (!entry || entry === "web") return [];
   const subset: NativeSubset = typeof entry === "string" ? {} : entry;
   const file = pluginFile(plugin, typeof entry === "string" ? entry : entry.module, "desktop module");
@@ -154,18 +167,28 @@ function expandSources(plugin: ResolvedPlugin, patterns: string[]): string[] {
   return [...files].sort();
 }
 
-export function iosPlugins(plugins: ResolvedPlugin[]): NativePlugin<IosManifest>[] {
+/** With the app's `native.values`, the entries' placeholders are filled; without (a plugin checked alone) they stay. */
+export function iosPlugins(plugins: ResolvedPlugin[], values?: Record<string, string>): NativePlugin<IosManifest>[] {
   return plugins.flatMap((plugin) => {
-    const native = plugin.manifest.ios;
-    if (!native || native === "web") return [];
+    const entry = plugin.manifest.ios;
+    if (!entry || entry === "web") return [];
+    const { infoPlist, entitlements } = entry;
+    const texts = { ...(infoPlist ? { infoPlist } : {}), ...(entitlements ? { entitlements } : {}) };
+    const native = values ? { ...entry, ...fillValues(texts, values, `plugin ${plugin.manifest.id}`) } : entry;
     return [{ plugin, native, sources: expandSources(plugin, native.sources) }];
   });
 }
 
-export function androidPlugins(plugins: ResolvedPlugin[]): NativePlugin<AndroidManifest>[] {
+export function androidPlugins(
+  plugins: ResolvedPlugin[],
+  values?: Record<string, string>,
+): NativePlugin<AndroidManifest>[] {
   return plugins.flatMap((plugin) => {
-    const native = plugin.manifest.android;
-    if (!native || native === "web") return [];
+    const entry = plugin.manifest.android;
+    if (!entry || entry === "web") return [];
+    const { applicationXml, manifestXml } = entry;
+    const xml = { ...(applicationXml ? { applicationXml } : {}), ...(manifestXml ? { manifestXml } : {}) };
+    const native = values ? { ...entry, ...fillValues(xml, values, `plugin ${plugin.manifest.id}`, escapeXml) } : entry;
     return [{ plugin, native, sources: expandSources(plugin, native.sources) }];
   });
 }
@@ -254,16 +277,17 @@ export function kotlinRegistry(
     const reason = `${plugin.manifest.id} needs Android API ${min} or later`;
     return `        "${plugin.manifest.id}" to { ctx -> if (android.os.Build.VERSION.SDK_INT >= ${min}) ${native.class}(ctx) else com.akanjs.runtime.AkanNativeUnsupportedPlugin("${reason}") },`;
   });
-  const launched = plugins.flatMap(({ plugin, native }) => {
-    if (!native.launched) return [];
-    if (!JVM_CLASS.test(native.launched))
-      throw new CliError(`plugin ${plugin.manifest.id}: invalid class ${native.launched}`);
-    return [`        ${native.launched}.launched(context)`];
-  });
+  const launched = plugins
+    .filter(({ native }) => native.launched)
+    .map(({ plugin, native }) => {
+      const min = pluginMinSdk(plugin.manifest.id, native, appMinSdk, compileSdk);
+      const guard = min > appMinSdk ? `if (android.os.Build.VERSION.SDK_INT >= ${min}) ` : "";
+      return `        "${plugin.manifest.id}" to { app -> ${guard}${native.class}.launched(app) },`;
+    });
   return `// Generated by akan-native build. Do not edit.
 package com.akanjs.generated
 
-import android.content.Context
+import android.app.Application
 import com.akanjs.runtime.AkanNativePlugin
 import com.akanjs.runtime.AkanNativePluginContext
 
@@ -272,9 +296,9 @@ object AkanNativeGeneratedPlugins {
 ${lines.join("\n")}
     )
 
-    fun launched(@Suppress("UNUSED_PARAMETER") context: Context) {
+    val launched: List<Pair<String, (Application) -> Unit>> = listOf(
 ${launched.join("\n")}
-    }
+    )
 }
 `;
 }

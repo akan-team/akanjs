@@ -259,16 +259,18 @@ flushes the cumulative snapshot (throttled, ~1s) to a file given by `AKAN_TRACE_
 and folds that file into each result record's `resource.trace`. The snapshot is cumulative
 across the whole server run, so per-endpoint counts span every scenario in the pass.
 
-## Regression gate (CI)
+## Regression check
 
-The "internal improvement" half is wired for CI: store baselines, then fail a PR if latency
-rises or throughput falls beyond the ratios in `config/slo.json`.
+CI does not run this harness: a stored number holds only on the machine that recorded it. Its
+nightly job `speed-since-release` measures the last release and the commit in turns on one runner
+instead, with `infra/test/runSpeed.ts`.
+
+On one machine, compare a run with stored baselines, by the ratios in `config/slo.json`:
 
 ```bash
 # create/refresh baselines from a known-good run
 bun regression/check.ts --run <runId> --update
 
-# in CI: run the bench, then gate
 bun regression/check.ts --run <runId>     # exits 1 on regression
 ```
 
@@ -363,7 +365,7 @@ benchmarks/api-benchmark/
   k6/{rest,websocket,fullstack}.js   # load scripts (env-parameterized)
   harness/                   # orchestration (Bun)
     run.ts coldstart.ts targets.ts resourceSampler.ts lib.ts
-  regression/check.ts        # baseline diff + CI gate
+  regression/check.ts        # diff against stored baselines
   report/generate.ts         # markdown + chart-data output
   results/<runId>/           # gitignored outputs (raw JSON, report.md, chartdata)
 ```

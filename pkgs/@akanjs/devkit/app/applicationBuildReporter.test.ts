@@ -43,14 +43,15 @@ describe("ApplicationBuildReporter.printSummary", () => {
       files: 3,
       rawBytes: (12 - idx) * 3 * 1024,
       brotliBytes: (12 - idx) * 1024,
+      opened: idx === 0 ? { files: 2, brotliBytes: 27 * 1024 } : { files: 0, brotliBytes: 0 },
     }));
     ApplicationBuildReporter.printSummary({ ...resultFor("main"), routeJs });
 
     const lines = rawLog.mock.calls.map(([line]) => line);
     expect(lines.slice(1, 4)).toEqual([
-      "Route JS, largest first (brotli / raw / files):",
-      "  /:lang/r0    12.0KB    36.0KB     3",
-      "  /:lang/r1    11.0KB    33.0KB     3",
+      "Route JS, largest first (brotli / raw / files / opened by itself as it starts):",
+      "  /:lang/r0    12.0KB    36.0KB     3  +27.0KB in 2",
+      "  /:lang/r1    11.0KB    33.0KB     3  -",
     ]);
     expect(lines).toContain("  …and 2 more");
     expect(lines.indexOf("  …and 2 more")).toBeLessThan(

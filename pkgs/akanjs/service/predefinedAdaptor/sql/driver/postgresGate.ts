@@ -1,5 +1,11 @@
 import { PostgresFailure } from "./postgresFailure";
 
+type EndOf = () => AbortSignal | undefined;
+
+interface Trial extends PromiseWithResolvers<void> {
+  readonly startedAt: number;
+}
+
 /**
  * Whether Postgres can be reached, found out by one statement at a time. Once a connection has ended, the next statement
  * tries a new one and the others wait to hear; while Postgres refuses connections they are refused at once. Let through,
@@ -7,16 +13,22 @@ import { PostgresFailure } from "./postgresFailure";
  */
 export class PostgresGate {
   static readonly #tryEveryMs = 250;
+  //? Counted from the start of the trial: one that hangs, as at a host that drops packets, would else slow every caller.
+  static readonly #heardWithinMs = 250;
   #away: unknown = null;
   #tryAt = 0;
   #doubted = false;
-  #trial: PromiseWithResolvers<void> | null = null;
+  #trial: Trial | null = null;
 
-  /** Lets the caller through: `null` when that is now. Throws while Postgres is away. */
-  enter(): Promise<void> | null {
-    if (this.#away && (this.#trial || performance.now() < this.#tryAt)) throw PostgresFailure.of(this.#away);
-    if (this.#trial) return this.#again(this.#trial.promise);
-    if (this.#away || this.#doubted) this.#trial = Promise.withResolvers();
+  /**
+   * Lets the caller through: `null` when that is now. Throws while Postgres is away, at once or, when a trial has just
+   * begun, once that fails, takes too long, or nobody waits for the caller any more, which `endOf` tells.
+   */
+  enter(endOf?: EndOf, since = performance.now()): Promise<void> | null {
+    const trial = this.#trial;
+    if (trial) return this.#again(this.#away ? this.#outcome(trial, since, endOf) : trial.promise, since, endOf);
+    if (this.#away && performance.now() < this.#tryAt) throw PostgresFailure.of(this.#away);
+    if (this.#away || this.#doubted) this.#trial = { ...Promise.withResolvers(), startedAt: performance.now() };
     return null;
   }
 
@@ -37,9 +49,24 @@ export class PostgresGate {
     this.#settle(PostgresFailure.isAway(error) ? error : null);
   }
 
-  async #again(trial: Promise<void>) {
-    await trial;
-    await this.enter();
+  #outcome(trial: Trial, since: number, endOf?: EndOf): Promise<void> {
+    const refusal = PostgresFailure.of(this.#away);
+    const leftMs = Math.min(trial.startedAt, since) + PostgresGate.#heardWithinMs - performance.now();
+    const ended = leftMs > 0 ? endOf?.() : undefined;
+    if (leftMs <= 0 || ended?.aborted) throw refusal;
+    const { promise: refused, reject } = Promise.withResolvers<never>();
+    const refuse = () => reject(refusal);
+    const timer = setTimeout(refuse, leftMs);
+    ended?.addEventListener("abort", refuse, { once: true });
+    return Promise.race([trial.promise, refused]).finally(() => {
+      clearTimeout(timer);
+      ended?.removeEventListener("abort", refuse);
+    });
+  }
+
+  async #again(heard: Promise<void>, since: number, endOf?: EndOf) {
+    await heard;
+    await this.enter(endOf, since);
   }
 
   #settle(away: unknown) {

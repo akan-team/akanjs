@@ -10,6 +10,7 @@ export interface LlmPosting {
   signal?: AbortSignal;
   until?: LlmTurnRequest["until"];
   timeoutMs?: LlmOption["timeoutMs"];
+  retries?: LlmOption["retries"];
   provider: string;
   logger: Pick<Logger, "warn">;
 }
@@ -46,28 +47,27 @@ export class LlmCall {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   static async post(posting: LlmPosting): Promise<LlmReply> {
-    const { url, headers, body, signal, until, provider, logger } = posting;
+    const { url, headers, body, signal, until, provider, logger, retries = LlmCall.retries } = posting;
     for (let attempt = 1; ; attempt += 1) {
+      const again = attempt <= retries;
       const call = new LlmCall(posting);
       let answered: string;
       let waitMs: number | null;
       try {
         const response = await fetch(url, { method: "POST", headers, body, signal: call.signal });
-        waitMs = response.ok || attempt > LlmCall.retries ? null : LlmCall.#waitAfter(response, attempt);
+        waitMs = !response.ok && again ? LlmCall.#waitAfter(response, attempt) : null;
         if (waitMs === null) return { response, call };
         answered = `answered ${response.status}`;
         void response.body?.cancel().catch(() => undefined);
       } catch (error) {
         call.end();
         const { code } = (error ?? {}) as { code?: unknown };
-        if (attempt > LlmCall.retries || typeof code !== "string" || !LlmCall.#unsent.has(code)) throw error;
+        if (!again || typeof code !== "string" || !LlmCall.#unsent.has(code)) throw error;
         answered = `could not be reached (${code})`;
         waitMs = LlmCall.#backoff(attempt);
       }
       call.end();
-      logger.warn(
-        `${provider} ${answered}; asking again in ${Math.round(waitMs)} ms (${attempt} of ${LlmCall.retries})`,
-      );
+      logger.warn(`${provider} ${answered}; asking again in ${Math.round(waitMs)} ms (${attempt} of ${retries})`);
       await LlmCall.#wait(waitMs, [signal, until]);
     }
   }

@@ -62,7 +62,8 @@ akan publish-update <app>                  # Build a key-signed release for upda
 ```
 
 A device capability the framework lacks is a plugin the app owns in `native/<id>/`: `native-plugin.json`,
-`src/index.ts` (the page API, used from a `webkit/` hook), `src/desktop.ts`, Kotlin and Swift.
+`src/index.ts` (the page API, used from a `webkit/` hook), `src/desktop.ts`, Kotlin and Swift. `akan
+add-native-library` gives it an outside Android or iOS library.
 
 Full detail: `get_guideline` with `runtimeRule` (keys, `--plain`, boot waves, `--kill`, watch scope, booting a
 server in a test, native targets and updates).

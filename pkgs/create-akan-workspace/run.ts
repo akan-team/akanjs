@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { spawn, type SpawnOptions } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { constants } from "node:os";
 import { delimiter } from "node:path";
 import { BunVersionGuard } from "@akanjs/cli/bunVersionGuard";
 import { normalizeNpmRegistryUrl } from "@akanjs/cli/npmRegistryUrl";
@@ -13,12 +14,25 @@ interface PackageJson {
   version?: string;
 }
 
+class ChildEnd extends Error {
+  readonly exitCode: number;
+
+  constructor(
+    command: string,
+    code: number | null,
+    readonly signal: NodeJS.Signals | null,
+  ) {
+    super(signal ? `${command} was stopped by ${signal}.` : `${command} ended with ${code}.`);
+    this.exitCode = signal ? 128 + constants.signals[signal] : (code ?? 1);
+  }
+}
+
 const spawnProcess = (spawnCommand: SpawnCommand, command: string, args: string[], options: SpawnOptions = {}) => {
   const proc = spawnCommand(command, args, { cwd: process.cwd(), stdio: "inherit", ...options });
   return new Promise((resolve, reject) => {
     proc.on("error", reject);
     proc.on("exit", (code, signal) => {
-      if (code || signal) reject({ code, signal });
+      if (code || signal) reject(new ChildEnd(command, code, signal));
       else resolve({ code, signal });
     });
   });
@@ -128,5 +142,12 @@ export const run = async ({
         );
     });
 
-  await program.parseAsync(argv);
+  try {
+    await program.parseAsync(argv);
+  } catch (error) {
+    if (!(error instanceof ChildEnd)) throw error;
+    //? One that ended by itself has said why on this terminal; one that a signal ended had no chance to.
+    if (error.signal) console.error(error.message);
+    process.exitCode = error.exitCode;
+  }
 };

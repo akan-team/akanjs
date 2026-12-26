@@ -7,7 +7,6 @@ import { ProbeRunner } from "./probeRunner";
  */
 export class HeapGate implements Gate {
   readonly name = "heap";
-  readonly recordsBaseline = false;
   static readonly #limitBytesPerCall = 8;
   static readonly #runs = 3;
   readonly #probe: ProbeRunner;

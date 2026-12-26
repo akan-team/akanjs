@@ -187,6 +187,7 @@ export class SliceInfo<
   }
 }
 
+/** @internal */
 export const buildSlice =
   <
     T extends string,
@@ -257,10 +258,15 @@ export type SliceInfoParts<S> =
       }
     : SliceInfoEmptyParts;
 export type SliceInfoRefName<S> = SliceInfoParts<S>["refName"];
+/** @internal */
 export type SliceInfoInput<S> = SliceInfoParts<S>["input"];
+/** @internal */
 export type SliceInfoFull<S> = SliceInfoParts<S>["full"];
+/** @internal */
 export type SliceInfoLight<S> = SliceInfoParts<S>["light"];
+/** @internal */
 export type SliceInfoInsight<S> = SliceInfoParts<S>["insight"];
+/** @internal */
 export type SliceInfoFilter<S> = SliceInfoParts<S>["filter"];
 export type SliceInfoSrvs<S> = SliceInfoParts<S>["srvs"];
 export type SliceInfoArgNames<S> = SliceInfoParts<S>["argNames"];

@@ -69,12 +69,13 @@ describe("LeadingNulls", () => {
   ];
   for (const [name, query, sort, lead] of served)
     test(`leads with the null columns for ${name}`, () => {
-      expect(leadingNulls.of(query, sort)).toEqual(lead);
+      const [direction] = Object.values(sort);
+      expect(leadingNulls.of(query, sort)).toEqual(Object.fromEntries(lead.map((path) => [path, direction])));
     });
   test("splits a list of values into one query for each, the other conditions kept", () => {
     const scored = { score: q.oneOf([3, 4, 3]) };
     expect(leadingNulls.eachValueOf(q.all({ ownerId: null }, scored), latest)).toEqual({
-      lead: ["removedAt", "ownerId"],
+      lead: { removedAt: -1, ownerId: -1 },
       queries: [q.all({ ownerId: null }, { score: q.eq(3) }), q.all({ ownerId: null }, { score: q.eq(4) })],
     });
   });
@@ -95,6 +96,25 @@ describe("LeadingNulls", () => {
     });
   for (const [name, query, sort] of unserved)
     test(`leaves the sort as it is for ${name}`, () => {
-      expect(leadingNulls.of(query, sort)).toEqual([]);
+      expect(leadingNulls.of(query, sort)).toBeNull();
     });
+
+  const directed = new DocumentSchema();
+  directed.indexes.push({ fields: { removedAt: 1, score: 1, ownerId: -1, createdAt: -1, id: -1 }, directed: true });
+  const led = new LeadingNulls(directed, compiler);
+  test("turns the null columns the way an index written in mixed directions is read", () => {
+    const mixed = { score: -1, ownerId: 1, createdAt: 1 } as const;
+    expect(led.of({}, mixed)).toEqual({ removedAt: -1 });
+    expect(led.of({}, { ...mixed, id: 1 })).toEqual({ removedAt: -1 });
+    expect(led.of({}, { score: 1, ownerId: -1, createdAt: -1 })).toEqual({ removedAt: 1 });
+    expect(led.of({ score: 3, ownerId: "u1" }, latest)).toEqual({ removedAt: 1 });
+    expect(led.of(q.all(q.empty("ownerId"), { score: 3 }), latest)).toEqual({ removedAt: 1, ownerId: -1 });
+    expect(led.of(q.all(q.empty("ownerId"), { score: 3 }), { createdAt: 1 })).toEqual({ removedAt: -1, ownerId: 1 });
+  });
+
+  test("leaves a sort that index holds in other directions", () => {
+    expect(led.of({}, { score: 1, ownerId: 1 })).toBeNull();
+    expect(led.of({}, { ...latest, id: 1 })).toBeNull();
+    expect(led.of({ score: 3 }, { ownerId: 1, createdAt: -1 })).toBeNull();
+  });
 });

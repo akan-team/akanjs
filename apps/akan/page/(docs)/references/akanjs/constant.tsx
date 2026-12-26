@@ -312,8 +312,8 @@ export default page()
         key: "accumulate",
         type: l.trans({ en: "query object", ko: "query 객체" }),
         desc: l.trans({
-          en: "Insight fields only: the condition this counter counts. `{}` counts every match.",
-          ko: "Insight 필드에만 씁니다. 이 카운터가 셀 조건이며, `{}`는 조회 결과 전부를 셉니다.",
+          en: 'Insight fields only: the condition this counter counts. `{}` counts every match, `{ $sum: "price" }` adds a field up.',
+          ko: 'Insight 필드에만 씁니다. 이 카운터가 셀 조건이며, `{}`는 조회 결과 전부를 세고 `{ $sum: "price" }`는 field를 더합니다.',
         }),
       },
     ];
@@ -382,8 +382,8 @@ export default page()
         key: "maxlength",
         type: "number",
         desc: l.trans({
-          en: "The most characters or items, enforced the same way as `minlength` (`maxLength`, `maxItems`).",
-          ko: "최대 글자 수 또는 항목 수입니다. `minlength`와 같은 방식으로 강제됩니다(`maxLength`, `maxItems`).",
+          en: "The most characters or items, enforced as `minlength` is. An indexed `String` needs 870 or less in `cluster` mode.",
+          ko: "최대 글자 수 또는 항목 수입니다. `minlength`와 같은 방식으로 강제됩니다. 인덱스에 든 `String`은 `cluster` 모드에서 870 이하로 정해야 합니다.",
         }),
       },
       {

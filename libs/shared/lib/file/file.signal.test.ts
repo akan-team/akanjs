@@ -95,6 +95,39 @@ describe("File Signal", () => {
     });
   });
 
+  describe("Erasing one person's uploads", () => {
+    it("deletes objects and rows but for the kept ones, and leaves only the address of a file stored elsewhere", async () => {
+      const fileService = getLiveService<FileService>("file");
+      const { File } = fileService.fileModel;
+      const [agent, other] = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
+      const [gone, kept, outside, pending] = await fileSpec.getActiveFiles(4, agent.fetch);
+      const [others] = await fileSpec.getActiveFiles(1, other.fetch);
+      const outsideUrl = "https://storage.invalid/old/photo.jpg";
+      await File.updateById(outside.id, { url: outsideUrl });
+      await File.updateById(pending.id, { status: "uploading" });
+
+      expect(await fileService.eraseUploadsOf(agent.user.id, [kept.id])).toBe(1);
+      const storedOf = async (id: string) => await File.findById(id, null, { withRemoved: true });
+      expect((await storedOf(gone.id)) ?? null).toBeNull();
+      await expect(fileService.readFileBuffer(gone as unknown as db.File)).rejects.toThrow();
+      expect(await storedOf(outside.id)).toMatchObject({ url: outsideUrl, filename: "" });
+      expect((await storedOf(outside.id))?.removedAt).toBeTruthy();
+      expect(await fileService.isUploadedBy([outside.id], agent.user.id)).toBe(false);
+      expect((await fileService.readFileBuffer(await fileService.getFile(kept.id))).length).toBeGreaterThan(0);
+      expect((await fileService.readFileBuffer(await fileService.getFile(others.id))).length).toBeGreaterThan(0);
+
+      await File.updateById(pending.id, { status: "active" });
+      expect(await fileService.eraseUploadsOf(agent.user.id, [kept.id])).toBe(0);
+      expect((await storedOf(pending.id)) ?? null).toBeNull();
+
+      const [named, unnamed] = await fileSpec.getActiveFiles(2, agent.fetch);
+      expect(await fileService.eraseSomeUploadsOf(agent.user.id, [named.id, others.id])).toBe(0);
+      expect((await storedOf(named.id)) ?? null).toBeNull();
+      expect((await fileService.readFileBuffer(await fileService.getFile(unnamed.id))).length).toBeGreaterThan(0);
+      expect((await fileService.readFileBuffer(await fileService.getFile(others.id))).length).toBeGreaterThan(0);
+    });
+  });
+
   describe("File Upload Ticket", () => {
     let fileTicket: cnst.FileUploadTicket;
 
@@ -243,8 +276,11 @@ describe("File Signal", () => {
       const { storageApi } = service;
       const key = await startOf(adminAgent);
       const parts = fileSpec.partsOf(film, key);
-      Object.defineProperty(storageApi, "uploadDataFromStream", { configurable: true, value: async () => undefined });
+      let isTaken = false;
+      const value = async () => void (isTaken = true);
+      Object.defineProperty(storageApi, "uploadDataFromStream", { configurable: true, value });
       for (const [index, part] of parts.entries()) await fileSpec.postFilePart(key, part, index);
+      await until(() => isTaken);
       Reflect.deleteProperty(storageApi, "uploadDataFromStream");
       await service.failStaleUploads();
       expect((await adminAgent.fetch.lightFile(key.fileId)).status).toBe("uploading");

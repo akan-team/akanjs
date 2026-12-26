@@ -81,7 +81,7 @@ fn show(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Stri
 }
 
 /// Tests: runs `f` on the main loop after the delay.
-fn later(t: &'static TestAnswers, f: impl FnOnce() + 'static) {
+pub fn later(t: &'static TestAnswers, f: impl FnOnce() + 'static) {
   glib::timeout_add_local_once(Duration::from_millis(t.delay_ms().into()), f);
 }
 

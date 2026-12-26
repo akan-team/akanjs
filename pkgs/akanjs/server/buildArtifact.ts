@@ -4,6 +4,7 @@ import type { ClientManifest } from "./artifact";
 import type { AkanImageConfig } from "./imageConfig";
 import type { SsrManifest } from "./shared/ssrTypes";
 
+/** @internal */
 export type BaseBuildArtifact = {
   rscClientUrl: string;
   rscRuntimeClientManifest?: ClientManifest;
@@ -29,6 +30,7 @@ export type BaseBuildArtifact = {
   web?: AkanWebConfig;
 };
 
+/** @internal */
 export const resolveWebConfig = (web: Partial<AkanWebConfig> | undefined): AkanWebConfig => ({
   ssr: web?.ssr ?? true,
   csr: web?.csr ?? true,
@@ -37,6 +39,7 @@ export const resolveWebConfig = (web: Partial<AkanWebConfig> | undefined): AkanW
 /**
  * Reads `AKAN_SSR` / `AKAN_CSR`: each is on unless set to `"false"` or `"0"`. With SSR off, CSR stays on only when
  * `AKAN_CSR` says `"true"` or `"1"`: `AKAN_SSR=false` alone has always meant an api-only server.
+ * @internal
  */
 export const getWebConfigFromEnv = (): AkanWebConfig => {
   const said = (name: string) => process.env[name]?.trim().toLowerCase();
@@ -46,6 +49,7 @@ export const getWebConfigFromEnv = (): AkanWebConfig => {
   return { ssr, csr: ssr ? !off("AKAN_CSR") : on("AKAN_CSR") };
 };
 
+/** @internal */
 export interface MobileDeepLinkAssociation {
   targetName: string;
   /** Null when the target names no id for the platform; that platform then gets no association. */
@@ -56,6 +60,7 @@ export interface MobileDeepLinkAssociation {
   androidSha256CertFingerprints?: string[];
 }
 
+/** @internal */
 export interface CssAsset {
   cssUrl: string;
   cssRelPath: string;
@@ -63,6 +68,7 @@ export interface CssAsset {
   splitFontSrcs?: Record<string, string>;
 }
 
+/** @internal */
 export interface DictAsset {
   url: string;
   relPath: string;
@@ -74,6 +80,7 @@ export interface DictAsset {
   routeParts?: { table: { url: string; relPath: string }; files: { url: string; relPath: string; bytes?: number }[] };
 }
 
+/** @internal */
 export interface RenderState {
   buildId: number;
   cssAssets: Record<string, CssAsset>;

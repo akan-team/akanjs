@@ -451,8 +451,8 @@ akan code --rpc true`,
           {
             name: "local",
             desc: l.trans({
-              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session (`--no-ask` turns asking off).",
-              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용합니다 (`--no-ask`로 끕니다).",
+              en: "The default. Everything is on, and a shell command waits at an `approve? … [y/n/a]` prompt: `y` once, `n` to refuse, `a` for the rest of the session. Where nobody can answer, only the project's ordinary commands run (`--no-ask` turns asking off).",
+              ko: "기본값입니다. 모든 기능이 켜져 있고, 셸 명령은 `approve? … [y/n/a]` 프롬프트에서 승인을 받은 뒤 실행합니다. `y`는 한 번, `n`은 거부, `a`는 세션이 끝날 때까지 허용합니다. 답할 사람이 없으면 프로젝트의 일상적인 명령만 실행합니다 (`--no-ask`로 끕니다).",
             }),
             marks: { write: true, web: true, mcp: true, ask: true, saved: true },
           },
@@ -559,10 +559,9 @@ akan code --rpc true`,
             <strong>
               <code>a</code> stops asking about one command for the session.
             </strong>{" "}
-            It remembers the program, and the sub-command for tools like <code>git</code> and <code>bun</code>.{" "}
-            <code>/allowed</code> lists them and <code>/allowed clear</code> forgets them. A networking command, one
-            that sends something out (<code>git push</code>) or runs another (<code>sudo</code>), <code>rm</code> and
-            writing a file with <code>&gt;</code> are asked about every time.
+            It remembers the program, and the sub-command for tools like <code>git</code> and <code>bun</code>; code
+            handed to an interpreter (<code>python3 -c</code>) is remembered as that exact line. <code>/allowed</code>{" "}
+            lists them and <code>/allowed clear</code> forgets them.
           </>
         ),
         ko: (
@@ -570,10 +569,43 @@ akan code --rpc true`,
             <strong>
               <code>a</code>는 한 명령을 세션이 끝날 때까지 묻지 않게 합니다.
             </strong>{" "}
-            프로그램 이름을 기억하고, <code>git</code>이나 <code>bun</code> 같은 도구는 하위 명령까지 기억합니다.{" "}
-            <code>/allowed</code>로 목록을 보고 <code>/allowed clear</code>로 지웁니다. 네트워크 명령, 밖으로
-            내보내거나(<code>git push</code>) 다른 명령을 실행하는 명령(<code>sudo</code>), <code>rm</code>,{" "}
-            <code>&gt;</code>로 파일을 쓰는 줄은 매번 묻습니다.
+            프로그램 이름을 기억하고, <code>git</code>이나 <code>bun</code> 같은 도구는 하위 명령까지 기억합니다.
+            인터프리터에 코드를 바로 넘기는 명령(<code>python3 -c</code>)은 그 줄 그대로만 기억합니다.{" "}
+            <code>/allowed</code>로 목록을 보고 <code>/allowed clear</code>로 지웁니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Some commands are asked about every time.</strong> They use the network (<code>curl</code>), send
+            something out (<code>git push</code>), run another command (<code>sudo</code>), throw work away (
+            <code>rm</code>, <code>git reset --hard</code>), or write a file with <code>&gt;</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>매번 묻는 명령도 있습니다.</strong> 네트워크를 쓰거나(<code>curl</code>), 밖으로 내보내거나(
+            <code>git push</code>), 다른 명령을 실행하거나(<code>sudo</code>), 작업을 되돌릴 수 없게 지우거나(
+            <code>rm</code>, <code>git reset --hard</code>), <code>&gt;</code>로 파일을 쓰는 명령입니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>One run and a sub-agent have nobody to ask.</strong> In <code>local</code> they run the project's
+            own commands, <code>git</code> that keeps your work, and searches. A command that runs code from elsewhere,
+            throws work away, reaches the network, starts an unknown tool or cannot be read is refused, and the refusal
+            names the option that allows it, such as <code>--no-ask-commands</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>한 번 실행과 서브에이전트에는 물어볼 사람이 없습니다.</strong> <code>local</code>에서는 프로젝트의
+            명령, 작업을 지우지 않는 <code>git</code>, 검색만 실행합니다. 프로젝트 밖의 코드를 실행하거나, 작업을
+            지우거나, 네트워크에 닿거나, 모르는 도구를 실행하거나, 읽을 수 없는 명령은 거부하고, 허용하는 옵션(
+            <code>--no-ask-commands</code> 등)을 알려 줍니다.
           </>
         ),
       }),
@@ -806,21 +838,44 @@ akan code --rpc true`,
                   en: (
                     <>
                       <strong>
-                        <code>/undo</code> takes the files back to your last prompt.
+                        <code>/undo</code> takes back what this session changed since your last prompt,
                       </strong>{" "}
-                      <code>/rewind</code> picks an earlier one, and <code>/redo</code> returns until you send the next.
-                      Every change since then goes back, your own edits and another session's too, and the files are
-                      listed. Closing the full-screen session deletes its checkpoints.
+                      its commands included. What you or another program wrote stays: a file the agent changed after you
+                      goes back to how you left it, and is named. What you save while a command of the agent runs counts
+                      as the command&apos;s. <code>/undo all</code> takes your changes back too.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>
-                        <code>/undo</code>는 파일을 마지막 프롬프트 때로 되돌립니다.
+                        <code>/undo</code>는 마지막 프롬프트 뒤에 이 세션이 바꾼 것을 되돌립니다.
                       </strong>{" "}
-                      <code>/rewind</code>는 더 앞을 고르고, <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린
-                      것을 취소합니다. 내가 고친 것과 다른 세션이 고친 것까지 그 뒤의 변경이 모두 돌아가며, 그 파일들을
-                      보여 줍니다. 전체 화면 세션을 닫으면 체크포인트도 지워집니다.
+                      세션이 실행한 명령이 바꾼 것도 돌아갑니다. 내가 쓴 것과 다른 프로그램이 쓴 것은 남습니다. 내가
+                      고친 뒤에 에이전트가 또 고친 파일은 내가 둔 상태로 돌아가고 이름이 표시됩니다. 에이전트의 명령이
+                      도는 동안 저장한 것은 그 명령이 바꾼 것으로 칩니다. <code>/undo all</code>은 내가 고친 것까지
+                      되돌립니다.
+                    </>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <>
+                      <strong>
+                        <code>/rewind</code> goes back to an earlier prompt,
+                      </strong>{" "}
+                      and <code>/redo</code> takes an undo back until you send the next prompt. Closing the full-screen
+                      session deletes its checkpoints.
+                    </>
+                  ),
+                  ko: (
+                    <>
+                      <strong>
+                        <code>/rewind</code>는 더 앞의 프롬프트로 돌아갑니다.
+                      </strong>{" "}
+                      <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린 것을 취소합니다. 전체 화면 세션을 닫으면
+                      체크포인트도 지워집니다.
                     </>
                   ),
                 })}

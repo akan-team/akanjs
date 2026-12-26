@@ -30,8 +30,8 @@ describe("biometric", () => {
     expect(asked).toEqual([{ reason: "Unlock your notes", allowDeviceCredential: true, cancelTitle: "Not now" }]);
   });
 
-  test("web and macOS reject UNSUPPORTED", async () => {
-    for (const platform of ["web", "macos"] as const) {
+  test("web and Linux reject UNSUPPORTED", async () => {
+    for (const platform of ["web", "linux"] as const) {
       host = installMockHost({ platform, plugins: {} });
       expect(biometric.isSupported("authenticate")).toBe(false);
       expect(isAkanNativeError(await rejection(biometric.isAvailable()), "UNSUPPORTED")).toBe(true);
@@ -41,10 +41,10 @@ describe("biometric", () => {
     }
   });
 
-  test("manifest: iOS and Android only, with the Face ID text and USE_BIOMETRIC", () => {
+  test("manifest: not Linux; the Face ID text for iOS and USE_BIOMETRIC for Android", () => {
     const plugin = { spec: "biometric", dir: `${import.meta.dir}/..`, manifest: manifest as never };
-    expect(pluginDecls([plugin], "macos")).toEqual({});
-    for (const platform of ["ios", "android"] as const) {
+    expect(pluginDecls([plugin], "linux")).toEqual({ biometric: { methods: [], events: [] } });
+    for (const platform of ["ios", "android", "macos", "windows"] as const) {
       expect(pluginDecls([plugin], platform)).toEqual({
         biometric: { methods: ["isAvailable", "authenticate"], events: [] },
       });

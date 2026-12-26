@@ -1,26 +1,28 @@
 import type { Me, Self } from "@libs/shared/common";
 import {
+  AccountMiddleware,
   type AuthTokenMeta,
   browserRefreshGraceMs,
+  DepartedMembers,
   emitSecuritySignal,
+  type HeldRefreshTokens,
   isAgentToken,
+  type LeavePolicy,
   MemberPolicy,
-  PageSession,
   type RefreshSession,
   type RefreshSessionKind,
-  type RenewedSession,
   RevokedSessions,
   type RotateRefreshSessionOptions,
   SelfSeen,
-  type SessionAttemptIds,
-  type SessionRefreshTokens,
+  SessionRenewal,
   SigninClient,
+  type SignoutClaims,
   SignupToken,
   SsoProvider,
   WebSession,
 } from "@libs/shared/srvkit";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { decodeJwtPayload, isEmail } from "akanjs/common";
+import { isEmail } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { serve } from "akanjs/service";
 import * as cnst from "../cnst";
@@ -37,8 +39,12 @@ const summaryCounterOf = {
   restricted: "restrictedUser",
 } as const;
 
+interface AccessLifetimeOption {
+  accessTokenSeconds?: number;
+}
+
 //? A named kind means the request is not the device's (a CLI approved in a browser, an operator's "sign in as").
-interface SessionIssueOption {
+interface SessionIssueOption extends AccessLifetimeOption {
   kind?: RefreshSessionKind;
   isSignup?: boolean;
 }
@@ -46,15 +52,35 @@ interface SessionIssueOption {
 export class UserService extends serve(db.user, ({ use, service }) => ({
   adminService: service<srv.AdminService>(),
   fileService: service<srv.FileService>(),
+  pushLogService: service<srv.PushLogService>(),
   securityService: service<srv.util.SecurityService>(),
   settingService: service<srv.SettingService>(),
   summaryService: service<srv.SummaryService>(),
   jwtSecret: use<string>(),
   signupPolicy: use<option.SignupPolicy>(),
+  leavePolicy: use<LeavePolicy>(),
 })) {
+  private static expiresAtOf({ accessTokenSeconds }: AccessLifetimeOption) {
+    return accessTokenSeconds ? dayjs().add(accessTokenSeconds, "second") : WebSession.accessTokenExpiresAt();
+  }
   override onInit() {
-    SelfSeen.use(async (userId) => await this.userModel.markSeen(userId));
-    PageSession.use((refreshTokens, attemptIds) => this.renewPageSession(refreshTokens, attemptIds));
+    SessionRenewal.use(
+      "user",
+      async (refreshToken, jwt, device, attemptId) =>
+        await this.refreshUserToken(refreshToken, await AccountMiddleware.sessionAccountOf(this.jwtSecret, jwt), {
+          graceMs: browserRefreshGraceMs,
+          attemptId,
+          caller: device,
+        }),
+    );
+    this.adminService.useSelfReader(async (userId) => await this.findSignableSelf(userId));
+    SelfSeen.use(async (userId) => {
+      await this.userModel.markSeen(userId);
+      if (this.signupPolicy.oneAccountPerMailbox) await this.userModel.fillFoldedAccountId(userId);
+    });
+  }
+  override onDestroy() {
+    SelfSeen.use(null);
   }
   //? An empty one passes: a sign-up may finish without a nickname, and that member still saves the rest of the profile.
   override _preUpdate(_userId: string, data: Partial<db.User>) {
@@ -94,6 +120,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       removedAt: user.removedAt ?? null,
     };
   }
+  async findSignableSelf(userId: string): Promise<Self | null> {
+    const user = await this.getUser(userId).catch(() => null);
+    const signable = user ? await this._assertSignable(user).catch(() => null) : null;
+    return signable ? await this.makeSelf(signable) : null;
+  }
   //? Security: a token minted for an agent is narrower than a session, so its identity never moves into one.
   // The admin identity a browser also holds rides along only while its own session is live, with its current roles.
   async _carryAdminIdentity(account?: Account): Promise<{ me?: Me; meSid?: string }> {
@@ -106,7 +137,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     user: db.User,
     account?: Account,
     userAgent?: string,
-    { kind, isSignup }: SessionIssueOption = {},
+    { kind, isSignup, ...lifetime }: SessionIssueOption = {},
   ): Promise<db.util.AccessToken> {
     const client = kind ? { kind } : SigninClient.of(account);
     const device = { ...client, ...(userAgent ? { userAgent } : {}) };
@@ -134,7 +165,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     const self = await this.makeSelf(user);
     const accessToken = await this.securityService.signAccessToken(
       { ...(await this._carryAdminIdentity(account)), self, selfSid: session.id },
-      { sid: session.id, jti: crypto.randomUUID(), expiresAt: WebSession.accessTokenExpiresAt() },
+      { sid: session.id, jti: crypto.randomUUID(), expiresAt: UserService.expiresAtOf(lifetime) },
     );
     return { ...accessToken, refreshToken };
   }
@@ -153,67 +184,50 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     await this.userModel.keepDeviceTokens(userId, (each) => each.sessionId !== sessionId);
     return true;
   }
-  async revokeOtherSigninSessions(userId: string, keptSessionId: string, pushDeviceId: string | null = null) {
+  //? An app that opens several sessions for one device (its hub's and each team's) overrides this to name them all.
+  async sessionIdsHereOf({ self, selfSid, sid }: Account<SignoutClaims>): Promise<string[]> {
+    const sessionId = selfSid ?? sid;
+    return self && sessionId ? [sessionId] : [];
+  }
+  async revokeOtherSigninSessions(userId: string, kept: string | string[], pushDeviceId: string | null = null) {
+    const keptIds = [kept].flat();
     const revokedIds = await this.userModel.revokeRefreshSessionsBut(
       userId,
-      (session) => !!session.clientId || session.id === keptSessionId,
+      (session) => !!session.clientId || keptIds.includes(session.id),
     );
     await this.userModel.keepDeviceTokens(userId, (each) =>
-      each.sessionId ? each.sessionId === keptSessionId : !!pushDeviceId && each.deviceId === pushDeviceId,
+      each.sessionId ? keptIds.includes(each.sessionId) : !!pushDeviceId && each.deviceId === pushDeviceId,
     );
     return revokedIds.length;
   }
   async refreshUserToken(
     refreshToken: string,
     account?: Account,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device"> = {},
+    {
+      accessTokenSeconds,
+      caller,
+      ...rotation
+    }: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "reuseRevokes" | "device" | "caller"> &
+      AccessLifetimeOption = {},
   ): Promise<db.util.AccessToken> {
     const nextRefreshToken = this.securityService.createRefreshToken();
     const session = await this.userModel.rotateRefreshSession(
       this.securityService.hashRefreshToken(refreshToken),
       nextRefreshToken.refreshTokenHash,
       nextRefreshToken.refreshTokenExpiresAt,
-      { device: SigninClient.of(account), ...options },
+      {
+        device: SigninClient.of(account),
+        ...rotation,
+        caller: SigninClient.merge(SigninClient.of(account), caller ?? rotation.device),
+      },
     );
     const user = await this._assertSignable(await this.getUser(session.subjectId));
     const self = await this.makeSelf(user);
     const accessToken = await this.securityService.signAccessToken(
       { ...(await this._carryAdminIdentity(account)), self, selfSid: session.id },
-      { sid: session.id, jti: crypto.randomUUID(), expiresAt: WebSession.accessTokenExpiresAt() },
+      { sid: session.id, jti: crypto.randomUUID(), expiresAt: UserService.expiresAtOf({ accessTokenSeconds }) },
     );
     return { ...accessToken, refreshToken: nextRefreshToken.refreshToken };
-  }
-  //? Security: each identity returns on its own refresh token; the expired access token vouches for neither.
-  async renewPageSession(
-    { user, admin }: SessionRefreshTokens,
-    attemptIds: SessionAttemptIds = {},
-  ): Promise<RenewedSession | null> {
-    const optionsOf = (attemptId?: string) => ({ graceMs: browserRefreshGraceMs, attemptId });
-    const renewed = async (kind: "user" | "admin", renew: () => Promise<db.util.AccessToken>) => {
-      try {
-        return await renew();
-      } catch (error) {
-        this.logger.verbose(
-          `${kind} session not renewed for a page: ${error instanceof Error ? error.message : error}`,
-        );
-        return null;
-      }
-    };
-    const adminToken = admin
-      ? await renewed("admin", () =>
-          this.adminService.refreshAdminToken(admin, undefined, undefined, optionsOf(attemptIds.admin)),
-        )
-      : null;
-    const account = adminToken ? decodeJwtPayload<Account>(adminToken.jwt) : undefined;
-    const userToken = user
-      ? await renewed("user", () => this.refreshUserToken(user, account, optionsOf(attemptIds.user)))
-      : null;
-    const jwt = userToken?.jwt ?? adminToken?.jwt;
-    if (!jwt) return null;
-    return {
-      jwt,
-      refreshTokens: { user: userToken?.refreshToken ?? undefined, admin: adminToken?.refreshToken ?? undefined },
-    };
   }
   async getPrepareUser(userId: string) {
     return await this.userModel.getPrepareUser(userId);
@@ -243,6 +257,42 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     if (!purgedNum) return;
     await this.summaryService.decValue("prepareUser", purgedNum);
     this.logger.info(`Purged ${purgedNum} sign-ups opened and left empty`);
+  }
+  async isAccountIdTaken(accountId: string) {
+    return await this.userModel.accountIdHolders.exists(accountId);
+  }
+  // Does nothing unless the app set `leave.purgeAfterDays`.
+  async purgeDepartures() {
+    const { purgeAfterDays } = this.leavePolicy;
+    if (purgeAfterDays === null) return;
+    const departed = new DepartedMembers(this.userModel.User);
+    const { emptiedNum, failures, keptPictures } = await departed.empty({
+      fieldsNaming: async (fileIds) => await this.fileService.fieldsNaming(fileIds),
+      erasePictures: async (fileIds, userId) => await this.erasePictures(fileIds, userId),
+      revokeApple: async (userId, appleRefreshToken) => await this.revokeAppleSignin(userId, appleRefreshToken),
+    });
+    const leftBefore = dayjs().subtract(purgeAfterDays, "day");
+    await this.pushLogService.purgeRemovedBefore(leftBefore);
+    const purgedNum = await departed.purgeRemovedBefore(leftBefore);
+    if (emptiedNum || purgedNum)
+      this.logger.info(`Emptied ${emptiedNum} rows of members who left, and purged ${purgedNum}`);
+    if (keptPictures.length)
+      this.logger.warn(
+        `Pictures of members who left stay: ${keptPictures
+          .map(({ fileId, shownIn }) => `${fileId} (${shownIn ? `shown in ${shownIn}` : "no upload of theirs"})`)
+          .join(", ")}`,
+      );
+    const [first] = failures;
+    if (first)
+      this.logger.error(
+        `${failures.length} members who left still have a picture, and the next run tries again; ${first.userId}: ${String(first.error)}`,
+      );
+  }
+  private async erasePictures(fileIds: string[], userId: string) {
+    const othersIds = await this.fileService.listIdsOfOthers(fileIds, userId);
+    if (await this.fileService.eraseSomeUploadsOf(userId, fileIds))
+      throw new Err("file.error.filesNotErased", { fileIds: fileIds.join(", ") });
+    return othersIds;
   }
   async getAccountId<Throw extends boolean = true>(
     userId: string,
@@ -303,29 +353,48 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   // dormant → active; any other status is left as it is, so repeating the call moves no counter.
   async wakeUser(userId: string) {
-    const user = await this.getUser(userId);
-    if (user.status !== "dormant") return user;
-    await this.userModel.setJourney(user.id, "returned");
-    const awake = await user.set({ status: "active" }).save();
-    await this.summaryService.moveValue("dormantUser", "activeUser");
-    return awake;
+    return await this.transaction(async () => {
+      const user = await this.userModel.holdUser(userId);
+      if (user.status !== "dormant") return user;
+      await this.userModel.setJourney(user.id, "returned");
+      const awake = await user.set({ status: "active" }).save();
+      await this.summaryService.moveValue("dormantUser", "activeUser");
+      return awake;
+    });
   }
   // active → dormant.
   async dormantUser(userId: string) {
-    const user = await this.getUser(userId);
-    if (user.status !== "active") return user;
-    const dormant = await user.set({ status: "dormant" }).save();
-    await this.summaryService.moveValue("activeUser", "dormantUser");
-    return dormant;
+    return await this.transaction(async () => {
+      const user = await this.userModel.holdUser(userId);
+      if (user.status !== "active") return user;
+      const dormant = await user.set({ status: "dormant" }).save();
+      await this.summaryService.moveValue("activeUser", "dormantUser");
+      return dormant;
+    });
   }
   // One gate for every sign-in path. A restriction that ran out is lifted here as well as by the sweep.
   async _assertSignable(user: db.User) {
     if (user.status === "prepare") throw new Err("user.error.userNotActivated");
     if (user.status !== "restricted") return user;
-    const restrictInfo = await this.userModel.getRestrictInfo(user.id);
-    if (restrictInfo && dayjs(restrictInfo.until).isAfter(dayjs()))
-      throw new Err("user.error.userRestricted", { until: dayjs(restrictInfo.until).format("YYYY-MM-DD HH:mm") });
-    return await this.releaseUser(user.id);
+    const { user: current, restrictInfo } = await this.releaseIfOver(user.id);
+    if (!restrictInfo) return current;
+    throw this._restrictedErr(restrictInfo.until ? dayjs(restrictInfo.until) : null, restrictInfo.reason);
+  }
+  //? The reason stays out: some apps keep it as an internal note. One that writes it for the member overrides this.
+  _restrictedErr(until: Dayjs | null, _reason: string): Error {
+    return until
+      ? new Err("user.error.userRestricted", { until: until.format("YYYY-MM-DD HH:mm") })
+      : new Err("user.error.userRestrictedIndefinitely");
+  }
+  // restricted → active, only while the restriction that stands now has run out: an admin may have just moved its end.
+  private async releaseIfOver(userId: string) {
+    return await this.transaction(async () => {
+      const user = await this.userModel.holdUser(userId);
+      if (user.status !== "restricted") return { user, restrictInfo: null };
+      const restrictInfo = await this.userModel.getRestrictInfo(userId);
+      if (restrictInfo && !cnst.RestrictInfo.isOver(restrictInfo)) return { user, restrictInfo };
+      return { user: await this.releaseUser(userId), restrictInfo: null };
+    });
   }
 
   async addBadgeCount(userId: string) {
@@ -338,9 +407,17 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     return await this.getUser(userId);
   }
 
+  //? An access token lives an hour and its session thirty days: past the hour only the refresh token names who signs out,
+  //? and a session left alive lets a refresh already on its way sign them back in.
+  async signingOut(account: Account<SignoutClaims>, refreshToken: string | null): Promise<Account<SignoutClaims>> {
+    if (account.self || !refreshToken) return account;
+    const session = await this.userModel.findRefreshSession(this.securityService.hashRefreshToken(refreshToken));
+    if (session?.subject !== "user" || session.clientId) return account;
+    return { ...account, self: { id: session.subjectId }, selfSid: session.id };
+  }
   //? The device leaves with the session: a phone handed to the next person must not keep this account's pushes, also
   //? one installed before it kept a device id, whose token only its session names.
-  async signoutUser(account: Account<{ self?: Self } & AuthTokenMeta>, pushDeviceId: string | null = null) {
+  async signoutUser(account: Account<SignoutClaims>, pushDeviceId: string | null = null) {
     if (!account.self) return { jwt: "" };
     const sessionId = account.selfSid ?? account.sid;
     await this.userModel.revokeRefreshSession(account.self.id, sessionId);
@@ -349,6 +426,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       (each) => !(pushDeviceId && each.deviceId === pushDeviceId) && !(sessionId && each.sessionId === sessionId),
     );
     return { jwt: "" };
+  }
+  //* A browser may hold a member and an administrator, each on a session of its own: whoever signs out ends both.
+  async signoutBoth(account: Account<SignoutClaims>, held: HeldRefreshTokens, pushDeviceId: string | null = null) {
+    await this.signoutAdminBeside(account, held.admin);
+    return await this.signoutUser(await this.signingOut(account, held.user), pushDeviceId);
+  }
+  async signoutAdminBeside(account: Account<SignoutClaims>, refreshToken: string | null) {
+    await this.adminService.signoutAdmin(await this.adminService.signingOut(account, refreshToken));
   }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
   async activateUser(userId: string, account?: Account, agreePolicies: string[] = []) {
@@ -359,35 +444,53 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       const proofs = accountId && isEmail(accountId) ? activateVerifies : idlessActivateVerifies;
       if (proofs.length && !draft.verifies.some((verify) => proofs.includes(verify)))
         throw new Err("user.error.signupNotVerified");
+      //? Asked again here: drafts opened side by side under several spellings each passed where the address was typed.
+      if (accountId && !draft.verifies.some((verify) => (cnst.SsoType.values as readonly string[]).includes(verify)))
+        await this.assertOneAccountPerMailbox(accountId);
       if (agreePolicies.length) draft.set({ agreePolicies });
     });
     return await this._issueUserToken(user, account, undefined, { isSignup: true });
+  }
+  async assertOneAccountPerMailbox(accountId: string) {
+    if (!this.signupPolicy.oneAccountPerMailbox) return;
+    if (await this.userModel.hasOtherSpellingOf(accountId)) throw new Err("user.error.accountIdInOtherSpelling");
   }
   async activateUserByAdmin(userId: string) {
     return await this.activateDraft(userId);
   }
   // An account may have taken the draft's id or number since the draft did, so both are looked up again here.
   private async activateDraft(userId: string, prepare?: (draft: db.User) => Promise<void>) {
-    return await this.userModel.holdSignKeysOf(
-      userId,
-      async () =>
-        await this.transaction(async () => {
-          const draft = await this.getPrepareUser(userId);
-          await prepare?.(draft);
-          await this.userModel.assertSignKeysFree(draft.id);
-          const activated = await draft.set({ status: "active" }).save();
-          await this.userModel.clearSignupEnd(activated.id);
-          await this.summaryService.moveValue("prepareUser", "activeUser");
-          return activated;
-        }),
-    );
+    const activate = async () => {
+      const draft = await this.getPrepareUser(userId);
+      await prepare?.(draft);
+      await this.userModel.assertSignKeysFree(draft.id);
+      const activated = await draft.set({ status: "active" }).save();
+      await this.userModel.clearSignupEnd(activated.id);
+      await this.summaryService.moveValue("prepareUser", "activeUser");
+      return activated;
+    };
+    return await this.userModel.holdSignKeysOf(userId, async () => await this.transaction(activate));
   }
   async setLeaveInfo(userId: string, leaveInfo: db.LeaveInfo) {
     const user = await this.userModel.getUser(userId);
     return await user.set({ leaveInfo }).save();
   }
+  //? Set on first use: an app's composed service copies this class's methods, never its field initializers.
+  private leavePreparers?: ((userId: string) => Promise<void>)[];
+  //? A port for what must end before the person's own removal: a step may reach outside the database for seconds
+  //? (another lib's repository teardown), so it runs ahead of the removal's transaction, never inside it.
+  useLeavePreparer(prepare: (userId: string) => Promise<void>) {
+    this.leavePreparers ??= [];
+    this.leavePreparers.push(prepare);
+  }
+  private preparedLeaves?: Set<string>;
+  private async prepareLeave(userId: string) {
+    if (this.preparedLeaves?.has(userId)) return;
+    for (const prepare of this.leavePreparers ?? []) await prepare(userId);
+  }
   //? The survey is written onto the removed row, so a removal a pre-remove hook refuses leaves no answer behind.
   async leave(userId: string, leaveInfo: db.LeaveInfo | null = null) {
+    await this.prepareLeave(userId);
     const user = await this.removeUser(userId);
     if (!leaveInfo) return user;
     try {
@@ -399,19 +502,28 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   // The device leaves before the row does: a removed row is out of reach of the write that drops it.
   async leaveAndSignout(userId: string, leaveInfo: db.LeaveInfo | null = null, pushDeviceId: string | null = null) {
-    await this.transaction(async () => {
-      if (pushDeviceId) await this.userModel.subNotiDevice(userId, pushDeviceId);
-      await this.leave(userId, leaveInfo);
-    });
+    await this.prepareLeave(userId);
+    this.preparedLeaves ??= new Set();
+    this.preparedLeaves.add(userId);
+    try {
+      await this.transaction(async () => {
+        if (pushDeviceId) await this.userModel.subNotiDevice(userId, pushDeviceId);
+        await this.leave(userId, leaveInfo);
+      });
+    } finally {
+      this.preparedLeaves.delete(userId);
+    }
     return { jwt: "" };
   }
   async addUserRole(userId: string, role: cnst.UserRole["value"]) {
-    const user = await this.userModel.getUser(userId);
-    return await user.addRole(role).save();
+    return await this.userModel.holdRoles(userId, async () => {
+      return await (await this.userModel.getUser(userId)).addRole(role).save();
+    });
   }
   async subUserRole(userId: string, role: cnst.UserRole["value"]) {
-    const user = await this.userModel.getUser(userId);
-    const demoted = await user.subRole(role).save();
+    const demoted = await this.userModel.holdRoles(userId, async () => {
+      return await (await this.userModel.getUser(userId)).subRole(role).save();
+    });
     await this.userModel.revokeRefreshSessions(demoted.id);
     return demoted;
   }
@@ -419,20 +531,25 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     return await this.userModel.getRestrictInfo(userId);
   }
   async restrictUser(userId: string, reason: string, until?: Dayjs | null) {
-    const user = await this.getUser(userId);
-    const previousStatus = user.status;
-    const restricted = await user.restrict(reason, until ?? dayjs().add(1, "year")).save();
-    if (previousStatus !== "restricted")
-      await this.summaryService.moveValue(summaryCounterOf[previousStatus], "restrictedUser");
+    const restricted = await this.transaction(async () => {
+      const user = await this.userModel.holdUser(userId);
+      const previousStatus = user.status;
+      const saved = await user.restrict(reason, until ?? null).save();
+      if (previousStatus !== "restricted")
+        await this.summaryService.moveValue(summaryCounterOf[previousStatus], "restrictedUser");
+      return saved;
+    });
     await this.userModel.revokeRefreshSessions(restricted.id);
     return restricted;
   }
   async releaseUser(userId: string) {
-    const user = await this.getUser(userId);
-    const released = await user.release().save();
-    await this.userModel.clearRestrictInfo(userId);
-    await this.summaryService.moveValue("restrictedUser", "activeUser");
-    return released;
+    return await this.transaction(async () => {
+      const user = await this.userModel.holdUser(userId);
+      const released = await user.release().save();
+      await this.userModel.clearRestrictInfo(userId);
+      await this.summaryService.moveValue("restrictedUser", "activeUser");
+      return released;
+    });
   }
   // Collected first and released after: releasing shrinks the very list being paged through.
   async releaseExpiredRestrictions() {
@@ -440,11 +557,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     for (let skip = 0; ; skip += 100) {
       const userIds = await this.userModel.listIdsByStatuses(["restricted"], { skip, limit: 100, sort: "oldest" });
       for (const { id, restrictInfo } of await this.userModel.listRestrictInfos(userIds))
-        if (!restrictInfo || dayjs(restrictInfo.until).isBefore(dayjs())) expiredIds.push(id);
+        if (!restrictInfo || cnst.RestrictInfo.isOver(restrictInfo)) expiredIds.push(id);
       if (userIds.length < 100) break;
     }
     for (const userId of expiredIds)
-      await this.releaseUser(userId).catch((error: unknown) => {
+      await this.releaseIfOver(userId).catch((error: unknown) => {
         this.logger.error(`The restriction of user ${userId} has ended and could not be lifted: ${String(error)}`);
       });
   }
@@ -527,5 +644,9 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   }
   async subNotiDeviceTokensOfUsers(tokensByUser: Map<string, string[]>) {
     await this.userModel.subNotiDeviceTokensOfUsers(tokensByUser);
+  }
+  /** Which of these people may be sent an advertisement; an app that records marketing consent narrows it. */
+  async pickAdvertisable(userIds: string[]) {
+    return userIds;
   }
 }

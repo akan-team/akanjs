@@ -4,6 +4,7 @@ import type { ModulePreloadPlan } from "../artifact/modulePreloadPlan";
 import type { ContentEncoding } from "../contentEncoding";
 import type { SsrBootstrapData } from "./ssrInlineScripts";
 
+/** @internal */
 export interface SsrManifestEntry {
   id: string;
   chunks: string[];
@@ -11,6 +12,7 @@ export interface SsrManifestEntry {
   async?: boolean;
 }
 
+/** @internal */
 export interface SsrManifest {
   moduleLoading: { prefix: string; crossOrigin?: string } | null;
   moduleMap: Record<string, Record<string, SsrManifestEntry>>;

@@ -953,6 +953,15 @@ export declare const Table: React.ComponentType<TableProps>;
 
 export declare const ThemeToggle: ({ themes }: ThemeToggleProps) => import("react").JSX.Element | null;
 
+export declare const Time: ({ date, format, timeZone, className }: TimeProps) => import("react").JSX.Element | null;
+
+export interface TimeProps {
+    date: Date | Dayjs | null;
+    format?: string;
+    timeZone?: null | string;
+    className?: string;
+}
+
 export declare const Toast: import("react").ComponentType<ToastProps> & {
     Item: import("react").ComponentType<ToastItemProps>;
 };
@@ -1107,17 +1116,17 @@ export declare const badgeRecipe: (variants?: Omit<({
 
 export declare const buttonRecipe: (variants?: Omit<({
     size?: "icon" | "lg" | "md" | "sm" | "xl" | "xs" | undefined;
+    shape?: "circle" | "default" | "square" | undefined;
     variant?: "accent" | "default" | "destructive" | "ghost" | "info" | "link" | "neutral" | "outline" | "primary" | "secondary" | "success" | "warning" | undefined;
     outline?: boolean | undefined;
-    shape?: "circle" | "default" | "square" | undefined;
 } & {
     class?: import("tailwind-variants/lite").ClassValue;
     className?: never;
 }) | ({
     size?: "icon" | "lg" | "md" | "sm" | "xl" | "xs" | undefined;
+    shape?: "circle" | "default" | "square" | undefined;
     variant?: "accent" | "default" | "destructive" | "ghost" | "info" | "link" | "neutral" | "outline" | "primary" | "secondary" | "success" | "warning" | undefined;
     outline?: boolean | undefined;
-    shape?: "circle" | "default" | "square" | undefined;
 } & {
     class?: never;
     className?: import("tailwind-variants/lite").ClassValue;
@@ -2664,6 +2673,7 @@ interface ProviderProps {
     layoutStyle?: "mobile" | "web";
     reconnect?: boolean;
     wsConnect?: boolean;
+    notices?: PageNotices;
     allDictionary?: Record<string, Record<string, Record<string, unknown>>>;
     of: (props: unknown) => ReactNode | null;
 }

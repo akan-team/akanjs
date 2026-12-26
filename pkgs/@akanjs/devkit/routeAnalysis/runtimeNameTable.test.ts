@@ -90,7 +90,6 @@ describe("RuntimeNameTable", () => {
     const usesOf = (family: RuntimeFamily, key: string) =>
       fk.lookup(family, key)?.uses.map(({ scope, module }) => `${scope}/${module}`);
     expect(usesOf("st.do", "uploadImageOnUser")).toEqual(["libs/fk/file"]);
-    expect(usesOf("fetch", "addUserFiles")).toEqual(["libs/fk/file"]);
     expect(fk.lookup("fetch", "uploadFiles")?.owners).toEqual([{ scope: "libs/fk", module: "file" }]);
     expect(usesOf("st.do", "setImageOnUser")).toEqual([]);
     expect(fk.dependenciesOf("libs/fk", "user")).toEqual([{ scope: "libs/fk", module: "file" }]);

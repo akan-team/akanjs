@@ -1,6 +1,6 @@
 {
   "name": "@akanjs/native",
-  "version": "0.5.0",
+  "version": "0.5.2",
   "description": "The native runtime of akanjs: iOS, Android and desktop shells, the bridge, plugins and the build tools that turn a CSR bundle into apps.",
   "private": true,
   "license": "MIT",
@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

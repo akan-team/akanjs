@@ -609,6 +609,32 @@ describe("ApiRouter.buildWebsocketHandlers", () => {
     });
     expect(sent).toHaveLength(1);
   });
+
+  test("a tab is greeted once the server runs the replayed build, and one that left meanwhile is not", async () => {
+    const replay = Promise.withResolvers<void>();
+    const attached: string[] = [];
+    const sent: string[] = [];
+    const state = { buildId: 0 };
+    const tab = (name: string, readyState: number) =>
+      Object.assign(
+        fakeWs({ kind: "akan-hmr", name }, (message) => sent.push(`${name}:${JSON.parse(message).buildId}`)),
+        { readyState },
+      );
+    const handlers = await buildWebsocketHandlers({
+      hmrHub: { attach: (ws: { data: { name: string } }) => attached.push(ws.data.name) } as never,
+      hmrState: { state, replay: () => replay.promise },
+    });
+
+    handlers.open?.(tab("open", WebSocket.OPEN));
+    handlers.open?.(tab("left", WebSocket.CLOSED));
+    await Bun.sleep(0);
+    expect([attached, sent]).toEqual([[], []]);
+
+    state.buildId = 8;
+    replay.resolve();
+    await Bun.sleep(0);
+    expect([attached, sent]).toEqual([["open"], ["open:8"]]);
+  });
 });
 
 describe("ApiRouter websocket authentication", () => {

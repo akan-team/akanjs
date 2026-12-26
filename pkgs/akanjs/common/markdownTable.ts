@@ -1,5 +1,7 @@
+/** @internal */
 export type Align = "left" | "center" | "right";
 
+/** @internal */
 export interface TableBlock {
   kind: "table";
   aligns: (Align | null)[];
@@ -10,6 +12,7 @@ export interface TableBlock {
 const cellSplit = /(?<!\\)\|/;
 const delimiter = /^:?-+:?$/;
 
+/** @internal */
 export class MarkdownTable {
   static at(lines: string[], at: number): { block: TableBlock; next: number } | null {
     const header = lines[at];

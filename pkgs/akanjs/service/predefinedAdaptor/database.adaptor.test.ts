@@ -22,8 +22,9 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
   let driver: SqlDriver;
   let database: SqliteDatabase;
 
-  const open = async () => {
-    driver = await ConformanceEnv.openSqlDriver("sqlite", options);
+  const open = async (busyTimeoutMs = options.sqlite?.busyTimeoutMs) => {
+    const sqlite = options.sqlite && { ...options.sqlite, busyTimeoutMs };
+    driver = await ConformanceEnv.openSqlDriver("sqlite", { ...options, sqlite });
     database = driver.database as SqliteDatabase;
     await database
       .getConnection()
@@ -258,19 +259,20 @@ describe.each(storages)("SqliteDatabase isolation on %s", (_, options) => {
   });
 
   test("an insight session opened beside a transaction reads none of its rows", async () => {
-    await open();
+    //? The query's process starts within this too, which takes Windows a while.
+    await open(20_000);
     await insert("committed");
     const failing = holding("uncommitted", { fail: true });
     await failing.entered;
     const session = await database.openInsight();
     try {
-      expect(await session.read(`SELECT "title" FROM "probe"`, 1000)).toEqual([{ title: "committed" }]);
+      expect(await session.read(`SELECT "title" FROM "probe"`, 15_000)).toEqual([{ title: "committed" }]);
     } finally {
       await session.close();
       failing.release();
       await expect(failing.done).rejects.toThrow("rollback-probe");
     }
-  });
+  }, 20_000);
 
   // SQLite spills dirty pages into the file past 20000 of them by default (80 MB), fewer on a build that says so.
   test.skipIf(!options.sqlite)(

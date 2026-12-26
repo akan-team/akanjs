@@ -25,7 +25,9 @@ export interface RouteGuardRequest {
 }
 
 /** Interned like the definition marker: the declared args ride on the module's render function, read by the CSR
- *  render cache and by whoever watches the screen for a route drawn by width. */
+ *  render cache and by whoever watches the screen for a route drawn by width.
+ * @internal
+ */
 export const routeArgsMarker = Symbol.for("akan.routeArgs");
 
 export interface RouteArgInfo {
@@ -36,6 +38,10 @@ export interface RouteArgInfo {
   list: boolean;
   desc?: string;
 }
+
+/** The args a route's `render` reads, or `undefined` with neither a chain nor `carryArgs` behind it. */
+export const declaredArgsOf = (render: unknown) =>
+  (render as { [routeArgsMarker]?: Pick<RouteArgInfo, "kind" | "name">[] } | null | undefined)?.[routeArgsMarker];
 
 export interface RouteArgInput {
   params: Record<string, string>;

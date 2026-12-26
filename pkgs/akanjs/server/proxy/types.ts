@@ -49,6 +49,7 @@ export type WebProxyCls = Cls<WebProxy, { readonly refName: string }>;
 export type WebProxyMatcher = string | RegExp | ((request: Request) => boolean);
 export type WebProxyRegistration = WebProxyCls | { proxy: WebProxyCls; matcher?: WebProxyMatcher };
 
+/** @internal */
 export interface WebProxyRunResult {
   request: Request;
   response?: Response;

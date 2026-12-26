@@ -10,6 +10,9 @@ export interface AddedComment {
   diagnostic: VerifyDiagnostic;
 }
 
+/** By file, the lines that are new; `undefined` for a file git does not track, all of which is. */
+export type AddedLines = Map<string, Set<number> | undefined>;
+
 export class VerifyComments {
   static readonly code = "akan.comment.added";
   static readonly fix =
@@ -27,17 +30,19 @@ export class VerifyComments {
     return diagnostics;
   }
 
-  static async found(root: string, files: string[]): Promise<AddedComment[]> {
+  /** With `own`, only a comment that touches one of those lines as well. */
+  static async found(root: string, files: string[], own: AddedLines | null = null): Promise<AddedComment[]> {
     const code = files.filter((file) => VerifyComments.#codeFile.test(file) && existsSync(path.join(root, file)));
     if (!code.length) return [];
-    const changed = await VerifyComments.#addedLines(root, code);
+    const changed = await VerifyComments.linesSince("HEAD", root, code);
     if (!changed) return [];
     const typescript = await loadTypescript();
     const templateComments = await VerifyComments.#loadTemplateComments();
     const found: AddedComment[] = [];
     for (const file of code) {
       const lines = changed.get(file);
-      if (lines?.size === 0) continue;
+      const ownLines = own?.get(file);
+      if (lines?.size === 0 || ownLines?.size === 0) continue;
       const text = await Bun.file(path.join(root, file)).text();
       const { TS, TSX } = typescript.ts.ScriptKind;
       const source = typescript.parseSource(file, text, file.endsWith("x") ? TSX : TS);
@@ -45,7 +50,7 @@ export class VerifyComments {
         if (SourceComments.isDirective(comment)) continue;
         if (VerifyComments.#trackedTodo.test(comment.raw) || VerifyComments.#transition.test(comment.raw)) continue;
         if (VerifyComments.#scaffolded(comment, templateComments)) continue;
-        if (lines && !VerifyComments.#touches(comment, lines)) continue;
+        if ([lines, ownLines].some((among) => among && !VerifyComments.#touches(comment, among))) continue;
         found.push({
           text: comment.raw,
           diagnostic: {
@@ -95,7 +100,7 @@ export class VerifyComments {
     return flat.length <= 60 ? flat : `${flat.slice(0, 59)}…`;
   }
 
-  static async #addedLines(root: string, files: string[]): Promise<Map<string, Set<number> | undefined> | null> {
+  static async linesSince(tree: string, root: string, files: string[]): Promise<AddedLines | null> {
     const tracked = await VerifyComments.#git(root, ["ls-files", "-z", "--", ...files]);
     const diff = await VerifyComments.#git(root, [
       "-c",
@@ -105,7 +110,7 @@ export class VerifyComments {
       "--no-color",
       "--no-ext-diff",
       "--relative",
-      "HEAD",
+      tree,
       "--",
       ...files,
     ]);

@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import type { AkanIpcMessage } from "akanjs/service";
+import { CallerHops } from "../../signal/callerHops";
 import { HostContext } from "../../signal/hostContext";
 
 const socketPath = process.env.AKAN_CHILD_SOCKET ?? "";
@@ -8,12 +9,20 @@ const heldUntil = Date.now() + Number(process.env.HOSTED_FIXTURE_HOLD_MS ?? 0);
 let wakeInMs = Number(process.env.HOSTED_FIXTURE_WAKE_IN_MS ?? 0);
 if (process.env.HOSTED_FIXTURE_BOOT_FILE) appendFileSync(process.env.HOSTED_FIXTURE_BOOT_FILE, `${process.pid}\n`);
 
-const server = Bun.serve<{ path: string; host: unknown }>({
+const byOffice = (headers: Headers) => CallerHops.from(headers, null)?.addressBy("10.0.0.2") ?? null;
+
+const server = Bun.serve<{ path: string; host: unknown; by: string | null }>({
   unix: socketPath,
   async fetch(req, self) {
     const url = new URL(req.url);
     if (req.headers.get("upgrade") === "websocket")
-      return self.upgrade(req, { data: { path: `${url.pathname}${url.search}`, host: HostContext.read(req.headers) } })
+      return self.upgrade(req, {
+        data: {
+          path: `${url.pathname}${url.search}`,
+          host: HostContext.read(req.headers),
+          by: url.searchParams.has("by") ? byOffice(req.headers) : null,
+        },
+      })
         ? undefined
         : new Response("no", { status: 500 });
     if (url.pathname === "/redirect") return new Response(null, { status: 302, headers: { location: "/next?a=1" } });
@@ -60,6 +69,10 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       wakeInMs = Number(url.searchParams.get("in"));
       return new Response("booked");
     }
+    if (url.pathname === "/late") {
+      await Bun.sleep(Number(url.searchParams.get("ms")));
+      return new Response("late");
+    }
     if (url.pathname === "/exit") {
       setTimeout(() => process.exit(3), 10);
       return new Response("bye");
@@ -76,13 +89,14 @@ const server = Bun.serve<{ path: string; host: unknown }>({
       cookie: req.headers.get("cookie"),
       hostHeaders: [...req.headers.keys()].filter((name) => name.startsWith("x-akan-host-")),
       hostContext: HostContext.read(req.headers),
+      byOffice: byOffice(req.headers),
       secret: process.env.HOST_ONLY_SECRET ?? null,
       given: process.env.HOSTED_FIXTURE_GIVEN ?? null,
     });
   },
   websocket: {
     open(ws) {
-      ws.send(`open:${ws.data.path}${ws.data.host ? `:${JSON.stringify(ws.data.host)}` : ""}`);
+      ws.send(`open:${ws.data.path}${ws.data.host ? `:${JSON.stringify(ws.data.host)}` : ""}${ws.data.by ?? ""}`);
     },
     message(ws, message) {
       ws.send(`echo:${String(message)}`);
@@ -111,4 +125,7 @@ process.send?.({
   replicaIdx: 0,
   role: "all",
   upstream: { type: "unix", socketPath },
+  ...(process.env.HOSTED_FIXTURE_MCP_TOOLS
+    ? { unsignedMcp: { path: "/mcp", tools: Number(process.env.HOSTED_FIXTURE_MCP_TOOLS) } }
+    : {}),
 } satisfies AkanIpcMessage);

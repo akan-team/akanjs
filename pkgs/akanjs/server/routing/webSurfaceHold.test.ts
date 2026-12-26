@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { HttpPeer } from "../../signal/httpPeer";
 import type { NonNullHttpRoutes } from "./apiRouter";
 import { HostAllowlist } from "./hostAllowlist";
 import { WebSurfaceHold } from "./webSurfaceHold";
@@ -40,6 +41,21 @@ describe("WebSurfaceHold.dispatch", () => {
 });
 
 describe("WebSurfaceHold.route", () => {
+  test("knows who a held request came from, though the caller has left by the time it is served", async () => {
+    const hold = new WebSurfaceHold();
+    const attached = { "/*": (req: Request) => new Response(HttpPeer.of(req)?.address ?? "unknown") };
+    let peer: { address: string; port: number } | undefined = { address: "198.51.100.7", port: 50_000 };
+    HttpPeer.resolver = () => peer;
+    try {
+      const page = answer(hold.route(() => attached as NonNullHttpRoutes)(new Request("http://localhost/en"), server));
+      peer = undefined;
+      hold.open();
+      expect(await page).toBe("200 198.51.100.7");
+    } finally {
+      HttpPeer.resolver = null;
+    }
+  });
+
   test("holds a request until the surface opens, then serves it from the table attached by then", async () => {
     const hold = new WebSurfaceHold();
     let attached: NonNullHttpRoutes | null = null;

@@ -1,8 +1,9 @@
 import "../../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import type { AgentRunner, AgentSession, ChatMessage, RunnerRequest } from "use-agentic";
 import { l, mount, setTestEnv } from "../testHelpers.fixture";
+import { TurnCode } from "./TurnCode";
 
 let Zone: typeof import("./Zone").Zone;
 let History: typeof import("./History").History;
@@ -28,6 +29,32 @@ const runnerOf = (reply: string, seen: RunnerRequest[]): AgentRunner => ({
 });
 
 describe("Agent.Zone", () => {
+  test("a zone that posts its own turns fetches their code as it mounts, before a deploy can take it", async () => {
+    const preload = spyOn(TurnCode, "preload").mockImplementation(async () => undefined);
+    const lib = await import("use-agentic");
+    const passed = new lib.AgentSession(new lib.AgenticSurface(), runnerOf("A", []));
+    const others = mount(
+      <>
+        <Zone id="ownRunner" runner={runnerOf("A", [])}>
+          <p>runner</p>
+        </Zone>
+        <Zone id="ownSession" session={passed}>
+          <p>session</p>
+        </Zone>
+      </>,
+    );
+    expect(preload).not.toHaveBeenCalled();
+    others.unmount();
+    const { unmount } = mount(
+      <Zone id="plain">
+        <p>plain</p>
+      </Zone>,
+    );
+    expect(preload).toHaveBeenCalledTimes(1);
+    unmount();
+    preload.mockRestore();
+  });
+
   test("two zones run parallel sessions, each reading only its own subtree", async () => {
     const seenA: RunnerRequest[] = [];
     const seenB: RunnerRequest[] = [];

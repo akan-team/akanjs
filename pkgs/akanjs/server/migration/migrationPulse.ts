@@ -1,6 +1,6 @@
 import type { MigrationLock } from "./migrationLock";
 
-/** What every table call of a run beats: its lease, and a warning once its own transaction has held SQLite long. */
+/** @internal What every table call of a run beats: its lease, and a warning once its own transaction has held SQLite long. */
 export class MigrationPulse {
   //* The live server's `busyTimeoutMs`: past it its writes are refused rather than wait for the run's transaction.
   static readonly holdWarnMs = 5_000;

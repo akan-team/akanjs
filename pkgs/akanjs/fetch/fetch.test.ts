@@ -4,6 +4,7 @@ import { AkanError, Any, DataList, getEnv, ID, Int, Upload } from "akanjs/base";
 import {
   AbortSignals,
   Err,
+  fileUploadContract,
   Logger,
   sessionTokenContract,
   websocketBinaryFrameContract,
@@ -27,6 +28,7 @@ import {
 } from "akanjs/signal";
 import { TraceContext } from "../common/TraceContext";
 import { liveReadHeader } from "../common/websocketContract";
+import { CallerHops } from "../signal/callerHops";
 import { AppScope } from "./appScope";
 import { type FetchBridgeCall, FetchClient, type FetchProxy } from "./client/fetchClient";
 import { HttpClient } from "./client/httpClient";
@@ -1533,12 +1535,10 @@ describe("FetchClient over a bridge", () => {
       },
     };
     const client = new FetchClient("https://api.example", {}, { fetchTestItem: databaseSignal, file: uploadSignal });
-    const upload = () => client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]) as Promise<unknown>;
+    const upload = () => client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
     FetchClient.setBridge({ call: async () => "bridged" });
     try {
       await expect(upload()).rejects.toThrow("MCP App view");
-      const named = client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
-      await expect(named).rejects.toThrow("MCP App view");
       expect(fetchCalls).toEqual([]);
     } finally {
       FetchClient.setBridge(null);
@@ -1560,20 +1560,18 @@ describe("FetchClient over a bridge", () => {
       return [url, form.get("type"), form.get("parentId"), headers.get("authorization")];
     });
 
-  test("uploads through the marked endpoint with the type it is named, under either name", async () => {
+  test("uploads through the marked endpoint with the type it is named", async () => {
     setMockFetch();
     const client = new FetchClient("https://api.example", {}, { file: { endpoint: { addFiles: uploadEndpoint } } });
     client.applySignal({ fetchTestItem: databaseSignal });
     client.setJwt("own");
     const files = [new File(["x"], "x.txt")];
     await (client.handler.uploadFiles(files, "fetchTestItem", "parent-1") as Promise<unknown>);
-    await (client.handler.addFetchTestItemFiles(files) as Promise<unknown>);
     await (client
       .clone({ jwt: "cloned", connect: false })
       .instance.handler.uploadFiles(files, "user") as Promise<unknown>);
     expect(sentForms()).toEqual([
       ["https://api.example/addFiles", "fetchTestItem", "parent-1", "Bearer own"],
-      ["https://api.example/addFiles", "fetchTestItem", null, "Bearer own"],
       ["https://api.example/addFiles", "user", null, "Bearer cloned"],
     ]);
   });
@@ -1586,7 +1584,7 @@ describe("FetchClient over a bridge", () => {
     expect(fetchCalls).toEqual([]);
   });
 
-  test("leaves `uploadFiles` to an app's own endpoint of that name, and the model's call to the upload", async () => {
+  test("leaves `uploadFiles` to an app's own endpoint of that name, and the form's upload working", async () => {
     setMockFetch();
     const own: SerializedSignal["endpoint"][string] = { type: "mutation", args: [], returns: { refName: "String" } };
     const client = new FetchClient(
@@ -1595,7 +1593,11 @@ describe("FetchClient over a bridge", () => {
       { fetchTestItem: databaseSignal, file: { endpoint: { addFiles: uploadEndpoint, uploadFiles: own } } },
     );
     await (client.handler.uploadFiles() as Promise<unknown>);
-    await (client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]) as Promise<unknown>);
+    await (client.handler[fileUploadContract.handlerKey](
+      "uploadFiles",
+      [new File(["x"], "x.txt")],
+      "fetchTestItem",
+    ) as Promise<unknown>);
     expect(fetchCalls.map((call) => call.url)).toEqual([
       "https://api.example/uploadFiles",
       "https://api.example/addFiles",
@@ -1695,11 +1697,10 @@ describe("FetchClient inside an app's load", () => {
         }
       };
       const created = thrown(() => client.handler.createThing("Made", 1));
-      const uploaded = thrown(() => client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]));
-      const named = thrown(() => client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem"));
+      const uploaded = thrown(() => client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem"));
       const subscribed = thrown(() => client.handler.subscribeRoomThing("room-1", () => undefined));
       const sent = thrown(() => client.handler.sendThing("hello"));
-      return { fetched, created, uploaded, named, subscribed, sent };
+      return { fetched, created, uploaded, subscribed, sent };
     });
 
     expect(refusals.fetched).toBe("fetched");
@@ -1709,8 +1710,7 @@ describe("FetchClient inside an app's load", () => {
       data: { app: "showThing", endpoint: "createThing" },
     });
     expect(refusals.created).toBeInstanceOf(TestErr);
-    expect(refusalOf(refusals.uploaded).data).toEqual({ app: "showThing", endpoint: "addFetchTestItemFiles" });
-    expect(refusalOf(refusals.named).data).toEqual({ app: "showThing", endpoint: "uploadFiles" });
+    expect(refusalOf(refusals.uploaded).data).toEqual({ app: "showThing", endpoint: "uploadFiles" });
     expect(refusalOf(refusals.subscribed).data).toEqual({ app: "showThing", endpoint: "roomThing" });
     expect(refusalOf(refusals.sent).data).toEqual({ app: "showThing", endpoint: "sendThing" });
     expect(fetchCalls.map((call) => call.url)).toEqual(["https://api.example/custom/1234567890abcdef12345678"]);
@@ -2231,9 +2231,8 @@ describe("FetchClient HTTP generation", () => {
     Object.assign(globalThis, { window: {} });
     try {
       const beforeUpload = ask();
-      const uploaded = (client.handler.addFetchTestItemFiles([new File(["x"], "x.txt")]) as Promise<unknown>).catch(
-        () => undefined,
-      );
+      const uploading = client.handler.uploadFiles([new File(["x"], "x.txt")], "fetchTestItem") as Promise<unknown>;
+      const uploaded = uploading.catch(() => undefined);
       const afterUpload = ask();
       client.handler.sendThing("hello");
       const afterMessage = ask();
@@ -2479,6 +2478,28 @@ describe("FetchClient HTTP generation", () => {
     expect(sent(3)).toEqual([null, null]);
   });
 
+  test("forwards the hops that led to a page on a same-origin call made while rendering, never elsewhere", async () => {
+    if (!requestStorage) return;
+    setMockFetch();
+    jsonResponses.push("own", "edge", "opted-out", "unknown");
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    const page = new Request("https://example.test", { headers: { [CallerHops.header]: "sealed" } });
+
+    await requestStorage.run(page, async () => {
+      setAkanPublicEnv();
+      await client.handler.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://edge.example" });
+      await client.handler.getThing(id, [], null, { forwardVisitor: false });
+    });
+    await requestStorage.run(new Request("https://example.test"), async () => {
+      await client.handler.getThing(id, [], null);
+    });
+
+    const sent = fetchCalls.map(({ init }) => new Headers(init?.headers as HeadersInit).get(CallerHops.header));
+    expect(sent).toEqual(["sealed", null, null, null]);
+  });
+
   test("forwards the host's token and context on a same-origin call made while rendering, never invents or leaks them", async () => {
     if (!requestStorage) return;
     setMockFetch();
@@ -2610,6 +2631,30 @@ describe("FetchClient HTTP generation", () => {
       sent.map(() => [null, null]),
     );
     expect(HttpClient.traceHeaders()).toEqual({});
+  });
+
+  test("shows a call to be this server's own on the way to this server, and to no other", async () => {
+    setMockFetch();
+    jsonResponses.push("own", "clone", "per-call", "outside client");
+    const own = getEnv().serverHttpUri;
+    expect(own).toStartWith("http://localhost");
+    type Getter = { getThing: (id: string, tags: string[], empty: null) => Promise<unknown> };
+    const client = new FetchClient(own, {}, { service: serviceSignal });
+    const clone = client.clone({ origin: "https://cloud.example", connect: false }) as unknown as Getter;
+    const outside = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    TraceContext.registerOwnCallReader(() => "mark");
+    try {
+      await client.handler.getThing(id, [], null);
+      await clone.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://cloud.example" });
+      await outside.handler.getThing(id, [], null);
+    } finally {
+      TraceContext.registerOwnCallReader(null);
+    }
+
+    const sent = fetchCalls.map((call) => new Headers(call.init?.headers as HeadersInit).get("x-akan-own-call"));
+    expect(sent).toEqual(["mark", null, null, null]);
   });
 
   test("sends the token setJwt holds only to this client's origin: another origin gets the token its caller gave or none", async () => {

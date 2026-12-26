@@ -77,6 +77,7 @@ export { type InterceptorCls, intercept } from "./intercept";
 export { type Internal, type InternalCls, internal } from "./internal";
 export {
   CallerAccount,
+  CallerApp,
   type InternalArg,
   type InternalArgCls,
   Ip,
@@ -197,7 +198,7 @@ export {
   serverSignal,
   type TypedServerSignalCls,
 } from "./serverSignal";
-export { type HttpPeerResolver, SignalContext, type SignalTransportType } from "./signalContext";
+export { type ClientIpOption, type HttpPeerResolver, SignalContext, type SignalTransportType } from "./signalContext";
 export { SignalContractError, type SignalContractErrorCode } from "./signalContractError";
 export { SignalDeclarationError, type SignalDeclarationErrorCode } from "./signalDeclarationError";
 export { DatabaseSignal, ServiceSignal, SignalRegistry } from "./signalRegistry";
