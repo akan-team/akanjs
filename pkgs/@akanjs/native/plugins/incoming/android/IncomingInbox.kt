@@ -7,6 +7,7 @@ import android.util.Log
 import android.webkit.MimeTypeMap
 import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.runtime.AkanNativeFileProvider
+import com.akanjs.runtime.AkanNativeKeptFiles
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -15,7 +16,8 @@ import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class StoredFile(val file: File, val name: String, val mime: String)
+/** [document]: its id and version in the documents plugin. */
+internal class StoredFile(val file: File, val name: String, val mime: String, val document: Pair<String, String>?)
 
 internal class StoredItem(
     val id: String,
@@ -66,12 +68,13 @@ internal class IncomingInbox private constructor(private val context: Context) {
 
     fun receive(share: IncomingShare) {
         val id = UUID.randomUUID().toString()
-        synchronized(this) { arriving[id] = Arrival(signedIn()) }
+        val account = signedIn()
+        synchronized(this) { arriving[id] = Arrival(account) }
         changed()
         copies.execute {
             val tmp = File(root, "$TMP$id")
             try {
-                store(id, tmp, share)
+                store(id, tmp, share, account)
             } catch (e: Exception) {
                 Log.e(TAG, "incoming: a share could not be stored", e)
                 tmp.deleteRecursively()
@@ -143,7 +146,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
             title = text("title"),
             text = text("text"),
             url = text("url"),
-            files = item.getJSONArray("files").objects().map { StoredFile(File(folder, it.getString("file")), it.getString("name"), it.getString("mime")) },
+            files = item.getJSONArray("files").objects().map { StoredFile(File(folder, it.getString("file")), it.getString("name"), it.getString("mime"), documentOf(it)) },
             skipped = item.getJSONArray("skipped").objects().map { Skipped(it.getString("name"), it.getString("reason")) },
         )
     } catch (e: Exception) {
@@ -151,15 +154,17 @@ internal class IncomingInbox private constructor(private val context: Context) {
         null
     }
 
+    private fun documentOf(file: JSONObject) = file.optJSONObject("document")?.let { it.getString("id") to it.getString("version") }
+
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
-    private fun store(id: String, tmp: File, share: IncomingShare) {
+    private fun store(id: String, tmp: File, share: IncomingShare, account: String?) {
         tmp.mkdirs()
         val files = JSONArray()
         val skipped = ArrayList(share.skipped)
         for (uri in share.uris) {
             val name = nameOf(uri)
-            val reason = if (files.length() >= share.maxFiles) "count" else copy(uri, name, share, tmp, files)
+            val reason = if (files.length() >= share.maxFiles) "count" else copy(uri, name, share, tmp, files, account)
             if (reason != null) skipped.add(Skipped(name, reason))
         }
         val item = JSONObject().put("v", 1).put("kind", share.kind).put("at", System.currentTimeMillis())
@@ -175,7 +180,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
     }
 
     /** Copies one file into [folder] and adds it to [files], or tells why not. */
-    private fun copy(uri: Uri, name: String, share: IncomingShare, folder: File, files: JSONArray): String? {
+    private fun copy(uri: Uri, name: String, share: IncomingShare, folder: File, files: JSONArray, account: String?): String? {
         if (!isForeign(uri)) return "unreadable"
         try {
             val resolver = context.contentResolver
@@ -190,7 +195,9 @@ internal class IncomingInbox private constructor(private val context: Context) {
                 target.delete()
                 return "size"
             }
-            files.put(JSONObject().put("file", target.name).put("name", name).put("mime", mime))
+            val kept = share.grants?.let { AkanNativeKeptFiles.keeper?.keep(uri, it, target, mime, account) }
+            val document = kept?.let { JSONObject().put("id", it.id).put("version", it.version) }
+            files.put(JSONObject().put("file", target.name).put("name", name).put("mime", mime).put("document", document))
             return null
         } catch (e: Exception) { // SecurityException, FileNotFoundException and whatever the provider throws
             Log.w(TAG, "incoming: a shared file is unreadable", e)

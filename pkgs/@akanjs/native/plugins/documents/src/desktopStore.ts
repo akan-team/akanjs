@@ -48,7 +48,7 @@ export class DesktopDocumentStore {
   }
 
   opened(document: StoredDocument) {
-    this.#putFirst(document);
+    if (this.#documents.includes(document)) this.#putFirst(document);
   }
 
   setAccount(account: string | null) {

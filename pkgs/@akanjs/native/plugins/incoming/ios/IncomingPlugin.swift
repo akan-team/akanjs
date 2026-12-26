@@ -65,10 +65,14 @@ final class IncomingPlugin: IncomingPluginSpec {
         let reported = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
         let mime = SharedText.openedType(types, name: url.lastPathComponent, reported: reported)
         let account = inbox?.signedIn
+        let keeper = AkanNativeKeptFiles.keeper
         receiving += 1
         changed()
         Task.detached(priority: .userInitiated) { [weak self] in
-            do { try IncomingInbox(root: root).open(url, as: mime, for: account) } catch { NSLog("[akan-native] incoming: a file could not be stored: \(error)") }
+            let keep = { (url: URL, copy: URL) in
+                keeper?.keep(url, copy: copy, for: account).map { StoredDocument(id: $0.id, version: $0.version) }
+            }
+            do { try IncomingInbox(root: root).open(url, as: mime, for: account, keep: keep) } catch { NSLog("[akan-native] incoming: a file could not be stored: \(error)") }
             await self?.received()
         }
         return true
@@ -130,11 +134,18 @@ final class IncomingPlugin: IncomingPluginSpec {
     /// One address for a file however often the list is read, and a new one after the page released it.
     private func file(_ stored: StoredFile) -> IncomingFile {
         let size = (try? stored.file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let document = stored.document.flatMap(document)
         if let url = served[stored.file], context.file(url) != nil {
-            return IncomingFile(url: url, mime: stored.mime, size: Double(size), name: stored.name)
+            return IncomingFile(url: url, mime: stored.mime, size: Double(size), name: stored.name, document: document)
         }
         let ref = context.fileRef(stored.file, mime: stored.mime)
         served[stored.file] = ref.url
-        return IncomingFile(file: ref, name: stored.name)
+        return IncomingFile(file: ref, name: stored.name, document: document)
+    }
+
+    private func document(_ stored: StoredDocument) -> IncomingReadDocument? {
+        AkanNativeKeptFiles.keeper?.read(stored.id, version: stored.version).map {
+            IncomingReadDocument(id: $0.id, name: $0.name, writable: $0.writable, lasting: $0.lasting, version: $0.version)
+        }
     }
 }

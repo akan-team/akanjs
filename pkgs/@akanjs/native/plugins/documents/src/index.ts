@@ -23,7 +23,7 @@ export type OpenDocumentResult = { file: DocumentFile } | { file: null; reason: 
  * The person's own files, opened again and saved in place: those the app was opened with (`native.incoming.documents`,
  * `document` of an item's file) and those of `filePicker.pickFiles({ keep: true })`. A document belongs to who is signed
  * in, and goes when they sign out. No path reaches the page, and it can name none.
- * A browser has this where it has file handles (Chrome and Edge on a computer); elsewhere `isSupported()` is false.
+ * A browser has this where it has file handles (Chrome and Edge on a computer); elsewhere `isSupported("save")` is false.
  */
 export interface DocumentsApi {
   /** Reads a document of `recent()` again. A browser may ask the person, so call it from a click. */

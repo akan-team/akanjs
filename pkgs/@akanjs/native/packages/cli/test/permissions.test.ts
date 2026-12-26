@@ -176,6 +176,14 @@ describe("app permissions (plugins.md C8)", () => {
       "incoming",
       "./native/kiosk",
     ]);
+    const kept = ["account", "documents"];
+    expect(appPlugins({ ...none, incoming: true, documents: true }, [], [])).toEqual([
+      ...BASE_PLUGINS,
+      "single-instance",
+      ...kept,
+      "incoming",
+    ]);
+    expect(appPlugins(none, [], ["file-picker", "documents"])).toEqual([...BASE_PLUGINS, ...kept, "file-picker"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false, documents: true })).toEqual([
       "documents",

@@ -212,6 +212,19 @@ function swiftIncoming(): boolean {
   );
 }
 
+/** The documents plugin's store and saves over real files. */
+function swiftDocuments(): boolean {
+  const exe = join(work, "swift-documents");
+  const plugin = join(REPO, "plugins/documents");
+  const sources = [
+    join(REPO, "native/ios/Sources/AkanNativeKeptFiles.swift"),
+    join(plugin, "ios/DocumentFile.swift"),
+    join(plugin, "ios/KeptDocuments.swift"),
+    join(plugin, "test/ios/main.swift"),
+  ];
+  return run(["xcrun", "swiftc", "-swift-version", "6", ...sources, "-o", exe]) && run([exe]);
+}
+
 async function kotlinHttp(): Promise<boolean> {
   const jdk = resolveJdk();
   if (!jdk) return false;
@@ -567,13 +580,27 @@ exit(failed == 0 ? 0 : 1)
   return run(["xcrun", "swiftc", "-swift-version", "6", source, main, "-o", exe]) && run([exe]);
 }
 
+/** The documents plugin's saves that do not end (InPlace.kt) over a file that fails halfway. */
+async function kotlinDocuments(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const jar = join(work, "documents.jar");
+  const sources = ["android/InPlace.kt", "test/android/InPlaceMain.kt"].map((f) => join(REPO, "plugins/documents", f));
+  return (
+    run([kotlinc, "-nowarn", ...sources, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "InPlaceMainKt"], env)
+  );
+}
+
 const which = process.argv[2];
 let ok = true;
 try {
   if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
   if (!which || which === "swift")
-    ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && swiftIncoming() && ok;
+    ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && swiftIncoming() && swiftDocuments() && ok;
   if (!which || which === "kotlin")
     ok =
       (await kotlin()) &&
@@ -582,6 +609,7 @@ try {
       (await kotlinRestored()) &&
       (await kotlinSqlite()) &&
       (await kotlinTraces()) &&
+      (await kotlinDocuments()) &&
       ok;
 } finally {
   rmSync(work, { recursive: true, force: true });

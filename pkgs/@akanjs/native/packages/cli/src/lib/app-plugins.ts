@@ -17,6 +17,7 @@ export const BASE_PLUGINS = [
 ] as const;
 
 export const SINGLE_INSTANCE = "single-instance";
+const DOCUMENTS = "documents";
 
 /** @internal */
 export interface AppFeatures {
@@ -64,6 +65,8 @@ export function appPlugins(
       ...(features.widgets ? ["widget"] : []),
       ...(features.liveActivities ? ["live-activity"] : []),
       ...(features.localNetwork ? ["local-network"] : []),
+      // Before incoming, which hands it the file the app is started with.
+      ...(features.documents || listed.includes(DOCUMENTS) ? ["account", DOCUMENTS] : []),
       ...(features.incoming ? ["account", "incoming"] : []),
       ...listed,
     ]),

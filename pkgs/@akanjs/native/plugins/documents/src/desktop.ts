@@ -131,7 +131,7 @@ export function createDesktopDocuments({ find = lookUp, swaps = canSwap }: Deskt
       });
       for (const { path, settle } of await inPlace.left())
         inTurn(path, settle).catch((error: unknown) =>
-          console.error(`[akan-native] documents: ${path} could not be made whole`, error),
+          console.warn(`[akan-native] documents: ${path} could not be made whole yet`, error),
         );
     },
     methods: {

@@ -69,16 +69,23 @@ export class DesktopInPlace {
   }
 
   async #settle(waiting: string, path: string) {
-    const [now, old, next, failed] = await Promise.all([
-      readOrNull(path),
-      ...["old", NEXT, FAILED].map((name) => readOrNull(join(waiting, name))),
-    ]);
-    const content = next ?? failed;
-    const whole = failed ? old : next;
-    const isHalf = !!now && !!content && !!old && (isTorn(now, content) || (!!failed && isTorn(now, old)));
-    if (isHalf && whole && Buffer.compare(now, old) !== 0) await this.#writeWhole(path, whole);
-    else if (!now && content && Date.now() - (await stat(waiting)).mtimeMs < KEPT_MS) return;
+    try {
+      await this.#makeWhole(waiting, path);
+    } catch (error) {
+      //? A drive that is not there now may be at a later start.
+      if (Date.now() - (await stat(waiting)).mtimeMs < KEPT_MS) throw error;
+    }
     await this.#drop(waiting, null);
+  }
+
+  async #makeWhole(waiting: string, path: string) {
+    const [old, next, failed] = await Promise.all(["old", NEXT, FAILED].map((name) => readOrNull(join(waiting, name))));
+    const content = next ?? failed;
+    if (!old || !content) return;
+    const now = await readFile(path);
+    if (Buffer.compare(now, old) === 0) return;
+    if (failed && (isTorn(now, failed) || isTorn(now, old))) await this.#writeWhole(path, old);
+    else if (next && isTorn(now, next)) await this.#writeWhole(path, next);
   }
 
   async #putBack(path: string, old: Uint8Array) {
