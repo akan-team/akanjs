@@ -556,7 +556,7 @@ export type NativeBackground = "audio" | "location" | "places" | "recording" | "
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
-export type NativePermission = "barcode" | "bluetooth" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "bluetooth" | "camera" | "contacts" | "location" | "microphone" | "nfc" | "push" | "speech";
 
 export type PipelineActionName = "build" | "deploy" | "desktop-ota" | "docker" | "ota";
 

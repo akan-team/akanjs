@@ -77,6 +77,16 @@ export declare const APP_PERMISSIONS: {
             "microphone"
         ];
     };
+    readonly nfc: {
+        readonly plugins: readonly [
+            "nfc"
+        ];
+        readonly usage: {
+            readonly nfcReaderUsageDescription: "$(PRODUCT_NAME) requires access to NFC to read and write tags.";
+        };
+        readonly web: readonly [
+        ];
+    };
     readonly push: {
         readonly plugins: readonly [
             "push"

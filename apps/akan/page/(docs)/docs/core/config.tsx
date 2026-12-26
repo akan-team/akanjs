@@ -228,7 +228,7 @@ const nativeFields = [
   },
   {
     key: "permissions",
-    type: "bluetooth | camera | contacts | location | push | speech",
+    type: "bluetooth | camera | contacts | location | nfc | push | speech",
     default: "[]",
     en: "Native permission hints; each activates the matching plugin's native configuration.",
     ko: "네이티브 권한 힌트이며, 각 값이 해당 플러그인의 네이티브 설정을 켭니다.",

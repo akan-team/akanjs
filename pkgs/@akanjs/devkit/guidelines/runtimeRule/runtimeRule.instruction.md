@@ -916,6 +916,10 @@ receipt printer goes through `print` first.
 `akanjs/client/native/bluetooth`, whose `read` and `subscribe` give a `DataView`. A browser has only `pickDevice`, from a
 click; desktop apps, Safari and Firefox have none of it. A preview.
 
+**An NFC tag is the page's**: `permissions: ["nfc"]`, then `nfc.readTag({ message })` and `nfc.writeTag({ records })` from
+`akanjs/client/native/nfc`, on phones and in Chrome on Android. A record is a `url`, a `text`, a `mime` or an `other`, and
+`error.data.reason` names a refusal. The App ID needs NFC Tag Reading. A preview.
+
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,
 `defineDesktopPlugin` from `akanjs/native/desktop`), Kotlin and Swift. Every mobile and desktop target ships it; a

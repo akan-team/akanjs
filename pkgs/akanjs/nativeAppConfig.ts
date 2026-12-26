@@ -8,6 +8,7 @@ export type NativePermission =
   | "contacts"
   | "location"
   | "microphone"
+  | "nfc"
   | "push"
   | "speech";
 export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";

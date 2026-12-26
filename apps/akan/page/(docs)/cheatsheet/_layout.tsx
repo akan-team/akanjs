@@ -204,6 +204,11 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "NFC Tags", ko: "NFC 태그" }),
+            href: "/cheatsheet/mobile/nfc",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "Serial & USB Devices", ko: "시리얼·USB 장치" }),
             href: "/cheatsheet/mobile/serial",
             audience: "agent",

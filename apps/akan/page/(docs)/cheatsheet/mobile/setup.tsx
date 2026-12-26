@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare: `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech`.",
-          ko: "준비할 기기 기능입니다. `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여덟 가지입니다.",
+          en: "Device features to prepare: `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech` 아홉 가지입니다.",
         }),
       },
       {
@@ -311,6 +311,15 @@ export default page()
         }),
         ios: l.trans({ en: "Microphone usage text, on macOS too", ko: "마이크 사용 안내 문구 (macOS도)" }),
         android: "`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`",
+      },
+      {
+        permission: "nfc",
+        plugin: "`nfc`",
+        ios: l.trans({
+          en: "NFC usage text and the tag-reading entitlement, for which the App ID needs NFC Tag Reading",
+          ko: "NFC 사용 안내 문구와 태그 읽기 entitlement. App ID에 NFC Tag Reading이 켜져 있어야 합니다",
+        }),
+        android: "`NFC`",
       },
       {
         permission: "push",
@@ -521,6 +530,14 @@ export default page()
             desc: l.trans({
               en: "Finds Bluetooth LE devices and talks to them. A preview, brought by `bluetooth`.",
               ko: "Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
+            }),
+            marks: byPermission,
+          },
+          {
+            name: "nfc",
+            desc: l.trans({
+              en: "Reads and writes NFC tags on phones. A preview, brought by `nfc`.",
+              ko: "폰에서 NFC 태그를 읽고 씁니다. 미리 보기이며, `nfc`가 가져옵니다.",
             }),
             marks: byPermission,
           },
