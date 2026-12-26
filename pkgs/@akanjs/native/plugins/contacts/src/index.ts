@@ -10,6 +10,12 @@ export interface ContactPhone {
   label: string | null;
 }
 
+export interface ContactEmail {
+  address: string;
+  /** As a phone's label. */
+  label: string | null;
+}
+
 export interface Contact {
   /** Stable for this contact on this device only. */
   id: string;
@@ -17,16 +23,20 @@ export interface Contact {
   name: string | null;
   /** Empty when not projected. */
   phones: ContactPhone[];
+  /** Only when projected. An installed app older than this field leaves it out even then. */
+  emails?: ContactEmail[];
 }
 
-/** What to read for each contact. Both default to true; leave out what the screen does not need. */
+/** What to read for each contact: the name and the phones unless set to false, the emails only when set to true. */
 export interface GetContactsOptions {
-  projection?: { name?: boolean; phones?: boolean };
+  projection?: { name?: boolean; phones?: boolean; emails?: boolean };
 }
 
 /**
- * Reads the device's address book (iOS Contacts, Android ContactsContract); there is no web or desktop
- * implementation, so every call there rejects with UNSUPPORTED.
+ * Reads the whole address book (iOS Contacts, Android ContactsContract), for an app that is about it, such as a
+ * dialer or a backup. To let the user choose someone, use contact-picker, which needs no permission: Google Play
+ * refuses READ_CONTACTS where that would do. There is no web or desktop implementation, so every call there rejects
+ * with UNSUPPORTED.
  * - "granted" on iOS 18 also covers limited access: getContacts returns only the contacts the user shared.
  * - getContacts asks for permission first when it was never asked, and rejects with PERMISSION_DENIED when
  *   denied. INTERNAL when NSContactsUsageDescription is missing (iOS kills an app that asks without it).

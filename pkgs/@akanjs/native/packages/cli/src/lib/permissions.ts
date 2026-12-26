@@ -48,10 +48,15 @@ interface AppPermission {
   web: readonly PermissionName[];
 }
 
-// microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
+// barcode, microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
 // recognition listens through the microphone, and WebKit refuses it without both usage texts.
 /** @internal */
 export const APP_PERMISSIONS = {
+  barcode: {
+    plugins: [],
+    usage: { cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes." },
+    web: ["camera"],
+  },
   camera: {
     plugins: ["camera"],
     usage: {
@@ -168,7 +173,12 @@ export function appPermissionSettings(input: {
       warnings.push(`Permission '${permission}' has no native plugin yet; the app ships without it.`);
     return used;
   });
-  const descriptions: Record<string, string> = Object.assign({}, ...applied.map((c) => c.usageDescriptions ?? {}));
+  // Two permissions may use one device, and Apple asks that its text names every use.
+  const descriptions: Record<string, string> = {};
+  for (const [name, text] of applied.flatMap((c) => Object.entries(c.usageDescriptions ?? {}))) {
+    const told = descriptions[name];
+    if (!told?.includes(text)) descriptions[name] = told ? `${told} ${text}` : text;
+  }
   const web = input.permissions.flatMap((permission): readonly PermissionName[] => APP_PERMISSIONS[permission].web);
   return {
     plugins: applied.flatMap((contribution) => contribution.plugins ?? []),

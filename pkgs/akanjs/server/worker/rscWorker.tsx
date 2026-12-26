@@ -12,6 +12,7 @@ import type { CssAsset } from "../buildArtifact";
 import type { ContentEncoding } from "../contentEncoding";
 import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
+import "../metrics/outsideCall";
 import { OtlpExporter } from "../otlp/otlpExporter";
 import { ProcessMetricsCollector } from "../processMetricsCollector";
 import { isEnvEnabled } from "../serverEnv";
@@ -32,7 +33,6 @@ import { RscRenderStats } from "./rscRenderStats";
 import { RscResultCaches } from "./rscResultCaches";
 import { RscRouteDocument } from "./rscRouteDocument";
 import { RscStaticApp } from "./rscStaticApp";
-import { invalidateCachedRscResults } from "./rscWorkerCache";
 
 export { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 
@@ -151,7 +151,10 @@ export class RscRenderer {
   #reloadSeq = 0;
   #metricsTimer: Timer | null = null;
   readonly #stats = new RscRenderStats();
-  readonly #caches = new RscResultCaches(this.#logger);
+  readonly #caches = new RscResultCaches(this.#logger, () => ({
+    locales: this.#i18n.locales,
+    basePaths: this.#basePaths,
+  }));
   readonly #renderManifest = new RscRenderManifest();
   readonly #flights = new RscFlightRenderer(this.#logger, (message) => this.#send(message));
   readonly #staticApps = new RscStaticApp(this.#logger, this.#flights);
@@ -281,8 +284,7 @@ export class RscRenderer {
         return;
       case "invalidate-cache":
         this.#logger.verbose(`received invalidate-cache reason=${msg.reason ?? "(none)"}`);
-        invalidateCachedRscResults(this.#caches.resultCache, msg);
-        invalidateCachedRscResults(this.#caches.patchResultCache, msg);
+        this.#caches.invalidate(msg);
         return;
       case "log-level":
         this.#logForwarder.setMinSev(msg.minSev);

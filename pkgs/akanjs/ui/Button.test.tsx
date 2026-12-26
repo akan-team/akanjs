@@ -105,6 +105,24 @@ describe("Button while it works", () => {
     unmount();
   });
 
+  test("turns its spinner while it works, and not at rest, where nobody sees it", async () => {
+    for (const loadingMode of ["hold", "replace"] as const) {
+      const work = Promise.withResolvers<void>();
+      const { container, unmount } = mount(
+        <Button loadingMode={loadingMode} onClick={() => work.promise}>
+          save
+        </Button>,
+      );
+      const isTurning = () => !container.querySelector(".animate-spin")?.matches("[class*='play-state:paused']");
+      expect(isTurning()).toBe(false);
+      await act(async () => container.querySelector("button")?.click());
+      expect(isTurning()).toBe(true);
+      await act(async () => work.reject(new Error("refused")));
+      expect(isTurning()).toBe(false);
+      unmount();
+    }
+  });
+
   test("calls onSuccess though its own dialog closed meanwhile, and not once the person is on another page", async () => {
     const onSuccess = mock(() => undefined);
     const press = async (meanwhile: () => void) => {

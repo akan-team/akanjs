@@ -41,6 +41,7 @@ import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices"
 import { CodeAgentAsks } from "./CodeAgentAsks";
 import { CodeAgentAutoCompact } from "./CodeAgentAutoCompact";
 import { CodeAgentBackground } from "./CodeAgentBackground";
+import { CodeAgentChanges } from "./CodeAgentChanges";
 import { CodeAgentEventMapper } from "./CodeAgentEventMapper";
 import { CodeAgentFrames } from "./CodeAgentFrames";
 import { CodeAgentGate } from "./CodeAgentGate";
@@ -96,6 +97,7 @@ export interface CodeAgentOptions {
   sessionDir?: string;
   systemPrompt?: AkanCodeSystemPrompt;
   allowedCommands?: string[];
+  changes?: CodeAgentChanges;
 }
 
 const codeAgentCoordinatorPrompt = [
@@ -135,6 +137,7 @@ const attachmentsOf = async (images: CodeAgentImage[] | undefined) =>
   );
 
 export class CodeAgent {
+  readonly changes: CodeAgentChanges;
   readonly #profile: CodeAgentProfile;
   readonly #gate: CodeAgentGate;
   readonly #mapper = new CodeAgentEventMapper();
@@ -163,7 +166,8 @@ export class CodeAgent {
     waitForIdle: async () => await this.waitForIdle(),
   });
 
-  private constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
+  private constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine, changes = new CodeAgentChanges()) {
+    this.changes = changes;
     this.#profile = profile;
     this.#gate = new CodeAgentGate(profile, policy);
     this.#autoCompact = new CodeAgentAutoCompact(() => this.#require(), profile.limits.contextTokens);
@@ -177,7 +181,7 @@ export class CodeAgent {
     const cwd = options.cwd ?? workspaceRoot;
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const policy = CodePolicyEngine.load(workspaceRoot);
-    const agent = new CodeAgent(options.profile, policy);
+    const agent = new CodeAgent(options.profile, policy, options.changes);
     if (AkanCodeEnv.get("AKAN_CODE_PERSIST_APPROVALS") === "1" && options.profile.session.store === "file") {
       const persisted = new CodeApprovalCache().list(workspaceRoot);
       if (persisted.length) agent.#gate.allowed.allow(persisted);
@@ -210,6 +214,7 @@ export class CodeAgent {
       workspace: options.workspace,
       cwd,
       profile: options.profile,
+      changes: agent.changes,
       apps: options.apps ?? [],
       ...(options.catalog ? { catalog: options.catalog } : {}),
       ...(sandbox ? { sandbox } : {}),
@@ -248,6 +253,7 @@ export class CodeAgent {
           ...akan.extensions,
           ...safeguards.extensions(),
           ...(options.extensions ?? []),
+          agent.changes.extension(cwd),
         ],
         ...systemPromptOf(options),
       }),
@@ -454,11 +460,6 @@ export class CodeAgent {
   async prompt(message: string, images?: CodeAgentImage[], requestId?: string, deliverAs?: "steer" | "followUp") {
     this.#suspended.clear();
     await this.#prompt(message, images, { kind: "prompt", ...(requestId ? { requestId } : {}) }, deliverAs);
-  }
-
-  /** No tool call runs before `ready` settles: a checkpoint still being taken would hold the agent's own edits. */
-  holdTools(ready: Promise<unknown>) {
-    this.#gate.hold(ready);
   }
 
   /** A message for a session at work: read between its tool calls when a turn runs, a prompt of its own otherwise. */
@@ -705,7 +706,7 @@ export class CodeAgent {
       name: "akan-profile-gate",
       factory: (pi: ExtensionAPI) => {
         pi.on("tool_call", async (event, { signal }) => {
-          await this.#gate.opened(signal);
+          await this.changes.released(signal);
           if (signal?.aborted)
             return this.#refuse(event.toolCallId, event.toolName, event.input, "The turn was stopped.");
           const verdict = this.#gate.verdict(event.toolName, event.input);

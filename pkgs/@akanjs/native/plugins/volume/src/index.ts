@@ -24,7 +24,8 @@ export interface VolumeEvents {
 /**
  * The system's output volume: CoreAudio's default output device (macOS), the default render endpoint the taskbar
  * slider moves (Windows), the default sink of PulseAudio or PipeWire through pactl (Linux), and on Android the
- * media volume the volume keys move while the app plays. iOS and the web answer UNSUPPORTED.
+ * media volume the volume keys move while the app plays. iOS and the web answer UNSUPPORTED. Android 17 ignores a
+ * change by an app in the background with no foreground service: the state it answers still has the old level.
  */
 export const volume = definePlugin<VolumeApi, VolumeEvents>("volume", {
   methods: ["getVolume", "setVolume", "setMuted"],

@@ -516,6 +516,21 @@ export type StrArrToObject<Arr, Value> = Arr extends [
     [K in First & string]: Value;
 } & StrArrToObject<Rest, Value> : unknown;
 
+export declare class TimeZone {
+    static of(name: string): TimeZone;
+    private constructor();
+    dayOf(at: Date | Dayjs): string;
+    range(unit: "day" | "month" | "week" | "year", at: Date | Dayjs | string): {
+        from: Dayjs;
+        to: Dayjs;
+    };
+}
+
+export declare class TimeZoneError extends AkanError<TimeZoneErrorCode> {
+}
+
+export type TimeZoneErrorCode = "invalidDate" | "unknownTimeZone";
+
 export type UnCls<T> = T extends new (...args: infer _Args) => infer U ? U : never;
 
 export declare class Upload extends PrimitiveScalar {

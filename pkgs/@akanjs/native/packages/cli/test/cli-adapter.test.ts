@@ -124,6 +124,14 @@ describe("the command line as an adapter of the API", () => {
     );
     expect(debug).toMatchObject({ profile: "debug", mode: "staging", targets: {} });
     expect(debug.task.config.app?.build).toBeUndefined();
+
+    const sandboxed = await quietly(() =>
+      buildOptionsFromArgs(parseArgs(["macos", "--app", dir, "--sandbox"], BOOLEAN_FLAGS), {
+        mode: "development",
+        profile: "debug",
+      }),
+    );
+    expect(sandboxed.targets).toEqual({ macos: { sandbox: true } });
   });
 
   test("a command line's own mistakes are refused with exit code 2 before any build", async () => {
@@ -140,6 +148,11 @@ describe("the command line as an adapter of the API", () => {
     expect(await refusal(["web", "--build", "0"])).toMatchObject({ exitCode: 2 });
     expect(await refusal(["ios", "--aab"])).toMatchObject({ exitCode: 2, message: "--aab is for android" });
     expect(await refusal(["web", "--installer"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["linux", "--package", "rpm"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["macos", "--package", "deb"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["linux", "--package", "pkg"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["web", "--package", "pkg"])).toMatchObject({ exitCode: 2 });
+    expect(await refusal(["linux", "--sandbox"])).toMatchObject({ exitCode: 2 });
   });
 
   test("run() serves the web build where it is told, and hands the build over before it launches", async () => {

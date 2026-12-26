@@ -1,0 +1,23 @@
+{
+  "about": "Ends of runs a shell keeps until a page has sent them (endRules.ts, AkanNativeEndRules). cases: [why, steps]; a step is [\"note\", at, name, version], [\"sent\", now, [at, ...]] or [\"send\", now, expected], where expected holds \"<name> <version> x<count> @<at>\" per end to send, oldest first. Every end is a crash with the stack \"at <name>\", build \"1\" and no bundle. stacks: [line, times, kept]: a stack of that line repeated, and how many characters are kept.",
+  "limits": { "kept": 5, "keptForMs": 1209600000, "repeatMs": 86400000, "stack": 3500 },
+  "stacks": [
+    ["at a.b.c(D:1)", 3, 41],
+    ["at a.b.c(D:1)", 400, 3499],
+    ["x", 1750, 3499],
+    ["x", 1751, 3499]
+  ],
+  "cases": [
+    ["nothing ended, nothing to send", [["send", 1000, []]]],
+    ["one end goes once", [["note", 1000, "A", "1.0.0"], ["send", 2000, ["A 1.0.0 x1 @1000"]], ["sent", 2000, [1000]], ["send", 3000, []], ["send", 90000000, []]]],
+    ["not sent, it waits for the next start", [["note", 1000, "A", "1.0.0"], ["send", 2000, ["A 1.0.0 x1 @1000"]], ["send", 90000000, ["A 1.0.0 x1 @1000"]]]],
+    ["a crash at every start is one report that counts", [["note", 1000, "A", "1.0.0"], ["note", 2000, "A", "1.0.0"], ["note", 3000, "A", "1.0.0"], ["send", 4000, ["A 1.0.0 x3 @3000"]]]],
+    ["the same crash after its report waits a day, then says how often", [["note", 1000, "A", "1.0.0"], ["sent", 2000, [1000]], ["note", 3000, "A", "1.0.0"], ["note", 4000, "A", "1.0.0"], ["send", 5000, []], ["send", 86401999, []], ["send", 86402000, ["A 1.0.0 x2 @4000"]]]],
+    ["one that happened again while its report was on the way is not taken for sent", [["note", 1000, "A", "1.0.0"], ["note", 2000, "A", "1.0.0"], ["sent", 2500, [1000]], ["send", 3000, ["A 1.0.0 x2 @2000"]]]],
+    ["the app was updated in between: the report names the version that crashed, and the next version's is its own", [["note", 1000, "A", "1.0.0"], ["note", 2000, "A", "1.1.0"], ["send", 3000, ["A 1.0.0 x1 @1000", "A 1.1.0 x1 @2000"]], ["sent", 3000, [1000]], ["send", 4000, ["A 1.1.0 x1 @2000"]]]],
+    ["the oldest of too many goes", [["note", 1000, "A", "1.0.0"], ["note", 2000, "B", "1.0.0"], ["note", 3000, "C", "1.0.0"], ["note", 4000, "D", "1.0.0"], ["note", 5000, "E", "1.0.0"], ["note", 6000, "F", "1.0.0"], ["send", 7000, ["B 1.0.0 x1 @2000", "C 1.0.0 x1 @3000", "D 1.0.0 x1 @4000", "E 1.0.0 x1 @5000", "F 1.0.0 x1 @6000"]]]],
+    ["one the system told of late takes its place by time", [["note", 5000, "B", "1.0.0"], ["note", 1000, "A", "1.0.0"], ["send", 6000, ["A 1.0.0 x1 @1000", "B 1.0.0 x1 @5000"]]]],
+    ["after two weeks nobody is told", [["note", 1000, "A", "1.0.0"], ["send", 1209600999, ["A 1.0.0 x1 @1000"]], ["send", 1209601000, []]]],
+    ["a clock set back holds nothing up", [["note", 900000000, "A", "1.0.0"], ["sent", 900000500, [900000000]], ["note", 1000, "A", "1.0.0"], ["send", 2000, ["A 1.0.0 x1 @900000000"]]]]
+  ]
+}

@@ -257,7 +257,7 @@ export default page()
         props: [
           {
             name: "System.Provider",
-            type: "{ appName, params, of, children, className?, env?, theme?, prefix?, manifest?, head?, fonts?, layoutStyle?, reconnect?, wsConnect?, allDictionary? }",
+            type: "{ appName, params, of, children, className?, env?, theme?, prefix?, manifest?, head?, fonts?, layoutStyle?, reconnect?, wsConnect?, notices?, allDictionary? }",
             desc: l.trans({
               en: "The frame around your root `_layout.tsx`, filled from its `rootLayout()` stages.",
               ko: "root `_layout.tsx`를 감싸는 앱 프레임으로, 값은 `rootLayout()` 단계에서 정합니다.",
@@ -301,17 +301,17 @@ export default page()
             en: (
               <span>
                 <strong>Set the frame from the root layout.</strong> <code>.theme()</code>, <code>.fonts()</code>,{" "}
-                <code>.manifest()</code>, <code>.layoutStyle()</code>, <code>.reconnect()</code> and{" "}
-                <code>.wsConnect()</code> become <code>Provider</code>'s props, and <code>env</code> comes from{" "}
-                <code>env/env.client.ts</code>.
+                <code>.manifest()</code>, <code>.layoutStyle()</code>, <code>.reconnect()</code>,{" "}
+                <code>.wsConnect()</code> and <code>.notices()</code> become <code>Provider</code>'s props, and{" "}
+                <code>env</code> comes from <code>env/env.client.ts</code>.
               </span>
             ),
             ko: (
               <span>
                 <strong>프레임은 root layout에서 정합니다.</strong> <code>.theme()</code>, <code>.fonts()</code>,{" "}
                 <code>.manifest()</code>, <code>.layoutStyle()</code>, <code>.reconnect()</code>,{" "}
-                <code>.wsConnect()</code>가 <code>Provider</code>의 prop이 되고, <code>env</code>는{" "}
-                <code>env/env.client.ts</code>에서 옵니다.
+                <code>.wsConnect()</code>, <code>.notices()</code>가 <code>Provider</code>의 prop이 되고,{" "}
+                <code>env</code>는 <code>env/env.client.ts</code>에서 옵니다.
               </span>
             ),
           }),
@@ -408,6 +408,26 @@ export default page()
                 <code>msg.*</code> 연결, store 읽기, body 수준 portal, 자동 닫힘 타이머를 스스로 가집니다. 그래서
                 오버라이드 슬롯은 토스트가 언제 뜨고 사라질지 정하는 부분이 아니라 겉모습인 <code>Toast</code>와{" "}
                 <code>ToastItem</code>입니다.
+              </span>
+            ),
+          }),
+          l.trans({
+            en: (
+              <span>
+                <strong>Three toasts are the framework's own.</strong> <code>base.newVersion</code> and{" "}
+                <code>base.pageLoadFailed</code> ask before a reload would clear what was typed, and{" "}
+                <code>base.lineLost</code> tells of a part that waits over 5 seconds. A <code>ToastItem</code> slot
+                knows them by <code>message.key</code>; <code>.notices()</code> on the root layout sets when they
+                appear.
+              </span>
+            ),
+            ko: (
+              <span>
+                <strong>토스트 세 개는 프레임워크가 직접 띄웁니다.</strong> <code>base.newVersion</code>과{" "}
+                <code>base.pageLoadFailed</code>는 새로고침으로 입력한 내용이 사라지기 전에 묻고,{" "}
+                <code>base.lineLost</code>는 5초 넘게 기다리는 부분이 있을 때 알립니다. <code>ToastItem</code>{" "}
+                슬롯에서는 <code>message.key</code>로 구분하고, 언제 뜰지는 root layout의 <code>.notices()</code>로
+                정합니다.
               </span>
             ),
           }),

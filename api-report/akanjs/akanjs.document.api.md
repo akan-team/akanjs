@@ -89,6 +89,7 @@ export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any
     __create: (data: _DataInput) => Promise<Doc>;
     __createMany: (data: _DataInput[]) => Promise<Doc[]>;
     __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+    __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
     __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
@@ -156,6 +157,7 @@ export declare class DatabaseRegistry {
     static getDatabase<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel;
+    static getDatabases(): DatabaseModel[];
     static setScalar(refName: string, Model: DatabaseCls): void;
     static getScalar<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
@@ -168,7 +170,7 @@ export interface DefaultDocMtds<TDocument> {
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentSaveOptions): Promise<this>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<this>;
     toJSON(): DocumentModel<TDocument>;
     toObject(): DocumentModel<TDocument>;
 }
@@ -210,6 +212,7 @@ export interface DocumentIndexDescriptor {
     fields: Record<string, "text" | -1 | 1 | boolean>;
     unique?: boolean;
     where?: DocumentQuery;
+    directed?: true;
 }
 
 /** @internal */
@@ -239,10 +242,10 @@ export type DocumentQueryErrorCode = "invalidQuery" | "loaderBatchMismatch" | "u
 export declare class DocumentQueryEvaluator {
     constructor(fields?: FieldObject);
     static unevaluableReason(query: DocumentQuery | undefined): null | string;
-    static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView;
+    static rowViewOf(document: Record<string, unknown>): DocumentRowView;
     evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean;
     equalityConjuncts(query: DocumentQuery | undefined): EqualityConjunct[];
-    static keyAt(path: string, row: DocumentRowView): null | string;
+    static keyAt(path: ModelPathRef, row: DocumentRowView): null | string;
 }
 
 export type DocumentQueryHelper = ReturnType<typeof createDocumentQueryHelper>;
@@ -283,8 +286,8 @@ export interface DocumentRowView {
 
 export type DocumentSaveHook<Doc = unknown> = (this: Doc, next?: () => void, type?: CRUDEventType, previous?: Doc) => PromiseOrObject<void>;
 
-export interface DocumentSaveOptions extends DocumentTouchOptions {
-    refuseOverwrite?: boolean;
+export interface DocumentSaveOptions<Field extends string = never> extends DocumentTouchOptions {
+    refuseOverwrite?: boolean | readonly Field[];
 }
 
 export declare class DocumentSchema<Doc = unknown> {
@@ -295,7 +298,7 @@ export declare class DocumentSchema<Doc = unknown> {
     post<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePre<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePost<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
-    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "fields">): this;
+    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "directed" | "fields">): this;
     createIndex(name: string): DocumentIndexBuilder<this>;
 }
 
@@ -478,6 +481,7 @@ export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
 
 export interface GroupDay<Raw = any> {
     of: GroupDateKey<Raw>;
+    timeZone?: string;
     utcOffset?: number;
 }
 
@@ -864,7 +868,7 @@ interface ChainableHydratedMethods<TDocument> extends Omit<DefaultDocMtds<TDocum
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentSaveOptions): Promise<this>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<this>;
 }
 
 type ConstantModelCls = DocumentConstantModelRef<unknown>;
@@ -934,7 +938,7 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<DefaultDocMtds<TDocument>, 
     refresh(): Promise<Self>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): Self;
-    save(options?: DocumentSaveOptions): Promise<Self>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<Self>;
 };
 
 type HydratedDocumentWithId<TDocument> = TDocument & {
@@ -998,6 +1002,8 @@ type MergedFilterInstance<Full, LibFilters extends FilterCls[], Filter extends F
     sort: FilterSort<LibFilters, Filter>;
 };
 
+type ModelPathRef = readonly (number | string)[] | string;
+
 type ModelTypeOf<ModelCls> = ModelCls extends {
     _ModelType: infer ModelType;
 } ? ModelType : never;
@@ -1056,6 +1062,8 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
 } & {
     [K in `updateOne${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 };
+
+type SaveOptionsOf<TDocument> = DocumentSaveOptions<Exclude<keyof TDocument & string, "createdAt" | "id" | "removedAt" | "updatedAt">>;
 
 type StrictDocumentActions<T> = string extends keyof T ? T[string] extends never ? Record<never, never> : GetActionObject<T> : GetActionObject<T>;
 

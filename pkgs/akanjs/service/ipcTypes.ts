@@ -1,5 +1,5 @@
 import type { LogRecord } from "akanjs/common";
-import type { LiveChange, WsCredentialClaims } from "./predefinedAdaptor/websocket.adaptor";
+import type { LiveChange, PageCacheDrop, WsCredentialClaims } from "./predefinedAdaptor/websocket.adaptor";
 
 /** @internal */
 export type AkanChildRole = "all" | "federation" | "batch";
@@ -235,6 +235,7 @@ export type AkanIpcMessage =
    */
   | { type: "live.mark"; models: string[]; id: string }
   | { type: "ws.revoke"; claims: WsCredentialClaims; origin?: string; recheck?: boolean }
+  | { type: "pages.drop"; drop: PageCacheDrop; origin?: string }
   /** Child → gateway: every model whose changes the child wants. */
   | { type: "live.models"; models: string[]; pid?: number }
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }

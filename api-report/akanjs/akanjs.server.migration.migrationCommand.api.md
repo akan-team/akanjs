@@ -46,6 +46,7 @@ export declare const migrationActions: readonly [
     "apply",
     "verify",
     "rollback",
+    "check",
     "indexes",
     "prune-indexes"
 ];

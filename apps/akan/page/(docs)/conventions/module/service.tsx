@@ -390,6 +390,14 @@ export default page()
         example: 'const story = await this.updateStory(storyId, { status: "active" });',
       },
       {
+        name: "change<Model>(id, change)",
+        desc: l.trans({
+          en: "Saves what `change` does to the stored document. No other write to it comes in between.",
+          ko: "저장된 document에 `change`가 한 일을 저장합니다. 그 사이에 다른 쓰기가 끼어들지 않습니다.",
+        }),
+        example: "const story = await this.changeStory(storyId, (story) => story.approve());",
+      },
+      {
         name: "remove<Model>(id)",
         desc: l.trans({
           en: "Soft-removes (sets `removedAt`) through the remove hooks, then runs cascades.",
@@ -871,8 +879,7 @@ export class StoryService extends serve(db.story, ({ service }) => ({
   actionLogService: service<srv.ActionLogService>(),
 })) {
   async approve(storyId: string) {
-    const story = await this.storyModel.getStory(storyId);
-    return await story.approve().save();
+    return await this.changeStory(storyId, (story) => story.approve());
   }
 }`}
             />
@@ -919,14 +926,15 @@ export class StoryService extends serve(db.story, ({ service }) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Methods stay short.</strong> Load, call a chain method, then{" "}
-                      <code>return await ….save()</code>.
+                      <strong>Methods stay short.</strong> <code>change&lt;Model&gt;</code> loads the document, runs a
+                      chain method and saves. Of two requests at once, the second one's checks see what the first saved.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>method는 짧게 둡니다.</strong> 불러오고, chain method를 부르고,{" "}
-                      <code>return await ….save()</code>로 끝냅니다.
+                      <strong>method는 짧게 둡니다.</strong> <code>change&lt;Model&gt;</code>은 document를 불러와 chain
+                      method를 실행하고 저장합니다. 두 요청이 동시에 오면, 두 번째 요청의 검사는 첫 번째가 저장한 값을
+                      봅니다.
                     </span>
                   ),
                 })}
@@ -1699,12 +1707,8 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
 })) {
   async transferPoint(fromId: string, toId: string, amount: number) {
     return await this.transaction(async () => {
-      const [from, to] = await Promise.all([
-        this.walletModel.getWallet(fromId),
-        this.walletModel.getWallet(toId),
-      ]);
-      await from.withdraw(amount).save();
-      await to.deposit(amount).save();
+      const from = await this.changeWallet(fromId, (wallet) => wallet.withdraw(amount));
+      await this.changeWallet(toId, (wallet) => wallet.deposit(amount));
       await this.afterCommit(() => this.notiService.sendTransfer(fromId, toId, amount));
       return from;
     });
@@ -1750,6 +1754,26 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       있습니다. 다른 요청의 쓰기는 transaction이 끝날 때까지 기다리고, 다른 요청의 읽기는 기다리지 않고
                       마지막 commit을 봅니다. 그러니 짧게 끝내고, 안에서 네트워크를 기다리지 말고, 밖에서 시작한 쓰기를
                       안에서 await하지 마세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A row you only read can still change.</strong> On Postgres another request may write it
+                      before you save, and your save, made from the old value, undoes that.{" "}
+                      <code>change&lt;Model&gt;</code> holds the row until the transaction ends;{" "}
+                      <code className="wrap-anywhere">refuseOverwrite</code> throws, and the transaction rolls back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>읽기만 한 행은 아직 바뀔 수 있습니다.</strong> Postgres에서는 저장하기 전에 다른 요청이 그
+                      행을 쓸 수 있고, 옛 값으로 만든 저장이 그 쓰기를 되돌립니다. <code>change&lt;Model&gt;</code>은
+                      transaction이 끝날 때까지 그 행을 잡아 두고,{" "}
+                      <code className="wrap-anywhere">refuseOverwrite</code>는 에러를 던져 transaction을 rollback합니다.
                     </span>
                   ),
                 })}

@@ -2,6 +2,7 @@ import "../test/registerDom";
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { installMockHost } from "@akanjs/native/core/testing";
 import { Component, type ReactNode } from "react";
+import * as ReactDOM from "react-dom/client";
 import { until } from "../test/until";
 import type { CsrRouteContext, CsrRouteModuleEntry } from "./CsrRouteTable";
 import { lazy } from "./lazy";
@@ -19,10 +20,12 @@ const reports: Record<string, unknown>[] = [];
 const loadedAgainAt: string[] = [];
 const failedFetches: Record<string, unknown>[] = [];
 const restorers: (() => void)[] = [];
+const { createRoot } = ReactDOM;
 let navigation: { type: string; serverTiming: { name: string; description: string }[] };
 let client: typeof import("akanjs/client");
 let CSR: typeof import("../ui/System/CSR").CSR;
 let bootCsr: typeof import("./bootCsr").bootCsr;
+let CsrPageErrors: typeof import("./CsrPageErrors").CsrPageErrors;
 
 class ResourceObserver {
   observe() {}
@@ -54,10 +57,35 @@ beforeAll(async () => {
   } as never);
   ({ CSR } = await import("../ui/System/CSR"));
   ({ bootCsr } = await import("./bootCsr"));
+  ({ CsrPageErrors } = await import("./CsrPageErrors"));
 });
+
+//? A tab left open goes on: its page fails once more as the next test moves, and tells the reporter of that test.
+const closeTabsAtEnd = () => {
+  const roots: ReactDOM.Root[] = [];
+  const heard: Parameters<typeof window.addEventListener>[] = [];
+  const listen = window.addEventListener.bind(window);
+  const spies = [
+    spyOn(ReactDOM, "createRoot").mockImplementation((...args) => {
+      const root = createRoot(...args);
+      roots.push(root);
+      return root;
+    }),
+    spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof window.addEventListener>) => {
+      heard.push(args);
+      listen(...args);
+    }),
+  ];
+  restorers.push(() => {
+    for (const root of roots) root.unmount();
+    for (const args of heard) window.removeEventListener(...args);
+    for (const spy of spies) spy.mockRestore();
+  });
+};
 
 beforeEach(() => {
   sessionStorage.clear();
+  closeTabsAtEnd();
   navigation = { type: "navigate", serverTiming: [] };
   const spies = [
     spyOn(window.location, "reload").mockImplementation(() => void loadedAgainAt.push(window.location.pathname)),
@@ -223,6 +251,81 @@ describe("a CSR tab open over a deploy", () => {
     await shows(notice);
     await settle();
     expect([probed, loadedAgainAt]).toEqual([[], []]);
+  });
+});
+
+describe("an app whose package was upgraded while it runs", () => {
+  const webkitGone = () => new TypeError("Importing a module script failed.");
+  const replacedNotice = "base.appReplaced";
+  const restart = () => document.querySelector<HTMLButtonElement>("[data-page-type=current] [role=alert] button");
+  const install = (replacedBy?: { version: string; build: number }, boot: Record<string, unknown> = {}) => {
+    const relaunched: string[] = [];
+    const info = { id: "dev.test", name: "Test", version: "1.0.0", build: 1, packagedAs: "deb" };
+    installMockHost({
+      platform: "linux",
+      plugins: {
+        app: {
+          methods: { getInfo: () => ({ ...info, replacedBy }), relaunch: () => void relaunched.push("relaunch") },
+        },
+      },
+    });
+    Object.assign((globalThis as { __AKAN_NATIVE__?: object }).__AKAN_NATIVE__ ?? {}, { app: info, ...boot });
+    return relaunched;
+  };
+  const next = { version: "1.1.0", build: 1 };
+
+  test("says so in place of a page whose script it took, and restarts the app from there", async () => {
+    const relaunched = install(next);
+    await openTab({ "./board.tsx": missing("board-old", [], webkitGone) }, "/en/board");
+    await shows(replacedNotice);
+    expect(restart()?.textContent).toBe("base.restartApp");
+    expect([relaunched, loadedAgainAt]).toEqual([[], []]);
+    restart()?.click();
+    await until(() => relaunched.length > 0, 3_000, 10);
+    expect([relaunched, loadedAgainAt]).toEqual([["relaunch"], []]);
+  });
+
+  test("asks before it restarts for a piece the page on screen loads late, once for that page", async () => {
+    const relaunched = install(next);
+    const answersGiven = [false, true];
+    const asked: string[] = [];
+    const confirm = spyOn(window, "confirm").mockImplementation((text) => {
+      asked.push(String(text));
+      return answersGiven.shift() ?? false;
+    });
+    restorers.push(() => confirm.mockRestore());
+    const fail = () => window.dispatchEvent(new ErrorEvent("error", { error: webkitGone() }));
+    await openTab({ "./board.tsx": drawing("board") }, "/en/board");
+    fail();
+    await until(() => asked.length === 1, 3_000, 10);
+    fail();
+    await settle();
+    expect([asked, relaunched]).toEqual([[replacedNotice], []]);
+
+    client.router.push("/home");
+    await shows("home");
+    fail();
+    await until(() => relaunched.length > 0, 3_000, 10);
+    expect(asked).toEqual([replacedNotice, replacedNotice]);
+  });
+
+  test("restarts an app nobody attends without a question", async () => {
+    const relaunched = install(next, { unattended: true });
+    await openTab({ "./board.tsx": missing("board-old", [], webkitGone) }, "/en/board");
+    await until(() => relaunched.length > 0, 3_000, 10);
+    expect(loadedAgainAt).toEqual([]);
+  });
+
+  test("keeps the plain notice while the app's own files are the ones it started with", async () => {
+    const relaunched = install();
+    const told = spyOn(CsrPageErrors, "shown");
+    restorers.push(() => told.mockRestore());
+    await openTab({ "./board.tsx": missing("board-old", [], webkitGone) }, "/en/board");
+    await shows(notice);
+    //? React runs this effect after the notice is on screen: left out, the next test's page reports it as its own.
+    await until(() => told.mock.calls.length > 0, 3_000, 10);
+    expect(restart()?.textContent).toBe("base.retry");
+    expect([relaunched, loadedAgainAt]).toEqual([[], []]);
   });
 });
 

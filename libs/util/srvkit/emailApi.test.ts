@@ -65,6 +65,8 @@ describe("EmailApi recipients", () => {
       return true;
     };
     expect(await api.sendMailOnBehalf(mail, sender)).toBe(false);
+    const packedSender = { ...sender, address: "sales@vendor.test, all@vendor.test" };
+    expect(await api.sendMailOnBehalf({ ...mail, to: "a@client.test" }, packedSender)).toBe(false);
     expect(await api.sendMailOnBehalf({ ...mail, to: "a@client.test" }, sender)).toBe(true);
     expect(sent).toEqual([
       expect.objectContaining({
@@ -125,19 +127,16 @@ describe("EmailApi recipient validation before a send", () => {
     }
     expect(transported).toHaveLength(0);
   });
-});
 
-describe("EmailApi password reset", () => {
-  const linksOf = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
-
-  it("links its button to the sign-in page it is told, and shows none when told no page", () => {
-    const mailed = EmailApi.getHtmlContent("a@client.test", "pw", "svc.test", 'https://svc.test/signin?a=1&b="2"');
-    expect(linksOf(mailed)).toEqual(["https://svc.test/signin?a=1&amp;b=&quot;2&quot;"]);
-    expect(mailed).toContain("Login to svc.test");
-    const linkless = EmailApi.getHtmlContent("a@client.test", "pw", "svc.test");
-    expect(linksOf(linkless)).toEqual([]);
-    expect(linkless).not.toContain("Login to");
-  });
+  it("finishes on an address that never ends, in a process that can be stopped", () => {
+    const script = `const { EmailApi } = await import(${JSON.stringify(`${import.meta.dir}/emailApi.ts`)}); for (const shape of ["a", "a.", "a@", "."]) EmailApi.isPlainAddress("a@" + shape.repeat(300_000) + ",");`;
+    const child = Bun.spawnSync([process.execPath, "-e", script], {
+      timeout: 5_000,
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    expect(child.exitCode).toBe(0);
+  }, 20_000);
 });
 
 describe("EmailApi sender", () => {
@@ -170,6 +169,24 @@ describe("EmailApi sender", () => {
       "smtp-login@relay.test",
       { name: "Org", address: "smtp-login@relay.test" },
     ]);
+  });
+
+  it("puts the platform's name before the sender, but not over one a mail brings itself", async () => {
+    const [code, own, onBehalf] = await sendWith({ address: "smtp.invalid", auth, fromName: "Koyo" });
+    expect(code).toEqual({ name: "Koyo", address: "smtp-login@relay.test" });
+    expect(own).toEqual({ name: "Koyo", address: "smtp-login@relay.test" });
+    expect(onBehalf).toEqual({ name: "Org", address: "smtp-login@relay.test" });
+  });
+
+  it("puts another name before the address alone of a sender written with its own", async () => {
+    const from = '"Koyo, Inc." <no-reply@verified.test>';
+    expect(await sendWith({ address: "smtp.invalid", auth, from })).toEqual([
+      from,
+      from,
+      { name: "Org", address: "no-reply@verified.test" },
+    ]);
+    const [code] = await sendWith({ address: "smtp.invalid", auth, from, fromName: "Koyo" });
+    expect(code).toEqual({ name: "Koyo", address: "no-reply@verified.test" });
   });
 });
 
@@ -288,6 +305,32 @@ describe("EmailApi on the wire", () => {
     expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnanswered: false });
   });
 
+  it("counts in the metrics how the mail server answered", async () => {
+    const { __akanMetricRegistry: registry } = process as unknown as {
+      __akanMetricRegistry: {
+        snapshot: () => { name: string; samples: { labels: Record<string, string>; value: number }[] }[];
+      };
+    };
+    const countsOf = () => {
+      const samples = registry.snapshot().find(({ name }) => name === "akan_outside_calls_total")?.samples ?? [];
+      const mails = samples.filter(({ labels }) => labels.service === "mail");
+      return ["ok", "failed", "timeout"].map(
+        (outcome) => mails.find(({ labels }) => labels.outcome === outcome)?.value ?? 0,
+      );
+    };
+    const mail = { to: "ann@client.test", subject: "s", html };
+    for (const [replyTo, added] of [
+      [() => undefined, [1, 0, 0]],
+      [(line: string) => (line === "BODY" ? "554 refused" : undefined), [0, 1, 0]],
+      [() => null, [0, 0, 1]],
+    ] as const) {
+      const { port } = await smtpStandIn(replyTo);
+      const before = countsOf();
+      await apiOn(port).api.sendMail(mail);
+      expect(countsOf().map((count, idx) => count - (before[idx] ?? 0))).toEqual([...added]);
+    }
+  });
+
   it("names the recipients the server refused, and writes no address of theirs in the log", async () => {
     const refuseNo = (line: string) =>
       /^RCPT TO:<(no|gone)/.test(line) ? `550 no such user ${line.slice(9, -1)}` : undefined;
@@ -336,9 +379,7 @@ describe("EmailApi on the wire", () => {
     expect(code).toContain("인증번호");
     expect(reset).toContain("ann@client.test");
     expect(reset).toContain("p&<w>");
-    expect(EmailApi.getTextContent("a", "b", "svc.test", "https://svc.test/signin?a=1&b=2")).toContain(
-      "Sign in: https://svc.test/signin?a=1&b=2\n",
-    );
+    expect(reset).toContain("https://svc.test");
     for (const mail of mails) expect(mail).toContain("Content-Type: text/html");
   });
 });

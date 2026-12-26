@@ -1,10 +1,10 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
-import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { KeptFiles } from "./keptFiles";
 import { ModuleParts } from "./moduleParts";
+import { ModuleRecord, type ModuleStatement } from "./moduleRecord";
 import {
   hasModuleExt,
   resolveFileCandidate,
@@ -26,7 +26,7 @@ export interface BarrelImportsPluginOptions {
   pipeAfter?: (source: string, args: { path: string }) => string | Promise<string | null> | null;
   /** Barrels the bundle leaves external: a rewritten import would inline the modules the import map already serves. */
   external?: readonly string[];
-  /** The barrels to rewrite, instead of the app config's `barrelImports`: a CSR bundle's, which narrows no object or package barrel by member. */
+  /** The barrels to rewrite, instead of the app config's `barrelImports`: a CSR bundle's, which narrows no package barrel by member. */
   barrels?: readonly string[];
   /** What `akanjs/ui/modelRuntime` holds instead of its empty source, in a build loading only the page runtime. */
   modelRuntime?: string;
@@ -64,7 +64,7 @@ export const barrelImportsPlugins = async (
     ...(route ? { packageRoot: app.workspace.workspaceRoot } : {}),
   });
   const resolve = ObjectMemberImports.resolverOf(resolvePackage);
-  const objects = route ? new ObjectMemberImports({ resolve, barrels: { names: barrels, analyzer } }) : null;
+  const objects = new ObjectMemberImports({ resolve, barrels: { names: barrels, analyzer } });
 
   const rewrite = async (
     routed: string,
@@ -73,13 +73,14 @@ export const barrelImportsPlugins = async (
   ): Promise<PartSource> => {
     let source = routed;
     if (!macroHost) {
-      const rewritten =
-        barrels.length > 0
-          ? await rewriteBarrelImports(source, barrels, analyzer, { perModule, reexports: route })
-          : null;
-      if (rewritten !== null) source = rewritten;
-      const narrowed = await objects?.rewrite(source, realPath);
-      if (narrowed?.contents) source = narrowed.contents;
+      const throughBarrels = async (text: string) =>
+        (barrels.length > 0
+          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, reexports: route })
+          : null) ?? text;
+      source = await throughBarrels(source);
+      const narrowed = await objects.rewrite(source, realPath);
+      //? An object takes a member from a barrel too, and the import written for it then names that whole barrel.
+      if (narrowed?.contents) source = await throughBarrels(narrowed.contents);
     }
 
     if (pipeAfter) {
@@ -301,7 +302,9 @@ export const rewriteBarrelImports = async (
 ): Promise<string | null> => {
   // Sound pre-filter before the costly parse: a static import cannot name a specifier absent from the text.
   if (!barrels.some((barrel) => source.includes(barrel))) return null;
-  const statements = findImportStatements(importsHead(source, barrels), reexports);
+  const statements = ModuleRecord.of("barrel-imports.tsx", importsHead(source, barrels)).statements.filter(
+    ({ kind, specifier }) => barrels.includes(specifier) && (kind === "import" || reexports),
+  );
   if (statements.length === 0) return null;
 
   // Walk import statements in reverse so replacements don't shift earlier ranges.
@@ -310,8 +313,7 @@ export const rewriteBarrelImports = async (
   for (let i = statements.length - 1; i >= 0; i--) {
     const stmt = statements[i];
     if (!stmt) continue;
-    if (!barrels.includes(stmt.specifier)) continue;
-    const names = valueNamesOf(stmt.clause);
+    const names = valueNamesOf(stmt);
     if (names.length > 0) onImport?.(stmt.specifier, names);
     const map = await analyzer.analyze(stmt.specifier);
     if (!map || map.size === 0) continue;
@@ -326,106 +328,30 @@ export const rewriteBarrelImports = async (
   return changed ? out : null;
 };
 
-interface ParsedClause {
-  defaultImport?: string;
-  namespaceImport?: string;
-  named?: NamedItem[];
-  typeOnly: boolean;
-}
+const hasQuotedName = ({ names }: ModuleStatement) => !!names?.some(({ isQuoted }) => isQuoted);
 
-interface ImportStatement {
-  kind: "import" | "export";
-  start: number;
-  end: number;
-  clause: ParsedClause | null;
-  specifier: string;
-}
-
-const findImportStatements = (source: string, reexports: boolean): ImportStatement[] => {
-  const statements: ImportStatement[] = [];
-  // `setParentNodes: false` holds only while nothing reads `node.parent` and positions use `getStart(sourceFile)`.
-  const sourceFile = parseSourceWithoutParents("barrel-imports.tsx", source, ts.ScriptKind.TSX);
-  for (const statement of sourceFile.statements) {
-    if (reexports && ts.isExportDeclaration(statement)) {
-      const exportClause = statement.exportClause;
-      if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      if (!exportClause || !ts.isNamedExports(exportClause)) continue;
-      statements.push({
-        kind: "export",
-        start: statement.getStart(sourceFile),
-        end: statement.end,
-        clause: exportClauseOf(statement.isTypeOnly, exportClause),
-        specifier: statement.moduleSpecifier.text,
-      });
-      continue;
-    }
-    if (!ts.isImportDeclaration(statement)) continue;
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const importClause = statement.importClause;
-    if (!importClause) continue;
-    statements.push({
-      kind: "import",
-      start: statement.getStart(sourceFile),
-      end: statement.end,
-      clause: clauseOf(importClause),
-      specifier: statement.moduleSpecifier.text,
-    });
-  }
-  return statements;
-};
-
-const exportClauseOf = (typeOnly: boolean, exportClause: ts.NamedExports): ParsedClause | null => {
-  const named: NamedItem[] = [];
-  for (const element of exportClause.elements) {
-    const imported = element.propertyName ?? element.name;
-    if (!ts.isIdentifier(imported) || !ts.isIdentifier(element.name)) return null;
-    named.push({ imported: imported.text, local: element.name.text, isType: element.isTypeOnly });
-  }
-  return { named, typeOnly };
-};
-
-const clauseOf = (importClause: ts.ImportClause): ParsedClause | null => {
-  const parsed: ParsedClause = { typeOnly: importClause.phaseModifier === ts.SyntaxKind.TypeKeyword };
-  if (importClause.name) parsed.defaultImport = importClause.name.text;
-  const bindings = importClause.namedBindings;
-  if (!bindings) return parsed;
-  if (ts.isNamespaceImport(bindings)) return { ...parsed, namespaceImport: bindings.name.text };
-  const named: NamedItem[] = [];
-  for (const element of bindings.elements) {
-    if (element.propertyName && !ts.isIdentifier(element.propertyName)) return null;
-    named.push({
-      imported: (element.propertyName ?? element.name).text,
-      local: element.name.text,
-      isType: element.isTypeOnly,
-    });
-  }
-  return { ...parsed, named };
-};
-
-const valueNamesOf = (clause: ParsedClause | null): string[] => {
-  if (!clause || clause.namespaceImport || clause.typeOnly) return [];
-  return (clause.named ?? []).filter((item) => !item.isType).map((item) => item.imported);
+const valueNamesOf = (statement: ModuleStatement): string[] => {
+  if (statement.namespace || statement.isType || hasQuotedName(statement)) return [];
+  return (statement.names ?? []).filter((item) => !item.isType).map((item) => item.imported);
 };
 
 const rewriteSingleStatement = (
-  stmt: ImportStatement,
+  stmt: ModuleStatement,
   map: BarrelExportMap,
   specifierOf: (subpath: string) => string,
   perModule: boolean,
 ): string[] | null => {
-  const { clause } = stmt;
-  if (!clause) return null;
+  const { kind, names, default: defaultImport } = stmt;
   // Namespace imports need the whole barrel — cannot rewrite safely.
-  if (clause.namespaceImport) return null;
+  if (stmt.namespace || hasQuotedName(stmt)) return null;
   // Pure type imports are erased at build; leave them alone.
-  if (clause.typeOnly && !clause.defaultImport) return null;
-  if (!clause.named?.length) return null;
+  if (stmt.isType && !defaultImport) return null;
+  if (!names?.length) return null;
 
-  const { kind } = stmt;
   const remaining: NamedItem[] = [];
   const rewrites = new Map<string, NamedItem[]>();
   const namespaceLines: string[] = [];
-  for (const item of clause.named) {
+  for (const item of names) {
     if (item.isType) {
       remaining.push(item);
       continue;
@@ -447,13 +373,13 @@ const rewriteSingleStatement = (
   if (rewrites.size === 0 && namespaceLines.length === 0) return null;
 
   //? An app or lib client barrel's import-time side effects are its client runtime and store, not its module UI.
-  const lines = (StoreBootstrap.ofClientBarrel(stmt.specifier, map, valueNamesOf(clause), { perModule }) ?? []).map(
+  const lines = (StoreBootstrap.ofClientBarrel(stmt.specifier, map, valueNamesOf(stmt), { perModule }) ?? []).map(
     (specifier) => `import ${JSON.stringify(specifierOf(specifier))};`,
   );
 
-  if (clause.defaultImport || remaining.length > 0) {
+  if (defaultImport || remaining.length > 0) {
     const parts: string[] = [];
-    if (clause.defaultImport) parts.push(clause.defaultImport);
+    if (defaultImport) parts.push(defaultImport);
     if (remaining.length > 0) parts.push(`{ ${remaining.map(serializeNamedItem).join(", ")} }`);
     lines.push(`${kind} ${parts.join(", ")} from "${stmt.specifier}";`);
   }

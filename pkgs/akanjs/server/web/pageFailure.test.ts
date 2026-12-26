@@ -89,7 +89,7 @@ describe("a page that answers 5xx", () => {
       await RequestTrace.run(document, () =>
         context.errorPageResponse(req, "/en/orders/7", failures[0], "/:lang/orders/:orderId"),
       ),
-      RequestTrace.run(payload, () => context.rscErrorResponse(req, "__rsc", failures[1], "unmatched")),
+      RequestTrace.run(payload, () => context.rscErrorResponse(req, "__rsc", failures[1], { route: "unmatched" })),
     ];
     await ErrorReporting.flush();
 

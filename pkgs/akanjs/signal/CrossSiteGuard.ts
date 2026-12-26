@@ -1,6 +1,7 @@
 import { hostFromRequest, isJsonContentType, Logger } from "akanjs/common";
 import { liveReadHeader } from "../common/websocketContract";
 import { Exception } from "./exception";
+import { HttpPeer } from "./httpPeer";
 
 export interface CrossSiteOption {
   /** Besides the serving origin; the native shell origins are always allowed. */
@@ -64,6 +65,8 @@ export class CrossSiteGuard {
   //? so a session the browser attached can never answer for the call, also where the endpoint's guards ask for one.
   static leaveSession(req: Request) {
     req.headers.delete("cookie");
+    //? `cookies` of a rebuilt request are those of the one Bun dispatched.
+    HttpPeer.sourceOf(req).headers.delete("cookie");
   }
 
   static isFromOwnHost(req: Request, url: URL): boolean {

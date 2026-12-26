@@ -6,11 +6,12 @@ import { createBrowserDirnamePlugin } from "./browserDirnamePlugin";
 
 const makeTempRoot = tempDirs("akan-devkit-browser-dirname-");
 
-const build = async (entry: string) => {
+const build = async (entry: string, define: Record<string, string> = {}) => {
   const result = await Bun.build({
     entrypoints: [entry],
     target: "browser",
     minify: true,
+    define,
     plugins: [createBrowserDirnamePlugin()],
   });
   expect(result.success).toBe(true);
@@ -65,6 +66,25 @@ describe("createBrowserDirnamePlugin", () => {
 
     expect(output).toContain('"own-binding"');
     expect(output).not.toContain("/node_modules/owndep");
+  });
+
+  test("leaves the bundle's NODE_ENV to the bundle", async () => {
+    const root = await makeTempRoot();
+    await writeText(
+      path.join(root, "node_modules/modedep/package.json"),
+      '{ "name": "modedep", "main": "index.js" }\n',
+    );
+    await writeText(
+      path.join(root, "node_modules/modedep/index.js"),
+      'exports.mode = process.env.NODE_ENV === "production" ? "for-users" : "for-developers";\nexports.dir = __dirname;\n',
+    );
+    const entry = path.join(root, "entry.ts");
+    await writeText(entry, 'import modedep from "modedep";\nconsole.info(modedep);\n');
+
+    const output = await build(entry, { "process.env.NODE_ENV": '"production"' });
+
+    expect(output).toContain('"for-users"');
+    expect(output).not.toContain('"for-developers"');
   });
 
   //? `define` would leak here: Bun applies it to the server modules a macro runs, which then read `/`.
