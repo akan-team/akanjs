@@ -390,6 +390,8 @@ export class MemoEndpoint extends endpoint(srv.memo, ({ mutation }) => ({
       `${starred}/*\n export * from "@vendor/admin";\n*/\n`,
       `${starred}export const sample = 'export * from "@vendor/admin"';\n`,
       `export /* every guard */ * from "@libs/util/srvkit";\n`,
+      `export // every guard\n  * from "@libs/util/srvkit";\n`,
+      `${starred}export ${"/* a row of comments */".repeat(64)} const sample = 1;\n`,
     ])
       expect([text, guardsOf(graphOf(text))]).toEqual([text, ["guard:libs/util:Admin"]]);
     for (const ambiguous of [

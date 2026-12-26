@@ -74,7 +74,7 @@ const aliasPattern = /^@(apps|libs)\/([^/]+)/;
 const maxMapDepth = 4;
 //? ES2022 lets an import name be any string (`import { "is(admin" as IsAdmin }`), which no declaration can carry.
 const identifierPattern = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
-const starExportPattern = /export\s*(?:\/\*[^]*?\*\/\s*)*\*/;
+const starExportPattern = /export\s*[*/]/;
 const facetEntryPattern = new RegExp(
   `^((?:apps|libs)/[^/]+/(${barrelFacetDirs.map(escapeRegExp).join("|")}))/([^/]+)(?:/(.+))?$`,
 );
