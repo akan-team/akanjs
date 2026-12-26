@@ -216,7 +216,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const isSentOn = kind === "replace" && !isPressed && !laysUnder;
       const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.ofLink(cancelled) } : {}) };
       const made = runForwardNavigation(inPlaceOf(cancelled ?? waiting), href, options, replaced);
-      if (!cancelled && pendingNavigation.current && isRedirectMove(options))
+      const isLedOn = !cancelled || sentByRedirect.has(cancelled);
+      if (isLedOn && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);
       return made;

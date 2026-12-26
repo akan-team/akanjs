@@ -274,6 +274,20 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 1, does: "back" },
     ],
   },
+  "a back from a page that redirected twice": {
+    opensOn: "/d",
+    pages: [
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "stack", sends: { by: "guard", how: "redirect", to: "/d", ms: 153 } },
+      { name: "d", transition: "stack", sends: { by: "render", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", drawMs: 300 },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: 1, does: "link", to: "/c" },
+      { after: 700, does: "back" },
+    ],
+  },
   "a tab pressed after a page that waits for a slide to end": {
     opensOn: "/c",
     pages: [
