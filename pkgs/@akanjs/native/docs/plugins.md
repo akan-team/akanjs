@@ -349,6 +349,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 닫는 버튼이 없는 화면이라 셸이 얹는다. iOS 26의 `UIButton(type: .close)`은 바탕 없는 흰 X라서 흰 종이 위에서 보이지 않는다.
     - UPC-A만 원하면 스캐너는 모든 EAN-13을 찾으므로 0으로 시작하지 않는 것은 넘긴다.
     - 손전등은 없다. 이 화면에 켜는 API가 없다.
+  - 두 메서드는 manifest `optional`이고 `desktop`에는 macOS만 있다. akanjs는 목록의 모든 플러그인을 모든 플랫폼에서 허용하므로, 아니면 `permissions: ["barcode"]`만 쓰는 Android 앱도 지문(`nativeApi`)이 바뀌어 스토어의 앱이 웹 업데이트를 받지 못한다. 그래서 페이지는 부르기 전에 `isSupported`를 묻는다.
   - `read`는 권한이 필요 없다. iOS 매니페스트의 카메라 문구는 스토어의 업로드 검사 때문에 있고, 두 플러그인의 문구가 다르면 빌드가 멈추므로 `camera`와 같다. 앱의 문구와 `CAMERA`는 `permissions: ["barcode"]`가 넣는다.
 - **녹음·녹화**: 웹 표준(getUserMedia, MediaRecorder)을 쓰고, S6과 C8로 권한을 연결한다.
 

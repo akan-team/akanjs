@@ -70,6 +70,25 @@ describe("what the page is told a phone can do (PL-4)", () => {
     expect(fingerprint({ methods: [...methods, "later"] }).hash).not.toBe(before.hash);
   });
 
+  //? `permissions: ["barcode"]` named no plugin in 4.0.2, and akanjs grants every plugin of the list on every platform.
+  test("the barcode plugin changes nothing where it has no part, so those apps still take web updates", async () => {
+    const project = await loadProject(join(ROOT, "examples/sample"));
+    const fingerprint = (platform: "ios" | "android" | "macos" | "windows" | "linux", ids: string[]) => {
+      const plugins = resolvePlugins(ROOT, ids);
+      const config = {
+        ...project.config,
+        capabilities: [{ identifier: "app", permissions: ids.map((id) => `${id}:default`) }],
+      };
+      return makeBoot(config, platform, pluginDecls(plugins, platform), false, { ...project, config, plugins })
+        .nativeApi;
+    };
+    const changed = (["ios", "android", "macos", "windows", "linux"] as const).filter(
+      (platform) =>
+        fingerprint(platform, ["app", "preferences", "barcode"]) !== fingerprint(platform, ["app", "preferences"]),
+    );
+    expect(changed).toEqual(["ios", "macos"]);
+  });
+
   test("a permission type lists every state Android answers with", () => {
     const shell = readFileSync(join(ROOT, "native/android/src/com/akanjs/runtime/AkanNativePlugin.kt"), "utf8");
     const named = /object AkanNativePermission \{([^}]*)\}/.exec(shell)?.[1] ?? "";

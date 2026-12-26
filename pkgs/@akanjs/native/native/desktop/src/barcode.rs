@@ -1,30 +1,15 @@
 //! Barcodes in a picture on macOS, for the barcode plugin: Vision, called with `msg_send!`.
 //!   barcode.read {picture, symbologies} → {"codes": [{"symbology", "value"}]}
 //! `picture` is base64, the names are Vision's own (plugins/barcode/src/desktop.ts turns them into the plugin's).
-//!
-//! Vision is loaded by the first of these ops, not linked: an app without the plugin carries none of it.
 
 use objc2::{
   msg_send,
   rc::{autoreleasepool, Retained},
-  runtime::{AnyClass, AnyObject, Bool},
+  runtime::{AnyObject, Bool},
   AllocAnyThread,
 };
 use objc2_foundation::{NSArray, NSData, NSDataBase64DecodingOptions, NSDictionary, NSError, NSString};
-use std::ffi::CStr;
-
-use crate::json;
-
-fn class(name: &CStr) -> Result<&'static AnyClass, String> {
-  let class = AnyClass::get(name).or_else(|| {
-    let bundle_class = AnyClass::get(c"NSBundle")?;
-    let path = NSString::from_str("/System/Library/Frameworks/Vision.framework");
-    let bundle: Option<Retained<AnyObject>> = unsafe { msg_send![bundle_class, bundleWithPath: &*path] };
-    let _: Bool = unsafe { msg_send![&*bundle?, load] };
-    AnyClass::get(name)
-  });
-  class.ok_or_else(|| "INTERNAL: Vision cannot be loaded".into())
-}
+use crate::{frameworks::class, json};
 
 fn failed(error: Option<Retained<NSError>>) -> String {
   let why = error.map(|e| e.localizedDescription().to_string()).unwrap_or_default();
@@ -45,10 +30,10 @@ fn read(json_text: &str) -> Result<String, String> {
   let mut error: Option<Retained<NSError>> = None;
   // Safety: the documented types of Vision's methods; `results` are VNBarcodeObservation after a barcode request.
   unsafe {
-    let request: Retained<AnyObject> = msg_send![class(c"VNDetectBarcodesRequest")?, new];
+    let request: Retained<AnyObject> = msg_send![class(c"VNDetectBarcodesRequest", "Vision")?, new];
     let _: () = msg_send![&*request, setSymbologies: &*NSArray::from_retained_slice(&names)];
     let handler: Retained<AnyObject> = msg_send![
-      msg_send![class(c"VNImageRequestHandler")?, alloc],
+      msg_send![class(c"VNImageRequestHandler", "Vision")?, alloc],
       initWithData: &*picture,
       options: &*NSDictionary::<NSString, AnyObject>::new()
     ];

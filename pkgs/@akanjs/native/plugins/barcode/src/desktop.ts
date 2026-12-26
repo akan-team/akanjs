@@ -1,5 +1,4 @@
-// Desktop: Vision on macOS, through the shell (native/desktop/src/barcode.rs). Windows and Linux are refused in the
-// manifest.
+// macOS alone (the manifest): Vision, through the shell (native/desktop/src/barcode.rs).
 import { checkBase64, checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";

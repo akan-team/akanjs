@@ -93,9 +93,8 @@ describe("barcode", () => {
     const plugin = { spec: "barcode", dir: `${import.meta.dir}/..`, manifest: manifest as never };
     expect(pluginDecls([plugin], "ios")).toEqual({ barcode: { methods: ["read", "scan"], events: [] } });
     expect(pluginDecls([plugin], "macos")).toEqual({ barcode: { methods: ["read"], events: [] } });
-    for (const platform of ["windows", "linux"] as const)
-      expect(pluginDecls([plugin], platform)).toEqual({ barcode: { methods: [], events: [] } });
-    expect(pluginDecls([plugin], "android")).toEqual({});
+    for (const platform of ["android", "windows", "linux"] as const)
+      expect(pluginDecls([plugin], platform)).toEqual({});
     host = installMockHost({ platform: "web", plugins: {} });
     expect(barcode.isSupported("read")).toBe(false);
     const answer = barcode.read({ picture: "aGk=", formats: ["qr_code"] });

@@ -2,13 +2,12 @@
   "id": "barcode",
   "apiVersion": 1,
   "methods": ["read", "scan"],
+  "optional": ["read", "scan"],
   "events": [],
   "codegen": true,
   "web": null,
   "desktop": {
-    "module": "./src/desktop.ts",
-    "methods": ["read"],
-    "unsupported": { "windows": ["read"], "linux": ["read"] }
+    "macos": { "module": "./src/desktop.ts", "methods": ["read"] }
   },
   "ios": {
     "sources": ["ios/*.swift"],
