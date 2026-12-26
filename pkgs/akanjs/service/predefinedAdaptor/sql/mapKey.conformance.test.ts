@@ -105,7 +105,11 @@ const keys = [
   ".",
   "me@akanjs.com",
   '1.5" [new]?',
+  '\\"',
+  "\\u0022",
+  "\u0001",
 ];
+const awkward = ['k"q', "a\\b", "a\nb", '\\"'];
 
 const describeDriver = (kind: SqlDriverKind) => {
   describe(`any key in a path to a Map (${kind})`, () => {
@@ -192,6 +196,59 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(await foundBy({ title, [`ballot.votes.${key}`]: 10 } as DocumentQuery)).toEqual([upsertedId as string]);
       },
     );
+
+    test.each(awkward)("%j is written, and left alone, where a plain key is", async (key) => {
+      const [none, held] = [null, { amount: 1, byDay: { k: 1 } }];
+      const cases: [data: Record<string, unknown>, update: Record<string, unknown>][] = [
+        [{ votes: { x: 1 } }, { "votes.k": 1, "votes.x": u.unset(), "names.k": "n", "teams.k": u.push("a") }],
+        [
+          { votes: none, ballot: none },
+          { "votes.k": u.max(2), "ballot.votes.k": 1 },
+        ],
+        [{ teams: none }, { "teams.k": u.pull("a") }],
+        [{ teams: { x: ["a"] } }, { "teams.k": u.pull("a"), "teams.x": u.pull("a") }],
+        [{}, { "teams.k": u.pull("a"), "votes.k": u.unset() }],
+        [{ prices: { k: none, x: none } }, { "prices.k.amount": u.inc(2), "prices.x.amount": 1 }],
+        [{ prices: { k: held } }, { "prices.k.byDay.k": u.inc(2), "prices.x.byDay.k": 1, "prices.k.label": "l" }],
+        [{ votes: { x: 1 } }, { votes: { y: 2 }, "votes.k": 3 }],
+        [{ extra: { k: 5 } }, { "extra.k.k": 1 }],
+        [{ extra: { x: 5 } }, { "extra.x.k": 1, "extra.y.k": u.push({ k: "k" }) }],
+      ];
+      const writtenBy = async (name: string, [data, update]: (typeof cases)[number]) => {
+        const id = await make();
+        const text = JSON.stringify(data).replaceAll('"k":', `${JSON.stringify(name)}:`);
+        const doc = driver.kind === "postgres" ? "?::text::jsonb" : "?";
+        await driver.database
+          .getConnection()
+          .execute(`UPDATE "mapKeyConf" SET "_doc" = ${doc} WHERE "id" = ?`, [text, id]);
+        const entries = Object.entries(update).map(([path, value]) => [path.replaceAll(/\bk\b/g, () => name), value]);
+        await store.updateOneByQuery({ id }, Object.fromEntries(entries));
+        return JSON.stringify(await storedOf(id)).replaceAll(`${JSON.stringify(name)}:`, '"k":');
+      };
+      for (const each of cases)
+        expect(JSON.parse(await writtenBy(key, each))).toEqual(JSON.parse(await writtenBy("k", each)));
+    });
+
+    test("one update writes many keys and fields", async () => {
+      const id = await make({ votes: new Map([["n0", 5]]) });
+      for (const name of ["n", 'n"']) {
+        const names = Array.from({ length: 60 }, (_, idx) => `${name}${idx}`);
+        await store.updateOneByQuery({ id }, Object.fromEntries(names.map((each) => [`votes.${each}`, u.inc(1)])));
+        const stored = Object.fromEntries((await mapsOf(id)).votes);
+        expect(names.map((each) => stored[each])).toEqual(names.map((each) => (each === "n0" ? 6 : 1)));
+      }
+    });
+
+    if (kind === "sqlite")
+      test("what stands beside such a key stays as it was written", async () => {
+        const id = await make();
+        const connection = driver.database.getConnection();
+        const beside = String.raw`"extra":{"big":12345678901234567,"price":1.10,"text":"\\u0022 \"\\ \n é"}`;
+        await connection.execute(`UPDATE "mapKeyConf" SET "_doc" = ? WHERE "id" = ?`, [`{${beside}}`, id]);
+        await store.updateOneByQuery({ id }, { 'votes.k"q': 1 });
+        const read = connection.prepare(`SELECT "_doc" AS "doc" FROM "mapKeyConf" WHERE "id" = ?`);
+        expect((await read.get<{ doc: string }>(id))?.doc).toBe(`{${beside},"votes":{"k\\"q":1}}`);
+      });
 
     test("a live room by a key with a dot hears of the documents that hold it", async () => {
       const hub = new LiveSyncHub();

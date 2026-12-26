@@ -2107,6 +2107,7 @@ export interface SqlDialect {
     indexDefinition?(props: CreateIndexProps): string;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
     openParents?(parents: ModelPathRef[]): string;
+    applyUpdates?(start: string, changes: DocumentChange[]): SqlFrag | null;
     upsertRow(table: string, conflict: string): string;
     mergeDocument(set: [
         field: string,
@@ -2272,6 +2273,7 @@ export declare class SqliteDialect implements SqlDialect {
     createIndex({ name, table, unique, columns, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
+    applyUpdates(start: string, changes: DocumentChange[]): SqlFrag | null;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
     openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
@@ -2894,6 +2896,12 @@ interface CreateIndexProps {
 
 type DatabaseQueryMethods<Query, Sort, Obj, Doc, Insight, FindQueryOption, ListQueryOption, DocQuery> = QueryMethodPart<Query, Sort, Obj, Doc, Insight, FindQueryOption, ListQueryOption, DocQuery>;
 
+interface DocumentChange {
+    op: DocumentUpdateOperator;
+    at: ModelPathRef;
+    value: unknown;
+}
+
 interface DocumentDatabaseOwner {
     getConnection(): AkanSqlClient;
     getSearchIndex(): SearchIndex | null;
@@ -3376,6 +3384,7 @@ interface SearchEngine {
 }
 
 interface SearchFound extends SqlFrag {
+    every?: string;
     hits?: SearchHits;
 }
 
