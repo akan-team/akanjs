@@ -51,6 +51,30 @@ pub fn change(held: &[Copy], wanted: &[(&Item, f64)], renewed: &[String]) -> (Ve
   (remove, add)
 }
 
+/// What came of the deliveries given to the system.
+pub struct Given<T, E> {
+  pub held: Vec<T>,
+  /// The ids it refused, and why.
+  pub refused: Vec<(String, E)>,
+}
+
+/// Gives the system the deliveries `add` of `wanted`. A notification it refuses, for a text over its limit, is one the
+/// others do without: only its own later deliveries are not tried.
+pub fn give<T, E>(wanted: &[(&Item, f64)], add: &[usize], mut schedule: impl FnMut(&Item, f64) -> Result<T, E>) -> Given<T, E> {
+  let mut given = Given { held: Vec::new(), refused: Vec::new() };
+  for &index in add {
+    let (item, due) = wanted[index];
+    if given.refused.iter().any(|(id, _)| *id == item.id) {
+      continue;
+    }
+    match schedule(item, due) {
+      Ok(held) => given.held.push(held),
+      Err(e) => given.refused.push((item.id.clone(), e)),
+    }
+  }
+  given
+}
+
 /// Whether Windows gave a delivery up: the person signed in, or the computer woke up, only after its window. It says so
 /// nowhere, and a toast the person closed is gone the same way.
 pub fn dropped(due: f64, signed_in: Option<f64>, slept: Option<(f64, f64)>) -> bool {
@@ -114,6 +138,21 @@ mod tests {
     pending[0].due = 2.0 * MINUTE;
     let wanted = wanted(&pending, MINUTE, UTC);
     assert_eq!(change(&held, &wanted, &[]), (vec![], vec![OF_A_SERIES - 1]));
+  }
+
+  #[test]
+  fn a_notification_the_system_refuses_costs_no_other() {
+    let pending = pending(r#"{"id":1,"title":"Too long","at":60000,"every":"minute"},{"id":2,"title":"T","at":90000},{"id":3,"title":"T","at":120000,"every":"hour"}"#);
+    let wanted = wanted(&pending, 0.0, UTC);
+    let (_, add) = change(&[], &wanted, &[]);
+    let mut asked = 0;
+    let given = give(&wanted, &add, |item, due| {
+      asked += 1;
+      if item.title == "T" { Ok((item.id.clone(), due)) } else { Err("too long") }
+    });
+    assert_eq!((given.held.len(), asked), (1 + OF_A_SERIES, 2 + OF_A_SERIES));
+    assert_eq!(given.held[..2], [("2".into(), 1.5 * MINUTE), ("3".into(), 2.0 * MINUTE)]);
+    assert_eq!(given.refused, [("1".into(), "too long")]);
   }
 
   #[test]

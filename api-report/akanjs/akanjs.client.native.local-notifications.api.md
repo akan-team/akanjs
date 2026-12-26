@@ -52,7 +52,13 @@ export interface LocalNotificationsApi {
 
 export interface LocalNotificationsEvents {
     received: NotificationEvent;
-    action: NotificationEvent;
+    action: NotificationAction;
+}
+
+/** @internal */
+export interface LocalNotificationsNativeEvents {
+    received: NotificationEvent;
+    action: NotificationPress;
 }
 
 export declare const METHODS: readonly [
@@ -67,6 +73,30 @@ export declare const METHODS: readonly [
     "requestPermission"
 ];
 
+export interface NotificationAction extends NotificationEvent {
+    actionId: string;
+    text?: string;
+    message: NotificationEvent & {
+        data: NotificationData;
+    };
+}
+
+export interface NotificationButton {
+    id: string;
+    title: NotificationButtonTitle;
+    input?: boolean;
+    locked?: boolean;
+    opens?: boolean;
+}
+
+export type NotificationButtonTitle = Record<string, string> | string;
+
+export type NotificationButtons = readonly [
+    NotificationButton,
+    NotificationButton?,
+    NotificationButton?
+];
+
 export type NotificationData = Record<string, unknown>;
 
 export interface NotificationEvent {
@@ -76,6 +106,12 @@ export interface NotificationEvent {
     data?: NotificationData;
 }
 
+/** @internal */
+export interface NotificationPress extends NotificationEvent {
+    actionId: string;
+    text?: string;
+}
+
 export interface NotificationRequest {
     id: number;
     title: string;
@@ -83,6 +119,8 @@ export interface NotificationRequest {
     at?: number | string;
     every?: Repeat;
     channelId?: string;
+    buttons?: NotificationButtons;
+    group?: string;
     data?: NotificationData;
 }
 
@@ -107,6 +145,8 @@ export interface ScheduledNotification {
     at: number;
     every?: Repeat;
     channelId?: string;
+    buttons?: NotificationButtons;
+    group?: string;
     data?: NotificationData;
 }
 
@@ -116,11 +156,11 @@ export declare const localNotifications: Plugin<LocalNotificationsApi, LocalNoti
 
 export declare function nextOccurrence(at: number, every: Repeat, after: number): number;
 
-export declare function normalizeSchedule(args: unknown, now: number): {
+export declare function normalizeSchedule(args: unknown, now: number, language?: string): {
     notifications: ScheduledNotification[];
 };
 
-export declare function useNotificationAction(handler: (event: NotificationEvent) => void): void;
+export declare function useNotificationAction(handler: (event: NotificationAction) => void): void;
 
 export declare function useNotificationReceived(handler: (event: NotificationEvent) => void): void;
 ```

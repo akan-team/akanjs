@@ -1,12 +1,14 @@
 import type { AkanHeadSnapshotNode, ResolvedHead, RouteRender, RouteViewport } from "akanjs/client";
 import { type AkanI18nConfig, getBasePathFromPathname, LocalePath } from "akanjs/common";
-import { untrackedRequest } from "akanjs/fetch";
+import { addRequestScriptHashes, untrackedRequest } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import { RouteHead } from "../../client/route/RouteHead";
 import { ViewportMeta } from "../../client/viewportMeta";
 import { webManifestHref } from "../../client/webManifest";
 import { routeParts } from "../../common/routeConvention";
 import { localeAlternatePaths } from "../shared/localeAlternates";
+import { scriptHash } from "../shared/scriptHash";
+import { SharedFilesRegistration } from "../shared/sharedFilesRegistration";
 import { PreviewUrls } from "./previewUrls";
 import type { RouteHeadSnapshots } from "./rscPatchPlanner";
 import { AkanRouteHeadReference } from "./rscSegmentOutletReference";
@@ -54,7 +56,16 @@ export class RscDocumentHead {
     if (manifest === undefined) return null;
     //? The basePath the URL shows; one a host maps to (x-base-path) is not in the path, and the server reads it there.
     const basePath = getBasePathFromPathname(url.pathname, { basePaths: this.#basePaths, i18n: this.#i18n });
-    return <link key="manifest" rel="manifest" href={webManifestHref(basePath)} />;
+    const link = <link key="manifest" rel="manifest" href={webManifestHref(basePath)} />;
+    const register = SharedFilesRegistration.scriptOf(manifest);
+    if (!register) return link;
+    addRequestScriptHashes([scriptHash(register)]);
+    return (
+      <>
+        {link}
+        <script>{register}</script>
+      </>
+    );
   }
 
   renderHeadTags(

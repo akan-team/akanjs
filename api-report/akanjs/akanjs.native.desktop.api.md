@@ -27,6 +27,7 @@ export interface DesktopContext {
     readonly document?: DocumentScope;
     readonly appDataDir: string;
     readonly appLocalDataDir: string;
+    readonly appGroupDir: null | string;
     readonly binDir: null | string;
     userPath(): Promise<string>;
     resolveCommand(name: string): Promise<ResolvedCommand | null>;

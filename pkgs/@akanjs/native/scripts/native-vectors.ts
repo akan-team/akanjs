@@ -19,6 +19,7 @@ import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from ".
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 import { kotlinBluetooth, swiftBluetooth } from "./bluetooth-vectors.ts";
 import { kotlinNfc, swiftNfc } from "./nfc-vectors.ts";
+import { kotlinSecrets } from "./secret-vectors.ts";
 
 const REPO = resolve(import.meta.dir, "..");
 const work = join(tmpdir(), `akan-native-native-vectors-${process.pid}`);
@@ -197,20 +198,21 @@ exit(failed == 0 ? 0 : 1)
   );
 }
 
-/** The same shared texts in Swift, and all of the iPhone's share extension but its screen. */
+/** The same shared texts in Swift, and all of the share extension but its screen, of which the Mac's is compiled. */
 function swiftIncoming(): boolean {
   const exe = join(work, "swift-incoming");
   const sources = shareExtensionSources().filter((file) => !file.endsWith("AkanShareController.swift"));
   const test = join(REPO, "plugins/incoming/test");
+  const rules = (os: "ios" | "macos") => [
+    shareActivationRule({ text: true, links: true, files: ["image/*", "application/pdf"] }, os),
+    shareActivationRule({ links: true }, os),
+    shareActivationRule({ files: ["image/*"] }, os),
+  ];
+  const swiftc = ["xcrun", "swiftc", "-swift-version", "6"];
   return (
-    run(["xcrun", "swiftc", "-swift-version", "6", ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
-    run([
-      exe,
-      join(test, "vectors/shared-text.json"),
-      shareActivationRule({ text: true, links: true, files: ["image/*", "application/pdf"] }),
-      shareActivationRule({ links: true }),
-      shareActivationRule({ files: ["image/*"] }),
-    ])
+    run([...swiftc, "-typecheck", "-application-extension", "-parse-as-library", ...shareExtensionSources("macos")]) &&
+    run([...swiftc, ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
+    run([exe, join(test, "vectors/shared-text.json"), ...rules("ios"), ...rules("macos")])
   );
 }
 
@@ -768,6 +770,7 @@ try {
       (await kotlinTraces()) &&
       (await kotlinBluetooth(run, work)) &&
       (await kotlinNfc(run, work)) &&
+      (await kotlinSecrets(run, work)) &&
       (await kotlinLookups()) &&
       ok;
 } finally {

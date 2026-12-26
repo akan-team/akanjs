@@ -8,8 +8,14 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { toastActivator } from "../../../packages/desktop/src/msix.ts";
 import { notifyTarget } from "../../../packages/desktop/src/notifications.ts";
 import type { NativeEvent } from "../../../packages/desktop/src/plugin.ts";
+import { push, type PushAction, type PushButtons } from "../../push/src/index.ts";
 import { createDesktopNotifications, type NativeRequest, permissionState } from "../src/desktop.ts";
-import { localNotifications as ln, type NotificationEvent, type Repeat } from "../src/index.ts";
+import {
+  localNotifications as ln,
+  type NotificationAction,
+  type NotificationEvent,
+  type Repeat,
+} from "../src/index.ts";
 import {
   addInterval,
   afterDelivery,
@@ -84,6 +90,49 @@ describe("normalizeSchedule", () => {
     const n = one({ body: "B", every: "week", at: NOW + 1000, channelId: "alerts", data });
     expect(n).toEqual({ id: 1, title: "T", body: "B", at: NOW + 1000, every: "week", channelId: "alerts", data });
     expect(n.data).not.toBe(data);
+  });
+
+  test("draws a set of a push's buttons in the page's language", () => {
+    const sets = {
+      chat: [
+        { id: "reply", title: { en: "Reply", ko: "답장" }, input: true, locked: true },
+        { id: "mute", title: { en: "Mute" }, opens: true },
+      ],
+    } as const satisfies PushButtons;
+    const drawn = (language?: string) =>
+      normalizeSchedule({ notifications: [{ id: 1, title: "T", buttons: sets.chat, group: "chat-7" }] }, NOW, language)
+        .notifications[0]!;
+    expect(drawn("ko-KR")).toMatchObject({
+      buttons: [
+        { id: "reply", title: "답장", input: true },
+        { id: "mute", title: "Mute" },
+      ],
+      group: "chat-7",
+    });
+    expect(drawn("ko-KR").buttons?.[0]).not.toHaveProperty("locked");
+    expect(drawn("fr").buttons?.map((button) => button?.title)).toEqual(["Reply", "Mute"]);
+    expect(drawn().buttons?.map((button) => button?.title)).toEqual(["Reply", "Mute"]);
+  });
+
+  test("refuses buttons and groups no system could show", () => {
+    const button = { id: "a", title: "A" };
+    for (const buttons of [
+      [],
+      "a",
+      [button, button],
+      [button, { id: "b", title: "B" }, { id: "c", title: "C" }, { id: "d", title: "D" }],
+      [{ id: "tap", title: "T" }],
+      [{ id: "", title: "T" }],
+      [{ id: "a", title: " " }],
+      [{ id: "a", title: {} }],
+      [{ id: "a", title: { en: "" } }],
+      [{ id: 1, title: "T" }],
+      [{ id: "a", title: "T", input: "yes" }],
+      [null],
+    ])
+      expect(bad({ notifications: [{ id: 1, title: "T", buttons }] })).toContain("notifications[0].buttons must be");
+    for (const group of ["", " ", 7, null])
+      expect(bad({ notifications: [{ id: 1, title: "T", group }] })).toContain("notifications[0].group must be");
   });
 
   test("rejects bad arguments with INVALID_ARGS", () => {
@@ -309,13 +358,43 @@ describe("native hosts", () => {
       platform: "ios",
       plugins: { "local-notifications": { methods: methods([]), events: ["received", "action"] } },
     });
-    const seen: NotificationEvent[] = [];
+    const seen: NotificationAction[] = [];
     const stop = ln.listen("action", (e) => seen.push(e));
     await tick();
     expect(host.subscriptions("local-notifications", "action")).toBe(1);
-    host.emit("local-notifications", "action", { id: 3, title: "T", body: "", data: { k: 1 } });
-    expect(seen).toEqual([{ id: 3, title: "T", body: "", data: { k: 1 } }]);
+    const shown = { id: 3, title: "T", body: "" };
+    host.emit("local-notifications", "action", { ...shown, data: { k: 1 }, actionId: "tap" });
+    host.emit("local-notifications", "action", { ...shown, actionId: "reply", text: "On my way" });
+    host.emit("local-notifications", "action", shown); // an app from before the buttons
+    expect(seen).toEqual([
+      { ...shown, data: { k: 1 }, actionId: "tap", message: { ...shown, data: { k: 1 } } },
+      { ...shown, actionId: "reply", text: "On my way", message: { ...shown, data: {} } },
+      { ...shown, actionId: "tap", message: { ...shown, data: {} } },
+    ]);
     stop();
+  });
+
+  test("one handler takes a push's button and a local notification's", async () => {
+    host = installMockHost({
+      platform: "android",
+      plugins: {
+        "local-notifications": { methods: methods([]), events: ["received", "action"] },
+        push: { methods: {}, events: ["received", "action", "token"] },
+      },
+    });
+    const seen: unknown[] = [];
+    const answered = ({ actionId, text, message }: NotificationAction | PushAction) =>
+      seen.push([actionId, text, message.data.chatId]);
+    const stops = [ln.listen("action", answered), push.listen("action", answered)];
+    await tick();
+    const data = { chatId: "7" };
+    host.emit("local-notifications", "action", { id: 3, title: "T", body: "", data, actionId: "reply", text: "Hi" });
+    host.emit("push", "action", { actionId: "reply", text: "Hi", message: { id: "m", title: "T", data } });
+    expect(seen).toEqual([
+      ["reply", "Hi", "7"],
+      ["reply", "Hi", "7"],
+    ]);
+    for (const stop of stops) stop();
   });
 
   test("a host without the plugin rejects UNSUPPORTED (after the argument check)", async () => {
@@ -398,9 +477,10 @@ describe("web", () => {
     expect((await ln.getDelivered()).notifications.map((n) => n.id)).toEqual([1, 2]);
 
     FakeNotification.instances[0]!.onclick!(); // no "action" listener yet
-    const actions: NotificationEvent[] = [];
+    const actions: NotificationAction[] = [];
     const stopAction = ln.listen("action", (e) => actions.push(e));
-    expect(actions).toEqual([{ id: 1, title: "Now", body: "b", data: { k: 1 } }]);
+    const shown = { id: 1, title: "Now", body: "b", data: { k: 1 } };
+    expect(actions).toEqual([{ ...shown, actionId: "tap", message: shown }]);
     expect((await ln.getDelivered()).notifications.map((n) => n.id)).toEqual([2]);
     await ln.removeAllDelivered();
     expect((await ln.getDelivered()).notifications).toEqual([]);
@@ -557,6 +637,21 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
     expect(ops.find((o) => o.op === "notify.removePending")!.args).toEqual({ ids: ["1", "2"], ...target });
   });
 
+  test("buttons and a group reach the shell, checked again at the bridge", async () => {
+    const { ops, call } = setup();
+    const at = Date.now() + 60_000;
+    const buttons = [{ id: "reply", title: "Reply", input: true }];
+    await call("schedule", { notifications: [{ id: 1, title: "T", body: "", at, buttons, group: "chat-7" }] });
+    expect(ops.find((o) => o.op === "notify.add")!.args).toMatchObject({
+      items: [{ id: 1, title: "T", body: "", at, buttons, group: "chat-7" }],
+    });
+    for (const wrong of [{ buttons: [] }, { buttons: [{ id: "tap", title: "T" }] }, { group: 7 }])
+      expect(await call("schedule", { notifications: [{ id: 1, title: "T", body: "", at, ...wrong }] })).toMatchObject({
+        ok: false,
+        error: { code: "INVALID_ARGS" },
+      });
+  });
+
   test("an app on Windows names the class a click calls, which it registers as it starts", () => {
     const ctx = { app, appDataDir: "data" };
     const store = join("data", "notifications.json");
@@ -592,7 +687,18 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
     native.get("notification")!({ type: "notification", event: "received", notification: r6 });
     expect(emitted).toEqual([{ event: "received", data: { id: 6, title: "Later", body: "" } }]);
     await call("$listen", { event: "action" });
-    expect(emitted.at(-1)).toEqual({ event: "action", data: { id: 5, title: "Hi", body: "" } });
+    expect(emitted.at(-1)).toEqual({ event: "action", data: { id: 5, title: "Hi", body: "", actionId: "tap" } });
+    native.get("notification")!({
+      type: "notification",
+      event: "action",
+      notification: r6,
+      actionId: "reply",
+      text: "Yes",
+    });
+    expect(emitted.at(-1)).toEqual({
+      event: "action",
+      data: { id: 6, title: "Later", body: "", actionId: "reply", text: "Yes" },
+    });
     expect(await call("getDelivered")).toMatchObject({
       result: { notifications: [{ id: 5, at: 1_700_000_000_000 }, { id: 6 }] },
     });

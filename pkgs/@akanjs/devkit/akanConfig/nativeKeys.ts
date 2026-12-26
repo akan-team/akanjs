@@ -22,6 +22,7 @@ export const nativeKeys = {
     "devtools",
     "csp",
     "openUrls",
+    "documentPaths",
     "widgets",
     "incoming",
     "shortcuts",
