@@ -22,6 +22,8 @@ export interface GatheredStatistics {
 //? table and sorts it for the newest one, since it prices a page as if it were read to the end. So the figure is the
 //? one a page costs: past sqrt(page * live) matches, walking the sort reads fewer rows than sorting the matches does.
 export class SqliteStatistics {
+  static readonly intervalKey = "sqliteStatistics";
+  static readonly intervalMs = 60_000;
   static readonly #pageRows = 20;
   //? What SQLite prices a sorted row at, in read ones, which is where a filter and a walk come out even.
   static readonly #sortedRowCost = 2.6;

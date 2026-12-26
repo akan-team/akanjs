@@ -56,7 +56,17 @@ export class InternalInfo<
     this.returns = EndpointInfo.getReturnInfo(returnRef, signalOption);
     this.signalOption = signalOption;
     if (type === "resolveField") this.defaultArgs.push("Parent");
-    else if (type === "process") this.defaultArgs.push("Job");
+    else if (type === "process") {
+      this.defaultArgs.push("Job");
+      InternalInfo.#assertConcurrency(signalOption.concurrency);
+    }
+  }
+  static #assertConcurrency(concurrency = 1) {
+    if (Number.isInteger(concurrency) && concurrency >= 1) return;
+    throw new SignalDeclarationError(
+      "invalidConcurrency",
+      `concurrency is ${concurrency}: it says how many jobs one process runs at once, a whole number from 1`,
+    );
   }
   msg<
     ExplicitType,

@@ -44,11 +44,12 @@ export class SolidJobLine {
     );
   }
 
-  next(name: string, now: number): SolidJobRow | null {
-    const read = <Row>(statement: Statement) => statement.get(this.#queueName, name, now) as Row | null;
+  /** `lapsedBy` is when a lease must have ended for its job to run again. */
+  next(name: string, now: number, lapsedBy: number): SolidJobRow | null {
+    const read = <Row>(statement: Statement, by = now) => statement.get(this.#queueName, name, by) as Row | null;
     const due = read<{ due: number }>(this.#due)?.due ?? 0;
     const pending = due ? read<SolidJobRow>(due > SolidJobLine.#sortedJobs ? this.#walked : this.#sorted) : null;
-    const lapsed = read<SolidJobRow>(this.#lapsed);
+    const lapsed = read<SolidJobRow>(this.#lapsed, lapsedBy);
     if (!pending || !lapsed) return pending ?? lapsed;
     return (lapsed.priority - pending.priority || lapsed.createdAt - pending.createdAt) < 0 ? lapsed : pending;
   }

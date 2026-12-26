@@ -1,6 +1,5 @@
 import { ClientRuntimeError } from "./clientRuntimeError";
-import { DictionaryAsset } from "./dictionaryAsset";
-import { importDictionaryModule } from "./dictionaryModule";
+import { DictionaryAsset, keptDictionaryModule } from "./dictionaryAsset";
 import { dictionaryTextGroupOf } from "./dictionaryTextGroup";
 import { TranslatorState } from "./translatorState";
 
@@ -20,29 +19,15 @@ interface GroupWait {
   failed?: boolean;
 }
 
-interface DictionaryGroupsState {
-  tables: Map<string, Promise<GroupTable>>;
-  waits: Map<string, GroupWait>;
-  reported: Set<string>;
-  listeners: Set<() => void>;
-}
-
-const dictionaryGroupsStateKey = "__AKAN_DICTIONARY_GROUPS__";
+const waits = new Map<string, GroupWait>();
+const reported = new Set<string>();
+let redraw = (): void => undefined;
 
 //? The net under a route's files: a key of a group the build did not count for the route loads that group's file.
 export class DictionaryGroups {
-  static #state(): DictionaryGroupsState {
-    const globalScope = globalThis as typeof globalThis & { [dictionaryGroupsStateKey]?: DictionaryGroupsState };
-    globalScope[dictionaryGroupsStateKey] ??= {
-      tables: new Map(),
-      waits: new Map(),
-      reported: new Set(),
-      listeners: new Set(),
-    };
-    return globalScope[dictionaryGroupsStateKey];
-  }
-
-  static install(): void {
+  /** `onMerged` runs once a group a render showed a key of is in: the page is drawn again with its text. */
+  static install(onMerged: () => void = redraw): void {
+    redraw = onMerged;
     TranslatorState.get().groups ??= { pending: DictionaryGroups.pending, missed: DictionaryGroups.missed };
   }
 
@@ -58,7 +43,6 @@ export class DictionaryGroups {
     wait.rendered = true;
     if (process.env.NODE_ENV !== "production") {
       const group = dictionaryTextGroupOf(key);
-      const { reported } = DictionaryGroups.#state();
       const fault = new ClientRuntimeError(
         "dictionaryLate",
         `[dictionary] "${key}" was shown on a route whose dictionary files leave out "${group}": its file loads late. The group was not counted for this route in its last build: a key of it added to a client file since is counted when the route builds again, and a key the build can read names the group.`,
@@ -70,19 +54,12 @@ export class DictionaryGroups {
     return wait.failed && !key.endsWith(".desc") ? "base.error.requestFailed" : "";
   }
 
-  static onMerged(listener: () => void): () => void {
-    const { listeners } = DictionaryGroups.#state();
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }
-
   static #wait(lang: string, key: string): GroupWait | null {
     const group = dictionaryTextGroupOf(key);
     const translator = TranslatorState.get();
     const table = translator.tableByLang.get(lang);
     if (!group || !table || DictionaryAsset.holdsGroup(lang, group) || DictionaryAsset.holdsEveryGroup(lang))
       return null;
-    const { waits } = DictionaryGroups.#state();
     const id = `${table} ${group}`;
     const known = waits.get(id);
     if (known && (known.failedAt === undefined || known.failedAt === translator.loadSeq)) return known;
@@ -91,14 +68,14 @@ export class DictionaryGroups {
     wait.load = DictionaryGroups.#load(table, group).then(
       (merged) => {
         wait.absent = !DictionaryAsset.holdsGroup(lang, group);
-        if (wait.rendered && (merged || isKind)) DictionaryGroups.#redraw();
+        if (wait.rendered && (merged || isKind)) redraw();
         return merged;
       },
       (error: unknown) => {
         wait.failedAt = TranslatorState.get().loadSeq;
         console.error(`[DictionaryGroups] "${group}" failed to load: ${String(error)}`);
         //? Drawn again for the first failure only: that draw asks for the file again.
-        if (wait.rendered && isKind && !wait.failed) DictionaryGroups.#redraw();
+        if (wait.rendered && isKind && !wait.failed) redraw();
         wait.failed = true;
         return false;
       },
@@ -107,28 +84,12 @@ export class DictionaryGroups {
     return wait;
   }
 
-  static #redraw() {
-    for (const listener of DictionaryGroups.#state().listeners) listener();
-  }
-
   //? A name no group holds (a text passed to `l` as is) resolves `false` once the table is in.
   static async #load(table: string, group: string): Promise<boolean> {
-    const { files, default: fileOf } = await DictionaryGroups.#table(table);
+    const { files, default: fileOf } = await keptDictionaryModule<GroupTable>(table);
     //? A table with no such group: the module has no such text, or an older build's server cut its files by module.
     const idx = fileOf[group] ?? fileOf[group.split("#", 1)[0] ?? ""];
     const url = idx === undefined ? undefined : files[idx];
     return url ? DictionaryAsset.add(url) : false;
-  }
-
-  static #table(url: string): Promise<GroupTable> {
-    const { tables } = DictionaryGroups.#state();
-    const known = tables.get(url);
-    if (known) return known;
-    const loading = importDictionaryModule<GroupTable>(url).catch((error: unknown) => {
-      tables.delete(url);
-      throw error;
-    });
-    tables.set(url, loading);
-    return loading;
   }
 }

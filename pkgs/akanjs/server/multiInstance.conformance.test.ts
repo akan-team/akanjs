@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { liveReadHeader } from "../common/websocketContract";
 import { ConformanceEnv } from "../test/conformance";
+import { TestPort } from "../test/testPort";
+import { until } from "../test/until";
 
 // Test ids like [L-1] come from `local/database-modes/03-single-instance-assumptions.md`.
 
@@ -21,15 +23,8 @@ interface Received {
 
 const instanceEntry = path.join(import.meta.dir, "multiInstance.instance.ts");
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
-
 const startInstance = async (logPath: string, env: Record<string, string>): Promise<Instance> => {
-  const port = freePort();
+  const port = TestPort.next();
   const child = Bun.spawn(["bun", instanceEntry], {
     cwd: path.join(import.meta.dir, ".."),
     env: { ...ConformanceEnv.isolatedProcessEnv(), ...env, PORT: String(port) },
@@ -243,6 +238,18 @@ for (const mode of modes)
       expect(after).not.toBe(await before);
       expect(await read(reader)).toBe(after);
       expect(await read(writer)).toBe(after);
+    });
+
+    test("pages dropped on one instance are dropped on both, each of which starts with every page dropped", async () => {
+      const dropped = async (instance: Instance) => {
+        const answer = await fetch(`http://localhost:${instance.port}/api/crossItem/droppedCrossPages`);
+        return ((await answer.json()) as string[]).map((drop) => JSON.parse(drop) as unknown);
+      };
+      const isOut: unknown = await call(instances[0], "dropCrossPages", { tag: "blog" });
+      expect(isOut).toBe(true);
+      const drops = [{}, { tags: ["blog"], paths: [] }];
+      await until(async () => (await dropped(instances[1])).length === drops.length);
+      expect(await Promise.all(instances.map(dropped))).toEqual([drops, drops]);
     });
 
     test("a session revoked on one instance closes its sockets on another, and leaves another session's open", async () => {

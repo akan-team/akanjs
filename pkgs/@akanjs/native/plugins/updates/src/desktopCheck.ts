@@ -25,6 +25,7 @@ import {
   serverRefusal,
   signerOf,
   type State,
+  systemRefusal,
   type Updater,
   type UpdatesConfig,
   writeState,
@@ -163,6 +164,7 @@ export const fetchRelease = async (u: Updater, c: UpdatesConfig, state: State): 
     !hex(m.archive.sha256) ||
     !hex(m.archive.gzSha256) ||
     (m.server !== undefined && typeof m.server !== "boolean") ||
+    (m.minimumOs !== undefined && typeof m.minimumOs !== "string") ||
     (m.revokeKeys !== undefined &&
       !(
         Array.isArray(m.revokeKeys) &&
@@ -256,11 +258,13 @@ export const checkRelease = async (u: Updater): Promise<UpdateCheck> => {
   revokeKeys(u, c, revoke);
   if (back) dropWithdrawn(u, m);
   const state = readState(u);
-  const refusal = typeof m.server === "boolean" && u.installed ? serverRefusal(u, m.server, u.installed) : null;
+  const olderMac = systemRefusal(u, m.minimumOs);
+  const refusal =
+    olderMac ?? (typeof m.server === "boolean" && u.installed ? serverRefusal(u, m.server, u.installed) : null);
   if (refusal && !u.refusalsTold.has(m.bundle)) {
     u.refusalsTold.add(m.bundle);
     console.warn(`[akan-native] updates: ${m.bundle}: ${refusal}`);
-    if (newer) u.reports.record("failed", { ...m, keyId: release.signer }, "server");
+    if (newer && !olderMac) u.reports.record("failed", { ...m, keyId: release.signer }, "server");
   }
   const available = !refusal && newer && !u.rollingBack;
   return {

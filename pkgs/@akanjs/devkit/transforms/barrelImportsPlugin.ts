@@ -26,7 +26,7 @@ export interface BarrelImportsPluginOptions {
   pipeAfter?: (source: string, args: { path: string }) => string | Promise<string | null> | null;
   /** Barrels the bundle leaves external: a rewritten import would inline the modules the import map already serves. */
   external?: readonly string[];
-  /** The barrels to rewrite, instead of the app config's `barrelImports`: a CSR bundle's, which narrows no object or package barrel by member. */
+  /** The barrels to rewrite, instead of the app config's `barrelImports`: a CSR bundle's, which narrows no package barrel by member. */
   barrels?: readonly string[];
   /** What `akanjs/ui/modelRuntime` holds instead of its empty source, in a build loading only the page runtime. */
   modelRuntime?: string;
@@ -64,7 +64,7 @@ export const barrelImportsPlugins = async (
     ...(route ? { packageRoot: app.workspace.workspaceRoot } : {}),
   });
   const resolve = ObjectMemberImports.resolverOf(resolvePackage);
-  const objects = route ? new ObjectMemberImports({ resolve, barrels: { names: barrels, analyzer } }) : null;
+  const objects = new ObjectMemberImports({ resolve, barrels: { names: barrels, analyzer } });
 
   const rewrite = async (
     routed: string,
@@ -73,13 +73,14 @@ export const barrelImportsPlugins = async (
   ): Promise<PartSource> => {
     let source = routed;
     if (!macroHost) {
-      const rewritten =
-        barrels.length > 0
-          ? await rewriteBarrelImports(source, barrels, analyzer, { perModule, reexports: route })
-          : null;
-      if (rewritten !== null) source = rewritten;
-      const narrowed = await objects?.rewrite(source, realPath);
-      if (narrowed?.contents) source = narrowed.contents;
+      const throughBarrels = async (text: string) =>
+        (barrels.length > 0
+          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, reexports: route })
+          : null) ?? text;
+      source = await throughBarrels(source);
+      const narrowed = await objects.rewrite(source, realPath);
+      //? An object takes a member from a barrel too, and the import written for it then names that whole barrel.
+      if (narrowed?.contents) source = await throughBarrels(narrowed.contents);
     }
 
     if (pipeAfter) {

@@ -11,6 +11,7 @@ import { cn } from "akanjs/client";
 import type { ProtoFile } from "akanjs/constant";
 import { type ControlNameProps, useControlName } from "akanjs/ui";
 import { lazy, Suspense, useMemo, useState } from "react";
+import { BiLoaderAlt } from "react-icons/bi";
 
 import { createEditorConfig } from "./config";
 import { EditingPlugins } from "./EditingPlugins";
@@ -163,7 +164,7 @@ export default function Editor({
     attachments,
     onAttachmentsChange,
   });
-  const uploadValue = useEditorUploadHost({
+  const { upload: uploadValue, uploadingNum } = useEditorUploadHost({
     editable,
     addFilesGql,
     addFile,
@@ -202,6 +203,7 @@ export default function Editor({
                     showHandle && "pl-2",
                     showLineHint && lineHintClassName,
                   )}
+                  aria-label={naming["aria-label"] ?? (naming["aria-labelledby"] ? undefined : placeholderText)}
                   aria-placeholder={placeholderText}
                   placeholder={
                     // ContentEditable 과 같은 상자여야 한다 — 이 div 는 절대 위치라 좌측 패딩을 직접 따라 적고,
@@ -220,6 +222,15 @@ export default function Editor({
               }
               ErrorBoundary={LexicalErrorBoundary}
             />
+            {uploadingNum ? (
+              <span
+                role="status"
+                className="pointer-events-none absolute top-1 right-1 z-10 flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground shadow-sm"
+              >
+                <BiLoaderAlt className="animate-spin" />
+                {l("shared.editor-uploading", { num: uploadingNum })}
+              </span>
+            ) : null}
             <FormatPlugins isCollab={!!collab} enabled={enabled} markdown={markdown} transformers={transformers} />
             <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
             <FlushOnBlurPlugin onBlur={flush} />

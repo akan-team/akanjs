@@ -42,7 +42,7 @@ export const LabForms = () => {
       <LabSection title="Select" note="검색/멀티 지원 커스텀 셀렉트">
         <div className="max-w-sm">
           <Select label="상태" value={status} options={["ready", "running", "done"]} onChange={(v) => setStatus(v)} />
-          <p className="mt-2 text-xs text-foreground/50">value: {status}</p>
+          <p className="mt-2 text-xs text-foreground/60">value: {status}</p>
         </div>
       </LabSection>
       <LabSection title="Radio / Switch" note="라디오 그룹 · Radix Switch (variant)">

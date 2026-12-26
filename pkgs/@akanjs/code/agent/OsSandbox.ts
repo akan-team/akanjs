@@ -64,6 +64,17 @@ const passedEnv = new Set([
   "PI_REASONING_LEVEL",
 ]);
 
+//? What git, Bun, node, Python and Xcode's compilers look up: accounts, logs, the temporary folder, file watching.
+const reachableServices = [
+  "com.apple.system.opendirectoryd.libinfo",
+  "com.apple.system.opendirectoryd.membership",
+  "com.apple.system.logger",
+  "com.apple.logd",
+  "com.apple.system.notification_center",
+  "com.apple.bsd.dirhelper",
+  "com.apple.FSEvents",
+];
+
 const quoteSbpl = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
 const expandCanonical = (paths: string[]): string[] => {
@@ -237,6 +248,14 @@ export class OsSandbox {
       ),
     ];
     if (!options.allowNetwork) lines.push("(deny network-outbound)");
+    //? A program another service starts (`open`, Apple events, a simulator) or a setting it saves is outside the sandbox.
+    lines.push(
+      "(deny job-creation lsopen appleevent-send)",
+      "(deny mach-lookup)",
+      "(deny signal)",
+      "(allow signal (target same-sandbox))",
+      `(allow mach-lookup ${reachableServices.map((name) => `(global-name "${name}")`).join(" ")})`,
+    );
     return lines.join("\n");
   }
 

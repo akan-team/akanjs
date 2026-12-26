@@ -6,6 +6,7 @@ import { DateLocales } from "../transforms/dateLocales";
 import { ModuleParts } from "../transforms/moduleParts";
 import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { BuildMetafile } from "./buildMetafile";
 import { BuildTarget } from "./buildTarget";
 import { allowsFastRefresh } from "./bundleDefine";
@@ -28,6 +29,9 @@ import { CompileHint } from "./compileHint";
 import { GeneratedEntry } from "./generatedEntry";
 import { ModuleGraph } from "./moduleGraph";
 import { WorkerChunks } from "./workerChunks";
+
+const workspaceFile = /^(?:apps|libs)\//;
+const WITH_WHOLE_NAMES = { whitespace: true, syntax: true, identifiers: false } as const;
 
 export class ClientEntriesBundler {
   #app: BundleClientEntriesInternalOptions["app"];
@@ -61,6 +65,7 @@ export class ClientEntriesBundler {
   #metafileOutputsByAbs = new Map<string, MetafileOutput>();
   #metafileInputs: Record<string, MetafileInput> = {};
   #workerChunks: readonly string[] = [];
+  readonly #lateTexts = new Map<string, string>();
 
   constructor(options: BundleClientEntriesInternalOptions) {
     this.#app = options.app;
@@ -98,7 +103,9 @@ export class ClientEntriesBundler {
       define,
       development: this.#buildTarget.development,
       conditions: this.#buildTarget.conditions,
-      minify: this.#buildTarget.minify,
+      //? Bun names the variables of all files at once, by how often the bundle uses each: one more import on a page
+      //? would rename those of every other page's files. Linking gives each file its short names by itself.
+      minify: this.#isLinked && this.#buildTarget.minify ? WITH_WHOLE_NAMES : this.#buildTarget.minify,
       optimizeImports: akanConfig.optimizeImports,
       reactFastRefresh:
         !this.#buildTarget.production &&
@@ -107,6 +114,7 @@ export class ClientEntriesBundler {
         allowsFastRefresh(define),
       plugins: [
         DateLocales.plugin(),
+        RuntimeImports.plugin(this.#buildTarget),
         ...this.#plugins,
         ...(this.#external.length > 0 ||
         this.#externalSubpaths.length > 0 ||
@@ -178,6 +186,7 @@ export class ClientEntriesBundler {
       starts: this.#starts(),
       roots,
       routesByEntry: this.#routesByOutput(),
+      lateTexts: this.#lateTextsByOutput(),
       minify: this.#buildTarget.minify,
     });
     const assets = [...new Bun.Glob("**/*").scanSync({ cwd: this.#builtDir, dot: true })].filter(
@@ -210,6 +219,27 @@ export class ClientEntriesBundler {
     );
   }
 
+  //? Only the workspace's own files name texts of its modules: a package opened late shows none.
+  #lateTextsByOutput(): Map<string, string> {
+    const byOutput = new Map<string, string>();
+    if (this.#target !== "browser") return byOutput;
+    const { workspaceRoot } = this.#app.workspace;
+    const opened = new Set(
+      Object.values(this.#metafileInputs).flatMap(({ imports = [] }) =>
+        imports.flatMap(({ entryPoint }) => (entryPoint ? [this.#absFromEntryPoint(entryPoint)] : [])),
+      ),
+    );
+    for (const [output, { entryPoint }] of this.#metafileOutputsByAbs) {
+      const module = entryPoint && output.endsWith(".js") ? this.#absFromEntryPoint(entryPoint) : "";
+      const file = path.relative(workspaceRoot, module).split(path.sep).join("/");
+      if (!opened.has(module) || !workspaceFile.test(file)) continue;
+      const id = Bun.hash(file).toString(36);
+      byOutput.set(output, id);
+      this.#lateTexts.set(module, id);
+    }
+    return byOutput;
+  }
+
   #addReferences({ references }: LinkedClientChunks): void {
     const urlsByChunk = new Map<string, string[]>();
     const depsByChunk = new Map<string, Set<string>>();
@@ -240,6 +270,7 @@ export class ClientEntriesBundler {
       entries,
       (entryPoint) => this.#absFromEntryPoint(entryPoint),
       {
+        workspaceRoot: this.#buildTarget.workspaceRoot,
         outdir: this.#builtDir,
         define: this.#buildTarget.define("ssr"),
         development: this.#buildTarget.development,
@@ -291,7 +322,14 @@ export class ClientEntriesBundler {
           .map((imported) => this.#absFromOutdir(imported.path)),
       );
     }
-    return { importsByModule, shownByModule, chunksByModule, importsByChunk, linked: [...linkedByInput.values()] };
+    return {
+      importsByModule,
+      shownByModule,
+      lateTexts: this.#lateTexts,
+      chunksByModule,
+      importsByChunk,
+      linked: [...linkedByInput.values()],
+    };
   }
 
   async #createOpaqueEntryAliases(): Promise<OpaqueEntryAliases> {
@@ -301,7 +339,7 @@ export class ClientEntriesBundler {
     const rootByAlias = new Map<string, ClientBundleRoot>();
     const rooted = new Set(this.#roots.flatMap(({ parts }) => parts.map(({ file }) => path.resolve(file))));
     const rootAliases = this.#roots.map((root) => {
-      const aliasPath = path.join(aliasDir, `root-${Bun.hash(root.key).toString(36)}.tsx`);
+      const aliasPath = path.join(aliasDir, `root-${this.#aliasNameOf(root.key)}.tsx`);
       GeneratedEntry.write(aliasPath, ClientRouteRoots.source(root));
       rootByAlias.set(path.resolve(aliasPath), root);
       return aliasPath;
@@ -313,7 +351,7 @@ export class ClientEntriesBundler {
         const narrowed = this.#entryExports[absEntry];
         //? `akan build` and `akan start` share this directory, so a narrowed alias never takes the whole one's file.
         const key = `${this.#app.name}\n${this.#outputSubdir}\n${absEntry}${narrowed ? "\nnarrowed" : ""}`;
-        const aliasPath = path.join(aliasDir, `${Bun.hash(key).toString(36)}.tsx`);
+        const aliasPath = path.join(aliasDir, `${this.#aliasNameOf(key)}.tsx`);
         GeneratedEntry.write(
           aliasPath,
           narrowed
@@ -325,6 +363,12 @@ export class ClientEntriesBundler {
       }),
     );
     return { entries: [...rootAliases, ...aliasedEntries], originalByAlias, rootByAlias, aliasDir };
+  }
+
+  //? Bun names the entry's file after the alias, so an absolute path here gave each checkout folder names of its own.
+  #aliasNameOf(key: string): string {
+    const workspaceDir = path.resolve(this.#app.workspace.workspaceRoot) + path.sep;
+    return Bun.hash(key.replaceAll(workspaceDir, "")).toString(36);
   }
 
   #createOpaqueEntryAliasSource(absEntry: string, exportNames: string[]): string {

@@ -97,11 +97,11 @@ const run = async (prompt: string, ...flags: string[]) => {
 };
 
 describe("the exit code of one run", () => {
-  test("is 0 for a finished turn, with the session named once and nothing on stderr", async () => {
+  test("is 0 for a finished turn, with the session named once and only what the profile may do on stderr", async () => {
     const { stdout, stderr, code } = await run("say hello");
     expect(stdout).toContain("Hello.");
     expect(stdout.match(/^.*session [\w-]+ · /gm)).toHaveLength(1);
-    expect(stderr).toBe("");
+    expect(stderr).toMatch(/^The office profile [^\n]+\n$/);
     expect(code).toBe(0);
   }, 30_000);
 

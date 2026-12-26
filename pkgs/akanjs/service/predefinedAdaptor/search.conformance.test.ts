@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import type { ConstantModel } from "akanjs/constant";
 import {
@@ -11,6 +11,7 @@ import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/c
 import { type PostgresDatabase, SqlDocumentStore, type SqliteDatabase } from "./database.adaptor";
 import { searchConfConstant, searchConfDatabase } from "./search.conformance.fixture";
 import { DEFAULT_TOKENIZER, Fts5SearchEngine, PostgresSearchEngine, SearchIndex } from "./searchIndex";
+import type { AkanSqlClient } from "./sql/types";
 
 // fts5's answers are the contract Postgres must match document for document; rank may differ (`ts_rank` has no
 // document-frequency term), so order is asserted only where the column weights alone decide it.
@@ -268,6 +269,62 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await found("imported")).toEqual([]);
       expect(await index.resume(searchConfConstant, searchConfDatabase)).toBe(true);
       expect(await found("imported")).toEqual([doc.id]);
+    });
+
+    test("a start that finds its own index writes nothing of it", async () => {
+      await make("Lasting One", { keywords: ["alpha"], histories: [{ action: "made", labels: ["it's"] }] });
+      for (const _ of [1, 2]) {
+        const next = await driver.sibling();
+        const statements: string[] = [];
+        const connection = next.database.getConnection();
+        const spy = spyOn(next.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+          prepare: (sql) => connection.prepare(sql),
+          close: () => connection.close(),
+          execute: async (sql, params) => {
+            statements.push(sql);
+            return await connection.execute(sql, params);
+          },
+        });
+        try {
+          await storeOn(next);
+        } finally {
+          spy.mockRestore();
+          await next.close();
+        }
+        expect(statements.filter((sql) => /search_doc|_search_/.test(sql))).toEqual([]);
+      }
+    });
+
+    test("finds the rows all the while its index is written anew", async () => {
+      const [kept, changed, removed] = [
+        await make("Lasting One"),
+        await make("Lasting Two"),
+        await make("Lasting Three"),
+      ];
+      const index = indexOf(driver);
+      await index.suspend(searchConfDatabase);
+      const connection = driver.database.getConnection();
+      await store.updateOneByQuery({ id: changed.id }, { headline: "Turned" });
+      await store.removeOneByQuery({ id: removed.id });
+      const seen: string[][] = [];
+      const spy = spyOn(driver.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+        prepare: (sql) => connection.prepare(sql),
+        close: () => connection.close(),
+        execute: async (sql, params) => {
+          const done = await connection.execute(sql, params);
+          seen.push(await found("lasting"));
+          return done;
+        },
+      });
+      try {
+        expect(await index.resume(searchConfConstant, searchConfDatabase)).toBe(true);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(seen.length).toBeGreaterThan(1);
+      expect(seen.filter((ids) => !ids.includes(kept.id))).toEqual([]);
+      expect(await found("lasting")).toEqual([kept.id]);
+      expect(await found("turned")).toEqual([changed.id]);
     });
 
     test("keeps a write working when its text runs past what the index takes", async () => {
