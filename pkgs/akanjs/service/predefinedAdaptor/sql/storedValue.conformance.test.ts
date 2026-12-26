@@ -204,7 +204,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       const relation = { id: owner, name: "o", createdAt: dayjs(1), updatedAt: dayjs(1) };
       expect(serialize(ValueFull as never, 0, { ...doc, owner: relation }, "object", {})).toMatchObject({ avg: 2 });
       await doc.set({ ratio: 3 }).save();
-      expect(await storedOf(id)).toMatchObject({ ...defaults, day: 9, ratio: 3 });
+      expect(await storedOf(id)).toMatchObject({ ...defaults, title: null, day: 9, ratio: 3 });
       const removed = await imported(nulls);
       await store.remove(removed);
       expect(await store.findOne({ id: removed })).toBeNull();

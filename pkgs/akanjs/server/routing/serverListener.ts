@@ -17,12 +17,13 @@ import type { WebProxyRunner } from "../proxy";
 import { SignalResolver } from "../resolver";
 import type { HttpRoutes, LocalPublish, SignalRoutes, WebsocketRoutes } from "../routeTypes";
 import type { WebRouter } from "../web/webRouter";
-import { type ApiRouteInputs, ApiRouter, type NonNullHttpRoutes } from "./apiRouter";
+import { ApiRouter, type NonNullHttpRoutes } from "./apiRouter";
 import type { AppWsData } from "./appWsData";
 import { HostAllowlist } from "./hostAllowlist";
 import { localRoomsOf } from "./localRooms";
 import { RoomReplay } from "./roomReplay";
 import { ServerLimits } from "./serverLimits";
+import { SocketCaps } from "./socketCaps";
 import type { WebSurfaceHold } from "./webSurfaceHold";
 import { WsCredentialRevocation } from "./wsCredentialRevocation";
 
@@ -53,6 +54,8 @@ export class ServerListener {
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
   readonly hosted: HostedApps | null;
+  //? Behind the gateway it is the gateway that counts, and every socket here is one it has let in.
+  readonly #socketCaps: SocketCaps | null;
   readonly #binaryPubsub = new BinaryPubsub();
   #server: AppServer | null = null;
   #wsServer: AppServer | null = null;
@@ -72,6 +75,7 @@ export class ServerListener {
     this.#di = di;
     this.#solo = solo;
     this.hosted = hosted;
+    this.#socketCaps = solo ? new SocketCaps() : null;
   }
 
   get port() {
@@ -207,37 +211,55 @@ export class ServerListener {
   }
 
   #websocketHandlers(prepared: AkanAppPrepared, webRouter: WebRouter | null, limits: ServerLimits) {
+    const handlers = ApiRouter.buildWebsocketHandlers({
+      wsRoutes: prepared.wsRoutes,
+      registry: this.#di.registry,
+      live: this.#di.live,
+      hmrHub: prepared.hmrHub,
+      hmrState: webRouter
+        ? {
+            state: webRouter.renderState,
+            replay: () => webRouter.hmrReplay,
+            refresh: () => webRouter.refreshHmrState(),
+            errors: () => webRouter.hmrBuildErrors(),
+            hmrRuntime: webRouter.hmrRuntime,
+          }
+        : null,
+      logger: this.#logger,
+      onDrain: () => this.#binaryPubsub.flush(),
+    });
     return {
-      ...ApiRouter.buildWebsocketHandlers({
-        wsRoutes: prepared.wsRoutes,
-        registry: this.#di.registry,
-        live: this.#di.live,
-        hmrHub: prepared.hmrHub,
-        hmrState: webRouter
-          ? {
-              state: webRouter.renderState,
-              replay: () => webRouter.hmrReplay,
-              refresh: () => webRouter.refreshHmrState(),
-              errors: () => webRouter.hmrBuildErrors(),
-              hmrRuntime: webRouter.hmrRuntime,
-            }
-          : null,
-        logger: this.#logger,
-        onDrain: () => this.#binaryPubsub.flush(),
-      }),
+      ...handlers,
+      close: (ws, code, reason) => {
+        this.#socketCaps?.leave(ws.data);
+        return handlers.close?.(ws as Parameters<NonNullable<typeof handlers.close>>[0], code, reason);
+      },
       ...limits.wsSendBuffer,
       idleTimeout: limits.wsIdleTimeout,
       data: {},
     } as Bun.WebSocketHandler<AppWsData | HmrWsData | HostedWsData>;
   }
 
+  //? Entered ahead of the upgrade, inside which a socket may open and close already.
+  #upgrade(kind: "main" | "ws", req: Request, data: AppWsData | HostedWsData): boolean {
+    this.#socketCaps?.enter(data, SignalContext.clientIpOf(req));
+    const isUpgraded = (kind === "main" ? this.#server : this.#wsServer)?.upgrade(req, { data }) ?? false;
+    if (!isUpgraded) this.#socketCaps?.leave(data);
+    return isUpgraded;
+  }
+
+  #refuseSocket(req: Request): Response | null {
+    const refusal = this.#socketCaps?.refusalOf(SignalContext.clientIpOf(req)) ?? null;
+    return refusal && SocketCaps.answer(refusal);
+  }
+
   #routeTable(site: ListenSite, prepared: AkanAppPrepared, kind: "main" | "ws"): NonNullHttpRoutes {
     //? Only the gateway dials the ws port, at the loopback address the ready message names. A page on a name
     //? rebound to 127.0.0.1 reaches it too, with its own name as Host, which the gateway's hop never carries.
     const allowlist = kind === "main" ? site.hostAllowlist : new HostAllowlist([AKAN_CHILD_HOST]);
-    const upgradeAppWs: ApiRouteInputs["upgradeAppWs"] = (req, data) =>
-      (kind === "main" ? this.#server : this.#wsServer)?.upgrade(req, { data }) ?? false;
     const { hold } = site;
+    const refuse = (req: Request) => this.#refuseSocket(req);
+    const upgrade = (req: Request, data: AppWsData | HostedWsData) => this.#upgrade(kind, req, data);
     const routes = ApiRouter.buildRoutes({
       prefix: this.#owner.prefix,
       websocketPrefix: this.#owner.websocketPrefix,
@@ -245,10 +267,9 @@ export class ServerListener {
       builtinRoutes: prepared.builtinRoutes,
       routeOptions: prepared.routeOptions,
       renderEnvRoutes: prepared.renderEnvRoutes,
-      hostedRoutes: this.hosted?.routes(
-        (req, data) => (kind === "main" ? this.#server : this.#wsServer)?.upgrade(req, { data }) ?? false,
-      ),
-      upgradeAppWs,
+      hostedRoutes: this.hosted?.routes({ refuse, upgrade }),
+      refuseAppWs: refuse,
+      upgradeAppWs: upgrade,
       webProxyRunner: prepared.webProxyRunner,
       hostAllowlist: hold ? null : allowlist,
       bodyLimits: site.limits,

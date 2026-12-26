@@ -2,8 +2,10 @@
 import { cn } from "akanjs/client";
 import type { LauncherProps } from "akanjs/ui";
 import { JellyStar } from "./JellyStar";
+import { JellyTurn } from "./JellyTurn";
 
 export const JellyLauncher = ({ className, style, label, hotkey, unread, onOpen, buttonRef }: LauncherProps) => {
+  const preloadTurn = () => void JellyTurn.preload();
   return (
     <button
       aria-expanded={false}
@@ -13,6 +15,8 @@ export const JellyLauncher = ({ className, style, label, hotkey, unread, onOpen,
       className={cn("group/agent relative flex size-16 cursor-pointer items-center justify-center", className)}
       data-agent-ui=""
       onClick={onOpen}
+      onFocus={preloadTurn}
+      onPointerEnter={preloadTurn}
       ref={buttonRef}
       style={style}
       type="button"

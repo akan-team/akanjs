@@ -40,13 +40,15 @@ declare global {
   var __AKAN_GET_SYNC_ROUTE_HREF__: ((href: string) => string) | undefined;
 }
 
+/** @internal */
 export const clearRscNavigationCache = () => {
   globalThis.__AKAN_RSC_CLEAR_CACHE__?.();
 };
 
-/** True when the page on screen was replayed from the RSC navigation cache, so its hydrated data may be stale. */
+/** @internal True when the page on screen was replayed from the RSC navigation cache, so its hydrated data may be stale. */
 export const isRscNavigationFromCache = () => globalThis.__AKAN_RSC_IS_FROM_CACHE__?.() ?? false;
 
+/** @internal */
 export const navigateRsc = (
   href: string,
   options?: { replace?: boolean; scrollToTop?: boolean; shallow?: boolean },
@@ -54,9 +56,11 @@ export const navigateRsc = (
   return globalThis.__AKAN_RSC_NAVIGATE__?.(href, options);
 };
 
+/** @internal */
 export const prefetchRsc = (href: string, priority?: PrefetchPriority) =>
   globalThis.__AKAN_RSC_PREFETCH__?.(href, priority);
 
+/** @internal */
 export const refreshRsc = () => {
   return globalThis.__AKAN_RSC_REFRESH__?.();
 };

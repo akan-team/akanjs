@@ -67,6 +67,28 @@ describe("NativePluginFolders", () => {
     ).toThrow('libs/signage and libs/venue both hold native plugin "kiosk"; give the app its own native/kiosk');
   });
 
+  test("says which libraries an app would take on, and how", () => {
+    const login = { id: "login", dir: "/w/libs/account/native/login", owner: "libs/account" };
+    const libraries = ["org.example:login:1.0"];
+    expect(NativePluginFolders.leftOut({ ...login, platform: "ios", libraries })).toContain("left out of the iOS app");
+    expect(NativePluginFolders.leftOut({ ...login, platform: "android", libraries })).toBe(
+      'The plugin "login" of libs/account is left out of the Android app: it brings org.example:login:1.0. Name it in native.plugins to ship it.',
+    );
+  });
+
+  test("a lib's plugin takes the place it is planned for, and only in the apps that use the lib", async () => {
+    const root = await makeTempRoot();
+    const dir = await writePlugin(path.join(root, "libs", "account"), "login");
+    const planned = { id: "login", dir, owner: "libs/account", android: { maven: ["org.example:login:1.0"] } };
+    expect(await NativePluginFolders.of(fakeApp(root, ["account"]), planned)).toEqual([planned]);
+    expect(await NativePluginFolders.of(fakeApp(root, ["signage"]), planned)).toEqual([]);
+
+    await writePlugin(path.join(root, "libs", "venue"), "login");
+    await expect(NativePluginFolders.of(fakeApp(root, ["account", "venue"]), planned)).rejects.toThrow(
+      'both hold native plugin "login"',
+    );
+  });
+
   test("an app ships its own plugins and those of the libs it depends on, not of other libs", async () => {
     const root = await makeTempRoot();
     const own = await writePlugin(path.join(root, "apps", "board"), "kiosk");

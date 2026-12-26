@@ -191,11 +191,19 @@ export const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
     return rewritten + source.slice(cursor);
   });
 
+//? A bundler asks the nearest manifest whether a file may be left out, and the one of akanjs does not say it.
+export const keepSideEffects = async ({ dir, outDir }: Pick<Embedded, "dir" | "outDir">) => {
+  const { type, sideEffects } = (await Bun.file(`${dir}/package.json`).json()) as Record<string, unknown>;
+  if (sideEffects === undefined) return;
+  await Bun.write(`${outDir}/package.json`, `${JSON.stringify({ type, sideEffects }, null, 2)}\n`);
+};
+
 const embedPackageSource = async (embedded: Embedded) => {
   await $`mkdir -p ${embedded.outDir}`;
   await $`cp -R ${embedded.dir}/. ${embedded.outDir}`;
   for (const entry of ["node_modules", "CHANGELOG.md", ...embedded.nonSourceEntries])
     await rm(`${embedded.outDir}/${entry}`, { recursive: true, force: true });
+  await keepSideEffects(embedded);
   if (!embedded.nestedTests) return;
   const testDirs = await Array.fromAsync(new Bun.Glob("**/test").scan({ cwd: embedded.outDir, onlyFiles: false }));
   for (const testDir of testDirs) await rm(`${embedded.outDir}/${testDir}`, { recursive: true, force: true });

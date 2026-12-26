@@ -1,3 +1,4 @@
+/** @internal */
 export type MarkdownSpan =
   | { kind: "text"; text: string }
   | { kind: "code"; text: string }
@@ -16,6 +17,7 @@ const inline =
 // A link's scheme is refused here for every host: the text is model output, and a host may render it through a sink
 // that does not block `javascript:` as React does. Underscore emphasis is deliberately unmatched, because snake_case is
 // everywhere in this content.
+/** @internal */
 export class MarkdownSpans {
   static of(text: string): MarkdownSpan[] {
     const spans: MarkdownSpan[] = [];

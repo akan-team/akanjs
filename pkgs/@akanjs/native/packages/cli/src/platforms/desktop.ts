@@ -15,12 +15,13 @@
 // (and packages/desktop/src/ffi.ts resolvePaths, which must agree).
 
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { DesktopOs } from "../../../core/src/boot.ts";
+import { type AkanNativeBoot, type AppInfo, type DesktopOs, NOT_IN_A_PACKAGE } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
+import { desktopEntry } from "../lib/desktopentry.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
@@ -143,7 +144,7 @@ export async function buildNativeLibrary(os: DesktopOs, release: boolean, arch =
 function writeEntries(ctx: BuildContext, genDir: string): { main: string; host: string } {
   mkdirSync(genDir, { recursive: true });
   const modules = ctx.project.plugins.flatMap((plugin) => {
-    const desktop = plugin.manifest.desktop;
+    const desktop = desktopEntry(plugin.manifest, ctx.platform as DesktopOs);
     if (!desktop || desktop === "web") return [];
     return [pluginFile(plugin, typeof desktop === "string" ? desktop : desktop.module, "desktop module")];
   });
@@ -259,6 +260,8 @@ export function writeDesktopResources(
       quitOnLastWindowClosed: config.desktop.quitOnLastWindowClosed,
       recovery: config.desktop.recovery,
       screenCapture: config.desktop.screenCapture,
+      location:
+        config.permissions.location !== undefined || ctx.project.plugins.some((p) => p.manifest.id === "geolocation"),
       fullscreen: config.desktop.window.fullscreen,
       skipTaskbar: config.desktop.window.skipTaskbar,
       frameless: config.desktop.window.frameless,
@@ -272,6 +275,26 @@ export function writeDesktopResources(
       ...shellExtra,
     }),
   );
+}
+
+/**
+ * Tells an app inside a package that the next package updates it: no other install of the same build carries the field.
+ * Its page finds the calls that would replace the app unsupported.
+ */
+export const markPackaged = (bootFile: string, packagedAs: NonNullable<AppInfo["packagedAs"]>): void =>
+  markReplacedByOthers(bootFile, { packagedAs });
+
+/** The same for an app in the App Sandbox, which may not write beside itself. */
+export const markSandboxed = (bootFile: string): void => markReplacedByOthers(bootFile, { sandboxed: true });
+
+function markReplacedByOthers(bootFile: string, mark: Pick<AppInfo, "packagedAs" | "sandboxed">): void {
+  const { app, plugins, ...boot } = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins"> & {
+    app: AppInfo;
+  };
+  const { updates } = plugins;
+  if (typeof updates === "object")
+    plugins.updates = { ...updates, methods: updates.methods.filter((method) => !NOT_IN_A_PACKAGE.includes(method)) };
+  writeFileSync(bootFile, JSON.stringify({ ...boot, app: { ...app, ...mark }, plugins }));
 }
 
 /**

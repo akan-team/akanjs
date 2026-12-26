@@ -3,9 +3,11 @@ import {
   AccountMiddleware,
   type AuthTokenMeta,
   browserRefreshGraceMs,
+  DepartedMembers,
   emitSecuritySignal,
   type HeldRefreshTokens,
   isAgentToken,
+  type LeavePolicy,
   MemberPolicy,
   type RefreshSession,
   type RefreshSessionKind,
@@ -50,11 +52,13 @@ interface SessionIssueOption extends AccessLifetimeOption {
 export class UserService extends serve(db.user, ({ use, service }) => ({
   adminService: service<srv.AdminService>(),
   fileService: service<srv.FileService>(),
+  pushLogService: service<srv.PushLogService>(),
   securityService: service<srv.util.SecurityService>(),
   settingService: service<srv.SettingService>(),
   summaryService: service<srv.SummaryService>(),
   jwtSecret: use<string>(),
   signupPolicy: use<option.SignupPolicy>(),
+  leavePolicy: use<LeavePolicy>(),
 })) {
   private static expiresAtOf({ accessTokenSeconds }: AccessLifetimeOption) {
     return accessTokenSeconds ? dayjs().add(accessTokenSeconds, "second") : WebSession.accessTokenExpiresAt();
@@ -253,6 +257,42 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     if (!purgedNum) return;
     await this.summaryService.decValue("prepareUser", purgedNum);
     this.logger.info(`Purged ${purgedNum} sign-ups opened and left empty`);
+  }
+  async isAccountIdTaken(accountId: string) {
+    return await this.userModel.accountIdHolders.exists(accountId);
+  }
+  // Does nothing unless the app set `leave.purgeAfterDays`.
+  async purgeDepartures() {
+    const { purgeAfterDays } = this.leavePolicy;
+    if (purgeAfterDays === null) return;
+    const departed = new DepartedMembers(this.userModel.User);
+    const { emptiedNum, failures, keptPictures } = await departed.empty({
+      fieldsNaming: async (fileIds) => await this.fileService.fieldsNaming(fileIds),
+      erasePictures: async (fileIds, userId) => await this.erasePictures(fileIds, userId),
+      revokeApple: async (userId, appleRefreshToken) => await this.revokeAppleSignin(userId, appleRefreshToken),
+    });
+    const leftBefore = dayjs().subtract(purgeAfterDays, "day");
+    await this.pushLogService.purgeRemovedBefore(leftBefore);
+    const purgedNum = await departed.purgeRemovedBefore(leftBefore);
+    if (emptiedNum || purgedNum)
+      this.logger.info(`Emptied ${emptiedNum} rows of members who left, and purged ${purgedNum}`);
+    if (keptPictures.length)
+      this.logger.warn(
+        `Pictures of members who left stay: ${keptPictures
+          .map(({ fileId, shownIn }) => `${fileId} (${shownIn ? `shown in ${shownIn}` : "no upload of theirs"})`)
+          .join(", ")}`,
+      );
+    const [first] = failures;
+    if (first)
+      this.logger.error(
+        `${failures.length} members who left still have a picture, and the next run tries again; ${first.userId}: ${String(first.error)}`,
+      );
+  }
+  private async erasePictures(fileIds: string[], userId: string) {
+    const othersIds = await this.fileService.listIdsOfOthers(fileIds, userId);
+    if (await this.fileService.eraseSomeUploadsOf(userId, fileIds))
+      throw new Err("file.error.filesNotErased", { fileIds: fileIds.join(", ") });
+    return othersIds;
   }
   async getAccountId<Throw extends boolean = true>(
     userId: string,

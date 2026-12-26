@@ -111,7 +111,7 @@ export const PhoneCode = ({ className, submitOnComplete = true }: PhoneCodeProps
   return (
     <div className={cn("w-full pb-4", className)}>
       <CodeInput
-        label={l.trans({ en: "Verification code", ko: "인증번호" })}
+        label={l("user.verificationCode")}
         submitOnComplete={submitOnComplete}
         unitStyle="underline"
         value={phoneCode}
@@ -133,7 +133,7 @@ export const EmailCode = ({ className, unitStyle = "underline", unitClassName }:
   return (
     <div className={cn("w-full pb-4", className)}>
       <CodeInput
-        label={l.trans({ en: "Verification code", ko: "인증번호" })}
+        label={l("user.verificationCode")}
         name="emailCode"
         unitStyle={unitStyle}
         unitClassName={unitClassName}

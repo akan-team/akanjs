@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare class SecretEnv {
     static readonly listKey = "AKAN_ENV_NAMES";
     static read(name: string): string | undefined;
@@ -12,12 +13,14 @@ export declare class SecretEnv {
     static check(logger: SecretEnvLogger, env?: NodeJS.ProcessEnv): void;
 }
 
+/** @internal */
 export interface SecretEnvEntry {
     name: string;
     kind: SecretEnvKind;
     ahead?: string[];
 }
 
+/** @internal */
 export type SecretEnvKind = "json" | "multiline" | "string";
 ```
 

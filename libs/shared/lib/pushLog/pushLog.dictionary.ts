@@ -40,6 +40,11 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         cutoff: t(["Cutoff", "기준 시각"]).desc(["Rows before this time", "이 시각 이전의 행"]),
       })),
+    removedBefore: fn(["Removed Before", "탈퇴 시점 이전"])
+      .desc(["Pushes to members who left before a date", "기준 시각 전에 탈퇴한 회원이 받은 알림"])
+      .arg((t) => ({
+        cutoff: t(["Cutoff", "기준 시각"]).desc(["Members who left before this", "이 시각 이전에 탈퇴한 회원"]),
+      })),
   }))
   .sort<PushLogFilter>((t) => ({}))
   .enum<PushLogStatus>("pushLogStatus", (t) => ({

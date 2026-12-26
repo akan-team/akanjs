@@ -1,14 +1,19 @@
 {
   "id": "file-picker",
   "apiVersion": 1,
-  "methods": ["pickFiles", "saveFile", "pickDirectory"],
+  "methods": ["pickFiles", "saveFile", "pickDirectory", "takeRestored"],
+  "optional": ["takeRestored"],
   "events": [],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": "./src/desktop.ts",
+  "desktop": {
+    "module": "./src/desktop.ts",
+    "methods": ["pickFiles", "saveFile", "pickDirectory"]
+  },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "FilePickerPlugin",
+    "unsupported": ["takeRestored"],
     "frameworks": ["UniformTypeIdentifiers"]
   },
   "android": {

@@ -11,19 +11,23 @@ export class MetaTable {
     this.#key = `"key" COLLATE "${bytewise}"`;
   }
 
+  /** Takes the key. */
+  get reading() {
+    return `SELECT "value" FROM "_akan_meta" WHERE "key" = ${this.#param(1)}`;
+  }
+
+  /** Takes the key, the value and the time. */
+  get writing() {
+    return `INSERT INTO "_akan_meta" ("key", "value", "updatedAt") VALUES (${this.#param(1)}, ${this.#param(2)}, ${this.#param(3)}) ON CONFLICT("key") DO UPDATE SET "value" = excluded."value", "updatedAt" = excluded."updatedAt"`;
+  }
+
   async get(key: string) {
-    const row = await this.#connection()
-      .prepare(`SELECT "value" FROM "_akan_meta" WHERE "key" = ${this.#param(1)}`)
-      .get<{ value: string }>(key);
+    const row = await this.#connection().prepare(this.reading).get<{ value: string }>(key);
     return row?.value;
   }
 
   async set(key: string, value: string) {
-    await this.#connection()
-      .prepare(
-        `INSERT INTO "_akan_meta" ("key", "value", "updatedAt") VALUES (${this.#param(1)}, ${this.#param(2)}, ${this.#param(3)}) ON CONFLICT("key") DO UPDATE SET "value" = excluded."value", "updatedAt" = excluded."updatedAt"`,
-      )
-      .run(key, value, Date.now());
+    await this.#connection().prepare(this.writing).run(key, value, Date.now());
   }
 
   async list(prefix: string) {

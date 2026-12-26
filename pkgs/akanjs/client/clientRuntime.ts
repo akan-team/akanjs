@@ -102,6 +102,7 @@ const getClientRuntime = () => {
   return state.runtime;
 };
 
+/** @internal */
 export const isClientRuntimeRegistered = () => state.runtime !== null;
 
 export const msg = /* @__PURE__ */ new Proxy({} as ClientRuntime["msg"], {

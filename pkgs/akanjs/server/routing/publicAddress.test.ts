@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { AppHosts, TrustedProxy } from "akanjs/common";
+import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { SignalContext } from "../../signal/signalContext";
 import { makeAkanChildProxyHeaders } from "../akanAppHeaders";
-import { ForwardedPrefix } from "../forwardedPrefix";
 import { PublicAddress } from "./publicAddress";
 
 beforeAll(() => {

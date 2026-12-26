@@ -1,6 +1,7 @@
 import "../../test/registerDom";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
-import { act } from "react";
+import { act, createElement, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { mount, setTestEnv } from "../testHelpers.fixture";
 
@@ -250,19 +251,85 @@ describe("CsrLink", () => {
     unmount();
   });
 
-  test("names its path as data-href, under /<lang>, for the in-page agent, and draws no href", () => {
+  const addressesOf = () => {
     const { container, unmount } = mount(
       <>
-        <CsrLink href="/faq">faq</CsrLink>
+        <CsrLink href="/faq?q=1#top">faq</CsrLink>
+        <CsrLink href="#usage">usage</CsrLink>
         <CsrLink href="https://example.com/x">docs</CsrLink>
       </>,
     );
-    const [inApp, external] = [...container.querySelectorAll("a")];
-    expect(inApp?.getAttribute("data-href")).toBe("/en/faq");
-    expect(inApp?.hasAttribute("href")).toBe(false);
-    expect(external?.getAttribute("data-href")).toBe("https://example.com/x");
+    const links = [...container.querySelectorAll("a")];
+    const attributes = ["href", "data-href", "role", "tabindex"].map((name) =>
+      links.map((link) => link.getAttribute(name)),
+    );
+    unmount();
+    return attributes;
+  };
+  const paths = ["/en/faq?q=1#top", "#usage", "https://example.com/x"];
+  const [, , external] = paths;
+  const none = [null, null, null];
+
+  test("has the address its press shows, beside the path the in-page agent reads", () => {
+    act(() => clientModule.ShellState.set({ pathname: "/en/docs" }));
+    expect(addressesOf()).toEqual([["/en/faq?q=1#top", "/en/docs#usage", external], paths, none, none]);
+    Object.assign(globalThis, { __AKAN_MOUNT__: "/apps/shop" });
+    expect(addressesOf()[0]).toEqual(["/apps/shop/en/faq?q=1#top", "/apps/shop/en/docs#usage", external]);
+    Object.assign(globalThis, { __AKAN_MOUNT__: "" });
+    const originalHref = window.location.href;
+    window.location.assign("http://page.test/en?csr=true&akanMobileTarget=shop&tab=2");
+    try {
+      const params = "csr=true&akanMobileTarget=shop";
+      expect(addressesOf()[0]).toEqual([`/en/faq?q=1&${params}#top`, `/en/docs?${params}#usage`, external]);
+    } finally {
+      window.location.assign(originalHref);
+    }
+  });
+
+  test("leaves a click for another tab to the browser, and keeps a plain one from it", () => {
+    pushes.length = 0;
+    const { container, unmount } = mount(<CsrLink href="/faq">faq</CsrLink>);
+    const press = (init: MouseEventInit) => {
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+      container.querySelector("a")?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const forAnotherTab = [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }];
+    expect(forAnotherTab.map(press)).toEqual([false, false, false, false, false]);
+    expect(pushes).toEqual([]);
+    expect(press({})).toBe(true);
+    expect(pushes).toEqual(["/en/faq"]);
     unmount();
   });
+
+  const shells = { "a phone shell": { __AKAN_NATIVE__: { platform: "ios" } }, "an MCP view": { __AKAN_EMBED__: {} } };
+  for (const [name, mark] of Object.entries(shells)) {
+    test(`has no address in ${name}, where Tab, Enter and every click take it`, () => {
+      pushes.length = 0;
+      Object.assign(globalThis, mark);
+      try {
+        expect(addressesOf()).toEqual([none, paths, ["link", "link", "link"], ["0", "0", "0"]]);
+        const { container, unmount } = mount(
+          <CsrLink href="/faq" onKeyDown={(event) => event.altKey && event.preventDefault()}>
+            faq <button type="button">pin</button>
+          </CsrLink>,
+        );
+        const link = container.querySelector("a");
+        const key = (target: Element | null | undefined, init: KeyboardEventInit) =>
+          target?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+        key(link, { key: " " });
+        key(link, { key: "Enter", altKey: true });
+        key(link?.querySelector("button"), { key: "Enter" });
+        expect(pushes).toEqual([]);
+        key(link, { key: "Enter" });
+        link?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }));
+        expect(pushes).toEqual(["/en/faq", "/en/faq"]);
+        unmount();
+      } finally {
+        for (const key of Object.keys(mark)) Reflect.deleteProperty(globalThis, key);
+      }
+    });
+  }
 
   test("routes an in-app path through the router", () => {
     opens.length = 0;
@@ -336,6 +403,62 @@ describe("CsrLink", () => {
     expect(opens).toEqual([]);
     unmount();
   });
+});
+
+describe("a press inside a link that is not the link's", () => {
+  const take = (event: { stopPropagation: () => void }) => event.stopPropagation();
+  const links = { CsrLink: () => CsrLink, SsrLink: () => SsrLink };
+  for (const [name, linkOf] of Object.entries(links)) {
+    const pressIn = (inner: ReactNode, init: MouseEventInit = {}, href = "/faq") => {
+      pushes.length = 0;
+      const { unmount } = mount(createElement(linkOf(), { href }, inner));
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+      document.querySelector("[data-press]")?.dispatchEvent(event);
+      unmount();
+      return { isKept: event.defaultPrevented, pushes: [...pushes] };
+    };
+    const quiet = (
+      <button type="button" data-press="" onClick={() => undefined}>
+        pin
+      </button>
+    );
+
+    test(`${name} opens nothing for a click a control stops, with a modifier either`, () => {
+      const button = (
+        <button type="button" data-press="" onClick={take}>
+          pin
+        </button>
+      );
+      const wrapper = (
+        <div onClick={take}>
+          <span data-press="">edit</span>
+        </div>
+      );
+      for (const inner of [button, wrapper])
+        for (const href of ["/faq", "#usage", "https://example.com/x"])
+          for (const init of [{}, { metaKey: true }])
+            expect(pressIn(inner, init, href)).toEqual({ isKept: true, pushes: [] });
+    });
+
+    test(`${name} takes a click nobody stops, and leaves a modified one to the browser`, () => {
+      expect(pressIn(quiet)).toEqual({ isKept: true, pushes: ["/en/faq"] });
+      expect(pressIn(quiet, { metaKey: true })).toEqual({ isKept: false, pushes: [] });
+    });
+
+    test(`${name} leaves a stopped click to a control the browser acts for`, () => {
+      const acting = [
+        <input key="tick" type="checkbox" data-press="" onClick={take} />,
+        <label key="label" data-press="" onClick={take}>
+          label
+        </label>,
+      ];
+      for (const inner of acting) expect(pressIn(inner)).toEqual({ isKept: false, pushes: [] });
+    });
+
+    test(`${name} takes no click in a dialog that was opened from it`, () => {
+      expect(pressIn(createPortal(quiet, document.body))).toEqual({ isKept: false, pushes: [] });
+    });
+  }
 });
 
 describe("Link", () => {

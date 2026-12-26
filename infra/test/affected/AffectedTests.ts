@@ -25,7 +25,9 @@ export class AffectedTests {
   static readonly #skipped = new Set(["node_modules", "dist", "local", ".akan", ".git", "env"]);
   static readonly #packageOf = /^((?:pkgs\/@[^/]+|pkgs|libs|apps|infra|benchmarks)\/[^/]+)\//;
   static readonly #unbounded = /^(bun\.lock|bunfig\.toml|package\.json|tsconfig(\.[\w-]+)?\.json|patches\/.*)$/;
+  static readonly #uiTest = /\.ui\.test\.tsx?$/;
   static readonly #signalPreload = "pkgs/akanjs/test/signalTest.preload.ts";
+  static readonly #uiPreload = "pkgs/akanjs/test/uiTest.preload.ts";
   static readonly #transpiler = new Bun.Transpiler({ loader: "tsx" });
 
   readonly #root: string;
@@ -103,8 +105,11 @@ export class AffectedTests {
     const owner = AffectedTests.#packageOf.exec(source)?.[1];
     if (owner && /^(libs|apps)\//.test(owner) && AffectedTests.#test.test(source)) {
       files.add(AffectedTests.#signalPreload);
+      if (AffectedTests.#uiTest.test(source)) files.add(AffectedTests.#uiPreload);
       folders.add(owner);
     }
+    //? One leads to the other, which loads the client for a `*.ui.test.tsx` alone.
+    if (source === AffectedTests.#signalPreload) files.delete(AffectedTests.#uiPreload);
     const edges = { files: [...files], folders: [...folders] };
     this.#edges.set(source, edges);
     return edges;

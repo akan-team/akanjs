@@ -30,7 +30,7 @@ const CloseSlot = ({ className, closeButton, onClose }: CloseSlotProps) => {
   const { l } = usePage();
   if (closeButton === false) return null;
   return (
-    <div className={cn("absolute right-3 z-10", className)} onClick={onClose}>
+    <div className={cn("absolute inset-e-3 z-10", className)} onClick={onClose}>
       {closeButton ?? (
         <button
           aria-label={l("base.close")}
@@ -164,7 +164,7 @@ export const Modal = ({
             <div
               {...dragProps}
               className={cn(
-                "shrink-0 border-b border-border py-3.5 pr-14 pl-5 text-base leading-snug font-semibold",
+                "shrink-0 border-b border-border py-3.5 ps-5 pe-14 text-base leading-snug font-semibold",
                 presentation !== "dialog" && "touch-none",
               )}
               id={titleId}

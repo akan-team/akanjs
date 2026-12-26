@@ -6,6 +6,7 @@ export interface BackoffPolicy {
   jitter?: number;
 }
 
+/** @internal */
 export class Backoff {
   static delay(attempt: number, { min = 1_000, max = 30_000, jitter = 0.5 }: BackoffPolicy = {}) {
     const ceiling = Math.min(max, min * 2 ** Math.max(0, attempt - 1));

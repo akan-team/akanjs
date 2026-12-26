@@ -4,6 +4,7 @@ import type { FetchClaim } from "./fetchClientTypes";
 import { GeneratedEndpoints } from "./generatedEndpoints";
 import { helpersOf } from "./signalCatalog";
 
+/** @internal */
 export class FetchClaims {
   /** The `fetch.*` names a module's signal registers, and the bare socket route of each pubsub and message. */
   static of(refName: string, signal: SerializedSignal) {

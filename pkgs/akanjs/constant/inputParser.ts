@@ -33,6 +33,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 //? The server's half of the request schema `JsonSchemaBuilder.model` publishes: every field is checked against its
 //? JSON type, its enum and whether it may be absent. Two departures keep an app built against an older schema working:
 //? an unknown key is dropped rather than refused, and a field with a default may be left out.
+/** @internal */
 export class InputParser {
   //? A primitive argument may be query-string or path text, so it keeps `deserialize`'s coercion.
   static parse(argRef: Cls, arrDepth: number, value: unknown, option: ParseOption) {
