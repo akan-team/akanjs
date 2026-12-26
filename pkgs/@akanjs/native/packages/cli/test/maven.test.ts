@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileEntry, writeZip } from "../src/lib/apk.ts";
 import {
   closureFor,
@@ -106,6 +106,72 @@ describe("fetching and unpacking", () => {
         throw new Error("no network needed");
       }) as never),
     ).toBe(file);
+  });
+
+  test("a cached file that changed stops the build with its name, and nothing is downloaded over it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const file = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
+    writeFileSync(file, enc("something else"));
+    const changed = await fetchArtifact(artifact, home, (async () => {
+      throw new Error("no network needed");
+    }) as never).then(String, String);
+    expect(changed).toContain("com.example:lib:1.0");
+    expect(changed).toContain(file);
+    expect(readFileSync(file, "utf8")).toBe("something else");
+  });
+
+  test("a file that 4.0.0 kept is taken without network, and only when its hash is the pinned one", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const earlier = join(home, "files", "com", "example", "lib", "1.0", "lib-1.0.aar");
+    mkdirSync(dirname(earlier), { recursive: true });
+    writeFileSync(earlier, aar);
+    const offline = (async () => {
+      throw new Error("Unable to connect");
+    }) as never;
+    const file = await fetchArtifact(artifact, home, offline);
+    expect(file).not.toBe(earlier);
+    expect(sha(new Uint8Array(readFileSync(file)))).toBe(artifact.sha256);
+    expect(existsSync(earlier)).toBe(true);
+    const other = { ...artifact, sha256: "0".repeat(64) };
+    await expect(fetchArtifact(other, home, offline)).rejects.toThrow(/could not be downloaded/);
+  });
+
+  test("two locks that pin one coordinate to different files each get their own", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const other = writeZip([fileEntry("classes.jar", classes, true)]);
+    const twin = { ...artifact, sha256: sha(other), size: other.length };
+    const first = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
+    const second = await fetchArtifact(twin, home, (async () => new Response(Buffer.from(other))) as never);
+    expect([first, second].map((file) => sha(new Uint8Array(readFileSync(file))))).toEqual([
+      artifact.sha256,
+      twin.sha256,
+    ]);
+  });
+
+  test("a file that cannot be downloaded is named with its address", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const offline = await fetchArtifact(artifact, home, (async () => {
+      throw new Error("Unable to connect");
+    }) as never).then(String, String);
+    expect(offline).toContain("com.example:lib:1.0");
+    expect(offline).toContain(artifact.url);
+    expect(offline).toContain("Unable to connect");
+  });
+
+  test("an unpacked copy that no longer matches its archive is made again", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const file = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
+    const lib = unpackLibrary(artifact, file, home);
+    const so = join(home, "unpacked", artifact.sha256, "jni", "arm64-v8a", "libx.so");
+    const planted = join(home, "unpacked", artifact.sha256, "res", "values", "planted.xml");
+    expect(lib.nativeLibs.map((n) => n.path)).toEqual([so]);
+    writeFileSync(so, enc("another ELF"));
+    writeFileSync(planted, enc("<resources />"));
+    writeFileSync(join(so, "..", "libplanted.so"), enc("ELF"));
+    const again = unpackLibrary(artifact, file, home);
+    expect(readFileSync(so, "utf8")).toBe("ELF");
+    expect(again.nativeLibs.map((n) => n.name)).toEqual(["libx.so"]);
+    expect(existsSync(planted)).toBe(false);
   });
 
   test("notices built into an AAR, merged by name with the POM licenses", () => {

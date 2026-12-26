@@ -110,8 +110,11 @@ const describeDriver = (kind: SqlDriverKind) => {
       (await store.find({ ...query, createdAt: q.lt(dayjs(100)) }, { sort: { createdAt: 1 } })).map(({ label }) =>
         String(label),
       );
-    const planOf = async (run: () => Promise<unknown>) =>
-      await queryPlanOf(driver, (await sentQueries(driver, run))[0], ["sort"]);
+    //? The last of what is sent reads the rows: before it Postgres may be asked whether the newest ones fill the page.
+    const planOf = async (run: () => Promise<unknown>) => {
+      const sent = await sentQueries(driver, run);
+      return await queryPlanOf(driver, sent[sent.length - 1], ["sort"]);
+    };
 
     test("empty is a stored null or no key at all, and missing is no key alone", async () => {
       const present = stored.slice(2).map(([label]) => label);

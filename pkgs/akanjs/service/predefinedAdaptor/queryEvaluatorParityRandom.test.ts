@@ -88,7 +88,9 @@ const scalars: [path: string, values: readonly unknown[]][] = [
   ["dueAt", dates],
   ["place.city", cities],
   ["place.floor", ints],
+  ["nums.1", ints],
 ];
+const inside = ["labels.x", "labels.0", "tags.0", "tags.2"];
 const lists: [path: string, values: readonly unknown[]][] = [
   ["tags", texts],
   ["nums", ints],
@@ -110,7 +112,7 @@ const docOf = (dice: Dice) => {
     tags: dice.some(texts, 3),
     ...maybe("nums", () => dice.some(ints, 3)),
     ...maybe("place", () => ({ city: dice.of(cities), ...maybe("floor", () => dice.of([1, 2])) })),
-    ...maybe("labels", () => new Map([[dice.of(["x", "y"]), dice.of(texts)]])),
+    ...maybe("labels", () => new Map([[dice.of(["x", "y", "0"]), dice.of(texts)]])),
   };
 };
 
@@ -143,8 +145,8 @@ const conditionOf = (dice: Dice): unknown => {
       () => ({ place: q.ne(place()) }),
       () => ({ place: q.oneOf([place(), dice.of([null, place()])]) }),
       () => ({ place: q.notOneOf([place(), dice.of([null, place()])]) }),
-      () => ({ "labels.x": dice.of([q.eq, q.ne, q.contains])(dice.of(texts)) }),
-      () => ({ "labels.x": dice.upTo(2) ? q.oneOf(listed(dice, texts)) : barred(dice, texts) }),
+      () => ({ [dice.of(inside)]: dice.of([q.eq, q.ne, q.contains])(dice.of(texts)) }),
+      () => ({ [dice.of(inside)]: dice.upTo(2) ? q.oneOf(listed(dice, texts)) : barred(dice, texts) }),
     ])();
   }
   const [path, values] = dice.of(scalars);

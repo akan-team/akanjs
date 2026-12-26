@@ -281,6 +281,12 @@ export interface AkanNativeDesktopServerConfig {
   restart?: "forever" | number;
   /** Asks the running server's health route every `intervalMs` (10 s) and restarts it after `failures` (3) missed. */
   watchdog?: boolean | { intervalMs?: number; failures?: number };
+  /**
+   * The server applies the migrations of `script/migration` this computer has not run, before it serves and after a
+   * copy of the database, which an update that is rolled back puts back. Without it none runs there. `true` takes every
+   * migration; `{ from }` records those before that id as applied, for an app that was installed before it had this.
+   */
+  migrate?: boolean | { from: string };
 }
 
 export interface AkanNativeDesktopConfig {
@@ -317,6 +323,13 @@ export interface AkanNativeDesktopConfig {
   webview2?: "bootstrapper" | "standalone";
   /** Windows: who publishes the app, as the installed app's Publisher and its executable's company name (default: the app name). */
   publisher?: string;
+  /**
+   * Windows, `build-desktop --package msix`: the app's names in Partner Center (Product identity). `identity` is
+   * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+   * certificate that signs, e.g. `CN=Acme Ltd, C=KR`. Windows knows an installed app by both, so a changed one is
+   * another app.
+   */
+  msix?: { identity: string; publisher: string };
   /**
    * macOS: entitlements of the app's executable beyond what it gets by itself — the JIT's under the hardened runtime and
    * the camera's or microphone's when a usage text asks for it — e.g. `com.apple.security.cs.disable-library-validation`
@@ -729,6 +742,10 @@ export interface AppInfo {
   readonly file: FileConventionScanSets;
   /** `script/migration/*.ts` by id, each with its source's sha256. */
   readonly migrations: readonly { id: string; checksum: string }[];
+  /** The texts of `lib/__locale/<lang>.json`, by language and dotted key. */
+  readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** `i18n.defaultLocale` of the app's config. */
+  readonly defaultLocale: string;
   getLibs(): string[];
   getLibInfos(): Map<string, LibInfo>;
   getDatabaseModules(): string[];

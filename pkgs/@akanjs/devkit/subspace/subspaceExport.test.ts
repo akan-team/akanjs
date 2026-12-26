@@ -75,6 +75,18 @@ describe("what a push writes of the workspace's commit", () => {
     expect(await git(bareRoot, ["show", `develop:${app}/public/version.txt`])).toBe("$Format:%s$\n");
   });
 
+  test("the record of the push arrives past a .gitignore that names every akan.*.json", async () => {
+    const mirror = await makeMirror("ignored");
+    await commit(mirror.wsRoot, "ignored", { ".gitignore": "**/.akan\nnode_modules\n**/akan.*.json\n" });
+
+    expect((await mirror.subspace.push("develop", { verify: false })).outcome).toBe("pushed");
+
+    expect(await git(mirror.bareRoot, ["ls-tree", "--name-only", "develop"])).toContain("akan.subspace.json");
+    expect((await mirror.subspace.status("develop")).anchor.commit).toBe(
+      (await git(mirror.bareRoot, ["rev-parse", "develop"])).trim(),
+    );
+  });
+
   test("a path over 260 characters arrives", async () => {
     const { wsRoot, app, push, theirs, ours } = await makePushed("deep");
     await git(wsRoot, ["config", "core.longpaths", "true"]);

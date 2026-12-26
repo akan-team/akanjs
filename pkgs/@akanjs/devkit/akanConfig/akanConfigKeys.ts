@@ -1,3 +1,5 @@
+import { nearestName } from "../util/nearestName";
+
 export const appConfigKeys = {
   app: [
     "docker",
@@ -70,22 +72,6 @@ export const libConfigKeys = {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const editsBetween = (from: string, to: string): number => {
-  let row = Array.from({ length: to.length + 1 }, (_, idx) => idx);
-  for (const [at, letter] of [...from].entries())
-    row = row.reduce<number[]>(
-      (next, above, idx) =>
-        idx === 0
-          ? [at + 1]
-          : [
-              ...next,
-              Math.min(above + 1, (next[idx - 1] ?? 0) + 1, (row[idx - 1] ?? 0) + Number(to[idx - 1] !== letter)),
-            ],
-      [],
-    );
-  return row[to.length] ?? 0;
-};
-
 /** Names a setting nothing reads: it keeps its default, and no command says so. */
 export class AkanConfigKeys {
   static problemInApp(config: object, owner: string): string | null {
@@ -136,15 +122,7 @@ export class AkanConfigKeys {
     if (!isPlainObject(value)) return null;
     const stray = Object.keys(value).find((key) => value[key] !== undefined && !known.includes(key));
     if (stray === undefined) return null;
-    const near = AkanConfigKeys.#nearest(stray, known);
+    const near = nearestName(stray, known);
     return `${at ? `${at}.` : ""}${stray} in ${owner} is not a setting, so nothing reads it.${near ? ` Did you mean ${near}?` : ""} ${at || "The config"} takes ${known.join(", ")}.`;
-  }
-
-  static #nearest(stray: string, known: readonly string[]): string | null {
-    const [near] = known
-      .map((key) => ({ key, edits: editsBetween(stray.toLowerCase(), key.toLowerCase()) }))
-      .filter(({ edits }) => edits <= Math.max(1, Math.floor(stray.length / 3)))
-      .sort((a, b) => a.edits - b.edits);
-    return near?.key ?? null;
   }
 }

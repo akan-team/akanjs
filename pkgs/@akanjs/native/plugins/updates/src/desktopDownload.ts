@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { applyDelta } from "../../../packages/desktop/src/delta.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { unpackTar } from "../../../packages/desktop/src/tar.ts";
 import { decide, dropWithdrawn, fetchBytes, fetchRelease, patchFor, releases, revokeKeys } from "./desktopCheck.ts";
 import {
   appIdOf,
@@ -23,12 +24,6 @@ import {
 } from "./desktopState.ts";
 import type { ReportedRelease, ReportReason } from "./reports.ts";
 import { codesignProblem, signerRefusal } from "./signer.ts";
-
-//? Never whichever tar.exe comes first on PATH: a GNU tar there (Git for Windows) reads "C:" as a remote host.
-const tarBinary = () =>
-  process.platform === "win32"
-    ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
-    : (["/usr/bin/tar", "/bin/tar"].find((path) => existsSync(path)) ?? "tar");
 
 /** An unpacked release reaches the disk before a rename points the app at it: a power cut must not leave empty files. */
 function flushTree(root: string): void {
@@ -154,16 +149,12 @@ export const downloadRelease = async (u: Updater, ctx: DesktopContext): Promise<
 
     // Unpack next to the app and check it before anything points at it.
     step = "disk";
-    const tarFile = join(staging, "release.tar");
-    writeFileSync(tarFile, tar);
-    const run = async (cmd: string[]) => {
-      const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
-      const [err, code] = await Promise.all([new Response(p.stderr).text(), p.exited]);
-      if (code !== 0) throw new AkanNativeError("INTERNAL", `${basename(cmd[0] ?? "")} failed: ${err.trim()}`);
-    };
-    // bsdtar is in Windows since 10 (System32\tar.exe).
-    await run([tarBinary(), "-xf", tarFile, "-C", staging]);
-    rmSync(tarFile);
+    try {
+      await unpackTar(tar, staging);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new AkanNativeError("INTERNAL", `the release could not be unpacked: ${why}`);
+    }
     //? The release's app is named for its build; the installed one may be named otherwise (the installer's /D=,
     //? a renamed .app), and the swap gives it the installed one's name.
     step = "verify";

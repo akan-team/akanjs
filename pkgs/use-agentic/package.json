@@ -17,6 +17,7 @@
   "engines": {
     "bun": ">=1.5.0"
   },
+  "sideEffects": false,
   "exports": {
     ".": {
       "import": "./index.ts",

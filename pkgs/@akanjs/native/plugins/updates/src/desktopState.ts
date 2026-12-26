@@ -50,6 +50,7 @@ export type Trial = Entry & {
   attempts: number;
   pid?: number;
   boot?: number;
+  session?: string;
   from?: number;
   staged?: string;
 };
@@ -59,9 +60,10 @@ export interface State {
   pending?: Entry & { staged: string };
   /**
    * `pid` and `boot` (when the system started, s): the process running the trial, so a second instance of the app
-   * leaves it alone. `from` (Windows, where a helper swaps after the app exited): the build that applied it, which is
-   * still what runs when the swap failed, with the release still at `staged`. macOS and Linux exchange the two folders:
-   * a kill right after leaves the replaced app at `staged`.
+   * leaves it alone. `session`: what its server records a migration under (ctx.server.session). `from` (Windows, where
+   * a helper swaps after the app exited): the build that applied it, which is still what runs when the swap failed,
+   * with the release still at `staged`. macOS and Linux exchange the two folders: a kill right after leaves the
+   * replaced app at `staged`.
    */
   trial?: Trial;
   failed: string[];
@@ -71,7 +73,7 @@ export interface State {
   strikes?: Record<string, number>;
   rolledBack?: string;
   /** A rollback whose moves may not have happened: the failed build, while it still runs, makes them again. */
-  rollback?: { build: number; previous: string; to: string; attempts: number };
+  rollback?: { build: number; previous: string; to: string; attempts: number; session?: string };
   /** embeddedSequence of the build installed here: another one means the app was installed again. */
   installed?: number;
   /** setChannel(): the manifest read over updates.json's `channel`. */
@@ -168,7 +170,8 @@ function appPath(mac: boolean): string | null {
   return basename(exeDir) === "MacOS" && app.endsWith(".app") ? app : null;
 }
 
-const resourcesOf = (app: string, mac: boolean) => (mac ? join(app, "Contents", "Resources") : join(app, "resources"));
+export const resourcesOf = (app: string, mac: boolean) =>
+  mac ? join(app, "Contents", "Resources") : join(app, "resources");
 
 const plistValue = (app: string, key: string): string => {
   const plist = join(app, "Contents", "Info.plist");

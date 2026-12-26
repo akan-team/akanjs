@@ -3,7 +3,7 @@ import { DEFAULT_AKAN_I18N, getBasePathFromPathname, LocalePath } from "akanjs/c
 import type { ReactNode } from "react";
 import { systemPageText, type SystemPageTextKey } from "./systemPage.dictionary";
 
-export type SystemPageKind = "not-found" | "error";
+export type SystemPageKind = "not-found" | "error" | "unready";
 
 export interface SystemPageOptions {
   kind: SystemPageKind;
@@ -50,6 +50,13 @@ export const SYSTEM_PAGE_COPY: Record<SystemPageKind, SystemPageCopy> = {
     title: "serverErrorTitle",
     description: "serverErrorDesc",
     home: "serverErrorHome",
+  },
+  unready: {
+    status: 503,
+    eyebrow: "unready",
+    title: "unreadyTitle",
+    description: "unreadyDesc",
+    home: "notFoundHome",
   },
 };
 

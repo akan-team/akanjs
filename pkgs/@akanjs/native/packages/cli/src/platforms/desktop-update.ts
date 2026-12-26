@@ -11,16 +11,15 @@
 //
 // Like Electrobun, each release publishes a patch from the release right before it
 // (electrobun-v1/package/src/cli/index.ts:3788-3927); an app that is further behind, or has no
-// local copy of its own tar, downloads the full archive. /usr/bin/tar keeps modes and the bundle's
-// code signature files; --no-mac-metadata leaves out AppleDouble files (xattrs break codesign).
-// Windows has bsdtar as tar.exe (since Windows 10), which plugins/updates unpacks with.
+// local copy of its own tar, downloads the full archive. packages/desktop/src/tar.ts packs it here and unpacks it there.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { DesktopOs } from "../../../core/src/boot.ts";
 import { createDelta } from "../../../desktop/src/delta.ts";
+import { packTar } from "../../../desktop/src/tar.ts";
 import { runtimeVersion } from "../lib/boot.ts";
-import { currentSignal, exec, execOrThrow } from "../lib/exec.ts";
+import { currentSignal, exec } from "../lib/exec.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { hostArch, sha256, type UpdateEnvelope, type UpdateManifest } from "../lib/updates.ts";
@@ -38,15 +37,12 @@ export interface AppArchive {
 /** A pack's manifest, beside its `app/` or `files/`, with what the signer decides left empty. */
 export const PACK_TEMPLATE = "manifest.template.json";
 
-const TAR: Record<DesktopOs, string[]> = {
-  macos: ["/usr/bin/tar", "--no-mac-metadata"],
-  windows: ["tar.exe"],
-  linux: ["tar"],
-};
-
-// The tar that runs is the host's: a Mac marks every file a process writes with an extended attribute, and its tar
-// stores a `._<name>` entry for each, in a Linux or Windows release as in its own.
-const tarOf = (os: DesktopOs) => (process.platform === "darwin" ? TAR.macos : TAR[os]);
+/**
+ * The archive's one top folder, which the updater renames to the installed app's. The build names a Windows app's folder
+ * `app.name`, and an app of before 4.0.2 unpacks with Windows' tar.exe, which skips a name its PC's code page lacks.
+ */
+const topFolder = (ctx: BuildContext, os: DesktopOs, app: string) =>
+  os === "windows" ? ctx.project.config.app.fileName : basename(app);
 
 /**
  * The release of `channel` in `dir`: the manifest of its envelope, else the v1 `<channel>.json` of a folder published
@@ -85,16 +81,14 @@ function previousTar(out: string, previous: Partial<UpdateManifest>): Uint8Array
 }
 
 /** The app as a tar, and its gzip written as `<dir>/<tar sha256>.tar.gz`. */
-async function archiveApp(os: DesktopOs, app: string, dir: string, tag: string | number) {
+function archiveApp(ctx: BuildContext, os: DesktopOs, app: string, dir: string) {
   mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `.build-${tag}.tar`);
-  await execOrThrow([...tarOf(os), "-cf", tmp, "-C", dirname(app), basename(app)], { echo: false });
-  const tar = readFileSync(tmp);
-  rmSync(tmp);
+  const top = topFolder(ctx, os, app);
+  const tar = packTar(app, top, os);
   const tarSha = sha256(tar);
   const gz = Bun.gzipSync(tar, { level: 9 });
   writeFileSync(join(dir, `${tarSha}.tar.gz`), gz);
-  return { tar, tarSha, gz };
+  return { top, tar, tarSha, gz };
 }
 
 /** The gzip delta from `base` to `tar`, written into `dir` as publish names it, and its entry in `patches`. */
@@ -123,7 +117,7 @@ function appManifest(
   os: DesktopOs,
   app: string,
   release: { channel: string; sequence: number; bundle: string; patches: Patch[] },
-  { tar, tarSha, gz }: Awaited<ReturnType<typeof archiveApp>>,
+  { top, tar, tarSha, gz }: ReturnType<typeof archiveApp>,
 ): UpdateManifest {
   const { config } = ctx.project;
   const resources = resourcesOf(os, app);
@@ -140,7 +134,7 @@ function appManifest(
     build: (JSON.parse(readFileSync(join(resources, "updates.json"), "utf8")) as { embeddedSequence: number })
       .embeddedSequence,
     arch: ctx.arch ?? hostArch(),
-    files: [{ path: basename(app), sha256: tarSha, size: tar.length }],
+    files: [{ path: top, sha256: tarSha, size: tar.length }],
     archive: { sha256: tarSha, url: `app/${tarSha}.tar.gz`, size: gz.length, gzSha256: sha256(gz) },
     patches: release.patches,
     server: existsSync(join(resources, "server.json")),
@@ -159,7 +153,7 @@ export async function publishAppUpdate(
   assertSameServer(out, channel, existsSync(join(resourcesOf(os, app), "server.json")));
   const previous = publishedApp(out, channel);
   const dir = join(out, "app");
-  const archive = await archiveApp(os, app, dir, sequence);
+  const archive = archiveApp(ctx, os, app, dir);
 
   // A delta from the release this channel had before, if its archive is still here.
   const from = previous?.archive?.sha256;
@@ -275,7 +269,7 @@ export async function packAppUpdate(
   previous?: AppArchive,
 ): Promise<{ manifest: UpdateManifest; patch: Patch | null }> {
   const dir = join(out, "app");
-  const archive = await archiveApp(os, app, dir, process.pid);
+  const archive = archiveApp(ctx, os, app, dir);
   const patch =
     previous && previous.sha256 !== archive.tarSha
       ? writeDelta(dir, previous, archive.tarSha, archive.tar, archive.gz.length, previous.sha256.slice(0, 12))

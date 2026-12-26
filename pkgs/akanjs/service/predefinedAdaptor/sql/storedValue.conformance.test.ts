@@ -80,12 +80,14 @@ interface Saved extends Record<string, unknown> {
   id: string;
   set: (patch: object) => Saved;
   save: () => Promise<Saved>;
+  isModified: (field: string) => boolean;
 }
 
 const describeDriver = (kind: SqlDriverKind) => {
   describe(`what a document can hold (${kind})`, () => {
     let driver: SqlDriver;
     let store: SqlDocumentStore;
+    let hooked: unknown[] = [];
     const owner = createDocumentId();
 
     beforeAll(async () => {
@@ -94,6 +96,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       schema.pre("save", function (this: Record<string, unknown>) {
         if (this.title === "hooked") this.avg = Number.NaN;
         if (this.title === "repaired") this.avg = 0;
+        if (this.title === "looked") hooked = [this.level, (this as unknown as Saved).isModified("level")];
       });
       store = new SqlDocumentStore(driver.database, valueConstant, valueDatabase, schema, driver.dialect);
       await store.ensure();
@@ -201,22 +204,33 @@ const describeDriver = (kind: SqlDriverKind) => {
       const relation = { id: owner, name: "o", createdAt: dayjs(1), updatedAt: dayjs(1) };
       expect(serialize(ValueFull as never, 0, { ...doc, owner: relation }, "object", {})).toMatchObject({ avg: 2 });
       await doc.set({ ratio: 3 }).save();
-      expect(await storedOf(id)).toMatchObject({ ...defaults, day: 9, ratio: 3 });
+      expect(await storedOf(id)).toMatchObject({ ...defaults, title: null, day: 9, ratio: 3 });
       const removed = await imported(nulls);
       await store.remove(removed);
       expect(await store.findOne({ id: removed })).toBeNull();
     });
 
     test("a row that holds nothing where no default is a valid value stays empty there, and is saved again", async () => {
-      const [nothing, missing] = [
-        { level: null, size: null, origin: null },
-        { level: undefined, origin: undefined },
-      ];
-      for (const id of [await imported(nothing), await imported(missing)]) {
-        for (const title of ["first", "second"]) {
-          await (await pick(id)).set({ title }).save();
-          expect(await storedOf(id)).toMatchObject({ title, level: null, origin: null });
-        }
+      const nothing = { level: null, size: null, origin: null };
+      const missing = { level: undefined, size: undefined, origin: undefined };
+      for (const empty of [nothing, missing]) {
+        const id = await imported(empty);
+        const [doc, kept] = [await pick(id), await storedOf(id)];
+        const read = { level: doc.level, size: doc.size, origin: doc.origin };
+        expect(read).toEqual({ level: "", size: 0, origin: "" });
+        const first = await doc.set({ title: "looked" }).save();
+        expect(hooked).toEqual(["", false]);
+        expect(first).toMatchObject({ title: "looked", ...read });
+        const relation = { id: owner, name: "o", createdAt: dayjs(1), updatedAt: dayjs(1) };
+        expect(serialize(ValueFull as never, 0, { ...first, owner: relation }, "object", {})).toMatchObject(read);
+        expect(await first.set({ title: "second" }).save()).toMatchObject({ title: "second", ...read });
+        const { level, size, origin, title } = await storedOf(id);
+        expect({ level, size, origin, title }).toEqual({
+          level: kept.level,
+          size: kept.size,
+          origin: kept.origin,
+          title: "second",
+        });
         for (const patch of [{ level: "none" }, { size: -1 }])
           await expect((await pick(id)).set(patch).save()).rejects.toMatchObject(
             refusalOf(Object.keys(patch)[0] ?? ""),
