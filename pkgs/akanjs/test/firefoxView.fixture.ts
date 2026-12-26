@@ -255,6 +255,7 @@ export class FirefoxView implements BrowserView {
       await this.#point("touch", finger, ...(step ? [{ type: step, button: 0 }] : []));
     } else if (method === "Emulation.setDeviceMetricsOverride")
       await this.resize(Number(params.width), Number(params.height));
+    else if (method === "Page.printToPDF") return await this.#send<Result>("browsingContext.print", {});
     //? A finger of WebDriver's needs no emulation to be one.
     else if (method !== "Emulation.setTouchEmulationEnabled") throw new Error(`Firefox has no answer to ${method}`);
     return {} as Result;

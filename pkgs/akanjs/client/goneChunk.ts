@@ -1,6 +1,8 @@
 import { AkanError } from "akanjs/base";
+import { isTold } from "../common/answeredFailure";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { isAskedFor } from "./lateFiles";
+import { isUnansweredStatus } from "./unansweredStatus";
 
 //? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
 //? names none, but words only a failed fetch this way: its syntax, link, MIME and evaluation errors read otherwise.
@@ -180,6 +182,16 @@ export const isUnsureReload = (key: string): boolean => onReloadedPath() || isCh
 //? A document navigation the router never sees (a plain link, a form post, `location.assign`) fires one of these; they
 //? are heard only while the probe is out, since a `beforeunload` listener used to keep a page out of the bfcache.
 const unloadEvents = ["beforeunload", "pagehide"] as const;
+const unlessLeft = async <Answer>(ask: () => Promise<Answer>): Promise<Answer | null> => {
+  let isLeft = false;
+  const leave = () => {
+    isLeft = true;
+  };
+  for (const type of unloadEvents) window.addEventListener(type, leave);
+  const answer = await ask();
+  for (const type of unloadEvents) window.removeEventListener(type, leave);
+  return isLeft ? null : answer;
+};
 export const namedChunkOf = (message: string): string | null =>
   namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 
@@ -216,17 +228,26 @@ export const goneChunkKeyOf = async (error: unknown): Promise<string | null> => 
   const namedKey = `import() ${message}${"missedBy" in error && error.missedBy ? ` for ${error.missedBy}` : ""}`;
   //? Said by the late part that asked already: another server of a deploy in turns may answer that the file is there.
   if (named && "isGone" in error) return error.isGone && !isChunkReloadClaimed(namedKey) ? namedKey : null;
-  let unloading = false;
-  const unload = () => {
-    unloading = true;
-  };
-  for (const type of unloadEvents) window.addEventListener(type, unload);
-  const spent: string[] = [];
-  //? A deploy in turns can answer the one reload from a server it has not reached, and the old page then stays.
-  const key =
-    (await unclaimedGoneKey(named ? [named] : [], () => namedKey, spent)) ??
-    (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `${namedKey} ${gone}`, spent)) ??
-    (globalThis.__AKAN_ASK_RELOAD__ ? spent[0] : undefined);
-  for (const type of unloadEvents) window.removeEventListener(type, unload);
-  return key && !unloading ? key : null;
+  return await unlessLeft(async () => {
+    const spent: string[] = [];
+    //? A deploy in turns can answer the one reload from a server it has not reached, and the old page then stays.
+    return (
+      (await unclaimedGoneKey(named ? [named] : [], () => namedKey, spent)) ??
+      (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `${namedKey} ${gone}`, spent)) ??
+      (globalThis.__AKAN_ASK_RELOAD__ ? spent[0] : undefined) ??
+      null
+    );
+  });
+};
+
+/** Calls `tell` for a script of this app no server answers for, where nothing caught its failure and no action told. */
+export const tellUnansweredScript = async (event: PromiseRejectionEvent, tell: () => void): Promise<void> => {
+  const { reason } = event;
+  const lost = isFailedScript(reason) && !isTold(reason) ? namedChunkOf(reason.message) : null;
+  if (!lost) return;
+  const isUnanswered = await unlessLeft(async () => {
+    const status = navigator.onLine ? await statusOf(lost) : null;
+    return status === null || isUnansweredStatus(status);
+  });
+  if (isUnanswered && !event.defaultPrevented) tell();
 };

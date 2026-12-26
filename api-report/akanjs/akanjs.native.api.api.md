@@ -149,6 +149,7 @@ export interface AkanNativeConfig {
                 failures: number;
             };
         };
+        serverOrigins?: string[];
         bin?: string;
         provisioningProfile?: string;
         dmg?: DmgConfig;
@@ -159,6 +160,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;

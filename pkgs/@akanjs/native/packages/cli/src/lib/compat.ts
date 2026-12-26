@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
+import { healthNeeds } from "./health.ts";
 import type { WebPages } from "./html.ts";
 import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
@@ -134,6 +135,7 @@ export function nativeApi(
       ...Object.keys(project.config.permissions),
       ...(project.config.localNetwork?.access ? ["local-network"] : []),
       ...(project.config.localNetwork?.services ?? []).map((type) => `local-network ${type}`),
+      ...healthNeeds(platform, project.config.health),
     ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     deepLinks: [...project.config.deepLinks.schemes].sort(),
   };

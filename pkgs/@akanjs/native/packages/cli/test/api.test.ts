@@ -287,6 +287,16 @@ describe("programmatic API", () => {
     ]);
   });
 
+  test("desktop.serverOrigins lists origins, with one label left open at most", () => {
+    const problemsOf = (serverOrigins: unknown) =>
+      validateConfig(config({ desktop: { serverOrigins: serverOrigins as string[] } }), { appDir: app("servers") });
+    expect(problemsOf(["https://acme.test", "https://*.acme.test:8443", "http://192.168.0.10:8282"])).toEqual([]);
+    for (const refused of ["https://acme.test", ["https://acme.test/api"], ["http://*.acme.test"], ["*"], [1]])
+      expect(problemsOf(refused)).toEqual([
+        `desktop.serverOrigins must list origins such as "https://api.example.com" or "https://*.example.com" (got ${JSON.stringify(refused)})`,
+      ]);
+  });
+
   test("push.android: channel, small icon and color are checked, then become Firebase's manifest meta-data", async () => {
     const dir = app("push");
     writeFileSync(join(dir, "bell.png"), "png");

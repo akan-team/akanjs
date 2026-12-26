@@ -107,3 +107,18 @@ describe("RscScrollRestoration on a document opened at a fragment", () => {
     expect(scrolledTo).toEqual([]);
   });
 });
+
+describe("RscScrollRestoration over a long visit", () => {
+  const entry = (key: string, scrollY: number) => ({ __akanRouter: { key, idx: 0, scrollY } });
+
+  test("remembers the offsets of no more entries than a browser goes back to", () => {
+    const scroll = new RscScrollRestoration();
+    const keys = Array.from({ length: 102 }, (_, step) => {
+      window.scrollTo(0, 1_000 + step);
+      return scroll.pushEntry().key;
+    });
+
+    expect(scroll.traverseTo(entry(keys[100], 7))).toBe(1_101);
+    expect(scroll.traverseTo(entry(keys[0], 7))).toBe(7);
+  });
+});

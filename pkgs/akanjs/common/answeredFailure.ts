@@ -8,6 +8,16 @@ export const markAnswered = (error: unknown) => {
 
 export const isAnswered = (error: unknown) => typeof error === "object" && !!error && answeredMark in error;
 
+//? Of a failure that goes on to the error reports, but not to the person a second time.
+const toldMark = Symbol.for("akan.toldFailure");
+
+/** Marks a failure an action has told its user of, or left unsaid on purpose. */
+export const markTold = (error: unknown) => {
+  if (typeof error === "object" && error) Reflect.defineProperty(error, toldMark, { value: true });
+};
+
+export const isTold = (error: unknown) => typeof error === "object" && !!error && toldMark in error;
+
 const hearUnhandled = (event: PromiseRejectionEvent) => {
   if (!isAnswered(event.reason)) return;
   event.preventDefault();

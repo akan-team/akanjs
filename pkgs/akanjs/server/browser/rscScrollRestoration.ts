@@ -1,10 +1,13 @@
 import { csrLocation } from "../../client/csrLocation";
+import { fragmentIdOf, personScrollEvents } from "../../client/fragment";
 import { PageArrival } from "../../client/pageArrival";
+import { keepRecent } from "../../common/keepRecent";
 
 const RESTORE_WINDOW_MS = 2000;
 const FRAGMENT_WAIT_MS = 10_000;
 const PERSIST_DELAY_MS = 200;
-const userScrollEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+//? No browser goes back further: Chrome and Firefox keep 50 entries of a tab, WebKit 100.
+const KEPT_POSITIONS = 100;
 
 export interface ScrollRequest {
   scrollY: number;
@@ -48,7 +51,7 @@ export class RscScrollRestoration {
     PageArrival.leave(this.#key);
     this.#manual = true;
     window.history.scrollRestoration = "manual";
-    this.#positions.set(this.#key, window.scrollY);
+    keepRecent(this.#positions, this.#key, window.scrollY, KEPT_POSITIONS);
     this.#persist();
     this.#key = RscScrollRestoration.#mintKey();
     this.#idx = this.#liveIdx() + 1;
@@ -92,7 +95,7 @@ export class RscScrollRestoration {
   traverseTo(state: unknown): number | undefined {
     this.#settle();
     PageArrival.leave(this.#key);
-    this.#positions.set(this.#key, window.scrollY);
+    keepRecent(this.#positions, this.#key, window.scrollY, KEPT_POSITIONS);
     const entry = RscScrollRestoration.#entryOf(state);
     if (entry.key) {
       this.#key = entry.key;
@@ -124,7 +127,7 @@ export class RscScrollRestoration {
   //? navigation brings in later is scrolled to when it appears; React parks a segment it has not revealed in `[hidden]`.
   scrollToHash(hash: string, fallbackScrollY = 0, streamed?: Promise<void>) {
     this.#cancelPending?.();
-    const id = RscScrollRestoration.#fragmentIdOf(hash);
+    const id = fragmentIdOf(hash);
     const shownTarget = () => {
       const target = id ? document.getElementById(id) : null;
       return target?.closest("[hidden]") ? null : target;
@@ -172,7 +175,7 @@ export class RscScrollRestoration {
       isHeld = false;
       observer.disconnect();
       clearTimeout(timer);
-      for (const type of userScrollEvents) window.removeEventListener(type, cancel, true);
+      for (const type of personScrollEvents) window.removeEventListener(type, cancel, true);
       if (this.#cancelPending === cancel) this.#cancelPending = null;
     };
     const countDown = () => {
@@ -180,7 +183,7 @@ export class RscScrollRestoration {
     };
     if (streamed) void streamed.then(countDown);
     else countDown();
-    for (const type of userScrollEvents) window.addEventListener(type, cancel, { capture: true, passive: true });
+    for (const type of personScrollEvents) window.addEventListener(type, cancel, { capture: true, passive: true });
     this.#cancelPending = cancel;
     return cancel;
   }
@@ -219,15 +222,6 @@ export class RscScrollRestoration {
   static #writeEntry(fields: AkanEntryState) {
     const state = (window.history.state ?? {}) as { __akanRouter?: object };
     window.history.replaceState({ ...state, __akanRouter: { ...state.__akanRouter, ...fields } }, "");
-  }
-
-  static #fragmentIdOf(hash: string): string {
-    const raw = hash.startsWith("#") ? hash.slice(1) : hash;
-    try {
-      return decodeURIComponent(raw);
-    } catch {
-      return raw;
-    }
   }
 
   static #mintKey() {
