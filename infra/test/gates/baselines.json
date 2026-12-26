@@ -17,6 +17,8 @@
     "page files (median)": 21,
     "page files (most)": 32,
     "page JS (median)": 229776,
-    "page JS (most)": 255798
+    "page JS (most)": 255798,
+    "page opens (median)": 0,
+    "page opens (most)": 11073
   }
 }

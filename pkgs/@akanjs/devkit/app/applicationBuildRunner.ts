@@ -157,6 +157,7 @@ export class ApplicationBuildRunner {
   #secrets: SecretEnvDeclared = { variables: [], unmoved: [], moved: [] };
   #budget: RouteJsBudgetMode;
   #modulesByRoute?: Record<string, string[]>;
+  #openedByRoute: Record<string, string[]> = {};
   #runtimeWarnings: RouteRuntimeWarning[] = [];
   #spinner?: boolean;
   #startedAt = Date.now();
@@ -716,7 +717,9 @@ void run().catch((error) => {
       dictionaryLate: allRoutes.dictionaryLate,
       clientManifest: allRoutes.manifest.clientManifest,
     }).build();
-    this.#modulesByRoute = (await routes.writeModulePreloads(base.runtimeChunks)).modulesByRoute();
+    const preloads = await routes.writeModulePreloads(base.runtimeChunks);
+    this.#modulesByRoute = preloads.modulesByRoute();
+    this.#openedByRoute = routes.openedByRoute(preloads, base.lateChunkUrlsByModule);
     return { base, allRoutes };
   }
 
@@ -724,13 +727,19 @@ void run().catch((error) => {
   //? verify build skips writing and measures in memory instead.
   async #measureRouteJs(environment: string): Promise<RouteJsMeasure | null> {
     if (this.#budget === "off" || !this.#modulesByRoute) return null;
-    const sizeByUrl = await RouteJsBudget.fileSizes(this.#target.artifactDir, this.#modulesByRoute, {
-      precompressed: !this.#verify,
-    });
-    const sizes = RouteJsBudget.sizesOf(this.#modulesByRoute, sizeByUrl);
+    const lists = [this.#modulesByRoute, this.#openedByRoute];
+    const urls = lists.flatMap((urlsByRoute) => Object.values(urlsByRoute).flat());
+    const sizeByUrl = await RouteJsBudget.fileSizes(
+      this.#target.artifactDir,
+      { all: urls },
+      {
+        precompressed: !this.#verify,
+      },
+    );
+    const sizes = RouteJsBudget.sizesOf(this.#modulesByRoute, sizeByUrl, this.#openedByRoute);
     await RouteFilesReport.write(
       this.#app.cwdPath,
-      RouteFilesReport.build(this.#app.name, this.#modulesByRoute, sizeByUrl),
+      RouteFilesReport.build(this.#app.name, this.#modulesByRoute, sizeByUrl, this.#openedByRoute),
     );
     const budgetPath = path.join(this.#app.cwdPath, RouteJsBudget.fileName);
     const { summary: status, warnings } = await RouteJsBudget.check(sizes, {

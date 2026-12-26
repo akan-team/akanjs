@@ -8,7 +8,7 @@
     "/:lang/inbox": 226,
     "/:lang/inbox/chat": 222,
     "/:lang/lab": 226,
-    "/:lang/lab/buttons": 232,
+    "/:lang/lab/buttons": 233,
     "/:lang/lab/data": 233,
     "/:lang/lab/essentials": 247,
     "/:lang/lab/forms": 245,
@@ -35,5 +35,9 @@
     "/:lang/wishlists": 225,
     "/:lang/wishlists/camera": 222,
     "/:lang/wishlists/collection": 224
+  },
+  "routeOpenedJsBrotliKB": {
+    "/:lang/memo": 11,
+    "/:lang/memo/:memoId": 10
   }
 }

@@ -70,6 +70,8 @@ export interface RouteClientBuildResult extends BuildRouteClientResult {
   registryEntries?: string[];
   /** Chunks mode: the importmap specifiers each browser chunk imports statically. */
   externalsByChunkUrl?: Record<string, string[]>;
+  /** Chunks mode: the files an `import()` of a module brings, the ones they import statically included. */
+  lateChunkUrlsByModule?: ReadonlyMap<string, string[]>;
   /** The imports of every module the browser loads, or in registry mode of the SSR bundle standing in for it. */
   clientGraph?: ReadonlyMap<string, readonly ClientModuleImport[]>;
   /** The files opened by `import()` that ask for texts of their own, by the id they ask by. */
@@ -212,7 +214,12 @@ export class RouteClientBuilder {
       clientDeps: [...clientDeps].sort(),
       clientDepsByEntry,
       ...(registry ? { registryEntries: [...acceptedEntries].sort() } : {}),
-      ...(browserBundle ? { externalsByChunkUrl: Object.fromEntries(browserBundle.externalsByChunkUrl) } : {}),
+      ...(browserBundle
+        ? {
+            externalsByChunkUrl: Object.fromEntries(browserBundle.externalsByChunkUrl),
+            lateChunkUrlsByModule: browserBundle.lateChunkUrlsByModule,
+          }
+        : {}),
       clientGraph: referenceBundle.graph.shownByModule ?? referenceBundle.graph.importsByModule,
       ...(referenceBundle.graph.lateTexts?.size ? { lateTexts: referenceBundle.graph.lateTexts } : {}),
       ...(trusted?.report ? { runtimeReport: trusted.report } : {}),

@@ -52,6 +52,21 @@ export class RouteModulePreloads {
     );
   }
 
+  /** Without what the route has loaded by then. */
+  openedByRoute(
+    modulesByRoute: ReadonlyMap<string, ReadonlySet<string>>,
+    lateChunkUrlsOf: (module: string) => readonly string[],
+  ): Record<string, string[]> {
+    const plan = new ModulePreloadPlan({ ...this.table, runtime: [] });
+    return Object.fromEntries(
+      Object.entries(this.modulesByRoute()).map(([routeId, urls]) => {
+        const first = new Set(urls);
+        const opened = plan.urlsOf([...(modulesByRoute.get(routeId) ?? [])].flatMap(lateChunkUrlsOf));
+        return [routeId, opened.filter((url) => !first.has(url))];
+      }),
+    );
+  }
+
   /** The importmap specifiers the chunks of each route import, whatever the runtime itself loads. */
   static vendorsByRoute(input: Omit<RouteModulePreloadsInput, "runtimeChunks">): Map<string, string[]> {
     const specifiers = [...new Set(Object.values(input.externalsByChunkUrl).flat())];

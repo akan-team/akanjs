@@ -57,6 +57,8 @@ export interface BundleClientEntriesResult {
   /** Each entry's served URL and the chunks it imports statically, the entry first. */
   entryChunkUrlsByAbsPath: Map<string, string[]>;
   externalsByChunkUrl: Map<string, string[]>;
+  /** By the module an `import()` names: the file it became and the ones that imports statically. */
+  lateChunkUrlsByModule: Map<string, string[]>;
   /** Workspace-relative client reference id per absolute source entry. */
   clientReferenceIdByAbsPath: Map<string, string>;
   graph: ClientBundleGraph;
