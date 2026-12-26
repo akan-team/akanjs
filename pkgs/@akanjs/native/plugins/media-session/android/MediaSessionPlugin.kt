@@ -17,6 +17,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeVoidReply
@@ -29,6 +30,8 @@ import com.akanjs.runtime.AkanNativeVoidReply
  * - A media session's notification needs no POST_NOTIFICATIONS.
  * - A pause keeps the service for [IDLE_MS], as Media3 does: ended at once, Android would refuse to start it again
  *   when a call that took the sound is over.
+ * - Android sleeps under a service too: from the end of a sound to the next one the processor is held for [GAP_MS], so
+ *   that a song on a slow network still loads with the screen off.
  */
 class MediaSessionPlugin(private val context: AkanNativePluginContext) : MediaSessionPluginSpec {
     private val activity = context.activity
@@ -41,9 +44,14 @@ class MediaSessionPlugin(private val context: AkanNativePluginContext) : MediaSe
     private var noisy: BroadcastReceiver? = null
     private var state: MediaSessionState? = null
     private val idle = Runnable { end() }
+    private val gap: PowerManager.WakeLock? =
+        activity.getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "akan-native:media-gap")
+            ?.apply { setReferenceCounted(false) }
 
     override fun update(args: MediaSessionState, reply: AkanNativeVoidReply) {
         if (!args.playing && session == null) return reply.resolve()
+        if (sounds(args)) letSleep() else if (sounds(state)) gap?.acquire(GAP_MS)
         state = args
         val shown = session ?: open()
         artwork.load(args.artwork) { state?.let { now -> session?.let { runCatching { show(it, now) }.onFailure { end() } } } }
@@ -106,6 +114,7 @@ class MediaSessionPlugin(private val context: AkanNativePluginContext) : MediaSe
     private fun end() {
         val ended = session ?: return
         main.removeCallbacks(idle)
+        letSleep()
         forgetHeadphones()
         MediaPlayback.onButton = null
         MediaPlayback.hide()
@@ -113,6 +122,12 @@ class MediaSessionPlugin(private val context: AkanNativePluginContext) : MediaSe
         state = null
         artwork.load(null) {}
         ended.release()
+    }
+
+    private fun sounds(state: MediaSessionState?) = state != null && state.playing && state.rate != 0.0
+
+    private fun letSleep() {
+        if (gap?.isHeld == true) gap.release()
     }
 
     private fun show(session: MediaSession, state: MediaSessionState) {
@@ -213,6 +228,7 @@ class MediaSessionPlugin(private val context: AkanNativePluginContext) : MediaSe
     private companion object {
         const val CHANNEL = "akan-native-playback"
         const val IDLE_MS = 10 * 60 * 1000L
+        const val GAP_MS = 60 * 1000L
         val PLAY_PAUSE = listOf(MediaSessionActionName.PLAY, MediaSessionActionName.PAUSE)
         val BUTTONS = mapOf(
             MediaSessionActionName.PLAY to PlaybackState.ACTION_PLAY,
