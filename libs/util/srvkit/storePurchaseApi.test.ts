@@ -85,7 +85,7 @@ describe("StorePurchaseApi", () => {
   });
 
   test("says what it cannot check: a store it does not know, and an app without settings", async () => {
-    await expect(api.verify({ platform: "google", receipt: "token" })).rejects.toThrow("receiptStoreUnsupported");
+    await expect(api.verify({ platform: "amazon", receipt: "token" })).rejects.toThrow("receiptStoreUnsupported");
     const receipt = await appStore.sign();
     await expect(new StorePurchaseApi().verify({ platform: "apple", receipt })).rejects.toThrow("adaptorNotConfigured");
   });
