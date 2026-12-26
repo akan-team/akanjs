@@ -28,6 +28,11 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   async listUploadsOf(uploader: string) {
     return await this.File.find({ uploader }, null, { withRemoved: true });
   }
+  // Those of the files that `uploader` did not upload: another person's, an administrator's or the server's own.
+  async listIdsOfOthers(ids: string[], uploader: string) {
+    const files = await this.File.find({ id: q.oneOf(ids) }, { uploader: true });
+    return files.filter((file) => file.uploader !== uploader).map((file) => file.id);
+  }
   async listUnownedIds(ids: string[]) {
     if (!ids.length) return [];
     const files = await this.File.find(q.all({ id: q.oneOf(ids) }, q.empty("uploader")), null, { withRemoved: true });

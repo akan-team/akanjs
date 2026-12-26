@@ -37,6 +37,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "Until when the unfinished sign-up can be resumed",
       "끝나지 않은 가입을 이어서 할 수 있는 시각",
     ]),
+    emptiedAt: t(["Emptied At", "개인정보 삭제 시각"]).desc([
+      "When the row of a removed user lost what tells who they were",
+      "삭제된 유저의 행에서 누구였는지 알려 주는 값이 지워진 시각",
+    ]),
     verifies: t(["Verifies", "인증정보"]).desc(["Verification information of the user", "유저의 인증정보"]),
     verifiedEmails: t(["Verified Emails", "인증한 이메일"]).desc([
       "Email addresses the user proved after signing up, besides the account ID",
@@ -630,6 +634,10 @@ export const dictionary = modelDictionary(["en", "ko"])
   }))
   .error({
     invalidPasswordLength: ["Use at least {min} characters for the password", "비밀번호는 {min}자 이상이어야 합니다."],
+    invalidPurgeAfterDays: [
+      "`leave.purgeAfterDays` takes zero or more days, got {days}",
+      "`leave.purgeAfterDays`에는 0 이상의 일수를 적습니다. 받은 값: {days}",
+    ],
     invalidNicknameLength: ["A nickname is 1 to {max} characters", "닉네임은 1~{max}자로 입력해 주세요."],
     ssoProviderFailed: [
       "{type} sign-in did not answer. Try again",

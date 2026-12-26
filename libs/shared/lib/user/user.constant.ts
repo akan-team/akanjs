@@ -55,6 +55,7 @@ export class UserObject extends via(UserInput, (field) => ({
   restrictInfo: field.secret(RestrictInfo).optional(),
   leaveInfo: field.secret(LeaveInfo).optional(),
   signupEndsAt: field.secret(Date).optional(), // when a sign-up draft's last token ends; other rows have none
+  emptiedAt: field.secret(Date).optional(), // when a removed row lost what tells who the member was; only with `leave.purgeAfterDays`
   verifies: field([Verify]),
   verifiedEmails: field.secret([String]), // addresses proven after sign-up, lowercased; none of them signs in
   appleRefreshToken: field.secret(String).optional(), // from the latest Sign in with Apple, revoked at Apple on removal
