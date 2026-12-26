@@ -27,7 +27,7 @@ const posts: BlogPost[] = [
       ko: "오래된 브라우저에서도 앱이 동작하고, 폼은 바꾼 것만 저장하며, 데이터베이스가 내려가도 서버가 버티고, 목록과 페이지가 빨라졌습니다. akan update 전과 후에 할 일도 함께 정리했습니다.",
     },
     meta: { en: "Product", ko: "제품" },
-    date: { en: "[release date]", ko: "[배포일]" },
+    date: { en: "Dec 26, 2026", ko: "2026년 12월 26일" },
     image: "/akanjsImage/diagrams/runtime-gateway.png",
     imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
   },

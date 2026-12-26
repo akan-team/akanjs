@@ -387,6 +387,13 @@ export default page()
         }),
       },
       {
+        name: ["fetch.signoutUser(pushDeviceId)", "fetch.signoutAdmin()"],
+        desc: l.trans({
+          en: "Each signs out member and administrator. If you send refresh tokens, pass `pushDeviceId`, its own, the other's.",
+          ko: "둘 다 회원과 관리자 로그인을 함께 끝냅니다. refresh token을 직접 보내는 앱은 `pushDeviceId`, 자기 token, 상대 token 순으로 넘깁니다.",
+        }),
+      },
+      {
         name: ["SsoMainButton", "SsoSubButton"],
         desc: l.trans({
           en: '`type="submit"` now. Give each a `<form>` of its own, or a press submits the form around it.',
@@ -495,6 +502,34 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "The headers of a RestClient", ko: "RestClient의 헤더" }),
+        desc: l.trans({
+          en: "Go to the server of its `baseUrl` only. Make one for each host, or name the header in the call.",
+          ko: "`baseUrl`의 서버로만 보냅니다. 호스트마다 하나씩 만들거나 호출할 때 헤더를 적습니다.",
+        }),
+      },
+      {
+        name: "option.setLlm({ fileOrigins })",
+        desc: l.trans({
+          en: "A model on a private address gets only the addresses of stored files. Name other places for chat files here.",
+          ko: "사설 주소의 모델에는 저장된 파일의 주소만 보냅니다. 채팅 파일이 있는 다른 곳은 여기에 적습니다.",
+        }),
+      },
+      {
+        name: "AKAN_MAX_OPEN_REQUESTS",
+        desc: l.trans({
+          en: "Set by the memory of a server with replicas. Past it a caller gets 503, or 429 for its own address, at once.",
+          ko: "replica가 있는 서버는 메모리에 맞춰 정합니다. 넘으면 기다리지 않고 503을, 한 주소가 많이 쓰면 429를 받습니다.",
+        }),
+      },
+      {
+        name: 'akan code "<prompt>"',
+        desc: l.trans({
+          en: "Refuses more commands when nobody can answer, and goes on. In a script, add `--no-ask-commands` or a rule.",
+          ko: "답할 사람이 없으면 더 많은 명령을 거절하고 이어 갑니다. 스크립트에는 `--no-ask-commands`나 규칙을 더합니다.",
+        }),
+      },
+      {
         name: ["userService.restrictUser(id, reason)", "st.do.restrictUser(id, reason)"],
         desc: l.trans({
           en: "Lasts until an administrator lifts it, where it lasted a year. Pass an end to keep one.",
@@ -556,8 +591,8 @@ export default page()
       {
         name: ["SQLITE_CONSTRAINT_UNIQUE", "23505"],
         desc: l.trans({
-          en: '`AkanError.is(error, "duplicateKey")`. A `DuplicateKeyError` names its `index` and `fields`, never the value.',
-          ko: '`AkanError.is(error, "duplicateKey")`를 씁니다. `DuplicateKeyError`에 `index`와 `fields`가 있고 값은 없습니다.',
+          en: '`AkanError.is(error, "duplicateKey")`; search for both words. It names its `index` and `fields`, never the value.',
+          ko: '`AkanError.is(error, "duplicateKey")`를 씁니다. 타입 검사로는 드러나지 않으니 두 낱말을 검색합니다. `DuplicateKeyError`에 `index`와 `fields`가 있고 값은 없습니다.',
         }),
       },
       {
@@ -801,10 +836,24 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
+        desc: l.trans({
+          en: "A search finds less until the log says that the indexes `are whole`. With little text it says nothing: do not wait.",
+          ko: "로그에 인덱스가 `are whole`이라고 나올 때까지 검색 결과가 덜 나옵니다. 글이 적으면 로그가 없고, 기다리지 않아도 됩니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A 4.0.0 server on the same file", ko: "같은 파일을 쓰는 4.0.0 서버" }),
+        desc: l.trans({
+          en: "Its searches find less meanwhile too; nothing else waits. If you take the update back before that, restart it.",
+          ko: "그동안 이 서버의 검색 결과도 덜 나옵니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 이 서버를 다시 시작합니다.",
+        }),
+      },
+      {
         name: "akan migrate <app> prune-indexes",
         desc: l.trans({
-          en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.",
-          ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 하나도 남지 않은 뒤에 실행합니다.",
+          en: "Drops indexes only 4.0.0 used, once its last server is gone. Deployed: `bun main.js ops migrate prune-indexes`.",
+          ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 모두 내려간 뒤에 실행합니다. 배포 서버에서는 `bun main.js ops migrate prune-indexes`입니다.",
         }),
       },
       {
@@ -812,6 +861,13 @@ export default page()
         desc: l.trans({
           en: "Set none until the last 4.0.0 server is gone: that server lifts it when the person signs in.",
           ko: "마지막 4.0.0 서버가 사라질 때까지 걸지 않습니다. 그 서버는 그 사람이 로그인할 때 제한을 풉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A sign-out on 4.0.0", ko: "4.0.0에서 한 로그아웃" }),
+        desc: l.trans({
+          en: "May have left a member's or an administrator's sign-in for up to 30 days. Who uses both signs in and out once.",
+          ko: "회원이나 관리자 로그인 한쪽이 최대 30일 남아 있을 수 있습니다. 둘 다 쓰는 사람은 배포 뒤 한 번 로그인하고 로그아웃합니다.",
         }),
       },
       {
@@ -826,6 +882,13 @@ export default page()
         desc: l.trans({
           en: "`libs/util` no longer uses it. Remove the package unless your own code imports it.",
           ko: "`libs/util`이 더 이상 쓰지 않습니다. 직접 import하지 않으면 패키지를 지웁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A video sent by your replicas", ko: "replica가 보내는 동영상" }),
+        desc: l.trans({
+          en: "16 can watch at once on 512 MB, 64 on 1 GB. `AKAN_MAX_OPEN_REQUESTS` allows more; storage or a CDN is better.",
+          ko: "동시에 512MB에서 16명, 1GB에서 64명이 봅니다. `AKAN_MAX_OPEN_REQUESTS`로 늘립니다. 스토리지나 CDN이 더 낫습니다.",
         }),
       },
       {
@@ -1522,19 +1585,20 @@ akan agent install`}
               language="bash"
               code={`akan update
 akan agent install
-akan verify`}
+akan verify <app>`}
             />
             <div>
               {l.trans({
                 en: (
                   <span>
-                    A workspace with <code>libs/util</code> or <code>libs/shared</code> holds its own copy of them,
-                    which <code>akan update</code> leaves as it is. Commit, then bring that copy to 4.0.1 before you
-                    verify, <code>util</code> first and then <code>shared</code>, with{" "}
+                    A workspace with <code>libs/util</code> or <code>libs/shared</code> holds its own copy, which{" "}
+                    <code>akan update</code> leaves as it is. Commit, then bring it to 4.0.1 before you verify,{" "}
+                    <code>util</code> first and then <code>shared</code>, with{" "}
                     <Link href="/references/cli/library" className="text-primary">
                       <code>akan update-library</code>
                     </Link>
-                    . A copy of 4.0.0 fails the typecheck at <code>Try</code>.
+                    . A copy of 4.0.0 fails the typecheck at <code>Try</code>. Name each app in <code>akan verify</code>
+                    : without a name it checks only what is not committed yet.
                   </span>
                 ),
                 ko: (
@@ -1545,7 +1609,8 @@ akan verify`}
                     <Link href="/references/cli/library" className="text-primary">
                       <code>akan update-library</code> 명령
                     </Link>
-                    으로 사본도 4.0.1로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다.
+                    으로 사본도 4.0.1로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다.{" "}
+                    <code>akan verify</code>에는 앱 이름을 적습니다. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다.
                   </span>
                 ),
               })}
@@ -1555,8 +1620,8 @@ akan verify`}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Look for a save made from a value that was read before it: points, stock, a counter. On Postgres (`cluster` mode) two requests at once can both read 100, and the later save undoes the earlier one, also inside `this.transaction()`. Code that `add-mutation` made before, and our own earlier samples, save like that. Save with `refuseOverwrite`:",
-                ko: "먼저 읽은 값으로 계산해 저장하는 코드를 찾으세요. 포인트, 재고, 카운터가 그렇습니다. Postgres(`cluster` 모드)에서는 동시에 온 두 요청이 모두 100을 읽고, 나중 저장이 앞의 저장을 되돌릴 수 있습니다. `this.transaction()` 안에서도 그렇습니다. 전에 `add-mutation`으로 만든 코드와 예전 문서의 예제도 그렇게 저장합니다. `refuseOverwrite`로 저장합니다.",
+                en: "Look for a save made from a value read before it: points, stock, a counter. On Postgres (`cluster` mode) two requests at once can both read 100, and the later save undoes the earlier one, also inside `this.transaction()`. Older `add-mutation` code and our earlier samples do that. Save with `refuseOverwrite`, which protects once no 4.0.0 server writes any more:",
+                ko: "먼저 읽은 값으로 계산해 저장하는 코드를 찾으세요. 포인트, 재고, 카운터가 그렇습니다. Postgres(`cluster` 모드)에서는 동시에 온 두 요청이 모두 100을 읽고, 나중 저장이 앞의 저장을 되돌릴 수 있습니다. `this.transaction()` 안에서도 그렇습니다. 전에 `add-mutation`으로 만든 코드와 예전 문서의 예제도 그렇게 저장합니다. `refuseOverwrite`로 저장합니다. 4.0.0 서버가 더는 쓰지 않을 때부터 지켜집니다.",
               })}
             </div>
             <Code.Snippet

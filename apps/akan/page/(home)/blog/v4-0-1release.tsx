@@ -47,7 +47,7 @@ interface UpgradeStep {
   href?: string;
 }
 
-const releaseDate: Phrase = { en: "[release date]", ko: "[배포일]" };
+const releaseDate: Phrase = { en: "Dec 26, 2026", ko: "2026년 12월 26일" };
 
 const changelogUrl = "https://github.com/akan-team/akanjs/blob/main/pkgs/akanjs/CHANGELOG.md";
 const upgradeHref = "/docs/intro/upgrade#from-4-0-0";
@@ -116,8 +116,8 @@ const breaking: BreakingRow[] = [
   {
     name: { en: "Route files", ko: "페이지 파일" },
     change: {
-      en: "One that exports a plain function fails the build, where it warned.",
-      ko: "일반 함수를 export하는 파일은 경고가 아니라 빌드 실패입니다.",
+      en: "One that exports a plain function fails the build, where it warned. akan verify names them all in one run.",
+      ko: "일반 함수를 export하는 파일은 경고가 아니라 빌드 실패입니다. akan verify가 한 번에 모두 알려 줍니다.",
     },
     action: {
       en: "Write one page(), layout() or rootLayout() chain.",
@@ -139,8 +139,8 @@ const breaking: BreakingRow[] = [
       ko: "SQLITE_CONSTRAINT_UNIQUE와 23505가 더 이상 catch에 오지 않습니다.",
     },
     action: {
-      en: 'Ask AkanError.is(error, "duplicateKey").',
-      ko: 'AkanError.is(error, "duplicateKey")로 확인합니다.',
+      en: 'Ask AkanError.is(error, "duplicateKey"). No type error shows it: search for both words.',
+      ko: 'AkanError.is(error, "duplicateKey")로 확인합니다. 타입 검사로는 드러나지 않으니 두 낱말을 검색해 보세요.',
     },
   },
   {
@@ -235,7 +235,7 @@ const changes: Change[] = [
         ko: "전에는 부하 중에 Postgres가 재시작하면 서버 프로세스가 통째로 죽을 수 있었고, 도중에 끊긴 트랜잭션이 일부만 저장될 수도 있었습니다. 이제 Postgres가 내려가 있는 동안 데이터베이스가 필요한 호출은 503을 받고, 트랜잭션은 전부 저장되거나 하나도 저장되지 않습니다.",
       },
       {
-        en: "A deploy cuts less too. A server that is told to stop finishes the requests it has taken, for up to 15 seconds. It waits as long for a running queue job, and one that needs longer goes back to the queue. On one core shared with six busy processes, 139 of 400 stops used to cut some request. Now 3 do.",
+        en: "A deploy cuts less too. A server told to stop finishes the requests it has, for up to 15 seconds. It waits as long for a running queue job, and one that needs longer goes back to the queue. On one core shared with six busy processes, 139 of 400 stops cut a request before. Now 3 do.",
         ko: "배포할 때도 덜 끊깁니다. 종료 신호를 받은 서버는 이미 받은 요청을 15초까지 마저 처리합니다. 실행 중인 queue job도 그만큼 기다리고, 더 걸리는 job은 queue로 돌려보냅니다. 바쁜 프로세스 여섯 개와 코어 하나를 나눠 쓰는 환경에서 서버를 400번 내렸을 때, 요청이 끊긴 경우가 139번에서 3번으로 줄었습니다.",
       },
     ],
@@ -254,8 +254,8 @@ const changes: Change[] = [
     },
     body: [
       {
-        en: "Cutting the client code by route took the heaviest page of a large app from 525 JavaScript files to 118, and from 1,148 KB to 855 KB. On a simulated phone, two heavy pages answered a tap after 2.6 seconds instead of 3.5, and after 2.8 instead of 3.4.",
-        ko: "클라이언트 코드를 경로별로 나누자 한 대형 앱에서 가장 무거운 페이지의 JavaScript 파일이 525개에서 118개로, 용량은 1,148KB에서 855KB로 줄었습니다. 휴대폰을 흉내 낸 환경에서 무거운 페이지 두 개가 탭에 반응하기까지 걸린 시간은 3.5초에서 2.6초로, 3.4초에서 2.8초로 줄었습니다.",
+        en: "Cutting the client code by route took the heaviest page of a large app from 525 files of its own code to 118, and from 1,148 KB to 855 KB. On a simulated phone, two heavy pages answered a tap after 2.6 seconds instead of 3.5, and after 2.8 instead of 3.4.",
+        ko: "클라이언트 코드를 경로별로 나누자 한 대형 앱에서 가장 무거운 페이지가 받는 앱 코드 파일이 525개에서 118개로, 용량은 1,148KB에서 855KB로 줄었습니다. 휴대폰을 흉내 낸 환경에서 무거운 페이지 두 개가 탭에 반응하기까지 걸린 시간은 3.5초에서 2.6초로, 3.4초에서 2.8초로 줄었습니다.",
       },
       {
         en: "On the server, the first 20 of 100,000 rows on Postgres take 0.2 ms instead of 9.5. On SQLite, one project's tasks sorted by score, out of a million with a fifth of them removed, take 10 ms instead of 8.8 seconds.",
@@ -288,6 +288,33 @@ const changes: Change[] = [
     ],
     snippet: { title: "chat.service.ts", code: "claim: ({ id }) => this.agentCallService.claim(chat, id)," },
     links: [{ href: "/cheatsheet/interface/agent-loop", label: { en: "Agent loop", ko: "에이전트 loop" } }],
+  },
+  {
+    id: "libraries",
+    nav: { en: "Libraries", ko: "라이브러리" },
+    title: { en: "Sign-in says what went wrong", ko: "로그인이 무엇이 잘못됐는지 알려 줍니다" },
+    lead: {
+      en: "libs/shared and libs/util take over what apps built on them had added.",
+      ko: "libs/shared와 libs/util이 그동안 앱에서 덧붙여 쓰던 기능을 받아들였습니다.",
+    },
+    body: [
+      {
+        en: "A sign-in error stands beside the button that was pressed, instead of in a toast that is gone. The device a password is changed on stays signed in now. Every other session and connected app ends, as before. A restriction given no end lasts until an administrator lifts it, where it lasted a year.",
+        ko: "로그인 에러는 곧 사라지는 토스트가 아니라 누른 버튼 옆에 나옵니다. 비밀번호를 바꾼 기기는 이제 로그인이 유지되고, 다른 세션과 연결된 앱은 전처럼 모두 끝납니다. 끝을 정하지 않은 이용 제한은 1년이 아니라 관리자가 풀 때까지 이어집니다.",
+      },
+      {
+        en: "An app with SMTP mail goes on as it is, and Amazon SES is an option now. Only a mailer.port, which was ignored, is used now. The two built-in mails look different. Each push is kept for 30 days, so an app can show it to somebody who muted pushes.",
+        ko: "SMTP로 메일을 보내던 앱은 그대로 두면 되고, 이제 Amazon SES도 고를 수 있습니다. 다만 무시되던 mailer.port 값을 이제 씁니다. 기본으로 제공하는 메일 두 가지는 모양이 바뀌었습니다. 푸시는 30일 동안 남아서, 알림을 꺼 둔 사람에게도 앱이 보여 줄 수 있습니다.",
+      },
+      {
+        en: "The editor takes files and Notion pages, and an agent can propose an edit that the person accepts or refuses. A few calls have a new name or argument, and the guide lists each. No stored row is rewritten.",
+        ko: "편집기는 파일과 Notion 페이지를 받고, 에이전트가 제안한 수정을 사람이 받아들이거나 거절할 수 있습니다. 이름이나 인자가 바뀐 호출이 몇 개 있고, 가이드에 하나씩 적었습니다. 저장된 데이터는 다시 쓰지 않습니다.",
+      },
+    ],
+    links: [
+      { href: upgradeHref, label: { en: "Names to change", ko: "바꿀 이름" } },
+      { href: "/cheatsheet/general/signin", label: { en: "Sign-in", ko: "로그인" } },
+    ],
   },
 ];
 
@@ -367,8 +394,8 @@ const stats: Stat[] = [
   {
     value: "−78%",
     label: {
-      en: "JavaScript files of a large app's heaviest page",
-      ko: "대형 앱에서 가장 무거운 페이지의 JavaScript 파일",
+      en: "files of its own code on a large app's heaviest page",
+      ko: "대형 앱에서 가장 무거운 페이지의 앱 코드 파일",
     },
     detail: "525 → 118",
   },
@@ -413,29 +440,37 @@ const upgradeCommands = `akan update
 akan install-library util
 akan install-library shared
 akan agent install
-akan verify`;
+akan verify <app>`;
 
 const afterUpdate: UpgradeStep[] = [
   {
     title: { en: "Bring your library edits back", ko: "라이브러리 수정을 되살리세요" },
     desc: {
-      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. Many corrections around uploads, mail and push are only in these two.",
-      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
+      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. It removes the files 4.0.1 no longer has and names the ones it kept because you edited them: delete those you do not need. Commit package.json and bun.lock yourself, and raise a package there that the install says it kept older. Many corrections around uploads, mail and push are only in these two.",
+      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 4.0.1에 없는 옛 파일은 지우고, 직접 고쳐서 남긴 것은 이름을 알려 주니 필요 없으면 지웁니다. package.json과 bun.lock은 직접 커밋하고, 설치가 옛 버전을 남겼다고 알린 패키지는 거기서 올립니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
     },
     href: "/references/cli/library",
   },
   {
     title: { en: "Work through akan verify", ko: "akan verify를 끝까지 통과시키세요" },
     desc: {
-      en: "It names each removed name, and it refuses some apps it used to pass. Run it until it prints verify ok.",
-      ko: "사라진 이름을 하나씩 알려 주고, 전에는 통과시키던 앱도 거절합니다. verify ok가 나올 때까지 돌리세요.",
+      en: "Name each app: without a name it checks only what is not committed yet. It reports each removed name, and it refuses some apps it used to pass.",
+      ko: "앱 이름을 적어 하나씩 돌리세요. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다. 사라진 이름을 하나씩 알려 주고, 전에는 통과시키던 앱도 거절합니다.",
     },
+  },
+  {
+    title: { en: "On SQLite, let the search indexes finish", ko: "SQLite라면 검색 인덱스가 다 쓰일 때까지 두세요" },
+    desc: {
+      en: "The first start writes them anew behind the server. If the log says so, wait until it says that they are whole: until then a search finds only part of the rows, also on a 4.0.0 server that still runs beside it. Nothing else waits. If you take the update back before that, restart the 4.0.0 server, or its searches miss rows.",
+      ko: "첫 시작 때 서버 뒤에서 검색 인덱스를 새로 씁니다. 로그에 그렇다고 나오면 다 썼다고 나올 때까지 기다리세요. 그때까지 검색은 행의 일부만 찾고, 옆에서 아직 돌고 있는 4.0.0 서버도 같습니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 4.0.0 서버를 다시 시작하세요. 그러지 않으면 그 서버의 검색에서 행이 빠집니다.",
+    },
+    href: upgradeHref,
   },
   {
     title: { en: "Finish on the database, once", ko: "데이터베이스를 한 번 정리하세요" },
     desc: {
-      en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one SQL statement for its search: once in the app's schema, and in each one if several apps share the database.",
-      ko: "4.0.0 서버가 하나도 남지 않으면 akan migrate <app> prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델이 있으면 검색을 위해 SQL 한 줄을 앱의 스키마에서 한 번 실행합니다. 여러 앱이 데이터베이스 하나를 함께 쓰면 스키마마다 실행합니다.",
+      en: "When no server of 4.0.0 is left, run bun main.js ops migrate prune-indexes on the deployed server. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one SQL statement for its search: once in the app's schema, and in each one if several apps share the database.",
+      ko: "4.0.0 서버가 하나도 남지 않으면 배포한 서버에서 bun main.js ops migrate prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델이 있으면 검색을 위해 SQL 한 줄을 앱의 스키마에서 한 번 실행합니다. 여러 앱이 데이터베이스 하나를 함께 쓰면 스키마마다 실행합니다.",
     },
     href: upgradeHref,
   },
@@ -622,7 +657,7 @@ export default page()
                 {l.trans({ en: "What got better", ko: "나아진 것" })}
               </p>
               <h2 className="mt-3 text-3xl font-black">
-                {l.trans({ en: "Five changes worth knowing", ko: "알아 둘 변경 다섯 가지" })}
+                {l.trans({ en: "Six changes worth knowing", ko: "알아 둘 변경 여섯 가지" })}
               </h2>
             </Scroll.Slide>
 

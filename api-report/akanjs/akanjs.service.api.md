@@ -208,6 +208,21 @@ export interface AgentQuotaCheck {
 
 export type AgentQuotaHook = (check: AgentQuotaCheck) => PromiseOrObject<boolean>;
 
+export declare class AgentRelayFiles {
+    static readonly maxLookups = 32;
+    static readonly lookupMs = 3000;
+    static declareStorage(urlPrefix: string): void;
+    static checked(request: LlmTurnRequest, llm: Pick<LlmAdaptor, "accepts" | "fileSource">, options?: AgentRelayFilesOptions): Promise<LlmTurnRequest>;
+}
+
+export interface AgentRelayFilesOptions {
+    lookup?: (host: string) => Promise<{
+        address: string;
+    }[]>;
+    mount?: null | string;
+    timeoutMs?: number;
+}
+
 export declare class AgentRelayPolicy {
     static readonly defaultLimits: Readonly<AgentRequestLimits>;
     static use(policy: AgentRequestPolicy | null): void;
@@ -755,6 +770,7 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
     static of(option: AnthropicLlmOption): AnthropicLlm;
     get limits(): LlmLimits;
     get accepts(): LlmAccepts;
+    get fileSource(): LlmFileSource;
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     static thinkingRetry(sent: AnthropicThinkingReplay | undefined, reason: string): AnthropicThinkingReplay | null;
     static replaysThinking(messages: readonly {
@@ -1369,6 +1385,7 @@ export interface LlmAdaptor {
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     readonly accepts?: LlmAccepts;
     readonly limits?: LlmLimits;
+    readonly fileSource?: LlmFileSource;
 }
 
 export declare const LlmAdaptorRole: AdaptorCls<LlmAdaptor>;
@@ -1376,6 +1393,11 @@ export declare const LlmAdaptorRole: AdaptorCls<LlmAdaptor>;
 export declare class LlmContext {
     static of(context: readonly AgentWireContext[]): string;
     static summary(text: string): string;
+}
+
+export interface LlmFileSource {
+    host: string;
+    origins?: readonly string[];
 }
 
 export interface LlmLimits {
@@ -1392,6 +1414,7 @@ export interface LlmOption {
     contextWindow?: number;
     timeoutMs?: number;
     retries?: number;
+    fileOrigins?: string[];
 }
 
 export declare class LlmOverflow {
@@ -1540,6 +1563,7 @@ export declare class OpenaiLlm extends OpenaiLlm_base implements LlmAdaptor {
     static readonly defaultHost = "https://api.openai.com/v1";
     get limits(): LlmLimits;
     get accepts(): LlmAccepts | undefined;
+    get fileSource(): LlmFileSource;
     static acceptsOf({ accepts, host }: LlmOption): LlmAccepts | undefined;
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     static refusal(host: string, response: Response): Promise<Error>;
