@@ -17,9 +17,11 @@ export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => 
     globalPrefix: false,
     mcp: false,
     path: ".well-known/oauth-authorization-server",
-  }).exec(function () {
-    return this.oauthService.metadata();
-  }),
+  })
+    .with(Req)
+    .exec(async function (req) {
+      return await this.oauthService.metadata(req);
+    }),
 
   authorizeOAuth: query(Any, {
     guards: [Public],

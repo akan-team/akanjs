@@ -6,6 +6,7 @@ import { RestartSchedule } from "../../common/restartSchedule";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import type { BuilderMessage } from "../artifact";
 import { ChildProcess } from "../lifecycle/childProcess";
+import { hasPosixSignals } from "../lifecycle/hostPlatform";
 import { UnixSocketPath, UnixSocketPathTooLongError } from "../lifecycle/unixSocketPath";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import type { DevHostChannel } from "./devHostChannel";
@@ -30,8 +31,17 @@ interface ChildSupervisorParts {
   onMessage: ChildMessageHandler;
 }
 
+interface RefusedDial {
+  socketPath: string;
+  /** No socket is left at that path. */
+  isGone: boolean;
+}
+
 export class ChildSupervisor {
   static readonly #childRestartGraceMs = 5_000;
+  //? Dials refused further apart than this are two busy moments, not one lost listener: a waiting call dials far closer.
+  static readonly #refusalGapMs = 1_000;
+  static slowStartMs = 60_000;
 
   readonly #config: GatewayConfig;
   readonly #children: GatewayChildren;
@@ -83,7 +93,7 @@ export class ChildSupervisor {
     const role = this.#config.roleOf(idx);
     const upstream = this.#config.childUpstreamOf(idx, role);
     //? Windows drops an ipc message sent right before `process.exit`; exit from its send callback.
-    const childCode = `import(${JSON.stringify(path.resolve(this.#config.serverPath))}).then((mod)=>{ const server = mod.server ?? mod.app; if (!server?.start) throw new Error("server.ts must export server or app with start()"); return server.start({ listen: process.env.SERVER_MODE !== "batch" }); }).catch((error)=>{ const exit = () => process.exit(1); setTimeout(exit, 2000); if (!process.send) return exit(); process.send({ type: "error", message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined, pid: process.pid }, undefined, undefined, exit); });`;
+    const childCode = `import(${JSON.stringify(path.resolve(this.#config.serverPath))}).then((mod)=>{ const server = mod.server ?? mod.app; if (!server?.start) throw new Error("server.ts must export server or app with start()"); return server.start({ listen: process.env.SERVER_MODE !== "batch" }).then(()=>{ void mod.migrations?.tellPending?.(server); }); }).catch((error)=>{ const exit = () => process.exit(1); setTimeout(exit, 2000); if (!process.send) return exit(); process.send({ type: "error", message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined, pid: process.pid }, undefined, undefined, exit); });`;
     const proc: Bun.Subprocess<"ignore", "pipe", "pipe"> = Bun.spawn(ChildProcess.pathBunCommand("-e", childCode), {
       cwd: process.cwd(),
       env: {
@@ -111,6 +121,9 @@ export class ChildSupervisor {
       restart: previous?.restart ?? new RestartSchedule(this.#config.childRestartPolicy),
       restartCount: previous?.restartCount ?? 0,
       restartPending: false,
+      unansweredPings: 0,
+      startedAtMono: performance.now(),
+      slowStartWarnings: 0,
       lastExitCode: previous?.lastExitCode,
       lastRestartAt: previous?.lastRestartAt,
       lastRestartReason: previous?.lastRestartReason,
@@ -141,10 +154,8 @@ export class ChildSupervisor {
   scheduleRestart(child: ChildState, proc: Bun.Subprocess<"ignore", "pipe", "pipe">, reason: string): void {
     if (this.#children.stopping) return;
     if (child.proc !== proc) return;
-    if (child.restartPending || child.restart.pending) {
-      child.lastRestartReason = reason;
-      return;
-    }
+    //? The first reason stands: the exit that a restart asks for would replace it, and has a field of its own.
+    if (child.restartPending || child.restart.pending) return;
     if (child.restart.exhausted && !child.ready) {
       this.#markChildCrashed(child, reason);
       return;
@@ -233,8 +244,10 @@ export class ChildSupervisor {
 
   async #stopChildForRestart(child: ChildState, proc: Bun.Subprocess<"ignore", "pipe", "pipe">, reason: string) {
     if (reason.startsWith("exit:") || proc.killed) return;
+    //? Windows ends the process with `kill` below; elsewhere it is a SIGTERM, which leaves a stop under way its time.
+    const killAt = hasPosixSignals() ? undefined : Date.now() + ChildSupervisor.#childRestartGraceMs;
     await ChildProcess.stop(proc, {
-      ask: () => void this.#children.send(child, { type: "shutdown", signal: reason } satisfies AkanIpcMessage),
+      ask: () => void this.#children.send(child, { type: "shutdown", signal: reason, killAt } satisfies AkanIpcMessage),
       killAfterMs: ChildSupervisor.#childRestartGraceMs,
       kill: () => {
         if (proc.killed) return;
@@ -268,6 +281,7 @@ export class ChildSupervisor {
     child.hostedPaths = message.hostedPaths;
     if (message.crossSite) CrossSiteGuard.configure(message.crossSite);
     child.lastPongAtMono = performance.now();
+    child.unansweredPings = 0;
     //? A replica whose web surface then fails to mount has not booted, or a failing first build never reads as a loop.
     if (!child.webPending) child.restart.reset();
     // A child that (re)spawned after subscribers arrived has never heard the floor.
@@ -292,17 +306,43 @@ export class ChildSupervisor {
   markHealthy(idx: number, message: Extract<AkanIpcMessage, { type: "health.pong" }>) {
     const child = this.#children.get(idx);
     if (!child) return;
-    child.status = "healthy";
+    //? A replica answers pings from its first moment on, long before it can serve.
+    if (child.ready) child.status = "healthy";
     child.rscWorker = message.rscWorker;
     child.lastPongAtMono = performance.now();
+    child.unansweredPings = 0;
     this.#children.invalidateFederation();
   }
 
-  checkHealth() {
+  //? A dial is refused by a listener that is gone and by a full queue alike, and only the first needs a new process: a
+  //? replica that answers pings while it takes no dial at all for this long has lost its listener. One that answers
+  //? neither is `checkHealth`'s, and one that ended tells so itself.
+  dialRefused(child: ChildState, proc: ChildState["proc"], { socketPath, isGone }: RefusedDial) {
+    if (child.proc !== proc || !child.upstream) return;
     const nowMono = performance.now();
+    const { refused } = child;
+    child.refused =
+      refused && nowMono - refused.lastMono < ChildSupervisor.#refusalGapMs
+        ? { sinceMono: refused.sinceMono, lastMono: nowMono }
+        : { sinceMono: nowMono, lastMono: nowMono };
+    const { sinceMono } = child.refused;
+    const isAlive = (child.lastPongAtMono ?? 0) > sinceMono;
+    if (!isGone && !(isAlive && nowMono - sinceMono > this.#config.healthTimeoutMs / 2)) return;
+    this.#logger.error(`Child ${child.idx}/${child.role} upstream is unreachable (${socketPath}); restarting`);
+    this.scheduleRestart(child, proc, "upstream-open-failed");
+  }
+
+  dialAnswered(child: ChildState) {
+    child.refused = undefined;
+  }
+
+  //? Counted in pings, not by the clock: a gateway that was itself stopped for a while finds the pongs still unread.
+  checkHealth() {
+    const allowedPings = Math.floor(this.#config.healthTimeoutMs / GatewayConfig.healthPingMs);
     for (const child of this.#children.values()) {
       if (this.#children.isUnavailable(child)) continue;
-      if (child.lastPongAtMono && nowMono - child.lastPongAtMono > this.#config.healthTimeoutMs) {
+      this.#warnOfSlowStart(child);
+      if (child.lastPongAtMono && child.unansweredPings >= allowedPings) {
         child.status = "unhealthy";
         this.#children.invalidateFederation();
         void this.scheduleRestart(child, child.proc, "health-timeout");
@@ -313,12 +353,24 @@ export class ChildSupervisor {
         nonce: crypto.randomUUID(),
         sentAt: Date.now(),
       } satisfies AkanIpcMessage);
-      if (!sent) {
+      if (sent) child.unansweredPings += 1;
+      else {
         child.status = "unhealthy";
         this.#children.invalidateFederation();
         void this.scheduleRestart(child, child.proc, "health-send-failed");
       }
     }
+  }
+
+  //? Told, never ended: a start may wait on a long migration, and only a person knows which one that is.
+  #warnOfSlowStart(child: ChildState) {
+    if (child.ready || child.restartPending) return;
+    const waitedMs = performance.now() - child.startedAtMono;
+    if (waitedMs < (child.slowStartWarnings + 1) * ChildSupervisor.slowStartMs) return;
+    child.slowStartWarnings += 1;
+    this.#logger.warn(
+      `Child ${child.idx}/${child.role} has been starting for ${Math.round(waitedMs / 1000)}s and is not ready to serve`,
+    );
   }
 
   crashLoopDetail(): string | null {
@@ -337,10 +389,11 @@ export class ChildSupervisor {
     // Anything alive after the full budget is stuck or trapping SIGTERM, so escalate straight to SIGKILL.
     const budgetMs = GatewayConfig.childShutdownWaitMs();
     const killAfterMs = Math.max(budgetMs / 2, budgetMs - waitedMs);
+    const killAt = Date.now() + killAfterMs;
     await Promise.all(
       [...this.#children.values()].map((child) =>
         ChildProcess.stop(child.proc, {
-          ask: () => void this.#children.send(child, { type: "shutdown", signal } satisfies AkanIpcMessage),
+          ask: () => void this.#children.send(child, { type: "shutdown", signal, killAt } satisfies AkanIpcMessage),
           killAfterMs,
         }),
       ),

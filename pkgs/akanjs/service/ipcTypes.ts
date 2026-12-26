@@ -1,5 +1,5 @@
 import type { LogRecord } from "akanjs/common";
-import type { LiveChange, WsCredentialClaims } from "./predefinedAdaptor/websocket.adaptor";
+import type { LiveChange, PageCacheDrop, WsCredentialClaims } from "./predefinedAdaptor/websocket.adaptor";
 
 export type AkanChildRole = "all" | "federation" | "batch";
 
@@ -225,6 +225,7 @@ export type AkanIpcMessage =
    */
   | { type: "live.mark"; models: string[]; id: string }
   | { type: "ws.revoke"; claims: WsCredentialClaims; origin?: string; recheck?: boolean }
+  | { type: "pages.drop"; drop: PageCacheDrop; origin?: string }
   /** Child → gateway: every model whose changes the child wants. */
   | { type: "live.models"; models: string[]; pid?: number }
   | { type: "queue.enqueued"; queue: string; name: string; jobId: string }
@@ -253,9 +254,13 @@ export type AkanIpcMessage =
   | { type: "log.records"; records: LogRecord[]; dropped?: number; pid?: number }
   /** Hub → child: the lowest severity any subscriber wants; `null` tells the child to stop forwarding. */
   | { type: "log.level"; minSev: number | null }
-  /** To a child: the server in front of it was told to stop, goes on answering for now, and sends `shutdown` after. */
-  | { type: "leaving" }
-  | { type: "shutdown"; signal?: string }
+  /**
+   * To a child: the server in front of it was told to stop, goes on answering for now, and sends `shutdown` after.
+   * `killAt` is when the child is killed at the earliest, epoch ms. A parent of 4.0.0 names none, here and below.
+   */
+  | { type: "leaving"; killAt?: number }
+  /** `killAt`: when the child is killed if it still runs, epoch ms. */
+  | { type: "shutdown"; signal?: string; killAt?: number }
   /** Desktop server → the shell that started it: the path behind a file picker grant (forServer). */
   | { type: "file.resolve"; id: string; grant: string }
   | { type: "file.resolved"; id: string; path?: string; mode?: "read" | "write" | "folder"; error?: string }

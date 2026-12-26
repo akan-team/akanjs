@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { parseSourceWithoutParents, ts } from "../util/typescript";
+import { ModuleRecord } from "./moduleRecord";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
 import { readModuleSource } from "./moduleSource";
-import type { NamedItem } from "./moduleSyntax";
+import { isUseClient, type NamedItem } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
   subpath: string;
@@ -35,22 +35,11 @@ export interface BarrelAnalyzerOptions {
   packageRoot?: string;
 }
 
-// `Transpiler.scan` gives the export names but not their sources, which takes a parse; most files behind a barrel
-// re-export nothing, and this spares them one.
-const REEXPORT_RE = /(?:^|\n)\s*export\s+(?:type\s+)?[*{]/;
-
-// `Transpiler.scan` has no file path to resolve a macro import from, so a module calling one fails as "Parse error".
-const MACRO_ATTR_RE = /\swith\s*\{\s*type\s*:\s*["']macro["']\s*\}/g;
-
-interface Reexport {
-  spec: string;
-  namespace?: string;
-  named?: NamedItem[];
-}
-
 interface BarrelWalk {
   visited: Set<string>;
   read: Set<string>;
+  /** The subpaths of the `"use client"` files read so far. */
+  client: Set<string>;
   following: Set<string>;
 }
 
@@ -60,8 +49,6 @@ export class BarrelAnalyzer {
   readonly #cache = new Map<string, Promise<BarrelExportMap | null>>();
   readonly #read = new Map<string, Set<string>>();
   readonly #realDirs = new Map<string, string>();
-  readonly #tsTranspiler = new Bun.Transpiler({ loader: "ts" });
-  readonly #tsxTranspiler = new Bun.Transpiler({ loader: "tsx" });
 
   constructor(opts: BarrelAnalyzerOptions) {
     this.#opts = opts;
@@ -112,7 +99,8 @@ export class BarrelAnalyzer {
       const map: BarrelExportMap = new Map();
       const read = new Set<string>();
       this.#read.set(pkgName, read);
-      await this.#walk(pkg.entryFile, pkg, map, { visited: new Set(), read, following: new Set([pkg.entryFile]) });
+      const following = new Set([pkg.entryFile]);
+      await this.#walk(pkg.entryFile, pkg, map, { visited: new Set(), read, client: new Set(), following });
       return map;
     } catch (err) {
       this.#logger.error(`analyze failed for ${pkgName}: ${(err as Error).message}`);
@@ -127,11 +115,14 @@ export class BarrelAnalyzer {
     const file = Bun.file(absFile);
     if (!(await file.exists())) return;
     const source = readModuleSource(absFile);
+    const record = ModuleRecord.of(absFile, source);
     const currentSubpath = this.#subpathFor(pkg, absFile);
     if (!currentSubpath) return;
+    const useClient = isUseClient(source);
+    if (useClient) walk.client.add(currentSubpath);
 
-    // scan leaves out `export *` names (they surface only as imports), so star re-exports are walked below.
-    const authoritative = this.#scanExports(source, absFile);
+    // The record leaves out the names behind `export *`, so star re-exports are walked below.
+    const authoritative = this.#exportedBy(record, absFile);
     // Barrels rarely proxy defaults, and rewriting `import X from "pkg"` needs different semantics.
     authoritative.delete("default");
 
@@ -139,21 +130,24 @@ export class BarrelAnalyzer {
     const attribute = (items: NamedItem[], subpath: string, source?: BarrelExportMap | null) => {
       for (const item of items) {
         if (item.isType || item.imported === "default" || !authoritative.has(item.local)) continue;
+        const target = source?.get(item.imported) ?? { subpath, originalName: item.imported };
+        //? Only the file passing the name on makes it client code: imported from its own file, it would run on the server.
+        if (useClient && !walk.client.has(target.subpath)) continue;
         attributed.add(item.local);
-        if (map.has(item.local)) continue;
-        map.set(item.local, source?.get(item.imported) ?? { subpath, originalName: item.imported });
+        if (!map.has(item.local)) map.set(item.local, target);
       }
     };
 
     // A module's own exports shadow the names its stars bring (ES), so every one is mapped before a star is walked.
     const starSpecs: string[] = [];
-    for (const { spec, namespace, named } of REEXPORT_RE.test(source) ? reexportsOf(absFile, source) : []) {
+    for (const { isType, specifier: spec, namespace, names } of record.reexports) {
+      if (isType) continue;
       if (!isRelative(spec)) {
-        if (named && absFile === pkg.entryFile && this.#isSamePackage(spec, absFile)) attribute(named, spec);
+        if (names && absFile === pkg.entryFile && this.#isSamePackage(spec, absFile)) attribute(names, spec);
         continue;
       }
 
-      if (namespace !== undefined) {
+      if (namespace !== null) {
         if (!authoritative.has(namespace)) continue;
         attributed.add(namespace);
         const targetAbs = await this.#resolveRel(absFile, spec);
@@ -163,14 +157,14 @@ export class BarrelAnalyzer {
         continue;
       }
 
-      if (!named) {
+      if (!names) {
         starSpecs.push(spec);
         continue;
       }
       const targetAbs = await this.#resolveRel(absFile, spec);
       if (!targetAbs) continue;
       const targetSubpath = this.#subpathFor(pkg, targetAbs);
-      if (targetSubpath) attribute(named, targetSubpath, await this.#exportsOf(targetAbs, pkg, walk));
+      if (targetSubpath) attribute(names, targetSubpath, await this.#exportsOf(targetAbs, pkg, walk));
     }
 
     for (const name of authoritative) {
@@ -191,15 +185,13 @@ export class BarrelAnalyzer {
     if (walk.following.has(absFile)) return null;
     const map: BarrelExportMap = new Map();
     const following = new Set([...walk.following, absFile]);
-    await this.#walk(absFile, pkg, map, { visited: new Set(), read: walk.read, following });
+    await this.#walk(absFile, pkg, map, { ...walk, visited: new Set(), following });
     return map;
   }
 
-  #scanExports(source: string, absFile: string): Set<string> {
+  #exportedBy(record: ModuleRecord, absFile: string): Set<string> {
     try {
-      const transpiler = [".tsx", ".jsx"].includes(path.extname(absFile)) ? this.#tsxTranspiler : this.#tsTranspiler;
-      const { exports } = transpiler.scan(source.replaceAll(MACRO_ATTR_RE, ""));
-      return new Set(exports);
+      return new Set(record.exports);
     } catch (err) {
       this.#logger.error(`scan failed for ${absFile}: ${(err as Error).message}`);
       return new Set();
@@ -237,22 +229,6 @@ export class BarrelAnalyzer {
     return resolveModuleFile(fromFile, relSpec);
   }
 }
-
-const reexportsOf = (absFile: string, source: string): Reexport[] =>
-  parseSourceWithoutParents(absFile, source).statements.flatMap((statement): Reexport[] => {
-    if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier) return [];
-    if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
-    const spec = statement.moduleSpecifier.text;
-    const clause = statement.exportClause;
-    if (!clause) return [{ spec }];
-    if (ts.isNamespaceExport(clause)) return [{ spec, namespace: clause.name.text }];
-    const named = clause.elements.map(({ name, propertyName, isTypeOnly }) => ({
-      imported: (propertyName ?? name).text,
-      local: name.text,
-      isType: isTypeOnly,
-    }));
-    return [{ spec, named }];
-  });
 
 const realDirOf = (file: string): string => {
   const dir = path.dirname(path.resolve(file));

@@ -14,15 +14,33 @@ export class SigninClient {
   static readonly #userAgentChars = 512;
   static readonly #byAccount = new WeakMap<object, SigninDevice>();
 
-  static remember(account: object, headers: Headers | undefined, ip: string | null) {
+  static userAgentOf(headers: Headers | undefined) {
+    return headers?.get("user-agent")?.slice(0, SigninClient.#userAgentChars) || undefined;
+  }
+
+  static deviceOf(headers: Headers | undefined, ip: string | null): SigninDevice {
     const origin = headers?.get("origin") ?? "";
     const isNative = (CrossSiteGuard.nativeOrigins as readonly string[]).includes(origin);
-    const userAgent = headers?.get("user-agent")?.slice(0, SigninClient.#userAgentChars) || undefined;
-    SigninClient.#byAccount.set(account, {
+    return {
       kind: isNative ? "native" : "browser",
-      userAgent,
+      userAgent: SigninClient.userAgentOf(headers),
       network: SigninClient.networkOf(ip),
-    });
+    };
+  }
+
+  static merge(base: SigninDevice, override?: SigninDevice): SigninDevice {
+    return {
+      ...(base.kind ? { kind: base.kind } : {}),
+      ...(base.userAgent ? { userAgent: base.userAgent } : {}),
+      ...(base.network ? { network: base.network } : {}),
+      ...(override?.kind ? { kind: override.kind } : {}),
+      ...(override?.userAgent ? { userAgent: override.userAgent } : {}),
+      ...(override?.network ? { network: override.network } : {}),
+    };
+  }
+
+  static remember(account: object, headers: Headers | undefined, ip: string | null) {
+    SigninClient.#byAccount.set(account, SigninClient.deviceOf(headers, ip));
   }
 
   static of(account: unknown): SigninDevice {

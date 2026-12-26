@@ -475,6 +475,24 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A server runs one job of a name at a time.</strong>{" "}
+                      <code>process(Boolean, {"{ concurrency: 5 }"})</code> runs five at once on each server, for jobs
+                      that mostly wait. Only at <code>1</code>, on one server, do they run in order.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>서버 하나는 같은 이름의 job을 한 번에 하나씩 실행합니다.</strong> 주로 기다리는 job이라면{" "}
+                      <code>process(Boolean, {"{ concurrency: 5 }"})</code>로 서버마다 다섯 개씩 실행하세요. 순서는 서버
+                      하나에서 <code>1</code>로 돌 때만 지켜집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Give the work a deadline.</strong> A worker runs one job of a name at a time, so one that
                       hangs holds up the rest. <code>{"process(Boolean, { timeout: 600_000 })"}</code> fails it after
                       ten minutes. The handler is not stopped, so a retry can run beside it.
@@ -533,15 +551,17 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A killed process spends the attempt.</strong> With none left the job fails and goes to{" "}
+                      <strong>A killed process spends the attempt.</strong> So does one that hangs or cannot reach Redis
+                      for 30 seconds, though that run may still finish. With none left the job fails and goes to{" "}
                       <code>onFailed</code>, so give it <code>attempts: 2</code> if it may run again.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>프로세스가 강제로 죽어도 한 번 실행한 것으로 셉니다.</strong> 남은 횟수가 없으면 job은
-                      실패하고 <code>onFailed</code>로 넘어갑니다. 다시 실행해도 되는 job에는 <code>attempts: 2</code>를
-                      주세요.
+                      <strong>프로세스가 강제로 죽어도 한 번 실행한 것으로 셉니다.</strong> 30초 동안 멈춰 있거나
+                      Redis에 닿지 못해도 마찬가지이며, 이때는 하던 실행이 나중에 끝날 수도 있습니다. 남은 횟수가 없으면
+                      job은 실패하고 <code>onFailed</code>로 넘어갑니다. 다시 실행해도 되는 job에는{" "}
+                      <code>attempts: 2</code>를 주세요.
                     </span>
                   ),
                 })}
@@ -720,6 +740,85 @@ export default page()
               ["status", "userView"],
             ]}
           />
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="failed" title={l.trans({ en: "Failed Jobs", ko: "실패한 job" })}>
+          <Docs.Title>{l.trans({ en: "Failed Jobs", ko: "실패한 job" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A job that used up its attempts stays for a week. Look at it in the server's container, and run it again once the cause is mended:",
+                ko: "실행 횟수를 다 쓴 job은 일주일 동안 남습니다. 서버 컨테이너 안에서 살펴보고, 원인을 고친 뒤 다시 실행하세요:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="Terminal"
+            language="bash"
+            code={`bun main.js ops jobs list
+bun main.js ops jobs list generateReport
+bun main.js ops jobs rerun generateReport <id>
+bun main.js ops jobs drop generateReport <id>`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Without a name</strong> <code>list</code> counts the jobs of every process. With one it
+                      shows the 50 that failed last: id, time, runs and error.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이름 없이 쓰면</strong> <code>list</code>가 process마다 job 수를 보여 줍니다. 이름을 주면
+                      최근에 실패한 50개의 id, 시각, 실행 횟수, 에러를 보여 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Arguments stay hidden,</strong> as they may be personal. <code>--args</code> shows them,{" "}
+                      <code>--limit</code> takes more jobs, and <code>--json</code> prints one line for a script.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>인자는 숨깁니다.</strong> 개인정보일 수 있기 때문입니다. <code>--args</code>를 주면 함께
+                      보여 주고, <code>--limit</code>으로 개수를 늘리며, <code>--json</code>은 스크립트용으로 한 줄에
+                      출력합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>rerun</code> starts the attempts from zero,
+                      </strong>{" "}
+                      and both it and <code>drop</code> take several ids.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>rerun</code>은 실행 횟수를 처음부터 다시 셉니다.
+                      </strong>{" "}
+                      <code>rerun</code>과 <code>drop</code>에는 id를 여러 개 줄 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
         </Scroll.Slide>
         <Divider />
 

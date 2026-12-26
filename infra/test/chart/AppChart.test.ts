@@ -284,6 +284,45 @@ describe.skipIf(!helm && !process.env.CI)("infra/app chart", () => {
     expect(spec.tls?.flatMap((tls) => tls.hosts)).toEqual(hosts);
   });
 
+  it("routes the Ingress's hosts through a Gateway the values name, beside the Ingress or in its place", () => {
+    const hosts = { subRoutes: ["admin"], main: { domains: ["example.org"] } };
+    const parentRefs = [{ name: "public", namespace: "gateway", sectionName: "https" }];
+    const entriesOf = (values?: Record<string, unknown>) =>
+      chart.render({ values: { ...hosts, ...values } }).filter(({ kind }) => /^(Ingress|HTTPRoute)$/.test(kind));
+
+    expect(entriesOf().map(({ kind }) => kind)).toEqual(["Ingress"]);
+    expect(entriesOf({ httpRoute: null }).map(({ kind }) => kind)).toEqual(["Ingress"]);
+    const [ingress, route] = entriesOf({ httpRoute: { parentRefs } });
+    expect(route?.spec as unknown).toEqual({
+      parentRefs,
+      hostnames: ingress?.spec.rules?.map(({ host }) => host),
+      rules: [{ backendRefs: [{ name: "app-svc", port: 8282 }] }],
+    });
+    expect(route?.metadata.namespace).toBe("myapp-main");
+    expect(entriesOf({ httpRoute: { parentRefs }, ingress: { enabled: false } }).map(({ kind }) => kind)).toEqual([
+      "HTTPRoute",
+    ]);
+    expect(entriesOf({ ingress: { enabled: false } })).toEqual([]);
+  });
+
+  it("sends plain HTTP on to HTTPS where the values name the Gateway's listener for it", () => {
+    const hosts = { subRoutes: ["admin"], main: { domains: ["example.org"] } };
+    const listener = (sectionName: string) => [{ name: "public", namespace: "gateway", sectionName }];
+    const httpRoute = { parentRefs: listener("https"), redirectRefs: listener("http") };
+    const routes = chart.render({ values: { ...hosts, httpRoute } }).filter(({ kind }) => kind === "HTTPRoute");
+    const [redirect, route] = ["app-redirect", "app-route"].map((name) =>
+      routes.find(({ metadata }) => metadata.name === name),
+    );
+
+    expect(routes).toHaveLength(2);
+    expect(route?.spec as unknown).toMatchObject({ parentRefs: httpRoute.parentRefs });
+    expect(redirect?.spec as unknown).toEqual({
+      parentRefs: httpRoute.redirectRefs,
+      hostnames: (route?.spec as { hostnames?: string[] } | undefined)?.hostnames,
+      rules: [{ filters: [{ type: "RequestRedirect", requestRedirect: { scheme: "https", statusCode: 301 } }] }],
+    });
+  });
+
   it("adds, replaces and drops ingress annotations from a values file", () => {
     const annotationsOf = (annotations?: Record<string, unknown>) =>
       AppChart.find(chart.render({ values: { ingress: { annotations } } }), "Ingress").metadata.annotations ?? {};

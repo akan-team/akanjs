@@ -31,7 +31,7 @@ export const resolveRouteModule = (
   if (!isRouteDefinition(definition))
     throw new ClientRouteError(
       "invalidRouteModule",
-      `[route-convention] ${key} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see the "Migrating page/" recipe`,
+      `[route-convention] ${key} has no route chain as its default export; write \`export default ${kind === "layout" ? "layout()" : "page()"}…\` — see "Migrating page/" in \`akan guideline show workspaceRecipes\``,
     );
   const named = Object.keys(mod).filter((name) => name !== "default");
   if (named.length)

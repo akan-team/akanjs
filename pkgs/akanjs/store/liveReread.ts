@@ -1,21 +1,20 @@
 import { Backoff } from "akanjs/common";
+import type { ReadOrder } from "./ReadOrder";
 
 interface LiveRereadTarget {
-  /** Reads the list again, and answers for its own failure. */
+  /** Reads again, and answers for its own failure. */
   read: () => Promise<void>;
-  /** How many reads of the list have begun. */
-  begun: () => number;
-  /** Whether a read that began after the first `begun` ones brought the rows on screen. */
-  hasReadSince: (begun: number) => boolean;
-  /** A load of the list is on its way, which another one would cut off. */
+  order: Pick<ReadOrder, "begun" | "hasReadSince">;
+  /** A load is on its way, which this one would cut off or which may bring what it would. */
   isLoading: () => boolean;
 }
 
-/** Reads a live list again for events that do not tell where their row goes: one read for all that come before it. */
+/** Reads a live list, or its counters, again for events that do not tell all: one read for all that come before it. */
 export class LiveReread {
   static readonly #quietMs = 500;
   static readonly #heldMs = 10_000;
   static readonly #msPerViewer = 10;
+  static readonly #longestMs = 60_000;
   static readonly #handEvents = ["scroll", "keydown", "input", "pointermove", "dragover"];
   readonly #target: LiveRereadTarget;
   readonly #left = new AbortController();
@@ -28,6 +27,9 @@ export class LiveReread {
   #attempts = 0;
   #ceiling = 0;
   #endedAt = Number.NEGATIVE_INFINITY;
+  #tookMs = 0;
+  /** How many had begun before the last read here, so that one since shows whether it brought anything. */
+  #lastAfter = -1;
   #isReading = false;
   #letGo: (() => void) | null = null;
 
@@ -40,9 +42,14 @@ export class LiveReread {
     return this.#left.signal;
   }
 
+  /** Waits to read, so what is owed will be read from now on. */
+  get isPlanned() {
+    return !!this.#letGo;
+  }
+
   /** `viewers` were told at once, so each waits up to ten milliseconds per viewer; one's own row does not wait. */
   ask({ viewers = 1, isOwn = false }: { viewers?: number; isOwn?: boolean } = {}) {
-    this.#begunBefore = this.#target.begun();
+    this.#begunBefore = this.#target.order.begun;
     if (!isOwn) this.#viewers = viewers;
     if (this.signal.aborted || this.#isReading) return;
     if (isOwn && !this.#target.isLoading()) void this.#read();
@@ -57,12 +64,18 @@ export class LiveReread {
   #plan() {
     if (performance.now() - this.#endedAt > 2 * this.#ceiling) this.#attempts = 0;
     this.#attempts += 1;
-    const crowdMs = Math.min(this.#viewers * LiveReread.#msPerViewer, 60_000);
-    const policy = { min: Math.max(1_000, crowdMs), max: Math.max(5_000, crowdMs), jitter: 0.8 };
+    const crowdMs = Math.min(this.#viewers * LiveReread.#msPerViewer, LiveReread.#longestMs);
+    const policy = { min: Math.max(1_000, crowdMs), max: Math.max(5_000, crowdMs, this.#strainMs()), jitter: 0.8 };
     this.#ceiling = Backoff.delay(this.#attempts, { ...policy, jitter: 0 });
     const waitMs = Backoff.delay(this.#attempts, policy);
     this.#dueAt = performance.now() + waitMs;
     this.#wait(waitMs);
+  }
+
+  //? A viewer whose access ended is told of every write until its room closes, and a server short of time is asked by all.
+  #strainMs() {
+    const hasFailed = !this.#target.order.hasReadSince(this.#lastAfter);
+    return hasFailed ? LiveReread.#longestMs : Math.min(4 * this.#tookMs, LiveReread.#longestMs);
   }
 
   #wait(ms: number) {
@@ -103,16 +116,19 @@ export class LiveReread {
 
   async #read() {
     this.#letGo?.();
-    if (this.#target.hasReadSince(this.#begunBefore)) return;
-    const begun = this.#target.begun();
+    const { order, read } = this.#target;
+    if (order.hasReadSince(this.#begunBefore)) return;
+    const startedAt = performance.now();
+    this.#lastAfter = order.begun;
     this.#isReading = true;
     try {
-      await this.#target.read();
+      await read();
     } finally {
       this.#isReading = false;
       this.#endedAt = performance.now();
+      this.#tookMs = this.#endedAt - startedAt;
     }
-    const { hasReadSince } = this.#target;
-    if (!this.signal.aborted && hasReadSince(begun) && !hasReadSince(this.#begunBefore)) this.#plan();
+    if (!this.signal.aborted && order.hasReadSince(this.#lastAfter) && !order.hasReadSince(this.#begunBefore))
+      this.#plan();
   }
 }
