@@ -354,6 +354,11 @@ export interface IosBuild {
     };
 }
 
+/** @internal */
+export interface IosNeeds extends SwiftNeeds {
+    extensions?: ExtensionNeed[];
+}
+
 export interface IosSigning {
     identity?: string;
     provisioningProfile?: string;
@@ -938,6 +943,20 @@ interface DistributionRequest {
     pkg?: boolean;
 }
 
+interface ExtensionNeed {
+    name: string;
+    suffix: string;
+    point: string;
+    principalClass: string;
+    sources: string[];
+    frameworks?: string[];
+    appGroup?: boolean;
+    infoPlist?: Record<string, PlistValue>;
+    entitlements?: Record<string, PlistValue>;
+    privacyApis?: Record<string, string[]>;
+    resources?: Record<string, string>;
+}
+
 interface IosLockReport {
     packages: {
         url: string;
@@ -1004,6 +1023,10 @@ declare const PLATFORMS: readonly [
 ];
 
 type Platform = (typeof PLATFORMS)[number];
+
+type PlistValue = Date | PlistValue[] | boolean | number | string | {
+    [key: string]: PlistValue | undefined;
+};
 
 type PluginDecl = "web" | {
     methods: string[];
