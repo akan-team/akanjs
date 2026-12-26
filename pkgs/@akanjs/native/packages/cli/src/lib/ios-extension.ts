@@ -113,6 +113,7 @@ export const extensionFlags = (extension: IosExtension, { target, sdk, dev }: Ex
 const CAPABILITIES: Record<string, string> = {
   "aps-environment": "Push Notifications",
   "com.apple.developer.associated-domains": "Associated Domains",
+  "com.apple.developer.healthkit": "HealthKit",
   "com.apple.developer.nfc.readersession.formats": "NFC Tag Reading",
   "com.apple.developer.usernotifications.communication": "Communication Notifications",
   "com.apple.security.application-groups": "App Groups",

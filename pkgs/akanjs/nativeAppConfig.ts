@@ -229,6 +229,12 @@ export interface AkanNativeDesktopConfig {
    * page may run script in a view (`evaluate`, `initScript`); `sendKey`, a page may type into one.
    */
   externalView?: { allowOrigins?: string[]; evaluate?: boolean; sendKey?: boolean };
+  /**
+   * The print plugin, for an app at a till or a label printer: `sendFile`, a page may print a PDF without a dialog
+   * (`send({ file })`); `sendRaw`, a page may send a printer the bytes of its own language, which cut the paper and open
+   * the cash drawer.
+   */
+  print?: { sendFile?: boolean; sendRaw?: boolean };
 }
 
 export interface AkanNativeDmgConfig {
@@ -262,8 +268,8 @@ export interface AkanNativeSettings {
   serverUrl?: { [env in Exclude<NativeEnv, "local">]?: string };
   /**
    * The other servers a build for each environment may switch to with `setServerOrigin`: https origins, exact or
-   * `https://*.<domain>` for any one label under it. Written into the page, so an update can change them; the server
-   * the build calls is always allowed.
+   * `https://*.<domain>` for any one label under it. Push on a desktop connects to these too. Written into the page,
+   * so an update can change them; the server the build calls is always allowed.
    */
   allowedServerOrigins?: { [env in Exclude<NativeEnv, "local">]?: string[] };
   /**
@@ -307,6 +313,12 @@ export interface AkanNativeSettings {
   plugins?: string[];
   /** `access: true` for an app that reaches devices on the network it is on: brings the `local-network` plugin. */
   localNetwork?: AkanNativeConfig["localNetwork"];
+  /**
+   * The kinds of health data the app may ask to `read` and to `write` (iOS, Android 14 and newer), and the `page`, a
+   * route of this app, that says what it does with them: Android opens it from its permission screens. Brings the
+   * `health` plugin (`akanjs/client/native/health`). A kind the installed app does not name needs a store release.
+   */
+  health?: AkanNativeConfig["health"];
   /**
    * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
    * manifest entries and in an Android library's manifest. Anyone who has the app can read them.

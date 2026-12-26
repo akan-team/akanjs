@@ -112,7 +112,8 @@ console.info("still running");`,
     };
     for (const [outputPath, output] of Object.entries(outputs))
       if (output.entryPoint?.endsWith("client/index.ts")) load(outputPath);
-    const isCore = (input: string) => input.includes("@akanjs/native/packages/core");
+    //? `serverOrigin.ts` imports nothing and is `akanjs/base`'s own rule for an origin, which every page holds.
+    const isCore = (input: string) => /@akanjs\/native\/packages\/core\/(?!src\/serverOrigin\.ts$)/.test(input);
     expect([...eager].flatMap((outputPath) => Object.keys(outputs[outputPath]?.inputs ?? {})).filter(isCore)).toEqual(
       [],
     );

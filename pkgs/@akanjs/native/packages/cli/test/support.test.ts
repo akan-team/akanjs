@@ -80,6 +80,20 @@ describe("what the page is told a phone can do (PL-4)", () => {
     expect(fingerprint({ methods: [...methods, "later"] }).hash).not.toBe(before.hash);
   });
 
+  test("what print leaves to the app's config was never counted, so installed apps still take web updates", async () => {
+    const project = await loadProject(join(ROOT, "examples/sample"));
+    const fingerprint = (platform: "ios" | "android", defaultPermissions?: string[]) => {
+      const plugins = project.plugins.map((plugin) =>
+        plugin.manifest.id === "print" ? { ...plugin, manifest: { ...plugin.manifest, defaultPermissions } } : plugin,
+      );
+      return makeBoot(project.config, platform, pluginDecls(plugins, platform), false, { ...project, plugins })
+        .nativeApi;
+    };
+    const kept = project.plugins.find(({ manifest }) => manifest.id === "print")?.manifest.defaultPermissions;
+    expect(kept).toBeArray();
+    for (const platform of ["ios", "android"] as const) expect(fingerprint(platform, kept)).toBe(fingerprint(platform));
+  });
+
   describe("a plugin whose every method is optional", () => {
     const platforms = ["ios", "android", "macos", "windows", "linux"] as const;
     const only = (id: string) => plugins.filter(({ manifest }) => manifest.id === id);

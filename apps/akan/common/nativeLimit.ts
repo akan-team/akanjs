@@ -116,6 +116,7 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
       ko: "Chrome이나 Edge에 설치한 웹 앱에서만",
     },
   ],
+  health: [{ platforms: ["android"], state: "partly", en: "Android 14 and newer", ko: "Android 14부터" }],
   "local-network": [
     {
       platforms: ["windows", "linux", "web"],

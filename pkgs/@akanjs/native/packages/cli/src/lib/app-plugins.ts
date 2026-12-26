@@ -26,6 +26,7 @@ export interface AppFeatures {
   widgets: boolean;
   liveActivities: boolean;
   localNetwork: boolean;
+  health?: boolean;
   incoming?: boolean;
   /** Files a person opens with the app (incoming.documents). */
   documents?: boolean;
@@ -70,6 +71,7 @@ export function appPlugins(
       ...(features.widgets ? ["widget"] : []),
       ...(features.liveActivities ? ["live-activity"] : []),
       ...(features.localNetwork ? ["local-network"] : []),
+      ...(features.health ? ["health"] : []),
       ...(features.incoming ? ["account", "incoming"] : []),
       ...(features.shortcuts ? ["account", "shortcuts"] : []),
       ...listed,
