@@ -33,9 +33,10 @@ export default {
     await run(["sudo", "udevadm", "settle"]);
     await run(["sudo", "chmod", "666", DEVICE]);
     accessSync(DEVICE, constants.R_OK | constants.W_OK);
-    const caps = "video/x-raw,format=YUY2,width=640,height=480,framerate=30/1";
-    const source = ["videotestsrc", "is-live=true", "!", caps, "!", "v4l2sink", `device=${DEVICE}`];
-    Bun.spawn(["gst-launch-1.0", ...source], { stdio: ["ignore", "ignore", "ignore"] }).unref();
+    //? JPEG, as webcams give: WebKitGTK before 2.54 never starts a raw camera of GStreamer 1.26+ (webkit.org/b/313928).
+    const source = "videotestsrc is-live=true ! video/x-raw,width=640,height=480,framerate=30/1 ! jpegenc ! jpegparse";
+    const pipeline = `${source} ! v4l2sink device=${DEVICE}`.split(" ");
+    Bun.spawn(["gst-launch-1.0", ...pipeline], { stdio: ["ignore", "ignore", "ignore"] }).unref();
     await waitForPicture();
     return { AKAN_NATIVE_PUBLIC_SELFTEST_CAMERA: "1" };
   },
