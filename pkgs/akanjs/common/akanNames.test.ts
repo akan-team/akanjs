@@ -261,6 +261,7 @@ const probes: { type: string; derived: (name: string) => boolean; names: string[
       model.createModel,
       model.createModelMany,
       model.updateModel,
+      model.changeModel,
       model.removeModel,
       ...queries.flatMap((names) => Object.values(names)),
     ],

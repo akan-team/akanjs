@@ -149,7 +149,10 @@ this is the full contract behind them.
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
   `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read;
-  `["status"]` in place of `true` also when that field changed, which the save only checked.
+  `["status"]` for `true` compares a field only checked too.
+- **`this.change<Model>(id, (doc) => doc.take(n))` on a service loads, runs the function and saves, no other
+  write to it in between**: checks and counts hold for two at once. The function returns the document and never
+  awaits. It stays locked to a transaction's end.
 - A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
@@ -168,7 +171,7 @@ this is the full contract behind them.
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
   There a refused write also fails the rest of the transaction: catch it outside. A row it only read can be written
-  by another request before the save: `save({ refuseOverwrite: true })`.
+  by another request before the save: use `change<Model>`.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.

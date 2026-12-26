@@ -82,6 +82,8 @@ export interface DocumentStore {
   clone(data: DocumentRecord & { id: string }): Promise<any>;
   upsertById(data: DocumentRecord & { id: string }, options?: UpsertByIdOptions): Promise<any>;
   update(id: string, patch: DocumentRecord): Promise<any>;
+  /** Saves what `change` changes on the stored document and returns, with no other write to it in between. */
+  change?(id: string, change: (doc: any) => unknown): Promise<any>;
   remove(id: string): Promise<any>;
   updateOneByQuery(
     query: DocumentQuery,
