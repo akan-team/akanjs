@@ -109,7 +109,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [time](https://github.com/time-rs/time) | 0.3.55 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [time-core](https://github.com/time-rs/time) | 0.1.9 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [tinystr](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | ✓ | ✓ | ✓ |
-| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) | 1.13.3 | MIT OR Apache-2.0 |  | ✓ |  |
+| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) | 1.13.3 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [url](https://github.com/servo/rust-url) | 2.5.9 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [utf8_iter](https://github.com/hsivonen/utf8_iter) | 1.0.4 | Apache-2.0 OR MIT | ✓ | ✓ | ✓ |
 | [webkit2gtk](https://github.com/tauri-apps/webkit2gtk-rs) | 2.0.2 | MIT |  |  | ✓ |
