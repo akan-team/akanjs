@@ -14,12 +14,12 @@ import {
 } from "akanjs/base";
 import { isRecord } from "akanjs/common";
 import { ConstantDeclarationError } from "./constantDeclarationError";
-import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { withSharedInstances } from "./crystalize";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 import { defaultPlanOf, hasMissingFieldValue, missingFieldValue } from "./getDefault";
 import { jsonValueOf, mapEntriesOf } from "./mapEntries";
+import { ModelRefNames } from "./modelRefNames";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
 export type Serialized<O> = O extends (infer V)[]
@@ -125,7 +125,7 @@ const serializePrimitive = (
 const typeNameOf = (ref: unknown): string => {
   if (Array.isArray(ref)) return `[${typeNameOf(ref[0])}]`;
   const cls = ref as Cls;
-  return PrimitiveRegistry.has(cls) || ConstantRegistry.has(cls) ? ConstantRegistry.getModelName(cls) : cls.name;
+  return PrimitiveRegistry.has(cls) || ModelRefNames.has(cls) ? ModelRefNames.getModelName(cls) : cls.name;
 };
 const missingValueError = (argRef: unknown, key?: string) =>
   new ConstantValueError("missingValue", `Missing value${key ? ` for "${key}"` : ""} (${typeNameOf(argRef)})`);
@@ -187,7 +187,7 @@ const deserializeInput = <Input = unknown>(
     ) as Input;
   }
   if (PrimitiveRegistry.has(inputRef as Cls)) return convertFn(getDeserializeFn(inputRef)(value)) as Input;
-  if (!ConstantRegistry.isScalar(inputRef as Cls)) return convertFn(value) as Input;
+  if ((inputRef as ConstantCls).modelType !== "scalar") return convertFn(value) as Input;
   return convertFn(
     Object.fromEntries(
       FieldPlan.of(inputRef as ConstantCls).entries.map((entry) => [
@@ -254,7 +254,7 @@ export const serializeValue = <Value>(
     ) as unknown as Value;
   } else if (PrimitiveRegistry.has(modelRef as Cls)) {
     return (modelRef as typeof PrimitiveScalar)._serialize(value as PrimitiveValue) as unknown as Value;
-  } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
+  } else if (ModelRefNames.has(modelRef as Cls)) {
     return serialize(modelRef as ConstantCls, 0, value, "object", { nullable }) as unknown as Value;
   } else throw new ConstantValueError("unserializableValue", `No serialize function for ${typeNameOf(modelRef)}`);
 };
@@ -281,7 +281,7 @@ export const deserializeValue = <Value>(
     ) as unknown as Value;
   } else if (PrimitiveRegistry.has(modelRef as Cls)) {
     return (modelRef as typeof PrimitiveScalar)._parse(value as PrimitiveValue) as unknown as Value;
-  } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
+  } else if (ModelRefNames.has(modelRef as Cls)) {
     return deserialize(modelRef as ConstantCls, 0, value, { nullable, isKept }) as unknown as Value;
   } else throw new ConstantValueError("unserializableValue", `No deserialize function for ${typeNameOf(modelRef)}`);
 };

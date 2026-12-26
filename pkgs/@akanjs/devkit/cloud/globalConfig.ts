@@ -10,12 +10,13 @@ import {
   basePath,
   configPath,
   defaultAkanGlobalConfig,
-  getDefaultHostConfig,
   type HostConfig,
   type HostConfigDto,
   type RemoteEnvServerConfig,
   type TestTargetsConfig,
 } from "./constants";
+
+export const getDefaultHostConfig = (host = GlobalConfig.akanCloudHost): HostConfig => ({ host });
 
 export class GlobalConfig {
   static akanCloudHost =
