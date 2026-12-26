@@ -39,8 +39,9 @@ describe("ObjectStorageApi", () => {
       return errorOf("AccessDenied", 403);
     if (url.searchParams.has("list-type")) {
       const prefix = `/${key.split("/")[1]}/${url.searchParams.get("prefix")}`;
+      const delimiter = url.searchParams.get("delimiter");
       const contents = [...objects]
-        .filter(([each]) => each.startsWith(prefix))
+        .filter(([each]) => each.startsWith(prefix) && !(delimiter && each.slice(prefix.length).includes(delimiter)))
         .map(([each, { body }]) => {
           const name = each.split("/").slice(2).join("/").replaceAll("&", "&amp;");
           return `<Contents><Key>${name}</Key><Size>${body.length}</Size></Contents>`;
@@ -115,6 +116,33 @@ describe("ObjectStorageApi", () => {
     return (await storage.uploadDataFromReadableStream({ path, body, mimetype: "image/svg+xml", access })).url;
   };
   const copyOf = (copyPath: string, pastePath: string) => ({ bucket: "", filename: "", copyPath, pastePath });
+
+  describe("a list of what is stored", () => {
+    test("names the files directly under a prefix by the addresses that delete them", async () => {
+      const storage = storageOf();
+      const urls = [await uploadTo(storage, "reports/2026/a b.svg"), await uploadTo(storage, "reports/2026/c.svg")];
+      for (const path of ["reports/2026/old/d.svg", "reports/20260/e.svg", "top.svg"]) await uploadTo(storage, path);
+      objects.set("/bucket/shop/backend/reports/2026/", { body: bytesOf(""), type: null, isPublic: false });
+      expect((await storage.getDataList("reports/2026")).sort()).toEqual(urls);
+      expect(await storage.getDataList("reports/2026/")).toEqual(await storage.getDataList("reports/2026"));
+      expect(await storage.getDataList("reports")).toEqual([]);
+      expect(await storage.getDataList()).toEqual(["https://cdn.example.com/shop/backend/top.svg"]);
+      for (const url of urls) expect(await storage.deleteData(url)).toBe(true);
+      expect(await storage.getDataList("reports/2026")).toEqual([]);
+    });
+
+    test("goes on after a page that holds nothing but folders", async () => {
+      const pageOf = (content: string) =>
+        new Response(`<?xml version="1.0"?><ListBucketResult>${content}</ListBucketResult>`);
+      const [folders, file] = [
+        "<IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><CommonPrefixes><Prefix>shop/backend/a/</Prefix></CommonPrefixes>",
+        "<IsTruncated>false</IsTruncated><Contents><Key>shop/backend/z.svg</Key><Size>6</Size></Contents>",
+      ];
+      intercept = (_req, { searchParams }) =>
+        pageOf(searchParams.get("continuation-token") === "next" ? file : folders);
+      expect(await storageOf().getDataList()).toEqual(["https://cdn.example.com/shop/backend/z.svg"]);
+    });
+  });
 
   describe("a copy", () => {
     test("is made inside the store and keeps its type and its access, public or private", async () => {
@@ -216,49 +244,96 @@ describe("ObjectStorageApi", () => {
   });
 
   describe("a CloudFront invalidation", () => {
-    const previousEnv = { ...process.env };
-    const sent: { authorization: string; paths: string[] }[] = [];
+    const previousEndpoint = process.env.AWS_ENDPOINT_URL_CLOUDFRONT;
+    const sent: { address: string; authorization: string; paths: string[]; reference?: string }[] = [];
+    const refusals: [status: number, code: string][] = [];
     let edge: ReturnType<typeof Bun.serve>;
     beforeAll(() => {
       edge = Bun.serve({
         port: 0,
         fetch: async (req) => {
-          const paths = [...(await req.text()).matchAll(/<Path>([^<]*)/g)].map(([, path = ""]) => path);
-          sent.push({ authorization: req.headers.get("authorization") ?? "", paths });
-          if (!paths.length || paths.some((path) => !path.startsWith("/")))
-            return new Response("<ErrorResponse><Error><Code>InvalidArgument</Code></Error></ErrorResponse>", {
-              status: 400,
-            });
-          return new Response("<Invalidation><Id>I1</Id></Invalidation>", { status: 201 });
+          const body = await req.text();
+          sent.push({
+            address: `${req.method} ${new URL(req.url).pathname}`,
+            authorization: req.headers.get("authorization") ?? "",
+            paths: [...body.matchAll(/<Path>([^<]*)/g)].map(([, path = ""]) => path),
+            reference: /<CallerReference>([^<]+)/.exec(body)?.[1],
+          });
+          const [status, code] = refusals.shift() ?? [];
+          if (!status) return new Response("<Invalidation><Id>I1</Id></Invalidation>", { status: 201 });
+          return new Response(`<ErrorResponse><Error><Code>${code}</Code></Error></ErrorResponse>`, { status });
         },
       });
-      for (const key of Object.keys(process.env)) if (key.startsWith("AWS_")) delete process.env[key];
-      Object.assign(process.env, {
-        AWS_ENDPOINT_URL_CLOUDFRONT: `http://127.0.0.1:${edge.port}`,
-        AWS_EC2_METADATA_DISABLED: "true",
-        AWS_CONFIG_FILE: `${workspace}/none`,
-        AWS_SHARED_CREDENTIALS_FILE: `${workspace}/none`,
-      });
+      process.env.AWS_ENDPOINT_URL_CLOUDFRONT = `http://127.0.0.1:${edge.port}`;
+    });
+    beforeEach(() => {
+      sent.length = 0;
+      refusals.length = 0;
     });
     afterAll(() => {
       edge.stop(true);
-      for (const key of Object.keys(process.env)) if (!(key in previousEnv)) delete process.env[key];
-      Object.assign(process.env, previousEnv);
+      if (previousEndpoint === undefined) delete process.env.AWS_ENDPOINT_URL_CLOUDFRONT;
+      else process.env.AWS_ENDPOINT_URL_CLOUDFRONT = previousEndpoint;
     });
+    const storageOfEdge = () => new ObjectStorageApi("shop", { ...optionsOf("s3"), distributionId: "D1" });
 
     test("goes out with the keys the storage was given, and names each file by every address it was handed out under", async () => {
-      const storage = new ObjectStorageApi("shop", { ...optionsOf("s3"), distributionId: "D1" });
-      await storage.invalidateObjects(["img/a.png", "img/*", "img/한 a+b.png"]);
+      const storage = storageOfEdge();
+      await storage.invalidateObjects(["img/a.png", "img/*", "img/한 a+b&c.png"]);
       await storage.invalidateObjects([]);
       expect(sent.map(({ paths }) => paths)).toEqual([
         [
           "/shop/backend/img/a.png",
           "/shop/backend/img/*",
-          "/shop/backend/img/%ED%95%9C%20a%2Bb.png",
-          "/shop/backend/img/%ED%95%9C%20a+b.png",
+          "/shop/backend/img/%ED%95%9C%20a%2Bb%26c.png",
+          "/shop/backend/img/%ED%95%9C%20a+b&amp;c.png",
         ],
       ]);
-      expect(sent[0]?.authorization).toContain("Credential=standin/");
+      expect(sent[0]?.address).toBe("POST /2020-05-31/distribution/D1/invalidation");
+      expect(sent[0]?.authorization).toMatch(/Credential=standin\/\d{8}\/us-east-1\/cloudfront\/aws4_request/);
+    });
+
+    test("is asked for again under one name while CloudFront is busy, and once when it is refused", async () => {
+      for (const passing of [
+        [503, "ServiceUnavailable"],
+        [429, "TooManyRequests"],
+        [400, "ThrottlingException"],
+        [400, "Throttling"],
+        [400, "RequestTimeout"],
+      ] as [number, string][]) {
+        sent.length = 0;
+        refusals.push(passing, passing);
+        await storageOfEdge().invalidateObjects(["img/a.png"]);
+        expect([passing, sent.length, new Set(sent.map(({ reference }) => reference)).size]).toEqual([passing, 3, 1]);
+      }
+      for (const [status, reason] of [
+        [403, "AccessDenied"],
+        [400, "TooManyInvalidationsInProgress"],
+      ] as [number, string][]) {
+        sent.length = 0;
+        refusals.push([status, reason]);
+        await expect(storageOfEdge().invalidateObjects(["img/a.png"])).rejects.toMatchObject({
+          message: "util.error.storageRequestFailed",
+          data: { status, reason },
+        });
+        expect(sent).toHaveLength(1);
+      }
+    });
+
+    test("is signed for the region its part of AWS answers in", async () => {
+      for (const [region, edgeRegion] of [
+        ["ap-northeast-2", "us-east-1"],
+        ["cn-north-1", "cn-northwest-1"],
+        ["eusc-de-east-1", "eusc-de-east-1"],
+      ]) {
+        sent.length = 0;
+        await new ObjectStorageApi("shop", {
+          ...optionsOf("s3"),
+          region: region ?? "",
+          distributionId: "D1",
+        }).invalidateObjects(["img/a.png"]);
+        expect(sent[0]?.authorization).toContain(`/${edgeRegion}/cloudfront/aws4_request`);
+      }
     });
   });
 

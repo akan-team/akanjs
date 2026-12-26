@@ -143,10 +143,9 @@ AKAN_BUILDER_MAX_RSS_MB=2048   # 0 leaves the builder unbounded; default is 2048
 AKAN_BUILDER_MAX_RSS=2gb       # same ceiling with a unit suffix
 ```
 
-Both resolve through `MemoryLimit.resolveMaxRssBytes`, so `AKAN_MEMORY_LIMIT` or a cgroup limit also
-applies (the builder takes 35% of it, the RSC worker 55%). Look for `recycling builder pid=…` followed
-by `exiting for recycle` and `announced boot state after recycle`; the last line is what re-points a
-running backend at the replacement's artifact.
+`AKAN_MEMORY_LIMIT` or a cgroup limit applies as well: the builder takes 35% of it, the RSC worker 55%.
+Look for `recycling builder pid=…` followed by `exiting for recycle` and `announced boot state after
+recycle`; the last line is what re-points a running backend at the replacement's artifact.
 
 **How much of that RSS is actually unreclaimable is platform-specific.** Measured on Bun 1.3.14: macOS
 returns none of the bundler arenas (0% after 60s idle) while Linux purges them after ~10-15s of quiet,

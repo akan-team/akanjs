@@ -1,14 +1,15 @@
 name: Publish packages to npm
 
-# A push to rc publishes the next rc. A dispatch on main publishes the stable release that commit carries. Both go
-# through this one file because npm trusts a publish by its workflow's filename.
+# A push to rc publishes the next rc. A dispatch on main publishes the stable release that commit carries, and one on
+# release/<major>.x a fix for that earlier major. All go through this one file because npm trusts a publish by its
+# workflow's filename.
 on:
   push:
     branches: [rc]
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "On main: check, build and pack the stable release, then stop before publishing, tagging and releasing"
+        description: "For a stable release: check, build and pack it, then stop before publishing, tagging and releasing"
         type: boolean
         default: true
 
@@ -43,11 +44,11 @@ jobs:
         run: |
           if [ "$GITHUB_REF" = refs/heads/rc ]; then
             echo "channel=rc" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          elif [[ "$GITHUB_EVENT_NAME $GITHUB_REF" =~ ^workflow_dispatch\ refs/heads/(main|release/[0-9]+\.x)$ ]]; then
             echo "channel=stable" >> "$GITHUB_OUTPUT"
             echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::An rc is published by a push to rc and a stable release by a dispatch on main; this run is $GITHUB_EVENT_NAME on $GITHUB_REF."
+            echo "::error::An rc is published by a push to rc and a stable release by a dispatch on main or release/<major>.x; this run is $GITHUB_EVENT_NAME on $GITHUB_REF."
             exit 1
           fi
       - if: steps.channel.outputs.channel == 'stable'
@@ -192,7 +193,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"
+      # GitHub can refuse a workflow's token a tag or a release on a commit whose workflow files are not the default
+      # branch's, and no permission lifts that. So what a person did by hand passes when the failed jobs run again.
+      - run: |
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq .object.sha 2> /dev/null) || tagged=
+          if [ "$tagged" != "$GITHUB_SHA" ] &&
+            ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"; then
+            echo "::error::npm has $VERSION and its tag is missing. Run git push <remote> $GITHUB_SHA:refs/tags/v$VERSION, then re-run the failed jobs."
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.pack.outputs.version }}
@@ -210,16 +219,20 @@ jobs:
         with:
           name: npm-packs
       # release-notes.md is the version's entry in pkgs/akanjs/CHANGELOG.md, written by the pack.
-      - run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --notes-file release-notes.md
+      - run: |
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" \
+              --notes-file release-notes.md --latest="$(jq '.tag == "latest"' publish.json)"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.pack.outputs.version }}
 
   # The VS Marketplace and Open VSX trust only the vscode-publish workflow, so the release asks it for this commit.
+  # It takes only commits of main, so an earlier major releases no extension.
   extension:
     name: Release the editor extension
     needs: [plan, tag]
-    if: needs.plan.outputs.channel == 'stable'
+    if: needs.plan.outputs.channel == 'stable' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

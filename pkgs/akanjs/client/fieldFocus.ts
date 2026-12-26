@@ -20,6 +20,7 @@ const WATCHED_ATTRIBUTES = ["data-akan-focus", "data-akan-action", "hidden", "in
  * the tap is still being handled, so a focus left to an effect after the state change can leave the keys down. A field
  * not on screen yet gets the focus through a hidden stand-in field, which raises the keys during the tap and hands them
  * over once the field appears.
+ * @internal
  */
 export class FieldFocus {
   static #pending: (() => void) | null = null;

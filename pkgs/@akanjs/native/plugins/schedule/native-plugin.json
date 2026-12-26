@@ -21,7 +21,7 @@
   "android": {
     "sources": ["android/*.kt"],
     "class": "com.akanjs.plugins.schedule.SchedulePlugin",
-    "launched": "com.akanjs.plugins.schedule.ScheduleCenter",
+    "launched": true,
     "permissions": ["android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.ACCESS_NETWORK_STATE"],
     "applicationXml": "<service android:name=\"com.akanjs.plugins.schedule.ScheduleJobService\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" />"
   }

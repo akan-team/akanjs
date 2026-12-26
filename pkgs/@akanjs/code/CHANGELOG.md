@@ -1,11 +1,26 @@
 # @akanjs/code
 
+## 4.0.2
+
+### Patch Changes
+
+- Updated dependencies [e9f477a]
+  - akanjs@4.0.2
+  - @akanjs/devkit@4.0.2
+
+## 4.0.1
+
+### Patch Changes
+
+- Updated dependencies [b9eba2b]
+  - akanjs@4.0.1
+  - @akanjs/devkit@4.0.1
+
 ## 4.0.0
 
 ### Major Changes
 
 - 07596d5: The agent lints and formats through Bun, as the workspace does in 4.0, and runs on pi 1.10.0. It needs Bun 1.5 or later.
-
   - **Lint and format.** After an edit the agent's file is formatted with `bun fmt`, and the errors `bun lint` reports in it are appended to the tool result. Biome is no longer used.
   - **Runtime.** The agent runtime moves from pi 1.5.2 to 1.10.0, which takes the fixed `cross-spawn` and `minimatch`. The `find` tool now reads a pattern with a `/` relative to the folder it searches (`**/src/*.ts` matches at any depth).
   - **Upgrading on Windows.** An MCP server whose `command` carries its arguments must list them in `args` instead.
@@ -22,7 +37,6 @@
 ### Minor Changes
 
 - 2eccc94: The agent runs under an OS sandbox, plans before it edits, keeps checkpoints of its work and can hand everything to sub-agents; its wire is a browser-safe entry of its own.
-
   - **Sandbox and policy.** `--sandbox` (`read-only`, `workspace-write`, `danger-full-access`, also `CodeAgentProfile.sandbox`) runs bash under Seatbelt on macOS and bwrap on Linux, with a policy engine deciding what asks for approval. A sandboxed session runs `akan verify` under the same sandbox, passes commands an allowlisted environment so provider keys do not reach them, and hides `~/.ssh`, `~/.aws`, `~/.kube`, `~/.npmrc`, `~/.gnupg`, `~/.config/gh`, `~/.config/gcloud` and the profile's own deny list. `apply_workflow`, `run_validation`, `repair_generated` and `repair_imports` run inside the agent's process, so they ask for approval under `commands`, `writes` and `all`. `AKAN_CODE_SANDBOX`, `AKAN_CODE_SANDBOX_ALLOW_FALLBACK` and `AKAN_CODE_PERSIST_APPROVALS` are read from the shell only: a repository's `.env` that names one is ignored, with a warning at start.
   - **Editing and guardrails.** Hashline editing, `AkanEditGuard`, `AkanDynamicRules` and `AkanTtsr`, claim receipts and loop detection, and context pruning that keeps the prompt cache. A turn is judged by the content of the files it changed, so re-editing a file already modified before the turn triggers the verify, dev-log and preview checks.
   - **Plan mode and checkpoints.** A read-only plan mode, and shadow-git checkpoints behind `/diff`, `/undo`, `/redo` and `/rewind`. Streaming steer and `/queue` are separate, `profile.limits` is enforced, and sessions are searchable through FTS5.
@@ -43,7 +57,6 @@
 ### Minor Changes
 
 - The agent runs in any folder on the `office` profile, keeps sub-agents working in the background, and recovers from a cut reply, a broken tool call and a poor compaction summary.
-
   - **`office` profile.** `akan code --profile office` and the new `host/office.ts` entry start the agent in any folder with no akan tools, verify hook, MCP, sub-agents or peer mail. It never asks a question, uses the `rg` and `fd` on `PATH`, and its own instructions replace the coding preamble. `--session-dir` (or `AKAN_CODE_SESSION_DIR`), `--system-prompt-file`, `--append-system-prompt-file` and `--add-dir` place its sessions, instructions and reachable folders. `host/office.ts` starts the engine without the rest of the CLI: an idle agent takes about 110 MB instead of 175 MB, and about 73 MB compiled with `bun build --compile`.
   - **Background sub-agents.** `task` takes `background: true`: it returns at once, the sub-agent works on after the turn ends, and its report opens a turn of the main session. The main session gets `task_stop`, `task_message` and `task_list`. On the `--rpc` wire: `task_start`, `task_end` and `tasks` frames, `turn_start` with the `cause` of the turn, an `origin` on every echoed user message, `abort { all: true }`, `task_stop { taskId }`, `shutdown { drain: true }`, and the running tasks in `get_state`. `--subagents <n>` turns sub-agents on for the office profile, with `--subagent-budget <tokens>` and `--compact-at-tokens <n>` beside it.
   - **Turns.** A prompt is one `turn_start`/`turn_end` pair through retries, overflow recovery and continuation. A reply cut by the output limit is continued up to twice, then ends as `truncated`. Broken tool arguments get a one-line diagnosis, and a tool call written out as text is sent back once, then ends the turn as `malformed_output`. `turn_end` carries `usage` and, when a model call fails, a typed `error` (`auth`, `rate_limit`, `quota`, `overloaded`, `network`, `context`, `other`).
@@ -64,7 +77,6 @@
 ### Minor Changes
 
 - 0c6dc44: The `akan code` agent ships as `@akanjs/code`, so a workspace that never runs `akan code` installs no LLM provider SDKs.
-
   - `akan code` stays a CLI command. It loads `@akanjs/code` from the workspace, then from the CLI's own install, and only at exactly the CLI's version; when it is missing it names the command to run (`bun add -d @akanjs/code@<version>`), and offers to run it in a terminal. `akan update` pins it with the other Akan packages.
   - `@akanjs/code` is the SDK entry the `@akanjs/cli/code` subpath was, and `@akanjs/code/host` the light entry `akan code` loads first. The engine exports leave `@akanjs/devkit/codeAgent`, which keeps the shipped skills and `akanCodePaths`.
   - On the `local` profile a session asks before it runs a shell command: `approve? run: <command>  [y/n/a]`, where `a` stops asking about that command until the session ends (`/allowed` lists them, `/allowed clear` forgets them). A networking command, one that sends something out of the machine, `rm` and a line that cannot be split into its commands are asked about every time. `--no-ask-commands` runs commands unasked, and `--no-ask` drops the network questions too.

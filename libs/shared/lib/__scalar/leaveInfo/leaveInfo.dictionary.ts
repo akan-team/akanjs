@@ -45,5 +45,5 @@ export const dictionary = scalarDictionary(["en", "ko"])
       "Close the account permanently? This cannot be undone.",
       "계정을 영구적으로 탈퇴하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     ],
-    submitAndLeave: ["Submit and Leave", "제출후 탈퇴하기"],
+    submitAndLeave: ["Submit and Leave", "제출 후 탈퇴하기"],
   });

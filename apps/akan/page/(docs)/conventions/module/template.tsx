@@ -790,23 +790,21 @@ export const General = ({ className }: GeneralProps) => {
                   en: (
                     <span>
                       <strong>
-                        <code>Field.Img</code> handed <code>st.do.set&lt;Field&gt;On&lt;Model&gt;</code> uploads through
-                        the form's <code>upload&lt;Field&gt;On&lt;Model&gt;</code>; <code>slice</code> names the upload
-                        otherwise.
+                        <code>Field.Img</code> always takes <code>slice</code>.
                       </strong>{" "}
-                      It stores the uploaded <code>File</code> in the form, and <code>nullable</code> marks the label as
-                      optional.
+                      Handed the generated <code>st.do.set&lt;Field&gt;On&lt;Model&gt;</code>, it uploads through the
+                      form's <code>upload&lt;Field&gt;On&lt;Model&gt;</code>; with any other <code>onChange</code>, for
+                      the model of the slice. <code>nullable</code> marks the label as optional.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>Field.Img</code>에 <code>st.do.set&lt;Field&gt;On&lt;Model&gt;</code>을 넘기면 폼의{" "}
-                        <code>upload&lt;Field&gt;On&lt;Model&gt;</code>로 업로드하고, 그 밖에는 <code>slice</code>로
-                        업로드합니다.
+                        <code>Field.Img</code>에는 <code>slice</code>를 항상 넘깁니다.
                       </strong>{" "}
-                      올라간 <code>File</code>을 폼에 담고, <code>nullable</code>을 주면 라벨에 선택 항목 표시가
-                      붙습니다.
+                      생성된 <code>st.do.set&lt;Field&gt;On&lt;Model&gt;</code>을 넘기면 폼의{" "}
+                      <code>upload&lt;Field&gt;On&lt;Model&gt;</code>로 업로드하고, 다른 <code>onChange</code>면 slice의
+                      모델 이름으로 업로드합니다. <code>nullable</code>을 주면 라벨에 선택 항목 표시가 붙습니다.
                     </span>
                   ),
                 })}

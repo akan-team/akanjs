@@ -112,14 +112,13 @@ describe("McpAuth callerKey", () => {
   afterEach(() => SignalContext.setHttpPeerResolver(null));
 
   test("believes a forwarded address only from a trusted proxy, so a caller cannot pick a fresh budget", () => {
-    const proxied = new Request("https://app.example.com/mcp", {
-      method: "POST",
-      headers: { "x-real-ip": "203.0.113.9" },
-    });
-    SignalContext.setHttpPeerResolver(() => ({ address: "10.0.0.2", port: 50_000 }));
-    expect(auth().callerKey(proxied)).toBe("ip:203.0.113.9");
-    SignalContext.setHttpPeerResolver(() => ({ address: "198.51.100.4", port: 50_000 }));
-    expect(auth().callerKey(proxied)).toBe("ip:198.51.100.4");
+    const headers = { "x-real-ip": "203.0.113.9" };
+    const keyFrom = (address: string) => {
+      SignalContext.setHttpPeerResolver(() => ({ address, port: 50_000 }));
+      return auth().callerKey(new Request("https://app.example.com/mcp", { method: "POST", headers }));
+    };
+    expect(keyFrom("10.0.0.2")).toBe("ip:203.0.113.9");
+    expect(keyFrom("198.51.100.4")).toBe("ip:198.51.100.4");
   });
 
   test("keys the addresses of one IPv6 network alike", () => {

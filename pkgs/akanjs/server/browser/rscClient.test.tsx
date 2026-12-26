@@ -43,10 +43,12 @@ const responseOf = (text: string) => new Response(rowOf(text), { headers: { "Con
 const shown = () => document.querySelector("main")?.textContent;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const waitFor = async (done: () => boolean) => {
-  for (let i = 0; i < 100 && !done(); i += 1)
+  for (let turn = 0; !done(); turn += 1) {
+    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${done}`);
     await act(async () => {
       await sleep(5);
     });
+  }
 };
 const navigate = async (href: string, options?: { shallow?: boolean; replace?: boolean }) => {
   await act(async () => {
@@ -1669,6 +1671,34 @@ export default { page: { title: { t: ${JSON.stringify(title)} } } };`,
     expect(shown()).toBe("/ko/guide");
   });
 
+  test("the texts of a move left for another page do not go in under it", async () => {
+    let openGate = () => {};
+    Object.assign(globalThis, { __dictGate: new Promise<void>((resolve) => (openGate = resolve)) });
+    const ownDictionaryOf = (build: string) => {
+      const file = path.join(dictionaryDir, `fr-${build}.js`);
+      const head = `export const lang = "fr"; export const table = "fr-${build}"; export const groups = ["page"];`;
+      const gate = build === "new" ? "await globalThis.__dictGate;" : "";
+      fs.writeFileSync(file, `${gate} ${head} export default { page: { title: { t: "${build}" } } };`);
+      return file;
+    };
+    served.set("/fr/own", withDictionary("/fr/own", ownDictionaryOf("own")));
+    served.set("/fr/next", withDictionary("/fr/next", ownDictionaryOf("new")));
+    served.set("/fr/other", withDictionary("/fr/other", ownDictionaryOf("own")));
+    await navigate("/fr/own");
+
+    await act(async () => {
+      const left = globalThis.__AKAN_RSC_NAVIGATE__?.("/fr/next");
+      await sleep(30);
+      await globalThis.__AKAN_RSC_NAVIGATE__?.("/fr/other");
+      openGate();
+      await left;
+      await sleep(30);
+    });
+
+    expect(shown()).toBe("/fr/other");
+    expect(Translator.translateByLocale("fr", "page.title")).toBe("own");
+  });
+
   test("a refresh after a dictionary edit takes the new build's text", async () => {
     Object.assign(globalThis, { __dictGate: Promise.resolve() });
     served.set("/ko/notice", withDictionary("/ko/notice", gatedDictionaryOf("ko", "공지 사항")));
@@ -1941,6 +1971,26 @@ describe("rscClient patch cache", () => {
     expect(document.head.querySelectorAll("title").length).toBe(1);
     expect(window.location.pathname).toBe("/deck/b");
     expect(globalThis.__AKAN_RSC_IS_FROM_CACHE__?.()).toBe(true);
+  });
+
+  test("a move back to the page a patch lies over ends with the address of that page", async () => {
+    framed("/shelf/a", "shelf");
+    framed("/shelf/b", "shelf");
+    await navigate("/shelf/a");
+    await navigate("/shelf/b");
+    expect(shown()).toBe("/shelf/b patched");
+    const ends: string[] = [];
+    const unsubscribe = PendingNavigation.subscribe(() => {
+      if (!PendingNavigation.entry()) ends.push(window.location.pathname);
+    });
+
+    await navigate("/shelf/a");
+    await waitFor(() => shown() === "/shelf/a");
+    unsubscribe();
+
+    expect(shown()).toBe("/shelf/a");
+    expect(fetchCountOf("/shelf/a")).toBe(1);
+    expect(ends).toEqual(["/shelf/a"]);
   });
 
   test("a page laid as a patch is read again whole when it is shown again a while later", async () => {
@@ -2901,5 +2951,62 @@ describe("rscClient pending navigation", () => {
     unsubscribe();
 
     expect(seen).toEqual([]);
+  });
+});
+
+describe("rscClient and the keyboard", () => {
+  const pageOf = (title: string, body: string) => () =>
+    new Response(
+      `0:["$","html",null,{"children":[["$","head","h",{"children":["$","title",null,{"children":"${title}"}]}],["$","body","b",{"children":${body}}]]}]\n`,
+      { headers: { "Content-Type": "text/x-component" } },
+    );
+  const heard: ShadowRoot[] = [];
+  const said = () => heard.at(-1)?.textContent;
+  const settle = async () =>
+    await act(async () => {
+      await sleep(150);
+    });
+
+  test("a page a move draws has the focus and is said, and Back gives the focus to the link pressed there", async () => {
+    const { attachShadow } = Element.prototype;
+    const shadows = spyOn(Element.prototype, "attachShadow").mockImplementation(function (this: Element, init) {
+      const root = attachShadow.call(this, init);
+      heard.push(root);
+      return root;
+    });
+    //? The region is laid once, so one an earlier test laid is taken away first.
+    for (const element of document.querySelectorAll("body > div")) element.remove();
+    try {
+      served.set("/shelf", pageOf("Shelf", '["$","nav",null,{"children":["$","a",null,{"href":"/shelf/1"}]}]'));
+      served.set("/shelf/1", pageOf("Book", '["$","h1",null,{"children":"A book"}]'));
+      await navigate("/shelf");
+      await settle();
+      document.querySelector("a")?.focus();
+
+      await navigate("/shelf/1");
+      await settle();
+      expect(document.activeElement?.textContent).toBe("A book");
+      expect(said()).toBe("Book");
+
+      await act(async () => window.history.back());
+      await waitFor(() => !!document.querySelector("a"));
+      await settle();
+      expect(document.activeElement).toBe(document.querySelector("a"));
+      expect(said()).toBe("Shelf");
+    } finally {
+      shadows.mockRestore();
+    }
+  });
+
+  test("a refresh and a query changed in place move no focus and say nothing", async () => {
+    await navigate("/shelf");
+    await settle();
+    const region = heard.at(-1);
+    document.querySelector("a")?.focus();
+    await navigate("/shelf?peek=1", { shallow: true });
+    await refresh();
+    await settle();
+    expect(document.activeElement).toBe(document.querySelector("a"));
+    expect(region?.textContent).toBe("");
   });
 });

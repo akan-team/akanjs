@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
+import { fileUploadContract } from "akanjs/common";
 import type { ProtoFile } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import { act, type ReactNode } from "react";
@@ -60,10 +61,14 @@ beforeAll(async () => {
     const uploads: Deferred[] = [];
     const handlers: { [key: string]: unknown } = {
       serializedSignal: { modalFile: { endpoint: { addFiles: { fileUpload: true } } } },
-      uploadFiles: () =>
-        new Promise<ProtoFile[]>((resolve, reject) => {
-          uploads.push({ resolve, reject });
-        }),
+      instance: {
+        handler: {
+          [fileUploadContract.handlerKey]: () =>
+            new Promise<ProtoFile[]>((resolve, reject) => {
+              uploads.push({ resolve, reject });
+            }),
+        },
+      },
     };
     const signal = {
       refName: "uploadModalItem",

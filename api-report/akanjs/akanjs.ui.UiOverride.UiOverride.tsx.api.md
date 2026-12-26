@@ -67,6 +67,7 @@ export interface AkanUiRecipes {
     input: (variants?: InputSurfaceVariants, className?: ClassValue) => string;
 }
 
+/** @internal */
 export declare const UiOverrideContext: import("react").Context<AkanUiOverrideManifest>;
 
 export declare const UiOverrideProvider: ({ value, children }: UiOverrideProviderProps) => import("react").JSX.Element;

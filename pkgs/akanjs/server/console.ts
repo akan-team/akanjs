@@ -11,6 +11,7 @@ import { isDevBuild } from "./routing/devBuild";
 
 export { evaluateAkanConsoleInput, isAkanConsoleInputComplete } from "./consoleSession";
 
+/** @internal */
 export interface AkanConsoleOptions {
   prompt?: string;
   globals?: Record<string, unknown>;
@@ -109,6 +110,7 @@ const createAkanConsoleLogCommands = (appName: string, runtimeDir: string): Reco
   };
 };
 
+/** @internal */
 export interface AkanConsoleContext extends Record<string, unknown> {
   server: AkanServer;
   env: AkanServer["env"];
@@ -120,6 +122,7 @@ export interface AkanConsoleContext extends Record<string, unknown> {
   debug: () => ReturnType<AkanServer["inspectConsole"]>;
 }
 
+/** @internal */
 export const assertAkanConsoleAllowed = (env: Partial<Pick<BaseEnv, "environment" | "operationMode">> = {}) => {
   const environment = env.environment ?? process.env.AKAN_PUBLIC_ENV ?? "debug";
   const operationMode =
@@ -138,6 +141,7 @@ export const assertAkanConsoleAllowed = (env: Partial<Pick<BaseEnv, "environment
   );
 };
 
+/** @internal */
 export const getAkanConsoleMethods = (value: unknown): string[] => {
   const names = new Set<string>();
   let proto =
@@ -173,6 +177,7 @@ const createAkanConsoleContext = (server: AkanServer, globals: Record<string, un
   };
 };
 
+/** @internal */
 export const startAkanConsole = async (server: AkanServer, options: AkanConsoleOptions = {}) => {
   const session = new AkanConsoleSession({
     context: createAkanConsoleContext(server, options.globals),

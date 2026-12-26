@@ -65,7 +65,7 @@ const buildCsr = async (indexPage: string) => {
     getConfig: async () => ({
       basePaths: [],
       optimizeImports: [],
-      barrelImports: [],
+      barrelImports: ["akanjs/ui"],
       i18n: { defaultLocale: "en", locales: ["en"] },
     }),
     getTsConfig: async () => ({ compilerOptions: { paths: { "@apps/*": ["./apps/*"] } } }),
@@ -135,6 +135,21 @@ describe("optional peers of akanjs", () => {
       expect(result.logs.map((log) => log.message)).toEqual([]);
       expect(reached).toEqual([]);
     }
+  });
+
+  test("only akanjs/ui/Barcode imports the barcode decoder, so an app that does not scan builds without it", async () => {
+    const decoderImports = async (entry: string) => {
+      const reached: string[] = [];
+      await Bun.build({
+        entrypoints: [path.join(akanjsRoot, entry)],
+        target: "browser",
+        plugins: [recordOptionalPeers(reached)],
+      });
+      return reached.filter((line) => line.includes("zxing-wasm"));
+    };
+
+    expect(await decoderImports("ui/index.ts")).toEqual([]);
+    expect(await decoderImports("ui/Barcode/index.ts")).toHaveLength(2);
   });
 
   test("the CSR shell build of a page drawing akanjs/ui components imports none", async () => {

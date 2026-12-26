@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { DatabaseMode } from "akanjs";
-import type { AdaptorCls } from "akanjs/service";
+import { type AdaptorCls, PostgresDatabase, SqliteDatabase } from "akanjs/service";
 import { collectPredefinedDependencies, getPredefinedAdaptor, predefinedAdaptorRole } from "./predefinedAdaptor";
 import { resolveAdaptorHierarchy } from "./resolveHierarchy";
 
 // Registers a mode's adaptor set as DiLifecycle does before any service plugs more. Ids: `local/database-modes/`.
-const resolveMode = (mode: DatabaseMode) => {
-  const adaptors = getPredefinedAdaptor(mode);
+const resolveMode = async (mode: DatabaseMode) => {
+  const adaptors = await getPredefinedAdaptor(mode);
   const adaptorMap = new Map<string, AdaptorCls>(
     [...Object.values(adaptors), ...collectPredefinedDependencies(adaptors)].map((adaptor) => [
       adaptor.refName,
@@ -20,25 +20,26 @@ const resolveMode = (mode: DatabaseMode) => {
 };
 
 describe("predefined adaptors per database mode", () => {
-  test("single resolves on its own", () => {
-    expect(resolveMode("single")).not.toThrow();
+  test("single resolves on its own", async () => {
+    expect(await resolveMode("single")).not.toThrow();
   });
 
-  test("[M-0] multiple resolves on its own", () => {
-    expect(resolveMode("multiple")).not.toThrow();
+  test("[M-0] multiple resolves on its own", async () => {
+    expect(await resolveMode("multiple")).not.toThrow();
   });
 
-  test("[M-0] cluster resolves on its own", () => {
-    expect(resolveMode("cluster")).not.toThrow();
+  test("[M-0] cluster resolves on its own", async () => {
+    expect(await resolveMode("cluster")).not.toThrow();
   });
 
-  test("[D1] multiple opens the same SQLite as single, and only cluster moves the database", () => {
-    expect(getPredefinedAdaptor("multiple").database).toBe(getPredefinedAdaptor("single").database);
-    expect(getPredefinedAdaptor("cluster").database).not.toBe(getPredefinedAdaptor("single").database);
+  test("[D1] multiple opens the same SQLite as single, and only cluster moves the database", async () => {
+    expect((await getPredefinedAdaptor("single")).database).toBe(SqliteDatabase);
+    expect((await getPredefinedAdaptor("multiple")).database).toBe(SqliteDatabase);
+    expect((await getPredefinedAdaptor("cluster")).database).toBe(PostgresDatabase);
   });
 
-  test("[CFG-5] a mode name that is not one of the three is refused", () => {
-    expect(() => getPredefinedAdaptor("clsuter" as DatabaseMode)).toThrow();
-    expect(() => getPredefinedAdaptor("" as DatabaseMode)).toThrow();
+  test("[CFG-5] a mode name that is not one of the three is refused", async () => {
+    await expect(getPredefinedAdaptor("clsuter" as DatabaseMode)).rejects.toThrow("The database mode");
+    await expect(getPredefinedAdaptor("" as DatabaseMode)).rejects.toThrow("The database mode");
   });
 });

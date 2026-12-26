@@ -106,6 +106,7 @@ const getClientRuntime = () => {
   return state.runtime;
 };
 
+/** @internal */
 export const isClientRuntimeRegistered = () => state.runtime !== null;
 
 /**

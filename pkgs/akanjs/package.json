@@ -1,6 +1,6 @@
 {
   "name": "akanjs",
-  "version": "4.0.0",
+  "version": "4.0.2",
   "sourceType": "module",
   "type": "module",
   "publishConfig": {
@@ -14,6 +14,27 @@
     "url": "https://github.com/akan-team/akanjs.git",
     "directory": "pkgs/akanjs"
   },
+  "sideEffects": [
+    "./*.ts",
+    "./base/**",
+    "./client/**",
+    "./common/**",
+    "./constant/**",
+    "./dictionary/**",
+    "./document/**",
+    "./fetch/**",
+    "./native/**",
+    "./server/**",
+    "./signal/**",
+    "./store/**",
+    "./test/**",
+    "./ui/**",
+    "./vendor/**",
+    "./webkit/**",
+    "./service/*.ts",
+    "./service/agentLoop/**",
+    "./service/predefinedAdaptor/*.ts"
+  ],
   "exports": {
     ".": "./index.ts",
     "./package.json": "./package.json",
@@ -24,12 +45,14 @@
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",
     "./common/moduleConvention.ts": "./common/moduleConvention.ts",
     "./common/routeConvention.ts": "./common/routeConvention.ts",
+    "./common/textParts": "./common/textParts.ts",
     "./fetch": "./fetch/index.ts",
     "./document": "./document/index.ts",
     "./signal": "./signal/index.ts",
     "./store": "./store/index.ts",
     "./store/agent": "./store/agent/index.ts",
     "./ui": "./ui/index.ts",
+    "./ui/Barcode": "./ui/Barcode/index.ts",
     "./ui/System/index.tsx": "./ui/System/index.tsx",
     "./ui/System/SSR.tsx": "./ui/System/SSR.tsx",
     "./ui/UiOverride/UiOverride.tsx": "./ui/UiOverride/UiOverride.tsx",
@@ -47,8 +70,10 @@
     "./client/native/badge": "./client/native/badge.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
     "./client/native/browser": "./client/native/browser.ts",
+    "./client/native/calendar": "./client/native/calendar.ts",
     "./client/native/camera": "./client/native/camera.ts",
     "./client/native/clipboard": "./client/native/clipboard.ts",
+    "./client/native/contact-picker": "./client/native/contact-picker.ts",
     "./client/native/contacts": "./client/native/contacts.ts",
     "./client/native/device": "./client/native/device.ts",
     "./client/native/dialog": "./client/native/dialog.ts",
@@ -70,6 +95,7 @@
     "./client/native/network": "./client/native/network.ts",
     "./client/native/opener": "./client/native/opener.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
+    "./client/native/print": "./client/native/print.ts",
     "./client/native/push": "./client/native/push.ts",
     "./client/native/schedule": "./client/native/schedule.ts",
     "./client/native/screen": "./client/native/screen.ts",
@@ -79,6 +105,7 @@
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
+    "./client/native/store-review": "./client/native/store-review.ts",
     "./client/native/toast": "./client/native/toast.ts",
     "./client/native/track": "./client/native/track.ts",
     "./client/native/transfers": "./client/native/transfers.ts",
@@ -102,7 +129,9 @@
     "./service": "./service/index.ts",
     "./constant": "./constant/index.ts",
     "./dictionary": "./dictionary/index.ts",
+    "./dictionary/dictionaryTree": "./dictionary/dictionaryTree.ts",
     "./test": "./test/index.ts",
+    "./test/ui": "./test/ui/index.ts",
     "./ui/styles.css": "./ui/styles.css",
     "./server/rsc-worker": {
       "import": "./server/worker/rscWorker.tsx",
@@ -153,6 +182,11 @@
       "import": "./server/lifecycle/buildEnv.ts",
       "types": "./server/lifecycle/buildEnv.ts",
       "default": "./server/lifecycle/buildEnv.ts"
+    },
+    "./server/lifecycle/fetchCap": {
+      "import": "./server/lifecycle/fetchCap.ts",
+      "types": "./server/lifecycle/fetchCap.ts",
+      "default": "./server/lifecycle/fetchCap.ts"
     },
     "./server/lifecycle/envProfile": {
       "import": "./server/lifecycle/envProfile.ts",
@@ -232,15 +266,15 @@
   },
   "dependencies": {
     "@lexical/plain-text": "^0.52.0",
-    "@noble/ciphers": "^2.4.0",
+    "@noble/ciphers": "^2.5.0",
     "@react-spring/web": "^10.1.2",
     "@use-gesture/react": "^10.3.1",
     "dayjs": "^1.11.23",
-    "immer": "^11.1.21",
+    "immer": "^11.2.15",
     "lexical": "^0.52.0",
     "react-refresh": "^0.19.0",
     "scheduler": "^0.28.0",
-    "tailwind-merge": "^3.7.0",
+    "tailwind-merge": "^3.7.3",
     "tailwind-scrollbar": "^4.0.2",
     "tailwind-variants": "^3.3.1"
   },
@@ -249,16 +283,16 @@
     "@playwright/test": "^1.64.1",
     "bullmq": "^5.81.5",
     "chance": "^1.1.13",
-    "firebase": "^13.0.0",
     "happy-dom": "^21.0.4",
-    "ioredis": "^5.11.1",
+    "ioredis": "^5.11.1 || ^6.2.0",
     "postgres": "^3.4.9",
     "protobufjs": "^8.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
     "react-server-dom-webpack": "19.3.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "zxing-wasm": "^3.1.9"
   },
   "peerDependenciesMeta": {
     "@happy-dom/global-registrator": {
@@ -271,9 +305,6 @@
       "optional": true
     },
     "chance": {
-      "optional": true
-    },
-    "firebase": {
       "optional": true
     },
     "happy-dom": {
@@ -301,6 +332,9 @@
       "optional": true
     },
     "typescript": {
+      "optional": true
+    },
+    "zxing-wasm": {
       "optional": true
     }
   },

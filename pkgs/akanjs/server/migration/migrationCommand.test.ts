@@ -60,6 +60,7 @@ describe("MigrationCommand", () => {
     expect(usage(["rollback", "x", "--param", "a=1"])).toBe("usage");
     expect(usage(["list", "--actor", "u1"])).toBe("usage");
     expect(usage(["indexes", "x"])).toBe("usage");
+    expect(usage(["check", "task"])).toBe("usage");
     expect(usage(["indexes", "--actor", "u1"])).toBe("usage");
     expect(usage(["prune-indexes", "searchConf_scope"])).toBe("usage");
   });
@@ -118,6 +119,14 @@ describe("MigrationCommand", () => {
     expect(MigrationCommand.exitCode(result)).toBe(1);
   });
 
+  test("says how many rows lack each required field", () => {
+    const render = (fields: unknown[]) => MigrationCommand.render({ ok: true, action: "check", fields }, false);
+    expect(render([])).toBe("Every stored row holds a value in each field this release requires");
+    expect(render([{ table: "task", field: "heading", missing: 1204, rows: 1300 }])).toBe(
+      "Rows with no value in a field this release requires, which it reads as empty:\ntask.heading  1204 of 1300",
+    );
+  });
+
   test("lists the indexes an earlier release left for a person to read, unique ones marked", () => {
     const render = (indexes: unknown[]) => MigrationCommand.render({ ok: true, action: "indexes", indexes }, false);
     expect(render([])).toBe("This release declares every index an earlier one built");
@@ -133,6 +142,32 @@ describe("MigrationCommand", () => {
         "        card  card_label_1",
       ].join("\n"),
     );
+  });
+
+  test("a rollback says under its result which rows were added since, and in the one line with --json", () => {
+    const result = {
+      ok: true,
+      action: "rollback" as const,
+      id: "m",
+      runs: [{ runId: "r2", target: "r1", reverted: 3, skipped: [] }],
+      added: [
+        { table: "ticket", rows: 2, since: 1_600_000_000_000 },
+        { table: "user", rows: 1, since: 1_600_000_000_000 },
+      ],
+    };
+    expect(MigrationCommand.render(result, true)).toBe(JSON.stringify(result));
+    expect(MigrationCommand.render(result, false)).toBe(
+      [
+        JSON.stringify(result, null, 2),
+        "Added since the migration began, and left in the shape they were stored in:",
+        "  ticket  2 rows, with a createdAt from 2020-09-13T12:26:40.000Z on",
+        "  user  1 row, with a createdAt from 2020-09-13T12:26:40.000Z on",
+        "A release from before the migration may read their new fields as empty.",
+        "Not counted: rows stored in the new shape before the migration was applied.",
+      ].join("\n"),
+    );
+    const none = { ...result, added: [] };
+    expect(MigrationCommand.render(none, false)).toBe(JSON.stringify(none, null, 2));
   });
 
   test("prints one JSON line with --json, and a list a person reads without it", () => {

@@ -67,7 +67,6 @@ export class MutationScaffold {
       names.loadModelMany,
       names.getModelView,
       names.getModelEdit,
-      names.addModelFiles,
       names.checkModelSubmitable,
       names.writeOnModel,
       names.loadModelFormDraft,

@@ -1,0 +1,12 @@
+package <%= package %>
+
+import com.akanjs.runtime.AkanNativeCall
+import com.akanjs.runtime.AkanNativeErrorCode
+import com.akanjs.runtime.AkanNativePlugin
+import com.akanjs.runtime.AkanNativePluginContext
+
+class <%= Plugin %>Plugin(private val context: AkanNativePluginContext) : AkanNativePlugin {
+    override fun handle(call: AkanNativeCall) {
+        call.reject(AkanNativeErrorCode.UNSUPPORTED, "<%= id %>.${call.method} is not written yet")
+    }
+}

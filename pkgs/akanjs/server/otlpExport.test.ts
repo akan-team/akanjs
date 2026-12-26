@@ -11,11 +11,13 @@ import { SignalFailure } from "../signal/SignalFailure";
 import { TestFolders } from "../test/testFolders";
 import type { BaseBuildArtifact } from "./buildArtifact";
 import type { ChildSupervisor } from "./gateway/childSupervisor";
+import { GatewayAnswers } from "./gateway/gatewayAnswers";
 import { type ChildState, GatewayChildren } from "./gateway/gatewayChildren";
 import { GatewayConfig } from "./gateway/gatewayConfig";
 import { GatewayHttpProxy } from "./gateway/gatewayHttpProxy";
 import type { GatewayStatus } from "./gateway/gatewayStatus";
 import type { GatewayWsData } from "./gateway/gatewayWebSocketRelay";
+import { OpenRequests } from "./gateway/openRequests";
 import { OtlpConfigReader } from "./otlp/otlpConfig";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import type { HttpRoutes } from "./routeTypes";
@@ -173,13 +175,18 @@ beforeAll(async () => {
     restart: new RestartSchedule(gatewayConfig.childRestartPolicy),
     restartCount: 0,
     restartPending: false,
+    unansweredPings: 0,
+    startedAtMono: 0,
+    slowStartWarnings: 0,
   });
   gateway = new GatewayHttpProxy({
     config: gatewayConfig,
     children,
-    supervisor: { crashLoopDetail: () => null } as unknown as ChildSupervisor,
+    supervisor: { crashLoopDetail: () => null, dialAnswered: () => undefined } as unknown as ChildSupervisor,
     status: { recordProxyHop: () => gatewayLogger.warn("gateway relayed a request") } as unknown as GatewayStatus,
     limits: new ServerLimits(),
+    open: new OpenRequests({ limit: 100, perAddress: null }),
+    answers: new GatewayAnswers(gatewayLogger),
     logger: gatewayLogger,
   });
 });

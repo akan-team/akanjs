@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { closureFor, loadMavenLock } from "../../../packages/cli/src/lib/maven.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
@@ -107,6 +109,60 @@ describe("iap", () => {
     host.emit("iap", "transaction", android);
     expect(seen).toEqual([android]);
     stop();
+  });
+
+  test("a plan change goes to a method of its own", async () => {
+    const calls: [string, unknown][] = [];
+    const answer = (method: string) => (args: unknown) => {
+      calls.push([method, args]);
+      return { status: "purchased", transaction };
+    };
+    host = installMockHost({
+      platform: "android",
+      plugins: { iap: { methods: { purchase: answer("purchase"), changePlan: answer("changePlan") } } },
+    });
+    const change = {
+      productId: "pro_monthly",
+      replaces: { transactionId: "token-old", mode: "startAtRenewal" },
+    } as const;
+    await iap.purchase({ productId: "pro_monthly" });
+    await iap.purchase(change);
+    expect(calls).toEqual([
+      ["purchase", { productId: "pro_monthly" }],
+      ["changePlan", change],
+    ]);
+  });
+
+  test("an app built before plan changes refuses one instead of selling a second subscription", async () => {
+    let sold = 0;
+    host = installMockHost({
+      platform: "android",
+      plugins: { iap: { methods: { purchase: () => ({ status: "purchased", transaction, sold: ++sold }) } } },
+    });
+    const change = iap.purchase({ productId: "pro_monthly", replaces: { transactionId: "token-old" } });
+    expect(isAkanNativeError(await change.catch((e) => e), "UNSUPPORTED")).toBe(true);
+    expect(iap.isSupported("changePlan")).toBe(false);
+    expect(sold).toBe(0);
+  });
+
+  test("installed apps go on taking web updates: the method added later is not part of the native API", () => {
+    expect(manifest.optional).toEqual(["changePlan"]);
+    expect(manifest.methods).toContain("changePlan");
+  });
+
+  test("every mode has its name in Kotlin", () => {
+    const kotlin = readFileSync(join(import.meta.dir, "../android/IapPlugin.kt"), "utf8");
+    const modes = [...kotlin.matchAll(/IapReplaceMode\.(\w+) -> ReplacementMode\.(\w+)/g)].map(([, ours, play]) => [
+      ours,
+      play,
+    ]);
+    expect(modes).toEqual([
+      ["CREDIT_TIME", "WITH_TIME_PRORATION"],
+      ["CHARGE_DIFFERENCE", "CHARGE_PRORATED_PRICE"],
+      ["CHARGE_FULL_PRICE", "CHARGE_FULL_PRICE"],
+      ["CHARGE_AT_RENEWAL", "WITHOUT_PRORATION"],
+      ["START_AT_RENEWAL", "DEFERRED"],
+    ]);
   });
 
   test("the manifest: StoreKit on iOS, the pinned Billing closure on Android", () => {

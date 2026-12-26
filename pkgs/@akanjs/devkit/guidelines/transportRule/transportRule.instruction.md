@@ -30,11 +30,11 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   From any other peer `x-forwarded-host` / `-proto` / `-port` are dropped before a route runs, so a public proxy
   that rewrites `Host` must be listed, or the browser's mutations fail the cross-site check.
   The gateway hands its children the one address it resolved; `context.getClientIp()` is the same answer inside a
-  guard or middleware. It arrives in one canonical spelling, unwrapped from
-  its `::ffff:` IPv4-mapped form, so it can address a `udp4` socket as well as identify a caller, and it is
-  `null` rather than a placeholder when genuinely unknown — a loopback-looking address for an unknown caller
-  is the failure this replaced. The gateway also forwards the client port (`x-forwarded-port`, read with
-  `context.getClientPort()`), host and protocol, each taken from the request only when its peer is trusted.
+  guard or middleware, and `getClientIp({ proxies })` judges it by another list in the same words (`null`: refuse).
+  It arrives in one canonical spelling, unwrapped from its `::ffff:` IPv4-mapped form, so it can address a `udp4`
+  socket too, and it is `null`, never a placeholder, when genuinely unknown. The gateway also forwards the
+  client port (`x-forwarded-port`, read with `context.getClientPort()`), host and protocol, each taken from the
+  request only when its peer is trusted.
 - **A device or another server proves itself with a machine token.** `MachineToken.issue({ kind, id, version },
   { expiresAt? })` in `akanjs/server` signs an EdDSA JWT (`typ: akan-machine+jwt`, `aud: <app>/<environment>`) with
   `AKAN_MACHINE_PRIVATE_KEY`; it never expires unless asked. `akan machine-keygen <file>` writes that key to a file
@@ -151,23 +151,23 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   and every `mutation` are named once in the log and left uncached.
 - **The guards run before every hit.** The lookup sits after every middleware, the guards and the internal arguments,
   so a hit reaches only a caller the guards admitted. Shared is not public.
-- **The entry is the handler's result, not the response.** The lookup wraps the handler only, so `resolveReturn`
-  still runs per call on the cached value — field masking, `hidden`/`secret` stripping and relation resolution are
-  never cached, and a relation still costs its own load.
-- **A hit hands `resolveReturn` an instance of the declared return model**, rebuilt from an entry that keeps its
-  `Map`s, bytes and dates, so a `resolveField` reads the same methods and `Dayjs` values on a hit as on a miss. It is
-  the declared model, not the service's document: a method only the document has is not there on a hit, and a return
-  declared as a `Light` model shows `resolveField` its light fields only. The entry still holds `hidden` and `secret`
-  values for its TTL, as the handler returned them.
+- **The entry is the handler's result, not the response.** `resolveReturn` still runs per call on it: field masking,
+  `hidden`/`secret` stripping and relation resolution are never cached, and a relation still costs its own load.
+- **A hit hands `resolveReturn` an instance of the declared return model**, its `Map`s, bytes and dates kept, so a
+  `resolveField` reads the same values on a hit as on a miss. It is not the service's document: a method only the
+  document has is missing on a hit, and a `Light` return shows its light fields only. The entry holds `hidden` and
+  `secret` values for its TTL.
 - **A write drops the answers it made stale.** Plug the adaptor into the service and call it after the write:
 
   ```ts
   export class BannerService extends serve(db.banner, ({ plug }) => ({
     endpointCache: plug(EndpointCacheControl),
+    pageCache: plug(PageCacheControl),
   })) {
     override async _postUpdate(banner: db.Banner) {
       await this.endpointCache.invalidate("bannerListInPublic");
       await this.endpointCache.invalidate("bannerInsightInPublic");
+      await this.pageCache.invalidate({ tags: ["banner"] });
       return banner;
     }
   }
@@ -176,19 +176,20 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `invalidate(endpoint)` drops every cached answer of that endpoint, across instances. A slice's `init({ cache })`
   caches its `<model>Insight<Slice>` as well as its list, so drop both or the count stays stale.
   `invalidate(endpoint, args)` drops the one call with those arguments: pass every declared argument in order as the
-  endpoint receives it, `null` for an omitted search argument (search arguments are nullable, so an omitted one is
-  stored as `null`). A slice list also carries `skip` / `limit` / `sort`, so drop it with the endpoint-wide form.
-  A mismatched list misses silently and still answers `true`.
-- **How it is keyed:** every entry key carries its endpoint's generation, a random token the endpoint-wide form
-  replaces in one write, so a miss already running when you invalidate writes under the old token, where nobody reads
-  it. **A `{ cache }` TTL is capped at one day**, the generation's life. Entries under an old token stay in the cache
-  until their own TTL, and a Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an
-  endpoint you invalidate often a short TTL. The one-call form leaves a marker for ten minutes, so a miss already
-  running for those arguments writes nothing. It answers `false` (logged as an error) when the cache failed.
+  endpoint receives it, `null` for an omitted search one. A slice list also carries `skip` / `limit` / `sort`, so
+  drop it with the endpoint-wide form. A mismatched list misses silently and still answers `true`.
+- **The pages made of them go last**, by the tags a page or layout names in
+  `.config({ pageCache: { ttl: 3_600_000, tags: ["banner"] } })`, or by `{ paths: ["/banner"] }`: no language, and all
+  under it. In a transaction both wait for the commit.
+- **How it is keyed:** every entry key carries its endpoint's generation, a token the endpoint-wide form replaces, so a
+  miss already running then writes where nobody reads. **A `{ cache }` TTL is capped at one day**, the generation's
+  life. Entries under an old token stay in the cache until their own TTL, and a Redis that BullMQ shares has to run
+  `noeviction`, so nothing frees them early: give an endpoint you invalidate often a short TTL. The one-call form
+  leaves a marker for ten minutes, so a miss already running for those arguments writes nothing. It answers `false`
+  (logged as an error) when the cache failed.
 - **What one endpoint stores is bounded**: 1 GiB within one lifetime of its answers, dropped ones included, and 16 MiB
-  an answer (`AKAN_ENDPOINT_CACHE_MAX_BYTES`, `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES`). Past either the handler answers
-  each call and the log says so. Every set of arguments is its own entry, so a cached query whose arguments anybody
-  may choose also declares a `rateLimit`.
+  an answer (`AKAN_ENDPOINT_CACHE_MAX_BYTES`, `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES`), past which the handler answers
+  and the log says so. Each set of arguments is an entry: where anybody may choose them, declare a `rateLimit` too.
 - **A cache backend that is down does not take the endpoint down.** A failed read is warned and the call runs
   uncached; a failed write is warned and dropped.
 - A call runs the cross-site check and an `ip` rate limit, then the body read, then the default middleware chain
@@ -199,17 +200,17 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 ## Repeated Mutations
 
 - **A mutation sent again under the same `Idempotency-Key` header runs once.** The key is checked after the
-  resource guards and the internal arguments, and it is scoped to the endpoint, the caller and a digest of the
-  arguments, so one caller's key never hands another caller its answer. A repeat while the first run is still going
-  answers 409 `base.error.idempotencyInFlight`, and a key of more than 256 characters 400.
-- **A repeat answers the first response as it was sent** — resolved, masked and serialized — for 24 hours. What
-  is kept is that wire form, never the handler's result, so no `hidden` or `secret` field reaches the cache.
+  resource guards and the internal arguments, and is scoped to the endpoint, the caller and a digest of the
+  arguments, so no caller's key hands another its answer. A repeat during the first run answers 409
+  `base.error.idempotencyInFlight`, and a key over 256 characters 400.
+- **A repeat answers the first response as it was sent** — resolved, masked and serialized — for 24 hours. Only
+  that wire form is kept, so no `hidden` or `secret` field reaches the cache.
 - A handler that throws frees the key, so a repeat runs it again. A failure after the handler returned is kept and
-  replayed instead, for the same 24 hours and a transient one (a relation read during a database blip) included:
-  the handler's writes stand, so running it again would repeat them.
-- **Only an HTTP call is deduplicated.** A signed-out call, one whose handler returns a `Response` (whose headers,
-  such as a session's `Set-Cookie`, cannot be replayed), a websocket call, and a call through MCP all run every
-  time.
+  replayed instead, a transient one (a relation read during a database blip) included: the writes stand.
+- **Signed out, only a random UUID counts** (`crypto.randomUUID()`), as another visitor may send `order-1` too. No
+  answer is kept: a repeat gets 409 `base.error.alreadyDone`.
+- **Only an HTTP call is deduplicated.** One whose handler returns a `Response` (whose headers, such as a session's
+  `Set-Cookie`, cannot be replayed), a websocket call and an MCP call run every time.
 
 ## Rate Limits
 

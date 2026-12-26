@@ -370,6 +370,7 @@ export class AgentSession {
       this.#transcript.dropDraft();
       this.#options.onTurn?.(false);
       this.#notify(0);
+      this.#compaction.fetchAhead();
     }
   }
 
@@ -525,6 +526,7 @@ export class AgentSession {
 
   #reopen(messages: ChatMessage[]) {
     this.#transcript.replace(messages);
+    if (messages.length) this.#compaction.fetchAhead();
     this.#questions.reopen(messages, (result) => void this.send([{ role: "tool", toolResults: [result] }]));
   }
 }

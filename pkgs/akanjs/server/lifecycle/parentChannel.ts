@@ -7,6 +7,7 @@ import type { AkanServer } from "../akanServer";
 import type { ServerLogging } from "../logging/serverLogging";
 import type { WebRouter } from "../web/webRouter";
 import { OrphanGroup } from "./orphanGroup";
+import { ProcessExit } from "./processExit";
 import type { StopMessage } from "./stopTime";
 
 type ParentChannelOwner = Pick<AkanServer, "logger" | "serverMode" | "shutdownTimeoutMs" | "stop" | "status">;
@@ -17,6 +18,7 @@ interface BoundServer {
   wsPort?: number;
   webPending?: boolean;
   hostedPaths?: string[];
+  unsignedMcp?: Extract<AkanIpcMessage, { type: "ready" }>["unsignedMcp"];
 }
 
 export class ParentChannel {
@@ -78,7 +80,7 @@ export class ParentChannel {
       role: this.#owner.serverMode,
     } as const;
     if (!bound) return this.#send(self);
-    const { unix, port, wsPort, webPending, hostedPaths } = bound;
+    const { unix, port, wsPort, webPending, hostedPaths, unsignedMcp } = bound;
     this.#send({
       ...self,
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
@@ -87,6 +89,7 @@ export class ParentChannel {
       rscWorker: this.rscWorker(),
       ...(webPending ? { webPending } : {}),
       ...(hostedPaths ? { hostedPaths } : {}),
+      ...(unsignedMcp ? { unsignedMcp } : {}),
     });
   }
 
@@ -142,8 +145,8 @@ export class ParentChannel {
       stopTold(message);
       void this.#owner
         .stop()
-        .then(() => process.exit(0))
-        .catch(() => process.exit(1));
+        .then(() => ProcessExit.with(0))
+        .catch(() => ProcessExit.with(1));
     }
   }
 }

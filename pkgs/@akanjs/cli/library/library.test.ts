@@ -55,13 +55,14 @@ describe("LibraryScript", () => {
     };
     script.libraryRunner.installLibrary = async (...args) => {
       recorder.record("installLibrary", ...args);
-      return lib as never;
+      return { lib: lib as never, removed: [], kept: [] };
     };
     script.libraryRunner.mergeLibraryDependencies = async (...args) =>
       recorder.record("mergeLibraryDependencies", ...args);
     script.libraryRunner.commitLibrary = async () => null;
     script.libraryRunner.rootPackageChanges = async () => [];
     script.libraryRunner.commitDependencies = async () => null;
+    script.libraryRunner.missingFor = async () => [];
 
     await script.createLibrary("shared", workspace as never);
     await script.installLibrary(workspace as never, "shared");
@@ -156,7 +157,9 @@ describe("LibraryRunner", () => {
     expect(merged.dependencies).toEqual({ lodash: "4.17.0", "react-spring": "^9.7.5", swiper: "^12.1.4" });
     expect(merged.devDependencies).toEqual({ typescript: "5.0.0", vite: "5.0.0" });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain("react-spring ^9.7.5 (lib: ^10.0.4), typescript 5.0.0 (lib: 5.5.0)");
+    expect(warn.mock.calls[0]?.[0]).toContain(
+      'react-spring ^9.7.5 (lib: ^10.0.4), typescript 5.0.0 (lib: 5.5.0). To take the library\'s: bun add "react-spring@^10.0.4" && bun add -d "typescript@5.5.0"',
+    );
     expect(workspace.spawn).toHaveBeenCalledWith("bun", ["install"]);
   });
 
@@ -208,6 +211,7 @@ describe("LibraryRunner", () => {
     for (const barrel of barrels) expect(await Bun.file(`${libDir}/${barrel}`).text()).toBe("export {};\n");
   });
 
+  const commit = "0123456789abcdef0123456789abcdef01234567";
   // `git ls-remote` and `git clone` would reach GitHub, so they answer from here; every other command runs.
   const stubRemoteGit = (root: string, workspace: Workspace, lsRemote: (args: string[]) => Promise<string>) => {
     const spawn = workspace.spawn.bind(workspace);
@@ -223,7 +227,7 @@ describe("LibraryRunner", () => {
         }
         return "";
       }
-      if (args.includes("rev-parse")) return "0123456789abcdef0123456789abcdef01234567\n";
+      if (args.includes("rev-parse")) return `${commit}\n`;
       return await spawn(command, args, options);
     });
     return clones;
@@ -257,7 +261,7 @@ describe("LibraryRunner", () => {
     const testingEnv = path.join(root, "libs/stamped/env/env.server.testing.ts");
     const runner = new LibraryRunner();
 
-    const lib = await runner.installLibrary(workspace, "stamped");
+    const { lib } = await runner.installLibrary(workspace, "stamped");
     await workspace.commit("stamped", { paths: ["libs/stamped"], identity: { name: "a", email: "a@b.c" } });
     const stamp = await new LibSource(lib).read();
     expect(stamp?.origin).toBe("akanjs");
@@ -289,21 +293,23 @@ describe("LibraryRunner", () => {
     const { workspace, clones, warn } = await createRepositoryInstall("3.1.0", async () => "");
     const runner = new LibraryRunner();
 
-    const libs = [await runner.installLibrary(workspace, "util"), await runner.installLibrary(workspace, "shared")];
+    const installs = [await runner.installLibrary(workspace, "util"), await runner.installLibrary(workspace, "shared")];
 
     expect(clones).toEqual([["clone", "--depth", "1", "--branch", "v3.1.0", repository, "node_modules/.akan/akanjs"]]);
-    for (const lib of libs)
-      expect(await new LibSource(lib).read()).toMatchObject({ origin: repository, sha: "0123456789ab" });
+    for (const { lib } of installs)
+      expect(await new LibSource(lib).read()).toMatchObject({ origin: repository, sha: commit, version: "3.1.0" });
     expect(warn).not.toHaveBeenCalled();
   });
 
   test("falls back to the default branch with a warning when the installed version has no tag", async () => {
     const { workspace, clones, warn } = await createRepositoryInstall("3.1.0-rc.20", failWith(2));
 
-    const lib = await new LibraryRunner().installLibrary(workspace, "util");
+    const { lib } = await new LibraryRunner().installLibrary(workspace, "util");
 
     expect(clones).toEqual([["clone", "--depth", "1", repository, "node_modules/.akan/akanjs"]]);
-    expect(await new LibSource(lib).read()).toMatchObject({ origin: repository, sha: "0123456789ab" });
+    const stamp = await new LibSource(lib).read();
+    expect(stamp).toMatchObject({ origin: repository, sha: commit });
+    expect(stamp?.version).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain("akanjs 3.1.0-rc.20");
   });
@@ -336,7 +342,7 @@ describe("LibraryRunner", () => {
     });
     const runner = new LibraryRunner();
 
-    const lib = await runner.installLibrary(workspace, "nogit");
+    const { lib } = await runner.installLibrary(workspace, "nogit");
     const left = [await runner.commitLibrary(lib)];
     await runner.mergeLibraryDependencies(lib);
     left.push(await runner.commitDependencies(lib, await runner.rootPackageChanges(workspace)));

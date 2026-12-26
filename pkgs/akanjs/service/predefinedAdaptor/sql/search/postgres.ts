@@ -20,6 +20,8 @@ type PostgresSearchMode = { kind: "word"; unaccent: boolean } | { kind: "trigram
 
 export interface PostgresSearchOwner extends SearchIndexOwner {
   lockSchema<T>(fn: () => Promise<T>): Promise<T>;
+  /** Whether `table` has these very triggers, and not others of their names. */
+  holdsTriggers(table: string, triggers: ModelTriggers): Promise<boolean>;
 }
 
 /**
@@ -30,6 +32,11 @@ export class PostgresSearchEngine implements SearchEngine {
   readonly merges = false;
   // Without it, a write committing between the backfill's snapshot and upsert is overwritten by the older value.
   readonly backfillLock = "FOR SHARE OF NEW";
+  readonly unindexed = "";
+  readonly rowSize = `pg_column_size("_doc")`;
+  readonly sizesAtOnce = 5000;
+  //? A write that waits for a row the backfill holds is next in line for it, and needs no gap to be seen in.
+  readonly backfillRestMs = 10;
   static readonly #config = "akan_search";
   static readonly #purge = "akan_search_purge";
   static readonly #vectorIndex = `${DOC_TABLE}_tsv`;
@@ -170,6 +177,10 @@ export class PostgresSearchEngine implements SearchEngine {
   }
 
   async ensureSchema(current: boolean) {
+    return { gained: await this.#ensureDoc(current) };
+  }
+
+  async #ensureDoc(current: boolean) {
     const mode = this.#mode;
     const conn = this.#owner.getConnection();
     const extension = await this.#extension(mode);
@@ -269,11 +280,38 @@ $akan$`,
     ];
   }
 
-  // `CREATE OR REPLACE TRIGGER` waits for every write in flight on its table, so an intact set is left alone.
-  async createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean) {
-    if (!replace && (await this.#hasTriggers(ref, triggers))) return;
+  //? Asked for each model at every start, so of the triggers, which Postgres prints in its own words, the names must do:
+  //? every release that changes one leaves another hash or another body.
+  async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
+    const [[upsert, definition], ...rest] = triggers;
+    const conn = this.#owner.getConnection();
+    const held = await conn
+      .prepare(
+        `SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])) AS "count", to_regprocedure(?) IS NOT NULL AS "upsert", has_column_privilege('pg_catalog.pg_proc', 'prosrc', 'SELECT') AS "isReadable"`,
+      )
+      .get<{ count: number; upsert: boolean; isReadable: boolean }>(
+        `${this.#schemaIdent}.${quoteIdent(ref)}`,
+        rest.map(([name]) => name),
+        `${upsert}()`,
+      );
+    if (!held?.upsert || held.count !== rest.length) return false;
+    //? An operator may keep `prosrc` from the app's role, and Postgres refuses any statement that names it then.
+    if (!held.isReadable) return true;
+    const row = await conn
+      .prepare(`SELECT prosrc AS "body" FROM pg_catalog.pg_proc WHERE oid = to_regprocedure(?)`)
+      .get<{ body: string }>(`${upsert}()`);
+    return row?.body === definition.split("$akan$")[1];
+  }
+
+  //? A new body of the function waits for nobody. A trigger waits for every write in flight on its table and holds up
+  //? those after it, and a write may wait long for a row that the backfill of an earlier release holds.
+  async createModelTriggers(ref: string, triggers: ModelTriggers) {
+    const [[, definition], ...rest] = triggers;
     await this.#owner.lockSchema(async () => {
-      for (const [, sql] of triggers) await this.#owner.getConnection().execute(sql);
+      const conn = this.#owner.getConnection();
+      await conn.execute(definition);
+      if (await this.#owner.holdsTriggers(`${this.#schemaIdent}.${quoteIdent(ref)}`, rest)) return;
+      for (const [, sql] of rest) await conn.execute(sql);
     });
   }
 
@@ -301,6 +339,10 @@ $akan$`,
       for (const name of triggers) await conn.execute(`DROP TRIGGER IF EXISTS ${quoteIdent(name)} ON ${table}`);
       if (hasUpsert) await conn.execute(`DROP FUNCTION IF EXISTS ${upsert}()`);
     });
+  }
+
+  async holdsScope() {
+    return true;
   }
 
   // GIN keeps a pending list that autovacuum folds in; there is nothing to merge on a timer.
@@ -441,21 +483,6 @@ $akan$`;
     for (const role of missing)
       await conn.execute(`ALTER TABLE ${this.#doc} ADD COLUMN ${quoteIdent(role)} TEXT NOT NULL DEFAULT ''`);
     return missing;
-  }
-
-  async #hasTriggers(ref: string, triggers: ModelTriggers) {
-    const [[upsert], ...rest] = triggers;
-    const row = await this.#owner
-      .getConnection()
-      .prepare(
-        `SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])) AS "count", to_regprocedure(?) IS NOT NULL AS "upsert"`,
-      )
-      .get<{ count: number; upsert: boolean }>(
-        `${this.#schemaIdent}.${quoteIdent(ref)}`,
-        rest.map(([name]) => name),
-        `${upsert}()`,
-      );
-    return !!row?.upsert && row.count === rest.length;
   }
 
   #roleExpression(segments: MirrorSegment[], path: string, role: string, alias: "NEW" | "OLD") {

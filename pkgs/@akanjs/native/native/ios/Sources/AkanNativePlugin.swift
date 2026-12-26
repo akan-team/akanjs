@@ -35,6 +35,10 @@ protocol AkanNativePlugin: AnyObject {
     /// The page's document (one page load) ended, after its calls, listeners and owned resources
     /// (AkanNativeDocument.own) were closed: for per-page state kept by document id.
     func documentEnded(_ document: String)
+    /// Hands a link the app was opened with to the plugin's library (GIDSignIn's handle, Kakao's handleOpenUrl).
+    /// True: it was this plugin's answer, and app.urlOpen and getLaunchUrl do not get it. Every link of the
+    /// app comes here, so take only your own; an answer after the process ended has no call waiting any more.
+    func claimsLink(_ url: URL) -> Bool
 }
 
 extension AkanNativePlugin {
@@ -42,6 +46,7 @@ extension AkanNativePlugin {
     func startListening(_ event: String) {}
     func stopListening(_ event: String) {}
     func documentEnded(_ document: String) {}
+    func claimsLink(_ url: URL) -> Bool { false }
 }
 
 /// One bridge call. Resolve or reject exactly once, from any thread: WebKit aborts the app if a
@@ -161,7 +166,7 @@ final class AkanNativeCall: @unchecked Sendable {
 /// window, iOS then suspends the page's process in the idle jetsam band, and a camera's memory ends it.
 @MainActor
 enum AkanNativePresent {
-    static func present(_ controller: UIViewController, over root: UIViewController?, attempt: Int = 0,
+    static func present(_ controller: UIViewController, over root: UIViewController?, attempt: Int = 0, patience: TimeInterval = 0,
                         completion: (@MainActor () -> Void)? = nil, otherwise: @escaping @MainActor () -> Void)
     {
         if controller.modalPresentationStyle == .fullScreen {
@@ -175,13 +180,13 @@ enum AkanNativePresent {
         while let next = top.presentedViewController { top = next }
         if top.isBeingPresented || top.isBeingDismissed, attempt < 3, let coordinator = top.transitionCoordinator {
             coordinator.animate(alongsideTransition: nil) { _ in
-                present(controller, over: root, attempt: attempt + 1, completion: completion, otherwise: otherwise)
+                present(controller, over: root, attempt: attempt + 1, patience: patience, completion: completion, otherwise: otherwise)
             }
             return
         }
         if top.isBeingDismissed, let below = top.presentingViewController { top = below }
         top.present(controller, animated: true, completion: completion)
-        DispatchQueue.main.async {
+        DispatchQueue.main.asyncAfter(deadline: .now() + patience) {
             MainActor.assumeIsolated {
                 if controller.presentingViewController == nil { otherwise() } // refused ("Attempt to present …")
             }
@@ -222,9 +227,13 @@ final class AkanNativePluginContext {
     }
 
     /// Presents `controller` over the app (AkanNativePresent): waits out a running transition, and runs
-    /// `otherwise` instead when nothing can present or UIKit refused, so the call can be answered.
-    func present(_ controller: UIViewController, completion: (@MainActor () -> Void)? = nil, otherwise: @escaping @MainActor () -> Void) {
-        AkanNativePresent.present(controller, over: viewController, completion: completion, otherwise: otherwise)
+    /// `otherwise` instead when nothing can present or UIKit refused, so the call can be answered. UIKit presents a
+    /// controller that another process draws (CNContactPickerViewController) only once that process answers, seconds
+    /// later on a cold start: give those `patience`. `otherwise` then also runs for one the user has closed by then.
+    func present(_ controller: UIViewController, patience: TimeInterval = 0, completion: (@MainActor () -> Void)? = nil,
+                 otherwise: @escaping @MainActor () -> Void)
+    {
+        AkanNativePresent.present(controller, over: viewController, patience: patience, completion: completion, otherwise: otherwise)
     }
     var webView: WKWebView? { bridge?.webView }
     var windowScene: UIWindowScene? { bridge?.webView?.window?.windowScene }

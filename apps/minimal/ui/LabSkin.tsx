@@ -11,7 +11,7 @@ const SkinInputs = () => {
     <div className="flex max-w-sm flex-col gap-3">
       <Input value={query} onChange={setQuery} placeholder="쿼리" />
       <Select label="상태" value={status} options={["ready", "running", "done"]} onChange={(v) => setStatus(v)} />
-      <span className="font-mono text-xs text-foreground/45">value: {query || "(빈 값)"}</span>
+      <span className="font-mono text-xs text-foreground/60">value: {query || "(빈 값)"}</span>
     </div>
   );
 };
@@ -27,7 +27,7 @@ export const LabSkin = () => (
       <div className="flex flex-col gap-3">
         {(["primary", "secondary", "destructive", "success", "outline", "ghost"] as const).map((v) => (
           <div key={v} className="flex flex-wrap items-center gap-2">
-            <span className="w-24 shrink-0 font-mono text-xs text-foreground/50">{v}</span>
+            <span className="w-24 shrink-0 font-mono text-xs text-foreground/60">{v}</span>
             <Button variant={v}>{v}</Button>
           </div>
         ))}

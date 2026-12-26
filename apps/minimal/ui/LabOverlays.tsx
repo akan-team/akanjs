@@ -165,7 +165,7 @@ export const LabOverlays = () => {
             { key: "settings", label: "Settings" },
           ]}
         />
-        <p className="mt-2 text-xs text-foreground/50">selected: {menuKey}</p>
+        <p className="mt-2 text-xs text-foreground/60">selected: {menuKey}</p>
       </LabSection>
       <LabSection title="Tab" note="menu 매칭 패널 · 자체 상태">
         <Tab defaultMenu="a">

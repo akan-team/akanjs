@@ -28,8 +28,8 @@ paths:
     action calls once.
   - `akan.service.call-in-loop`: a service method an `endpoint` or `slice` reaches calling a service, a model or a
     generated query once per item (`for … of`, `map`, `forEach`); load the set once (`load<Model>Many`, one
-    filter query) or write it once (`create<Model>Many`). An `internal` job and a counted loop (a retry, paging) are
-    spared.
+    filter query) or write it once (`create<Model>Many`). An `internal` job, a counted loop (a retry, paging)
+    and an event's handler (`onDone`, `uploadSuccess`) are spared.
   - `akan.baseline.json` (`akan.baseline.growth`) records, per rule, the debt adopted with the gate, and is compared
     with its copy at the fork point of the default branch, so it only ever shrinks: never add or raise an entry. With no
     copy there, it may hold only the breaches the fork point's code already had, so a new app, lib or package starts
