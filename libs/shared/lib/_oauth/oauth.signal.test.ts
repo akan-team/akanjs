@@ -513,6 +513,8 @@ describe("Oauth Signal", () => {
     const unused = (await json(await register({ redirect_uris: [redirectUri] }))).client_id;
     const start = dayjs();
     let live = (await grant(used)).refresh_token;
+    const { clients } = await liveOauthService();
+    const shared = await clients.get(clientId);
     try {
       for (let day = 15; day <= 180; day += 15) {
         setSystemTime(start.add(day, "day").toDate());
@@ -524,6 +526,8 @@ describe("Oauth Signal", () => {
       expect([forgotten.status, (await json(forgotten)).error]).toEqual([401, "invalid_client"]);
     } finally {
       setSystemTime();
+      //? A write to Redis clears what has run out by the clock of the server, so the client of the other tests went too.
+      if (shared) await clients.set(clientId, shared, { expireAt: dayjs().add(1, "day") });
     }
   });
 

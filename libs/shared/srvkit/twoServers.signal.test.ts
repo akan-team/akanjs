@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
 import { Chance, OtherServer } from "@libs/util/srvkit/otherServer.spec";
@@ -66,6 +66,16 @@ describe("Two servers on one database, for one account", () => {
       expect(await statusOf()).toBe("restricted");
       await release();
     }
+  });
+
+  it("leaves an account that needs no change as it is stored, and tells no hook of it", async () => {
+    const updatedAt = dayjs().subtract(1, "hour");
+    await here.userModel.User.updateOne({ id: userId }, { updatedAt });
+    const saved = spyOn(here, "_postUpdate");
+    expect((await here.wakeUser(userId)).status).toBe("active");
+    expect((await here.getUser(userId)).updatedAt.valueOf()).toBe(updatedAt.valueOf());
+    expect(saved).not.toHaveBeenCalled();
+    saved.mockRestore();
   });
 
   it("counts an account once that two admins restrict together", async () => {
