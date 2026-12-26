@@ -155,13 +155,13 @@ describe("RuntimeUse.analyze, a name built from a slice the function is handed",
       ),
       analyze(`${sliceHead}export const sliceOf = (slice: SliceMeta | null) => st.slice[slice.sliceName];\n`),
       analyze(
-        `${sliceHead}type Handed = SliceMeta & { title: string };\nexport const uploadOf = (slice: Handed) => (fetch as any)[\`add\${capitalize(slice.refName)}Files\`];\n`,
+        `${sliceHead}type Handed = SliceMeta & { title: string };\nexport const mergeOf = (slice: Handed) => (fetch as any)[\`merge\${capitalize(slice.refName)}\`];\n`,
       ),
     ]).toEqual([[], [], [], []]);
     expect(
       analyze(
-        `import { capitalize } from "akanjs/common";\nimport type { SliceMeta } from "akanjs/fetch";\nimport { fetch } from "@libs/kit/client";\nexport const uploadOf = (slice: SliceMeta) => (fetch as any)[\`add\${capitalize(slice.sliceName)}Files\`];\n`,
-        "libs/kit/ui/upload.ts",
+        `import { capitalize } from "akanjs/common";\nimport type { SliceMeta } from "akanjs/fetch";\nimport { fetch } from "@libs/kit/client";\nexport const mergeOf = (slice: SliceMeta) => (fetch as any)[\`merge\${capitalize(slice.sliceName)}\`];\n`,
+        "libs/kit/ui/merge.ts",
         kit,
       ),
     ).toEqual([]);

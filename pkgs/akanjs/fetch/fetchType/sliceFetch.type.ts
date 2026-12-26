@@ -1,6 +1,6 @@
 import type { SLICE_META } from "akanjs/base";
 import type { FetchPolicy } from "akanjs/common";
-import type { ConstantModel, DefaultOf, ProtoFile, PurifiedModel } from "akanjs/constant";
+import type { ConstantModel, DefaultOf, PurifiedModel } from "akanjs/constant";
 import type { DatabaseModel, ExtractSort, FilterInstance } from "akanjs/document";
 import type {
   SlceCnstCapitalizedRefName,
@@ -127,12 +127,6 @@ type RawBaseSliceFetchType<
   [K in `remove${_CapitalizedRefName}`]: (id: string, fetchPolicy?: FetchPolicy) => Promise<Full>;
 };
 
-//? Kept a call signature: TypeScript shows `@deprecated` from neither a renamed mapped key nor a function type alias.
-interface ModelFilesCall {
-  /** @deprecated `fetch.uploadFiles(fileList, "<model>", parentId?, option?)` */
-  (fileList: FileList | File[], parentId?: string, option?: FetchPolicy): Promise<ProtoFile[]>;
-}
-
 type AppliedBaseSliceFetchType<
   RefName extends string,
   Input,
@@ -147,8 +141,6 @@ type AppliedBaseSliceFetchType<
   [K in `edit${_CapitalizedRefName}`]: (id: string, option?: FetchPolicy) => EditHandle<RefName, Full>;
 } & {
   [K in `get${_CapitalizedRefName}Edit`]: (id: string, option?: FetchPolicy) => Promise<ServerEdit<RefName, Full>>;
-} & {
-  [K in `add${_CapitalizedRefName}Files`]: ModelFilesCall;
 } & {
   [K in `merge${_CapitalizedRefName}`]: (
     modelOrId: Full | string,
