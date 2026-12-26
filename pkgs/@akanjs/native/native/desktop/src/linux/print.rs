@@ -18,10 +18,10 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use tao::platform::unix::WindowExtUnix;
-use webkit2gtk::{PrintError, PrintOperation, PrintOperationExt, PrintOperationResponse};
+use webkit2gtk::{PrintError, PrintOperation, PrintOperationExt};
 use wry::WebViewExtUnix;
 
-use super::dialogs::later;
+use super::print_dialog;
 use crate::dialog_args::TestAnswers;
 use crate::json::{self, V};
 use crate::print_args::{no_printer, printers_answer, Job, Paper};
@@ -130,12 +130,13 @@ fn run(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Strin
     if !win.window.is_visible() {
       win.window.set_visible(true);
     }
-    if let Some(t) = TestAnswers::get(windows.shell.devtools) {
-      later(t, cancel_dialog);
-    }
-    if operation.run_dialog(Some(win.window.gtk_window())) != PrintOperationResponse::Print {
-      crate::reply(id, Ok("null".into()));
-    }
+    let test = TestAnswers::get(windows.shell.devtools);
+    print_dialog::ask(id, None, win.window.gtk_window().upcast_ref(), print_dialog::PAGE, test, move |picked| {
+      operation.set_print_settings(&picked.settings);
+      operation.set_page_setup(&picked.page_setup);
+      operation.print();
+      Ok(())
+    });
     return Ok(());
   }
   let settings = gtk::PrintSettings::new();
@@ -167,13 +168,6 @@ fn run(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Strin
       Ok(())
     }
     _ => Err(format!("unknown op {op}")),
-  }
-}
-
-pub fn cancel_dialog() {
-  let dialogs = gtk::Window::list_toplevels().into_iter().filter(|w| w.type_().name() == "GtkPrintUnixDialog");
-  for dialog in dialogs.filter_map(|w| w.downcast::<gtk::Dialog>().ok()) {
-    dialog.response(gtk::ResponseType::Cancel);
   }
 }
 
