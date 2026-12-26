@@ -32,13 +32,6 @@ export interface NotificationButton {
 
 export type NotificationButtons = readonly [NotificationButton, NotificationButton?, NotificationButton?];
 
-/** @internal A button as a host draws it, its title in one language. */
-export interface DrawnNotificationButton {
-  id: string;
-  title: string;
-  input?: boolean;
-}
-
 export interface NotificationRequest {
   /** 32-bit integer, unique within the app. Scheduling an id again replaces the earlier one. */
   id: number;
@@ -99,17 +92,19 @@ export interface NotificationEvent {
   data?: NotificationData;
 }
 
-/** @internal What a host sends; the page gets it as a NotificationAction. */
-export interface NotificationPress extends NotificationEvent {
+/** `actionId`, `text` and `message` are where a push's "action" has them, so that one handler takes both. */
+export interface NotificationAction extends NotificationEvent {
   /** "tap" for the notification itself, else the button's `id`. */
   actionId: string;
   /** What the person typed at a button with `input`. */
   text?: string;
+  message: NotificationEvent & { data: NotificationData };
 }
 
-/** `actionId`, `text` and `message` are where a push's "action" has them, so that one handler takes both. */
-export interface NotificationAction extends NotificationPress {
-  message: NotificationEvent & { data: NotificationData };
+/** @internal What a host sends of a NotificationAction. */
+export interface NotificationPress extends NotificationEvent {
+  actionId: string;
+  text?: string;
 }
 
 export interface ChannelOptions {
@@ -145,19 +140,20 @@ export interface LocalNotificationsApi {
   requestPermission(args?: { provisional?: boolean }): Promise<{ display: PermissionState }>;
 }
 
-/** @internal */
-export interface LocalNotificationsNativeEvents {
+export interface LocalNotificationsEvents {
   /** A notification was shown while the app is in the foreground (web: while the page runs). */
   received: NotificationEvent;
   /**
    * The user tapped a notification or one of its buttons. A tap that launched or resumed the app before anything listened
    * is delivered to the first listener (plugins.md C2).
    */
-  action: NotificationPress;
+  action: NotificationAction;
 }
 
-export interface LocalNotificationsEvents extends LocalNotificationsNativeEvents {
-  action: NotificationAction;
+/** @internal */
+export interface LocalNotificationsNativeEvents {
+  received: NotificationEvent;
+  action: NotificationPress;
 }
 
 export const METHODS = [

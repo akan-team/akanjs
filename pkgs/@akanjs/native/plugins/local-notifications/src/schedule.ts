@@ -3,15 +3,13 @@
 // string without an offset is local time in JS, and Swift/Kotlin parsers disagree on such forms.
 
 import { invalidArgs } from "../../../packages/core/src/args.ts";
-import { drawnButtons, type NoticeButtonTitle } from "../../../packages/core/src/noticeButtons.ts";
-import type { DrawnNotificationButton, NotificationData, Repeat } from "./index.ts";
+import { drawnButtons } from "../../../packages/core/src/noticeButtons.ts";
+import type { NotificationButton, NotificationButtons, NotificationData, Repeat } from "./index.ts";
 
 export const REPEATS: readonly Repeat[] = ["minute", "hour", "day", "week"];
 
 /** How much earlier than "one interval from now" a repeating series starts at the latest. */
 export const REPEAT_MARGIN = 2000;
-
-type DrawnButtons = [DrawnNotificationButton, DrawnNotificationButton?, DrawnNotificationButton?];
 
 /** What schedule() sends to the host: `at` is always the first delivery time in epoch ms. */
 export interface ScheduledNotification {
@@ -21,7 +19,8 @@ export interface ScheduledNotification {
   at: number;
   every?: Repeat;
   channelId?: string;
-  buttons?: DrawnButtons;
+  /** Each title in one language. */
+  buttons?: NotificationButtons;
   group?: string;
   data?: NotificationData;
 }
@@ -144,7 +143,7 @@ const TAP = "tap";
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-const areDrawn = (buttons: unknown): buttons is DrawnButtons =>
+const areDrawn = (buttons: unknown): buttons is NotificationButtons =>
   Array.isArray(buttons) &&
   buttons.length > 0 &&
   buttons.length <= MOST_BUTTONS &&
@@ -158,15 +157,17 @@ const areDrawn = (buttons: unknown): buttons is DrawnButtons =>
   ) &&
   new Set(buttons.map(({ id }) => id)).size === buttons.length;
 
-const isTitle = (value: unknown): value is NoticeButtonTitle =>
+const isTitle = (value: unknown): value is NotificationButton["title"] =>
   isText(value) || (isPlainObject(value) && Object.values(value).every(isText));
 
-function drawnFrom(buttons: unknown, index: number, language: string): DrawnButtons {
+function drawnFrom(buttons: unknown, index: number, language: string): NotificationButtons {
   const set = Array.isArray(buttons) ? buttons.filter((button) => button !== undefined) : [];
   if (set.every((button) => isPlainObject(button) && isTitle(button.title))) {
-    const drawn = drawnButtons(set as { id: string; title: NoticeButtonTitle; input?: boolean }[], language).map(
-      ({ id, title, input }) => ({ id, title, ...(input ? { input } : {}) }),
-    );
+    const drawn = drawnButtons(set as NotificationButton[], language).map(({ id, title, input }) => ({
+      id,
+      title,
+      ...(input ? { input } : {}),
+    }));
     if (areDrawn(drawn)) return drawn;
   }
   throw invalidArgs(

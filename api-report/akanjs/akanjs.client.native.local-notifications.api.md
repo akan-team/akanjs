@@ -18,12 +18,6 @@ export interface DeliveredNotification {
     data?: NotificationData;
 }
 
-export interface DrawnNotificationButton {
-    id: string;
-    title: string;
-    input?: boolean;
-}
-
 export type Importance = "default" | "high" | "low" | "min";
 
 export interface LocalNotificationsApi {
@@ -56,10 +50,12 @@ export interface LocalNotificationsApi {
     }>;
 }
 
-export interface LocalNotificationsEvents extends LocalNotificationsNativeEvents {
+export interface LocalNotificationsEvents {
+    received: NotificationEvent;
     action: NotificationAction;
 }
 
+/** @internal */
 export interface LocalNotificationsNativeEvents {
     received: NotificationEvent;
     action: NotificationPress;
@@ -77,7 +73,9 @@ export declare const METHODS: readonly [
     "requestPermission"
 ];
 
-export interface NotificationAction extends NotificationPress {
+export interface NotificationAction extends NotificationEvent {
+    actionId: string;
+    text?: string;
     message: NotificationEvent & {
         data: NotificationData;
     };
@@ -108,6 +106,7 @@ export interface NotificationEvent {
     data?: NotificationData;
 }
 
+/** @internal */
 export interface NotificationPress extends NotificationEvent {
     actionId: string;
     text?: string;
@@ -146,7 +145,7 @@ export interface ScheduledNotification {
     at: number;
     every?: Repeat;
     channelId?: string;
-    buttons?: DrawnButtons;
+    buttons?: NotificationButtons;
     group?: string;
     data?: NotificationData;
 }
@@ -164,16 +163,4 @@ export declare function normalizeSchedule(args: unknown, now: number, language?:
 export declare function useNotificationAction(handler: (event: NotificationAction) => void): void;
 
 export declare function useNotificationReceived(handler: (event: NotificationEvent) => void): void;
-```
-
-## Referenced, not exported
-
-The declarations above name these, and no entry point exports them.
-
-```ts
-type DrawnButtons = [
-    DrawnNotificationButton,
-    DrawnNotificationButton?,
-    DrawnNotificationButton?
-];
 ```
