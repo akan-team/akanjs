@@ -1556,7 +1556,8 @@ export class Ticket extends by(cnst.Ticket) {
                       its old value, a status checked first or a list with one more, still undoes another save of it.{" "}
                       <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
                       <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
-                      <code>refresh()</code>, change it again and save.
+                      <code>refresh()</code>, change it again and save. Name a field the method only checks:{" "}
+                      <code className="wrap-anywhere">{'save({ refuseOverwrite: ["status"] })'}</code>.
                     </span>
                   ),
                   ko: (
@@ -1566,7 +1567,9 @@ export class Ticket extends by(cnst.Ticket) {
                       <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
                       <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
                       <code>refresh()</code>
-                      한 뒤 다시 바꿔 저장하세요.
+                      한 뒤 다시 바꿔 저장하세요. 메서드가 검사만 하는 필드는{" "}
+                      <code className="wrap-anywhere">{'save({ refuseOverwrite: ["status"] })'}</code>처럼 이름을
+                      적습니다.
                     </span>
                   ),
                 })}

@@ -311,6 +311,46 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect((await storedOf(id)).title).toBe("Draft");
       });
 
+      test("a field named beside the changed ones refuses the save once it is stored otherwise, before it or while its hooks run", async () => {
+        const { id } = await store.create({ title: "Draft", tags: ["a"] });
+        const [first, second] = [await store.pickById(id), await store.pickById(id)];
+        const add = async (doc: typeof first) =>
+          await doc.set({ tags: [...doc.tags, "b"] }).save({ refuseOverwrite: ["title", "note"] });
+        await other.updateOneByQuery({ id }, { note: "taken" });
+        await expect(add(first)).rejects.toMatchObject({ ...refusal, data: { field: "note" } });
+        expect((await storedOf(id)).tags).toEqual(["a"]);
+        await second.refresh();
+        meanwhile("save", async () => await other.updateOneByQuery({ id }, { title: "Placed" }));
+        await expect(add(second)).rejects.toMatchObject({ ...refusal, data: { field: "title" } });
+        expect(await storedOf(id)).toMatchObject({ title: "Placed", tags: ["a"] });
+        await second.refresh();
+        await other.updateOneByQuery({ id }, { score: 9 });
+        await add(second);
+        expect(await storedOf(id)).toMatchObject({ title: "Placed", score: 9, tags: ["a", "b"] });
+      });
+
+      test("a named field goes by what the document itself saved last, also when nothing else changed", async () => {
+        const { id } = await store.create({ title: "Draft" });
+        const doc = await store.pickById(id);
+        await doc.set({ note: "mine" }).save();
+        await doc.set({ title: "Published" }).save({ refuseOverwrite: ["note"] });
+        await other.updateOneByQuery({ id }, { note: "theirs" });
+        await expect(doc.save({ refuseOverwrite: ["note"] })).rejects.toMatchObject(refusal);
+        expect(await storedOf(id)).toMatchObject({ title: "Published", note: "theirs" });
+      });
+
+      test("a named field the document was not read with is refused before anything is written", async () => {
+        const { id } = await store.create({ title: "Draft", note: "first" });
+        const part = await store.findOne({ id }, { select: { title: true } });
+        await expect(part.set({ title: "New" }).save({ refuseOverwrite: ["note"] })).rejects.toThrow("compare note of");
+        const whole = await store.pickById(id);
+        for (const field of ["nowhere", "updatedAt"])
+          await expect(whole.set({ title: "New" }).save({ refuseOverwrite: [field] })).rejects.toThrow(
+            `compare ${field}`,
+          );
+        expect((await storedOf(id)).title).toBe("Draft");
+      });
+
       test("every one of many that raise a count at once is counted, each trying until it is let through", async () => {
         const { id } = await store.create({ title: "Draft", score: 0 });
         const raise = async (on: SqlDocumentStore) => {
