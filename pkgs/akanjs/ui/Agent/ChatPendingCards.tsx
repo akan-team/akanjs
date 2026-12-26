@@ -26,7 +26,7 @@ export const ChatPendingCards = ({ session, portal }: { session: AgentSession; p
 };
 
 // Zero-size and untransformed, so a modal's `fixed inset-0` root inside it still covers the viewport.
-const host = "fixed top-0 left-0 size-0";
+const host = "fixed top-0 inset-s-0 size-0";
 
 export const usePanelOverlays = () => {
   const [layer, onLayer] = useState<HTMLElement | null>(null);

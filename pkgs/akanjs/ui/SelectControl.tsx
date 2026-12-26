@@ -92,7 +92,7 @@ export const SelectControl = <T,>({
         tabIndex={disabled || searchable ? -1 : 0}
         data-open={isOpen}
         className={cn(
-          "flex h-auto min-h-[40px] w-full shrink-0 cursor-pointer items-center rounded-field border border-input px-0 py-1 pr-5 pl-1 focus:outline-hidden",
+          "flex h-auto min-h-[40px] w-full shrink-0 cursor-pointer items-center rounded-field border border-input px-0 py-1 ps-1 pe-5 focus:outline-hidden",
           "bg-background focus-visible:border-primary data-[open=true]:border-primary",
           disabled && "pointer-events-none opacity-50",
           selectClassName,
@@ -159,7 +159,7 @@ export const SelectControl = <T,>({
           ) : null}
         </span>
         <BiChevronDown
-          className={cn("absolute top-1/2 right-2 -translate-y-1/2 text-lg duration-100", isOpen && "rotate-180")}
+          className={cn("absolute inset-e-2 top-1/2 -translate-y-1/2 text-lg duration-100", isOpen && "rotate-180")}
         />
       </div>
       {nullable && hasSelection ? (
@@ -169,7 +169,7 @@ export const SelectControl = <T,>({
           data-dropdown-keep-open
           disabled={disabled}
           className={cn(
-            "absolute right-8 z-2 flex h-10 max-h-full items-center text-lg duration-300 hover:opacity-50",
+            "absolute inset-e-8 z-2 flex h-10 max-h-full items-center text-lg duration-300 hover:opacity-50",
             disabled ? "pointer-events-none opacity-50" : "hover:cursor-pointer",
           )}
           onClick={(e) => run(e, onClear)}

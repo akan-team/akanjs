@@ -4,6 +4,7 @@ import { Err } from "akanjs/dictionary";
 /** `null` or `undefined` is a principal that may no longer act: a revoked session, a removed member. */
 export type AgentAccountResolver = (principal: string) => PromiseOrObject<unknown>;
 
+/** @internal */
 export class AgentAccounts {
   static #resolver: AgentAccountResolver | null = null;
 

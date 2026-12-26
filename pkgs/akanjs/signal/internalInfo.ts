@@ -165,12 +165,18 @@ export type InternalInfoParts<I> =
       }
     : InternalInfoEmptyParts;
 export type InternalInfoReqType<I> = InternalInfoParts<I>["reqType"];
+/** @internal */
 export type InternalInfoSrvs<I> = InternalInfoParts<I>["srvs"];
 export type InternalInfoServerArgs<I> = InternalInfoParts<I>["args"];
+/** @internal */
 export type InternalInfoInternalArgs<I> = InternalInfoParts<I>["internalArgs"];
+/** @internal */
 export type InternalInfoDefaultArgs<I> = InternalInfoParts<I>["defaultArgs"];
+/** @internal */
 export type InternalInfoReturns<I> = InternalInfoParts<I>["returns"];
+/** @internal */
 export type InternalInfoServerReturns<I> = InternalInfoParts<I>["serverReturns"];
+/** @internal */
 export type InternalInfoNullable<I> = InternalInfoParts<I>["nullable"];
 
 export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvModule>> = {
@@ -226,6 +232,7 @@ export type InternalBuilder<
           : InternalInfo<Exclude<InternalType, "resolveField">>;
       } & { [key: string]: InternalInfo<InternalType> };
 
+/** @internal */
 export const buildInternal = {
   resolveField: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,

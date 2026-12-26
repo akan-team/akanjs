@@ -32,7 +32,7 @@ export const ChatHeader = ({ title, running, context, controls, onClear, onClose
             : l("base.agentTokens", { count: tokenCount(context.used) })}
         </span>
       ) : null}
-      <span className="ml-auto flex items-center gap-2">
+      <span className="ms-auto flex items-center gap-2">
         {controls}
         {onClear ? (
           <button

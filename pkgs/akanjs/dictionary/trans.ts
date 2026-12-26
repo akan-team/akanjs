@@ -9,11 +9,13 @@ export type { ErrConstructor, ErrPayload, ErrRestoreOption } from "akanjs/common
 
 type TranslationSingle = readonly [string, string] | readonly [string, string, string, string];
 type TranslationWithParam = readonly [string, string, { [key: string]: string | number }];
+/** @internal */
 export type Translation = TranslationSingle | TranslationWithParam;
 export type TranslationData = Record<string, unknown>;
 export type DictionaryNode = Record<string, unknown>;
 export type RootDictionary = Record<string, Record<string, DictionaryNode>>;
 
+/** @internal */
 export type Translate<Checker> = {
   [K in keyof GetStateObject<Checker>]: Translation;
 } & Record<string, Translation> & { modelName: Translation };

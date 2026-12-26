@@ -1,5 +1,7 @@
+/** @internal */
 export type LiveSortableRow = { [key: string]: unknown };
 
+/** @internal */
 export interface LivePlacementProps {
   list: LiveSortableRow[];
   row: LiveSortableRow;
@@ -18,6 +20,7 @@ export interface LivePlacementProps {
 
 // Null means refetch. Needs an allowlisted sort, page 1 (a later page's boundary would shift unseen), and every sorted
 // field on the row (a missing one has no place).
+/** @internal */
 export const livePlacementIndex = ({
   list,
   row,

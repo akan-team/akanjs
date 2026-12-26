@@ -159,6 +159,7 @@ export class ClientEntriesBundler {
       entryDepsByAbsPath: this.#entryDepsByAbsPath,
       entryChunkUrlsByAbsPath: this.#entryChunkUrlsByAbsPath,
       externalsByChunkUrl: this.#collectExternalsByChunkUrl(),
+      lateChunkUrlsByModule: this.#collectLateChunkUrls(),
       clientReferenceIdByAbsPath: this.#clientReferenceIdByAbsPath,
       graph: this.#graph(),
       writeMetafile,
@@ -514,6 +515,16 @@ export class ClientEntriesBundler {
       externalsByChunkUrl.set(this.#toServeUrl(absOut), [...externals].sort());
     }
     return externalsByChunkUrl;
+  }
+
+  #collectLateChunkUrls(): Map<string, string[]> {
+    return new Map(
+      [...this.#metafileOutputsByAbs].flatMap(([absOut, { entryPoint }]) =>
+        entryPoint && absOut.endsWith(".js")
+          ? [[this.#absFromEntryPoint(entryPoint), this.#collectChunkUrls(absOut)] as const]
+          : [],
+      ),
+    );
   }
 
   #collectClientDeps(absOutPath: string, visited = new Set<string>()): Set<string> {

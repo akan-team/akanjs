@@ -141,9 +141,10 @@ Akan 프레임워크 패키지는 `dist/pkgs/*`에서만 배포합니다. `verif
 npm에는 CI만 배포합니다. `.github/workflows/npm-publish.yml`이 npm provenance와 함께 올립니다. `rc` 브랜치에 push될
 때마다 CI 전체를 돌린 뒤, 대기 중인 changeset이 릴리스할 버전의 다음 `<version>-rc.N`을 배포합니다. 같은 워크플로를
 `main`에서 실행하면 그 커밋이 담은 정식 버전을 `latest`로 배포하고, changelog 항목으로 GitHub 릴리스를 만들고, 에디터
-확장 릴리스를 CI에 요청합니다. 어느 쪽이든 레지스트리가 그 버전의 모든 패키지를 내줄 때 커밋에 `v<version>` 태그가
-붙습니다. npm은 패키지들을 최대 한 시간까지 따로따로 내보일 수 있어서, 배포 단계가 아니라 태그가 그 버전을 설치할 수
-있다는 표시입니다.
+확장 릴리스를 CI에 요청합니다. `release/<major>.x`에서 실행하면 이전 메이저의 수정 버전을 `latest-<major>`로
+배포합니다. 어느 쪽이든 레지스트리가 그 버전의 모든 패키지를 내줄 때 커밋에 `v<version>` 태그가 붙습니다. npm은
+패키지들을 최대 한 시간까지 따로따로 내보일 수 있어서, 배포 단계가 아니라 태그가 그 버전을 설치할 수 있다는
+표시입니다.
 
 `akan check-release`는 지금 커밋을 정식 릴리스로 낼 수 있는지 알려 주고, `akan deploy-akan --registry npm --pack-to
 <dir>`는 워크플로가 배포할 tarball을 그대로 만듭니다. `akan deploy-akan --registry local`은 로컬 레지스트리에

@@ -154,6 +154,7 @@ export interface DerivedStateBuilder<WritableState> {
 const draftMetaByRefName = new Map<string, DraftMeta>();
 
 // Memoized: `mergeDerivedMeta` decides a conflict by identity, and a lib and an app store register one model twice.
+/** @internal */
 export const draftMetaOf = (refName: string): DraftMeta => {
   const cached = draftMetaByRefName.get(refName);
   if (cached) return cached;
@@ -168,6 +169,7 @@ export const draftMetaOf = (refName: string): DraftMeta => {
   return meta;
 };
 
+/** @internal */
 export const createEmptyDerivedMeta = (): StateDerivedMeta => ({
   drafts: {},
   persistSession: {},
@@ -176,6 +178,7 @@ export const createEmptyDerivedMeta = (): StateDerivedMeta => ({
   derivedKeys: new Set(),
 });
 
+/** @internal */
 export const mergeDerivedMeta = (...metas: (StateDerivedMeta | undefined)[]): StateDerivedMeta => {
   const merged = createEmptyDerivedMeta();
   for (const meta of metas) {
@@ -201,11 +204,13 @@ const mergeMetaRecord = <T>(target: Record<string, T>, source: Record<string, T>
   }
 };
 
+/** @internal */
 export const createWritableStateBuilder = (): WritableStateBuilder => ({
   persist: (type, options) => ({ [STATE_BUILDER_MARK]: true, kind: "persist", type, options: options ?? {} }) as any,
   session: (type, options) => ({ [STATE_BUILDER_MARK]: true, kind: "session", type, options: options ?? {} }) as any,
 });
 
+/** @internal */
 export const createDerivedStateBuilder = <WritableState>(): DerivedStateBuilder<WritableState> => ({
   search: (paramKey, type, options) =>
     ({ [STATE_BUILDER_MARK]: true, kind: "search", paramKey, type, options: options ?? {} }) as any,
@@ -216,12 +221,15 @@ export const createDerivedStateBuilder = <WritableState>(): DerivedStateBuilder<
 const isStateBuilderMarker = (value: unknown): value is Marker =>
   Boolean(value && typeof value === "object" && (value as { [STATE_BUILDER_MARK]?: boolean })[STATE_BUILDER_MARK]);
 
+/** @internal */
 export const createStateInitializerMap = (state: Record<string, unknown>): StateInitializerMap =>
   Object.fromEntries(Object.entries(state).map(([key, value]) => [key, makeDefaultFactory(value)]));
 
+/** @internal */
 export const evaluateInitializers = (initializers: StateInitializerMap): Record<string, unknown> =>
   Object.fromEntries(Object.entries(initializers).map(([key, init]) => [key, init()]));
 
+/** @internal */
 export const resolveWritableState = (
   refName: string,
   state: Record<string, unknown>,
@@ -255,6 +263,7 @@ export const resolveWritableState = (
   return { shape, initializers, meta };
 };
 
+/** @internal */
 export const resolveDerivedState = <_WritableState>(
   state: Record<string, unknown>,
   writableKeys: Set<string>,
@@ -301,6 +310,7 @@ export const resolveDerivedState = <_WritableState>(
   return { shape, meta };
 };
 
+/** @internal */
 export const makeDefaultFactory = (value: unknown): StateInitializer => {
   if (typeof value === "function") return value as StateInitializer;
   if (value === null || value === undefined) return () => value;

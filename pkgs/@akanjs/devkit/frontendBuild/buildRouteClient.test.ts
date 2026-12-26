@@ -331,7 +331,8 @@ describe("route client store bootstrap", () => {
     expect(bundle.externalsByChunkUrl.get(urlA ?? "")).toEqual(["react"]);
     expect(bundle.externalsByChunkUrl.get(urlB ?? "")).toEqual([]);
     expect(bundle.externalsByChunkUrl.get(sharedA ?? "")).toEqual(["akanjs/base"]);
-    expect([...bundle.externalsByChunkUrl.values()].flat()).toContain("tailwind-merge");
+    const [urlLazy] = bundle.lateChunkUrlsByModule.get(path.join(appDir, "common/lazy.ts")) ?? [];
+    expect(bundle.externalsByChunkUrl.get(urlLazy ?? "")).toEqual(["tailwind-merge"]);
   });
 
   test("a route carries the client runtime and stores, but no module UI it never imports", async () => {

@@ -38,11 +38,13 @@ export function adapt(name: string, injectBuilder?: InjectBuilder) {
   return Adaptor;
 }
 
+/** @internal */
 export function dangerouslyAdapt<Name extends string, Injection extends InjectBuilder>(
   name: Name,
   injectBuilder: Injection,
   // eslint-disable-next-line typescript/no-empty-object-type -- `{}` preserves adaptor method inference for generated class types.
 ): AdaptorCls<{}, ReturnType<Injection>>;
+/** @internal */
 export function dangerouslyAdapt(name: string, injectBuilder?: InjectBuilder) {
   return adapt(name, injectBuilder as InjectBuilder<"use" | "env" | "memory" | "plug">);
 }

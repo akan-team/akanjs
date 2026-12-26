@@ -5,6 +5,7 @@ import { OutsideRefusal } from "../common/outsideRefusal";
 import { isExceptionLike } from "./exception";
 
 // Anything but an `Exception` is generalized: a stack names server paths and a driver message quotes the statement.
+/** @internal */
 export class SignalFailure {
   static readonly message = "Internal Server Error";
   static #detailed: boolean | null = null;

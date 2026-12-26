@@ -19,12 +19,14 @@ import { StoreBootstrap } from "../transforms/storeBootstrap";
 import type { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
+import { CsrDevPaths } from "./csrDevPaths";
 import type { DictionaryLatePart } from "./dictionaryPageLists";
 import { DictionaryRoutes } from "./dictionaryRoutes";
 import { RouteClientBuilder, type RouteClientBuildResult } from "./routeClientBuilder";
 import { RouteHandoffs } from "./routeHandoffs";
 import { RouteModulePreloads, type RouteModulePreloadsInput, type RuntimeChunks } from "./routeModulePreloads";
 import { RoutesManifestArtifactSerializer } from "./routesManifestArtifactSerializer";
+import { StartOpenings } from "./startOpenings";
 
 export interface BuildAllRoutesResult {
   manifest: RoutesManifest;
@@ -53,6 +55,8 @@ export class AllRoutesBuilder {
   #askedByRoute = new Map<string, AskedExports>();
   #serverModulesByRoute = new Map<string, string[]>();
   #externalsByChunkUrl: Record<string, string[]> = {};
+  #lateChunkUrlsByModule: ReadonlyMap<string, string[]> = new Map();
+  #openedModulesByRoute = new Map<string, ReadonlySet<string>>();
   #discovery: ClientEntryDiscovery | null = null;
 
   constructor(app: App, target: BuildTarget) {
@@ -109,6 +113,8 @@ export class AllRoutesBuilder {
       dictionary && delta.clientGraph ? await this.#readDictionaries(delta.clientGraph, delta.lateTexts) : null;
     this.#merged.knownEntries = Array.from(this.#knownSet);
     this.#externalsByChunkUrl = delta.externalsByChunkUrl ?? {};
+    this.#lateChunkUrlsByModule = delta.lateChunkUrlsByModule ?? new Map();
+    if (this.#target.production && delta.clientGraph) await this.#readOpenings(discovery, delta.clientGraph);
 
     const manifest: RoutesManifest = {
       routeIds: this.#routeIds,
@@ -126,6 +132,31 @@ export class AllRoutesBuilder {
       ...dictionaries,
       ...(delta.runtimeReport ? { runtimeReport: delta.runtimeReport } : {}),
     };
+  }
+
+  async #readOpenings(
+    discovery: GraphClientEntryDiscovery,
+    graph: NonNullable<RouteClientBuildResult["clientGraph"]>,
+  ): Promise<void> {
+    const started = Date.now();
+    const openings = new StartOpenings({
+      resolve: (specifier, fromDir) => discovery.resolveImport(specifier, fromDir),
+    });
+    for (const routeId of this.#routeIds) {
+      const loaded = new Set(this.#ssrEntriesByRoute.get(routeId));
+      for (const module of loaded)
+        for (const { path: imported, lazy } of graph.get(module) ?? []) if (!lazy) loaded.add(imported);
+      const openers = [...loaded].filter((module) => graph.get(module)?.some(({ lazy }) => lazy));
+      this.#openedModulesByRoute.set(
+        routeId,
+        await openings.openedBy(this.#askedByRoute.get(routeId) ?? new Map(), openers),
+      );
+    }
+    for (const [file, why] of openings.unread)
+      this.#app.logger.warn(
+        `[route-js] what ${path.relative(this.#app.workspace.workspaceRoot, file)} opens by itself is in no route's number: the file cannot be read (${why})`,
+      );
+    this.#app.verbose(`[build-all] read what each route opens as it starts (${Date.now() - started}ms)`);
   }
 
   async #readDictionaries(
@@ -237,6 +268,20 @@ export class AllRoutesBuilder {
   /** The importmap specifiers each route's own chunks import, once `build` has run. */
   vendorsByRoute(): Map<string, string[]> {
     return RouteModulePreloads.vendorsByRoute(this.#loadedByRoute());
+  }
+
+  openedByRoute(
+    preloads: RouteModulePreloads,
+    runtimeLateChunkUrls: ReadonlyMap<string, string[]>,
+  ): Record<string, string[]> {
+    //? The bundler names an installed package's file by its real path, the discovery by the link it was found through.
+    const late = new Map(
+      [...runtimeLateChunkUrls, ...this.#lateChunkUrlsByModule].map(([module, urls]) => [
+        CsrDevPaths.realpath(module),
+        urls,
+      ]),
+    );
+    return preloads.openedByRoute(this.#openedModulesByRoute, (module) => late.get(CsrDevPaths.realpath(module)) ?? []);
   }
 
   async writeModulePreloads(runtimeChunks: RuntimeChunks): Promise<RouteModulePreloads> {

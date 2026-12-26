@@ -13,7 +13,7 @@ export class RestoreLeftovers {
   static readonly #logs = "(?:-wal|-shm|-journal)?";
   static readonly #time = String.raw`\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z`;
   static readonly #owner = String.raw`[0-9a-f]{8}\.\d+\.[0-9a-z]+-`;
-  //? 4.0.2 and before wrote `.restore-<time>.tmp` and `.pre-restore-<time>.tmp`, which name no owner.
+  //? 4.0.1 and before wrote `.restore-<time>.tmp` and `.pre-restore-<time>.tmp`, which name no owner.
   static readonly #unfinished = new RegExp(
     `^\\.(?:restore-(?:${RestoreLeftovers.#owner})?|pre-restore-)${RestoreLeftovers.#time}\\.tmp(?:\\.old)?${RestoreLeftovers.#logs}$`,
   );

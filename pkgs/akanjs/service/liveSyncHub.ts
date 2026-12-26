@@ -16,6 +16,7 @@ import { LiveRoomLimitError } from "./liveRoomLimitError";
 /** What happened to one document from one room's point of view — never the CRUD verb that caused it. */
 export type LiveOp = "enter" | "update" | "leave";
 
+/** @internal */
 export interface LiveEvent {
   op: LiveOp;
   id: string;

@@ -67,6 +67,7 @@ interface ChatBodyProps extends Omit<
   onUnread: (unread: number) => void;
 }
 
+// eslint-disable-next-line repo/no-physical-direction -- in the launcher's corner, whose side is a physical one
 const panelLayer = "fixed inset-0 sm:inset-auto sm:right-4 sm:bottom-4";
 //? Full screen on a phone, the panel lies under the status bar and the home indicator, so it keeps clear of both, and
 //? in an app its box ends where the page's does, so the keyboard ride measures the composer against it.

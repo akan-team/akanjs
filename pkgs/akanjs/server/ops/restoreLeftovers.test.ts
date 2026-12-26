@@ -122,7 +122,7 @@ describe("what a restore leaves", () => {
     expect(beside(live)).toEqual([]);
   });
 
-  test("clears what 4.0.2 left, but nothing a running restore may own and no file of another name", async () => {
+  test("clears what 4.0.1 left, but nothing a running restore may own and no file of another name", async () => {
     const live = liveDatabase();
     const exited = Bun.spawn([process.execPath, "--version"], { stdout: "ignore" });
     await exited.exited;

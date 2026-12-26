@@ -477,7 +477,7 @@ describe("ApplicationScript", () => {
       outputDir: "dist/apps/demo",
       artifactDir: "dist/apps/demo/.akan/artifact",
       environment: "main",
-      routeJs: [{ routeId: "/:lang", files: 1, rawBytes: 27, brotliBytes: 9 }],
+      routeJs: [{ routeId: "/:lang", files: 1, rawBytes: 27, brotliBytes: 9, opened: { files: 0, brotliBytes: 0 } }],
       routeJsWarnings: [warning],
     }));
     const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);
@@ -1162,7 +1162,7 @@ describe("ApplicationRunner", () => {
 
     expect(spawn).not.toHaveBeenCalled();
     expect(printed).toHaveBeenCalledWith(
-      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts.",
+      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts, and one that draws a component beside that component, as <Component>.ui.test.tsx.",
     );
   });
 

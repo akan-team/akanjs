@@ -17,6 +17,7 @@ export interface ScheduledJob {
   skipReason?: string;
 }
 
+/** @internal */
 export class ScheduleResolver {
   static readonly #clockTypes = new Set<InternalInfo["type"]>(["cron", "interval", "timeout"]);
   static #holdsClockJobs = false;

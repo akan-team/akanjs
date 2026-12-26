@@ -48,7 +48,9 @@ const blurOnEscape =
 
 const LeadingIcon = ({ icon, className }: { icon: ReactNode; className?: string }) => {
   if (!icon) return null;
-  return <div className={cn("absolute inset-y-0 left-4 z-10 flex items-center justify-center", className)}>{icon}</div>;
+  return (
+    <div className={cn("absolute inset-y-0 inset-s-4 z-10 flex items-center justify-center", className)}>{icon}</div>
+  );
 };
 
 export type InputStyleType = "bordered" | "borderless" | "underline";
@@ -292,13 +294,13 @@ const DefaultPassword = ({
           className={cn(
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             styleTypeClassOf(inputStyleType),
             statusClass,
             inputClassName,
           )}
         />
-        <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center">
+        <div className="absolute inset-e-2 top-1/2 flex -translate-y-1/2 items-center justify-center">
           <button
             type="button"
             aria-label={l("base.showPassword")}
@@ -381,7 +383,7 @@ const DefaultEmail = ({
           }}
           className={cn(
             "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             inputType,
             statusClass,
             inputClassName,
@@ -511,7 +513,7 @@ const DefaultNumber = ({
           className={cn(
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             statusClass,
             inputClassName,
           )}

@@ -7,7 +7,9 @@ import { LibUpdate, type LibUpdateResult } from "@akanjs/devkit/library/libUpdat
 import { FileSys } from "@akanjs/devkit/util/fileSys";
 import { compareSemver } from "@akanjs/devkit/util/semver";
 import { LibSource, type LibSourceOrigin, type LibSourceStamp } from "@akanjs/devkit/workspace/libSource";
+import { LibInfo } from "@akanjs/devkit/workspace/scanInfo";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
+import { VerifyScope } from "../verify/verifyScope";
 
 interface LibraryCopy extends LibSourceOrigin {
   dir: string;
@@ -75,7 +77,9 @@ export class LibraryRunner extends runner("library") {
     }
     if (await workspace.exists(LibraryRunner.#cloneDir)) await workspace.removeDir(LibraryRunner.#cloneDir);
     await workspace.spawn("git", ["clone", "--depth", "1", ...branch, repository, LibraryRunner.#cloneDir]);
-    const sha = (await workspace.spawn("git", ["-C", LibraryRunner.#cloneDir, "rev-parse", "HEAD"])).trim();
+    const sha = (
+      await workspace.spawn("git", [`--git-dir=${LibraryRunner.#cloneDir}/.git`, "rev-parse", "HEAD"])
+    ).trim();
     return { origin: repository, sha, ...(version && branch.length ? { version } : {}) };
   }
 
@@ -292,17 +296,21 @@ export class LibraryRunner extends runner("library") {
     );
   }
 
-  /** The libraries of an older release than `akanVersion`, each with its own. */
+  /** The libraries of an older release than `akanVersion`, each with its own and behind those it imports. */
   async librariesBehind(workspace: Workspace, akanVersion: string) {
     const releases = new LibReleases(workspace, LibraryRunner.libraryRepository);
+    const libs = await workspace.getLibs();
     const behind: { name: string; version: string }[] = [];
-    for (const name of await workspace.getLibs()) {
+    for (const name of libs) {
       const stamp = await new LibSource(LibExecutor.from(workspace, name)).read();
       if (!stamp || !LibraryRunner.#isFromAkan(stamp)) continue;
       const version = stamp.version ?? (await releases.stamped(stamp))?.version;
       if (version && compareSemver(akanVersion, version) > 0) behind.push({ name, version });
     }
-    return behind;
+    if (behind.length < 2) return behind;
+    const imports = await VerifyScope.libDepsIn(workspace.workspaceRoot, { apps: [], libs, pkgs: [] });
+    const order = LibInfo.orderOf(new Map(libs.map((name) => [name, imports.get(`libs/${name}`) ?? []])));
+    return behind.toSorted((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   }
 
   async commitLibrary(lib: Lib) {

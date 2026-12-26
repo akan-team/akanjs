@@ -20,7 +20,7 @@ export class Res implements InternalArg {
   }
 }
 
-/** Whatever the account middleware resolved for this call, or `null` for an anonymous one. */
+/** @internal Whatever the account middleware resolved for this call, or `null` for an anonymous one. */
 export class CallerAccount implements InternalArg<unknown> {
   getArg(context: SignalContext): unknown {
     return context.get("account") ?? null;
