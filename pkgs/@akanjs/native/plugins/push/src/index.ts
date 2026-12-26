@@ -22,8 +22,9 @@ export interface PushToken {
   provider: PushProvider;
   platform: "ios" | "android" | "macos" | "windows" | "linux";
   /**
-   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`. The server keeps it with the
-   * token and sends a push as it always was to a device that does not name what it asks for.
+   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`, and `answers` when it tells the
+   * server of a pressed one itself. The server keeps it with the token and sends a push as it always was to a device that
+   * does not name what it asks for.
    */
   draws?: string[];
 }
@@ -37,6 +38,10 @@ export interface PushButton {
   title: PushButtonTitle;
   /** Asks for a text first. A browser has no field for one: there the button only opens the app. */
   input?: boolean;
+  /** Answers on a locked phone. Without it the person unlocks first, because the button acts as that person. */
+  locked?: boolean;
+  /** Opens the app and arrives as "action", though the server takes the other buttons while the app is closed. */
+  opens?: boolean;
 }
 
 /** By the name a push asks for. Android shows three buttons at most, and a browser two. */
@@ -47,11 +52,21 @@ export interface PushDrawnButton {
   id: string;
   title: string;
   input?: boolean;
+  locked?: boolean;
+  opens?: boolean;
 }
 
 export interface PushDrawnSet {
   name: string;
   buttons: PushDrawnButton[];
+}
+
+/** Where the device tells a pressed button while the app is closed. */
+export interface PushAnswers {
+  /** The server's address for them, which takes `{ ticket, button, text }` with the ticket the push brought. */
+  url: string;
+  /** What the notification says in front of an answer that could not be delivered: "Not sent". */
+  notSent: string;
 }
 
 /** Whose messages a desktop app fetches, and where. */
@@ -102,7 +117,7 @@ export interface PushNativeApi {
   checkPermission(): Promise<{ display: PushPermissionState }>;
   /** Asks for permission to show notifications (Android 13+ and iOS; granted earlier on older Android). */
   requestPermission(): Promise<{ display: PushPermissionState }>;
-  register(args?: { buttons?: PushDrawnSet[] }): Promise<PushToken>;
+  register(args?: { buttons?: PushDrawnSet[]; answers?: PushAnswers }): Promise<PushToken>;
   /**
    * Stops pushes to this installation (APNs unregister; FCM deletes the token) and forgets who wrote, which the system
    * keeps for `push.ios.senderPhoto` and `push.android.senderPhoto`: call it when a person signs out of such an app.
@@ -122,6 +137,8 @@ export interface PushRegisterOptions {
    * Left out, the ones registered before stay. An app from before this option takes none, and its token says so.
    */
   buttons?: PushButtons;
+  /** With `buttons`: a push that brings a ticket has them answered here, without opening the app. */
+  answers?: PushAnswers;
 }
 
 export interface PushApi extends Omit<PushNativeApi, "register"> {
@@ -141,7 +158,7 @@ export interface PushEvents {
   /**
    * The user tapped a push or one of its buttons, which counts only in a notification the app drew. The tap that launched
    * the app is kept until the first listener, and each tap arrives once. Its data is input, like a link's: a page it
-   * opens checks what it may do.
+   * opens checks what it may do. A button answered without the app (`answers`) does not arrive here.
    */
   action: PushAction;
   /**
@@ -171,7 +188,10 @@ export const push = Object.freeze({
   ...native,
   register: async (args?: PushRegisterOptions, options: CallOptions = {}) =>
     await native.register(
-      args?.buttons && { buttons: pushDrawnSets(args.buttons, document.documentElement.lang) },
+      args?.buttons && {
+        buttons: pushDrawnSets(args.buttons, document.documentElement.lang),
+        ...(args.answers ? { answers: args.answers } : {}),
+      },
       options,
     ),
 }) as Plugin<PushApi, PushEvents>;

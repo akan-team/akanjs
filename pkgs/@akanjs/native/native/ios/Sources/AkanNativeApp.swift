@@ -256,6 +256,8 @@ final class AkanNativeNotifications: NSObject, UNUserNotificationCenterDelegate 
     private var handlers: [String: Handler] = [:]
     private var owners: [String: ObjectIdentifier] = [:]
     private var pending: [UNNotificationResponse] = []
+    /// Set at launch by the push plugin, for a button that needs no page: false leaves the response to the pages.
+    var away: ((UNNotificationResponse, @escaping () -> Void) -> Bool)?
 
     /// Registers (or replaces) a plugin's handler and hands it the taps it claims that were kept.
     /// `owner`: the window (AkanNativePluginContext.owner); the handler goes when it ends.
@@ -298,6 +300,7 @@ final class AkanNativeNotifications: NSObject, UNUserNotificationCenterDelegate 
         let box = UncheckedBox((response, completionHandler))
         Self.onMain {
             let (response, done) = box.value
+            if self.away?(response, done) == true { return AkanNativeLog.info("notification \(response.actionIdentifier): answered without a page") }
             let claimed = self.handlers.first { $0.value.claims(response.notification.request) }
             let taken = claimed?.value.didReceive(response) == true
             AkanNativeLog.info("notification \(response.actionIdentifier): \(response.notification.request.identifier) → \(claimed?.key ?? "no plugin"), \(taken ? "delivered" : "kept for the page")")
