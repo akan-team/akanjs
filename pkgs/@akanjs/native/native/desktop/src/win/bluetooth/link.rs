@@ -2,10 +2,12 @@
 //! once its `Device` is gone.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use windows::core::{Error, Ref, Result as WinResult, GUID, HRESULT, HSTRING};
+use windows::core::{Error, Ref, Result as WinResult, BOOL, GUID, HRESULT, HSTRING};
 use windows::Devices::Bluetooth::GenericAttributeProfile::{
   GattCharacteristic, GattCharacteristicProperties, GattClientCharacteristicConfigurationDescriptorValue, GattCommunicationStatus, GattDeviceService, GattSession, GattSessionStatus,
   GattSessionStatusChangedEventArgs, GattValueChangedEventArgs, GattWriteOption,
@@ -15,7 +17,11 @@ use windows::Devices::Enumeration::{DeviceInformation, DevicePairingKinds, Devic
 use windows::Foundation::{IReference, TypedEventHandler};
 use windows::Security::Cryptography::CryptographicBuffer;
 use windows::Storage::Streams::{DataWriter, IBuffer};
-use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDOK, MB_ICONQUESTION, MB_OK, MB_OKCANCEL, MB_SETFOREGROUND, MB_TASKMODAL};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::WindowsAndMessaging::{
+  EnumThreadWindows, IsWindowVisible, MessageBoxW, PostMessageW, IDOK, MB_ICONQUESTION, MB_OK, MB_OKCANCEL, MB_SETFOREGROUND, MB_TASKMODAL, MESSAGEBOX_STYLE, WM_CLOSE,
+};
 
 use super::{answer, done, found, own_name, uuid_of, with_radio, with_turn};
 use crate::bluetooth_calls::{self as calls, Asked, Offer, LOST, NOT_PAIRED, OUT_OF_REACH};
@@ -82,6 +88,8 @@ impl Drop for Link {
 const GENERIC_ACCESS: GUID = GUID::from_u128(0x0000_1800_0000_1000_8000_0080_5f9b_34fb);
 /// How long a device that does not answer is left alone.
 const AGAIN: Duration = Duration::from_secs(1);
+/// How long the person may think about a pairing: as long as BlueZ waits for the desktop.
+const PATIENCE: Duration = Duration::from_secs(60);
 const RO_E_CLOSED: HRESULT = HRESULT(0x8000_0013_u32 as i32);
 const E_ACCESSDENIED: HRESULT = HRESULT(0x8007_0005_u32 as i32);
 /// E_BLUETOOTH_ATT_…: the lowest byte is the error the device answered.
@@ -395,12 +403,19 @@ impl Link {
     let custom = pairing.Custom().map_err(told)?;
     let name = self.device.Name().map(|name| name.to_string_lossy()).unwrap_or_default();
     let app = with_radio(|radio| radio.app.clone());
-    let asked = move |_: Ref<_>, request: Ref<DevicePairingRequestedEventArgs>| request.as_ref().map_or(Ok(()), |request| ask_person(&app, &name, request));
+    let shown = Arc::new(PairingBox::default());
+    let (asking, late) = (shown.clone(), shown.clone());
+    let asked = move |_: Ref<_>, request: Ref<DevicePairingRequestedEventArgs>| request.as_ref().map_or(Ok(()), |request| ask_person(&asking, &app, &name, request));
     let handler = custom.PairingRequested(&TypedEventHandler::new(asked)).map_err(told)?;
+    let _ = super::start_thread(move || {
+      std::thread::sleep(PATIENCE);
+      late.end();
+    });
     let kinds = DevicePairingKinds::ConfirmOnly | DevicePairingKinds::ConfirmPinMatch | DevicePairingKinds::DisplayPin;
     // The least that lets the device give a protected value; Windows takes more where the device has it.
     let status = custom.PairWithProtectionLevelAsync(kinds, DevicePairingProtectionLevel::Encryption).and_then(|asked| asked.join()?.Status()).map_err(told);
     let _ = custom.RemovePairingRequested(handler);
+    shown.end();
     pairing_answer(status?)
   }
 }
@@ -430,21 +445,61 @@ fn question(name: &str, pin: &str) -> String {
   if pin.is_empty() { format!("Pair with {name}?") } else { format!("Pair with {name}?\n\n{pin}") }
 }
 
-fn ask_person(app: &str, name: &str, request: &DevicePairingRequestedEventArgs) -> WinResult<()> {
+/// The box of one pairing. It leaves the screen with the pairing, whoever ended that.
+#[derive(Default)]
+struct PairingBox {
+  over: AtomicBool,
+  /// The thread whose box stands, 0 for none.
+  thread: AtomicU32,
+}
+
+impl PairingBox {
+  /// Whether the person said yes.
+  fn show(&self, app: &str, text: &str, buttons: MESSAGEBOX_STYLE) -> bool {
+    self.thread.store(unsafe { GetCurrentThreadId() }, Ordering::SeqCst);
+    let ask = || unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(app), buttons | MB_SETFOREGROUND | MB_TASKMODAL) };
+    let yes = !self.over.load(Ordering::SeqCst) && ask() == IDOK;
+    self.thread.store(0, Ordering::SeqCst);
+    yes
+  }
+
+  fn end(&self) {
+    unsafe extern "system" fn close(window: HWND, _: LPARAM) -> BOOL {
+      unsafe {
+        if IsWindowVisible(window).as_bool() {
+          let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+      }
+      true.into()
+    }
+    self.over.store(true, Ordering::SeqCst);
+    // Again and again: the box may be on its way to the screen.
+    loop {
+      let thread = self.thread.load(Ordering::SeqCst);
+      if thread == 0 {
+        return;
+      }
+      let _ = unsafe { EnumThreadWindows(thread, Some(close), LPARAM(0)) };
+      std::thread::sleep(Duration::from_millis(50));
+    }
+  }
+}
+
+fn ask_person(shown: &Arc<PairingBox>, app: &str, name: &str, request: &DevicePairingRequestedEventArgs) -> WinResult<()> {
   if crate::unattended() {
     return Ok(());
   }
-  let (caption, text) = (HSTRING::from(app), HSTRING::from(question(name, &request.Pin().map(|pin| pin.to_string_lossy()).unwrap_or_default())));
-  let show = move |buttons| unsafe { MessageBoxW(None, &text, &caption, buttons | MB_SETFOREGROUND | MB_TASKMODAL) };
+  let text = question(name, &request.Pin().map(|pin| pin.to_string_lossy()).unwrap_or_default());
   // The person types this number on the device while the box stands.
   if request.PairingKind()? == DevicePairingKinds::DisplayPin {
+    let (shown, app) = (shown.clone(), app.to_string());
     let _ = super::start_thread(move || {
-      show(MB_OK);
+      shown.show(&app, &text, MB_OK);
     });
     return request.Accept();
   }
   let deferral = request.GetDeferral()?;
-  if show(MB_OKCANCEL | MB_ICONQUESTION) == IDOK {
+  if shown.show(app, &text, MB_OKCANCEL | MB_ICONQUESTION) {
     request.Accept()?;
   }
   deferral.Complete()
@@ -489,6 +544,18 @@ mod tests {
     assert_eq!(pairing_answer(DevicePairingResultStatus::Failed), Err("NOT_FOUND: Windows did not pair the device (19)".into()));
     assert_eq!(question("Strap", "123456"), "Pair with Strap?\n\n123456");
     assert_eq!(question("Bluetooth c0:98:e5:49:00:01", ""), "Pair with this device?");
+  }
+
+  #[test]
+  fn a_question_leaves_the_screen_with_its_pairing() {
+    let shown = Arc::new(PairingBox::default());
+    let asking = shown.clone();
+    let asked = std::thread::spawn(move || asking.show("Akan", "Pair with Strap?", MB_OKCANCEL));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!asked.is_finished());
+    shown.end();
+    assert!(!asked.join().unwrap());
+    assert!(!shown.show("Akan", "One that comes too late", MB_OKCANCEL));
   }
 
   #[test]
