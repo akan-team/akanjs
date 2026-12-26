@@ -406,4 +406,34 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "link", to: "/d" },
     ],
   },
+  "a kept tab pressed after two backs, before the browser has made the first": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "none", cache: true },
+      { name: "c", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/a" },
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 0, does: "back" },
+      { after: 1, does: "push", to: "/b" },
+    ],
+  },
+  "an address written while a page pressed over waits for the back to land": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "c", transition: "stack", sends: { by: "guard", how: "redirect", to: "/d", ms: 307 } },
+      { name: "d", transition: "stack" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: 340, does: "push", to: "/e" },
+      { after: "rest", does: "back" },
+      { after: 0, does: "link", to: "/e" },
+      { after: 1, does: "shallow", query: "q=2" },
+    ],
+  },
 };

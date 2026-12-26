@@ -1,5 +1,6 @@
 import { type History, isRedirectMove, type Location, type RouteOptions } from "akanjs/client";
 import { LaidUnder } from "../client/laidUnder";
+import { BrowserEntry } from "./browserEntry";
 import { isSamePath } from "./csrLanding";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { makeWaiting } from "./csrWaiting";
@@ -7,31 +8,35 @@ import { RouteRun } from "./RouteRun";
 import type { CsrRefs } from "./useCsrRefs";
 
 interface LeaveOption {
+  history: { readonly current: History };
   /** Its place in the stack, which may hold a kept page twice. */
   idx: number;
   /** The page the back takes off the screen. */
   page: Location;
   to: Location | undefined;
-  /** The browser stands on another entry than the stack: one written now would be the wrong one. */
-  isSplit?: boolean;
+  /** The browser's own back, which has moved its entry before the page slides away. */
+  isAhead?: boolean;
 }
 
 /** A back on its way, the app's or the browser's own, from the press until the stack and the browser have both landed. */
 export class CsrLeave {
   readonly #refs: CsrRefs;
+  readonly #history: LeaveOption["history"];
   readonly #idx: number;
   readonly #page: Location;
   readonly #to: Location | undefined;
-  isSplit: boolean;
+  isAhead: boolean;
   readonly landed: Promise<void>;
   #land: () => void = () => undefined;
+  #write: () => void = () => undefined;
 
-  private constructor(refs: CsrRefs, { idx, page, to, isSplit = false }: LeaveOption) {
+  private constructor(refs: CsrRefs, { history, idx, page, to, isAhead = false }: LeaveOption) {
     this.#refs = refs;
+    this.#history = history;
     this.#idx = idx;
     this.#page = page;
     this.#to = to;
-    this.isSplit = isSplit;
+    this.isAhead = isAhead;
     this.landed = new Promise((resolve) => (this.#land = resolve));
   }
 
@@ -41,11 +46,23 @@ export class CsrLeave {
     return leave;
   }
 
+  /** The browser stands on another entry than the stack: one written now would be the wrong one. */
+  get isSplit(): boolean {
+    return this.isAhead || !BrowserEntry.isOnTop(this.#history.current);
+  }
+
+  /** Has the page under it write its address once the browser stands on its entry. */
+  write(write: () => void): Promise<void> {
+    this.#write = write;
+    return this.landed;
+  }
+
   /** Makes what waited for it. */
   end() {
     this.#land();
     if (this.#refs.leave.current !== this) return;
     this.#refs.leave.current = null;
+    this.#write();
     const { pendingNavigation, waitingNavigation } = this.#refs;
     //? A page that rewrote its address as it left is not drawn again, which would have ended that move.
     if (!pendingNavigation.current && !waitingNavigation.current) CsrPendingNavigation.end();
