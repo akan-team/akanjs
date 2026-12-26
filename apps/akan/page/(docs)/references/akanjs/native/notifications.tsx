@@ -254,8 +254,12 @@ if (display === "granted")
               ),
             }),
             l.trans({
-              en: "`buttons` takes up to three, also a set you made for pushes. Each opens the app, and `input: true` lets the person type first. With buttons, Windows takes about 1 KB of `data`.",
-              ko: "`buttons`에는 세 개까지 적으며, 푸시에 쓰는 묶음을 그대로 넣어도 됩니다. 모두 앱을 열고, `input: true`면 먼저 글을 입력받습니다. 버튼이 있으면 Windows에서는 `data`를 1KB쯤만 담습니다.",
+              en: "`buttons` takes up to three, also a set you made for pushes. Each opens the app, and `input: true` lets the person type first.",
+              ko: "`buttons`에는 세 개까지 적으며, 푸시에 쓰는 묶음을 그대로 넣어도 됩니다. 모두 앱을 열고, `input: true`면 먼저 글을 입력받습니다.",
+            }),
+            l.trans({
+              en: "Windows takes about 4 KB of `data`, or 1 KB with buttons, and refuses more. A long text is cut there to fit.",
+              ko: "Windows는 `data`를 4KB쯤, 버튼이 있으면 1KB쯤 받고 더 크면 거절합니다. 긴 글은 들어갈 만큼만 보여 줍니다.",
             }),
             l.trans({
               en: "Android may bring a repeating one late, by up to three quarters of its interval. Windows keeps the next 32 of a repeating one, so the app has to be opened now and then.",

@@ -66,6 +66,7 @@ if ($setup.ExitCode -ne 0) { throw "the setup program exited with $($setup.ExitC
     await this.step("what a click finds in the registry", () => this.#registered());
     await this.notifications();
     await this.step("a reminder too long for Windows, and one after it", () => this.#tooLong());
+    await this.step("how much Windows takes", () => this.#limit());
     await this.step("uninstall", () => this.#uninstall());
   }
 
@@ -99,18 +100,37 @@ try { @($manager::CreateToastNotifier('${WindowsAppRun.app.id}').GetScheduledToa
     );
   }
 
-  /** Whether Windows holds 1 or 33 of them tells if it refuses a text of 20 KB. */
   async #tooLong(): Promise<void> {
     const at = Date.now() + 3_600_000;
     await this.schedule([
-      { id: 18, title: "Too long", body: "long ".repeat(4_000), at, every: "day" },
+      { id: 18, title: "Too long\uffff", body: "긴 글 ".repeat(4_000), at, every: "day" },
       { id: 19, title: "After it", at: at + 60_000 },
     ]);
     const held = await this.#held();
-    console.info(`   ${held} deliveries held by Windows`);
     await this.page.ask("local-notifications", "cancel", { ids: [18, 19] });
-    WindowsAppRun.expect("whether Windows holds the one after it", held % 32 === 1, true);
+    WindowsAppRun.expect("what Windows holds of both", held, 33);
     WindowsAppRun.expect("what it holds once they are cancelled", await this.#held(), 0);
+  }
+
+  /** The limit the app cuts texts at (notify_toast.rs MOST) is Microsoft's word: this says where Windows itself stops. */
+  async #limit(): Promise<void> {
+    const taken = await this.desk
+      .powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$scheduled = [Windows.UI.Notifications.ScheduledToastNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$xml = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+$notifier = $manager::CreateToastNotifier('${WindowsAppRun.app.id}')
+$said = foreach ($letter in 0x61, 0xAE00) {
+  foreach ($size in 1500, 4900, 5000, 5200, 10500, 20000) {
+    $doc = $xml::new()
+    $doc.LoadXml("<toast><visual><binding template='ToastGeneric'><text>" + ([string][char]$letter * ($size - 88)) + "</text></binding></visual></toast>")
+    $toast = $scheduled::new($doc, [DateTimeOffset]::Now.AddHours(1))
+    try { $notifier.AddToSchedule($toast); $notifier.RemoveFromSchedule($toast); "$size of U+$($letter.ToString('X4')) yes" }
+    catch { "$size of U+$($letter.ToString('X4')) no ($($_.Exception.Message.Trim()))" }
+  }
+}
+$said -join '; '`);
+    console.info(`   characters Windows takes: ${taken}`);
+    WindowsAppRun.expect("whether it takes 4,900", taken.startsWith("1500 of U+0061 yes; 4900 of U+0061 yes"), true);
   }
 
   async #uninstall(): Promise<void> {
