@@ -6,7 +6,7 @@ import * as User from "./User.Util";
 const refuse = () => {
   throw new Err("user.error.accountIdAlreadyExists");
 };
-const refused = "AccountId already exists";
+const refused = "This account ID already exists";
 
 const editors = [
   {
@@ -43,15 +43,14 @@ const userId = "0123456789abcdef01234567";
 const open = async (node: (typeof editors)[number]["show"], action = "", answer: unknown = true) => {
   const screen = await mount(node, { state: { user: { id: userId } }, answers: { [action]: answer } });
   const field = () => screen.byRole("textbox");
-  //? The three buttons are icons with no name: edit alone, then save beside cancel.
-  const buttons = () => screen.allByRole("button", "");
+  const button = (name: "Edit" | "Save" | "Cancel") => screen.byRole("button", name);
   return {
     screen,
     field,
-    buttons,
-    edit: async () => await screen.press(buttons()[0]),
-    save: async () => await screen.press(buttons()[0]),
-    cancel: async () => await screen.press(buttons()[1]),
+    button,
+    edit: async () => await screen.press(button("Edit")),
+    save: async () => await screen.press(button("Save")),
+    cancel: async () => await screen.press(button("Cancel")),
     type: async (text: string) => await screen.type(field(), text),
   };
 };
@@ -60,13 +59,13 @@ for (const { name, action, typed, show, before, after, done } of editors)
   describe(`User.Util.${name}`, () => {
     test("a refused save leaves the field open with what was typed, says why, and can be tried again", async () => {
       let answer: () => unknown = refuse;
-      const { screen, field, buttons, edit, save, type } = await open(show, action, () => answer());
+      const { screen, field, button, edit, save, type } = await open(show, action, () => answer());
       await edit();
       await type(typed);
       await save();
 
       expect(field()).toMatchObject({ value: typed, disabled: false });
-      expect(buttons()[1]).toHaveProperty("disabled", false);
+      expect(button("Cancel")).toHaveProperty("disabled", false);
       expect(screen.messages()).toEqual([refused]);
 
       answer = () => true;
@@ -81,12 +80,12 @@ for (const { name, action, typed, show, before, after, done } of editors)
 
     test("Enter saves as the button does, and waits for the answer", async () => {
       const held = Promise.withResolvers<boolean>();
-      const { screen, field, buttons, edit, type } = await open(show, action, () => held.promise);
+      const { screen, field, button, edit, type } = await open(show, action, () => held.promise);
       await edit();
       await type(typed);
       await screen.key(field(), "Enter");
       expect(field()).toMatchObject({ value: typed, disabled: true });
-      expect(buttons().map((button) => button.matches(":disabled"))).toEqual([true, true]);
+      for (const name of ["Save", "Cancel"] as const) expect(button(name)).toHaveProperty("disabled", true);
 
       held.reject(new Err("user.error.accountIdAlreadyExists"));
       await screen.settle();
@@ -111,8 +110,8 @@ for (const { name, action, typed, show, before, after, done } of editors)
   });
 
 test("an account with no phone number yet opens an empty field, which cannot be saved", async () => {
-  const { field, buttons, edit } = await open(<User.SetPhoneByAdmin phone={null} />);
+  const { field, button, edit } = await open(<User.SetPhoneByAdmin phone={null} />);
   await edit();
   expect(field()).toHaveProperty("value", "");
-  expect(buttons()[0]).toHaveProperty("disabled", true);
+  expect(button("Save")).toHaveProperty("disabled", true);
 });
