@@ -39,7 +39,11 @@ export interface ExecuteResult {
    * foreign key actions (the difference of sqlite3_total_changes()); 0 for other statements.
    */
   changes: number;
-  /** sqlite3_last_insert_rowid() of the connection after the statement: the rowid of the most recent successful INSERT, 0 if none. */
+  /**
+   * sqlite3_last_insert_rowid() of the connection after the statement: the rowid of the most recent successful INSERT, 0 if
+   * none. Android writes a row of its own into a new file (android_metadata), so it is 1 there before the app's first INSERT.
+   * On Android 10 a VACUUM changes it, as SQLite 3.22 does.
+   */
   lastInsertId: number;
 }
 
@@ -51,8 +55,16 @@ export interface QueryResult<T extends SqlRow = SqlRow> {
 
 /**
  * SQLite databases in the app's data folder, with the SQLite that ships with the OS: libsqlite3 on
- * iOS, android.database.sqlite on Android, bun:sqlite on desktop. Not available on the web.
+ * iOS, android.database.sqlite on Android 10 and later, bun:sqlite on desktop. Not available on the web.
  *
+ * - The OS decides which SQL there is. Android's SQLite is 3.22 on Android 10, 3.28 on 11, 3.32 on 12
+ *   and 13, 3.39 or 3.42 on 14, 3.44 on 15 and 3.50 on 16 (36.1)
+ *   (https://developer.android.com/reference/android/database/sqlite/package-summary): upsert needs
+ *   3.24, window functions and RENAME COLUMN 3.25, DROP COLUMN and RETURNING 3.35, the JSON functions on
+ *   every Android 3.38. `SELECT sqlite_version()` tells, and SQL the version lacks is refused with INVALID_ARGS
+ *   as any other syntax error.
+ * - Android 10 to 14 return at most 64 MB from one query, and refuse more with INVALID_ARGS: read big
+ *   results in parts (LIMIT, substr()). A row bigger than Android's usual 2 MB is fine.
  * - Files: `<name>` in Library/Application Support/databases (iOS), the app's databases folder
  *   (Android, Context.getDatabasePath), `<app data>/databases` (desktop). Kept until the app is
  *   removed.

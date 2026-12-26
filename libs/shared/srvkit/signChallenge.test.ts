@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHmac, hkdfSync } from "node:crypto";
 import { hashToken } from "@libs/util/srvkit";
 import { type Dayjs, dayjs } from "akanjs/base";
 import type { CacheDatabase } from "akanjs/document";
@@ -109,6 +110,46 @@ describe("SignChallenge departures", () => {
     SignChallenge.configureLeaveRecord({ hashKey: "server-secret", days: 365 });
     await expect(challenge.assertResignable("Ann@example.com", 30)).rejects.toThrow(refused);
     await expect(challenge.assertResignable("Ann@example.com", 2)).resolves.toBeUndefined();
+  });
+
+  test("written under another name of the key, or as the address was typed, are still held back, and written anew", async () => {
+    const key = Buffer.from(hkdfSync("sha256", "server-secret", "", "signChallenge/leftAt", 32));
+    const typed = "Ann.Lee@example.com";
+    const before = dayjs().subtract(3, "day").valueOf();
+    const keyedOf = (text: string) => createHmac("sha256", key).update(text).digest("hex");
+    SignChallenge.configureLeaveRecord({ hashKey: "server-secret", days: 365 });
+    for (const [written, returning] of [
+      [keyedOf(typed), typed],
+      [keyedOf("ann.lee@example.com"), "Ann.Lee+2@example.com"],
+      [keyedOf(phone), phone],
+      [hashToken(typed), typed],
+      [hashToken("ann.lee@example.com"), "Ann.Lee+2@example.com"],
+    ] as const) {
+      const challenge = challengeOf();
+      challenge.store.set(`leftAt:${written}`, before);
+      await expect(challenge.assertResignable(returning, 30)).rejects.toThrow(refused);
+      await expect(challenge.assertResignable(returning, 2)).resolves.toBeUndefined();
+      await challenge.recordLeave([returning]);
+      expect(challenge.store.size).toBe(2);
+      expect(challenge.store.get(`leftAt:${written}`)).toBe(before);
+    }
+  });
+
+  test("are shortened or forgotten under every name they were written under", async () => {
+    const key = Buffer.from(hkdfSync("sha256", "server-secret", "", "signChallenge/leftAt", 32));
+    const olderHash = createHmac("sha256", key).update(phone).digest("hex");
+    SignChallenge.configureLeaveRecord({ hashKey: "server-secret", days: 365 });
+    const challenge = challengeOf();
+    challenge.store.set(`leftAt:${olderHash}`, dayjs().subtract(100, "day").valueOf());
+    await challenge.recordLeave([phone], dayjs().subtract(10, "day"));
+    await challenge.trimLeaveRecord([phone], 90);
+    expect(challenge.store.has(`leftAt:${olderHash}`)).toBe(false);
+    await expect(challenge.assertResignable(phone, 300)).rejects.toThrow(refused);
+    const [endsAt] = challenge.endsAt.values();
+    expect(endsAt?.diff(dayjs(), "day")).toBeWithin(79, 81);
+    await challenge.trimLeaveRecord([phone], 0);
+    expect(challenge.store.size).toBe(0);
+    await expect(challenge.assertResignable(phone, 300)).resolves.toBeUndefined();
   });
 
   test("hold a mailbox back under each of its addresses", async () => {

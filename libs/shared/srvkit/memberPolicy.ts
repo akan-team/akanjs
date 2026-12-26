@@ -18,6 +18,7 @@ export interface MemberPolicyRules {
 }
 
 let rules: MemberPolicyRules = {};
+let memberSso: readonly SsoType[] | null = null;
 
 /** Called from an app's `lib/option.ts`. Without it everyone may sign up, with every provider the app configured. */
 export const setMemberPolicy = (next: MemberPolicyRules) => {
@@ -32,7 +33,12 @@ export class MemberPolicy {
     if (rules.canSignup && !(await rules.canSignup({ accountId, phone, ssoType })))
       throw new Err("user.error.signupNotAllowed", {}, { statusCode: 403 });
   }
+  /** The providers `signup.memberSso` names; `null` leaves them all to `canSso`. */
+  static limitSso(ssoTypes: readonly SsoType[] | null) {
+    memberSso = ssoTypes;
+  }
   static async admitsSso(ssoType: SsoType) {
+    if (memberSso && !memberSso.includes(ssoType)) return false;
     return !rules.canSso || (await rules.canSso(ssoType));
   }
   static async assertSso(ssoType: SsoType) {

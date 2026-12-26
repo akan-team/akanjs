@@ -7,6 +7,12 @@ export interface Contact {
     id: string;
     name: null | string;
     phones: ContactPhone[];
+    emails?: ContactEmail[];
+}
+
+export interface ContactEmail {
+    address: string;
+    label: null | string;
 }
 
 export interface ContactPhone {
@@ -30,6 +36,7 @@ export interface GetContactsOptions {
     projection?: {
         name?: boolean;
         phones?: boolean;
+        emails?: boolean;
     };
 }
 

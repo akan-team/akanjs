@@ -308,7 +308,8 @@ export class FetchClient {
   #makeRequestHeaders(option?: FetchPolicy): Record<string, string> {
     const visitor = this.#forwardedVisitor(option);
     if (this.#clientIp) visitor["x-real-ip"] = this.#clientIp;
-    return { ...this.#makeAuthHeaders(option), ...visitor, ...HttpClient.callerHeaders(this.#ownOrigin(option)) };
+    const caller = HttpClient.callerHeaders(this.#ownOrigin(option), option?.origin ?? this.origin);
+    return { ...this.#makeAuthHeaders(option), ...visitor, ...caller };
   }
   #forwardedVisitor(option?: FetchPolicy): Record<string, string> {
     if (!this.#forwardsVisitor(option)) return {};
@@ -444,7 +445,7 @@ export class FetchClient {
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
             timeout: option?.timeout ?? endpoint.timeout,
             declaredTimeout: endpoint.timeout,
-            retry: namesCaller(headers, this.#ownOrigin(option)) ? option?.retry : false,
+            retry: namesCaller(headers, !this.#foreign && this.#ownOrigin(option)) ? option?.retry : false,
             idempotencyKey: option?.idempotencyKey,
             keepalive: option?.keepalive,
           });

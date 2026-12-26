@@ -10,7 +10,7 @@ import {
   type RemoteEnvServerConfig,
 } from "@akanjs/devkit/cloud";
 import { type App, assertPromptable, CliError, runner, type Workspace } from "@akanjs/devkit/command";
-import { WorkspaceVersionCheck } from "@akanjs/devkit/command/workspaceVersionCheck";
+import { WorkspaceVersions } from "@akanjs/devkit/command/workspaceVersions";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import {
   type DesktopArch,
@@ -37,6 +37,7 @@ import {
   npmRegistryArgs,
   npmRegistryEnv,
 } from "../npmRegistry";
+import { WorkspaceInstall } from "../workspace/workspaceInstall";
 import { releaseTagOf } from "./cloudOptions";
 import { EnvArchive } from "./envArchive";
 import { RemoteLogin } from "./remoteLogin";
@@ -212,7 +213,7 @@ export class CloudRunner extends runner("cloud") {
     await this.#pinAkanPkgs(workspace, to, peers);
     //? One after the other: a global CLI that moved beside a workspace that did not refuses to write to it.
     try {
-      await workspace.spawn("bun", ["install", ...npmRegistryArgs(registry)], { env });
+      await new WorkspaceInstall(workspace, npmRegistryArgs(registry), { env }).update();
     } catch (cause) {
       const install = `\`${["bun", "install", ...npmRegistryArgs(registry)].join(" ")}\``;
       throw new CliError(
@@ -234,9 +235,7 @@ export class CloudRunner extends runner("cloud") {
   }
   static #akanVersionOf(workspace: Workspace, { dependencies, devDependencies }: PackageJson) {
     const pinned = dependencies?.akanjs ?? devDependencies?.akanjs ?? "";
-    return /^\d+\.\d+\.\d+(-|$)/.test(pinned)
-      ? pinned
-      : WorkspaceVersionCheck.installedAkanVersion(workspace.workspaceRoot);
+    return /^\d+\.\d+\.\d+(-|$)/.test(pinned) ? pinned : WorkspaceVersions.installedAkan(workspace.workspaceRoot);
   }
   static #olderRelease({ from, to, tag }: { from: string; to: string; tag: string }) {
     const own = releaseTagOf(from);

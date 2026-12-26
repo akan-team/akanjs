@@ -38,8 +38,8 @@ export const dictionary = scalarDictionary(["en", "ko"])
     ]),
     nickname: t(["Nickname", "닉네임"]).desc(["Display name from the provider", "SSO 제공자의 표시 이름"]),
     appleRefreshToken: t(["Apple Refresh Token", "Apple 갱신 토큰"]).desc([
-      "Refresh token Apple answered with, kept on the account",
-      "Apple이 준 갱신 토큰, 계정에 보관한다",
+      "Apple's refresh token, stored on the account to revoke when it is deleted",
+      "계정을 삭제할 때 철회하도록 계정에 저장하는 Apple 갱신 토큰",
     ]),
     expiresAt: t(["Expires At", "만료 시각"]).desc([
       "When the handoff stops being usable",

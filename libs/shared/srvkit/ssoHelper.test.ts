@@ -118,9 +118,11 @@ describe("ssoHelper auth cookies", () => {
     expect(expired(cookies, SignupToken.cookieKey())).toBe(true);
   });
 
-  test("signout expires the session pair and the current and every retired refresh cookie", () => {
+  test("signout expires the session pair and the current and every retired refresh cookie, of both kinds", () => {
     const cookies = cookieValues(makeSignoutResponse({ jwt: "" }));
     for (const name of [userRefreshTokenKey(), "userRefreshToken", `userRefreshToken:${appName}`])
+      expect(expired(cookies, name)).toBe(true);
+    for (const name of [adminRefreshTokenKey(), "adminRefreshToken", `adminRefreshToken:${appName}`])
       expect(expired(cookies, name)).toBe(true);
     for (const name of [`__Host-jwt:${appName}`, `__Host-jwt:${appName}.claims`])
       expect(expired(cookies, name)).toBe(true);
@@ -155,6 +157,15 @@ describe("ssoHelper auth cookies", () => {
     expect(cookies).toContain(
       `__Host-signupToken=draft; Path=/; SameSite=Lax; Secure; HttpOnly; Max-Age=${sessionCookieMaxAgeSec}`,
     );
+  });
+
+  test("an admin session's end keeps the user who is left signed in, and drops only the admin's refresh cookie", () => {
+    const cookies = cookieValues(makeAdminSignoutResponse({ jwt: "header.user.signature" }));
+    expect(cookies).toContain(
+      `__Host-jwt:${appName}=header.user.signature; Path=/; SameSite=Lax; Secure; HttpOnly; Max-Age=${sessionCookieMaxAgeSec}`,
+    );
+    expect(expired(cookies, adminRefreshTokenKey())).toBe(true);
+    expect(cookies.some((cookie) => cookie.includes("userRefreshToken"))).toBe(false);
   });
 });
 

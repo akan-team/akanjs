@@ -1,0 +1,16 @@
+at-spi2-core
+build-essential
+ca-certificates
+dbus-x11
+desktop-file-utils
+dunst
+fonts-dejavu-core
+fonts-noto-cjk
+gnome-keyring
+libgtk-3-dev
+libsecret-tools
+libwebkit2gtk-4.1-dev
+pkg-config
+xauth
+xdg-utils
+xvfb

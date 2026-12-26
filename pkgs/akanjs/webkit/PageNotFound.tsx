@@ -11,7 +11,7 @@ export const PageNotFound = ({ pathname }: PageNotFoundProps) => {
     <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
       <p className="text-5xl font-black text-primary">404</p>
       <p className="max-w-sm text-sm text-foreground/70">{Translator.translateByLocale(lang, "base.pageNotFound")}</p>
-      <p className="max-w-sm font-mono text-xs break-all text-foreground/50">{pathname}</p>
+      <p className="max-w-sm font-mono text-xs break-all text-foreground/60">{pathname}</p>
       <button
         type="button"
         onClick={() => router.backOrFallback()}

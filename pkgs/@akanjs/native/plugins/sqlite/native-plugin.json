@@ -12,7 +12,6 @@
   },
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.akanjs.plugins.sqlite.SqlitePlugin",
-    "minSdk": 35
+    "class": "com.akanjs.plugins.sqlite.SqlitePlugin"
   }
 }

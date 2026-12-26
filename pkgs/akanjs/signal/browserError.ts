@@ -1,11 +1,11 @@
 import { AkanError } from "akanjs/base";
 
-export type BrowserErrorKind = "uncaught" | "caught" | "recoverable" | "error" | "rejection";
+export type BrowserErrorKind = "uncaught" | "caught" | "recoverable" | "error" | "rejection" | "crash";
 
 export type BrowserErrorShell = "ios" | "android" | "macos" | "windows" | "linux";
 
 export interface BrowserErrorData {
-  /** How the page heard it: a React root's uncaught, caught or recoverable error, `window.onerror`, or a rejection. */
+  /** A React root's uncaught, caught or recoverable error, `window.onerror`, a rejection, or a native app's earlier end. */
   kind: BrowserErrorKind;
   name: string;
   message: string;

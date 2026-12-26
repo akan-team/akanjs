@@ -1293,7 +1293,10 @@ export class OrderService extends serve(db.order, ({ use }) => ({
             <Code.Snippet
               className="w-full"
               title="apps/koyo/srvkit/paymentApi.ts"
-              code={`import { adapt } from "akanjs/service";
+              code={`import { outsideCall } from "akanjs/server";
+import { adapt } from "akanjs/service";
+
+import { Err } from "../lib/dict";
 
 export interface PaymentApiOptions {
   endpoint: string;
@@ -1309,9 +1312,12 @@ export class PaymentApi extends adapt("paymentApi" as const, ({ env }) => ({
 
   async #api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
     const url = \`\${this.endpoint}\${path}\`;
-    const signal = AbortSignal.timeout(20_000);
-    const response = await fetch(url, { ...init, signal });
-    return (await response.json()) as T;
+    return await outsideCall("payment", async () => {
+      const signal = AbortSignal.timeout(20_000);
+      const response = await fetch(url, { ...init, signal });
+      if (!response.ok) throw new Err("koyo.error.paymentUnavailable");
+      return (await response.json()) as T;
+    });
   }
 }`}
             />
@@ -1406,7 +1412,10 @@ export class OrderService extends serve(db.order, ({ plug }) => ({
                       <strong>
                         Route remote calls through one <code>#api()</code>
                       </strong>{" "}
-                      with <code>signal: AbortSignal.timeout(20_000)</code>, so no request hangs forever.
+                      with <code>signal: AbortSignal.timeout(20_000)</code>, so no request hangs forever.{" "}
+                      <code>outsideCall(name, fn)</code> puts its time in traces and metrics. Throw inside it for an
+                      answer that is a failure, or name the outcome with <code>outcomeOfAnswer</code> and{" "}
+                      <code>outcomeOfError</code>.
                     </>
                   ),
                   ko: (
@@ -1414,7 +1423,9 @@ export class OrderService extends serve(db.order, ({ plug }) => ({
                       <strong>
                         원격 호출은 <code>#api()</code> 하나로 모읍니다.
                       </strong>{" "}
-                      <code>signal: AbortSignal.timeout(20_000)</code>을 달아 요청이 끝없이 매달리지 않게 합니다.
+                      <code>signal: AbortSignal.timeout(20_000)</code>을 달아 요청이 끝없이 매달리지 않게 합니다.{" "}
+                      <code>outsideCall(name, fn)</code>은 걸린 시간을 trace와 metrics에 남깁니다. 실패한 응답이면 그
+                      안에서 throw하거나, <code>outcomeOfAnswer</code>와 <code>outcomeOfError</code>로 결과를 정합니다.
                     </>
                   ),
                 })}

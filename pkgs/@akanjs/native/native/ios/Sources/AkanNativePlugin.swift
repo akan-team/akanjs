@@ -157,7 +157,7 @@ final class AkanNativeCall: @unchecked Sendable {
 /// window, iOS then suspends the page's process in the idle jetsam band, and a camera's memory ends it.
 @MainActor
 enum AkanNativePresent {
-    static func present(_ controller: UIViewController, over root: UIViewController?, attempt: Int = 0,
+    static func present(_ controller: UIViewController, over root: UIViewController?, attempt: Int = 0, patience: TimeInterval = 0,
                         completion: (@MainActor () -> Void)? = nil, otherwise: @escaping @MainActor () -> Void)
     {
         if controller.modalPresentationStyle == .fullScreen {
@@ -171,13 +171,13 @@ enum AkanNativePresent {
         while let next = top.presentedViewController { top = next }
         if top.isBeingPresented || top.isBeingDismissed, attempt < 3, let coordinator = top.transitionCoordinator {
             coordinator.animate(alongsideTransition: nil) { _ in
-                present(controller, over: root, attempt: attempt + 1, completion: completion, otherwise: otherwise)
+                present(controller, over: root, attempt: attempt + 1, patience: patience, completion: completion, otherwise: otherwise)
             }
             return
         }
         if top.isBeingDismissed, let below = top.presentingViewController { top = below }
         top.present(controller, animated: true, completion: completion)
-        DispatchQueue.main.async {
+        DispatchQueue.main.asyncAfter(deadline: .now() + patience) {
             MainActor.assumeIsolated {
                 if controller.presentingViewController == nil { otherwise() } // refused ("Attempt to present …")
             }
@@ -215,9 +215,13 @@ final class AkanNativePluginContext {
     }
 
     /// Presents `controller` over the app (AkanNativePresent): waits out a running transition, and runs
-    /// `otherwise` instead when nothing can present or UIKit refused, so the call can be answered.
-    func present(_ controller: UIViewController, completion: (@MainActor () -> Void)? = nil, otherwise: @escaping @MainActor () -> Void) {
-        AkanNativePresent.present(controller, over: viewController, completion: completion, otherwise: otherwise)
+    /// `otherwise` instead when nothing can present or UIKit refused, so the call can be answered. UIKit presents a
+    /// controller that another process draws (CNContactPickerViewController) only once that process answers, seconds
+    /// later on a cold start: give those `patience`. `otherwise` then also runs for one the user has closed by then.
+    func present(_ controller: UIViewController, patience: TimeInterval = 0, completion: (@MainActor () -> Void)? = nil,
+                 otherwise: @escaping @MainActor () -> Void)
+    {
+        AkanNativePresent.present(controller, over: viewController, patience: patience, completion: completion, otherwise: otherwise)
     }
     var webView: WKWebView? { bridge?.webView }
     var windowScene: UIWindowScene? { bridge?.webView?.window?.windowScene }
