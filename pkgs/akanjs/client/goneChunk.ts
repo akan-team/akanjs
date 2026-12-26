@@ -109,7 +109,7 @@ export const statusOf = (url: string): Promise<number | null> => {
 const isServed = (status: number | null) => status !== null && status < 400;
 //? A 404 counts as served: a deploy that finished meanwhile no longer has the chunk, and the document names the new one.
 const isAnswer = (status: number | null) => isServed(status) || status === 404;
-const waitOrLineBack = (ms: number): Promise<void> =>
+export const waitOrLineBack = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
