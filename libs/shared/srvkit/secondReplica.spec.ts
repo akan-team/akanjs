@@ -126,4 +126,5 @@ export class SecondReplica {
   }
 }
 
-if (import.meta.main) await SecondReplica.serve();
+//? `bun test` runs this file by itself too, and there it is the main one.
+if (import.meta.main && process.env.REPLICA_FILES) await SecondReplica.serve();
