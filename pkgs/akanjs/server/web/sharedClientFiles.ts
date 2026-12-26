@@ -2,6 +2,7 @@ import type { Logger } from "akanjs/common";
 import type { CacheAdaptor } from "akanjs/service";
 import { isOff } from "../assetHeaders";
 import { DevSurfacePolicy } from "../routing/devSurfacePolicy";
+import { ArtifactRouting } from "./artifactRouting";
 import { type BuiltFileRoot, BuiltFiles } from "./builtFiles";
 import { ClientFileSeal } from "./clientFileSeal";
 import { type AnnouncedVersion, ClientFileShelf, type ShelfCache } from "./clientFileShelf";
@@ -42,10 +43,10 @@ export class SharedClientFiles {
   #stopped = false;
 
   constructor({ cache, seal, artifactDir, logger, limits = SharedClientFiles.#most }: SharedClientFilesProps) {
-    this.#shelf = new ClientFileShelf(cache, seal, (version, name) =>
+    this.#shelf = new ClientFileShelf(cache, seal, (file) =>
       this.#tellOnce(
-        `refused:${version}`,
-        `${name ?? `What version ${version} announced`} in the cache is not signed by a server of this app, and is not served`,
+        `refused:${file?.version ?? ""}`,
+        `${file?.name ?? "A version announced"} in the cache is not signed by a server of this app, and is not served`,
       ),
     );
     this.#artifactDir = artifactDir;
@@ -54,7 +55,11 @@ export class SharedClientFiles {
   }
 
   /** `null` in development, where `AKAN_CLIENT_FILES_SHARED` is off, and without the secret an app's servers share. */
-  static of(cache: CacheAdaptor | undefined, artifactDir: string, logger: Logger): SharedClientFiles | null {
+  static of(
+    cache: CacheAdaptor | undefined,
+    logger: Logger,
+    artifactDir = ArtifactRouting.dir(),
+  ): SharedClientFiles | null {
     if (!cache || DevSurfacePolicy.isDevBuild() || isOff(process.env.AKAN_CLIENT_FILES_SHARED ?? "")) return null;
     const seal = ClientFileSeal.fromEnv();
     if (seal) return new SharedClientFiles({ cache, seal, artifactDir, logger });

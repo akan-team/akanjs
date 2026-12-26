@@ -219,6 +219,19 @@ describe.each(ConformanceEnv.cacheKinds("shared client files"))("client files sh
     expect((await other.get("client/entry-old.js")).status).toBe(200);
   });
 
+  test.if(kind === "solid")("the files stay for a day after the last server of their version has stopped", async () => {
+    const cache = await open();
+    const begun = Date.now();
+    await (await serve(oldBuild, cache).start()).shared?.stop();
+    const other = await serve(newBuild, cache).start();
+    const statusAfter = async (hours: number) => {
+      setSystemTime(begun + hours * HOUR);
+      return (await other.get("client/entry-old.js")).status;
+    };
+    expect(await statusAfter(24)).toBe(200);
+    expect(await statusAfter(26)).toBe(404);
+  });
+
   test("the versions put there last stay, up to a number and a size", async () => {
     const cache = await open();
     const begun = Date.now();
@@ -281,6 +294,17 @@ describe("a cache that is slow or away", () => {
     expect((await other.get("client/entry-old.js")).status).toBe(200);
   });
 
+  test("a server of a version that is there already writes nothing", async () => {
+    const { cache, back, asked } = silent();
+    back.resolve();
+    const build = await buildOf(oldFiles);
+    await serve(build, cache).start();
+    expect(asked.filter((what) => what === "set")).toHaveLength(Object.keys(oldFiles).length);
+    asked.length = 0;
+    await serve(build, cache).start();
+    expect(asked).toEqual(["hentries"]);
+  });
+
   test("a refusal is one line in the log, and a miss is a 404", async () => {
     const { cache, back } = silent();
     back.promise.catch(() => undefined);
@@ -315,7 +339,7 @@ describe("whether a server shares", () => {
     for (const key of keys) delete process.env[key];
     Object.assign(process.env, { NODE_ENV: "production", ...env });
     const logger = { warn: () => undefined, debug: () => undefined } as unknown as Logger;
-    return !!SharedClientFiles.of({} as CacheAdaptor, "/nowhere", logger);
+    return !!SharedClientFiles.of({} as CacheAdaptor, logger, "/nowhere");
   };
 
   test("with the app's secret, unless it is switched off, and never from the dev server", () => {

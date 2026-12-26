@@ -12,8 +12,7 @@ import { RouteHosts } from "../routing/routeHosts";
 import type { AkanAppPrepared, ServerListener } from "../routing/serverListener";
 import type { WebSurfaceHold } from "../routing/webSurfaceHold";
 import { awaitsDevArtifact } from "../serverEnv";
-import { ArtifactRouting } from "./artifactRouting";
-import { SharedClientFiles } from "./sharedClientFiles";
+import type { SharedClientFiles } from "./sharedClientFiles";
 import { StoredFiles } from "./storedFiles";
 import type { WebRouter } from "./webRouter";
 
@@ -79,7 +78,11 @@ export class WebMount {
     const storedFiles = StoredFiles.of(api.routes, (route) =>
       ApiRouter.applyGlobalPrefix(this.#owner.prefix, route, api.routeOptions?.[route]),
     );
-    this.#sharedFiles = SharedClientFiles.of(this.#di.getCache(), ArtifactRouting.dir(), this.#owner.logger);
+    if (web.ssr || web.csr) {
+      const { SharedClientFiles } = await import("./sharedClientFiles");
+      if (this.#start.stopHeld) return null;
+      this.#sharedFiles = SharedClientFiles.of(this.#di.getCache(), this.#owner.logger);
+    }
     const shared = this.#sharedFiles?.start();
     const prepared = web.ssr
       ? await this.#mountPages(api, web, storedFiles, timings)

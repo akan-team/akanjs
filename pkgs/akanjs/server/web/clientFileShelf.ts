@@ -17,6 +17,8 @@ export interface ShelvedFile extends FileHead {
   content: Uint8Array<ArrayBuffer>;
 }
 
+type RefusedFile = Pick<FileHead, "version" | "name">;
+
 export type ShelfCache = Pick<CacheAdaptor, "get" | "set" | "delete" | "hset" | "hentries" | "hdelete">;
 
 /** The client files of the versions of an app that run now or ran lately, in the cache they share. */
@@ -28,9 +30,9 @@ export class ClientFileShelf {
   static readonly #atOnce = 16;
   readonly #cache: ShelfCache;
   readonly #seal: ClientFileSeal;
-  readonly #onRefused: (version: string, name?: string) => void;
+  readonly #onRefused: (file?: RefusedFile) => void;
 
-  constructor(cache: ShelfCache, seal: ClientFileSeal, onRefused: (version: string, name?: string) => void) {
+  constructor(cache: ShelfCache, seal: ClientFileSeal, onRefused: (file?: RefusedFile) => void) {
     this.#cache = cache;
     this.#seal = seal;
     this.#onRefused = onRefused;
@@ -42,7 +44,7 @@ export class ClientFileShelf {
     const versions = entries.flatMap(([version, sealed]) => {
       const head = this.#seal.open<AnnouncedVersion>("version", sealed)?.head;
       if (head?.version === version) return [head];
-      this.#onRefused(version);
+      this.#onRefused();
       return [];
     });
     return versions.sort((a, b) => b.at - a.at);
@@ -75,7 +77,7 @@ export class ClientFileShelf {
     const opened = this.#seal.open<FileHead>("file", sealed);
     if (opened?.head.version === version && opened.head.name === name)
       return { ...opened.head, content: opened.content };
-    this.#onRefused(version, name);
+    this.#onRefused({ version, name });
     return null;
   }
 

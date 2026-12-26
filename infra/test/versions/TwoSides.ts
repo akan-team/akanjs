@@ -55,19 +55,22 @@ export class TwoSides {
     this.balancer = new Balancer(this);
   }
 
-  static async open(mode: "single" | "cluster", builds: Record<SideName, BuildName> = { old: "old", new: "new" }) {
+  static async open(
+    mode: "single" | "cluster",
+    { builds = { old: "old", new: "new" }, env: more = {} }: Partial<Pick<SidesOver, "builds" | "env">> = {},
+  ) {
     const opened = new Opened();
     const folder = await realpath(await mkdtemp(path.join(tmpdir(), "akan-two-")));
     await opened.add(Promise.resolve({ close: async () => await rm(folder, { recursive: true, force: true }) }));
     if (mode === "single") {
-      const env = { AKAN_DATABASE_MODE: mode, AKAN_SQLITE_DIR: path.join(folder, "data") };
+      const env = { AKAN_DATABASE_MODE: mode, AKAN_SQLITE_DIR: path.join(folder, "data"), ...more };
       return new TwoSides(folder, opened, { env, builds, postgres: null });
     }
     const [postgres, redis] = await Promise.all([
       opened.add(Neighbour.open("postgres")),
       opened.add(Neighbour.open("redis")),
     ]);
-    const env = { AKAN_DATABASE_MODE: mode, POSTGRES_URL: postgres.url, REDIS_URI: redis.url };
+    const env = { AKAN_DATABASE_MODE: mode, POSTGRES_URL: postgres.url, REDIS_URI: redis.url, ...more };
     return new TwoSides(folder, opened, { env, builds, postgres });
   }
 

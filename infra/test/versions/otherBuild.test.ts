@@ -9,11 +9,14 @@ const isDocument = (path: string) => /^\/en(?:\/|$)/.test(path);
 const isBuilt = (path: string) => path.startsWith("/_akan/");
 
 //* A deploy of the app alone, behind a balancer that keeps nobody on one server.
-describe.if(TwoSides.areBuilt)("two builds of an app, and a balancer that hands each request to either", () => {
+describe.if(TwoSides.areBuilt).each([
+  ["servers", "true"],
+  ["gateways", "false"],
+])("two builds of an app as %s, and a balancer that hands each request to either", (_, solo) => {
   let sides: TwoSides;
 
   beforeAll(async () => {
-    sides = await TwoSides.open("cluster", { old: "new", new: "next" });
+    sides = await TwoSides.open("cluster", { builds: { old: "new", new: "next" }, env: { AKAN_SOLO: solo } });
     await sides.startBoth();
     await sides.addParcel("old", "first", "front");
   });
