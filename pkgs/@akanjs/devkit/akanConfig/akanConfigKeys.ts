@@ -40,7 +40,7 @@ export const appConfigKeys = {
     "variants",
     "profile",
   ],
-  i18n: ["defaultLocale", "locales", "localePrefix"],
+  i18n: ["defaultLocale", "locales", "localePrefix", "timeZone"],
   images: [
     "deviceSizes",
     "imageSizes",

@@ -8,7 +8,7 @@ export interface TimeProps {
   date: Date | Dayjs | null;
   /** A dayjs format. */
   format?: string;
-  /** The zone everybody sees it in, by IANA name; the visitor's own when left out or unknown. */
+  /** The zone everybody sees it in, by IANA name. Left out, it is the app's `i18n.timeZone`, or else the visitor's. */
   timeZone?: string | null;
   className?: string;
 }
@@ -21,6 +21,7 @@ const redrawIn = (text: string) => (time: HTMLTimeElement | null) => {
 };
 
 export const Time = ({ date, format = "YYYY-MM-DD HH:mm", timeZone, className }: TimeProps) => {
+  if (process.env.AKAN_PUBLIC_TIME_ZONE) timeZone ||= process.env.AKAN_PUBLIC_TIME_ZONE;
   const { lang } = usePage();
   if (!date) return null;
   const at = dayjs(date).valueOf();

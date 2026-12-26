@@ -100,6 +100,7 @@ export interface AkanI18nConfig {
     defaultLocale: string;
     locales: string[];
     localePrefix?: AkanLocalePrefix;
+    timeZone?: string;
 }
 
 /** @internal */
@@ -970,6 +971,8 @@ export interface TableBlock {
     rows: string[][];
 }
 
+export type TextData = Record<string, Date | Dayjs | number | string>;
+
 export declare class TrustedProxy {
     static configure(list: null | string | undefined): void;
     static reset(): void;
@@ -1131,6 +1134,7 @@ export declare const facetBarrelOf: (facet: string, files: string[], dirs: strin
 
 /** @internal */
 export declare const fileUploadContract: {
+    readonly handlerKey: "akan:uploadFiles";
     readonly fields: {
         readonly files: "files";
         readonly metas: "metas";
@@ -1353,7 +1357,6 @@ export declare const modelNames: (refName: string) => {
     modelObj: string;
     modelObjList: string;
     modelObjInsight: string;
-    addModelFiles: string;
     mergeModel: string;
     createModelInForm: string;
     updateModelInForm: string;

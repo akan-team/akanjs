@@ -19,6 +19,7 @@ import { TestFolders } from "../test/testHelpers";
 import type { PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
 import { AkanAppConfig, AkanLibConfig, deriveDefaultAppId } from "./akanConfig";
+import { AppTimeZone } from "./appTimeZone";
 import {
   BUN_IMAGE_PIN,
   DEFAULT_DOCKER_IMAGE,
@@ -304,6 +305,28 @@ describe("AkanAppConfig", () => {
     const always = new AkanAppConfig(app, [], packageJson, {}, baseDevEnv);
     expect(AppPublicEnv.ofConfig(always).AKAN_PUBLIC_LOCALE_PREFIX).toBe("always");
     expect(always.getProductionEnv()).not.toHaveProperty("AKAN_PUBLIC_LOCALE_PREFIX");
+  });
+
+  test("hands i18n.timeZone to the bundles, the processes and the clock of the image", () => {
+    const configOf = (timeZone?: string) => new AkanAppConfig(app, [], packageJson, { i18n: { timeZone } }, baseDevEnv);
+    const zoned = configOf("america/new_york");
+    expect(zoned.i18n.timeZone).toBe("America/New_York");
+    expect(AppPublicEnv.ofConfig(zoned).AKAN_PUBLIC_TIME_ZONE).toBe("America/New_York");
+    expect(AppTimeZone.env(zoned.i18n)).toEqual({ TZ: "America/New_York" });
+    expect(zoned.dockerfile).toContain("RUN ln -sf /usr/share/zoneinfo/America/New_York /etc/localtime");
+    expect(zoned.dockerfile).toContain("ENV AKAN_PUBLIC_TIME_ZONE=America/New_York");
+    expect(zoned.dockerfile).not.toContain("Asia/Seoul");
+
+    const unset = configOf();
+    expect(unset.i18n).not.toHaveProperty("timeZone");
+    expect(AppTimeZone.env(unset.i18n)).toEqual({});
+    expect(unset.getProductionEnv()).not.toHaveProperty("AKAN_PUBLIC_TIME_ZONE");
+    expect(unset.dockerfile).toBe(new AkanAppConfig(app, [], packageJson, {}, baseDevEnv).dockerfile);
+
+    for (const name of ["Asia/Seul", "+09:00", "KST", ""])
+      expect(() => configOf(name)).toThrow(
+        `i18n.timeZone in apps/portal/akan.config.ts is "${name}", which is no time zone`,
+      );
   });
 
   test("writes the Dockerfile instructions it wrote before its env came from getProductionEnv", () => {
@@ -749,6 +772,8 @@ describe("AkanAppConfig", () => {
       ...akanPackageJson.dependencies,
       ...akanPackageJson.peerDependencies,
     };
+    //? Of the majors a driver works in, the first: `akan start` prints it in a command, which `||` would split.
+    const ioredis = runtimeDependencies.ioredis.split(" || ")[0];
     const configOf = (database: { modes: ("single" | "multiple" | "cluster")[] }) =>
       new AkanAppConfig(app, [], packageJson, { database }, baseDevEnv);
     const dependenciesOf = (config: AkanAppConfig) => config.getProductionPackageJson().dependencies ?? {};
@@ -761,11 +786,11 @@ describe("AkanAppConfig", () => {
       expect(dependenciesOf(singleConfig)).not.toHaveProperty(driver);
     expect(dependenciesOf(multipleConfig)).toMatchObject({
       bullmq: runtimeDependencies.bullmq,
-      ioredis: runtimeDependencies.ioredis,
+      ioredis,
     });
     expect(dependenciesOf(clusterConfig)).toMatchObject({
       bullmq: runtimeDependencies.bullmq,
-      ioredis: runtimeDependencies.ioredis,
+      ioredis,
       postgres: runtimeDependencies.postgres,
     });
     // Redis replaced protobuf on the wire, so it ships with no mode.

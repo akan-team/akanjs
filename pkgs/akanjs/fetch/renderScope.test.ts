@@ -83,12 +83,8 @@ describe("RenderScope", () => {
 
   test("refuses a file upload the render starts", () => {
     const client = makeClient();
-    const refused = RenderScope.run(() =>
-      thrownBy(() => client.handler.addRenderItemFiles([new File(["x"], "x.txt")])),
-    );
-    expect(refusalOf(refused).data).toEqual({ endpoint: "addRenderItemFiles" });
-    const named = RenderScope.run(() => thrownBy(() => client.handler.uploadFiles([new File(["x"], "x.txt")], "a")));
-    expect(refusalOf(named).data).toEqual({ endpoint: "uploadFiles" });
+    const refused = RenderScope.run(() => thrownBy(() => client.handler.uploadFiles([new File(["x"], "x.txt")], "a")));
+    expect(refusalOf(refused).data).toEqual({ endpoint: "uploadFiles" });
     expect(sent).toEqual([]);
   });
 

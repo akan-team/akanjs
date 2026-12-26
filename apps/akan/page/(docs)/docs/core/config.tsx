@@ -27,7 +27,7 @@ const configKeys = [
   },
   {
     key: "i18n",
-    type: "{ defaultLocale, locales, localePrefix }",
+    type: "{ defaultLocale, locales, localePrefix, timeZone }",
     default: 'en, ["en", "ko"]',
     en: "The locale segment every route sits under. defaultLocale must be one of locales.",
     ko: "모든 라우트가 놓이는 locale 세그먼트입니다. defaultLocale은 locales 안에 있어야 합니다.",
@@ -2419,8 +2419,8 @@ export default config;`}
               {
                 title: l.trans({ en: "i18n", ko: "다국어" }),
                 desc: l.trans({
-                  en: 'Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL. An iOS or macOS app draws the system\'s own controls, such as an alert\'s buttons, in these languages too.',
-                  ko: 'locale 기본값은 en과 ko이며 기본 locale은 en입니다. defaultLocale은 locales 안에 있어야 합니다. localePrefix: "as-needed"로 두면 기본 locale은 locale 세그먼트 없이 제공하고, 기본값 "always"는 모든 URL에 세그먼트를 둡니다. iOS·macOS 앱은 알림창 버튼 같은 시스템 컨트롤도 이 언어들로 보여 줍니다.',
+                  en: 'Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL. An iOS or macOS app draws the system\'s own controls in these languages too. timeZone: "Asia/Seoul" gives pages, dayjs and cron one clock.',
+                  ko: 'locale 기본값은 en과 ko이며 기본 locale은 en입니다. defaultLocale은 locales 안에 있어야 합니다. localePrefix: "as-needed"로 두면 기본 locale은 locale 세그먼트 없이 제공하고, 기본값 "always"는 모든 URL에 세그먼트를 둡니다. iOS·macOS 앱은 시스템 컨트롤도 이 언어들로 보여 줍니다. timeZone: "Asia/Seoul"을 정하면 페이지, dayjs, cron이 한 시계를 씁니다.',
                 }),
               },
             ].map(({ title, desc }) => (

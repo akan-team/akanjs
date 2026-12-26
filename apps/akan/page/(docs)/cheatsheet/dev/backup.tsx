@@ -202,8 +202,8 @@ export default page()
       {
         lead: l.trans({ en: "One backup, at the server's time.", ko: "서버 시각에 한 번만 뜹니다." }),
         body: l.trans({
-          en: "Of several replicas one takes it, and `TZ` names the zone, Korea's in the image. A server that was off at three, or stopped halfway, makes up for it an hour after its start.",
-          ko: "레플리카가 여럿이어도 그중 하나만 뜨고, 시간대는 `TZ`를 따릅니다(이미지에서는 한국 시간). 세 시에 꺼져 있었거나 도중에 멈춘 서버는 시작하고 한 시간 뒤에 채웁니다.",
+          en: "Of several replicas one takes it. The hour is the app's `i18n.timeZone`, or else the server's `TZ`, Korea's in the image. A server that was off at three, or stopped halfway, makes up for it an hour after its start.",
+          ko: "레플리카가 여럿이어도 그중 하나만 뜹니다. 시각은 앱의 `i18n.timeZone`을, 없으면 서버의 `TZ`를 따릅니다(이미지에서는 한국 시간). 세 시에 꺼져 있었거나 도중에 멈춘 서버는 시작하고 한 시간 뒤에 채웁니다.",
         }),
       },
     ];
