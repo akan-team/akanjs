@@ -126,4 +126,40 @@ describe("VerifyReport", () => {
     const text = VerifyReport.text(resultOf({ ok: false, diagnostics }));
     for (const barrel of barrels) expect(text).toContain(`fix: import from "${barrel}"`);
   });
+
+  describe("what two steps say of one place", () => {
+    const place = { file: "tsconfig.json", line: 24, col: 5 };
+    const cause = "Option 'baseUrl' has been removed.";
+    const paths = `Use '"paths": {"*": ["./*"]}' instead.`;
+    const checked = diagnosticOf({ ...place, code: "TS5102", message: cause, detail: `  ${paths}` });
+    const linted = diagnosticOf({
+      ...place,
+      step: "lint",
+      code: "typescript/tsconfig-error",
+      message: `Invalid tsconfig, so the rules that read types skipped its files: ${cause}`,
+      fix: paths,
+    });
+    const linesOf = (...diagnostics: VerifyDiagnostic[]) =>
+      VerifyReport.text(resultOf({ ok: false, diagnostics }))
+        .split("\n")
+        .slice(1);
+
+    test("is one line where it holds all the other says", () => {
+      const line = `tsconfig.json:24:5 typescript/tsconfig-error ${linted.message} fix: ${paths}`;
+      expect(linesOf(checked, linted)).toEqual([line]);
+      expect(linesOf({ ...checked, severity: "warning" }, linted)).toEqual([line]);
+    });
+
+    test("stays two lines where something would be lost", () => {
+      expect(linesOf(checked, { ...linted, fix: undefined })).toHaveLength(2);
+      expect(linesOf(checked, { ...linted, line: 25 })).toHaveLength(2);
+      expect(linesOf(checked, { ...linted, severity: "warning" })).toHaveLength(2);
+      expect(linesOf(checked, { ...checked, code: "TS5101" })).toHaveLength(2);
+    });
+
+    test("is all in the JSON", () => {
+      const { diagnostics } = JSON.parse(VerifyReport.json(resultOf({ diagnostics: [checked, linted] })));
+      expect(diagnostics).toHaveLength(2);
+    });
+  });
 });

@@ -61,9 +61,9 @@ export class VerifyReport {
 
   static #diagnosticLines(diagnostics: VerifyDiagnostic[], max: number) {
     const groups = new Map<string, VerifyDiagnostic[]>();
-    const ordered = [...diagnostics].sort(
-      (a, b) => Number(a.severity === "warning") - Number(b.severity === "warning"),
-    );
+    const ordered = diagnostics
+      .filter((entry) => !diagnostics.some((other) => VerifyReport.#saysAllOf(other, entry)))
+      .sort((a, b) => Number(a.severity === "warning") - Number(b.severity === "warning"));
     for (const diagnostic of ordered) {
       const key = `${diagnostic.code}\0${diagnostic.message}\0${diagnostic.detail ?? ""}`;
       groups.set(key, [...(groups.get(key) ?? []), diagnostic]);
@@ -71,6 +71,16 @@ export class VerifyReport {
     const lines = [...groups.values()].map((group) => VerifyReport.#lineOf(group));
     if (max <= 0 || lines.length <= max) return lines;
     return [...lines.slice(0, max), `+${lines.length - max} more · akan verify --max 0`];
+  }
+
+  //? The typecheck and the lint each refuse a tsconfig with a removed option, at one place and for one cause.
+  static #saysAllOf(other: VerifyDiagnostic, entry: VerifyDiagnostic) {
+    if (other.step === entry.step || other.file !== entry.file) return false;
+    if (other.line !== entry.line || other.col !== entry.col) return false;
+    if (other.severity === "warning" && entry.severity === "error") return false;
+    const said = [other.message, other.detail, other.fix].filter(Boolean).join("\n");
+    const parts = [entry.message, entry.detail?.trim(), entry.fix].filter((part) => part !== undefined);
+    return said.length > parts.join("\n").length && parts.every((part) => said.includes(part));
   }
 
   static #lineOf([first, ...rest]: VerifyDiagnostic[]) {
