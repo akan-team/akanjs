@@ -96,6 +96,18 @@ describe("the inbox of a browser", () => {
     ]);
   });
 
+  test("an address that is none of the web is words, as on a phone", async () => {
+    store([
+      { id: "a", at: 1 + Date.now(), text: "Call me", url: "tel:+123" },
+      { id: "b", at: 2 + Date.now(), url: "notes:open/1" },
+    ]);
+    const { items } = await incoming.list();
+    expect(items.map(({ text, url }) => ({ text, url }))).toEqual([
+      { text: "Call me\ntel:+123", url: undefined },
+      { text: "notes:open/1", url: undefined },
+    ]);
+  });
+
   test("leaves out what is older than seven days and what is not an item", async () => {
     store([
       { id: "old", at: Date.now() - 8 * 86_400_000, text: "x" },

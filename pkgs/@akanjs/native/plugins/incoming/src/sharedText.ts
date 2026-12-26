@@ -8,6 +8,8 @@ const LINK = /^https?:\/\/[^\s/?#]+\S*$/i;
 const STARTS_A_LINK = /^https?:\/\//i;
 const ENDS_A_SENTENCE = /[.,;:!"'>]$/;
 
+export const isWebAddress = (text: string) => LINK.test(text);
+
 /**
  * Apps share a page as its address, alone or after a title, in one text. Only a link nothing follows is told apart, so
  * a text about several links stays as it was written. test/vectors/shared-text.json holds the cases.
