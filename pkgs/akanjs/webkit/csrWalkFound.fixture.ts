@@ -436,4 +436,25 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 1, does: "shallow", query: "q=2" },
     ],
   },
+  "a page pressed in place of one that redirects in the same moment": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none", guardMs: 0, sends: { by: "render", how: "redirect", to: "/e", ms: 0 } },
+      { name: "b", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [{ after: 0, does: "replace", to: "/b" }],
+  },
+  "a page pressed right after the one on screen has redirected": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "d", transition: "stack", sends: { by: "guard", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", drawMs: 0 },
+    ],
+    moves: [
+      { after: 16, does: "link", to: "/d" },
+      { after: 16, does: "replace", to: "/a" },
+    ],
+  },
 };

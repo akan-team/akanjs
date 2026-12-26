@@ -176,8 +176,11 @@ class Router {
     const { noteMove, makeRedirect, laysUnder } = options.router;
     const asked = new Set<() => void>();
     //? A replace begins a timer turn after it is asked, and a move asked in between is the later one.
-    const beginAsked = () => {
-      for (const begin of [...asked]) begin();
+    const beginAsked = (last?: () => void) => {
+      for (const begin of [...asked]) {
+        begin();
+        if (begin === last) return;
+      }
     };
     this.#instance = {
       noteMove,
@@ -210,7 +213,7 @@ class Router {
             made(isOutdated ? undefined : VisitorMove.as(isPressed, () => options.router.replace(to, routeOptions)));
           };
           asked.add(begin);
-          const timer = setTimeout(begin, 0);
+          const timer = setTimeout(() => beginAsked(begin), 0);
         });
       },
       prefetch: (href, priority) => options.router.prefetch?.(this.#address.pathInfo(href).href, priority),

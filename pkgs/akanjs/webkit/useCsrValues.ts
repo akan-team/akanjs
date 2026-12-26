@@ -22,6 +22,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExte
 import { LaidUnder } from "../client/laidUnder";
 import { VisitorMove } from "../client/visitorMove";
 import { BrowserEntry } from "./browserEntry";
+import { CsrDeparture } from "./CsrDeparture";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { isSamePath } from "./csrLanding";
 import { CsrLazyRoute } from "./CsrLazyRoute";
@@ -291,7 +292,9 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   //? CSR.Wrapper hands this to `router.init` once, at mount, so each call has to run the latest render's closures.
   const [router] = useState<RouterInstance>(() => ({
     push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),
-    replace: (href, routeOptions) => currentRouter(latestRouter).replace(href, routeOptions),
+    //? A redirect begins a turn after it was asked for, and the visitor may have left its page in between.
+    replace: (href, routeOptions) =>
+      CsrDeparture.hasLeft(routeOptions) ? undefined : currentRouter(latestRouter).replace(href, routeOptions),
     prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
     refresh: (options) => currentRouter(latestRouter).refresh(options),

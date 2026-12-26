@@ -1,4 +1,4 @@
-import { csrLocation, type RouteRender } from "akanjs/client";
+import { csrLocation, isRedirectMove, type RouteOptions, type RouteRender } from "akanjs/client";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { RouteRun } from "./RouteRun";
 
@@ -55,6 +55,12 @@ export class CsrDeparture {
     const shownId = CsrDeparture.#shownId();
     if (targetId && targetId !== shownId) return targetId === entryId;
     return shownId === entryId && !csrLocation.isLeaving();
+  }
+
+  /** Whether `options` carry the redirect of a page the visitor has left since. */
+  static hasLeft(options: RouteOptions | undefined): boolean {
+    const asker = isRedirectMove(options) ? RouteRun.askerOf(options) : undefined;
+    return !!asker && !CsrDeparture.isInFront(asker);
   }
 
   static #hasFront(): boolean {
