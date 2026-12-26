@@ -1,16 +1,23 @@
 import { applyFnToArrayObjects, dayjs, FIELD_META, getNonArrayModel } from "akanjs/base";
-import { type ConstantCls, defaultPlanOf, FieldPlan, type FieldPlanEntry, missingFieldValue } from "akanjs/constant";
+import { plainFieldsOf } from "akanjs/common";
+import {
+  type ConstantModelRef,
+  defaultPlanOf,
+  FieldPlan,
+  type FieldPlanEntry,
+  missingFieldValue,
+} from "akanjs/constant";
 import { decodeDateValue } from "./values";
 
 /** The class of the objects a field embeds, by itself, in a list or under the keys of a Map. */
-const embeddedOf = ({ field, isClass, isRelationRef, isMap, of }: FieldPlanEntry): ConstantCls | null => {
-  if (isClass) return isRelationRef ? null : (field.modelRef as unknown as ConstantCls);
+const embeddedOf = ({ field, isClass, isRelationRef, isMap, of }: FieldPlanEntry): ConstantModelRef | null => {
+  if (isClass) return isRelationRef ? null : field.modelRef;
   if (!isMap) return null;
-  const [held] = getNonArrayModel(of as ConstantCls);
+  const [held] = getNonArrayModel(of as ConstantModelRef);
   return held.modelType === "scalar" ? held : null;
 };
 
-const decodeNestedValue = (value: unknown, embedded: ConstantCls | null): unknown => {
+const decodeNestedValue = (value: unknown, embedded: ConstantModelRef | null): unknown => {
   if (!embedded || !value || typeof value !== "object") return value;
   const source = value as Record<string, unknown>;
   const defaults = defaultPlanOf(embedded[FIELD_META]);
@@ -46,10 +53,10 @@ export const decodeFieldValue = (value: unknown, entry: FieldPlanEntry): unknown
   return decodeNestedValue(value, embedded);
 };
 
-const fillScalarDefaults = (value: unknown, embedded: ConstantCls): unknown => {
+const fillScalarDefaults = (value: unknown, embedded: ConstantModelRef): unknown => {
   if (!value || typeof value !== "object") return value;
   const defaults = defaultPlanOf(embedded[FIELD_META]);
-  const result = { ...(value as Record<string, unknown>) };
+  const result = plainFieldsOf(value);
   for (const nestedEntry of FieldPlan.of(embedded).entries) {
     const { key } = nestedEntry;
     if (result[key] === undefined) result[key] = missingFieldValue(defaults, key);
