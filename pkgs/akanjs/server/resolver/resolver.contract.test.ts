@@ -3531,8 +3531,7 @@ describe("SignalResolver declaration contracts", () => {
     })) {}
     expect(thrownBy(() => resolveWith(UnhandledEndpoint, new UnhandledEndpoint()))).toMatchObject({
       code: "missingHandler",
-      message:
-        "unhandled: declared with no .exec(), so the server does not start. Add the handler; only a pubsub may go without one.",
+      message: "unhandled: declared with no .exec(). Add the handler; only a pubsub may go without one.",
     });
     expect(() => resolveWith(RoomOnlyEndpoint, new RoomOnlyEndpoint())).not.toThrow();
   });

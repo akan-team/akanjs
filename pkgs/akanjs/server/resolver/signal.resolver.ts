@@ -38,6 +38,7 @@ import { invalidSignal as invalid } from "./invalidSignal";
 import { JobArgs } from "./jobArgs";
 import { JobTrace } from "./jobTrace";
 import { LiveReads } from "./liveReads";
+import { missingHandlerRefusal } from "./missingHandlerRefusal";
 import { PendingSubscribes } from "./PendingSubscribes";
 import { RoomAdmission } from "./roomAdmission";
 import { ScheduleResolver, type ServerMode } from "./scheduleResolver";
@@ -549,14 +550,8 @@ export class SignalResolver {
     );
   }
   static #refuseMissingExec(endpointMeta: { [key: string]: EndpointInfo }) {
-    const missing = Object.entries(endpointMeta)
-      .filter(([, endpointInfo]) => endpointInfo.lacksExec)
-      .map(([key]) => key);
-    if (!missing.length) return;
-    throw new SignalDeclarationError(
-      "missingHandler",
-      `${missing.join(", ")}: declared with no .exec(), so the server does not start. Add the handler; only a pubsub may go without one.`,
-    );
+    const refusal = missingHandlerRefusal(endpointMeta);
+    if (refusal) throw new SignalDeclarationError("missingHandler", refusal);
   }
   static #warnMachineKeyless(endpointMeta: { [key: string]: EndpointInfo }) {
     if (MachineToken.canVerify()) return;
