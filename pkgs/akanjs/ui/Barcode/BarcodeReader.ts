@@ -57,7 +57,12 @@ export class BarcodeReader {
         const scale = Math.min(1, side / longest);
         canvas.width = Math.max(1, Math.round(picture.width * scale));
         canvas.height = Math.max(1, Math.round(picture.height * scale));
-        canvas.getContext("2d", { willReadFrequently: true })?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        const pen = canvas.getContext("2d", { willReadFrequently: true });
+        if (!pen) return [];
+        //? A decoder sees a transparent ground as black, and the black code on it is gone.
+        pen.fillStyle = "#fff";
+        pen.fillRect(0, 0, canvas.width, canvas.height);
+        pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
         const codes = await this.read(canvas);
         if (codes.length) return codes;
       }

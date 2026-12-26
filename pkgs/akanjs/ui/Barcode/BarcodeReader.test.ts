@@ -129,6 +129,30 @@ describe("BarcodeReader", () => {
     expect([calls, reader.isByVision]).toEqual([1, false]);
   });
 
+  test("a picture lies on white, so a code on a transparent ground is seen", async () => {
+    const drawn: unknown[][] = [];
+    const pen = {
+      fillStyle: "",
+      fillRect: (...box: number[]) => drawn.push(["fill", pen.fillStyle, ...box]),
+      drawImage: (_: unknown, ...box: number[]) => drawn.push(["picture", ...box]),
+      getImageData: () => qr,
+    };
+    Object.assign(globalThis, {
+      createImageBitmap: async () => ({ width: 300, height: 200, close: () => undefined }),
+      document: { createElement: () => ({ getContext: () => pen }) },
+    });
+    try {
+      expect(await new BarcodeReader(["qr_code"]).readPicture(new Blob(["png"]))).toEqual(fromPage);
+    } finally {
+      Reflect.deleteProperty(globalThis, "createImageBitmap");
+      Reflect.deleteProperty(globalThis, "document");
+    }
+    expect(drawn).toEqual([
+      ["fill", "#fff", 0, 0, 300, 200],
+      ["picture", 0, 0, 300, 200],
+    ]);
+  });
+
   test("a file that is no picture is refused by name", async () => {
     Object.assign(globalThis, { createImageBitmap: () => Promise.reject(new DOMException("", "InvalidStateError")) });
     await expect(new BarcodeReader(["qr_code"]).readPicture(new Blob(["text"]))).rejects.toMatchObject({

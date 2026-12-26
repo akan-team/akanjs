@@ -138,9 +138,17 @@ try {
       pen.putImageData(new ImageData(Uint8ClampedArray.from(atob("${Buffer.from(data).toString("base64")}"), (c) => c.charCodeAt(0)), ${width}, ${height}), 2400, 1500);
       return canvas.toDataURL("image/png"); })()`;
   };
+  const drawOnNothing = async (text: string) => {
+    const { width, height, data } = await drawnCode("qr_code", text);
+    const pixels = Buffer.from(data.map((_, at) => (at % 4 === 3 ? 255 - (data[at - 1] ?? 0) : 0)));
+    return `(() => { const canvas = document.createElement("canvas"); canvas.width = ${width}; canvas.height = ${height};
+      canvas.getContext("2d").putImageData(new ImageData(Uint8ClampedArray.from(atob("${pixels.toString("base64")}"), (c) => c.charCodeAt(0)), ${width}, ${height}), 0, 0);
+      return canvas.toDataURL("image/png"); })()`;
+  };
   const readPicture = async (dataUrl: string) =>
     JSON.parse(await view.evaluate(`readPicture(${dataUrl}).then(JSON.stringify)`));
   const inPhoto = await readPicture(await drawPicture("small in a large photo"));
+  const onNothing = await readPicture(await drawOnNothing("black on nothing"));
   const noCode = await readPicture(`document.createElement("canvas").toDataURL("image/png")`);
   const noPicture = await readPicture(`"data:text/plain,hello"`);
 
@@ -186,6 +194,7 @@ try {
       answered,
       dialogs,
       inPhoto,
+      onNothing,
       noCode,
       noPicture,
       refusals,
