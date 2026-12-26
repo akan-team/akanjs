@@ -38,6 +38,8 @@ class ParityInput extends via((f) => ({
   labels: f(Map, { of: String }).optional(),
   rating: f(Int).optional(),
   marks: f([String]).optional(),
+  grid: f([[String]], { default: [] }),
+  stops: f(Map, { of: [String] }).optional(),
 })) {}
 class ParityObject extends via(ParityInput, () => ({})) {}
 class ParityLight extends via(ParityObject, ["title"] as const, () => ({})) {}
@@ -86,6 +88,12 @@ const seeds = [
     labels: new Map([
       ["b", "2"],
       ["a", "1"],
+      ["0", "zero"],
+    ]),
+    grid: [["a", "b"], ["c"]],
+    stops: new Map([
+      ["mon", ["x", "y"]],
+      ["mon.0", ["y"]],
     ]),
   },
   {
@@ -240,6 +248,31 @@ const cases: { name: string; query: DocumentQuery }[] = [
   { name: "null on a list", query: { marks: null } },
   { name: "has null", query: { marks: q.has(null) } },
   { name: "not has null", query: q.not({ marks: q.has(["x", null]) }) },
+  { name: "a place in a list", query: { "tags.0": "hot" } },
+  { name: "a place written with a zero before it", query: { "tags.01": "cold" } },
+  { name: "not a place in a list", query: q.not({ "tags.0": "hot" }) },
+  { name: "ne at a place", query: { "tags.0": q.ne("hot") } },
+  { name: "null at a place", query: { "tags.1": null } },
+  { name: "empty at a place", query: q.empty("tags.0") },
+  { name: "oneOf at a place", query: { "tags.1": q.oneOf(["new", "cold", null]) } },
+  { name: "notOneOf at a place", query: { "tags.0": q.notOneOf(["new"]) } },
+  { name: "contains at a place", query: { "tags.0": q.contains("O") } },
+  { name: "a place past the end", query: { "tags.7": "hot" } },
+  { name: "null past the end", query: { "tags.7": null } },
+  { name: "a place past every list", query: { "tags.4294967296": "hot" } },
+  { name: "null past every list", query: { "tags.99999999999999999999": null } },
+  { name: "a field of an object at a place", query: { "places.1.city": "Busan" } },
+  { name: "a range on a field at a place", query: { "places.0.floor": q.gt(1) } },
+  { name: "a boolean at a place", query: { "places.0.inside": false } },
+  { name: "a field no object has at a place", query: { "places.0.name": null } },
+  { name: "a whole object at a place", query: { "places.0": { city: "Busan", floor: 1, inside: false } } },
+  { name: "a place in a list inside an object", query: { "place.guests.1": "bo" } },
+  { name: "a place in a list in a list", query: { "grid.0.1": "b" } },
+  { name: "a whole list at a place", query: { "grid.1": ["c"] } },
+  { name: "has at a place", query: { "grid.0": q.has(["b", "a"]) } },
+  { name: "a number that is a key of a map", query: { "labels.0": "zero" } },
+  { name: "a number in the key of a map of lists", query: { "stops.mon.0": q.has("y") } },
+  { name: "no key of a map of lists", query: { "stops.mon.1": null } },
 ];
 
 const describeDriver = (kind: SqlDriverKind) => {
@@ -332,6 +365,10 @@ const describeDriver = (kind: SqlDriverKind) => {
         [q.any({ title: "alpha" }, q.empty("places.city")), '"places.city" goes through the list "places"'],
         [{ "place.guests": "ann" }, '"place.guests" is a list inside an object'],
         [{ "place.guests": q.oneOf(["ann"]) }, '"place.guests" is a list inside an object'],
+        [{ "tags.-1": "hot" }, '"tags.-1" goes through the list "tags"'],
+        [{ "grid.0.x": "a" }, '"grid.0.x" goes through the list "grid.0"'],
+        [{ "grid.0": "a" }, '"grid.0" is a list inside another'],
+        [{ "places.0.guests": "ann" }, '"places.0.guests" is a list inside an object'],
       ];
       for (const [query, message] of refusals) await expect(store.find(query)).rejects.toThrow(message);
     });

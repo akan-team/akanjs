@@ -59,7 +59,7 @@ export interface ClientRuntime {
 export declare class ClientRuntimeError extends AkanError<ClientRuntimeErrorCode> {
 }
 
-export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered";
+export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered" | "scriptNotLoaded";
 
 export interface ContainerTransition {
     containerStyle: TransitionStyle;
@@ -566,6 +566,11 @@ export interface PageActivityState {
     focused: boolean;
 }
 
+export interface PageCacheConfig {
+    ttl?: number;
+    tags?: readonly string[];
+}
+
 export interface PageConfig {
     transition?: TransitionType;
     safeArea?: PageSafeAreaConfig;
@@ -580,6 +585,7 @@ export interface PageConfig {
     rscPatchHeadSafe?: boolean;
     prefetch?: boolean;
     canonicalQuery?: boolean;
+    pageCache?: PageCacheConfig;
     stackOn?: string;
     topSafeAreaColor?: string;
     bottomSafeAreaColor?: string;

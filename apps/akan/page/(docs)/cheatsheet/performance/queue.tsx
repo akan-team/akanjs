@@ -475,6 +475,24 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A server runs one job of a name at a time.</strong>{" "}
+                      <code>process(Boolean, {"{ concurrency: 5 }"})</code> runs five at once on each server, for jobs
+                      that mostly wait. Only at <code>1</code>, on one server, do they run in order.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>서버 하나는 같은 이름의 job을 한 번에 하나씩 실행합니다.</strong> 주로 기다리는 job이라면{" "}
+                      <code>process(Boolean, {"{ concurrency: 5 }"})</code>로 서버마다 다섯 개씩 실행하세요. 순서는 서버
+                      하나에서 <code>1</code>로 돌 때만 지켜집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Give the work a deadline.</strong> A worker runs one job of a name at a time, so one that
                       hangs holds up the rest. <code>{"process(Boolean, { timeout: 600_000 })"}</code> fails it after
                       ten minutes. The handler is not stopped, so a retry can run beside it.

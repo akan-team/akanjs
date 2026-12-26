@@ -3,6 +3,8 @@ import { mkdir, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
+import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
+import { LibExecutor } from "@akanjs/devkit/executors";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
@@ -309,6 +311,48 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test.each([
+    ["warns of an endpoint a branch took from the installed builds of a native app", "{ native: {} }", 1],
+    ["says nothing of the endpoints of an app that declares no native", "{}", 0],
+  ])(
+    "%s",
+    async (_, config, count) => {
+      const { root, workspace } = await createTempApp("demo");
+      serverStarts();
+      await linted(root);
+      const changed = "apps/demo/lib/_pay/pay.signal.ts";
+      const signalOf = (name: string) => `import { endpoint, Public } from "akanjs/signal";
+
+export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
+  ${name}: mutation(Boolean, { guards: [Public] }).exec(() => true),
+})) {}
+`;
+      await writeText(path.join(root, "apps/demo/akan.config.ts"), `export default ${config};\n`);
+      await writeText(path.join(root, changed), signalOf("holdInvoice"));
+      const git = (...args: string[]) =>
+        Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+      git("init", "-q", "-b", "main");
+      git("add", "apps");
+      expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
+      await writeText(path.join(root, changed), signalOf("pauseInvoice"));
+      const runner = { typecheck: async () => undefined, build: async () => ({ artifactDir: root }) };
+      const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+      const linesOf = async (lintOnly: boolean) => {
+        const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
+        const text = VerifyReport.text(await pipeline.run(scope, { lintOnly }));
+        return text.split("\n").filter((line) => line.includes("old-build"));
+      };
+
+      expect(await linesOf(false)).toEqual(
+        [
+          `${changed}:4 warning akan.endpoint.old-build installed builds of demo may still call fetch.holdInvoice, which is gone fix: keep it beside the new one, marked \`@deprecated\`, until the request log shows no call of it`,
+        ].slice(0, count),
+      );
+      expect(await linesOf(true)).toEqual([]);
+    },
+    60_000,
+  );
+
   test("names a changed signal file no build can read the names of once, whether or not a build says it too", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
@@ -333,6 +377,55 @@ describe("VerifyPipeline", () => {
     expect(result.diagnostics.filter(({ code }) => code === "akan.runtime.whole")).toMatchObject([
       { step: "lint", file: changed, line: 2, severity: "warning", message: expect.stringContaining("kept in `list`") },
     ]);
+  }, 60_000);
+
+  test("warns of a stored field that changed with no migration, for a lib's model once per app that uses it", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const constantOf = (fields: string) => `import { via } from "akanjs/constant";
+
+export class MemberInput extends via((field) => ({
+  ${fields}
+})) {}
+
+export class MemberObject extends via(MemberInput, (field) => ({})) {}
+
+export class LightMember extends via(MemberObject, ["id"] as const, (resolve) => ({})) {}
+
+export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
+`;
+    const changed = "libs/util/lib/member/member.constant.ts";
+    await writeText(path.join(root, changed), constantOf("nick: field(String),"));
+    await writeText(path.join(root, "apps/demo/main.ts"), 'import { util } from "@libs/util";\nutil();\n');
+    await writeText(path.join(root, "libs/util/index.ts"), "export const util = () => undefined;\n");
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    git("add", "apps", "libs");
+    expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
+    await writeText(path.join(root, changed), constantOf("alias: field(String),"));
+    const runner = { typecheck: async () => undefined, typecheckLibrary: async () => undefined };
+    const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: ["util"], pkgs: [] });
+    const linesOf = async (lintOnly: boolean) =>
+      VerifyReport.text(
+        await new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner).run(scope, {
+          lintOnly,
+        }),
+      )
+        .split("\n")
+        .filter((line) => line.includes("akan.migration"));
+
+    expect(await linesOf(false)).toEqual([
+      `${changed}:4 warning akan.migration.missing Member.nick is gone and alias is new: stored rows keep the old name fix: if renamed, akan create-migration renameMemberNick demo`,
+    ]);
+    expect(await linesOf(true)).toEqual([]);
+
+    await writeText(path.join(root, "apps/demo/script/migration/202601010000_renameMemberNick.ts"), "export {};\n");
+    expect(await linesOf(false)).toEqual([]);
   }, 60_000);
 
   test("fails a lib change through an unchanged app that uses the lib, even when its synced manifest is stale, typechecking that app without a build", async () => {
@@ -427,6 +520,9 @@ describe("VerifyPipeline", () => {
       );
 
     const lib = await run("libs/util/index.ts");
+    const freshness = (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    expect(freshness.status).toBe("fresh");
+    expect(freshness.targets?.map(({ target }) => target)).toEqual(lib.targets.toSorted());
     expect(check.mock.calls.map(([app]) => app.name)).toEqual(["demo"]);
     expect(lib.ok).toBe(false);
     expect(VerifyReport.text(lib).split("\n").slice(1)).toEqual([
@@ -442,5 +538,36 @@ describe("VerifyPipeline", () => {
       build: "skip",
     });
     expect(builds).toEqual([]);
+  }, 60_000);
+
+  test("leaves a failed sync on record for the target it failed for, beside the ones that passed", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/main.ts"), "export const port = 8282;\n");
+    await writeJson(path.join(root, "libs/util/package.json"), { name: "util", version: "1.0.0", dependencies: {} });
+    await writeJson(path.join(root, "libs/util/tsconfig.json"), {});
+    await writeText(path.join(root, "libs/util/akan.config.ts"), "export default {};\n");
+    await mkdir(path.join(root, "libs/util/lib/__scalar"), { recursive: true });
+    const scan = spyOn(LibExecutor.prototype, "scan").mockRejectedValue(new Error("libs/util cannot be read"));
+    const applicationRunner = { build: async () => ({}) } as unknown as ApplicationRunner;
+    const changed = ["libs/util/index.ts", "apps/demo/main.ts"].map((file) => ({ code: "??", file }));
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(
+        VerifyScope.resolve(changed, { apps: ["demo"], libs: ["util"], pkgs: [] }),
+      );
+      expect(result.steps.find((step) => step.name === "sync")?.status).toBe("fail");
+    } finally {
+      scan.mockRestore();
+    }
+
+    expect((await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for util at "),
+      refreshCommand: "akan sync util",
+      targets: [
+        { target: "demo", status: "fresh" },
+        { target: "util", status: "stale" },
+      ],
+    });
   }, 60_000);
 });

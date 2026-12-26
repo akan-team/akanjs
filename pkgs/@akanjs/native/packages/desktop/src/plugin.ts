@@ -164,6 +164,18 @@ export interface DesktopServerStatus {
   readonly state: DesktopServerState;
   /** Every later change of `state`. Returns an unsubscribe function. */
   onState(listener: (state: DesktopServerState) => void): () => void;
+  /** What a migration of its server is recorded under: this run of the app, or the one it goes on from. */
+  readonly session: string;
+  /**
+   * From a plugin's setup, before the server starts: it goes on with what run `session` began, so the copy that run
+   * took of the database stays the one `takeBack` puts back.
+   */
+  resume(session: string | undefined): void;
+  /**
+   * For an app whose server migrates (desktop.server.migrate): ends the server for good and puts back the database as
+   * it was before run `session` migrated it. False when that run migrated nothing, or the app's server never migrates.
+   */
+  takeBack(session: string | undefined): Promise<boolean>;
 }
 
 /** Which page load ended. `id` is "" for a page that sends no document id (v1 callers, tests). */

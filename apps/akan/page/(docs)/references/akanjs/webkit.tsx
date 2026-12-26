@@ -418,6 +418,13 @@ export default page()
         }),
       },
       {
+        name: "restored",
+        desc: l.trans({
+          en: "`{ call, photos }` of a call Android ended the app behind, else `null`.",
+          ko: "Android가 앱을 끝내 버린 호출의 `{ call, photos }`입니다. 없으면 `null`입니다.",
+        }),
+      },
+      {
         name: "permissions",
         desc: l.trans({
           en: '`{ camera }`. Read on mount in the native app, `"prompt"` until then.',
@@ -441,6 +448,14 @@ export default page()
         desc: l.trans({
           en: "Text of the native picker sheet. A missing one comes from the `base` dictionary.",
           ko: "네이티브 선택 시트의 문구입니다. 빠진 것은 `base` 사전에서 현재 언어로 가져옵니다.",
+        }),
+      },
+      {
+        key: "restoreKey",
+        type: "string",
+        desc: l.trans({
+          en: "Names this camera for `restored`. Without it nothing is kept.",
+          ko: "`restored`가 찾을 이 카메라의 이름입니다. 없으면 남기지 않습니다.",
         }),
       },
     ];
@@ -1295,7 +1310,7 @@ export default StorageUsage;`}
               })}
             </div>
             <code className={chip}>
-              useCamera({"{ promptLabels }"} = {"{}"})
+              useCamera({"{ promptLabels, restoreKey }"} = {"{}"})
             </code>
             <Docs.IntroTable type={memberLabel} items={cameraRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Option", ko: "옵션" })}</Docs.SubSubTitle>
@@ -1355,6 +1370,67 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                     <span>
                       <strong>권한을 선언합니다.</strong> <code>native.permissions</code>에 <code>"camera"</code>를
                       넣으면 camera 플러그인과 사용 목적 문구가 들어갑니다. 설치할 패키지는 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android may end the app behind the camera.</strong> Give the camera a{" "}
+                      <code>restoreKey</code>, and the photo arrives as <code>restored</code> when the page opens again:
+                      use it in an effect. <code>Upload.Image</code>, <code>Field.Img</code> and <code>Field.Imgs</code>{" "}
+                      take the same prop and fill themselves. Without a name the photo is lost: a page with steps cannot
+                      know which field asked.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 카메라에{" "}
+                      <code>restoreKey</code>를 주면 페이지가 다시 열릴 때 사진이 <code>restored</code>로 옵니다.
+                      effect에서 쓰면 됩니다. <code>Upload.Image</code>, <code>Field.Img</code>, <code>Field.Imgs</code>
+                      는 같은 prop을 받아 스스로 채웁니다. 이름이 없으면 사진은 사라집니다. 단계별로 필드를 보여 주는
+                      페이지는 어느 필드가 찍었는지 알 수 없기 때문입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One name for one field.</strong> Put the id of what is edited in it, such as{" "}
+                      <code>cover:POST_ID</code>. The photo waits an hour for the field with that name, and goes only to
+                      the person who took it. Someone who is not signed in starts at the app's first page and gets it on
+                      the way back to the form.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이름 하나에 필드 하나입니다.</strong> <code>cover:POST_ID</code>처럼 편집하는 대상의 id를
+                      넣으세요. 사진은 그 이름의 필드를 한 시간 동안 기다리고, 찍은 사람에게만 갑니다. 로그인하지 않은
+                      사람의 앱은 첫 페이지에서 다시 열리므로, 폼으로 돌아갔을 때 사진을 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The file picker and plain calls work alike.</strong> <code>useFilePicker</code> takes a{" "}
+                      <code>restoreKey</code> too. Without a hook, <code>camera.takeRestored</code> hands out what{" "}
+                      <code>takePhoto</code> left under a name, and <code>filePicker.takeRestored</code> the files of{" "}
+                      <code>pickFiles</code> and <code>pickDirectory</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>파일 선택기와 직접 호출도 같습니다.</strong> <code>useFilePicker</code>도{" "}
+                      <code>restoreKey</code>를 받습니다. 훅 없이는 <code>takePhoto</code>가 그 이름으로 남긴 사진을{" "}
+                      <code>camera.takeRestored</code>가, <code>pickFiles</code>와 <code>pickDirectory</code>의 파일을{" "}
+                      <code>filePicker.takeRestored</code>가 돌려줍니다.
                     </span>
                   ),
                 })}

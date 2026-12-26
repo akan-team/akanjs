@@ -22,6 +22,13 @@ export class GitRevision {
     this.#root = root;
   }
 
+  //? actions/checkout records no default branch, so one of another name is known by the pull request alone. Last, since
+  //? a pull request into an open branch would take what that branch added for old.
+  static #baseBranches() {
+    const target = process.env.GITHUB_BASE_REF;
+    return target ? [...GitRevision.#defaultBranches, `origin/${target}`] : GitRevision.#defaultBranches;
+  }
+
   //? `strict` refuses a shallow clone that holds none of the default branches, whose HEAD would be compared with itself.
   async forkPointOf(since: string | null, { strict = false }: { strict?: boolean } = {}): Promise<ForkPoint> {
     if ((await this.run(["rev-parse", "--is-inside-work-tree"]))?.trim() !== "true")
@@ -37,7 +44,7 @@ export class GitRevision {
       if (!sha) return { error: `${since} is not a commit in this repository.` };
       return await this.#mergeBase(since, sha);
     }
-    for (const branch of GitRevision.#defaultBranches)
+    for (const branch of GitRevision.#baseBranches())
       if ((await this.run(["rev-parse", "--verify", "--quiet", `${branch}^{commit}`])) !== null)
         return await this.#mergeBase(branch, branch);
     if (strict && (await this.run(["rev-parse", "--is-shallow-repository"]))?.trim() === "true")

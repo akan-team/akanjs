@@ -45,6 +45,8 @@ export function vectorCounts(): Record<string, number> {
       n(v.updates.decisions) +
       n(v.updates.urls) +
       n(v.updates.envelopes) +
+      n(v.updates.trials) +
+      n(v.updates.clocks) +
       n([v.updates.limits, v.updates.reports.events, v.updates.reports.reasons]) +
       n(v.updates.reports.outcomes) +
       n(v.updates.reports.retryAfter) +

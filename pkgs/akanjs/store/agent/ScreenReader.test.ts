@@ -51,6 +51,8 @@ describe("ScreenReader", () => {
 
   test("prints a CSR link's path, which it names as `data-href`", () => {
     expect(readOf('<p>See <a data-href="/en/faq">the FAQ</a></p>')).toContain("See the FAQ (/en/faq)");
+    const drawn = '<p>See <a data-href="/en/faq" href="/en/faq?csr=true">the FAQ</a></p>';
+    expect(readOf(drawn)).toContain("See the FAQ (/en/faq)");
   });
 
   test("never prints a script or data href, whatever its case", () => {

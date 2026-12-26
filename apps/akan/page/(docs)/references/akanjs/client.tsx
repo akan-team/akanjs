@@ -402,8 +402,8 @@ export default page()
           {
             name: ".head(node | fn)",
             desc: l.trans({
-              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX.",
-              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다.",
+              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.",
+              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다. CSR 앱은 `<title>`만 읽습니다.",
             }),
             marks: onEvery,
           },
@@ -740,6 +740,14 @@ export default page()
         desc: l.trans({
           en: "`false` answers a Link's prefetch of the page without rendering it; the click renders it. On a layout, it covers every page below.",
           ko: "`false`면 Link의 prefetch에 페이지를 렌더하지 않고 답하며, 클릭하면 렌더합니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
+        }),
+      },
+      {
+        key: "pageCache",
+        type: "{ ttl?, tags? }",
+        desc: l.trans({
+          en: "How long (ms) the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.",
+          ko: "서버가 페이지를 보관하는 시간(`ttl`, 밀리초)과 `PageCacheControl`이 페이지를 버릴 때 쓰는 `tags`입니다. layout의 tag도 합칩니다.",
         }),
       },
       {

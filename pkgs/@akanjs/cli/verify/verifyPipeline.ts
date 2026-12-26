@@ -13,14 +13,19 @@ import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalName
 import type { RouteRuntimeWarning } from "@akanjs/devkit/transforms/routeRuntimeCosts";
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
+import { ChangedSources, type VerifiedApp } from "@akanjs/devkit/verify/changedSources";
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { VerifyDeadClasses } from "@akanjs/devkit/verify/verifyDeadClasses";
 import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
+import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
+import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyLibraries } from "./verifyLibraries";
 import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
@@ -49,6 +54,7 @@ export class VerifyPipeline {
   readonly #steps = new Map<VerifyStepName, VerifyStepResult>();
   readonly #diagnostics: VerifyDiagnostic[] = [];
   readonly #comments: AddedComment[] = [];
+  readonly #apps: (VerifiedApp & { native: boolean })[] = [];
 
   constructor(workspace: Workspace, workspaceRunner: WorkspaceRunner, applicationRunner: ApplicationRunner) {
     this.#workspace = workspace;
@@ -68,7 +74,10 @@ export class VerifyPipeline {
     const scope = lintOnly ? changed : await this.#withDependents(changed);
     const systems = scope.targets.filter((target) => target.type !== "pkg");
     const edited = scope.targets.filter((target) => !target.dependent);
-    if (!lintOnly) await this.#each("sync", systems, (target) => this.#sync(target));
+    if (!lintOnly)
+      await this.#each("sync", systems, (target) =>
+        recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
+      );
     const synced = !this.#failed("sync");
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();
@@ -98,6 +107,7 @@ export class VerifyPipeline {
           this.#comments,
           { repeat: repeatComments },
         )),
+        ...(await this.#sinceForkPoint()),
       );
     //? Every app of the scope, one that only uses an edited lib as well: two layers can each be right and clash together.
     const servers = scope.targets.filter((target) => target.type === "app");
@@ -170,9 +180,36 @@ export class VerifyPipeline {
   }
 
   async #sync(target: VerifyTarget): Promise<StepOutcome> {
-    if (target.type === "app") await AppExecutor.from(this.#workspace, target.name).scanSync();
-    else await LibExecutor.from(this.#workspace, target.name).scan();
+    if (target.type === "app") {
+      const app = AppExecutor.from(this.#workspace, target.name);
+      const libs = (await app.scanSync()).getLibs();
+      this.#apps.push({ name: target.name, libs, native: (await app.getConfig()).hasNativeConfig });
+    } else await LibExecutor.from(this.#workspace, target.name).scan();
     return { diagnostics: [] };
+  }
+
+  /** What the whole branch did, committed or not, to the rows and the builds that outlive it. */
+  async #sinceForkPoint(): Promise<VerifyDiagnostic[]> {
+    if (!this.#apps.length) return [];
+    const native = this.#apps.filter((app) => app.native);
+    const sources = ChangedSources.since(this.#root);
+    const unread =
+      (what: string, code: string) =>
+      (error: unknown): VerifyDiagnostic[] => {
+        const message = `the ${what} were not compared: ${ApplicationBuildReporter.formatError(error, this.#root)}`;
+        return [{ ...VerifyDiagnostics.fromMessage("lint", message, code), severity: "warning" }];
+      };
+    const found = await Promise.all([
+      sources
+        .then((read) => (read ? VerifyMigrations.found(read, this.#apps) : []))
+        .catch(unread("stored fields", VerifyMigrations.code)),
+      native.length
+        ? sources
+            .then((read) => (read ? VerifyOldBuilds.found(read, native) : []))
+            .catch(unread("endpoints", VerifyOldBuilds.code))
+        : [],
+    ]);
+    return found.flat();
   }
 
   async #lint(
@@ -181,6 +218,9 @@ export class VerifyPipeline {
   ): Promise<StepOutcome> {
     Linter.assertConfigured(this.#root);
     FmtConfig.assertConfigured(this.#root);
+    //? Asked before the formatter writes. A warning in a library as its release left it is not this workspace's to mend,
+    //? and an edit made for it would be a conflict in the next update.
+    const isReleased = target.type === "lib" && (await VerifyLibraries.isAsReleased(this.#workspace, target.name));
     const files = target.files.length
       ? target.files.filter((file) => existsSync(path.join(this.#root, file)))
       : [target.dir];
@@ -191,15 +231,17 @@ export class VerifyPipeline {
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
     const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
-    if (full && target.files.length) this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    if (full && target.files.length && !isReleased)
+      this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    const diagnostics = [
+      ...formatted.diagnostics,
+      ...found,
+      ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
+      ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
+      ...(full ? await this.#unreadSignals(target) : []),
+    ];
     return {
-      diagnostics: [
-        ...formatted.diagnostics,
-        ...found,
-        ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
-        ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
-        ...(full ? await this.#unreadSignals(target) : []),
-      ],
+      diagnostics: isReleased ? diagnostics.filter(({ severity }) => severity === "error") : diagnostics,
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
   }
@@ -274,7 +316,13 @@ export class VerifyPipeline {
       }
       return { diagnostics: [] };
     } catch (error) {
-      if (error instanceof TypecheckFailure) return { diagnostics: VerifyDiagnostics.fromTypecheck(error.records) };
+      if (error instanceof TypecheckFailure)
+        return {
+          diagnostics: await VerifyLibraries.withUpdates(
+            this.#workspace,
+            VerifyDiagnostics.fromTypecheck(error.records),
+          ),
+        };
       throw error;
     }
   }

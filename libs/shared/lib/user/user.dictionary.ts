@@ -71,6 +71,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       accountId: t(["Account ID", "아이디"]).desc(["Account ID to search", "아이디로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
     })),
+    byMailbox: fn(["By Email, Any Capitals", "이메일별 조회 (대소문자 무관)"]).arg((t) => ({
+      accountId: t(["Email", "이메일"]).desc(["Email to search", "이메일로 조회"]),
+      statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
+    })),
     byPhone: fn(["By Phone", "휴대폰 번호별 조회"]).arg((t) => ({
       phone: t(["Phone", "휴대폰 번호"]).desc(["Phone number to search", "휴대폰 번호로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
@@ -682,7 +686,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "This address is already in use in another spelling. Sign in with that account.",
       "이 주소는 다른 표기로 이미 가입되어 있어요. 그 계정으로 로그인해 주세요.",
     ],
-    resignupNotAvailable: ["Retry after {days} days", "{days}일 후에 다시 시도해주세요"],
+    resignupNotAvailable: ["Retry after {days, plural, one {# day} other {# days}}", "{days}일 후에 다시 시도해주세요"],
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
     signupAccountIdNotEmail: ["Sign up with an email address", "이메일 주소로 가입해야 합니다."],
