@@ -3,6 +3,7 @@ import path from "node:path";
 import { holdsSentinel } from "../test/secretEnvFixture";
 import { writeText } from "../test/testHelpers";
 import { realBundler, stagedBuilds } from "./applicationBuild.fixture";
+import { BuildServerEnv } from "./buildServerEnv";
 
 const stage = stagedBuilds();
 const environment = "main";
@@ -68,5 +69,11 @@ describe("the server env a build carries", () => {
     expect(lines.filter((line) => line.includes("leaves out the secret-named defaults"))).toEqual([
       'debug: The "edge" build leaves out the secret-named defaults of 1 lib env file: libs/shared/env/env.server.main.ts (mailer.auth.pass). A lib\'s env.server.main.edge.ts says what this profile runs with.',
     ]);
+  });
+
+  test("hands one plugin to every server-side bundle, which evaluates a lib env file once", async () => {
+    const { app } = await stage();
+    const serverEnv = new BuildServerEnv(app, {});
+    expect(serverEnv.plugin(environment, [environment])).toBe(serverEnv.plugin(environment, [environment]));
   });
 });
