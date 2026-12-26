@@ -58,6 +58,7 @@ import {
   type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
+import { checkPrint } from "./selftest-print.ts";
 
 interface Result {
   name: string;
@@ -115,6 +116,13 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       const g = window.__AKAN_NATIVE__ as unknown as { origin?: string; engine?: string; engineVersion?: string };
       assert(g.origin === location.origin, `origin ${g.origin} vs ${location.origin}`);
       assert(typeof g.engine === "string" && g.engine !== "", "engine");
+      assert(/^\d+\./.test(g.engineVersion ?? ""), `engineVersion ${JSON.stringify(g.engineVersion)}`);
+      //? Anchor positioning came to WebKit with Safari 26: a version that names another engine than the page's shows.
+      if (g.engine === "wkwebview")
+        assert(
+          CSS.supports("anchor-name: --a") === parseFloat(g.engineVersion ?? "") >= 26,
+          `the page's WebKit is not ${g.engineVersion}`,
+        );
       return `${g.engine} ${g.engineVersion}`;
     });
   }
@@ -211,13 +219,19 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       mark = JSON.parse(localStorage.getItem(MARK) ?? "null");
     } catch {}
     localStorage.removeItem(MARK);
+    let refused: string | undefined;
     if (!mark || Date.now() - mark.at > 30_000) {
       localStorage.setItem(MARK, JSON.stringify({ at: Date.now() }));
       await hostCall("crash");
-      await new Promise((r) => setTimeout(r, 8000)); // this page ends with its process
+      // This page ends with its process, unless the system keeps the app from ending it.
+      for (const until = Date.now() + 8000; !refused && Date.now() < until;) {
+        await new Promise((r) => setTimeout(r, 200));
+        ({ refused } = await hostCall("gone"));
+      }
       localStorage.removeItem(MARK);
     }
     await check("a page whose process ended loads again (N2)", async () => {
+      if (refused?.includes("App Sandbox")) return `not checked: ${refused}`;
       assert(mark, "the page's process did not end");
       const { count } = await hostCall("gone");
       assert(count >= 1, `the host saw ${count} ended processes`);
@@ -442,6 +456,19 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(state.nativeApi === nativeApi, `nativeApi ${state.nativeApi} vs ${nativeApi}`);
     assert(state.channel === "production" && typeof state.trial === "boolean", JSON.stringify(state));
     return `${state.bundle ?? "embedded"} bundle, ${state.pending ?? "nothing"} pending`;
+  });
+  await check("updates of a package (UP-1)", async () => {
+    const { packagedAs } = await appPlugin.getInfo();
+    const inSandbox = platform === "macos" && !packagedAs && !updates.isSupported("download");
+    if (!packagedAs && !inSandbox) return "not from a package";
+    const { available } = await updates.check();
+    assert(!available, "a package's updates come from its package manager");
+    const refused = await updates.download().then(
+      () => null,
+      (error) => (isAkanNativeError(error) ? error.code : String(error)),
+    );
+    assert(refused === "UNSUPPORTED" && !updates.isSupported("download"), `download ${refused}`);
+    return packagedAs ?? "in the App Sandbox";
   });
   await check("env", () => {
     assert(typeof env.PUBLIC_API_URL === "string", "PUBLIC_API_URL missing");
@@ -847,6 +874,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       assert(typeof i[k] === "string" && i[k] !== "", k);
     if (mobile) assert(i.isVirtual === true, "simulator/emulator must report isVirtual");
     if (desktop) assert(typeof i.webViewVersion === "string" && i.webViewVersion !== "", "webViewVersion");
+    if (platform === "macos" || platform === "ios")
+      assert(
+        CSS.supports("anchor-name: --a") === parseFloat(i.webViewVersion ?? "") >= 26,
+        `the page's WebKit is not ${i.webViewVersion}`,
+      );
     return `${i.osName} ${i.osVersion} ${i.model}, ${i.manufacturer}, WebView ${i.webViewVersion} (${device.implementation("getInfo")})`;
   });
   await check("device.getId is stable", async () => {
@@ -1163,7 +1195,15 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(["face", "fingerprint", "iris", "none"].includes(st.type), `type ${st.type}`);
     assert(st.available || typeof st.reason === "string", "reason when unavailable");
     assert(isAkanNativeError(await rejects(biometric.authenticate({ reason: "" })), "INVALID_ARGS"), "empty reason");
-    return `${st.type}, ${st.available ? "available" : st.reason}`;
+    //? Only where the system has nothing to ask with: anywhere else its prompt would wait for a person.
+    if (desktop && !st.deviceCredential) {
+      const refused = await rejects(biometric.authenticate({ reason: "run a test", allowDeviceCredential: true }));
+      assert(
+        isAkanNativeError(refused, "PERMISSION_DENIED") || isAkanNativeError(refused, "UNSUPPORTED"),
+        `nobody can answer: ${refused}`,
+      );
+    }
+    return `${st.type}, ${st.available ? "available" : st.reason}, credential ${st.deviceCredential}`;
   });
   await check("geolocation permission", async () => {
     if (!geolocation.isSupported("checkPermission")) {
@@ -1513,6 +1553,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(Number.isFinite(c.x) && Number.isFinite(c.y), "cursor");
     return `${ds.length} display(s), cursor on ${displayAt(c, ds)?.name}`;
   });
+  await check("print", checkPrint);
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
       assert(isAkanNativeError(await rejects(volume.getVolume()), "UNSUPPORTED"), "expected UNSUPPORTED");

@@ -8,24 +8,24 @@
 // - an uncaught exception ends the Worker silently (main is blocked) → catch everything
 
 import { JSCallback } from "bun:ffi";
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
-import { extname, join, sep } from "node:path";
-import { ID_FILE_REF } from "../../core/src/contract.ts";
+import { readFileSync, watch } from "node:fs";
+import { join } from "node:path";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
-import { linkArguments, registerDeepLinks } from "./deeplinks.ts";
+import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.ts";
 import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
+import { replacedBy } from "./replaced.ts";
 import { createSecretStore } from "./secretStore.ts";
 import { createDesktopServer, createServerStatus, readServerManifest, type ServerManifest } from "./server.ts";
 import { MIGRATE_ENV_KEY } from "./serverData.ts";
+import { fileServing } from "./serving.ts";
 
 declare const self: Worker;
 
@@ -148,6 +148,8 @@ interface HostBoot {
 interface HostCounters {
   /** Web content processes that ended (the self-test's $host.gone). */
   gone: number;
+  /** Why the shell did not end the page's process as $host.crash asked. */
+  crashRefused?: string;
   /** $host.hang calls that were cancelled (the self-test's cancel check). */
   cancels: number;
 }
@@ -201,10 +203,10 @@ function hostBuiltins(host: {
   counters: HostCounters;
   windows: Set<number>;
   nativeListeners: NativeListeners;
-  fileIds: Set<string>;
+  served: ReadonlyMap<string, string | null>;
   dispatcher: () => Dispatcher;
 }): NonNullable<HostServices["builtins"]> {
-  const { acl, boot, shell, counters, windows, nativeListeners, fileIds } = host;
+  const { acl, boot, shell, counters, windows, nativeListeners, served } = host;
   return {
     // Page console forwarding (dev builds, WV-3): print, do not dispatch.
     //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
@@ -231,14 +233,14 @@ function hostBuiltins(host: {
         // Dev builds: ends this window's web content process (N2); the shell loads the page again.
         setTimeout(
           () =>
-            void shell("webview.crashForTest", { window }).catch((e: unknown) =>
-              console.error("[akan-native] crash for test:", e),
-            ),
+            void shell("webview.crashForTest", { window }).catch((e: unknown) => {
+              counters.crashRefused = String(e);
+            }),
           100,
         );
         return;
       }
-      if (req.method === "gone" && boot.dev) return { count: counters.gone };
+      if (req.method === "gone" && boot.dev) return { count: counters.gone, refused: counters.crashRefused };
       // Dev builds: a burst of coalescing $host.tick events, then the answer (the coalesce check).
       if (req.method === "burst" && boot.dev) {
         const count = Number((req.args as { count?: number } | undefined)?.count ?? 0);
@@ -266,7 +268,7 @@ function hostBuiltins(host: {
         return {
           windows: windows.size,
           cancels: counters.cancels,
-          stats: { ...host.dispatcher().stats(), files: fileIds.size, nativeListeners: listeners },
+          stats: { ...host.dispatcher().stats(), files: served.size, nativeListeners: listeners },
         };
       }
       if (req.method === "echo" && boot.dev) {
@@ -275,43 +277,6 @@ function hostBuiltins(host: {
         return req.args;
       }
       throw new AkanNativeError("NOT_FOUND", `unknown host method ${req.method}`);
-    },
-  };
-}
-
-function fileServing(
-  native: Native,
-  reserved: ReturnType<typeof reservedDirs>,
-  fileIds: Set<string>,
-): Pick<HostServices, "registerFile" | "releaseFile"> {
-  return {
-    registerFile(path, mime) {
-      // L4: only regular files, and never the app's own storage (paths.ts reservedDirs).
-      const real = realpathSync(path);
-      if (!statSync(real).isFile()) throw new AkanNativeError("INVALID_ARGS", `${path} is not a file`);
-      const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + sep);
-      for (const { root, except } of reserved) {
-        const r = existsSync(root) ? realpathSync(root) : root;
-        if (inside(r, real) && !except.some((e) => inside(existsSync(e) ? realpathSync(e) : e, real))) {
-          throw new AkanNativeError("NOT_ALLOWED", `${path} is in the app's own storage and cannot be served`);
-        }
-      }
-      // ASCII letters and digits only: the route accepts no other id (kernel isFileRefId).
-      const ext = [...extname(path).slice(1)]
-        .filter((c) => ID_FILE_REF.extChars.includes(c))
-        .join("")
-        .slice(0, ID_FILE_REF.extMax);
-      const id = randomBytes(12).toString("base64url") + (ext ? `.${ext}` : "");
-      // The checked location, not the given path: a link along the path could change afterwards.
-      native.akan_native_register_file(cstr(id), cstr(real), cstr(mime));
-      fileIds.add(id);
-      return { url: `/__akan_native/file/${id}`, mime, size: statSync(real).size };
-    },
-    releaseFile(url) {
-      const id = /^(?:app:\/\/localhost)?\/__akan_native\/file\/([^/?#]+)$/.exec(url)?.[1];
-      if (id === undefined || native.akan_native_unregister_file(cstr(id)) !== 1) return false;
-      fileIds.delete(id);
-      return true;
     },
   };
 }
@@ -364,7 +329,7 @@ function nativeEventHandler(host: {
   lifecycle: Lifecycle;
   counters: HostCounters;
   shellConfig: ShellJson;
-  appId: string;
+  app: AppInfo;
 }): (event: NativeEvent) => void {
   const { shellCalls, nativeListeners, lifecycle, counters, shellConfig } = host;
   // Once per process: the browser process ends for every window at once, and each window reports it.
@@ -372,13 +337,13 @@ function nativeEventHandler(host: {
   const relaunchAfterBrowserExit = () => {
     if (browserExitHandled) return;
     browserExitHandled = true;
-    const delayMs = nextRelaunchDelay(join(appLocalDataDir(host.appId), "akan-native-relaunch.json"));
+    const delayMs = nextRelaunchDelay(join(appLocalDataDir(host.app.id), "akan-native-relaunch.json"));
     if (delayMs === null) {
       console.error("[akan-native] the webview's browser process kept ending after each relaunch; the app stops here");
       void lifecycle.quit(1);
       return;
     }
-    relaunchAfterExit(appLauncher(), [], { delayMs })
+    relaunchAfterExit(appLauncher(), [], { delayMs, msix: host.app.packagedAs === "msix" })
       .then(() => lifecycle.quit(0))
       .catch((error: unknown) => console.error("[akan-native] cannot relaunch the app", error));
   };
@@ -563,7 +528,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   const tracker = windowTracker();
   const counters: HostCounters = { gone: 0, cancels: 0 };
   /** FileRefs served now (K13). */
-  const fileIds = new Set<string>();
+  const served = new Map<string, string | null>();
 
   // Shell commands (window plugin, …) are answered by "shellReply" events.
   const shellCalls = createShellCalls((id, json) => native.akan_native_shell(BigInt(id), cstr(json)));
@@ -595,6 +560,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     plugins,
     {
       app: boot.app,
+      replacedBy: replacedBy(join(paths.resources, "boot.json"), boot.app),
       dev: boot.dev === true,
       devServer: devServerOf(boot.dev === true, shellConfig),
       appDataDir: appDataDir(boot.app.id),
@@ -613,11 +579,18 @@ export function startHost(plugins: DesktopPlugin[]): void {
         counters,
         windows: tracker.windows,
         nativeListeners,
-        fileIds,
+        served,
         dispatcher: () => dispatcher,
       }),
       focusOrder: tracker.focusOrder,
-      ...fileServing(native, reservedDirs(boot.app.id), fileIds),
+      ...fileServing(
+        {
+          register: (id, path, mime) => native.akan_native_register_file(cstr(id), cstr(path), cstr(mime)),
+          unregister: (id) => native.akan_native_unregister_file(cstr(id)) === 1,
+        },
+        reservedDirs(boot.app.id),
+        served,
+      ),
       shell,
       deepLinkSchemes,
       externalSchemes: shellConfig.externalSchemes ?? [],
@@ -637,7 +610,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     lifecycle,
     counters,
     shellConfig,
-    appId: boot.app.id,
+    app: boot.app,
   });
   const drain = nativeDrain(native, dispatcher, onEvent, alerts);
   const wake = new JSCallback(drain, { args: [], returns: "void", threadsafe: true });
@@ -663,9 +636,10 @@ export function startHost(plugins: DesktopPlugin[]): void {
       if (typeof launch.exit === "number") return;
       // A cold start by deep link (Windows, Linux); the app plugin keeps it for the page (C2).
       openLinks(process.argv.slice(2));
-      registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") }).catch((error) =>
-        console.warn("[akan-native] cannot register the deep link schemes", error),
-      );
+      const links = boot.app.packagedAs
+        ? claimForPackage(boot.app.id, deepLinkSchemes)
+        : registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") });
+      links.catch((error) => console.warn("[akan-native] cannot register the deep link schemes", error));
     })
     .catch((error: unknown) => console.error("[akan-native] the launch phase failed", error));
 }

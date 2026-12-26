@@ -20,6 +20,7 @@ mod menu;
 pub mod notify;
 pub mod open;
 pub mod power;
+mod print;
 mod screen;
 mod tray;
 
@@ -84,7 +85,7 @@ pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEven
     .or_else(|| menu::shell_op(op, cmd, &shell.title))
     .or_else(|| tray::shell_op(op, cmd, &shell.app_dir, &shell.title))
     .or_else(|| hotkey::shell_op(op, cmd))
-    .or_else(|| dock::shell_op(op, cmd, &shell.app_id))
+    .or_else(|| dock::shell_op(op, cmd, &shell.launcher_entry))
     .or_else(|| screen::shell_op(op))
 }
 
@@ -99,6 +100,8 @@ pub fn window_op(op: &str, cmd: &json::V, id: u32, win: &Win) -> Option<Result<S
 pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
   // alert.* and panel.*: dialog and file-picker plugins
   dialogs::async_op(id, json, windows)
+    // print.*: the print plugin
+    || print::async_op(id, json, windows)
     // menu.popup: answered when the context menu closes
     || menu::async_op(id, json, windows)
     // notify.*: local-notifications; keychain.*: secure-storage (the Secret Service)

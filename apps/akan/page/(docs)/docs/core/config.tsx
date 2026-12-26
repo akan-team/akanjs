@@ -484,8 +484,15 @@ const nativeFields = [
     key: "desktop.publisher",
     type: "string",
     default: "the app name",
-    en: "Windows: who publishes the app, as the installed app's Publisher and its executable's company name.",
-    ko: "Windows에서 앱을 배포하는 주체이며, 설치된 앱의 게시자와 실행 파일의 회사 이름으로 쓰입니다.",
+    en: "Who publishes the app: the Publisher and the executable's company name on Windows, the Maintainer in a .deb.",
+    ko: "앱을 배포하는 주체입니다. Windows에서는 설치된 앱의 게시자와 실행 파일의 회사 이름, .deb에서는 Maintainer입니다.",
+  },
+  {
+    key: "desktop.msix",
+    type: "{ identity: string; publisher: string }",
+    default: "none",
+    en: "Partner Center's Identity/Name and Publisher, for `--package msix`. Changed later, Windows takes it for another app.",
+    ko: "`--package msix`가 쓰는 Partner Center의 Identity/Name과 Publisher입니다. 나중에 바꾸면 Windows가 다른 앱으로 봅니다.",
   },
   {
     key: "desktop.externalView.allowOrigins",

@@ -369,8 +369,22 @@ describe("NativeScript desktop", () => {
     const handler = getTargetMetas(NativeCommand).find((meta) => meta.key === "buildDesktop")?.handler;
     try {
       await script.buildDesktop(app as never, { target: "default", env: "develop", profile: "debug", write: false });
-      await handler?.call(command, app, "default", "main", false, true, false);
-      await handler?.call(command, app, "default", "main", false, false, null, false, false, false, "bundle.json");
+      await handler?.call(command, app, "default", "main", false, true, null);
+      await handler?.call(
+        command,
+        app,
+        "default",
+        "main",
+        false,
+        false,
+        null,
+        null,
+        false,
+        false,
+        false,
+        "bundle.json",
+      );
+      await handler?.call(command, app, "default", "main", false, false, "deb", null, false, false, false);
     } finally {
       script.nativeRunner.buildMobile = buildMobile;
     }
@@ -392,12 +406,21 @@ describe("NativeScript desktop", () => {
         { target: "default", env: "main", profile: "release", installer: false, publicEnv: "bundle.json" },
       ],
     });
+    expect(recorder.calls).toContainEqual({
+      name: "runner.buildMobile",
+      args: [
+        app,
+        NativeApp.desktopPlatform(),
+        { target: "default", env: "main", profile: "release", installer: false, packageAs: "deb" },
+      ],
+    });
     const optionNames = getArgMetas(NativeCommand, "buildDesktop")[1].map((meta) => meta.name);
     expect(optionNames).toEqual([
       "target",
       "env",
       "debug",
       "installer",
+      "package",
       "arch",
       "sign",
       "notarize",

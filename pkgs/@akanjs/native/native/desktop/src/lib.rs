@@ -23,6 +23,7 @@ mod navigation;
 mod overlay;
 mod page_menu;
 mod placement;
+mod print_args;
 mod routes;
 #[cfg(test)]
 mod vectors;
@@ -41,6 +42,8 @@ mod kiosk;
 mod page_cursor;
 #[cfg(target_os = "macos")]
 mod panels;
+#[cfg(target_os = "macos")]
+mod print;
 mod dialog_args;
 mod accelerator;
 // Menu trees, roles and dock arguments of the Windows and Linux shells (unit tested everywhere).
@@ -61,6 +64,8 @@ mod volume;
 mod activity;
 #[cfg(target_os = "macos")]
 mod autostart;
+#[cfg(target_os = "macos")]
+mod biometric;
 #[cfg(target_os = "macos")]
 mod keychain;
 #[cfg(target_os = "windows")]
@@ -864,8 +869,13 @@ struct Config {
   data_dir: Option<PathBuf>,
   /// Window icon (Windows, Linux): [u32 width LE][u32 height LE][RGBA], written by the CLI.
   icon: Option<PathBuf>,
-  /// app.id (Linux: the window's program name, so the dock matches it to <app id>.desktop).
+  /// app.id (Linux: the window's program name, so the dock matches it to the launcher entry's StartupWMClass).
   app_id: String,
+  /// Installed from an .msix, where the process's AppUserModelID is the package's and cannot be another.
+  #[cfg(target_os = "windows")]
+  packaged: bool,
+  /// The launcher entry's file name (Linux, linux/dock.rs): <app id>.desktop, or a package's own (deeplinks.ts).
+  launcher_entry: String,
   /// security.shell.externalSchemes (L0): schemes links may also hand to the OS (navigation.rs).
   external_schemes: Vec<String>,
   /// boot.json's ACL (main.ts): a link leaves only where opener.openUrl may open it.
@@ -943,6 +953,9 @@ fn parse_config(s: &str) -> Result<Config, String> {
     data_dir: get_s("dataDir").map(PathBuf::from),
     icon: get_s("icon").map(PathBuf::from),
     app_id: get_s("appId").unwrap_or_default(),
+    #[cfg(target_os = "windows")]
+    packaged: get_b("packaged", false),
+    launcher_entry: get_s("launcherEntry").or_else(|| get_s("appId").map(|id| format!("{id}.desktop"))).unwrap_or_default(),
     external_schemes: match j.get("externalSchemes") {
       Some(json::V::Arr(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
       _ => Vec::new(),
@@ -1232,7 +1245,7 @@ struct Shell {
   activate: bool,
   icon: Option<tao::window::Icon>,
   #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-  app_id: String,
+  launcher_entry: String,
   recovery_reload: bool,
   #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
   screen_capture_auto: bool,
@@ -1467,8 +1480,8 @@ fn engine_info() -> &'static str {
   })
 }
 
-/// The engine's version: WebView2's runtime, WebKitGTK's, or on macOS the system WebKit's (which
-/// Safari updates bring: its bundle version names it, as the device plugin reports).
+/// The engine's version: WebView2's runtime, WebKitGTK's, or on macOS the system WebKit's, as the device plugin
+/// reports it.
 fn engine_version() -> Option<String> {
   #[cfg(target_os = "windows")]
   return win::device::webview_version();
@@ -1476,11 +1489,19 @@ fn engine_version() -> Option<String> {
   return wry::webview_version().ok();
   #[cfg(target_os = "macos")]
   {
-    let plist = std::fs::read_to_string("/Applications/Safari.app/Contents/Info.plist").ok()?;
-    let after = plist.split("<key>CFBundleShortVersionString</key>").nth(1)?;
-    let value = after.split("<string>").nth(1)?.split("</string>").next()?;
-    Some(value.trim().to_string())
+    let plist = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").ok()?;
+    let after = plist.split("<key>ProductVersion</key>").nth(1)?;
+    webkit_of_macos(after.split("<string>").nth(1)?.split("</string>").next()?.trim())
   }
+}
+
+/// The WebKit a WKWebView runs, by Safari's numbers: macOS's own, whatever Safari is installed. Until 26, when the
+/// numbers became one, macOS was three behind.
+#[cfg(target_os = "macos")]
+fn webkit_of_macos(version: &str) -> Option<String> {
+  let mut parts = version.split('.');
+  let major: u32 = parts.next()?.parse().ok()?;
+  Some(format!("{}.{}", if major < 26 { major + 3 } else { major }, parts.next().unwrap_or("0")))
 }
 
 /// What a window shows when its page's process ended twice within a minute (N2).
@@ -2073,8 +2094,11 @@ impl Windows {
         }
         let has_pid: bool = msg_send![wk, respondsToSelector: sel!(_webProcessIdentifier)];
         let pid: i32 = if has_pid { msg_send![wk, _webProcessIdentifier] } else { 0 };
-        if pid > 0 && kill(pid, 9) == 0 {
-          return Ok("null".into());
+        if pid > 0 {
+          return match kill(pid, 9) {
+            0 => Ok("null".into()),
+            _ => Err("UNSUPPORTED: the App Sandbox does not let the app end its page's process".into()),
+          };
         }
         let can: bool = msg_send![wk, respondsToSelector: sel!(_killWebContentProcess)];
         if !can {
@@ -2273,7 +2297,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
     log!("sign-out and shutdown are not watched: {e}");
   }
   #[cfg(target_os = "windows")]
-  if !cfg.app_id.is_empty() {
+  if !cfg.app_id.is_empty() && !cfg.packaged {
     win::notify::claim_app_id(&cfg.app_id);
   }
 
@@ -2288,7 +2312,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       size: (cfg.width, cfg.height),
       activate: cfg.activation != "prohibited",
       icon: cfg.icon.as_deref().and_then(read_icon),
-      app_id: cfg.app_id.clone(),
+      launcher_entry: cfg.launcher_entry.clone(),
       recovery_reload: cfg.recovery_reload,
       screen_capture_auto: cfg.screen_capture_auto,
     },
@@ -2400,10 +2424,10 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.* and autostart.* answer later, from completion
-        // handlers or a thread (notify.rs, camera.rs, panels.rs, autostart.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.* and biometric.* answer later, from completion
+        // handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs, biometric.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || keychain::shell_op(id, &json) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || keychain::shell_op(id, &json) {
           return;
         }
         #[cfg(target_os = "windows")]

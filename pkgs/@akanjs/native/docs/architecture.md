@@ -126,7 +126,7 @@ env.runtime.json = { PUBLIC_...: "..." }                                        
 패키지 구조
 ```
 Akan Native Sample.app/Contents/
-├─ Info.plist                       CFBundle*, LSMinimumSystemVersion 26.0, 플러그인 macos.infoPlist (카메라 설명 등)
+├─ Info.plist                       CFBundle*, LSMinimumSystemVersion 15.4, 플러그인 macos.infoPlist (카메라 설명 등)
 ├─ MacOS/akan-native-sample                bun build --compile gen/main-entry.ts gen/host-entry.ts (Worker 엔트리도 넘겨야 한다, Q2)
 ├─ Frameworks/libakan_native_desktop.dylib install_name @rpath/…, 절대 경로로 dlopen
 └─ Resources/ app/ · boot.json · env.runtime.json · shell.json
@@ -245,7 +245,7 @@ Akan Native Sample.app/Contents/
   ```
   - Windows exe는 `bun build --compile --windows-hide-console`로 만들고, 아이콘(.ico)과 버전 정보를 넣는다.
   - DLL은 C 런타임을 정적으로 링크한다(`+crt-static`). 그래서 VC++ 재배포 패키지가 필요 없다.
-  - Windows 설치 프로그램은 `--installer`의 NSIS다(2026-09-30, `platforms/windows-installer.ts`). 사용자 단위로 설치해 업데이터가 관리자 권한 없이 폴더를 바꿀 수 있고, 제거 항목은 app id 키, 시작 메뉴 바로가기는 앱 이름이다. Linux는 `--installer`의 AppImage(2026-10-02, `platforms/linux-appimage.ts`)와 사용자 단위 설치용 tar.gz(2026-11-28, `platforms/linux-install.ts`. 업데이터가 바꿀 수 있는 설치는 이쪽이다), 서명은 CLI-9다(macOS `lib/macossigning.ts`, Windows `lib/windowssigning.ts`). deb는 아직 없다.
+  - Windows 설치 프로그램은 `--installer`의 NSIS다(2026-09-30, `platforms/windows-installer.ts`). 사용자 단위로 설치해 업데이터가 관리자 권한 없이 폴더를 바꿀 수 있고, 제거 항목은 app id 키, 시작 메뉴 바로가기는 앱 이름이다. Linux는 `--installer`의 AppImage(2026-10-02, `platforms/linux-appimage.ts`)와 사용자 단위 설치용 tar.gz(2026-11-28, `platforms/linux-install.ts`. 업데이터가 바꿀 수 있는 설치는 이쪽이다), 서명은 CLI-9다(macOS `lib/macossigning.ts`, Windows `lib/windowssigning.ts`). `--package deb`는 Debian 패키지다(2026-12-25, `platforms/linux-deb.ts`, api.md). 야간 CI의 `deb-package`가 깨끗한 Debian 12와 Ubuntu 24.04에 설치해 셀프 테스트를 돌린다.
     - 설치 폴더는 앱의 것이다. 업데이트가 폴더를 통째로 바꾸므로 제거 프로그램은 폴더 밖, 옆에 둔다(`<폴더>.uninstall.exe`). 제거 프로그램은 제거 항목의 `InstallLocation`으로 폴더를 찾는다(비었거나 드라이브 루트면 제거하지 않는다). 다시 설치할 때와 제거할 때 앱 실행 파일이 있는 폴더는 통째로 지우고, 없으면 이 빌드가 만든 항목만 지운다. 그래서 `/D=`로 고른 폴더는 비어 있거나 이미 앱이 설치된 곳이어야 한다(아니면 거부). 기본 폴더(`%LOCALAPPDATA%\Programs\<name>`)만은 예외로 받는다. 같은 이름의 이전 앱(예: Electron으로 만든 전광판)이 그 폴더에 있으면, 처음 설치할 때는 이 빌드의 항목만 바꾸므로 이전 앱의 나머지 파일이 남는다. 앱 실행 파일이 생긴 뒤의 재설치·제거가 폴더를 통째로 지운다. 제거 프로그램을 쓸 수 없는 곳(드라이브 바로 아래의 `/D=` 등)이면 설치를 실패로 끝낸다.
     - 설치 위치: `/D=`가 없으면 제거 항목의 `InstallLocation`, 곧 이미 설치된 곳에 다시 설치한다(`InstallDirRegKey`). 항목이 없을 때만 기본 폴더다. 원격 업데이트는 `/S /RUN`만 넘기므로, 전에는 `/D=D:\Board`로 설치한 PC에 기본 폴더 사본이 하나 더 생기고 옛 앱이 계속 돌았다. `app.name`이 버전 사이에 바뀌어도 같은 폴더에 설치된다(2026-09-30 10 리뷰).
     - 한 번에 하나: 설치와 제거는 app id로 이름 지은 세션 뮤텍스(`Local\akan-native-setup-<id>`)를 잡고, 이미 잡혀 있으면 아무것도 건드리지 않고 2로 끝난다. 전에는 겹쳐 돈 두 설치가 서로 푼 파일을 지워, 실행 파일이 빠진 폴더를 0으로 설치할 수 있었다(2026-09-30 10 리뷰). 다른 사용자의 설치는 그 사용자의 폴더에 설치하므로 `Global\`을 쓰지 않는다.
@@ -936,6 +936,22 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 이 AVD는 하드웨어 키보드 설정이라 소프트 키보드를 보려면 `adb shell settings put secure show_ime_with_hard_keyboard 1`이 필요했다.
 - 남은 확인: minSdk 35(Android 15) 실기기·AVD, WebView 140 미만의 CSS 변수 폴백 화면, Photo Picker에서 실제 사진 선택.
 
+### 최소 OS 변경: macOS 15.4 (2026-12-25)
+- `MACOS_MIN`을 26.0에서 15.4로 내렸다. 앱의 WKWebView는 설치된 Safari가 아니라 macOS의 WebKit을 쓰고, 15.4가 iOS 18.4와 같은
+  WebKit(Safari 18.4)을 가진 첫 macOS다. 그래서 네이티브 페이지의 바닥은 하나다.
+- 셸만 보면 더 낮아도 된다. Bun 1.5는 macOS 13부터이고, 셸과 tao·wry가 부르는 가장 늦은 API는 macOS 14다(wry가 버전을 보고 부르는
+  `WKWebsiteDataStore dataStoreForIdentifier:`와 `nw_proxy_config_*`, 셸의 `SMAppService`는 13). 그 아래의 WebKit은 페이지가 약속한 것보다 오래됐다.
+- 바닥보다 늦은 API는 셀렉터는 `respondsToSelector`로, 클래스는 `AnyClass::get`으로 물어본 뒤에만 부르고, 함수와 상수는 링크하지 않는다(하나라도
+  없으면 셸 전체가 로드되지 않는다). `scripts/test/macos-api.test.ts`가 어느 OS에서나 셸 소스를 `scripts/macos-newer-api.json`과 비교한다.
+  - 목록은 Mac에서 `bun scripts/macos-api.ts`가 SDK 헤더를 clang으로 읽어 만들고, 그때 tao와 wry의 소스도 본다. 바닥, 링크하는 프레임워크,
+    tao·wry 버전이 바뀌면 테스트가 새 목록을 요구한다. `bun scripts/macos-api.ts 14.0`은 다른 바닥을 물어보기만 한다.
+  - 보지 못하는 것: enum 값, KVC 키, 문자열로 만든 이름, 같은 이름의 달라진 동작.
+- 업데이트: macOS 릴리스의 매니페스트에 `minimumOs`가 있고, 그보다 오래된 Mac의 업데이터는 그 릴리스를 내밀지 않는다. LaunchServices가 열지
+  않는 앱이 잘 돌던 앱을 대신하는 일을 막는다. macOS를 올리면 같은 릴리스가 나온다. 풀어 본 앱의 `LSMinimumSystemVersion`도 비교한다.
+- 서버 애드온과 `bin`이 바닥보다 늦은 macOS용으로 빌드됐으면 빌드가 경고한다. clang은 말하지 않으면 빌드한 Mac의 버전을 적는다.
+- 밤마다 `nightly-e2e.yml`의 `macos-15-app`이 GitHub의 `macos-15` 러너(arm64)에서 샘플 앱을 빌드하고 셀프 테스트를 돌린다. 러너는 15의
+  최신 패치라서, 15.4 바로 그 버전에서 여는 것은 아무도 확인하지 않는다.
+
 ### 최소 OS 변경: iOS 18.4 (2026-12-05)
 - `IOS_MIN`을 16.0에서 18.4로 올렸다. 사용자 결정.
 - 계기: iOS 17.0 시뮬레이터에서 릴리스 빌드를 돌려 보니 akanjs의 fetch 클라이언트가 `map.entries().map(...)`(이터레이터 헬퍼,
@@ -949,7 +965,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - Android는 같은 날 `android.minWebViewVersion` 기본과 하한을 94에서 122로 올렸다(`MIN_WEBVIEW`). 이터레이터 헬퍼가 WebView 122부터라, 그 아래 기기는 깨진 로그인 화면 대신 셸의 "Android System WebView 업데이트" 화면을 본다. `MIN_SDK` 29는 그대로다.
 
 ### 최소 OS: iOS 16, Android 10 (akanjs 준비 O1-1, 2026-09-26)
-- 바닥: iOS 16.0(`IOS_MIN`), Android API 29(`MIN_SDK`). macOS는 26 그대로다. 사용자 결정(akanjs의 iOS 15·Android 8 사용자 일부는 전환한 버전을 받지 못한다).
+- 바닥: iOS 16.0(`IOS_MIN`), Android API 29(`MIN_SDK`). 사용자 결정(akanjs의 iOS 15·Android 8 사용자 일부는 전환한 버전을 받지 못한다).
 - iOS: `#available` 분기 5곳 묶음.
   - 셸 `isInspectable`(16.4). 16.4 전에는 debug 빌드가 원래 검사 가능하다.
   - appearance 트레잇 등록(17). iOS 16은 `AkanNativeWebView.traitCollectionDidChange`가 알림을 보낸다.
@@ -1120,6 +1136,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 웹 번들은 `files/<sha256>`에 내용 주소로 저장한다.
   - 앱은 `app/<tar sha>.tar.gz`와 직전 릴리스로부터의 `app/<from>-<to>.delta.gz`를 저장한다. 다음 delta는 직전 릴리스의 `.tar.gz`를 풀어 만든다. 예전에는 비압축 `<tar sha>.tar`를 같은 폴더에 두었는데, 폴더를 그대로 올리면 같이 올라가서 다음 게시가 지운다(2026-09-30 10 리뷰).
   - 매니페스트의 `server`는 앱이 서버를 싣는지다. 같은 채널의 직전 릴리스와 다르면 게시하지 않는다. 설치된 앱이 모두 그 릴리스와 그 뒤의 릴리스를 거부하기 때문이다. 다른 채널(`updates.channel`)로 게시하거나, `<channel>/`과 `<channel>.json`을 지워 채널을 새로 시작한다.
+  - 매니페스트의 `minimumOs`(macOS)는 앱이 열리는 첫 macOS다. 업데이터는 그보다 오래된 Mac에 그 릴리스를 내밀지 않는다.
   - 게시 폴더는 받을 수 있는 누구나 읽는다. 데스크톱 릴리스는 앱 전체이므로 실린 서버의 `private/`와 env 파일도 들어 있다. 업데이터는 인증 헤더를 보내지 않는다.
 
   `akan-native update serve`는 이 폴더를 `0.0.0.0:8790`에서 서빙한다. Android 에뮬레이터는 `adb reverse`를 거쳐 `127.0.0.1`로 들어온다.

@@ -498,6 +498,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "biometric",
+            desc: l.trans({
+              en: "Asks for a face or a finger: phones, Touch ID on a Mac, Windows Hello with its PIN. Not on Linux.",
+              ko: "얼굴이나 지문을 묻습니다. 휴대폰, Mac의 Touch ID, PIN도 받는 Windows Hello에서 되고 Linux에서는 되지 않습니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "sqlite",
             desc: l.trans({
               en: "A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.",
@@ -506,7 +514,7 @@ export default page()
             marks: byName,
           },
           {
-            name: "share · biometric · …",
+            name: "share · contacts · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",
               ko: "런타임의 다른 플러그인은 id로, 직접 만든 플러그인 폴더는 절대 경로로 적습니다.",
@@ -579,6 +587,45 @@ export default page()
             만들어집니다.
           </>
         ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Windows Hello always takes its PIN too.</strong> <code>biometric.isAvailable()</code> says{" "}
+            <code>available: false</code> there. Look at <code>deviceCredential</code>, and ask with{" "}
+            <code>allowDeviceCredential: true</code>, which on a Mac also takes the password.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>Windows Hello는 늘 PIN도 받습니다.</strong> 그래서 Windows에서 <code>biometric.isAvailable()</code>
+            은 <code>available: false</code>입니다. <code>deviceCredential</code>을 보고{" "}
+            <code>allowDeviceCredential: true</code>로 물으세요. Mac에서는 이 옵션이 암호도 받습니다.
+          </>
+        ),
+      }),
+    ];
+
+    const printNotes = [
+      l.trans({
+        en: "Only the element reaches the paper, in the page's own style. `@media print` rules still apply, and a background is printed only with `print-color-adjust: exact`.",
+        ko: "종이에는 그 요소만 페이지의 스타일 그대로 나옵니다. `@media print` 규칙도 적용되고, 배경은 `print-color-adjust: exact`일 때만 인쇄됩니다.",
+      }),
+      l.trans({
+        en: "`send` ends when the system has the job, not when the paper is out: a printer that is off keeps it in its queue. A name the system does not know is `NOT_FOUND`.",
+        ko: "`send`는 종이가 나왔을 때가 아니라 시스템이 작업을 받았을 때 끝납니다. 꺼진 프린터의 작업은 대기열에 남습니다. 시스템에 없는 이름은 `NOT_FOUND`입니다.",
+      }),
+      l.trans({
+        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.",
+        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
+      }),
+      l.trans({
+        en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
+        ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
+      }),
+      l.trans({
+        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
+        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
       }),
     ];
 
@@ -1016,6 +1063,24 @@ export default page()
             </strong>{" "}
             릴리스를 스스로 찾지도, 종료할 때 설치하지도 않으므로, 밤에 적용하는 키오스크라면 <code>updates</code>를
             직접 부릅니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated
+            by its package, so <code>updates.check()</code> finds nothing there and{" "}
+            <code>updates.isSupported("download")</code> is false, as it is for <code>apply</code> and{" "}
+            <code>setChannel</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>업데이트 버튼은 지원하는지 물어보고 그리세요.</strong> <code>--package</code>로 만든 앱은 패키지가
+            업데이트하므로, <code>updates.check()</code>는 아무것도 찾지 않고{" "}
+            <code>updates.isSupported("download")</code>는 false입니다. <code>apply</code>와 <code>setChannel</code>도
+            같습니다.
           </>
         ),
       }),
@@ -1607,6 +1672,35 @@ export default config;`}
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Printing", ko: "인쇄" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:",
+                  ko: "`native.plugins`에 `print`를 넣으면 페이지 전체나 그 안의 한 요소를 인쇄합니다. `open`은 시스템의 대화상자를 띄우고, 브라우저에서도 됩니다. 묻지 않고 인쇄하는 `send`와 파일을 쓰는 `toPdf`는 데스크톱 앱에서만 됩니다. 폰은 `UNSUPPORTED`로 답합니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/usePrintReceipt.tsx"
+              code={`import { print } from "akanjs/client/native/print";
+
+export const usePrintReceipt = () => ({
+  ask: () => print.open({ element: "#receipt", title: "Receipt 1042" }),
+  printers: () => print.printers(), // { printers: [{ name, isDefault }] }
+  send: (printer: string) =>
+    print.send({ element: "#receipt", printer, paper: { width: 80, height: 200 } }),
+  save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
+});`}
+            />
+            <ul className={bulletList}>
+              {printNotes.map((note, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{note}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
             <Docs.SubSubTitle>{l.trans({ en: "Your Own Plugins", ko: "앱이 가진 플러그인" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
@@ -1642,7 +1736,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code> comes from <code>akanjs/client/native</code> and{" "}
                     <code>defineDesktopPlugin</code> from <code>akanjs/native/desktop</code>; the runtime's own package
                     is not installed in an app's workspace. A <code>webkit/</code> hook imports the plugin's API from{" "}
-                    <code>../native/kiosk/src</code>, and pages call the hook.
+                    <code>../native/kiosk/src</code>, and pages call the hook. A desktop method hands a page a file with{" "}
+                    <code>ctx.registerFile(path, mime)</code>; with <code>{"{ temporary: true }"}</code>,{" "}
+                    <code>releaseFile</code> deletes it.
                   </span>
                 ),
                 ko: (
@@ -1650,7 +1746,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code>은 <code>akanjs/client/native</code>에서, <code>defineDesktopPlugin</code>
                     은 <code>akanjs/native/desktop</code>에서 가져옵니다. 런타임 패키지 자체는 앱의 작업 공간에 설치되지
                     않습니다. 플러그인 API는 <code>webkit/</code> 훅이 <code>../native/kiosk/src</code>에서 가져오고,
-                    페이지는 그 훅을 부릅니다.
+                    페이지는 그 훅을 부릅니다. 데스크톱 메서드는 <code>ctx.registerFile(path, mime)</code>로 페이지에
+                    파일을 건네고, <code>{"{ temporary: true }"}</code>를 주면 <code>releaseFile</code>이 그 파일을
+                    지웁니다.
                   </span>
                 ),
               })}
