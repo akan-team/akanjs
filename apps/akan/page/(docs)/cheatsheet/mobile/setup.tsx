@@ -276,8 +276,8 @@ export default page()
         permission: "location",
         plugin: "`geolocation`",
         ios: l.trans({
-          en: "Location usage texts, for always and while in use",
-          ko: "위치 사용 안내 문구 (항상 / 사용 중)",
+          en: "Location usage texts, for always and while in use, on macOS too",
+          ko: "위치 사용 안내 문구 (항상 / 사용 중, macOS도)",
         }),
         android: "`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`",
       },
@@ -337,7 +337,10 @@ export default page()
       },
       {
         feature: l.trans({ en: "Location", ko: "위치" }),
-        macos: l.trans({ en: "Not supported", ko: "지원하지 않습니다" }),
+        macos: l.trans({
+          en: "For an app that lists `location`, through `useGeoLocation` only. The system asks once",
+          ko: "`location`을 적은 앱에서 `useGeoLocation`으로만 됩니다. 시스템이 한 번 묻습니다",
+        }),
         windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
         linux: l.trans({
           en: "For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`",

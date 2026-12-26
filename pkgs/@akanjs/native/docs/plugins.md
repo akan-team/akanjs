@@ -427,7 +427,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
+| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | ✓ (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
@@ -438,7 +438,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 - **geolocation**
   - WebView의 `navigator.geolocation`
     - Android: `onGeolocationPermissionsShowPrompt`를 연결하면 동작한다 (S6).
-    - iOS·macOS: WKWebView에는 위치 권한을 위임하는 공개 API가 없다. WRY도 지원하지 않는다 (`wry/src/permissions.rs:18`). 그래서 `CLLocationManager`로 네이티브 구현한다.
+    - iOS·macOS: WKWebView에는 위치 권한을 위임하는 공개 API가 없다. WRY도 지원하지 않는다 (`wry/src/permissions.rs:18`). 그래서 `CLLocationManager`로 네이티브 구현한다. macOS 27부터는 `WKUIDelegate`에 공개 API가 있다.
+    - macOS(`native/desktop/src/location.rs`): 문구 키가 iOS와 다르다. `NSLocationUsageDescription`만 읽으므로 앱이 적은 `locationWhenInUseUsageDescription`을 두 키에 모두 넣는다. entitlement는 문구에서 나온다.
   - Android 네이티브 구현
     - Capacitor와 Tauri는 Play Services Fused Location을 쓴다 (`tauri-plugins-workspace/plugins/geolocation/android/build.gradle.kts`). akan-native는 `LocationManager.FUSED_PROVIDER`를 쓴다.
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
@@ -617,7 +618,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 2026-09-25 `akan-native test all`(플러그인 20개): **web 32/32 · macOS 33/33 · iOS 32/32 · Android 32/32**.
 | secure-storage | P2 플러그인 | macOS·iOS·Android | iOS Keychain(`AfterFirstUnlockThisDeviceOnly`, 시뮬레이터도 `application-identifier` entitlement가 필요해 CLI가 링커로 넣는다), Android AndroidKeyStore AES-256-GCM(키가 사라지면 항목을 버림). macOS는 `security` CLI의 한계(ps 노출, stdin 128자·4KB 절단) 때문에 Keychain에 데이터 키 하나만 두고 값은 AES-GCM으로 암호화해 파일에 저장한다. 같은 사용자의 다른 프로세스가 `/usr/bin/security`로 키를 읽을 수 있다는 한계가 있다(Developer ID 서명 + Security.framework 직접 호출이 이후 과제) |
 | biometric | P2 플러그인 | iOS·Android·macOS·Windows | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. 데스크톱은 셸 op `biometric.*`이 코드만 돌려주고 뜻은 `src/desktop.ts`가 정한다 |
-| geolocation | P2 플러그인 | web·iOS·Android | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다. macOS는 WKWebView에 위치 권한 위임 API가 없어 미지원 |
+| geolocation | P2 플러그인 | web·iOS·Android·macOS | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), macOS도 같은 CoreLocation, Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다 |
 | 공통 | iOS entitlement | CLI | `swiftc -Xlinker -sectcreate __TEXT __entitlements`로 `application-identifier`를 넣는다(Xcode와 같은 방식, `codesign --entitlements`는 시뮬레이터에서 실행 실패) |
 
 2026-09-25 `akan-native test all`(플러그인 23개): **web 35/35 · macOS 36/36 · iOS 35/35 · Android 35/35**.
@@ -667,7 +668,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 
 2026-09-25 다중 창·S9·D8·D9 뒤 `akan-native test all`(플러그인 27개): **web 41/41 · macOS 42/42 · iOS 41/41 · Android 41/41**, `bun test` 291 pass, `cargo test` 11 pass.
 | 공통 | 데스크톱 SIGTERM | 수정 | main이 `akan_native_run` 안에 있는 동안 Bun Worker는 신호 핸들러를 받지 못해서(확인), SIGTERM(`akan-native run`·`akan-native test` 중지, `kill`, launchd)이면 `onQuit` 훅 없이 죽었다. 셸이 libc `signal`·`pipe`를 직접 선언해(crate 없음) 핸들러는 파이프에 1바이트만 쓰고, 스레드가 `signal` 이벤트로 바꿔 호스트가 veto 없이 `lifecycle.quit`(훅 → 종료)을 탄다. 두 번째 SIGTERM, Worker가 이벤트를 가져가지 않음(2초), 5초 안에 끝나지 않음이면 바로 종료(143). 확인: SIGTERM 후 0.03초에 exit 0, single-instance 소켓 삭제, window-state 저장. `akan-native test macos` 뒤 남는 소켓 없음 |
-| C8 | 권한 전용 선언 | CLI · Android 셸 | 앱 설정 `permissions: { camera, microphone, location, speech }`(값은 `true` 또는 사용자에게 보일 문구). iOS: `NSCameraUsageDescription`·`NSMicrophoneUsageDescription`·`NSLocationWhenInUseUsageDescription`·`NSSpeechRecognitionUsageDescription`. macOS: 위치를 뺀 셋(WKWebView에 위치 위임 API가 없다), 그 위에 앱의 `native.macos.infoPlist`. Android: `CAMERA`, `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`(Capacitor WebRTC와 같음), `ACCESS_COARSE/FINE_LOCATION`, speech는 없음(WebView에 음성 인식이 없다), 그리고 Play가 하드웨어를 필수로 보지 않게 `uses-feature required="false"`. 우선순위: 플러그인 문구 < 앱 `permissions` < `usageDescriptions`. dioxus `[permissions]`를 참고해 웹 API에 필요한 네 가지만 받는다(나머지는 플러그인이 선언) |
+| C8 | 권한 전용 선언 | CLI · Android 셸 | 앱 설정 `permissions: { camera, microphone, location, speech }`(값은 `true` 또는 사용자에게 보일 문구). iOS: `NSCameraUsageDescription`·`NSMicrophoneUsageDescription`·`NSLocationWhenInUseUsageDescription`·`NSSpeechRecognitionUsageDescription`. macOS: 위치를 뺀 셋(WKWebView에 위치 위임 API가 없어 geolocation 플러그인이 문구를 가져온다), 그 위에 앱의 `native.macos.infoPlist`. Android: `CAMERA`, `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`(Capacitor WebRTC와 같음), `ACCESS_COARSE/FINE_LOCATION`, speech는 없음(WebView에 음성 인식이 없다), 그리고 Play가 하드웨어를 필수로 보지 않게 `uses-feature required="false"`. 우선순위: 플러그인 문구 < 앱 `permissions` < `usageDescriptions`. dioxus `[permissions]`를 참고해 웹 API에 필요한 네 가지만 받는다(나머지는 플러그인이 선언) |
 | S6 (보강) | Android 웹 위치 | Android 셸 | `onGeolocationPermissionsShowPrompt`가 없어 `navigator.geolocation`이 항상 거부되던 것을, 앱 오리진 + manifest에 위치 권한이 있을 때 런타임 권한을 요청하도록 했다(대략적 위치만 허용해도 허용). 에뮬레이터에서 `permissions.location`만 선언한 앱의 `getCurrentPosition` 성공 확인 |
 | camera (보강) | 앱이 CAMERA를 선언한 경우 | Android | C8 `permissions.camera`로 CAMERA가 manifest에 있으면 촬영 intent가 권한 전까지 SecurityException을 내므로, 플러그인이 먼저 CAMERA를 요청하고 `checkPermission`도 실제 상태를 보고한다. 선언이 없으면 예전처럼 권한 없이 동작. 확인: 선언 + 권한 부여 → 카메라 앱 열림 → 뒤로 → CANCELLED |
 
