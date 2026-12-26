@@ -499,6 +499,20 @@ fn a_scan_that_bluez_refuses_says_why_and_is_not_tried_again() {
   });
 }
 
+/// BlueZ 5.72 answers only the last of two programs that start at once, and looks for both.
+#[test]
+fn a_start_without_an_answer_does_not_end_all_scans() {
+  world(|bus| {
+    bus.op("open", "");
+    bus.holds("StartDiscovery");
+    assert_eq!(bus.op("scan", &format!(r#""services":["{}"]"#, long("180d"))), Vec::<String>::new());
+    assert_eq!(bus.waits(), ["2 null"]);
+    assert_eq!(bus.op("scan", r#""services":[]"#), ["3 null"]);
+    bus.op("still", "");
+    assert_eq!(bus.asked(), ["filter [180d]", "StartDiscovery", "filter []", "StopDiscovery"]);
+  });
+}
+
 #[test]
 fn a_connection_from_its_services_to_its_values() {
   world(|bus| {

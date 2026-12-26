@@ -206,7 +206,8 @@ impl Radio {
   }
 
   fn ask(&self, path: &str, interface: &str, method: &str, args: Option<&Variant>, done: impl FnOnce(Result<Variant, glib::Error>) + 'static) {
-    self.bus.call(Some(NAME), path, interface, method, args, None, gio::DBusCallFlags::NONE, FOREVER, gio::Cancellable::NONE, done);
+    let time = if interface == ADAPTER { ANSWER_MS } else { FOREVER };
+    self.bus.call(Some(NAME), path, interface, method, args, None, gio::DBusCallFlags::NONE, time, gio::Cancellable::NONE, done);
   }
 
   fn load(&mut self) {
@@ -708,7 +709,8 @@ fn changed(path: &str, news: &Variant) {
 }
 
 fn started(answer: Result<Variant, glib::Error>) {
-  let error = answer.err().map(|error| error_of(&error)).filter(|(name, _)| name != "org.bluez.Error.InProgress");
+  // Of two programs that start at once BlueZ 5.72 answers only the last, and looks for both.
+  let error = answer.err().filter(|error| !is_late(error)).map(|error| error_of(&error)).filter(|(name, _)| name != "org.bluez.Error.InProgress");
   let Some((_, text)) = error else { return turned() };
   with_radio(|radio| {
     // Not tried again by itself: the plugin tells the page, and a device that is looked for ends with its time.
