@@ -301,7 +301,7 @@ export class ClientEntriesBundler {
     const rootByAlias = new Map<string, ClientBundleRoot>();
     const rooted = new Set(this.#roots.flatMap(({ parts }) => parts.map(({ file }) => path.resolve(file))));
     const rootAliases = this.#roots.map((root) => {
-      const aliasPath = path.join(aliasDir, `root-${Bun.hash(root.key).toString(36)}.tsx`);
+      const aliasPath = path.join(aliasDir, `root-${this.#aliasNameOf(root.key)}.tsx`);
       GeneratedEntry.write(aliasPath, ClientRouteRoots.source(root));
       rootByAlias.set(path.resolve(aliasPath), root);
       return aliasPath;
@@ -313,7 +313,7 @@ export class ClientEntriesBundler {
         const narrowed = this.#entryExports[absEntry];
         //? `akan build` and `akan start` share this directory, so a narrowed alias never takes the whole one's file.
         const key = `${this.#app.name}\n${this.#outputSubdir}\n${absEntry}${narrowed ? "\nnarrowed" : ""}`;
-        const aliasPath = path.join(aliasDir, `${Bun.hash(key).toString(36)}.tsx`);
+        const aliasPath = path.join(aliasDir, `${this.#aliasNameOf(key)}.tsx`);
         GeneratedEntry.write(
           aliasPath,
           narrowed
@@ -325,6 +325,12 @@ export class ClientEntriesBundler {
       }),
     );
     return { entries: [...rootAliases, ...aliasedEntries], originalByAlias, rootByAlias, aliasDir };
+  }
+
+  //? Bun names the entry's file after the alias, so an absolute path here gave each checkout folder names of its own.
+  #aliasNameOf(key: string): string {
+    const workspaceDir = path.resolve(this.#app.workspace.workspaceRoot) + path.sep;
+    return Bun.hash(key.replaceAll(workspaceDir, "")).toString(36);
   }
 
   #createOpaqueEntryAliasSource(absEntry: string, exportNames: string[]): string {

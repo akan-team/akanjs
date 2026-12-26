@@ -8,6 +8,7 @@ import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { DateLocales } from "../transforms/dateLocales";
 import { createExternalizeFrameworkPlugin } from "../transforms/externalizeFrameworkPlugin";
 import { transformUseClient } from "../transforms/rscUseClientTransform";
+import { createServerDirnamePlugin } from "../transforms/serverDirnamePlugin";
 import { ServerFetchRewrites } from "../transforms/serverFetchRewrites";
 import { createUseClientBundlePlugin } from "../transforms/useClientBundlePlugin";
 import type { BuildTarget } from "./buildTarget";
@@ -91,6 +92,7 @@ export class PagesBundleBuilder {
                 }),
             })
           : createUseClientBundlePlugin({ workspaceRoot, onClientModule }),
+        ...(dev || this.#splitting ? [] : [createServerDirnamePlugin()]),
       ],
     });
 
