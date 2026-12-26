@@ -2816,7 +2816,12 @@ interface IndexReplacement {
     copy(from: number, to: number): Promise<void>;
     noteWhole(begun: string): Promise<void>;
     wholeFor(hash: string): Promise<null | string>;
-    readAhead(onStep: (ms: number) => Promise<boolean>): Promise<boolean>;
+    oversize(): Promise<null | {
+        table: string;
+        size: number;
+        most: number;
+    }>;
+    readAhead(onStep: (ms: number) => Promise<boolean>): Promise<void>;
     takePlace(): Promise<void>;
 }
 

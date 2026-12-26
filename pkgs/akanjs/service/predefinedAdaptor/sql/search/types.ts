@@ -71,11 +71,10 @@ export interface IndexReplacement {
   noteWhole(begun: string): Promise<void>;
   /** As `begunFor`, for one that is noted as whole and lacks none. */
   wholeFor(hash: string): Promise<string | null>;
-  /**
-   * Reads the one in place from the disk, so that taking it away does not wait for that; `onStep` tells whether to
-   * go on. False where it is too large for a server to take away while it answers.
-   */
-  readAhead(onStep: (ms: number) => Promise<boolean>): Promise<boolean>;
+  /** The one in place, where it has more bytes than a server can take away while it answers; null where it has not. */
+  oversize(): Promise<{ table: string; size: number; most: number } | null>;
+  /** Reads the one in place from the disk, so that taking it away does not wait for that; `onStep` tells to go on. */
+  readAhead(onStep: (ms: number) => Promise<boolean>): Promise<void>;
   /** Runs under the owner's schema lock, on an index that lacks none. */
   takePlace(): Promise<void>;
 }

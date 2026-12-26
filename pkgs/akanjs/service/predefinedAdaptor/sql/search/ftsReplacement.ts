@@ -30,11 +30,13 @@ export class FtsReplacement implements IndexReplacement {
   readonly #owner: SearchIndexOwner;
   readonly #current: FtsTable;
   readonly #options: FtsReplacementOptions;
+  readonly #ahead: FtsReadAhead;
 
   constructor(owner: SearchIndexOwner, current: FtsTable, options: FtsReplacementOptions) {
     this.#owner = owner;
     this.#current = current;
     this.#options = options;
+    this.#ahead = new FtsReadAhead(owner, current.name);
     this.table = new FtsTable(owner, `${current.name}_next`, `${DOC_TABLE}_next`);
   }
 
@@ -75,8 +77,13 @@ export class FtsReplacement implements IndexReplacement {
     return null;
   }
 
+  async oversize() {
+    const [size, most] = [await this.#ahead.size(), FtsReadAhead.mostBytes];
+    return size > most ? { table: this.#current.name, size, most } : null;
+  }
+
   async readAhead(onStep: (ms: number) => Promise<boolean>) {
-    return await new FtsReadAhead(this.#owner, this.#current.name).run(onStep);
+    await this.#ahead.run(onStep);
   }
 
   /** Goes on with the one an earlier start left for the same `hash`, or begins it where there is room. */

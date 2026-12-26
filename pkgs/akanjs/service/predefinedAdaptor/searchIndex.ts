@@ -438,22 +438,24 @@ export class SearchIndex {
 
   /** Returns whether to put the new index in place now. Without the reading that only holds the server for longer. */
   async #readAhead(replacement: IndexReplacement) {
+    const large = await replacement.oversize().catch(() => null);
+    if (large) {
+      this.#replacedBy = null;
+      const [size, most] = [large.size, large.most].map((bytes) => `${Math.ceil(bytes / 1024 ** 2)} MB`);
+      this.#logger.info(
+        `The new search index is whole. The one in place, "${large.table}", has about ${size}, and a server that answers takes away ${most} at most: the next start does that and frees the room. Until then searches go on with it and find every row`,
+      );
+      return false;
+    }
     const isWanted = () => !this.#isClosed && !!this.#replacedBy;
-    const isFit = await replacement
+    await replacement
       .readAhead(async (ms) => {
         await this.#rest(ms);
         return isWanted() && (await this.#renewLock(REPLACE_LOCK_REF));
       })
       .catch((error: unknown) => {
         this.#logger.verbose(`The search index in place was not read ahead: ${error}`);
-        return true;
       });
-    if (!isFit && isWanted()) {
-      this.#replacedBy = null;
-      this.#logger.info(
-        "The new search index is whole. The one in place is too large to be taken away while this server answers, so the next start does that. Searches go on with it and find every row",
-      );
-    }
     return isWanted();
   }
 

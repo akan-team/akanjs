@@ -335,6 +335,8 @@ describe("a new search index beside the one in place", () => {
       await open("unicode61");
       const memory = spyOn(process, "constrainedMemory").mockReturnValue(64 * 1024);
       const drops: string[] = [];
+      const told: string[] = [];
+      const info = spyOn(Logger.prototype, "info").mockImplementation((line: string) => void told.push(line));
       const running = await start(TOKENIZER.next);
       const spied = statementsOf(running.database, (sql) => void (isDrop(sql) ? drops.push(sql) : null));
       try {
@@ -343,7 +345,10 @@ describe("a new search index beside the one in place", () => {
       } finally {
         memory.mockRestore();
         spied.mockRestore();
+        info.mockRestore();
       }
+      const large = told.filter((line) => line.includes("the next start does that"));
+      expect(large).toEqual([expect.stringMatching(/"search_fts", has about [1-9]\d* MB, .+ takes away 1 MB at most/)]);
       const both = ["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`];
       expect([drops, warned, await inPlace(), await found(running.store)]).toEqual([[], [], both, ROWS]);
       const added = await running.store.create({ headline: "Kenny again", team: TEAMS[0] });
