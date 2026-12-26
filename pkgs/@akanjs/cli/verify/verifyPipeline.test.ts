@@ -452,6 +452,58 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     expect(await linesOf(false)).toEqual([]);
   }, 60_000);
 
+  test("warns of a changed method whose save can lose a write, in a line that shows the whole call to write instead", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const service = "apps/demo/lib/order/order.service.ts";
+    await writeText(
+      path.join(root, "apps/demo/lib/order/order.document.ts"),
+      `export class Order extends by(cnst.Order) {
+  process() {
+    if (this.status !== "active") throw new Err("order.error.notActive");
+    this.status = "processing";
+    return this;
+  }
+}
+`,
+    );
+    await writeText(
+      path.join(root, service),
+      `export class OrderService extends serve(db.order, () => ({})) {
+  async processOrder(orderId: string) {
+    const order = await this.getOrder(orderId);
+    return await order.process().save();
+  }
+}
+`,
+    );
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    const commit = ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "--allow-empty", "-m", "release"];
+    expect(git(...commit).exitCode).toBe(0);
+    const runner = {
+      typecheck: async () => undefined,
+      build: async () => ({ artifactDir: root, runtimeWarnings: [] }),
+    };
+    const scope = VerifyScope.resolve([{ code: "??", file: service }], { apps: ["demo"], libs: [], pkgs: [] });
+
+    const result = await new VerifyPipeline(
+      workspace,
+      new WorkspaceRunner(),
+      runner as unknown as ApplicationRunner,
+    ).run(scope);
+
+    expect(
+      VerifyReport.text(result)
+        .split("\n")
+        .filter((line) => line.includes("akan.save")),
+    ).toEqual([
+      `${service}:4 warning akan.save.lost-write order.process() checks status before it writes it, so of two at once one is lost fix: this.changeOrder(orderId, (order) => order.process())`,
+    ]);
+  }, 60_000);
+
   test("fails a lib change through an unchanged app that uses the lib, even when its synced manifest is stale, typechecking that app without a build", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);

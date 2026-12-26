@@ -18,6 +18,7 @@ import { ChangedSources, type VerifiedApp } from "@akanjs/devkit/verify/changedS
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { VerifyDeadClasses } from "@akanjs/devkit/verify/verifyDeadClasses";
 import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
+import { VerifyLostWrites } from "@akanjs/devkit/verify/verifyLostWrites";
 import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
 import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
@@ -273,6 +274,7 @@ export class VerifyPipeline {
       ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
       ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
       ...(full ? await this.#unreadSignals(target) : []),
+      ...(full && target.type !== "pkg" ? await VerifyLostWrites.found(this.#root, target.dir, target.files) : []),
     ];
     return {
       diagnostics: isReleased
