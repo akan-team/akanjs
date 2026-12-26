@@ -161,7 +161,7 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare: `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech`.",
+          en: "Features to prepare: `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech`.",
           ko: "준비할 기기 기능입니다. `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech` 아홉 가지입니다.",
         }),
       },
