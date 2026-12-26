@@ -366,7 +366,8 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const entry = { kind, href, toLocation, under, scrollTop, scrollToTop: options?.scrollToTop };
       const commitInPlace = () => {
         CsrStack.shown(toLocation);
-        writeEntry(nav, entry);
+        //? Read again: the visitor may have scrolled the page being left while the next one was read.
+        writeEntry(nav, { ...entry, scrollTop: pageContentRef.current?.scrollTop ?? 0 });
         settle(getPrevLocation());
       };
       const waiting = waitingNavigation.current;
