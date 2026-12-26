@@ -501,7 +501,9 @@ describe("FileService.eraseSomeUploadsOf on object storage", () => {
     const fileModel = {
       listUploadsOf: async (uploader: string) => [...stored.values()].filter((file) => file.uploader === uploader),
     };
-    const purgeByIds = async (ids: string[]) => ids.forEach((id) => stored.delete(id));
+    const purgeByIds = async (ids: string[]) => {
+      for (const id of ids) stored.delete(id);
+    };
     Object.defineProperties(service, {
       storageApi: { value: storageApi },
       fileModel: { value: fileModel },

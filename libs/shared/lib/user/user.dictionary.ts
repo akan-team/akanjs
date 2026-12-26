@@ -787,6 +787,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     checkPassword: ["Check the password.", "비밀번호를 확인해 주세요."],
     phonePlaceholder: ["Please enter without '-'.", "'-' 없이 입력해주세요."],
     phoneCodePlaceholder: ["Phone Code", "인증번호"],
+    verificationCode: ["Verification code", "인증번호"],
+    pushNotifications: ["Push notifications", "푸시 알림"],
     accountNotFoundError: ["No account exists.", "존재하지 않는 이메일입니다."],
     noAccountError: ["No account exists. Sign up is needed,", "가입되지 않은 이메일입니다. 회원가입을 먼저 해주세요."],
     wrongPasswordError: ["Wrong password. Please try again.", "비밀번호가 틀렸습니다. 다시 시도해주세요."],
