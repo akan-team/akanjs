@@ -313,7 +313,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` | ✓ | ✓ |
-| `barcode` | ✓ (Q-P2) | `read({ picture, formats }) → { codes: [{ value, format }] }`. 화면은 `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | `web` | ✓ | ✓ | `web` |
+| `barcode` | ✓ (Q-P2) | `read({ picture, formats }) → { codes: [{ value, format }] }`, `scan({ formats }) → { code }`(iOS). 화면은 `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | `web` | ✓ | ✓ | `web` |
 
 - **camera: M4 전에 확인할 것**
   - Android에서 manifest에 `CAMERA`를 선언하면 `ACTION_IMAGE_CAPTURE` intent를 쓸 때도 그 권한이 필요하다. 선언하지 않으면 권한 없이 intent가 동작한다 (`capacitor-plugins/camera/…/CameraPlugin.java:200-215`). 아키텍처 §6 예시 manifest가 `CAMERA`를 선언하고 있으므로 intent 방식과 맞춰 본다.
@@ -340,7 +340,11 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 시뮬레이터에는 neural engine이 없다. 새 revision 3·4는 "Could not create inference context"로 실패하고 CPU로 돌리면 조용히 아무것도 찾지 못하므로, 시뮬레이터에서만 revision 2를 CPU로 쓴다. 이 revision은 막대 코드를 훑은 줄마다 하나씩 내놓아 같은 것을 하나로 줄인다.
   - Vision에는 UPC-A가 없다. 앞에 0이 붙은 EAN-13으로 오고, `akanjs/ui/Barcode`가 되돌린다.
   - macOS: 셸 op `barcode.read`(`native/desktop/src/barcode.rs`). 프레임워크는 처음 부를 때 읽고, 긴 JSON을 메인 스레드에서 읽지 않도록 다른 op보다 먼저 글의 끝만 보고 가려낸다.
-  - 권한은 없다. 카메라 문구와 `CAMERA`는 앱의 `permissions: ["barcode"]`가 넣는다.
+  - iOS의 `scan`은 시스템의 스캔 화면(VisionKit `DataScannerViewController`)을 연다. A12 칩이 필요하고 시뮬레이터에는 없다. 없거나 카메라가 거부되면 `useBarcode`가 페이지의 화면을 연다.
+    - 닫는 버튼이 없는 화면이라 셸이 얹는다. iOS 26의 `UIButton(type: .close)`은 바탕 없는 흰 X라서 흰 종이 위에서 보이지 않는다.
+    - UPC-A만 원하면 스캐너는 모든 EAN-13을 찾으므로 0으로 시작하지 않는 것은 넘긴다.
+    - 손전등은 없다. 이 화면에 켜는 API가 없다.
+  - `read`는 권한이 필요 없다. iOS 매니페스트의 카메라 문구는 스토어의 업로드 검사 때문에 있고, 두 플러그인의 문구가 다르면 빌드가 멈추므로 `camera`와 같다. 앱의 문구와 `CAMERA`는 `permissions: ["barcode"]`가 넣는다.
 - **녹음·녹화**: 웹 표준(getUserMedia, MediaRecorder)을 쓰고, S6과 C8로 권한을 연결한다.
 
 ### 4.5 공유·외부 연동

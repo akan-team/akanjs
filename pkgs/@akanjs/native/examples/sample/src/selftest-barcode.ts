@@ -3,8 +3,17 @@ import { isAkanNativeError, platform } from "@akanjs/native/core";
 import { barcode, type BarcodeFormat } from "@akanjs/native/plugins/barcode";
 import pictures from "../../../plugins/barcode/test/pictures.json";
 
+//? With no format, so that a phone that has the scan screen opens nothing.
+const scanRefusal = async () =>
+  await barcode.scan({ formats: [] }).then(
+    () => "resolved",
+    (error: unknown) => (isAkanNativeError(error) ? error.code : String(error)),
+  );
+
 export async function checkBarcode(): Promise<string> {
   const formats = pictures.map(({ format }) => format as BarcodeFormat);
+  const refusal = await scanRefusal();
+  if (refusal !== (platform === "ios" ? "INVALID_ARGS" : "UNSUPPORTED")) throw new Error(`scan: ${refusal}`);
   if (platform !== "ios" && platform !== "macos") {
     const answer = barcode.read({ picture: pictures[0]?.png ?? "", formats });
     const refused = await answer.catch((error: unknown) => isAkanNativeError(error, "UNSUPPORTED"));

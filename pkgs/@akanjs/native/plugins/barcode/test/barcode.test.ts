@@ -4,6 +4,7 @@ import { type AkanNativeError, isAkanNativeError } from "../../../packages/core/
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { createShellCalls } from "../../../packages/desktop/src/host.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import camera from "../../camera/native-plugin.json";
 import manifest from "../native-plugin.json";
 import desktop from "../src/desktop.ts";
 import { barcode, type BarcodeReadOptions, type BarcodeReadResult } from "../src/index.ts";
@@ -80,17 +81,30 @@ describe("barcode", () => {
     expect(mac.calls).toEqual([]);
   });
 
-  test("on iOS and macOS; UNSUPPORTED on the web, and no permission of its own", async () => {
+  test("the scan screen gets the formats and answers with a code, or with none", async () => {
+    const answers = [{ value: "4006381333931", format: "ean_13" as const }, null];
+    const scan = () => ({ code: answers.shift() ?? null });
+    host = installMockHost({ platform: "ios", plugins: { barcode: { methods: { scan } } } });
+    expect(await barcode.scan({ formats: ["ean_13"] })).toEqual({ code: { value: "4006381333931", format: "ean_13" } });
+    expect(await barcode.scan({ formats: ["ean_13"] })).toEqual({ code: null });
+  });
+
+  test("read on iOS and macOS, scan on iOS, UNSUPPORTED on the web", async () => {
     const plugin = { spec: "barcode", dir: `${import.meta.dir}/..`, manifest: manifest as never };
-    for (const platform of ["ios", "macos"] as const)
-      expect(pluginDecls([plugin], platform)).toEqual({ barcode: { methods: ["read"], events: [] } });
+    expect(pluginDecls([plugin], "ios")).toEqual({ barcode: { methods: ["read", "scan"], events: [] } });
+    expect(pluginDecls([plugin], "macos")).toEqual({ barcode: { methods: ["read"], events: [] } });
     for (const platform of ["windows", "linux"] as const)
       expect(pluginDecls([plugin], platform)).toEqual({ barcode: { methods: [], events: [] } });
     expect(pluginDecls([plugin], "android")).toEqual({});
-    expect(manifest.ios).not.toHaveProperty("infoPlist");
     host = installMockHost({ platform: "web", plugins: {} });
     expect(barcode.isSupported("read")).toBe(false);
     const answer = barcode.read({ picture: "aGk=", formats: ["qr_code"] });
     expect(await answer.catch((error: unknown) => isAkanNativeError(error, "UNSUPPORTED"))).toBe(true);
+  });
+
+  //? The App Store's upload check asks for a camera text once the code is there, and two plugins with two texts end a build.
+  test("carries the camera text of the camera plugin", () => {
+    const { NSCameraUsageDescription } = camera.ios.infoPlist;
+    expect(manifest.ios.infoPlist).toEqual({ NSCameraUsageDescription });
   });
 });

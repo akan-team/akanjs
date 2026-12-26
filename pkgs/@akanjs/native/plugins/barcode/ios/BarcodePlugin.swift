@@ -1,13 +1,18 @@
+import AVFoundation
 import UIKit
 import Vision
+import VisionKit
 
-/// Barcodes in a picture of the page, read by Vision on a queue of its own. It needs neither the camera nor a permission.
+/// Barcodes: `read` finds them in a picture of the page with Vision, on a queue of its own and without the camera.
+/// `scan` opens the system's scan screen (BarcodeScanScreen).
 /// Arguments arrive decoded and checked by the generated BarcodePluginSpec (PL-10).
 final class BarcodePlugin: BarcodePluginSpec {
     static let id = "barcode"
     private static let queue = DispatchQueue(label: "akan-native.barcode", qos: .userInitiated)
 
-    init(context: AkanNativePluginContext) {}
+    private let context: AkanNativePluginContext
+
+    init(context: AkanNativePluginContext) { self.context = context }
 
     func read(_ args: BarcodeReadOptions, _ reply: AkanNativeReply<BarcodeReadResult>) {
         guard !args.formats.isEmpty else { return reply.reject(.invalidArgs, "formats must name at least one format") }
@@ -26,6 +31,47 @@ final class BarcodePlugin: BarcodePluginSpec {
         }
     }
 
+    func scan(_ args: BarcodeScanOptions, _ reply: AkanNativeReply<BarcodeScanResult>) {
+        guard !args.formats.isEmpty else { return reply.reject(.invalidArgs, "formats must name at least one format") }
+        guard DataScannerViewController.isSupported else {
+            return reply.reject(.unsupported, "this device has no scan screen, which needs an A12 chip")
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            open(args.formats, reply)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard granted else { return reply.reject(.permissionDenied, "camera access was denied") }
+                        self?.open(args.formats, reply)
+                    }
+                }
+            }
+        default:
+            reply.reject(.permissionDenied, "camera access was denied")
+        }
+    }
+
+    private func open(_ formats: [BarcodeFormat], _ reply: AkanNativeReply<BarcodeScanResult>) {
+        guard !reply.isCancelled else { return }
+        guard DataScannerViewController.isAvailable else {
+            return reply.reject(.unsupported, "the camera is restricted on this device")
+        }
+        let screen = BarcodeScanScreen(symbologies: Self.symbologies(formats)) { found in
+            switch found {
+            case .success(let code): reply.resolve(BarcodeScanResult(code: code))
+            case .failure(let error): reply.reject(.internalError, "the scan screen stopped: \(error.localizedDescription)")
+            }
+        } wanted: { code in
+            guard let code = Self.code(code) else { return nil }
+            // Asked for UPC-A alone, the scanner looks for every EAN-13.
+            return formats.contains(code.format) || code.value.hasPrefix("0") ? code : nil
+        }
+        reply.onCancel { screen.close() }
+        context.present(screen) { reply.reject(.internalError, "iOS did not open the scan screen") }
+    }
+
     private nonisolated static func request(for formats: [BarcodeFormat]) -> VNDetectBarcodesRequest {
         let request = VNDetectBarcodesRequest()
         #if targetEnvironment(simulator)
@@ -34,15 +80,14 @@ final class BarcodePlugin: BarcodePluginSpec {
             request.revision = 2
             request.usesCPUOnly = true
         #endif
-        request.symbologies = Array(Set(formats.flatMap(symbologies)))
+        request.symbologies = symbologies(formats)
         return request
     }
 
     private nonisolated static func codes(_ found: [VNBarcodeObservation]) -> [BarcodeCode] {
         var codes: [BarcodeCode] = []
         for code in found {
-            guard let value = code.payloadStringValue, let format = format(of: code.symbology) else { continue }
-            let next = BarcodeCode(value: value, format: format)
+            guard let next = self.code(code) else { continue }
             #if targetEnvironment(simulator)
                 // Revision 2 finds a code of bars once for every line it looks along.
                 if codes.contains(next) { continue }
@@ -50,6 +95,15 @@ final class BarcodePlugin: BarcodePluginSpec {
             codes.append(next)
         }
         return codes
+    }
+
+    private nonisolated static func code(_ found: VNBarcodeObservation) -> BarcodeCode? {
+        guard let value = found.payloadStringValue, let format = format(of: found.symbology) else { return nil }
+        return BarcodeCode(value: value, format: format)
+    }
+
+    private nonisolated static func symbologies(_ formats: [BarcodeFormat]) -> [VNBarcodeSymbology] {
+        Array(Set(formats.flatMap(symbologies)))
     }
 
     /// Vision has no UPC-A: it is an EAN-13 with a zero in front, and is given back as one.

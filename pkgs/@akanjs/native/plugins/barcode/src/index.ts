@@ -33,13 +33,27 @@ export interface BarcodeReadResult {
   codes: BarcodeCode[];
 }
 
+export interface BarcodeScanOptions {
+  formats: BarcodeFormat[];
+}
+
+export interface BarcodeScanResult {
+  /** `null` when the person closed the screen. */
+  code: BarcodeCode | null;
+}
+
 /**
- * Apple's own reader of barcodes, Vision, on iOS and macOS. `akanjs/ui/Barcode` asks it before it loads the page's
- * decoder. Android's system has none, nor have Windows and Linux: UNSUPPORTED there and on the web.
+ * Apple's own reader of barcodes: Vision on iOS and macOS, and the scan screen of iOS. `akanjs/ui/Barcode` asks it before
+ * it loads the page's decoder. Android's system has none, nor have Windows and Linux: UNSUPPORTED there and on the web.
  */
 export interface BarcodeApi {
   /** Every code in a picture, `[]` when it holds none. It needs no camera and asks for no permission. */
   read(options: BarcodeReadOptions): Promise<BarcodeReadResult>;
+  /**
+   * iOS: opens the system's scan screen and answers with the first code of `formats` in sight. The first call asks for the
+   * camera, PERMISSION_DENIED without it. UNSUPPORTED where the system has no such screen, which needs an A12 chip.
+   */
+  scan(options: BarcodeScanOptions): Promise<BarcodeScanResult>;
 }
 
-export const barcode = definePlugin<BarcodeApi>("barcode", { methods: ["read"] });
+export const barcode = definePlugin<BarcodeApi>("barcode", { methods: ["read", "scan"] });

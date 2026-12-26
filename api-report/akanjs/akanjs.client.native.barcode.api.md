@@ -5,6 +5,7 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 ```ts
 export interface BarcodeApi {
     read(options: BarcodeReadOptions): Promise<BarcodeReadResult>;
+    scan(options: BarcodeScanOptions): Promise<BarcodeScanResult>;
 }
 
 export interface BarcodeCode {
@@ -21,6 +22,14 @@ export interface BarcodeReadOptions {
 
 export interface BarcodeReadResult {
     codes: BarcodeCode[];
+}
+
+export interface BarcodeScanOptions {
+    formats: BarcodeFormat[];
+}
+
+export interface BarcodeScanResult {
+    code: BarcodeCode | null;
 }
 
 export declare const barcode: import("akanjs/client/native.ts").Plugin<BarcodeApi, Record<never, never>>;
