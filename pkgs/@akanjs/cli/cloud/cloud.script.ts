@@ -298,6 +298,8 @@ export class CloudScript extends script("cloud", [CloudRunner, LibraryRunner, Up
     if (!behind.length) return;
     const names = behind.map(({ name, version }) => `libs/${name} (${version})`).join(" and ");
     const commands = behind.map(({ name }) => `\`akan update-library ${name}\``).join(", then ");
-    Logger.rawLog(`Still of an older release: ${names}. Run ${commands} to merge this one in; your edits stay.`);
+    Logger.rawLog(
+      `Still of an older release: ${names}. To merge this one in, commit your work, then run ${commands}, then \`akan verify\`; your edits stay.`,
+    );
   }
 }

@@ -77,9 +77,20 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
         `${folder} no longer lists ${dropped.join(", ")}. If your own code imports none of that: bun remove ${dropped.join(" ")}`,
       );
     if (conflicts.length) process.exitCode = 1;
+    const others = await this.#stillBehind(lib, update.to);
+    const updates = others.map((name) => `\`akan update-library ${name}\`, then `).join("");
+    const left = others.length
+      ? `${others.map((name) => `libs/${name}`).join(" and ")} ${others.length > 1 ? "are" : "is"} still of an older release. `
+      : "";
     Logger.rawLog(
-      `${conflicts.length ? "Resolve what is listed, run" : "Run"} \`akan verify ${lib.name}\`, then commit. \`${LibUpdate.undoCommand(lib.name)}\` takes the update back.`,
+      `${left}${conflicts.length ? "Resolve and `git add` what is listed, then run" : "Run"} ${updates}\`akan verify\`, then commit. \`${LibUpdate.undoCommand(lib.name)}\` takes the update back.`,
     );
+  }
+
+  //? The update is in by now, so a tag list that cannot be read is no failure of it.
+  async #stillBehind(lib: Lib, version: string) {
+    const behind = await this.libraryRunner.librariesBehind(lib.workspace, version).catch(() => []);
+    return behind.map(({ name }) => name);
   }
 
   async #mergeDependencies(lib: Lib, manifest?: PackageJson) {

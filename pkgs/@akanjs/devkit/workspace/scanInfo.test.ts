@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { Logger } from "akanjs/common";
 import { LibExecutor } from "../executors/libExecutor";
 import { makeCliTempWorkspace, tempRoots, writeJson, writeText } from "../test/testHelpers";
 import { LibInfo } from "./scanInfo";
@@ -61,6 +62,32 @@ const createLibWorkspace = async (libs: Record<string, Record<string, string>>) 
 };
 
 const constantsOf = (libInfo: LibInfo | undefined) => [...(libInfo?.file.constant.databases ?? [])];
+
+describe("a scan that writes", () => {
+  test("names the line for an ignored record once, with the records of the libs it uses", async () => {
+    const { root, libOf } = await createLibWorkspace({
+      shared: { "common/uses.ts": 'export { a } from "@libs/util/common/a";\n', "akan.baseline.json": "{}\n" },
+      util: { "common/a.ts": "export const a = 1;\n", "akan.baseline.json": "{}\n" },
+    });
+    await writeText(path.join(root, ".gitignore"), "**/akan.*.json\n");
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd: root }).exitCode).toBe(0);
+    const warned = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const hints = () =>
+      warned.mock.calls.map(([message]) => String(message)).filter((said) => said.includes("ignored"));
+
+    await libOf("shared").scan({ write: false });
+    expect(hints()).toEqual([]);
+    await libOf("shared").scan({ refresh: true });
+    expect(hints()).toEqual([
+      expect.stringMatching(
+        /^libs\/shared\/akan\.baseline\.json and libs\/util\/akan\.baseline\.json are ignored .* add !akan\.baseline\.json as a line/,
+      ),
+    ]);
+    await libOf("util").scan({ refresh: true });
+    expect(hints()).toHaveLength(1);
+    warned.mockRestore();
+  });
+});
 
 describe("scan caches", () => {
   test("keep a lib of one workspace apart from the lib of the same name in another", async () => {
