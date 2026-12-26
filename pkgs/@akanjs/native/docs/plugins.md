@@ -298,7 +298,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Tauri dialog는 모바일에서 폴더 선택을 지원하지 않는다. Electrobun에는 저장 대화상자가 없다.
 - **secure-storage**
   - iOS·macOS는 Keychain을 쓴다.
-  - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다.
+  - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다. 저장 공간이 가득 차면 SharedPreferences는 지운 값이 든 옛 파일을 다음 실행 때 되살리므로, 그때는 지운 암호문을 그 파일 안에서 덮어쓴다(`RemovedSecrets.kt`).
   - 잠근 비밀 값(`setLocked`·`getLocked`, #1512): 시스템이 본인을 확인한 뒤에만 값을 준다. `set`의 옵션으로 두면 이전 셸이 옵션을 무시하고 그냥 저장하므로 메서드를 따로 뒀고, manifest의 `optional`이라 nativeApi는 그대로다. macOS와 휴대폰에서 된다. 없는 키는 묻지 않고 null이고, 저장·교체·삭제는 묻지 않으며, 읽을 때마다 묻는다.
     - macOS: 셸 op `locked.*`(`native/desktop/src/locked.rs`)이 데이터 보호 키체인에 `WhenPasscodeSetThisDeviceOnly`와 `kSecAccessControlUserPresence`로 둔다. Touch ID나 암호로 열린다.
     - 이 키체인은 프로파일이 보증하는 앱 id가 있어야 열린다. 셸은 매번 자기 서명에서 `com.apple.application-identifier`를 먼저 찾고, 없으면 키체인을 부르지 않고 -34018을 준다. 프로파일 없는 빌드는 boot.json에서 두 메서드를 빼므로 `isSupported`가 false다.
