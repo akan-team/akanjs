@@ -61,7 +61,7 @@ const linted = async (name: string) => {
   const lib = LibExecutor.from(workspace, name);
   const applications = new ApplicationRunner();
   //? A temporary workspace has no akanjs for the library's barrels to resolve.
-  spyOn(applications, "typecheckLibrary").mockResolvedValue(undefined);
+  spyOn(applications, "typecheckLibrary").mockResolvedValue([]);
   const results = async (files = [file]) => {
     const changes = files.map((changed) => ({ code: "??", file: changed }));
     const scope = VerifyScope.resolve(changes, { apps: [], libs: [name], pkgs: [] });
