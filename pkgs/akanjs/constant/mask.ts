@@ -2,6 +2,7 @@ import { type Cls, FIELD_META, getNonArrayModel, type PrimitiveAgentFace, Primit
 import { isRecord } from "akanjs/common";
 import type { FieldObject } from "./fieldInfo";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
+import { mapEntriesOf } from "./mapEntries";
 import { mapValuesOf } from "./mapValues";
 
 /** Structural rather than `ConstantModelRef`, so anything holding the class can name it; read through `FIELD_META`. */
@@ -15,11 +16,38 @@ export const maskFieldsOf = (model: MaskModel): FieldObject | null => {
   return fields && typeof fields === "object" ? (fields as FieldObject) : null;
 };
 
-/** @internal The `hidden`/`secret` fields `value` still carries; `visual` is cost, not secrecy, so it never counts as a leak. */
-export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>): string[] => {
-  const entries = FieldPlan.find(model)?.entries ?? [];
-  return entries.filter(({ key, kind }) => kind === "masked" && key in value).map(({ key }) => key);
+type SeenPlans = Map<object, Set<FieldPlan>>;
+
+const itemsOf = (value: unknown): unknown[] => {
+  if (Array.isArray(value)) return value.flatMap(itemsOf);
+  return isRecord(value) ? mapEntriesOf(value).map(([, item]) => item) : [];
 };
+
+const leakingPathsOf = (model: unknown, value: unknown, path: string, seen: SeenPlans): string[] => {
+  if (Array.isArray(value)) return value.flatMap((item) => leakingPathsOf(model, item, `${path}*.`, seen));
+  const plan = isRecord(value) ? FieldPlan.find(model) : null;
+  if (!plan || !isRecord(value)) return [];
+  const plans = seen.get(value) ?? new Set();
+  if (plans.has(plan)) return [];
+  seen.set(value, plans.add(plan));
+  return plan.entries.flatMap(({ key, kind, isClass, field }) => {
+    if (!(key in value)) return [];
+    if (kind === "masked") return [`${path}${key}`];
+    if (isClass) return leakingPathsOf(field.modelRef, value[key], `${path}${key}.`, seen);
+    if (kind !== "map") return [];
+    const { valueRef } = FieldPlan.mapValueOf(field);
+    return itemsOf(value[key]).flatMap((item) => leakingPathsOf(valueRef, item, `${path}${key}.*.`, seen));
+  });
+};
+
+/**
+ * The paths of the `hidden`/`secret` fields `value` still carries, at every depth `mask` strips them; `visual` is cost,
+ * not secrecy, so it never counts as a leak. An entry is written `*`, since the key of a Map is data too.
+ * @internal
+ */
+export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>): string[] => [
+  ...new Set(leakingPathsOf(model, value, "", new Map())),
+];
 
 /**
  * Drops `hidden`, `secret` and `visual` fields for every AI-facing read, by the model named rather than the value's

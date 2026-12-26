@@ -191,27 +191,25 @@ export class Msg {
     return Msg.image(Buffer.from(await response.arrayBuffer()).toString("base64"), mimeType, annotations);
   }
 
-  // Throws only on a provable leak: a class declaring hidden/secret fields whose own keys hold them.
+  // Throws only on a provable leak: a class declaring hidden/secret fields, at any depth, whose value has their keys.
   static #assertMasked(uri: string, value: unknown) {
-    for (const sample of Msg.#samples(value)) Msg.#assertSample(uri, sample);
+    for (const held of Msg.#modelsIn(value, new Set())) Msg.#assertModel(uri, held);
     return value;
   }
 
-  // A list's first element answers for it, and a plain object is looked into one level: `{ order, customer }` is
-  // how a document usually travels, and its own constructor carries no field metadata.
-  static #samples(value: unknown): Record<string, unknown>[] {
-    const sample = (Array.isArray(value) ? value[0] : value) as Record<string, unknown> | null | undefined;
-    if (!sample || typeof sample !== "object") return [];
-    if (sample.constructor !== Object) return [sample];
-    return Object.values(sample).flatMap((nested) => {
-      const inner = (Array.isArray(nested) ? nested[0] : nested) as Record<string, unknown> | null | undefined;
-      return inner && typeof inner === "object" && inner.constructor !== Object ? [inner] : [];
-    });
+  // `{ order, customer }` is how a document usually travels, and its own constructor carries no field metadata.
+  static *#modelsIn(value: unknown, seen: Set<object>): Generator<Record<string, unknown>> {
+    if (typeof value !== "object" || value === null || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value) || value instanceof Map)
+      for (const item of value.values()) yield* Msg.#modelsIn(item, seen);
+    else if (value.constructor === Object) for (const item of Object.values(value)) yield* Msg.#modelsIn(item, seen);
+    else yield value as Record<string, unknown>;
   }
 
-  static #assertSample(uri: string, sample: Record<string, unknown>) {
-    const model = sample.constructor as PromptModel | undefined;
-    const leaking = model ? leakingFieldsOf(model, sample) : [];
+  static #assertModel(uri: string, held: Record<string, unknown>) {
+    const model = held.constructor as PromptModel | undefined;
+    const leaking = model ? leakingFieldsOf(model, held) : [];
     if (!leaking.length) return;
     throw new PromptError(
       "unmaskedResource",

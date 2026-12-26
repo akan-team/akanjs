@@ -14,6 +14,7 @@ import { endpoint, internal, Public, serverSignal, SignalRegistry, slice } from 
 import { changedFieldsKey } from "../common/changedFields";
 import { liveServiceOf } from "../test/testServer";
 import { until } from "../test/until";
+import { Msg } from "./mcp/Msg";
 import { ReturnResolver } from "./returnResolver";
 import { wireServerOf } from "./wireServer.fixture";
 
@@ -269,6 +270,14 @@ describe("a value object in a Map is answered as one in a field", () => {
     expect(text).toContain("spare");
     expect(text).not.toContain(kept);
   });
+});
+
+test("a stored record is attached to a prompt by its model alone", async () => {
+  const record = await kitService.getKit(kitId);
+  expect(() => Msg.resource("akan://kit/1", record)).toThrow(
+    /part\.code.*parts\.\*\.code.*boxes\.\*\.spares\.\*\.code/,
+  );
+  expect(JSON.stringify(Msg.resource("akan://kit/1", record, { model: Kit }))).not.toContain(kept);
 });
 
 describe("a form that sends such a Map back", () => {

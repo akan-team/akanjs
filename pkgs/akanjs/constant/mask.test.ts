@@ -71,6 +71,11 @@ describe("leakingFieldsOf", () => {
     // A blur placeholder is cost, not a secret: masking drops it, but a value carrying it may still be published.
     expect(leakingFieldsOf(MaskPost, { title: "A post", body: "<p>x</p>" })).toEqual([]);
   });
+
+  test("follows a relation that is loaded, and leaves its id alone", () => {
+    expect(leakingFieldsOf(MaskPost, { title: "A post", image: fileValue })).toEqual(["image.origin"]);
+    expect(leakingFieldsOf(MaskPost, { title: "A post", image: "file-id" })).toEqual([]);
+  });
 });
 
 const MaskShelf = via((f) => ({ label: f(String), files: f(Map, { of: MaskFile }) }));
