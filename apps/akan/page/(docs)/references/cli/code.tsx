@@ -505,13 +505,15 @@ akan code --rpc true`,
         en: (
           <>
             <strong>await or suspend.</strong> <code>await</code> holds the turn open until you answer.{" "}
-            <code>suspend</code> ends the turn and reopens one with your answer, so it survives a process restart.
+            <code>suspend</code> ends the turn and reopens one with your answer, so it survives a process restart. An
+            approval there lets that one call run, once.
           </>
         ),
         ko: (
           <>
             <strong>await와 suspend.</strong> <code>await</code>는 답이 올 때까지 턴을 열어 둡니다. <code>suspend</code>
-            는 턴을 끝냈다가 답을 담아 새 턴을 열므로, 프로세스가 재시작돼도 이어집니다.
+            는 턴을 끝냈다가 답을 담아 새 턴을 열므로, 프로세스가 재시작돼도 이어집니다. 이때 승인은 물어본 그 호출 한
+            번에만 적용됩니다.
           </>
         ),
       }),

@@ -1481,7 +1481,11 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                       <Link href="/references/ui/display#Time" className="text-primary">
                         Time
                       </Link>{" "}
-                      or <code>RecentTime</code>, which move to the visitor's.
+                      or <code>RecentTime</code>, which move to the visitor's, or give the whole app one zone with{" "}
+                      <Link href="/conventions/applib/config#i18n" className="text-primary">
+                        i18n.timeZone
+                      </Link>
+                      .
                     </span>
                   ),
                   ko: (
@@ -1491,7 +1495,11 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                       <Link href="/references/ui/display#Time" className="text-primary">
                         Time
                       </Link>
-                      이나 <code>RecentTime</code>을 쓰세요.
+                      이나 <code>RecentTime</code>을 쓰거나,{" "}
+                      <Link href="/conventions/applib/config#i18n" className="text-primary">
+                        i18n.timeZone
+                      </Link>
+                      으로 앱 전체의 시간대를 하나로 정하세요.
                     </span>
                   ),
                 })}

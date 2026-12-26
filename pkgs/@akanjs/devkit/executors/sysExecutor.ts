@@ -96,7 +96,7 @@ export class SysExecutor extends Executor {
     });
     LocaleFiles.refuse(texts?.problems() ?? []);
     if (!texts) return;
-    const warning = texts.warning();
+    const warning = texts.warning({ isZoned: !app || !!app.akanConfig.i18n.timeZone });
     if (warning) this.logger.warn(warning);
     if (app) for (const lacking of texts.lacking(app.akanConfig.i18n, this.name)) this.logger.warn(lacking);
   }

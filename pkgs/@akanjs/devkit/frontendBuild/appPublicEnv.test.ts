@@ -35,6 +35,7 @@ describe("AppPublicEnv", () => {
       AKAN_PUBLIC_DEFAULT_LOCALE: "ko",
       AKAN_PUBLIC_LOCALES: "ko,en",
       AKAN_PUBLIC_LOCALE_PREFIX: "always",
+      AKAN_PUBLIC_TIME_ZONE: "",
       AKAN_PUBLIC_IMAGE_SOURCES: '[{"protocol":"https","hostname":"cdn.example.com"}]',
     });
     expect(Object.isFrozen(publicEnv)).toBe(true);
