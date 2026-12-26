@@ -472,7 +472,7 @@ akan install-library shared --overwrite`,
           },
         ],
         examples: `akan update-library shared
-akan update-library util --to 4.0.1
+akan update-library util --to 4.0.2
 akan update-library shared --from 4.0.0`,
       },
       {
