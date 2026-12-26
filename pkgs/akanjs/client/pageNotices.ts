@@ -46,6 +46,8 @@ declare global {
     | ((reload: (() => void) | null, isUnsure: boolean, words: ReloadWords) => boolean)
     | undefined;
   var __AKAN_PART_NOTICES__: PartNotices | undefined;
+  /** Told what a write is about to carry; what it returns is called once the server has taken it. */
+  var __AKAN_WRITE_SENT__: ((sent: Map<string, unknown>) => () => void) | undefined;
 }
 
 /**

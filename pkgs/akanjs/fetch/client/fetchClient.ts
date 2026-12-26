@@ -440,6 +440,7 @@ export class FetchClient {
           const whole = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
           const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
           const headers = this.#makeRequestHeaders(option);
+          const taken = globalThis.__AKAN_WRITE_SENT__?.(argMap);
           const response = await this.http.send(endpoint.method ?? "POST", url, body, {
             headers,
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
@@ -449,6 +450,7 @@ export class FetchClient {
             idempotencyKey: option?.idempotencyKey,
             keepalive: option?.keepalive,
           });
+          taken?.();
           return parseReturn(response, { crystalize: option?.crystalize ?? true });
         };
         //? Refused as the call is made, not in its promise: a `void fetch.markRead(id)` in a load would drop it unseen.
