@@ -495,4 +495,19 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 60, does: "switch", to: "/a" },
     ],
   },
+  "a back right after a kept tab was opened anew on another server": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none", sends: { by: "render", how: "redirect", to: "/e", ms: 0 } },
+      { name: "c", transition: "none" },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/c" },
+      { after: "rest", does: "replace", to: "/e" },
+      { after: "rest", does: "switch", to: "/e" },
+      { after: 10, does: "browserBack" },
+    ],
+  },
 };

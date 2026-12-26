@@ -283,8 +283,11 @@ export class CsrStack {
     const claimed = new Set<string>();
     const claim = (entryLocation: Location, pageType: CsrPageType, zIndex: number) => {
       const key = CsrStack.#mountKeyOf(state, entryLocation, pageType);
+      const { path, pageState } = entryLocation.pathRoute;
       if (entries.has(key) || (entryLocation.entryId && claimed.has(entryLocation.entryId))) return;
+      if (pageType === "cached" && pageState.cache && claimed.has(path)) return;
       entries.set(key, { key, location: entryLocation, pageType, zIndex });
+      claimed.add(path);
       if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
     claim(location, "current", history.idx);
