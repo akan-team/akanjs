@@ -76,6 +76,8 @@ mod barcode;
 mod biometric;
 #[cfg(target_os = "macos")]
 mod bluetooth;
+#[cfg(target_os = "linux")]
+mod bluetooth_calls;
 #[cfg(target_os = "macos")]
 mod contacts;
 #[cfg(target_os = "macos")]
