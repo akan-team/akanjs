@@ -982,6 +982,20 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Stored data is migrated only if you ask for it.</strong> No migration reaches a user's computer
+            until <code>desktop.server.migrate</code> is on, and new code must read every older shape until then.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>저장된 데이터는 켜야만 마이그레이션됩니다.</strong> <code>desktop.server.migrate</code>를 켜기
+            전에는 사용자의 컴퓨터에서 마이그레이션이 돌지 않으므로, 새 코드가 이전 모양을 모두 읽어야 합니다.
+          </>
+        ),
+      }),
     ];
 
     const updateNotes = [
@@ -1059,6 +1073,28 @@ export default page()
             <code>&lt;os&gt;-&lt;arch&gt;/&lt;channel&gt;/app.json</code>입니다. 이전 데스크톱 앱이 읽는{" "}
             <code>&lt;channel&gt;.json</code>은 그 <code>.sig</code> 다음에 올리며, 다른 릴리스의 서명과 짝지어지면 그
             앱들의 업데이트가 멈춥니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>The server outlives the builds that call it.</strong> An app nobody updated keeps calling the
+            endpoints it was built with, so{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              retire an endpoint
+            </Link>{" "}
+            instead of renaming it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>서버는 옛 빌드의 호출도 받습니다.</strong> 업데이트하지 않은 앱은 빌드할 때의 endpoint를 계속
+            부르므로, 이름을 바꾸지 말고{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              endpoint를 걷어내는 순서
+            </Link>
+            를 따르세요.
           </>
         ),
       }),

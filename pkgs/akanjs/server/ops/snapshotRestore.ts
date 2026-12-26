@@ -1,13 +1,17 @@
 import { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { copyFile, link, mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
+import { errorMessageOf } from "../../common/errorMessageOf";
+import { BackupLedger, type LeftBackups } from "./backupLedger";
+import { RestoreLeftovers } from "./restoreLeftovers";
+import { RestoreRoom } from "./restoreRoom";
+import { SnapshotPack } from "./snapshotPack";
 import { SnapshotRestoreError } from "./snapshotRestoreError";
 import type { SnapshotFile, SnapshotManifest, SnapshotSources } from "./snapshotTypes";
+import { SnapshotUnpack } from "./snapshotUnpack";
 import { SqliteSnapshot } from "./sqliteSnapshot";
 
 export interface SnapshotDecryptor {
@@ -21,6 +25,10 @@ export interface SnapshotRestoreOptions {
   /** Restores a manifest that records no encryption even though a decryptor was given. */
   allowPlaintext?: boolean;
   now?: Date;
+  /** Hears of what earlier restores left, before anything is unpacked beside it. */
+  print?: (line: string) => void;
+  /** Asked before anything is replaced; `main` is the unpacked database. A throw leaves the app the data it has. */
+  approve?: (manifest: SnapshotManifest, main: string | null) => Promise<void>;
 }
 
 export interface RestoredFile {
@@ -35,6 +43,8 @@ interface StagedFile {
   file: SnapshotFile;
   target: string;
   staged: string;
+  /** The database that was there, under the name it stays as. */
+  preservedAs: string | null;
 }
 
 /** Offline only: it swaps files under a closed database, and nothing here can tell an open connection to let go. */
@@ -45,10 +55,10 @@ export class SnapshotRestore {
     decryptor = null,
     allowPlaintext = false,
     now = new Date(),
+    print = () => undefined,
+    approve,
   }: SnapshotRestoreOptions) {
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as SnapshotManifest;
-    if (manifest.format !== "akan-snapshot/v1")
-      throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot format "${String(manifest.format)}"`);
+    const manifest = await SnapshotRestore.manifestAt(manifestPath);
     //? A manifest is as easy to forge as the files beside it: an identity is the operator expecting ciphertext.
     if (decryptor && !manifest.encryption && !allowPlaintext)
       throw new SnapshotRestoreError(
@@ -58,106 +68,113 @@ export class SnapshotRestore {
     for (const file of manifest.files) SnapshotRestore.#assertFile(file);
     const dir = path.dirname(manifestPath);
     const stamp = now.toISOString().replace(/[:.]/g, "-");
-    const staged: StagedFile[] = [];
+    const staged = manifest.files.map((file): StagedFile => {
+      const target = file.role === "main" ? sources.main : sources.solid;
+      if (!target)
+        throw new SnapshotRestoreError(
+          "noRestoreTarget",
+          `This deployment has no ${file.role} database to restore into`,
+        );
+      return { file, target, staged: RestoreLeftovers.unfinishedPath(target, stamp), preservedAs: null };
+    });
+    //? Whatever needs room comes before the first change, so a full disk leaves the app the data it has.
     try {
-      for (const file of manifest.files) {
-        const target = file.role === "main" ? sources.main : sources.solid;
-        if (!target)
-          throw new SnapshotRestoreError(
-            "noRestoreTarget",
-            `This deployment has no ${file.role} database to restore into`,
-          );
-        staged.push({
-          file,
-          target,
-          staged: await SnapshotRestore.#stage(file, dir, target, stamp, manifest, decryptor),
-        });
+      for (const { file, target, staged: stagedPath } of staged) {
+        await RestoreLeftovers.clear(target, print);
+        await SnapshotRestore.#stage(file, dir, stagedPath, manifest, decryptor);
       }
+      await approve?.(manifest, staged.find(({ file }) => file.role === "main")?.staged ?? null);
+      for (const each of staged) each.preservedAs = await SnapshotRestore.#keep(each, stamp);
     } catch (error) {
-      await Promise.all(staged.map(({ staged: file }) => rm(file, { force: true })));
-      throw error;
+      const kept = staged.flatMap(({ preservedAs }) => preservedAs ?? []);
+      await SnapshotRestore.#remove([...staged.flatMap((each) => [each.staged, `${each.staged}.old`]), ...kept]);
+      throw await SnapshotRestore.#told(error, manifest, staged);
     }
+    const left = staged.some(({ file }) => file.role === "main") ? await SnapshotRestore.#leaveLine(sources.main) : [];
     const restored: RestoredFile[] = [];
-    for (const file of staged) restored.push(await SnapshotRestore.#swap(file, stamp));
-    return { manifest, restored };
+    try {
+      for (const file of staged) restored.push(await SnapshotRestore.#swap(file, stamp));
+    } catch (error) {
+      await SnapshotRestore.#remove(staged.slice(restored.length).map((each) => each.staged));
+      throw restored.length ? error : await SnapshotRestore.#told(error, manifest, staged);
+    }
+    return { manifest, restored, left };
+  }
+
+  static async #remove(files: string[]) {
+    await Promise.all(files.map((file) => rm(file, { force: true })));
+  }
+
+  static async #told(error: unknown, manifest: SnapshotManifest, staged: StagedFile[]) {
+    if (RestoreRoom.isShort(error)) return await RestoreRoom.errorOf(staged);
+    return SnapshotUnpack.told(error, manifest.encryption);
+  }
+
+  //? Before the swap: a restore that breaks off in between must not leave old data that counts the newer backups as its own.
+  static async #leaveLine(main: string): Promise<LeftBackups[] | string> {
+    return await BackupLedger.leaveLine(main).catch(errorMessageOf);
+  }
+
+  static async manifestAt(manifestPath: string) {
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as SnapshotManifest;
+    if (manifest.format !== "akan-snapshot/v1")
+      throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot format "${String(manifest.format)}"`);
+    return manifest;
   }
 
   static async #stage(
     file: SnapshotFile,
     dir: string,
-    target: string,
-    stamp: string,
+    stagedPath: string,
     manifest: SnapshotManifest,
     decryptor: SnapshotDecryptor | null,
   ) {
-    const packed = path.join(dir, file.name);
-    const decryptedName = manifest.encryption ? file.name.replace(/\.age$/, "") : null;
-    //* An operator who already ran `age -d -o <name without .age>` restores without handing the identity to the app.
-    const predecrypted = decryptedName && !decryptor ? path.join(dir, decryptedName) : null;
-    if (predecrypted && !existsSync(predecrypted))
-      throw new SnapshotRestoreError(
-        "encryptedFile",
-        `${file.name} is encrypted; pass --identity or run age -d -o ${decryptedName} first`,
-      );
-    const input = predecrypted ?? packed;
-    if (!existsSync(input)) throw new SnapshotRestoreError("fileMissing", `Snapshot file missing: ${input}`);
-    if (!predecrypted) {
-      const uploadSha = await SnapshotRestore.#sha256(input);
-      if (uploadSha !== file.uploadSha256)
-        throw new SnapshotRestoreError("checksumMismatch", `${file.name} does not match its manifest checksum`);
-    }
-    const stagedPath = `${target}.restore-${stamp}.tmp`;
-    await mkdir(path.dirname(target), { recursive: true });
-    const hash = createHash("sha256");
-    const stages: NodeJS.ReadWriteStream[] = [];
-    if (manifest.encryption && decryptor && !predecrypted) stages.push(decryptor.transform());
-    stages.push(createGunzip(), SqliteSnapshot.tap(hash));
-    await pipeline([createReadStream(input), ...stages, createWriteStream(stagedPath)]);
-    await SnapshotRestore.#sync(stagedPath);
-    if (hash.digest("hex") !== file.sha256) {
-      await rm(stagedPath, { force: true });
+    const { input, stages } = await SnapshotUnpack.open(file, dir, manifest.encryption, decryptor);
+    await mkdir(path.dirname(stagedPath), { recursive: true });
+    const plain = SnapshotPack.meter();
+    await pipeline([createReadStream(input), ...stages, plain.stream, createWriteStream(stagedPath)]);
+    await SnapshotPack.sync(stagedPath);
+    if (plain.sha256() !== file.sha256)
       throw new SnapshotRestoreError(
         "checksumMismatch",
         `${file.name} decompressed to different bytes than the snapshot recorded`,
       );
-    }
     const problems = SqliteSnapshot.integrityProblems(stagedPath);
-    if (problems.length) {
-      await rm(stagedPath, { force: true });
+    if (problems.length)
       throw new SnapshotRestoreError(
         "integrityFailed",
         `${file.name} fails integrity_check: ${problems.slice(0, 3).join("; ")}`,
       );
-    }
-    return stagedPath;
   }
 
   static #assertFile(file: SnapshotFile) {
     if (file.role !== "main" && file.role !== "solid")
       throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot file role "${String(file.role)}"`);
-    const name = String(file.name);
-    if (!name || name === "." || name === ".." || path.basename(name) !== name)
-      throw new SnapshotRestoreError("invalidManifest", `Snapshot file "${name}" must name a file beside the manifest`);
+    SnapshotUnpack.assertBeside(file);
   }
 
   //? SQLite replays any log it finds beside a database, one written for another file too, so none may be left there.
-  //? The old file takes its log in first and stays until the last rename, which alone turns the old data into the new.
-  static async #swap({ file, target, staged }: StagedFile, stamp: string): Promise<RestoredFile> {
-    const kept = `${target}.pre-restore-${stamp}`;
-    const preservedAs = existsSync(target) ? kept : null;
-    if (preservedAs) {
-      SnapshotRestore.#takeInLog(target);
-      await SnapshotRestore.#keep(target, preservedAs);
-    }
+  //? The old file took its log in and stays until the last rename, which alone turns the old data into the new.
+  static async #swap({ file, target, staged, preservedAs }: StagedFile, stamp: string): Promise<RestoredFile> {
     const moved: RestoredFile["moved"] = [];
-    for (const suffix of ["-wal", "-journal", "-shm"]) {
-      const log = { from: `${target}${suffix}`, to: `${kept}${suffix}` };
-      if (!existsSync(log.from)) continue;
-      await rename(log.from, log.to);
-      moved.push(log);
+    try {
+      for (const suffix of ["-wal", "-journal", "-shm"]) {
+        const log = { from: `${target}${suffix}`, to: `${SnapshotRestore.#keptName(target, stamp)}${suffix}` };
+        if (!existsSync(log.from)) continue;
+        await rename(log.from, log.to);
+        moved.push(log);
+      }
+      await rename(staged, target);
+    } catch (error) {
+      //? A share can rename and still answer with a failure: the old log goes back only while the new database is not there.
+      if (existsSync(staged)) for (const { from, to } of moved) await rename(to, from).catch(() => undefined);
+      throw error;
     }
-    await rename(staged, target);
     return { role: file.role, target, preservedAs, moved };
+  }
+
+  static #keptName(target: string, stamp: string) {
+    return `${target}.pre-restore-${stamp}`;
   }
 
   static #takeInLog(target: string) {
@@ -174,27 +191,16 @@ export class SnapshotRestore {
   }
 
   //? A volume without hard links, exFAT or some network shares, gets a copy.
-  static async #keep(target: string, kept: string) {
+  static async #keep({ target, staged }: StagedFile, stamp: string) {
+    if (!existsSync(target)) return null;
+    SnapshotRestore.#takeInLog(target);
+    const kept = SnapshotRestore.#keptName(target, stamp);
     try {
       await link(target, kept);
     } catch {
-      await copyFile(target, `${kept}.tmp`);
-      await rename(`${kept}.tmp`, kept);
+      await copyFile(target, `${staged}.old`);
+      await rename(`${staged}.old`, kept);
     }
-  }
-
-  static async #sync(file: string) {
-    const handle = await open(file, "r+");
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
-
-  static async #sha256(file: string) {
-    const hash = createHash("sha256");
-    for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-    return hash.digest("hex");
+    return kept;
   }
 }

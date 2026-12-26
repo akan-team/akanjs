@@ -184,6 +184,7 @@ export class GatewayConfig {
       AKAN_REPLICA: this.replica.value,
       AKAN_REPLICA_IDX: String(idx),
       AKAN_APP_DIR: path.dirname(this.serverPath),
+      AKAN_MAIN_FILE: Bun.main,
       SERVER_MODE: role,
       AKAN_API_PREFIX: this.prefix,
       AKAN_WS_PREFIX: this.websocketPrefix,
