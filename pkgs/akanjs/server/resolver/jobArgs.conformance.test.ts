@@ -28,7 +28,7 @@ class JobOrder extends via((f) => ({
   parcels: f([JobParcel]),
   byShop: f(Map, { of: JobParcel as unknown as typeof PrimitiveScalar }),
   extra: f(Any),
-  limits: f(Map, { of: Int, default: (() => new Map([["tea", 9]])) as never }),
+  limits: f(Map, { of: Int, default: () => new Map([["tea", 9]]) }),
 })) {}
 ConstantRegistry.buildScalar("jobOrder", JobOrder, { JobOrder });
 
@@ -85,7 +85,11 @@ describe.each(kinds)("a scalar given to a job on the %s queue", (kind) => {
     backend = await newBackend(kind);
     opened = await openQueue(kind, backend.location);
     const { queue } = opened;
-    ScheduleResolver.resolve(OrderInternal, Object.assign(new OrderInternal(), { queue }) as unknown as Internal, "all");
+    ScheduleResolver.resolve(
+      OrderInternal,
+      Object.assign(new OrderInternal(), { queue }) as unknown as Internal,
+      "all",
+    );
     const registry = getDefaultInjectRegistry();
     registry.adaptor.set(SolidPubSub, new SolidPubSub());
     const SignalRef = SignalResolver.resolveServerSignal(OrderSignal, { registry, live: getDefaultLiveRegistry() });
