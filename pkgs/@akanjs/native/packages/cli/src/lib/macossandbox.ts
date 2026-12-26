@@ -25,6 +25,7 @@ const USAGE_RIGHTS: Record<string, string> = {
   NSLocationWhenInUseUsageDescription: "com.apple.security.personal-information.location",
   NSContactsUsageDescription: "com.apple.security.personal-information.addressbook",
   NSCalendarsUsageDescription: "com.apple.security.personal-information.calendars",
+  NSBluetoothAlwaysUsageDescription: "com.apple.security.device.bluetooth",
 };
 
 /** The main executable's rights in the sandbox: every app's, those of its usage texts, then the app's own. */

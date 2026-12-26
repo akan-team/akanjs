@@ -18,7 +18,7 @@ await strap.subscribe("180d", "2a37", (value) => setRate(value.getUint8(1)));
 - Every value arrives, in order, as a `DataView`, from several devices at once.
 - `write` takes any length and splits it for the device.
 - With `reconnect: true` a lost device comes back with its subscriptions, and `onState` tells the page.
-- In Chrome and Edge, `pickDevice` opens the browser's own list. Safari, Firefox and desktop apps have nothing yet:
+- In Chrome and Edge, `pickDevice` opens the browser's own list. Safari and Firefox have nothing yet:
   `bluetooth.isSupported("connect")` is false there.
 
 It is a preview: no real phone has tried it yet, so try your device before you ship. An app without the permission is
