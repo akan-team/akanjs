@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@akanjs/language": "4.0.1",
-    "@inquirer/prompts": "^8.7.3",
+    "@inquirer/prompts": "^10.0.2",
     "@tailwindcss/node": "^4.3.3",
     "akanjs": "4.0.1",
     "chalk": "^6.0.1",
@@ -68,11 +68,11 @@
     "fonteditor-core": "^2.6.3",
     "fontverter": "^2.0.0",
     "ignore": "^7.0.12",
-    "ora": "^9.4.1",
+    "ora": "^10.0.0",
     "subset-font": "^2.9.0",
     "tailwind-scrollbar": "^4.0.2",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "react": "19.3.1",
