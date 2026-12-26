@@ -167,10 +167,16 @@ export class MaintainabilityContract {
   readonly #scope: MaintainabilityScope;
   readonly #libNames: string[];
   #tree: ReadonlyMap<string, string> | null = null;
-  #sources: WorkspaceSourceFiles | null = null;
+  #sources: WorkspaceSourceFiles | null;
 
-  constructor(workspaceRoot: string, scope: MaintainabilityScope, libNames: string[] = []) {
+  constructor(
+    workspaceRoot: string,
+    scope: MaintainabilityScope,
+    libNames: string[] = [],
+    sources: WorkspaceSourceFiles | null = null,
+  ) {
     this.#workspaceRoot = workspaceRoot;
+    this.#sources = sources;
     this.#git = new GitRevision(workspaceRoot);
     this.#scope = scope;
     this.#libNames = libNames.filter((libName) => scope.type === "app" || libName !== scope.name);
