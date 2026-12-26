@@ -12,6 +12,9 @@ The person chooses the default app. On Windows and Linux no type is taken from a
 a type before is therefore written down as the person's choice. On a Mac your app may open a type by default that no
 other app names exactly, until the person chooses.
 
+It ran on the iPhone simulator, an Android emulator, a Mac and a Linux without a screen, not on a real phone yet, and not
+on Windows.
+
 A link or a file now brings a desktop app's window to the front when it was hidden or minimized.
 
 API-compatible: `documents`, `fileHandlers` and the desktop side of `akanjs/client/native/incoming` are new, `share` is

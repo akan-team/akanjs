@@ -221,6 +221,22 @@ export default page()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
+                      Android phone.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만
+                      확인했습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <div>
               {l.trans({
@@ -329,6 +345,22 @@ export default rootLayout()
                     <span>
                       <strong>Android는 직접 만든 타입을 놓칠 수 있습니다.</strong> MIME 타입도 파일 이름도 알려 주지
                       않는 파일 앱에는 이 앱이 나타나지 않습니다. 그때는 <code>share</code>로 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Nobody has tried it on a real phone yet.</strong> It ran on the iPhone simulator, an
+                      Android emulator, a Mac and a Linux without a screen. On Windows only its parts were tested.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실제 휴대폰에서는 아직 시험하지 않았습니다.</strong> iPhone 시뮬레이터, Android
+                      에뮬레이터, Mac, 화면 없는 Linux에서 실행했습니다. Windows는 부분별 테스트만 했습니다.
                     </span>
                   ),
                 })}
