@@ -72,12 +72,12 @@ export class ProjectTypecheck {
   async #checker(): Promise<"tsc" | "bun"> {
     const { AKAN_TYPECHECKER: named } = this.env;
     const checker = named || (await this.#workspaceChecker());
-    if (!checker || checker === "tsc") return "tsc";
-    if (checker === "bun") return "bun";
+    if (!checker || checker === "bun") return "bun";
+    if (checker === "tsc") return "tsc";
     const where = named ? "AKAN_TYPECHECKER" : "`akan.typechecker` of the workspace's package.json";
     throw new CliError(
       "usage",
-      `${where} is ${JSON.stringify(checker)}; it takes "tsc" (used when neither is set) or "bun".`,
+      `${where} is ${JSON.stringify(checker)}; it takes "bun" (used when neither is set) or "tsc".`,
     );
   }
 

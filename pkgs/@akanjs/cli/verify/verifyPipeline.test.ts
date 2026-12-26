@@ -66,33 +66,39 @@ describe("VerifyPipeline", () => {
     expect(VerifyPipeline.concurrencyOf(16, 6 * gib)).toBe(1);
   });
 
-  test("lints with fixes and typechecks a package in one run, reporting one line per problem, from a cache outside it", async () => {
+  test("lints with fixes and typechecks a package with tsc under AKAN_TYPECHECKER=tsc, one line per problem, from a cache outside it", async () => {
     const { root, workspace } = await brokenPackage();
     const scope = VerifyScope.resolve([{ code: " M", file: "pkgs/@sample/tool/index.ts" }], {
       apps: [],
       libs: [],
       pkgs: ["@sample/tool"],
     });
+    const shellChecker = process.env.AKAN_TYPECHECKER;
+    process.env.AKAN_TYPECHECKER = "tsc";
+    try {
+      const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
 
-    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+      expect(result.ok).toBe(false);
+      expect(Object.fromEntries(result.steps.map((step) => [step.name, step.status]))).toEqual({
+        lint: "pass",
+        typecheck: "fail",
+      });
+      expect(result.steps.find((step) => step.name === "lint")?.fixed).toBe(1);
+      expect(await Bun.file(path.join(root, "pkgs/@sample/tool/index.ts")).text()).toContain("export const ok = 1;");
+      expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+        "pkgs/@sample/tool/index.ts:1:14 TS2322 Type 'string' is not assignable to type 'number'.",
+      ]);
+      expect(await Bun.file(path.join(root, ".akan/typecheck/pkgs/@sample/tool/tsconfig.tsbuildinfo")).exists()).toBe(
+        true,
+      );
 
-    expect(result.ok).toBe(false);
-    expect(result.steps.map((step) => [step.name, step.status])).toEqual([
-      ["lint", "pass"],
-      ["typecheck", "fail"],
-    ]);
-    expect(result.steps.find((step) => step.name === "lint")?.fixed).toBe(1);
-    expect(await Bun.file(path.join(root, "pkgs/@sample/tool/index.ts")).text()).toContain("export const ok = 1;");
-    expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
-      "pkgs/@sample/tool/index.ts:1:14 TS2322 Type 'string' is not assignable to type 'number'.",
-    ]);
-    expect(await Bun.file(path.join(root, ".akan/typecheck/pkgs/@sample/tool/tsconfig.tsbuildinfo")).exists()).toBe(
-      true,
-    );
-
-    await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), "export const port: number = 8282;\n");
-    const fixed = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
-    expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
+      await writeText(path.join(root, "pkgs/@sample/tool/index.ts"), "export const port: number = 8282;\n");
+      const fixed = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+      expect(fixed.steps.find((step) => step.name === "typecheck")?.status).toBe("pass");
+    } finally {
+      if (shellChecker === undefined) delete process.env.AKAN_TYPECHECKER;
+      else process.env.AKAN_TYPECHECKER = shellChecker;
+    }
   }, 60_000);
 
   test("typechecks a package with bun check under AKAN_TYPECHECKER=bun, reporting the same line from a state of its own", async () => {
