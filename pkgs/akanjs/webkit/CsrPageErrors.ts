@@ -1,5 +1,6 @@
+import { msg } from "akanjs/client";
 import { hasErrKey, isUnreachable } from "akanjs/common";
-import { watchChunkFetches } from "../client/goneChunk";
+import { tellUnansweredScript, watchChunkFetches } from "../client/goneChunk";
 import { serveLateFiles } from "../client/lateFiles";
 import { shellPlatform } from "../client/nativeShell";
 import { type PageErrorReport, pageErrorReporter } from "../client/pageErrorReporter";
@@ -26,7 +27,10 @@ export class CsrPageErrors {
     serveLateFiles();
     CsrPageErrors.#report = CsrPageErrors.#shellReport() ?? pageErrorReporter(() => CsrPageErrors.routeId);
     window.addEventListener("error", ({ error }) => CsrPageErrors.#loadAgain(error));
-    window.addEventListener("unhandledrejection", ({ reason }) => CsrPageErrors.#loadAgain(reason));
+    window.addEventListener("unhandledrejection", (event) => {
+      CsrPageErrors.#loadAgain(event.reason);
+      void tellUnansweredScript(event, CsrPageErrors.#tellUnanswered);
+    });
   }
 
   /** The root's `onCaughtError`, which React's own log goes with. */
@@ -51,6 +55,10 @@ export class CsrPageErrors {
   static renewed() {
     if (process.env.NODE_ENV !== "production") globalThis.__AKAN_DEV_RENDER_ERROR__?.(null);
   }
+
+  static readonly #tellUnanswered = () => {
+    msg.error("base.error.serverUnreachable", { key: "akan-page-unanswered" });
+  };
 
   //? What nothing caught, `NativeErrorReport` hears of itself: both send to the server the shell shipped with.
   static #shellReport(): PageErrorReport | null {
