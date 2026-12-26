@@ -1,12 +1,14 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { assembleApk, assembleBundleModule, buildBundleArguments } from "../lib/apk.ts";
+import { assembleApk, assembleBundleModule, buildBundleArguments, isOpenedInPlace } from "../lib/apk.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { googleServicesXml } from "../lib/googleservices.ts";
 import { writeAndroidRes } from "../lib/icons.ts";
+import { libraryFiles, type PackagedFile } from "../lib/library-files.ts";
+import { librarySymbols } from "../lib/library-r.ts";
 import { CliError, dim, log } from "../lib/log.ts";
-import { mergeLibraryManifests } from "../lib/manifestmerge.ts";
+import { mergeLibraryManifests, withoutRemovals } from "../lib/manifestmerge.ts";
 import { licenseNotices } from "../lib/maven.ts";
 import { androidNameProblems } from "../lib/names.ts";
 import {
@@ -19,6 +21,7 @@ import {
 import { writeAppPayload } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
+import { checkRuleFiles, missingClasses } from "../lib/r8.ts";
 import { symbolsFolder } from "../lib/symbols.ts";
 import { resolveBundletool, TOOLCHAIN } from "../lib/toolchains.ts";
 import { usesUpdates } from "../lib/updates.ts";
@@ -60,7 +63,6 @@ interface AndroidBuild {
   plugins: ReturnType<typeof androidPlugins>;
   libraries: Awaited<ReturnType<typeof mavenLibraries>>;
   libraryJars: string[];
-  libraryManifest: ReturnType<typeof mergeLibraryManifests> | null;
   gen: string;
   obj: string;
   assets: string;
@@ -74,11 +76,15 @@ interface LinkedResources {
   rJar: string | null;
 }
 
+interface GeneratedSources {
+  bindings: string[];
+  services: PackagedFile[];
+}
+
 interface SignedApk {
   apk: string;
   key: Awaited<ReturnType<typeof signingKey>>;
   dex: Uint8Array[];
-  packaged: { name: string; bytes: Uint8Array }[];
 }
 
 export async function buildAndroid(ctx: BuildContext): Promise<string> {
@@ -89,14 +95,6 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   const plugins = androidPlugins(project.plugins);
   // O8: the pinned Maven closure of the plugins that ask for one (push's FCM module, iap's Billing).
   const libraries = await mavenLibraries(plugins, project.appDir);
-  const libraryManifest = libraries.length
-    ? mergeLibraryManifests(
-        libraries
-          .filter((l) => l.manifest)
-          .map((l) => ({ from: l.coordinate, xml: readFileSync(l.manifest!, "utf8") })),
-        androidAppId(ctx),
-      )
-    : null;
 
   const gen = join(outDir, "gen");
   const obj = join(outDir, "obj");
@@ -112,7 +110,6 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
     plugins,
     libraries,
     libraryJars: libraries.flatMap((l) => l.jars),
-    libraryManifest,
     gen,
     obj,
     assets,
@@ -120,16 +117,18 @@ export async function buildAndroid(ctx: BuildContext): Promise<string> {
   };
   const { bindings, services } = writeGeneratedSources(b);
   writeAssets(b);
+  const own = new Set([...new Bun.Glob("**/*").scanSync({ cwd: assets, dot: true })].map((name) => `assets/${name}`));
+  const packaged = [...services, ...libraryFiles(libraries, own, release)];
   const linked = await linkResources(b);
   await compileDex(b, bindings, linked);
-  const signed = await assembleAndSign(b, services, linked);
-  if (ctx.android?.bundle) await buildBundle(b, linked.linkArgs, signed);
+  const signed = await assembleAndSign(b, packaged, linked);
+  if (ctx.android?.bundle) await buildBundle(b, linked.linkArgs, packaged, signed);
   if (release) cpSync(join(obj, MAPPING_FILE), join(symbolsFolder(ctx, outDir), MAPPING_FILE));
   return signed.apk;
 }
 
-function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services: ReturnType<typeof mergedServices> } {
-  const { ctx, plugins, libraries, libraryManifest, gen } = b;
+function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
+  const { ctx, plugins, libraries, gen } = b;
   const { project } = ctx;
   const { config } = project;
   // 1. generated sources and resources (theme with the splash colors, launcher icon: CLI-8, SH-6)
@@ -169,20 +168,31 @@ function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services:
   }
   // Plugins' XML first, then the app's own (native.android, O5-1): the app's comes last.
   const appNative = config.native?.android ?? {};
+  const appManifest = withoutRemovals("native.android.manifest", appNative.manifest ?? []);
+  const appApplication = withoutRemovals("native.android.application", appNative.application ?? []);
+  const removed = new Set([...appManifest.removed, ...appApplication.removed]);
   const applicationXml = [
     ...plugins.flatMap(({ native }) => (native.applicationXml ? [native.applicationXml] : [])),
     ...pushXml,
     ...resourceXml,
-    ...(appNative.application ?? []),
+    ...appApplication.kept,
   ];
   const manifestXml = [
     ...plugins.flatMap(({ native }) => (native.manifestXml ? [native.manifestXml] : [])),
     ...androidFeaturesFor(config.permissions),
-    ...(appNative.manifest ?? []),
+    ...appManifest.kept,
   ];
-  const permissions = androidPermissions(plugins, androidPermissionsFor(config.permissions)); // app-level C8 too
-  // The libraries' manifests merged (O8): their permissions, <queries> and components.
-  const allPermissions = [...new Set([...permissions, ...(libraryManifest?.permissions ?? [])])].filter(
+  const isRemoved = (permission: string) => removed.has(`uses-permission ${permission}`);
+  const asked = androidPermissions(plugins, androidPermissionsFor(config.permissions)); // app-level C8 too
+  const permissions = asked.filter((permission) => !isRemoved(permission));
+  // The libraries' manifests merged (O8): their permissions, features, <queries> and components.
+  const libraryManifest = mergeLibraryManifests(
+    libraries.flatMap((l) => (l.manifest ? { from: l.coordinate, xml: readFileSync(l.manifest, "utf8") } : [])),
+    { applicationId: androidAppId(ctx), permissions, xml: manifestXml, applicationXml, removed },
+  );
+  const found = new Set([...libraryManifest.removed, ...asked.map((permission) => `uses-permission ${permission}`)]);
+  for (const name of removed) if (!found.has(name)) log.warn(`native.android takes out ${name}, which nothing brings`);
+  const allPermissions = [...new Set([...permissions, ...libraryManifest.permissions])].filter(
     (p) => p !== "android.permission.INTERNET",
   );
   writeFileSync(
@@ -190,11 +200,11 @@ function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services:
     androidManifest(
       ctx,
       allPermissions,
-      [...applicationXml, ...(libraryManifest?.applicationXml ?? [])],
-      [...manifestXml, ...(libraryManifest?.manifestXml ?? [])],
+      libraryManifest.applicationXml,
+      [...manifestXml, ...libraryManifest.manifestXml],
       icon,
       appNative.activity ?? [],
-      libraryManifest?.applicationAttrs ?? [],
+      libraryManifest.applicationAttrs,
     ),
   );
   writeFileSync(
@@ -227,17 +237,22 @@ function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services:
     .map((m) => m[1]!)
     .filter((name) => name.includes(".") && !name.startsWith("android.")); // not intent actions or permissions
   const services = mergedServices(libraries);
-  const keep = [...new Set([...components, ...(libraryManifest?.components ?? [])])].map(
-    (name) => `-keep class ${name} { <init>(...); *; }`,
-  );
+  const keep = (names: string[]) => [...new Set(names)].map((name) => `-keep class ${name} { <init>(...); *; }`);
   // ServiceLoader implementations of the libraries (kotlinx-coroutines' main dispatcher) are found by name.
   const serviceKeeps = [...services.values()].flat().map((impl) => `-keep class ${impl} { <init>(); }`);
   const extra = plugins.flatMap(({ native }) => native.proguard ?? []);
   writeFileSync(
     join(gen, "proguard.pro"),
-    [PROGUARD, ...keep, ...serviceKeeps, ...extra, ...(libraries.length ? [MAVEN_PROGUARD] : []), ""].join("\n"),
+    [PROGUARD, ...keep(components), ...extra, ...(libraries.length ? [MAVEN_PROGUARD] : []), ""].join("\n"),
   );
-  return { bindings, services };
+  writeFileSync(join(gen, "libraries.pro"), [...keep(libraryManifest.components), ...serviceKeeps, ""].join("\n"));
+  return {
+    bindings,
+    services: [...services].map(([name, impls]) => ({
+      name: `META-INF/services/${name}`,
+      bytes: new TextEncoder().encode(`${impls.join("\n")}\n`),
+    })),
+  };
 }
 
 function writeAssets(b: AndroidBuild): void {
@@ -290,7 +305,7 @@ async function linkResources(b: AndroidBuild): Promise<LinkedResources> {
   const { config } = ctx.project;
   const res = join(gen, "res");
   // 3. aapt2 compile (skipped when res/ is unchanged) + link. With pinned libraries (O8) their res/ is
-  // linked as overlays into the app's package, and R classes are generated for their packages: library
+  // linked as overlays into the app's package, and R classes are written for their packages: library
   // code reads R fields, and Firebase looks its strings up by name in the app's package.
   const compiled = join(obj, "res.zip");
   const resFingerprint = sha([tools.aapt2, ...treeParts(res)]);
@@ -306,7 +321,7 @@ async function linkResources(b: AndroidBuild): Promise<LinkedResources> {
     const flat = await compiledLibraryRes(tools.aapt2, lib);
     if (flat) overlays.push("-R", flat);
   }
-  const libraryPackages = [...new Set(libraries.filter((l) => l.hasResources && l.package).map((l) => l.package!))];
+  const symbols = join(obj, "symbols.txt");
   const linkArgs = [
     "--manifest",
     join(gen, "AndroidManifest.xml"),
@@ -332,19 +347,18 @@ async function linkResources(b: AndroidBuild): Promise<LinkedResources> {
   // libraries' appComponentFactory, which nothing else references), for R8.
   const manifestKeeps = join(obj, "manifest-keep.pro");
   await execOrThrow(
-    [
-      tools.aapt2,
-      "link",
-      "-o",
-      base,
-      ...linkArgs,
-      "--proguard",
-      manifestKeeps,
-      ...(libraryPackages.length ? ["--java", rJava, "--extra-packages", libraryPackages.join(":")] : []),
-    ],
+    [tools.aapt2, "link", "-o", base, ...linkArgs, "--proguard", manifestKeeps, "--output-text-symbols", symbols],
     { echo: false },
   );
-  const rJar = libraryPackages.length
+  const withSymbols = libraries.flatMap(({ coordinate, package: name, symbols: path }) =>
+    name && path ? { coordinate, package: name, symbols: readFileSync(path, "utf8") } : [],
+  );
+  for (const [name, source] of librarySymbols(readFileSync(symbols, "utf8"), withSymbols)) {
+    const file = join(rJava, ...name.split("."), "R.java");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, source);
+  }
+  const rJar = withSymbols.length
     ? await compileRClasses(java, rJava, join(obj, "r-classes"), join(obj, "r.jar"))
     : null;
   return { base, linkArgs, manifestKeeps, rJar };
@@ -357,6 +371,7 @@ async function compileDex(
 ): Promise<void> {
   const { tools, java, plugins, libraries, libraryJars, gen, obj, release } = b;
   const stdlib = java.kotlin.stdlib;
+  const [appRules, libraryRules] = [join(gen, "proguard.pro"), join(gen, "libraries.pro")];
   // 4. Kotlin → dex, skipped when no source changed (HTML/env-only rebuilds take about a second)
   const sources = [
     ...kotlinSources(SHELL_SRC),
@@ -371,9 +386,9 @@ async function compileDex(
     java.jdk.home,
     tools.androidJar,
     ...libraryJars,
-    // Release: R8 takes the R classes and the manifest's keep rules too.
+    // Release: R8 takes the R classes and the keep rules too, the manifest's and the plugins' own.
     ...(release && rJar ? [readFileSync(rJar)] : []),
-    ...(release ? [readFileSync(manifestKeeps)] : []),
+    ...(release ? [manifestKeeps, appRules, libraryRules].map((rules) => readFileSync(rules)) : []),
     ...sources.flatMap((s) => [s, readFileSync(s)]),
   ]);
   const stamp = join(obj, "kotlin.sha256");
@@ -404,34 +419,35 @@ async function compileDex(
     checkApis(jar, plugins, tools.androidJar);
     if (release) {
       log.step("dex: R8 (shrinks kotlin-stdlib)");
-      await execOrThrow(
-        [
-          java.jdk.java,
-          "-cp",
-          tools.d8Jar,
-          "com.android.tools.r8.R8",
-          "--release",
-          "--min-api",
-          String(MIN_SDK),
-          "--lib",
-          tools.androidJar,
-          "--pg-conf",
-          join(gen, "proguard.pro"),
-          "--pg-conf",
-          manifestKeeps,
-          "--pg-map-output",
-          join(obj, MAPPING_FILE),
-          // The libraries' consumer rules (jar-embedded META-INF rules R8 finds itself).
-          ...libraries.flatMap((l) => (l.proguard ? ["--pg-conf", l.proguard] : [])),
-          "--output",
-          join(obj, "dex"),
-          jar,
-          stdlib,
-          ...libraryJars,
-          ...(rJar ? [rJar] : []),
-        ],
-        { echo: false, env: java.env },
-      );
+      const args = [
+        "--release",
+        "--min-api",
+        String(MIN_SDK),
+        "--lib",
+        tools.androidJar,
+        "--pg-conf",
+        appRules,
+        "--pg-conf",
+        libraryRules,
+        "--pg-conf",
+        manifestKeeps,
+        // The libraries' consumer rules (jar-embedded META-INF rules R8 finds itself).
+        ...libraries.flatMap((l) => (l.proguard ? ["--pg-conf", l.proguard] : [])),
+        "--pg-map-output",
+        join(obj, MAPPING_FILE),
+        "--output",
+        join(obj, "dex"),
+        jar,
+        stdlib,
+        ...libraryJars,
+        ...(rJar ? [rJar] : []),
+      ];
+      checkRuleFiles(args, appRules, libraries);
+      await execOrThrow([java.jdk.java, "-cp", tools.d8Jar, "com.android.tools.r8.R8", ...args], {
+        echo: false,
+        env: java.env,
+        explain: missingClasses,
+      });
     } else {
       log.step("dex: d8 (app classes)");
       await execOrThrow(
@@ -458,7 +474,7 @@ async function compileDex(
 
 async function assembleAndSign(
   b: AndroidBuild,
-  services: ReturnType<typeof mergedServices>,
+  packaged: PackagedFile[],
   { base, rJar }: LinkedResources,
 ): Promise<SignedApk> {
   const { ctx, tools, java, libraries, libraryJars, obj, assets, release } = b;
@@ -475,16 +491,6 @@ async function assembleAndSign(
     if (libraries.length) dex.push(...(await libraryDex(tools, java, libraryJars)));
     if (rJar) dex.push(...(await dexFilesOf(tools, java, rJar, join(obj, "r-dex"))));
   }
-  // Native libraries and ServiceLoader files of the pinned libraries (O8).
-  const packaged = [
-    ...[...services].map(([name, impls]) => ({
-      name: `META-INF/services/${name}`,
-      bytes: new TextEncoder().encode(`${impls.join("\n")}\n`),
-    })),
-    ...libraries.flatMap((l) =>
-      l.nativeLibs.map((n) => ({ name: `lib/${n.abi}/${n.name}`, bytes: new Uint8Array(readFileSync(n.path)) })),
-    ),
-  ];
   const key = await signingKey(ctx, java);
   const unsigned = join(obj, "unsigned.apk");
   writeFileSync(
@@ -526,10 +532,15 @@ async function assembleAndSign(
     ),
   );
   ctx.signedAs = key.release ? "distribution" : "debug";
-  return { apk, key, dex, packaged };
+  return { apk, key, dex };
 }
 
-async function buildBundle(b: AndroidBuild, linkArgs: string[], { key, dex, packaged }: SignedApk): Promise<void> {
+async function buildBundle(
+  b: AndroidBuild,
+  linkArgs: string[],
+  packaged: PackagedFile[],
+  { key, dex }: SignedApk,
+): Promise<void> {
   const { ctx, tools, java, obj, assets, release } = b;
   const { project, outDir } = ctx;
   const { config } = project;
@@ -543,6 +554,9 @@ async function buildBundle(b: AndroidBuild, linkArgs: string[], { key, dex, pack
     assembleBundleModule({ base: new Uint8Array(readFileSync(proto)), dex, assetsDir: assets, extra: packaged }),
   );
   const aab = join(outDir, `${basename(config.app.id)}${release ? "" : "-debug"}.aab`);
+  const inPlace = packaged.flatMap(({ name }) => (isOpenedInPlace(name) ? name : []));
+  const bundleConfig = join(obj, "BundleConfig.json");
+  if (inPlace.length) writeFileSync(bundleConfig, JSON.stringify({ compression: { uncompressedGlob: inPlace } }));
   log.step("bundle: bundletool build-bundle");
   await execOrThrow(
     [
@@ -550,6 +564,7 @@ async function buildBundle(b: AndroidBuild, linkArgs: string[], { key, dex, pack
       "-jar",
       await resolveBundletool(),
       ...buildBundleArguments(module, aab, release ? join(obj, MAPPING_FILE) : null),
+      ...(inPlace.length ? [`--config=${bundleConfig}`] : []),
     ],
     { echo: false, env: java.env },
   );

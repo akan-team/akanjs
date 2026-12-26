@@ -105,9 +105,14 @@ function replaceFile(path: string, bytes: Uint8Array, cache: string): void {
 
 export function syncUnpacked(dir: string, files: Map<string, Uint8Array>, label: string, cache: string): void {
   const paths = new Map<string, Uint8Array>();
+  const spelled = new Map<string, string>();
   for (const [name, bytes] of files) {
     const path = join(dir, name);
     if (!path.startsWith(dir + sep)) throw new CliError(`${label}: entry ${name} leaves the folder`);
+    const same = spelled.get(path.toLowerCase());
+    if (same && Buffer.compare(files.get(same) ?? bytes, bytes) !== 0)
+      throw new CliError(`${label} holds ${same} and ${name}, which are one file on a Mac and on Windows`);
+    spelled.set(path.toLowerCase(), name);
     paths.set(path, bytes);
   }
   mkdirSync(dir, { recursive: true });

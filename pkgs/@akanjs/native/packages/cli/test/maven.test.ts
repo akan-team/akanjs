@@ -193,9 +193,9 @@ describe("fetching and unpacking", () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
     const file = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
     const lib = unpackLibrary(artifact, file, home);
-    const so = join(home, "unpacked", artifact.sha256, "jni", "arm64-v8a", "libx.so");
-    const planted = join(home, "unpacked", artifact.sha256, "res", "values", "planted.xml");
-    expect(lib.nativeLibs.map((n) => n.path)).toEqual([so]);
+    const so = lib.nativeLibs[0]?.path ?? "";
+    const planted = join(lib.res ?? "", "values", "planted.xml");
+    expect(so).toEndWith(join(artifact.sha256, "jni", "arm64-v8a", "libx.so"));
     writeFileSync(so, enc("another ELF"));
     writeFileSync(planted, enc("<resources />"));
     writeFileSync(join(so, "..", "libplanted.so"), enc("ELF"));
@@ -241,7 +241,7 @@ describe("fetching and unpacking", () => {
     const file = await fetchArtifact(artifact, cache, (async () => new Response(Buffer.from(aar))) as never);
     const lib = unpackLibrary(artifact, file, cache);
     expect(lib.package).toBe("com.example.lib");
-    expect(lib.hasResources).toBe(true);
+    expect(existsSync(lib.symbols ?? "")).toBe(true);
     expect(lib.jars.map((jar) => basename(jar))).toEqual(["classes.jar", "repackaged.jar"]);
     expect(lib.jars.every((jar) => existsSync(jar)) && existsSync(lib.res!) && existsSync(lib.proguard!)).toBe(true);
     expect(lib.nativeLibs.map((n) => `${n.abi}/${n.name}`)).toEqual(["arm64-v8a/libx.so"]);
