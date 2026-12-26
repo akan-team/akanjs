@@ -7,8 +7,8 @@ use crate::notify_schedule::Item;
 /// Windows takes 5 KB for a toast, and every button brings the notification along: the toast itself is gone by then.
 const MOST: usize = 5_000;
 
-/// Text for XML, in an attribute in single quotes too: JSON stays short that way. Without the control characters XML 1.0
-/// does not allow.
+/// Text for XML, in an attribute in single quotes too: JSON stays short that way. Without the characters XML 1.0 does not
+/// allow, one of which costs the whole toast.
 fn xml(text: &str) -> String {
   let mut out = String::with_capacity(text.len());
   for c in text.chars() {
@@ -18,7 +18,7 @@ fn xml(text: &str) -> String {
       '>' => out.push_str("&gt;"),
       '\'' => out.push_str("&apos;"),
       '\t' | '\n' | '\r' => out.push(c),
-      c if (c as u32) < 0x20 => {}
+      '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
       c => out.push(c),
     }
   }
@@ -113,6 +113,18 @@ mod tests {
     let event = json::parse(&clicked(&item.json(None), typed).unwrap()).unwrap();
     assert_eq!((event.get("actionId").and_then(V::as_str), event.get("text").and_then(V::as_str)), (Some("tap"), None));
     assert_eq!(clicked(r#"{"id":"7"}"#, typed), None);
+  }
+
+  #[test]
+  fn a_character_xml_does_not_allow_is_left_out() {
+    let refused = |c: &char| matches!(*c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}');
+    let all: String = (0..=0x1_ffff).filter_map(char::from_u32).filter(|c| !matches!(c, '&' | '<' | '>' | '\'')).collect();
+    assert!(xml(&all) == all.chars().filter(|c| !refused(c)).collect::<String>());
+
+    let item = item(r#""title":"a\ufffeb","body":"\uffffc\u0000","data":"{\"k\":\"\ud800\uffff\"}","buttons":[{"id":"re\ufffeply","title":"\uffffReply","input":true}]"#);
+    let toast = content(&item, &item.json(None));
+    assert!(!toast.contains(|c| refused(&c)), "{toast}");
+    assert!(toast.contains("<text>ab</text><text>c</text>"), "{toast}");
   }
 
   #[test]
