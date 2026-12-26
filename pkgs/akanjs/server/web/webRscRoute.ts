@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import { type AkanI18nConfig, LocalePath } from "akanjs/common";
 import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
+import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { type RouteSeedIndex, RouteSeedIndexStore } from "../artifact";
 import { applySecurityHeaders } from "../assetHeaders";
@@ -137,6 +138,7 @@ export class WebRscRoute {
       rscHeaders.set("x-path", targetPath);
     }
     const rscReq = new Request(targetUrl, { method: "GET", headers: rscHeaders });
+    HttpPeer.carry(rscReq, req);
     const draw = async () =>
       await this.#rsc.renderWithMeta(rscReq, {
         clientManifest: manifest.clientManifest,

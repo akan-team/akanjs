@@ -1,4 +1,4 @@
-import { clientAddressFromHeaders, normalizeIpAddress } from "./clientAddress";
+import { clientAddressFromHeaders, normalizeIpAddress, unknownAddress } from "./clientAddress";
 import { IpBytes } from "./IpBytes";
 import { IpLiteral } from "./IpLiteral";
 import { Logger } from "./Logger";
@@ -31,6 +31,9 @@ export class TrustedProxy {
   //? Every request asks about its peer, and behind a proxy that is the same few addresses; bounded for a direct server.
   static readonly #verdicts = new Map<string, boolean>();
   static readonly #verdictLimit = 1024;
+  //? A guard asks by the same list on every call; bounded for one that writes its list anew each time.
+  static readonly #named = new Map<string, TrustPolicy>();
+  static readonly #namedLimit = 64;
   static #warnedIgnoredPeer = false;
   static #warnedUnlistedChain = false;
 
@@ -51,7 +54,7 @@ export class TrustedProxy {
     return TrustedProxy.#policy;
   }
 
-  static #policyOf(list: string | null | undefined): TrustPolicy {
+  static #policyOf(list: string | null | undefined, source = "AKAN_TRUSTED_PROXIES"): TrustPolicy {
     const entries = (list ?? "")
       .split(",")
       .map((entry) => entry.trim())
@@ -62,16 +65,14 @@ export class TrustedProxy {
       .flatMap((entry) => {
         const parsed = TrustedProxy.#parseCidr(entry);
         if (!parsed)
-          new Logger("TrustedProxy").warn(
-            `AKAN_TRUSTED_PROXIES entry "${entry}" is neither an address nor a CIDR; ignored`,
-          );
+          new Logger("TrustedProxy").warn(`${source} entry "${entry}" is neither an address nor a CIDR; ignored`);
         return parsed ? [parsed] : [];
       });
     //? Security: 3.1.0 ignored a `*` beside other entries; honouring it now would widen an existing list to everyone.
     const trustAll = keywords.size === 1 && keywords.has("*");
     if (keywords.has("*") && !trustAll)
       new Logger("TrustedProxy").warn(
-        `AKAN_TRUSTED_PROXIES lists "*" beside other entries, so "*" is ignored; list it alone to trust every peer`,
+        `${source} lists "*" beside other entries, so "*" is ignored; list it alone to trust every peer`,
       );
     return {
       trustAll,
@@ -93,10 +94,9 @@ export class TrustedProxy {
     return verdict;
   }
 
-  static #judge(address: string): boolean {
+  static #judge(address: string, policy = TrustedProxy.#load()): boolean {
     const bytes = IpBytes.of(normalizeIpAddress(address));
     if (!bytes) return false;
-    const policy = TrustedProxy.#load();
     if (TrustedProxy.#isLoopback(bytes)) return true;
     if (policy.privateRanges && TrustedProxy.#isPrivateRange(bytes)) return true;
     return policy.cidrs.some((cidr) => TrustedProxy.#inRange(bytes, cidr));
@@ -116,6 +116,25 @@ export class TrustedProxy {
     return TrustedProxy.resolve(headers, peerAddress).address;
   }
 
+  /** The caller's address by `proxies`, a list in the words of `AKAN_TRUSTED_PROXIES` that counts for this answer alone. */
+  static clientAddressBy(proxies: string, headers: Headers, peerAddress: string): string | null {
+    const policy = TrustedProxy.#namedPolicy(proxies);
+    const trusts = (address: string) => policy.trustAll || TrustedProxy.#judge(address, policy);
+    const recorded = trusts(peerAddress) ? clientAddressFromHeaders(headers, policy.strict ? trusts : undefined) : null;
+    return recorded ?? IpLiteral.parse(peerAddress) ?? normalizeIpAddress(peerAddress);
+  }
+
+  static #namedPolicy(proxies: string): TrustPolicy {
+    const known = TrustedProxy.#named.get(proxies);
+    if (known) return known;
+    const named = TrustedProxy.#policyOf(proxies, "getClientIp({ proxies })");
+    //? Security: a list that came out empty asked for no proxy, so it never falls back to the private ranges.
+    const policy = named.strict || named.trustAll ? named : TrustedProxy.#policyOf("none");
+    if (TrustedProxy.#named.size >= TrustedProxy.#namedLimit) TrustedProxy.#named.clear();
+    TrustedProxy.#named.set(proxies, policy);
+    return policy;
+  }
+
   static resolve(headers: Headers, peerAddress: string | null | undefined): ResolvedClient {
     if (peerAddress === null || TrustedProxy.isTrusted(peerAddress)) {
       //* Unset keeps the old reading: walking from the right would name a public CDN hop in front of a private ingress
@@ -125,6 +144,7 @@ export class TrustedProxy {
       const recorded = clientAddressFromHeaders(headers, judge);
       if (peerAddress) TrustedProxy.#noteUnlistedChain(headers, peerAddress);
       if (recorded) return { address: recorded, forwarded: true };
+      if (headers.get("x-real-ip") === unknownAddress) return { address: null, forwarded: true };
     } else if (peerAddress) TrustedProxy.#noteIgnoredPeer(headers, peerAddress);
     return {
       address: peerAddress ? (IpLiteral.parse(peerAddress) ?? normalizeIpAddress(peerAddress)) : null,
@@ -169,6 +189,11 @@ export class TrustedProxy {
   static isPrivateAddress(address: string): boolean {
     const bytes = IpBytes.of(normalizeIpAddress(address));
     return !bytes || TrustedProxy.#isNonPublic(bytes);
+  }
+
+  static isLoopback(address: string): boolean {
+    const bytes = IpBytes.of(normalizeIpAddress(address));
+    return !!bytes && TrustedProxy.#isLoopback(bytes);
   }
 
   static #isNonPublic(bytes: Uint8Array): boolean {

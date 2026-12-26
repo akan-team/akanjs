@@ -25,6 +25,7 @@ import { page } from "../../client/route/routeBuilders";
 import { restoreRemoteError } from "../../fetch/client/remoteError";
 import { createRequestStore, requestStorage } from "../../fetch/requestStorage";
 import { AgentCatalogue } from "../../signal/agent";
+import { CallerHops } from "../../signal/callerHops";
 import { endpoint } from "../../signal/endpoint";
 import { Exception } from "../../signal/exception";
 import type { Guard, GuardScope } from "../../signal/guard";
@@ -1077,7 +1078,13 @@ describe("MCP over a booted container", () => {
     };
     const { json } = await postAs(rpc("prompts/list"), { authorization: "Bearer u1" }, { pagePrompts: gated });
     expect(json.result.prompts.map((prompt: { name: string }) => prompt.name)).toEqual(["briefItem"]);
-    expect(asked).toEqual([[["authorization", "Bearer u1"]]]);
+    expect(asked).toEqual([
+      [
+        ["authorization", "Bearer u1"],
+        ["x-real-ip", "unknown"],
+        [CallerHops.header, CallerHops.sealed(null)],
+      ],
+    ]);
   });
 
   test("asks for one caller's verdict once in a few seconds, however often and whatever it lists", async () => {

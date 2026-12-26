@@ -1,6 +1,6 @@
 {
   "name": "@akanjs/devkit",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "sourceType": "module",
   "type": "module",
   "publishConfig": {
@@ -57,10 +57,10 @@
     "./workspace/gitStatus": "./workspace/gitStatus.ts"
   },
   "dependencies": {
-    "@akanjs/language": "4.0.1",
+    "@akanjs/language": "4.0.2",
     "@inquirer/prompts": "^10.0.1",
     "@tailwindcss/node": "^4.3.5",
-    "akanjs": "4.0.1",
+    "akanjs": "4.0.2",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
     "dayjs": "^1.11.23",

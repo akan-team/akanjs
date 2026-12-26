@@ -27,6 +27,7 @@ import {
 } from "akanjs/signal";
 import { TraceContext } from "../common/TraceContext";
 import { liveReadHeader } from "../common/websocketContract";
+import { CallerHops } from "../signal/callerHops";
 import { AppScope } from "./appScope";
 import { type FetchBridgeCall, FetchClient, type FetchProxy } from "./client/fetchClient";
 import { HttpClient } from "./client/httpClient";
@@ -2477,6 +2478,28 @@ describe("FetchClient HTTP generation", () => {
     expect(sent(1)).toEqual([null, null]);
     expect(sent(2)).toEqual(["beta.tenant.test", null]);
     expect(sent(3)).toEqual([null, null]);
+  });
+
+  test("forwards the hops that led to a page on a same-origin call made while rendering, never elsewhere", async () => {
+    if (!requestStorage) return;
+    setMockFetch();
+    jsonResponses.push("own", "edge", "opted-out", "unknown");
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    const page = new Request("https://example.test", { headers: { [CallerHops.header]: "sealed" } });
+
+    await requestStorage.run(page, async () => {
+      setAkanPublicEnv();
+      await client.handler.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://edge.example" });
+      await client.handler.getThing(id, [], null, { forwardVisitor: false });
+    });
+    await requestStorage.run(new Request("https://example.test"), async () => {
+      await client.handler.getThing(id, [], null);
+    });
+
+    const sent = fetchCalls.map(({ init }) => new Headers(init?.headers as HeadersInit).get(CallerHops.header));
+    expect(sent).toEqual(["sealed", null, null, null]);
   });
 
   test("forwards the host's token and context on a same-origin call made while rendering, never invents or leaks them", async () => {

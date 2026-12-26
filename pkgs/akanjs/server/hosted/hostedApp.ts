@@ -5,6 +5,7 @@ import type { Logger } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
 import { RestartSchedule } from "../../common/restartSchedule";
 import { HostContext } from "../../signal/hostContext";
+import { OwnCall } from "../../signal/ownCall";
 import { GatewayConfig } from "../gateway/gatewayConfig";
 import { ChildProcess } from "../lifecycle/childProcess";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
@@ -315,6 +316,8 @@ export class HostedApp {
       cwd: path.resolve(this.#spec.dir),
       env: ChildProcess.env({
         ...this.#spec.env,
+        //? A spec may hand on this process's whole env, and with it the key a gateway gave this server, not the app.
+        [OwnCall.keyEnv]: undefined,
         AKAN_CHILD_SOCKET: socketPath,
         [HostContext.tokenEnv]: this.token,
       }),

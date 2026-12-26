@@ -1,3 +1,4 @@
+import { HttpPeer } from "../../signal/httpPeer";
 import { GatewayStatusPage } from "../gateway/gatewayStatusPage";
 import type { NonNullHttpRoutes } from "./apiRouter";
 import type { HostAllowlist } from "./hostAllowlist";
@@ -39,6 +40,8 @@ export class WebSurfaceHold {
 
   route(table: () => NonNullHttpRoutes | null): HoldHandler {
     return async (req, server) => {
+      //? Asked for now, to be kept: the hold can outlast the caller.
+      HttpPeer.of(req);
       await this.#arrival.promise;
       const routes = table();
       if (this.#failure !== null || !routes) return this.#unavailable(req);

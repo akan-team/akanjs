@@ -1,5 +1,6 @@
 import { clientPortFromHeaders, TrustedProxy } from "akanjs/common";
 import { TraceContext } from "../common/TraceContext";
+import { CallerHops } from "../signal/callerHops";
 import { ForwardedPrefix } from "../signal/forwardedPrefix";
 import { RequestTrace } from "../signal/requestTrace";
 
@@ -71,6 +72,7 @@ export function makeAkanChildProxyHeaders(
   if (trace.link) headers.set(TraceContext.linkHeader, trace.link);
   else headers.delete(TraceContext.linkHeader);
   headers.delete(TraceContext.ownCallHeader);
+  headers.delete(CallerHops.header);
   headers.set("host", AKAN_CHILD_HOST);
   return headers;
 }

@@ -22,7 +22,7 @@ import {
   type RestoredError,
   restoreRemoteError,
 } from "./remoteError";
-import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders } from "./requestScope";
+import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders, sendCall } from "./requestScope";
 import { shellAppBuild } from "./shellAppBuild";
 import { unansweredRead } from "./unansweredRead";
 
@@ -507,7 +507,7 @@ export class HttpClient {
   //* `fetch` rejects only when no response arrived: the server is unreachable, not `TypeError: Failed to fetch`.
   async #fetch(url: string, init: RequestInit, signal?: AbortSignal) {
     try {
-      return await (EarlyReadsSlot.get()?.take(url, init) ?? fetch(url, init));
+      return await (EarlyReadsSlot.get()?.take(url, init) ?? sendCall(url, init));
     } catch (error) {
       if (signal?.aborted) throw this.abortError(signal);
       // A caller's own abort stays an `AbortError`; `AbortSignal.timeout`'s `TimeoutError` is this client giving up.

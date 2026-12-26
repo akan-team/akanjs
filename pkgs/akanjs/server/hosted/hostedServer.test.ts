@@ -240,6 +240,22 @@ describe("a server hosting another server", () => {
     expect(await (await ask("/api/crossItem/crossHostRoleOrNone?as=member")).json()).toBe("none");
   }, 30_000);
 
+  test("names a caller by address to a hosted server's socket message", async () => {
+    const socket = new WebSocket(`${origin.replace("http", "ws")}/apps/cross/api/ws`, {
+      headers: { "x-forwarded-for": "203.0.113.9" },
+    } as unknown as string[]);
+    const answer = new Promise<unknown>((resolve, reject) => {
+      socket.onmessage = (event) => resolve(JSON.parse(String(event.data)));
+      socket.onerror = () => reject(new Error("the socket failed"));
+    });
+    socket.onopen = () => socket.send(JSON.stringify({ key: "crossCallerAddress", data: [] }));
+    try {
+      expect(await answer).toMatchObject({ key: "crossCallerAddress", data: "203.0.113.9" });
+    } finally {
+      socket.close();
+    }
+  }, 30_000);
+
   test("reaches a hosted server's MCP endpoint under its path, with the tools of that server", async () => {
     const rpc = async (method: string, params: object) => {
       const res = await fetch(`${origin}/apps/cross/mcp?as=member`, {

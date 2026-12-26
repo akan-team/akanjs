@@ -1,12 +1,29 @@
+import { TrustedProxy } from "akanjs/common";
 import type { HttpPeerResolver } from "./signalContext";
 
 export class HttpPeer {
   static resolver: HttpPeerResolver | null = null;
   static hangUp: ((req: Request) => void) | null = null;
   static readonly #sources = new WeakMap<Request, Request>();
+  static readonly #seen = new WeakMap<Request, NonNullable<ReturnType<HttpPeerResolver>>>();
 
+  //? Kept from the first asking, as the request comes in: Bun names no peer for a caller who has left since.
   static of(req: Request): ReturnType<HttpPeerResolver> {
-    return HttpPeer.resolver?.(HttpPeer.sourceOf(req));
+    const source = HttpPeer.sourceOf(req);
+    const seen = HttpPeer.#seen.get(source);
+    if (seen) return seen;
+    const peer = HttpPeer.resolver?.(source);
+    if (peer) HttpPeer.#seen.set(source, peer);
+    return peer;
+  }
+
+  // A `null` peer is an addressless unix socket (a local hop); `undefined`, as with no resolver, is an unknown one.
+  static callerBy(headers: Headers, peer: ReturnType<HttpPeerResolver>): string | null {
+    return TrustedProxy.clientAddress(headers, peer === undefined ? undefined : (peer?.address ?? null));
+  }
+
+  static isTrusted(peer: ReturnType<HttpPeerResolver>): boolean {
+    return peer === null || TrustedProxy.isTrusted(peer?.address);
   }
 
   /** The request Bun dispatched, whichever wrapper rebuilt this one. */

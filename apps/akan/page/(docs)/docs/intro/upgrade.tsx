@@ -1003,6 +1003,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A guard with a proxy list of its own", ko: "프록시 목록을 따로 둔 guard" }),
+        desc: l.trans({
+          en: "Ask `context.getClientIp({ proxies })`, refuse on `null`. Those proxies must set or append `X-Forwarded-For`.",
+          ko: "`context.getClientIp({ proxies })`로 묻고 `null`이면 거절합니다. 그 프록시는 `X-Forwarded-For`를 새로 쓰거나 덧붙여야 합니다.",
+        }),
+      },
+      {
         name: ".sort({ … })",
         desc: l.trans({
           en: "`{ pinned: 1, order: 1 }`, if undeclared, no longer finds an index by chance. Declare it in the filter's `sort`.",

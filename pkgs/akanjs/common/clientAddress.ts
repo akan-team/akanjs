@@ -10,6 +10,9 @@ export const forwardedHeaders = [
   "x-forwarded-proto",
 ] as const;
 
+/** What a hop records as `x-real-ip` for a caller it cannot name; without it the next one names that hop instead. */
+export const unknownAddress = "unknown";
+
 /** @internal */
 export const normalizeIpAddress = (address: string): string => IpBytes.normalize(address);
 

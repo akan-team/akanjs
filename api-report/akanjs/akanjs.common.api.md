@@ -976,8 +976,10 @@ export declare class TrustedProxy {
     static isTrusted(address: null | string | undefined): boolean;
     static isListed(address: null | string | undefined): boolean;
     static clientAddress(headers: Headers, peerAddress: null | string | undefined): null | string;
+    static clientAddressBy(proxies: string, headers: Headers, peerAddress: string): null | string;
     static resolve(headers: Headers, peerAddress: null | string | undefined): ResolvedClient;
     static isPrivateAddress(address: string): boolean;
+    static isLoopback(address: string): boolean;
 }
 
 export declare class TtlLru<V> {

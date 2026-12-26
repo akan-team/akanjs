@@ -1,8 +1,8 @@
 import { AbortSignals } from "./abortSignals";
+import { HomeRedirects } from "./homeRedirects";
 import { OutsideCalls } from "./OutsideCalls";
 import { OutsideRefusal } from "./outsideRefusal";
 import { isJsonContentType } from "./requestOrigin";
-import { RestRequestError } from "./restRequestError";
 import { trimTrailingSlashes } from "./trimSlashes";
 
 export interface RestClientOptions {
@@ -19,11 +19,6 @@ export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers"
 }
 
 export class RestClient {
-  static readonly #redirectStatuses = new Set([301, 302, 303, 307, 308]);
-  static readonly #maxRedirects = 20;
-  static readonly #bodyHeaders = ["content-encoding", "content-language", "content-location", "content-type"] as const;
-  static readonly #credentialHeaders = ["authorization", "cookie", "proxy-authorization"] as const;
-
   readonly baseUrl: string;
   readonly headers: Headers;
   readonly timeout: number | undefined;
@@ -101,54 +96,11 @@ export class RestClient {
   //? `authorization` there but no key of another name. A browser hides where a redirect leads, so there `fetch` follows.
   async #send(url: string, named: Headers, init: RequestInit): Promise<Response> {
     const home = this.baseUrl || url;
-    if (!RestClient.#isWithin(home, url)) return await fetch(url, { ...init, headers: named });
+    if (!HomeRedirects.isWithin(home, url)) return await fetch(url, { ...init, headers: named });
     const headers = RestClient.#merged(this.headers, named);
     const isFollowed = (init.redirect ?? "follow") === "follow" && typeof window === "undefined";
     if (!isFollowed || [...this.headers].length === 0) return await fetch(url, { ...init, headers });
-    let { method, body } = init;
-    let target = url;
-    for (let hop = 0; hop <= RestClient.#maxRedirects; hop += 1) {
-      const response = await fetch(target, { ...init, method, body, headers, redirect: "manual" });
-      const location = RestClient.#redirectStatuses.has(response.status) ? response.headers.get("location") : null;
-      if (!location) return response;
-      await response.body?.cancel();
-      const next = new URL(location, target);
-      if (next.protocol !== "http:" && next.protocol !== "https:")
-        throw new RestRequestError("requestFailed", "The answer redirects to an address that is not http or https");
-      if (RestClient.#dropsBody(response.status, method)) {
-        method = "GET";
-        body = undefined;
-        for (const name of RestClient.#bodyHeaders) for (const sent of [headers, named]) sent.delete(name);
-      }
-      target = next.href;
-      if (RestClient.#isWithin(home, target)) continue;
-      for (const name of RestClient.#credentialHeaders) named.delete(name);
-      return await fetch(target, { ...init, method, body, headers: named });
-    }
-    throw new RestRequestError("requestFailed", `The answer redirects more than ${RestClient.#maxRedirects} times`);
-  }
-
-  static #dropsBody(status: number, method: string | undefined) {
-    if (status === 303) return method !== "GET" && method !== "HEAD";
-    return method === "POST" && (status === 301 || status === 302);
-  }
-
-  //? The same host over https is the server of an `http` base too: an API that moves its callers up keeps their key.
-  static #isWithin(home: string, url: string) {
-    if (!/^https?:/i.test(url)) return true;
-    const from = RestClient.#parse(home);
-    const to = RestClient.#parse(url);
-    if (!from || !to) return false;
-    const isUpgrade = from.protocol === "http:" && to.protocol === "https:" && !from.port && !to.port;
-    return from.origin === to.origin || (isUpgrade && from.hostname === to.hostname);
-  }
-
-  static #parse(url: string): URL | null {
-    try {
-      return new URL(url, globalThis.location?.href);
-    } catch {
-      return null;
-    }
+    return await HomeRedirects.fetch(url, { ...init, headers }, { home, outside: named });
   }
 
   static #merged(...headersList: Array<HeadersInit | undefined>) {

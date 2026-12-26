@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import { CallerHops } from "../../signal/callerHops";
 import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { HostContext } from "../../signal/hostContext";
 import { HttpPeer } from "../../signal/httpPeer";
@@ -52,6 +53,7 @@ export class HostedAppRelay {
     headers.set(ForwardedPrefix.header, `${ForwardedPrefix.of(req) ?? ""}${mount}`);
     if (admission.headers) for (const [name, value] of new Headers(admission.headers)) headers.set(name, value);
     HostContext.strip(headers);
+    headers.set(CallerHops.header, CallerHops.sealed(CallerHops.of(req), app.token));
     HostedAppRelay.#ownCookies(headers, app.mount);
     if (admission.context !== undefined && admission.context !== null)
       HostContext.seal(headers, app.token, admission.context);

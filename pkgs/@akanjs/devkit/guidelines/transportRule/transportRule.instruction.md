@@ -30,11 +30,11 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   From any other peer `x-forwarded-host` / `-proto` / `-port` are dropped before a route runs, so a public proxy
   that rewrites `Host` must be listed, or the browser's mutations fail the cross-site check.
   The gateway hands its children the one address it resolved; `context.getClientIp()` is the same answer inside a
-  guard or middleware. It arrives in one canonical spelling, unwrapped from
-  its `::ffff:` IPv4-mapped form, so it can address a `udp4` socket as well as identify a caller, and it is
-  `null` rather than a placeholder when genuinely unknown — a loopback-looking address for an unknown caller
-  is the failure this replaced. The gateway also forwards the client port (`x-forwarded-port`, read with
-  `context.getClientPort()`), host and protocol, each taken from the request only when its peer is trusted.
+  guard or middleware, and `getClientIp({ proxies })` judges it by another list in the same words (`null`: refuse).
+  It arrives in one canonical spelling, unwrapped from its `::ffff:` IPv4-mapped form, so it can address a `udp4`
+  socket too, and it is `null`, never a placeholder, when genuinely unknown. The gateway also forwards the
+  client port (`x-forwarded-port`, read with `context.getClientPort()`), host and protocol, each taken from the
+  request only when its peer is trusted.
 - **A device or another server proves itself with a machine token.** `MachineToken.issue({ kind, id, version },
   { expiresAt? })` in `akanjs/server` signs an EdDSA JWT (`typ: akan-machine+jwt`, `aud: <app>/<environment>`) with
   `AKAN_MACHINE_PRIVATE_KEY`; it never expires unless asked. `akan machine-keygen <file>` writes that key to a file
