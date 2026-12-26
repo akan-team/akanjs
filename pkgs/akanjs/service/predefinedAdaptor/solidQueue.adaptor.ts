@@ -10,6 +10,7 @@ import type { ProcessWorkerOptions, QueueAdaptor } from "./queue.adaptor";
 import { QueueBackoff } from "./queueBackoff";
 import { type SolidAttempt, SolidDatabase } from "./solidDatabase";
 import { SolidJobLine, type SolidJobRow } from "./solidJobLine";
+import { SolidJobReport } from "./solidJobReport";
 import { getSolidConfig, type SolidConfig, type SolidEnv } from "./solidSqlite";
 import { SolidWorker } from "./solidWorker";
 
@@ -67,6 +68,7 @@ export class SolidQueue
   /** The jobs that run here, until the file has their outcome. */
   readonly #held = new Set<AkanJob>();
   #line!: SolidJobLine;
+  #report!: SolidJobReport;
   #cleanupTimer: Timer | null = null;
   #clockTimer: Timer | null = null;
   /** What the clock showed at the last three turns of a timer that goes as often as a renewal, the oldest first. */
@@ -81,6 +83,7 @@ export class SolidQueue
   override async onInit() {
     this.#file = await SolidDatabase.open(this.config as Required<SolidConfig>, jobSchema);
     this.#line = await this.#file.read((db) => new SolidJobLine(db, this.queueName));
+    this.#report = await this.#file.read((db) => new SolidJobReport(db, this.queueName));
     this.#readClock();
     this.#clockTimer = setInterval(() => this.#readClock(), this.#renewalMs);
     process.on("message", this.#messageHandler);
@@ -174,6 +177,10 @@ export class SolidQueue
     sendAkanIpc({ type: "queue.enqueued", queue: this.queueName, name: key, jobId: id });
     this.wake(key);
     return { id, name: key, data: args, attemptsMade: 0, opts: jobOptions };
+  }
+
+  async stats(names: string[]) {
+    return await this.#file.read(() => names.map((name) => this.#report.statsOf(name, this.now())));
   }
 
   wake(name?: string) {

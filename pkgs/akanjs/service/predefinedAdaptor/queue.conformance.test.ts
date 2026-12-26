@@ -3,6 +3,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
+import type { BullQueue } from "./queue.adaptor";
 import { openQueue, type QueueKind } from "./queue.conformance.fixture";
 import { SolidQueue } from "./solidQueue.adaptor";
 
@@ -281,6 +282,76 @@ for (const kind of kinds) {
         await until(() => seen.length === 10, 10_000);
         expect(seen.toSorted()).toEqual([1, 3, 5, 6, 7].flatMap((idx) => [`${idx} done`, `${idx} run 1`]));
       }, 30_000);
+    });
+
+    describe("its numbers", () => {
+      const none = { waiting: 0, delayed: 0, running: 0, failed: 0 };
+      const statsOf = async (queue: Awaited<ReturnType<typeof open>>) => {
+        const [stats] = await queue.stats(["mail"]);
+        if (!stats) throw new Error("no numbers of mail");
+        return stats;
+      };
+
+      test("count the jobs of each name by state, as another server sees them", async () => {
+        const location = await backend();
+        const [server, other] = [await open(location), await open(location)];
+        const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+        const failed: string[] = [];
+        const run = async (job: AkanJob) => {
+          const [kind] = job.data as string[];
+          if (kind !== "slow") throw new Error("refused");
+          await finished;
+        };
+        const worker = server.registerProcessWorker("mail", run, { onFailed: (job) => void failed.push(job.id) });
+        await server.registerProcessQueue("mail", ["broken"]);
+        await server.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 60_000 });
+        await server.registerProcessQueue("mail", ["slow"]);
+        await server.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+        for (let idx = 0; idx < 3; idx++) await server.registerProcessQueue("mail", ["next"]);
+        await until(() => failed.length === 1);
+        for (let turn = 0; turn < 100 && !(await statsOf(other)).running; turn++) await Bun.sleep(20);
+        const [mail, invoice] = await other.stats(["mail", "invoice"]);
+        expect(mail).toMatchObject({ name: "mail", waiting: 3, delayed: 2, running: 1, failed: 1 });
+        expect(invoice).toEqual({ name: "invoice", ...none, oldestWaitingMs: 0 });
+        const closed = worker.close();
+        finish();
+        await closed;
+      });
+
+      test("tell how long the first job has been due, the one others pass among them", async () => {
+        const queue = await open(await backend());
+        await queue.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+        expect((await statsOf(queue)).oldestWaitingMs).toBe(0);
+        await queue.registerProcessQueue("mail", ["passed"], { priority: 9 });
+        await Bun.sleep(150);
+        await queue.registerProcessQueue("mail", ["first"], { priority: 1 });
+        await queue.registerProcessQueue("mail", ["plain"]);
+        const { waiting, delayed, oldestWaitingMs } = await statsOf(queue);
+        expect({ waiting, delayed }).toEqual({ waiting: 3, delayed: 1 });
+        expect(oldestWaitingMs).toBeWithin(140, 3_000);
+      });
+
+      test.if(kind === "bull")("leave the arguments of the first jobs in Redis", async () => {
+        const queue = (await open(await backend())) as BullQueue;
+        await queue.registerProcessQueue("mail", ["x".repeat(1_000_000)]);
+        await queue.registerProcessQueue("mail", ["x".repeat(1_000_000)], { priority: 1 });
+        const { stream } = queue.redis;
+        const before = stream.bytesRead;
+        expect((await statsOf(queue)).waiting).toBe(2);
+        expect(stream.bytesRead - before).toBeWithin(1, 10_000);
+      });
+
+      test("count a retry as due from the end of its backoff", async () => {
+        const queue = await open(await backend());
+        const worker = queue.registerProcessWorker("mail", async () => {
+          throw new Error("refused");
+        });
+        await queue.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 600 });
+        for (let turn = 0; turn < 100 && !(await statsOf(queue)).delayed; turn++) await Bun.sleep(5);
+        await worker.close();
+        await Bun.sleep(700);
+        expect((await statsOf(queue)).oldestWaitingMs).toBeLessThan(500);
+      });
     });
 
     test("[Q-3] priority: no priority first, then the smallest number (D9)", async () => {
