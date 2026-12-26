@@ -314,7 +314,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` (`saveToGallery`는 네이티브) | ✓ | ✓ |
-| 바코드 | 구현됨 (Q-P2) | 플러그인 없음: `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | ✓ | `web` | `web` | `web` |
+| `barcode` | ✓ (Q-P2) | `read({ picture, formats }) → { codes: [{ value, format }] }`, `scan({ formats }) → { code }`(iOS). 화면은 `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | `web` | ✓ | ✓ | `web` |
 
 - **camera: 데스크톱의 `saveToGallery`**
   - 사용자의 사진 폴더에 `<앱 이름> 2026-12-27 15.04.09.jpg`로 저장하고, 같은 이름이 있으면 번호를 붙인다. 폴더는 macOS `~/Pictures`, Windows `FOLDERID_Pictures`(OneDrive가 옮긴 곳도), Linux `XDG_PICTURES_DIR`다.
@@ -340,10 +340,17 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS: `PHPickerViewController`
   - Android: `MediaStore.ACTION_PICK_IMAGES` + `EXTRA_PICK_IMAGES_MAX`
   - 둘 다 권한이 필요 없다.
-- **바코드**: 플러그인 대신 WebView의 `getUserMedia`로 읽는다 (Q-P2). 나중에 네이티브 디코더가 필요해지면:
-  - iOS는 VisionKit `DataScannerViewController`나 `AVCaptureMetadataOutput`으로 된다.
-  - Android는 프레임워크에 디코더가 없다. Tauri는 CameraX와 MLKit(Play Services)를 쓴다 (`tauri-plugins-workspace/plugins/barcode-scanner/android/build.gradle.kts`).
-  - 시뮬레이터에는 카메라가 없어서 어차피 실기기 단계에서 다룬다.
+- **barcode**: 카메라는 WebView의 `getUserMedia`로 열고, 페이지가 프레임을 작은 JPEG로 넘기면 Vision이 읽는다. Android, Windows, Linux에는 시스템 디코더가 없어 페이지의 디코더가 읽는다 (Q-P2).
+  - 한 번에 한 장, 1초에 여덟 장까지 보낸다. 95 KB 한 장이 다리를 건너는 데 2 ms가 들고, 나머지는 Vision의 시간이다.
+  - 시뮬레이터에는 neural engine이 없다. 새 revision 3·4는 "Could not create inference context"로 실패하고 CPU로 돌리면 조용히 아무것도 찾지 못하므로, 시뮬레이터에서만 revision 2를 CPU로 쓴다. 이 revision은 막대 코드를 훑은 줄마다 하나씩 내놓아 같은 것을 하나로 줄인다.
+  - Vision에는 UPC-A가 없다. 앞에 0이 붙은 EAN-13으로 오고, `akanjs/ui/Barcode`가 되돌린다.
+  - macOS: 셸 op `barcode.read`(`native/desktop/src/barcode.rs`). 프레임워크는 처음 부를 때 읽고, 긴 JSON을 메인 스레드에서 읽지 않도록 다른 op보다 먼저 글의 끝만 보고 가려낸다.
+  - iOS의 `scan`은 시스템의 스캔 화면(VisionKit `DataScannerViewController`)을 연다. A12 칩이 필요하고 시뮬레이터에는 없다. 없거나 카메라가 거부되면 `useBarcode`가 페이지의 화면을 연다.
+    - 닫는 버튼이 없는 화면이라 셸이 얹는다. iOS 26의 `UIButton(type: .close)`은 바탕 없는 흰 X라서 흰 종이 위에서 보이지 않는다.
+    - UPC-A만 원하면 스캐너는 모든 EAN-13을 찾으므로 0으로 시작하지 않는 것은 넘긴다.
+    - 손전등은 없다. 이 화면에 켜는 API가 없다.
+  - 두 메서드 모두 manifest `optional`이고 이벤트가 없어 플러그인이 지문(`nativeApi`)에 들지 않는다. 스토어에 있는 앱은 웹 업데이트를 계속 받고, 다음 스토어 빌드부터 Vision으로 읽는다. 그래서 페이지는 부르기 전에 `isSupported`를 묻는다.
+  - `read`는 권한이 필요 없다. iOS 매니페스트의 카메라 문구는 스토어의 업로드 검사 때문에 있고, 두 플러그인의 문구가 다르면 빌드가 멈추므로 `camera`와 같다. 앱의 문구와 `CAMERA`는 `permissions: ["barcode"]`가 넣는다.
 - **녹음·녹화**: 웹 표준(getUserMedia, MediaRecorder)을 쓰고, S6과 C8로 권한을 연결한다.
 
 ### 4.5 공유·외부 연동
@@ -505,7 +512,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 기능 | 단계 | iOS | Android |
 |---|---|---|---|
 | 인앱 결제 (`@akanjs/native/plugins/iap`) | ✓ (akanjs O6-3) | StoreKit 2 (OS 프레임워크) | Play Billing Library 9.1.0 (옵트인 고정 폐포) |
-| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
+| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`; 데스크톱은 아래) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
 | Sign in with Apple | P3 | AuthenticationServices (entitlement, 서명 필요) | – |
 | Google 로그인 | 결정 (Q-P5) | auth-session | Credential Manager (androidx.credentials) |
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
@@ -518,6 +525,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android: BillingClient 하나, 연결이 끊겼으면 호출이 다시 연결한다(자동 재연결은 쓰지 않는다: Play 결제가 없는 기기에서 설정을 OK로 알리고 호출마다 3초 재시도 뒤 SERVICE_DISCONNECTED가 된다). 일회성 상품의 결제 대기를 켠다. 상품 종류는 `oneTime`과 `subscription`뿐이다(소모 여부는 앱이 `finish`에서 정한다). `accountId`는 obfuscatedAccountId(64자 이하).
   - 요금제 변경: `purchase({ replaces: { transactionId, mode? } })`. 페이지는 이 호출을 `changePlan` 메서드로 보낸다. 인자만 더하면 전 바이너리가 무시하고 두 번째 구독을 팔기 때문이다. manifest `optional`이라 `nativeApi`는 그대로다. Android는 보유 구독에서 옛 토큰과 상품 id를 찾아 `SubscriptionProductReplacementParams`(Billing 8.1+)로 넘긴다. 같은 상품의 다른 요금제에서 `mode`가 없으면 아무것도 넘기지 않아 Play Console의 설정이 쓰인다. `startAtRenewal`(DEFERRED)의 새 구매는 갱신 때까지 옛 상품 id를 달고 온다. iOS는 같은 구독 그룹인지 확인하고 시점은 App Store가 정한다.
   - 오류: 사용자 취소 `CANCELLED`, 없는 상품 `NOT_FOUND`, 결제를 못 하는 기기 `UNSUPPORTED`, 이미 소유·잘못된 인자 `INVALID_ARGS`, 네트워크·서비스 `INTERNAL`.
+- **store-review** 데스크톱(셸 op `review.request`): 스토어에서 받은 앱만 창을 띄우고, 나머지는 `UNSUPPORTED`다. 스토어에 없는 앱의 별점을 묻게 되기 때문이다. 앞에 있지 않은 창과 `recovery: "reload"` 앱은 묻지 않고 `asked: false`다.
+  - macOS(`native/desktop/src/review.rs`): App Store가 넣는 영수증(`appStoreReceiptURL`의 파일)이 있거나 `--sandbox` 빌드일 때 부른다. Mac App Store용 앱은 아직 만들지 않으므로 지금은 `--sandbox`로만 볼 수 있다. `AppStore.requestReview(in:)`은 Swift에만 있어 `SKStoreReviewController.requestReview`를 부른다(macOS 15부터 deprecated).
+  - Windows(`win/review.rs`): 패키지의 `SignatureKind`가 `Store`일 때만이다. 폴더, 설치 프로그램, 직접 서명한 `.msix`는 아니다. 창이 닫힌 뒤에 답하고, 네트워크가 없거나 관리자 권한으로 켠 앱이면 `asked: false`다.
+  - `openPage({ productId })`는 Windows의 Store 앱에서 리뷰 쓰기 화면을 연다. `opener`는 `ms-windows-store:`를 받지 않는다. 나중에 더한 메서드라 `optional`이고, 그래서 iOS와 Android의 지문은 그대로다.
 
 ## 5. 데스크톱 전용 플러그인
 
@@ -566,7 +577,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | # | 항목 | 문제 | 선택지 | 제안 |
 |---|---|---|---|---|
 | Q-P1 | Android push | FCM은 Firebase SDK(`firebase-messaging`)가 필요하고 프레임워크 대안이 없다 (`capacitor-plugins/push-notifications`) | (a) push 플러그인에 한해 Firebase 허용 (b) UnifiedPush (c) Android push 미지원 | **결정(2026-09-26, akanjs): (a)** push 플러그인의 옵트인 FCM 모듈에 한해 firebase-messaging과 그 전이 의존성을 버전·SHA-256으로 고정해 허용한다. push를 켠 앱에만 들어간다 |
-| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: (b).** `BarcodeDetector`가 원하는 형식을 모두 읽으면 쓰고, 없거나 한 번이라도 실패하면 앱이 설치한 `zxing-wasm`으로 읽는다(Android의 `BarcodeDetector`는 Play Services에 기댈 수 있다). 앱의 `permissions: ["barcode"]`가 카메라 문구와 `CAMERA`를 넣는다 |
+| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: (b).** `BarcodeDetector`가 원하는 형식을 모두 읽으면 쓰고, 없거나 한 번이라도 실패하면 iOS와 macOS 앱은 `barcode` 플러그인의 Vision으로, 그 밖에는 앱이 설치한 `zxing-wasm`으로 읽는다(Android의 `BarcodeDetector`는 Play Services에 기댈 수 있다). 앱의 `permissions: ["barcode"]`가 카메라 문구와 `CAMERA`를 넣는다 |
 | Q-P3 | Android 인앱 결제 | Google Play 정책상 Play Billing Library를 써야 한다 | 허용 / 미지원 | **결정(2026-09-26, akanjs): 허용.** iap 플러그인이 Play Billing Library를 고정 폐포로 쓰고, iap를 쓰는 앱에만 들어간다 |
 | Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). `akanjs/webkit`의 `useStoreReview`가 페이지를 열고, 앱이 만든 플러그인을 `ask`로 받는다 |
 | Q-P5 | Google 로그인 | Credential Manager는 androidx.credentials다 | auth-session(OAuth + Custom Tabs)으로 대체 | **결정: 대체**(auth-session) |

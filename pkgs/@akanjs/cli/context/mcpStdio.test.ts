@@ -92,7 +92,8 @@ const startMcp = async (root: string, ...args: string[]) => {
     send: async (id: number, method: string, params: object = {}) =>
       await write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`),
     order: () => answers().map((answer) => answer.id),
-    answerTo: async (id: number | null, timeoutMs = 20_000) => {
+    //? A tool that writes files takes 7 to 14 s on a CI machine with Windows.
+    answerTo: async (id: number | null, timeoutMs = 50_000) => {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
         const answer = answers().find((each) => each.id === id);
