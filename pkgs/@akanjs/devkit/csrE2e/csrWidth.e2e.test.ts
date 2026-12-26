@@ -18,6 +18,8 @@ describe.skipIf(!CsrE2eHarness.enabled)("a CSR page whose transition follows the
   beforeAll(async () => {
     csr = await CsrE2eHarness.start({ app: "minimal" });
     started.push(csr);
+    //? Chrome takes a size only once a page is open.
+    await csr.open(at("home"));
   }, 240_000);
 
   afterAll(async () => {
