@@ -566,6 +566,11 @@ export interface PageActivityState {
     focused: boolean;
 }
 
+export interface PageCacheConfig {
+    ttl?: number;
+    tags?: readonly string[];
+}
+
 export interface PageConfig {
     transition?: TransitionType;
     safeArea?: PageSafeAreaConfig;
@@ -580,6 +585,7 @@ export interface PageConfig {
     rscPatchHeadSafe?: boolean;
     prefetch?: boolean;
     canonicalQuery?: boolean;
+    pageCache?: PageCacheConfig;
     stackOn?: string;
     topSafeAreaColor?: string;
     bottomSafeAreaColor?: string;

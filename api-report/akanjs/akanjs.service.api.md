@@ -434,6 +434,10 @@ export type AkanIpcMessage = {
     metrics: AkanMetricsReport;
     pid?: number;
 } | {
+    type: "pages.drop";
+    drop: PageCacheDrop;
+    origin?: string;
+} | {
     type: "pubsub.deliver";
     roomId: string;
     data: object | object[];
@@ -1503,6 +1507,15 @@ export interface OpenaiLlmOption extends LlmOption {
     body?: (body: OpenaiRequestBody, request: LlmTurnRequest) => OpenaiSentBody;
 }
 
+export declare class PageCacheControl extends PageCacheControl_base {
+    invalidate({ tags, paths }: PageCacheDrop): Promise<boolean>;
+}
+
+export interface PageCacheDrop {
+    tags?: string[];
+    paths?: string[];
+}
+
 export declare class PostgresDatabase extends PostgresDatabase_base implements DatabaseAdaptor {
     readonly dialect: PostgresDialect;
     onInit(): Promise<void>;
@@ -1938,6 +1951,8 @@ export declare class SolidPubSub extends SolidPubSub_base implements WebsocketAd
     onChange(handler: LiveChangeHandler): void;
     publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
     onRevocation(handler: WsRevocationHandler): void;
+    publishPageDrop(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop(handler: (drop: PageCacheDrop) => void): void;
     reportLiveModels(models: string[]): void;
     followChanges(models: string[], feed: LiveChangeFeed): void;
     setEventHandler(handler: WsRedisEventHandler): void;
@@ -2323,6 +2338,8 @@ export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base im
     followChanges(models: string[], feed: LiveChangeFeed): void;
     publishRevocation(claims: WsCredentialClaims, { recheck }?: WsRevocationOption): void;
     onRevocation(handler: WsRevocationHandler): void;
+    publishPageDrop(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop(handler: (drop: PageCacheDrop) => void): void;
     setEventHandler(handler: WsRedisEventHandler): void;
     clearEventHandler(): void;
     onRecovered(handler: (rooms: string[]) => void): void;
@@ -2344,6 +2361,8 @@ export interface WebsocketAdaptor {
     followChanges?(models: string[], feed: LiveChangeFeed): void;
     publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
     onRevocation?(handler: WsRevocationHandler): void;
+    publishPageDrop?(drop: PageCacheDrop): Promise<boolean>;
+    onPageDrop?(handler: (drop: PageCacheDrop) => void): void;
     joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
     leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
     leaveAllRooms(ws: Bun.ServerWebSocket<unknown>): Promise<void>;
@@ -2799,6 +2818,7 @@ type DocumentTextReader = (query?: DocumentQuery, options?: Omit<FindManyOptions
 
 declare const EndpointCacheControl_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
 }>;
 
 type Env = Record<string, string | undefined>;
@@ -2977,6 +2997,11 @@ interface OpenaiUsage {
     };
     prompt_cache_hit_tokens?: number;
 }
+
+declare const PageCacheControl_base: import("..").AdaptorCls<{}, {
+    database: import("..").InjectInfo<"plug", import("./database.adaptor").DatabaseAdaptor, never, never>;
+    websocket: import("..").InjectInfo<"plug", import("./websocket.adaptor").WebsocketAdaptor, never, never>;
+}>;
 
 type PathKind = "json" | "text";
 

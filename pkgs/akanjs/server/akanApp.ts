@@ -381,6 +381,7 @@ export class AkanApp {
         this.#rooms.setLiveModels(idx, message.models);
         return;
       case "ws.revoke":
+      case "pages.drop":
         this.#children.fanoutToFederation(message, idx);
         return;
       case "metrics.report":

@@ -743,6 +743,14 @@ export default page()
         }),
       },
       {
+        key: "pageCache",
+        type: "{ ttl?, tags? }",
+        desc: l.trans({
+          en: "How long (ms) the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.",
+          ko: "서버가 페이지를 보관하는 시간(`ttl`, 밀리초)과 `PageCacheControl`이 페이지를 버릴 때 쓰는 `tags`입니다. layout의 tag도 합칩니다.",
+        }),
+      },
+      {
         key: "canonicalQuery",
         type: "boolean",
         default: "true",

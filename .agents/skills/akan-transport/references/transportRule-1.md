@@ -153,23 +153,23 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   and every `mutation` are named once in the log and left uncached.
 - **The guards run before every hit.** The lookup sits after every middleware, the guards and the internal arguments,
   so a hit reaches only a caller the guards admitted. Shared is not public.
-- **The entry is the handler's result, not the response.** The lookup wraps the handler only, so `resolveReturn`
-  still runs per call on the cached value — field masking, `hidden`/`secret` stripping and relation resolution are
-  never cached, and a relation still costs its own load.
-- **A hit hands `resolveReturn` an instance of the declared return model**, rebuilt from an entry that keeps its
-  `Map`s, bytes and dates, so a `resolveField` reads the same methods and `Dayjs` values on a hit as on a miss. It is
-  the declared model, not the service's document: a method only the document has is not there on a hit, and a return
-  declared as a `Light` model shows `resolveField` its light fields only. The entry still holds `hidden` and `secret`
-  values for its TTL, as the handler returned them.
+- **The entry is the handler's result, not the response.** `resolveReturn` still runs per call on it: field masking,
+  `hidden`/`secret` stripping and relation resolution are never cached, and a relation still costs its own load.
+- **A hit hands `resolveReturn` an instance of the declared return model**, its `Map`s, bytes and dates kept, so a
+  `resolveField` reads the same values on a hit as on a miss. It is not the service's document: a method only the
+  document has is missing on a hit, and a `Light` return shows its light fields only. The entry holds `hidden` and
+  `secret` values for its TTL.
 - **A write drops the answers it made stale.** Plug the adaptor into the service and call it after the write:
 
   ```ts
   export class BannerService extends serve(db.banner, ({ plug }) => ({
     endpointCache: plug(EndpointCacheControl),
+    pageCache: plug(PageCacheControl),
   })) {
     override async _postUpdate(banner: db.Banner) {
       await this.endpointCache.invalidate("bannerListInPublic");
       await this.endpointCache.invalidate("bannerInsightInPublic");
+      await this.pageCache.invalidate({ tags: ["banner"] });
       return banner;
     }
   }
@@ -178,19 +178,20 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `invalidate(endpoint)` drops every cached answer of that endpoint, across instances. A slice's `init({ cache })`
   caches its `<model>Insight<Slice>` as well as its list, so drop both or the count stays stale.
   `invalidate(endpoint, args)` drops the one call with those arguments: pass every declared argument in order as the
-  endpoint receives it, `null` for an omitted search argument (search arguments are nullable, so an omitted one is
-  stored as `null`). A slice list also carries `skip` / `limit` / `sort`, so drop it with the endpoint-wide form.
-  A mismatched list misses silently and still answers `true`.
-- **How it is keyed:** every entry key carries its endpoint's generation, a random token the endpoint-wide form
-  replaces in one write, so a miss already running when you invalidate writes under the old token, where nobody reads
-  it. **A `{ cache }` TTL is capped at one day**, the generation's life. Entries under an old token stay in the cache
-  until their own TTL, and a Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an
-  endpoint you invalidate often a short TTL. The one-call form leaves a marker for ten minutes, so a miss already
-  running for those arguments writes nothing. It answers `false` (logged as an error) when the cache failed.
+  endpoint receives it, `null` for an omitted search one. A slice list also carries `skip` / `limit` / `sort`, so
+  drop it with the endpoint-wide form. A mismatched list misses silently and still answers `true`.
+- **The pages made of them go last**, by the tags a page or layout names in
+  `.config({ pageCache: { ttl: 3_600_000, tags: ["banner"] } })`, or by `{ paths: ["/banner"] }`: no language, and all
+  under it. In a transaction both wait for the commit.
+- **How it is keyed:** every entry key carries its endpoint's generation, a token the endpoint-wide form replaces, so a
+  miss already running then writes where nobody reads. **A `{ cache }` TTL is capped at one day**, the generation's
+  life. Entries under an old token stay in the cache until their own TTL, and a Redis that BullMQ shares has to run
+  `noeviction`, so nothing frees them early: give an endpoint you invalidate often a short TTL. The one-call form
+  leaves a marker for ten minutes, so a miss already running for those arguments writes nothing. It answers `false`
+  (logged as an error) when the cache failed.
 - **What one endpoint stores is bounded**: 1 GiB within one lifetime of its answers, dropped ones included, and 16 MiB
-  an answer (`AKAN_ENDPOINT_CACHE_MAX_BYTES`, `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES`). Past either the handler answers
-  each call and the log says so. Every set of arguments is its own entry, so a cached query whose arguments anybody
-  may choose also declares a `rateLimit`.
+  an answer (`AKAN_ENDPOINT_CACHE_MAX_BYTES`, `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES`), past which the handler answers
+  and the log says so. Each set of arguments is an entry: where anybody may choose them, declare a `rateLimit` too.
 - **A cache backend that is down does not take the endpoint down.** A failed read is warned and the call runs
   uncached; a failed write is warned and dropped.
 - A call runs the cross-site check and an `ip` rate limit, then the body read, then the default middleware chain

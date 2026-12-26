@@ -420,6 +420,7 @@ export class AkanServer {
     }
     this.#webRouter = webRouter;
     this.web = webRouter.web;
+    this.#di.getWebsocketAdaptor()?.onPageDrop?.((drop) => webRouter.invalidateRouteCaches(drop));
     this.logger.verbose(`web on: ssr=${this.web.ssr} csr=${this.web.csr}`);
     const { renderEnvRoutes, hmrHub } = await webRouter.initializeRoute({ storedFiles });
     this.#initTimings.set("web", performance.now() - webStart);
