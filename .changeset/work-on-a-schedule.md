@@ -21,6 +21,8 @@ export default background({
 
 `native: { desktop: { quitOnLastWindowClosed: false } }` lets a desktop app go on after its last window was closed.
 
+It ran on an Android emulator, and by hand on the iPhone simulator, not on a real phone yet.
+
 An app that does not name it is built as before: no permission, no background mode, no service.
 
 API-compatible: `NativeBackground` takes one more name, `background()` one more handler, and `quitOnLastWindowClosed` of `AkanNativeDesktopConfig` is optional.

@@ -161,6 +161,26 @@ describe("media-session plugin", () => {
     expect(updates.at(-1)?.duration).toBeUndefined();
   });
 
+  test("from the end of a song to the sound of the next one the controls stay, and stand still", async () => {
+    const { Media, updates, calls } = page();
+    const audio = new Media();
+    await audio.play();
+    await settle();
+    Object.assign(audio, { ended: true, paused: true });
+    audio.dispatchEvent(new Event("ended"));
+    await settle();
+    expect(updates.at(-1)).toMatchObject({ playing: false, rate: 0 });
+    Object.assign(audio, { ended: false, paused: false, readyState: 0 });
+    audio.dispatchEvent(new Event("waiting"));
+    await settle();
+    expect(updates.at(-1)).toMatchObject({ playing: true, rate: 0 });
+    audio.readyState = 4;
+    audio.dispatchEvent(new Event("playing"));
+    await settle();
+    expect(updates.at(-1)).toMatchObject({ playing: true, rate: 1 });
+    expect(calls).toEqual(["playing", "paused", "playing", "playing"]);
+  });
+
   test("a button calls the page's handler, else does what a browser does", async () => {
     const { Media, session, press } = page();
     const audio = new Media();

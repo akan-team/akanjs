@@ -446,19 +446,22 @@ export default page()
         en: (
           <>
             <strong>
-              A link goes through <code>resolveServerUrl</code>.
+              In a native app, a tag of your own takes <code>resolveServerUrl(file.url)</code>.
             </strong>{" "}
-            The stored <code>url</code> is relative to the server, and a page a native shell or a desktop app serves is
-            on another origin. <code>Image</code> already resolves it.
+            The stored <code>url</code> is relative to the server, and the app's page is on another origin. That goes
+            for a plain <code>{"<img>"}</code>, <code>{"<video>"}</code>, <code>{"<audio>"}</code> or{" "}
+            <code>{"<a>"}</code>, for <code>opener</code> and for <code>share</code>'s link. <code>Image</code> already
+            resolves it.
           </>
         ),
         ko: (
           <>
             <strong>
-              링크는 <code>resolveServerUrl</code>을 거칩니다.
+              네이티브 앱에서 직접 쓴 태그에는 <code>resolveServerUrl(file.url)</code>을 넣습니다.
             </strong>{" "}
-            저장된 <code>url</code>은 서버 기준 상대 경로이고, 네이티브 셸이나 데스크톱 앱이 띄운 페이지는 origin이
-            다릅니다. <code>Image</code>는 이미 이렇게 풀어 씁니다.
+            저장된 <code>url</code>은 서버 기준 상대 경로이고, 앱의 페이지는 origin이 다릅니다. <code>{"<img>"}</code>,{" "}
+            <code>{"<video>"}</code>, <code>{"<audio>"}</code>, <code>{"<a>"}</code> 태그와 <code>opener</code>,{" "}
+            <code>share</code>의 링크가 그렇습니다. <code>Image</code>는 이미 이렇게 풀어 씁니다.
           </>
         ),
       }),
@@ -1421,6 +1424,21 @@ export class UserInput extends via((field) => ({
                     <strong>2GB, 24시간까지입니다.</strong> 옵션 <code>{"upload: { maxFileBytes, keyHours }"}</code>로
                     15GB, 168시간까지 늘립니다. 그때까지 다 오지 않으면 <code>failed</code>가 되고, 로그아웃한 뒤에 온
                     조각은 거절됩니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
+                    Android phone.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만 확인했습니다.
                   </>
                 ),
               })}
