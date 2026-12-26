@@ -59,6 +59,7 @@ const KNOWN: Shape = {
     screenCapture: true,
     webview2: true,
     publisher: true,
+    msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
     bin: true,
     dmg: {

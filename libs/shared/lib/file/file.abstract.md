@@ -3,7 +3,8 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 
 ## Rules
 - A file starts as uploading and becomes active once storage has it. An upload without progress for 15 minutes becomes failed:
-  the instance that received it is gone, and no other can take over.
+  the instance that received it is gone, and no other can take over. One whose bytes storage refuses becomes failed at once.
+- A file removed while its upload is still running loses its object too, once the upload ends.
 - An uploaded picture is stored without the place it was taken (GPS in EXIF and XMP), because anybody with a public file's
   address can open it. Pixels, size and orientation stay. Only an app with `upload.keepPhotoPlace: true` keeps the place.
   Videos and files the server fetched by URI are left as they are.
@@ -12,6 +13,14 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
   one row fails, no stream starts.
 - A file of the same origin is not made twice: the active one is used again.
 - Removing a file removes its public data from storage too, once the removal is committed.
+- `eraseUploadsOf` deletes every file one person uploaded, object and row, and answers how many are still stored. An upload in
+  flight, or an object the storage did not delete, keeps its row, so calling it again finishes those. A file on another
+  storage cannot be deleted from here: its removed row keeps the address alone, names nobody, and the log tells of it.
+  `eraseSomeUploadsOf` does the same for the files named, and passes over any that somebody else uploaded
+  (`listIdsOfOthers` tells which).
+- Neither asks who still shows the file: `fieldsNaming` does, over the live rows of every model with a `File` field, one inside
+  an embedded value included. A model of a module this server does not run cannot be asked and counts as one that names the
+  file, unless its table is empty.
 - Only a signed-in account (`Every`) may upload (`addFiles`).
 - An upload by a user's session (`addFiles`, and `addFilesByTicket` with a ticket of theirs) records who made it in `uploader`,
   which no answer shows. It is empty for an administrator, a copy the server made and a file from before this rule. When a user
@@ -38,6 +47,9 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - The purpose and group of a storage path keep only letters, digits, `_` and `-`.
 - When a fetch by URI or a JSON read fails, the log holds the URI's origin and the cause without the query, so no presigned
   token ends up in it.
+- `readFileBuffer` answers a stored file whole and `readFileStream` as a stream from its first byte to its last, for one too
+  large to hold in memory. A caller who leaves the stream ends the download. An address that is not of this storage is
+  followed only over http and https, for ten minutes at most.
 - A remote URI is fetched through `UntrustedFetch` only: http and https, no private or loopback address, a bound on size and
   time.
 

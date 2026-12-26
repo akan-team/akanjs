@@ -1,13 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { DocCorpus } from "./docCorpus";
+import { writeDocCorpus } from "./docCorpus.spec";
 
 /**
  * Read against the real generated corpus rather than a fixture, because what this parser is coupled to is the
  * exact header `generateLlms.ts` writes. A fixture would keep passing after the generator changed shape, which is
  * the one failure worth catching here.
  */
-process.env.AKAN_APP_DIR = path.resolve(import.meta.dir, "..");
+const corpus = await writeDocCorpus();
+afterAll(corpus.remove);
 const entries = await new DocCorpus().entries();
 
 describe("DocCorpus", () => {
@@ -60,7 +62,7 @@ describe("DocCorpus", () => {
     try {
       expect(await new DocCorpus().entries()).toEqual([]);
     } finally {
-      process.env.AKAN_APP_DIR = path.resolve(import.meta.dir, "..");
+      process.env.AKAN_APP_DIR = corpus.appDir;
     }
   });
 });

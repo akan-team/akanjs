@@ -9,6 +9,7 @@ import {
   findMakensis,
   folderSize,
   installedPathLength,
+  publisherWarning,
   WINDOWS_MAX_PATH,
 } from "../src/platforms/windows-installer.ts";
 
@@ -159,6 +160,12 @@ describe("the Windows installer script", () => {
     const published = installerScript({ ...input, publisher: "Leading Flight" });
     expect(published).toContain('WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Leading Flight"');
     expect(published).toContain('VIAddVersionKey "CompanyName" "Leading Flight"');
+  });
+
+  test("a signed setup program without a publisher is warned of: the Microsoft Store refuses it", () => {
+    expect(publisherWarning(true, undefined)).toContain("desktop.publisher is not set");
+    expect(publisherWarning(true, "Leading Flight")).toBeNull();
+    expect(publisherWarning(false, undefined)).toBeNull();
   });
 
   test("signs the uninstaller it writes only when the build signs, before makensis checks the result", () => {

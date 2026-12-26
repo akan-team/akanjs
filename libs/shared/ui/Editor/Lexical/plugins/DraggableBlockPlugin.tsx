@@ -16,8 +16,6 @@ interface DraggableBlockPluginProps {
 /**
  * Hover-activated block handle: a drag grip that reorders top-level blocks when
  * dragged and, when clicked, opens a menu (add block below / duplicate / delete).
- * Replaces the Yoopta `BlockActions` + `SortableBlock` + `BlockDndContext` stack
- * with the single-document Lexical model, which needs no external DnD context.
  */
 export const DraggableBlockPlugin = ({ anchorElem }: DraggableBlockPluginProps) => {
   const [editor] = useLexicalComposerContext();

@@ -410,6 +410,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
         //? Armed when the page starts, not when it finishes: a bundle stuck in a script never finishes loading.
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            pageStarted = true
             startReadyTimer()
         }
 
@@ -911,12 +912,30 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         webView.postDelayed(probe, RENDERER_PROBE_MS)
     }
 
-    /** A bundle on trial must call notifyReady() within updates.readyTimeout of loading. */
+    private var visible = false
+    private var pageStarted = false
+
+    /** A bundle on trial must call notifyReady() within updates.readyTimeout, counted while its page is visible (AkanNativeTrialClock). */
     private fun startReadyTimer() {
         webView.removeCallbacks(readyTimeout)
-        if (!AkanNativeFeatures.UPDATES) return
-        val timeout = AkanNativeUpdates.config?.readyTimeoutMs ?: return
-        if (AkanNativeUpdates.onTrial) webView.postDelayed(readyTimeout, timeout)
+        if (!AkanNativeFeatures.UPDATES || !visible || !pageStarted) return
+        AkanNativeUpdates.runTrial()?.let { webView.postDelayed(readyTimeout, it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        if (AkanNativeFeatures.UPDATES && !unsupportedWebView) startReadyTimer()
+    }
+
+    override fun onStop() {
+        visible = false
+        if (AkanNativeFeatures.UPDATES && !unsupportedWebView) {
+            //? A cached process is frozen while the uptime runs on: thawed, the timer would fire before the page had a turn.
+            webView.removeCallbacks(readyTimeout)
+            AkanNativeUpdates.pauseTrial()
+        }
+        super.onStop()
     }
 
     /** Serves another web bundle (null: the APK's own) and loads it from the start. */

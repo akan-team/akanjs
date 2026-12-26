@@ -70,7 +70,8 @@ export class CsrDevBundler extends DevRegistryBundler {
         ownerId: this.paths.idOf(file),
         moduleIds: entryPages.map(({ moduleAbsPath }) => this.paths.idOf(moduleAbsPath)),
       });
-      const source = `import * as akanWebkit from "akanjs/webkit";\n${pages}\nvoid akanWebkit.bootCsr(pages);\n${hot}`;
+      const refresh = "self.__AKAN_CSR_REFRESH__ = () => akanRouter.refresh();";
+      const source = `import { router as akanRouter } from "akanjs/client";\nimport * as akanWebkit from "akanjs/webkit";\n${pages}\nvoid akanWebkit.bootCsr(pages);\n${refresh}\n${hot}`;
       const unchanged = (await Bun.file(file).exists()) && (await Bun.file(file).text()) === source;
       if (!unchanged) await Bun.write(file, source);
       const entryFile = CsrDevPaths.realpath(file);

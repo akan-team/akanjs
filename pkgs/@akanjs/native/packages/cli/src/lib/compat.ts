@@ -30,7 +30,7 @@ export interface NativeApi {
   /** @akanjs/native/core major.minor, or major alone from 1.0 on (semver caret compatibility). */
   runtime: string;
   platform: Platform;
-  /** Every plugin the binary declares, with the package version of native implementations. */
+  /** Every plugin the binary declares, without its `optional` methods, and the package version of native implementations. */
   plugins: Record<string, { decl: PluginDecl; version?: string }>;
   /** The capabilities the binary enforces (PL-11). */
   acl: ResolvedAcl | null;
@@ -79,6 +79,18 @@ function packageVersion(dir: string): string | undefined {
   return typeof version === "string" ? version : undefined;
 }
 
+/** The capabilities without the methods a page asks for first (a manifest's `optional`). */
+function comparedAcl(acl: ResolvedAcl, compared: (id: string, items: string[]) => string[]): ResolvedAcl {
+  const denied = Object.entries(acl.denied ?? {}).map(([id, items]) => [id, compared(id, items)] as const);
+  return {
+    ...acl,
+    grants: acl.grants
+      .map((grant) => (grant.items === "*" ? grant : { ...grant, items: compared(grant.plugin, grant.items) }))
+      .filter(({ items }) => items.length > 0),
+    ...(acl.denied ? { denied: Object.fromEntries(denied.filter(([, items]) => items.length > 0)) } : {}),
+  };
+}
+
 export function nativeApi(
   project: Project,
   platform: Platform,
@@ -87,13 +99,16 @@ export function nativeApi(
   runtimeVersion: string,
 ): NativeApi {
   const dirs = new Map(project.plugins.map((p) => [p.manifest.id, p.dir]));
+  const optional = new Map(project.plugins.map((p) => [p.manifest.id, p.manifest.optional ?? []]));
+  const compared = (id: string, names: string[]) => names.filter((name) => !optional.get(id)?.includes(name));
   const plugins: NativeApi["plugins"] = {};
   for (const [id, decl] of Object.entries(decls)) {
     // A builtin plugin ships with the runtime and has its version; another one its package's.
     const dir = dirs.get(id) ?? "";
     const version =
       decl === "web" ? undefined : dir.startsWith(join(PACKAGE_ROOT, "plugins")) ? runtimeVersion : packageVersion(dir);
-    plugins[id] = { decl, ...(version ? { version } : {}) };
+    const known = decl === "web" ? decl : { ...decl, methods: compared(id, decl.methods) };
+    plugins[id] = { decl: known, ...(version ? { version } : {}) };
   }
   return {
     protocol: 1,
@@ -101,7 +116,7 @@ export function nativeApi(
     runtime: runtimeLine(runtimeVersion),
     platform,
     plugins,
-    acl: acl ?? null,
+    acl: acl ? comparedAcl(acl, compared) : null,
     permissions: Object.keys(project.config.permissions).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     deepLinks: [...project.config.deepLinks.schemes].sort(),
   };

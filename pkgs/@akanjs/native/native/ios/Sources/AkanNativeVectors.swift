@@ -175,10 +175,23 @@ enum AkanNativeVectors {
             }
             check(got.verdict.rawValue == c[4] as? String, "update envelope \(c[5]): \(got.verdict.rawValue)")
         }
-        let limits = [AkanNativeKernel.maxRevokeKeys, AkanNativeKernel.maxUpdateManifest, AkanNativeKernel.updateReportLimit, AkanNativeKernel.updateReportBatch]
+        let limits = [AkanNativeKernel.maxRevokeKeys, AkanNativeKernel.maxUpdateManifest, AkanNativeKernel.updateReportLimit, AkanNativeKernel.updateReportBatch, AkanNativeKernel.maxTrialStarts]
         let declared = updates["limits"] as? [String: Any]
-        let expectedLimits = ["revokeKeys", "manifestBytes", "reportEvents", "reportBatch"].map { (declared?[$0] as? NSNumber)?.intValue ?? -1 }
+        let expectedLimits = ["revokeKeys", "manifestBytes", "reportEvents", "reportBatch", "trialStarts"].map { (declared?[$0] as? NSNumber)?.intValue ?? -1 }
         check(limits == expectedLimits, "update limits: \(limits)")
+        for c in rows(updates, "trials") {
+            let got = AkanNativeKernel.trialVerdict(starts: (c[0] as! NSNumber).intValue, newer: c[1] as! Bool)
+            check(got.rawValue == c[2] as? String, "trial \(c[3]): \(got.rawValue)")
+        }
+        for c in rows(updates, "clocks") {
+            var clock = AkanNativeTrialClock(timeout: (c[0] as! NSNumber).doubleValue)
+            for turn in c[1] as! [[Any]] {
+                let at = (turn[1] as! NSNumber).doubleValue
+                if turn[0] as? String == "run" { clock.run(at) } else { clock.stop(at) }
+            }
+            let got = clock.left((c[2] as! NSNumber).doubleValue)
+            check(got == (c[3] as? NSNumber)?.doubleValue, "trial clock \(c[4]): \(got)")
+        }
 
         // What a phone posts to updates.report.url (AkanNativeUpdateReports).
         let reports = updates["reports"] as? [String: Any] ?? [:]

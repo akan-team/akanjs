@@ -154,9 +154,22 @@ object AkanNativeVectors {
             check(got.verdict.wire == c[4]) { "update envelope ${c[5]}: ${got.verdict.wire}" }
         }
         val limits = updates["limits"] as? Map<*, *>
-        val expectedLimits = listOf("revokeKeys", "manifestBytes", "reportEvents", "reportBatch").map { (limits?.get(it) as? Number)?.toInt() }
-        val ownLimits = listOf(AkanNativeKernel.MAX_REVOKE_KEYS, AkanNativeKernel.MAX_UPDATE_MANIFEST, AkanNativeKernel.UPDATE_REPORT_LIMIT, AkanNativeKernel.UPDATE_REPORT_BATCH)
+        val expectedLimits = listOf("revokeKeys", "manifestBytes", "reportEvents", "reportBatch", "trialStarts").map { (limits?.get(it) as? Number)?.toInt() }
+        val ownLimits = listOf(AkanNativeKernel.MAX_REVOKE_KEYS, AkanNativeKernel.MAX_UPDATE_MANIFEST, AkanNativeKernel.UPDATE_REPORT_LIMIT, AkanNativeKernel.UPDATE_REPORT_BATCH, AkanNativeKernel.MAX_TRIAL_STARTS)
         check(ownLimits == expectedLimits) { "update limits: $ownLimits" }
+        for (c in rows(updates, "trials")) {
+            val got = AkanNativeKernel.trialVerdict((c[0] as Number).toInt(), c[1] as Boolean)
+            check(got.wire == c[2]) { "trial ${c[3]}: ${got.wire}" }
+        }
+        for (c in rows(updates, "clocks")) {
+            val clock = AkanNativeTrialClock((c[0] as Number).toLong())
+            for (turn in c[1] as List<*>) {
+                val (name, at) = turn as List<*>
+                if (name == "run") clock.run((at as Number).toLong()) else clock.stop((at as Number).toLong())
+            }
+            val got = clock.left((c[2] as Number).toLong())
+            check(got == (c[3] as Number).toLong()) { "trial clock ${c[4]}: $got" }
+        }
 
         // What a phone posts to updates.report.url (AkanNativeUpdateReports).
         val reports = updates["reports"] as? Map<*, *>

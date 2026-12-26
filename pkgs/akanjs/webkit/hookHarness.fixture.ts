@@ -56,6 +56,7 @@ export const fakeReact = (overrides: { useEffect: unknown; lazy: unknown }) => (
   },
   forwardRef: (fn: unknown) => fn,
   memo: <T>(component: T) => component,
+  useContext: <T>(context: { _currentValue: T }) => context._currentValue,
   act: async (fn: () => void | Promise<void>) => await fn(),
   ...overrides,
 });

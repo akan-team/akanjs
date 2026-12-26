@@ -7,7 +7,7 @@ import { FileSys } from "../util/fileSys";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 import type { BuildTarget } from "./buildTarget";
 import { FontDeclarations } from "./fontDeclarations";
-import { FontLetters } from "./fontLetters";
+import { FontLetters, type FontSlice } from "./fontLetters";
 import { FontSubsetter } from "./fontSubsetter";
 import { UnicodeRange } from "./unicodeRange";
 
@@ -48,7 +48,7 @@ export class FontOptimizer {
   #cacheRoot: string;
   #stamp = buildCacheStamp([
     import.meta.path,
-    ...["fontLetters.ts", "fontSubsetter.ts", "fontTables.ts", "unicodeRange.ts"].map((name) =>
+    ...["fontLetters.ts", "fontSubsetter.ts", "fontTables.ts", "hangulLetters.ts", "unicodeRange.ts"].map((name) =>
       path.join(import.meta.dir, name),
     ),
   ]);
@@ -58,7 +58,7 @@ export class FontOptimizer {
   #cssParts: string[] = [];
   #woff2Ready: Promise<void> | null = null;
 
-  static readonly #cacheVersion = 6;
+  static readonly #cacheVersion = 7;
   static readonly #genericFamilies = new Set([
     "serif",
     "sans-serif",
@@ -141,7 +141,7 @@ export class FontOptimizer {
         if (!stamp) return null;
         sources.push({ subsetFile: filePath, ...stamp });
       }
-      if (font.split === "auto" || FontLetters.subsetsOf(font).includes("auto"))
+      if (FontLetters.subsetsOf(font).includes("auto"))
         sources.push({ autoSubsetLetters: this.#cacheDigest([...new Set(await this.#letters.auto())].sort()) });
     }
     const lockfile = await this.#lockfileDigest();
@@ -284,13 +284,15 @@ export class FontOptimizer {
       }
 
       const sourceBuffer = Buffer.from(await Bun.file(sourcePath).arrayBuffer());
-      for (const part of await this.#buildFontParts(font, face, sourceBuffer, sourcePath)) {
+      const parts = await this.#buildFontParts(font, face, sourceBuffer, sourcePath);
+      for (const part of parts) {
         const outputPath = path.join(this.#artifactRoot, part.src.replace(/^\/_akan\//, ""));
         await mkdir(path.dirname(outputPath), { recursive: true });
         await Bun.write(outputPath, part.bytes);
         this.#files.push(outputPath);
-        faceCss.push(this.#buildOptimizedFontFaceRule(font, face, part));
       }
+      //? Where two ranges hold a letter a browser takes the rule written last, so the first file's comes last.
+      faceCss.push(...parts.toReversed().map((part) => this.#buildOptimizedFontFaceRule(font, face, part)));
       const fallbackCss = await this.#buildFontaineFallbackCss(font, face, sourcePath);
       if (!fallbackCss) continue;
       faceCss.push(fallbackCss);
@@ -419,18 +421,18 @@ export class FontOptimizer {
       const bytes = isRewritten ? await this.#convertToWoff2(sourceBuffer, sourcePath) : await subsetter.whole();
       return [{ src: face.optimizedSrc, bytes }];
     }
-    const texts =
+    const slices =
       font.split === "auto"
         ? await this.#letters.split(font, subsetter.tables?.codePoints() ?? null)
-        : [await this.#letters.of(font)];
-    if (font.split === "auto" && texts.length === 1)
+        : [{ text: await this.#letters.of(font), rangeGap: 1 }];
+    if (font.split === "auto" && slices.length === 1)
       this.#app.logger.warn(
         `[font] ${font.name} (${face.src}) is served as one file: its subsets hold no letter past the first file's. For Korean, add "ks-x-1001" to subsets, or remove split`,
       );
-    const subsets: { text: string; bytes: Buffer }[] = [];
+    const subsets: (FontSlice & { bytes: Buffer })[] = [];
     let isAxisKept = false;
-    for (const text of texts) {
-      const subset = await subsetter.subset(text);
+    for (const slice of slices) {
+      const subset = await subsetter.subset(slice.text);
       if (!subset.bytes) {
         this.#app.logger.warn(
           `[font] ${font.name} (${face.src}) loses its weights when it is subset, so the whole file is served`,
@@ -438,23 +440,26 @@ export class FontOptimizer {
         return [{ src: face.optimizedSrc, bytes: await subsetter.whole() }];
       }
       isAxisKept ||= subset.isAxisKept;
-      subsets.push({ text, bytes: subset.bytes });
+      subsets.push({ ...slice, bytes: subset.bytes });
     }
     if (isAxisKept)
       this.#app.logger.warn(
         `[font] ${font.name} (${face.src}) cannot have its weight axis limited to ${face.weight} without losing weights, so the whole axis is served`,
       );
     if (subsets.length === 1) return [{ src: face.optimizedSrc, bytes: subsets[0].bytes }];
-    const parts = subsets.map(({ text, bytes }, idx) => ({
+    const parts = subsets.map(({ text, rangeGap, bytes }, idx) => ({
       src: this.#getSplitFontSrc(face, idx === 0 ? "" : "rest-", bytes),
       bytes,
-      unicodeRange: UnicodeRange.of([...text].map((char) => char.codePointAt(0) ?? 0)),
+      unicodeRange: UnicodeRange.of(
+        [...text].map((char) => char.codePointAt(0) ?? 0),
+        rangeGap,
+      ),
     }));
     this.#splitSrcs[face.optimizedSrc] = parts[0].src;
     return parts;
   }
 
-  // Named after its bytes: a font URL is cached for good, and which letters a file holds moves with the app's text.
+  // Named after its bytes: a font URL is cached for good, and `subsetText` or a font update changes what a file holds.
   #getSplitFontSrc(face: ReactFontFace, part: string, bytes: Uint8Array) {
     return face.optimizedSrc.replace(/\.woff2$/, `-${part}${this.#sha256(bytes).slice(0, 12)}.woff2`);
   }
