@@ -456,11 +456,11 @@ class Router {
       (href) => (this.#address.isCsr ? this.#address.pathInfo(href) : this.#address.visiblePathInfo(href)).path,
     );
   }
+  /** The current route with its base path, which a deployed app's address leaves out, and its locale. */
   getFullPath(withLang = true) {
     if (getEnv().side === "server")
-      throw new ClientRuntimeError("clientOnly", "getPath is only available in client side");
-    const path = `${this.#address.prefix}${this.getPath()}`;
-    return withLang ? `${this.#address.langSegment}/${path}`.replace(/^\/+/, "/") : path;
+      throw new ClientRuntimeError("clientOnly", "getFullPath is only available in client side");
+    return this.#address.fullPath(csrLocation.pathname, withLang);
   }
   getPrefix() {
     return this.#address.prefix;

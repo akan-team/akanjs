@@ -231,6 +231,13 @@ export default page()
         }),
       },
       {
+        name: "getFullPath(withLang?)",
+        desc: l.trans({
+          en: "The current route with the locale and basePath, as `/en/office/docs/7`. `false` leaves the locale out. Browser only.",
+          ko: "locale과 basePath를 붙인 현재 route입니다(예: `/en/office/docs/7`). `false`를 넘기면 locale을 뺍니다. 브라우저에서만 됩니다.",
+        }),
+      },
+      {
         name: "getDestination()",
         desc: l.trans({
           en: "Where the app is going, or is: a `PendingLocation`. Add a query value to its `href`, never to `getPath()`.",
