@@ -51,8 +51,8 @@ const masked = (raw: string) => {
 const unmasked = (text: string) =>
   text.replace(/[\ufdd0-\ufdd3]/g, (mark) => syntax.charAt(mark.charCodeAt(0) - firstMark));
 
-const head = /\{\s*([^\s{},]+)\s*,\s*(?:(number|date)\s*\}|date\s*,\s*([^{}]+)\}|plural\s*,)/y;
-const dateTokens = /\[[^\]]*\]|YYYY|YY|M{1,4}|DD?|d{1,4}|HH?|hh?|[aA]|mm?|SSS|ss?|ZZ?/g;
+const head = /\{\s*([^\s{},]+)\s*,\s*(?:(number|date)\s*\}|date\s*,([^{}]+)\}|plural\s*,)/y;
+const dateTokens = /\[[^[\]]*\]|YYYY|YY|M{1,4}|DD?|d{1,4}|HH?|hh?|[aA]|mm?|SSS|ss?|ZZ?/g;
 //? A format of other letters, ICU's `yyyy` or a style dayjs has no words for, would be written letter by letter.
 const isDateFormat = (format: string) =>
   /^(?:short|medium|long)$/.test(format) || !/[a-z]/i.test(format.replace(dateTokens, ""));
