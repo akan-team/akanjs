@@ -1,14 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Logger } from "akanjs/common";
 import { createRequestStore } from "akanjs/fetch";
+import { until } from "../../test/until";
 import type { RouteCacheRenderState } from "../shared/cachePolicy";
 import { type HtmlCacheEntry, HtmlResultCache } from "./htmlResultCache";
 
 const site = { locales: ["en", "ko"], basePaths: ["shop"] };
-const until = async (done: () => boolean) => {
-  const deadline = Date.now() + 2_000;
-  while (!done() && Date.now() < deadline) await Bun.sleep(1);
-};
 
 const open = () => {
   const cache = new HtmlResultCache({ prodMode: true, devRegistry: false, site: () => site });
@@ -35,22 +32,27 @@ const open = () => {
       void writer.write(new TextEncoder().encode(`<p>${href}</p>`));
       void writer.close();
       await read;
-      await until(() => lookUp(href).kept);
     };
   };
-  const keep = async (href: string, state?: RouteCacheRenderState) => await draw(href, state)();
-  return { cache, lookUp, draw, keep, kept: (...hrefs: string[]) => hrefs.filter((href) => lookUp(href).kept) };
+  const isKept = async (href: string) => await until(() => lookUp(href).kept, 2_000, 1);
+  const keep = async (href: string, state?: RouteCacheRenderState) => {
+    await draw(href, state)();
+    await isKept(href);
+  };
+  return { cache, lookUp, draw, isKept, keep, kept: (...hrefs: string[]) => hrefs.filter((href) => lookUp(href).kept) };
 };
 
 describe("HtmlResultCache drops", () => {
   test("a page whose render began before a drop is not stored after it, and another page's render is", async () => {
-    const { cache, draw, kept } = open();
+    const { cache, draw, isKept, keep, kept } = open();
     const [post, about] = [draw("/en/blog/a", { cacheable: true, tags: ["blog"] }), draw("/en/about")];
     cache.invalidate({ tags: ["blog"] });
-    await Promise.all([post(), about()]);
+    await post();
+    await about();
+    await isKept("/en/about");
     expect(kept("/en/blog/a", "/en/about")).toEqual(["/en/about"]);
 
-    await draw("/en/blog/a", { cacheable: true, tags: ["blog"] })();
+    await keep("/en/blog/a", { cacheable: true, tags: ["blog"] });
     expect(kept("/en/blog/a")).toEqual(["/en/blog/a"]);
     cache.dispose();
   });

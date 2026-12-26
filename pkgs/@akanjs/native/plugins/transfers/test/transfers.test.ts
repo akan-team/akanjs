@@ -142,9 +142,12 @@ const signedIn = () => {
   };
 };
 
-const until = async (seen: () => boolean) => {
-  for (let i = 0; i < 400 && !seen(); i++) await Bun.sleep(10);
-  expect(seen()).toBe(true);
+const until = async (seen: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 400; i++) {
+    if (await seen()) return;
+    await Bun.sleep(10);
+  }
+  throw new Error("What the test waits for did not come within 400 turns.");
 };
 
 const codeOf = async (work: Promise<unknown>) =>
@@ -244,11 +247,11 @@ describe("a download", () => {
     const first = start(root, { listens: false });
     cuts = [100_000];
     const { id } = await first.call("download", { url: `${origin}/flaky`, to: { base: "cache", path: "a" } });
-    for (let i = 0; i < 200 && !(await first.call("list")).transfers[0]?.bytes; i++) await Bun.sleep(5);
+    await until(async () => !!(await first.call("list")).transfers[0]?.bytes);
     for (const quit of quits.splice(0)) quit();
 
     const second = start(root, { listens: false });
-    for (let i = 0; i < 400 && (await second.call("list")).transfers.length; i++) await Bun.sleep(10);
+    await until(async () => !(await second.call("list")).transfers.length);
     expect(second.ends).toEqual([]);
     expect(seen.at(-1)?.headers.range).toBe("bytes=100000-");
 

@@ -42,9 +42,9 @@ const loseLease = async (queue: SolidQueue | BullQueue, location: string, id: st
   db.close();
 };
 
-const until = async (condition: () => boolean, timeoutMs = 3_000) => {
+const until = async (condition: () => boolean | Promise<boolean>, timeoutMs = 3_000) => {
   const deadline = Date.now() + timeoutMs;
-  while (!condition()) {
+  while (!(await condition())) {
     if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);
     await Bun.sleep(10);
   }
@@ -309,7 +309,7 @@ for (const kind of kinds) {
         await server.registerProcessQueue("mail", ["later"], { delay: 60_000 });
         for (let idx = 0; idx < 3; idx++) await server.registerProcessQueue("mail", ["next"]);
         await until(() => failed.length === 1);
-        for (let turn = 0; turn < 100 && !(await statsOf(other)).running; turn++) await Bun.sleep(20);
+        await until(async () => (await statsOf(other)).running > 0);
         const [mail, invoice] = await other.stats(["mail", "invoice"]);
         expect(mail).toMatchObject({ name: "mail", waiting: 3, delayed: 2, running: 1, failed: 1 });
         expect(invoice).toEqual({ name: "invoice", ...none, oldestWaitingMs: 0 });
@@ -347,7 +347,7 @@ for (const kind of kinds) {
           throw new Error("refused");
         });
         await queue.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 600 });
-        for (let turn = 0; turn < 100 && !(await statsOf(queue)).delayed; turn++) await Bun.sleep(5);
+        await until(async () => (await statsOf(queue)).delayed > 0);
         await worker.close();
         await Bun.sleep(700);
         expect((await statsOf(queue)).oldestWaitingMs).toBeLessThan(500);

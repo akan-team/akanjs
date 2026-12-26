@@ -28,7 +28,11 @@ const folder = () => {
 };
 
 const until = async (is: () => boolean) => {
-  for (let turn = 0; turn < 400 && !is(); turn++) await Bun.sleep(2);
+  for (let turn = 0; turn < 400; turn++) {
+    if (is()) return;
+    await Bun.sleep(2);
+  }
+  throw new Error("The schedule did not look often enough within 400 turns.");
 };
 
 const start = (dir: string, clock: { now: number }, schedule: Record<string, DesktopScheduleEntry>) => {

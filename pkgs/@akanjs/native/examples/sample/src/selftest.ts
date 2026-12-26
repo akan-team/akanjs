@@ -827,8 +827,10 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     try {
       await menu.setAppMenu({ items: [{ label: "Selftest", submenu: [{ id: "selftest.aux", label: "Aux" }] }] });
       aux = await createWindow({ path: `/?window=${VIEWPORT_WINDOW}`, width: 360, height: 260, auxiliary: true });
-      const end = Date.now() + 5000;
-      while (!(await aux.getState()).visible && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+      for (const end = Date.now() + 5000; !(await aux.getState()).visible;) {
+        assert(Date.now() < end, "the auxiliary window was not shown within 5 s");
+        await new Promise((r) => setTimeout(r, 100));
+      }
       await new Promise((r) => setTimeout(r, 600));
       const viewport = (await aux.getState()).title;
       assert(viewport === "360×260", `page viewport ${viewport} in a 360×260 window: a menu bar took the rest`);
