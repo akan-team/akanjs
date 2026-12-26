@@ -1,5 +1,6 @@
-import { type App, script } from "@akanjs/devkit/command";
+import { type App, CliError, script } from "@akanjs/devkit/command";
 import { DesktopServerStage, type MobilePlatform } from "@akanjs/devkit/mobile";
+import { Logger } from "akanjs/common";
 import { ApplicationRunner } from "../application/application.runner";
 import { ApplicationScript } from "../application/application.script";
 import { DevSupervisor } from "../application/devSupervisor";
@@ -11,12 +12,20 @@ import {
   type MobileTargetOptions,
   NativeRunner,
 } from "./native.runner";
+import { nativeLockLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "./releaseGate";
 
 export class NativeScript extends script("native", [NativeRunner, ApplicationScript]) {
   /** A cold `akan start`: the base build, then the SSR registry's, before the first request is answered. */
   static devServerReadyTimeoutMs = DevSupervisor.bootTimeoutMs;
+  async lockNative(app: App, { check = false }: { check?: boolean } = {}) {
+    const report = await this.nativeRunner.lockNative(app, check);
+    const { summary, details } = nativeLockLines(report, app.name);
+    if (report.state === "outdated")
+      throw new CliError("checkFailed", [summary, ...details, `Run \`akan lock-native ${app.name}\`.`].join("\n"));
+    Logger.rawLog([summary, ...details].join("\n"));
+  }
   async buildIos(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {
     await app.scanSync({ write });
     await this.nativeRunner.buildMobile(app, "ios", options);

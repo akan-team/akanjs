@@ -376,6 +376,43 @@ export interface LiveDevSession {
     stop(): Promise<void>;
 }
 
+/** @internal */
+export interface LockReport {
+    path: string;
+    state: "current" | "outdated" | "removed" | "unneeded" | "written";
+    libraries: number;
+    bytes: number;
+    hosts: {
+        host: string;
+        libraries: number;
+    }[];
+    added: string[];
+    removed: string[];
+    changed: string[];
+    permissions: {
+        name: string;
+        libraries: string[];
+    }[];
+    exposes: {
+        name: string;
+        libraries: string[];
+    }[];
+    features: {
+        name: string;
+        libraries: string[];
+    }[];
+    raised: {
+        library: string;
+        from: string;
+        to: string;
+    }[];
+    licenses: {
+        name: string;
+        libraries: number;
+    }[];
+    unlicensed: string[];
+}
+
 export interface LogEvent {
     level: LogLevel;
     message: string;
@@ -680,6 +717,12 @@ export declare function fillManifest(template: UpdateManifest, release: Manifest
 export declare function iosSigningFromEnv(env?: Record<string, string | undefined>): IosSigning;
 
 export declare const keyIdOf: (publicKey: string) => string;
+
+/** @internal */
+export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
+    configs: AkanNativeConfig[];
+    check?: boolean;
+}): Promise<LockReport>;
 
 export declare function macosDistributionFromEnv(env?: Record<string, string | undefined>): Pick<MacosBuild, "notarize" | "pkgSigning" | "signing">;
 

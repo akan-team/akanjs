@@ -5,6 +5,8 @@ import {
   type MobilePlatform,
   NativeApp,
   NativeBuildFolder,
+  NativeLibraries,
+  type NativeLockReport,
   type NativePlatform,
   NativePublicEnv,
   resolveMobileTargets,
@@ -52,6 +54,9 @@ export interface IosReleaseOptions extends MobileTargetOptions, MobilePublicEnvO
 }
 
 export class NativeRunner extends runner("native") {
+  async lockNative(app: App, check: boolean): Promise<NativeLockReport> {
+    return await NativeLibraries.lock(app, { check });
+  }
   async buildMobile(
     app: App,
     platform: NativePlatform,
