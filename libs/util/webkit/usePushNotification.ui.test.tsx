@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import type { PushRegisterOptions } from "akanjs/client/native/push";
 import { mount } from "akanjs/test/ui";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import type { PushNotificationGlobals, usePushNotification } from "./usePushNotification";
@@ -9,6 +10,8 @@ const shell = {
   display: "granted" as "granted" | "denied" | "prompt",
   requested: 0,
   registered: 0,
+  buttons: [] as unknown[],
+  draws: undefined as string[] | undefined,
   tokenListeners: [] as Array<
     (token: { token: string; provider: "apns" | "fcm"; platform: "ios" | "android" }) => void
   >,
@@ -18,6 +21,7 @@ let firebaseImports = 0;
 const tabs: ((payload: { messageId: string; notification: object; data?: object }) => void)[] = [];
 
 mock.module("akanjs/client/native/push", () => ({
+  pushDrawnSets: (buttons: object) => Object.keys(buttons).map((name) => ({ name, buttons: [] })),
   push: {
     isSupported: () => page.__AKAN_NATIVE__?.platform === "ios",
     checkPermission: async () => ({ display: shell.display }),
@@ -25,9 +29,10 @@ mock.module("akanjs/client/native/push", () => ({
       shell.requested += 1;
       return { display: shell.display };
     },
-    register: async () => {
+    register: async (args?: { buttons?: unknown }) => {
       shell.registered += 1;
-      return { token: "apns-token", provider: "apns", platform: "ios" };
+      shell.buttons.push(args?.buttons);
+      return { token: "apns-token", provider: "apns", platform: "ios", draws: shell.draws };
     },
     listen: (_event: "token", listener: (typeof shell.tokenListeners)[number]) => {
       shell.tokenListeners.push(listener);
@@ -62,11 +67,11 @@ define(navigator, {
 
 //? A fresh module per test: the hook keeps one native token subscription per page in module state.
 let instance = 0;
-const hookOf = async () => {
+const hookOf = async (options?: PushRegisterOptions) => {
   const module = (await import(`./usePushNotification?instance=${instance}`)) as typeof import("./usePushNotification");
   const drawn: { push?: ReturnType<typeof usePushNotification> } = {};
   const Probe = () => {
-    drawn.push = module.usePushNotification();
+    drawn.push = module.usePushNotification(options);
     return null;
   };
   await mount(<Probe />);
@@ -77,6 +82,7 @@ const hookOf = async () => {
 afterEach(() => {
   instance += 1;
   Object.assign(shell, { display: "granted", requested: 0, registered: 0, tokenListeners: [] });
+  Object.assign(shell, { buttons: [], draws: undefined });
   swMessageListeners.length = 0;
   firebaseImports = 0;
   tabs.length = 0;
@@ -105,6 +111,21 @@ describe("usePushNotification", () => {
     expect(first?.deviceId).toBe(localStorage.getItem("akan:pushDeviceId") ?? "");
     expect([shell.requested, shell.registered]).toEqual([1, 2]);
     expect(firebaseImports).toBe(0);
+  });
+
+  test("registers with the buttons its page named, and hands on what the shell says it draws", async () => {
+    page.__AKAN_NATIVE__ = { platform: "ios" };
+    const buttons = { chat: [{ id: "reply", title: "Reply", input: true }] } as const;
+    shell.draws = ["buttons:chat"];
+    expect((await (await hookOf({ buttons })).getToken())?.draws).toEqual(["buttons:chat"]);
+    expect((await (await hookOf()).register())?.draws).toEqual(["buttons:chat"]);
+    expect(shell.buttons).toEqual([buttons, buttons]);
+  });
+
+  test("an app from before the buttons takes them and names none, so its token says nothing of them", async () => {
+    page.__AKAN_NATIVE__ = { platform: "ios" };
+    const push = await hookOf({ buttons: { chat: [{ id: "reply", title: "Reply" }] } });
+    expect(await push.getToken()).toMatchObject({ token: "apns-token", draws: undefined });
   });
 
   test("hands back nothing when the person refuses, and asks for nothing just to read the token", async () => {

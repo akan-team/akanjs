@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as notificationSpec from "@libs/shared/lib/notification/notification.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { dayjs } from "akanjs/base";
+import { dayjs, getApiPrefix } from "akanjs/base";
 import { getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
 
 import type * as cnst from "../cnst";
@@ -161,6 +161,57 @@ describe("Notification Signal", () => {
       expect(await notificationService.syncBadgeOfUser(june.user.id)).toBeNull();
       expect(sendBadge).toHaveBeenCalledTimes(1);
       sendBadge.mockRestore();
+    });
+  });
+
+  describe("Buttons", () => {
+    it("tells the sender which devices draw them, as each one's own registration said", async () => {
+      const notificationService = getLiveService<NotificationService>("notification");
+      const { fetch, user } = await userSpec.getUserAgentWithPassword();
+      const phone = { provider: "fcm", platform: "android", updatedAt: dayjs() } as const;
+      const draws = ["buttons:chat"];
+      await fetch.addNotiDeviceTokenOfSelf({ ...phone, token: "phone-new", deviceId: "phone-new", draws });
+      await fetch.addNotiDeviceTokenOfSelf({ ...phone, token: "phone-old", deviceId: "phone-old" });
+      const sendEach = spyOn(notificationService.pushNotificationServer, "sendEach");
+      const drawersOf = async () => {
+        await notificationService.push([user.id], { title: "Mina", level: "notice", buttons: "chat" });
+        const [targets = [], message] = sendEach.mock.calls.pop() ?? [];
+        expect(message?.buttons).toBe("chat");
+        return new Map(targets.map((target) => [target.token, target.draws ?? []]));
+      };
+      expect(await drawersOf()).toEqual(
+        new Map([
+          ["phone-new", draws],
+          ["phone-old", []],
+        ]),
+      );
+
+      await fetch.addNotiDeviceTokenOfSelf({ ...phone, token: "phone-new", deviceId: "phone-new" });
+      expect(await drawersOf()).toEqual(
+        new Map([
+          ["phone-old", []],
+          ["phone-new", []],
+        ]),
+      );
+      sendEach.mockRestore();
+    });
+
+    //? Over the wire: this server's own client leaves out what its constant does not hold.
+    it("takes a registration that knows less than this server, and one that knows more", async () => {
+      const { fetch, accessToken } = await userSpec.getUserAgentWithPassword();
+      const register = async (deviceToken: object) => {
+        const path = `${getApiPrefix()}/user/addNotiDeviceTokenOfSelf`;
+        const answer = await globalThis.fetch(`http://localhost:${process.env.PORT}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${accessToken.jwt}` },
+          body: JSON.stringify({ deviceToken: { ...deviceToken, platform: "android", updatedAt: dayjs() } }),
+        });
+        return answer.ok;
+      };
+      expect(await register({ token: "earlier", provider: "fcm" })).toBe(true);
+      expect(await register({ token: "later", provider: "fcm", draws: ["buttons:chat"], later: ["more"] })).toBe(true);
+      expect(await fetch.hasNotiDeviceTokenOfSelf("earlier")).toBe(true);
+      expect(await fetch.hasNotiDeviceTokenOfSelf("later")).toBe(true);
     });
   });
 

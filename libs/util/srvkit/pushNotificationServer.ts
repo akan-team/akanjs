@@ -222,15 +222,46 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
 
   //? A letter is at most four bytes and FCM's payload holds the body up to four times, so no step takes more of it than it
   //? must.
-  static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
+  static #fitted<Payload>(message: PushNotificationMessage, payloadOf: (message: PushNotificationMessage) => Payload) {
     let { body } = message;
     for (;;) {
-      const payload = PushNotificationServer.#wholeFcmPayloadOf({ ...message, body }, options);
+      const payload = payloadOf({ ...message, body });
       const excess = Buffer.byteLength(JSON.stringify(payload)) - fcmMaxBytes;
       const bodyChars = [...body].length;
       if (excess <= 0 || bodyChars <= 1) return payload;
       body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 16)));
     }
+  }
+
+  static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
+    return PushNotificationServer.#fitted(message, (fitted) =>
+      PushNotificationServer.#wholeFcmPayloadOf(fitted, options),
+    );
+  }
+
+  //? Google draws no buttons, so the app draws this one out of `data` alone, or the browser's worker, which has long
+  //? drawn a push of `title` and `body` there. An older app shows nothing for one, so `sendEach` sends it none.
+  static buildDrawnFcmPayload(
+    message: PushNotificationMessage & { buttons: string },
+    { isBrowser, ...options }: FcmPayloadOption & { isBrowser: boolean },
+  ): FcmPayload {
+    return PushNotificationServer.#fitted(message, (fitted) => {
+      const whole = PushNotificationServer.#wholeFcmPayloadOf(fitted, options);
+      const { buttons } = message;
+      const { title, body, imageUrl: image } = whole.notification;
+      if (!isBrowser) {
+        const { ttl, notification } = whole.android;
+        const drawn = JSON.stringify({ title, body, image, tag: notification.tag, buttons });
+        return { data: { ...whole.data, "akan.push": drawn }, android: { priority: "high" as const, ttl } };
+      }
+      const { notification, headers, data = whole.data } = whole.webpush;
+      const looks = {
+        ...(notification.image ? { image: notification.image } : {}),
+        ...(notification.icon ? { icon: notification.icon } : {}),
+        ...(notification.badge ? { badge: notification.badge } : {}),
+      };
+      return { data: { ...data, ...looks, title, body, buttons }, webpush: { headers } };
+    });
   }
 
   #webOrigin() {
@@ -259,11 +290,35 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    * ones the caller has to stop storing.
    */
   async sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
-    const message = PushNotificationServer.clipped(fullMessage);
+    const { buttons, ...plain } = PushNotificationServer.clipped(fullMessage);
+    if (!buttons) return await this.#sendMessage(targets, plain);
+    const drawing = targets.filter(({ draws }) => draws?.includes(`buttons:${buttons}`));
+    const drawnOn = async (isBrowser: boolean) => {
+      const some = drawing.filter(({ platform }) => (platform === "web") === isBrowser);
+      const drawn = { ...plain, buttons };
+      return await this.#sendMessage(some, drawn, (look) =>
+        PushNotificationServer.buildDrawnFcmPayload(drawn, { ...look, isBrowser }),
+      );
+    };
+    const others = targets.filter((target) => !drawing.includes(target));
+    const results = await Promise.all([this.#sendMessage(others, plain), drawnOn(true), drawnOn(false)]);
+    return {
+      successCount: results.reduce((sum, { successCount }) => sum + successCount, 0),
+      failureCount: results.reduce((sum, { failureCount }) => sum + failureCount, 0),
+      invalidTokens: results.flatMap(({ invalidTokens }) => invalidTokens),
+    };
+  }
+
+  async #sendMessage(
+    targets: PushTarget[],
+    message: PushNotificationMessage,
+    fcmPayloadOf = (look: FcmPayloadOption): FcmPayload => PushNotificationServer.buildFcmPayload(message, look),
+  ) {
     const { webIcon, webBadge } = this;
+    const origin = this.#webOrigin();
     return await this.#sendAll(targets, {
-      fcm: () => PushNotificationServer.buildFcmPayload(message, { origin: this.#webOrigin(), webIcon, webBadge }),
-      apns: (client, token) => client.send(token, PushNotificationServer.resolveMessage(message, this.#webOrigin())),
+      fcm: () => fcmPayloadOf({ origin, webIcon, webBadge }),
+      apns: (client, token) => client.send(token, PushNotificationServer.resolveMessage(message, origin)),
       tag: message.tag,
     });
   }

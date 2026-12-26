@@ -28,6 +28,8 @@ Sends push notifications per user and keeps the ones an administrator wrote.
 - The server decides the number on an iOS app icon, which keeps whatever the last push wrote. An app that passes a function
   counting a user's number to `useBadgeCounter` has `push()` carry the owner's number to each iPhone, and `syncBadgeOfUser`
   sends the number alone, without a notification.
+- A push that names `buttons` carries them only to a device whose `draws` holds that set; every other one gets the same push
+  without. On Android such a push is a `data` message, which an older app would not show at all.
 - A shared library cannot hold texts for every app, so it points to its own module's dictionary by `contentKey`. The locale is
   the app's `defaultLocale`; there is no locale per user yet.
 - A kept notification holds who received it (`userId`), and that field is not secret, so the slice's `get` is `Admin`.

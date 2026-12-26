@@ -18,9 +18,9 @@ interface FcmAndroidOptions {
 export interface FcmPayload {
   // A push without one is silent.
   notification?: { title: string; body: string; imageUrl?: string };
-  android?: Partial<FcmAndroidOptions> & { priority?: "normal"; collapseKey?: string };
+  android?: Partial<FcmAndroidOptions> & { priority?: "normal" | "high"; collapseKey?: string };
   webpush?: {
-    notification: Record<string, unknown>;
+    notification?: Record<string, unknown>;
     headers: Record<string, string>;
     /** Takes the place of the message's own `data` in a browser. */
     data?: Record<string, string>;

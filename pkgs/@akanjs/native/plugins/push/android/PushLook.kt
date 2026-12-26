@@ -1,5 +1,7 @@
 package com.akanjs.plugins.push
 
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -80,9 +82,22 @@ internal class PushLook(private val app: Context) {
 
     companion object {
         const val MESSAGE_ID = "google.message_id"
-        const val TITLE = "akan-native.push.title"
-        const val BODY = "akan-native.push.body"
+        /** What starts with it is the plugin's own beside the message's data. */
+        const val OWN = "akan-native.push."
+        const val TITLE = OWN + "title"
+        const val BODY = OWN + "body"
+        const val BUTTON = OWN + "button"
+        const val TEXT = OWN + "text"
+        /** The tag of the notification a button was pressed in: Android leaves that one in the tray. */
+        const val SLOT = OWN + "slot"
         private const val CHANNEL = "akan_native_push"
         private const val FIREBASE_CHANNEL = "fcm_fallback_notification_channel"
+
+        /** What Firebase asks before it shows a message itself. */
+        fun inFront(context: Context): Boolean {
+            if (context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
+            val state = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+            return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
     }
 }

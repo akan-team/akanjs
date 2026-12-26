@@ -10,6 +10,8 @@ import UserNotifications
 ///   plugins.md C5): a remote notification is one whose trigger is UNPushNotificationTrigger, so the
 ///   local-notifications plugin keeps its own. The tap that launched the app waits in the router until
 ///   the page listens for "action" (C2).
+/// - register({ buttons }) keeps the buttons a push may name (PushButtonSets). One that is pressed opens the app, and its
+///   "action" says which and what was typed.
 /// - Foreground presentation follows setForegroundPresentation (default: not shown, like iOS without a
 ///   delegate); the page always gets "received".
 /// - Silent pushes (content-available) reach the page in front as "received" while it listens. With no page in front they
@@ -65,7 +67,8 @@ final class PushPlugin: PushPluginSpec {
                 guard let self, self.listening.contains("action") else { return false }
                 let id = response.actionIdentifier
                 let actionId = id == UNNotificationDefaultActionIdentifier ? "tap" : id == UNNotificationDismissActionIdentifier ? "dismiss" : id
-                self.events.action(PushAction(actionId: actionId, message: Self.message(response.notification.request)))
+                let text = (response as? UNTextInputNotificationResponse)?.userText
+                self.events.action(PushAction(actionId: actionId, text: text, message: Self.message(response.notification.request)))
                 return true
             }
         ))
@@ -102,10 +105,13 @@ final class PushPlugin: PushPluginSpec {
 
     // MARK: registration
 
-    func register(_ reply: AkanNativeReply<PushToken>) {
-        waiting.append(reply)
-        // Every call asks again: iOS answers with the current token (and a new one after a restore).
-        UIApplication.shared.registerForRemoteNotifications()
+    func register(_ args: PushRegisterArgs, _ reply: AkanNativeReply<PushToken>) {
+        Task {
+            if let buttons = args.buttons { await PushButtonSets.hold(buttons) }
+            waiting.append(reply)
+            // Every call asks again: iOS answers with the current token (and a new one after a restore).
+            UIApplication.shared.registerForRemoteNotifications()
+        }
     }
 
     func unregister(_ reply: AkanNativeReply<Void>) {
@@ -121,12 +127,15 @@ final class PushPlugin: PushPluginSpec {
         waiting = []
         switch result {
         case .success(let data):
-            let token = PushToken(token: Self.hex(data), provider: .apns, platform: .ios)
-            for reply in replies { reply.resolve(token) }
-            if let previous = lastToken, previous != token.token {
+            let hex = Self.hex(data)
+            let isNew = lastToken.map { $0 != hex } ?? false
+            lastToken = hex
+            Task {
+                let token = PushToken(token: hex, provider: .apns, platform: .ios, draws: await PushButtonSets.draws())
+                for reply in replies { reply.resolve(token) }
+                guard isNew else { return }
                 if listening.contains("token") { events.token(token) } else { pendingToken = token }
             }
-            lastToken = token.token
         case .failure(let error):
             // The simulator and a missing aps-environment entitlement end here.
             for reply in replies { reply.reject(.unsupported, "APNs registration failed: \(error.localizedDescription)") }

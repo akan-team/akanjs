@@ -25,6 +25,8 @@ export interface PushPayload {
   // Group or channel name for communication notifications; unset in 1:1 talks.
   conversationTitle?: string;
   sender?: PushNotificationSender;
+  // A name among the buttons the app registered; a device that does not draw them shows the push without.
+  buttons?: string;
   // False for a caller whose own row already records the event (an activity row), so the person's log holds it once.
   isRecorded?: boolean;
 }

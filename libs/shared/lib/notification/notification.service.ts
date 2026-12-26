@@ -15,6 +15,8 @@ type BadgeCounter = (userIds: string[]) => Promise<Map<string, number>>;
 interface PushTokenOwner {
   ownerId: string;
   provider: cnst.PushProvider["value"];
+  platform: cnst.DevicePlatform["value"];
+  draws?: string[];
 }
 
 export class NotificationService extends serve(db.notification, ({ service, plug }) => ({
@@ -78,7 +80,8 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     for (const { id, notiInfo } of notiInfos) {
       if (!NotificationService.accepts(notiInfo, payload.level, now)) continue;
       outcome.targetUserIds.push(id);
-      for (const { token, provider } of notiInfo?.deviceTokens ?? []) tokenOwners.set(token, { ownerId: id, provider });
+      for (const { token, provider, platform, draws } of notiInfo?.deviceTokens ?? [])
+        tokenOwners.set(token, { ownerId: id, provider, platform, draws });
     }
     outcome.tokenNum = tokenOwners.size;
     if (!tokenOwners.size) return outcome;
@@ -94,12 +97,13 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       conversationTitle: payload.conversationTitle,
       expireAt: payload.expireAt,
       sender: payload.sender,
+      buttons: payload.buttons,
     };
     const badgeOf = payload.badge === undefined ? await this.countBadges(tokenOwners) : new Map<string, number>();
     const targetsByBadge = new Map<number | undefined, PushTarget[]>();
-    for (const [token, { ownerId, provider }] of tokenOwners) {
+    for (const [token, { ownerId, provider, platform, draws }] of tokenOwners) {
       const badge = payload.badge ?? (provider === "apns" ? badgeOf.get(ownerId) : undefined);
-      targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider }]);
+      targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider, platform, draws }]);
     }
     const results = await Promise.all(
       [...targetsByBadge].map(([badge, targets]) =>

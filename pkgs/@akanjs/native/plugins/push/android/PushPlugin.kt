@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationManager
+import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -35,6 +36,7 @@ import kotlin.concurrent.thread
  *   the activity with the message in the intent extras (google.message_id), which is an "action"
  *   (capacitor-plugins-next PushNotificationsPlugin.java handleOnNewIntent). The launch tap waits for
  *   the first listener (C2).
+ * - A push with buttons comes as a data message, which ButtonNotification draws; a pressed button is an "action" too.
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
  *   notification of our own whose tap works the same way.
  * - With no page in front a message goes to the app's background page, if that has a handler for it, in a job: Firebase
@@ -107,7 +109,8 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         return FirebaseMessaging.getInstance()
     }
 
-    override fun register(reply: AkanNativeReply<PushToken>) {
+    override fun register(args: PushRegisterArgs, reply: AkanNativeReply<PushToken>) {
+        args.buttons?.let { PushButtonSets.hold(app, it) }
         val messaging = messaging(reply) ?: return
         messaging.isAutoInitEnabled = true
         @Suppress("DEPRECATION") // the Task API; the suspending one is in kotlinx-coroutines-play-services
@@ -122,7 +125,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
                 return@addOnCompleteListener reply.reject(if (permanent) AkanNativeErrorCode.UNSUPPORTED else AkanNativeErrorCode.INTERNAL, "FCM registration failed: ${error?.message ?: "no token"}")
             }
             Router.lastToken = token
-            reply.resolve(PushToken(token = token, provider = PushProvider.FCM, platform = PushTokenPlatform.ANDROID))
+            reply.resolve(pushToken(token))
         }
     }
 
@@ -176,9 +179,11 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     }
 
     private fun tokenChanged(token: String) {
-        if ("token" in listening) events.token(PushToken(token = token, provider = PushProvider.FCM, platform = PushTokenPlatform.ANDROID))
-        else Router.keepToken(app, token)
+        if ("token" in listening) events.token(pushToken(token)) else Router.keepToken(app, token)
     }
+
+    private fun pushToken(token: String) =
+        PushToken(token = token, provider = PushProvider.FCM, platform = PushTokenPlatform.ANDROID, draws = PushButtonSets.draws(app))
 
     private fun text(json: JSONObject, key: String): String? = if (json.isNull(key)) null else json.optString(key)
 
@@ -194,6 +199,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     /** A notification for a message that arrived in front, when the page asked for one; its tap is an "action". */
     private fun showInFront(message: RemoteMessage, notification: RemoteMessage.Notification) {
         SenderNotification.of(app, message, Router.soundInFront)?.let { sender -> return run { thread { sender.show(app) } } }
+        if (ButtonNotification.isOne(message)) return ButtonNotification.show(app, message, look.channelFor(notification.channelId, Router.soundInFront))
         val id = message.messageId ?: ""
         val tap = look.openIntent(id, notification.title, notification.body, message.data) ?: return
         val builder = android.app.Notification.Builder(app, look.channelFor(notification.channelId, Router.soundInFront))
@@ -227,13 +233,15 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         if (!extras.containsKey(PushLook.MESSAGE_ID)) return null
         val data = HashMap<String, Any>()
         for (key in extras.keySet()) {
-            if (key == PushLook.MESSAGE_ID || key == PushLook.TITLE || key == PushLook.BODY || key.startsWith("google.") || key.startsWith("gcm.") || key == "from" || key == "collapse_key") continue
+            if (key.startsWith(PushLook.OWN) || key.startsWith("google.") || key.startsWith("gcm.") || key == "from" || key == "collapse_key") continue
             @Suppress("DEPRECATION") val value = extras.get(key) ?: continue
             data[key] = value as? String ?: value.toString()
         }
         val message = PushMessage(id = extras.getString(PushLook.MESSAGE_ID), title = extras.getString(PushLook.TITLE), body = extras.getString(PushLook.BODY), data = data)
         intent.removeExtra(PushLook.MESSAGE_ID) // an activity made again from the same intent brings no second tap
-        return PushAction(actionId = "tap", message = message)
+        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushLook.TEXT)?.toString()
+        extras.getString(PushLook.SLOT)?.let { ButtonNotification.end(app, it, isTyped = text != null) }
+        return PushAction(actionId = extras.getString(PushLook.BUTTON) ?: "tap", text = text, message = message)
     }
 
     /** What the FCM service and the plugin share: the service runs without an activity. Main thread. */

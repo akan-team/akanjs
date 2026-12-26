@@ -45,8 +45,8 @@ export class NotificationStore extends store(sig.notification, () => ({
     await NotificationStore.keepOff(false);
   }
 
-  async renewPushToken({ token, provider, platform, deviceId }: PushToken) {
-    await fetch.addNotiDeviceTokenOfSelf({ token, provider, platform, deviceId, updatedAt: dayjs() });
+  async renewPushToken({ token, provider, platform, deviceId, draws }: PushToken) {
+    await fetch.addNotiDeviceTokenOfSelf({ token, provider, platform, deviceId, draws, updatedAt: dayjs() });
     this.set({ deviceToken: token, pushPermission: "granted", pushRegistered: true });
   }
 

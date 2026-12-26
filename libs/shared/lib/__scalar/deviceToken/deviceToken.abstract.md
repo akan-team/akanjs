@@ -7,3 +7,5 @@ Holds where one device receives pushes (its token and how to send); `notiInfo.de
 - One user has one entry per `token` and per `deviceId`. Registering again replaces the earlier one.
 - The server writes `updatedAt` and `sessionId` as it registers, whatever the client sent. `sessionId` is the sign-in session of
   that request, and signing it out remotely drops the token too. A token from before this field has none.
+- `draws` is what the app on the device said it draws in a push (`buttons:<name>`), as its last registration answered. An app
+  from before the field says nothing, and gets the push it always got.

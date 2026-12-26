@@ -5,19 +5,41 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 ```ts
 export interface PushAction {
     actionId: string;
+    text?: string;
     message: PushMessage;
 }
 
-export interface PushApi {
-    checkPermission(): Promise<{
-        display: PushPermissionState;
-    }>;
-    requestPermission(): Promise<{
-        display: PushPermissionState;
-    }>;
-    register(): Promise<PushToken>;
-    unregister(): Promise<void>;
-    setForegroundPresentation(args: PushPresentation): Promise<void>;
+export interface PushApi extends Omit<PushNativeApi, "register"> {
+    register(args?: PushRegisterOptions): Promise<PushToken>;
+}
+
+export interface PushButton {
+    id: string;
+    title: PushButtonTitle;
+    input?: boolean;
+    locked?: boolean;
+    opens?: boolean;
+}
+
+export type PushButtonTitle = Record<string, string> | string;
+
+export type PushButtons = Record<string, readonly [
+    PushButton,
+    PushButton?,
+    PushButton?
+]>;
+
+export interface PushDrawnButton {
+    id: string;
+    title: string;
+    input?: boolean;
+    locked?: boolean;
+    opens?: boolean;
+}
+
+export interface PushDrawnSet {
+    name: string;
+    buttons: PushDrawnButton[];
 }
 
 export interface PushEvents {
@@ -32,6 +54,20 @@ export interface PushMessage {
     body?: string;
     data: Record<string, unknown>;
     late?: boolean;
+}
+
+export interface PushNativeApi {
+    checkPermission(): Promise<{
+        display: PushPermissionState;
+    }>;
+    requestPermission(): Promise<{
+        display: PushPermissionState;
+    }>;
+    register(args?: {
+        buttons?: PushDrawnSet[];
+    }): Promise<PushToken>;
+    unregister(): Promise<void>;
+    setForegroundPresentation(args: PushPresentation): Promise<void>;
 }
 
 export type PushPermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";
@@ -51,13 +87,20 @@ export interface PushPresentationExcept {
 
 export type PushProvider = "apns" | "fcm";
 
+export interface PushRegisterOptions {
+    buttons?: PushButtons;
+}
+
 export interface PushToken {
     token: string;
     provider: PushProvider;
     platform: "android" | "ios";
+    draws?: string[];
 }
 
-export declare const push: import("akanjs/client/native.ts").Plugin<PushApi, PushEvents>;
+export declare const push: Plugin<PushApi, PushEvents>;
+
+export declare const pushDrawnSets: (buttons: PushButtons, language: string) => PushDrawnSet[];
 
 export declare function usePushEvent<E extends keyof PushEvents & string>(event: E, handler: (data: PushEvents[E]) => void): void;
 ```

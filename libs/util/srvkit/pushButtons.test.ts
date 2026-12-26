@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { generateKeyPairSync, type KeyObject } from "node:crypto";
+import { createServer, type Http2Server, type IncomingHttpHeaders, type ServerHttp2Stream } from "node:http2";
+import { configureTestEnv } from "akanjs/test";
+
+import { ApnsClient } from "./apnsClient";
+import { FcmSender } from "./fcmSender.helper";
+import { GoogleAccessToken } from "./googleAccessToken.helper";
+import { PushNotificationServer, type PushTarget } from "./pushNotificationServer";
+import { SignalTestHarness } from "./signalTestHarness";
+
+configureTestEnv();
+
+const pemOf = (key: KeyObject) => key.export({ type: "pkcs8", format: "pem" }).toString();
+const firebase = {
+  type: "service_account",
+  project_id: "shop",
+  private_key_id: "k1",
+  private_key: pemOf(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey),
+  client_email: "push@shop.iam.example",
+};
+const apns = {
+  teamId: "TEAM123456",
+  keyId: "KEY1234567",
+  privateKey: pemOf(generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey),
+  bundleId: "com.example.app",
+};
+const real = { hosts: { ...ApnsClient.hosts }, fcm: FcmSender.origin, oauth: GoogleAccessToken.url };
+
+interface Sent {
+  data?: Record<string, string>;
+  notification?: { title: string; body: string };
+  android?: { priority?: string; ttl?: string };
+  webpush?: { notification?: object; headers: Record<string, string> };
+  aps?: { category?: string; alert: object };
+}
+
+describe("a push with buttons, at stand-ins for Apple and Google", () => {
+  const sent = new Map<string, Sent>();
+  let phones: Http2Server;
+  let oauth: Bun.Server<undefined>;
+  let server: PushNotificationServer;
+
+  beforeEach(async () => {
+    sent.clear();
+    phones = createServer();
+    phones.on("stream", (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
+      let text = "";
+      stream.setEncoding("utf8");
+      stream.on("data", (chunk: string) => {
+        text += chunk;
+      });
+      stream.on("end", () => {
+        const body = JSON.parse(text) as Sent & { message?: Sent & { token: string } };
+        const { token, ...message } = body.message ?? {
+          token: String(headers[":path"]).split("/").at(-1) ?? "",
+          ...body,
+        };
+        sent.set(token, message);
+        stream.respond({ ":status": 200 });
+        stream.end("{}");
+      });
+    });
+    await new Promise<void>((resolve) => phones.listen(0, resolve));
+    oauth = Bun.serve({ port: 0, fetch: () => Response.json({ access_token: "t1", expires_in: 3_600 }) });
+    const origin = `http://localhost:${(phones.address() as { port: number }).port}`;
+    Object.assign(ApnsClient.hosts, { production: origin, sandbox: origin });
+    Object.assign(FcmSender, { origin });
+    Object.assign(GoogleAccessToken, { url: `http://localhost:${oauth.port}/token` });
+    spyOn(SignalTestHarness, "isRunning").mockReturnValue(false);
+    const logger = { info: () => undefined, warn: () => undefined, debug: () => undefined };
+    server = Object.assign(new PushNotificationServer(), { firebase, apns, webIcon: "/icon.png", logger });
+    await server.onInit();
+  });
+  afterEach(async () => {
+    await server.onDestroy();
+    mock.restore();
+    Object.assign(ApnsClient.hosts, real.hosts);
+    Object.assign(FcmSender, { origin: real.fcm });
+    Object.assign(GoogleAccessToken, { url: real.oauth });
+    phones.close();
+    await oauth.stop(true);
+  });
+
+  const push = {
+    title: "Mina",
+    body: 'She said "look"',
+    url: "/chat/1",
+    tag: "chat-1",
+    imageUrl: "https://example.com/a.png",
+    data: { chatId: "1" },
+  };
+  const draws = ["buttons:chat"];
+  const old: PushTarget[] = [
+    { token: "old-iphone", provider: "apns", platform: "ios" },
+    { token: "old-android", provider: "fcm", platform: "android" },
+    { token: "old-browser", provider: "fcm", platform: "web", draws: [] },
+    { token: "other-buttons", provider: "fcm", platform: "android", draws: ["buttons:vote"] },
+  ];
+
+  test("a device that did not say it draws them gets the push it always got", async () => {
+    await server.sendEach(old, push);
+    const before = new Map(sent);
+    sent.clear();
+    const result = await server.sendEach(old, { ...push, buttons: "chat" });
+    expect(result).toEqual({ successCount: 4, failureCount: 0, invalidTokens: [] });
+    expect(sent.size).toBe(4);
+    expect([...sent].toSorted()).toEqual([...before].toSorted());
+    expect(sent.get("old-android")?.notification).toMatchObject({ title: "Mina" });
+  });
+
+  test("an Android app that draws them gets data alone, at the priority Google gives a notice", async () => {
+    const expireAt = new Date(Date.now() + 60_000);
+    await server.sendEach([...old, { token: "android", provider: "fcm", platform: "android", draws }], {
+      ...push,
+      buttons: "chat",
+      expireAt,
+    });
+    const { data, android, ...rest } = sent.get("android") ?? {};
+    expect(rest).toEqual({});
+    expect(android).toEqual({ priority: "high", ttl: expect.stringMatching(/^(59|60)(\.\d+)?s$/) });
+    const { "akan.push": drawn = "", ...own } = data ?? {};
+    expect(own).toEqual({ chatId: "1", url: "/chat/1", tag: "chat-1" });
+    expect(JSON.parse(drawn)).toEqual({
+      title: "Mina",
+      body: 'She said "look"',
+      image: "https://example.com/a.png",
+      tag: "chat-1",
+      buttons: "chat",
+    });
+    expect(sent.get("old-android")?.notification).toMatchObject({ title: "Mina" });
+  });
+
+  test("a browser gets what a page or a worker from before the buttons draws too: title, body and address", async () => {
+    await server.sendEach([{ token: "browser", provider: "fcm", platform: "web", draws }], {
+      ...push,
+      webUrl: "https://shop.example/chat/1",
+      buttons: "chat",
+    });
+    const { data, webpush, ...rest } = sent.get("browser") ?? {};
+    expect(rest).toEqual({});
+    expect(webpush).toEqual({ headers: { TTL: "86400" } });
+    expect(data).toEqual({
+      chatId: "1",
+      url: "https://shop.example/chat/1",
+      tag: "chat-1",
+      title: "Mina",
+      body: 'She said "look"',
+      image: "https://example.com/a.png",
+      icon: "/icon.png",
+      buttons: "chat",
+    });
+  });
+
+  test("an iPhone gets the category its app registered", async () => {
+    await server.sendEach([{ token: "iphone", provider: "apns", platform: "ios", draws }, ...old], {
+      ...push,
+      buttons: "chat",
+    });
+    expect(sent.get("iphone")?.aps?.category).toBe("akan.push.chat");
+    expect(sent.get("old-iphone")?.aps).not.toHaveProperty("category");
+    const { category: _, ...aps } = sent.get("iphone")?.aps ?? {};
+    expect(aps).toEqual(sent.get("old-iphone")?.aps ?? {});
+  });
+
+  test("a long text is cut until Google takes it, and stays readable for the app", () => {
+    for (const isBrowser of [true, false]) {
+      const body = '"가\n'.repeat(700);
+      const payload = PushNotificationServer.buildDrawnFcmPayload({ ...push, body, buttons: "chat" }, { isBrowser });
+      expect(Buffer.byteLength(JSON.stringify(payload))).toBeLessThanOrEqual(4_096);
+      const text = isBrowser
+        ? payload.data?.body
+        : (JSON.parse(payload.data?.["akan.push"] ?? "") as Sent & typeof push).body;
+      expect(text?.endsWith("…")).toBe(true);
+    }
+  });
+});

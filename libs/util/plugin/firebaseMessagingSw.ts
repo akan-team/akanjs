@@ -1,4 +1,5 @@
 import { appBadgeCache } from "../common/appBadgeCache";
+import { pushButtonsPlace } from "../common/pushButtonsPlace";
 import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 
@@ -93,6 +94,32 @@ const countPushOnBadge = async (event) => {
 // Its own listener, so the worker stays alive until the count is written; the SDK's handler gives no waitUntil.
 self.addEventListener("push", (event) => event.waitUntil(countPushOnBadge(event)));
 
+const pushButtons = ${JSON.stringify(pushButtonsPlace)};
+
+const heldButtons = async () => {
+  const stored = await (await caches.open(pushButtons.cache)).match(pushButtons.path);
+  return stored ? await stored.json() : [];
+};
+
+// A push names its buttons only, so the page leaves them here and hears what this browser draws. Safari draws none.
+const holdButtons = async (event) => {
+  const cache = await caches.open(pushButtons.cache);
+  await cache.put(pushButtons.path, new Response(JSON.stringify(event.data.sets)));
+  const drawn = self.Notification?.maxActions > 0 ? event.data.sets : [];
+  event.ports[0]?.postMessage(drawn.map(({ name }) => \`buttons:\${name}\`));
+};
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === pushButtons.message) event.waitUntil(holdButtons(event));
+});
+
+const actionsOf = async (name) => {
+  if (!name) return {};
+  const sets = await heldButtons().catch(() => []);
+  const buttons = sets.find((set) => set.name === name)?.buttons ?? [];
+  return { actions: buttons.map(({ id, title }) => ({ action: id, title })) };
+};
+
 const notificationUrl = (payload) =>
   payload?.data?.url || payload?.fcmOptions?.link || payload?.notification?.click_action;
 
@@ -130,15 +157,17 @@ if (firebaseConfig) {
   firebase.initializeApp(firebaseConfig);
   const messaging = firebase.messaging();
 
-  messaging.onBackgroundMessage((payload) => {
+  messaging.onBackgroundMessage(async (payload) => {
     // firebase-js-sdk's sw-controller draws a payload carrying a \`notification\` block itself and only then
     // calls this handler, so drawing it again here is what turns one push into two notifications.
     if (payload?.notification) return;
     const data = payload?.data ?? {};
     if (!data.title && !data.body) return;
-    self.registration.showNotification(data.title || "", {
+    await self.registration.showNotification(data.title || "", {
+      ...(await actionsOf(data.buttons)),
       body: data.body,
       icon: data.senderAvatarUrl || data.icon,
+      badge: data.badge,
       image: data.image,
       tag: data.tag,
       // renotify without a tag throws; together they re-alert an update that replaced its predecessor.
