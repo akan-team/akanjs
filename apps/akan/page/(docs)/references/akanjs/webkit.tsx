@@ -143,8 +143,8 @@ export default page()
       {
         name: "usePageLocation()",
         desc: l.trans({
-          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.searchParams()` moves at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
-          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
+          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.pathname()` and `st.use.searchParams()` move at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
+          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.pathname()`과 `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
         }),
       },
       {
@@ -418,6 +418,13 @@ export default page()
         }),
       },
       {
+        name: "restored",
+        desc: l.trans({
+          en: "`{ call, photos }` of a call Android ended the app behind, else `null`.",
+          ko: "Android가 앱을 끝내 버린 호출의 `{ call, photos }`입니다. 없으면 `null`입니다.",
+        }),
+      },
+      {
         name: "permissions",
         desc: l.trans({
           en: '`{ camera }`. Read on mount in the native app, `"prompt"` until then.',
@@ -441,6 +448,14 @@ export default page()
         desc: l.trans({
           en: "Text of the native picker sheet. A missing one comes from the `base` dictionary.",
           ko: "네이티브 선택 시트의 문구입니다. 빠진 것은 `base` 사전에서 현재 언어로 가져옵니다.",
+        }),
+      },
+      {
+        key: "restoreKey",
+        type: "string",
+        desc: l.trans({
+          en: "Names this camera for `restored`. Without it nothing is kept.",
+          ko: "`restored`가 찾을 이 카메라의 이름입니다. 없으면 남기지 않습니다.",
         }),
       },
     ];
@@ -534,12 +549,27 @@ export default page()
         }),
       },
       {
+        key: "verify",
+        type: "(data, transaction) => Promise<unknown>",
+        desc: l.trans({
+          en: "Asks your server. `null`, `undefined` or `false` refuses; anything else reaches the callback as `verified`.",
+          ko: "내 서버에 확인합니다. `null`, `undefined`, `false`는 거절이고, 다른 값은 콜백에 `verified`로 갑니다.",
+        }),
+      },
+      {
         key: "url",
         type: "string",
-        tags: [required],
         desc: l.trans({
-          en: "The verification server's origin. It answers `POST <url>/billing/verifyBilling`.",
-          ko: "검증 서버의 origin입니다. `POST <url>/billing/verifyBilling`에 답해야 합니다.",
+          en: "In place of `verify`: the origin of a server that answers `POST <url>/billing/verifyBilling`.",
+          ko: "`verify` 대신 쓰는 검증 서버의 origin입니다. `POST <url>/billing/verifyBilling`에 답해야 합니다.",
+        }),
+      },
+      {
+        key: "accountId",
+        type: "string | null",
+        desc: l.trans({
+          en: "Whose purchase it is, such as `self.id`. The store signs it into the receipt for your server to compare.",
+          ko: "`self.id`처럼 누구의 구매인지 적습니다. 스토어가 영수증에 함께 서명하므로 서버가 비교할 수 있습니다.",
         }),
       },
       {
@@ -576,7 +606,7 @@ export default page()
         }),
       },
       {
-        name: "purchaseProduct(product, offerToken?)",
+        name: "purchaseProduct(product, { offerToken?, replaces? })",
         desc: l.trans({
           en: 'Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.',
           ko: '스토어 결제 창을 열고 `"purchased"`, `"pending"`, `"cancelled"`, `"unverified"` 중 하나로 답합니다.',
@@ -587,6 +617,44 @@ export default page()
         desc: l.trans({
           en: "Returns what the person owns now, finishing an Android purchase still unacknowledged on the way.",
           ko: "지금 가진 구매 목록을 돌려주고, 아직 확인되지 않은 Android 구매는 그 김에 검증하고 완료합니다.",
+        }),
+      },
+    ];
+
+    const replaceModeRows = [
+      {
+        name: '"creditTime"',
+        desc: l.trans({
+          en: "Starts now. The money left on the old plan becomes time on the new one. The default.",
+          ko: "바로 시작합니다. 이전 요금제에 남은 금액이 새 요금제의 기간이 됩니다. 기본값입니다.",
+        }),
+      },
+      {
+        name: '"chargeDifference"',
+        desc: l.trans({
+          en: "Starts now and charges the difference until the same renewal date. Upgrades only.",
+          ko: "바로 시작하고, 같은 갱신일까지의 차액을 청구합니다. 더 비싼 요금제로만 됩니다.",
+        }),
+      },
+      {
+        name: '"chargeFullPrice"',
+        desc: l.trans({
+          en: "Starts now and charges the whole price; what was left is added as time.",
+          ko: "바로 시작하고 전액을 청구합니다. 남아 있던 만큼은 기간으로 더합니다.",
+        }),
+      },
+      {
+        name: '"chargeAtRenewal"',
+        desc: l.trans({
+          en: "Starts now; the new price is charged from the next renewal.",
+          ko: "바로 시작하고, 새 가격은 다음 갱신일부터 청구합니다.",
+        }),
+      },
+      {
+        name: '"startAtRenewal"',
+        desc: l.trans({
+          en: "Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.",
+          ko: "다음 갱신일에 시작합니다. 보통 더 싼 요금제로 갈 때 씁니다. 그때까지 구매에는 이전 상품 id가 적혀 있습니다.",
         }),
       },
     ];
@@ -1295,7 +1363,7 @@ export default StorageUsage;`}
               })}
             </div>
             <code className={chip}>
-              useCamera({"{ promptLabels }"} = {"{}"})
+              useCamera({"{ promptLabels, restoreKey }"} = {"{}"})
             </code>
             <Docs.IntroTable type={memberLabel} items={cameraRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Option", ko: "옵션" })}</Docs.SubSubTitle>
@@ -1355,6 +1423,67 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                     <span>
                       <strong>권한을 선언합니다.</strong> <code>native.permissions</code>에 <code>"camera"</code>를
                       넣으면 camera 플러그인과 사용 목적 문구가 들어갑니다. 설치할 패키지는 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android may end the app behind the camera.</strong> Give the camera a{" "}
+                      <code>restoreKey</code>, and the photo arrives as <code>restored</code> when the page opens again:
+                      use it in an effect. <code>Upload.Image</code>, <code>Field.Img</code> and <code>Field.Imgs</code>{" "}
+                      take the same prop and fill themselves. Without a name the photo is lost: a page with steps cannot
+                      know which field asked.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 카메라에{" "}
+                      <code>restoreKey</code>를 주면 페이지가 다시 열릴 때 사진이 <code>restored</code>로 옵니다.
+                      effect에서 쓰면 됩니다. <code>Upload.Image</code>, <code>Field.Img</code>, <code>Field.Imgs</code>
+                      는 같은 prop을 받아 스스로 채웁니다. 이름이 없으면 사진은 사라집니다. 단계별로 필드를 보여 주는
+                      페이지는 어느 필드가 찍었는지 알 수 없기 때문입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One name for one field.</strong> Put the id of what is edited in it, such as{" "}
+                      <code>cover:POST_ID</code>. The photo waits an hour for the field with that name, and goes only to
+                      the person who took it. Someone who is not signed in starts at the app's first page and gets it on
+                      the way back to the form.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이름 하나에 필드 하나입니다.</strong> <code>cover:POST_ID</code>처럼 편집하는 대상의 id를
+                      넣으세요. 사진은 그 이름의 필드를 한 시간 동안 기다리고, 찍은 사람에게만 갑니다. 로그인하지 않은
+                      사람의 앱은 첫 페이지에서 다시 열리므로, 폼으로 돌아갔을 때 사진을 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The file picker and plain calls work alike.</strong> <code>useFilePicker</code> takes a{" "}
+                      <code>restoreKey</code> too. Without a hook, <code>camera.takeRestored</code> hands out what{" "}
+                      <code>takePhoto</code> left under a name, and <code>filePicker.takeRestored</code> the files of{" "}
+                      <code>pickFiles</code> and <code>pickDirectory</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>파일 선택기와 직접 호출도 같습니다.</strong> <code>useFilePicker</code>도{" "}
+                      <code>restoreKey</code>를 받습니다. 훅 없이는 <code>takePhoto</code>가 그 이름으로 남긴 사진을{" "}
+                      <code>camera.takeRestored</code>가, <code>pickFiles</code>와 <code>pickDirectory</code>의 파일을{" "}
+                      <code>filePicker.takeRestored</code>가 돌려줍니다.
                     </span>
                   ),
                 })}
@@ -1745,23 +1874,23 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                   en: (
                     <span>
                       <strong>
-                        The server gets one body: <code>{"{ data }"}</code>.
+                        <code>data</code> is{" "}
+                        <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>.
                       </strong>{" "}
-                      <code>data</code> is <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>
-                      . On iOS <code>receipt</code> is the transaction&apos;s signed JWS (no app receipt, no account
-                      id), on Android the purchase token with its package name. Any 2xx accepts it, and its JSON reaches{" "}
-                      <code>onPay</code> or <code>onSubscribe</code> as <code>verified</code>.
+                      On iOS <code>receipt</code> is the transaction&apos;s signed JWS, on Android the purchase token.{" "}
+                      <code>verify</code> gets it as it is, and the server at <code>url</code> as{" "}
+                      <code>{"{ data }"}</code>: any 2xx accepts it, and its JSON is <code>verified</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        서버는 본문 하나를 받습니다: <code>{"{ data }"}</code>.
+                        <code>data</code>는{" "}
+                        <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>입니다.
                       </strong>{" "}
-                      <code>data</code>는 <code>{"{ platform, packageName, productId, receipt, transactionId }"}</code>
-                      입니다. iOS의 <code>receipt</code>는 거래의 서명된 JWS이고(app receipt와 account id는 없습니다),
-                      Android는 purchase token과 패키지 이름입니다. 2xx면 받아 준 것이고, 그 JSON이 <code>onPay</code>나{" "}
-                      <code>onSubscribe</code>에 <code>verified</code>로 옵니다.
+                      <code>receipt</code>는 iOS에서는 거래의 서명된 JWS, Android에서는 purchase token입니다.{" "}
+                      <code>verify</code>는 이 값을 그대로 받고, <code>url</code>의 서버는 <code>{"{ data }"}</code>로
+                      받습니다. 2xx면 받아 준 것이고, 그 JSON이 <code>verified</code>가 됩니다.
                     </span>
                   ),
                 })}
@@ -1803,6 +1932,78 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                 })}
               </li>
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Change a plan", ko: "요금제 바꾸기" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A subscriber who buys another plan names the subscription it replaces, here or in `iap.purchase`. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused with `INVALID_ARGS`.",
+                ko: "구독자가 다른 요금제를 살 때는 여기서나 `iap.purchase`에서나 대신할 구독을 `replaces`로 알려 줍니다. 없으면 Google Play는 둘 다 유지하고 둘 다 청구합니다. iOS는 구독 그룹이 알아서 바꾸므로 `mode`가 아무 일도 하지 않고, 다른 그룹의 요금제는 `INVALID_ARGS`로 거절합니다.",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/ChangePlan.tsx"
+            language="tsx"
+            code={`const { iap } = await import("akanjs/client/native/iap");
+const { transactions } = await iap.getEntitlements();
+const current = transactions.find(({ productId }) => productId === "pro_monthly");
+await purchaseProduct("pro_yearly", {
+  replaces: current && { transactionId: current.id, mode: "chargeDifference" },
+});`}
+          />
+          <Docs.Description>
+            <Docs.IntroTable type="mode" items={replaceModeRows} />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The old purchase ends on your server.</strong> Google&apos;s answer for the new token
+                      names the old one as <code>linkedPurchaseToken</code>: stop honouring it, or one person holds two
+                      plans.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 구매는 서버에서 끝냅니다.</strong> 새 토큰에 대한 Google의 답에{" "}
+                      <code>linkedPurchaseToken</code>으로 이전 토큰이 옵니다. 그 토큰을 더는 인정하지 않아야 한 사람이
+                      요금제 두 개를 갖지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An app from an older store build refuses.</strong> The call throws{" "}
+                      <code>UNSUPPORTED</code> and sells nothing. Ask{" "}
+                      <code>iap.isSupported(&quot;changePlan&quot;)</code> first, and send those people to{" "}
+                      <code>iap.manageSubscriptions()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 스토어 빌드의 앱은 거절합니다.</strong> 호출이 <code>UNSUPPORTED</code>로 실패하고
+                      아무것도 팔지 않습니다. 먼저 <code>iap.isSupported(&quot;changePlan&quot;)</code>로 묻고, 안 되면{" "}
+                      <code>iap.manageSubscriptions()</code>로 보냅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/cheatsheet/mobile/purchase",
+                  title: l.trans({ en: "In-App Purchase", ko: "인앱 구매" }),
+                  desc: l.trans({
+                    en: "Checking a purchase on your server and giving it out once.",
+                    ko: "구매를 서버에서 확인하고 한 번만 지급하는 법입니다.",
+                  }),
+                },
+              ]}
+            />
           </Docs.Description>
         </Scroll.Slide>
 

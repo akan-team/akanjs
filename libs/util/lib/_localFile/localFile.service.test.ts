@@ -84,7 +84,9 @@ describe("LocalFileService.serveLocalFile with a request path", () => {
 
   test("answers 404 for a decoded path that climbs out of the public root, even when the target exists", async () => {
     await Bun.write(`${workspace}/outside.txt`, "secret");
-    for (const path of ["..%2Foutside.txt", "memo%2F..%2F..%2Foutside.txt", "%2E%2E%2Foutside.txt"])
+    await Bun.write(`${storage.root}-old/outside.txt`, "secret");
+    const besideRoot = "..%2Fbackend-old%2Foutside.txt";
+    for (const path of ["..%2Foutside.txt", "memo%2F..%2F..%2Foutside.txt", "%2E%2E%2Foutside.txt", besideRoot])
       await expect(service.serveLocalFile(path)).rejects.toMatchObject({
         statusCode: 404,
         error: "localFile.error.fileNotFound",

@@ -423,6 +423,34 @@ export default page()
         }),
       },
       {
+        name: ["akan_replicas", "akan_replicas_ready"],
+        desc: l.trans({
+          en: "Replicas the gateway is set to run, and those that can serve; a start that hangs shows here.",
+          ko: "gateway가 띄우기로 한 replica 수와, 그중 요청을 받을 수 있는 수입니다. 끝나지 않는 부팅이 여기서 보입니다.",
+        }),
+      },
+      {
+        name: "akan_gateway_failures_total",
+        desc: l.trans({
+          en: "Requests the gateway refused, or whose answer it lost, by `reason` and `status_class`; no replica counts them.",
+          ko: "gateway가 거절했거나 응답을 잃은 요청 수입니다. `reason`과 `status_class` label이 붙고, replica는 세지 않는 요청입니다.",
+        }),
+      },
+      {
+        name: ["akan_gateway_open_requests", "akan_gateway_open_requests_limit"],
+        desc: l.trans({
+          en: "Requests under way through the gateway, and how many it takes before it answers 503.",
+          ko: "gateway를 지나 진행 중인 요청 수와, 503으로 답하기 전까지 받는 최대 수입니다.",
+        }),
+      },
+      {
+        name: ["akan_gateway_answer_places", "akan_gateway_answer_places_limit", "akan_gateway_waiting_answers"],
+        desc: l.trans({
+          en: "Places taken by answers over 256 KB on their way to callers, how many there are, and the answers that wait for one. An answer of 2 MB takes a whole place, a shorter one a part. If some always wait, callers read slowly or the server needs more memory.",
+          ko: "호출자에게 보내는 중인 256 KB 넘는 응답이 차지한 자리 수와 전체 자리 수, 그리고 자리를 기다리는 응답 수입니다. 2 MB부터 한 자리를 다 쓰고, 더 짧은 응답은 일부만 씁니다. 계속 기다리는 응답이 있으면 호출자가 느리게 읽고 있거나 서버 메모리가 부족한 것입니다.",
+        }),
+      },
+      {
         name: ["akan_rsc_renders_pending", "akan_rsc_sends_queued", "akan_rsc_worker_resident_memory_bytes"],
         desc: l.trans({
           en: "The worker's render queue, its unsent messages and its memory, sampled like the JSON fields.",
@@ -447,6 +475,20 @@ export default page()
         desc: l.trans({
           en: "SQL statements' runs, run time, wait, rows and latency (16 buckets, 0.1 ms to 10 s), labelled `model` and `op` only; the per-statement detail is in Find Slow Statements below.",
           ko: "SQL 문의 실행 수, 실행 시간, 기다린 시간, 행 수, 지연 시간(bucket 16개, 0.1ms~10s)입니다. `model`, `op` label만 붙고, 문마다의 자세한 내용은 아래 느린 SQL 문 찾기에 있습니다.",
+        }),
+      },
+      {
+        name: "akan_queue_jobs",
+        desc: l.trans({
+          en: "Jobs per `queue` (the `process`) and `state`: `waiting`, `delayed`, `running`, `failed`. On SQLite up to 100,000.",
+          ko: "`queue`(`process` 이름)와 `state`(`waiting`, `delayed`, `running`, `failed`)별 job 수입니다. SQLite에서는 100,000까지 셉니다.",
+        }),
+      },
+      {
+        name: "akan_queue_oldest_waiting_seconds",
+        desc: l.trans({
+          en: "How long the first job has been due. Hosts that share a queue each report all of it: take `max`, not `sum`.",
+          ko: "가장 오래 기다린 job의 대기 시간입니다. 큐를 함께 쓰는 host는 저마다 전체를 보고하므로 `sum`이 아니라 `max`를 씁니다.",
         }),
       },
       {

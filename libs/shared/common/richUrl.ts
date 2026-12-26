@@ -29,6 +29,16 @@ export class RichUrl {
       : null;
   }
 
+  static readable(url: string) {
+    try {
+      const text = decodeURI(url);
+      // Decoded control and bidi characters would let an address draw as another one, so it stays encoded.
+      return /[\p{Cc}\p{Cf}]/u.test(text) ? url : text;
+    } catch {
+      return url;
+    }
+  }
+
   /** A link target: http(s), mailto, tel, or a path, query or anchor on this site. */
   static link(url: unknown): string | null {
     const parsed = RichUrl.#parse(url);

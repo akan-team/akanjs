@@ -60,6 +60,25 @@ enum class AkanNativeUpdateReason(val wire: String) {
     }
 }
 
+enum class AkanNativeTrialVerdict(val wire: String) { AGAIN("again"), SUPERSEDED("superseded"), FAILED("failed") }
+
+/** kernel.ts TrialClock: the ms a release on trial has to confirm itself, counted while the app is in front, in all. */
+class AkanNativeTrialClock(private val timeout: Long) {
+    private var spent = 0L
+    private var since: Long? = null
+
+    fun run(now: Long) {
+        if (since == null) since = now
+    }
+
+    fun stop(now: Long) {
+        since?.let { spent += now - it }
+        since = null
+    }
+
+    fun left(now: Long): Long = maxOf(0, timeout - spent - (since?.let { now - it } ?: 0))
+}
+
 /** kernel.ts UpdateReportOutcome: what the answer to a report request does to its batch. */
 enum class AkanNativeReportOutcome(val wire: String) { SENT("sent"), DROPPED("dropped"), KEPT("kept") }
 
@@ -404,6 +423,16 @@ object AkanNativeKernel {
         val baseline = if (resetSequence && revoke.isNotEmpty()) embedded else maxOf(embedded, bar)
         val kind = if (sequence > baseline) AkanNativeUpdateDecision.Kind.TAKE else AkanNativeUpdateDecision.Kind.STALE
         return AkanNativeUpdateDecision(kind, baseline, revoke)
+    }
+
+    /** kernel.ts MAX_TRIAL_STARTS: the starts a release on trial has to confirm itself in. */
+    const val MAX_TRIAL_STARTS = 3
+
+    /** kernel.ts trialVerdict: what a start does with a release that had [starts] on trial and confirmed itself in none. */
+    fun trialVerdict(starts: Int, newer: Boolean): AkanNativeTrialVerdict = when {
+        starts >= MAX_TRIAL_STARTS -> AkanNativeTrialVerdict.FAILED
+        newer -> AkanNativeTrialVerdict.SUPERSEDED
+        else -> AkanNativeTrialVerdict.AGAIN
     }
 
     /** kernel.ts updateManifestUrl: one envelope per channel and native API. */

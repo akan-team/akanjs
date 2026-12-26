@@ -5,6 +5,7 @@ import { MetricMerge } from "./metrics/metricMerge";
 import { metricRegistry } from "./metrics/metricRegistry";
 import "./metrics/outsideCall";
 import { setPubsubGauges } from "./metrics/pubsubGauges";
+import { type JobQueue, QueueGauges } from "./metrics/queueGauges";
 import { RuntimeFamilies } from "./metrics/runtimeFamilies";
 import { statementMetrics } from "./metrics/statementMetrics";
 import { AppInfo } from "./ops/appInfo";
@@ -18,6 +19,7 @@ export class ServerMetrics {
   readonly #logger: Logger;
   readonly #listener: ServerListener;
   readonly #webRouter: () => WebRouter | null;
+  readonly #queueGauges: QueueGauges;
   #metricsTimer: Timer | null = null;
   #lastMetrics: AkanMetricsReport = {};
 
@@ -30,17 +32,20 @@ export class ServerMetrics {
     this.#logger = owner.logger;
     this.#listener = listener;
     this.#webRouter = webRouter;
+    this.#queueGauges = new QueueGauges(owner.logger);
   }
 
   get last() {
     return this.#lastMetrics;
   }
 
-  start() {
+  start(jobQueue?: JobQueue) {
+    if (jobQueue) this.#queueGauges.start(jobQueue);
     this.#metricsTimer ??= ProcessMetricsCollector.startReporting(() => this.#reportMetrics());
   }
 
   stop() {
+    this.#queueGauges.stop();
     if (this.#metricsTimer) clearInterval(this.#metricsTimer);
     this.#metricsTimer = null;
   }

@@ -15,6 +15,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       `Hello {{name}}`, // @flag
       `안녕하세요 {{name}}`, // @flag
     ],
+    guestsLeft: [
+      "{n, plural, one {Hi {{name}}} other {#}}", // @flag
+      "{n}명, {{name}}", // @flag
+    ],
     turnSteps: [
       `Turn ${"left"} in {{steps}} steps`, // @flag
       "{{steps}}걸음 뒤 회전", // @flag
