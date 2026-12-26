@@ -13,5 +13,5 @@ build was made, still differs.
 - Fonts declared in several layouts come out in the order of the pages. It was the order in which the files were read.
 - The browser-only build takes the production branch of an npm package that names `__dirname`. It shipped the
   development one.
-- A bundled package that reads files beside itself through `__dirname` looks for them from where the built server lies.
-  A copy of `dist/apps/<app>` started on the machine that built it finds them where the build was made, as before.
+- A bundled package that reads files beside itself through `__dirname` works the path out as the server starts. It looks
+  where `akan.build.json` says the build was made, and then from where the built server lies.

@@ -145,6 +145,24 @@ describe("createServerDirnamePlugin", () => {
       [false, true],
     ],
     [
+      "a command with Windows line ends",
+      '#!/usr/bin/env node\r\n"use strict";\r\nexports.seen = [__dirname.length > 0];\r\n',
+      {},
+      [true],
+    ],
+    [
+      "a CommonJS module that assigns to both",
+      'if (process.pkg) __dirname = "packed";\n__filename = __filename.replace("index", "other");\nexports.seen = [__dirname.length > 0, __filename.endsWith("other.js")];\n',
+      {},
+      [true, true],
+    ],
+    [
+      "an ES module that assigns to `__dirname`",
+      'if (process.pkg) __dirname = "packed";\nexport const seen = [__dirname.length > 0];\n',
+      { type: "module" },
+      [true],
+    ],
+    [
       "a use in a branch for production alone",
       'exports.seen = process.env.NODE_ENV === "production" ? [__dirname.length > 0] : [];\n',
       {},
@@ -166,36 +184,59 @@ describe("createServerDirnamePlugin", () => {
     expect(text).not.toContain(root);
   });
 
+  test("leaves a CommonJS module with a `require` of its own and `this` to Bun, which keeps both", async () => {
+    const root = await realpath(await makeTempRoot());
+    await writePackage(
+      root,
+      "dep",
+      "var require = () => 1;\nthis.seen = [require(), this === module.exports, __dirname];\n",
+    );
+    await writeText(
+      path.join(root, "entry.ts"),
+      'import { seen } from "dep";\nconsole.info(JSON.stringify({ seen }));\n',
+    );
+
+    const { printed } = await build(root);
+
+    expect(printed).toEqual({ seen: [1, true, path.join(root, "node_modules/dep/lib")] });
+  });
+
   test.each([
     ["the server's own bundle", "."],
     ["the page bundle", ".akan/artifact/server"],
   ])(
-    "in a copy of the build %s finds a package's files where the build was made, and looks from itself once they are gone",
+    "in a copy of the build %s reads the files it was made with, and those beside the copy once they are gone",
     async (_, inDist) => {
+      const source =
+        'const { readFileSync } = require("node:fs");\nexports.dir = __dirname;\nexports.file = __filename;\nexports.data = readFileSync(__dirname + "/data.txt", "utf8");\n';
       const root = await realpath(await makeTempRoot());
-      await writePackage(
-        root,
-        "dep",
-        'const { existsSync } = require("node:fs");\nexports.dir = __dirname;\nexports.isThere = existsSync(__dirname + "/data.txt");\n',
-      );
+      const [first, other] = [path.join(root, "first"), path.join(root, "other")];
+      await writePackage(first, "dep", source);
+      await writePackage(other, "dep", source);
+      await writeText(path.join(other, "node_modules/dep/lib/data.txt"), "another version");
       await writeText(
-        path.join(root, "entry.ts"),
-        'import { dir, isThere } from "dep";\nconsole.info(JSON.stringify({ dir, isThere }));\n',
+        path.join(first, "entry.ts"),
+        'import { data, dir, file } from "dep";\nconsole.info(JSON.stringify({ data, dir, file }));\n',
       );
-      const { printed, dist } = await build(root, {}, inDist);
-      const inPlace = { dir: path.join(root, "node_modules/dep/lib"), isThere: true };
-      expect(printed).toEqual(inPlace);
+      const seenIn = (checkout: string, data: string) => ({
+        data,
+        dir: path.join(checkout, "node_modules/dep/lib"),
+        file: path.join(checkout, "node_modules/dep/lib/index.js"),
+      });
+      const { printed, dist } = await build(first, {}, inDist);
+      expect(printed).toEqual(seenIn(first, "beside dep"));
       await writeText(path.join(dist, "akan.build.json"), JSON.stringify({ distDir: dist }));
-      const copy = path.join(root, "releases/first");
+      const copy = path.join(other, "dist/apps/demo");
       await cp(dist, copy, { recursive: true });
 
-      expect(printedFrom(path.join(copy, inDist))).toEqual(inPlace);
+      expect(printedFrom(path.join(copy, inDist))).toEqual(seenIn(first, "beside dep"));
 
-      await rename(path.join(root, "node_modules"), path.join(root, "gone"));
-      expect(printedFrom(path.join(copy, inDist))).toEqual({
-        dir: path.resolve(copy, "../../../node_modules/dep/lib"),
-        isThere: false,
-      });
+      const installed = path.join(first, "node_modules/dep/lib/index.js");
+      await rename(installed, `${installed}.gone`);
+      expect(printedFrom(path.join(copy, inDist))).toEqual(seenIn(other, "another version"));
+
+      await rename(first, path.join(root, "gone"));
+      expect(printedFrom(path.join(copy, inDist))).toEqual(seenIn(other, "another version"));
     },
   );
 });
