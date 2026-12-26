@@ -179,6 +179,8 @@ describe.each(modes)("a caller's address by another proxy list, with $name", ({ 
   afterAll(async () => {
     await app.stop();
     await running;
+    //? In one process the server is this one's: `AkanApp` ends it with the process, and Windows keeps its open files.
+    if ("solo" in options) await (await import("./callerHops.fixture")).server.stop();
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
     process.chdir(cwd);

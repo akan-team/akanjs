@@ -115,6 +115,8 @@ describe.each(modes)("what a page's calls to its own server say of the caller, w
   afterAll(async () => {
     await app.stop();
     await running;
+    //? In one process the server is this one's: `AkanApp` ends it with the process, and Windows keeps its open files.
+    if ("solo" in options) await (await import("./pageCalls.fixture")).server.stop();
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
     process.chdir(cwd);

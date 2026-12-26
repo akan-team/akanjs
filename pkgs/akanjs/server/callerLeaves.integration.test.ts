@@ -96,6 +96,8 @@ describe.if(!!ownAddress).each(modes)("the address of a caller who has left, wit
   afterAll(async () => {
     await app.stop();
     await running;
+    //? In one process the server is this one's: `AkanApp` ends it with the process, and Windows keeps its open files.
+    if ("solo" in options) await (await import("./callerLeaves.fixture")).server.stop();
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
     TrustedProxy.reset();
