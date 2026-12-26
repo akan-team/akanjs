@@ -1,9 +1,8 @@
 import type { NotificationService } from "@libs/shared/lib/notification/notification.service";
 import type { UserService } from "@libs/shared/lib/user/user.service";
-import type { BackendEnv } from "akanjs/base";
+import { type BackendEnv, getEnv } from "akanjs/base";
 import { AkanServer } from "akanjs/server";
 import type { Service } from "akanjs/service";
-import { SignalSandbox } from "akanjs/test";
 
 interface Database {
   getConnection: () => { prepare: (sql: string) => { all: () => Promise<{ name: string; file: string }[]> } };
@@ -96,15 +95,15 @@ export class SecondReplica {
   }
 
   static async serve() {
-    SignalSandbox.install();
-    const [{ lib: util }, { lib: shared, env }] = await Promise.all([
+    const [{ lib: util }, { lib: shared }] = await Promise.all([
       import("@libs/util/server"),
       import("@libs/shared/server"),
     ]);
     const { data, solid } = JSON.parse(process.env.REPLICA_FILES ?? "{}") as Record<"data" | "solid", string>;
     const pragmas = { journalMode: "WAL", synchronous: "NORMAL" } as const;
     const replicaEnv = {
-      ...SignalSandbox.envOf(env),
+      //? Never the env file: this process has no sandbox, and `getEnv()` holds no key of an outside service.
+      ...getEnv(),
       port: Number(process.env.PORT),
       database: { sqlite: { filePath: data, ...pragmas, foreignKeys: true } },
       solid: { filePath: solid, ...pragmas },
