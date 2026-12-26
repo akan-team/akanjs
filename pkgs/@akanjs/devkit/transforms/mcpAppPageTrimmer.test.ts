@@ -8,8 +8,12 @@ import { McpAppPageTrimmer } from "./mcpAppPageTrimmer";
 const makeTempRoot = tempDirs("akan-mcp-app-trim-");
 const trimmerPlugin = async (root: string, pagePaths: string[]) =>
   await createBarrelImportsPlugin(
-    { workspace: { workspaceRoot: root }, getTsConfig: async () => ({ compilerOptions: {} }) } as never,
-    { barrels: [], pipeAfter: McpAppPageTrimmer.pipe(pagePaths) },
+    {
+      workspace: { workspaceRoot: root },
+      getTsConfig: async () => ({ compilerOptions: {} }),
+      getConfig: async () => ({ barrelImports: [] }),
+    } as never,
+    { pipeAfter: McpAppPageTrimmer.pipe(pagePaths) },
   );
 
 describe("McpAppPageTrimmer", () => {

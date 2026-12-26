@@ -75,7 +75,7 @@ export class CsrArtifactBuilder {
       ...options,
       ...(this.#isSplit ? CsrChunks.bundleOptions : {}),
       ...(dictionaries ? { define: { ...options.define, ...CsrDictionaryFiles.define } } : {}),
-      plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(this.#app)],
+      plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(this.#app, this.#target)],
       entrypoints: htmlBasePaths.map((basePath) => this.#generatedPath(CsrArtifactBuilder.htmlFilename(basePath))),
       //? Bun names a chunk after its entry's path from the workspace, but of an entry held in memory after the whole path.
       ...(this.#isSplit ? {} : { files: generatedFiles }),
