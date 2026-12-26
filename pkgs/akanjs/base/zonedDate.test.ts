@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { deepObjectify } from "../common/objectify";
 import { zonedDateOf } from "./zonedDate";
 
 const own = process.env.TZ;
@@ -74,6 +75,12 @@ describe("zonedDateOf", () => {
     );
     expect([new Seoul(0).getHours(), new Seoul(at).getHours()]).toEqual([9, 0]);
     expect(Math.abs(new Seoul().getTime() - Date.now())).toBeLessThan(1000);
+  });
+
+  test("stays a date in the copy a form is opened with and sent by", () => {
+    const at = new (zonedDateOf("Asia/Seoul"))("2026-12-25T15:30:00.000Z");
+    expect(deepObjectify({ at }).at).toBe(at);
+    expect(deepObjectify<unknown>({ at }, { convertDate: "string" })).toEqual({ at: "2026-12-25T15:30:00.000Z" });
   });
 
   test("is the browser's own Date where it does not know the zone", () => {
