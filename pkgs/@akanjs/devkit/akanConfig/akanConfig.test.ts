@@ -772,6 +772,8 @@ describe("AkanAppConfig", () => {
       ...akanPackageJson.dependencies,
       ...akanPackageJson.peerDependencies,
     };
+    //? Of the majors a driver works in, the first: `akan start` prints it in a command, which `||` would split.
+    const ioredis = runtimeDependencies.ioredis.split(" || ")[0];
     const configOf = (database: { modes: ("single" | "multiple" | "cluster")[] }) =>
       new AkanAppConfig(app, [], packageJson, { database }, baseDevEnv);
     const dependenciesOf = (config: AkanAppConfig) => config.getProductionPackageJson().dependencies ?? {};
@@ -784,11 +786,11 @@ describe("AkanAppConfig", () => {
       expect(dependenciesOf(singleConfig)).not.toHaveProperty(driver);
     expect(dependenciesOf(multipleConfig)).toMatchObject({
       bullmq: runtimeDependencies.bullmq,
-      ioredis: runtimeDependencies.ioredis,
+      ioredis,
     });
     expect(dependenciesOf(clusterConfig)).toMatchObject({
       bullmq: runtimeDependencies.bullmq,
-      ioredis: runtimeDependencies.ioredis,
+      ioredis,
       postgres: runtimeDependencies.postgres,
     });
     // Redis replaced protobuf on the wire, so it ships with no mode.

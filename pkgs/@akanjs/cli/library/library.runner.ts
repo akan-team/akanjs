@@ -24,6 +24,8 @@ export interface LibraryUpdate extends LibUpdateResult {
 
 export class LibraryRunner extends runner("library") {
   static readonly libraryRepository = "https://github.com/akan-team/akanjs.git";
+  /** The libraries in `libs/` of that repository, which a name is held against before it is fetched. */
+  static readonly libraries: readonly string[] = ["shared", "util"];
   static readonly #cloneDir = "node_modules/.akan/akanjs";
   readonly #clones = new Map<string, LibSourceOrigin>();
   async createLibrary(libName: string, workspace: Workspace) {
@@ -89,11 +91,16 @@ export class LibraryRunner extends runner("library") {
       cloned && (await workspace.exists(LibraryRunner.#cloneDir)) ? cloned : await this.#cloneRepository(workspace);
     this.#clones.set(workspace.workspaceRoot, source);
     const dir = `${LibraryRunner.#cloneDir}/libs/${libName}`;
-    if (!(await workspace.exists(`${dir}/package.json`))) {
-      const names = (await workspace.readdir(`${LibraryRunner.#cloneDir}/libs`)).join(" and ");
-      throw new Error(`Akan.js has no library ${JSON.stringify(libName)}; it has ${names}.`);
-    }
+    if (!(await workspace.exists(`${dir}/package.json`)))
+      throw LibraryRunner.#unknown(libName, await workspace.readdir(`${LibraryRunner.#cloneDir}/libs`));
     return { dir, ...source };
+  }
+
+  static #unknown(libName: string, names: readonly string[]) {
+    return new CliError(
+      "unknownTarget",
+      `Akan.js has no library ${JSON.stringify(libName)}; it has ${names.join(" and ")}.`,
+    );
   }
 
   static #isFromAkan({ origin }: LibSourceStamp) {
@@ -151,10 +158,12 @@ export class LibraryRunner extends runner("library") {
 
   // Re-runnable: the library becomes the release's, and what is in `env/` (the installer's own values) is kept.
   async installLibrary(workspace: Workspace, libName: string, { overwrite = false }: { overwrite?: boolean } = {}) {
+    const installed = await this.#installedLibrary(workspace, libName);
+    if (!installed && !LibraryRunner.libraries.includes(libName))
+      throw LibraryRunner.#unknown(libName, LibraryRunner.libraries);
     if (overwrite) await this.#refuseUncommitted(workspace, `libs/${libName}`);
     else await this.#refuseOwnEdits(workspace, libName);
-    const { dir, ...origin } =
-      (await this.#installedLibrary(workspace, libName)) ?? (await this.#repositoryLibrary(workspace, libName));
+    const { dir, ...origin } = installed ?? (await this.#repositoryLibrary(workspace, libName));
     const lib = LibExecutor.from(workspace, libName);
     const { removed, kept } = await this.#replaceFiles(lib, dir);
     const testingEnv = `libs/${libName}/env/env.server.testing.ts`;

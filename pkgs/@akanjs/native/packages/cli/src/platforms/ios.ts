@@ -137,8 +137,14 @@ function shellJson(ctx: BuildContext): Record<string, unknown> {
   };
 }
 
-export async function buildIos(ctx: BuildContext): Promise<string> {
+/** The folder of an Xcode SDK, which is also what tells that this computer can build for iOS. */
+export async function iosSdk(platformName: string): Promise<string> {
   if (process.platform !== "darwin") throw new CliError("iOS apps can only be built on macOS");
+  return (await execOrThrow(["xcrun", "--sdk", platformName, "--show-sdk-path"], { echo: false })).stdout.trim();
+}
+
+export async function buildIos(ctx: BuildContext): Promise<string> {
+  await iosSdk(ctx.ios?.device ? "iphoneos" : "iphonesimulator");
   // O1-2: an iPhone build is its own target (iphoneos SDK, signed), next to the simulator's.
   const device = ctx.ios?.device === true;
   if (!device) ctx.project = withoutLacking(ctx.project);
@@ -295,7 +301,7 @@ async function compileShell(
     generated,
   });
   if (clashes.length) throw new CliError(`names clash in the iOS app:\n  - ${clashes.join("\n  - ")}`);
-  const sdk = (await execOrThrow(["xcrun", "--sdk", platformName, "--show-sdk-path"], { echo: false })).stdout.trim();
+  const sdk = await iosSdk(platformName);
   const target = targetOf(device);
   const flags = [
     "-target",
@@ -731,7 +737,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
     writeFileSync(join(dir, "AkanNativeGeneratedPlugins.swift"), swiftRegistry(plugins));
     writeFileSync(join(dir, "AkanNativeVectorData.swift"), swiftVectorData(false));
     const bindings = writePluginBindings(plugins, "ios", join(dir, "spec"), appDir);
-    const sdk = (await execOrThrow(["xcrun", "--sdk", platformName, "--show-sdk-path"], { echo: false })).stdout.trim();
+    const sdk = await iosSdk(platformName);
     const compile = (module: string, args: string[]) =>
       exec(
         [

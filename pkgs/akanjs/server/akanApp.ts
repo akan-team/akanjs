@@ -23,6 +23,7 @@ import { AppTimeZone } from "./lifecycle/appTimeZone";
 import { EnvProfile } from "./lifecycle/envProfile";
 import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
+import { ProcessExit } from "./lifecycle/processExit";
 import { SecretEnv } from "./lifecycle/secretEnv";
 import { AppInfo } from "./ops/appInfo";
 import type { OpsHost } from "./ops/opsCommand";
@@ -170,13 +171,12 @@ export class AkanApp {
     try {
       this.#listen();
     } catch (error) {
-      if (isPortInUseError(error)) {
-        const message = `Port ${this.#config.port} is already in use — another \`akan start\` or an orphaned gateway may still be running (try: lsof -ti :${this.#config.port}).`;
-        this.logger.error(message);
-        this.#host.reportBackendBuildStatus({ ok: false, message });
-      }
+      const isTaken = isPortInUseError(error);
+      if (isTaken) this.#host.reportBackendBuildStatus({ ok: false, message: this.#tellPortTaken() });
       await this.stop("listen-failed");
-      throw error;
+      if (!isTaken) throw error;
+      ProcessExit.with(1);
+      return;
     }
     this.#snapshotTimer = setInterval(() => this.#rooms.requestRoomSnapshots(), 30_000);
     this.#healthTimer = setInterval(() => this.#supervisor.checkHealth(), GatewayConfig.healthPingMs);
@@ -208,8 +208,26 @@ export class AkanApp {
     const server = mod.server ?? mod.app;
     if (!server?.start) throw new AkanError("invalidArtifact", "server.ts must export server or app with start()");
     await mod.migrations?.beforeServing?.(server);
-    await server.start({ listen: true });
+    try {
+      await server.start({ listen: true });
+    } catch (error) {
+      //? By its port: a service of the app may find one of its own taken.
+      if (!isPortInUseError(error) || (error as { port?: unknown }).port !== this.#config.port) throw error;
+      this.#tellPortTaken();
+      ProcessExit.with(1);
+      return;
+    }
     void mod.migrations?.tellPending?.(server);
+  }
+
+  //? Told in a line and the process ended: Bun prints an error that is thrown on with the minified code around it.
+  #tellPortTaken() {
+    const { port } = this.#config;
+    const message = isDevHosted()
+      ? `Port ${port} is already in use — another \`akan start\` or an orphaned gateway may still be running (try: lsof -ti :${port}).`
+      : `Port ${port} is already in use, so this server did not start. Stop what listens on it (try: lsof -ti :${port}), or set PORT to another.`;
+    this.logger.error(message);
+    return message;
   }
 
   async stop(signal = "SIGTERM") {
