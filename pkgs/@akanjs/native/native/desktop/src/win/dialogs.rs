@@ -52,7 +52,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
   WM_APP, WM_GETFONT, WM_INITDIALOG, WM_NEXTDLGCTL, WM_SETFONT, WM_TIMER, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
 
-use crate::dialog_args::{alert_answer, mime_answer, open_answer, save_answer, strings, Alert, TestAnswers, CANCELLED};
+use crate::dialog_args::{alert_answer, mime_answer, open_answer, save_answer, strings, Alert, Alerts, TestAnswers, CANCELLED};
 use crate::json::{self, V};
 
 /// Handles `panel.open`, `panel.save`, `panel.mime` and `alert.show`. false: another op (also
@@ -68,15 +68,11 @@ pub fn async_op(id: u64, json: &str, windows: &crate::Windows) -> bool {
     // dialog's own thread; its answer reaches a call nobody waits for.
     Some("alert.dismiss") => {
       let tag = cmd.get("tag").and_then(|v| v.as_str()).unwrap_or("");
-      let open = OPEN_DIALOGS.lock().unwrap().remove(tag);
-      if let Some((hwnd, how)) = open {
-        let hwnd = HWND(hwnd as *mut c_void);
-        let _ = match how {
-          Dismiss::Click(button) => unsafe { PostMessageW(Some(hwnd), TDM_CLICK_BUTTON.0 as u32, WPARAM(button as usize), LPARAM(0)) },
-          Dismiss::Form => unsafe { PostMessageW(Some(hwnd), WM_DISMISS, WPARAM(0), LPARAM(0)) },
-        };
+      let (dismissed, open) = ALERTS.lock().unwrap().dismiss(tag);
+      if let Some(open) = open {
+        end(open);
       }
-      crate::reply(id, Ok(format!(r#"{{"dismissed":{}}}"#, open.is_some())));
+      crate::reply(id, Ok(format!(r#"{{"dismissed":{dismissed}}}"#)));
     }
     Some(op @ ("panel.open" | "panel.save" | "alert.show")) => {
       if let Err(e) = show(id, op, &cmd, windows) {
@@ -96,8 +92,24 @@ enum Dismiss {
   Form,
 }
 
-/// Alerts on screen by tag: the dialog window (an isize: HWND is not Send) and how to end it.
-static OPEN_DIALOGS: LazyLock<Mutex<HashMap<String, (isize, Dismiss)>>> = LazyLock::new(Default::default);
+/// An alert's window (an isize: HWND is not Send) and how to end it.
+type OpenAlert = (isize, Dismiss);
+static ALERTS: LazyLock<Mutex<Alerts<OpenAlert>>> = LazyLock::new(Default::default);
+
+fn end((hwnd, how): OpenAlert) {
+  let hwnd = HWND(hwnd as *mut c_void);
+  let _ = match how {
+    Dismiss::Click(button) => unsafe { PostMessageW(Some(hwnd), TDM_CLICK_BUTTON.0 as u32, WPARAM(button as usize), LPARAM(0)) },
+    Dismiss::Form => unsafe { PostMessageW(Some(hwnd), WM_DISMISS, WPARAM(0), LPARAM(0)) },
+  };
+}
+
+fn opened(tag: &str, hwnd: HWND, how: Dismiss) {
+  let unwanted = ALERTS.lock().unwrap().opened(tag, (hwnd.0 as isize, how));
+  if let Some(unwanted) = unwanted {
+    end(unwanted);
+  }
+}
 
 /// Ends our own form without an answer (-1).
 const WM_DISMISS: u32 = WM_APP + 1;
@@ -127,11 +139,24 @@ fn show(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Stri
       types: strings(cmd.get("types")),
     },
   };
+  let tag = match &job {
+    Job::Alert { alert, .. } => alert.tag.clone(),
+    _ => None,
+  };
+  if let Some(tag) = &tag {
+    ALERTS.lock().unwrap().coming(tag);
+  }
   let owner = win.window.hwnd(); // an isize: HWND is not Send
   let test = TestAnswers::get(windows.shell.devtools);
   std::thread::Builder::new()
     .name("akan-native dialog".into())
-    .spawn(move || crate::reply(id, dialog_thread(HWND(owner as *mut c_void), test, job)))
+    .spawn(move || {
+      let answer = dialog_thread(HWND(owner as *mut c_void), test, job);
+      if let Some(tag) = &tag {
+        ALERTS.lock().unwrap().ended(tag);
+      }
+      crate::reply(id, answer);
+    })
     .map(drop)
     .map_err(|e| format!("INTERNAL: cannot start the dialog thread: {e}"))
 }
@@ -143,10 +168,16 @@ fn dialog_thread(owner: HWND, test: Option<&'static TestAnswers>, job: Job) -> R
     let controls = CommonControls::activate();
     match job {
       Job::Alert { alert, caption } => {
-        let task_dialog = controls.as_ref().and_then(|_| task_dialog_fn());
-        let answer = match task_dialog {
-          Some(f) if alert.input.is_none() => task_alert(f, owner, &caption, &alert, test),
-          _ => form(owner, &caption, &alert, test),
+        let task_dialog = controls.as_ref().filter(|_| alert.input.is_none()).and_then(|_| task_dialog_fn());
+        let shown = task_dialog.map(|f| task_alert(f, owner, &caption, &alert, test));
+        let answer = match shown {
+          Some(Ok(answer)) => Ok(answer),
+          Some(Err(TaskFailure { error, was_shown: true })) => Err(error),
+          Some(Err(TaskFailure { error, was_shown: false })) => {
+            log!("dialogs: {error}; the alert is drawn without it");
+            form(owner, &caption, &alert, test)
+          }
+          None => form(owner, &caption, &alert, test),
         };
         answer.map(|(button, text)| alert_answer(button, text.as_deref()))
       }
@@ -247,9 +278,16 @@ struct TestClick {
   done: bool,
 }
 
+/// TaskDialogIndirect answers an error now and then before it has shown anything (0x800403E9 on a busy machine).
+struct TaskFailure {
+  error: String,
+  was_shown: bool,
+}
+
 /// What the TaskDialog callback needs: the tag to file the dialog under, and the test's click.
 struct TaskCallback {
   tag: Option<String>,
+  was_shown: bool,
   /// The button `alert.dismiss` clicks: the cancel button, else the first.
   dismiss: i32,
   click: Option<TestClick>,
@@ -259,7 +297,7 @@ struct TaskCallback {
 /// it (NSAlert's messageText / informativeText), the buttons in their order with the first one as
 /// the default. Escape and the close button answer with the cancel button; without one the dialog
 /// cannot be cancelled. No destructive style: TaskDialog has none.
-fn task_alert(f: TaskDialogIndirect, owner: HWND, caption: &str, a: &Alert, test: Option<&'static TestAnswers>) -> Result<(isize, Option<String>), String> {
+fn task_alert(f: TaskDialogIndirect, owner: HWND, caption: &str, a: &Alert, test: Option<&'static TestAnswers>) -> Result<(isize, Option<String>), TaskFailure> {
   let (main, content) = a.lines();
   let (caption, main_w, content_w) = (HSTRING::from(caption), HSTRING::from(main), HSTRING::from(content));
   let labels: Vec<HSTRING> = a.buttons.iter().map(|(label, _)| HSTRING::from(label.as_str())).collect();
@@ -290,16 +328,13 @@ fn task_alert(f: TaskDialogIndirect, owner: HWND, caption: &str, a: &Alert, test
     // TDN_TIMER comes about every 200 ms with the time since the dialog was created.
     flags |= TDF_CALLBACK_TIMER;
   }
-  let mut callback = TaskCallback { tag: a.tag.clone(), dismiss: BUTTON_ID + cancel.unwrap_or(0) as i32, click };
+  let mut callback = TaskCallback { tag: a.tag.clone(), was_shown: false, dismiss: BUTTON_ID + cancel.unwrap_or(0) as i32, click };
   config.pfCallback = Some(task_callback);
   config.lpCallbackData = &mut callback as *mut TaskCallback as isize;
   config.dwFlags = flags;
   let mut pressed = 0;
-  let shown = unsafe { f(&config, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut()) }.ok().map_err(internal("TaskDialogIndirect"));
-  if let Some(tag) = &callback.tag {
-    OPEN_DIALOGS.lock().unwrap().remove(tag);
-  }
-  shown?;
+  let shown = unsafe { f(&config, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut()) }.ok();
+  shown.map_err(|e| TaskFailure { error: internal("TaskDialogIndirect")(e), was_shown: callback.was_shown })?;
   if let Some(answer) = callback.click.and_then(|c| c.answer) {
     return Ok((answer, None));
   }
@@ -313,12 +348,13 @@ fn task_alert(f: TaskDialogIndirect, owner: HWND, caption: &str, a: &Alert, test
 unsafe extern "system" fn task_callback(hwnd: HWND, msg: TASKDIALOG_NOTIFICATIONS, wparam: WPARAM, _: LPARAM, data: isize) -> HRESULT {
   let callback = unsafe { &mut *(data as *mut TaskCallback) };
   if msg == TDN_CREATED {
+    callback.was_shown = true;
     if let Some(tag) = &callback.tag {
-      OPEN_DIALOGS.lock().unwrap().insert(tag.clone(), (hwnd.0 as isize, Dismiss::Click(callback.dismiss)));
+      opened(tag, hwnd, Dismiss::Click(callback.dismiss));
     }
   } else if msg == TDN_DESTROYED {
     if let Some(tag) = &callback.tag {
-      OPEN_DIALOGS.lock().unwrap().remove(tag);
+      ALERTS.lock().unwrap().ended(tag);
     }
   } else if msg == TDN_TIMER {
     if let Some(click) = &mut callback.click {
@@ -381,7 +417,7 @@ unsafe extern "system" fn form_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
       let form = &mut *(lparam.0 as *mut Form);
       form.layout(hwnd);
       if let Some(tag) = &form.alert.tag {
-        OPEN_DIALOGS.lock().unwrap().insert(tag.clone(), (hwnd.0 as isize, Dismiss::Form));
+        opened(tag, hwnd, Dismiss::Form);
       }
       if let Some(t) = form.test {
         SetTimer(Some(hwnd), TEST_TIMER, t.delay_ms(), None);
@@ -424,7 +460,7 @@ unsafe extern "system" fn form_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
           let _ = DeleteObject(bold.into());
         }
         if let Some(tag) = &form.alert.tag {
-          OPEN_DIALOGS.lock().unwrap().remove(tag);
+          ALERTS.lock().unwrap().ended(tag);
         }
         0
       }
