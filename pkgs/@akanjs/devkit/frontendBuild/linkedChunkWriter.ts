@@ -29,6 +29,8 @@ export interface LinkedChunkWriterInput {
   home: ReadonlyMap<string, ChunkHome>;
   /** Every file Bun wrote: none of them may be named by the code once it is written. */
   builtFiles: readonly string[];
+  /** The id an `import()` of each built file asks for its texts by; a file left out has none of its own. */
+  lateTexts: ReadonlyMap<string, string>;
 }
 
 export interface WrittenChunks {
@@ -88,7 +90,7 @@ export class LinkedChunkWriter {
     const texts = chunks.map((chunk) => {
       const linkTo = (key: string) => BundledChunk.specifier(fileOf(chunk.key), fileOf(key));
       const late = [...new Set(chunk.lazy.map((built) => this.#homeOf(built)))];
-      const { code, hasLate, unused } = this.#relink(chunk, linkTo);
+      const { code, hasLate, hasTexts, unused } = this.#relink(chunk, linkTo);
       const imports = importsOf.get(chunk.key) ?? new Map<string, ChunkBinding[]>();
       const loaded = new Set<string>();
       const head: string[] = [];
@@ -98,7 +100,9 @@ export class LinkedChunkWriter {
         for (const next of closureOf(key)) loaded.add(next);
       }
       if (hasLate)
-        head.push(LateImports.head({ late, closureOf, outsideOf, loaded: closureOf(chunk.key), urlOf: linkTo }));
+        head.push(
+          LateImports.head({ late, hasTexts, closureOf, outsideOf, loaded: closureOf(chunk.key), urlOf: linkTo }),
+        );
       return [...head, code].filter(Boolean).join("\n").concat("\n", BundledChunk.exportOf(chunk.exports), "\n");
     });
     const names = ChunkNames.of(texts);
@@ -129,17 +133,21 @@ export class LinkedChunkWriter {
   /** The code with each `import()` of a lazy chunk loading it from where it is linked. */
   #relink(chunk: LinkedChunk, linkTo: (key: string) => string): ReturnType<typeof LateImports.write> {
     let code = chunk.code;
-    const links = new Set<string>();
+    const links = new Map<string, string | undefined>();
     for (const lazy of chunk.lazy) {
       const url = linkTo(this.#homeOf(lazy));
       const id = lazy.match(/([^/\\-]+)\.js$/)?.[1] ?? "";
-      links.add(url);
+      links.set(url, this.#input.lateTexts.get(lazy));
       const built = new RegExp(`\\bimport\\(\\s*"[^"\\n]*\\b${id}\\.js"\\s*\\)`, "g");
       code = code.replace(built, () => `import(${JSON.stringify(url)})`);
     }
     const stale = [...code.matchAll(/\bimport\(\s*"(\.[^"\n]*\.js)"/g)].find(([, url = ""]) => this.#isBuilt(url));
     if (stale) throw new Error(`[ClientChunkLinker] ${chunk.key} still loads ${stale[1]}, which is not written`);
-    return LateImports.write(code, (file) => links.has(file));
+    return LateImports.write(
+      code,
+      (file) => links.has(file),
+      (file) => links.get(file),
+    );
   }
 
   #isBuilt(url: string): boolean {

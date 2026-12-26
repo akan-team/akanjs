@@ -4,6 +4,7 @@ import type { ReactDOMAttributes } from "@use-gesture/react/dist/declarations/sr
 import type { PromiseOrObject } from "akanjs/base";
 import { type ForwardRefExoticComponent, type ReactNode, type RefObject, useContext } from "react";
 import type { TailwindBreakpoint } from "./frameConfig";
+import type { PageNotices } from "./pageNotices";
 import type { RouteDefinition } from "./route/RouteDefinition";
 import type { RouterInstance } from "./router";
 import { sharedContext } from "./sharedContext";
@@ -272,6 +273,7 @@ export interface LayoutModule {
   theme?: string;
   reconnect?: boolean;
   wsConnect?: boolean;
+  notices?: PageNotices;
   layoutStyle?: "mobile" | "web";
   viewport?: RouteViewport;
   Loading?: LayoutLoadingRender;

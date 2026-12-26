@@ -178,6 +178,12 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "앱의 새 버전이 설치되었습니다. 앱을 다시 시작하면 사용할 수 있습니다.",
     ],
     restartApp: ["Restart", "다시 시작"],
+    newVersion: ["A new version is available.", "새 버전이 있습니다."],
+    refreshClears: ["Refreshing may clear unsaved changes.", "새로고침하면 저장하지 않은 내용은 사라질 수 있습니다."],
+    lineLost: [
+      "Slow or lost connection. This page continues once you're back online.",
+      "연결이 느리거나 끊겼습니다. 연결되면 저절로 이어집니다.",
+    ],
     pageNotFound: ["This page does not exist.", "없는 화면입니다."],
     goBack: ["Go back", "돌아가기"],
     unauthorized: ["Unauthorized", "권한 없음"],

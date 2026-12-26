@@ -90,6 +90,7 @@ describe("rscClient page an uncaught error emptied because a script did not arri
   test("waits while the server is away and reloads once it serves the script again", async () => {
     failure = new TypeError(`Failed to fetch dynamically imported module: ${late}`);
     answers = [502, "unanswered", 200];
+    globalThis.__AKAN_ASK_RELOAD__ = () => true;
 
     await open("/blank");
     await until(() => probes.length >= 2, 6_000);

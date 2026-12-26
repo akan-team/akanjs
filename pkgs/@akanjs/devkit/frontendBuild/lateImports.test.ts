@@ -9,6 +9,19 @@ const late = '__akanLate("./x.js",()=>import("./x.js"))';
 const bun = '(o("x"),import("./x.js"))';
 
 describe("LateImports.write", () => {
+  test("the call for a file that brings its texts asks for them beside its files, wherever the import() stands", () => {
+    const textsOf = (file: string) => (file === "./x.js" ? "xTexts" : undefined);
+    const written = (code: string) => LateImports.write(code, () => true, textsOf);
+    const withTexts = '__akanLate("./x.js",()=>import("./x.js"),globalThis.__AKAN_LATE_TEXTS__?.("xTexts"))';
+    expect(written(`let a=await${bun};`)).toMatchObject({ code: `let a=await(${withTexts});`, hasTexts: true });
+    expect(written(`f${bun}`).code).toBe(`f(o("x"),${withTexts})`);
+    expect(written('import("./x.js")').code).toBe(withTexts);
+    expect(written('import("./y.js")')).toMatchObject({
+      code: '__akanLate("./y.js",()=>import("./y.js"))',
+      hasTexts: false,
+    });
+  });
+
   test.each([
     [`let a=await${bun};`, `let a=await(${late});`],
     [`let a=await ${bun};`, `let a=await ${late};`],

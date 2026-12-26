@@ -1,4 +1,5 @@
 import { AkanError } from "akanjs/base";
+import { ClientRuntimeError } from "./clientRuntimeError";
 import { isAskedFor } from "./lateFiles";
 
 //? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
@@ -6,8 +7,21 @@ import { isAskedFor } from "./lateFiles";
 const namedFetchFailure =
   /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module): \S+$/;
 export const unnamedFetchFailure = "Importing a module script failed.";
-//? A CSR document under a host's path loads its scripts from under that path.
-const builtScriptPath = /\/_akan\/(?:client|csr)\//;
+//? A CSR document under a host's path loads its scripts from under that path. The one data file is every text of a
+//? locale, which a part opened late waits for as it does for its code (`lateTexts`).
+const builtScriptPath = /\/_akan\/(?:(?:client|csr)\/|dict\/[^/]+\.json$)/;
+/**
+ * A file read by `fetch` that is gone, worded as Chromium words a gone module: the page loads anew for it. Every build has
+ * it at one address, so `missedBy`, what this build alone names, is what tells the reload of one deploy from the next's.
+ */
+export const goneTextsError = (url: string, missedBy = ""): ClientRuntimeError =>
+  Object.assign(
+    new ClientRuntimeError(
+      "dictionaryNotFound",
+      `Failed to fetch dynamically imported module: ${new URL(url, window.location.href).href}`,
+    ),
+    { missedBy },
+  );
 export const ownScriptUrlOf = (href: string): URL | null => {
   try {
     const url = new URL(href);
@@ -120,7 +134,7 @@ export const servedAgain = async (urlsOf: () => string[], turnsBefore = 0, isGon
 //? Per tab and synchronous, which akanjs/client `storage` (localStorage, async) is not; unrecorded, it never reloads.
 const chunkReloadsKey = "akan.rsc.chunkReloads";
 const claimedChunkReloads = (): string[] => JSON.parse(sessionStorage.getItem(chunkReloadsKey) ?? "[]") as string[];
-const isChunkReloadClaimed = (chunkId: string): boolean => {
+export const isChunkReloadClaimed = (chunkId: string): boolean => {
   try {
     return claimedChunkReloads().includes(chunkId);
   } catch {
@@ -152,8 +166,8 @@ const unclaimedGoneKey = (urls: string[], keyOf: (url: string) => string): Promi
   });
 //? The reload list alone cannot stop a 404 a reload does not fix: each load would claim the next chunk, and past 32
 //? the first again. That loop stays on the path the reload loaded, which a refresh or a shallow update keeps, so after
-//? any reload, the user's or `Reconnect`'s too, only a page navigation to another path probes again.
-const onReloadedPath = () =>
+//? any reload, the user's or `Reconnect`'s too, a page there only asks, and one on another path loads itself again.
+export const onReloadedPath = () =>
   window.location.pathname === loadedPathname &&
   (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
 //? A document navigation the router never sees (a plain link, a form post, `location.assign`) fires one of these; they
@@ -162,9 +176,9 @@ const unloadEvents = ["beforeunload", "pagehide"] as const;
 export const namedChunkOf = (message: string): string | null =>
   namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 
-/** What an `import()` fails with, whether the browser says it or `lateFiles.ts`. */
+/** What an `import()` fails with, whether the browser says it, or `lateFiles.ts` or `lateTexts.ts`. */
 export const isImportError = (error: unknown): error is Error =>
-  error instanceof TypeError || AkanError.is(error, "scriptNotLoaded");
+  error instanceof TypeError || AkanError.is(error, "scriptNotLoaded", "dictionaryNotFound");
 
 /** Whether a failure reads as a script's failed fetch, wherever the script lies. */
 export const isFailedScript = (error: unknown): error is Error =>
@@ -175,28 +189,31 @@ export const isFailedScript = (error: unknown): error is Error =>
 export const lostChunkOf = (error: unknown): string | null =>
   isFailedScript(error) && error.message.startsWith("Failed to fetch ") ? namedChunkOf(error.message) : null;
 
+/** Whether a failure reads as the failed fetch of a file of this build, on any page. */
+export const isOwnFetchFailure = (error: unknown): error is Error =>
+  isImportError(error) && navigator.onLine && (!!namedChunkOf(error.message) || error.message === unnamedFetchFailure);
+
 /** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
-export const mayBeGoneChunk = (error: unknown): error is Error =>
-  isImportError(error) &&
-  navigator.onLine &&
-  (!!namedChunkOf(error.message) || error.message === unnamedFetchFailure) &&
-  !onReloadedPath();
+export const mayBeGoneChunk = (error: unknown): error is Error => isOwnFetchFailure(error) && !onReloadedPath();
 
 //? Only a 404 says this origin no longer serves the chunk; a network failure, a blocked request or a 5xx can pass. A
 //? named chunk that is served can import a gone one statically, which only the page's failed fetches name.
 /** What `claimChunkReload` counts the gone script behind `error` by; null for any other failure, or once claimed. */
 export const goneChunkKeyOf = async (error: unknown): Promise<string | null> => {
-  if (!mayBeGoneChunk(error)) return null;
+  if (!isOwnFetchFailure(error) || (onReloadedPath() && !globalThis.__AKAN_ASK_RELOAD__)) return null;
   const { message } = error;
   const named = namedChunkOf(message);
+  const namedKey = `import() ${message}${"missedBy" in error && error.missedBy ? ` for ${error.missedBy}` : ""}`;
+  //? Said by the late part that asked already: another server of a deploy in turns may answer that the file is there.
+  if (named && "isGone" in error) return error.isGone && !isChunkReloadClaimed(namedKey) ? namedKey : null;
   let unloading = false;
   const unload = () => {
     unloading = true;
   };
   for (const type of unloadEvents) window.addEventListener(type, unload);
   const key =
-    (await unclaimedGoneKey(named ? [named] : [], () => `import() ${message}`)) ??
-    (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `import() ${message} ${gone}`));
+    (await unclaimedGoneKey(named ? [named] : [], () => namedKey)) ??
+    (await unclaimedGoneKey(fallbackChunksFor(named), (gone) => `${namedKey} ${gone}`));
   for (const type of unloadEvents) window.removeEventListener(type, unload);
   return key && !unloading ? key : null;
 };

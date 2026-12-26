@@ -4,7 +4,7 @@ import { OwnCall } from "../../signal/ownCall";
 import { RequestTrace } from "../../signal/requestTrace";
 import { isTraceEnabled } from "../../signal/trace";
 import { adoptProxyTrace, AKAN_CHILD_HOST, makeAkanChildProxyHeaders, type ProxyClientPeer } from "../akanAppHeaders";
-import { type AssetHeaderOptions, assetHeaders, missingAssetResponse } from "../assetHeaders";
+import { type AssetHeaderOptions, assetHeaders, builtFileCacheControl, missingAssetResponse } from "../assetHeaders";
 import { compressResponse, compressStreamResponse, encodedFileResponse } from "../contentEncoding";
 import { ArrivingBody } from "../routing/arrivingBody";
 import { followedBody } from "../routing/followedBody";
@@ -94,7 +94,7 @@ export class GatewayHttpProxy {
     const contentType = file.type || artifact.type;
     return this.#fileResponse(req, filePath, {
       contentType,
-      cacheControl: "public, max-age=31536000, immutable",
+      cacheControl: builtFileCacheControl(url.pathname),
       anyOrigin: "anyOrigin" in artifact || contentType.startsWith("font/"),
     });
   }
