@@ -14,7 +14,8 @@ Sends push notifications per user and keeps the ones an administrator wrote.
   device gets the last person's notifications.
 - `push()` makes no Notification document; those are kept for what an administrator writes (`sendPushNotification`). It writes
   one `pushLog` row for each recipient instead, before the settings are judged, so somebody who muted pushes or has no device
-  can still read what they were told. The rows are deleted after 30 days. A caller whose own row is already the record passes
+  can still read what they were told. The rows are deleted after 30 days, a departed member's with `leave.purgeAfterDays` if
+  that is sooner. A caller whose own row is already the record passes
   `isRecorded: false`.
 - A push of the level `advertise` goes to those `UserService.pickAdvertisable` names alone. It names everybody; an app that
   records consent to advertising overrides it.

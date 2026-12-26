@@ -52,6 +52,7 @@ interface SessionIssueOption extends AccessLifetimeOption {
 export class UserService extends serve(db.user, ({ use, service }) => ({
   adminService: service<srv.AdminService>(),
   fileService: service<srv.FileService>(),
+  pushLogService: service<srv.PushLogService>(),
   securityService: service<srv.util.SecurityService>(),
   settingService: service<srv.SettingService>(),
   summaryService: service<srv.SummaryService>(),
@@ -270,7 +271,9 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       erasePictures: async (fileIds, userId) => await this.erasePictures(fileIds, userId),
       revokeApple: async (userId, appleRefreshToken) => await this.revokeAppleSignin(userId, appleRefreshToken),
     });
-    const purgedNum = await departed.purgeRemovedBefore(dayjs().subtract(purgeAfterDays, "day"));
+    const leftBefore = dayjs().subtract(purgeAfterDays, "day");
+    await this.pushLogService.purgeRemovedBefore(leftBefore);
+    const purgedNum = await departed.purgeRemovedBefore(leftBefore);
     if (emptiedNum || purgedNum)
       this.logger.info(`Emptied ${emptiedNum} rows of members who left, and purged ${purgedNum}`);
     if (keptPictures.length)
