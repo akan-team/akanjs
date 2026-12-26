@@ -1,6 +1,7 @@
 "use client";
 import { RichUrl } from "@libs/shared/common";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { resolveServerUrl } from "akanjs/client";
+import ReactMarkdown, { type Components, defaultUrlTransform, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const components: Components = {
@@ -16,6 +17,11 @@ const components: Components = {
     ),
 };
 
+const addressOf: UrlTransform = (url, key) => {
+  const address = defaultUrlTransform(url);
+  return key === "src" ? resolveServerUrl(address) : address;
+};
+
 interface MarkdownBodyProps {
   children: string;
 }
@@ -23,7 +29,7 @@ interface MarkdownBodyProps {
  *  HTML is not rendered — no XSS surface. Use `Editor.RichContent` for stored rich-text documents instead. */
 export default function MarkdownBody({ children }: MarkdownBodyProps) {
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={addressOf}>
       {children}
     </ReactMarkdown>
   );
