@@ -1,19 +1,21 @@
 // Pinned Maven libraries for the opt-in Android modules (akanjs readiness O8): Firebase Messaging for
 // the push plugin, Play Billing for iap. No Gradle and no resolver at build time: the closures are
 // resolved once and written to native/android/maven.lock.json (docs/research/android-aar-closure.md);
-// a build downloads what its closure lists, checks every file's SHA-256, and unpacks the AARs into a
-// cache the Android builder links from (android.ts).
-// A plugin asks for a library with android.maven (root coordinates); the lock holds one closure per
-// root set an app can have (FCM, Billing, both, FCM with an app plugin's ML Kit document scanner), so
-// versions never depend on the order of plugins.
+// a build downloads what its closure lists, checks every file's SHA-256 at each use (pinned-files.ts),
+// and unpacks the AARs into a cache the Android builder links from (android.ts).
+// A plugin asks for a library with android.maven (root coordinates); this lock holds one closure per
+// root set of akanjs's own (FCM, Billing, both, FCM with an app plugin's ML Kit document scanner), so
+// versions never depend on the order of plugins. Any other set is in the app's own lock (native-lock.ts).
 
-import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { readZip } from "./apk.ts";
+import { atMost } from "./at-most.ts";
 import { CliError, dim, log } from "./log.ts";
+import { type PinnedFile, pinnedFile, pinnedPath, syncUnpacked } from "./pinned-files.ts";
+import { checkRules } from "./r8.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
 export const MAVEN_LOCK = join(PACKAGE_ROOT, "native", "android", "maven.lock.json");
@@ -69,32 +71,25 @@ export function closureFor(lock: MavenLock, roots: string[]): { name: string; ar
   };
 }
 
-export function mavenCache(env: Record<string, string | undefined> = process.env): string {
-  return join(env.AKAN_NATIVE_HOME || join(homedir(), ".akan", "native"), "maven");
-}
+const cacheOf = (kind: string, env: Record<string, string | undefined>) =>
+  join(env.AKAN_NATIVE_HOME || join(homedir(), ".akan", "native"), kind);
+export const mavenCache = (env: Record<string, string | undefined> = process.env) => cacheOf("maven", env);
+export const iosCache = (env: Record<string, string | undefined> = process.env) => cacheOf("ios", env);
 
-/** The artifact's file in the cache, downloaded and checked first when needed. */
+export const pinned = (a: Pick<MavenArtifact, "coordinate" | "url" | "sha256" | "packaging">): PinnedFile => {
+  const [group = "", name = "", version = ""] = a.coordinate.split(":");
+  const fileName = `${name}-${version}.${a.packaging}`;
+  const earlier = join(...group.split("."), name, version, fileName);
+  return { label: a.coordinate, fileName, url: a.url, sha256: a.sha256, earlier };
+};
+
+/** The artifact's file in the cache, downloaded when it is missing and checked either way. */
 export async function fetchArtifact(
   a: MavenArtifact,
   cache = mavenCache(),
   fetcher: typeof fetch = fetch,
 ): Promise<string> {
-  const [group, name, version] = a.coordinate.split(":");
-  const file = join(cache, "files", ...group!.split("."), name!, version!, `${name}-${version}.${a.packaging}`);
-  if (existsSync(file)) return file;
-  const res = await fetcher(a.url);
-  if (!res.ok) throw new CliError(`download failed: HTTP ${res.status} for ${a.url}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const sha = createHash("sha256").update(bytes).digest("hex");
-  if (sha !== a.sha256)
-    throw new CliError(
-      `checksum mismatch for ${a.url}\n  expected ${a.sha256}\n  got      ${sha}\nNothing was cached.`,
-    );
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
-  writeFileSync(tmp, bytes);
-  renameSync(tmp, file); // two builds downloading at once both end with one complete file
-  return file;
+  return await pinnedFile(pinned(a), cache, fetcher);
 }
 
 export interface Library {
@@ -105,12 +100,16 @@ export interface Library {
   jars: string[];
   manifest?: string;
   res?: string;
-  /** R.txt with at least one entry: the library reads R fields and needs an R class. */
-  hasResources: boolean;
+  /** R.txt, when it has an entry: the resources the library's code names, for which it needs an R class. */
+  symbols?: string;
   proguard?: string;
-  /** jni/<abi>/<lib>.so */
+  /** jni/<abi>/<lib>.so of an AAR, lib/<abi>/<lib>.so of a jar. */
   nativeLibs: { abi: string; name: string; path: string }[];
-  /** META-INF/services/* of the classes jar (ServiceLoader: kotlinx-coroutines' main dispatcher). */
+  /** By their path under assets/. */
+  assets: { name: string; path: string }[];
+  /** Files its code reads as Java resources (okhttp's list of public suffixes), by their path in the jar. */
+  plainFiles: { name: string; path: string }[];
+  /** META-INF/services/* of its jars (ServiceLoader: kotlinx-coroutines' main dispatcher). */
   services: { name: string; path: string }[];
   /** The licenses its POM declares (from the lock). */
   licenses: License[];
@@ -118,76 +117,90 @@ export interface Library {
   notices: { name: string; text: string }[];
 }
 
-/** Unpacks an AAR (or indexes a jar) into the cache once; returns where its parts are. */
+const AAR_PARTS = /^(classes\.jar|AndroidManifest\.xml|R\.txt|proguard\.txt|(res|jni|assets)\/.+|libs\/[^/]+\.jar)$/;
+
+/** Names for compilers, build tools and licence texts, which no code asks for at run time. */
+const BUILD_ONLY =
+  /^META-INF\/((MANIFEST\.MF|INDEX\.LIST|DEPENDENCIES|AL2\.0|LGPL2\.1|[^/]+\.(SF|RSA|DSA|EC|version|kotlin_module))$|(maven|proguard|com\.android\.tools|versions|gradle|native-image)\/)|^(META-INF\/)?(LICENSE|NOTICE)[^/]*$/;
+
+/** Where a jar's file goes in the unpacked folder: the package's own names stay the app's. */
+function jarPart(coordinate: string, name: string): string | null {
+  if (/[/]$|\.class$/.test(name) || BUILD_ONLY.test(name)) return null;
+  const service = /^META-INF\/services\/([^/]+)$/.exec(name)?.[1];
+  if (service) return `services/${service}`;
+  if (name.startsWith("assets/")) return name;
+  if (/^lib\/[^/]+\/[^/]+\.so$/.test(name)) return `jni/${name.slice("lib/".length)}`;
+  if (/^(lib\/|classes\d*\.dex$)/.test(name))
+    throw new CliError(`${coordinate} holds ${name}, a name an Android app keeps for its own code`);
+  return `files/${name}`;
+}
+
+const JAR = /^(classes|libs\/[^/]+)\.jar$/;
+
+export const contentOf = (e: ReturnType<typeof readZip>[number]) =>
+  e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data;
+
+const RULES = /^(proguard\.txt|META-INF\/(proguard|com\.android\.tools)\/.+)$/;
+
+/** The files of a library's archive, with its names and its R8 rules checked. */
+export function libraryEntries(coordinate: string, archive: Uint8Array): ReturnType<typeof readZip> {
+  const entries = readZip(archive);
+  for (const e of entries) {
+    if (e.name.split(/[\\/]/).includes(".."))
+      throw new CliError(`${coordinate} holds ${JSON.stringify(e.name)}, a name that leads out of it`);
+    if (RULES.test(e.name)) checkRules(`${coordinate}: ${e.name}`, new TextDecoder().decode(contentOf(e)));
+  }
+  return entries;
+}
+
+/** Unpacks an AAR (or indexes a jar) into the cache; returns where its parts are. What is there already must match `file`. */
 export function unpackLibrary(a: MavenArtifact, file: string, cache = mavenCache()): Library {
-  const dir = join(cache, "unpacked", a.sha256.slice(0, 32));
-  const done = join(dir, ".done");
-  if (!existsSync(done)) {
-    rmSync(dir, { recursive: true, force: true });
-    mkdirSync(dir, { recursive: true });
-    const write = (name: string, data: Uint8Array) => {
-      const path = join(dir, name);
-      if (!path.startsWith(dir + sep)) throw new CliError(`${a.coordinate}: entry ${name} leaves the folder`);
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, data);
-    };
-    const entries = readZip(new Uint8Array(readFileSync(file)));
-    const bytes = (e: (typeof entries)[number]) => (e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data);
-    if (a.packaging === "aar") {
-      for (const e of entries) {
-        if (e.name.endsWith("/")) continue;
-        if (
-          e.name === "classes.jar" ||
-          e.name === "AndroidManifest.xml" ||
-          e.name === "R.txt" ||
-          e.name === "proguard.txt" ||
-          /^(res|jni)\//.test(e.name) ||
-          /^libs\/[^/]+\.jar$/.test(e.name)
-        )
-          write(e.name, bytes(e));
-      }
-    }
-    const jar = a.packaging === "aar" ? join(dir, "classes.jar") : file;
-    if (existsSync(jar)) {
-      for (const e of readZip(new Uint8Array(readFileSync(jar)))) {
-        if (/^META-INF\/services\/[^/]+$/.test(e.name))
-          write(`services/${e.name.slice("META-INF/services/".length)}`, bytes(e));
-      }
-    }
-    writeFileSync(done, "");
+  //? A folder per list of parts: a version with another list would empty and refill the same one while this one builds.
+  const dir = join(cache, "unpacked", "2", a.sha256);
+  const archive = new Uint8Array(readFileSync(file));
+  const parts = new Map<string, Uint8Array>();
+  if (a.packaging === "aar")
+    for (const e of libraryEntries(a.coordinate, archive))
+      if (!e.name.endsWith("/") && AAR_PARTS.test(e.name)) parts.set(e.name, contentOf(e));
+  const jars =
+    a.packaging === "aar" ? [...parts].flatMap(([name, bytes]) => (JAR.test(name) ? [bytes] : [])) : [archive];
+  for (const e of jars.flatMap((jar) => libraryEntries(a.coordinate, jar))) {
+    const part = jarPart(a.coordinate, e.name);
+    if (!part) continue;
+    const [first, bytes] = [parts.get(part), contentOf(e)];
+    if (first && part.startsWith("services/")) parts.set(part, Buffer.concat([first, Buffer.from("\n"), bytes]));
+    else if (first && Buffer.compare(first, bytes) !== 0)
+      throw new CliError(`${a.coordinate} holds two different files named ${e.name}`);
+    else parts.set(part, bytes);
   }
-  const at = (name: string) => (existsSync(join(dir, name)) ? join(dir, name) : undefined);
-  const manifest = at("AndroidManifest.xml");
-  const rTxt = at("R.txt");
-  const nativeLibs: Library["nativeLibs"] = [];
-  const jniDir = join(dir, "jni");
-  if (existsSync(jniDir)) {
-    for (const abi of readdirNames(jniDir))
-      for (const name of readdirNames(join(jniDir, abi)))
-        if (name.endsWith(".so")) nativeLibs.push({ abi, name, path: join(jniDir, abi, name) });
-  }
-  const servicesDir = join(dir, "services");
-  const libsDir = join(dir, "libs");
+  syncUnpacked(dir, parts, a.coordinate, cache);
+
+  const names = [...parts.keys()].sort();
+  const text = (name: string) => {
+    const bytes = parts.get(name);
+    return bytes && new TextDecoder().decode(bytes);
+  };
+  const at = (name: string) => (parts.has(name) ? join(dir, name) : undefined);
+  const under = (folder: string) => names.filter((name) => name.startsWith(`${folder}/`));
+  const filesOf = (folder: string) =>
+    under(folder).map((name) => ({ name: name.slice(folder.length + 1), path: join(dir, name) }));
   return {
     coordinate: a.coordinate,
-    package: manifest ? /\bpackage\s*=\s*"([^"]+)"/.exec(readFileSync(manifest, "utf8"))?.[1] : undefined,
-    jars:
-      a.packaging === "aar"
-        ? [
-            join(dir, "classes.jar"),
-            ...(existsSync(libsDir) ? readdirNames(libsDir).map((name) => join(libsDir, name)) : []),
-          ]
-        : [file],
-    manifest,
-    res: at("res"),
-    hasResources: !!rTxt && readFileSync(rTxt, "utf8").trim().length > 0,
+    package: /\bpackage\s*=\s*"([^"]+)"/.exec(text("AndroidManifest.xml") ?? "")?.[1],
+    jars: a.packaging === "aar" ? ["classes.jar", ...under("libs")].map((name) => join(dir, name)) : [file],
+    manifest: at("AndroidManifest.xml"),
+    res: under("res").length ? join(dir, "res") : undefined,
+    symbols: text("R.txt")?.trim() ? at("R.txt") : undefined,
     proguard: at("proguard.txt"),
-    nativeLibs,
-    services: existsSync(servicesDir)
-      ? readdirNames(servicesDir).map((name) => ({ name, path: join(servicesDir, name) }))
-      : [],
+    nativeLibs: under("jni").flatMap((path) => {
+      const [, abi, name, ...deeper] = path.split("/");
+      return abi && name?.endsWith(".so") && !deeper.length ? [{ abi, name, path: join(dir, path) }] : [];
+    }),
+    assets: filesOf("assets"),
+    plainFiles: filesOf("files"),
+    services: filesOf("services"),
     licenses: a.licenses ?? [],
-    notices: a.packaging === "aar" ? embeddedNotices(new Uint8Array(readFileSync(file))) : [],
+    notices: a.packaging === "aar" ? embeddedNotices(archive) : [],
   };
 }
 
@@ -199,7 +212,7 @@ export function embeddedNotices(aar: Uint8Array): { name: string; text: string }
   const entries = readZip(aar);
   const read = (name: string) => {
     const e = entries.find((x) => x.name === name);
-    return e ? (e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data) : null;
+    return e ? contentOf(e) : null;
   };
   const index = read("third_party_licenses.json");
   const text = read("third_party_licenses.txt");
@@ -237,23 +250,17 @@ export function licenseNotices(libraries: Library[]): LicenseNotices {
   };
 }
 
-function readdirNames(dir: string): string[] {
-  return readdirSync(dir).sort();
-}
-
 /** Downloads (once) and unpacks a closure; logs what it fetched. */
-export async function prepareLibraries(artifacts: MavenArtifact[], cache = mavenCache()): Promise<Library[]> {
-  let fetched = 0;
-  const libraries: Library[] = [];
-  for (const a of artifacts) {
-    const [group, name, version] = a.coordinate.split(":");
-    const cached = existsSync(
-      join(cache, "files", ...group!.split("."), name!, version!, `${name}-${version}.${a.packaging}`),
-    );
-    const file = await fetchArtifact(a, cache);
-    if (!cached) fetched++;
-    libraries.push(unpackLibrary(a, file, cache));
-  }
-  if (fetched) log.info(dim(`maven: downloaded ${fetched} of ${artifacts.length} pinned libraries (SHA-256 checked)`));
+export async function prepareLibraries(
+  artifacts: MavenArtifact[],
+  cache = mavenCache(),
+  fetcher: typeof fetch = fetch,
+): Promise<Library[]> {
+  const fetched = artifacts.filter((a) => !existsSync(pinnedPath(pinned(a), cache))).length;
+  const inTurn = atMost(8);
+  const files = await Promise.all(artifacts.map((a) => inTurn(() => fetchArtifact(a, cache, fetcher))));
+  const libraries = artifacts.map((a, i) => unpackLibrary(a, files[i] ?? "", cache));
+  if (fetched)
+    log.info(dim(`maven: ${fetched} of ${artifacts.length} pinned libraries are new in the cache (SHA-256 checked)`));
   return libraries;
 }

@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TestFolders } from "../../test/testFolders";
 
-//? A container whose PID 1 reaps no orphans keeps an ended one as a zombie, which still answers signal 0.
+//? A container whose PID 1 reaps no orphans keeps an ended one as a zombie (Z), which still answers signal 0; one that
+//? is being reaped is X for a moment.
 const zombie = (pid: number) => {
   try {
-    return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.startsWith("Z") ?? false;
+    return /^[ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1] ?? "");
   } catch {
     //? On Linux the entry is missing only once the process was reaped, after it answered signal 0; macOS has no /proc.
     return process.platform === "linux";
@@ -25,8 +26,11 @@ const alive = (pid: number) => {
 
 const gone = async (pids: number[], timeoutMs = 3_000) => {
   const until = Date.now() + timeoutMs;
-  while (pids.some(alive) && Date.now() < until) await Bun.sleep(50);
-  return !pids.some(alive);
+  while (pids.some(alive)) {
+    if (Date.now() >= until) return false;
+    await Bun.sleep(50);
+  }
+  return true;
 };
 
 describe.skipIf(process.platform === "win32")("OrphanGroup", () => {

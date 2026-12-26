@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { mount } from "akanjs/test/ui";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import type { PushNotificationGlobals, usePushNotification } from "./usePushNotification";
@@ -15,6 +15,7 @@ const shell = {
 };
 const swMessageListeners: Array<(event: { data: unknown }) => void> = [];
 let firebaseImports = 0;
+const tabs: ((payload: { messageId: string; notification: object; data?: object }) => void)[] = [];
 
 mock.module("akanjs/client/native/push", () => ({
   push: {
@@ -36,14 +37,14 @@ mock.module("akanjs/client/native/push", () => ({
     },
   },
 }));
-mock.module("firebase/app", () => {
+mock.module("@firebase/app", () => {
   firebaseImports += 1;
   return { getApps: () => [], initializeApp: () => ({}) };
 });
-mock.module("firebase/messaging", () => ({
+mock.module("@firebase/messaging", () => ({
   getMessaging: () => ({}),
   getToken: async () => "",
-  onMessage: () => undefined,
+  onMessage: (_messaging: unknown, listener: (typeof tabs)[number]) => void tabs.push(listener),
 }));
 
 const define = (target: object, values: object) => {
@@ -78,6 +79,7 @@ afterEach(() => {
   Object.assign(shell, { display: "granted", requested: 0, registered: 0, tokenListeners: [] });
   swMessageListeners.length = 0;
   firebaseImports = 0;
+  tabs.length = 0;
   page.__AKAN_NATIVE__ = undefined;
   page.__AKAN_PUSH_WEB_CLICK__ = undefined;
   page.__AKAN_PUSH_FOREGROUND__ = undefined;
@@ -327,5 +329,30 @@ describe("usePushNotification", () => {
       expect(await push.enable()).toEqual({ failure: "failed" });
       expect(prompts).toEqual(["granted"]);
     });
+  });
+
+  test("draws one push once however many tabs are open, with a tag or without", async () => {
+    const tray = new Map<string, string>();
+    const showNotification = async (title: string, { tag }: { tag?: string }) =>
+      void tray.set(tag ?? `untagged ${tray.size}`, title);
+    define(window, { Notification: { permission: "granted" } });
+    page.__AKAN_CLIENT_ENV__ = { firebase: { apiKey: "key" } };
+    const workers = navigator.serviceWorker as unknown as { getRegistration: () => Promise<object | undefined> };
+    const registered = spyOn(workers, "getRegistration").mockResolvedValue({ showNotification });
+    for (let tab = 0; tab < 3; tab += 1) {
+      instance += 1;
+      page.__AKAN_PUSH_FOREGROUND__ = undefined;
+      await hookOf();
+      await tick();
+    }
+    registered.mockRestore();
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) tab({ messageId: "m1", notification: { title: "sign in, please" } });
+    expect([...tray.values()]).toEqual(["sign in, please"]);
+    for (const tab of tabs) tab({ messageId: "m2", notification: { title: "a line" }, data: { tag: "channel:a" } });
+    expect([...tray]).toEqual([
+      ["m1", "sign in, please"],
+      ["channel:a", "a line"],
+    ]);
   });
 });

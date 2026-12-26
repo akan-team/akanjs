@@ -1,0 +1,11 @@
+{
+  "id": "print",
+  "apiVersion": 1,
+  "methods": ["open", "printers", "send", "toPdf"],
+  "events": [],
+  "codegen": true,
+  "web": "./src/web.ts",
+  "desktop": "./src/desktop.ts",
+  "ios": null,
+  "android": null
+}

@@ -30,6 +30,10 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
     return props.resetKey === state.resetKey ? null : { resetKey: props.resetKey, failure: null };
   }
 
+  get ofLostPart() {
+    return this.props.error === undefined ? "hold" : undefined;
+  }
+
   override render() {
     const { failure } = this.state;
     if (!failure) return this.props.children;

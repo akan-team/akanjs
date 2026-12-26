@@ -44,10 +44,12 @@ export const mountSuspense = (node: ReactNode) => mountAsync(<Suspense>{node}</S
 
 // 1 ms, not 0: under `bun test` since 1.5 a zero timer no longer waits, and 200 of them end before a debounce fires.
 export const waitFor = async (done: () => boolean) => {
-  for (let i = 0; i < 200 && !done(); i += 1)
+  for (let turn = 0; !done(); turn += 1) {
+    if (turn === 2_000) throw new Error(`still not so after ${turn} turns: ${done}`);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1));
     });
+  }
 };
 
 export const makeRef = (fields: FieldInfoObject | Record<string, ConstantField>): ConstantCls => {
@@ -81,7 +83,12 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
   const { Int, SLICE_META } = await import("akanjs/base");
   const { ConstantRegistry, via } = await import("akanjs/constant");
   await import("akanjs/client");
-  const { store, StoreRegistry } = await import("akanjs/store");
+  const { st, store, StoreRegistry } = await import("akanjs/store");
+  const { get, set } = st as unknown as {
+    get: () => Record<string, unknown>;
+    set: (state: Record<string, unknown>) => void;
+  };
+  const untouched: Record<string, unknown> = {};
   const Input = via((f) => ({ title: f(String) }));
   const Obj = via(Input, () => ({}));
   const Light = via(Obj, ["title"] as const, () => ({}));
@@ -104,9 +111,13 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
     } as unknown as ClientSignal<RefName>;
     return (state: Record<string, unknown> = {}) => {
       for (const call of Object.values(calls)) call.mockClear();
+      const before = new Set(Object.keys(get()));
       class ItemStore extends store(signal, () => state) {}
       StoreRegistry.register(ItemStore);
       StoreRegistry.build(StoreRegistry.merge(root, ItemStore));
+      //? A root built again keeps the state it has, and a list that is loaded already asks for nothing.
+      for (const [key, value] of Object.entries(get())) if (!before.has(key) && !(key in state)) untouched[key] = value;
+      set({ ...untouched, ...state });
     };
   };
   return { Light, Full, Insight, storeMaker };

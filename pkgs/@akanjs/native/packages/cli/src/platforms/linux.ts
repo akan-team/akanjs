@@ -1,6 +1,6 @@
 // akan-native build linux: a folder with the Bun runtime, the TAO/WRY shared library and the web app
-// (docs/architecture.md §3.3, §8), and with --installer an AppImage of it (linux-appimage.ts) and a tar.gz that
-// installs it for one user (linux-install.ts).
+// (docs/architecture.md §3.3, §8), with --installer an AppImage of it (linux-appimage.ts) and a tar.gz that installs it
+// for one user (linux-install.ts), and with --package deb a Debian package (linux-deb.ts).
 //
 //   <name>/
 //     <exe>                      bun build --compile (main + plugin host Worker)
@@ -29,6 +29,7 @@ import {
   writeDesktopResources,
 } from "./desktop.ts";
 import { buildAppImage } from "./linux-appimage.ts";
+import { buildDeb } from "./linux-deb.ts";
 import { buildLinuxInstaller } from "./linux-install.ts";
 
 const exePath = (ctx: BuildContext, dir: string) => join(dir, ctx.project.config.app.fileName);
@@ -57,6 +58,7 @@ export async function buildLinux(ctx: BuildContext): Promise<string> {
     ctx.artifacts.push({ kind: "installer", path: await buildAppImage(ctx, dir) });
     ctx.artifacts.push({ kind: "installer", path: await buildLinuxInstaller(ctx, dir) });
   }
+  if (ctx.linux?.deb) ctx.artifacts.push({ kind: "installer", path: await buildDeb(ctx, dir) });
   const size = await folderSize(dir);
   if (size) log.info(dim(`size ${size}`));
   return dir;

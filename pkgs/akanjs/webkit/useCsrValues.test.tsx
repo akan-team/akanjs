@@ -1058,6 +1058,25 @@ describe("useCsrValues for an external http(s) URL", () => {
       replace.mockRestore();
     }
   });
+
+  test("a page on its way that redirects there keeps the page before it in the history", async () => {
+    const target = "https://example.com/signin";
+    const frame = mountFrame("/en/home", [
+      { segment: "home" },
+      { segment: "away", guard: () => client.router.redirect(target, { external: true }) },
+    ]);
+    const assign = spyOn(client.csrLocation, "assign").mockImplementation(() => undefined);
+    const replace = spyOn(window.location, "replace").mockImplementation(() => undefined);
+    try {
+      await act(async () => void client.router.push("/away"));
+      await elapse(50);
+      expect([assign.mock.calls, replace.mock.calls]).toEqual([[[target]], []]);
+      expect([frame.stack(), frame.seen.latest?.pendingLocation]).toEqual([["/en/home"], null]);
+    } finally {
+      assign.mockRestore();
+      replace.mockRestore();
+    }
+  });
 });
 
 describe("useCsrValues pending navigation", () => {

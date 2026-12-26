@@ -225,6 +225,13 @@ describe("programmatic API", () => {
     }
   });
 
+  test("android.targetSdk is one the build knows", () => {
+    expect(validateConfig(config({ android: { targetSdk: 37 } }), { appDir: app("target37") })).toEqual([]);
+    expect(validateConfig(config({ android: { targetSdk: 38 as never } }), { appDir: app("target38") })).toEqual([
+      "android.targetSdk must be 36 or 37 (got 38)",
+    ]);
+  });
+
   test("desktop.recovery, desktop.window, desktop.screenCapture, desktop.webview2 and android.autoplay are checked", () => {
     const kiosk = config({
       desktop: {
