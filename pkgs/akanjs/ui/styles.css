@@ -262,7 +262,8 @@ body.akan-mobile-document {
 }
 
 /* On paper the frame is as long as its page: the pages stacked under it stay out, and its bars stand once, at the top
-   and at the end. `!important` is for the frame's inline styles. */
+   and at the end. `!important` is for the frame's inline styles. The mark is of @akanjs/native/print, which lays out
+   what is around the one element it prints by itself. */
 @media print {
   html.akan-mobile-document,
   body.akan-mobile-document {
@@ -271,35 +272,35 @@ body.akan-mobile-document {
     overflow: visible !important;
   }
 
-  .akan-csr-frame {
+  .akan-csr-frame:not([data-akan-native-print]) {
     position: relative;
     height: auto;
     overflow: visible;
   }
 
-  .akan-csr-frame > * > [data-page-type]:not([data-page-type="current"]),
-  .akan-csr-frame > :is(#topSafeArea, #bottomSafeArea) {
+  .akan-csr-frame:not([data-akan-native-print]) > * > [data-page-type]:not([data-page-type="current"]),
+  .akan-csr-frame:not([data-akan-native-print]) > :is(#topSafeArea, #bottomSafeArea) {
     display: none !important;
   }
 
-  .akan-csr-frame > #pageContainers > [data-page-type="current"] {
+  .akan-csr-frame:not([data-akan-native-print]) > #pageContainers > [data-page-type="current"] {
     position: static !important;
     width: auto;
     height: auto !important;
     transform: none !important;
   }
 
-  .akan-csr-frame > #pageContainers > [data-page-type="current"] > .akan-page-content {
+  .akan-csr-frame:not([data-akan-native-print]) > #pageContainers > [data-page-type="current"] > .akan-page-content {
     height: auto !important;
     overflow: clip visible !important;
     transform: none !important;
   }
 
-  .akan-csr-frame > .akan-frame-chrome {
+  .akan-csr-frame:not([data-akan-native-print]) > .akan-frame-chrome {
     position: absolute;
   }
 
-  .akan-csr-frame > :is(#bottomInsetContainer, #keyboardInsetContainer) {
+  .akan-csr-frame:not([data-akan-native-print]) > :is(#bottomInsetContainer, #keyboardInsetContainer) {
     top: auto !important;
     bottom: 0 !important;
   }

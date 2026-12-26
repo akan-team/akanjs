@@ -34,7 +34,7 @@ describe.skipIf(!CsrE2eHarness.enabled || isWebkit)("A printed CSR page (minimal
 
   //? Firefox has no command that shows a page as print has it.
   test.skipIf(process.env.AKAN_CSR_E2E_BACKEND === "firefox")(
-    "holds nothing of the pages under it",
+    "holds nothing of the pages under it, unless one element is printed alone",
     async () => {
       const drawn = async () =>
         await csr.evaluate(() =>
@@ -47,6 +47,15 @@ describe.skipIf(!CsrE2eHarness.enabled || isWebkit)("A printed CSR page (minimal
       expect(await drawn()).toEqual(["sections", "item"]);
       await csr.cdp("Emulation.setEmulatedMedia", { media: "print" });
       expect(await drawn()).toEqual(["item"]);
+      //? The mark of @akanjs/native/print on what is around the one element it prints, which it lays out by itself.
+      const markFrame = async (isMarked: boolean) =>
+        await csr.evaluate(
+          (on: boolean) => document.querySelector("#frameRoot")?.toggleAttribute("data-akan-native-print", on),
+          isMarked,
+        );
+      await markFrame(true);
+      expect(await drawn()).toEqual(["sections", "item"]);
+      await markFrame(false);
       await csr.cdp("Emulation.setEmulatedMedia", { media: "" });
     },
     60_000,
