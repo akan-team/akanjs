@@ -195,6 +195,16 @@ describe("CsrRouteTable as the window resizes", () => {
         .config({ topInset: { base: 48, lg: 64 } })
         .render(() => "trips"),
     }),
+    "./chat.tsx": async () => ({
+      default: pageChain()
+        .config({ transition: { base: "stack", lg: "none" }, gesture: true })
+        .render(() => "chat"),
+    }),
+    "./work/_layout.tsx": async () => ({
+      default: layoutChain()
+        .config({ transition: { base: "stack", lg: "none" } })
+        .render(({ children }: { children: ReactNode }) => children),
+    }),
     "./about.tsx": page("about"),
   };
   const resizeListeners = new Set<() => void>();
@@ -245,6 +255,29 @@ describe("CsrRouteTable as the window resizes", () => {
 
     unsubscribe();
     expect(resizeListeners.size).toBe(0);
+  });
+
+  test("resolves a transition by width again, and the swipe back with it", async () => {
+    const window = installWindow(375);
+    const table = await CsrRouteTable.boot(context, { device, basePaths: null });
+    table.subscribe(() => undefined);
+    const chat = () => table.snapshot().pathRoutes.find((route) => route.path.endsWith("/chat"))?.pageState;
+    expect(chat()).toMatchObject({ transition: "stack", gesture: true });
+    resizeTo(window, 1100);
+    expect(chat()).toMatchObject({ transition: "none", gesture: false });
+    resizeTo(window, 700);
+    expect(chat()).toMatchObject({ transition: "stack", gesture: true });
+  });
+
+  test("a path no page matches takes its layouts' state at the width it is opened at", async () => {
+    const window = installWindow(375);
+    const table = await CsrRouteTable.boot(context, { device, basePaths: null });
+    table.subscribe(() => undefined);
+    const missing = () =>
+      table.snapshot().routeGuide.children["/:lang"]?.children["/work"]?.notFoundRouteOf?.("/en/work/x")?.pageState;
+    expect(missing()?.transition).toBe("stack");
+    resizeTo(window, 1100);
+    expect(missing()?.transition).toBe("none");
   });
 });
 

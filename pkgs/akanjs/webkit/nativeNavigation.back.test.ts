@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
+import { until } from "../test/until";
 import type { NativeBackProgress, NativeBackState } from "./nativeNavigation";
 
 let host: MockHost | null = null;
@@ -109,17 +110,24 @@ describe("NativeNavigation on Android", () => {
     stop();
   });
 
-  test("a swiped back the page refuses slides the page back, and an allowed one leaves it to the move", async () => {
+  test("a swiped back slides the page back when it is refused or moves nothing, and leaves it to the move otherwise", async () => {
     const shell = installAndroid();
     const swipes: NativeBackProgress[] = [];
+    const state = { idx: 2, isOnTheWay: false };
     const { NativeNavigation } = await import("./nativeNavigation");
     const stop = new NativeNavigation({
-      historyIdx: () => 1,
+      historyIdx: () => state.idx,
       backState: () => ({
         path: "/:lang/orders/1",
         keyboardHeight: 0,
         keyboardVisible: false,
-        router: { back: () => undefined },
+        router: {
+          back: () => {
+            //? As the CSR router's: a back with a page on its way gives that move up and stays.
+            if (!state.isOnTheWay) state.idx -= 1;
+            state.isOnTheWay = false;
+          },
+        },
       }),
       dismissKeyboard: () => undefined,
       onBackProgress: (swipe) => swipes.push(swipe),
@@ -130,6 +138,11 @@ describe("NativeNavigation on Android", () => {
     shell.emit("app", "backButton", {});
     await settle();
     expect(swipes).toEqual([{ phase: "progressed", progress: 0.6 }]);
+
+    state.isOnTheWay = true;
+    shell.emit("app", "backProgress", { phase: "progressed", progress: 0.6, swipeEdge: "left" });
+    shell.emit("app", "backButton", {});
+    await until(() => swipes.at(-1)?.phase === "cancelled");
 
     routerState.navigation = Promise.reject(new Error("NavigationRefused"));
     shell.emit("app", "backProgress", { phase: "progressed", progress: 0.6, swipeEdge: "left" });

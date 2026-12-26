@@ -449,7 +449,7 @@ const activityOf = (csr: CsrContextType, { pageType }: CsrStackEntry): PageActiv
   const isLeftInPlace =
     pageType === "prev" &&
     CsrSlide.motionOf(csr.location) === "none" &&
-    (csr.phase === "idle" || csr.pendingLocation?.pathRoute.pageState.transition === "none");
+    (csr.phase === "idle" || (!!csr.pendingLocation && CsrSlide.comesInPlace(csr.pendingLocation)));
   return pageType === "cached" || (pageType === "prev" && csr.isBackgrounded) || isLeftInPlace ? "hidden" : pageType;
 };
 

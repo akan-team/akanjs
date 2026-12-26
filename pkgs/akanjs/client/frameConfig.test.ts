@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { PageConfig } from "./csrTypes";
 import {
   breakpointAt,
   breakpointQuery,
@@ -330,6 +331,75 @@ describe("responsive insets and the web safe area", () => {
     expect(
       resolvePageState({ ...web, platform: "ios", configChain: [{ safeArea: true }] }).safeAreaEnv,
     ).toBeUndefined();
+  });
+});
+
+describe("a transition by width", () => {
+  const web = { path: "/office/inbox", platform: "web", deviceSafeArea: { top: 0, bottom: 0 } } as const;
+  const transition = { base: "stack", lg: "none" } as const;
+
+  test("resolves at the width it is given, at `base` without one, and keeps its spec", () => {
+    const at = (width?: number) => resolvePageState({ ...web, configChain: [{ transition }], width });
+    expect([at(), at(1023), at(1024), at(1600)].map((state) => state.transition)).toEqual([
+      "stack",
+      "stack",
+      "none",
+      "none",
+    ]);
+    expect(at(1024).responsiveTransition).toEqual(transition);
+    expect(resolvePageState({ ...web, configChain: [{ transition: "stack" }] })).not.toHaveProperty(
+      "responsiveTransition",
+    );
+  });
+
+  test("a swipe back is on where the page slides, by default on iOS and where the page asks for it", () => {
+    const gestureAt = (width: number, platform: "ios" | "web", gesture?: boolean) =>
+      resolvePageState({
+        ...web,
+        platform,
+        configChain: [{ transition, ...(gesture === undefined ? {} : { gesture }) }],
+        width,
+      }).gesture;
+    expect([gestureAt(390, "ios"), gestureAt(1280, "ios")]).toEqual([true, false]);
+    expect([gestureAt(390, "web"), gestureAt(1280, "web")]).toEqual([false, false]);
+    expect([gestureAt(390, "web", true), gestureAt(1280, "web", true)]).toEqual([true, false]);
+    expect([gestureAt(390, "ios", false), gestureAt(1280, "ios", false)]).toEqual([false, false]);
+    expect(resolvePageState({ ...web, configChain: [{ transition: "none", gesture: true }] }).gesture).toBe(true);
+  });
+
+  test("a page's own takes the place of its layout's whole, by width or not", () => {
+    const resolved = (...configChain: PageConfig[]) => resolvePageState({ ...web, configChain, width: 1280 });
+    expect(resolved({ transition }, { transition: "fade" })).toMatchObject({ transition: "fade" });
+    expect(resolved({ transition }, { transition: "fade" })).not.toHaveProperty("responsiveTransition");
+    expect(resolved({ transition: "fade" }, { transition }).transition).toBe("none");
+  });
+
+  test("is validated as a plain one is, at each width", () => {
+    expect(() => validatePageConfig("./a.tsx", { transition })).not.toThrow();
+    expect(() => validatePageConfig("./a.tsx", { transition: { lg: "none" } as never })).toThrow(
+      'unsupported pageConfig.transition {"lg":"none"} in ./a.tsx: it is one of none, fade, bottomUp, stack, scaleOut, or { base',
+    );
+    expect(() => validatePageConfig("./a.tsx", { transition: { base: "stack", tablet: "none" } as never })).toThrow();
+    expect(() => validatePageConfig("./a.tsx", { transition: { base: "stack", lg: "slide" } as never })).toThrow();
+  });
+});
+
+describe("previousPageStays", () => {
+  test("is milliseconds or `untilDrawn`, held by a layout for its pages, and left out where nothing declares it", () => {
+    const resolved = (...configChain: PageConfig[]) =>
+      resolvePageState({ path: "/a/b", platform: "web", deviceSafeArea: { top: 0, bottom: 0 }, configChain });
+    expect(resolved({ previousPageStays: "untilDrawn" }, { cache: true }).previousPageStays).toBe("untilDrawn");
+    expect(resolved({ previousPageStays: "untilDrawn" }, { previousPageStays: 0 }).previousPageStays).toBe(0);
+    expect(resolved({ cache: true })).not.toHaveProperty("previousPageStays");
+  });
+
+  test("is refused as anything else", () => {
+    for (const previousPageStays of [0, 5000, "untilDrawn"] as const)
+      expect(() => validatePageConfig("./a.tsx", { previousPageStays })).not.toThrow();
+    for (const previousPageStays of [-1, Number.POSITIVE_INFINITY, "forever", true])
+      expect(() => validatePageConfig("./a.tsx", { previousPageStays: previousPageStays as never })).toThrow(
+        'pageConfig.previousPageStays in ./a.tsx must be a non-negative number of milliseconds or "untilDrawn".',
+      );
   });
 });
 
