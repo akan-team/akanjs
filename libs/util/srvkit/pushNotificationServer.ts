@@ -63,6 +63,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   #fcmSender: FcmSender | null = null;
   readonly #fcmClient = new FcmClient();
   static readonly #phoneProviders = new Set<string>(["apns", "fcm"]);
+  //? The browser's worker draws these out of the same `data` as the app's own keys.
+  static readonly #drawnKeys = new Set(["title", "body", "image", "icon", "badge", "tag", "buttons"]);
 
   //? Google fetches a picture from outside, so a path of the app needs its host in front.
   static webUrlOf(url: string | undefined, origin: string | null) {
@@ -255,12 +257,17 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
         return { data: { ...whole.data, "akan.push": drawn }, android: { priority: "high" as const, ttl } };
       }
       const { notification, headers, data = whole.data } = whole.webpush;
-      const looks = {
+      const drawn = {
         ...(notification.image ? { image: notification.image } : {}),
         ...(notification.icon ? { icon: notification.icon } : {}),
         ...(notification.badge ? { badge: notification.badge } : {}),
+        ...(notification.tag ? { tag: notification.tag } : {}),
+        title,
+        body,
+        buttons,
       };
-      return { data: { ...data, ...looks, title, body, buttons }, webpush: { headers } };
+      const own = Object.entries(data ?? {}).filter(([key]) => !PushNotificationServer.#drawnKeys.has(key));
+      return { data: { ...Object.fromEntries(own), ...drawn }, webpush: { headers } };
     });
   }
 

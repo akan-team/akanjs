@@ -55,8 +55,8 @@ describe("push", () => {
     const buttons = {
       chat: [
         { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
-        { id: "mute", title: { en: "Mute" }, locked: true },
-        { id: "open", title: "Open", opens: true },
+        { id: "mute", title: { en: "Mute" } },
+        { id: "open", title: "Open" },
       ],
     } satisfies PushButtons;
     const page = globalThis as { document?: unknown };
@@ -75,8 +75,8 @@ describe("push", () => {
           name: "chat",
           buttons: [
             { id: "reply", title: reply, input: true },
-            { id: "mute", title: "Mute", locked: true },
-            { id: "open", title: "Open", opens: true },
+            { id: "mute", title: "Mute" },
+            { id: "open", title: "Open" },
           ],
         },
       ],

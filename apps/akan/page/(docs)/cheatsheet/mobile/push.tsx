@@ -2317,14 +2317,12 @@ async readAll(userId: string) {
           <Code.Snippet
             className="w-full"
             title="apps/myapp/common/pushButtons.ts"
-            code={`import type { PushButtons } from "akanjs/client/native/push";
-
-export const pushButtons = {
+            code={`export const pushButtons = {
   chat: [
     { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
     { id: "mute", title: { en: "Mute", ko: "알림 끄기" } },
   ],
-} as const satisfies PushButtons;`}
+} as const;`}
           />
           <Docs.Description>
             <Docs.OptionTable items={buttonRows} />

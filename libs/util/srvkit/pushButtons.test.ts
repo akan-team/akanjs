@@ -152,6 +152,24 @@ describe("a push with buttons, at stand-ins for Apple and Google", () => {
     });
   });
 
+  test("the app's own key of a name the browser draws by is not drawn, and a phone's page still hears of it", () => {
+    const own = {
+      chatId: "1",
+      title: "t",
+      body: "b",
+      image: "/i.png",
+      icon: "/j.png",
+      badge: "3",
+      tag: "g",
+      buttons: "x",
+    };
+    const message = { title: "Mina", body: "Hi", buttons: "chat", data: own };
+    const browser = PushNotificationServer.buildDrawnFcmPayload(message, { isBrowser: true });
+    expect(browser.data).toEqual({ chatId: "1", title: "Mina", body: "Hi", buttons: "chat" });
+    const phone = PushNotificationServer.buildDrawnFcmPayload(message, { isBrowser: false });
+    expect(phone.data).toMatchObject(own);
+  });
+
   test("an iPhone gets the category its app registered", async () => {
     await server.sendEach([{ token: "iphone", provider: "apns", platform: "ios", draws }, ...old], {
       ...push,

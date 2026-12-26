@@ -108,7 +108,8 @@ internal object ButtonNotification {
         val messageId = message.messageId.orEmpty()
         for (button in PushButtonSets.named(context, setOf(message) ?: return)) {
             val open = look.openIntent(messageId, shown.title, shown.body, message.data) ?: return
-            open.putExtra(PushLook.BUTTON, button.id).putExtra(PushLook.SLOT, slot)
+            // After the message's data, which so replaces none of them.
+            open.putExtra(PushLook.BUTTON, button.id).putExtra(PushLook.SLOT, slot).putExtra(PushLook.MARK, PushButtonSets.mark(context))
             open.identifier = "$messageId/${button.id}"
             // Android writes what was typed into the intent, so that one alone may be changed; it names this app's activity.
             val changes = if (button.input == true && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else if (button.input == true) 0 else PendingIntent.FLAG_IMMUTABLE

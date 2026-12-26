@@ -37,10 +37,6 @@ export interface PushButton {
   title: PushButtonTitle;
   /** Asks for a text first. A browser has no field for one: there the button only opens the app. */
   input?: boolean;
-  /** Works on a locked phone. Without it the person unlocks first, because the button acts as that person. */
-  locked?: boolean;
-  /** Always opens the app. */
-  opens?: boolean;
 }
 
 /** By the name a push asks for. Android shows three buttons at most, and a browser two. */
@@ -51,8 +47,6 @@ export interface PushDrawnButton {
   id: string;
   title: string;
   input?: boolean;
-  locked?: boolean;
-  opens?: boolean;
 }
 
 export interface PushDrawnSet {
@@ -145,8 +139,9 @@ export interface PushEvents {
   /** A push arrived while the app runs (shown or not, per setForegroundPresentation). */
   received: PushMessage;
   /**
-   * The user tapped a push or one of its buttons. The tap that launched the app is kept until the first listener, and
-   * each tap arrives once. Its data is input, like a link's: a page it opens checks what it may do.
+   * The user tapped a push or one of its buttons, which counts only in a notification the app drew. The tap that launched
+   * the app is kept until the first listener, and each tap arrives once. Its data is input, like a link's: a page it
+   * opens checks what it may do.
    */
   action: PushAction;
   /**

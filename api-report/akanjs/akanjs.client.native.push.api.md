@@ -17,8 +17,6 @@ export interface PushButton {
     id: string;
     title: PushButtonTitle;
     input?: boolean;
-    locked?: boolean;
-    opens?: boolean;
 }
 
 export type PushButtonTitle = Record<string, string> | string;
@@ -38,8 +36,6 @@ export interface PushDrawnButton {
     id: string;
     title: string;
     input?: boolean;
-    locked?: boolean;
-    opens?: boolean;
 }
 
 export interface PushDrawnSet {

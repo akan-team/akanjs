@@ -90,6 +90,7 @@ internal class PushLook(private val app: Context) {
         const val TEXT = OWN + "text"
         /** The tag of the notification a button was pressed in: Android leaves that one in the tray. */
         const val SLOT = OWN + "slot"
+        const val MARK = OWN + "mark"
         private const val CHANNEL = "akan_native_push"
         private const val FIREBASE_CHANNEL = "fcm_fallback_notification_channel"
 

@@ -36,7 +36,8 @@ import kotlin.concurrent.thread
  *   the activity with the message in the intent extras (google.message_id), which is an "action"
  *   (capacitor-plugins-next PushNotificationsPlugin.java handleOnNewIntent). The launch tap waits for
  *   the first listener (C2).
- * - A push with buttons comes as a data message, which ButtonNotification draws; a pressed button is an "action" too.
+ * - A push with buttons comes as a data message, which ButtonNotification draws; a pressed button is an "action" too,
+ *   from a notification this app drew (PushPress).
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
  *   notification of our own whose tap works the same way.
  * - With no page in front a message goes to the app's background page, if that has a handler for it, in a job: Firebase
@@ -239,9 +240,10 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         }
         val message = PushMessage(id = extras.getString(PushLook.MESSAGE_ID), title = extras.getString(PushLook.TITLE), body = extras.getString(PushLook.BODY), data = data)
         intent.removeExtra(PushLook.MESSAGE_ID) // an activity made again from the same intent brings no second tap
-        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushLook.TEXT)?.toString()
-        extras.getString(PushLook.SLOT)?.let { ButtonNotification.end(app, it, isTyped = text != null) }
-        return PushAction(actionId = extras.getString(PushLook.BUTTON) ?: "tap", text = text, message = message)
+        val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushLook.TEXT)?.toString()
+        val press = PushPress.of(PushButtonSets.mark(app), extras.getString(PushLook.MARK), extras.getString(PushLook.BUTTON), typed, extras.getString(PushLook.SLOT))
+        press?.slot?.let { ButtonNotification.end(app, it, isTyped = press.text != null) }
+        return PushAction(actionId = press?.button ?: "tap", text = press?.text, message = message)
     }
 
     /** What the FCM service and the plugin share: the service runs without an activity. Main thread. */

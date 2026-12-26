@@ -198,7 +198,7 @@ const initForegroundDisplay = async (messaging: Messaging, registration: Service
     };
     const show = async (buttons: object = {}) =>
       await registration.showNotification(title ?? "", { ...options, ...buttons });
-    if (!data.buttons) void show();
+    if (payload.notification || !data.buttons) void show();
     else
       void WebPushButtons.actionsOf(data.buttons).then(
         (actions) => show({ actions }),
