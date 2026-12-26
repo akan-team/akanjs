@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -1122,6 +1123,32 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
                       <code>{"=0 {…}"}</code>은 그 숫자에만 맞습니다. 나머지 형태는 언어가 세는 방식에 따라{" "}
                       <code>zero</code>, <code>one</code>, <code>two</code>, <code>few</code>, <code>many</code>를
                       씁니다. <code>{"{price, number}"}</code>는 1,234.5를 그 언어의 표기로 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Dates:</strong> <code>{"{at, date, short}"}</code>, <code>medium</code> or{" "}
+                      <code>long</code> writes a date the way the language does, and a dayjs format, as in{" "}
+                      <code>{"{at, date, ddd HH:mm}"}</code>, writes it your way. The app has to set{" "}
+                      <Link href="/conventions/applib/config#i18n" className="text-primary">
+                        i18n.timeZone
+                      </Link>
+                      , which says whose day it is.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>날짜:</strong> <code>{"{at, date, short}"}</code>, <code>medium</code>, <code>long</code>
+                      은 날짜를 그 언어의 표기로 씁니다. <code>{"{at, date, M월 D일}"}</code>처럼 dayjs 형식을 적어도
+                      됩니다. 어느 곳의 날짜인지 정하는{" "}
+                      <Link href="/conventions/applib/config#i18n" className="text-primary">
+                        i18n.timeZone
+                      </Link>
+                      이 앱에 있어야 합니다.
                     </span>
                   ),
                 })}

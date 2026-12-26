@@ -867,6 +867,22 @@ export class EventPayload extends via((field) => ({
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Turn a Map into an object first.</strong> JSON has no <code>Map</code>, so one inside{" "}
+                      <code>Any</code> arrives as <code>{"{}"}</code>; pass <code>Object.fromEntries(map)</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Map은 먼저 객체로 바꿉니다.</strong> JSON에는 <code>Map</code>이 없어서 <code>Any</code>{" "}
+                      안에 넣으면 <code>{"{}"}</code>로 도착합니다. <code>Object.fromEntries(map)</code>을 넘깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.Alert type="warning">
               {l.trans({
@@ -1481,7 +1497,11 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                       <Link href="/references/ui/display#Time" className="text-primary">
                         Time
                       </Link>{" "}
-                      or <code>RecentTime</code>, which move to the visitor's.
+                      or <code>RecentTime</code>, which move to the visitor's, or give the whole app one zone with{" "}
+                      <Link href="/conventions/applib/config#i18n" className="text-primary">
+                        i18n.timeZone
+                      </Link>
+                      .
                     </span>
                   ),
                   ko: (
@@ -1491,7 +1511,11 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                       <Link href="/references/ui/display#Time" className="text-primary">
                         Time
                       </Link>
-                      이나 <code>RecentTime</code>을 쓰세요.
+                      이나 <code>RecentTime</code>을 쓰거나,{" "}
+                      <Link href="/conventions/applib/config#i18n" className="text-primary">
+                        i18n.timeZone
+                      </Link>
+                      으로 앱 전체의 시간대를 하나로 정하세요.
                     </span>
                   ),
                 })}

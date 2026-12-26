@@ -21,6 +21,8 @@ interface FileProblem {
 interface TextNames {
   names: Set<string>;
   unread: string[];
+  /** The dates of the text, as they are written. */
+  dates: string[];
   /** The selectors of each `plural` of the text. */
   plurals: string[][];
 }
@@ -100,9 +102,9 @@ await Bun.write(Bun.stdout, "\\n" + JSON.stringify(root));`;
   }
 
   /** What `akan sync` warns of, or `null`: a placeholder one language lacks, and one that is shown as written. */
-  warning(): string | null {
+  warning({ isZoned = true }: { isZoned?: boolean } = {}): string | null {
     const found = [...DictionaryTexts.#byKey(this.#all)].flatMap(([key, texts]) =>
-      DictionaryTexts.#mismatchesOf(key, texts),
+      DictionaryTexts.#mismatchesOf(key, texts, isZoned),
     );
     if (!found.length) return null;
     const listed = DictionaryTexts.#cut(found, (problem) => problem);
@@ -150,16 +152,20 @@ await Bun.write(Bun.stdout, "\\n" + JSON.stringify(root));`;
     return more > 0 ? [...listed, `… and ${more} more`] : listed;
   }
 
-  static #mismatchesOf(key: string, texts: KeyTexts): string[] {
+  static #mismatchesOf(key: string, texts: KeyTexts, isZoned: boolean): string[] {
     const read = [...texts].map(([lang, text]) => [lang, DictionaryTexts.#namesOf(key, text)] as const);
     const every = new Set(read.flatMap(([, { names }]) => [...names]));
-    return read.flatMap(([lang, { names, unread, plurals }]) => {
+    return read.flatMap(([lang, { names, unread, dates, plurals }]) => {
       const quoting = /'[{}]/.test(texts.get(lang) ?? "") ? "; write '' for an apostrophe before a brace" : "";
       const formless = [...new Set(plurals.flatMap((selectors) => DictionaryTexts.#formsLeftOut(selectors, lang)))];
       const lacking = [...every].filter((name) => !names.has(name)).map((name) => `{${name}}`);
       return [
         ...unread.map(
           (written) => `${key} (${lang}): "${written}" cannot be read, so it is shown as written${quoting}`,
+        ),
+        ...(isZoned ? [] : dates).map(
+          (written) =>
+            `${key} (${lang}): "${written}" is shown as written until \`i18n.timeZone\` in akan.config.ts says whose day it is`,
         ),
         ...(formless.length
           ? [`${key} (${lang}): no form for ${formless.join(", ")}, which its language counts with`]
@@ -198,17 +204,19 @@ await Bun.write(Bun.stdout, "\\n" + JSON.stringify(root));`;
   }
 
   static #namesIn(parts: readonly TextPart[]): TextNames {
-    const found: TextNames = { names: new Set(), unread: [], plurals: [] };
+    const found: TextNames = { names: new Set(), unread: [], dates: [], plurals: [] };
     for (const part of parts) {
       if (typeof part === "string") continue;
       const isUnread = !part.kind && DictionaryTexts.#formatted.test(part.name);
       if (isUnread) found.unread.push(part.written);
+      if (part.kind === "date") found.dates.push(part.written);
       const name = DictionaryTexts.#name.exec(isUnread ? part.name.replace(/,.*/s, "") : part.name)?.[1];
       if (name && name !== DictionaryTexts.#given) found.names.add(name);
       if (part.forms) found.plurals.push(Object.keys(part.forms));
       for (const inner of Object.values(part.forms ?? {}).map(DictionaryTexts.#namesIn)) {
         for (const innerName of inner.names) found.names.add(innerName);
         found.unread.push(...inner.unread);
+        found.dates.push(...inner.dates);
         found.plurals.push(...inner.plurals);
       }
     }

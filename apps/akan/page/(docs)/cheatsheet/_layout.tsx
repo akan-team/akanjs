@@ -183,6 +183,11 @@ export default layout()
             href: "/cheatsheet/mobile/desktop-release",
             audience: "agent",
           },
+          {
+            name: l.trans({ en: "Serial & USB Devices", ko: "시리얼·USB 장치" }),
+            href: "/cheatsheet/mobile/serial",
+            audience: "agent",
+          },
         ],
       },
       {

@@ -719,6 +719,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "Only photos you uploaded yourself can go on your profile",
       "직접 올린 사진만 프로필에 쓸 수 있습니다.",
     ],
+    desktopKeyNotHashed: [
+      "A desktop app registers the SHA-256 of its key, never the key itself",
+      "데스크톱 앱은 자신의 키가 아니라 키의 SHA-256 해시를 등록해야 합니다.",
+    ],
     userNotActivated: ["Not activated yet", "아직 활성화되지 않았습니다"],
     invalidPhoneCode: ["Invalid phone code", "유효하지 않은 인증번호입니다"],
     invalidSignToken: ["Invalid sign token", "유효하지 않은 서명 토큰입니다"],

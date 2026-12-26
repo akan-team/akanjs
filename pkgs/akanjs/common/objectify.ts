@@ -29,11 +29,10 @@ const objectifyChild = (value: unknown, option: DeepObjectifyOption): unknown =>
 };
 
 export const deepObjectify = <T = unknown>(obj: T | null | undefined, option: DeepObjectifyOption = {}): T => {
-  if (isDayjs(obj) || obj?.constructor === Date) {
+  if (isDayjs(obj) || obj instanceof Date) {
     if (!option.serializable && !option.convertDate) return obj;
     if (option.convertDate === "string") return obj.toISOString() as T;
-    else if (option.convertDate === "number")
-      return (isDayjs(obj) ? obj.toDate().getTime() : (obj as Date).getTime()) as T;
+    else if (option.convertDate === "number") return (isDayjs(obj) ? obj.toDate().getTime() : obj.getTime()) as T;
     else return (isDayjs(obj) ? obj.toDate() : obj) as T;
   } else if (Array.isArray(obj)) {
     return obj.map((o: unknown) => deepObjectify(o, option)) as T;

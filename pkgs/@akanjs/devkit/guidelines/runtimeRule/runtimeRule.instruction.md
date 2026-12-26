@@ -333,6 +333,10 @@ const config: AppConfig = { docker: "FROM oven/bun:1.5.0-slim\n…" }; // verbat
   then runs on the build machine's CPU, where `preRuns` never ran, so one that downloads or compiles a native
   binary gets the build machine's. It needs BuildKit (an `image` object does too), and a string `image` published
   for the build machine.
+- **`i18n.timeZone: "Asia/Seoul"` is the one clock of an app for one country**: the server's `TZ` (over the host's), so
+  `cron` and backup hours move with it, and what `dayjs`, `<Time>` and the date fields read in every browser. Unset, a
+  page keeps the visitor's clock and the server its own, Asia/Seoul in the image, so `dayjs(at).format()` in a client
+  component is a hydration error. A browser's `new Date()` and `Intl` stay the visitor's either way.
 - **`baseSetup: false` leaves the base step (`apt-get`, the time zone) to `image`**, for a builder with no layer
   cache: build that image from `DOCKER_BASE_RUNS` (`@akanjs/devkit/akanConfig`) and tag it by them. `image` is then
   required, for every architecture.
@@ -865,6 +869,12 @@ lacks is added there: an app's own plugin runs as Bun code in the plugin host an
 the native runtime only inside a shell. A static import of `akanjs/client/native` loads `@akanjs/native/core` on every
 web page that reaches the file, so an app's store, or its own hook a web page also renders, loads the plugin on first
 use behind the check: `if (isNativeApp()) await (await import("akanjs/client/native/push")).push.register()`.
+
+**A device on a serial port is the server's**: `SerialPort` from `akanjs/server`, as in
+`await using port = await SerialPort.open(path, { baudRate: 9600 })`, then `write`, `readLine({ timeout })` or
+`for await (const bytes of port.readable)`; `SerialPort.list()` names the ports. Never the `serialport` package: under
+Bun it ends the whole process as it opens a port. A barcode reader types like a keyboard and needs neither, and a
+receipt printer goes through `print` first.
 
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,

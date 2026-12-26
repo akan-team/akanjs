@@ -343,7 +343,7 @@ async cleanupStaleTasks() {
 
 **Available trigger types:**
 - `interval(ms)` — runs repeatedly at the given interval
-- `cron("min hour dom month dow")` — runs on a schedule, in the server's time zone unless `{ timeZone: "Asia/Seoul" }`
+- `cron("min hour dom month dow")` — runs on a schedule, by the clock of `i18n.timeZone`, else the server's, unless `{ timeZone: "Asia/Seoul" }`
 - `initialize()` — runs once on service startup
 - `process(Return, { concurrency: 5 }).msg(Type)` — queue consumer, five jobs at once per server; the default 1 keeps their order
 

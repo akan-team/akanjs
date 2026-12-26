@@ -2481,8 +2481,27 @@ await NativeSecret.remove("llm.apiKey");`}
             />
             <Docs.Alert type="info">
               {l.trans({
-                en: "Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not server work: name each in native.plugins and import it from akanjs/client/native/<id>.",
-                ko: "디스플레이, 창, 볼륨, 전역 단축키, 절전 막기, 로그인 시 실행은 서버가 아니라 네이티브 플러그인이 다룹니다. 각각 native.plugins에 적고 akanjs/client/native/<id>에서 가져옵니다.",
+                en: (
+                  <span>
+                    Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not
+                    server work: name each in native.plugins and import it from akanjs/client/native/{"<id>"}. A device
+                    on a serial port is the server's:{" "}
+                    <Link href="/cheatsheet/mobile/serial" className={inlineLink}>
+                      Serial & USB Devices
+                    </Link>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    디스플레이, 창, 볼륨, 전역 단축키, 절전 막기, 로그인 시 실행은 서버가 아니라 네이티브 플러그인이
+                    다룹니다. 각각 native.plugins에 적고 akanjs/client/native/{"<id>"}에서 가져옵니다. 시리얼 포트의
+                    장치는 서버가 엽니다:{" "}
+                    <Link href="/cheatsheet/mobile/serial" className={inlineLink}>
+                      시리얼·USB 장치
+                    </Link>
+                  </span>
+                ),
               })}
             </Docs.Alert>
 

@@ -12,7 +12,10 @@ export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
 
 export interface GroupDay<Raw = any> {
   of: GroupDateKey<Raw>;
-  /** The zone whose midnights cut the days, by IANA name: `"Europe/Paris"`. UTC when neither this nor `utcOffset` is given. */
+  /**
+   * The zone whose midnights cut the days, by IANA name: `"Europe/Paris"`. With neither this nor `utcOffset`, the
+   * app's `i18n.timeZone`, or UTC for an app that names none.
+   */
   timeZone?: string;
   /** Minutes the calendar is ahead of UTC all year, instead of a zone: 540 in Seoul. */
   utcOffset?: number;

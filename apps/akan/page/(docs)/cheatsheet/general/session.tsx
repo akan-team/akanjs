@@ -566,8 +566,8 @@ const { jwt, refreshToken } = await response.json();`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "An app with a session model of its own closes sockets the same way: `WsCredentialRevocation.revoke({ sid: [sessionId] })` from `akanjs/server`, where each key is a claim of the socket's token.",
-                  ko: "자체 세션 모델을 가진 앱도 같은 방식으로 소켓을 닫습니다. `akanjs/server`의 `WsCredentialRevocation.revoke({ sid: [sessionId] })`를 부르며, 각 키는 소켓 토큰의 claim 이름입니다.",
+                  en: "An app with a session model of its own closes sockets the same way: `WsCredentialRevocation.revoke({ sid: [sessionId] })` from `akanjs/server`, where each key is a claim of the socket's token. A socket opened with a random key instead of a JWT has one claim, `sha256`: the hex SHA-256 of that key.",
+                  ko: "자체 세션 모델을 가진 앱도 같은 방식으로 소켓을 닫습니다. `akanjs/server`의 `WsCredentialRevocation.revoke({ sid: [sessionId] })`를 부르며, 각 키는 소켓 토큰의 claim 이름입니다. JWT가 아닌 임의의 키로 연 소켓의 claim은 `sha256` 하나이며, 값은 그 키의 SHA-256을 16진수로 적은 것입니다.",
                 })}
               </Docs.CodeText>
             </div>

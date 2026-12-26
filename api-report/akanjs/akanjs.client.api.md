@@ -1251,12 +1251,12 @@ export declare class Translator {
     static renderAt<T>(path: string | undefined, render: () => T): T;
     static getRenderPath(): string | undefined;
     static markHydrated(): void;
-    static translateByLocale(lang: string, key: string, param?: Record<string, number | string>): string;
+    static translateByLocale(lang: string, key: string, param?: TextData): string;
     static ready(lang: string, key: string): Promise<boolean> | null;
     static fillFromDefault(allDictionary: AllDictionary, lang: string, defaultLocale: string): Dictionary;
     static seed(lang: string, dict: Dictionary | undefined): void;
     static replace(lang: string, dict: Dictionary | undefined): void;
-    translate(lang: string, key: string, param?: Record<string, number | string>): string;
+    translate(lang: string, key: string, param?: TextData): string;
     getDictionary(lang: string): Promise<Dictionary>;
 }
 
@@ -1505,15 +1505,9 @@ export declare const makePageProto: <Dict extends {
     usePage: () => {
         path: string;
         l: {
-            (key: DictKey, param?: {
-                [key: string]: number | string;
-            }): string;
-            _(key: string, param?: {
-                [key: string]: number | string;
-            }): string;
-            rich(key: DictKey, param?: {
-                [key: string]: number | string;
-            }): ReactNode;
+            (key: DictKey, param?: TextData): string;
+            _(key: string, param?: TextData): string;
+            rich(key: DictKey, param?: TextData): ReactNode;
             trans<Returns extends ReactNode>(translation: Record<"en" | "ko" | (string & {}), Returns>): Returns extends string ? string : Returns;
         };
         lang: string;
@@ -1789,9 +1783,9 @@ type RuntimePage = {
 
 type RuntimeScope = "app" | "lib";
 
-type RuntimeTranslate = ((key: string, param?: Record<string, number | string>) => string) & {
-    _: (key: string, param?: Record<string, number | string>) => string;
-    rich: (key: string, param?: Record<string, number | string>) => ReactNode;
+type RuntimeTranslate = ((key: string, param?: TextData) => string) & {
+    _: (key: string, param?: TextData) => string;
+    rich: (key: string, param?: TextData) => ReactNode;
     trans: <Returns extends ReactNode>(translation: Record<"en" | "ko" | (string & {}), Returns>) => Returns extends string ? string : Returns;
 };
 
