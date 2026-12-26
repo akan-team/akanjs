@@ -466,18 +466,25 @@ for (const way of ["postgres", "pooler"] as const)
           const name = `${table}_lent`;
           const reader = postgres(through, { max: 1, prepare: false });
           await reader.unsafe("SELECT 1");
+          const reading = `SELECT count(*), pg_sleep(3) FROM "${table}"`;
           const built: string[] = [];
           let read: Promise<unknown> | undefined;
-          await database.buildIndexConcurrently({
-            name,
-            next: `${name}_next`,
-            create: (index) => {
-              built.push(index);
-              read ??= reader.unsafe(`SELECT count(*), pg_sleep(3) FROM "${table}"`).execute();
-              return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title")`;
-            },
-            replace: false,
+          let build: Promise<unknown> | undefined;
+          //? A build that is over before the read began leaves the lock to a connection that is busy for seconds more.
+          await holdingBack(async () => {
+            build = database.buildIndexConcurrently({
+              name,
+              next: `${name}_next`,
+              create: (index) => {
+                built.push(index);
+                read ??= reader.unsafe(reading).execute();
+                return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title")`;
+              },
+              replace: false,
+            });
+            await untilWaits(reading, "PgSleep");
           });
+          await build;
           await read;
           await reader.end();
           expect(built).toEqual([name]);
