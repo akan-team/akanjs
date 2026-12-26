@@ -1116,17 +1116,17 @@ export declare const badgeRecipe: (variants?: Omit<({
 
 export declare const buttonRecipe: (variants?: Omit<({
     size?: "icon" | "lg" | "md" | "sm" | "xl" | "xs" | undefined;
+    shape?: "circle" | "default" | "square" | undefined;
     variant?: "accent" | "default" | "destructive" | "ghost" | "info" | "link" | "neutral" | "outline" | "primary" | "secondary" | "success" | "warning" | undefined;
     outline?: boolean | undefined;
-    shape?: "circle" | "default" | "square" | undefined;
 } & {
     class?: import("tailwind-variants/lite").ClassValue;
     className?: never;
 }) | ({
     size?: "icon" | "lg" | "md" | "sm" | "xl" | "xs" | undefined;
+    shape?: "circle" | "default" | "square" | undefined;
     variant?: "accent" | "default" | "destructive" | "ghost" | "info" | "link" | "neutral" | "outline" | "primary" | "secondary" | "success" | "warning" | undefined;
     outline?: boolean | undefined;
-    shape?: "circle" | "default" | "square" | undefined;
 } & {
     class?: never;
     className?: import("tailwind-variants/lite").ClassValue;

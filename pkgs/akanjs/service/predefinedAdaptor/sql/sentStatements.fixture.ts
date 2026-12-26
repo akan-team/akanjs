@@ -22,6 +22,9 @@ export const sentQueries = async (driver: SqlDriver, run: () => Promise<unknown>
     prepare: (sql) => {
       const statement = client.prepare(sql);
       const recorded: AkanSqlStatement = {
+        get heldMs() {
+          return statement.heldMs;
+        },
         run(...params) {
           sent.push({ sql, params });
           return statement.run(...params);

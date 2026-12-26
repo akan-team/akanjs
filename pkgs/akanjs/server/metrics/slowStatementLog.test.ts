@@ -65,6 +65,32 @@ describe("slow statement log", () => {
     expect(JSON.stringify(record)).not.toContain(secret);
   });
 
+  test("names the option for a long write of more rows than one batch, and for nothing else", async () => {
+    const { Memo, store } = model;
+    const score = (from: number) => ({ score: { kind: "op", op: "gte", value: from } }) as never;
+    await store.createMany(Array.from({ length: 1_050 }, (_, idx) => ({ title: `many ${idx}`, score: 10_000 })));
+    const messagesOf = async (write: () => Promise<unknown>) => {
+      statementMetrics.reset();
+      records.length = 0;
+      statementMetrics.slowLog.thresholdMs = 0;
+      await write();
+      statementMetrics.slowLog.thresholdMs = Number.POSITIVE_INFINITY;
+      return records.map(({ message }) => message);
+    };
+    const named = "1050 rows), sent by none. Outside a transaction, { batches: true } writes";
+    expect(await messagesOf(() => Memo.updateMany(score(10_000), { score: 10_001 } as never))).toEqual([
+      expect.stringContaining(named),
+    ]);
+    const inBatches = await messagesOf(() =>
+      Memo.updateMany(score(10_000), { score: 10_002 } as never, { batches: true }),
+    );
+    expect(inBatches.filter((message) => message.includes("UPDATE"))).toHaveLength(1);
+    expect(inBatches.join()).not.toContain("{ batches: true }");
+    expect((await messagesOf(() => Memo.count(score(10_000)))).join()).not.toContain("{ batches: true }");
+    expect(await messagesOf(() => Memo.removeMany(score(10_000)))).toEqual([expect.stringContaining(named)]);
+    expect((await messagesOf(() => Memo.updateMany(score(0), { score: 1 } as never))).join()).not.toContain("batches");
+  });
+
   test("names no endpoint outside a request, and counts the lines it held back once the window passes", () => {
     const stat = {
       slowLoggedAt: Number.NEGATIVE_INFINITY,

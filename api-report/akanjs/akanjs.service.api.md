@@ -966,10 +966,10 @@ export type DatabaseService<T extends string = string, Input = any, Doc = any, O
     __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
     __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
-    __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
+    __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
-    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
+    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions & DocumentBatchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
     __listIds(query?: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<string[]>;
@@ -1067,12 +1067,12 @@ export interface DocumentStore {
         modifiedCount: number;
         upsertedId: null | string;
     }>;
-    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<{
+    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
     }>;
-    removeManyByQuery(query: DocumentQuery): Promise<{
+    removeManyByQuery(query: DocumentQuery, options?: DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
@@ -2136,12 +2136,12 @@ export declare class SqlDocumentStore {
         modifiedCount: number;
         upsertedId: any;
     }>;
-    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<{
+    updateManyByQuery(query: DocumentQuery, update: DocumentUpdateInput, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
     }>;
-    removeManyByQuery(query: DocumentQuery): Promise<{
+    removeManyByQuery(query: DocumentQuery, options?: DocumentBatchOptions): Promise<{
         acknowledged: boolean;
         matchedCount: number;
         modifiedCount: number;
@@ -2211,7 +2211,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
-    narrowsByIndex(sql: string): Promise<boolean>;
+    narrowsByIndex(sql: string, terms?: number): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
@@ -2674,6 +2674,7 @@ declare const AgentService_base: import("./serve").ServiceCls<"agent", {}, {
 }>;
 
 interface AkanSqlStatement {
+    readonly heldMs?: number;
     run(...params: unknown[]): Promise<unknown>;
     get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null>;
     all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]>;
@@ -2901,7 +2902,7 @@ interface DocumentDatabaseOwner {
     hasTable?(table: string): Promise<boolean>;
     schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
-    narrowsByIndex?(sql: string): Promise<boolean>;
+    narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;

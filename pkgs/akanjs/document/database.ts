@@ -3,7 +3,12 @@ import type { Logger } from "akanjs/common";
 import type { DocumentModel, QueryOf } from "akanjs/constant";
 import type { CacheAdaptor, CacheSetOptions, CacheValue } from "akanjs/service";
 import type { DataLoader } from "./dataLoader";
-import type { DocumentPurgeOptions, DocumentTouchOptions, DocumentUpdateInput } from "./documentQuery";
+import type {
+  DocumentBatchOptions,
+  DocumentPurgeOptions,
+  DocumentTouchOptions,
+  DocumentUpdateInput,
+} from "./documentQuery";
 import type { ExtractQuery, ExtractSort, FilterInstance } from "./filterMeta";
 import type { Mdl, SaveEventListener, SaveEventType, UpdateResult } from "./into";
 import type { DataInputOf, FindQueryOption, ListQueryOption } from "./types";
@@ -60,8 +65,8 @@ export class CacheDatabase<_T = unknown> {
   }
 }
 /** What `update<Filter>` returns: the patch cannot trail a filter's optional args, so it lands on `.set()`. */
-export interface UpdateChain<Doc = any> {
-  set(update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions): Promise<UpdateResult>;
+export interface UpdateChain<Doc = any, Options = DocumentTouchOptions> {
+  set(update: DocumentUpdateInput<Doc>, options?: Options): Promise<UpdateResult>;
 }
 
 type QueryMethodOfKey<
@@ -94,13 +99,13 @@ type QueryMethodOfKey<
   [K in `query${CapitalizedK}`]: (...args: _Args) => _QueryOfDoc;
 } & {
   // No queryOption: a query-level write has no sort or page to apply, it hits everything that matches.
-  [K in `remove${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
+  [K in `remove${CapitalizedK}`]: (...args: [..._Args, options?: DocumentBatchOptions]) => Promise<UpdateResult>;
 } & {
   [K in `removeOne${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
 } & {
   [K in `purge${CapitalizedK}`]: (...args: [..._Args, options?: DocumentPurgeOptions]) => Promise<number>;
 } & {
-  [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
+  [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc, DocumentTouchOptions & DocumentBatchOptions>;
 } & {
   [K in `updateOne${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 };
@@ -158,13 +163,13 @@ export type DatabaseInstanceWithQuerySort<
   __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
   __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
   __remove: (id: string) => Promise<Doc>;
-  __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
+  __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
   __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
   __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
   __updateMany: (
     query: _QueryOfDoc,
     update: DocumentUpdateInput<Doc>,
-    options?: DocumentTouchOptions,
+    options?: DocumentTouchOptions & DocumentBatchOptions,
   ) => Promise<UpdateResult>;
   __updateOne: (
     query: _QueryOfDoc,
