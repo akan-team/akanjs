@@ -276,8 +276,11 @@ describe("File Signal", () => {
       const { storageApi } = service;
       const key = await startOf(adminAgent);
       const parts = fileSpec.partsOf(film, key);
-      Object.defineProperty(storageApi, "uploadDataFromStream", { configurable: true, value: async () => undefined });
+      let isTaken = false;
+      const value = async () => void (isTaken = true);
+      Object.defineProperty(storageApi, "uploadDataFromStream", { configurable: true, value });
       for (const [index, part] of parts.entries()) await fileSpec.postFilePart(key, part, index);
+      await until(() => isTaken);
       Reflect.deleteProperty(storageApi, "uploadDataFromStream");
       await service.failStaleUploads();
       expect((await adminAgent.fetch.lightFile(key.fileId)).status).toBe("uploading");

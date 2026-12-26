@@ -37,7 +37,9 @@ describe("Passkey Signal", () => {
     const mail = spyOn(service().emailApi, "sendMail").mockImplementation(async () => true);
     const sent = () =>
       mail.mock.calls.map(([{ to, subject = "", text = "" }]) => ({ to, subject, text: String(text) }));
-    return { mail, sent };
+    //? No answer waits for the mail about an added passkey, so on a slower database it arrives after the count began.
+    const sentLater = () => sent().filter(({ subject }) => !subject.includes("was added"));
+    return { mail, sent, sentLater };
   };
   const visitAs = async (userId: string) => {
     const { jwt } = await adminAgent.fetch.getAccessTokenByAdmin(userId);
@@ -129,8 +131,10 @@ describe("Passkey Signal", () => {
       const wrong = soft.get(failed, { origin: "https://evil.example" });
       await expect(fetch.signinWithPasskey(failed.ticket, wrong)).rejects.toThrow(notAccepted);
       await expect(fetch.signinWithPasskey(failed.ticket, soft.get(failed))).rejects.toThrow(attemptEnded);
+      //? Redis ends a ticket by its own clock, which no test can move on: the ticket is made eleven minutes ago instead.
+      setSystemTime(dayjs().subtract(11, "minute").toDate());
       const old = await startSignin();
-      setSystemTime(dayjs().add(11, "minute").toDate());
+      setSystemTime();
       await expect(fetch.signinWithPasskey(old.ticket, soft.get(old))).rejects.toThrow(attemptEnded);
     });
 
@@ -469,15 +473,15 @@ describe("Passkey Signal", () => {
       const former = await getMember();
       const { soft, passkey } = await addPasskey(former);
       const { passkey: other } = await addPasskey(former);
-      const { mail, sent } = spyMail();
+      const { mail, sentLater } = spyMail();
       await adminAgent.fetch.setAccountIdByAdmin(former.id, userSpec.testEmail());
       await expect(signinWith(soft)).rejects.toThrow(notAccepted);
       expect(await adminAgent.fetch.passkeyListInUser(former.id)).toHaveLength(0);
-      await until(() => sent().length === 1);
-      expect(sent()[0]).toMatchObject({ to: former.accountId, subject: expect.stringContaining("were removed") });
-      expect(sent()[0]?.text).toContain(passkey.name);
+      await until(() => sentLater().length === 1);
+      expect(sentLater()[0]).toMatchObject({ to: former.accountId, subject: expect.stringContaining("were removed") });
+      expect(sentLater()[0]?.text).toContain(passkey.name);
       await until(() => [passkey, other].every(({ id }) => kindsOf(id).includes("passkeyRemoved")));
-      expect(sent()).toHaveLength(1);
+      expect(sentLater()).toHaveLength(1);
       mail.mockRestore();
     });
 
@@ -498,7 +502,7 @@ describe("Passkey Signal", () => {
     it("keeps them when the move is refused, or only spells the address anew", async () => {
       const [owner, other] = [await getMember(), await getMember()];
       const { soft } = await addPasskey(owner);
-      const { mail, sent } = spyMail();
+      const { mail, sentLater } = spyMail();
       await expect(adminAgent.fetch.setAccountIdByAdmin(owner.id, other.accountId)).rejects.toThrow(
         "user.error.accountIdAlreadyExists",
       );
@@ -507,7 +511,7 @@ describe("Passkey Signal", () => {
       await service().userService.userModel.User.updateOne({ id: owner.id }, { accountId });
       await adminAgent.fetch.setAccountIdByAdmin(owner.id, owner.accountId);
       await signinWith(soft);
-      expect(sent()).toHaveLength(0);
+      expect(sentLater()).toHaveLength(0);
       mail.mockRestore();
     });
 
@@ -552,25 +556,28 @@ describe("Passkey Signal", () => {
     for (const [what, move] of Object.entries(moves)) {
       it(`leaves the member signed in when only the ${what} changes`, async () => {
         const holder = await getHolder();
-        const { mail, sent } = spyMail();
+        const { mail, sentLater } = spyMail();
         await move(holder.id);
         await expect(signinWith(holder.soft)).rejects.toThrow(notAccepted);
         expect(await holder.isSignedIn()).toEqual([true, true]);
         expect([await holder.sessionNum(), await holder.pushNum()]).toEqual([2, 1]);
-        await until(() => sent().length === 1);
-        expect(sent()[0]?.text).toContain("You can add them again");
+        await until(() => sentLater().length === 1);
+        expect(sentLater()[0]?.text).toContain("You can add them again");
         mail.mockRestore();
       });
 
       it(`signs the member out everywhere when a new ${what} gives the account to another person`, async () => {
         const holder = await getHolder();
-        const { mail, sent } = spyMail();
+        const { mail, sentLater } = spyMail();
         await move(holder.id, true);
         await expect(signinWith(holder.soft)).rejects.toThrow(notAccepted);
         expect(await holder.isSignedIn()).toEqual([false, false]);
         expect([await holder.sessionNum(), await holder.pushNum()]).toEqual([0, 0]);
-        await until(() => sent().length === 1);
-        expect(sent()[0]).toMatchObject({ to: holder.accountId, text: expect.not.stringContaining("add them again") });
+        await until(() => sentLater().length === 1);
+        expect(sentLater()[0]).toMatchObject({
+          to: holder.accountId,
+          text: expect.not.stringContaining("add them again"),
+        });
         mail.mockRestore();
       });
     }
@@ -636,10 +643,10 @@ describe("Passkey Signal", () => {
       "passkey.error.passkeyOff",
     );
     await expect(owner.fetch.getPasskeyPrompt()).rejects.toThrow("passkey.error.passkeyOff");
-    const [{ mail, sent }, list] = [spyMail(), spyOn(service(), "listOfUser")];
+    const [{ mail, sentLater }, list] = [spyMail(), spyOn(service(), "listOfUser")];
     await resetByCode(owner.accountId);
     expect(list).not.toHaveBeenCalled();
-    expect(sent()).toHaveLength(0);
+    expect(sentLater()).toHaveLength(0);
     list.mockRestore();
     mail.mockRestore();
   });
