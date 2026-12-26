@@ -1120,8 +1120,6 @@ type AppliedBaseSliceFetchType<RefName extends string, Input, Full, _Capitalized
 } & {
     [K in `get${_CapitalizedRefName}Edit`]: (id: string, option?: FetchPolicy) => Promise<ServerEdit<RefName, Full>>;
 } & {
-    [K in `add${_CapitalizedRefName}Files`]: ModelFilesCall;
-} & {
     [K in `merge${_CapitalizedRefName}`]: (modelOrId: Full | string, data: Partial<_PurifiedInput>, option?: FetchPolicy) => Promise<Full>;
 };
 
@@ -1227,10 +1225,6 @@ type MessageListenFetchType<EInfoObj extends {
 };
 
 type MessageListenFn<E, SlceCls extends SliceCls | never> = (handleEvent: (data: EndpInfoReturns<E, SlceCls>) => PromiseOrObject<void>, options?: FetchPolicy) => () => void;
-
-interface ModelFilesCall {
-    (fileList: FileList | File[], parentId?: string, option?: FetchPolicy): Promise<ProtoFile[]>;
-}
 
 type OrNull<T, Nullable> = Nullable extends true ? T | null : T;
 

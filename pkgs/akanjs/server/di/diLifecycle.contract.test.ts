@@ -966,7 +966,7 @@ describe("DiLifecycle database mode", () => {
 
   test.each([
     [undefined, 'which this build does not carry. Declare "cluster"'],
-    ["cluster", "not installed here. In the workspace run `bun add akan-driver-that-is-not-installed`"],
+    ["cluster", "not installed here. In the workspace run `akan start`, which offers to install the versions"],
   ])(
     "[CFG-2] refuses a mode whose drivers are missing, naming them and the way out (declared: %p)",
     async (declared, wayOut) => {

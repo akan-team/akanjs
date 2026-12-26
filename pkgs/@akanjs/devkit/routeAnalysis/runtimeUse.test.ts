@@ -379,7 +379,7 @@ describe("RuntimeUse.analyze", () => {
   test("needs the file-upload module's descriptor for an upload, which reads it as it runs", () => {
     expect(
       analyze(
-        'import { fetch, st } from "@libs/fk/client";\nexport const up = (files: File[]) => [st.do.uploadImageOnUser(files), fetch.addUserFiles(files)];\n',
+        'import { st } from "@libs/fk/client";\nexport const up = (files: File[]) => [st.do.uploadImageOnUser(files)];\n',
         "libs/fk/ui/Upload.tsx",
         undefined,
         fk,

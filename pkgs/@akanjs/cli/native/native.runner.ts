@@ -3,6 +3,7 @@ import type { App, Sys } from "@akanjs/devkit/command";
 import { runner } from "@akanjs/devkit/command";
 import {
   type MobilePlatform,
+  NativeApi,
   NativeApp,
   NativeBuildFolder,
   NativeLibraries,
@@ -114,6 +115,7 @@ export class NativeRunner extends runner("native") {
       for (const mobileTarget of targets)
         await NativeBuildFolder.assertFree(new NativeApp(app, mobileTarget, env).outDir(platform));
     const pinned = publicEnv ? await NativePublicEnv.load(publicEnv) : null;
+    await NativeApi.assertToolchain(app, platform);
     await BuildLock.run(app, async () => {
       const carried = await NativeStage.stage(app, platform, targets, env, arch, pinned);
       await NativeStage.runTargets(targets, async (mobileTarget) => {
@@ -151,6 +153,7 @@ export class NativeRunner extends runner("native") {
     const abandoned = "Abandoning the app's shutdown; its window may stay open.";
     if (operation === "release") {
       if (platform === "windows") await NativeBuildFolder.assertFree(nativeApp.outDir(platform));
+      await NativeApi.assertToolchain(app, platform);
       const running = await BuildLock.run(app, async () => {
         const carried = await NativeStage.stage(app, platform, [mobileTarget], env);
         return await nativeApp.run(platform, {
@@ -186,6 +189,7 @@ export class NativeRunner extends runner("native") {
   }
   async releaseIos(app: App, { target, env = "main", teamId, adHoc = false, publicEnv }: IosReleaseOptions = {}) {
     const targets = await resolveMobileTargets(app, target);
+    await NativeApi.assertToolchain(app, "ios", { device: true });
     await BuildLock.run(app, async () => {
       await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
       for (const mobileTarget of targets)
@@ -205,6 +209,7 @@ export class NativeRunner extends runner("native") {
   ) {
     const targets = await resolveMobileTargets(app, target);
     NativeApp.androidSigning();
+    await NativeApi.assertToolchain(app, "android");
     await BuildLock.run(app, async () => {
       await NativeStage.buildCsr(app, env, undefined, publicEnv ? await NativePublicEnv.load(publicEnv) : null);
       for (const mobileTarget of targets)
