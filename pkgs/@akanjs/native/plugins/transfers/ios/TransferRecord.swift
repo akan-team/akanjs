@@ -67,17 +67,20 @@ final class TransferRecord {
     private static var files: [URL] { (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] }
 
     /// Forms of an upload whose app ended while they were written, together as large as the file: nothing would send them.
-    static func dropStrayForms(keeping ids: Set<String>) {
+    static func dropStrayForms() {
+        let ids = Set(files.filter { $0.pathExtension == "json" }.map { $0.deletingPathExtension().lastPathComponent })
         for file in files where file.pathExtension == "form" && !ids.contains(String(file.lastPathComponent.prefix { $0 != "#" && $0 != "." })) {
             try? FileManager.default.removeItem(at: file)
         }
     }
 
-    static func all() -> [TransferRecord] {
-        files.filter { $0.pathExtension == "json" }.compactMap { file in
-            guard let data = try? Data(contentsOf: file), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let record = TransferRecord(json)
-            else {
+    /// nil: iOS keeps files shut from a start of the phone until it was unlocked once, and may start the app for a place before.
+    static func all() -> [TransferRecord]? {
+        let kept = files.filter { $0.pathExtension == "json" }
+        let read = kept.compactMap { file in (try? Data(contentsOf: file)).map { (file, $0) } }
+        guard read.count == kept.count else { return nil }
+        return read.compactMap { file, data in
+            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let record = TransferRecord(json) else {
                 NSLog("[akan-native] transfers: %@ cannot be read and is dropped", file.lastPathComponent)
                 try? FileManager.default.removeItem(at: file)
                 return nil

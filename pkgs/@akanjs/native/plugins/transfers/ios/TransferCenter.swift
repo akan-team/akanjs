@@ -17,6 +17,7 @@ final class TransferCenter: NSObject, AccountKeeper {
     ]
 
     private var records: [String: TransferRecord] = [:]
+    private var isRead = false
     private var windows: [ObjectIdentifier: (TransfersTransferEnd) -> Bool] = [:]
     private var progress: [ObjectIdentifier: (TransfersTransferProgress) -> Void] = [:]
     /// Errors met while a finished download was put in its place, by record.
@@ -40,15 +41,25 @@ final class TransferCenter: NSObject, AccountKeeper {
     private var late: Timer?
 
     private lazy var front = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { TransferCenter.shared.tell() }
+        MainActor.assumeIsolated {
+            TransferCenter.shared.read()
+            TransferCenter.shared.tell()
+        }
     }
 
     /// At every start of the process, before the system hands over what ended without it.
     func launched() {
         AccountOwner.keeps(self)
-        for record in TransferRecord.all() { records[record.id] = record }
         _ = front
-        TransferRecord.dropStrayForms(keeping: Set(records.keys))
+        read()
+    }
+
+    /// Again when the app comes to the screen, if the phone was still locked at its start.
+    private func read() {
+        guard !isRead, let kept = TransferRecord.all() else { return }
+        isRead = true
+        for record in kept { records[record.id] = record }
+        TransferRecord.dropStrayForms()
         guard !records.isEmpty else { return }
         _ = session
         // What ended meanwhile is told right after the session is made; only then is a transfer without a task a lost one.
@@ -149,6 +160,7 @@ final class TransferCenter: NSObject, AccountKeeper {
 
     /// No page is told of it: whom an end was for has left.
     func forget() {
+        read()
         forgotten += 1
         for record in ordered() {
             if record.end == nil {
