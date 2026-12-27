@@ -394,8 +394,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "check<Model>Submitable(disabled?)",
         desc: l.trans({
-          en: "Sets `<model>Submit.disabled` from whether the form is valid.",
-          ko: "폼이 유효한지에 따라 `<model>Submit.disabled`를 설정합니다.",
+          en: "Sets `<model>Submit.disabled` from whether the form is valid, a date still to be chosen on screen included.",
+          ko: "폼이 유효한지에 따라 `<model>Submit.disabled`를 설정합니다. 화면에 아직 고르지 않은 필수 날짜가 있어도 막습니다.",
         }),
       },
       {

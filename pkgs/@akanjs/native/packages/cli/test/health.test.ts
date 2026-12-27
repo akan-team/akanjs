@@ -77,6 +77,25 @@ describe("health", () => {
     expect(plist.NSHealthShareUsageDescription).toBe(own);
   });
 
+  test("a text HealthKit would end the app for is refused before the build, wherever the app wrote it", () => {
+    const problemsOf = (config: Partial<AkanNativeConfig>) =>
+      validateConfig({ health: { read: ["steps"], page }, ...config } as never, { appDir: "/nowhere" }).filter(
+        (problem) => problem.includes("letters or more"),
+      );
+    const textOf = (NSHealthShareUsageDescription: string) => ({
+      usageDescriptions: { NSHealthShareUsageDescription },
+    });
+    for (const short of ["", "Read health", "Read healths.", "걸음 수를 읽어 화면에 보여"])
+      expect(problemsOf(textOf(short))).toEqual([expect.stringContaining("NSHealthShareUsageDescription")]);
+    for (const fine of ["Read healthss.", "abcdefghijk1", "걸음 수를 읽어 화면에 보여 줌"])
+      expect(problemsOf(textOf(fine))).toEqual([]);
+    const infoPlist = { NSHealthUpdateUsageDescription: "체중을 적습니다." };
+    expect(problemsOf({ native: { ios: { infoPlist } } })).toEqual([
+      expect.stringContaining("NSHealthUpdateUsageDescription"),
+    ]);
+    expect(problemsOf({})).toEqual([]);
+  });
+
   test("Android's permission screens find the page of the app, which no other app can open that way", () => {
     const [activity, ...more] = written({ read: ["steps"], page: "/help?a=1&b=2" }).activity;
     expect(more).toEqual([]);

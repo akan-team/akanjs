@@ -25,6 +25,7 @@ import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
 import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
+import { VerifyUnchosenDates } from "@akanjs/devkit/verify/verifyUnchosenDates";
 import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
 import { IgnoredLayerPaths } from "@akanjs/devkit/workspace/ignoredLayerPaths";
 import type { ApplicationRunner } from "../application/application.runner";
@@ -287,6 +288,9 @@ export class VerifyPipeline {
             ...(await VerifyLostWrites.found(this.#root, target.dir, target.files, sources)),
             ...(await VerifyListEquals.found(this.#root, target.dir, target.files, sources)),
           ]
+        : []),
+      ...(full && target.type !== "pkg"
+        ? await VerifyUnchosenDates.found(this.#root, target.dir, target.files, sources)
         : []),
     ];
     return {

@@ -584,6 +584,24 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     ]);
   }, 60_000);
 
+  test("warns of a required date that the app's new form saves without a word", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const constant = "apps/demo/lib/visit/visit.constant.ts";
+    const fields = "  title: field(String),\n  dueAt: field(Date),\n";
+    await writeText(path.join(root, constant), `export class VisitInput extends via((field) => ({\n${fields}})) {}\n`);
+    await writeText(path.join(root, "apps/demo/ui/Add.tsx"), "<Model.New slice={fetch.slice.visit} />;\n");
+    const runner = { typecheck: async () => [], build: async () => ({ artifactDir: root }) };
+    const scope = VerifyScope.resolve([{ code: "??", file: constant }], { apps: ["demo"], libs: [], pkgs: [] });
+    const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
+
+    const lines = VerifyReport.text(await pipeline.run(scope)).split("\n");
+    expect(lines.filter((line) => line.includes("unchosen-date"))).toEqual([
+      `${constant}:3:3 warning akan.form.unchosen-date no form of apps/demo shows the required date dueAt: Add.tsx saves a new visit with 1969-12-31 fix: show it with Field.Date, give it a default, or declare it .optional()`,
+    ]);
+  }, 60_000);
+
   test("fails a lib change through an unchanged app that uses the lib, even when its synced manifest is stale, typechecking that app without a build", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);

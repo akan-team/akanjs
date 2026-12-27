@@ -17,7 +17,7 @@ import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { iosEntryProblems, type IosNeeds } from "./extension-needs.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
-import { healthProblems } from "./health.ts";
+import { healthProblems, healthTextProblems } from "./health.ts";
 import { checkIconAndSplash } from "./icon-splash.ts";
 import { incomingConfigProblems } from "./incoming.ts";
 import { localNetworkProblems } from "./local-network.ts";
@@ -690,6 +690,7 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets), ...localNetworkProblems(raw.localNetwork));
   problems.push(...incomingConfigProblems(raw.incoming), ...healthProblems(raw.health, raw.plugins));
+  problems.push(...healthTextProblems({ ...raw.usageDescriptions, ...raw.native?.ios?.infoPlist }));
   const locales = raw.app?.locales;
   problems.push(...shortcutProblems(raw.shortcuts, Array.isArray(locales) ? locales : undefined));
   problems.push(...appGroupProblems(raw));

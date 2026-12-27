@@ -94,13 +94,16 @@ export class RscDocumentHead {
       return (
         <>
           {ownsManifest ? null : manifestLink}
+          {snapshots.layoutsCode}
           <AkanRouteHeadReference
             layouts={{
               ...snapshots.layouts,
               nodes: previewUrls.inSnapshot(RouteHead.mergeSnapshots([themeColors, snapshots.layouts.nodes]).nodes),
             }}
             page={{ ...snapshots.page, nodes: previewUrls.inSnapshot(snapshots.page.nodes) }}
-          />
+          >
+            {snapshots.pageCode}
+          </AkanRouteHeadReference>
         </>
       );
     }

@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.health.connect.HealthConnectException
 import android.health.connect.HealthConnectManager
 import android.health.connect.HealthPermissions
+import android.os.UserManager
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
@@ -25,9 +26,11 @@ class HealthPlugin(private val context: AkanNativePluginContext) : HealthPluginS
         info.requestedPermissions.orEmpty().toSet()
     }
 
-    /** A device may leave Health Connect out, as cars and work profiles do. */
+    /** A device may leave Health Connect out, as cars do. In a work profile it is there and fails every call. */
     override val unsupported: Set<String> =
-        if (manager == null) setOf("requestAccess", "readDaily", "readSamples", "writeSamples") else emptySet()
+        if (manager == null || context.app.getSystemService(UserManager::class.java).isProfile)
+            setOf("requestAccess", "readDaily", "readSamples", "writeSamples")
+        else emptySet()
 
     override fun requestAccess(reply: AkanNativeVoidReply) {
         val kinds = HealthType.entries.flatMap(HealthStore::readPermissions) + HealthWriteType.entries.flatMap(HealthStore::writePermissions)

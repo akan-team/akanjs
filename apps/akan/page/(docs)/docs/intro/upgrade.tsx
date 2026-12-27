@@ -1218,6 +1218,13 @@ export default page()
           ko: "배열 필드에서 `q.eq`는 아무 행도, `q.ne`는 모든 행을 찾습니다. 전과 같지만 로그가 알려 주고, 이후 버전에서는 거부합니다.",
         }),
       },
+      {
+        name: l.trans({ en: "A required date in a new form", ko: "새 폼의 필수 날짜" }),
+        desc: l.trans({
+          en: "Starts empty, and the form waits for it. With no field on screen it is saved as before, and the console names it.",
+          ko: "빈 칸으로 시작하고, 고를 때까지 폼을 저장할 수 없습니다. 화면에 필드가 없으면 전처럼 저장되고 콘솔이 알려 줍니다.",
+        }),
+      },
     ];
 
     const nextRows = [

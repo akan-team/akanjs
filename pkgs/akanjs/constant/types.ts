@@ -1,4 +1,4 @@
-import { type Dayjs, dayjs, type GetStateObject } from "akanjs/base";
+import { type Dayjs, DEFAULT_VALUE, type GetStateObject } from "akanjs/base";
 
 export type QueryOf<_T = any> = any;
 
@@ -144,5 +144,5 @@ export type NonFunctionalKeys<T> = {
   [K in keyof T]: T[K] extends (...args: never[]) => unknown ? never : K;
 }[keyof T];
 
-/** @internal */
-export const unsetDate = dayjs(new Date("0000"));
+/** What a required date without a default holds in a new form until one is chosen: `form.at.isSame(unsetDate)`. */
+export const unsetDate: Dayjs = Date[DEFAULT_VALUE];

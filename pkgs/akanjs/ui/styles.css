@@ -140,6 +140,22 @@ body {
   -webkit-user-select: none; */
 }
 
+/* Safari alone writes today into a date field that holds none, in grey, and a phone's shows nothing at all; the words
+   stand there until the field is opened. Only its engine knows the font of the condition. */
+@supports (font: -apple-system-body) {
+  input[data-date-placeholder]:not(:focus)::before {
+    content: attr(data-date-placeholder);
+    color: var(--color-muted-foreground);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  input[data-date-placeholder]:not(:focus)::-webkit-datetime-edit {
+    display: none;
+  }
+}
+
 /* An installed web app's document does not rubber-band; in a browser tab the page keeps the browser's own feel. */
 @layer base {
   @media (display-mode: standalone) {

@@ -6,9 +6,10 @@ import { type CreateOption, st } from "akanjs/store";
 import { type ReactNode, useMemo } from "react";
 import { AiOutlinePlus, AiOutlineSave } from "react-icons/ai";
 
+import { UnchosenDates } from "../../store/UnchosenDates";
 import { agentAttrs } from "../agentAttrs";
 import { Button } from "../Button";
-import { namedStore, useModelState } from "../namedStore";
+import { modelStateNow, namedStore, useModelState } from "../namedStore";
 
 interface SubmitButtonOptions<Full extends { id: string }> {
   slice: SliceMeta;
@@ -67,7 +68,11 @@ export const useSubmitButton = <Full extends { id: string }>({
               };
               const submitModel = st
                 .tool(names.submitModel, {
-                  guard: () => (isBlocked ? `The ${names.model} form is not ready to submit.` : true),
+                  guard: () => {
+                    if (!isBlocked) return true;
+                    const dates = UnchosenDates.askedIn(names.model, modelStateNow(names, "modelForm"));
+                    return `The ${names.model} form is not ready to submit.${dates.length ? ` No date is chosen yet for ${dates.join(", ")}.` : ""}`;
+                  },
                 })
                 .desc(`Save the ${names.model} the open form holds.`)
                 .exec(() => handleSubmit());
