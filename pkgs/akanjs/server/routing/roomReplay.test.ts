@@ -64,7 +64,7 @@ describe("RoomReplay", () => {
     expect(replay.cursor("room")?.epoch).not.toBe(before?.epoch);
   });
 
-  test("a publish reaches a room somebody is in or left lately, and any room of a process that cannot tell", () => {
+  test("a publish reaches a room somebody is in or left lately, and any room where others may hear of it", () => {
     const inside = new Set<string>();
     const replay = new RoomReplay({ vouches: true, retainMs: 1_000, subscribed: (roomId) => inside.has(roomId) });
     expect(replay.reaches("room", 0)).toBe(false);
@@ -77,6 +77,7 @@ describe("RoomReplay", () => {
     expect(replay.reaches("room", 10_000)).toBe(true);
     expect(replay.reaches("room", 10_001)).toBe(false);
     expect(new RoomReplay({ vouches: false }).reaches("room", 0)).toBe(true);
+    expect(new RoomReplay({ vouches: true, relayed: () => true }).reaches("room", 0)).toBe(true);
   });
 
   test("a publish left out ends the room's numbering, so a socket that comes back is told of a gap", () => {
