@@ -30,6 +30,11 @@ export class FilterParts {
     });
   }
 
+  /** Whether it asks for one of no values, which no row meets. */
+  static isEmptyList({ node: { op, value } }: Condition) {
+    return op === "oneOf" && Array.isArray(value) && !value.length;
+  }
+
   static factOf({ path, node }: Condition): string {
     return stableJson([path, node.op, encodeSqlValue(node.value) ?? null]);
   }

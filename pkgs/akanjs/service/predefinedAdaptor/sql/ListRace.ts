@@ -1,4 +1,5 @@
 import { type IndexRoute, ListRoutes, type Routes } from "./ListRoutes";
+import { type ListKeys, type ListWay, ListWays } from "./ListWays";
 import type { SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 
@@ -15,6 +16,11 @@ export interface ListTail {
   args: unknown[];
 }
 
+/** A page read no further than it was full before: with fewer than `rows` rows it is not the page. */
+export interface FilledPage extends ListTail {
+  rows: number;
+}
+
 export interface ListRaceOptions {
   table: string;
   routes: Routes;
@@ -28,10 +34,18 @@ export interface ListRaceOptions {
   walk: (route: IndexRoute) => ListTail;
   /** Reads the rows `route` narrows the filter to, and sorts them. */
   through: (route: IndexRoute) => ListTail;
+  /** Reads the page along `route`, and no more than `reach` rows of it. */
+  within: (route: IndexRoute, reach: number) => FilledPage;
+  /** The ways the lists of this table were read before. */
+  ways: ListWays;
 }
 
 export interface SettledList extends ListTail {
   isWalk: boolean;
+}
+
+interface SettledWay extends Omit<ListWay, "held"> {
+  route: IndexRoute;
 }
 
 //? SQLite has no histogram: it takes a quarter of the rows for any range and an average for any value, so it reads the
@@ -47,41 +61,96 @@ export class ListRace {
   //? are counted anew each time the race goes on, so they get a smaller part of it.
   static readonly #heldPerTested = 64;
   static readonly #countedPerTested = 8;
+  //? A list of other values may have a shorter way than the one kept for its shape, which leads through no more rows.
+  static readonly #reachOfShape = 256;
   readonly #options: ListRaceOptions;
   readonly #from: string;
+  readonly #keys: ListKeys;
+  #known: SettledWay | null;
+  /** A walk that did not fill the page, and how far it was looked along. */
+  #short: SettledWay | null = null;
 
   constructor(options: ListRaceOptions) {
+    const { filter, order, rows, ways, table, routes } = options;
     this.#options = options;
-    this.#from = `FROM ${quoteIdent(options.table)}`;
+    this.#from = `FROM ${quoteIdent(table)}`;
+    this.#keys = ListWays.keysOf([filter.sql, order, rows], filter.params);
+    const kept = ways.of(this.#keys);
+    const route = kept && routes[kept.isWalk ? "walks" : "narrow"].find(({ held }) => Bun.hash(held.sql) === kept.held);
+    this.#known = route ? { ...kept, route } : null;
+  }
+
+  /** The page in one statement, where the last one was full along an index of its sort. */
+  filled(): FilledPage | null {
+    return this.#known?.by === "fills" ? this.#options.within(this.#known.route, this.#known.reach) : null;
+  }
+
+  /** Told of a kept way that led to another end than before. */
+  forget() {
+    if (this.#known?.by === "fills") this.#short = this.#known;
+    this.#options.ways.forget(this.#keys);
+    this.#known = null;
   }
 
   /** The statement to read the list with, or null where the list's own is to find the shorter way. */
   async settle(referee: ListReferee): Promise<SettledList | null> {
+    if (this.#known && (await this.#holds(referee, this.#known))) return this.#listOf(this.#known);
+    if (this.#known) this.forget();
+    const way = await this.#race(referee);
+    if (!way) return null;
+    const { ways, looksOnce } = this.#options;
+    const isOfShape = !!looksOnce || (way.by !== "small" && way.reach <= ListRace.#reachOfShape);
+    const { route, ...found } = way;
+    ways.keep(this.#keys, { ...found, held: Bun.hash(route.held.sql) }, isOfShape);
+    return this.#listOf(way);
+  }
+
+  async #race(referee: ListReferee): Promise<SettledWay | null> {
     const { routes, rows, looksOnce } = this.#options;
     if (looksOnce) {
       const [[walk], [route]] = [routes.walks, routes.narrow];
-      if (route && !(await this.#goesBeyond(referee, route, looksOnce))) return this.#through(route);
-      return (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : null;
+      if (route && !(await this.#goesBeyond(referee, route, looksOnce)))
+        return { isWalk: false, route, by: "ends", reach: looksOnce };
+      const isFilled = await this.#isFilledWithin(referee, walk, looksOnce);
+      return isFilled ? { isWalk: true, route: walk, by: "fills", reach: looksOnce } : null;
     }
     const narrow: IndexRoute[] = [];
     for (const route of routes.narrow) if (await referee.narrows(this.#beyond(route).sql)) narrow.push(route);
     if (!narrow.length) return null;
     const unsettled = new Set(routes.walks);
     for (let reach = ListRace.#firstReach; ; reach *= ListRace.#stride) {
-      for (const route of narrow) if (!(await this.#goesBeyond(referee, route, reach))) return this.#through(route);
+      for (const route of narrow)
+        if (!(await this.#goesBeyond(referee, route, reach))) return { isWalk: false, route, by: "ends", reach };
       if (!rows) {
         const passed = reach * ListRace.#passedPerFound;
-        for (const walk of routes.walks) if (!(await this.#goesBeyond(referee, walk, passed))) return this.#walk(walk);
+        for (const route of routes.walks)
+          if (!(await this.#goesBeyond(referee, route, passed)))
+            return { isWalk: true, route, by: "ends", reach: passed };
         continue;
       }
       if (reach >= rows)
-        for (const walk of routes.walks) if (await this.#isFilledWithin(referee, walk, reach)) return this.#walk(walk);
-      for (const walk of unsettled) {
-        const isShorter = await this.#passesFewer(referee, walk, narrow, reach * ListRace.#stride);
-        if (isShorter) return this.#walk(walk);
-        if (isShorter === false) unsettled.delete(walk);
+        for (const route of routes.walks)
+          if (await this.#isFilledWithin(referee, route, reach)) return { isWalk: true, route, by: "fills", reach };
+      for (const route of unsettled) {
+        const further = reach * ListRace.#stride;
+        const isShorter = await this.#passesFewer(referee, route, narrow, further);
+        if (isShorter) return { isWalk: true, route, by: "small", reach: further };
+        if (isShorter === false) unsettled.delete(route);
       }
     }
+  }
+
+  /** Whether the look that settled `way` finds the same again. */
+  async #holds(referee: ListReferee, { isWalk, route, by, reach }: SettledWay): Promise<boolean> {
+    if (by === "fills") return await this.#isFilledWithin(referee, route, reach);
+    if (by === "small") return (await this.#lengthOf(referee, route, reach)) !== null;
+    //? New statistics may lead SQLite another way, and a look along no index reads the whole table.
+    if (!isWalk && !this.#options.looksOnce && !(await referee.narrows(this.#beyond(route).sql))) return false;
+    return !(await this.#goesBeyond(referee, route, reach));
+  }
+
+  #listOf({ isWalk, route }: SettledWay): SettledList {
+    return { ...this.#options[isWalk ? "walk" : "through"](route), isWalk };
   }
 
   /**
@@ -110,14 +179,6 @@ export class ListRace {
     return counted && counted.rows <= most ? counted.rows : null;
   }
 
-  #walk(route: IndexRoute): SettledList {
-    return { ...this.#options.walk(route), isWalk: true };
-  }
-
-  #through(route: IndexRoute): SettledList {
-    return { ...this.#options.through(route), isWalk: false };
-  }
-
   //? Postgres expects the rows of a filter many match to come soon on a scan of the table. Where they are the newest it
   //? passes all the others first, so its look asks for the order of the index.
   #beyond(route: IndexRoute): SqlFrag {
@@ -135,8 +196,10 @@ export class ListRace {
     return !!(await referee.first(sql, [...params, reach]));
   }
 
-  async #isFilledWithin(referee: ListReferee, { held }: IndexRoute, passed: number) {
+  async #isFilledWithin(referee: ListReferee, walk: IndexRoute, passed: number) {
+    if (this.#short?.route === walk && passed <= this.#short.reach) return false;
     const { filter, order, rows } = this.#options;
+    const { held } = walk;
     const walked = `SELECT * ${this.#from} WHERE ${held.sql} ORDER BY ${order} LIMIT ${passed}`;
     return !!(await referee.first(`SELECT 1 FROM (${walked}) AS "walk" WHERE ${filter.sql} LIMIT 1 OFFSET ?`, [
       ...held.params,

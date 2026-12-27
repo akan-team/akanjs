@@ -79,7 +79,10 @@ export class MemberRoutes {
   }
 
   static #isServedElsewhere(part: Conjunct) {
-    if ("path" in part) return part.path === "id" && (part.node.op === "eq" || part.node.op === "oneOf");
+    if ("path" in part)
+      return (
+        FilterParts.isEmptyList(part) || (part.path === "id" && (part.node.op === "eq" || part.node.op === "oneOf"))
+      );
     return isDocumentQueryNode(part.query) && part.query.kind === "search";
   }
 

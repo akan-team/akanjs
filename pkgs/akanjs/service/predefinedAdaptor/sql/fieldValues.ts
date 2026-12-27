@@ -86,7 +86,7 @@ const fillScalarDefaults = (value: unknown, embedded: ConstantModelRef): unknown
 export const normalizeWriteValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   if (value === undefined || value === null) return value;
   if ((entry.primitive as unknown) === Date) {
-    if (Array.isArray(value) && entry.arrDepth)
+    if (Array.isArray(value))
       return value.map((item) => (item === null || item === undefined ? item : writtenDate(item)));
     return writtenDate(value);
   }
