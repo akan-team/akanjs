@@ -557,7 +557,7 @@ pkgs/akanjs/constant/refNameClashes.ts
   casts 1 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/requestValue.ts
 pkgs/akanjs/constant/serialize.ts
-  casts 18
+  casts 17
   cycles 2
 pkgs/akanjs/constant/textFieldChecks.ts
   casts 2 -- came with rc.13, held when the record came in

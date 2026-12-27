@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import {
   dayjs,
   DEFAULT_VALUE,
   enumOf,
+  getEnv,
   ID,
   ImageResult,
   type PrimitiveAgentFace,
@@ -59,6 +60,8 @@ import type { SignalRoutes } from "../routeTypes";
 import { RscPagePrompts } from "../shared/rscPagePrompts";
 import { RouteTreeBuilder } from "../worker/routeTreeBuilder";
 import { AgentTools } from "./AgentTools";
+import { McpDispatcher } from "./McpDispatcher";
+import { McpEventStream } from "./McpEventStream";
 import { McpRouter, type McpRouterProps } from "./McpRouter";
 import { McpSchemaCheck } from "./mcpSchema.fixture";
 
@@ -778,6 +781,23 @@ describe("MCP over a booted container", () => {
       stopConfigured();
     }
     expect(configured.find((line) => line.includes("no authorization server is configured"))).toBeUndefined();
+  });
+
+  test("warns about a deployment nobody can sign in to, and says a local app's quietly", () => {
+    const env = getEnv();
+    const levels: (string | null)[] = [];
+    const stop = Logger.addSink(({ record }) => {
+      if (record.message.includes("no authorization server is configured")) levels.push(record.level);
+    });
+    try {
+      mcpRouter().report();
+      env.operationMode = "cloud";
+      mcpRouter().report();
+    } finally {
+      env.operationMode = "local";
+      stop();
+    }
+    expect(levels).toEqual(["verbose", "warn"]);
   });
 
   test("leaves the sign-in of its callers to the server hosting it, and tells that server what waits for one", async () => {
@@ -1592,6 +1612,104 @@ describe("MCP over a booted container", () => {
     const streamOnly = await postRaw(call, { accept: "text/event-stream" });
     expect(streamOnly.headers.get("content-type")).toContain("application/json");
     expect((await streamOnly.json()).result.content[0].text).toBe("counted");
+  });
+
+  const oneAtOnce = (props: Partial<McpRouterProps> = {}) => {
+    //? Not through the schema check, which reads an answer to its end before it hands it on.
+    const routes = mcpRouter({ rateLimit: { calls: 0, concurrent: 1 }, ...props }).createRoutes() as Record<
+      string,
+      Record<string, (req: Request) => Promise<Response>>
+    >;
+    return async (body: object) =>
+      await routes["/mcp"].POST(
+        new Request("http://127.0.0.1:8080/mcp", {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json", accept: "application/json, text/event-stream" },
+        }),
+      );
+  };
+
+  test("gives the caller's place back however a tool call ends", async () => {
+    const send = oneAtOnce({ pagePrompts: pagePromptsOf(okRun()), apps: true, search: { listed: [] } });
+    for (const params of [
+      {},
+      { name: "nothingAtAll" },
+      { name: "echoTitle", arguments: "text" },
+      { name: "echoTitle", arguments: { id: itemId, suffix: "x" } },
+      { name: "deniedTitle", arguments: {} },
+      { name: "failingTitle", arguments: {} },
+      { name: "slowTitle", arguments: {}, _meta: { progressToken: 1 } },
+      { name: "findTools", arguments: { query: "title" } },
+      { name: "findTools", arguments: "text" },
+      { name: "readTool", arguments: { name: "nothingAtAll" } },
+      { name: "briefItem", arguments: { serverResolverTestItemId: itemId } },
+      { name: "briefItem", arguments: "text" },
+    ]) {
+      const res = await send(rpc("tools/call", params));
+      expect(res.status).not.toBe(429);
+      await res.text();
+      expect({ params, status: (await send(rpc("tools/list"))).status }).toEqual({ params, status: 200 });
+    }
+  });
+
+  test("holds the caller's place while a call streams, not only until its response is handed over", async () => {
+    const send = oneAtOnce();
+    const work = Promise.withResolvers<void>();
+    const dispatched = spyOn(McpDispatcher.prototype, "call").mockImplementation(async () => {
+      McpProgress.report(1);
+      await work.promise;
+      return { content: [{ type: "text", text: "done" }], isError: false };
+    });
+    try {
+      const res = await send(rpc("tools/call", { name: "slowTitle", _meta: { progressToken: 1 } }));
+      expect(res.headers.get("content-type")).toBe("text/event-stream");
+      expect((await send(rpc("tools/list"))).status).toBe(429);
+      work.resolve();
+      expect(await res.text()).toContain('"text":"done"');
+      expect((await send(rpc("tools/list"))).status).toBe(200);
+    } finally {
+      dispatched.mockRestore();
+    }
+  });
+
+  test("answers a call that fails once it streams as an error of the server, without the reason", async () => {
+    const send = oneAtOnce();
+    const dispatched = spyOn(McpDispatcher.prototype, "call").mockImplementation(async () => {
+      McpProgress.report(1);
+      await Bun.sleep(1);
+      throw new Error("internal detail");
+    });
+    try {
+      const res = await send(rpc("tools/call", { name: "slowTitle", _meta: { progressToken: 1 } }));
+      expect(res.headers.get("content-type")).toBe("text/event-stream");
+      const text = await res.text();
+      expect(text).toContain('"message":"Internal server error."');
+      expect(text).not.toContain("internal detail");
+      expect((await send(rpc("tools/list"))).status).toBe(200);
+    } finally {
+      dispatched.mockRestore();
+    }
+  });
+
+  test("ends a stream it could not write to, names the tool in the log and gives the place back", async () => {
+    const send = oneAtOnce();
+    const lines: string[] = [];
+    const stop = Logger.addSink(({ record }) => void lines.push(`${record.level} ${record.message}`));
+    const write = spyOn(McpEventStream.prototype, "write").mockImplementation(() => {
+      throw new Error("the pipe is gone");
+    });
+    try {
+      const res = await send(rpc("tools/call", { name: "slowTitle", _meta: { progressToken: 1 } }));
+      expect(await res.text()).toBe("");
+      while ((await send(rpc("tools/list"))).status === 429) await Bun.sleep(1);
+    } finally {
+      write.mockRestore();
+      stop();
+    }
+    expect(lines.find((line) => line.startsWith("error MCP stream for "))).toMatch(
+      /slowTitle failed: .*the pipe is gone/,
+    );
   });
 
   test("keeps the 401 challenge reachable by deciding to stream only after guards pass", async () => {
@@ -2618,6 +2736,15 @@ describe("MCP shelves, search and structuredContent", () => {
         rpc("resources/read", { uri: "akan://serverResolverTestItem/list?limit=5" }),
       );
       expect(read.json.result.contents[0].text).toBe('{"items":[]}');
+    });
+
+    test("`declared` answers a search in the text alone, as `findTools` publishes no outputSchema", async () => {
+      const search = { search: { listed: [] } };
+      const found = await result({ ...search, ...declared }, "findTools", { query: "rename" });
+      expect("structuredContent" in found).toBe(false);
+      const { tools } = JSON.parse(found.content[0].text);
+      expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["renameTitle"]);
+      expect((await result(search, "findTools", { query: "rename" })).structuredContent).toEqual({ tools });
     });
 
     test("`declared` keeps it for an MCP Apps view and an app's own result", async () => {

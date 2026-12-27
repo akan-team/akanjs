@@ -1,5 +1,6 @@
 import { type CacheAdaptor, CacheAdaptorRole, DatabaseUnavailableError, EndpointCacheKeys } from "akanjs/service";
 import dayjs from "dayjs";
+import { AnswerShape } from "./answerShape";
 import { EndpointCacheBudget } from "./endpointCacheBudget";
 import type { EndpointInfo } from "./endpointInfo";
 import type { SignalContext } from "./signalContext";
@@ -114,8 +115,13 @@ export class EndpointCache {
       const entry = await EndpointCacheKeys.read(cache, callKey);
       key = entry.key;
       if (entry.stored == null) return { key };
-      const { returnRef, arrDepth } = context.endpointInfo.returns;
-      return { key, answer: TaggedJson.parse(entry.stored, { ref: returnRef, arrDepth }) };
+      const { returns } = context.endpointInfo;
+      const answer = AnswerShape.open(entry.stored, returns);
+      if (answer !== null)
+        return { key, answer: TaggedJson.parse(answer, { ref: returns.returnRef, arrDepth: returns.arrDepth }) };
+      //? Only while it is still that answer: an invalidation since then left a mark in its place, which has to stay.
+      await cache.releaseLease(EndpointCacheKeys.topic, key, entry.stored);
+      return { key };
     } catch (error) {
       EndpointCache.#failed(context, "read", error);
       await cache.delete(EndpointCacheKeys.topic, key).catch(() => undefined);
@@ -131,8 +137,9 @@ export class EndpointCache {
       return undefined;
     }
   }
-  static async #write(context: SignalContext, cache: CacheAdaptor, key: string, serialized: string, ttl: number) {
+  static async #write(context: SignalContext, cache: CacheAdaptor, key: string, answerText: string, ttl: number) {
     try {
+      const serialized = AnswerShape.seal(answerText, context.endpointInfo.returns);
       // Capped at the generation's life: an entry outliving its token is stored but no read can reach it.
       const lifeMs = Math.min(ttl, EndpointCacheKeys.generationTtlMs);
       const answer = { endpoint: context.key, key, serialized, lifeMs };

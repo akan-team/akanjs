@@ -67,11 +67,6 @@ export class ServerConfig {
 
   static readonly isEnvOff = isEnvOff;
 
-  // Code wins over the env only for a value: a spread would let `{ path: undefined }` erase what the env supplied.
-  static defined<T extends object>(source: T): Partial<T> {
-    return Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined)) as Partial<T>;
-  }
-
   static readonly envList = envList;
 
   // Must finish inside the gateway's child-wait budget, or the layer above SIGKILLs this process.

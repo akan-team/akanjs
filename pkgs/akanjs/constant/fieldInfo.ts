@@ -42,7 +42,7 @@ export type ConstantFieldTypeInput =
   | ConstantFieldType[][][];
 
 export type FieldToValue<Field, MapValue = any> = Field extends null
-  ? FieldToValue<Exclude<Field, null>> | null
+  ? null
   : Field extends MapConstructor
     ? Map<string, FieldToValue<MapValue>>
     : Field extends (infer F)[]

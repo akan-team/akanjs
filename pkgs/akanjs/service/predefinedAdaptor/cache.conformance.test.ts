@@ -27,7 +27,7 @@ class GrownEntry extends via((f) => ({
   slug: f(String, { default: ((kept?: { name: string }) => `${kept?.name}-slug`) as never }),
   tags: f([String]),
   days: f([Int], { default: [1, 2] }),
-  counts: f(Map, { of: Int, default: (() => new Map([["a", 1]])) as never }),
+  counts: f(Map, { of: Int, default: () => new Map([["a", 1]]) }),
   part: f(GrownPart),
   parts: f([GrownPart]),
   note: f(String).optional(),

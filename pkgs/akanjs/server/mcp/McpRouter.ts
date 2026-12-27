@@ -1,43 +1,39 @@
-import { AkanError, type BackendEnv, getEnv } from "akanjs/base";
+import { AkanError, type BackendEnv } from "akanjs/base";
 import { Logger, MCP_FAILURE_META, type McpFailure } from "akanjs/common";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { CacheAdaptorRole, type InjectRegistry, type LiveRegistry } from "akanjs/service";
-import { HostContext } from "../../signal/hostContext";
 import {
   MCP_LEGACY_VERSION,
   MCP_META_CLIENT_CAPABILITIES,
   MCP_META_PROTOCOL_VERSION,
-  MCP_META_SERVER_INFO,
   MCP_MODERN_VERSION,
   MCP_SUPPORTED_VERSIONS,
   MCP_UI_EXTENSION,
   McpDocument,
   type McpEra,
   McpErrorCode,
-  type McpExposedEndpoint,
   type McpJsonRpcRequest,
   type McpJsonRpcResponse,
-  McpProgress,
   type McpPrompt,
   type McpProtocolVersion,
-  type McpSignalCost,
   type McpTool,
-  type McpToolResult,
 } from "../../signal/mcp";
-import type { PagePromptEntry, PagePromptSource } from "../../signal/mcp/pagePrompt";
+import type { PagePromptSource } from "../../signal/mcp/pagePrompt";
 import type { MiddlewareCls } from "../../signal/middleware";
 import { FetchSerializer } from "../../signal/serializer";
 import type { HttpRoutes } from "../routeTypes";
 import { McpApps, type McpAppShellSource } from "./McpApps";
 import { McpAuth } from "./McpAuth";
 import { McpAuthRequiredError, McpDispatcher } from "./McpDispatcher";
-import { McpEventStream } from "./McpEventStream";
 import type { McpFoundToolsStore } from "./McpFoundTools";
 import { McpPages } from "./McpPages";
 import { McpRateLimiter, type McpSharedCounter } from "./McpRateLimiter";
+import { type McpCacheHint, type McpCall, McpReply } from "./McpReply";
 import { McpSearch } from "./McpSearch";
 import type { McpServerOption } from "./mcpServerOption";
 import { McpShelves, type McpSurface } from "./McpShelves";
+import { McpStartReport } from "./McpStartReport";
+import { McpToolCalls } from "./McpToolCalls";
 import { McpUiSession, type McpUiSessionStore } from "./McpUiSession";
 import { McpWire } from "./McpWire";
 
@@ -48,22 +44,6 @@ export interface McpRouterProps extends Omit<McpServerOption, "enabled"> {
   middleware: Map<string, MiddlewareCls>;
   pagePrompts?: PagePromptSource;
   appShell?: McpAppShellSource;
-}
-
-interface McpCall {
-  id: string | number | null;
-  method: string;
-  params: Record<string, unknown>;
-  era: McpEra;
-  req: Request;
-  ui: boolean;
-  surface: McpSurface;
-  inProcess?: boolean;
-}
-
-interface McpCacheHint {
-  ttlMs: number;
-  cacheScope: "public" | "private";
 }
 
 const notAllowed = () => new Response("Method Not Allowed", { status: 405, headers: { Allow: "POST" } });
@@ -93,8 +73,10 @@ export class McpRouter {
   readonly #root: McpSurface;
   readonly #shelves: McpSurface[];
   readonly #search: McpSearch | null;
+  readonly #reply: McpReply;
+  readonly #toolCalls: McpToolCalls;
+  readonly #startReport: McpStartReport;
   #document: McpDocument | null = null;
-  #unsigned: { path: string; tools: number } | undefined;
 
   constructor(props: McpRouterProps) {
     this.#props = props;
@@ -127,6 +109,27 @@ export class McpRouter {
     });
     this.#limiter = props.rateLimit === false ? null : new McpRateLimiter(props.rateLimit, cache ?? null);
     this.#search = props.search ? new McpSearch(props.search, cache ?? null) : null;
+    this.#reply = new McpReply(props.version);
+    this.#toolCalls = new McpToolCalls({
+      auth: this.#auth,
+      dispatcher: this.#dispatcher,
+      pages: this.#pages,
+      search: this.#search,
+      reply: this.#reply,
+      structuredContent: props.structuredContent,
+      logger: McpRouter.logger,
+    });
+    this.#startReport = new McpStartReport({
+      option: props,
+      document: () => this.#getDocument(),
+      root: this.#root,
+      shelves: this.#shelves,
+      search: this.#search,
+      pages: this.#pages,
+      limiter: this.#limiter,
+      listingWarnBytes: McpRouter.listingWarnBytes,
+      logger: McpRouter.logger,
+    });
   }
 
   // claude.ai renders a view only for a server it reached through `initialize`; over `server/discover` it reads the
@@ -164,109 +167,12 @@ export class McpRouter {
   // The only place a refusal is explained: it turns on resolved types and guards, which no source scan can read.
   // Called by the mounter, not `createRoutes`, so a router built for one request (tests, tooling) logs nothing.
   report() {
-    try {
-      const document = this.#getDocument();
-      const { tools, resourceTemplates, refusals, undescribed } = document;
-      const cost = document.listingCost;
-      const appTools = document.appTools.length ? ` appTools=${document.appTools.length}` : "";
-      const counts = `tools=${tools.length}${appTools} resourceTemplates=${resourceTemplates.length}`;
-      const readOnly = this.#props.readOnly ? " (read-only deployment)" : "";
-      McpRouter.logger.debug(`MCP catalogue: ${counts}${readOnly} · listing ${McpRouter.#kb(cost.bytes)}`);
-      if (cost.bySignal.length) McpRouter.logger.debug(`MCP catalogue cost: ${McpRouter.#costLine(cost.bySignal)}`);
-      if (this.#limiter) McpRouter.logger.debug(`MCP rate limit: ${this.#limiter.describe()}`);
-      else McpRouter.logger.warn("MCP rate limit is off: an authenticated agent may call tools as fast as it likes.");
-      if (cost.bytes > McpRouter.listingWarnBytes)
-        McpRouter.logger.warn(
-          `MCP listing is ${McpRouter.#kb(cost.bytes)}, which every agent that connects pays before its first turn. Narrow it with \`mcp: false\` on an endpoint or the \`mcp\` map on \`slice()\`.`,
-        );
-      if (this.#props.outputSchema === "none" && this.#props.legacyTextBlock === false)
-        McpRouter.logger.warn(
-          '`outputSchema: "none"` keeps the text block on: a client reads `structuredContent` only against a declared schema, so `legacyTextBlock: false` would hand it nothing.',
-        );
-      if (!tools.length)
-        McpRouter.logger.warn(
-          "MCP is enabled but published nothing. Every candidate was refused; see the reasons below.",
-        );
-      this.#pages.report();
-      this.#reportUnmatched(document);
-      this.#reportUnverifiable(tools.map((tool) => tool.name));
-      for (const { key, reason } of refusals) McpRouter.logger.verbose(`MCP did not expose "${key}": ${reason}`);
-      for (const { key, reason } of document.appOnly)
-        McpRouter.logger.verbose(
-          `MCP kept "${key}" for the views an MCP Apps host renders, and shows it to no model: ${reason}`,
-        );
-      for (const { key, reason } of undescribed)
-        McpRouter.logger.warn(`MCP exposed "${key}" with no description: ${reason}`);
-    } catch (error) {
-      // Must not stop the boot; nothing was cached, so the first request rebuilds the catalogue and raises it.
-      McpRouter.logger.warn(
-        `MCP catalogue could not be built at boot: ${error instanceof Error ? error.message : error}`,
-      );
-    }
-    this.#checkNames();
-  }
-
-  // Outside `report`'s catch: a misspelt shelf or search name would leave a connector without the tool it was set up for.
-  #checkNames() {
-    let document: McpDocument;
-    try {
-      document = this.#getDocument();
-    } catch {
-      return;
-    }
-    for (const line of McpShelves.report(document, [this.#root, ...this.#shelves], this.#search))
-      McpRouter.logger.warn(line);
-  }
-
-  #reportUnmatched(document: McpDocument) {
-    const { signals, endpoints } = document.unmatchedExclusions;
-    if (signals.length)
-      McpRouter.logger.warn(
-        `MCP excludeSignals names ${signals.map((name) => `"${name}"`).join(", ")}, which this server does not serve, so nothing was excluded for them. Check the spelling in option.setMcp.`,
-      );
-    if (endpoints.length)
-      McpRouter.logger.warn(
-        `MCP excludeEndpoints names ${endpoints.map((name) => `"${name}"`).join(", ")}, which no served signal has, so nothing was excluded for them. Check the spelling in option.setMcp.`,
-      );
+    this.#startReport.write();
   }
 
   /** For the server hosting this app, once `report` ran: guarded tools whose callers only that server can sign in. */
   get unsigned(): { path: string; tools: number } | undefined {
-    return this.#unsigned;
-  }
-
-  // Security: without `auth` no client can obtain a token for a guarded tool, and a forged one reads as anonymous.
-  #reportUnverifiable(toolNames: string[]) {
-    const { verify, resolve, authorizationServers } = this.#props.auth ?? {};
-    if (verify || resolve || authorizationServers?.length) return;
-    const document = this.#getDocument();
-    const guarded = toolNames.filter((name) =>
-      (document.findTool(name)?.endpoint.guards ?? []).some((guard) => guard !== "Public"),
-    ).length;
-    if (!guarded) return;
-    if (process.env[HostContext.tokenEnv]) {
-      this.#unsigned = { path: this.#root.path, tools: guarded };
-      McpRouter.logger.verbose(
-        `MCP publishes ${guarded} guarded tool(s) and issues no token for them: the server hosting this app signs their callers in.`,
-      );
-      return;
-    }
-    const line = `MCP publishes ${guarded} guarded tool(s) but no authorization server is configured: a client cannot obtain a token for them, and a bearer token's signature is not checked here. Set \`auth.verify\` and \`auth.authorizationServers\` through option.setMcp (a module that issues tokens does this), or AKAN_MCP_AUTH_SERVERS.`;
-    if (getEnv().operationMode === "local") McpRouter.logger.verbose(line);
-    else McpRouter.logger.warn(line);
-  }
-
-  static #kb(bytes: number) {
-    return bytes < 1024 ? `${bytes}B` : `${Math.round(bytes / 1024)}KB`;
-  }
-
-  static #costLine(bySignal: McpSignalCost[]) {
-    const shown = bySignal.slice(0, 8);
-    const rest = bySignal.length - shown.length;
-    const line = shown
-      .map(({ refName, entries, bytes }) => `${refName} ${entries}/${McpRouter.#kb(bytes)}`)
-      .join(" · ");
-    return rest > 0 ? `${line} · +${rest} more` : line;
+    return this.#startReport.unsigned;
   }
 
   #getDocument() {
@@ -339,12 +245,12 @@ export class McpRouter {
     switch (call.method) {
       case "initialize":
         // Legacy only. A client that renders no views is issued no `Mcp-Session-Id`.
-        return this.#result(
+        return this.#reply.result(
           call,
           {
             protocolVersion: this.#negotiate(call.params.protocolVersion),
             capabilities: this.#capabilities(document, call),
-            serverInfo: this.#serverInfo(),
+            serverInfo: this.#reply.serverInfo(),
             ...(call.surface.instructions ? { instructions: call.surface.instructions } : {}),
           },
           undefined,
@@ -352,12 +258,12 @@ export class McpRouter {
         );
       case "ping":
         // Both eras keep it, and a client that uses it as a liveness check reads a `-32601` as a dead connection.
-        return this.#result(call, {});
+        return this.#reply.result(call, {});
       case "server/discover":
         //? At 200, as a legacy-only server answers it: that is the reply claude.ai was seen to fall back from.
         if (!this.#versions.includes(MCP_MODERN_VERSION))
           return McpWire.error(call.id, McpErrorCode.methodNotFound, this.#methodNotFound(call.method));
-        return this.#result(
+        return this.#reply.result(
           call,
           {
             supportedVersions: this.#versions,
@@ -380,17 +286,7 @@ export class McpRouter {
         return await this.#list(call, "prompts", () => (call.surface.endpoints ? [] : this.#pages.prompts(call.req)));
       case "tools/call": {
         const slot = await this.#acquire(call);
-        if ("refused" in slot) return slot.refused;
-        let release = slot.release;
-        try {
-          const page = call.surface.endpoints ? null : await this.#pages.toolOf(call.params.name);
-          if (page) return await this.#pageToolCall(call, document, page);
-          // Handed over: a streamed call keeps its slot until the stream ends.
-          release = () => {};
-          return await this.#toolsCall(call, document, slot.release);
-        } finally {
-          release();
-        }
+        return "refused" in slot ? slot.refused : await this.#toolCalls.answer(call, document, slot.release);
       }
       case "prompts/get":
         return await this.#limited(call, () => this.#promptsGet(call, document));
@@ -412,7 +308,7 @@ export class McpRouter {
       const page = McpWire.page(visible, call.params.cursor, this.#props.pageSize ?? defaultPageSize);
       if (!page) return McpWire.error(call.id, McpErrorCode.invalidParams, "Invalid cursor.");
       const result = { [key]: page.items, ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) };
-      return this.#result(call, result, listCache);
+      return this.#reply.result(call, result, listCache);
     };
     return call.inProcess ? await list() : await this.#limited(call, list);
   }
@@ -422,7 +318,11 @@ export class McpRouter {
     if (endpoints) return document.tools.filter((tool) => endpoints.has(tool.name));
     const pages = await this.#pages.tools(call.ui, document, call.req);
     if (!this.#search) return [...document.tools, ...pages];
-    return await this.#search.listing(document, McpRouter.#grows(call) ? this.#auth.callerKey(call.req) : null, pages);
+    return await this.#search.listing(
+      document,
+      McpToolCalls.growsListing(call) ? this.#auth.callerKey(call.req) : null,
+      pages,
+    );
   }
 
   /** The catalogue as built, before any caller filter: refusals, undescribed entries, `findTool`. */
@@ -500,144 +400,19 @@ export class McpRouter {
     };
   }
 
-  async #toolsCall(call: McpCall, document: McpDocument, release: () => void) {
-    let streaming = false;
-    try {
-      const name = call.params.name;
-      if (typeof name !== "string")
-        return McpWire.error(call.id, McpErrorCode.invalidParams, "Missing tool name.", McpWire.invalid);
-      const search = call.surface.endpoints ? null : this.#search;
-      const meta = search && (name === McpSearch.findName || name === McpSearch.readName);
-      const named = meta ? McpWire.arguments(call.params) : undefined;
-      if (named === null) return McpWire.badArgumentsError(call.id);
-      if (search && named && name === McpSearch.findName) return await this.#findTools(call, document, named, search);
-      const target = named
-        ? McpSearch.readTarget(document, named)
-        : { exposed: this.#exposedTool(call, document, name), args: call.params.arguments };
-      if ("refusal" in target)
-        return McpWire.error(call.id, McpErrorCode.invalidParams, target.refusal, McpWire.coded(target.code));
-      const exposed = target.exposed;
-      // Security: not-exposed must read like nonexistent, or the error itself enumerates the private surface.
-      if (!exposed)
-        return McpWire.error(
-          call.id,
-          McpErrorCode.invalidParams,
-          `Unknown tool: ${name}.`,
-          McpWire.coded("unknownTool"),
-        );
-      const args = McpWire.arguments({ arguments: target.args });
-      if (!args) return McpWire.badArgumentsError(call.id);
-      const progressToken = McpWire.progressToken(call.req, call.params);
-      const option = { forView: this.#pages.forView(call.ui, McpWire.meta(call.params)) };
-      if (progressToken === undefined)
-        return this.#result(call, await this.#dispatcher.call(exposed, args, call.req, option));
-      streaming = true;
-      return await this.#streamedToolCall(call, exposed, args, progressToken, release);
-    } finally {
-      if (!streaming) release();
-    }
-  }
-
-  // An app-only tool is part of the surface only for a client that renders views; to any other it does not exist.
-  #exposedTool(call: McpCall, document: McpDocument, name: string) {
-    if (document.isAppOnly(name) && !call.ui) return undefined;
-    if (call.surface.endpoints && !call.surface.endpoints.has(name)) return undefined;
-    return document.findTool(name);
-  }
-
-  //? The modern revision has a listing vary with the credential alone, so there a search answers and changes nothing.
-  static #grows(call: McpCall): boolean {
-    return call.era !== "modern";
-  }
-
-  //? The new listing is announced on this call's own stream: this server keeps no other to send it on later.
-  async #findTools(call: McpCall, document: McpDocument, args: Record<string, unknown>, search: McpSearch) {
-    const visible = await this.#dispatcher.filterForAccount(document.tools, call.req);
-    const found = await search.find(visible, args, McpRouter.#grows(call) ? this.#auth.callerKey(call.req) : null);
-    if ("error" in found) return McpWire.error(call.id, McpErrorCode.invalidParams, found.error, McpWire.invalid);
-    const result = McpSearch.result({ tools: found.tools }, this.#props.structuredContent !== "declared");
-    if (!found.added || !McpWire.acceptsStream(call.req)) return this.#result(call, result);
-    const stream = new McpEventStream(() => {});
-    stream.write({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
-    stream.write(this.#envelope(call, result));
-    stream.close();
-    return stream.response();
-  }
-
-  // Commits to SSE only once progress is reported: a stream opened up front could no longer answer a 401 challenge.
-  // Guards run before a body can report, so authorization is settled by the time it streams.
-  async #streamedToolCall(
-    call: McpCall,
-    exposed: McpExposedEndpoint,
-    args: Record<string, unknown>,
-    progressToken: string | number,
-    release: () => void,
-  ) {
-    const channel = new McpProgress();
-    const option = { forView: this.#pages.forView(call.ui, McpWire.meta(call.params)) };
-    const settled = McpProgress.run(channel, async () => await this.#dispatcher.call(exposed, args, call.req, option))
-      .then(
-        (result) => ({ result }),
-        (error: unknown) => ({ error }),
-      )
-      .finally(() => {
-        channel.end();
-        release();
-      });
-    const reported = await Promise.race([channel.started.then(() => true), settled.then(() => false)]);
-    if (!reported) {
-      const outcome = await settled;
-      if ("error" in outcome) throw outcome.error;
-      return this.#result(call, outcome.result);
-    }
-    const stream = new McpEventStream(() => channel.abort());
-    void this.#pump(call, channel, settled, stream, progressToken).catch((error: unknown) => {
-      McpRouter.logger.error(`MCP stream for ${exposed.key} failed: ${error instanceof Error ? error.stack : error}`);
-    });
-    return stream.response();
-  }
-
-  async #pump(
-    call: McpCall,
-    channel: McpProgress,
-    settled: Promise<{ result: McpToolResult } | { error: unknown }>,
-    stream: McpEventStream,
-    progressToken: string | number,
-  ) {
-    try {
-      for await (const report of channel.reports())
-        stream.write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken, ...report } });
-      const outcome = await settled;
-      // Should be unreachable (guards throw before any progress); kept so a client is never left hanging.
-      stream.write(
-        "error" in outcome
-          ? McpWire.errorBody(call.id, McpErrorCode.internal, "Internal server error.", { code: "internalError" })
-          : this.#envelope(call, outcome.result),
-      );
-    } finally {
-      stream.close();
-    }
-  }
-
   // Unfiltered on purpose: per-credential capabilities would contradict themselves across a cached handshake.
   #capabilities(document: McpDocument, call: McpCall) {
     if (call.surface.endpoints) return { tools: {} };
     const ui = !!this.#apps?.rendersUi;
     return {
       ...(document.tools.length || this.#apps || this.#search
-        ? { tools: this.#search && McpRouter.#grows(call) ? { listChanged: true } : {} }
+        ? { tools: this.#search && McpToolCalls.growsListing(call) ? { listChanged: true } : {} }
         : {}),
       ...(document.resources.length || document.resourceTemplates.length || ui ? { resources: {} } : {}),
       ...(this.#props.pagePrompts ? { prompts: {} } : {}),
       //? A modern-era host treats an extension as negotiated only when both sides declare it, and renders nothing otherwise.
       ...(ui ? { extensions: { [MCP_UI_EXTENSION]: {} } } : {}),
     };
-  }
-
-  async #pageToolCall(call: McpCall, document: McpDocument, entry: PagePromptEntry) {
-    const outcome = await this.#pages.toolCall(call, document, entry, McpWire.arguments(call.params));
-    if ("badArguments" in outcome) return McpWire.badArgumentsError(call.id);
-    return this.#result(call, outcome.result);
   }
 
   async #promptsGet(call: McpCall, document: McpDocument) {
@@ -651,7 +426,7 @@ export class McpRouter {
     if ("badArguments" in page) return McpWire.badArgumentsError(call.id);
     if ("refusal" in page)
       return McpWire.error(call.id, McpErrorCode.invalidParams, page.refusal, McpWire.coded(page.failure.code));
-    return this.#result(call, { description: entry.description, messages: page.messages });
+    return this.#reply.result(call, { description: entry.description, messages: page.messages });
   }
 
   async #resourcesRead(call: McpCall, document: McpDocument) {
@@ -662,7 +437,7 @@ export class McpRouter {
     if (this.#apps && !call.surface.endpoints && uri.startsWith(McpApps.scheme)) {
       const contents = await this.#apps.read(uri, (await this.#auth.at(call.req)).origin);
       if (!contents) return McpWire.error(call.id, McpErrorCode.invalidParams, `Unknown resource: ${uri}.`, unknown);
-      return this.#result(call, { contents: [contents] }, staleAtOnce);
+      return this.#reply.result(call, { contents: [contents] }, staleAtOnce);
     }
     const resolved = call.surface.endpoints ? null : document.resolveResource(uri);
     if (!resolved) return McpWire.error(call.id, McpErrorCode.invalidParams, `Unknown resource: ${uri}.`, unknown);
@@ -678,7 +453,7 @@ export class McpRouter {
     // `ReadResourceResult` has no `structuredContent`, so the text is the resource's only channel.
     const text =
       result.structuredContent === undefined ? (firstText ?? "null") : JSON.stringify(result.structuredContent);
-    return this.#result(call, { contents: [{ uri, mimeType: "application/json", text }] }, staleAtOnce);
+    return this.#reply.result(call, { contents: [{ uri, mimeType: "application/json", text }] }, staleAtOnce);
   }
 
   // MCP clients normally send no `Origin`. Matching our own host stops other sites but not DNS rebinding (another
@@ -723,27 +498,6 @@ export class McpRouter {
     res.headers.set("vary", "origin");
     if (res.headers.has("mcp-session-id")) res.headers.set("access-control-expose-headers", "mcp-session-id");
     return res;
-  }
-
-  #serverInfo() {
-    const env = getEnv();
-    return { name: `${env.appName}-mcp`, version: this.#props.version ?? "0.0.0" };
-  }
-
-  #result(call: McpCall, result: object, cache?: McpCacheHint, headers?: Record<string, string>) {
-    return Response.json(this.#envelope(call, result, cache), { headers });
-  }
-
-  #envelope(call: McpCall, result: object, cache?: McpCacheHint) {
-    // `resultType`, server-info `_meta` and cache hints are modern-era only; `nextCursor` (both eras) is in `result`.
-    const own = (result as { _meta?: Record<string, unknown> })._meta;
-    if (call.era !== "modern") return { jsonrpc: "2.0", id: call.id, result } satisfies McpJsonRpcResponse;
-    const _meta = { [MCP_META_SERVER_INFO]: this.#serverInfo(), ...own };
-    return {
-      jsonrpc: "2.0",
-      id: call.id,
-      result: { resultType: "complete", ...cache, ...result, _meta },
-    } satisfies McpJsonRpcResponse;
   }
 
   // An unknown proposal newer than ours gets our newest, an older one our oldest: the spec's "latest supported" would
