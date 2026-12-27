@@ -91,7 +91,17 @@ export class ModelPath {
   static spelledList(value: unknown): unknown[] {
     if (!Array.isArray(value)) return (value ?? null) === null ? [value] : [];
     const isSingle = value.length === 1 && value[0] !== null && !Array.isArray(value[0]);
-    return isSingle ? [value, value[0]] : [value];
+    return isSingle && !ModelPath.#isJsonOfMore(value[0]) ? [value, value[0]] : [value];
+  }
+
+  //? A whole list is compared by its JSON on SQLite, where the text `[]` and an empty list are the same.
+  static #isJsonOfMore(value: unknown) {
+    if (typeof value !== "string" || !/^[[{]/.test(value)) return false;
+    try {
+      return typeof JSON.parse(value) === "object";
+    } catch {
+      return false;
+    }
   }
 
   static #heldAt(fields: FieldObject, path: string) {

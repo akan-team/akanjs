@@ -220,6 +220,93 @@ for (const kind of ConformanceEnv.sqlDrivers("a list field that holds one value"
         }
     });
 
+    const makes = [
+      ...["a", "", "42", "null", "{a}", 42, true, { file: "a" }, { file: "b", size: 42 }, null, undefined, [], [null]],
+      ...[["a"], ["42", 42], ["a", { file: "a" }], [{ file: "a" }, { file: "b", size: 42 }], [["a"]], ["a", "a", "b"]],
+    ];
+    const askedOf = (path: string) => [
+      "a",
+      42,
+      ...(/parts/.test(path) ? [{ file: "a" }, { size: 42, file: "b" }] : ["42", true, "[]"]),
+    ];
+    const matrix = ["tags", "words", "riding", "parts", "box.marks", "box.parts"].flatMap((path) =>
+      askedOf(path).map((asked) => ({
+        path,
+        asked,
+        other: "b",
+        docOf: path.startsWith("box.") ? inBox(path.slice(4)) : null,
+      })),
+    );
+    const isEqual = (one: unknown, other: unknown) => Bun.deepEquals(one, other, true);
+
+    test.each(matrix)("among values of any make, $path answers for $asked", async ({ path, asked, other, docOf }) => {
+      const docs = makes.map((held) => docOf?.(held) ?? { [path]: held });
+      const row = { createdAt: 1, updatedAt: 1, removedAt: null };
+      const live = new DocumentQueryEvaluator(gearFields[FIELD_META]);
+      await put(...docs);
+      //? Neither is answered in memory: they ask whether the key is there.
+      const {
+        exists: _,
+        missing: __,
+        "not: exists": ___,
+        "not: missing": ____,
+        ...filters
+      } = filtersOf({
+        path,
+        held: asked,
+        asked,
+        other,
+      });
+      await isSameOnAll(filters, async (name) => {
+        const found = await store.findIds(filters[name], { sort: { id: 1 } });
+        const told = docs.map((doc, idx) => ({ id: idOf(idx), ...row, doc: JSON.parse(JSON.stringify(doc)) }));
+        const missed = told.filter((each) => live.evaluate(filters[name], each) !== found.includes(each.id));
+        return missed.length ? missed.map(({ doc }) => doc as unknown) : "same";
+      });
+
+      const listOf = (held: unknown) =>
+        Array.isArray(held) ? held : held === null || held === undefined ? [] : [held];
+      const expected: Record<string, (list: unknown[]) => unknown[]> = {
+        push: (list) => [...list, asked],
+        pull: (list) => list.filter((held) => !isEqual(held, asked)),
+        addToSet: (list) => (list.some((held) => isEqual(held, asked)) ? list : [...list, asked]),
+      };
+      await isSameOnAll(expected, async (name) => {
+        await put(...docs);
+        await store.updateManyByQuery({ createdAt: 1 }, { [path]: u[name as "push"](asked) });
+        const wrong = (await rowsNow()).map((doc, idx) => {
+          const held = docOf ? (doc.box as Record<string, unknown>)[path.slice(4)] : doc[path];
+          return isEqual(listOf(held), expected[name](listOf(makes[idx]))) ? null : { was: makes[idx], held };
+        });
+        return wrong.some((each) => each) ? wrong.filter((each) => each) : "same";
+      });
+    });
+
+    test("an object of any make is found in an index, alone and in a list, and no part of it is", async () => {
+      const objects: Record<string, unknown>[] = [
+        { file: `"quoted" 'text' \\ \n \t ? $[*] {} && 한 \u2028` },
+        { 'a "key" ? of \\ its own': 1, "": "" },
+        { file: "a", size: -1.5e-7 },
+        { file: "a", size: 1e21 },
+        { file: "a", size: null, isKept: false },
+        { file: { name: { at: "deep" } }, size: 1 },
+        { file: { name: { at: ["deep", { x: 1 }] } }, size: 1 },
+        { file: { name: { at: ["deep"] } }, size: 1 },
+        { size: 1 },
+        { file: ["a"] },
+      ];
+      await put(...objects.flatMap((parts) => [{ parts }, { parts: [parts] }, { parts: [{ file: "z" }, parts] }]), {});
+      const at = (idx: number) => [0, 1, 2].map((twin) => idOf(3 * idx + twin));
+      for (const [idx, part] of objects.entries()) {
+        const found = await store.findIds({ parts: q.has(part) }, { sort: { id: 1 } });
+        expect([part, found]).toEqual([part, at(idx)]);
+        const both = { parts: q.oneOf([part, objects[(idx + 1) % objects.length]]) };
+        expect(await store.count(both)).toBe(6);
+        expect(await store.count(q.not(both))).toBe(3 * objects.length + 1 - 6);
+      }
+      expect(await store.count({ parts: q.oneOf(objects) })).toBe(3 * objects.length);
+    });
+
     test("an insight counts it, and a sort takes it", async () => {
       await put({ tags: "a", words: "a" }, { tags: ["a"], words: ["a"] }, { tags: "b", words: ["b"] }, {});
       expect(await store.insight({})).toMatchObject({ count: 4, tagged: 2, worded: 2 });

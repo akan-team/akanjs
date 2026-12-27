@@ -86,8 +86,9 @@ export class SqliteDialect implements SqlDialect {
   }
   static #isElement(value: unknown): SqlFrag {
     if (!holdsObject(value)) return { sql: "json_each.value = ?", params: [encodeSqlValue(value)] };
+    //? Of an `AND` that is not a whole condition SQLite reads both sides, and a text is no JSON.
     return {
-      sql: `(json_each.type IN ('object', 'array') AND ${SqliteDialect.#whole("json_each.value")} = ${SqliteDialect.#whole("?")})`,
+      sql: `CASE WHEN json_each.type IN ('object', 'array') THEN ${SqliteDialect.#whole("json_each.value")} = ${SqliteDialect.#whole("?")} ELSE 0 END`,
       params: [jsonStr(value)],
     };
   }
@@ -183,14 +184,16 @@ export class SqliteDialect implements SqlDialect {
     if (params.length > SqliteDialect.#mostTexts || !params.every(SqliteDialect.#isSpelledOneWay))
       return { sql: isRead, params };
     const isSpelled = params.map(() => `instr(${held}, ?)`).join(" OR ");
+    //? A text found in a list that holds objects or lists may be of one of those.
+    const isNested = `instr(${held}, '{') OR instr(substr(${held}, 2), '[')`;
     return {
-      sql: `COALESCE(CASE WHEN instr(${held}, '\\') THEN ${isRead} ELSE ${held} ${isOne} OR (substr(${held}, 1, 1) = '[' AND (${isSpelled})) END, 0)`,
-      params: [...params, ...params, ...params.map((text) => `"${text}"`)],
+      sql: `CASE WHEN instr(${held}, '\\') THEN ${isRead} WHEN ${held} ${isOne} THEN 1 WHEN substr(${held}, 1, 1) = '[' AND (${isSpelled}) THEN CASE WHEN ${isNested} THEN ${isRead} ELSE 1 END ELSE 0 END`,
+      params: [...params, ...params, ...params.map((text) => `"${text}"`), ...params],
     };
   }
   /** False too for a text that may stand between two others in the JSON of a list, as a comma does. */
   static #isSpelledOneWay(value: unknown) {
-    return typeof value === "string" && !/^[\s,:\]}]/.test(value) && JSON.stringify(value) === `"${value}"`;
+    return typeof value === "string" && !/^[\s,:[\]{}]/.test(value) && JSON.stringify(value) === `"${value}"`;
   }
   /** The list at `path` where the model declares one: a value in its place is the one element of it. */
   #listAt(path: ModelPathRef) {
