@@ -1235,6 +1235,13 @@ export default page()
           ko: '지금까지는 빈 채로 왔습니다. 이제 핸들러가 항목이 든 진짜 `Map`을 받습니다. `counts["tea"]`가 아니라 `counts.get("tea")`입니다.',
         }),
       },
+      {
+        name: "byArrayField",
+        desc: l.trans({
+          en: 'The key of its loader is one element, as it always matched: `load("poetry")`, not `load(["poetry"])`.',
+          ko: '로더의 키는 늘 비교하던 대로 요소 하나입니다. `load(["poetry"])`가 아니라 `load("poetry")`입니다.',
+        }),
+      },
     ];
 
     const besideRows = [
