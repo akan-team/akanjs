@@ -1,6 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { act, useEffect } from "react";
+import { act, Suspense, use, useEffect } from "react";
 import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { l, mountAsync, setTestEnv } from "../testHelpers.fixture";
 import { type AkanUiOverrides, UiOverrideProvider } from "../UiOverride";
@@ -147,6 +147,31 @@ describe("Messages", () => {
     expect(stateOf("base.failed")).toBe("in");
     await act(async () => msg.success("base.saved", { duration: 0 }));
     expect(stateOf("base.saved")).toBe("in");
+    unmount();
+  });
+
+  test("leaves the page on screen while the code of a toast of the app's own is still away", async () => {
+    const { ClientInner } = await import("./Client");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const SlowToast: AkanUiOverrides["Toast"] = ({ messages }) => {
+      use(promise);
+      return <p id="slow-toast">{messages.map((message) => message.content)}</p>;
+    };
+    const { container, unmount } = await mountAsync(
+      <Suspense fallback={<p id="blank" />}>
+        <UiOverrideProvider value={{ Toast: SlowToast }}>
+          <p id="page" />
+          <ClientInner />
+        </UiOverrideProvider>
+      </Suspense>,
+    );
+    await act(async () => st.do.showMessage({ key: "slow", content: "SLOW", duration: 0 }));
+    await wait(400);
+    expect(container.querySelector("#blank")).toBeNull();
+    expect(container.querySelector<HTMLElement>("#page")?.style.display).toBe("");
+    await act(async () => resolve());
+    expect(document.querySelector("#slow-toast")?.textContent).toContain("SLOW");
+    await act(async () => st.do.hideMessage("slow"));
     unmount();
   });
 

@@ -1,3 +1,4 @@
+import { reachesReact } from "../../webkit/reachesReact";
 import { type EarlyInputState, pressedControls } from "../shared/earlyInput";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -6,23 +7,8 @@ const RETRY_MS = 100;
 //? A boundary waits on its client chunk alone; one still dead after this long has failed, and a press made that long
 //? ago would come as a surprise.
 const LIFE_MS = 30_000;
-//? React hydrates what one of these lands on, as it does for a click, and no page listens for a drag that never began.
-const PROBE = "dragend";
 
 const isField = (target: Element): target is Field => /^(?:INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
-
-//? React stops an event whose target it could not hydrate at the document, in the capture phase.
-const reachesReact = (target: Element): boolean => {
-  const root = document.documentElement;
-  let reached = false;
-  const note = () => {
-    reached = true;
-  };
-  root.addEventListener(PROBE, note, true);
-  target.dispatchEvent(new Event(PROBE, { bubbles: true }));
-  root.removeEventListener(PROBE, note, true);
-  return reached;
-};
 
 const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);

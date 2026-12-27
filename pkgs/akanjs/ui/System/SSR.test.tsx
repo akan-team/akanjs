@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import type { ReactFont } from "akanjs/client";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { setTestEnv } from "../testHelpers.fixture";
+import { l, setTestEnv } from "../testHelpers.fixture";
 
 let SSR: typeof import("./SSR").SSR;
 let usePathCtx: typeof import("akanjs/client").usePathCtx;
@@ -11,6 +11,7 @@ let requestStorage: typeof import("akanjs/fetch").requestStorage;
 
 beforeAll(async () => {
   setTestEnv("ssrtest");
+  process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
   ({ SSR } = await import("./SSR"));
   ({ usePathCtx, defaultPageState } = await import("akanjs/client"));
   ({ requestStorage } = await import("akanjs/fetch"));
@@ -91,5 +92,32 @@ describe("SSR.Wrapper", () => {
     expect([...html.matchAll(/rel="preload" href="([^"]+)"/g)].map((match) => match[1])).toEqual([
       "/_akan/fonts/brand-first.woff2",
     ]);
+  });
+});
+
+describe("SSR.Provider", () => {
+  test("takes the element a page puts its windows into over no later than the page", async () => {
+    if (!requestStorage) throw new Error("request storage is unavailable");
+    const { registerClientRuntime } = await import("akanjs/client");
+    registerClientRuntime({ usePage: () => ({ path: "/home", lang: "en", l }), fetch: {}, msg: {} } as never);
+    const html = await requestStorage.run(new Request("http://localhost/en/home"), async () =>
+      new Response(
+        await renderToReadableStream(
+          <SSR.Provider appName="ssrtest" params={{ lang: "en" }} env={{}} of={() => null}>
+            <p id="probe" />
+          </SSR.Provider>,
+        ),
+      ).text(),
+    );
+    const boundariesAround = (id: string) => {
+      const open: number[] = [];
+      for (const { 1: mark, index } of html.slice(0, html.indexOf(`id="${id}"`)).matchAll(/<!--(\$|\/\$)-->/g))
+        if (mark === "$") open.push(index);
+        else open.pop();
+      return open;
+    };
+
+    expect(html).toContain('id="modal-root"');
+    expect(boundariesAround("probe")).toEqual(expect.arrayContaining(boundariesAround("modal-root")));
   });
 });
