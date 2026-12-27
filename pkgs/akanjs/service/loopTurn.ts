@@ -5,7 +5,7 @@ interface LoopState {
   isMarked: boolean;
   resumedAt: number;
   waiting: (() => void)[];
-  /** Goes on every time the loop went round, after those of `waiting` that came before it did. */
+  /** Each goes on after those of `waiting` that were there when it became the next, or once a round is spent. */
   transactions: (() => void)[];
   /** How many of `waiting` still go before the next of `transactions`. */
   ahead: number;
@@ -66,6 +66,7 @@ export class LoopTurn {
     const isOpen = isInTransaction?.() ?? false;
     if (isOpen && now - loop.since < LoopTurn.#limitMs.transaction) return null;
     return LoopTurn.#held((goOn) => {
+      if (isOpen && !loop.transactions.length) loop.ahead = loop.waiting.length;
       (isOpen ? loop.transactions : loop.waiting).push(goOn);
       if (loop.calls >= LoopTurn.#callsAtMost) return;
       loop.calls++;
@@ -127,7 +128,6 @@ export class LoopTurn {
 
   static readonly #wentRound = () => {
     loop.isMarked = false;
-    loop.ahead = loop.waiting.length;
     if (LoopTurn.#awaited) LoopTurn.#mark(performance.now());
   };
 
@@ -138,8 +138,9 @@ export class LoopTurn {
     const isSpent = now - loop.since >= LoopTurn.#limitMs.read;
     loop.resumedAt = now;
     const isAhead = !isSpent && loop.ahead > 0;
-    if (isAhead) loop.ahead--;
     const next = isAhead ? loop.waiting.shift() : loop.transactions.shift();
+    if (isAhead) loop.ahead--;
+    else if (next) loop.ahead = loop.waiting.length;
     (next ?? (isSpent ? undefined : loop.waiting.shift()))?.();
     if (LoopTurn.#awaited >= loop.calls) setImmediate(LoopTurn.#resumeNext);
     else loop.calls--;
