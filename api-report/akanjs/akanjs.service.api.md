@@ -3535,7 +3535,8 @@ interface SqliteWait {
 }
 
 declare class SqliteWriteLine {
-    constructor({ patienceMs, onLongWait }: SqliteWriteLineOptions);
+    readonly wrote: () => void;
+    constructor({ patienceMs, onLongWait, onWrite }: SqliteWriteLineOptions);
     static isLocked(error: unknown): boolean;
     turn(owner?: object): Promise<void> | null;
     hold<T>(owner: object, run: () => Promise<T>): Promise<T>;
@@ -3550,6 +3551,7 @@ declare class SqliteWriteLine {
 interface SqliteWriteLineOptions {
     patienceMs: number;
     onLongWait?: (waitedMs: number) => void;
+    onWrite?: () => void;
 }
 
 type SqliteWriter = () => (Pick<TransactionContext, "failure"> & Partial<Pick<TransactionContext, "closed">>) | undefined;

@@ -20,6 +20,7 @@ import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import { SqliteCheckpoints } from "./SqliteCheckpoints";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { closeFile, isWal, mainFileOf } from "./sqliteMain";
@@ -74,6 +75,7 @@ export class SqliteDatabase
   #reader: Database | null = null;
   #isReaderBehind = false;
   #plans: SqlitePlans | null = null;
+  #checkpoints: SqliteCheckpoints | null = null;
   #client!: BunSqliteClient;
   #steadyCounts!: SteadyCounts;
   /** @internal */
@@ -105,6 +107,7 @@ export class SqliteDatabase
         this.logger.warn(
           `Another process has been writing to ${this.config.filePath} for ${Math.round(waitedMs / 1000)} s; what this one has to write waits until it is done`,
         ),
+      onWrite: () => this.#checkpoints?.wrote(),
     });
     await this.preparing(async () => {
       await this.#open();
@@ -149,6 +152,7 @@ export class SqliteDatabase
       ...MigrationTables.schema(this.dialect),
     ])
       await this.#client.execute(statement);
+    this.#checkpoints = SqliteCheckpoints.of(db, this.logger);
     this.#steadyCounts = new SteadyCounts(db);
     await this.#analyzeAtBoot();
     this.#reader = await this.#line.outwaitRead(() => this.#openReader());
@@ -165,6 +169,7 @@ export class SqliteDatabase
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
     this.#plans?.close();
+    await this.#checkpoints?.close();
     if (this.#db) closeFile(this.#db, this.logger);
   }
 
@@ -326,6 +331,7 @@ export class SqliteDatabase
             const committedFrom = performance.now();
             const committed = this.#line.run(() => this.#db.run("COMMIT"), { owner: context, askedAt: committedFrom });
             if (committed) await committed;
+            this.#line.wrote();
             StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
             return value;
           } catch (err) {

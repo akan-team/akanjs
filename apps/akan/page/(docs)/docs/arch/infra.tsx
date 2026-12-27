@@ -1000,6 +1000,7 @@ volumes:
                       </strong>{" "}
                       The log names a full disk as <code>SQLITE_FULL</code>. The last writes may be only in that file
                       beside the database, also after the server stopped, and the next start reads them from there.
+                      Under steady writes it is some 50 MB long, and starts over by itself.
                     </span>
                   ),
                   ko: (
@@ -1008,7 +1009,8 @@ volumes:
                         SQLite에서는 자리를 비우려고 <code>-wal</code> 파일을 지우지 않습니다.
                       </strong>{" "}
                       디스크가 가득 차면 로그에 <code>SQLITE_FULL</code>이 남습니다. 서버가 멈춘 뒤에도 마지막 쓰기는
-                      데이터베이스 옆의 이 파일에만 있을 수 있고, 다음 시작이 거기서 읽습니다.
+                      데이터베이스 옆의 이 파일에만 있을 수 있고, 다음 시작이 거기서 읽습니다. 쓰기가 이어지면 50MB
+                      안팎까지 커졌다가 스스로 처음부터 다시 씁니다.
                     </span>
                   ),
                 })}

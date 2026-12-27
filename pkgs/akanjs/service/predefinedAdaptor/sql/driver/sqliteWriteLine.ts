@@ -6,6 +6,7 @@ export interface SqliteWriteLineOptions {
   patienceMs: number;
   /** Told every ten seconds of a wait that long, which only preparing the tables may take. */
   onLongWait?: (waitedMs: number) => void;
+  onWrite?: () => void;
 }
 
 export interface SqliteWait {
@@ -36,6 +37,8 @@ export class SqliteWriteLine {
   readonly #patient = new AsyncLocalStorage<AbortSignal>();
   readonly #patienceMs: number;
   readonly #onLongWait: (waitedMs: number) => void;
+  /** To be called after each statement that may have written. */
+  readonly wrote: () => void;
   #tail: Promise<void> = Promise.resolve();
   #length = 0;
   #holder: object | null = null;
@@ -46,9 +49,10 @@ export class SqliteWriteLine {
   #preparing = 0;
   #toldAt = Number.NEGATIVE_INFINITY;
 
-  constructor({ patienceMs, onLongWait = () => undefined }: SqliteWriteLineOptions) {
+  constructor({ patienceMs, onLongWait = () => undefined, onWrite = () => undefined }: SqliteWriteLineOptions) {
     this.#patienceMs = patienceMs;
     this.#onLongWait = onLongWait;
+    this.wrote = onWrite;
   }
 
   /** SQLite refused the statement whole, so it may run again. An open transaction it was sent in stays open. */
