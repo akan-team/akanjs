@@ -48,6 +48,12 @@ export class HydrationPlan {
     }
   }
 
+  /** Asks for one field's default anew. */
+  refill(instance: object, key: string) {
+    const entry = this.#entries.find((entry) => entry.key === key);
+    if (entry) (instance as PlanTarget)[entry.target] = entry.makeDefault();
+  }
+
   /** Overwrites only the fields the source names; `in` rather than own keys, so another instance's accessors count. */
   assign(instance: object, source: Record<string, unknown>) {
     const target = instance as PlanTarget;

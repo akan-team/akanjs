@@ -19,6 +19,8 @@ export interface NewOption {
   sliceName?: string;
   /** Built by the shell from the raw seed (merged date defaults would rotate the key). Absent means no draft. */
   draftScope?: string;
+  /** Passed by the shell with a whole model as `partial`: the fields its seed named, the rest being the model's own. */
+  seeded?: readonly string[];
 }
 export interface EditOption {
   modal?: string | null;

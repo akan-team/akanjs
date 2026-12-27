@@ -302,6 +302,7 @@ export interface NewOption {
     setDefault?: boolean;
     sliceName?: string;
     draftScope?: string;
+    seeded?: readonly string[];
 }
 
 export declare class PageLeave {

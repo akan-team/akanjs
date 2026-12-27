@@ -1,0 +1,119 @@
+import "../../test/registerDom";
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { type Dayjs, dayjs } from "akanjs/base";
+import { act, type ReactNode } from "react";
+import { itemFixtureOf, l, mountSuspense, setTestEnv, waitFor } from "../testHelpers.fixture";
+
+interface SeedForm {
+  title: string;
+  day: Dayjs;
+  at: Dayjs;
+  token: string;
+}
+type SeedStore = Record<string, (...args: unknown[]) => Promise<void>>;
+
+let New: typeof import("./New").default;
+let EditModal: typeof import("./EditModal").default;
+let st: typeof import("akanjs/store").st;
+let makeStore: () => void;
+let asked = 0;
+let unmount: (() => void) | null = null;
+
+const slice = { refName: "seedTestItem", sliceName: "seedTestItem", argLength: 0 };
+const day = dayjs("2026-03-15");
+const formNow = () => (st.get() as unknown as { seedTestItemForm: SeedForm }).seedTestItemForm;
+const isOpen = () => (st.get() as unknown as { seedTestItemModal: string | null }).seedTestItemModal === "edit";
+
+beforeAll(async () => {
+  setTestEnv("newformseedtest");
+  const { storeMaker } = await itemFixtureOf("seedTestItem", (field) => ({
+    day: field(Date),
+    at: field(Date, { default: () => dayjs(1000) }),
+    token: field(String, { default: () => `token-${(asked += 1)}` }),
+  }));
+  const { registerClientRuntime } = await import("akanjs/client");
+  registerClientRuntime({
+    usePage: () => ({ path: "/", lang: "en", l }),
+    fetch: { sortKeyMap: new Map([["seedTestItem", ["latest"]]]) },
+    msg: {},
+  } as never);
+  makeStore = storeMaker({
+    root: "newFormSeedRoot",
+    calls: {
+      seedTestItemList: mock(async () => []),
+      createSeedTestItem: mock(async (input: object) => ({ ...input, id: "s1" })) as never,
+    },
+  });
+  ({ st } = await import("akanjs/store"));
+  ({ default: New } = await import("./New"));
+  ({ default: EditModal } = await import("./EditModal"));
+});
+beforeEach(() => {
+  makeStore();
+  st.set({ seedTestItemModal: null } as never);
+});
+afterEach(() => {
+  unmount?.();
+  unmount = null;
+});
+
+const seedDo = () => st.do as unknown as SeedStore;
+const show = async (node: ReactNode) => {
+  unmount?.();
+  const mounted = await mountSuspense(node);
+  unmount = mounted.unmount;
+  return mounted.container;
+};
+const press = async (partial?: Partial<SeedForm>) => {
+  const container = await show(
+    <New slice={slice} partial={partial} draft={false}>
+      <div>form</div>
+    </New>,
+  );
+  await act(async () => container.querySelector<HTMLElement>('[data-akan-action="newSeedTestItem"]')?.click());
+  await waitFor(isOpen);
+  const form = formNow();
+  await act(async () => seedDo().resetSeedTestItem());
+  return form;
+};
+const openPage = async (edit: Partial<SeedForm>) => {
+  await show(
+    <EditModal slice={slice} edit={edit as never} type="form" draft={false}>
+      <div>form</div>
+    </EditModal>,
+  );
+  await waitFor(isOpen);
+  return formNow();
+};
+
+describe("a new form opened by Model.New", () => {
+  test("shows the dates its partial names, and asks a worked-out default once for each form", async () => {
+    const form = await press({ title: "seeded", day, at: day });
+    expect([form.title, form.day.valueOf(), form.at.valueOf()]).toEqual(["seeded", day.valueOf(), day.valueOf()]);
+    const before = asked;
+    expect((await press()).token).toBe(`token-${before + 1}`);
+    expect((await press()).at.valueOf()).toBe(1000);
+  });
+
+  test("keeps a worked-out default the app gave to `init<Model>`", async () => {
+    await act(async () => seedDo().initSeedTestItem({ default: { token: "app", at: day } }));
+    const form = await press();
+    expect([form.token, form.at.valueOf()]).toEqual(["app", day.valueOf()]);
+  });
+});
+
+describe("a new form a page opens from its own seed", () => {
+  test("begins again with the seed after a save, its worked-out default asked anew", async () => {
+    const { token } = await openPage({ title: "seeded", day });
+    await act(async () => seedDo().createSeedTestItemInForm());
+    expect(formNow()).toMatchObject({ title: "seeded", token: `token-${asked}` });
+    expect(formNow().day.valueOf()).toBe(day.valueOf());
+    expect(formNow().token).not.toBe(token);
+  });
+
+  test("does not take over a worked-out default that the page before it named", async () => {
+    expect((await openPage({ token: "first page" })).token).toBe("first page");
+    act(() => st.set({ seedTestItemModal: null } as never));
+    expect((await openPage({ title: "second" })).token).toBe(`token-${asked}`);
+  });
+});

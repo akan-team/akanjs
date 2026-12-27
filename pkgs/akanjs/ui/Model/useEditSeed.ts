@@ -1,6 +1,6 @@
 "use client";
 import { isRscNavigationFromCache } from "akanjs/client";
-import { type DynamicRecord, lowerlize, modelNames } from "akanjs/common";
+import { type DynamicRecord, lowerlize, modelNames, plainFieldsOf } from "akanjs/common";
 import { ConstantRegistry, immerify } from "akanjs/constant";
 import type { ServerEdit, SliceMeta } from "akanjs/fetch";
 import { st, StoreRegistry } from "akanjs/store";
@@ -84,7 +84,8 @@ export const useEditSeed = <Full extends { id: string }>({
         sliceName,
         routePath: path,
       });
-      void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope });
+      const seeded = Object.keys(plainFieldsOf(modelEdit));
+      void namedStore.do[names.newModel](crystal, { modal, setDefault: true, sliceName, draftScope, seeded });
     }
   }, [modelEdit, isEditPayloadStale]);
 };

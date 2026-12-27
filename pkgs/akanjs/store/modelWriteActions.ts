@@ -1,7 +1,8 @@
 import { DataList, type Dayjs, type GetStateObject } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
-import { type BaseObject, immerify } from "akanjs/constant";
+import type { BaseObject } from "akanjs/constant";
 import type { CreateOption } from "./actionOption";
+import { FormDefaults } from "./formDefaults";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
 import { modelStateAt } from "./modelState";
 import type { SetGet } from "./types";
@@ -33,7 +34,10 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
         land: (model, ownsFlag) => {
           this.set({
             ...(isSavedFormOpen(this, openSeq, modelForm)
-              ? { [names.modelForm]: immerify(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
+              ? {
+                  [names.modelForm]: FormDefaults.formOf(modelRef, defaultModel),
+                  [names.modelDraft]: clearDraft(this, draft),
+                }
               : {}),
             ...(isOvertaken(this, openSeq)
               ? {}
@@ -74,7 +78,10 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
             ...(isSavedFormOpen(this, openSeq, modelForm)
-              ? { [names.modelForm]: immerify(modelRef, defaultModel), [names.modelDraft]: clearDraft(this, draft) }
+              ? {
+                  [names.modelForm]: FormDefaults.formOf(modelRef, defaultModel),
+                  [names.modelDraft]: clearDraft(this, draft),
+                }
               : {}),
             ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
             ...staleAtOfSlices(),

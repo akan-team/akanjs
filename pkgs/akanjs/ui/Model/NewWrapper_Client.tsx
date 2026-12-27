@@ -60,7 +60,13 @@ export const NewWrapper_Client = <Full,>({
         routePath: path,
       });
       NewFormOrigin.set(modelName, sliceName);
-      void storeDo[names.newModel](crystal, { modal, setDefault, sliceName, draftScope });
+      void storeDo[names.newModel](crystal, {
+        modal,
+        setDefault,
+        sliceName,
+        draftScope,
+        seeded: Object.keys(partial ?? {}),
+      });
       resetModels(resets);
     });
   const ref = useRef<HTMLDivElement>(null);

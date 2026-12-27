@@ -370,6 +370,7 @@ export declare class HydrationPlan {
     static of(cls: PlanOwner): HydrationPlan;
     constructor(fieldObj: FieldObject);
     construct(instance: object, source?: Record<string, unknown> | null): void;
+    refill(instance: object, key: string): void;
     assign(instance: object, source: Record<string, unknown>): void;
 }
 
@@ -707,6 +708,9 @@ export declare function via<Obj, ObjFieldObj extends FieldObject, Light, LightFi
 
 /** @internal */
 export declare const withSharedInstances: <T>(hydrate: () => T) => T;
+
+/** @internal */
+export declare const workedOutFieldsOf: (fieldObj: FieldObject, inside?: readonly FieldObject[]) => string[];
 ```
 
 ## Referenced, not exported

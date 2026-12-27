@@ -14,6 +14,7 @@ import type {
   SlceDbSort,
   SliceCls,
 } from "akanjs/signal";
+import { FormDefaults } from "./formDefaults";
 import { sliceKeysOf } from "./sliceKeys";
 import type { StoreSliceArgs, StoreSliceMap, StoreSliceSuffixCap, Submit } from "./types";
 
@@ -184,7 +185,7 @@ export const createDatabaseState = (refName: string) => {
 const sliceStateDefaults = (
   cnst: ConstantModel,
 ): SliceStateValues<object, { id: string }, object, unknown[], string> => ({
-  defaultModel: new cnst.full() as object,
+  defaultModel: FormDefaults.note(new cnst.full() as object),
   modelList: new DataList(),
   modelListLoading: true,
   modelInitList: new DataList(),

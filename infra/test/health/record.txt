@@ -867,7 +867,7 @@ pkgs/akanjs/store/openSeq.ts
 pkgs/akanjs/store/shellMirror.ts
   casts 2
 pkgs/akanjs/store/sliceListActions.ts
-  casts 3
+  casts 2
 pkgs/akanjs/store/sliceLiveActions.ts
   casts 2
 pkgs/akanjs/store/stateBuilder.ts

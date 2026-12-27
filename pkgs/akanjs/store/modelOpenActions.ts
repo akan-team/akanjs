@@ -1,6 +1,7 @@
-import { deepObjectify, plainFieldsOf } from "akanjs/common";
+import { deepObjectify } from "akanjs/common";
 import { type BaseObject, immerify } from "akanjs/constant";
 import type { EditOption, NewOption } from "./actionOption";
+import { FormDefaults } from "./formDefaults";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
 import type { DraftState } from "./state";
 import type { SetGet } from "./types";
@@ -15,17 +16,17 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
     [names.newModel]: function (
       this: SetGet,
       partial: Partial<Full> = {},
-      { modal, setDefault, sliceName = names.model, draftScope }: NewOption = {},
+      { modal, setDefault, sliceName = names.model, draftScope, seeded }: NewOption = {},
     ) {
       markOpened(this, { form: true });
       const defaultModelKey = defaultKeyOf(sliceName);
       const currentState = this.get() as { [key: string]: any };
       const defaultModel = currentState[defaultModelKey] as Full;
-      const merged = { ...plainFieldsOf(defaultModel), ...partial };
-      const modelForm = immerify(modelRef, merged);
+      const { fields, given } = FormDefaults.begin(modelRef, defaultModel, partial, seeded);
+      const modelForm = immerify(modelRef, fields);
       this.set({
         [names.modelForm]: modelForm,
-        [defaultModelKey]: setDefault ? immerify(modelRef, merged) : defaultModel,
+        [defaultModelKey]: setDefault ? FormDefaults.note(immerify(modelRef, fields), given) : defaultModel,
         [names.model]: null,
         [names.modelModal]: modal ?? "edit",
         [names.modelFormLoading]: false,
@@ -117,7 +118,7 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
       this.set({
         [names.model]: model ?? null,
         [names.modelViewAt]: new Date(0),
-        [names.modelForm]: immerify(modelRef, defaultModel),
+        [names.modelForm]: FormDefaults.formOf(modelRef, defaultModel),
         [names.modelModal]: null,
         [names.modelDraft]: clearDraft(this, currentState[names.modelDraft] as DraftState | null),
       });

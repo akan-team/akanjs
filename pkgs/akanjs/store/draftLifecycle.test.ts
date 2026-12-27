@@ -10,10 +10,13 @@ import { MemoryStorage, setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
 import { StoreRegistry } from "./storeRegistry";
 
+//? A default that differs in every new form, as a clock's does, under every test below.
+let serial = 0;
 const NoteInput = via((f) => ({
   title: f(String),
   memo: f(String).optional(),
   count: f(Int, { default: 0 }),
+  serial: f(Int, { default: () => (serial += 1) }),
   token: f.secret(String).optional(),
 }));
 const NoteObject = via(NoteInput, () => ({}));
@@ -129,6 +132,27 @@ describe("form draft lifecycle", () => {
     await settle();
     expect(second.get().draftNoteForm.title).toBe("half typed");
     expect(second.get().draftNoteFormDraft.appliedAt).toBeInstanceOf(Date);
+  });
+
+  test("a default that moves leaves no draft of an untouched form, and a kept one comes back whole", async () => {
+    const first = makeInstance();
+    for (const _open of [1, 2]) {
+      first.do.newDraftNote({}, { draftScope: "new:scope-a" });
+      await settle();
+      first.do.setTitleOnDraftNote("");
+      first.flushDrafts();
+      await settle();
+    }
+    expect(draftCount()).toBe(0);
+    const drafted = first.get().draftNoteForm.serial as number;
+    first.do.setTitleOnDraftNote("half typed");
+    first.flushDrafts();
+    await settle();
+
+    first.do.newDraftNote({}, { draftScope: "new:scope-a" });
+    expect(first.get().draftNoteForm.serial).toBeGreaterThan(drafted);
+    await settle();
+    expect(first.get().draftNoteForm).toMatchObject({ title: "half typed", serial: drafted });
   });
 
   test("does not restore into a different scope", async () => {

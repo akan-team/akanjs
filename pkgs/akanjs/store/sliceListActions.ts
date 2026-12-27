@@ -6,13 +6,13 @@ import type { FetchInitForm } from "akanjs/fetch";
 import { LiveReads } from "../fetch/client/liveReads";
 import { ReadRound } from "../fetch/client/readRound";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
+import { FormDefaults } from "./formDefaults";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
 import { SliceRequest, type SliceWindow } from "./SliceRequest";
 import type { SetGet } from "./types";
 
 type Input = BaseObject;
-type Full = BaseObject;
 type Light = BaseObject;
 type Filter = FilterInstance;
 type Sort = BaseFilterSortKey;
@@ -202,7 +202,8 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
         ...(args[slice.args.length] ?? {}),
       } as FetchInitForm<Input, Filter> & FetchPolicy;
       const queryArgs = args.slice(0, slice.args.length);
-      const defaultModel = new cnst.full().set(initForm.default ?? {}) as unknown as Full;
+      const given = initForm.default ?? {};
+      const defaultModel = FormDefaults.note(new cnst.full().set(given) as object, FormDefaults.givenIn(given));
       if (!initForm.signal?.aborted) this.set({ [names.defaultModel]: defaultModel });
       await ((this as unknown as DynamicRecord)[namesOfSlice.refreshModel] as (...args: any[]) => Promise<void>)({
         ...initForm,
