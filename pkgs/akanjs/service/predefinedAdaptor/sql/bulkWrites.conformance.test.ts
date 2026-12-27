@@ -245,6 +245,40 @@ const describeSqlite = ({ open, bootOn, planOf, opened }: Bench) => {
     expect(await planOf(other, otherStore)).toContain(ownerIndex);
   });
 
+  test("servers that share a cache each know within a minute what one of them counted", async () => {
+    const every = globalThis.setInterval;
+    const quick = ((run: () => void, ms: number) =>
+      every(run, ms === SqliteStatistics.intervalMs ? 20 : ms)) as typeof setInterval;
+    const spy = spyOn(globalThis, "setInterval").mockImplementation(quick);
+    const holders = new Map<string, string>();
+    const cache = {
+      acquireLease: async (_topic: string, key: string, owner: string) =>
+        holders.set(key, holders.get(key) ?? owner).get(key) === owner,
+      renewLease: async () => true,
+      releaseLease: async () => undefined,
+    };
+    const share = ({ database }: SqlDriver) => Object.assign((database as SqliteDatabase).scheduler, { cache });
+    try {
+      const { driver, store } = await open();
+      share(driver);
+      while (!holders.size) await Bun.sleep(5);
+      const other = await driver.sibling();
+      opened.push(other);
+      share(other);
+      await bootOn(other);
+      const shareOf = (of: SqlDriver) => (of.database as SqliteDatabase).liveShareOf("bulkRow");
+      expect(shareOf(other)).toBeUndefined();
+      await store.importRows(rowsOf(rowNum));
+      await driver.database.rowsWritten?.(new Map([["bulkRow", rowNum]]));
+      expect(shareOf(driver)).toBe(1);
+      for (let look = 0; look < 100 && shareOf(other) === undefined; look++) await Bun.sleep(20);
+      expect(shareOf(other)).toBe(1);
+      expect(new Set(holders.values()).size).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("a table ten times the size it was counted at is counted again within a minute, and once", async () => {
     const { booted, look } = await everyMinuteOf(open);
     const { driver, store } = booted;

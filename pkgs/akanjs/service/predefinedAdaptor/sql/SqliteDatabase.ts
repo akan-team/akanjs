@@ -91,6 +91,7 @@ export class SqliteDatabase
     },
     logger: () => this.logger,
   });
+  #catchUpTimer: NodeJS.Timeout | undefined;
   #insights = new SqliteInsightProcesses();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
@@ -136,6 +137,8 @@ export class SqliteDatabase
       SqliteStatistics.intervalMs,
       async () => await this.#counting.keepUp(),
     );
+    //? The scheduler runs an interval on one of the servers that share a cache, and each keeps figures of its own.
+    this.#catchUpTimer = setInterval(() => void this.#counting.catchUp(), SqliteStatistics.intervalMs);
   }
 
   async #open() {
@@ -173,6 +176,7 @@ export class SqliteDatabase
   override async onDestroy() {
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
     this.scheduler.unregisterInterval(SqliteStatistics.intervalKey);
+    clearInterval(this.#catchUpTimer);
     await this.#insights.stop();
     await this.#searchIndex?.close();
     await this.#stores.settle();

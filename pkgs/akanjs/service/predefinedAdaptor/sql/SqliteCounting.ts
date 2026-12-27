@@ -75,13 +75,20 @@ export class SqliteCounting {
     });
   }
 
-  /** Takes what another process counted, and counts the tables that are of another size by now. */
-  async keepUp() {
+  /** Takes what another process counted. */
+  async catchUp() {
     const { read, reload } = this.#options;
-    if (await read((db) => this.#statistics.isBehind(db))) {
+    await this.#warning(async () => {
+      if (!(await read((db) => this.#statistics.isBehind(db)))) return;
       await read((db) => this.#statistics.recall(db));
       await reload();
-    }
+    });
+  }
+
+  /** Counts the tables that are of another size by now than when they were counted, by whichever process. */
+  async keepUp() {
+    const { read } = this.#options;
+    await this.catchUp();
     const grown = await read((db) => [...this.#statistics.filledOf(db), ...this.#statistics.grownOf(db)]);
     if (grown.length) await this.rowsWritten(new Map(grown.map((table) => [table, Number.POSITIVE_INFINITY])));
   }

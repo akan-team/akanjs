@@ -9,4 +9,8 @@ The start itself takes longer, 2.5 seconds instead of 2.1 in the same measuremen
 with the next index, and servers that start together share the work. A unique index comes first, so where the rows
 refuse the only one, the table is left as it was.
 
+In the `multiple` database mode, every server now knows within a minute what one of them counted of a table. The others
+never took it over, so after an import or a migration they went on reading a list by an empty field through the wrong
+index until they were restarted.
+
 API-compatible: a database owner may count a new index as soon as it is built; the method is optional.
