@@ -344,4 +344,21 @@ describe("a dialog with a keyboard", () => {
       },
     );
   });
+
+  test("a sheet keeps a pull down from reloading the page, and gives the page its own way back", async () => {
+    const pull = () => document.documentElement.style.getPropertyValue("overscroll-behavior-y");
+    document.documentElement.style.setProperty("overscroll-behavior-y", "contain");
+    await shown(
+      <BottomSheet type="half" trigger={<button type="button">Filter</button>}>
+        <button type="button">Newest</button>
+      </BottomSheet>,
+      async () => {
+        await press(byRole("button", "Filter"), "Enter");
+        expect(pull()).toBe("none");
+        await press(byRole("button", "Newest"), "Escape");
+        expect(pull()).toBe("contain");
+      },
+    );
+    document.documentElement.style.removeProperty("overscroll-behavior-y");
+  });
 });
