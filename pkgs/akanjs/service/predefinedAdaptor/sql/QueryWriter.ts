@@ -263,7 +263,7 @@ export class QueryWriter {
         `purgeManyByQuery on "${this.#store.table}" matches every row; a purge cannot be undone, so name a condition`,
       );
     const { where, params, joins, matchesNone } = this.#store.compiler.compile(query, {
-      unindexed: this.#scope.passedOver(query, { withRemoved: true }),
+      passedOver: this.#scope.passedOver(query, { withRemoved: true }),
     });
     if (joins.length)
       throw new DocumentStoreError(

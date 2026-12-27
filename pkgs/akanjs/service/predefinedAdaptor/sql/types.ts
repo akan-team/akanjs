@@ -415,7 +415,15 @@ export interface IndexedSum {
   isTrue: string;
 }
 
-export interface CompileContext {
+/** Conditions SQLite must not choose an index by. */
+export interface HiddenConditions {
+  /** The paths none of whose conditions it may. */
+  unindexed?: ReadonlySet<string>;
+  /** The paths it may not look for the empty rows of; one that asks a value of them is free. */
+  passedOver?: ReadonlySet<string>;
+}
+
+export interface CompileContext extends HiddenConditions {
   joins: SearchJoin[];
   memberTests: string[];
   raws: string[];
@@ -424,8 +432,6 @@ export interface CompileContext {
   root: DocumentQuery;
   /** Each list value gets its own placeholder, where a query binds the whole list as one. */
   writtenLists: boolean;
-  /** The paths whose conditions SQLite must not choose an index by. */
-  unindexed?: ReadonlySet<string>;
   /** Whether a condition every match has to meet is one no row does. */
   matchesNone: boolean;
 }

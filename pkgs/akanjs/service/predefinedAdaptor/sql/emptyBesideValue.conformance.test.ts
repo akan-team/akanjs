@@ -27,6 +27,7 @@ class VoidInput extends via((f) => ({
   parent: f(ID).optional(),
   assignee: f(ID).optional(),
   gone: f(String).optional(),
+  mark: f(String).optional(),
   kind: f(String),
   score: f(Int),
   note: f(String),
@@ -69,7 +70,7 @@ const byEach = () =>
     .index({ removedAt: 1, gone: 1, ...at });
 
 const rowCount = 6000;
-/** 30 rows to a room, and a parent in three of a hundred; an assignee is missing from one of a hundred. */
+/** 30 rows to a room, a parent and a mark in three of a hundred; an assignee is missing from one of a hundred. */
 const rowOf = (idx: number) => ({
   room: `r${idx % 200}`,
   phase: idx % 5 < 3 ? "open" : "done",
@@ -79,6 +80,7 @@ const rowOf = (idx: number) => ({
   ...((idx * 13) % 100 < 3 && { parent: `p${idx % 900}` }),
   ...((idx * 29) % 100 >= 1 && { assignee: `a${idx % 40}` }),
   ...(idx % 1000 === 0 && { gone: "g" }),
+  ...((idx * 17) % 100 < 3 && { mark: `m${idx % 700}` }),
 });
 const isRemoved = (idx: number) => idx % 40 === 39;
 const idOf = (idx: number) => idx.toString(16).padStart(24, "0");
@@ -266,6 +268,53 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
         }
       await driver.close();
     }
+  });
+
+  test("a field one side of an any() asks empty is still found by the value another side asks of it", async () => {
+    const store = await openWith(byBoth().index({ removedAt: 1, assignee: 1, ...at }));
+    const thread = (side: DocumentQuery) =>
+      q.all({ assignee: "a12" }, q.any(side, q.all({ room: "r12" }, q.empty("parent"))));
+    const sides: DocumentQuery[] = [
+      { parent: "p312" },
+      { parent: q.oneOf(["p312", "p852"]) },
+      { parent: q.between("p312", "p313") },
+      q.all({ parent: "p312" }, { kind: "k4" }),
+    ];
+    for (const side of sides)
+      for (const [read, run] of readsOf(store, thread(side)).slice(4))
+        expect([read, await readBy(driver, run)]).toEqual([read, ["parent", "room"]]);
+  });
+
+  test("a stretch of the empty rows is read, whatever else is to be empty that no index told of", async () => {
+    const byParent = new DocumentSchema().index({ removedAt: 1, parent: 1, createdAt: -1 });
+    const store = await openWith(byParent.index({ removedAt: 1, gone: 1, mark: 1 }));
+    const query = q.all(q.empty("parent"), q.empty("mark"), q.empty("gone"), { createdAt: q.gte(rowCount - 60) });
+    for (const run of [() => store.count(query), () => store.find(query, page)])
+      expect(await readBy(driver, run)).toEqual(["parent"]);
+  });
+
+  test("a page in order goes on past an index that holds the value behind an empty field", async () => {
+    const schema = new DocumentSchema().index({ removedAt: 1, parent: 1, phase: 1 });
+    const store = await openWith(schema.index({ removedAt: 1, mark: 1, createdAt: 1 }));
+    const query = q.all({ phase: "open" }, q.empty("parent"), q.empty("mark"));
+    expect(await readBy(driver, () => store.find(query, page))).toEqual(["mark"]);
+  });
+
+  test("a page in the order of the empty rows goes by them where it is full sooner", async () => {
+    const byScore = new DocumentSchema().index({ removedAt: 1, parent: 1, score: 1, createdAt: 1 });
+    const store = await openWith(byScore.index({ removedAt: 1, kind: 1 }));
+    const query = q.all({ kind: "k3" }, q.empty("parent"));
+    expect(await readBy(driver, () => store.find(query, { ...page, sort: { score: -1 } }))).toEqual(["parent_score"]);
+    expect(await readBy(driver, () => store.find(query))).toEqual(["kind"]);
+  });
+
+  test("an index of the empty rows alone is found by its own value beside another empty field", async () => {
+    const schema = new DocumentSchema().index({ removedAt: 1, room: 1, ...at }, { where: { gone: q.eq(null) } });
+    schema.index({ removedAt: 1, parent: 1, ...at }).index({ removedAt: 1, assignee: 1, ...at });
+    const store = await openWith(schema.index({ removedAt: 1, kind: 1, gone: 1 }));
+    const query = q.all({ room: "r7", assignee: "a7" }, q.empty("gone"), q.empty("parent"));
+    for (const run of [() => store.count(query), () => store.find(query, page)])
+      expect(await readBy(driver, run)).toEqual(["room"]);
   });
 
   test("the field alone, or beside conditions no index answers, leads to its own as before", async () => {
