@@ -82,6 +82,41 @@ describe("SqliteStatistics", () => {
     expect(planOf(`${field("owner")} = 'u1'`)).toContain("line_score");
   });
 
+  test("the entries of an index that holds only some rows are counted in it, not in the table", async () => {
+    fill(5000);
+    const some = `${field("parent")} IS NOT NULL AND "removedAt" IS NULL`;
+    db.run(`CREATE INDEX "line_some" ON "line" (${field("parent")}) WHERE ${some}`);
+    const counts: string[] = [];
+    const seen = new Proxy(db, {
+      get: (target, key) => (sql: string) => {
+        if (key !== "prepare") throw new Error(`reads by ${String(key)}`);
+        if (sql.includes("count(*)") && sql.includes(some)) counts.push(sql);
+        return target.prepare(sql);
+      },
+    });
+    const statistics = new SqliteStatistics();
+    statistics.write(db, await statistics.gather(["line"], async (read) => read(seen)));
+
+    const plans = counts.map((sql) => db.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`).all());
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) expect(plan.map(({ detail }) => detail).join()).toContain("line_some");
+    expect(statOf("line_some")).toStartWith("1500 ");
+  });
+
+  test("an index SQLite refuses to read by its name keeps no table from being counted", async () => {
+    for (const rows of [30_000, 5000]) {
+      fill(rows);
+      db.run(`CREATE INDEX "line_dated" ON "line" ("removedAt", ${field("owner")}) WHERE "createdAt" IS NOT NULL`);
+      db.run(`CREATE INDEX "line_removed" ON "line" ("removedAt") WHERE "createdAt" IS NOT NULL`);
+      db.run(`CREATE INDEX "line_day" ON "line" ("createdAt") WHERE 5 < "createdAt"`);
+      const statistics = await gather();
+      expect(statOf("line_owner")).toEndWith("share=80");
+      for (const index of ["line_dated", "line_removed", "line_day"]) expect(statOf(index)).not.toBe("");
+      expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
+      db.close();
+    }
+  });
+
   test("rows deleted since leave no more in the count than there are", async () => {
     fill(100_000);
     db.run(`DELETE FROM "line" WHERE "createdAt" < 70000`);
