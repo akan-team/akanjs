@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { FIELD_META } from "akanjs/base";
+import { via } from "akanjs/constant";
 import { Msg } from "./Msg";
 import { PromptError } from "./promptError";
 
@@ -117,6 +118,11 @@ describe("Msg", () => {
     expect(() => Msg.resource("akan://order/3", { ...new Leaky() })).not.toThrow();
   });
 
+  test("sees every document of a list and any depth of plain objects", () => {
+    expect(() => Msg.resource("akan://order/4", [new Clean(), new Leaky()])).toThrow(/password/);
+    expect(() => Msg.resource("akan://order/5", { page: { orders: [{ order: new Leaky() }] } })).toThrow(/password/);
+  });
+
   test("wraps a bare string into one user message", () => {
     expect(Msg.normalize("be brief")).toEqual([Msg.user("be brief")]);
   });
@@ -172,5 +178,80 @@ describe("Msg", () => {
       Msg.resource("akan://a/1", {}),
     ];
     expect(Msg.normalize(messages)).toBe(messages);
+  });
+});
+
+class MsgPart extends via((f) => ({ label: f(String), code: f.secret(String), origin: f.hidden(String) })) {}
+class MsgBox extends via((f) => ({ name: f(String), spares: f(Map, { of: MsgPart }) })) {}
+class MsgKit extends via((f) => ({
+  title: f(String),
+  part: f(MsgPart).optional(),
+  parts: f([MsgPart]),
+  byName: f(Map, { of: MsgPart }),
+  shelves: f(Map, { of: [MsgPart] }),
+  boxes: f(Map, { of: MsgBox }),
+})) {}
+
+describe("an unnamed resource with a model inside its model", () => {
+  const clean = { label: "l" };
+  const full = { label: "l", code: "4417" };
+  const kitOf = (data: object) => Object.assign(Object.create(MsgKit.prototype) as object, { title: "t", ...data });
+  const refusalOf = (value: unknown) => {
+    try {
+      Msg.resource("akan://kit/1", value);
+    } catch (error) {
+      return error;
+    }
+    return null;
+  };
+
+  test.each([
+    ["a field", { part: full }, "part.code"],
+    ["a list", { parts: [clean, full] }, "parts.*.code"],
+    ["a Map", { byName: new Map([["key-of-mina", full]]) }, "byName.*.code"],
+    ["a Map written as an object", { byName: { "key-of-mina": full } }, "byName.*.code"],
+    ["a Map of lists", { shelves: { top: [clean, full] } }, "shelves.*.*.code"],
+    ["a Map in a value of a Map", { boxes: { red: { name: "r", spares: { s: full } } } }, "boxes.*.spares.*.code"],
+  ])("is refused by the path of a field in %s", (_name, data, path) => {
+    const refusal = refusalOf(kitOf(data));
+    expect(PromptError.is(refusal, "unmaskedResource")).toBe(true);
+    const { message } = refusal as Error;
+    expect(message).toContain(`fields populated: ${path}. Name the model`);
+    expect(message).toContain("model: cnst.MsgKit");
+    expect(message).not.toMatch(/4417|key-of-mina/);
+  });
+
+  test("names each path once, however many entries hold it", () => {
+    const { message } = refusalOf(
+      kitOf({ part: { ...full, origin: "o" }, parts: [{ ...full }, { ...full }] }),
+    ) as Error;
+    expect(message).toContain("fields populated: part.code, part.origin, parts.*.code. Name");
+  });
+
+  test("treats an empty one as it does at the top: a key that is there counts, one that is not does not", () => {
+    const top = (data: object) => Object.assign(Object.create(MsgPart.prototype) as object, data);
+    for (const holds of [top, (part: object) => kitOf({ part }), (part: object) => kitOf({ byName: { a: part } })]) {
+      expect(refusalOf(holds({ label: "l" }))).toBeNull();
+      expect(PromptError.is(refusalOf(holds({ label: "l", code: null })), "unmaskedResource")).toBe(true);
+    }
+  });
+
+  test("is sent once its model is named, or its part is masked", () => {
+    const kit = kitOf({ part: full, byName: { a: full } });
+    const sent = JSON.parse(payloadOf(Msg.resource("akan://kit/1", kit, { model: MsgKit })));
+    expect(sent).toEqual({ title: "t", part: clean, byName: { a: clean } });
+    expect(refusalOf({ kit: Msg.mask(MsgKit, kit) })).toBeNull();
+  });
+
+  test("ends on a value that holds itself", () => {
+    const loop: Record<string, unknown> = { note: "n" };
+    loop.self = loop;
+    expect(() => Msg.resource("akan://kit/1", loop)).toThrow(/cyclic/i);
+    const box = { name: "r", spares: {} as Record<string, unknown> };
+    const kit = kitOf({ boxes: { red: box, again: box } });
+    Object.assign(kit, { byName: { kit } });
+    expect(() => Msg.resource("akan://kit/1", kit)).toThrow(/cyclic/i);
+    Object.assign(box.spares, { s: full, loop: kit });
+    expect(PromptError.is(refusalOf(kit), "unmaskedResource")).toBe(true);
   });
 });

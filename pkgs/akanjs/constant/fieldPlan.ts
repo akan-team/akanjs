@@ -1,13 +1,15 @@
-import { FIELD_META, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
+import { type Cls, FIELD_META, getNonArrayModel, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 
 import type { ConstantField, FieldObject } from "./fieldInfo";
 import { FieldObjectCache } from "./fieldObjectCache";
+import type { ConstantCls } from "./via";
 
 /**
  * What a response does with a field: leaves it out (`hidden` / `secret`), computes it (`resolve`), copies it (a
- * primitive or a Map), walks into it (an embedded scalar), or loads what it points at (a relation).
+ * primitive or a Map of them), walks into it (an embedded scalar, or a `map` of a declared class), or loads what it
+ * points at (a relation).
  */
-export type FieldPlanKind = "masked" | "computed" | "value" | "scalar" | "relation";
+export type FieldPlanKind = "masked" | "computed" | "value" | "scalar" | "map" | "relation";
 
 export interface FieldPlanEntry {
   key: string;
@@ -71,8 +73,15 @@ export class FieldPlan {
   static #kindOf(field: ConstantField): FieldPlanKind {
     if (field.fieldType === "hidden" || field.fieldType === "secret") return "masked";
     if (field.fieldType === "resolve") return "computed";
+    if (field.isMap) return FieldPlan.mapValueOf(field).valueRef.modelType ? "map" : "value";
     if (!field.isClass) return "value";
     return field.isScalar ? "scalar" : "relation";
+  }
+
+  /** @internal The class a Map field holds and the depth of its lists; one without a `modelType` is no declared class. */
+  static mapValueOf({ of }: { of?: unknown }): { valueRef: ConstantCls; valueDepth: number } {
+    const [valueRef, valueDepth] = getNonArrayModel(of as Cls);
+    return { valueRef: valueRef as ConstantCls, valueDepth };
   }
 
   /** Whether resolving a value of this class awaits anything: a relation, a resolve field, or one in a scalar below. */
@@ -86,7 +95,8 @@ export class FieldPlan {
         ({ kind, field }) =>
           kind === "computed" ||
           kind === "relation" ||
-          (kind === "scalar" && FieldPlan.of(field.modelRef).resolvesAsync),
+          (kind === "scalar" && FieldPlan.of(field.modelRef).resolvesAsync) ||
+          (kind === "map" && FieldPlan.of(FieldPlan.mapValueOf(field).valueRef).resolvesAsync),
       );
       this.#resolvesAsync = { value, generation: FieldObjectCache.generation };
       return value;
