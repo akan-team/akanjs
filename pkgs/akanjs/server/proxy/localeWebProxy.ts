@@ -4,13 +4,13 @@ import { CsrOnlyPages } from "./csrOnlyPages";
 import { getPublicRequestUrl, isInternalProxyRequest, toProxyRequestUrl } from "./hostBasePathWebProxy";
 import { AkanResponse, type WebProxy } from "./types";
 
-function getLocale(request: Bun.BunRequest): string {
+function getKeptLocale(request: Bun.BunRequest) {
+  const kept = CookieJar.parse(request.headers.get("cookie")).read(LangChoice.cookie).value;
+  return LangChoice.known(kept, parseAkanI18nEnv().locales);
+}
+
+function getAcceptedLocale(request: Bun.BunRequest): string {
   const i18n = parseAkanI18nEnv();
-  const kept = LangChoice.known(
-    CookieJar.parse(request.headers.get("cookie")).read(LangChoice.cookie).value,
-    i18n.locales,
-  );
-  if (kept) return kept;
   const acceptLanguage = request.headers.get("accept-language");
   if (!acceptLanguage) return i18n.defaultLocale;
   return matchAcceptedLocale(acceptLanguage, i18n.locales, i18n.defaultLocale);
@@ -57,10 +57,12 @@ export class LocaleWebProxy implements WebProxy {
     const { locale, path, isPrefixed } = LocalePath.split(pathname, i18n);
 
     if (isPage && !locale) {
-      return Response.redirect(
-        new URL(`/${getLocale(request)}/${pathname.slice(1)}${targetUrl.search}`, getPublicRequestUrl(request)),
-        307,
-      );
+      const kept = getKeptLocale(request);
+      const localized = `/${kept ?? getAcceptedLocale(request)}/${pathname.slice(1)}${targetUrl.search}`;
+      const headers = new Headers({ location: new URL(localized, getPublicRequestUrl(request)).href });
+      //? Safari ends a cookie a script wrote after seven days, and one a server sent at the age it names.
+      if (kept) headers.set("set-cookie", LangChoice.cookieLine(kept));
+      return new Response(null, { status: 307, headers });
     }
     //? A CSR boot's route table matches on the `/:lang` segment, so it always gets one; any other request for the
     //? default locale's prefixed URL moves for good, so a link from an "always" past lands on the one URL it now has.
