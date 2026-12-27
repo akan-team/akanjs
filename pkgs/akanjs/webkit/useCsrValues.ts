@@ -166,8 +166,8 @@ const openAgain = ({ cancelPendingNavigation, runForwardNavigation }: CsrNavigat
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getCurrentLocation, getPrevLocation, getScrollTop, history, location, findPage, setHistoryBack } = nav;
-  const { cancelPendingNavigation, rewriteUnder, runForwardNavigation, broadcastSyncNavigation, settle } = navigation;
-  const { shouldPrepareFrameTransition, startFrameTransition } = navigation;
+  const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
+  const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
     const playBack = (transition: TransitionType) => onBack.current[transition]?.();
     const forward = (kind: "push" | "replace") => (href: string, options?: RouteOptions) => {
@@ -230,12 +230,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         const isSentOn = !!pendingNavigation.current && sentByRedirect.has(pendingNavigation.current);
         //? The page on screen redirected and draws nothing: a back leaves it, or lets the redirect go on with none under it.
         if (isSentOn && !getPrevLocation()) return;
-        CsrMoves.settle(waitingNavigation.current);
-        waitingNavigation.current = null;
-        CsrPendingNavigation.end();
         //? Back from a page still preparing returns to the one on screen, which is where the frame already is.
-        const cancelled = cancelPendingNavigation();
-        CsrMoves.settle(cancelled);
+        const cancelled = dropMoves();
         if (cancelled && !isSentOn) return;
         const targetLocation = getPrevLocation();
         if (!targetLocation) return;
