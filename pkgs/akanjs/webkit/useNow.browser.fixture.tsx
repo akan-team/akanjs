@@ -49,9 +49,10 @@ const server = Bun.serve({
   },
 });
 const view = openBrowser({ width: 600, height: 400 });
+const [hash = "", waitMs = "3400"] = process.argv.slice(2);
 try {
-  await view.navigate(server.url.href);
-  await Bun.sleep(3_400);
+  await view.navigate(`${server.url.href}${hash}`);
+  await Bun.sleep(Number(waitMs));
   const seen = await view.evaluate("nowSeen()");
   const served = [...page.matchAll(/<(?:p|input) data-day="(\d+)"/g)].map(([, day]) => day);
   process.stdout.write(`${JSON.stringify({ served, ...(seen as object) })}\n`);

@@ -98,7 +98,13 @@ describe("ClientReport", () => {
       ["2026-12-29", "2026-12-28"],
       ["2026. 12. 29. 오전 12:00", "2026. 12. 28. 오후 3:00"],
       ["12월 29일", "12월 28일"],
+      ["Dec 29, 2026", "Dec 28, 2026"],
+      ["December 29, 2026", "December 28, 2026"],
+      ["15시", "14시"],
+      ["15시 30분", "14시 30분"],
       ["3분 전", "1분 전"],
+      ["3주 전", "2주 전"],
+      ["3 weeks ago", "2 weeks ago"],
       ["2 hours left", "3 hours left"],
     ])("names what draws one time on both sides over %p and %p, however long React's tree is", (browser, server) => {
       const [head, hint, ...rest] = linesOf(browser, server);
@@ -114,7 +120,9 @@ describe("ClientReport", () => {
       ["010-1234-5678", "010-9876-5432"],
       ["order 2041-7731", "order 2041-9918"],
       ["4:15", "4:30"],
+      ["9:41", "9:42"],
       ["3분 예약", "2분 예약"],
+      ["3시리즈", "5시리즈"],
     ])("says nothing of times over %p and %p", (browser, server) => {
       expect(linesOf(browser, server)).toHaveLength(1);
     });

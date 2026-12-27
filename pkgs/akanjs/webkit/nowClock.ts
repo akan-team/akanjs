@@ -12,49 +12,54 @@ declare global {
 export class NowClock {
   //? A timer stands still while the machine sleeps, and the machine's own clock may be set.
   static readonly #longestMs = 60_000;
+  //? Past it the right time is worth more than the server's HTML of a part React has still not taken over.
+  static readonly #graceMs = 5_000;
   static readonly #followed = new Set<NowClock>();
   static #timer: ReturnType<typeof setTimeout> | undefined;
   static #wakesAt = Number.POSITIVE_INFINITY;
 
   #first: number | undefined;
-  #shown: number | undefined;
   #at = 0;
-  #waitsForParts = false;
+  #heldUntil: number | undefined;
   #everyMs = Number.POSITIVE_INFINITY;
   #turnsAt = 0;
   #turn: (at: number) => void = () => undefined;
 
   readonly first = (): number => {
-    this.#first ??= Date.now();
+    this.#first ??= this.#at = Date.now();
     return this.#first;
   };
 
   /** The moment of the document, on the server and in the browser that takes its HTML over. */
   readonly drawn = (): number => {
-    this.#waitsForParts = true;
-    this.#first ??= globalThis.__AKAN_DRAWN_AT__ ?? globalThis.__AKAN_REQUEST_STORAGE__?.getStore()?.drawnAt;
-    return this.first();
+    this.#heldUntil = Number.POSITIVE_INFINITY;
+    this.#first ??=
+      globalThis.__AKAN_DRAWN_AT__ ?? globalThis.__AKAN_REQUEST_STORAGE__?.getStore()?.drawnAt ?? Date.now();
+    return this.#first;
   };
 
   shown(at: number) {
-    this.#shown = at;
+    if (this.#heldUntil && at === this.#at) this.#heldUntil = Number.POSITIVE_INFINITY;
   }
 
   follow(turn: (at: number) => void, everyMs = Number.POSITIVE_INFINITY): () => void {
     this.#turn = turn;
     this.#everyMs = everyMs > 0 ? everyMs : Number.POSITIVE_INFINITY;
-    this.#at ||= this.first();
-    this.#turnsAt = this.#waitsForParts && this.#at === this.#first ? 0 : this.#turnAfter(this.#at);
+    this.#turnsAt = this.#turnAfter(this.#at);
     this.#catchUp(Date.now());
     if (!NowClock.#followed.size) document.addEventListener("visibilitychange", NowClock.#turnAll);
     NowClock.#followed.add(this);
-    NowClock.#wait(this.#turnsAt);
+    NowClock.#wait(this.#dueAt);
     return () => {
       NowClock.#followed.delete(this);
       if (NowClock.#followed.size) return;
       NowClock.#stop();
       document.removeEventListener("visibilitychange", NowClock.#turnAll);
     };
+  }
+
+  get #dueAt() {
+    return Math.min(this.#turnsAt, this.#heldUntil ?? Number.POSITIVE_INFINITY);
   }
 
   #turnAfter(at: number): number {
@@ -66,14 +71,18 @@ export class NowClock {
   }
 
   #catchUp(now: number) {
-    if (now >= this.#at && now < this.#turnsAt) return;
-    if (this.#shown !== this.#at && this.#shown !== this.#first) this.#waitsForParts = false;
+    if (now >= this.#at && now < this.#dueAt) return;
     this.#at = now;
     this.#turnsAt = this.#turnAfter(now);
     //? Urgent, a step makes React drop the server's HTML of a part whose code or data is still on its way. A transition
-    //? waits for the part, but for an async action too, so one that is not shown by the next step is the last of them.
-    if (this.#waitsForParts) startTransition(() => this.#turn(now));
-    else this.#turn(now);
+    //? waits for the part, but for an async action or a navigation as well: a clock held past the grace has no more.
+    if (this.#heldUntil && now < this.#heldUntil) {
+      this.#heldUntil = Math.min(this.#heldUntil, now + NowClock.#graceMs);
+      startTransition(() => this.#turn(now));
+    } else {
+      this.#heldUntil = undefined;
+      this.#turn(now);
+    }
   }
 
   static readonly #turnAll = () => {
@@ -83,7 +92,7 @@ export class NowClock {
     let next = Number.POSITIVE_INFINITY;
     for (const clock of NowClock.#followed) {
       clock.#catchUp(now);
-      next = Math.min(next, clock.#turnsAt);
+      next = Math.min(next, clock.#dueAt);
     }
     NowClock.#wait(next);
   };

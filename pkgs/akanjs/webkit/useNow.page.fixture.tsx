@@ -1,3 +1,4 @@
+import { startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { NowDocument } from "./useNow.document.fixture";
 
@@ -20,3 +21,4 @@ new MutationObserver((records) => {
 }).observe(document.body, { characterData: true, childList: true, subtree: true });
 for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
 hydrateRoot(document, <NowDocument />, { onRecoverableError: (error) => errors.push(String(error)) });
+if (location.hash === "#upload") startTransition(async () => await new Promise<void>(() => undefined));
