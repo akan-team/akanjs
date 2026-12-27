@@ -27,6 +27,8 @@ import {
   resolveBuildTools,
   resolveJdk,
   resolveKotlin,
+  sdkHint,
+  studioSdkRoot,
   TOOLCHAIN,
 } from "../lib/toolchains.ts";
 
@@ -68,34 +70,60 @@ export interface AndroidTools {
 }
 
 let buildToolsWarned = false;
+let runsHere = false;
+
+//? The SDK's Linux downloads are x86-64 whatever the computer is; another CPU runs them only through an emulator.
+function assertRuns(aapt2: string): void {
+  if (runsHere || process.platform !== "linux" || process.arch === "x64") return;
+  try {
+    runsHere = Bun.spawnSync([aapt2, "version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+  } catch {
+    runsHere = false;
+  }
+  if (runsHere) return;
+  throw new ToolchainError(
+    `Google builds the Android SDK's Linux tools for x86-64 only, and ${aapt2} does not run on this ${process.arch} computer. Build the Android app on an x86-64 Linux or a Mac.`,
+  );
+}
 
 /** SDK tools, pinned build-tools first (CLI-10). No JDK or Kotlin needed: see javaToolchain(). */
 export function androidTools(): AndroidTools {
   const sdk = androidSdkRoot();
   if (!sdk)
-    throw new ToolchainError("Android SDK not found: install Android Studio, or set ANDROID_HOME to the SDK's folder.");
-  const bt = resolveBuildTools(sdk);
-  if (!bt)
     throw new ToolchainError(
-      `Android build-tools ${TOOLCHAIN.android.buildTools} not found: sdkmanager "build-tools;${TOOLCHAIN.android.buildTools}"`,
+      `Android SDK not found: install Android Studio, or set ANDROID_HOME to the SDK's folder (without it, ${studioSdkRoot()} is looked in).`,
     );
+  const bt = resolveBuildTools(sdk);
+  const platform = `android-${TOOLCHAIN.android.compileSdk}`;
+  const androidJar = join(sdk, "platforms", platform, "android.jar");
+  const missing = [
+    ...(bt ? [] : [`build-tools;${TOOLCHAIN.android.buildTools}`]),
+    ...(existsSync(androidJar) ? [] : [`platforms;${platform}`]),
+  ];
+  if (!bt || missing.length)
+    throw new ToolchainError(`${sdk} lacks what builds an Android app. ${sdkHint(sdk, missing)}`);
   if (bt.warning && !buildToolsWarned) {
     log.warn(bt.warning);
     buildToolsWarned = true;
   }
-  const platform = `android-${TOOLCHAIN.android.compileSdk}`;
-  const androidJar = join(sdk, "platforms", platform, "android.jar");
-  if (!existsSync(androidJar)) throw new ToolchainError(`${androidJar} missing: sdkmanager "platforms;${platform}"`);
+  const aapt2 = join(bt.dir, "aapt2");
+  assertRuns(aapt2);
   return {
     sdk,
     androidJar,
-    aapt2: join(bt.dir, "aapt2"),
+    aapt2,
     d8: join(bt.dir, "d8"),
     d8Jar: join(bt.dir, "lib", "d8.jar"),
     apksigner: join(bt.dir, "apksigner"),
     adb: join(sdk, "platform-tools", "adb"),
     emulator: join(sdk, "emulator", "emulator"),
   };
+}
+
+/** What starts an app on a device, beside what builds it. */
+export function assertAndroidLauncher({ sdk, adb }: AndroidTools): void {
+  if (existsSync(adb)) return;
+  throw new ToolchainError(`${sdk} has no adb, which starts the app on a device. ${sdkHint(sdk, ["platform-tools"])}`);
 }
 
 interface JavaToolchain {
@@ -109,8 +137,7 @@ export function androidJdk(): Jdk {
   const jdk = resolveJdk();
   if (jdk) return jdk;
   throw new ToolchainError(
-    `no JDK ${TOOLCHAIN.jdk.minMajor}+ found (JAVA_HOME, Android Studio, java_home, PATH). ` +
-      "Install Android Studio, or run `akan-native toolchain install jdk`, or set JAVA_HOME.",
+    `No JDK ${TOOLCHAIN.jdk.minMajor} or newer found: Android Studio brings one, and so does https://adoptium.net or a package such as openjdk-${TOOLCHAIN.jdk.version.split(".")[0]}-jdk-headless. JAVA_HOME names one elsewhere.`,
   );
 }
 

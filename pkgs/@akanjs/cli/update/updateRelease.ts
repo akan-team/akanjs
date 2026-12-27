@@ -88,7 +88,7 @@ export const packDesktopUpdate = async (
   const nativeApp = new NativeApp(app, mobileTarget, env);
   //? Before the build: a pack failing anywhere leaves no record of the previous one for a signer to take as this one.
   await UpdatePackFolder.clear(path.resolve(out ?? nativeApp.appPackDir(platform, arch)));
-  const { pack, build } = await BuildLock.run(app, async () => {
+  const { pack } = await BuildLock.run(app, async () => {
     const server = await stage(platform, mobileTarget, env);
     return await nativeApp.packAppUpdate(platform, {
       ...(out ? { out } : {}),
@@ -99,7 +99,6 @@ export const packDesktopUpdate = async (
       ...(server ? { server } : {}),
     });
   });
-  for (const warning of build.warnings) app.logger.warn(warning);
   const { archive, patch, signer } = pack;
   const signed = signer
     ? `signed by ${signer.teamId ?? signer.subject ?? signer.thumbprint}`

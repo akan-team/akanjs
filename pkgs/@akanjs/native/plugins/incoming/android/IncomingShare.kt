@@ -56,6 +56,8 @@ internal class IncomingShare(
     val target: PickedTarget? = null,
     /** The type the app takes a file as, by its name and what its provider reports; null: it does not take it. */
     val typeOf: (name: String, reported: String) -> String?,
+    /** The flags of the intent, for a file that stays the person's own; null: only its copy is the app's. */
+    val grants: Int? = null,
 ) {
     companion object {
         /** A file another app opens with this one. null for any other intent, a link included. */
@@ -71,6 +73,7 @@ internal class IncomingShare(
                 skipped = emptyList(),
                 maxFiles = 1,
                 typeOf = { name, reported -> SharedText.openedType(types, name, reported) },
+                grants = intent.flags,
             )
         }
 
