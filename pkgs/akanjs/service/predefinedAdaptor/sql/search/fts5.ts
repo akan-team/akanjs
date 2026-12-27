@@ -243,17 +243,20 @@ export class Fts5SearchEngine implements SearchEngine {
     );
     const match = this.#indexesScope ? [...scoped, words].join(" AND ") : words;
     const matching = `FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`;
-    const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?`;
+    //? With the `+` SQLite 3.43 goes through the matches: it would rather ask the index again for each row of the model.
+    const anyOf = '+d."ref"';
+    const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND ${anyOf} = ?`;
     const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
     const params = [match, ref, ...tested.flat().map((token) => ` ${token} `)];
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
     const score = `bm25(${FTS_TABLE}, ${weights.join(", ")}, 0)`;
-    const found = (order: string) =>
+    const found = (order: string, model = 'd."ref"') =>
       `SELECT d."refId" AS rid, ${order} AS score ` +
       `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
-      `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")}`;
+      `WHERE ${FTS_TABLE} MATCH ? AND ${model} = ?${tests.join("")}`;
     return {
       sql: `(${found(score)})`,
+      every: `(${found(score, anyOf)})`,
       params,
       hits: {
         count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },

@@ -61,7 +61,19 @@ export class SqlitePlans implements StatementPlanner {
   }
 
   async readsIndexOnly(sql: string): Promise<boolean> {
-    return await this.#judge("reads", sql, (step) => step.includes("USING COVERING INDEX"));
+    return await this.#judge(
+      "reads",
+      sql,
+      (step) => step.includes("USING COVERING INDEX") || (step.includes("USING INDEX") && !this.#readsRows(sql)),
+    );
+  }
+
+  //? SQLite 3.43 names no index of an expression covering, though it reads nothing else. The program shows what it reads:
+  //? an index is opened with its key, a table with the number of its columns.
+  #readsRows(sql: string) {
+    const steps = SqlitePlans.#all<{ opcode: string; p1: number; p4: string }>(this.#planned(), `EXPLAIN ${sql}`);
+    const tables = steps.filter(({ opcode, p4 }) => opcode === "OpenRead" && !String(p4).startsWith("k("));
+    return steps.some(({ opcode, p1 }) => opcode === "Column" && tables.some((table) => table.p1 === p1));
   }
 
   async narrowsByIndex(sql: string, terms = 1): Promise<boolean> {

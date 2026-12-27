@@ -37,6 +37,8 @@ const outcomeOf = async (act: () => unknown): Promise<Outcome> => {
     return { answer: await act() };
   } catch (error) {
     if (!(error instanceof Error)) throw error;
+    if (error.message === "base.error.invalidField" && "data" in error)
+      return { refused: `invalidField ${(error.data as { field: string }).field}`, because: error.message };
     const code = "code" in error && typeof error.code === "string" ? error.code : "";
     return {
       refused: code && !/^\d|^SQLITE|^ERR/.test(code) ? code : `${code} ${error.message}`,

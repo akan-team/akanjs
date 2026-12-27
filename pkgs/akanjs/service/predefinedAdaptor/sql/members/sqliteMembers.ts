@@ -1,5 +1,5 @@
 import type { AkanSqlClient, SqlFrag } from "../types";
-import { encodeSqlValue, jsonPath, quoteIdent } from "../values";
+import { encodeSqlValue, jsonAt, quoteIdent } from "../values";
 import { MEMBER_ID, MEMBER_VALUE, type MemberEngine, type MemberKey, type MemberSpec } from "./types";
 
 const ROW_COLUMNS = ["id", "createdAt", "updatedAt", "removedAt", "_doc"].map(quoteIdent);
@@ -94,8 +94,7 @@ export class SqliteMembers implements MemberEngine {
     const keys = [...lead, ...tail].map(({ expr, column, isColumn }) =>
       isColumn ? `${expr} AS ${column}` : `COALESCE(${expr}, ${UNSET}) AS ${column}`,
     );
-    const path = jsonPath(list).replaceAll("'", "''");
-    const columns = [...keys, `"id" AS ${MEMBER_ID}`, `json_extract("_doc", '${path}') AS "_list"`];
+    const columns = [...keys, `"id" AS ${MEMBER_ID}`, `json_extract(${jsonAt('"_doc"', list)}) AS "_list"`];
     //? With the `+` a range of ids is read by id: SQLite would rather go through every live row by an index.
     const conditions = [
       ...(range ? [range, `+"removedAt" IS NULL`] : [`"removedAt" IS NULL`]),

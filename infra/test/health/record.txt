@@ -775,7 +775,7 @@ pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresReach.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresStrays.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/fieldValues.ts
-  casts 2
+  casts 1
 pkgs/akanjs/service/predefinedAdaptor/sql/indexBuild.conformance.test.ts
   clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/akanjs/service/predefinedAdaptor/sql/postgresAway.conformance.test.ts
