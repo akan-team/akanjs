@@ -29,15 +29,15 @@ class PushAnswerReceiver : BroadcastReceiver() {
         val message = RemoteMessage(intent.getBundleExtra(MESSAGE) ?: return)
         val slot = intent.getStringExtra(PushLook.SLOT) ?: return
         val id = intent.getStringExtra(PushLook.BUTTON) ?: return
-        val button = ButtonNotification.buttonsOf(context, message).find { it.id == id } ?: return
+        val button = DrawnNotification.buttonsOf(context, message).find { it.id == id } ?: return
         // From Android 12 on the system asks for the lock itself.
         val isLocked = Build.VERSION.SDK_INT < 31 && context.getSystemService(KeyguardManager::class.java).isDeviceLocked
         if (isLocked && button.locked != true) {
-            ButtonNotification.openIntent(context, message, button, slot)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            DrawnNotification.openIntent(context, message, button, slot)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             return
         }
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushLook.TEXT)?.toString()
-        ButtonNotification.end(context, slot, isTyped = text != null)
+        DrawnNotification.end(context, slot, isTyped = text != null)
         PushAnswerJob.schedule(context, message, button, slot, text)
     }
 
@@ -50,7 +50,7 @@ class PushAnswerReceiver : BroadcastReceiver() {
                 .putExtra(PushLook.BUTTON, button.id)
                 .putExtra(PushLook.SLOT, slot)
             intent.identifier = "${message.messageId}/$slot/${button.id}"
-            return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or ButtonNotification.changes(button))
+            return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or DrawnNotification.changes(button))
         }
     }
 }
@@ -68,7 +68,7 @@ class PushAnswerJob : JobService() {
         thread(name = "akan-push-answer") {
             val isTaken = tries.isTaken()
             if (!running.end(params.jobId, tries)) return@thread
-            if (!isTaken) ButtonNotification.giveBack(this, message, extras.getString(SLOT).orEmpty(), "${place.notSent}: ${extras.getString(SAID)}")
+            if (!isTaken) DrawnNotification.giveBack(this, message, extras.getString(SLOT).orEmpty(), "${place.notSent}: ${extras.getString(SAID)}")
             jobFinished(params, false)
         }
         return true
@@ -114,7 +114,7 @@ class PushAnswerJob : JobService() {
         private val WAITS_MS = longArrayOf(0, 2_000, 4_000)
 
         fun schedule(context: Context, message: RemoteMessage, button: PushDrawnButton, slot: String, text: String?) {
-            val body = JSONObject().put("ticket", ButtonNotification.ticketOf(message)).put("button", button.id).put("text", text)
+            val body = JSONObject().put("ticket", DrawnNotification.ticketOf(message)).put("button", button.id).put("text", text)
             val scheduler = context.getSystemService(JobScheduler::class.java)
             fun builder() = JobInfo.Builder(JOBS or ("${message.messageId}/$slot".hashCode() and 0x0FFFFFFF), ComponentName(context, PushAnswerJob::class.java))
                 .setTransientExtras(Bundle().apply {

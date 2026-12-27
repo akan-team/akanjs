@@ -2289,8 +2289,8 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and `push.ios.senderPhoto` already brings one.",
-                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이며, `push.ios.senderPhoto`를 켜면 이미 하나가 들어 있습니다.",
+                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and with pushes Akan brings it: set `native.ios.push.pictures: false` to bring your own.",
+                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이고, 푸시를 쓰면 Akan이 넣습니다. 직접 만든 것을 쓰려면 `native.ios.push.pictures: false`로 둡니다.",
                 })}
               </Docs.CodeText>
             </div>

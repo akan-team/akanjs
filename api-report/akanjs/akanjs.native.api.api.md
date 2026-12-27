@@ -100,6 +100,7 @@ export interface AkanNativeConfig {
         debugAppNameSuffix?: string;
         googleServices?: string;
     };
+    sounds?: string[];
     push?: {
         android?: {
             channel?: {
@@ -114,6 +115,7 @@ export interface AkanNativeConfig {
         };
         ios?: {
             senderPhoto?: boolean;
+            pictures?: boolean;
         };
     };
     keyboard?: {

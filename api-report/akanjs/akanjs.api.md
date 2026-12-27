@@ -224,6 +224,7 @@ export interface AkanNativeSettings {
         page: string;
     } & NonNullable<AkanNativeConfig["incoming"]>;
     shortcuts?: AkanNativeConfig["shortcuts"];
+    sounds?: AkanNativeConfig["sounds"];
     appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
