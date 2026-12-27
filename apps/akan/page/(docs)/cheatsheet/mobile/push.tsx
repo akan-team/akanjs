@@ -2458,18 +2458,19 @@ export class OrderService extends serve(db.order, ({ service }) => ({
               {l.trans({
                 en: (
                   <span>
-                    <strong>A private picture leaves your server.</strong> The phone loads it before anyone opens the
-                    app, so <code>image</code> gives a <code>PrivFile</code> an address that needs no sign-in. It works
-                    until <code>expireAt</code>, or for a day, and Google and Apple carry it. Leave out a picture that
-                    nobody else may ever see, and show it in the app.
+                    <strong>A private picture leaves your server.</strong> The phone loads it before the app opens, so{" "}
+                    <code>image</code> gives a <code>PrivFile</code> an address that needs no sign-in, until{" "}
+                    <code>expireAt</code> or for a day. Google and Apple carry it. Check that the sender may read a file
+                    whose id came with a request. Keep a secret picture in the app.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>비공개 사진이 서버 밖으로 나갑니다.</strong> 폰은 앱을 열기 전에 사진을 받으므로,{" "}
                     <code>image</code>는 <code>PrivFile</code>에 로그인 없이 열리는 주소를 만들어 줍니다. 주소는{" "}
-                    <code>expireAt</code>까지, 없으면 하루 동안 열리고 Google과 Apple을 거쳐 갑니다. 다른 사람이 절대
-                    보면 안 되는 사진은 넣지 말고 앱 안에서 보여 주세요.
+                    <code>expireAt</code>까지, 없으면 하루 동안 열리고 Google과 Apple을 거쳐 갑니다. 요청에서 받은 파일
+                    id는 보내는 사람이 볼 수 있는 파일인지 먼저 확인하세요. 다른 사람이 절대 보면 안 되는 사진은 앱
+                    안에서만 보여 주세요.
                   </span>
                 ),
               })}

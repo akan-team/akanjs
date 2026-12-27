@@ -20,7 +20,8 @@ export interface PushPayload {
   tag?: string;
   /**
    * A picture this server stores, a `File` or `PrivFile` or its id. A private one is shown at an address signed for it,
-   * which ends with `expireAt`, or after a day: whoever holds the address sees the picture until then.
+   * which ends with `expireAt`, or after a day: whoever holds the address sees the picture until then, so check first that
+   * the sender may read a file whose id came with a request.
    */
   image?: string | { id: string };
   // A picture anybody may see, by address; `image` comes before it.
