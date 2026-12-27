@@ -162,7 +162,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const isQueued = slides && navigationLocked.current;
       const pressed = isQueued ? pressedBefore(refs) : null;
       if (pressed) return CsrMoves.of(pressed);
-      if (!isQueued && press) dropWaiting(refs);
+      if (!isQueued && (press || !waitingNavigation.current?.press)) dropWaiting(refs);
       //? A page the stack holds shows what it last drew. While another page slides in, the move is made at once as
       //? well: that slide's end clears the pending page, so one drawn ahead would be dropped and drawn again.
       const isHeld = CsrStack.holds(

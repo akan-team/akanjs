@@ -616,4 +616,18 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "push", to: "/e", and: { does: "shallow", query: "q=1", by: "handler" } },
     ],
   },
+  "a page opened as the one on screen is about to redirect": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "none" },
+      { name: "c", transition: "stack", guardMs: 5, sends: { by: "render", how: "redirect", to: "/d", ms: 0 } },
+      { name: "d", transition: "stack", sends: { by: "guard", how: "redirect", to: "/e", ms: 153 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/c" },
+      { after: 450, does: "push", to: "/b", by: "timer" },
+    ],
+  },
 };
