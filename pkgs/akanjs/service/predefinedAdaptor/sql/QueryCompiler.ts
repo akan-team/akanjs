@@ -487,8 +487,11 @@ export class QueryCompiler {
 
   #askedList(path: string): AskedList {
     const isList = ModelPath.isList(this.fields, path);
-    if (!isList || this.dialect.name !== "sqlite" || !this.schema) return { isList };
-    this.#indexedLists ??= DeclaredMembers.heldWhole(this.schema, this);
+    if (!isList || !this.schema) return { isList };
+    this.#indexedLists ??= DeclaredMembers[this.dialect.name === "sqlite" ? "heldWhole" : "heldAlone"](
+      this.schema,
+      this,
+    );
     return { isList, isIndexed: this.#indexedLists.has(path) };
   }
 

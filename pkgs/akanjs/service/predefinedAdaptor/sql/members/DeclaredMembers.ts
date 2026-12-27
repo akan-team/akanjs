@@ -39,6 +39,15 @@ export class DeclaredMembers {
     return new Set(whole.flatMap(({ fields }) => Object.keys(fields)).filter((path) => compiler.isArrayPath(path)));
   }
 
+  /** The lists indexed alone, for which Postgres makes a GIN index. */
+  static heldAlone({ indexes }: DocumentSchema, compiler: QueryCompiler): ReadonlySet<string> {
+    const paths = indexes.flatMap(({ fields, unique }) => {
+      const [path, ...others] = Object.keys(fields);
+      return unique || others.length ? [] : [path];
+    });
+    return new Set(paths.filter((path) => compiler.isArrayPath(path)));
+  }
+
   async read(): Promise<MemberIndex[]> {
     const { table, schema, dialect, compiler, engine, predicateOf } = this.#options;
     const indexes = new Map<string, MemberIndex>();

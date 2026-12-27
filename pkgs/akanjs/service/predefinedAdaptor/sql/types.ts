@@ -463,7 +463,7 @@ export interface DocumentChange {
 export interface AskedList {
   /** The model declares a list there, so one value in its place is a list of that value. */
   isList?: boolean;
-  /** An index of SQLite holds the whole list, and answers from it a condition on what it holds. */
+  /** An index answers what the list holds: on SQLite one with the whole list in it, on Postgres its GIN index. */
   isIndexed?: boolean;
 }
 
