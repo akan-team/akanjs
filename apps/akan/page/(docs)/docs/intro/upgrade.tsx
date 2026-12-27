@@ -1198,24 +1198,17 @@ export default page()
         }),
       },
       {
-        name: l.trans({ en: "A phone app that lists print", ko: "print를 넣은 폰 앱" }),
-        desc: l.trans({
-          en: "Prints now, with native code. An installed one takes no web updates until it has a new store build.",
-          ko: "이제 네이티브 코드로 인쇄합니다. 설치된 앱은 새 스토어 빌드를 받을 때까지 웹 업데이트를 받지 않습니다.",
-        }),
-      },
-      {
-        name: "router.getFullPath()",
-        desc: l.trans({
-          en: "Answers `/en/docs/7`, where it was `/en//docs/7` without a `basePath`. Take out a repair of your own.",
-          ko: "`basePath`가 없는 앱에서 `/en//docs/7`이던 값이 `/en/docs/7`이 됩니다. 직접 고쳐 쓰던 코드는 뺍니다.",
-        }),
-      },
-      {
         name: l.trans({ en: "Scrollbars in Firefox", ko: "Firefox의 스크롤바" }),
         desc: l.trans({
           en: "Hidden, as in Chrome. Where you show one with `::-webkit-scrollbar`, add `scrollbar-width: auto`.",
           ko: "Chrome처럼 숨깁니다. `::-webkit-scrollbar`로 보여 주던 곳에는 `scrollbar-width: auto`를 더합니다.",
+        }),
+      },
+      {
+        name: '{ "span.from": { $gte: day } }',
+        desc: l.trans({
+          en: "A filter with a MongoDB operator found no row on such a path. Now it fails and names the right one: `q.gte(day)`.",
+          ko: "이런 경로에 MongoDB 연산자를 쓴 필터는 아무 행도 찾지 못했습니다. 이제 실패하면서 `q.gte(day)`처럼 쓸 연산자를 알려 줍니다.",
         }),
       },
       {
@@ -1296,6 +1289,20 @@ export default page()
         desc: l.trans({
           en: "`latestPer` answers the fields that `find` answers. Read the field with `find(query, { select: { token: true } })`.",
           ko: "`latestPer`는 `find`가 답하는 필드를 답합니다. 그 필드는 `find(query, { select: { token: true } })`로 읽습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Code that repairs router.getFullPath()", ko: "router.getFullPath() 값을 고쳐 쓰는 코드" }),
+        desc: l.trans({
+          en: "Take the repair out. The value has one slash at its start and between its parts now, like `/en/docs/7`.",
+          ko: "고치는 부분을 지웁니다. 이제 값이 `/en/docs/7`처럼 슬래시 하나로 시작하고 사이에도 하나씩만 들어갑니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A phone app with the print or http plugin", ko: "print나 http 플러그인을 넣은 폰 앱" }),
+        desc: l.trans({
+          en: "Send a new build to the stores. Until people install it, their app takes no web update made with 4.0.3.",
+          ko: "스토어에 새 빌드를 올립니다. 그 빌드를 설치하기 전에는 4.0.3으로 만든 웹 업데이트를 받지 않습니다.",
         }),
       },
     ];

@@ -283,6 +283,16 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(found).not.toContain(whole);
     });
 
+    test("a date inside an object is asked with q's operators, and one of MongoDB is refused by its name", async () => {
+      const id = await imported({ span: { from: at } });
+
+      expect(await store.findIds({ "span.from": { gte: day } })).toContain(id);
+      await expect(store.findIds({ "span.from": { $gte: day } })).rejects.toMatchObject({
+        code: "invalidQuery",
+        message: expect.stringContaining("use q.gte()") as string,
+      });
+    });
+
     test("a save hook is held to the same, and one that puts it right is not refused", async () => {
       const [{ id }, refusals]: [StayRecord, [(doc: Fields) => void, object][]] = [
         await make(),

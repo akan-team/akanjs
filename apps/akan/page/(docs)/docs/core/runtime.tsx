@@ -440,8 +440,8 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                   type: "string",
                   default: l.trans({ en: "/workspace/sqlite in the image", ko: "이미지에서는 /workspace/sqlite" }),
                   desc: l.trans({
-                    en: "The folder for any SQLite file no path names: the database, and `single`'s cache and queue file.",
-                    ko: "경로를 따로 정하지 않은 SQLite 파일을 둘 디렉터리이며, 데이터베이스 파일과 `single`의 캐시·큐 파일이 여기에 놓입니다.",
+                    en: "Where the database and `single`'s queue file go. Unset: `sqlite/`, or `local/apps/<app>/` in operation mode `local`.",
+                    ko: "데이터베이스와 `single`의 큐 파일을 두는 곳입니다. 없으면 `sqlite/`, operation mode가 `local`이면 `local/apps/<app>/`입니다.",
                   }),
                 },
                 {
