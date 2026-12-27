@@ -73,7 +73,7 @@ const redirectingLater = (location: string, method: RedirectMethod) => {
 };
 
 const served = new Map<string, () => Response | Promise<Response>>();
-const asked: { path: string; isPartial: boolean; signal?: AbortSignal | null }[] = [];
+const asked: { path: string; search: string; isPartial: boolean; signal?: AbortSignal | null }[] = [];
 const askedOf = (path: string) => asked.filter((request) => request.path === path);
 const documents: string[] = [];
 const spies: { mockRestore: () => void }[] = [];
@@ -115,9 +115,10 @@ beforeAll(async () => {
     __RSC_CHUNKS__: [[1, rowOf("/home")]],
     __RSC_CLOSED__: true,
     fetch: async (input: string | URL, init?: RequestInit) => {
-      const { pathname: path } = new URL(new URL(String(input)).searchParams.get("url") ?? "/", origin);
+      const { pathname: path, search } = new URL(new URL(String(input)).searchParams.get("url") ?? "/", origin);
       asked.push({
         path,
+        search,
         isPartial: new Headers(init?.headers).has(AKAN_RSC_CURRENT_ROUTE_HEADER),
         signal: init?.signal,
       });
@@ -251,6 +252,15 @@ describe("rscClient refresh beside a move", () => {
     served.delete("/shelf");
     await back("/shelf");
     expect(askedOf("/shelf")).toHaveLength(3);
+  });
+
+  test("after a Back from a change in place asks for the page the address names, with no router yet to hear it", async () => {
+    await move("/mill");
+    await move("/mill?pane=a", { shallow: true });
+    await act(async () => window.history.back());
+    await until(() => window.location.search === "");
+    await refresh();
+    expect(asked.map(({ path, search }) => `${path}${search}`)).toEqual(["/mill", "/mill"]);
   });
 
   test("asked for twice draws the last answer, whichever comes first", async () => {

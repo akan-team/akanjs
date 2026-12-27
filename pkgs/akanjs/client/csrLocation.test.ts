@@ -81,6 +81,7 @@ describe("CsrLocation under a host's mount", () => {
 describe("CsrLocation while the browser undoes a pop", () => {
   const onEntry = (href: string, idx: number) => {
     const { at } = onPage(href, "/apps/ticket");
+    at.onPop(() => undefined);
     const { history, location } = holder.window as { history: { state: unknown }; location: URL };
     history.state = { __akanRouter: { idx } };
     const land = (to: string, state: unknown) => {
@@ -98,6 +99,18 @@ describe("CsrLocation while the browser undoes a pop", () => {
     expect(at.shownHref).toBe("https://host.example/apps/ticket/en/detail?id=1#top");
     at.observe();
     expect(at.shownHref).toBe("https://host.example/apps/ticket/en/list");
+  });
+
+  test("takes a pop for the visitor's own while no router hears it", () => {
+    const { at } = onPage("https://host.example/en/detail");
+    const { history, location } = holder.window as { history: { state: unknown }; location: URL };
+    history.state = { __akanRouter: { idx: 1 } };
+    at.observe();
+    location.href = "https://host.example/en/list";
+    history.state = { __akanRouter: { idx: 0 } };
+    const ran: string[] = [];
+    at.onceBack(() => ran.push("at once"));
+    expect([at.shownHref, ran]).toEqual(["https://host.example/en/list", ["at once"]]);
   });
 
   test("holds back what needs the page's own entry until the browser is on it again", () => {
