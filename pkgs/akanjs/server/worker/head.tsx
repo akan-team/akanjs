@@ -20,8 +20,11 @@ export function mergeAkanHeadSnapshots(
   return snapshots.some(Boolean) ? { version: AKAN_RSC_HEAD_SNAPSHOT_VERSION, nodes } : undefined;
 }
 
-export function akanHeadSnapshotKey(snapshot: AkanHeadSnapshotV1): string {
-  return createHash("sha256").update(JSON.stringify(snapshot.nodes)).digest("base64url").slice(0, 16);
+export function akanHeadSnapshotKey(snapshot: AkanHeadSnapshotV1, code: string[] = []): string {
+  return createHash("sha256")
+    .update(JSON.stringify([...snapshot.nodes, ...code]))
+    .digest("base64url")
+    .slice(0, 16);
 }
 
 function isResolvedHead(value: unknown): value is ResolvedHead {
