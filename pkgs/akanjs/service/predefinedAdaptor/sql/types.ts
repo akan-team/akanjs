@@ -502,12 +502,13 @@ export interface SqlDialect {
   upsertRow(table: string, conflict: string): string;
   /**
    * The stored document with these top-level fields replaced (value as JSON text) and these removed. Of `missing` it
-   * takes those it holds no key for.
+   * takes those it holds no key for, and of `filled` those that still are as in `read`, the text of the document then.
    */
   mergeDocument(
     set: [field: string, json: string][],
     removed: string[],
     missing?: [field: string, json: string][],
+    filled?: { read: string; fields: [field: string, json: string][] },
   ): SqlFrag;
   affectedRows(result: unknown): number;
   /** Waits for `key` and holds it until the transaction ends; absent where a transaction keeps every other writer out. */
