@@ -134,7 +134,7 @@ export class ReferenceTable {
   }
 
   purge(query: DrawnQuery, limit: number | undefined, isGone: (id: string) => boolean) {
-    if (this.query.isEmpty(query)) throw new Refusal("invalidQuery");
+    if (this.query.isEmpty(query) || this.query.sparesNone(query)) throw new Refusal("invalidQuery");
     const matches = this.matches(query, true);
     for (const { id } of NamedDifferences.takenBy(limit, matches, isGone)) this.#rows.delete(id);
     return Math.min(limit || matches.length, matches.length);

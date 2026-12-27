@@ -261,11 +261,13 @@ export class SqlDocumentStore {
   // No scope: an already-removed row keeps its `removedAt`, so a cascade reaching it again changes nothing.
   async removeManyByQuery(query: DocumentQuery, options: DocumentBatchOptions = {}) {
     // "remove", not "delete": the row survives; `purgeManyByQuery` is the DELETE.
+    this.compiler.listEquals.assertRemovalMeant(query, "removeManyByQuery");
     return await this.#queryWriter.removeMany(query, options);
   }
 
   async removeOneByQuery(query: DocumentQuery) {
     // The newest match, reported as counts rather than an id: for "at most one of these", not a queue.
+    this.compiler.listEquals.assertRemovalMeant(query, "removeOneByQuery");
     return await this.#writes.after(
       await this.#queryWriter.updateOne(query, { removedAt: dayjs() }, {}, "removeOneByQuery"),
     );
@@ -274,6 +276,7 @@ export class SqlDocumentStore {
   //* Live and removed rows alike, unlike every other write: retention purges by age, and most rows past it were removed
   //* long ago. The search mirror's rows go through its AFTER DELETE trigger; no hook, cascade or live room runs.
   async purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions) {
+    this.compiler.listEquals.assertRemovalMeant(query, "purgeManyByQuery");
     return await this.#queryWriter.purgeMany(query, options);
   }
 

@@ -1211,6 +1211,13 @@ export default page()
           ko: "전처럼 `-1`로 저장하고 이제 로그가 필드를 알려 줍니다. 이후 버전에서는 거부합니다. 이미 저장된 행은 `dayjs(-1)`로 찾습니다.",
         }),
       },
+      {
+        name: ["{ tags: q.eq(tag) }", "{ tags: q.ne(tag) }"],
+        desc: l.trans({
+          en: "On a list, `q.eq` matches no row and `q.ne` every row, as before. The log names it; a later version refuses it.",
+          ko: "배열 필드에서 `q.eq`는 아무 행도, `q.ne`는 모든 행을 찾습니다. 전과 같지만 로그가 알려 주고, 이후 버전에서는 거부합니다.",
+        }),
+      },
     ];
 
     const nextRows = [
@@ -1233,6 +1240,13 @@ export default page()
         desc: l.trans({
           en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
           ko: '`fetch.uploadFiles(fileList, "<model>", parentId?)`를 씁니다. 4.0.1보다 오래된 `libs/shared`도 부르니 함께 올립니다.',
+        }),
+      },
+      {
+        name: "removeMany({ tags: q.ne(tag) })",
+        desc: l.trans({
+          en: "Refused: it removed rows with the tag too. Write `q.not({ tags: q.has(tag) })`. Also `removeOne` and `purgeMany`.",
+          ko: "그 태그가 있는 행까지 지우던 조건이라 거부합니다. `q.not({ tags: q.has(tag) })`로 씁니다. `removeOne`, `purgeMany`도 같습니다.",
         }),
       },
       {
