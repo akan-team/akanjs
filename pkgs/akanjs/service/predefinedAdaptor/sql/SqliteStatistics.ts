@@ -38,7 +38,11 @@ export class SqliteStatistics {
   //? Sorting fewer for one page costs about two milliseconds at most, whatever index was taken.
   static readonly #filledRows = 1000;
   static readonly #countedEntries = 1000;
+  static readonly #grownTimes = 10;
+  static readonly #sign = quoteIdent("_akan_counted");
   readonly #liveShares = new Map<string, number>();
+  readonly #lastRows = new Map<string, number>();
+  #recalledAt = -1;
 
   /** The part of `table`'s rows that is live, or undefined before it was counted. */
   liveShareOf(table: string) {
@@ -88,12 +92,21 @@ export class SqliteStatistics {
       db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
       for (const name of counted) db.run(`ANALYZE ${quoteIdent(name)}`);
       db.run("ANALYZE sqlite_schema");
+      //? Every other connection goes on with what it read at its start until the schema changes.
+      db.run(`CREATE TABLE ${SqliteStatistics.#sign} ("x")`);
+      db.run(`DROP TABLE ${SqliteStatistics.#sign}`);
     })();
     this.recall(db);
   }
 
+  /** Whether another process may have told of a table since `recall`. */
+  isBehind(db: Database) {
+    return SqliteStatistics.#versionOf(db) !== this.#recalledAt;
+  }
+
   /** Reads back what part of each table is live, as an earlier start may have counted it. */
   recall(db: Database) {
+    this.#recalledAt = SqliteStatistics.#versionOf(db);
     this.#liveShares.clear();
     for (const { table, stat } of SqliteStatistics.#read(db)) {
       const share = SqliteStatistics.#mark.exec(stat)?.[2];
@@ -138,6 +151,27 @@ export class SqliteStatistics {
     return [...new Set(assumed.map(({ table }) => table))].filter((table) => {
       const reached = `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${SqliteStatistics.#filledRows - 1}`;
       return SqliteStatistics.#all(db, reached).length > 0;
+    });
+  }
+
+  /**
+   * The tables that hold ten times the rows they were counted with, where SQLite itself would count again. The place of
+   * the last row stands for their number: it is found without reading the others, and only rows deleted for good part
+   * the two, so a table that lost many is counted once for nothing.
+   */
+  grownOf(db: Database): string[] {
+    const keyed = new Set(SqliteStatistics.#keyedOf(db));
+    const counted = new Map<string, number>();
+    for (const { table, stat } of SqliteStatistics.#read(db))
+      if (!keyed.has(table) && !SqliteStatistics.#assumed.test(stat))
+        counted.set(table, Math.max(counted.get(table) ?? 0, Number.parseInt(stat, 10) || 0));
+    return [...counted].flatMap(([table, rows]) => {
+      const sql = `SELECT max(rowid) AS "last" FROM ${quoteIdent(table)}`;
+      const last = SqliteStatistics.#all<{ last: number | null }>(db, sql).at(0)?.last ?? 0;
+      const before = Math.max(rows, this.#lastRows.get(table) ?? 0);
+      if (last < SqliteStatistics.#filledRows || last < SqliteStatistics.#grownTimes * before) return [];
+      this.#lastRows.set(table, last);
+      return [table];
     });
   }
 
@@ -194,6 +228,10 @@ export class SqliteStatistics {
       db,
       `SELECT "name" FROM pragma_table_list WHERE "schema" = 'main' AND "wr" = 1`,
     ).map(({ name }) => name);
+  }
+
+  static #versionOf(db: Database) {
+    return SqliteStatistics.#all<{ schema_version: number }>(db, "PRAGMA schema_version")[0].schema_version;
   }
 
   static #exists(db: Database) {

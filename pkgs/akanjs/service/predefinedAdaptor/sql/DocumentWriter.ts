@@ -292,7 +292,7 @@ export class DocumentWriter {
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
    * except the stand-in of a field in `left`: the row goes on without a value there. What nobody assigned is written
-   * out only while the row still lacks the key.
+   * out only while the row still lacks the key, or still holds what was read where the read filled in a value inside it.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
   async #writeChanges(
@@ -319,17 +319,21 @@ export class DocumentWriter {
     const payload = JSON.parse(written._doc) as Record<string, unknown>;
     const set: [string, string][] = [];
     const missing: [string, string][] = [];
+    const filled: [string, string][] = [];
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
       if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
       if (left.has(field) && after.get(field) !== "null") continue;
-      const isUnassigned =
-        !before.has(field) && (left.has(field) || (standIns.get(field) ?? "null") === after.get(field));
-      if (after.has(field)) (isUnassigned ? missing : set).push([field, JSON.stringify(payload[field])]);
-      else removed.push(field);
+      if (!after.has(field)) {
+        removed.push(field);
+        continue;
+      }
+      const isAsRead = (standIns.get(field) ?? "null") === after.get(field);
+      const unassigned = before.has(field) ? isAsRead && filled : (isAsRead || left.has(field)) && missing;
+      (unassigned || set).push([field, JSON.stringify(payload[field])]);
     }
-    if (set.length || missing.length || removed.length) {
-      const merged = this.#dialect.mergeDocument(set, removed, missing);
+    if (set.length || missing.length || filled.length || removed.length) {
+      const merged = this.#dialect.mergeDocument(set, removed, missing, { read: read._doc, fields: filled });
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }

@@ -390,6 +390,14 @@ const describeDriver = (kind: SqlDriverKind) => {
       await (await pick(id)).set({ span, spans: [span] }).save();
       expect(await storedOf(id)).toMatchObject({ span: { from: at }, spans: [{ from: at }] });
     });
+
+    test("a row from before a list of dates was made one date is saved, and mended by a date", async () => {
+      const id = await imported({ leftAt: [] });
+      await (await pick(id)).set({ span }).save();
+      expect(await storedOf(id)).toMatchObject({ leftAt: [], span: { from: at } });
+      await (await pick(id)).set({ leftAt: day }).save();
+      expect(await storedOf(id)).toMatchObject({ leftAt: at });
+    });
   });
 };
 

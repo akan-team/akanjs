@@ -304,7 +304,8 @@ export class NativeConfig {
         ...(autoplay ? { autoplay: true } : {}),
         ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
-    } satisfies Pick<AkanNativeConfig, "ios" | "android">;
+      ...(target.sounds?.length ? { sounds: target.sounds.map(abs) } : {}),
+    } satisfies Pick<AkanNativeConfig, "ios" | "android" | "sounds">;
   }
 
   static #csp({ name, csp: setting }: AkanNativeTarget, plainOrigins: string[]) {

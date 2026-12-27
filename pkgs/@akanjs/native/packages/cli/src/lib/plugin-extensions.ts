@@ -6,6 +6,7 @@ import { CliError } from "./log.ts";
 import { expandSources, pluginFile } from "./native-plugins.ts";
 import { fillValues } from "./native-values.ts";
 import { mergePlist } from "./nativeconfig.ts";
+import { NOTIFICATIONS_MODULE } from "./notification-extension.ts";
 import type { PlistValue } from "./plist.ts";
 import type { ResolvedPlugin } from "./project.ts";
 
@@ -97,9 +98,9 @@ export function withoutClashes(extensions: IosExtension[], app: { id: string; de
       const both = `${other.summary}, and ${extension.summary}`;
       if (same) return `the ${same === "name" ? "name" : "suffix"} ${extension[same]} twice: ${both}`;
       const point = pointOf(extension);
-      return point === "com.apple.usernotifications.service" && point === pointOf(other)
-        ? `two notification services, of which iOS runs one: ${both}`
-        : [];
+      if (point !== "com.apple.usernotifications.service" || point !== pointOf(other)) return [];
+      const isOurs = [extension, other].some(({ module }) => module === NOTIFICATIONS_MODULE);
+      return `two notification services, of which iOS runs one: ${both}${isOurs ? "; for the plugin's own, set push.ios.pictures to false and leave push.ios.senderPhoto out" : ""}`;
     }),
   );
   const problems = [...debugApps, ...pairs];
