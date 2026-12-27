@@ -349,7 +349,7 @@ describe("Notification Signal", () => {
       onAnswer = () => promise;
       const answer = { ticket, button: "reply", text: "Yes" };
       const first = post(answer);
-      await until(() => heard.length);
+      await until(() => heard.length > 0);
       expect(await Promise.all([post(answer), post(answer)])).toEqual([425, 425]);
       expect(await post({ ...answer, text: "No" })).toBe(409);
       resolve();
