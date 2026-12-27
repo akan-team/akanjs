@@ -160,6 +160,43 @@ describe("LiveOrder", () => {
     expect(shown.get("late")).toBe("at 2");
   });
 
+  test("a list that was closed and opened again is told of a row by what it holds then", async () => {
+    const reopen = async (whileClosed: Write) => {
+      hub.leave("open");
+      shown.delete("open");
+      await hear(whileClosed);
+      hub.join({ refName: "task", roomId: "open", query: { status: "open" }, fallback: null });
+      shown = listed(stored);
+    };
+    shown = new Map();
+    const rows = ["open", "done", "open", "open", "done", "open"].map((status, idx) => task(idx, status));
+    const write = (at: number): Write => [(stored = rows[at] as Task), rows[at - 1]];
+    await hear(write(0));
+    await hear(write(1));
+    await reopen(write(2));
+    await hear(write(3));
+    expect(shown.get("open")).toBe("at 3");
+    await reopen(write(4));
+    await hear(write(5));
+    expect(shown.get("open")).toBe("at 5");
+    expect(reads).toBe(0);
+  });
+
+  test("two writes within one millisecond that differ in a Map alone end as the row is stored", async () => {
+    const voted = (votes: Record<string, number>, title: string) =>
+      ({ ...task(1, "open", title), votes: new Map(Object.entries(votes)) }) as Task;
+    const began = voted({}, "votes");
+    stored = voted({ first: 1, second: 1 }, "votes");
+    shown = listed(began);
+    let last: unknown;
+    const tellVotes = async (row: Record<string, unknown>) => {
+      last = row.votes;
+    };
+    await order.hear(stored, began, tellVotes);
+    await order.hear(voted({ first: 1 }, "votes"), began, tellVotes);
+    expect(last).toEqual(stored.votes);
+  });
+
   test("a write heard while the row is read has it read again, whatever it began from", async () => {
     shown = listed(start);
     stored = task(2, "open");
@@ -193,5 +230,23 @@ describe("LiveOrder", () => {
     await hear([task(2, "open"), start]);
     await hear([task(1, "open"), start]);
     expect(told).toEqual([]);
+  });
+
+  test("many writes of large documents are remembered up to a size, not all of them", async () => {
+    const rows: WeakRef<Task>[] = [];
+    const write = async (idx: number) => {
+      const [previous, next] = [1, 2].map((minute) => ({
+        ...task(minute, "open", `${idx} ${"x".repeat(200_000)}`),
+        id: `doc-${idx}`,
+      })) as [Task, Task];
+      rows.push(new WeakRef(previous));
+      await order.hear(next, previous, async () => undefined);
+    };
+    for (let idx = 0; idx < 400; idx++) await write(idx);
+    await Bun.sleep(0);
+    Bun.gc(true);
+    const kept = rows.filter((row) => row.deref()).length;
+    expect(kept).toBeGreaterThan(1);
+    expect(kept).toBeLessThan(120);
   });
 });

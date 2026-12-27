@@ -111,6 +111,11 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     return url;
   }
 
+  /** An address to read the file at without signing in, or null where the storage signs none of its own. */
+  signReadUrl({ privatePath }: db.PrivFile, expiresInSec: number) {
+    return privatePath ? this.privStorageApi.presignDownload(privatePath, expiresInSec) : null;
+  }
+
   async readPrivFile(privFileOrId: db.PrivFile | string) {
     const privFile = typeof privFileOrId === "string" ? await this.getPrivFile(privFileOrId) : privFileOrId;
     return await this.readData(privFile);

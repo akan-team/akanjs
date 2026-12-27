@@ -291,6 +291,10 @@ describe("what a build refuses", () => {
     const point = "com.apple.usernotifications.service";
     const services = [only({ point }), only({ point, name: "Decrypt", suffix: "decrypt" })];
     expect(() => extensionsOf(services)).toThrow("two notification services, of which iOS runs one");
+    const pushes = { plugins: ["push", services[0]?.dir ?? ""] };
+    expect(() => extensionsOf([], pushes)).toThrow("for the plugin's own, set push.ios.pictures to false");
+    const own = extensionsOf([], { ...pushes, push: { ios: { pictures: false } } });
+    expect(own.map(({ summary }) => summary)).toEqual([`Preview of plugin ${services[0]?.id}`]);
     expect(extensionsOf([only(), only({ name: "Preview2", suffix: "preview2" })])).toHaveLength(2);
   });
 });

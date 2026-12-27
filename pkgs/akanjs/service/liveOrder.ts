@@ -12,6 +12,8 @@ export interface LiveOrderOptions {
 
 interface ToldRoom {
   target: LiveRoomTarget;
+  /** The opening of the room that was told; its next one shows the row as it is read then. */
+  opening: number | undefined;
   /** By its last `enter` or `leave`; `null` after an `update` alone, which a list without the row ignores. */
   isHolding: boolean | null;
   /** The row of its last `update`; `null` after an `enter`, which a list opened meanwhile ignores. */
@@ -40,10 +42,13 @@ interface HeardDocument {
 export class LiveOrder {
   static readonly #keepMs = 30_000;
   static readonly #maxDocuments = 2_000;
+  static readonly #maxCharacters = 16_000_000;
   readonly #hub: LiveSyncHub;
   readonly #refName: string;
   readonly #read: LiveOrderOptions["read"];
   readonly #heard = new Map<string, HeardDocument>();
+  /** What the texts in `#heard` hold together. */
+  #characters = 0;
 
   constructor({ hub, refName, read }: LiveOrderOptions) {
     this.#hub = hub;
@@ -86,13 +91,14 @@ export class LiveOrder {
   }
 
   async #tell(heard: HeardDocument, row: Row, targets: LiveRoomTarget[], send: Send) {
-    const { text } = (heard.last = LiveOrder.#lastOf(row));
+    const { text } = this.#remember(heard, row);
     const saying = targets.map((target): LiveRoomTarget => {
       if (target.invalidate) return target;
-      const isHolding = heard.told.get(target.roomId)?.isHolding ?? null;
+      const isHolding = this.#toldIn(heard, target.roomId)?.isHolding ?? null;
       const op = target.op === "leave" || isHolding === null ? target.op : isHolding ? "update" : "enter";
       heard.told.set(target.roomId, {
         target,
+        opening: this.#hub.openingOf(target.roomId),
         isHolding: op === "update" ? isHolding : op === "enter",
         text: op === "update" ? text : null,
       });
@@ -102,26 +108,29 @@ export class LiveOrder {
   }
 
   #settledTargets(heard: HeardDocument, row: Row): LiveRoomTarget[] {
-    const { base, told, last } = heard;
+    const { base, last } = heard;
     const isSaid = !!last && LiveOrder.#isSame(last.text, row);
     return this.#touchedBy(heard, this.#hub.route(this.#refName, row, base)).flatMap((target): LiveRoomTarget[] => {
       if (target.op === "leave") return [{ ...target, payload: "id" }];
-      const before = told.get(target.roomId);
+      const before = this.#toldIn(heard, target.roomId);
       const isShown = isSaid && before?.text === last.text && (before.isHolding ?? target.op === "update");
       return isShown ? [] : [target];
     });
   }
 
   /** Those with the row by `routed`, and `leave` for every other that may hold it. */
-  #touchedBy({ told }: HeardDocument, routed: LiveRoomTarget[]): LiveRoomTarget[] {
+  #touchedBy(heard: HeardDocument, routed: LiveRoomTarget[]): LiveRoomTarget[] {
     const known = new Set(routed.map(({ roomId }) => roomId));
-    const others = [...told.values()].filter(
-      ({ target, isHolding }) => isHolding !== false && !known.has(target.roomId),
-    );
-    return [
-      ...routed.filter(({ invalidate }) => !invalidate),
-      ...others.map(({ target }) => ({ ...target, op: "leave" as const })),
-    ];
+    const others = [...heard.told.keys()].flatMap((roomId) => {
+      const room = known.has(roomId) ? undefined : this.#toldIn(heard, roomId);
+      return room && room.isHolding !== false ? [{ ...room.target, op: "leave" as const }] : [];
+    });
+    return [...routed.filter(({ invalidate }) => !invalidate), ...others];
+  }
+
+  #toldIn({ told }: HeardDocument, roomId: string): ToldRoom | undefined {
+    const room = told.get(roomId);
+    return room?.opening === this.#hub.openingOf(roomId) ? room : undefined;
   }
 
   //? Begun anew after a while: a row that is written all day would collect every room that ever held it.
@@ -141,11 +150,22 @@ export class LiveOrder {
     };
     this.#heard.delete(id);
     this.#heard.set(id, heard);
-    for (const [oldest, { since }] of this.#heard) {
-      if (this.#heard.size <= LiveOrder.#maxDocuments && now - since < 2 * LiveOrder.#keepMs) break;
+    for (const [oldest, { since, last }] of this.#heard) {
+      const isMuch = this.#heard.size > LiveOrder.#maxDocuments || this.#characters > LiveOrder.#maxCharacters;
+      if (oldest === id || (!isMuch && now - since < 2 * LiveOrder.#keepMs)) break;
       this.#heard.delete(oldest);
+      this.#characters -= last?.text.length ?? 0;
     }
     return heard;
+  }
+
+  #remember(heard: HeardDocument, row: Row) {
+    const last = LiveOrder.#lastOf(row);
+    //? One forgotten while it is read again is counted no more.
+    if (this.#heard.get(String(row.id)) === heard)
+      this.#characters += last.text.length - (heard.last?.text.length ?? 0);
+    heard.last = last;
+    return last;
   }
 
   static #goesOn(heard: HeardDocument, next: Row, previous: Row | undefined) {
@@ -168,7 +188,9 @@ export class LiveOrder {
 
   //? A field without a value is `null` in one document and missing in another of the same row.
   static #textOf(row: Row | undefined) {
-    return JSON.stringify(row ?? null, (_, value) => value ?? undefined) ?? "null";
+    const held = (_: string, value: unknown) =>
+      value instanceof Map ? Object.fromEntries(value) : (value ?? undefined);
+    return JSON.stringify(row ?? null, held) ?? "null";
   }
 
   static #isBlurred({ blurred }: HeardDocument, row: Row | undefined) {

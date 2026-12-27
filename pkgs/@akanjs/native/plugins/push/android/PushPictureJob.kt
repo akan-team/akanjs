@@ -22,7 +22,7 @@ class PushPictureJob : JobService() {
         val channel = params.transientExtras.getString(CHANNEL) ?: return false
         thread(name = "akan-push-picture") {
             val picture = message.notification?.imageUrl?.toString()?.let(::load)
-            if (picture != null && ButtonNotification.isShown(this, message)) ButtonNotification.draw(this, message, channel, picture)
+            if (picture != null && DrawnNotification.isShown(this, message)) DrawnNotification.draw(this, message, channel, picture)
             jobFinished(params, false)
         }
         return true

@@ -10,10 +10,10 @@ import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../l
 import { CliError, dim, log } from "../lib/log.ts";
 import { type NativePlugin, withXcodeNames } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
-import { drawsSender, notificationExtension } from "../lib/notification-extension.ts";
+import { hasNotificationExtension, notificationExtension } from "../lib/notification-extension.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { pluginExtensions, withoutClashes } from "../lib/plugin-extensions.ts";
-import { type BuildContext, iosAppId, nativeAppName } from "../lib/prepare.ts";
+import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { shareExtension } from "../lib/share-extension.ts";
@@ -33,7 +33,7 @@ export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManife
   const extensions = [
     ...(config.widgets ? [widgetExtension(config.widgets, { appGroup, appDir, pluginIds })] : []),
     ...(share ? [shareExtension(share, appGroup)] : []),
-    ...(drawsSender(config) ? [notificationExtension(pluginIds)] : []),
+    ...(hasNotificationExtension(config, pluginIds) ? [notificationExtension(config, pluginIds)] : []),
     ...pluginExtensions(
       plugins.map(({ plugin }) => plugin),
       appGroup,
@@ -150,7 +150,29 @@ export interface ExtensionSigning {
   profilesOf(extension: IosExtension): Promise<ProvisioningProfile[]>;
 }
 
-export async function signExtension(
+/** Before the app: its signature seals what is in it by then, so an extension without a profile is out of it already. */
+export async function signExtensions(
+  extensions: EmbeddedExtension[],
+  signing: ExtensionSigning,
+): Promise<ProvisioningProfile[]> {
+  const profiles: ProvisioningProfile[] = [];
+  for (const embedded of extensions) {
+    const { without } = embedded.extension;
+    try {
+      profiles.push(await signExtension(embedded, signing));
+    } catch (error) {
+      if (!without || !(error instanceof SigningError)) throw error;
+      rmSync(embedded.path, { recursive: true, force: true });
+      const bundleId = extensionBundleId(iosAppId(signing.ctx), embedded.extension);
+      log.warn(
+        `${without}: ${error.message}\nThe build goes on without ${bundleId}; from 5.0 on it stops here. push.ios.pictures: false says the app wants no pictures.`,
+      );
+    }
+  }
+  return profiles;
+}
+
+async function signExtension(
   { extension, path }: EmbeddedExtension,
   signing: ExtensionSigning,
 ): Promise<ProvisioningProfile> {

@@ -12,6 +12,7 @@ interface FcmAndroidOptions {
     defaultLightSettings: boolean;
     imageUrl?: string;
     tag?: string;
+    channelId?: string;
   };
 }
 
@@ -161,10 +162,11 @@ export class FcmSender {
   }
 
   static #androidNoticeOf(notification: FcmAndroidOptions["notification"]) {
-    const { imageUrl, defaultSound, defaultVibrateTimings, defaultLightSettings, ...rest } = notification;
+    const { imageUrl, channelId, defaultSound, defaultVibrateTimings, defaultLightSettings, ...rest } = notification;
     return {
       ...rest,
       image: imageUrl,
+      channel_id: channelId,
       default_vibrate_timings: defaultVibrateTimings,
       default_sound: defaultSound,
       default_light_settings: defaultLightSettings,

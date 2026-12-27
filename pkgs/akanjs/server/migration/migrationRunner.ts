@@ -380,6 +380,7 @@ export class MigrationRunner {
         }
         this.#committedThenFailed(id, error);
       }
+      await this.#database.rowsWritten?.(log.written);
       const problems = strict ? [] : await this.#verify(definition, id, params, pulse);
       await this.#ledger.finish(run.id, {
         status: "done",
@@ -536,6 +537,7 @@ export class MigrationRunner {
         throw await this.#failed(run.id, error, { summary: summary() });
       this.#committedThenFailed(apply.migrationId, error);
     }
+    await this.#database.rowsWritten?.(log.written);
     return { runId: run.id, target: apply.id, ...summary() };
   }
 
