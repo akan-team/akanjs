@@ -148,6 +148,28 @@ describe("filter walk advice", () => {
     ]);
   });
 
+  test("finds the read of the rows that leave a field empty in a SQLite plan", () => {
+    const leads = new Map([["memo_parent", extract("parentId")]]);
+    const adviceBy = (index: string, filter: string, isIndexed = (path: string): boolean => path === "parentId") =>
+      new FilterWalk(list(filter), () => true, isIndexed).emptyAdvice(
+        [`SEARCH memo USING INDEX ${index} (removedAt=? AND <expr>=?)`],
+        "memo",
+        leads,
+      );
+    const top = `${extract("parentId")} IS NULL`;
+    const owner = `${extract("ownerId")} = ?`;
+    expect(adviceBy("memo_parent", `(${owner}) AND (${top})`)).toEqual({
+      fields: ["ownerId"],
+      isMost: true,
+      line: "schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 });",
+    });
+    expect(adviceBy("memo_parent", `(${owner}) AND (${extract("parentId")} = ?)`)).toBeNull();
+    expect(adviceBy("memo_owner", `(${owner}) AND (${top})`)).toBeNull();
+    expect(adviceBy("memo_parent", top)).toBeNull();
+    expect(adviceBy("memo_parent", `(${top}) AND (${extract("goneAt")} IS NULL)`)).toBeNull();
+    expect(adviceBy("memo_parent", `(${owner}) AND (${top})`, () => true)).toBeNull();
+  });
+
   //? Plan text written after Postgres's EXPLAIN (COSTS OFF) output; no server produced it here.
   test("finds the walk in Postgres plans", () => {
     const walk = [
