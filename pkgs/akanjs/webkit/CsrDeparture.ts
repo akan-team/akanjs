@@ -1,4 +1,4 @@
-import { csrLocation, type RouteRender } from "akanjs/client";
+import { csrLocation, isRedirectMove, type RouteOptions, type RouteRender } from "akanjs/client";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { RouteRun } from "./RouteRun";
 
@@ -45,17 +45,26 @@ export class CsrDeparture {
     return new RouteRun({
       entryId,
       isAside,
-      isInFront: () => !entryId || !CsrDeparture.#frontId() || CsrDeparture.isInFront(entryId),
+      isInFront: () => !entryId || !CsrDeparture.#hasFront() || CsrDeparture.isInFront(entryId),
     });
   }
 
-  /** Whether the visitor is on `entryId`, or on the way to it. */
+  /** Whether the visitor is on `entryId`, or on the way to it, and not on the way back from it. */
   static isInFront(entryId: string): boolean {
-    return CsrDeparture.#frontId() === entryId;
+    const targetId = CsrPendingNavigation.targetId();
+    const shownId = CsrDeparture.#shownId();
+    if (targetId && targetId !== shownId) return targetId === entryId;
+    return shownId === entryId && !csrLocation.isLeaving();
   }
 
-  static #frontId(): string | undefined {
-    return CsrPendingNavigation.targetId() ?? CsrDeparture.#shownId();
+  /** Whether `options` carry the redirect of a page the visitor has left since. */
+  static hasLeft(options: RouteOptions | undefined): boolean {
+    const asker = isRedirectMove(options) ? RouteRun.askerOf(options) : undefined;
+    return !!asker && !CsrDeparture.isInFront(asker);
+  }
+
+  static #hasFront(): boolean {
+    return !!(CsrPendingNavigation.targetId() ?? CsrDeparture.#shownId());
   }
 
   static #shownId(): string | undefined {

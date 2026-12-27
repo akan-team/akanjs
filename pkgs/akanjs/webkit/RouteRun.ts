@@ -27,13 +27,12 @@ export class RouteRun {
   static readonly #running = new Set<RouteRun>();
   static readonly #undecided = new Set<{ running: Set<RouteRun>; ended: RouteRun[]; decided: Promise<void> }>();
   static #calling: RouteRun | null = null;
-  static #mover: string | undefined;
   static readonly #askers = new WeakMap<RouteOptions, string>();
 
   /** What a CSR app's router instance hands the router, which waits a task before it hands a `replace` over. */
   static readonly routerHooks: Required<Pick<RouterInstance, "noteMove" | "makeRedirect" | "laysUnder">> = {
     laysUnder: true,
-    noteMove: () => RouteRun.#moved(),
+    noteMove: (options) => RouteRun.#moved(options),
     makeRedirect: (href, options, make) =>
       RouteRun.#redirect(
         (from) => {
@@ -44,14 +43,9 @@ export class RouteRun {
       ),
   };
 
-  /** The entry whose own guard or render asked for the redirect that carries `options`, when that is certain. */
+  /** The entry whose own guard or render asked for the move that carries `options`, when that is certain. */
   static askerOf(options: RouteOptions | undefined): string | undefined {
     return options && RouteRun.#askers.get(options);
-  }
-
-  /** The entry whose guard or render made the last `push`, `replace` or `back`, when that is certain. */
-  static get mover(): string | undefined {
-    return RouteRun.#mover;
   }
 
   #mayHaveMoved = false;
@@ -64,6 +58,7 @@ export class RouteRun {
   #hasSentOn = false;
   #redirectedAt: number | null = null;
   #isCounted = false;
+  #isUnderWay = false;
 
   constructor({ entryId, isInFront, isAside = false }: RouteRunOption) {
     this.entryId = entryId;
@@ -92,6 +87,8 @@ export class RouteRun {
     RouteRun.#calling = this;
     RouteRun.#running.add(this);
     let isGoingOn = false;
+    //? Queued before the body's first `await` can be: until then it has asked for nothing but what it calls itself.
+    queueMicrotask(() => (this.#isUnderWay = true));
     try {
       const result = body();
       if (isThenable(result)) {
@@ -113,14 +110,16 @@ export class RouteRun {
 
   //? A `push`, `replace` or `back` is made whoever asked for it. Taken for a guard's, a press would have the guard of a
   //? tab passed over and pressed again asked twice before the tab draws.
-  static #moved() {
-    RouteRun.#mover = undefined;
+  static #moved(options: RouteOptions | undefined) {
+    //? An app may ask for one move after another with the same options.
+    if (options) RouteRun.#askers.delete(options);
     if (!RouteRun.#running.size || (VisitorMove.isMade && !RouteRun.#calling)) return;
     RouteRun.#lay((likely, others) => {
       RouteRun.#countTurnOf([...likely, ...others]);
       for (const run of others) run.#mayHaveMoved = true;
       for (const run of likely) run.#sendOn();
-      if (likely.length === 1) RouteRun.#mover = likely[0]?.entryId;
+      const asker = likely.length === 1 ? likely[0]?.entryId : undefined;
+      if (options && asker) RouteRun.#askers.set(options, asker);
     });
   }
 
@@ -170,15 +169,15 @@ export class RouteRun {
     const ended: RouteRun[] = [];
     let settle: () => void = () => undefined;
     const running = new Set(RouteRun.#running);
+    const underWay = new Set([...running].filter((run) => run.#isUnderWay));
     const move = { running, ended, decided: new Promise<void>((resolve) => (settle = resolve)) };
     RouteRun.#undecided.add(move);
     setTimeout(() => {
       RouteRun.#undecided.delete(move);
-      const main = ended.filter((run) => !run.#isAside);
-      decide(
-        main.length ? main : ended,
-        [...running].filter((run) => !run.#isAside && RouteRun.#running.has(run)),
-      );
+      const callers = ended.filter((run) => underWay.has(run));
+      const main = callers.filter((run) => !run.#isAside);
+      const isOther = (run: RouteRun) => !run.#isAside && (RouteRun.#running.has(run) || !underWay.has(run));
+      decide(main.length ? main : callers, [...running].filter(isOther));
       settle();
     }, 0);
   }

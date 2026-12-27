@@ -13,7 +13,7 @@ import { type PendingLocation, pendingLocationOf } from "./pendingLocation";
 import { redirectMoveOptions } from "./redirectMove";
 import { getRequestScope } from "./requestRoute";
 import { AkanNotFoundError, AkanRedirectError, type RedirectOptions } from "./routeControl";
-import { getPathInfo, joinHref } from "./routePath";
+import { getPathInfo, joinHref, splitHref } from "./routePath";
 import { RouterAddress } from "./routerAddress";
 import { RouterHistory } from "./routerHistory";
 import { RouterMoves } from "./routerMoves";
@@ -55,7 +55,7 @@ export interface RouterInstance {
   //? `void`: a router written before a prefetch could be withdrawn returns nothing.
   prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
   /** A CSR app's: hears a `push`, `replace` or `back` as it is made, to lay it at the door of the guard that asked. */
-  noteMove?: () => void;
+  noteMove?: (options?: RouteOptions) => void;
   /** A CSR app's: lays the pages under a deep link in the one move that opens it; without it each is opened in turn. */
   laysUnder?: boolean;
   /** A CSR app's: makes the redirect to `href`, or drops one whose page has redirected already or was left. */
@@ -100,14 +100,19 @@ declare global {
 class Router {
   isInitialized: boolean = false;
   #address = new RouterAddress();
-  #moves = new RouterMoves({ address: this.#address, isInitialized: () => this.isInitialized });
+  #moves: RouterMoves = new RouterMoves({
+    address: this.#address,
+    isInitialized: () => this.isInitialized,
+    undoing: () => this.#history.undoing,
+    shownHref: () => this.#history.shownHref,
+  });
   #deepLinks = new DeepLinks({
     address: this.#address,
     moves: this.#moves,
     move: (kind, href, routeOptions) => this.#move(kind, href, routeOptions),
     laysUnder: () => !!this.#instance.laysUnder,
   });
-  #history = new RouterHistory({
+  #history: RouterHistory = new RouterHistory({
     guards: this.#moves.guards,
     asks: () => this.#moves.asks(null),
     routeShown: (href) => this.#address.routeShown(href),
@@ -174,15 +179,31 @@ class Router {
       return CsrRuntimeParams.carry(fullHref);
     };
     const { noteMove, makeRedirect, laysUnder } = options.router;
+    const asked = new Set<() => void>();
+    //? A replace begins a timer turn after it is asked, and a move asked in between is the later one.
+    const beginAsked = (last?: () => void) => {
+      for (const begin of [...asked]) {
+        begin();
+        if (begin === last) return;
+      }
+    };
+    /** The page each press has left at once, by its path: what the press goes on to write on its address is dropped. */
+    const leftIn = new WeakMap<object, string>();
     this.#instance = {
       noteMove,
       makeRedirect,
       laysUnder,
       push: (href: string, routeOptions) => {
-        this.#history.askedHref = null;
-        return options.router.push(posted(href), routeOptions);
+        beginAsked();
+        const { press } = VisitorMove;
+        const { pathname } = csrLocation;
+        const made = options.router.push(posted(href), routeOptions);
+        if (press && csrLocation.pathname !== pathname) leftIn.set(press, pathname);
+        return made;
       },
       replace: (href: string, routeOptions) => {
+        const left = VisitorMove.press && leftIn.get(VisitorMove.press);
+        if (left && routeOptions?.shallow && this.#address.pathInfo(href).pathname === left) return;
         const to = posted(href);
         const step = serverStepOf(routeOptions);
         if (step) {
@@ -193,16 +214,24 @@ class Router {
         }
         this.#history.askedHref = to;
         const { press } = VisitorMove;
+        const isRewrite = this.#keepsPage(href, routeOptions);
         // for avoiding set state while rendering in redirect
-        return new Promise<void>((made) =>
-          setTimeout(() => {
+        return new Promise<void>((made) => {
+          const begin = () => {
+            clearTimeout(timer);
+            asked.delete(begin);
             if (this.#history.askedHref === to) this.#history.askedHref = null;
-            made(VisitorMove.as(press, () => options.router.replace(to, routeOptions)));
-          }, 0),
-        );
+            //? Its page came off the screen in between, and a shallow replace takes the place of no other.
+            const isOutdated = isRewrite && !this.#keepsPage(href, routeOptions);
+            made(isOutdated ? undefined : VisitorMove.as(press, () => options.router.replace(to, routeOptions)));
+          };
+          asked.add(begin);
+          const timer = setTimeout(() => beginAsked(begin), 0);
+        });
       },
       prefetch: (href, priority) => options.router.prefetch?.(this.#address.pathInfo(href).href, priority),
       back: (routeOptions) => {
+        beginAsked();
         this.#postPathAfterBack();
         return options.router.back(routeOptions);
       },
@@ -271,8 +300,12 @@ class Router {
     if (this.#moves.deferredUntilInit(() => this.#replaceWith(href, routeOptions, isBack))) return;
     this.#checkInitialized();
     if (this.#moves.refusesOffsite("replace", href, routeOptions?.external)) return;
-    const move = () => this.#move("replace", href, routeOptions);
-    this.#moves.guarded("replace", href, () => (isBack ? move() : this.#deepLinks.makeAfterStep(move)), isBack);
+    const isWrite = this.#keepsPage(href, routeOptions);
+    //? A guard may think until the page that wrote its address is gone.
+    const move = () =>
+      isWrite && !this.#keepsPage(href, routeOptions) ? undefined : this.#move("replace", href, routeOptions);
+    const make = () => (isBack ? move() : this.#deepLinks.makeAfterStep(move));
+    this.#moves.guarded("replace", href, make, { isBack, isWrite });
   }
   //? Production only: a dev server compiles each route on its first request, so a prefetch would compile pages unasked.
   /** Returns the call that withdraws the request while it still waits behind others. */
@@ -284,22 +317,29 @@ class Router {
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#moves.made += 1;
-    if (this.#instance.noteMove && !this.#keepsPage(href, routeOptions)) this.#instance.noteMove();
-    const moved = this.#instance[kind](href, routeOptions);
+    const { noteMove } = this.#instance;
+    //? The guard that asked is told by the options, which a move has to carry for that.
+    const options = noteMove ? (routeOptions ?? {}) : routeOptions;
+    if (noteMove && !this.#keepsPage(href, options)) noteMove(options);
+    const moved = this.#instance[kind](href, options);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);
     return moved;
   }
   //? A shallow move writes the address of the page on screen and leaves it drawn, so it is no guard's refusal of it.
   #keepsPage(href: string, routeOptions?: RouteOptions) {
-    return !!routeOptions?.shallow && this.#address.pathInfo(href).pathname === csrLocation.pathname;
+    return (
+      !!routeOptions?.shallow &&
+      getEnv().side === "client" &&
+      this.#address.pathInfo(href).pathname === splitHref(this.#history.shownHref).path
+    );
   }
   /**
    * Asks `guard` before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward, the
    * agent's navigate — and keeps the page when it answers `false`; returns the call that removes it. A redirect, a
    * not-found, a locale switch and a move off the origin are not asked. While one decides, a newer move takes the place
-   * of the one it decides on and is asked about next. A page holds one with `useNavigationGuard` from `akanjs/webkit`,
-   * which lets go while the page is not the current one.
+   * of the one it decides on and is asked about next; an address a page writes by itself does not. A page holds one with
+   * `useNavigationGuard` from `akanjs/webkit`, which lets go while the page is not the current one.
    */
   addNavigationGuard(guard: NavigationGuard) {
     //? The server's router is shared by every request, and nothing navigates there for a guard to keep.

@@ -21,7 +21,7 @@ export interface Screen {
   /** Runs in the page's own render, before it draws. */
   body?: () => unknown;
   /** The page's own render, in place of its name. */
-  draw?: () => ReactNode | Promise<ReactNode>;
+  draw?: (args: never) => ReactNode | Promise<ReactNode>;
   layout?: () => Promise<void>;
   /** A layout over the page that draws at once, as most do: what it wraps the page in. */
   wrap?: (page: ReactNode) => ReactNode;
@@ -45,6 +45,8 @@ interface FrameOption {
   tabBarOn?: string;
   /** Per segment, the one a deep link lays under it. */
   stackOn?: { [segment: string]: string };
+  /** Draws the stack in place of the frame's own containers, in the document, and hands the router over itself. */
+  draws?: (values: CsrContextType) => ReactNode;
 }
 
 /** The CSR page stack under the real router, drawn as `CSR.Wrapper` draws it, on a clock the test moves. */
@@ -58,7 +60,11 @@ export const loadCsrFrame = async () => {
   const { CsrPendingNavigation } = await import("./csrPendingNavigation");
   const client = await import("akanjs/client");
   const { defaultPageState } = client;
-  const keptLayout = { kind: "layout", keep: true, render: () => null };
+  const keptLayout = {
+    kind: "layout",
+    keep: true,
+    render: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+  };
   const sent = { jwt: null as string | null };
   client.registerClientRuntime({
     fetch: {
@@ -66,6 +72,7 @@ export const loadCsrFrame = async () => {
       setJwt: (jwt: string | null) => {
         sent.jwt = jwt;
       },
+      setOrigin: () => undefined,
     },
   } as never);
 
@@ -147,7 +154,7 @@ export const loadCsrFrame = async () => {
       body?.();
       return view();
     };
-    const drawn = draw ?? (drawsAfterMs || body ? slowView : view);
+    const drawn = (draw ?? (drawsAfterMs || body ? slowView : view)) as () => ReactNode;
     const chain = (search ? client.page().search(search, String) : client.page()) as ReturnType<typeof client.page>;
     const mod = (guard ? chain.guard(guard as () => void) : chain)
       .head(head as never)
@@ -183,7 +190,7 @@ export const loadCsrFrame = async () => {
   let unmountFrame: (() => void) | null = null;
 
   //? Draws each stack entry's page through RenderLayer as CSR.tsx does, so a pending page's guard runs and moves the router.
-  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {} }: FrameOption = {}) => {
+  const mountFrame = (path: string, screens: Screen[], { tabBarOn, stackOn = {}, draws }: FrameOption = {}) => {
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost${path}`);
     const tabLayout = { render: () => null };
     const drawnRoutes = screens
@@ -197,7 +204,11 @@ export const loadCsrFrame = async () => {
         if (!config) return pathRoute;
         const safeArea = { top: 0, bottom: 0 };
         const resolved = { configChain: [config], path: pathRoute.path, platform: "web", deviceSafeArea: safeArea };
-        return { ...pathRoute, pageState: client.resolvePageState({ ...resolved, width }) };
+        return {
+          ...pathRoute,
+          pageConfigChain: [config],
+          pageState: client.resolvePageState({ ...resolved, width }),
+        };
       });
     const pathRoutes = routesAt(window.innerWidth);
     const routeGuide = guideOf(pathRoutes);
@@ -217,6 +228,7 @@ export const loadCsrFrame = async () => {
       //? As CSR.Wrapper, which draws the stack once the router is initialized: a first page's guard then moves this frame.
       const [isLoaded, setIsLoaded] = useState(false);
       useEffect(() => {
+        if (draws) return;
         const canGoBack = () => values.history.current.idx > 0;
         client.router.init({ type: "csr", lang: "en", routeManifest, router: { ...values.router, canGoBack } });
         setIsLoaded(true);
@@ -233,6 +245,7 @@ export const loadCsrFrame = async () => {
           height: 64,
         });
       }, []);
+      if (draws) return draws(values);
       if (!isLoaded) return null;
       return values.stackEntries.map(({ key, location, pageType }) => {
         const activity = pageType === "cached" ? "hidden" : pageType;
@@ -260,9 +273,13 @@ export const loadCsrFrame = async () => {
       });
     };
     const container = document.createElement("div");
+    if (draws) document.body.append(container);
     const root = createRoot(container);
     act(() => root.render(<Frame />));
-    unmountFrame = () => act(() => root.unmount());
+    unmountFrame = () => {
+      act(() => root.unmount());
+      container.remove();
+    };
     const page = () => container.querySelector<HTMLElement>('[data-page-type="current"]');
     return {
       seen,
@@ -272,7 +289,11 @@ export const loadCsrFrame = async () => {
         const turned = routesAt(width);
         act(() => turn({ routeGuide: guideOf(turned), pathRoutes: turned }));
       },
-      stack: () => seen.latest?.history.current.locations.map(({ pathname }) => pathname),
+      /** The pages a Back leads through, the one on screen last. */
+      stack: () => {
+        const { locations, idx } = (seen.latest as CsrContextType).history.current;
+        return locations.slice(0, idx + 1).map(({ pathname }) => pathname);
+      },
       /** What the page in front draws; the container's own text holds the pages kept behind it too. */
       text: () => page()?.textContent ?? "",
       isErrorShown: () => !!page()?.querySelector('[role="alert"]'),

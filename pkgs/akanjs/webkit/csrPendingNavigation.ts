@@ -18,6 +18,12 @@ export class CsrPendingNavigation {
     if (waits) PendingNavigation.wait(entry);
   }
 
+  /** Pressed again, the page on its way is the wish of the later press. */
+  static askedAgain() {
+    const { press } = VisitorMove;
+    if (press && CsrPendingNavigation.#entry) CsrPendingNavigation.#entry.press = press;
+  }
+
   /** The location the router is moving to, until its page is drawn or the move is dropped. */
   static target(): Location | undefined {
     return CsrPendingNavigation.#to;

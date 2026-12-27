@@ -29,6 +29,14 @@ export class CsrServer {
     }
   }
 
+  /**
+   * The entry's page was on screen as the server changed. It may show an older server than the last one, whose answer
+   * the change cut off, so it counts as no server's until it is asked again.
+   */
+  static leave(entryId: string | undefined) {
+    CsrServer.noteAs(entryId, "left");
+  }
+
   static of(entryId: string | undefined): string | null | undefined {
     return entryId ? CsrServer.#drawnFor.get(entryId) : undefined;
   }

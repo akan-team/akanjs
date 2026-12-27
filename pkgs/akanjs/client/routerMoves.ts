@@ -1,7 +1,6 @@
 import { getEnv } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { ClientRuntimeError } from "./clientRuntimeError";
-import { csrLocation } from "./csrLocation";
 import { type NavigationAttempt, NavigationGuards, NavigationRefused } from "./navigationGuards";
 import { joinHref } from "./routePath";
 import type { RouterAddress } from "./routerAddress";
@@ -10,6 +9,9 @@ import { VisitorMove } from "./visitorMove";
 interface RouterMovesOwner {
   address: RouterAddress;
   isInitialized: () => boolean;
+  /** Settles once the browser stands on the entry on screen again, after a pop a guard was asked about. */
+  undoing: () => Promise<void> | null;
+  shownHref: () => string;
 }
 
 /** What stands between a move asked for and the move made: the router's init, the origin and the navigation guards. */
@@ -20,6 +22,8 @@ export class RouterMoves {
   /** Moves a press asked for so far. */
   pressed = 0;
   #last: Promise<void> = Promise.resolve();
+  /** The press of the last move a guard was asked about. */
+  #pressAsked: object | null = null;
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
   #beforeInit: (() => void)[] = [];
 
@@ -73,27 +77,33 @@ export class RouterMoves {
     kind: "push" | "replace" | "back",
     href: string | null,
     move: () => void | Promise<void>,
-    isBack = kind === "back",
+    { isBack = kind === "back", isWrite = false }: { isBack?: boolean; isWrite?: boolean } = {},
   ) {
-    const { press } = VisitorMove;
-    if (press) this.pressed += 1;
+    if (VisitorMove.isPressed) this.pressed += 1;
     if (!this.asks(href)) return this.track(move());
     const { address } = this.owner;
     const navigation: NavigationAttempt = {
       kind,
       isBack,
-      from: address.routeShown(csrLocation.href),
+      from: address.routeShown(this.owner.shownHref()),
       to: href === null ? null : joinHref(address.pathInfo(href)),
     };
-    const verdict = this.guards.decide(navigation);
-    if (verdict === true) return this.track(move());
-    const moved: Promise<void> = Promise.resolve(verdict).then((isAllowed) => {
+    const press = VisitorMove.press ?? (this.guards.isAsked(navigation) ? this.#pressAsked : null);
+    const isLater = !!press && press !== this.#pressAsked;
+    //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about.
+    const isBehind = isWrite && !isLater && this.guards.isThinking;
+    if (!isBehind) this.#pressAsked = press;
+    const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
+    const undoing = this.owner.undoing();
+    if (verdict === true && !undoing) return this.track(move());
+    const moved: Promise<void> = Promise.all([verdict, undoing]).then(([isAllowed]) => {
       if (isAllowed === false) throw new NavigationRefused(navigation);
       if (isAllowed) return VisitorMove.as(press, move);
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
       if (this.#last !== moved) return this.#last;
     });
-    this.track(moved);
+    if (isBehind) void moved.catch(() => undefined);
+    else this.track(moved);
   }
 
   //? A dev screen replaying a sibling's move was asked over there, and a move off the origin unloads the document,

@@ -72,6 +72,27 @@ describe("ClientSsrBridge", () => {
     unmount();
   });
 
+  test("a page asked for right after two backs is opened over the page the second lands on", async () => {
+    const entries = new TabHistory("http://localhost/en/list");
+    const { unmount } = mount(<ClientSsrBridge lang="en" />);
+    csrLocation.push({}, "/en/item");
+    csrLocation.push({}, "/en/photo");
+    const asked: [string, string][] = [];
+    globalThis.__AKAN_RSC_NAVIGATE__ = async (href) => void asked.push([window.location.pathname, href]);
+
+    act(() => {
+      router.back();
+      router.back();
+      router.push("/to");
+    });
+    await act(async () => await router.navigation());
+    await Bun.sleep(5 * TabHistory.landingMs);
+    expect(asked).toEqual([["/en/list", "/en/to"]]);
+    expect(window.location.pathname).toBe("/en/list");
+    entries.restore();
+    unmount();
+  });
+
   test("a page asked for right after router.back() is opened over the page the back lands on", async () => {
     const entries = new TabHistory("http://localhost/en/list");
     const { unmount } = mount(<ClientSsrBridge lang="en" />);

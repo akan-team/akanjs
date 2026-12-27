@@ -69,9 +69,7 @@ export class DeepLinks {
     const { address, moves } = this.owner;
     const linkHref = normalizeDeepLinkHref(href);
     const { locales } = parseAkanI18nEnv();
-    const [linkPath, currentPath] = [splitHref(linkHref).path, csrLocation.pathname].map((path) =>
-      DeepLinkStack.routePathOf(path, address.prefix, locales),
-    );
+    const [linkPath, currentPath] = [linkHref, csrLocation.pathname].map((page) => this.#pathOf(page));
     //? A running app keeps the screen on view under the link and lays above it only the `stackOn` screens it lacks.
     const stack = resetStack ? this.stackOf(href) : [...this.#stack.missingUnder(linkPath, currentPath), linkHref];
     if (stack.length === 0) return false;
@@ -87,6 +85,10 @@ export class DeepLinks {
     const texts = linkLang && linkLang !== address.lang ? TranslatorState.get().locales?.pending(linkLang) : null;
     void (texts ? texts.then(() => VisitorMove.make(enter)) : VisitorMove.make(enter));
     return true;
+  }
+
+  #pathOf(href: string) {
+    return DeepLinkStack.routePathOf(splitHref(href).path, this.owner.address.prefix, parseAkanI18nEnv().locales);
   }
 
   /**
@@ -117,8 +119,12 @@ export class DeepLinks {
   #open(kind: "push" | "replace", stack: string[], routeOptions: RouteOptions) {
     const { address, moves, move } = this.owner;
     if (this.owner.laysUnder()) {
-      const under = stack.slice(0, -1).map((page) => CsrRuntimeParams.carry(address.pathInfo(page).href));
-      return move(kind, stack[stack.length - 1], LaidUnder.carry(routeOptions, under));
+      const href = stack[stack.length - 1];
+      //? A push may land over another page than the one it is asked on, so all of them go along and the stack takes those
+      //? it lacks.
+      const pages = kind === "push" ? this.#stack.underOf(this.#pathOf(href)) : stack.slice(0, -1);
+      const under = pages.map((page) => CsrRuntimeParams.carry(address.pathInfo(page).href));
+      return move(kind, href, LaidUnder.carry(routeOptions, under));
     }
     const { pressed } = moves;
     const moved = this.#take(kind, stack[0], routeOptions);
