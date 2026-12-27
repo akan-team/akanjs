@@ -255,7 +255,7 @@ final class ClipboardPlugin: AkanNativePlugin {
   ```
   - `sources`와 `class` 없이 확장만 적어도 된다. 그런 플러그인은 브리지에 등록되지 않고 `nativeApi`도 바꾸지 않아, 설치된 앱이 웹 업데이트를 계속 받는다.
   - 버전·빌드 번호·표시 이름·최소 iOS는 앱의 것이 들어간다. 빌드가 쓰는 Info.plist 키와 entitlement는 적으면 거절한다. 문구의 `${이름}`은 `native.values`, `$(AppIdentifierPrefix)` 같은 Xcode 이름은 서명할 때 채운다.
-  - 빌드가 거절하는 것: 스토리보드, ExtensionKit 종류, 위젯(`widgets` 설정으로), 이름이나 suffix가 겹치는 확장, debug 앱의 id(`ios.debugAppIdSuffix`)와 같아지는 확장, 알림 서비스 둘(`push.ios.senderPhoto`가 하나를 넣는다). 확장 안에서 외부 Swift 라이브러리와 App Intents는 아직 쓰지 못한다.
+  - 빌드가 거절하는 것: 스토리보드, ExtensionKit 종류, 위젯(`widgets` 설정으로), 이름이나 suffix가 겹치는 확장, debug 앱의 id(`ios.debugAppIdSuffix`)와 같아지는 확장, 알림 서비스 둘(push 플러그인이 있으면 하나가 들어가고, `push.ios.pictures: false`면 `senderPhoto`를 켜지 않는 한 빠진다). 확장 안에서 외부 Swift 라이브러리와 App Intents는 아직 쓰지 못한다.
 - 검사: `akan-native plugin compile ios`(셸과 함께 iOS 16 대상으로 타입 검사), 직접이라면 `xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 6 -parse-as-library -target arm64-apple-ios16.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" native/ios/Sources/*.swift plugins/*/ios/*.swift <registry stub>`
 
 ## 7. Android (Kotlin, 프레임워크 API만)
