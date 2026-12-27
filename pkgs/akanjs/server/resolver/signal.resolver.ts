@@ -1,4 +1,4 @@
-import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, SLICE_META } from "akanjs/base";
+import { AkanError, Any, type BackendEnv, Binary, FIELD_META, INTERNAL_META, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { serialize } from "akanjs/constant";
 import type {
@@ -200,7 +200,9 @@ export class SignalResolver {
     LiveReads.track(live, refName, service, store);
     const websocket = websocketOf(registry);
     const order = new SendOrder();
-    const read = async (id: string) => await store.findOne({ id }, { withRemoved: true });
+    //? By name, or a list whose query asks for a secret field would lose the row: a read leaves those out.
+    const select = Object.fromEntries(Object.keys(sliceCls.srv.db?.doc[FIELD_META] ?? {}).map((key) => [key, true]));
+    const read = async (id: string) => await store.findOne({ id }, { withRemoved: true, select });
     const writes = new LiveOrder({ hub: live.syncHub, refName, read });
     const send = async (
       row: Record<string, unknown>,
