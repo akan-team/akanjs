@@ -1,0 +1,22 @@
+{
+  "id": "documents",
+  "apiVersion": 1,
+  "methods": ["open", "save", "recent"],
+  "optional": ["open", "save", "recent"],
+  "events": [],
+  "codegen": true,
+  "dependencies": ["account"],
+  "web": "./src/web.ts",
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "DocumentsPlugin",
+    "privacyApis": {
+      "FileTimestamp": ["3B52.1"]
+    }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.documents.DocumentsPlugin"
+  }
+}

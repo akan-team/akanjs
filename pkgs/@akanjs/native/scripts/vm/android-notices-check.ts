@@ -1,4 +1,5 @@
-// The buttons and groups of local notifications on an emulator, pressed in its notification shade as a person does:
+// The buttons, groups, pictures and sounds of local notifications on an emulator, pressed in its notification shade as a
+// person does:
 //
 //   bun scripts/vm/android-notices-check.ts [avd]
 //
@@ -8,6 +9,11 @@
 //   an answer typed after the app's process  starts the app, which hears button and text once, also when it is opened
 //   ended                                   again from its own task
 //   a tap on one with buttons               "tap", and none of its buttons counts any more
+//   the sample's own, with an address       its picture, drawn by the page, and the channel of its sound
+//   a picture whose time comes after the    the picture, and no file of it is left
+//   app's process ended
+//   a sound an update dropped, though its    the usual channel, and no file of the one that was cancelled
+//   channel is there; a picture cancelled
 //   another app's intent                    nothing
 // An emulator that already runs is used, and left on. ANDROID_SERIAL names one of several.
 
@@ -118,6 +124,27 @@ const shown = () =>
   ]
     .filter(([, name]) => name === appId)
     .map(([, , id, tag]) => `${tag === "null" ? "" : tag}|${id}`);
+/** What Android holds of the app's only notification, beside the line of its group. */
+const looks = () => {
+  const [, ...records] = sh("dumpsys", "notification", "--noredact").split("NotificationRecord(");
+  const record = records.find((text) => /^\S+ pkg=(\S+) .* tag=null /.exec(text)?.[1] === appId) ?? "";
+  return {
+    channel: /\bchannel=(\S+)/.exec(record)?.[1] ?? "",
+    hasPicture: /android\.picture(Icon)?=(?!null)\S/.test(record),
+    hasSmallOne: /android\.largeIcon=(?!null)\S/.test(record),
+  };
+};
+const expectLooks = (expected: ReturnType<typeof looks>) => {
+  const seen = looks();
+  console.info(`  Android holds ${JSON.stringify(seen)}`);
+  if (!Bun.deepEquals(seen, expected)) throw new Error(`not ${JSON.stringify(expected)}`);
+};
+const pictureFiles = () =>
+  sh("run-as", appId, "ls", "no_backup/akan-native.localNotifications").split(/\s+/).filter(Boolean);
+const expectPictureFiles = (expected: string[]) => {
+  if (!Bun.deepEquals(pictureFiles(), expected)) throw new Error(`files ${JSON.stringify(pictureFiles())}`);
+  console.info(`  the app keeps the pictures ${JSON.stringify(expected)}`);
+};
 const expectShown = async (expected: string[]) => {
   await until(`tray of ${JSON.stringify(expected)}`, () => Bun.deepEquals(shown().sort(), expected.sort())).catch(
     (error) => {
@@ -224,6 +251,45 @@ try {
   await expectHeard(['tap #5 "Tapped" {}']);
   await expectShown([]);
 
+  step("the sample's own, with an address and a sound");
+  await evaluate(`[...document.querySelectorAll("button")].find((it) => it.textContent === "Notify in 5 s").click()`);
+  await until("notification", () => shown().length === 2);
+  expectLooks({ channel: "akan.sound.ding", hasPicture: true, hasSmallOne: true });
+  expectPictureFiles([]);
+  await ask("removeAllDelivered");
+  await expectShown([]);
+
+  step("a picture whose time comes after the app's process ended");
+  const png = await Bun.file(join(sample, "public", "tray.png")).bytes();
+  const imageUrl = `data:image/png;base64,${png.toBase64()}`;
+  const later = (id: number, extra: Record<string, unknown>) => ({
+    id,
+    title: "Later",
+    body: "",
+    at: Date.now() + 9_000,
+    ...extra,
+  });
+  await ask("schedule", {
+    notifications: [later(7, { imageUrl, sound: "ding" }), later(8, { imageUrl, at: Date.now() + 3_600_000 })],
+  });
+  expectPictureFiles(["7", "8"]);
+  await end();
+  await expectShown(["|7"]);
+  expectLooks({ channel: "akan.sound.ding", hasPicture: true, hasSmallOne: true });
+  expectPictureFiles(["8"]);
+
+  step("a sound the app has no more, and a picture that was cancelled");
+  await start();
+  await ask("cancel", { ids: [8] });
+  await ask("removeAllDelivered");
+  expectPictureFiles([]);
+  // As an update leaves it: Android keeps the channel of a sound the app dropped, and would play nothing from it.
+  await ask("createChannel", { id: "akan.sound.gone", name: "Notifications (gone)" });
+  await ask("schedule", { notifications: [{ id: 9, title: "Plain", body: "", at: Date.now(), sound: "gone" }] });
+  await expectShown(["|9"]);
+  expectLooks({ channel: "default", hasPicture: false, hasSmallOne: false });
+  await ask("removeAllDelivered");
+
   step("another app's intent");
   const forged = JSON.stringify(JSON.stringify({ id: 6, title: "Forged", body: "" }));
   const extras = ["tap", "button", "token"].flatMap((name, i) => [
@@ -232,7 +298,7 @@ try {
     [forged, "reply", "made-up"][i] ?? "",
   ]);
   sh("am", "start", "-W", "-n", activity, ...extras);
-  await expectHeard(['tap #5 "Tapped" {}']);
+  await expectHeard([]);
 
   console.info("\nandroid-notices-check: passed");
 } finally {

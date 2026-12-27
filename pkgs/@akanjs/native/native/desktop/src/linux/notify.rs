@@ -17,7 +17,7 @@
 //! (spec: unless it is "resident"), but not all do (dunstctl action, checked), so the shell asks too.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once, OnceLock};
 
 use gtk::gio;
@@ -48,6 +48,8 @@ struct Shown {
 static SHOWN: Mutex<Vec<Shown>> = Mutex::new(Vec::new());
 static APP_NAME: Mutex<String> = Mutex::new(String::new());
 static IMAGE: OnceLock<Option<Variant>> = OnceLock::new();
+/// The folder of the shell's app folder, where the CLI puts the app's own sounds too.
+static RESOURCES: OnceLock<Option<PathBuf>> = OnceLock::new();
 static SUBSCRIBE: Once = Once::new();
 
 fn bus() -> Result<gio::DBusConnection, String> {
@@ -94,6 +96,23 @@ fn image(resources: &Path) -> Option<Variant> {
   ]))
 }
 
+/// The picture of the notification, or the app's icon. A server that plays sounds takes the app's own one: of a file that is
+/// not there it plays nothing at all.
+fn hints(item: &Item, icon: Option<&Variant>, resources: Option<&Path>) -> HashMap<String, Variant> {
+  let mut hints: HashMap<String, Variant> = HashMap::new();
+  // "image-data" would come before "image-path" (spec), so there is one of them.
+  if let Some(file) = &item.image {
+    hints.insert("image-path".into(), file.to_variant());
+  } else if let Some(icon) = icon {
+    hints.insert("image-data".into(), icon.clone());
+  }
+  let sound = item.sound.as_ref().zip(resources).map(|(name, dir)| dir.join("sounds").join(format!("{name}.wav")));
+  if let Some(file) = sound.filter(|file| file.is_file()) {
+    hints.insert("sound-file".into(), file.to_string_lossy().to_variant());
+  }
+  hints
+}
+
 /// Whether the server draws buttons.
 fn has_actions(conn: &gio::DBusConnection) -> bool {
   let answer = call(conn, "GetCapabilities", None, "(as)").ok().and_then(|v| v.get::<(Vec<String>,)>());
@@ -102,10 +121,7 @@ fn has_actions(conn: &gio::DBusConnection) -> bool {
 
 fn show(item: &Item) -> Result<(), String> {
   let conn = bus()?;
-  let mut hints: HashMap<String, Variant> = HashMap::new();
-  if let Some(image) = IMAGE.get().and_then(Option::as_ref) {
-    hints.insert("image-data".into(), image.clone());
-  }
+  let hints = hints(item, IMAGE.get().and_then(Option::as_ref), RESOURCES.get().and_then(Option::as_deref));
   let app_name = APP_NAME.lock().unwrap().clone();
   let mut actions = vec![BODY.to_string(), "Open".to_string()];
   if !item.buttons.is_empty() && has_actions(&conn) {
@@ -209,6 +225,7 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   let Ok(cmd) = json::parse(json_text) else { return false };
   let Some(op) = cmd.get("op").and_then(|v| v.as_str()).filter(|op| op.starts_with("notify.")) else { return false };
   IMAGE.get_or_init(|| app_dir.parent().and_then(image));
+  RESOURCES.get_or_init(|| app_dir.parent().map(Path::to_path_buf));
   schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock }, keeper: None });
   // On the main thread: GDBus runs signal callbacks on the context of the thread that subscribed,
   // here the main loop (GTK's, which tao runs).
@@ -220,4 +237,30 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   let op = op.to_string();
   std::thread::spawn(move || crate::reply(id, run(&op, &cmd)));
   true
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_picture_takes_the_icons_place_and_a_sound_is_named_by_its_file() {
+    let resources = std::env::temp_dir().join(format!("akan-native-notify-{}", std::process::id()));
+    std::fs::create_dir_all(resources.join("sounds")).unwrap();
+    std::fs::write(resources.join("sounds/ding.wav"), "RIFF").unwrap();
+    let icon = 1.to_variant();
+    let of = |fields: &str| {
+      let cmd = json::parse(&format!(r#"{{"items":[{{"id":7,"title":"T","at":1{fields}}}]}}"#)).unwrap();
+      let hints = hints(&schedule::items(&cmd).unwrap()[0], Some(&icon), Some(&resources));
+      let mut said: Vec<(String, Option<String>)> = hints.into_iter().map(|(name, value)| (name, value.get())).collect();
+      said.sort();
+      said
+    };
+    assert_eq!(of(""), [("image-data".to_string(), None)]);
+    assert_eq!(of(r#","sound":"gone""#), [("image-data".to_string(), None)]);
+    let sound = resources.join("sounds/ding.wav").to_string_lossy().into_owned();
+    let picture = "file:///home/mina/a%20b/7-abc.png";
+    assert_eq!(of(&format!(r#","image":"{picture}","sound":"ding""#)), [("image-path".to_string(), Some(picture.to_string())), ("sound-file".to_string(), Some(sound))]);
+    std::fs::remove_dir_all(resources).unwrap();
+  }
 }

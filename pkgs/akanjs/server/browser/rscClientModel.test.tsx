@@ -2,8 +2,10 @@ import "../../test/registerDom";
 import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
+import { NavigationGuards } from "../../client/navigationGuards";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { RedirectCircle } from "../../client/redirectCircle";
+import { RouterHistory } from "../../client/routerHistory";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { parseSearchParams } from "../../common/parseSearchParams";
 import { StaleReads } from "../../fetch/staleReads";
@@ -367,7 +369,7 @@ describe("rscClient model", () => {
   const firstSeed = Number(process.env.CSR_MODEL_SEED ?? 1);
   const shown = Number(process.env.CSR_MODEL_SHOW ?? 0);
 
-  test(`draws the page a window was opened over at once and as it was left, whatever ${count} random plans did`, async () => {
+  const playAll = async () => {
     const warned = spyOn(console, "warn").mockImplementation(() => undefined);
     RedirectCircle.drawn();
     const faults: string[] = [];
@@ -379,5 +381,15 @@ describe("rscClient model", () => {
     }
     warned.mockRestore();
     expect(faults).toEqual([]);
+  };
+
+  test(`draws the page a window was opened over at once and as it was left, whatever ${count} random plans did`, async () => {
+    await playAll();
+  }, 3_600_000);
+
+  test(`does so with the router undoing a Back from a page not come yet, whatever ${count} random plans did`, async () => {
+    const owner = { asks: () => false, routeShown: (href: string) => href, landedBack: () => undefined };
+    new RouterHistory({ ...owner, guards: new NavigationGuards() }).ensureState();
+    await playAll();
   }, 3_600_000);
 });

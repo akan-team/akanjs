@@ -30,12 +30,12 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.typedLate).toEqual({ value: "typed early", state: "typed early" });
     expect(run.typedOn).toEqual({ value: "typed early and on", state: "typed early and on" });
     expect(run.draft).toEqual({ value: "kept new", state: "kept new" });
-    //? Firefox keeps what a field held through a reload. On the way back a browser gives the page itself where it kept
-    //? it, as Chrome does unless a connection was open. Else Chrome fills in, but not a text, whose `value` attribute
-    //? React keeps up with.
+    //? Firefox keeps what a field held through a reload and on the way back. Chrome gives the page itself on the way back,
+    //? unless a connection was open; then it fills in, but not a text, whose `value` attribute React keeps up with.
     const kept = "kept true large";
-    const reloaded = browserName === "firefox" ? kept : " false small";
-    const cameBack = run.cameBack.isWhole ? kept : " true large";
+    const isFirefox = browserName === "firefox";
+    const reloaded = isFirefox ? kept : " false small";
+    const cameBack = isFirefox || run.cameBack.isWhole ? kept : " true large";
     expect(run.reloaded).toMatchObject({ shown: reloaded, state: reloaded, isNextOff: true });
     expect(run.filled).toMatchObject({ shown: kept, state: kept, isNextOff: false });
     expect(run.cameBack).toMatchObject({ shown: cameBack, state: cameBack });

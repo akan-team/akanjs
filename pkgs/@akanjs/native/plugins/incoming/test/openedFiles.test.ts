@@ -1,66 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { type FakeDatabase, fakeDatabase } from "../../documents/test/fakeDatabase.fixture.ts";
+import { FakeHandle } from "../../documents/test/fakeHandle.fixture.ts";
 import { OpenedFiles } from "../src/openedFiles.ts";
 
 type Launch = { files?: { name: string; getFile(): Promise<File> }[] };
 
-const globals = globalThis as { launchQueue?: unknown; indexedDB?: unknown };
+const globals = globalThis as { launchQueue?: unknown; indexedDB?: unknown; showOpenFilePicker?: unknown };
 const original = { launchQueue: globals.launchQueue, indexedDB: globals.indexedDB };
-
-/** What OpenedFiles uses of IndexedDB. */
-const database = () => {
-  const rows = new Map<string, { id: string }>();
-  let full = false;
-  const request = (result: () => unknown) => {
-    const asked: Record<string, unknown> = {};
-    queueMicrotask(() => {
-      try {
-        asked.result = result();
-        (asked.onupgradeneeded as (() => void) | undefined)?.();
-        (asked.onsuccess as (() => void) | undefined)?.();
-      } catch (error) {
-        asked.error = error;
-        (asked.onerror as (() => void) | undefined)?.();
-      }
-    });
-    return asked;
-  };
-  /** As in a browser, a row is written when its transaction ends, and that is when a full disk is found out. */
-  const transaction = () => {
-    const written: { id: string; files: unknown[] }[] = [];
-    const deleted: string[] = [];
-    const own: { error: Error | null; oncomplete?: () => void; onabort?: () => void } = { error: null };
-    setTimeout(() => {
-      if (full && written.some(({ files }) => files.length)) {
-        own.error = new Error("QuotaExceededError");
-        own.onabort?.();
-        return;
-      }
-      for (const row of written) rows.set(row.id, row);
-      for (const id of deleted) rows.delete(id);
-      own.oncomplete?.();
-    });
-    const store = {
-      transaction: own,
-      getAll: () => request(() => [...rows.values()]),
-      delete: (id: string) => request(() => void deleted.push(id)),
-      put: (row: { id: string; files: unknown[] }) => request(() => void written.push(row)),
-    };
-    return { objectStore: () => store };
-  };
-  const opened = { createObjectStore: () => undefined, transaction };
-  return { rows, indexedDB: { open: () => request(() => opened) }, fill: () => (full = true) };
-};
 
 const handle = (file: File) => ({ name: file.name, getFile: async () => file });
 
 describe("files an installed web app is opened with", () => {
   let launch: ((params: Launch) => void) | undefined;
   let changes: PromiseWithResolvers<void>;
-  let db: ReturnType<typeof database>;
+  let db: FakeDatabase;
   let account: string | null = null;
 
   beforeEach(() => {
-    db = database();
+    db = fakeDatabase();
     account = null;
     launch = undefined;
     Object.assign(globals, {
@@ -102,7 +59,7 @@ describe("files an installed web app is opened with", () => {
     expect((await files.list(null))[0]?.files[0]?.url).toBe(item?.files[0]?.url ?? "");
     expect(await files.done("other")).toBe(false);
     expect(await files.done(item?.id ?? "")).toBe(true);
-    expect(db.rows.size).toBe(0);
+    expect(db.rows("akan-incoming").size).toBe(0);
   });
 
   test("are served as plain bytes unless they are media, and keep their type in `mime`", async () => {
@@ -145,6 +102,20 @@ describe("files an installed web app is opened with", () => {
     expect((await files.list("ann")).map((item) => item.files[0]?.name)).toEqual(["one.pdf"]);
   });
 
+  test("come with the document they are saved by, where the browser has file handles", async () => {
+    const files = watched();
+    await files.list(null);
+    const plan = new FakeHandle("plan.board", "a plan");
+    await receive({ files: [plan] });
+    expect((await files.list(null))[0]?.files[0]?.document).toBeUndefined();
+    const { showOpenFilePicker } = globals;
+    globals.showOpenFilePicker = async () => [];
+    await receive({ files: [plan] });
+    const documents = (await files.list(null)).map((item) => item.files[0]?.document);
+    globals.showOpenFilePicker = showOpenFilePicker;
+    expect(documents).toMatchObject([undefined, { name: "plan.board", writable: true, lasting: true }]);
+  });
+
   test("one the browser has no room for is named", async () => {
     const files = watched();
     db.fill();
@@ -153,10 +124,9 @@ describe("files an installed web app is opened with", () => {
   });
 
   test("a share the page's worker kept is listed beside them, in a browser that opens no files too", async () => {
-    const databases = async () => [{ name: "akan-incoming" }];
-    Object.assign(globals, { launchQueue: undefined, indexedDB: { ...db.indexedDB, databases } });
+    Object.assign(globals, { launchQueue: undefined });
     const share = { id: "s", kind: "share", at: Date.now(), text: "Look https://example.com/cat", skipped: [] };
-    db.rows.set("s", {
+    db.rows("akan-incoming").set("s", {
       ...share,
       files: [{ name: "cat.png", blob: new Blob(["png"], { type: "image/png" }) }],
     } as never);
@@ -166,7 +136,7 @@ describe("files an installed web app is opened with", () => {
       { id: "s", kind: "share", text: "Look", url: "https://example.com/cat", files: [{ name: "cat.png", size: 3 }] },
     ]);
     expect(await files.done("s")).toBe(true);
-    expect(db.rows.size).toBe(0);
+    expect(db.rows("akan-incoming").size).toBe(0);
   });
 
   test("a browser that opens no files is asked for no database", async () => {

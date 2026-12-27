@@ -87,6 +87,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
       try {
         const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.statement)));
         rows = rowsOf(result);
+        if (!this.#reads) this.line.wrote();
         return result;
       } finally {
         ms = performance.now() - startedAt;

@@ -35,12 +35,14 @@ export interface PickFilesOptions {
     types?: string[];
     multiple?: boolean;
     forServer?: boolean;
+    keep?: boolean;
     restoreKey?: string;
 }
 
 export interface PickedFile extends FileRef {
     name: string;
     grant?: string;
+    document?: ReadDocument;
 }
 
 export interface RestoredFile extends PickedFile {

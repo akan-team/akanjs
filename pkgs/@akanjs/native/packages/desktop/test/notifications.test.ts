@@ -1,8 +1,13 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createNotificationPermission, forgetReminders, pendingStorePath } from "../src/notifications.ts";
+import {
+  createNotificationPermission,
+  forgetReminders,
+  noticePicturesDir,
+  pendingStorePath,
+} from "../src/notifications.ts";
 import type { DesktopContext } from "../src/plugin.ts";
 
 test("one prompt is open for the whole app: another plugin sees a prompt and gets the same answer", async () => {
@@ -54,7 +59,7 @@ describe("the reminders of a version of the app that had local-notifications", (
     const app = { id: "dev.test", name: "Test", version: "1.0.0" };
     const logged = spyOn(console, "error").mockImplementation(() => {});
     await forgetReminders(
-      { app, appDataDir, shell },
+      { app, appDataDir, appLocalDataDir: appDataDir, shell },
       plugins.map((id) => ({ id })),
       platform,
     );
@@ -71,10 +76,12 @@ describe("the reminders of a version of the app that had local-notifications", (
     expect(await start("win32", [])).toEqual([]);
   });
 
-  test("are forgotten on Linux, which holds none itself", async () => {
+  test("are forgotten on Linux, which holds none itself, and their pictures with them", async () => {
+    const pictures = noticePicturesDir({ appLocalDataDir: appDataDir });
+    mkdirSync(pictures);
     writeFileSync(store, left);
     expect(await start("linux", ["push"])).toEqual([]);
-    expect(existsSync(store)).toBe(false);
+    expect([store, pictures].map((path) => existsSync(path))).toEqual([false, false]);
   });
 
   test("stay in an app that still has it", async () => {

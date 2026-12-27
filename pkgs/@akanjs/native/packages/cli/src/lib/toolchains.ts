@@ -543,8 +543,12 @@ export function javaEnv(jdk: Jdk): Record<string, string> {
 
 // ---- Android SDK
 
+/** Where Android Studio puts the SDK unless it is told another place. */
+export const studioSdkRoot = (platform: NodeJS.Platform = process.platform): string =>
+  platform === "darwin" ? join(homedir(), "Library", "Android", "sdk") : join(homedir(), "Android", "Sdk");
+
 export function androidSdkRoot(env: Record<string, string | undefined> = process.env): string | undefined {
-  const candidates = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, join(homedir(), "Library", "Android", "sdk")];
+  const candidates = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, studioSdkRoot()];
   return candidates.find((p): p is string => !!p && existsSync(p));
 }
 
@@ -601,6 +605,17 @@ export function sdkLicenseAccepted(sdk: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** How to install these SDK packages, by the sdkmanager that is there. */
+export function sdkHint(sdk: string, packages: string[]): string {
+  const manager = sdkmanager(sdk);
+  const install = `${manager ?? "sdkmanager"} ${packages.map((p) => `"${p}"`).join(" ")}`;
+  if (!manager)
+    return `Install them in Android Studio > Settings > Android SDK (${packages.join(", ")}), or install "Android SDK Command-line Tools" there and run: ${install}`;
+  if (!sdkLicenseAccepted(sdk))
+    return `Accept the Android SDK licenses yourself first: ${manager} --licenses, then: ${install}`;
+  return `Run: ${install}`;
 }
 
 /** The sdkmanager package ids akan-native pins. */

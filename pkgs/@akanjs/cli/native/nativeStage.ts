@@ -14,6 +14,8 @@ import { type CarriedServer, carriedServerOf } from "./carriedServer";
 
 // Lazy, so the `akan start` hot path never loads the build stack.
 const loadBuildRunner = async () => (await import("@akanjs/devkit/app/applicationBuildRunner")).ApplicationBuildRunner;
+const loadBackgroundSource = async () =>
+  (await import("@akanjs/devkit/frontendBuild/backgroundSource")).BackgroundSource;
 
 export class NativeStage {
   static carriesServer({ config }: ResolvedMobileTarget, platform: NativePlatform = NativeApp.desktopPlatform()) {
@@ -35,6 +37,8 @@ export class NativeStage {
       ? new DesktopServerStage(app)
       : null;
     const server = NativeStage.carriedServer(targets, platform);
+    //? Read here for what it refuses: the web build comes to `background.ts` last.
+    await (await loadBackgroundSource()).of(app);
     await stage?.install(arch, server.omit, server.migrate);
     await NativeStage.buildCsr(app, env, stage ? server.profile : undefined, publicEnv);
     const { modules, env: serverEnv, restart, watchdog, migrate } = server;
@@ -94,9 +98,8 @@ export const reportNativeBuild = (
   app: App,
   mobileTarget: ResolvedMobileTarget,
   env: NativeEnv,
-  { artifacts, warnings, signing, server }: Awaited<ReturnType<NativeApp["build"]>>,
+  { artifacts, signing, server }: Awaited<ReturnType<NativeApp["build"]>>,
 ) => {
-  for (const warning of warnings) app.logger.warn(warning);
   if (signing) app.log(`Signed with ${signing.identity} (${signing.profile}, team ${signing.teamId})`);
   for (const artifact of artifacts) app.log(`${app.name}/${mobileTarget.name} ${artifact.kind}: ${artifact.path}`);
   const calls = `${app.name}/${mobileTarget.name} calls ${NativeServerUrl.describe(server, env)}`;

@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 /// - pickFiles: forOpeningContentTypes with asCopy: true (tauri-plugins-workspace/plugins/dialog/ios/
 ///   Sources/DialogPlugin.swift uses the same default), so iOS hands over copies in the app's tmp
 ///   Inbox and no security scope has to be managed. The copies move into the session folder
-///   (context.temporaryFile, emptied at launch) and are served as FileRefs.
+///   (context.temporaryFile, emptied at launch) and are served as FileRefs. With `keep` it hands over the
+///   files themselves (asCopy: false): the session folder gets a copy, the documents plugin the file.
 /// - saveFile: forExporting a staged file named as suggested, asCopy: true. The picker returns the
 ///   destination, whose name may differ ("Keep Both"). Tauri instead exports an empty placeholder and
 ///   leaves writing to the app (DialogPlugin.swift saveFileDialog), which cannot work without the
@@ -25,7 +26,7 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
     private enum Pending {
         /// Validated and staging content; no picker on screen yet.
         case preparing
-        case pick(AkanNativeReply<FilePickerPickFilesResult>)
+        case pick(AkanNativeReply<FilePickerPickFilesResult>, keeper: (any AkanNativeFileKeeper)?)
         case save(AkanNativeReply<FilePickerSaveFileResult>, staging: URL, name: String)
         case directory(AkanNativeReply<FilePickerPickDirectoryResult>, limit: Int)
     }
@@ -56,9 +57,10 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
     func pickFiles(_ args: FilePickerPickFilesOptions, _ reply: AkanNativeReply<FilePickerPickFilesResult>) {
         attempt(reply) {
             let types = try Self.types(args.types ?? [])
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: Self.contentTypes(types), asCopy: true)
+            let keeper = args.keep == true ? AkanNativeKeptFiles.keeper : nil
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: Self.contentTypes(types), asCopy: keeper == nil)
             picker.allowsMultipleSelection = args.multiple ?? false
-            present(picker, .pick(reply), reply)
+            present(picker, .pick(reply, keeper: keeper), reply)
         }
     }
 
@@ -233,8 +235,8 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
         switch state {
         case .preparing:
             break
-        case .pick(let reply):
-            importFiles(urls, reply)
+        case .pick(let reply, let keeper):
+            importFiles(urls, keeper, reply)
         case .save(let reply, let staging, let name):
             try? FileManager.default.removeItem(at: staging)
             reply.resolve(FilePickerSaveFileResult(saved: true, name: urls.first?.lastPathComponent ?? name))
@@ -259,7 +261,7 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
         pending = nil
         switch state {
         case .preparing: break
-        case .pick(let reply): reply.resolve(FilePickerPickFilesResult(files: []))
+        case .pick(let reply, _): reply.resolve(FilePickerPickFilesResult(files: []))
         case .save(let reply, let staging, _):
             try? FileManager.default.removeItem(at: staging)
             reply.resolve(FilePickerSaveFileResult(saved: false))
@@ -275,6 +277,7 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
         let mime: String
         /// Relative to the picked folder (pickDirectory only).
         var path = ""
+        var kept: AkanNativeKeptFile?
     }
 
     /// Session folder of the shell (context.temporaryFile's folder).
@@ -282,30 +285,53 @@ final class FilePickerPlugin: NSObject, FilePickerPluginSpec, UIDocumentPickerDe
 
     private func register(_ file: Staged) -> AkanNativeFileRef { context.fileRef(file.url, mime: file.mime) }
 
-    /// The picker's copies (tmp/<bundle id>-Inbox) move into the session folder.
-    private func importFiles(_ urls: [URL], _ reply: AkanNativeReply<FilePickerPickFilesResult>) {
+    /// The picker's copies (tmp/<bundle id>-Inbox) move into the session folder; a file for `keeper` is copied there.
+    private func importFiles(_ urls: [URL], _ keeper: (any AkanNativeFileKeeper)?, _ reply: AkanNativeReply<FilePickerPickFilesResult>) {
         let session = sessionFolder
+        let account = keeper?.signedIn
         queue.async {
             var staged: [Staged] = []
             do {
                 for url in urls {
                     let target = Self.stagedPath(in: session, for: url)
-                    do {
-                        try FileManager.default.moveItem(at: url, to: target)
-                    } catch {
-                        try FileManager.default.copyItem(at: url, to: target)
+                    var file = Staged(url: target, name: url.lastPathComponent, mime: Self.mime(url))
+                    if let keeper { file.kept = try Self.keep(url, keeper, copy: target, for: account) } else {
+                        do {
+                            try FileManager.default.moveItem(at: url, to: target)
+                        } catch {
+                            try FileManager.default.copyItem(at: url, to: target)
+                        }
                     }
-                    staged.append(Staged(url: target, name: url.lastPathComponent, mime: Self.mime(url)))
+                    staged.append(file)
                 }
             } catch {
                 return reply.reject(.internalError, "could not read the picked file: \(error.localizedDescription)")
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    reply.resolve(FilePickerPickFilesResult(files: staged.map { FilePickerPickedFile(file: self.register($0), name: $0.name) }))
+                    reply.resolve(FilePickerPickFilesResult(files: staged.map(self.picked)))
                 }
             }
         }
+    }
+
+    nonisolated private static func keep(_ url: URL, _ keeper: any AkanNativeFileKeeper, copy: URL, for account: String?) throws -> AkanNativeKeptFile? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var refused: NSError?
+        var failure: (any Error)?
+        NSFileCoordinator().coordinate(readingItemAt: url, error: &refused) { readable in
+            do { try FileManager.default.copyItem(at: readable, to: copy) } catch { failure = error }
+        }
+        if let error = failure ?? refused { throw error }
+        return keeper.keep(url, copy: copy, for: account)
+    }
+
+    private func picked(_ file: Staged) -> FilePickerPickedFile {
+        let document = file.kept.map {
+            FilePickerReadDocument(id: $0.id, name: $0.name, writable: $0.writable, lasting: $0.lasting, version: $0.version)
+        }
+        return FilePickerPickedFile(file: register(file), name: file.name, document: document)
     }
 
     private func importDirectory(_ folder: URL, _ limit: Int, _ reply: AkanNativeReply<FilePickerPickDirectoryResult>) {

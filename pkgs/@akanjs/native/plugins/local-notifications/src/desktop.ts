@@ -19,10 +19,14 @@
 // - macOS: replaces the AppleScript interim (banners attributed to Script Editor, no clicks, nothing
 //   registered with the OS). Electrobun also uses UNUserNotificationCenter for bundled apps
 //   (electrobun/package/src/native/macos/nativeWrapper.mm:8438-8470).
+// - A picture goes to the shell as a file (desktopPictures.ts), a sound by its name: macOS and Linux play the app's own
+//   file, and Windows takes one from a package alone, so there its usual sound plays.
+import { existsSync } from "node:fs";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import {
   createNotificationPermission,
   type NativeRequest,
+  noticePicturesDir,
   notificationData,
   notifiesAtStart,
   notifyShell,
@@ -30,6 +34,7 @@ import {
   permissionStatus,
 } from "../../../packages/desktop/src/notifications.ts";
 import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
+import { DesktopPictures } from "./desktopPictures.ts";
 import type {
   DeliveredNotification,
   LocalNotificationsApi,
@@ -79,10 +84,20 @@ export function createDesktopNotifications(platform: NodeJS.Platform = process.p
   const received = new Set<(e: NotificationEvent) => void>();
   const action = new Set<(e: NotificationPress) => void>();
   const pendingActions: NotificationPress[] = [];
+  const pictures = new DesktopPictures();
 
   const permission = createNotificationPermission("local-notifications");
   const list = async (ctx: DesktopContext, op: "notify.pending" | "notify.delivered") =>
     ((await notifyShell(ctx, op)) as NativeRequest[]).filter(mine);
+  const tidyPictures = async (ctx: DesktopContext) => {
+    try {
+      await pictures.tidy(ctx, async () =>
+        [...(await list(ctx, "notify.pending")), ...(await list(ctx, "notify.delivered"))].map(({ id }) => Number(id)),
+      );
+    } catch (error) {
+      console.warn("[akan-native] local-notifications: old pictures are left", error);
+    }
+  };
 
   const onNative = (e: NativeEvent) => {
     const r = e.notification as NativeRequest | undefined;
@@ -107,6 +122,7 @@ export function createDesktopNotifications(platform: NodeJS.Platform = process.p
     setup(ctx) {
       // From launch: a click that started the app arrives before any page listens.
       ctx.onNativeEvent("notification", onNative);
+      if (existsSync(noticePicturesDir(ctx))) ctx.onNativeEvent("init", () => void tidyPictures(ctx));
       if (notifiesAtStart(ctx, platform)) {
         ctx.onNativeEvent(
           "init",
@@ -127,22 +143,33 @@ export function createDesktopNotifications(platform: NodeJS.Platform = process.p
             "notification permission is not granted (call requestPermission)",
           );
         }
-        await notifyShell(ctx, "notify.add", {
-          items: items.map((n) => ({
-            id: n.id,
-            title: n.title,
-            body: n.body,
-            at: n.at,
-            ...(n.every ? { every: n.every } : {}),
-            ...(n.buttons ? { buttons: n.buttons } : {}),
-            ...(n.group ? { group: n.group } : {}),
-            ...(n.data ? { data: JSON.stringify(n.data) } : {}),
-          })),
-        });
+        const files = new Map(
+          items.flatMap(({ id, imageUrl }) => (imageUrl ? [[id, pictures.write(ctx, id, imageUrl)]] : [])),
+        );
+        try {
+          await notifyShell(ctx, "notify.add", {
+            items: items.map((n) => ({
+              id: n.id,
+              title: n.title,
+              body: n.body,
+              at: n.at,
+              ...(n.every ? { every: n.every } : {}),
+              ...(n.buttons ? { buttons: n.buttons } : {}),
+              ...(n.group ? { group: n.group } : {}),
+              ...(files.has(n.id) ? { image: files.get(n.id) } : {}),
+              ...(n.sound ? { sound: n.sound } : {}),
+              ...(n.data ? { data: JSON.stringify(n.data) } : {}),
+            })),
+          });
+        } finally {
+          pictures.handedOver([...files.values()]);
+          if (files.size) await tidyPictures(ctx);
+        }
         return { ids: items.map((n) => n.id) };
       },
       async cancel(args, ctx) {
         await notifyShell(ctx, "notify.removePending", { ids: checkIds(args, "cancel").map(String) });
+        await tidyPictures(ctx);
       },
       getPending: async (_args, ctx) => ({
         notifications: (await list(ctx, "notify.pending")).map(pendingOf).sort((a, b) => a.at - b.at),
@@ -150,10 +177,12 @@ export function createDesktopNotifications(platform: NodeJS.Platform = process.p
       getDelivered: async (_args, ctx) => ({ notifications: (await list(ctx, "notify.delivered")).map(deliveredOf) }),
       async removeDelivered(args, ctx) {
         await notifyShell(ctx, "notify.removeDelivered", { ids: checkIds(args, "removeDelivered").map(String) });
+        await tidyPictures(ctx);
       },
       async removeAllDelivered(_args, ctx) {
         const ids = (await list(ctx, "notify.delivered")).map((r) => r.id);
         if (ids.length) await notifyShell(ctx, "notify.removeDelivered", { ids });
+        await tidyPictures(ctx);
       },
       createChannel: () => {},
       checkPermission: async (_args, ctx) => ({ display: await permission.check(ctx) }),

@@ -11,6 +11,11 @@
       "reason": "The handle comes from showSaveFilePicker, which no browser without createWritable has."
     },
     {
+      "name": "FileSystemFileHandle.createWritable",
+      "within": "reason:\"changed\"",
+      "reason": "The kept handle comes from showOpenFilePicker or launchQueue, which no browser without createWritable has."
+    },
+    {
       "name": "Iterator.from",
       "within": "finalized_",
       "reason": "Immer tests typeof Iterator?.from once, at the top of its module, and answers a plain iterator without it."

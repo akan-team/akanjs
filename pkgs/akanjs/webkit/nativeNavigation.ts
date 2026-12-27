@@ -2,6 +2,7 @@
 import { debugFrame, normalizeDeepLinkHref, router as clientRouter } from "akanjs/client";
 import { app, appState, desktopPlatform, isNativeApp, isNativeShell, push } from "akanjs/client/native";
 import type { WindowHandle } from "akanjs/client/native/window";
+import { isCompanionWindow } from "./companionWindow";
 import { OpenSurfaces } from "./openSurfaces";
 
 export interface NativeBackState {
@@ -227,9 +228,8 @@ export class NativeNavigation {
     const stops: (() => void)[] = [];
     let live = true;
     void import("akanjs/client/native/window")
-      .then(async ({ appWindow, currentWindowId, getCurrentWindow }) => {
-        const windows = await appWindow.list().catch(() => []);
-        if (!live || windows.find((window) => window.id === currentWindowId)?.auxiliary) return;
+      .then(async ({ getCurrentWindow }) => {
+        if ((await isCompanionWindow()) || !live) return;
         const comeForward = () => void NativeNavigation.#bringToFront(getCurrentWindow()).catch(() => undefined);
         stops.push(
           app.listen("urlOpen", ({ url }) => {

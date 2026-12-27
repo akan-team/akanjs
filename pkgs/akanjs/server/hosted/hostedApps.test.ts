@@ -534,19 +534,23 @@ describe("HostedApps", () => {
     });
     const bootCount = async () => (await Bun.file(boots).text()).trim().split("\n").length;
     try {
-      const { hosted, origin } = host({ apps: { far: waking(6_000), near: waking(3_000) } }, [], dir);
+      //? The host starts an app sooner the longer its last start took, so `far` is as far off as this machine is slow.
+      const since = performance.now();
+      await fetch(`${host({ apps: { probe: fixture } }, [], dir).origin}/apps/probe/a`);
+      const farMs = 6_000 + 3 * (performance.now() - since);
+      const { hosted, origin } = host({ apps: { far: waking(farMs), near: waking(3_000) } }, [], dir);
       await fetch(`${origin}/apps/far/a`);
       await fetch(`${origin}/apps/near/a`);
-      expect(await until(() => hosted.running.join() === "near", 2_000)).toBe(true);
+      expect(await until(() => hosted.running.join() === "near")).toBe(true);
       expect(await bootCount()).toBe(2);
-      expect(await until(() => hosted.running.includes("far"), 6_000)).toBe(true);
+      expect(await until(() => hosted.running.includes("far"), farMs)).toBe(true);
       expect(await bootCount()).toBe(3);
       expect(hosted.running).toContain("near");
     } finally {
       await stopHosts(dir);
       await TestFolders.remove(dir);
     }
-  }, 20_000);
+  }, 40_000);
 
   //? Windows has no signal that freezes a process, which is how the app is kept from answering here.
   test.concurrent.skipIf(process.platform === "win32")(
