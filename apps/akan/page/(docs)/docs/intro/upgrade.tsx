@@ -1198,6 +1198,27 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A phone app that lists print", ko: "print를 넣은 폰 앱" }),
+        desc: l.trans({
+          en: "Prints now, with native code. An installed one takes no web updates until it has a new store build.",
+          ko: "이제 네이티브 코드로 인쇄합니다. 설치된 앱은 새 스토어 빌드를 받을 때까지 웹 업데이트를 받지 않습니다.",
+        }),
+      },
+      {
+        name: "router.getFullPath()",
+        desc: l.trans({
+          en: "Answers `/en/docs/7`, where it was `/en//docs/7` without a `basePath`. Take out a repair of your own.",
+          ko: "`basePath`가 없는 앱에서 `/en//docs/7`이던 값이 `/en/docs/7`이 됩니다. 직접 고쳐 쓰던 코드는 뺍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Scrollbars in Firefox", ko: "Firefox의 스크롤바" }),
+        desc: l.trans({
+          en: "Hidden, as in Chrome. Where you show one with `::-webkit-scrollbar`, add `scrollbar-width: auto`.",
+          ko: "Chrome처럼 숨깁니다. `::-webkit-scrollbar`로 보여 주던 곳에는 `scrollbar-width: auto`를 더합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A required date left out of a value object", ko: "값 객체에서 빠진 필수 날짜" }),
         desc: l.trans({
           en: "Stored as `-1` as before; the log now names the field, and a later version refuses it. Find old ones by `dayjs(-1)`.",
@@ -1233,6 +1254,20 @@ export default page()
         desc: l.trans({
           en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
           ko: '`fetch.uploadFiles(fileList, "<model>", parentId?)`를 씁니다. 4.0.1보다 오래된 `libs/shared`도 부르니 함께 올립니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "Dates in a value built with its class", ko: "클래스로 만든 값 객체의 날짜" }),
+        desc: l.trans({
+          en: "`new cnst.Span({ from })` was stored as `-1`. It is right now: find old rows by `dayjs(-1)` and enter the date again.",
+          ko: "`new cnst.Span({ from })`이 `-1`로 저장됐습니다. 이제는 맞게 저장하니, `dayjs(-1)`로 찾아 날짜를 다시 넣습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A form over a Map of value objects", ko: "값 객체의 Map을 고치는 폼" }),
+        desc: l.trans({
+          en: "Writes a changed `Map` whole: a `field.hidden` in its objects becomes `null`. Change it in a service method.",
+          ko: "바뀐 `Map`을 통째로 씁니다. 그 안의 `field.hidden`은 `null`이 되니 서비스 메서드에서 고칩니다.",
         }),
       },
       {
