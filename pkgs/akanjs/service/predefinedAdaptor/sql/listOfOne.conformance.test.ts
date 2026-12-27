@@ -9,6 +9,7 @@ import {
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import { gearConstant, gearDatabase, gearFields, gearSchema } from "./listOfOne.fixture";
+import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 
 const q = createDocumentQueryHelper();
@@ -197,6 +198,26 @@ for (const kind of ConformanceEnv.sqlDrivers("a list field that holds one value"
         { name: "renamed", tags: ["a"], words: ["a"] },
         { name: "renamed", tags: ["a", "b"], words: ["a", "c"] },
       ]);
+    });
+
+    test("an index on the list is still read for one of its values", async () => {
+      const part = { file: "a", size: 1 };
+      await put({ tags: "a", parts: part }, { tags: ["a"], parts: [part] });
+      const asked = {
+        tags: [{ tags: "a" }, { tags: q.oneOf(["a", "b"]) }],
+        ...(kind === "postgres" && {
+          listOfOne_parts: [{ parts: q.has(part) }, { parts: q.oneOf([part, { file: "b", size: 1 }]) }],
+        }),
+      };
+      for (const [index, filters] of Object.entries(asked))
+        for (const filter of filters) {
+          //? With the live rows alone asked for, a table this small is read by its index on `removedAt`.
+          const options = { withRemoved: index === "listOfOne_parts" };
+          const [{ sql, params } = { sql: "", params: [] }] = await sentQueries(driver, () =>
+            store.count(filter, options),
+          );
+          expect(await queryPlanOf(driver, { sql, params })).toContain(index);
+        }
     });
 
     test("an insight counts it, and a sort takes it", async () => {
