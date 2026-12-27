@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
-import { by, type DatabaseCls, DatabaseRegistry, DocumentSchema, from, into, NoDocumentError } from "akanjs/document";
+import {
+  by,
+  type DatabaseCls,
+  DatabaseRegistry,
+  DocumentSchema,
+  documentUpdateHelper,
+  from,
+  into,
+  NoDocumentError,
+} from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
 import { SqlDocumentStore } from "../database.adaptor";
 
@@ -93,6 +102,19 @@ const describeDriver = (kind: SqlDriverKind) => {
       await doc.save();
       expect((await storedOf(id)).score).toBe(2);
     });
+
+    test.each([undefined, { refuseOverwrite: true }] as const)(
+      "a field the row held nothing for keeps what another write gives it while a save is on its way (%j)",
+      async (options) => {
+        const { id } = await store.create({ title: "Draft" });
+        await store.updateOneByQuery({ id }, { score: documentUpdateHelper.unset() });
+        const doc = await store.pickById(id);
+        meanwhile("save", async () => await other.updateOneByQuery({ id }, { note: "kept", score: 7 }));
+        const saved = await doc.set({ title: "Published" }).save(options);
+        expect(await storedOf(id)).toMatchObject({ title: "Published", note: "kept", score: 7 });
+        expect([saved.note, saved.score]).toEqual(["kept", 7]);
+      },
+    );
 
     test("a document set back to the value it was read with writes it", async () => {
       const { id } = await store.create({ title: "Draft", score: 1 });

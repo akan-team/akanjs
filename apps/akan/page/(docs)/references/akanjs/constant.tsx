@@ -523,6 +523,13 @@ export default page()
         value: "`null`",
       },
       {
+        field: "`Date`",
+        value: l.trans({
+          en: "`unsetDate` of `akanjs/constant`, which a date field shows as empty. Test it by `form.dueAt.isSame(unsetDate)`.",
+          ko: "`akanjs/constant`의 `unsetDate`이며, 날짜 필드는 빈 칸으로 보여 줍니다. `form.dueAt.isSame(unsetDate)`로 확인합니다.",
+        }),
+      },
+      {
         field: l.trans({ en: "Any other type", ko: "그 밖의 타입" }),
         value: l.trans({
           en: 'The type\'s empty value, such as `""`, `0` or `false`.',

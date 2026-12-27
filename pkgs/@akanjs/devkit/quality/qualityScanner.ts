@@ -11,6 +11,7 @@ import { DuplicateExportScanner } from "./duplicateExportScanner";
 import { FileHygieneScanner } from "./fileHygieneScanner";
 import { FormSetterScanner } from "./formSetterScanner";
 import { KindBranchScanner } from "./kindBranchScanner";
+import { ListEqualScanner } from "./listEqualScanner";
 import { LostWriteScanner } from "./lostWriteScanner";
 import { MaintainabilityExceptionScanner } from "./maintainabilityExceptionScanner";
 import { QualityRules, type QualityScope } from "./qualityRules";
@@ -76,6 +77,7 @@ export class AkanQualityScanner {
       ...(await this.#scanLayout(workspaceRoot)),
       ...new FormSetterScanner().scan(sourceFiles),
       ...new LostWriteScanner(sourceFiles).scan(sourceFiles).map(({ warning }) => warning),
+      ...new ListEqualScanner(sourceFiles).scan(sourceFiles).map(({ warning }) => warning),
       ...new CommentDensityScanner().scan(sourceFiles),
       ...new DeprecatedCommentScanner().scan(sourceFiles),
       ...(await new MaintainabilityExceptionScanner().scan(workspaceRoot)),

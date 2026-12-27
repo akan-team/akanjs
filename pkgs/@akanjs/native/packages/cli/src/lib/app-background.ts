@@ -7,7 +7,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type AppBackgroundName = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 /** @internal */
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
@@ -19,6 +19,15 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
       ios: "App Review (2.5.4) lets an app keep the audio background mode only for sound its user hears: show in the review notes where it plays on with the app closed.",
       android:
         "Play Console > App content > Foreground service permissions asks for the media playback service: what it plays, and a video of a user who starts it.",
+    },
+  },
+  bluetooth: {
+    plugins: ["account", "bluetooth", "bluetooth-background"],
+    backgroundModes: [],
+    duties: {
+      ios: "App Review (2.5.4) asks why the app needs the bluetooth-central background mode: say in the review notes which device its user connects and what comes from it, and send a video if the reviewer cannot have one.",
+      android:
+        "Play Console > App content > Foreground service permissions asks for the connected device service: which device the user connects, and a video of it.",
     },
   },
   location: {

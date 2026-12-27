@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
+import { APP_BACKGROUND, appBackgroundSettings } from "../src/lib/app-background.ts";
 import { BASE_PLUGINS } from "../src/lib/app-plugins.ts";
 import { sandboxEntitlements } from "../src/lib/macossandbox.ts";
 import { appEntitlements } from "../src/lib/macossigning.ts";
@@ -18,9 +19,14 @@ import { macosInfoPlistEntries } from "../src/platforms/macos.ts";
 const PLUGINS = resolve(import.meta.dir, "../../../plugins");
 const settings = (...permissions: AppPermissionName[]) =>
   appPermissionSettings({ permissions, contributions: [], appName: "Till" });
-const declared = (...permissions: AppPermissionName[]) => {
+const declared = (...permissions: AppPermissionName[]) => declaredWith([], ...permissions);
+const declaredWith = (background: string[], ...permissions: AppPermissionName[]) => {
   const { plugins, usageDescriptions } = settings(...permissions);
-  const shipped = [...BASE_PLUGINS, ...plugins].flatMap((id) => resolvePlugins(join(PLUGINS, id), ["."]));
+  const ids = [...new Set([...BASE_PLUGINS, ...plugins, ...background])];
+  const shipped = resolvePlugins(
+    PLUGINS,
+    ids.map((id) => `./${id}`),
+  );
   const android = androidPlugins(shipped);
   const app = { id: "com.akanjs.till", name: "Till", version: "1.0.0" };
   const { config } = projectFromConfig({ app, web: { dir: "web" }, usageDescriptions }, PLUGINS);
@@ -32,7 +38,7 @@ const declared = (...permissions: AppPermissionName[]) => {
     plist: iosInfoPlist(iosPlugins(shipped), usageDescriptions),
     entitlements: iosEntitlements("com.akanjs.till", iosPlugins(shipped), []),
     asked: androidPermissions(android),
-    xml: android.map(({ native }) => native.manifestXml ?? "").join("\n"),
+    xml: android.flatMap(({ native }) => [native.manifestXml ?? "", native.applicationXml ?? ""]).join("\n"),
   };
 };
 
@@ -76,5 +82,38 @@ describe("the bluetooth permission", () => {
   test("an app that does not name it declares nothing of it, whatever else it names", () => {
     const others = (Object.keys(APP_PERMISSIONS) as AppPermissionName[]).filter((name) => name !== "bluetooth");
     expect(JSON.stringify([settings(...others), declared(...others)])).not.toMatch(/bluetooth/i);
+  });
+});
+
+describe('the background "bluetooth"', () => {
+  const { plugins } = appBackgroundSettings(["bluetooth"]);
+  const kept = declaredWith(plugins, "bluetooth");
+  const plain = declared("bluetooth");
+
+  test("iOS: the mode in which the system starts the app for its device", () => {
+    expect(kept.plist).toEqual({ ...plain.plist, UIBackgroundModes: ["bluetooth-central"] });
+    expect(kept.entitlements).toEqual(plain.entitlements);
+  });
+
+  test("Android: a service with its notice, and what starts it again after the phone or the app", () => {
+    expect(kept.asked.filter((name) => !plain.asked.includes(name))).toEqual(
+      ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"]
+        .concat("WAKE_LOCK")
+        .map((name) => `android.permission.${name}`),
+    );
+    expect(kept.xml).toContain('android:foregroundServiceType="connectedDevice"');
+    expect(kept.xml).toContain("android.intent.action.BOOT_COMPLETED");
+    expect(kept.xml).not.toMatch(/exported="true"/);
+  });
+
+  test("an app that connects on the screen alone declares none of it", () => {
+    expect(plain.plist).not.toHaveProperty("UIBackgroundModes");
+    expect(plain.xml).not.toMatch(/<service|<receiver/);
+    expect(JSON.stringify(plain.asked)).not.toMatch(/FOREGROUND_SERVICE|BOOT_COMPLETED/);
+  });
+
+  test("a release says what each store asks for it", () => {
+    expect(APP_BACKGROUND.bluetooth.duties.ios).toContain("bluetooth-central");
+    expect(APP_BACKGROUND.bluetooth.duties.android).toContain("connected device service");
   });
 });

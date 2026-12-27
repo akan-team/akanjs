@@ -1030,7 +1030,7 @@ export declare class DatabaseUnavailableError extends AkanError<DatabaseUnavaila
     constructor(code: DatabaseUnavailableErrorCode, message: string, options?: DatabaseUnavailableOptions);
 }
 
-export type DatabaseUnavailableErrorCode = "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
+export type DatabaseUnavailableErrorCode = "databaseConflict" | "databaseLocked" | "databaseUnanswered" | "databaseUnreachable" | "databaseUnwritable";
 
 export interface DatabaseUnavailableOptions {
     cause?: unknown;
@@ -1671,7 +1671,10 @@ export declare class PostgresDialect implements SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
     lockInTransaction(key: string): SqlFrag;
@@ -2112,7 +2115,10 @@ export interface SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     affectedRows(result: unknown): number;
     lockInTransaction?(key: string): SqlFrag;
 }
@@ -2279,7 +2285,10 @@ export declare class SqliteDialect implements SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
 }
@@ -2862,6 +2871,11 @@ declare class BunSqliteClient implements AkanSqlClient {
 
 type ChatRole = "assistant" | "tool" | "user";
 
+interface Comparison {
+    op: DocumentQueryOperator;
+    value?: unknown;
+}
+
 interface CompiledQuery {
     where: string;
     params: unknown[];
@@ -3020,6 +3034,8 @@ interface IndexRoom {
     spare: number;
 }
 
+type IndexedRows = (columns: string) => SqlFrag;
+
 interface IndexedSum {
     sql: string;
     isOne: string;
@@ -3059,6 +3075,12 @@ interface LedgerColumn {
 }
 
 type LedgerColumnType = "integer" | "text" | "timestamp";
+
+declare class ListEquals {
+    constructor(table: string, fields: FieldObject);
+    tell(path: string, node: Comparison): void;
+    assertRemovalMeant(query: DocumentQuery, operation: string): void;
+}
 
 interface LiveRoom {
     refName: string;
@@ -3278,6 +3300,7 @@ type ProjectionOption = Partial<Record<string, boolean>> | null | undefined;
 declare const ProtobufCompressor_base: import("..").AdaptorCls<{}, {}>;
 
 declare class QueryCompiler {
+    readonly listEquals: ListEquals;
     constructor(fields: FieldObject, dialect: SqlDialect, ref: string, searchIndex: () => SearchIndex | null);
     compile(query?: DocumentQuery, { unindexed }?: {
         unindexed?: ReadonlySet<string>;
@@ -3384,7 +3407,7 @@ interface SearchEngine {
 }
 
 interface SearchFound extends SqlFrag {
-    every?: string;
+    within?(indexed: IndexedRows[]): SqlFrag;
     hits?: SearchHits;
 }
 

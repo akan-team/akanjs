@@ -714,27 +714,35 @@ describe("HTML response classes", () => {
       const { get, logger } = documentsOf(true);
       const warn = spyOn(logger, "warn").mockImplementation(() => undefined);
       const before = RouteCacheTally.snapshot().html.bypass["script-hashes"];
-      //? A boundary has a script of its own only when it ends after the shell went out, which a cold worker sends late.
+      const written = async (href: string) => {
+        const res = await get(href);
+        const nonce = /'nonce-([^']+)'/.exec(res.headers.get(SCRIPT_POLICY_HEADER) ?? "")?.[1] ?? "";
+        return { res, scripts: ScriptPolicy.hashesOfNonced(new TextEncoder().encode(await res.text()), nonce).length };
+      };
+      //? A boundary has a script of its own only when it ends after the shell went out, which a cold worker and a slow
+      //? machine send late.
       await (await get("/en/plain")).text();
-      const first = await get("/en/boundaries");
-      const firstHtml = await first.text();
-      const nonce = /'nonce-([^']+)'/.exec(first.headers.get(SCRIPT_POLICY_HEADER) ?? "")?.[1] ?? "";
-      const second = await get("/en/boundaries");
+      let href = "/en/boundaries?wait=150";
+      let { res: first, scripts } = await written(href);
+      for (const wait of [1000, 4000]) {
+        if (scripts >= boundaryCount) break;
+        href = `/en/boundaries?wait=${wait}`;
+        ({ res: first, scripts } = await written(href));
+      }
+      const second = await get(href);
       const secondHtml = await second.text();
-      const third = await get("/en/boundaries?from=another-url");
+      const third = await get(`${href}&from=another-url`);
       await third.text();
       let fourth = third;
       for (let tries = 0; tries < 40 && !fourth.headers.get("X-Akan-Cache-Reason"); tries++) {
         await Bun.sleep(50);
-        fourth = await get("/en/boundaries?from=another-url");
+        fourth = await get(`${href}&from=another-url`);
         await fourth.text();
       }
       const warnings = warn.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("script-hashes"));
       warn.mockRestore();
 
-      expect(ScriptPolicy.hashesOfNonced(new TextEncoder().encode(firstHtml), nonce).length).toBeGreaterThanOrEqual(
-        boundaryCount,
-      );
+      expect(scripts).toBeGreaterThanOrEqual(boundaryCount);
       expect(boundaryCount).toBeGreaterThan(MAX_RESPONSE_SCRIPT_HASHES);
       expect(first.headers.get("X-Akan-Cache")).toBe("MISS");
       expect([second.headers.get("X-Akan-Cache"), second.headers.get("X-Akan-Cache-Reason")]).toEqual([

@@ -483,6 +483,11 @@ export const useTicketScan = () => {
                 desc: l.trans({ en: "Talks to devices nearby.", ko: "가까운 기기와 통신합니다." }),
               },
               {
+                id: "bluetooth-background",
+                name: l.trans({ en: "Bluetooth Out of Sight", ko: "화면 밖 블루투스" }),
+                desc: l.trans({ en: "Keeps a device in a pocket.", ko: "주머니에서도 기기와 연결합니다." }),
+              },
+              {
                 id: "local-network",
                 name: l.trans({ en: "Local Network", ko: "로컬 네트워크" }),
                 desc: l.trans({ en: "Finds printers and servers around.", ko: "주변의 프린터와 서버를 찾습니다." }),

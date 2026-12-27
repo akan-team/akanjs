@@ -81,6 +81,20 @@ describe("bootBackground", () => {
     expect(reported).toEqual([new Error("offline")]);
   });
 
+  test("a device's values come to its handler as bytes, as they do to a page", async () => {
+    const [service, characteristic] = ["180d", "2a37"].map((name) => `0000${name}-0000-1000-8000-00805f9b34fb`);
+    const values = [{ service, characteristic, value: "AEg=", at: 1 }];
+    const data = { id: "strap", name: null, connected: true, values, lost: 0 };
+    tasks.push({ id: "a", kind: "device", data, limit: 25_000 });
+    const seen: unknown[] = [];
+    await boot({
+      device: ({ connected, values: [first] }) =>
+        void seen.push(connected, first?.service, first?.characteristic, first?.value.getUint8(1)),
+    });
+    expect(seen).toEqual([true, "180d", "2a37", 72]);
+    expect(done).toEqual([{ id: "a", outcome: "new" }]);
+  });
+
   test("runs a schedule by its name", async () => {
     const hourly: BackgroundTask = { id: "a", kind: "schedule", name: "news", data: {}, limit: 25_000 };
     tasks.push(hourly, { ...hourly, id: "b", name: "gone" });

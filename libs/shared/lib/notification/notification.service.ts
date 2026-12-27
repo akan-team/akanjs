@@ -1,6 +1,6 @@
-import { PushAnswerTicket, type PushOutcome, type PushPayload } from "@libs/shared/srvkit";
+import { PushAnswerTicket, type PushOutcome, type PushPayload, PushPictureTicket } from "@libs/shared/srvkit";
 import { hashToken, PushNotificationServer, type PushTarget } from "@libs/util/srvkit";
-import { dayjs } from "akanjs/base";
+import { dayjs, getApiPrefix } from "akanjs/base";
 import { parseAkanI18nEnv } from "akanjs/common";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { serve } from "akanjs/service";
@@ -35,6 +35,7 @@ interface PushTokenOwner {
 
 export class NotificationService extends serve(db.notification, ({ service, plug, use }) => ({
   fileService: service<srv.FileService>(),
+  privFileService: service<srv.PrivFileService>(),
   userService: service<srv.UserService>(),
   pushLogService: service<srv.PushLogService>(),
   desktopPushService: service<srv.DesktopPushService>(),
@@ -46,6 +47,8 @@ export class NotificationService extends serve(db.notification, ({ service, plug
   private static readonly megaphonePageSize = 500;
   private static readonly answerMaxChars = 4_000;
   private static readonly buttonMaxChars = 64;
+  //? What a phone or a browser draws. An SVG can hold a script, so its address never goes out.
+  private static readonly pictureTypes = new Set(["png", "jpeg", "gif", "webp", "heic", "heif", "avif"]);
 
   private dictionaryLookup: DictionaryLookup | null = null;
   private badgeCounter: BadgeCounter | null = null;
@@ -117,6 +120,51 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     return tickets;
   }
 
+  //? A push holds 4 KB and names the address up to three times, and a storage's own can take 1,500 letters.
+  private static readonly pictureUrlMaxChars = 600;
+
+  private static isPicture(mimetype: string) {
+    const [kind, type = ""] = mimetype.toLowerCase().split("/");
+    return kind === "image" && NotificationService.pictureTypes.has(type);
+  }
+
+  private async pictureUrlOf({ image, imageUrl, expireAt }: PushPayload) {
+    if (!image) return imageUrl;
+    const id = typeof image === "string" ? image : image.id;
+    const url = await this.signedPictureUrl(id, expireAt).catch((error: unknown) => {
+      this.logger.warn(`The picture of a push failed: ${String(error)}`);
+      return null;
+    });
+    if (!url) this.logger.warn(`A push goes without its picture: ${id} is no stored picture.`);
+    return url ?? undefined;
+  }
+
+  private async signedPictureUrl(id: string, expireAt?: Date) {
+    const file = await this.fileService.loadFile(id);
+    if (file) return NotificationService.isPicture(file.mimetype) ? file.url : null;
+    const privFile = await this.privFileService.loadPrivFile(id);
+    if (!privFile || privFile.status !== "active" || !NotificationService.isPicture(privFile.mimetype)) return null;
+    const until = PushPictureTicket.endOf(expireAt);
+    const own = this.privFileService.signReadUrl(privFile, until.diff(dayjs(), "second"));
+    if (own && own.length <= NotificationService.pictureUrlMaxChars) return own;
+    const ticket = await PushPictureTicket.sign(privFile.id, this.jwtSecret, until);
+    return `${getApiPrefix()}/notification/pushPicture/${ticket}`;
+  }
+
+  async servePushPicture(ticket: string) {
+    const id = await PushPictureTicket.open(ticket, this.jwtSecret);
+    const privFile = id && (await this.privFileService.loadPrivFile(id));
+    if (!privFile || !NotificationService.isPicture(privFile.mimetype))
+      throw new Err("notification.error.pictureOver", undefined, { statusCode: 404 });
+    return new Response(await this.privFileService.readData(privFile), {
+      headers: {
+        "content-type": privFile.mimetype,
+        "x-content-type-options": "nosniff",
+        "cache-control": "private, no-store",
+      },
+    });
+  }
+
   /**
    * Whether one person's own settings accept one notification. Static so the rule can be read and tested
    * without a push adaptor: with no APNs or firebase credentials a send is a no-op, which proves nothing about
@@ -173,7 +221,9 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       url: payload.url,
       webUrl: payload.webUrl,
       tag: payload.tag,
-      imageUrl: payload.imageUrl,
+      group: payload.group,
+      sound: payload.sound,
+      imageUrl: await this.pictureUrlOf(payload),
       conversationTitle: payload.conversationTitle,
       expireAt: payload.expireAt,
       sender: payload.sender,

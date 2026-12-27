@@ -72,7 +72,7 @@ this is the full contract behind them.
 - `removeOne` / `updateOne` hit the **newest** match — the subquery they compile to is ordered `createdAt` descending
   and there is no way to change that. They also report only counts, never which row they touched, so they are for
   "there is at most one of these", not for claiming the next item off a queue. Pass a query that matches one row.
-  The query is a compare-and-set in every mode: of two concurrent `updateOne({ id, balance: { $gte: n } }, …)` that
+  The query is a compare-and-set in every mode: of two concurrent `updateOne({ id, balance: q.gte(n) }, …)` that
   both read the row as matching, only one applies, so `modifiedCount` is the verdict.
 - **`{ touch: false }` leaves `updatedAt` as stored** on a query-level write: in the options of `updateOne` /
   `updateMany` / `updateById`, or `.set(update, { touch: false })` on a filter chain. Bookkeeping that is no edit — a
@@ -99,6 +99,9 @@ this is the full contract behind them.
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
   sort. One list of plain values or ids per index, never `unique`, and no list of embedded documents. Each element is an
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
+- **A list field is asked with `q.has(value)`, or the plain value**, and `q.not({ tags: q.has(value) })` finds the rows
+  without it. `q.eq` and `q.ne` compare the whole list: with one value they match no row and every row, which the log
+  and `akan.query.list-equal` name and a removal refuses.
 - **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
   keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
 - **A path to a `Map` of single values takes any key**, dots included. In a `Map` of objects, set a key that has a dot on
@@ -176,7 +179,8 @@ this is the full contract behind them.
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
   There a refused write also fails the rest of the transaction: catch it outside. A row it only read can be written
-  by another request before the save: use `change<Model>`.
+  by another request before the save: use `change<Model>`. Two that cross (a deadlock) end with 503 `databaseConflict`
+  for one, whose function may be run again if it only asked the database; a single write is sent again by itself.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.

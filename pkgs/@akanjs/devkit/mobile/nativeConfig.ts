@@ -73,6 +73,7 @@ export class NativeConfig {
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
   /** What the page asks the user for before the app may go on with it behind others. */
   static readonly #permissionOf: readonly (readonly [NativeBackground, NativePermission])[] = [
+    ["bluetooth", "bluetooth"],
     ["location", "location"],
     ["places", "location"],
     ["recording", "microphone"],
@@ -85,6 +86,7 @@ export class NativeConfig {
     transfer: ["transfers", '`native.background: ["transfers"]`'],
     positions: ["track", '`native.background: ["location"]`'],
     place: ["places", '`native.background: ["places"]`'],
+    device: ["bluetooth-background", '`native.background: ["bluetooth"]`'],
     schedule: ["schedule", '`native.background: ["schedule"]`'],
   };
   static build({
@@ -302,7 +304,8 @@ export class NativeConfig {
         ...(autoplay ? { autoplay: true } : {}),
         ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
-    } satisfies Pick<AkanNativeConfig, "ios" | "android">;
+      ...(target.sounds?.length ? { sounds: target.sounds.map(abs) } : {}),
+    } satisfies Pick<AkanNativeConfig, "ios" | "android" | "sounds">;
   }
 
   static #csp({ name, csp: setting }: AkanNativeTarget, plainOrigins: string[]) {

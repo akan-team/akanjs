@@ -6,20 +6,18 @@ import { DESKTOP_OSES, PLATFORMS } from "../../../core/src/boot.ts";
 import { checkFlags, parseArgs, stringFlag } from "../lib/args.ts";
 import { onStopSignal } from "../lib/launch.ts";
 import { bold, CliError, dim, green, log, red } from "../lib/log.ts";
+import { selftestLog, type SelftestReport } from "../lib/selftest-report.ts";
 import { hostTargets, type TargetPlatform } from "../platforms/index.ts";
 import { BOOLEAN_FLAGS, buildOptionsFromArgs, runFromArgs } from "./build.ts";
 
 export const TEST_USAGE = `akan-native test <${PLATFORMS.join("|")}|all> [--app <dir>] [--mode <mode>] [--skip-web-build] [--timeout <s>] [--device <name>] [--avd <name>] [--sandbox]`;
 
-const MARKER = "AKAN_NATIVE_SELFTEST ";
-/** The report in base64 parts (`AKAN_NATIVE_SELFTEST_PART 1/3 …`): host logs cut long lines (Android ~4 KB). */
-const PART = /AKAN_NATIVE_SELFTEST_PART (\d+)\/(\d+) ([A-Za-z0-9+/=]+)/;
+const printResults = ({ results }: SelftestReport) => {
+  for (const { ok, name, detail } of results)
+    log.info(`${ok ? green("PASS") : red("FAIL")} ${name}${detail ? dim(` — ${detail}`) : ""}`);
+};
 
-interface Report {
-  pass: boolean;
-  platform: string;
-  results: { name: string; ok: boolean; detail?: string }[];
-}
+const passedOf = ({ results }: SelftestReport) => `${results.filter(({ ok }) => ok).length}/${results.length}`;
 
 export async function test(argv: string[]): Promise<number> {
   const args = parseArgs(argv, BOOLEAN_FLAGS);
@@ -38,8 +36,7 @@ export async function test(argv: string[]): Promise<number> {
     if (i > 0) args.flags["skip-web-build"] = true;
     const options = await buildOptionsFromArgs(args, { mode: "development", profile: "debug" }, platform);
     const tail: string[] = [];
-    let report: Report | null = null;
-    const parts = new Map<number, string>();
+    const told = selftestLog(platform);
     let resolveReport!: () => void;
     const reported = new Promise<void>((resolve) => (resolveReport = resolve));
     // --device: a simulator, a connected device's serial or a paired iPhone; --avd: an AVD to start (Android).
@@ -60,31 +57,8 @@ export async function test(argv: string[]): Promise<number> {
       headless: true,
       onBuilt: () => log.step(`self-test on ${platform}`),
       onLine(line) {
-        const part = PART.exec(line);
-        if (part) {
-          parts.set(Number(part[1]), part[3]!);
-          if (parts.size === Number(part[2])) {
-            try {
-              const encoded = [...parts]
-                .sort(([a], [b]) => a - b)
-                .map(([, chunk]) => chunk)
-                .join("");
-              report = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as Report;
-            } catch {
-              tail.push(line);
-            }
-            resolveReport();
-          }
-          return;
-        }
-        const at = line.indexOf(MARKER);
-        if (at >= 0) {
-          try {
-            report = JSON.parse(line.slice(at + MARKER.length)) as Report;
-          } catch {
-            tail.push(line);
-          }
-          resolveReport();
+        if (told.read(line)) {
+          if (told.report()) resolveReport();
           return;
         }
         tail.push(line);
@@ -104,25 +78,24 @@ export async function test(argv: string[]): Promise<number> {
     off();
     void app.stop();
 
-    const r = report as Report | null;
-    if (!r) {
-      log.error(`${platform}: no self-test report (${outcome})`);
-      if (tail.some((line) => line.includes("single-instance: another instance is already running"))) {
-        log.info(
-          `  The app is already running (single-instance handed this launch over). Quit it and run the test again.`,
-        );
-      }
-      for (const line of tail.slice(-20)) log.info(dim(line));
-      summary.push({ platform, ok: false, detail: `no report (${outcome})` });
+    const report = told.report();
+    if (report) {
+      printResults(report);
+      summary.push({ platform, ok: report.pass, detail: passedOf(report) });
       continue;
     }
-    for (const result of r.results) {
+    const ended = outcome === "exited" ? "exited" : "timeout";
+    const known = told.unfinished(ended);
+    printResults(known);
+    log.error(`${platform}: no self-test report (${ended})`);
+    if (tail.some((line) => line.includes("single-instance: another instance is already running"))) {
       log.info(
-        `${result.ok ? green("PASS") : red("FAIL")} ${result.name}${result.detail ? dim(` — ${result.detail}`) : ""}`,
+        `  The app is already running (single-instance handed this launch over). Quit it and run the test again.`,
       );
     }
-    const failed = r.results.filter((x) => !x.ok).length;
-    summary.push({ platform, ok: r.pass, detail: `${r.results.length - failed}/${r.results.length}` });
+    for (const line of tail.slice(-20)) log.info(dim(line));
+    const reached = known.results.length > 0 ? `, ${passedOf(known)} of the checks it came to` : "";
+    summary.push({ platform, ok: false, detail: `no report (${ended})${reached}` });
   }
 
   console.info("");

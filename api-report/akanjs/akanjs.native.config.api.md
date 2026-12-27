@@ -204,6 +204,7 @@ export interface AkanNativeConfig {
         debugAppNameSuffix?: string;
         googleServices?: string;
     };
+    sounds?: string[];
     push?: {
         android?: {
             channel?: {
@@ -218,6 +219,7 @@ export interface AkanNativeConfig {
         };
         ios?: {
             senderPhoto?: boolean;
+            pictures?: boolean;
         };
     };
     keyboard?: {
@@ -287,7 +289,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type AppBackgroundName = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 /** @internal */
 export interface AppBackgroundSettings {

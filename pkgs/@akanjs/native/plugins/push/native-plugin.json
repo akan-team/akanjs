@@ -2,6 +2,7 @@
   "id": "push",
   "apiVersion": 1,
   "methods": ["checkPermission", "requestPermission", "register", "unregister", "setForegroundPresentation", "connect"],
+  "optional": ["connect", "listen:revoked"],
   "events": ["token", "received", "action", "revoked"],
   "codegen": true,
   "web": null,

@@ -1,0 +1,284 @@
+{
+  "//": "Run over ios/KeptValues.swift, ios/KeptReports.swift and their Kotlin twins in android/. A step is what happens, then what comes of it. Values: how many wait and how many were dropped. Reports: each step begins with the time in ms.",
+  "values": [
+    {
+      "name": "what was given leaves once it was taken",
+      "most": 1000,
+      "steps": [
+        ["add 10 0 AA==", "1 lost 0"],
+        ["add 20 1 AQ==", "2 lost 0"],
+        ["give 500", "10,0,AA== 20,1,AQ==", "2 lost 0"],
+        ["add 30 0 Ag==", "3 lost 0"],
+        ["refused", "3 lost 0"],
+        ["give 2", "10,0,AA== 20,1,AQ==", "3 lost 0"],
+        ["taken", "true", "1 lost 0"],
+        ["again", "1 lost 0"],
+        ["give 2", "30,0,Ag==", "1 lost 0"],
+        ["taken", "true", "0 lost 0"],
+        ["give 2", "-", "0 lost 0"],
+        ["taken", "true", "0 lost 0"]
+      ]
+    },
+    {
+      "name": "a full file drops its oldest and counts them, also over a new start",
+      "most": 60,
+      "steps": [
+        ["add 10 0 AA==", "1 lost 0"],
+        ["add 11 0 AA==", "2 lost 0"],
+        ["add 12 0 AA==", "3 lost 0"],
+        ["add 13 0 AA==", "4 lost 0"],
+        ["add 14 0 AA==", "5 lost 0"],
+        ["add 15 0 AA==", "6 lost 0"],
+        ["add 16 0 AA==", "5 lost 2"],
+        ["again", "5 lost 2"],
+        ["add 17 0 AA==", "5 lost 3"],
+        ["give 500", "13,0,AA== 14,0,AA== 15,0,AA== 16,0,AA== 17,0,AA==", "5 lost 3"],
+        ["taken", "true", "0 lost 0"],
+        ["again", "0 lost 0"]
+      ]
+    },
+    {
+      "name": "what is on its way stays in a full file",
+      "most": 60,
+      "steps": [
+        ["add 10 0 AA==", "1 lost 0"],
+        ["add 11 0 AA==", "2 lost 0"],
+        ["add 12 0 AA==", "3 lost 0"],
+        ["add 13 0 AA==", "4 lost 0"],
+        ["add 14 0 AA==", "5 lost 0"],
+        ["add 15 0 AA==", "6 lost 0"],
+        ["give 2", "10,0,AA== 11,0,AA==", "6 lost 0"],
+        ["add 16 0 AA==", "5 lost 2"],
+        ["taken", "true", "3 lost 2"],
+        ["give 500", "14,0,AA== 15,0,AA== 16,0,AA==", "3 lost 2"],
+        ["refused", "3 lost 2"]
+      ]
+    },
+    {
+      "name": "a line that was cut short is dropped, and the next one is whole",
+      "most": 1000,
+      "steps": [
+        ["add 10 0 AA==", "1 lost 0"],
+        ["cut", "1 lost 0"],
+        ["add 20 0 AQ==", "2 lost 0"],
+        ["give 500", "10,0,AA== 20,0,AQ==", "2 lost 0"],
+        ["clear", "0 lost 0"],
+        ["taken", "true", "0 lost 0"],
+        ["again", "0 lost 0"]
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "name": "a device that comes, sends and leaves",
+      "handler": true,
+      "steps": [
+        ["0 up", "wake 5000"],
+        ["1000 value AA==", "wake 4000"],
+        ["5000 look", "rest", "give up 1000,0,AA== lost 0"],
+        ["6000 took"],
+        ["17000 value AQ==", "wake 10000"],
+        ["18000 down", "rest", "give down 17000,0,AQ== lost 0"],
+        ["19000 took"]
+      ]
+    },
+    {
+      "name": "a steady stream goes on once a minute",
+      "handler": true,
+      "steps": [
+        ["0 up", "wake 5000"],
+        ["5000 look", "rest", "give up - lost 0"],
+        ["5500 took"],
+        ["9000 value AA==", "wake 10000"],
+        ["18000 value AA==", "wake 10000"],
+        ["27000 value AA==", "wake 10000"],
+        ["36000 value AA==", "wake 10000"],
+        ["45000 value AA==", "wake 10000"],
+        ["54000 value AA==", "wake 10000"],
+        ["63000 value AA==", "wake 2000"],
+        [
+          "65000 look",
+          "rest",
+          "give up 9000,0,AA== 18000,0,AA== 27000,0,AA== 36000,0,AA== 45000,0,AA== 54000,0,AA== 63000,0,AA== lost 0"
+        ],
+        ["66000 took"]
+      ]
+    },
+    {
+      "name": "what comes while a report is on its way waits for the next",
+      "handler": true,
+      "steps": [
+        ["0 up", "wake 5000"],
+        ["5000 look", "rest", "give up - lost 0"],
+        ["6000 value AA=="],
+        ["7000 took", "wake 9000"],
+        ["16000 look", "rest", "give up 6000,0,AA== lost 0"],
+        ["17000 took"]
+      ]
+    },
+    {
+      "name": "a report that failed comes again, each time later",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["5000 look", "rest", "give down 0,0,AA== lost 0"],
+        ["6000 failed", "wake 59000"],
+        ["10000 value AQ==", "wake 55000"],
+        ["65000 look", "rest", "give down 0,0,AA== 10000,0,AQ== lost 0"],
+        ["66000 failed", "wake 119000"],
+        ["185000 look", "rest", "give down 0,0,AA== 10000,0,AQ== lost 0"],
+        ["186000 took"]
+      ]
+    },
+    {
+      "name": "without a handler everything waits for a page, which hears of each once",
+      "handler": false,
+      "steps": [
+        ["0 up", "wake 5000"],
+        ["1000 value AA==", "wake 4000"],
+        ["5000 look", "rest"],
+        ["6000 value AQ==", "wake 10000"],
+        ["16000 look", "rest"],
+        ["20000 watch", "show up 1000,0,AA== 6000,0,AQ== lost 0"],
+        ["21000 value Ag==", "show up 21000,0,Ag== lost 0"],
+        ["22000 down", "show down - lost 0"],
+        ["23000 hide"],
+        ["24000 value AA==", "wake 52000"],
+        ["25000 watch", "show down 24000,0,AA== lost 0", "rest"],
+        ["26000 watch", "show down - lost 0"]
+      ]
+    },
+    {
+      "name": "a page that comes while the handler has a report hears the rest after it",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["5000 look", "rest", "give down 0,0,AA== lost 0"],
+        ["6000 watch"],
+        ["7000 value AQ=="],
+        ["8000 took", "show down 7000,0,AQ== lost 0"],
+        ["9000 value Ag==", "show down 9000,0,Ag== lost 0"]
+      ]
+    },
+    {
+      "name": "a page that comes while the handler has a report hears what that one did not take",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["5000 look", "rest", "give down 0,0,AA== lost 0"],
+        ["6000 watch"],
+        ["7000 failed", "show down 0,0,AA== lost 0"]
+      ]
+    },
+    {
+      "name": "asked before a sign-out, it says how many nobody took, and forgets them after it",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["1000 left", "rest", "give down 0,0,AA== lost 0"],
+        ["2000 failed", "left 1", "wake 59000"],
+        ["3000 left", "rest", "give down 0,0,AA== lost 0"],
+        ["4000 took", "left 0"],
+        ["5000 left", "left 0"],
+        ["6000 value AQ==", "wake 57000"],
+        ["6500 forget", "rest"],
+        ["7000 look"],
+        ["8000 watch", "show down - lost 0"]
+      ]
+    },
+    {
+      "name": "asked while a report is on its way, it tells what came since as well",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["5000 look", "rest", "give down 0,0,AA== lost 0"],
+        ["6000 value AQ=="],
+        ["7000 left"],
+        ["8000 took", "give down 6000,0,AQ== lost 0"],
+        ["9000 value Ag=="],
+        ["10000 took", "left 0", "wake 58000"]
+      ]
+    },
+    {
+      "name": "asked while a page listens, there is nothing left",
+      "handler": true,
+      "steps": [
+        ["0 watch", "show down - lost 0"],
+        ["1000 value AA==", "show down 1000,0,AA== lost 0"],
+        ["2000 left", "left 0"]
+      ]
+    },
+    {
+      "name": "signed out while the handler has a report",
+      "handler": true,
+      "steps": [
+        ["0 up", "wake 5000"],
+        ["1000 value AA==", "wake 4000"],
+        ["5000 look", "rest", "give up 1000,0,AA== lost 0"],
+        ["6000 value AQ=="],
+        ["7000 forget"],
+        ["8000 took"],
+        ["9000 look"]
+      ]
+    },
+    {
+      "name": "more than one report holds goes on at once",
+      "handler": true,
+      "steps": [
+        ["0 values 600", "wake 5000"],
+        ["5000 look", "rest", "give down 0,0,AA== 1… 500"],
+        ["6000 took", "give down 500,0,AA==… 100"],
+        ["7000 took"],
+        ["8000 values 600", "wake 58000"],
+        ["9000 watch", "show down 8000,0,AA=… 500", "show down 8500,0,AA=… 100", "rest"]
+      ]
+    },
+    {
+      "name": "a device at the edge of its reach comes and goes",
+      "handler": true,
+      "steps": [
+        ["0 up", "wake 5000"],
+        ["2000 down", "rest", "give down - lost 0"],
+        ["3000 took"],
+        ["4000 up", "wake 10000"],
+        ["5000 down", "wake 7000"],
+        ["6000 up", "wake 10000"],
+        ["16000 look", "rest", "give up - lost 0"],
+        ["17000 took"],
+        ["18000 down", "wake 18000"],
+        ["19000 up", "wake 57000"],
+        ["76000 look", "rest", "give up - lost 0"],
+        ["77000 took"],
+        ["78000 down", "wake 8000"]
+      ]
+    },
+    {
+      "name": "a device that sends four times a minute is told twice in it",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["5000 look", "rest", "give down 0,0,AA== lost 0"],
+        ["5500 took"],
+        ["15000 value AA==", "wake 10000"],
+        ["25000 look", "rest", "give down 15000,0,AA== lost 0"],
+        ["25500 took"],
+        ["30000 value AA==", "wake 55000"],
+        ["45000 value AA==", "wake 40000"],
+        ["60000 value AA==", "wake 25000"],
+        ["75000 value AA==", "wake 10000"],
+        ["85000 look", "rest", "give down 30000,0,AA== 45000,0,AA== 60000,0,AA== 75000,0,AA== lost 0"]
+      ]
+    },
+    {
+      "name": "what waited when the app ended goes on after its next start",
+      "handler": true,
+      "steps": [
+        ["0 value AA==", "wake 5000"],
+        ["100000 again", "wake 5000"],
+        ["105000 look", "rest", "give down 0,0,AA== lost 0"],
+        ["106000 took"],
+        ["107000 again"]
+      ]
+    }
+  ]
+}

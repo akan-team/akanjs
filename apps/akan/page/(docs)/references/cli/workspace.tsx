@@ -236,6 +236,21 @@ export default page()
         }),
       },
       {
+        name: "akan.query.list-equal",
+        href: "/cheatsheet/performance/query",
+        desc: l.trans({
+          en: "A warning where a filter of a changed file compares an array field with one value, with the condition to write.",
+          ko: "바꾼 파일의 필터가 배열 field를 값 하나와 비교하면 경고하고, 대신 쓸 조건을 알려 줍니다.",
+        }),
+      },
+      {
+        name: "akan.form.unchosen-date",
+        desc: l.trans({
+          en: "A warning where a new form saves a required date that no form shows and no code sets.",
+          ko: "새 폼이 저장하는 필수 날짜를 어느 폼도 보여 주지 않고 어느 코드도 정하지 않으면 경고합니다.",
+        }),
+      },
+      {
         name: "akan.endpoint.old-build",
         desc: l.trans({
           en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",

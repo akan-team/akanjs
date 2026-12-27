@@ -15,6 +15,7 @@ import {
   resolveAkanRscPatchDecision,
 } from "../shared/routeState";
 import { akanHeadSnapshotKey, createAkanLocaleAlternateHeadSnapshot, mergeAkanHeadSnapshots } from "./head";
+import { HeadCode } from "./headCode";
 import { RouteElementComposer } from "./routeElementComposer";
 import { RouteTreeBuilder } from "./routeTreeBuilder";
 import { resolveAkanRscHeadSafePatchDecision } from "./rscWorkerCache";
@@ -28,7 +29,9 @@ type FrameChange = "params-changed" | "search-changed" | "layouts-changed" | "pa
 export interface RouteHeadSnapshots {
   layouts: AkanHeadSnapshotV1;
   layoutsKey: string;
+  layoutsCode?: ReactNode;
   page: AkanHeadSnapshotV1;
+  pageCode?: ReactNode;
 }
 
 export interface ResolvedRouteHead {
@@ -152,7 +155,8 @@ export class RscPatchPlanner {
       pageConfig,
       routeHeadMounted,
       frameChange,
-      headSnapshot: snapshots?.page,
+      //? A patch brings the page's head in a header, which has no place for a script or a style of its own.
+      headSnapshot: snapshots?.pageCode ? undefined : snapshots?.page,
       layoutsHeadChanged: !!snapshots && snapshots.layoutsKey !== routeHeadKey,
     });
     if (decision.reason === "head-too-large") this.#warnHeadTooLarge(url, match.pathRoute.path);
@@ -168,20 +172,22 @@ export class RscPatchPlanner {
     );
   }
 
-  //? Taken from any head that is plain title, meta and link, so every page it renders can be the one a patch leaves from, not only the opted-in pages a patch lands on. The layouts' part stays on the client
+  //? Taken from any head of plain title, meta, link, script and style, so every page it renders can be the one a patch leaves from, not only the opted-in pages a patch lands on. The layouts' part stays on the client
   //? under the layouts a patch keeps, so a patch's header carries only the page's part and its locale alternates.
   #snapshotsOf(url: URL, { head, layouts, page }: RouteHeadLayers): RouteHeadSnapshots | undefined {
-    const layoutsSnapshot = RouteHead.snapshotOf(RouteHead.mergePage(layouts, undefined));
-    const pageSnapshot = RouteHead.snapshotOf(page);
-    if (!layoutsSnapshot || !pageSnapshot) return undefined;
+    const above = HeadCode.split(RouteHead.mergePage(layouts, undefined));
+    const own = HeadCode.split(page);
+    if (!above || !own) return undefined;
     const defaults = RouteHead.lacksTitle(head) ? RouteHead.snapshotOf(this.#props.defaultHead()) : undefined;
     const alternates = RouteHead.namesAlternates(page)
       ? undefined
       : createAkanLocaleAlternateHeadSnapshot(this.#props.localeAlternatesOf(url));
     return {
-      layouts: layoutsSnapshot,
-      layoutsKey: akanHeadSnapshotKey(layoutsSnapshot),
-      page: mergeAkanHeadSnapshots(defaults, pageSnapshot, alternates) ?? pageSnapshot,
+      layouts: above.snapshot,
+      layoutsKey: akanHeadSnapshotKey(above.snapshot, above.code?.compared),
+      layoutsCode: above.code?.node,
+      page: mergeAkanHeadSnapshots(defaults, own.snapshot, alternates) ?? own.snapshot,
+      pageCode: own.code?.node,
     };
   }
 

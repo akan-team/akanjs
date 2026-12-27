@@ -3,6 +3,7 @@ import { Logger } from "akanjs/common";
 import { createDocumentId, DatabaseRegistry, sanitizeJson } from "akanjs/document";
 import {
   type DatabaseAdaptor,
+  DatabaseUnavailableError,
   descriptorHash,
   type PrunedIndex,
   RawDocumentTable,
@@ -678,10 +679,12 @@ export class MigrationRunner {
 
   //* 40001 is Postgres's serialization_failure: the app wrote to a row after the run's transaction began.
   static #outpaced(error: unknown, id: string) {
-    if ((error as { code?: unknown } | null)?.code !== "40001") return error;
+    if (!DatabaseUnavailableError.is(error, "databaseConflict")) return error;
+    const { cause } = error;
+    if ((cause as { code?: unknown } | null)?.code !== "40001") return error;
     return new MigrationError(
       "failed",
-      `${id} changed nothing: the app wrote to a row before the migration reached it (${MigrationError.messageOf(error)}). Apply it while nothing writes to the table, or declare .config({ transaction: false }) to commit batch by batch`,
+      `${id} changed nothing: the app wrote to a row before the migration reached it (${MigrationError.messageOf(cause)}). Apply it while nothing writes to the table, or declare .config({ transaction: false }) to commit batch by batch`,
       { cause: error },
     );
   }
