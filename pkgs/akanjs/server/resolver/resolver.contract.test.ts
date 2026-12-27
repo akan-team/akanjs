@@ -36,6 +36,7 @@ import { Public } from "../../signal/guards";
 import { type Internal, internal } from "../../signal/internal";
 import { CallerAccount, type MachineIdentity, Ws } from "../../signal/internalArg";
 import { Logging } from "../../signal/middleware";
+import { ReturnResolver } from "../../signal/returnResolver";
 import { FetchSerializer } from "../../signal/serializer";
 import { serverSignal } from "../../signal/serverSignal";
 import type { SignalContext } from "../../signal/signalContext";
@@ -2232,6 +2233,39 @@ describe("SignalResolver declaration contracts", () => {
       expect(peeked).toEqual([]);
       expect(earlier).toMatchObject({ replayed: false });
     } finally {
+      SignalResolver.setLocalPublish(() => undefined, websocket.instance);
+    }
+  });
+
+  test("what is published to a room nobody can hear is not read, and what somebody may still ask for is", async () => {
+    const { registry, websocket } = withFakeWebsocket();
+    const live = getDefaultLiveRegistry();
+    const published: string[] = [];
+    const sentAcross = () =>
+      websocket.instance.calls.filter((call: { method: string }) => call.method === "publish").length;
+    const resolving = spyOn(ReturnResolver, "resolveReturn");
+    const Signal = SignalResolver.resolveServerSignal(ServerResolverTestServerSignal, { registry, live });
+    const signal = new Signal() as unknown as { roomFeed: (roomId: string, data: unknown) => Promise<void> };
+    const item = { id: validId, title: "Alpha", category: "news", createdAt: new Date(0), updatedAt: new Date(0) };
+    const readsOf = async (replay: RoomReplay | null, data: unknown = item) => {
+      SignalResolver.setLocalPublish((roomId) => void published.push(roomId), websocket.instance, undefined, replay);
+      resolving.mockClear();
+      await signal.roomFeed(validId, data);
+      return resolving.mock.calls.length;
+    };
+    try {
+      const replay = new RoomReplay({ vouches: true });
+      expect(await readsOf(replay)).toBe(0);
+      expect([published.length, sentAcross()]).toEqual([0, 0]);
+      await expect(readsOf(replay, null)).rejects.toThrow("published null, but its return is not nullable");
+
+      replay.watch(`roomFeed-${validId}`);
+      expect(await readsOf(replay)).toBeGreaterThan(0);
+      expect(await readsOf(new RoomReplay({ vouches: false }))).toBeGreaterThan(0);
+      expect(await readsOf(null)).toBeGreaterThan(0);
+      expect([published.length, sentAcross()]).toEqual([3, 3]);
+    } finally {
+      resolving.mockRestore();
       SignalResolver.setLocalPublish(() => undefined, websocket.instance);
     }
   });

@@ -64,6 +64,32 @@ describe("RoomReplay", () => {
     expect(replay.cursor("room")?.epoch).not.toBe(before?.epoch);
   });
 
+  test("a publish reaches a room somebody is in or left lately, and any room of a process that cannot tell", () => {
+    const inside = new Set<string>();
+    const replay = new RoomReplay({ vouches: true, retainMs: 1_000, subscribed: (roomId) => inside.has(roomId) });
+    expect(replay.reaches("room", 0)).toBe(false);
+    replay.watch("room", 0);
+    expect(replay.reaches("room", 500)).toBe(true);
+    inside.add("room");
+    expect(replay.reaches("room", 9_000)).toBe(true);
+    inside.delete("room");
+    replay.left("room", 9_000);
+    expect(replay.reaches("room", 10_000)).toBe(true);
+    expect(replay.reaches("room", 10_001)).toBe(false);
+    expect(new RoomReplay({ vouches: false }).reaches("room", 0)).toBe(true);
+  });
+
+  test("a publish left out ends the room's numbering, so a socket that comes back is told of a gap", () => {
+    const replay = new RoomReplay({ vouches: true, retainMs: 1_000 });
+    replay.watch("room", 0);
+    const before = replay.cursor("room");
+    if (!before) throw new Error("watched room has no cursor");
+    replay.left("room", 0);
+    expect(replay.reaches("room", 2_000)).toBe(false);
+    replay.watch("room", 2_001);
+    expect(replay.since("room", before)).toBeNull();
+  });
+
   test("counts a room's retention from its last subscriber leaving, however long it sat quiet before", () => {
     const replay = new RoomReplay({ vouches: true, retainMs: 1_000 });
     replay.watch("room", 0);

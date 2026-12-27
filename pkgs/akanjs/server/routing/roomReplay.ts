@@ -79,6 +79,18 @@ export class RoomReplay {
     return this.#bytes;
   }
 
+  /**
+   * Whether a publish to the room can reach anyone: a socket subscribed now, or one that comes back for what it missed.
+   * Where it cannot, the publish is left out, so the room's numbering ends here. True where this process cannot tell.
+   */
+  reaches(roomId: string, now = performance.now()): boolean {
+    if (!this.vouches || this.#subscribed(roomId)) return true;
+    const room = this.#rooms.get(roomId);
+    if (room && now - room.watchedAt <= this.#retainMs) return true;
+    this.#drop(roomId);
+    return false;
+  }
+
   /** A socket subscribed here: the room is numbered from now on, and for `retainMs` after its last subscriber left. */
   watch(roomId: string, now = performance.now()) {
     const room = this.#rooms.get(roomId);
