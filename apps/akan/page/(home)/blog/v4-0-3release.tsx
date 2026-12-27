@@ -144,6 +144,17 @@ const breaking: BreakingRow[] = [
     },
   },
   {
+    name: { en: "A required date in a new form", ko: "새 폼의 필수 날짜" },
+    change: {
+      en: "A date nobody chose was shown and saved as the end of 1969. Now the field starts empty, and the form waits for it.",
+      ko: "고르지 않은 날짜가 1969년 말로 보이고 그대로 저장됐습니다. 이제 빈 칸으로 시작하고, 고를 때까지 폼을 저장할 수 없습니다.",
+    },
+    action: {
+      en: "Where no field shows the date, give it a default or declare it optional.",
+      ko: "화면에 필드가 없는 날짜에는 기본값을 주거나 optional로 선언합니다.",
+    },
+  },
+  {
     name: { en: "A filter with $gte or $in", ko: "$gte나 $in을 쓴 필터" },
     change: {
       en: "On a field inside a value object such a MongoDB operator found no row. Now it fails and names the right one.",
