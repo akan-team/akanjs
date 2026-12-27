@@ -8,6 +8,7 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { PLANNED_PER_RUN } from "./driver/postgres";
+import type { EmptyFields, SortedRead } from "./EmptyFields";
 import { FilterParts } from "./FilterParts";
 import type { SortTerms } from "./IndexOrder";
 import type { LeadingNulls } from "./LeadingNulls";
@@ -35,6 +36,7 @@ export interface QueryScopeOptions {
   leadingNulls?: LeadingNulls | null;
   listRoutes?: ListRoutes | null;
   wholeRead?: WholeRead | null;
+  emptyFields?: EmptyFields | null;
 }
 
 interface ReadScope extends DocumentScopeOptions {
@@ -42,6 +44,10 @@ interface ReadScope extends DocumentScopeOptions {
   isWhole?: boolean;
   /** Where the side tables of list fields found the matches. */
   found?: FoundMatches | null;
+  /** Absent for a read of every match in any order. */
+  page?: SortedRead;
+  /** Fields the statement itself holds to one value beside the filter. */
+  valued?: string[];
 }
 
 export class QueryScope {
@@ -60,6 +66,7 @@ export class QueryScope {
   readonly #leadingNulls: LeadingNulls | null;
   readonly #listRoutes: ListRoutes | null;
   readonly #wholeRead: WholeRead | null;
+  readonly #emptyFields: EmptyFields | null;
   readonly #ways = new ListWays();
 
   constructor({
@@ -69,6 +76,7 @@ export class QueryScope {
     leadingNulls = null,
     listRoutes = null,
     wholeRead = null,
+    emptyFields = null,
   }: QueryScopeOptions) {
     this.#table = table;
     this.#compiler = compiler;
@@ -76,6 +84,7 @@ export class QueryScope {
     this.#leadingNulls = leadingNulls;
     this.#listRoutes = listRoutes;
     this.#wholeRead = wholeRead;
+    this.#emptyFields = emptyFields;
   }
 
   /** Whether a text search is all the filter asks. */
@@ -89,9 +98,12 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
+    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, {
+      ...options,
+      page: options.sample ? undefined : QueryScope.pageOf(options.sort, limitValue && limitValue + skipValue),
+    });
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
     const page = this.#page(limitValue, skipValue);
     const time = options.sample || joins.length ? null : QueryScope.#timeOf(options.sort);
@@ -129,6 +141,10 @@ export class QueryScope {
     };
   }
 
+  static pageOf(sort: SortOption, rows: number): SortedRead {
+    return { sort: QueryCompiler.termsOf(QueryScope.#keysOf(sort)), rows };
+  }
+
   sortOf(sort: SortOption): Record<string, 1 | -1> {
     return QueryScope.#keysOf(sort);
   }
@@ -155,7 +171,12 @@ export class QueryScope {
   }
 
   liveFilter(query: DocumentQuery): SqlFrag {
-    return this.#filterOf(query);
+    return this.#filterOf(query, { unindexed: this.passedOver(query) });
+  }
+
+  /** The fields whose emptiness is left to be tested on the rows another index gives. */
+  passedOver(query: DocumentQuery | undefined, { withRemoved = false, page, valued }: ReadScope = {}) {
+    return this.#emptyFields?.passedOver(query, { isLive: !withRemoved, page, valued });
   }
 
   /** The rows among `ids` that match, read by their ids: SQLite expects few of any index it was told nothing of. */
@@ -178,7 +199,7 @@ export class QueryScope {
     if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
     const keys = QueryScope.#keysOf(options.sort);
     const routes =
-      this.#listRoutes?.of(query, keys) ??
+      this.#listRoutes?.of(query, keys, () => this.passedOver(query)) ??
       (this.#dialect.name === "postgres" ? this.#listRoutes?.unserved(query, keys) : null);
     if (!routes) return null;
     const page = this.#page(limit, skip);
@@ -221,7 +242,9 @@ export class QueryScope {
         },
       });
     }
-    const contested = QueryScope.#pathsOf(routes);
+    const sorted = QueryScope.pageOf(options.sort, limit && limit + skip);
+    const passedOver = this.#emptyFields?.passedOver(query, { isLive: true, page: sorted, isFound: true });
+    const contested = QueryScope.#pathsOf(routes).union(passedOver ?? new Set<string>());
     return new ListRace({
       ...race(terms),
       walk: ({ paths, known }) => {
@@ -368,10 +391,11 @@ export class QueryScope {
   safeQuery(
     query: DocumentQuery | undefined,
     operation: string,
-    { withRemoved = false, isWhole = false, found }: ReadScope,
+    { withRemoved = false, isWhole = false, found, ...read }: ReadScope,
   ) {
+    const unindexed = this.passedOver(query, { withRemoved, ...read });
     if (withRemoved) {
-      const compiled = this.#compiler.compile(query ?? {});
+      const compiled = this.#compiler.compile(query ?? {}, { unindexed });
       // The search mirror drops a row when it is removed, so the join would silently leave every removed row out.
       if (compiled.joins.length)
         throw new DocumentStoreError("invalidQuery", `q.search() cannot see removed rows on "${this.#table}"`);
@@ -383,7 +407,9 @@ export class QueryScope {
         "invalidQuery",
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
-    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
+    const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}), {
+      unindexed,
+    });
     if (compiled.joins.length)
       return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };
     if (!found) return compiled;

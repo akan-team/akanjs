@@ -2236,6 +2236,8 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     indexesBuilt(table: string): Promise<void>;
     rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
+    /** @internal */
+    countedIndexesOf(table: string): readonly CountedIndex[];
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
     searchLayout(ref: string): string;
@@ -2344,6 +2346,7 @@ export interface StatementPlanner {
     leadsIndex?(table: string, path: string): boolean;
     holdsFields?(table: string, paths: readonly string[]): boolean;
     partialIndexes?(table: string): Promise<ReadonlySet<string>>;
+    emptyLeads?(table: string, least: number): ReadonlyMap<string, string>;
 }
 
 /** @internal */
@@ -2934,6 +2937,19 @@ interface ConcurrentIndexBuild {
 
 declare const ConsoleLogger_base: import("..").AdaptorCls<{}, {}>;
 
+interface CountedIndex {
+    name: string;
+    columns: string[];
+    order: string[];
+    isLed: boolean;
+    where: null | string;
+    rows: number;
+    empty: number;
+    matches: number[];
+    told: number[];
+    walk: number;
+}
+
 interface CreateIndexProps {
     name: string;
     table: string;
@@ -2972,6 +2988,7 @@ interface DocumentDatabaseOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     indexesBuilt?(table: string): Promise<void>;
     liveShareOf?(table: string): number | undefined;
+    countedIndexesOf?(table: string): readonly CountedIndex[];
     preparing?<T>(run: () => Promise<T>): Promise<T>;
     hasTable?(table: string): Promise<boolean>;
     schemaName?(): string;

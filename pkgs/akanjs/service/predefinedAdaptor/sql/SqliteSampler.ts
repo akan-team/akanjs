@@ -27,6 +27,8 @@ export interface IndexFigures extends SqliteIndex {
   entries: number;
   /** How many entries share a value of the first column, of the first two, and so on; after `removedAt` where that leads. */
   matches: number[];
+  /** How many of the live entries have no value in the first of those columns, null where nothing tells. */
+  empty: number | null;
 }
 
 interface KeyedIndex {
@@ -39,6 +41,8 @@ interface TableCount {
   live: number | null;
   /** By the `WHERE` of an index that holds only some rows. */
   held: Map<string, number>;
+  /** By the condition for an empty first column, of a table counted by a sample. */
+  empty: Map<string, number>;
   /** Where in the table the probes found rows. */
   places: number[];
 }
@@ -68,15 +72,18 @@ export class SqliteSampler {
 
   async figuresOf(table: string): Promise<TableFigures> {
     const { keyed, unread, isSoft } = await this.#read((db) => SqliteSampler.#shapeOf(db, table));
-    const count = await this.#countOf(table, isSoft, [
-      ...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : []))),
-    ]);
+    const count = await this.#countOf(
+      table,
+      isSoft,
+      [...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : [])))],
+      [...new Set(keyed.flatMap(({ index, key }) => SqliteSampler.#emptyOf(index, key) ?? []))],
+    );
     const indexes: IndexFigures[] = [];
     if (count.rows) for (const { index, key } of keyed) indexes.push(await this.#figuresOfIndex(index, key, count));
     return { table, rows: count.rows, live: count.live, indexes, unread };
   }
 
-  async #countOf(table: string, isSoft: boolean, wheres: string[]): Promise<TableCount> {
+  async #countOf(table: string, isSoft: boolean, wheres: string[], empties: string[]): Promise<TableCount> {
     const name = quoteIdent(table);
     const tests = [...(isSoft ? [`"removedAt" IS NULL`] : []), ...wheres];
     const { isLarge, first, last } = await this.#read((db) => ({
@@ -85,11 +92,18 @@ export class SqliteSampler {
       last: Number(SqliteSampler.#values(db, `SELECT max(rowid) FROM ${name}`)[0]?.[0]),
     }));
     const { rows, passed, places } = isLarge
-      ? await this.#probe(name, tests, first, last - first + 1)
+      ? await this.#probe(name, [...tests, ...empties], first, last - first + 1)
       : { ...(await this.#countWhole(name, tests)), places: [] };
     const live = isSoft ? (passed[0] ?? 0) : null;
     const held = passed.slice(isSoft ? 1 : 0);
-    return { rows, live, held: new Map(wheres.map((where, idx) => [where, held[idx] ?? 0])), places };
+    const empty = passed.slice(tests.length);
+    return {
+      rows,
+      live,
+      held: new Map(wheres.map((where, idx) => [where, held[idx] ?? 0])),
+      empty: new Map(empty.map((hits, idx) => [empties[idx] ?? "", hits])),
+      places,
+    };
   }
 
   async #countWhole(name: string, tests: string[]) {
@@ -138,10 +152,29 @@ export class SqliteSampler {
     const columns = key.columns.slice(isLed ? 1 : 0);
     const order = key.order.slice(isLed ? 1 : 0);
     const runs = new SqliteRunLengths(columns.length);
-    const { read, isWhole } = await this.#readPieces(index, key, { columns, order }, isLed, runs, count.places);
+    const { read, isWhole, led } = await this.#readPieces(index, key, { columns, order }, isLed, runs, count.places);
     //? Few rows of an index that holds only some are hit by a probe, and none of a rare one.
     const entries = isWhole && !isLed ? read : Math.max(held, read);
-    return { ...index, entries, matches: runs.matchesOf(isWhole ? read : Math.max(live, read)) };
+    const matches = runs.matchesOf(isWhole ? read : Math.max(live, read));
+    return { ...index, entries, matches, empty: led ?? (await this.#emptyIn(index, key, count)) };
+  }
+
+  /** How many entries begin with an empty column, where those go on past the first piece. */
+  async #emptyIn(index: SqliteIndex, key: SqliteIndexKey, { empty, places }: TableCount): Promise<number | null> {
+    const condition = SqliteSampler.#emptyOf(index, key);
+    if (!condition) return null;
+    if (places.length) return Math.max(SqliteSampler.#pieceRows, empty.get(condition) ?? 0);
+    const sql = `SELECT count(*) FROM ${quoteIdent(index.table)} INDEXED BY ${quoteIdent(index.name)} WHERE ${condition}`;
+    return Number((await this.#read((db) => SqliteSampler.#values(db, sql)))[0]?.[0]);
+  }
+
+  static #emptyOf({ table, definition }: SqliteIndex, { columns, where }: SqliteIndexKey): string | null {
+    const isLed = SqliteIndexKey.leadsWithRemoval(table, definition);
+    const lead = columns[isLed ? 1 : 0];
+    if (!lead) return null;
+    return [...(isLed ? [`"removedAt" IS NULL`] : []), ...(where ? [`(${where})`] : []), `${lead} IS NULL`].join(
+      " AND ",
+    );
   }
 
   /** Reads pieces of the index from its start on and, in between, from the values some rows of the table have. */
@@ -154,11 +187,12 @@ export class SqliteSampler {
     places: number[],
   ) {
     const [lead] = columns;
-    if (!lead) return { read: 0, isWhole: false };
+    if (!lead) return { read: 0, isWhole: false, led: 0 };
     const starts = await this.#valuesAt(table, lead, places.slice(0, SqliteSampler.#piecesAtMost));
     const held = [...(isLed ? [`"removedAt" IS NULL`] : []), ...(where ? [`(${where})`] : [])];
     const list = columns.join(", ");
     let read = 0;
+    let led: number | null = null;
     let passed: unknown;
     for (let pieces = 0; pieces < SqliteSampler.#piecesAtMost; pieces++) {
       if (pieces >= SqliteSampler.#piecesAtLeast && runs.isTold) break;
@@ -175,13 +209,17 @@ export class SqliteSampler {
       );
       const isLast = piece.length < SqliteSampler.#pieceRows;
       runs.add(piece, isLast);
-      if (isFirst && isLast) return { read: piece.length, isWhole: true };
+      if (isFirst) {
+        const valued = piece.findIndex(([value]) => value !== null);
+        led = valued < 0 ? (isLast ? piece.length : null) : valued;
+        if (isLast) return { read: piece.length, isWhole: true, led };
+      }
       read = Math.max(read, piece.length);
       if (start !== undefined) continue;
       if (isLast) break;
       passed = piece.at(-1)?.[0];
     }
-    return { read, isWhole: false };
+    return { read, isWhole: false, led };
   }
 
   async #valuesAt(table: string, column: string, places: number[]): Promise<unknown[]> {
