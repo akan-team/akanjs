@@ -43,6 +43,10 @@ export function notificationData(r: NativeRequest): Record<string, unknown> | un
 
 export const pendingStorePath = (ctx: Pick<DesktopContext, "appDataDir">) => join(ctx.appDataDir, "notifications.json");
 
+/** The pictures of the notifications that wait or are shown. On Windows they stay on this PC. */
+export const noticePicturesDir = (ctx: Pick<DesktopContext, "appLocalDataDir">) =>
+  join(ctx.appLocalDataDir, "notification-pictures");
+
 /**
  * What a notify.* op carries besides its own arguments: the app it is for, on Windows with the COM class a click calls,
  * and on Windows and Linux the file the shell keeps the pending notifications in, so they are scheduled again at the
@@ -61,9 +65,9 @@ export const notifyTarget = (
   ...(platform === "darwin" ? {} : { store: pendingStorePath(ctx) }),
 });
 
-type Notifier = Pick<DesktopContext, "app" | "appDataDir" | "shell">;
+type Notifier = Pick<DesktopContext, "app" | "appDataDir" | "appLocalDataDir" | "shell">;
 
-export const notifyShell = (ctx: Notifier, op: string, args: Record<string, unknown> = {}) =>
+export const notifyShell = (ctx: Omit<Notifier, "appLocalDataDir">, op: string, args: Record<string, unknown> = {}) =>
   ctx.shell(op, { ...args, ...notifyTarget(ctx) });
 
 /**
@@ -93,6 +97,7 @@ export async function forgetReminders(
       await notifyShell(ctx, "notify.restore");
     }
     rmSync(store, { force: true });
+    rmSync(noticePicturesDir(ctx), { recursive: true, force: true });
   } catch (error) {
     console.error("[akan-native] cannot forget the reminders of an earlier version", error);
   }

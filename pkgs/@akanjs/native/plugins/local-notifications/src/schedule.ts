@@ -4,7 +4,13 @@
 
 import { invalidArgs } from "../../../packages/core/src/args.ts";
 import { drawnButtons } from "../../../packages/core/src/noticeButtons.ts";
-import type { NotificationButton, NotificationButtons, NotificationData, Repeat } from "./index.ts";
+import type {
+  NotificationButton,
+  NotificationButtons,
+  NotificationData,
+  NotificationPicture,
+  Repeat,
+} from "./index.ts";
 
 export const REPEATS: readonly Repeat[] = ["minute", "hour", "day", "week"];
 
@@ -22,6 +28,9 @@ export interface ScheduledNotification {
   /** Each title in one language. */
   buttons?: NotificationButtons;
   group?: string;
+  /** The page's small copy as a data: address (picture.ts). In a browser any address. */
+  imageUrl?: string;
+  sound?: string;
   data?: NotificationData;
 }
 
@@ -175,6 +184,22 @@ function drawnFrom(buttons: unknown, index: number, language: string): Notificat
   );
 }
 
+//? What a file of `native.sounds` may be called, which on a desktop becomes a part of its path.
+const SOUND = /^[a-z][a-z0-9_]{0,39}$/;
+
+const isSound = (value: unknown): value is string => typeof value === "string" && SOUND.test(value);
+
+const isPicture = (value: unknown): value is NotificationPicture =>
+  value instanceof Blob || (typeof value === "object" && value !== null && "url" in value && isText(value.url));
+
+function pictureFrom(image: unknown, imageUrl: unknown, index: number): NotificationPicture | null {
+  if (image !== undefined && !isPicture(image))
+    throw invalidArgs(`notifications[${index}].image must be a Blob or a file with a url`);
+  if (imageUrl !== undefined && !isText(imageUrl))
+    throw invalidArgs(`notifications[${index}].imageUrl must be the address of a picture`);
+  return image ?? (imageUrl === undefined ? null : { url: imageUrl });
+}
+
 /** For hosts in JS (web, desktop): the arguments normalizeSchedule produced, checked again at the bridge. */
 export function checkScheduled(args: unknown): ScheduledNotification[] {
   const list = (args as { notifications?: unknown } | null | undefined)?.notifications;
@@ -192,6 +217,8 @@ export function checkScheduled(args: unknown): ScheduledNotification[] {
         (n.every === undefined || REPEATS.includes(n.every as Repeat)) &&
         (n.buttons === undefined || areDrawn(n.buttons)) &&
         (n.group === undefined || isText(n.group)) &&
+        (n.imageUrl === undefined || isText(n.imageUrl)) &&
+        (n.sound === undefined || isSound(n.sound)) &&
         (n.data === undefined || isPlainObject(n.data)),
     );
   if (!ok) throw invalidArgs("schedule: expected the notifications normalizeSchedule() produces");
@@ -221,19 +248,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * - at + every: at sets the phase (09:00 for a daily reminder) and must be less than one interval
  *   away, because an iOS repeating trigger cannot start later than its next matching time.
  *   A past at continues the series at its next occurrence.
- * Buttons get their titles in `language`.
+ * Buttons get their titles in `language`. The pictures are still to be read (picture.ts), by the id of their notification.
  */
 export function normalizeSchedule(
   args: unknown,
   now: number,
   language = "",
-): { notifications: ScheduledNotification[] } {
+): { notifications: ScheduledNotification[]; pictures: Map<number, NotificationPicture> } {
   const list = (args as { notifications?: unknown } | null | undefined)?.notifications;
   if (!Array.isArray(list) || list.length === 0) throw invalidArgs("schedule: notifications must be a non-empty array");
   const seen = new Set<number>();
+  const pictures = new Map<number, NotificationPicture>();
   const notifications = list.map((raw, i): ScheduledNotification => {
     if (!isPlainObject(raw)) throw invalidArgs(`notifications[${i}] must be an object`);
-    const { id, title, body, at, every, channelId, buttons, group, data } = raw;
+    const { id, title, body, at, every, channelId, buttons, group, image, imageUrl, sound, data } = raw;
     if (!isInt32(id)) throw invalidArgs(`notifications[${i}].id must be a 32-bit integer`);
     if (seen.has(id)) throw invalidArgs(`notifications[${i}].id ${id} is used twice`);
     seen.add(id);
@@ -246,6 +274,10 @@ export function normalizeSchedule(
       throw invalidArgs(`notifications[${i}].channelId must be a non-empty string`);
     if (group !== undefined && !isText(group))
       throw invalidArgs(`notifications[${i}].group must be a non-empty string`);
+    if (sound !== undefined && !isSound(sound))
+      throw invalidArgs(`notifications[${i}].sound must name a file of native.sounds without its ".wav"`);
+    const picture = pictureFrom(image, imageUrl, i);
+    if (picture) pictures.set(id, picture);
     if (data !== undefined) {
       if (!isPlainObject(data)) throw invalidArgs(`notifications[${i}].data must be a plain JSON object`);
       try {
@@ -281,8 +313,9 @@ export function normalizeSchedule(
     if (channelId) out.channelId = channelId as string;
     if (buttons !== undefined) out.buttons = drawnFrom(buttons, i, language);
     if (group !== undefined) out.group = group;
+    if (sound !== undefined) out.sound = sound;
     if (data) out.data = JSON.parse(JSON.stringify(data)) as NotificationData;
     return out;
   });
-  return { notifications };
+  return { notifications, pictures };
 }

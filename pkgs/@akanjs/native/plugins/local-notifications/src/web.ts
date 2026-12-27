@@ -20,11 +20,17 @@ import { NotificationTimers, systemTimers } from "./timers.ts";
 //   later one only logs the failure when its time comes.
 // - akan-native's macOS WKWebView has window.Notification, but requestPermission() never leaves "default"
 //   (checked), so macOS uses desktop.ts instead.
-// - Buttons: a browser takes them from a service worker's notification only, and none has a group.
+// - Buttons: a browser takes them from a service worker's notification only. None has a group or a sound of the page's,
+//   and only Chrome and Edge show a picture.
 // - Checked in headless Chrome with the permission granted over CDP: schedule, timers, getPending,
 //   getDelivered, cancel, removeAllDelivered. close() did not fire "close" there.
 
 type Emit<T> = (data: T) => void;
+
+/** Chromium's own, which the DOM library does not list. */
+interface PictureOptions extends NotificationOptions {
+  image?: string;
+}
 
 let emitReceived: Emit<NotificationEvent> | null = null;
 let emitAction: Emit<NotificationPress> | null = null;
@@ -36,6 +42,8 @@ const shown = new Map<number, { notification: Notification; info: DeliveredNotif
 function api(): typeof Notification | null {
   return typeof Notification === "function" ? Notification : null;
 }
+
+export const showsPictures = () => "image" in (api()?.prototype ?? {});
 
 function state(): PermissionState {
   const N = api();
@@ -62,7 +70,12 @@ function show(n: ScheduledNotification): void {
   if (N?.permission !== "granted") return; // permission revoked meanwhile
   dismiss(n.id);
   // tag: the browser replaces an open notification with the same id.
-  const notification = new N(n.title, { body: n.body, tag: `akan-native-${n.id}` });
+  const options: PictureOptions = {
+    body: n.body,
+    tag: `akan-native-${n.id}`,
+    ...(n.imageUrl ? { image: n.imageUrl } : {}),
+  };
+  const notification = new N(n.title, options);
   const info: DeliveredNotification = { id: n.id, title: n.title, body: n.body, at: Date.now() };
   if (n.data) info.data = n.data;
   shown.set(n.id, { notification, info });
@@ -103,7 +116,7 @@ export const web = defineWebPlugin<LocalNotificationsApi, LocalNotificationsNati
   methods: {
     async schedule(args) {
       // Normalized by the page wrapper (schedule.ts).
-      const list = checkScheduled(args).map(({ buttons, group, ...shown }) => shown);
+      const list = checkScheduled(args).map(({ buttons, group, sound, ...shown }) => shown);
       const N = api();
       if (!N) throw new AkanNativeError("UNSUPPORTED", "this browser has no Notification API");
       if (N.permission !== "granted")

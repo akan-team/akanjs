@@ -45,6 +45,8 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
         /// LocalNotificationButtons.name
         let category: String?
         let group: String?
+        let picture: String?
+        let sound: String?
     }
 
     init(context: AkanNativePluginContext) {
@@ -143,7 +145,7 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
                 }
                 category = name
             }
-            items.append(Item(id: id, title: title, body: raw["body"] as? String ?? "", at: at, every: every, data: data, category: category, group: raw["group"] as? String))
+            items.append(Item(id: id, title: title, body: raw["body"] as? String ?? "", at: at, every: every, data: data, category: category, group: raw["group"] as? String, picture: raw["imageUrl"] as? String, sound: raw["sound"] as? String))
         }
         let categories = items.compactMap(\.category)
         let requests = items.map(Self.request)
@@ -170,7 +172,9 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
         let content = UNMutableNotificationContent()
         content.title = item.title
         content.body = item.body
-        content.sound = .default
+        let sound = item.sound.flatMap { Bundle.main.url(forResource: $0, withExtension: "wav") }
+        content.sound = sound.map { UNNotificationSound(named: UNNotificationSoundName($0.lastPathComponent)) } ?? .default
+        if let picture = item.picture.flatMap(LocalNotificationPicture.attachment) { content.attachments = [picture] }
         if let category = item.category { content.categoryIdentifier = category }
         if let group = item.group { content.threadIdentifier = group }
         var info: [String: Any] = [marker: 1, atKey: item.at]

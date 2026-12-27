@@ -39,6 +39,7 @@ import org.json.JSONObject
 internal object LocalNotifications {
     const val TAG = "AkanNative"
     const val DEFAULT_CHANNEL = "default"
+    private const val DEFAULT_LABEL = "Notifications"
     const val ACTION_FIRE = "com.akanjs.plugins.localnotifications.FIRE"
     const val ACTION_RESTORE = "com.akanjs.plugins.localnotifications.RESTORE"
     const val EXTRA_ID = "akan-native.ln.id"
@@ -71,6 +72,7 @@ internal object LocalNotifications {
         val clock: Long? = ReminderSeries.clockFor(at, every),
         val group: String? = null,
         val buttons: List<LocalNotificationButtons.Button> = emptyList(),
+        val sound: String? = null,
     ) {
         private fun series(every: String) = ReminderSeries(at, every, clock)
 
@@ -85,6 +87,7 @@ internal object LocalNotifications {
             if (clock != null) put("clock", clock)
             if (channelId != null) put("channelId", channelId)
             if (group != null) put("group", group)
+            if (sound != null) put("sound", sound)
             if (buttons.isNotEmpty()) put("buttons", LocalNotificationButtons.json(buttons))
             if (data != null) put("data", JSONObject(data))
         }
@@ -105,6 +108,7 @@ internal object LocalNotifications {
                     channelId = json.optString("channelId").ifEmpty { null },
                     data = json.optJSONObject("data")?.toString(),
                     group = json.optString("group").ifEmpty { null },
+                    sound = json.optString("sound").ifEmpty { null },
                     buttons = json.optJSONArray("buttons")?.let(LocalNotificationButtons::from).orEmpty(),
                 )
                 return if (json.has("clock")) item.copy(clock = json.getLong("clock")) else item
@@ -124,12 +128,14 @@ internal object LocalNotifications {
 
     // ------------------------------------------------------------ schedule
 
-    fun schedule(context: Context, items: List<Item>) {
+    /** [pictures]: by the id of their notification, as the page sent them. */
+    fun schedule(context: Context, items: List<Item>, pictures: Map<Int, String>) {
         for (item in items) {
             unarm(context, item.id)
+            LocalNotificationPictures.keep(context, item.id, pictures[item.id])
             if (item.every == null && item.at <= System.currentTimeMillis()) {
                 forget(context, item.id)
-                post(context, item)
+                postLast(context, item)
             } else {
                 save(context, item)
                 arm(context, item)
@@ -141,7 +147,14 @@ internal object LocalNotifications {
         for (id in ids) {
             unarm(context, id)
             forget(context, id)
+            LocalNotificationPictures.drop(context, id)
         }
+    }
+
+    /** Shows a one-shot, which needs its picture no more: Android has a copy. */
+    private fun postLast(context: Context, item: Item) {
+        post(context, item)
+        LocalNotificationPictures.drop(context, item.id)
     }
 
     /** An alarm went off: show the item and arm its next occurrence. */
@@ -150,8 +163,12 @@ internal object LocalNotifications {
         val item = runCatching { Item.from(JSONObject(text)) }.getOrNull() ?: return forget(context, id)
         val now = System.currentTimeMillis()
         if (item.at > now + 1000) return arm(context, item) // a stale alarm of an item scheduled again for later
+        val next = item.afterDelivery(now)
+        if (next == null) {
+            postLast(context, item)
+            return forget(context, id)
+        }
         post(context, item)
-        val next = item.afterDelivery(now) ?: return forget(context, id)
         save(context, next)
         arm(context, next)
     }
@@ -163,7 +180,9 @@ internal object LocalNotifications {
      */
     fun restore(context: Context) {
         val now = System.currentTimeMillis()
-        for (item in pending(context)) {
+        val items = pending(context)
+        LocalNotificationPictures.dropAllBut(context, items.map { it.id }.toSet())
+        for (item in items) {
             when {
                 item.every != null -> {
                     val next = item.stillDue(now)
@@ -173,7 +192,7 @@ internal object LocalNotifications {
                 item.at > now -> arm(context, item)
                 else -> {
                     forget(context, item.id)
-                    post(context, item)
+                    postLast(context, item)
                 }
             }
         }
@@ -226,7 +245,17 @@ internal object LocalNotifications {
 
     fun ensureDefaultChannel(manager: NotificationManager) {
         if (manager.getNotificationChannel(DEFAULT_CHANNEL) != null) return
-        manager.createNotificationChannel(NotificationChannel(DEFAULT_CHANNEL, "Notifications", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(DEFAULT_CHANNEL, DEFAULT_LABEL, NotificationManager.IMPORTANCE_DEFAULT))
+    }
+
+    /** The channel the item names, else the one of its sound. One deleted since scheduling would drop the notification silently. */
+    private fun channelFor(context: Context, manager: NotificationManager, item: Item): String {
+        val isThere = { id: String -> manager.getNotificationChannel(id) != null }
+        item.channelId?.takeIf(isThere)?.let { return it }
+        val sounding = item.sound?.let(AkanNativeNotices::soundChannel)
+        // Made only here: the push plugin makes them as the app starts, with the name and the importance the app chose.
+        if (sounding != null && !isThere(sounding)) AkanNativeNotices.createSoundChannels(context, DEFAULT_LABEL, NotificationManager.IMPORTANCE_DEFAULT)
+        return sounding?.takeIf(isThere) ?: DEFAULT_CHANNEL.also { ensureDefaultChannel(manager) }
     }
 
     @Synchronized
@@ -255,8 +284,7 @@ internal object LocalNotifications {
             Log.w(TAG, "local-notifications: notifications are off, ${item.id} not shown")
             return
         }
-        // A channel deleted since scheduling would drop the notification silently.
-        val channel = item.channelId?.takeIf { manager.getNotificationChannel(it) != null } ?: DEFAULT_CHANNEL.also { ensureDefaultChannel(manager) }
+        val channel = channelFor(context, manager, item)
         val postedAt = System.currentTimeMillis()
 
         // Tap: the launcher activity (launchMode singleTask, so a running app gets onNewIntent)
@@ -280,6 +308,7 @@ internal object LocalNotifications {
             .setShowWhen(true)
             .addExtras(extras)
             .apply { if (tap != null) setContentIntent(tap) }
+        LocalNotificationPictures.add(context, builder, item.id)
         if (launch != null) LocalNotificationButtons.add(context, builder, item, launch)
         val group = item.group?.let(AkanNativeNotices::groupKey)
         if (group != null) builder.setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)

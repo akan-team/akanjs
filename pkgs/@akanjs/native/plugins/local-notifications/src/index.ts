@@ -1,7 +1,8 @@
-import { definePlugin, type ListenOptions, type Plugin } from "../../../packages/core/src/index.ts";
+import { definePlugin, type ListenOptions, platform, type Plugin } from "../../../packages/core/src/index.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
+import { withPictures } from "./picture.ts";
 import { checkIds, normalizeSchedule } from "./schedule.ts";
-import { web } from "./web.ts";
+import { showsPictures, web } from "./web.ts";
 
 /** C1 permission states. Android reports "prompt-with-rationale" after one refusal. */
 export type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
@@ -32,6 +33,15 @@ export interface NotificationButton {
 
 export type NotificationButtons = readonly [NotificationButton, NotificationButton?, NotificationButton?];
 
+/** A picture the app holds: its bytes, or a file by its address, such as one of `filePicker`, `camera` or `filesystem`. */
+export type NotificationPicture = Blob | { url: string };
+
+/**
+ * What a notification has besides its texts, by the names a push has them under. `isSupported` answers for each whether
+ * this system shows it; where it does not, the notification comes without.
+ */
+export type NotificationExtra = "buttons" | "group" | "image" | "sound";
+
 export interface NotificationRequest {
   /** 32-bit integer, unique within the app. Scheduling an id again replaces the earlier one. */
   id: number;
@@ -52,7 +62,7 @@ export interface NotificationRequest {
   every?: Repeat;
   /**
    * Android channel (createChannel); an unknown one is INVALID_ARGS there. Default: the plugin's
-   * "default" channel ("Notifications", default importance). Ignored elsewhere.
+   * "default" channel ("Notifications", default importance), or the one of `sound`. Ignored elsewhere.
    */
   channelId?: string;
   /**
@@ -62,6 +72,21 @@ export interface NotificationRequest {
   buttons?: NotificationButtons;
   /** Kept together with the others of this group, pushes too, on phones and macOS. */
   group?: string;
+  /**
+   * Read as `schedule` is called, and kept as a small copy: the notification shows it offline too. One that cannot be read
+   * is left out, and the console says why. Of the browsers, Chrome and Edge show it.
+   */
+  image?: NotificationPicture;
+  /**
+   * A picture by its address, where there is no `image`: a path of the app, or an address that lets the page read it, as
+   * `fetch` does (CORS).
+   */
+  imageUrl?: string;
+  /**
+   * One of the app's `native.sounds`, by its file's name without `.wav`; an app without it plays the usual sound. Android
+   * has a channel for each, and `channelId` comes before it. Windows and browsers play their own sound.
+   */
+  sound?: string;
   /** Windows takes about 2 KB, or 500 bytes with buttons. More is INVALID_ARGS there. */
   data?: NotificationData;
 }
@@ -182,6 +207,27 @@ const actionOf = ({ actionId = "tap", ...press }: NotificationPress): Notificati
   message: { id: press.id, title: press.title, body: press.body, data: press.data ?? {} },
 });
 
+const EVERYWHERE = ["ios", "android", "macos", "windows", "linux"];
+const SHOWN_ON: Record<NotificationExtra, readonly string[]> = {
+  buttons: EVERYWHERE,
+  group: ["ios", "android", "macos"],
+  image: EVERYWHERE,
+  sound: ["ios", "android", "macos", "linux"],
+};
+
+const isExtra = (name: string): name is NotificationExtra => name in SHOWN_ON;
+
+const isShown = (extra: NotificationExtra) =>
+  platform === "web" ? extra === "image" && showsPictures() : SHOWN_ON[extra].includes(platform);
+
+export interface LocalNotifications extends Omit<
+  Plugin<LocalNotificationsApi, LocalNotificationsEvents>,
+  "isSupported"
+> {
+  /** A method of the plugin, or what a notification has besides its texts. */
+  isSupported(name: (keyof LocalNotificationsApi & string) | NotificationExtra): boolean;
+}
+
 /** Runs the check synchronously so a rejected argument never reaches the host. */
 function checked<A, R>(check: (args: unknown) => A, call: (args: A) => Promise<R>): (args: unknown) => Promise<R> {
   return (args) => {
@@ -203,8 +249,10 @@ function checked<A, R>(check: (args: unknown) => A, call: (args: A) => Promise<R
  * the app runs (the web: while the page is open), and so do taps: what came due meanwhile shows at the
  * next launch. A Linux session without a notification server is UNSUPPORTED.
  */
-export const localNotifications: Plugin<LocalNotificationsApi, LocalNotificationsEvents> = Object.freeze({
+export const localNotifications: LocalNotifications = Object.freeze({
   ...raw,
+  isSupported: (name: (keyof LocalNotificationsApi & string) | NotificationExtra) =>
+    isExtra(name) ? raw.isSupported("schedule") && isShown(name) : raw.isSupported(name),
   listen: <E extends keyof LocalNotificationsEvents>(
     event: E,
     listener: (data: LocalNotificationsEvents[E]) => void,
@@ -215,7 +263,8 @@ export const localNotifications: Plugin<LocalNotificationsApi, LocalNotification
       : raw.listen("received", listener as (data: NotificationEvent) => void, options),
   schedule: checked(
     (args) => normalizeSchedule(args, Date.now(), globalThis.document?.documentElement?.lang),
-    (args) => raw.schedule(args),
+    async ({ notifications, pictures }) =>
+      raw.schedule({ notifications: await withPictures(notifications, pictures, platform === "web") }),
   ),
   cancel: checked(
     (args) => ({ ids: checkIds(args, "cancel") }),

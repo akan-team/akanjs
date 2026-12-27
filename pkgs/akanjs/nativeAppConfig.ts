@@ -373,8 +373,8 @@ export interface AkanNativeSettings {
   shortcuts?: AkanNativeConfig["shortcuts"];
   /**
    * The app's own notification sounds: `.wav` files relative to the app folder, each shorter than 30 seconds, named in
-   * small letters, digits and `_`. A push plays `sounds/ding.wav` with `sound: "ding"`. On Android each has a
-   * notification channel of its own. A new sound needs a new store build.
+   * small letters, digits and `_`. A push or a local notification plays `sounds/ding.wav` with `sound: "ding"`. On
+   * Android each has a notification channel of its own. A new sound needs a new store build. Windows plays its own.
    */
   sounds?: AkanNativeConfig["sounds"];
   /** The App Group an iOS app and its extensions share their files through. Default "group.<appId>". */
