@@ -13,7 +13,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       Logger.setLevel(level);
     });
 
-    for (const seeds of DrawnSeed.groups(kind))
+    for (const seeds of DrawnSeed.groupsOn(kind))
       test(`answers alike for the cases of seeds ${seeds[0]} to ${seeds.at(-1)}`, async () => {
         const driver = await ConformanceEnv.openSqlDriver(kind, { memory: true });
         try {
