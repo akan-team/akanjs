@@ -29,6 +29,7 @@ exports[`what a phone app is made of keeps the fingerprint its installed copies 
   "plugin contact-picker: ios f33b2250bb8a5d63, android f2601fe48aaeae16",
   "plugin contacts: ios a0e7dbe6170c9222, android 8d3966727c0c2b68",
   "plugin dock: ios f6d65b3b254b54ad, android 9e1f42161f4619bf",
+  "plugin documents: ios 5dd6cf7b1f1d52a5, android f2e0ddc83b24a0d7",
   "plugin external-view: ios 4e56a3c731959da2, android ef637ceff89ccb19",
   "plugin file-picker: ios 32adb85e6b942dd9, android 5229533f0792c4e3",
   "plugin filesystem: ios def9f88846c52d0f, android 1c7ecb4c9d1567c1",
