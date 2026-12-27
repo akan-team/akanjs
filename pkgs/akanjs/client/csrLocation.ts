@@ -7,6 +7,8 @@ declare global {
 }
 
 const popWaitMs = 1000;
+//? Of two backs asked for at once Chrome sends two pops together; WebKit makes one back of them, and sends one.
+const secondPopWaitMs = 100;
 
 /** @internal The document's location and history, as the routers read and move them. */
 export class CsrLocation {
@@ -197,21 +199,26 @@ export class CsrLocation {
     if (entry.idx !== undefined) this.#onBack?.(entry.idx - 1);
     //? With no entry of this document under it a back may move nothing and send no pop, which would hold it for good.
     const pops = entry.idx !== undefined && entry.idx > 0;
+    const isSecond = pops && entry === this.#backSent;
     if (pops) this.#backSent = entry;
-    const landed = pops ? CsrLocation.#nextPop() : Promise.resolve();
+    const landed = isSecond
+      ? this.#landing.then(() => CsrLocation.#nextPop(secondPopWaitMs))
+      : pops
+        ? CsrLocation.#nextPop()
+        : Promise.resolve();
     this.#landing = landed;
     window.history.back();
     return landed;
   }
 
   //? The address moves at the pop, a task or more after `history.back()`; a shell that swallows the back sends none.
-  static #nextPop() {
+  static #nextPop(waitMs = popWaitMs) {
     return new Promise<void>((resolve) => {
       const land = () => {
         clearTimeout(cap);
         resolve();
       };
-      const cap = setTimeout(land, popWaitMs);
+      const cap = setTimeout(land, waitMs);
       window.addEventListener("popstate", land, { once: true });
     });
   }
