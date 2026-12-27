@@ -2,6 +2,8 @@ import { type App, CliError, script, type Sys } from "@akanjs/devkit/command";
 import {
   DesktopServerStage,
   type MobilePlatform,
+  NativeApi,
+  NativeApp,
   nativeLibraryNeed,
   type NativeLibraryOptions,
   type NativeLockOptions,
@@ -80,6 +82,7 @@ export class NativeScript extends script("native", [NativeRunner, ApplicationScr
     //? A desktop app that carries its server calls no other backend, so its dev build needs this app's dev server.
     if (!NativeStage.carriesServer(mobileTarget)) return await this.nativeRunner.startDesktop(app, options);
     DesktopServerStage.assertCarriable(await app.getConfig());
+    await NativeApi.assertToolchain(app, NativeApp.desktopPlatform(), { launch: true });
     const upstream = `http://localhost:${await app.getDevPort()}`;
     try {
       if (await ApplicationRunner.answers(upstream, app.name, app.workspace.workspaceRoot))

@@ -327,11 +327,11 @@ const { rows } = await sqlite.query({ db, sql: "select * from note" });`}
           })}
           calls={[
             {
-              key: "pickFiles({ types, multiple })",
+              key: "pickFiles({ types, multiple, keep })",
               type: "{ files }",
               desc: l.trans({
-                en: "Each file has `url`, `name`, `mime` and `size`. `types` takes `image/*` or `pdf`.",
-                ko: "파일마다 `url`, `name`, `mime`, `size`가 있습니다. `types`에는 `image/*`나 `pdf`를 적습니다.",
+                en: "Each file has `url`, `name`, `mime` and `size`. `types` takes `image/*` or `pdf`. `keep` is for `documents`.",
+                ko: "파일마다 `url`, `name`, `mime`, `size`가 있습니다. `types`에는 `image/*`나 `pdf`를 적습니다. `keep`은 `documents`에 씁니다.",
               }),
             },
             {
@@ -387,6 +387,51 @@ for (const file of files) {
                   것은 오류가 아니어서 `files`가 비거나 `saved`가 false입니다.
                 </span>
               ),
+            }),
+          ]}
+        />
+        <NativeFeature
+          id="documents"
+          title={l.trans({ en: "Documents", ko: "원본 파일" })}
+          desc={l.trans({
+            en: "Saves into the file the person picked with `keep` or opened with the app, and opens it again later.",
+            ko: "사용자가 `keep`으로 고르거나 앱으로 연 바로 그 파일에 저장하고, 나중에 다시 엽니다.",
+          })}
+          task={{
+            href: "/cheatsheet/mobile/incoming#save-in-place",
+            label: l.trans({ en: "Save in place", ko: "원본에 저장하기" }),
+          }}
+          calls={[
+            {
+              key: "save({ document, data, overwrite })",
+              type: "{ saved, document } | { saved, reason }",
+              desc: l.trans({
+                en: "The next `save` takes the `document` it answers. `reason` is `changed`, `gone`, `refused` or `size`.",
+                ko: "다음 `save`에는 이때 받은 `document`를 넣습니다. `reason`은 `changed`, `gone`, `refused`, `size`입니다.",
+              }),
+            },
+            {
+              key: "recent()",
+              type: "{ documents }",
+              desc: l.trans({
+                en: "The last 100 of who is signed in, each with `id`, `name`, `writable` and `lasting`.",
+                ko: "로그인한 사람의 최근 100개입니다. 저마다 `id`, `name`, `writable`, `lasting`이 있습니다.",
+              }),
+            },
+            {
+              key: "open({ id })",
+              type: "{ file, reason }",
+              desc: l.trans({ en: "Reads one of `recent` again.", ko: "`recent`의 하나를 다시 읽습니다." }),
+            },
+          ]}
+          code={`import { documents } from "akanjs/client/native/documents";
+
+const result = await documents.save({ document: file.document, data: text });
+if (!result.saved && result.reason === "changed") setAsksToOverwrite(true);`}
+          notes={[
+            l.trans({
+              en: "The list belongs to who is signed in. Signing out forgets it and leaves the files.",
+              ko: "목록은 로그인한 사람의 것입니다. 로그아웃하면 목록만 지워지고 파일은 남습니다.",
             }),
           ]}
         />

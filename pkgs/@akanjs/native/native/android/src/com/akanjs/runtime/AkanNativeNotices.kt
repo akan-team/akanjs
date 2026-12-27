@@ -41,6 +41,8 @@ object AkanNativeNotices {
 
     fun soundChannel(sound: String): String = SOUND_CHANNEL + sound
 
+    fun hasSound(context: Context, sound: String): Boolean = sound in sounds(context)
+
     fun isSoundChannel(id: String): Boolean = id.startsWith(SOUND_CHANNEL)
 
     fun groupKey(group: String): String = GROUP + group

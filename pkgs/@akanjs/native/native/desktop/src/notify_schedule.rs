@@ -12,7 +12,7 @@
 //! ones are skipped, as while the machine sleeps).
 //!
 //! Same arguments and answers as notify.rs on macOS:
-//!   items    [{id, title, body, at, every?, data?, buttons?}]  (at: epoch ms, data: JSON text)
+//!   items    [{id, title, body, at, every?, data?, buttons?, image?, sound?}]  (at: epoch ms, data: JSON text)
 //!   requests {id, title, body, data, at, every, next, date, ours}
 //! A repeating series keeps its phase: a minute or an hour is `at` plus n intervals, a day or a week
 //! comes at the same local time (09:00 stays 09:00 across DST and in another time zone), as the
@@ -86,6 +86,10 @@ pub struct Item {
   /// JSON text, handed back unchanged.
   pub data: Option<String>,
   pub buttons: Vec<Button>,
+  /// The picture's file: address.
+  pub image: Option<String>,
+  /// One of the app's own sounds, without the `.wav` of its file. Windows plays none.
+  pub sound: Option<String>,
   /// First delivery, epoch ms; the phase of a repeating series.
   pub at: f64,
   pub every: Option<Every>,
@@ -109,7 +113,7 @@ impl Item {
       json::quote(&self.id),
       json::quote(&self.title),
       json::quote(&self.body),
-      self.data.as_deref().map_or_else(|| "null".into(), json::quote),
+      quoted(self.data.as_deref()),
       num(self.at),
       self.every.map_or_else(|| "null".into(), |e| json::quote(e.name())),
       if self.every.is_some() { num(self.due) } else { "null".into() },
@@ -119,7 +123,8 @@ impl Item {
 }
 
 impl Item {
-  /// The same one with other texts.
+  /// The same one with other texts, for a toast too large with its own.
+  #[cfg(any(test, target_os = "windows"))]
   pub fn saying(&self, title: &str, body: &str) -> Self {
     Item { title: title.into(), body: body.into(), ..self.clone() }
   }
@@ -127,12 +132,14 @@ impl Item {
   /// The stored form: item()'s fields, plus where the series is.
   fn saved(&self) -> String {
     format!(
-      r#"{{"id":{},"title":{},"body":{},"data":{},"buttons":{},"at":{},"every":{},"due":{},"count":{},"clock":{},"kept":{}}}"#,
+      r#"{{"id":{},"title":{},"body":{},"data":{},"buttons":{},"image":{},"sound":{},"at":{},"every":{},"due":{},"count":{},"clock":{},"kept":{}}}"#,
       notify_id::json(&self.id),
       json::quote(&self.title),
       json::quote(&self.body),
-      self.data.as_deref().map_or_else(|| "null".into(), json::quote),
+      quoted(self.data.as_deref()),
       notify_buttons::json(&self.buttons),
+      quoted(self.image.as_deref()),
+      quoted(self.sound.as_deref()),
       num(self.at),
       self.every.map_or_else(|| "null".into(), |e| json::quote(e.name())),
       num(self.due),
@@ -141,6 +148,10 @@ impl Item {
       self.kept,
     )
   }
+}
+
+fn quoted(text: Option<&str>) -> String {
+  text.map_or_else(|| "null".into(), json::quote)
 }
 
 fn num(v: f64) -> String {
@@ -170,9 +181,9 @@ fn item(v: &V) -> Result<Item, String> {
     Some(e) => Some(Every::parse(e).ok_or("every must be minute, hour, day or week")?),
     None => None,
   };
-  let data = v.get("data").and_then(|v| v.as_str()).map(str::to_string);
+  let [data, image, sound] = ["data", "image", "sound"].map(|name| v.get(name).and_then(|v| v.as_str()).map(str::to_string));
   let buttons = notify_buttons::of(v)?;
-  Ok(Item { id, title: title.into(), body: body.into(), data, buttons, at, every, due: at, count: 0, clock: None, kept: false })
+  Ok(Item { id, title: title.into(), body: body.into(), data, buttons, image, sound, at, every, due: at, count: 0, clock: None, kept: false })
 }
 
 /// notify.removePending's and notify.removeDelivered's ids.
@@ -638,14 +649,17 @@ mod tests {
     let mut i = series("hour");
     i.buttons = vec![Button { id: "done".into(), title: "Done".into(), input: false }];
     i.body = "줄 \"하나\"\n둘".into();
+    i.image = Some("file:///a%20b/7-abc.png".into());
+    i.sound = Some("ding".into());
     advance(&mut i, Every::Hour, 1_000_000.0 + 7_200_000.0, UTC);
     let v = json::parse(&i.saved()).unwrap();
     let back = item(&v).unwrap();
     assert_eq!((back.id.as_str(), back.title.as_str(), back.body.as_str(), back.data.as_deref(), back.at), ("7", "T", i.body.as_str(), Some("{}"), 1_000_000.0));
     assert!(back.every == Some(Every::Hour) && back.buttons == i.buttons);
+    assert_eq!((&back.image, &back.sound), (&i.image, &i.sound));
     assert_eq!((v.get("due").and_then(|d| d.as_f64()), v.get("count").and_then(|c| c.as_f64())), (Some(i.due), Some(i.count as f64)));
     let once = item(&json::parse(r#"{"id":-3,"title":"x","at":5}"#).unwrap()).unwrap();
-    assert_eq!(once.saved(), r#"{"id":-3,"title":"x","body":"","data":null,"buttons":[],"at":5,"every":null,"due":5,"count":0,"clock":null,"kept":false}"#);
+    assert_eq!(once.saved(), r#"{"id":-3,"title":"x","body":"","data":null,"buttons":[],"image":null,"sound":null,"at":5,"every":null,"due":5,"count":0,"clock":null,"kept":false}"#);
     let day = daily(NINE, SEOUL);
     assert_eq!(json::parse(&day.saved()).unwrap().get("clock").and_then(|c| c.as_f64()), Some(NINE + 9.0 * HOUR));
   }

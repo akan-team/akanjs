@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import type { DesktopOs } from "../../../core/src/boot.ts";
 import type { AkanNativeConfig } from "../config.ts";
 
 //? Android names a resource by these letters alone, and one name has to do on every platform.
@@ -57,6 +58,16 @@ export function soundProblems(sounds: unknown, appDir: string): string[] {
 /** iOS looks for a notification's sound at the top of the app. */
 export function copyIosSounds({ sounds = [] }: Sounding, appDir: string, appPath: string): void {
   for (const sound of sounds) cpSync(resolve(appDir, sound), join(appPath, basename(sound)));
+}
+
+/**
+ * macOS looks for a notification's sound at the top of the Resources, and the Linux shell in a folder of ours. Windows takes
+ * a sound from a package alone.
+ */
+export function copyDesktopSounds({ sounds = [] }: Sounding, appDir: string, resources: string, os: DesktopOs): void {
+  if (os === "windows") return;
+  const to = os === "macos" ? resources : join(resources, "sounds");
+  for (const sound of sounds) cpSync(resolve(appDir, sound), join(to, basename(sound)));
 }
 
 /** The files as resources, and their names for the shell, which makes a channel for each. */

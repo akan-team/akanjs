@@ -6,6 +6,12 @@ import type { NativePlatform } from "./mobileTarget";
 
 export type NativeBuildApiModule = typeof NativeBuildApi;
 
+/** What a build or a start takes beside its platform's compiler. */
+export type NativeToolchainNeeds = Pick<
+  Parameters<NativeBuildApiModule["checkToolchain"]>[0],
+  "device" | "arch" | "installer" | "launch"
+>;
+
 export class NativeApi {
   //* The build API versions itself; a major this devkit was not written against is refused before anything builds.
   static readonly supportedMajor = Number(API_VERSION.split(".")[0]);
@@ -33,13 +39,12 @@ export class NativeApi {
     return api;
   }
 
-  /** Asked before a web build, which a phone build would else run only to find no Xcode, SDK or JDK after it. */
-  static async assertToolchain(app: App, platform: NativePlatform, { device = false }: { device?: boolean } = {}) {
-    if (platform !== "ios" && platform !== "android") return;
+  /** Asked before a web build, which would else run only to find no Xcode, SDK, JDK or Rust after it. */
+  static async assertToolchain(app: App, platform: NativePlatform, needs: NativeToolchainNeeds = {}) {
     const api = await NativeApi.load(app.cwdPath);
     await api.checkToolchain({
       platform,
-      device,
+      ...needs,
       log: ({ level, message }) => {
         if (level === "warn") app.logger.warn(message);
       },

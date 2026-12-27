@@ -7,6 +7,8 @@ import { installMockHost, type MockHost } from "../../../packages/core/src/testi
 import { resolveGrant } from "../../../packages/desktop/src/grants.ts";
 import { appTempDir } from "../../../packages/desktop/src/paths.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { createDesktopDocuments } from "../../documents/src/desktop.ts";
+import { keepsDocuments } from "../../documents/src/desktopKeeper.ts";
 import manifest from "../native-plugin.json";
 import { checkLimit, checkName, checkSaveSource, checkTypes, isFileRef } from "../src/common.ts";
 import { createDesktopFilePicker, listFiles } from "../src/desktop.ts";
@@ -315,6 +317,39 @@ describe("desktop", () => {
     expect([...readFileSync(target)]).toEqual([0, 255]);
     expect(shellCalls[0]).toEqual({ op: "panel.save", args: { name: "export.csv" } });
     expect(await code(call("saveFile", { name: "x", url: "/__akan_native/file/a" }))).toBe("INVALID_ARGS");
+  });
+
+  test("keep serves the original with the document it is saved by; an app without the documents plugin gets a copy", async () => {
+    const src = join(root, "kept");
+    mkdirSync(join(root, "kept-data"), { recursive: true });
+    mkdirSync(src, { recursive: true });
+    const plan = join(src, "plan.board");
+    writeFileSync(plan, "a plan");
+    const pick = () => withAnswer({ paths: [plan] }).call("pickFiles", { keep: true });
+    const [copy] = (await pick()).files;
+    expect(copy.document).toBeUndefined();
+    expect(registered.at(-1)).not.toBe(plan);
+
+    const documents = createDesktopDocuments();
+    const ctx = {
+      app: { id: "dev.test.picker" },
+      appLocalDataDir: join(root, "kept-data"),
+    } as unknown as DesktopContext;
+    await documents.setup?.(ctx);
+    const [kept] = (await pick()).files;
+    expect(registered.at(-1)).toBe(plan);
+    expect(copies).not.toContain(plan);
+    expect(kept).toMatchObject({ name: "plan.board", document: { name: "plan.board", writable: true, lasting: true } });
+    const { id, version } = kept.document;
+    const saved = await documents.methods.save?.({ id, version, data: btoa("my plan") }, ctx);
+    expect(saved?.reason).toBeUndefined();
+    expect(readFileSync(plan, "utf8")).toBe("my plan");
+    const [plain] = (await withAnswer({ paths: [plan] }).call("pickFiles")).files;
+    expect(plain.document).toBeUndefined();
+    keepsDocuments(null);
+    expect(await code(withAnswer({ paths: [plan] }).call("pickFiles", { keep: true, forServer: true }))).toBe(
+      "INVALID_ARGS",
+    );
   });
 
   test("forServer copies nothing: the originals are served and granted to the app's server", async () => {

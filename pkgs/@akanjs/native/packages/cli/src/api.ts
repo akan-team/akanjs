@@ -28,6 +28,7 @@ import {
   type TaskOptions,
   toAkanNativeError,
 } from "./lib/api-task.ts";
+import { assertDesktopTools, assertScreen } from "./lib/desktopTools.ts";
 import { requestedDistribution } from "./lib/distribution.ts";
 import { iosSigningFromEnv } from "./lib/iossigning.ts";
 import type { Device, DeviceSelector, Launched } from "./lib/launch.ts";
@@ -51,10 +52,11 @@ import {
 } from "./lib/prepare.ts";
 import { ConfigError, projectFromConfig } from "./lib/project.ts";
 import { iosTargets, selectDevice } from "./lib/select-device.ts";
-import type { DesktopArch } from "./lib/updates.ts";
+import { type DesktopArch, hostArch } from "./lib/updates.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./lib/windowssigning.ts";
-import { androidDevices } from "./platforms/android-devices.ts";
+import { androidDevices, assertAndroidDevice } from "./platforms/android-devices.ts";
 import { androidAppId, androidJdk, androidSigningFromEnv, androidTools } from "./platforms/android.ts";
+import { requireHost } from "./platforms/desktop.ts";
 import { hostTargets, PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
 import { iosDevices } from "./platforms/ios-devices.ts";
 import { iosSdk } from "./platforms/ios.ts";
@@ -328,18 +330,30 @@ export function devices(options: {
  * @internal
  */
 export function checkToolchain(options: {
-  platform: "ios" | "android";
+  platform: TargetPlatform;
   /** iOS: for an iPhone build, not a simulator's. */
   device?: boolean;
+  /** Desktop: for this CPU instead of this computer's. */
+  arch?: DesktopArch;
+  /** Linux: an AppImage too. */
+  installer?: boolean;
+  /** The app is started here too, which takes a screen, or what reaches an Android device. */
+  launch?: boolean;
   log?: LogSink;
   signal?: AbortSignal;
 }): Promise<void> {
   return task(options, async () => {
     try {
       if (options.platform === "ios") await iosSdk(options.device ? "iphoneos" : "iphonesimulator");
-      else {
+      else if (options.platform === "android") {
         androidTools();
         androidJdk();
+        if (options.launch) await assertAndroidDevice();
+      } else if (options.platform !== "web") {
+        const { platform, arch = hostArch(), installer, launch } = options;
+        requireHost(platform);
+        if (launch) assertScreen(platform);
+        assertDesktopTools(platform, { cross: arch !== hostArch(), installer });
       }
     } catch (error) {
       throw toAkanNativeError(error, "NATIVE_BUILD_FAILED");

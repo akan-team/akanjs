@@ -103,6 +103,7 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
         val list = call.args.optJSONArray("notifications")
         if (list == null || list.length() == 0) return call.reject(AkanNativeErrorCode.INVALID_ARGS, "schedule: notifications must be a non-empty array")
         val items = ArrayList<LocalNotifications.Item>()
+        val pictures = HashMap<Int, String>()
         for (i in 0 until list.length()) {
             val raw = list.optJSONObject(i) ?: return call.reject(AkanNativeErrorCode.INVALID_ARGS, "notifications[$i] must be an object")
             val id = int32(raw.opt("id"))
@@ -118,10 +119,11 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
             val buttons = if (!raw.has("buttons")) emptyList() else raw.optJSONArray("buttons")?.let(LocalNotificationButtons::from)
                 ?: return call.reject(AkanNativeErrorCode.INVALID_ARGS, "notifications[$i].buttons must be one to three of { id, title }")
             val group = raw.optString("group").ifEmpty { null }
-            items.add(LocalNotifications.Item(id, title, raw.opt("body") as? String ?: "", at, every, channelId, raw.optJSONObject("data")?.toString(), group = group, buttons = buttons))
+            (raw.opt("imageUrl") as? String)?.let { pictures[id] = it }
+            items.add(LocalNotifications.Item(id, title, raw.opt("body") as? String ?: "", at, every, channelId, raw.optJSONObject("data")?.toString(), group = group, buttons = buttons, sound = raw.opt("sound") as? String))
         }
         if (!manager.areNotificationsEnabled()) return call.reject(AkanNativeErrorCode.PERMISSION_DENIED, "notification permission is not granted (call requestPermission)")
-        LocalNotifications.schedule(app, items)
+        LocalNotifications.schedule(app, items, pictures)
         call.resolve(JSONObject().put("ids", JSONArray(items.map { it.id })))
     }
 

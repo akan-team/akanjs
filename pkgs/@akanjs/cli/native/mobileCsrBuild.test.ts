@@ -75,6 +75,18 @@ describe("NativeRunner mobile builds", () => {
     expect(process.env.AKAN_PUBLIC_ENV).toBe(shellEnv);
   });
 
+  test("a job written too often is refused before the web build", async () => {
+    const cwdPath = path.join(repo, "apps/jobs");
+    await Bun.write(
+      path.join(cwdPath, "background.ts"),
+      'export default background({ schedule: { tidy: { every: "1m", run: async () => undefined } } });',
+    );
+    const before = built.length;
+    const jobs = { ...app, cwdPath } as unknown as AppExecutor;
+    await expect(new NativeRunner().buildMobile(jobs, "android")).rejects.toThrow('written as "15m" or more');
+    expect(built).toHaveLength(before);
+  });
+
   test("a phone build asks for the SDK of its platform before the web build, and stops where there is none", async () => {
     const runner = new NativeRunner();
     const before = built.length;
@@ -87,8 +99,8 @@ describe("NativeRunner mobile builds", () => {
       await expect(runner.releaseIos(app)).rejects.toThrow("no SDK");
       await expect(runner.releaseAndroid(app, "aab")).rejects.toThrow("no SDK");
       expect(toolchain.mock.calls).toEqual([
-        [app, "android"],
-        [app, "ios"],
+        [app, "android", { installer: false }],
+        [app, "ios", { launch: true }],
         [app, "ios", { device: true }],
         [app, "android"],
       ]);
