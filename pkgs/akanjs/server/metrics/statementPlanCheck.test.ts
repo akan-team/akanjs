@@ -154,6 +154,39 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.sqlDrivers("plans of one update"))
+    test(`names the index an update of one row lacks, and none where it sorts the rows an index found (${kind})`, async () => {
+      const { driver, Memo } = await openStatementModel(
+        kind,
+        StatementPlanCheck.minRows + 200,
+        sorted().index({ removedAt: 1, title: 1 }),
+      );
+      try {
+        if (kind === "postgres") await driver.database.getConnection().execute(`ANALYZE "statMemo"`);
+        statementMetrics.reset();
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoRenamed", async () => {
+          await Memo.updateOne({ title: "memo 5" } as never, { score: 1 });
+          await Memo.updateOne({ title: "memo 5", ownerId: "u5" } as never, { score: 2 });
+        });
+        expect(records.map(({ message }) => message)).toEqual([]);
+        await traced("memoScored", async () => {
+          await Memo.updateOne({ ownerId: "nobody" } as never, { score: 3 });
+        });
+        //? Postgres reads a table this small without its index, and looks ahead before it does.
+        const told = records.map(({ message }) => message).filter((message) => message.includes(": UPDATE "));
+        expect(told).toHaveLength(1);
+        expect(told[0]).toContain("statMemo.updateOne statement");
+        if (kind === "postgres") expect(told[0]).toContain(`reads every row of "statMemo": UPDATE`);
+        else {
+          expect(told[0]).toContain(`reads every live row of "statMemo" to filter on ownerId`);
+          expect(told[0]).toContain("schema.index({ removedAt: 1, ownerId: 1 });");
+        }
+      } finally {
+        await driver.close();
+      }
+    });
+
   test("leaves a table under the row threshold alone", async () => {
     const small = await openStatementModel("sqlite", 30);
     try {

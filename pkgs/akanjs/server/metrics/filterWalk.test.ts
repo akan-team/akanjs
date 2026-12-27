@@ -55,6 +55,14 @@ describe("filter walk advice", () => {
     );
   });
 
+  test("reads the condition an update by id asks once more", () => {
+    const again = `(("removedAt" IS NULL) AND (${extract("ownerId")} = ?))`;
+    for (const hidden of [again, `+(${again})`])
+      expect(
+        adviceOf(`UPDATE "memo" SET "updatedAt" = ? WHERE "id" = (SELECT "id" FROM (…) AS "newest") AND ${hidden}`),
+      ).toBe("schema.index({ removedAt: 1, ownerId: 1 });");
+  });
+
   test("advises an IN list for a count only", () => {
     expect(adviceOf(count(`${extract("ownerId")} IN (?, ?)`))).toBe("schema.index({ removedAt: 1, ownerId: 1 });");
     expect(adviceOf(list(`${extract("ownerId")} IN (?, ?)`))).toBeNull();
