@@ -32,7 +32,7 @@ export const realBundler = Bun.build;
 
 /** Registers what stages an app whose build runs every phase, with a bundler and a CSR build that write nothing. */
 export const stagedBuilds = () => {
-  isolateEnv();
+  isolateEnv({ AKAN_PUBLIC_ENV: "local" });
   const track = tempRoots();
   const restores: (() => void)[] = [];
   afterEach(() => {
