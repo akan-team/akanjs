@@ -23,9 +23,9 @@ export interface PushToken {
   provider: PushProvider;
   platform: "ios" | "android" | "macos" | "windows" | "linux";
   /**
-   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`, `group` on Android, and `answers`
-   * when it tells the server of a pressed one itself. The server keeps it with the token and sends a push as it always was to a device that
-   * does not name what it asks for.
+   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`, `group` and `sounds` on Android,
+   * and `answers` when it tells the server of a pressed one itself. The server keeps it with the token and sends a push as
+   * it always was to a device that does not name what it asks for.
    */
   draws?: string[];
 }

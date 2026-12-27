@@ -30,6 +30,19 @@ function typeProblems(key: "read" | "write", types: unknown, known: string[]): s
     .map((type) => `health.${key}: ${JSON.stringify(type)} is not one of ${known.join(", ")}`);
 }
 
+/** HealthKit ends the app that asks with fewer letters and digits in its text; spaces and signs do not count. */
+const SHORTEST_TEXT = 12;
+
+/** `texts`: what the app writes into its Info.plist in place of the sentences below. */
+export const healthTextProblems = (texts: Record<string, unknown>): string[] =>
+  ["NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"]
+    .filter(
+      (key) => texts[key] !== undefined && (String(texts[key]).match(/[\p{L}\p{N}]/gu) ?? []).length < SHORTEST_TEXT,
+    )
+    .map(
+      (key) => `${key} must have ${SHORTEST_TEXT} letters or more: HealthKit ends an app that asks with a shorter text`,
+    );
+
 export function healthProblems(config: HealthConfig | undefined, plugins: readonly unknown[] = []): string[] {
   if (config === undefined)
     return plugins.includes("health")

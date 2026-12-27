@@ -46,6 +46,11 @@ export class RouteHead {
     return nodes ? { version: 1, nodes } : undefined;
   }
 
+  /** What a head holds, out of the fragments and lists it is written in. */
+  static childrenOf(head: ResolveHeadResult): ReactNode[] {
+    return RouteHead.#flatten(RouteHead.#nodeOf(head));
+  }
+
   /** The tags at the top of `node` that a head merges by identity, apart from the rest, which is `node` if none. */
   static split(node: ReactNode): { tags: ReactNode[]; rest: ReactNode } {
     const children = RouteHead.#flatten(node);

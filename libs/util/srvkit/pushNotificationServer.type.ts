@@ -42,7 +42,7 @@ export interface PushTarget {
   provider: "apns" | "fcm" | "akan";
   // A stored device's own, which leaves browsers out of a silent push.
   platform?: string;
-  // What it said it draws itself as it registered, `buttons:<name>` and `group`.
+  // What it said it draws itself as it registered, `buttons:<name>`, `group` and `sounds`.
   draws?: string[];
   // Lets this one device answer the push's buttons while its app is closed; without it they open the app.
   ticket?: string;

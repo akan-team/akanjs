@@ -200,7 +200,7 @@ describe("the document's bootstrap script", () => {
   describe("on a page whose first script does not load", () => {
     const entry = "http://localhost/_akan/client/rsc.js";
     const chunk = "http://localhost/_akan/client/chunk.js";
-    const failOn = async (answerOf: (url: string) => number | null, storage: Storage) => {
+    const failOn = async (answerOf: (url: string) => number | null, storage: Storage, meanwhile?: string) => {
       const asked = spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
         const status = answerOf(url);
         if (status === null) throw new TypeError("no line");
@@ -212,8 +212,12 @@ describe("the document's bootstrap script", () => {
         const page = boot({ modules: [entry] }, "", `<link rel="modulepreload" href="${chunk}">`);
         page.flush(SsrInlineScripts.startTags(token));
         page.document.querySelector("script[src]")?.dispatchEvent(new page.window.Event("error"));
-        for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
-        return page.moved;
+        if (meanwhile) page.document.dispatchEvent(new page.window.Event(meanwhile));
+        await Bun.sleep(0);
+        const whileAway = [...page.moved];
+        page.document.dispatchEvent(Object.assign(new page.window.Event("pageshow"), { persisted: !!meanwhile }));
+        await Bun.sleep(0);
+        return meanwhile ? { whileAway, onceBack: page.moved } : page.moved;
       } finally {
         asked.mockRestore();
         if (stored) Object.defineProperty(globalThis, "sessionStorage", stored);
@@ -227,6 +231,11 @@ describe("the document's bootstrap script", () => {
       expect(await failOn(() => 404, storage)).toEqual(["reload"]);
       expect(await failOn(() => 404, storage)).toEqual([]);
       expect(await failOn((url) => (url === chunk ? 404 : 200), storageOf())).toEqual(["reload"]);
+    });
+
+    test.each(["beforeunload", "pagehide"])("lets a person go who presses a link meanwhile (%s)", async (leaving) => {
+      const seen = await failOn(() => 404, storageOf(), leaving);
+      expect(seen).toEqual({ whileAway: [], onceBack: ["reload"] });
     });
 
     test("stays as it is where the server has every file or cannot say", async () => {

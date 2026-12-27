@@ -330,6 +330,26 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    * ones the caller has to stop storing.
    */
   async sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
+    //? An Android app from before the sounds makes the channel a push names, with the usual sound, and Android keeps that.
+    const { hearing = [], deaf = [] } = Object.groupBy(targets, ({ provider, draws }) =>
+      provider === "apns" || draws?.includes("sounds") ? "hearing" : "deaf",
+    );
+    if (!fullMessage.sound || !deaf.length) return await this.#sendEach(targets, fullMessage);
+    const { sound: _, ...soundless } = fullMessage;
+    return PushNotificationServer.#sumOf(
+      await Promise.all([this.#sendEach(hearing, fullMessage), this.#sendEach(deaf, soundless)]),
+    );
+  }
+
+  static #sumOf(results: PushSendResult[]): PushSendResult {
+    return {
+      successCount: results.reduce((sum, { successCount }) => sum + successCount, 0),
+      failureCount: results.reduce((sum, { failureCount }) => sum + failureCount, 0),
+      invalidTokens: results.flatMap(({ invalidTokens }) => invalidTokens),
+    };
+  }
+
+  async #sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
     const { buttons, ...plain } = PushNotificationServer.clipped(fullMessage);
     const parts = Map.groupBy(targets, (target) => PushNotificationServer.#drawnBy(target, buttons, plain.group));
     const results = await Promise.all(
@@ -344,11 +364,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
         });
       }),
     );
-    return {
-      successCount: results.reduce((sum, { successCount }) => sum + successCount, 0),
-      failureCount: results.reduce((sum, { failureCount }) => sum + failureCount, 0),
-      invalidTokens: results.flatMap(({ invalidTokens }) => invalidTokens),
-    };
+    return PushNotificationServer.#sumOf(results);
   }
 
   async #sendMessage(

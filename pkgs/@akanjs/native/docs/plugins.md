@@ -580,7 +580,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 자리에 있으면서 거절하는 태그(암호, 자체 키를 쓰는 카드, 깨진 데이터)는 세 번 시도하고 `readOnly`나 `notNdef`로 답한다. 떠난 태그는 다시 댈 때까지 기다린다.
   - 브라우저: Android의 Chrome만 Web NFC가 있다(<https://w3c.github.io/web-nfc/>). Chrome은 읽기 전용, 용량 부족, 너무 일찍 떨어진 태그를 모두 `NetworkError`로 알려 주어 구별할 수 없다.
 - **health**: 걸음 수, 심박수, 체중, 수면, 운동. 실제 폰으로는 아직 확인하지 못했다(iOS 26.5 시뮬레이터, Android 17 에뮬레이터). 데스크톱과 브라우저는 `UNSUPPORTED`다.
-  - iOS는 HealthKit, Android는 플랫폼 SDK의 `android.health.connect`(API 34부터, 구글 라이브러리 없음)다. 34 미만에서는 `isSupported`가 거짓이다.
+  - iOS는 HealthKit, Android는 플랫폼 SDK의 `android.health.connect`(API 34부터, 구글 라이브러리 없음)다. 34 미만과 업무 프로필에서는 `isSupported`가 거짓이다. 업무 프로필에도 매니저는 있지만 모든 호출이 실패한다.
   - 매니페스트, 사용 문구, entitlement는 설정 `health: { read, write, page }`가 적은 종류만큼만 만든다(`packages/cli/src/lib/health.ts`). iOS 플러그인은 종류를 Info.plist의 `AkanNativeHealth`에서, Android 플러그인은 선언된 권한에서 읽는다. 적지 않은 종류는 `NOT_ALLOWED`다.
   - `page`: `VIEW_PERMISSION_USAGE`에 답하는 액티비티가 없는 앱에는 Android가 권한을 주지 않는다. `HealthPageActivity`가 앱의 그 경로를 연다.
   - 읽기를 거절당했는지는 말하지 않는다. iOS는 알 수 없고, Android도 빈 목록으로 맞춘다. 쓰기 거절은 `PERMISSION_DENIED`다. iOS에서 운동 거리의 읽기 권한은 묻지 않는다: 운동의 통계가 이미 준다.

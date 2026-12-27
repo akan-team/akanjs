@@ -130,16 +130,8 @@ export default page()
               key: "schedule({ notifications })",
               type: "{ ids }",
               desc: l.trans({
-                en: "Each has a `title`, a time in `at`, `every` to repeat, and a push's `buttons`, `group`, `image` and `sound`. A known `id` is replaced.",
+                en: "A `title`, a time in `at`, `every` to repeat, and a push's `buttons`, `group`, `image`, `sound`. A known `id` is replaced.",
                 ko: "알림마다 `title`, 시각 `at`, 반복 `every`와 푸시에도 있는 `buttons`, `group`, `image`, `sound`가 있습니다. 같은 `id`는 바뀝니다.",
-              }),
-            },
-            {
-              key: "isSupported(name)",
-              type: "boolean",
-              desc: l.trans({
-                en: "`localNotifications.isSupported(\"sound\")` says whether this system plays one, and so for `buttons`, `group` and `image`. A notification comes without what it does not show.",
-                ko: "`localNotifications.isSupported(\"sound\")`는 이 시스템이 소리를 내는지 답합니다. `buttons`, `group`, `image`도 물을 수 있습니다. 못 보여 주는 것은 빼고 알림을 띄웁니다.",
               }),
             },
             {
@@ -282,6 +274,10 @@ if (display === "granted")
                   `fetch`할 수 있는 주소입니다. 읽지 못하면 사진 없이 뜨고, 이유는 콘솔에 나옵니다.
                 </span>
               ),
+            }),
+            l.trans({
+              en: 'Where a system does not show a `group`, an `image`, a `sound` or `buttons`, the notification comes without. `localNotifications.isSupported("sound")` says so beforehand, and so for the other three.',
+              ko: '시스템이 `group`, `image`, `sound`, `buttons` 가운데 못 보여 주는 것이 있으면 그것만 빼고 알림이 뜹니다. `localNotifications.isSupported("sound")`처럼 미리 물을 수 있습니다.',
             }),
             l.trans({
               en: "`sound` is one of `native.sounds` without its `.wav`. An app without that file plays the usual sound. On Android a `channelId` comes before it.",

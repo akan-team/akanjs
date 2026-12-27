@@ -40,8 +40,7 @@ describe("push.ios.pictures", () => {
   });
 
   test("it reads who wrote only for an app that shows the sender's photo", () => {
-    const factOf = (push: ResolvedConfig["push"]) =>
-      extensionsOf(push, ["push"])[0]?.infoPlist["AkanNativeSenderPhoto"];
+    const factOf = (push: ResolvedConfig["push"]) => extensionsOf(push, ["push"])[0]?.infoPlist.AkanNativeSenderPhoto;
     expect(factOf(undefined)).toBe(false);
     expect(factOf({ ios: { senderPhoto: true, pictures: false } })).toBe(true);
     const swift = readFileSync(
