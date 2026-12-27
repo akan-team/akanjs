@@ -17,7 +17,7 @@ import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { iosEntryProblems, type IosNeeds } from "./extension-needs.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
-import { healthProblems } from "./health.ts";
+import { healthProblems, healthTextProblems } from "./health.ts";
 import { checkIconAndSplash } from "./icon-splash.ts";
 import { incomingConfigProblems } from "./incoming.ts";
 import { localNetworkProblems } from "./local-network.ts";
@@ -434,6 +434,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * `listen:<event>` leaves out the grant of an event only desktops have.
    * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
@@ -577,8 +578,9 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const [desktopProblem] = desktopEntryProblems(manifest);
     if (desktopProblem) throw new CliError(`plugin ${spec}: ${desktopProblem}`);
     const { methods, optional = [] } = manifest;
-    if (!Array.isArray(optional) || !optional.every((name) => methods.includes(name)))
-      throw new CliError(`plugin ${spec}: optional must list methods of the plugin`);
+    const members = [...methods, ...(manifest.events ?? []).map((event) => `listen:${event}`)];
+    if (!Array.isArray(optional) || !optional.every((name) => members.includes(name)))
+      throw new CliError(`plugin ${spec}: optional must list methods of the plugin, or listen:<event>`);
     const windowed = typeof manifest.windowless === "object" ? manifest.windowless?.except : [];
     if (!Array.isArray(windowed) || !windowed.every((name) => methods.includes(name)))
       throw new CliError(`plugin ${spec}: windowless.except must list methods of the plugin`);
@@ -688,6 +690,7 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets), ...localNetworkProblems(raw.localNetwork));
   problems.push(...incomingConfigProblems(raw.incoming), ...healthProblems(raw.health, raw.plugins));
+  problems.push(...healthTextProblems({ ...raw.usageDescriptions, ...raw.native?.ios?.infoPlist }));
   const locales = raw.app?.locales;
   problems.push(...shortcutProblems(raw.shortcuts, Array.isArray(locales) ? locales : undefined));
   problems.push(...appGroupProblems(raw));

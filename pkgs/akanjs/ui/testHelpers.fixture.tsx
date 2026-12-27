@@ -1,6 +1,6 @@
 import { mock } from "bun:test";
 import { FIELD_META } from "akanjs/base";
-import type { ConstantCls, ConstantField, FieldInfoObject } from "akanjs/constant";
+import type { ConstantCls, ConstantField, FieldBuilder, FieldInfoObject } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import { act, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
@@ -78,8 +78,11 @@ interface StoreMakerOptions {
   live?: { sort: string[] };
 }
 
-/** A `title` model for `refName`, and stores over a minimal signal whose fetch answers `calls` or `null`. */
-export const itemFixtureOf = async <RefName extends string>(refName: RefName) => {
+/** A `title` model for `refName` with `more` fields, and stores over a minimal signal whose fetch answers `calls` or `null`. */
+export const itemFixtureOf = async <RefName extends string>(
+  refName: RefName,
+  more: (field: FieldBuilder) => FieldInfoObject = () => ({}),
+) => {
   const { Int, SLICE_META } = await import("akanjs/base");
   const { ConstantRegistry, via } = await import("akanjs/constant");
   await import("akanjs/client");
@@ -89,7 +92,7 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
     set: (state: Record<string, unknown>) => void;
   };
   const untouched: Record<string, unknown> = {};
-  const Input = via((f) => ({ title: f(String) }));
+  const Input = via((f) => ({ title: f(String), ...more(f) }));
   const Obj = via(Input, () => ({}));
   const Light = via(Obj, ["title"] as const, () => ({}));
   const Full = via(Obj, Light, () => ({}));

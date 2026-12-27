@@ -780,6 +780,14 @@ describe("document query helpers and schemas", () => {
     expect(fieldValueProblem("status", q.ne("draft"))).toBeNull();
   });
 
+  test("names q's own operator for one of MongoDB, at a nested path too, where it would match no row in silence", () => {
+    expect(fieldValueProblem("span.from", { $gte: 1 })).toBe(
+      '"span.from" is asked with $gte, which is no operator here: use q.gte()',
+    );
+    expect(fieldValueProblem("status", { $in: ["draft"] })).toContain("use q.oneOf()");
+    expect(fieldValueProblem("prices", { $5: 1 })).toBeNull();
+  });
+
   test("creates and validates document ids", () => {
     const now = new Date("2026-01-01T00:00:00.000Z").getTime();
     const id = createDocumentId(now);

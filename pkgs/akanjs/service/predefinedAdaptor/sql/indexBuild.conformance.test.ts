@@ -526,7 +526,9 @@ for (const way of ["postgres", "pooler"] as const)
         //? Twice on a slow machine, where the build begun again meets the other one once more.
         expect(warned.length).toBeWithin(1, 3);
         for (const text of warned) expect(text).toContain(`Index ${name} gives way to a server that waits for it`);
-        expect(built).toEqual(Array.from({ length: warned.length + 1 }, () => name));
+        //? One that gives way while what an earlier build left is dropped has not begun to build.
+        expect(built.length).toBeWithin(2, warned.length + 2);
+        expect(new Set(built)).toEqual(new Set([name]));
         expect(await first.hasValidIndex(name)).toBe(true);
         expect(await first.hasValidIndex(`${table}_other`)).toBe(true);
       }, 20_000);

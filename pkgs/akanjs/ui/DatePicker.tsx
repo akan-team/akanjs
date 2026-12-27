@@ -4,8 +4,14 @@ import { cn, usePage } from "akanjs/client";
 import { useEffect, useRef } from "react";
 import { AiOutlineSwapRight } from "react-icons/ai";
 
-import { type ControlNameProps, createOverridableControl, FieldNamingProvider, FieldPart } from "./controlName";
-import { NativeDateInput } from "./NativeDateInput";
+import {
+  type ControlNameProps,
+  createOverridableControl,
+  FieldNamingProvider,
+  FieldPart,
+  useFieldNaming,
+} from "./controlName";
+import { chosenDate, NativeDateInput } from "./NativeDateInput";
 import { inputRecipe } from "./recipe";
 
 export interface DatePickerProps extends ControlNameProps {
@@ -36,7 +42,7 @@ const DefaultDatePicker = ({
   useEffect(() => {
     if (!defaultValue || isDefaulted.current) return;
     isDefaulted.current = true;
-    if (!value) onChange(defaultValue);
+    if (!chosenDate(value)) onChange(defaultValue);
   });
 
   return (
@@ -74,6 +80,7 @@ const DefaultRangePicker = ({
   ...naming
 }: RangePickerProps) => {
   const { l } = usePage();
+  const field = useFieldNaming();
   const type = showTime ? "datetime-local" : "date";
   // The wrapper is the field shell, so the inputs carry none: a second border would double the line.
   const inputClassName = "m-0 h-full w-full border-none bg-transparent p-3 text-center focus:outline-hidden";
@@ -87,7 +94,7 @@ const DefaultRangePicker = ({
         value={{
           label: naming["aria-label"],
           labelledBy: naming["aria-labelledby"],
-          required: required === true || required === "true",
+          required: required === undefined ? field.required : required === true || required === "true",
         }}
       >
         <FieldPart word={l("base.rangeStart")}>
@@ -99,7 +106,7 @@ const DefaultRangePicker = ({
             max={value[1]}
             disabledDate={disabledDate}
             onChange={(start) => {
-              onChange([start, value[1] ?? (start && dayjs())]);
+              onChange([start, chosenDate(value[1]) ?? (start && dayjs())]);
             }}
           />
         </FieldPart>
@@ -113,7 +120,7 @@ const DefaultRangePicker = ({
             min={value[0]}
             disabledDate={disabledDate}
             onChange={(end) => {
-              onChange([value[0] ?? (end && dayjs()), end]);
+              onChange([chosenDate(value[0]) ?? (end && dayjs()), end]);
             }}
           />
         </FieldPart>
