@@ -9,6 +9,7 @@ import { modelStateAt } from "./modelState";
 import { makeModelWriteGuard } from "./modelWriteGuard";
 import { servedEndpointOf } from "./servedEndpointOf";
 import { sliceKeysOf } from "./sliceKeys";
+import { UnchosenDates } from "./UnchosenDates";
 
 export type ReportingFetchPolicy = Omit<FetchPolicy, "onError"> & ErrorReportOption;
 
@@ -32,7 +33,13 @@ export const modelActionContextOf = (
   const defaultKeyOf = (sliceName: string) => capitalize(sliceName).replace(names.Model, names.defaultModel);
   const defaultModelOf = (state: { [key: string]: unknown }, sliceName: string) =>
     modelStateAt(state, { defaultModel: defaultKeyOf(sliceName) }, "defaultModel");
-  const purified = (form: object): BaseObject | null => cnst.input.purify(form);
+  const purified = (form: object): BaseObject | null =>
+    UnchosenDates.askedIn(refName, form).length ? null : cnst.input.purify(form);
+  const inputToSend = (form: object) => {
+    const input = purified(form);
+    if (input && process.env.NODE_ENV !== "production") UnchosenDates.tell(refName, form);
+    return input;
+  };
   // A back-navigation replays the pre-write RSC payload; this stamp makes `Load.Units` refetch on re-hydration.
   const staleAtOfSlices = () => {
     const staleAt = new Date();
@@ -58,6 +65,7 @@ export const modelActionContextOf = (
     defaultKeyOf,
     defaultModelOf,
     purified,
+    inputToSend,
     staleAtOfSlices,
     updatedAtOf,
     servedFetch,
