@@ -108,6 +108,8 @@ export class CsrLocation {
   }
 
   #isAway(): boolean {
+    //? The entry follows a pop only through the router, and before it listens a Back is nobody's to undo.
+    if (!this.#onPop) return false;
     const [shown, landed] = [this.entry().idx, CsrLocation.idxOf(window.history.state)];
     return shown !== undefined && landed !== undefined && landed !== shown;
   }
