@@ -25,7 +25,8 @@ await health.writeSamples({ type: "weight", samples: [{ key: "12", start: Date.n
 - A person who refuses a type looks like one without data: an empty list, on both systems.
 - Writing the same `key` again replaces the record, and `own: true` marks what your app wrote.
 - The page alone gets the data. It is never in a log or an error message.
-- Browsers and desktop apps have no health data: `health.isSupported("readDaily")` is `false` there.
+- Browsers, desktop apps and an Android work profile have no health data: `health.isSupported("readDaily")` is `false`
+  there.
 
 For an iPhone, tick **HealthKit** on your App ID and make a new provisioning profile. Both stores ask for a privacy policy
 and forbid advertising with the data, and Google Play wants a declaration. It is a preview: no real phone has tried it
