@@ -111,6 +111,36 @@ const breaking: BreakingRow[] = [
     },
   },
   {
+    name: "byArrayField",
+    change: {
+      en: "The key of its loader is one element, as it always matched. The type asked for a whole list.",
+      ko: "로더의 키는 요소 하나입니다. 늘 그렇게 비교했는데 타입은 배열을 요구했습니다.",
+    },
+    action: { en: 'Write load("poetry"), not load(["poetry"]).', ko: 'load(["poetry"])를 load("poetry")로 바꿉니다.' },
+  },
+  {
+    name: { en: "A removal by q.ne on a list", ko: "배열 필드에 q.ne를 쓴 삭제" },
+    change: {
+      en: "removeMany({ tags: q.ne(tag) }) removed the rows with that tag too, because a list never equals one value. Now it is refused.",
+      ko: "배열은 값 하나와 같을 수 없어서, removeMany({ tags: q.ne(tag) })는 그 태그가 있는 행까지 지웠습니다. 이제 거부합니다.",
+    },
+    action: {
+      en: "Write q.not({ tags: q.has(tag) }). akan quality scan finds such filters.",
+      ko: "q.not({ tags: q.has(tag) })로 씁니다. 이런 필터는 akan quality scan이 찾아 줍니다.",
+    },
+  },
+  {
+    name: { en: "A catch on 40P01 or 40001", ko: "40P01이나 40001을 잡는 catch" },
+    change: {
+      en: "A write that crosses another on Postgres is sent again. Inside a transaction it fails with an error of its own.",
+      ko: "Postgres에서 다른 쓰기와 엇갈린 쓰기는 서버가 다시 보냅니다. 트랜잭션 안에서는 전용 에러로 실패합니다.",
+    },
+    action: {
+      en: 'Write DatabaseUnavailableError.is(error, "databaseConflict").',
+      ko: 'DatabaseUnavailableError.is(error, "databaseConflict")로 확인합니다.',
+    },
+  },
+  {
     name: { en: "A Map in a job's argument", ko: "job 인자 안의 Map" },
     change: {
       en: "It arrived empty. Now the handler gets a real Map with its entries.",
@@ -128,8 +158,8 @@ const breaking: BreakingRow[] = [
       ko: "new cnst.Span(…)으로 만든 값은 필수 날짜가 1969년 말로 저장됐고, Map 필드 안의 날짜는 숫자로 나왔습니다. 이제 둘 다 맞습니다.",
     },
     action: {
-      en: "Look for -1 in required date fields of value objects. In a Map field the date is missing instead. Those dates are lost, so enter them again.",
-      ko: "값 객체의 필수 날짜 필드에서 -1을 찾아보세요. Map 필드에서는 날짜가 아예 빠져 있습니다. 그 날짜는 되살릴 수 없으니 다시 입력해야 합니다.",
+      en: "Look for -1 in required date fields of value objects. In a Map field the row lacks the date, and the app shows the end of 1969. Those dates are lost, so enter them again.",
+      ko: "값 객체의 필수 날짜 필드에서 -1을 찾아보세요. Map 필드에서는 행에 날짜가 없고, 앱에는 1969년 말로 보입니다. 그 날짜는 되살릴 수 없으니 다시 입력해야 합니다.",
     },
   },
   {
@@ -185,6 +215,17 @@ const breaking: BreakingRow[] = [
     action: {
       en: "Add CmdOrCtrl, Cmd, Ctrl or Alt, or take a key from F1 to F20.",
       ko: "CmdOrCtrl, Cmd, Ctrl, Alt 중 하나를 더하거나 F1~F20을 씁니다.",
+    },
+  },
+  {
+    name: { en: "The disk of a SQLite server", ko: "SQLite 서버의 디스크" },
+    change: {
+      en: "The -wal file beside the database grows to about 50 MB. It was 4 MB.",
+      ko: "데이터베이스 옆의 -wal 파일이 50MB쯤까지 커집니다. 전에는 4MB였습니다.",
+    },
+    action: {
+      en: "Leave room for it, and never delete it.",
+      ko: "그만큼 자리를 남겨 두고, 이 파일은 지우지 않습니다.",
     },
   },
   {
@@ -362,16 +403,16 @@ const changes: Change[] = [
         ko: "푸시에는 버튼을 세 개까지 달고, 그중 하나로 답장을 받습니다. notificationService.useAnswers로 핸들러를 주면 푸시 하나에 한 번만 실행되고, 전하지 못한 답은 ‘보내지 못함’ 알림으로 돌아옵니다. Chrome과 Edge에서는 답장을 쓰려면 페이지가 열리고, Safari와 데스크톱 앱의 푸시에는 버튼이 없습니다. 결제는 이렇게 받지 마세요.",
       },
       {
-        en: "A push can show a picture, on an iPhone too, and play a sound that comes with your app. For pictures an iPhone app needs one more App ID and one more profile.",
-        ko: "푸시에 그림을 넣을 수 있고, 이제 iPhone에서도 보입니다. 앱에 담은 소리로 알릴 수도 있습니다. iPhone 앱에 그림을 쓰려면 App ID와 프로파일이 하나씩 더 필요합니다.",
+        en: "A push shows a picture, on an iPhone too, plays a sound that comes with your app, and stands with the others of its group. A private picture goes out under an address that ends after a day. For pictures an iPhone app needs one more App ID and one more profile.",
+        ko: "푸시에 넣은 그림이 이제 iPhone에서도 보입니다. 앱에 담은 소리로 알리고, 같은 묶음의 푸시는 한데 모아 보여 줍니다. 비공개 그림은 하루 뒤에 끝나는 주소로 나갑니다. iPhone 앱에 그림을 쓰려면 App ID와 프로파일이 하나씩 더 필요합니다.",
       },
       {
-        en: "A reminder that the app sets itself takes the same buttons, and each of them opens the app. On Windows such a reminder now shows while the app is closed, and a click on a notification starts the app, as on a Mac.",
-        ko: "앱이 스스로 예약한 알림에도 같은 버튼을 달 수 있고, 누르면 앱이 열립니다. Windows에서도 이제 앱이 닫혀 있을 때 예약한 알림이 나오고, 알림을 클릭하면 Mac처럼 앱이 켜집니다.",
+        en: "A reminder that the app sets itself takes the same buttons, a picture and a sound, and each button opens the app. On Windows such a reminder now shows while the app is closed, and a click on a notification starts the app, as on a Mac.",
+        ko: "앱이 스스로 예약한 알림에도 버튼과 그림, 소리를 넣을 수 있고, 버튼을 누르면 앱이 열립니다. Windows에서도 이제 앱이 닫혀 있을 때 예약한 알림이 나오고, 알림을 클릭하면 Mac처럼 앱이 켜집니다.",
       },
       {
-        en: "Mac, Windows and Linux apps get pushes from your own server, with no key and no console to set up. The app keeps one connection while it runs, and you can let it run on without a window. While it is off nothing arrives: the newest 20 wait for up to an hour and show at the next start.",
-        ko: "Mac, Windows, Linux 앱은 직접 운영하는 서버에서 푸시를 받습니다. 따로 준비할 키나 콘솔이 없습니다. 앱은 켜져 있는 동안 연결 하나를 유지하고, 창 없이 계속 켜 두게 할 수도 있습니다. 꺼져 있으면 오지 않습니다. 최근 20개가 한 시간까지 기다렸다가 다음에 켤 때 나옵니다.",
+        en: "Mac, Windows and Linux apps get pushes from your own server, with no key and no console to set up. The app keeps one connection while it runs, and you can let it run on without a window. While it is off nothing arrives: the newest 20 wait for up to an hour and show at the next start. They show text, no picture.",
+        ko: "Mac, Windows, Linux 앱은 직접 운영하는 서버에서 푸시를 받습니다. 따로 준비할 키나 콘솔이 없습니다. 앱은 켜져 있는 동안 연결 하나를 유지하고, 창 없이 계속 켜 두게 할 수도 있습니다. 꺼져 있으면 오지 않습니다. 최근 20개가 한 시간까지 기다렸다가 다음에 켤 때 나옵니다. 그림은 아직 보이지 않습니다.",
       },
     ],
     snippet: {
@@ -451,16 +492,61 @@ const changes: Change[] = [
         en: "During a deploy, servers of two versions now give out each other's scripts, so a page seldom loses any. One that does loads itself again. Before, no press on it did anything. A button whose script cannot be fetched says that the server is out of reach. All this helps from the deploy after this update.",
         ko: "배포하는 동안 두 버전의 서버가 서로의 스크립트를 내주므로, 페이지가 스크립트를 놓치는 일이 드뭅니다. 그래도 놓친 페이지는 스스로 다시 불러옵니다. 전에는 무엇을 눌러도 반응이 없었습니다. 스크립트를 받지 못한 버튼은 서버에 연결할 수 없다고 알려 줍니다. 모두 4.0.3으로 올린 다음에 하는 배포부터 효과가 있습니다.",
       },
-      {
-        en: "In an app, a deep link opens its page, also when the page on the screen moves on by itself just then. In Firefox, a page you come back to works on, and a form that the browser filled in again reaches your code with its values.",
-        ko: "앱에서는 화면에 있던 페이지가 마침 스스로 다른 곳으로 옮겨 가도 딥 링크가 가리킨 페이지가 열립니다. Firefox에서는 뒤로 가서 돌아온 페이지가 멈추지 않고, 브라우저가 다시 채운 입력값도 코드에 전해집니다.",
-      },
     ],
     links: [
       {
         href: "/docs/arch/infra#database-mode",
         label: { en: "When the database goes away", ko: "데이터베이스가 멈추면" },
       },
+    ],
+  },
+  {
+    id: "load",
+    nav: { en: "Under load", ko: "바쁠 때" },
+    title: { en: "A busy server keeps answering", ko: "바쁜 서버도 멈추지 않습니다" },
+    lead: {
+      en: "SQLite copies its log beside the requests, and a list remembers the quick way to its rows.",
+      ko: "SQLite의 로그는 요청과 따로 옮기고, 목록은 더 빠른 길을 기억합니다.",
+    },
+    body: [
+      {
+        en: "On SQLite, one write in every few hundred copied the log into the database, and every other request waited for it. A thread of its own does that now. In a trial, while the same disk took 700 MB from elsewhere, the server stood still for up to 427 ms before and for 48 ms at most now.",
+        ko: "SQLite에서는 쓰기 수백 번에 한 번꼴로 로그를 데이터베이스로 옮겼고, 그동안 다른 요청이 모두 기다렸습니다. 이제 별도의 스레드가 옮깁니다. 같은 디스크에 다른 데이터 700MB를 쓰면서 재 보니, 길게는 427ms씩 멈추던 서버가 이제 48ms를 넘지 않습니다.",
+      },
+      {
+        en: "A list that can be read along its sort or through its filter no longer tries both each time. The slowest first page of a trial with 20,000 rows took 3.9 ms and takes 1.4 now. After akan db-import or a large migration, lists and searches are quick from the first request.",
+        ko: "정렬 순서로도 필터로도 읽을 수 있는 목록은 매번 두 길을 다 시험하지 않습니다. 20,000행으로 시험했을 때 가장 느린 첫 페이지가 3.9ms에서 1.4ms로 줄었습니다. akan db-import나 큰 마이그레이션 뒤에도 첫 요청부터 목록과 검색이 빠릅니다.",
+      },
+    ],
+    links: [
+      { href: "/cheatsheet/performance/query#sql", label: { en: "How a list is read", ko: "목록을 읽는 방법" } },
+      { href: "/docs/arch/infra#database-mode", label: { en: "Database modes", ko: "데이터베이스 모드" } },
+    ],
+  },
+  {
+    id: "pages",
+    nav: { en: "On an iPhone", ko: "iPhone에서" },
+    title: { en: "Pages hold still on an iPhone and in Safari", ko: "iPhone과 Safari에서 화면이 어긋나지 않습니다" },
+    lead: {
+      en: "The keyboard moves no page out of place, and a picked theme is still there tomorrow.",
+      ko: "키보드가 떠도 페이지가 밀리지 않고, 고른 테마가 다음 날에도 그대로입니다.",
+    },
+    body: [
+      {
+        en: "In the browser build, a tap on a field low on the page turned the lower half of an iPhone's screen black. Now the page stays and scrolls to the field. Date fields ran past the right edge and were blank while empty. They fit, and say what to choose.",
+        ko: "브라우저 빌드에서는 iPhone 화면 아래쪽의 입력란을 누르면 화면 절반이 검게 변했습니다. 이제 페이지는 그대로 있고 입력란까지 스크롤합니다. 날짜 입력란은 오른쪽으로 넘치고, 비어 있으면 아무 글자도 보이지 않았습니다. 이제 폭에 맞고, 무엇을 고를지 알려 줍니다.",
+      },
+      {
+        en: "A picked theme was gone once iOS ended Safari. It is kept for a year now, in Safari for seven days, and a picked language outlives those. In Safari, Tab stays inside an open dialog.",
+        ko: "고른 테마는 iOS가 Safari를 끝내면 사라졌습니다. 이제 1년, Safari에서는 7일 동안 남고, 고른 언어는 7일이 지나도 남습니다. Safari에서도 Tab이 열린 대화상자 밖으로 나가지 않습니다.",
+      },
+      {
+        en: "In an app, a deep link opens its page, also when the page on the screen moves on by itself just then. In Firefox, a page you come back to works on, and a form that the browser filled in again reaches your code with its values.",
+        ko: "앱에서는 화면에 있던 페이지가 마침 스스로 다른 곳으로 옮겨 가도 딥 링크가 가리킨 페이지가 열립니다. Firefox에서는 뒤로 가서 돌아온 페이지가 멈추지 않고, 브라우저가 다시 채운 입력값도 코드에 전해집니다.",
+      },
+    ],
+    links: [
+      { href: "/references/ui/system", label: { en: "Theme and language", ko: "테마와 언어" } },
       { href: "/cheatsheet/mobile/links#deep-link-setup", label: { en: "Deep links", ko: "딥 링크" } },
     ],
   },
@@ -607,10 +693,17 @@ const untried: Untried[] = [
     },
   },
   {
-    title: { en: "Pictures and sounds in a push.", ko: "푸시의 그림과 소리." },
+    title: { en: "Pictures and sounds in a notification.", ko: "알림의 그림과 소리." },
     desc: {
-      en: "No picture has come through Apple's own service to a real iPhone.",
-      ko: "Apple의 실제 서비스로 보낸 그림을 실제 iPhone에서 확인하지 못했습니다.",
+      en: "They ran on an Android emulator and an iPhone simulator. No push with a picture has reached a real iPhone, and nobody has seen a picture on Windows or a Mac.",
+      ko: "Android 에뮬레이터와 iPhone 시뮬레이터에서 확인했습니다. 실제 iPhone으로 그림이 든 푸시를 받아 보지 못했고, Windows와 Mac에서 그림이 나오는 것도 눈으로 보지 못했습니다.",
+    },
+  },
+  {
+    title: { en: "Safari on an iPhone.", ko: "iPhone의 Safari." },
+    desc: {
+      en: "The keyboard, the date fields and the kept theme were looked at on a simulator, not on a real phone.",
+      ko: "키보드와 날짜 입력란, 남아 있는 테마는 실제 폰이 아니라 시뮬레이터에서 확인했습니다.",
     },
   },
   {
@@ -871,8 +964,8 @@ export default page()
               </div>
               <p className="mt-4 leading-7 text-foreground/65">
                 {l.trans({
-                  en: "akan verify tells you of the first three. For the others, search your code. The upgrade guide also has what changes without a step for you.",
-                  ko: "처음 세 가지는 akan verify가 알려 줍니다. 나머지는 코드에서 직접 찾아야 합니다. 따로 할 일이 없는 변경은 업그레이드 가이드에 있습니다.",
+                  en: "akan verify tells you of the first four. For the others, search your code. The upgrade guide also has what changes without a step for you.",
+                  ko: "처음 네 가지는 akan verify가 알려 줍니다. 나머지는 코드에서 직접 찾아야 합니다. 따로 할 일이 없는 변경은 업그레이드 가이드에 있습니다.",
                 })}
               </p>
             </Scroll.Slide>
@@ -886,7 +979,7 @@ export default page()
                 {l.trans({ en: "What you get", ko: "무엇이 좋아지나" })}
               </p>
               <h2 className="mt-3 text-3xl font-black">
-                {l.trans({ en: "Seven changes worth knowing", ko: "알아 둘 변경 일곱 가지" })}
+                {l.trans({ en: "Nine changes worth knowing", ko: "알아 둘 변경 아홉 가지" })}
               </h2>
             </Scroll.Slide>
 

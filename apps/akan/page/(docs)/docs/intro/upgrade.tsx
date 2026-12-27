@@ -1212,6 +1212,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A server on SQLite", ko: "SQLite를 쓰는 서버" }),
+        desc: l.trans({
+          en: "Its `-wal` file grows to about 50 MB, where it was 4. Leave room for it on the disk, and never delete it.",
+          ko: "`-wal` 파일이 4MB 대신 50MB쯤까지 커집니다. 디스크에 자리를 남겨 두고, 이 파일은 지우지 않습니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Scrollbars in Firefox", ko: "Firefox의 스크롤바" }),
         desc: l.trans({
           en: "Hidden, as in Chrome. Where you show one with `::-webkit-scrollbar`, add `scrollbar-width: auto`.",
@@ -1280,8 +1287,8 @@ export default page()
       {
         name: l.trans({ en: "Dates in a value built with its class", ko: "클래스로 만든 값 객체의 날짜" }),
         desc: l.trans({
-          en: "`new cnst.Span({ from })` lost them. Look for `dayjs(-1)`, in a `Map` for a missing date, and enter them again.",
-          ko: "`new cnst.Span({ from })`의 날짜가 사라졌습니다. `dayjs(-1)`로, `Map`에서는 빠진 날짜로 찾아 다시 넣습니다.",
+          en: "`new cnst.Span({ from })` lost them: find `dayjs(-1)`. In a `Map` the row has no date, the app shows the end of 1969.",
+          ko: "`new cnst.Span({ from })`이 잃은 날짜는 `dayjs(-1)`로 찾습니다. `Map`에서는 행에 날짜가 없고 앱에는 1969년 말로 보입니다.",
         }),
       },
       {
