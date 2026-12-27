@@ -140,3 +140,18 @@ describe("a slide the browser never tells the end of", () => {
     expect([where().text, offset()]).toEqual(["map", 0]);
   });
 });
+
+describe("a keyboard that is slow to hide", () => {
+  test.each(Object.entries(backs))("%s lands without it, and nothing slides once it has", async (_, leave) => {
+    const { where, offset } = await opened();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const getDevice = spyOn(client.Device, "getDevice").mockReturnValue({ hideKeyboard: () => promise } as never);
+    await press(leave);
+    await drawnWithin(1500);
+    expect([where(), offset()]).toEqual([at("list", "item"), 0]);
+    await act(async () => resolve());
+    await drawnWithin(1000);
+    expect([where(), offset()]).toEqual([at("list", "item"), 0]);
+    getDevice.mockRestore();
+  });
+});
