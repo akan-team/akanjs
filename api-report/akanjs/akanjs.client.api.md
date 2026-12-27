@@ -53,6 +53,7 @@ export interface BackgroundHandlers {
     positions?: (event: {
         points: TrackPoint[];
     }, run: BackgroundRun) => BackgroundResult;
+    device?: (event: KeptDeviceEvent, run: BackgroundRun) => BackgroundResult;
     schedule?: Record<string, BackgroundSchedule>;
 }
 
