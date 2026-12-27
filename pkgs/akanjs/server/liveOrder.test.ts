@@ -274,6 +274,7 @@ describe("the events of a live list", () => {
       ["update", 1],
       ["update", 2],
     ]);
+    expect(JSON.stringify(page.told())).not.toContain("ours");
     page.socket.close();
   });
 
