@@ -51,6 +51,9 @@ export const decodeDateValue = (value: unknown) => {
   return Number.isNaN(epoch) ? dayjs(value as never) : dayjs(epoch);
 };
 
+/** The condition no row meets. */
+export const NO_ROW = "0 = 1";
+
 export const jsonStr = (value: unknown) => JSON.stringify(sanitizeJson(value) ?? null);
 
 // JSON.stringify writes U+0000 as `\u0000`; behind an odd run of backslashes the same six characters are text.

@@ -1,7 +1,7 @@
 import { isNoValue } from "akanjs/document";
 import type { ModelPathRef } from "../../../document/modelPath";
 import type { PathKind, QueryLeafOps, SqlFrag } from "./types";
-import { isUnstorable } from "./values";
+import { isUnstorable, NO_ROW } from "./values";
 
 interface ListConditionOptions {
   kind?: PathKind;
@@ -24,5 +24,5 @@ export const listCondition = (
   const values = asked.filter((item) => !isUnstorable(item));
   if (values.length) return holds(values);
   if (negated && asked.length && !isList) return leaf.ne(path, null, kind);
-  return { sql: negated ? "1 = 1" : "0 = 1", params: [] };
+  return { sql: negated ? "1 = 1" : NO_ROW, params: [] };
 };

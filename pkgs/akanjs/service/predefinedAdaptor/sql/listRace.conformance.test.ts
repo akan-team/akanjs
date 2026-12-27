@@ -247,10 +247,6 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         [{ nextAt: q.lte(10) }, { sort: { note: 1 }, limit: 20 }],
         [{ nextAt: q.lte(10) }, { sort: latest, limit: 20, withRemoved: true }],
         [{ nextAt: q.lte(10) }, { limit: 20, sample: 1 }],
-        [
-          { phase: q.oneOf([]), nextAt: q.lte(10) },
-          { sort: latest, limit: 20 },
-        ],
         [q.all({ nextAt: q.lte(10) }, q.raw("1 = 1")), { sort: latest, limit: 20 }],
       ];
       for (const [query, page] of single) {

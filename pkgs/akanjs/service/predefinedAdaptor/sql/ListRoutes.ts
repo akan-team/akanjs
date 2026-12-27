@@ -226,7 +226,7 @@ export class ListRoutes {
     for (const conjunct of conjuncts) {
       if (!("path" in conjunct)) continue;
       const { path, node } = conjunct;
-      if (path === "id" || (node.op === "oneOf" && Array.isArray(node.value) && !node.value.length)) return null;
+      if (path === "id" || FilterParts.isEmptyList(conjunct)) return null;
       const hold = path === "removedAt" ? null : this.#holdOf(path, node);
       if (!hold) continue;
       const known = held.get(path);

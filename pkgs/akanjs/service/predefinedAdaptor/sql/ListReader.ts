@@ -25,7 +25,8 @@ export class ListReader implements ListReferee {
     return await this.#prepare(sql).get<Row>(...params);
   }
 
-  async read<Row>(columns: string, { race, deep, ...plain }: ReturnType<QueryScope["listQuery"]>) {
+  async read<Row>(columns: string, { race, deep, matchesNone, ...plain }: ReturnType<QueryScope["listQuery"]>) {
+    if (matchesNone) return [];
     const known = race && "filled" in race && !deep ? race : null;
     const page = known?.filled();
     if (known && page) {

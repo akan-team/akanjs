@@ -11,7 +11,8 @@ export class AggregateReader {
     this.#statements = statements;
   }
 
-  async first<Row>({ sql, params, isSteady, indexed }: AggregateSql) {
+  async first<Row>({ sql, params, isSteady, indexed, matchesNone }: AggregateSql) {
+    if (matchesNone) return null;
     const read = async () => await this.#statements.of(sql).get<Row>(...params);
     if (indexed && (await this.#isServed(indexed)))
       return await this.#steadily(indexed, async () => {

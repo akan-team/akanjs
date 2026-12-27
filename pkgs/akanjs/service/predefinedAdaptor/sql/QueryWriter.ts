@@ -85,7 +85,9 @@ export class QueryWriter {
   ) {
     const resolved = resolveDocumentUpdate(update);
     const { assignments, params } = this.#compiledUpdate(resolved, options);
-    const { where, params: whereParams, raws } = this.#scope.writeQuery(query, operation, options);
+    const { where, params: whereParams, raws, matchesNone } = this.#scope.writeQuery(query, operation, options);
+    const missed = { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
+    if (matchesNone && !options.upsert) return missed;
     const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
     const newest = (await this.#members.list(query, { withRemoved: options.withRemoved, limit: 1 })) ??
       (await race?.settle(this.#referee)) ?? {
@@ -103,7 +105,7 @@ export class QueryWriter {
     };
     const updated = { acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedId: null };
     if (await isUpdated()) return updated;
-    if (!options.upsert) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: null };
+    if (!options.upsert) return missed;
     const insert = async () => {
       if (this.#owner.transaction) {
         await this.#lockUpsert(query);
@@ -154,11 +156,16 @@ export class QueryWriter {
     operation: string,
   ) {
     const found = await this.#members.matches(query, { withRemoved: options.withRemoved, isWrite: true });
-    const { where, params: whereParams } = this.#scope.writeQuery(query, operation, {
+    const {
+      where,
+      params: whereParams,
+      matchesNone,
+    } = this.#scope.writeQuery(query, operation, {
       ...options,
       isWhole: true,
       found,
     });
+    if (matchesNone) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
     const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${where}`;
     const statement = this.#owner.getConnection().prepare(sql);
     const changes = this.#dialect.affectedRows(
@@ -184,6 +191,7 @@ export class QueryWriter {
     //? What one statement refuses is refused here as well where nothing matches, and before a row is written.
     compile();
     const whole = this.#scope.writeQuery(query, operation, options);
+    if (whole.matchesNone) return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
     const listed = IdLooks.listedIn(query);
     const tested = this.#testedAgain(listed ? this.#scope.writeQuery(listed.rest, operation, options) : whole);
     const batches = this.#batchesBy(async (ids) => {
@@ -231,7 +239,7 @@ export class QueryWriter {
         "invalidQuery",
         `purgeManyByQuery on "${this.#store.table}" matches every row; a purge cannot be undone, so name a condition`,
       );
-    const { where, params, joins } = this.#store.compiler.compile(query);
+    const { where, params, joins, matchesNone } = this.#store.compiler.compile(query);
     if (joins.length)
       throw new DocumentStoreError(
         "invalidQuery",
@@ -242,6 +250,7 @@ export class QueryWriter {
         "invalidQuery",
         `purgeManyByQuery on "${this.#store.table}" takes a whole, non-negative limit, got ${String(limit)}`,
       );
+    if (matchesNone) return 0;
     const table = quoteIdent(this.#store.table);
     const connection = this.#owner.getConnection();
     const cap = limit ?? Number.POSITIVE_INFINITY;

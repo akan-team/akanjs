@@ -89,7 +89,7 @@ export class QueryScope {
   }
 
   listQuery(query: DocumentQuery | undefined, options: FindManyOptions, operation = "find") {
-    const { where, params, joins, raws } = this.safeQuery(query, operation, options);
+    const { where, params, joins, raws, matchesNone } = this.safeQuery(query, operation, options);
     const limitValue = Number(options.limit ?? 0);
     const skipValue = Number(options.skip ?? 0);
     const order = options.sample ? "ORDER BY random()" : `ORDER BY ${this.#pageOrder(query, options, joins)}`;
@@ -99,6 +99,7 @@ export class QueryScope {
     const each = options.sample || joins.length ? null : this.#eachValuePage(query, options, operation);
     if (each)
       return {
+        matchesNone,
         race: null,
         deep: null,
         tail: `${each.sql} ${order}${page.sql}`,
@@ -120,7 +121,8 @@ export class QueryScope {
       });
     };
     return {
-      race: raws.length ? null : raceOf(),
+      matchesNone,
+      race: raws.length || matchesNone ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(joins)} WHERE ${where} ${order}${page.sql}`,
       args: [...this.joinParams(joins), ...params, ...page.params],

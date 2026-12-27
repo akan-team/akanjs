@@ -2869,6 +2869,7 @@ interface CompiledQuery {
     joins: SearchJoin[];
     memberTests: string[];
     raws: string[];
+    matchesNone: boolean;
 }
 
 interface ConcurrentIndexBuild {

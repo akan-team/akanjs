@@ -88,7 +88,7 @@ export class DocumentReader {
 
   async #listOf(query: DocumentQuery | undefined, options: FindManyOptions, operation?: string) {
     const list = this.#scope.listQuery(query, options, operation);
-    const found = await this.#members.list(query, options);
+    const found = list.matchesNone ? null : await this.#members.list(query, options);
     return found ? { ...list, ...found, race: null, deep: null } : list;
   }
 
@@ -185,12 +185,14 @@ export class DocumentReader {
   }
 
   async group(query: DocumentQuery | undefined, options: GroupOptions) {
-    const { sql, params, rowOf } = this.#groups.group(query, options, await this.#members.matches(query));
-    return (await this.#statements.of(sql).all(...params)).map(rowOf);
+    const grouped = this.#groups.group(query, options, await this.#members.matches(query));
+    if (!grouped) return [];
+    return (await this.#statements.of(grouped.sql).all(...grouped.params)).map(grouped.rowOf);
   }
 
   async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
-    const { sql, params } = this.#groups.latestPer(query, options);
-    return this.#documentsOf(await this.#statements.of(sql).all<SqliteDocumentRow>(...params));
+    const latest = this.#groups.latestPer(query, options);
+    if (!latest) return [];
+    return this.#documentsOf(await this.#statements.of(latest.sql).all<SqliteDocumentRow>(...latest.params));
   }
 }

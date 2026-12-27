@@ -63,11 +63,12 @@ export class GroupedQuery {
     this.#fields = fields;
   }
 
+  /** Null where no row can match. */
   group(
     query: DocumentQuery | undefined,
     { by = [], day, sum = [], min = [], max = [] }: GroupOptions,
     found: FoundMatches | null = null,
-  ): GroupedSql {
+  ): GroupedSql | null {
     if (!by.length && !day) throw this.#refused("group needs a field in `by`, or a `day`");
     const groups: GroupColumn[] = [...(day ? [this.#day(day)] : []), ...by.map((path) => this.#key(path))];
     const totals: GroupColumn[] = [
@@ -77,7 +78,8 @@ export class GroupedQuery {
       ...max.map((path) => this.#bound("max", path)),
     ];
     const columns = [...groups, ...totals];
-    const { where, params, joins } = this.#scope.safeQuery(query, "group", { found });
+    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "group", { found });
+    if (matchesNone) return null;
     //? By place, as a zone's days take 20 KB of SQL, which naming each group again would write three times.
     const places = groups.map((_, idx) => `${idx + 1}`);
     return {
@@ -93,11 +95,13 @@ export class GroupedQuery {
     };
   }
 
-  latestPer(query: DocumentQuery | undefined, { by, at = "createdAt" }: LatestPerOptions): SqlFrag {
+  /** Null where no row can match. */
+  latestPer(query: DocumentQuery | undefined, { by, at = "createdAt" }: LatestPerOptions): SqlFrag | null {
     this.#assertKey(by);
     if (!this.#isDate(at)) throw this.#refused(`"${String(at)}" is not a date the latest row can be told by`);
-    const { where, params, joins } = this.#scope.safeQuery(query, "latestPer", {});
+    const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", {});
     if (joins.length) throw this.#refused("q.search() cannot be used in latestPer");
+    if (matchesNone) return null;
     const table = quoteIdent(this.#table);
     const value = this.#compiler.fieldExpr(by);
     const newest = this.#compiler.orderBy({ [at]: -1 });
