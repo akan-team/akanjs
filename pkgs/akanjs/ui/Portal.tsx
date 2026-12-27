@@ -11,8 +11,10 @@ const LONGEST_WAIT_MS = 1_000;
 const PATIENCE_MS = 5_000;
 
 //? React's own scripts keep a late part in a hidden element of such an id until they put it in its place.
-const isArriving = (element: Element | null): boolean =>
-  !!element && (!!element.getAttribute("id")?.startsWith("S:") || isArriving(element.parentElement));
+const isArriving = (element: Element): boolean => {
+  const kept = element.closest("[hidden]");
+  return !!kept && (kept.id.startsWith("S:") || (!!kept.parentElement && isArriving(kept.parentElement)));
+};
 
 //? The document's own element is always hydrated by now: where it hears nothing either, the app stops the event.
 const isHydrated = (element: Element) => reachesReact(element) || !reachesReact(document.documentElement);

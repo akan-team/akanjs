@@ -50,6 +50,15 @@ describe("Portal", () => {
     host.remove();
   });
 
+  test("takes an element of the app's own whose id begins like React's for no part on its way", () => {
+    const own = place('<div id="S:own"><div hidden><div id="slot"></div></div></div>');
+    const { unmount } = mount(<Portal id="slot">{"content"}</Portal>);
+
+    expect(own.textContent).toBe("content");
+    unmount();
+    own.remove();
+  });
+
   test("fills a host that comes a moment after it", async () => {
     const { unmount } = mount(<Portal id="next">{"content"}</Portal>);
     await wait(1_000);
