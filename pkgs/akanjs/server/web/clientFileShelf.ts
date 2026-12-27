@@ -28,6 +28,9 @@ export class ClientFileShelf {
   //* A day after the last server of a version has stopped, which puts its files here again every hour.
   static readonly #keptMs = 25 * 60 * 60 * 1000;
   static readonly #atOnce = 16;
+  //? Whoever else uses the connection waits behind these, and past 3 s takes Redis for away: at 1 Mbit/s they take 2 s.
+  static readonly #bytesAtOnce = 256 * 1024;
+  static readonly #lookedAt = 8;
   readonly #cache: ShelfCache;
   readonly #seal: ClientFileSeal;
   readonly #onRefused: (file?: RefusedFile) => void;
@@ -53,10 +56,10 @@ export class ClientFileShelf {
   /** Announced once all of its files are here. */
   async put(version: string, files: BuiltFile[], isStopped: () => boolean): Promise<AnnouncedVersion | null> {
     const expireAt = dayjs().add(ClientFileShelf.#keptMs, "ms");
-    for (let from = 0; from < files.length; from += ClientFileShelf.#atOnce) {
+    for (const some of ClientFileShelf.#sentTogether(files)) {
       if (isStopped()) return null;
       await Promise.all(
-        files.slice(from, from + ClientFileShelf.#atOnce).map(async (file) => {
+        some.map(async (file) => {
           const { name, type, size, modified, encoding, heldAt } = file;
           const head: FileHead = { version, name, type, size, modified, encoding };
           const sealed = this.#seal.seal("file", head, await Bun.file(heldAt).bytes());
@@ -89,6 +92,30 @@ export class ClientFileShelf {
           .slice(from, from + ClientFileShelf.#atOnce)
           .map((name) => this.#cache.delete(ClientFileShelf.#topic, ClientFileShelf.#keyOf(version, name))),
       );
+  }
+
+  /** Asks for a few of its files: a cache short of memory lets go of them, and keeps their names, which are read often. */
+  async holds({ version, names }: AnnouncedVersion): Promise<boolean> {
+    for (const name of names.toSorted(() => Math.random() - 0.5).slice(0, ClientFileShelf.#lookedAt)) {
+      const entry = await this.#cache.get(ClientFileShelf.#topic, ClientFileShelf.#keyOf(version, name));
+      if (entry === undefined) return false;
+    }
+    return true;
+  }
+
+  static *#sentTogether(files: BuiltFile[]): Generator<BuiltFile[]> {
+    let some: BuiltFile[] = [];
+    let bytes = 0;
+    for (const file of files) {
+      const isFull = some.length === ClientFileShelf.#atOnce || bytes + file.heldBytes > ClientFileShelf.#bytesAtOnce;
+      if (some.length && isFull) {
+        yield some;
+        [some, bytes] = [[], 0];
+      }
+      some.push(file);
+      bytes += file.heldBytes;
+    }
+    if (some.length) yield some;
   }
 
   static #keyOf(version: string, name: string) {
