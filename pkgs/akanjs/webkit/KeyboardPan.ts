@@ -3,9 +3,9 @@ const pinchedScale = 1.01;
 const keysMinHeight = 120;
 
 /**
- * Safari on an iPhone brings a field the keys would cover into view by moving the whole document up. The frame has
- * made room for it by then, so what shows is half a page over a black one; this puts the document back and scrolls
- * the page itself to its field.
+ * A phone's browser brings a field the keys would cover into view: Safari moves the whole document up, and Chrome on
+ * Android its view of it. The frame has made room for the field by then, so what shows is half a page over a black one;
+ * this puts it back and scrolls the page itself to its field.
  * @internal
  */
 export class KeyboardPan {
@@ -21,7 +21,9 @@ export class KeyboardPan {
     let frame = 0;
     const putBack = () => {
       if (viewport.scale > pinchedScale || KeyboardPan.#isInOverlay(document.activeElement)) return;
-      if (viewport.offsetTop > 0 || window.scrollY > 0) window.scrollTo(0, 0);
+      //? Chrome's `scrollTo` moves the document alone, and it is only its view of the document that Chrome has moved.
+      if (window.scrollY > 0) window.scrollTo(0, 0);
+      else if (viewport.offsetTop > 0) document.documentElement.scrollIntoView({ block: "start", behavior: "instant" });
     };
     const onResize = () => {
       putBack();
