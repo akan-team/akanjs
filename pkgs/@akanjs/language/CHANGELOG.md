@@ -1,5 +1,13 @@
 # @akanjs/language
 
+## 4.0.3
+
+### Patch Changes
+
+- ffbae4e: An `export *` in a comment no longer hides where a guard is declared.
+- Updated dependencies [ffbae4e]
+  - akanjs@4.0.3
+
 ## 4.0.2
 
 ### Patch Changes
