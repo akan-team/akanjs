@@ -31,6 +31,8 @@ export class CsrGuards {
   static readonly #holds = new Map<string, number>();
   //? Keys whose last layer let go while their run was in flight: the run forgets itself as it settles.
   static readonly #released = new Set<string>();
+  //? Keys whose verdict was asked for before the last refresh.
+  static readonly #outdated = new Set<string>();
   static readonly #keptRuns = 64;
   //? The account each key's guards last let in, past the verdict itself. A page under the one in front draws on this: its
   //? guards cannot be asked there, since nothing tells a move they make from one the visitor makes meanwhile.
@@ -126,6 +128,34 @@ export class CsrGuards {
     CsrGuards.#forget(CsrGuards.keyOf(location));
   }
 
+  /**
+   * A refresh asks the guards of the page on screen again. A page on its way there goes on as its own guards let it in,
+   * and they are asked again only if it fails: what refused its reads may be what they send the visitor away for.
+   */
+  static outdate() {
+    for (const key of CsrGuards.#runs.keys()) CsrGuards.#outdated.add(key);
+  }
+
+  static isOutdated(key: string | null): boolean {
+    return !!key && CsrGuards.#outdated.has(key);
+  }
+
+  /**
+   * Whether `location` may show that it failed: not before its guards have let the visitor in since the last refresh.
+   * One that is not in front asks nobody, as nobody sees it fail.
+   */
+  static async mayShowFailure(location: GuardedLocation): Promise<boolean> {
+    if (!location.entryId || !CsrGuards.declared(location)) return true;
+    const key = CsrGuards.keyOf(location);
+    let isLetIn = CsrGuards.admitted(key);
+    while (CsrDeparture.isInFront(location.entryId) && (!isLetIn || CsrGuards.isOutdated(key))) {
+      if (CsrGuards.isOutdated(key)) CsrGuards.#forget(key);
+      isLetIn = await CsrGuards.of(location);
+      if (!isLetIn) return false;
+    }
+    return true;
+  }
+
   static #remember(key: string, account: string) {
     CsrGuards.#lastAdmitted.delete(key);
     CsrGuards.#lastAdmitted.set(key, account);
@@ -144,6 +174,7 @@ export class CsrGuards {
     CsrGuards.#runs.delete(key);
     CsrGuards.#admitted.delete(key);
     CsrGuards.#released.delete(key);
+    CsrGuards.#outdated.delete(key);
   }
 
   static #propsOf({ params, searchParams, pathname, search }: GuardedLocation): Parameters<RouteGuard>[0] {

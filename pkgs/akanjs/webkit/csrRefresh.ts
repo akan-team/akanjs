@@ -20,7 +20,10 @@ export class CsrRefresh {
   //? A server render runs a route's guards again, so a refresh drops the verdict its layers drew under.
   static request(location: Location, scope: CsrRefreshScope = "all") {
     //? A page asked to draw again alone keeps its guards' verdict: they read the session, which the page's data leaves be.
-    if (scope === "all" && CsrGuards.declared(location)) CsrGuards.expire(location);
+    if (scope === "all") {
+      if (CsrGuards.declared(location)) CsrGuards.expire(location);
+      CsrGuards.outdate();
+    }
     CsrRefresh.#request = { epoch: CsrRefresh.#request.epoch + 1, locationId: CsrRefresh.idOf(location), scope };
     for (const listener of CsrRefresh.#listeners) listener();
   }

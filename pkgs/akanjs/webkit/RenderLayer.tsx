@@ -159,6 +159,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
         render: routeRender.render,
         argsKey,
         returned,
+        isAhead: activity === "pending",
         locationId,
         guardKey,
         isAsyncRender,
@@ -328,6 +329,24 @@ function argsKeyOf(
   );
 }
 
+const asStarted = {
+  redirected: false,
+  isEmptied: false,
+  refusedAt: null,
+  admittedKey: null,
+  failure: null,
+  retried: null,
+  isRedraw: false,
+  leavesDrawn: false,
+  wasKept: false,
+  standing: null,
+  afterRefusal: false,
+  passedOver: false,
+  onFailure: null,
+  onPassedOver: null,
+  prestartedBelow: null,
+};
+
 function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
   const { routeRender, index, params, searchParams, isAsyncRender, guarded, guardKey, locationId } = input;
   const redirectsBefore = router.redirectCount();
@@ -347,6 +366,11 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     run.onPassedOver?.();
     settleDecided();
     return new Promise<ReactNode>(() => {});
+  };
+  const refuse = () => {
+    if (!input.isShown()) return passOver();
+    refusedAt = locationId;
+    return null;
   };
   const drawAsync = () =>
     Translator.renderAt(
@@ -378,6 +402,7 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       },
       async (error: unknown) => {
         if (!run.owned && input.isOnScreen()) throw error;
+        if (!isServerSwitched(error) && !(await CsrGuards.mayShowFailure(location))) return await refuse();
         await input.above();
         const end = await endOf(false);
         hasBroken = end === "here" && !isServerSwitched(error);
@@ -421,40 +446,24 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
             admittedKey = guardKey;
             return draw();
           }
-          if (!input.isShown()) return passOver();
-          refusedAt = locationId;
-          return null;
+          return refuse();
         })
       : draw(),
     layer,
   );
   const run: RenderedRoute = {
+    ...asStarted,
     render: routeRender.render,
     entryId,
     argsKey: input.argsKey,
     result,
     decided,
     record: isThenable(result) ? CsrFrameDump.track(layer, result as Promise<ReactNode>) : null,
-    redirected: false,
-    isEmptied: false,
-    refusedAt: null,
-    admittedKey: null,
-    failure: null,
-    retried: null,
-    isRedraw: false,
-    leavesDrawn: false,
-    wasKept: false,
     asker: askerOfNow(),
-    standing: null,
     isDrawn: !isThenable(result),
-    afterRefusal: false,
-    passedOver: false,
     refreshEpoch: input.refreshEpoch,
     breakpoints: ScreenBreakpoint.drawnOf(routeRender.render),
     owned,
-    onFailure: null,
-    onPassedOver: null,
-    prestartedBelow: null,
   };
   if (!isThenable(result)) settleDecided();
   else
@@ -730,6 +739,7 @@ interface LayerRun {
   render: RouteRender["render"];
   argsKey: string;
   returned: boolean;
+  isAhead: boolean;
   locationId: string | null;
   guardKey: string | null;
   isAsyncRender: boolean;
@@ -750,6 +760,8 @@ function mustRerun(rendered: RenderedRoute | null, run: LayerRun): boolean {
   if (!run.isAsyncRender && rendered.admittedKey === run.guardKey) return true;
   //? A refresh reruns the location it was asked on and the root layouts every page draws under, never a parked page.
   if (rendered.refreshEpoch === run.refresh.epoch) return false;
+  //? But for one on its way that has failed out of sight: it runs again, so that its guards are heard before it shows.
+  if (run.isAhead && rendered.failure && CsrGuards.isOutdated(run.guardKey)) return true;
   //? Asked for the page alone, a layout keeps what it drew and its old epoch, so the next whole refresh still reruns it.
   if (run.refresh.scope === "page" && !run.isPage) return false;
   return run.locationId === null || run.refresh.locationId === run.locationId;
