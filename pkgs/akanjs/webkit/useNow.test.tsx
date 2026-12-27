@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from "bun:test";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { act, type ReactNode, Suspense, use, useState } from "react";
+import { act, memo, type ReactNode, startTransition, Suspense, use, useState } from "react";
 import { hydrating, renderOnServer } from "../ui/hydration.fixture";
 import { mount } from "../ui/testHelpers.fixture";
 import { useNow } from "./useNow";
@@ -97,6 +97,77 @@ describe("useNow over the server's HTML", () => {
     expect(page.html.match(/\[28\]/g)).toHaveLength(2);
     expect(page.errors).toEqual([]);
     expect(page.today).toEqual(["[29]", "[29]"]);
+  });
+
+  let rows: Promise<string> | undefined;
+  const Rows = ({ day }: { day: string }) => (
+    <label>
+      {day} <input defaultValue={rows ? use(rows) : "rows"} />
+    </label>
+  );
+  const Part = ({ day }: { day: string }) => (
+    <Suspense fallback={<i>loading</i>}>
+      <Rows day={day} />
+    </Suspense>
+  );
+  const Kept = memo(Part);
+
+  test.each([
+    ["the first day", Part, ["29", "30"]],
+    ["the next day alone", Kept, ["29"]],
+  ])("a part still loading that %s changes keeps the server's HTML, and turns with the rest", async (_, Late, next) => {
+    const Shop = () => {
+      const day = useNow().format("DD");
+      return (
+        <>
+          <h1>{day}</h1>
+          <Late day={day} />
+        </>
+      );
+    };
+    const html = await renderOnServer(<Shop />, { url: "http://localhost/en", drawnAt });
+    globalThis.__AKAN_DRAWN_AT__ = drawnAt;
+    jest.useFakeTimers({ now: new Date(drawnAt + 500) });
+    const { promise, resolve } = Promise.withResolvers<string>();
+    rows = promise;
+    const { container, errors, root } = await hydrating(html, <Shop />);
+    const field = container.querySelector("input");
+    if (field) field.value = "typed";
+    const days = () => [...container.querySelectorAll("h1, label")].map((part) => part.textContent?.trim());
+    expect(days()).toEqual(["28", "28"]);
+    for (const _day of next) {
+      await act(async () => void jest.advanceTimersByTime(86_400_000));
+      expect(days()).toEqual(["28", "28"]);
+    }
+    await act(async () => resolve("rows"));
+    const last = next.at(-1) ?? "";
+    expect(days()).toEqual([last, last]);
+    expect(container.querySelector("input")).toBe(field);
+    expect(field?.value).toBe("typed");
+    expect(errors).toEqual([]);
+    await act(async () => root.unmount());
+    container.remove();
+    rows = undefined;
+  });
+
+  test("a countdown the server drew counts on while an upload runs in a transition", async () => {
+    const Countdown = () => <b>{useNow({ every: 1_000 }).format("ss")}</b>;
+    const html = await renderOnServer(<Countdown />, { url: "http://localhost/en", drawnAt });
+    globalThis.__AKAN_DRAWN_AT__ = drawnAt;
+    jest.useFakeTimers({ now: new Date(drawnAt + 1_000) });
+    const { container, root } = await hydrating(html, <Countdown />);
+    const { promise: upload, resolve } = Promise.withResolvers<void>();
+    await act(async () => startTransition(async () => await upload));
+    const seen: (string | null)[] = [];
+    for (let second = 0; second < 4; second++) {
+      await act(async () => void jest.advanceTimersByTime(1_000));
+      seen.push(container.textContent);
+    }
+    expect(seen).toEqual(["00", "02", "03", "04"]);
+    await act(async () => resolve());
+    expect(container.textContent).toBe("04");
+    await act(async () => root.unmount());
+    container.remove();
   });
 });
 
@@ -197,6 +268,68 @@ describe("useNow on the screen", () => {
     pass(60_000);
     expect(seen.at(-1)?.format("D HH")).toBe("27 10");
     unmount();
+  });
+
+  test("shows the present time and counts on in what is opened after the machine slept", () => {
+    start("2026-12-28T09:00:00+09:00");
+    const day = mount(<Clock />);
+    pass(5_000);
+    //? A sleep: the machine's clock goes on, its timers do not.
+    setSystemTime(new Date("2026-12-29T10:00:00+09:00"));
+    const count = mount(<Clock every={1_000} />);
+    expect(count.container.textContent).toBe("10:00:00");
+    pass(3_000);
+    expect(count.container.textContent).toBe("10:00:03");
+    expect(day.container.textContent).toBe("10:00:00");
+    count.unmount();
+    day.unmount();
+  });
+
+  test("names the day in the language of the page, once that changes too", () => {
+    start("2026-12-28T09:00:00+09:00");
+    let speak: (language: string) => void = () => undefined;
+    const Page = () => {
+      const [language, setLanguage] = useState("en");
+      speak = setLanguage;
+      dayjs.locale(language);
+      return <Clock format="dddd" />;
+    };
+    const { container, unmount } = mount(<Page />);
+    expect(container.textContent).toBe("Monday");
+    act(() => speak("ko"));
+    expect(container.textContent).toBe("월요일");
+    unmount();
+    dayjs.locale("en");
+  });
+
+  test("counts on while an upload runs in a transition, or a page asked for is on its way", async () => {
+    let leave: (page: Promise<string>) => void = () => undefined;
+    const Page = ({ page }: { page?: Promise<string> }) => <i>{page ? use(page) : "here"}</i>;
+    const App = () => {
+      const [page, setPage] = useState<Promise<string>>();
+      leave = (next) => startTransition(() => setPage(next));
+      return (
+        <>
+          <Clock every={1_000} />
+          <Suspense fallback="wait">
+            <Page page={page} />
+          </Suspense>
+        </>
+      );
+    };
+    const upload = (sent: Promise<string>) => startTransition(async () => void (await sent));
+    for (const wait of [(next: Promise<string>) => leave(next), upload]) {
+      start("2026-12-28T09:00:00+09:00");
+      const { container, unmount } = mount(<App />);
+      const { promise, resolve } = Promise.withResolvers<string>();
+      await act(async () => wait(promise));
+      for (const second of [1, 2, 3]) {
+        await act(async () => void jest.advanceTimersByTime(1_000));
+        expect(container.textContent).toBe(`09:00:0${second}here`);
+      }
+      await act(async () => resolve("there"));
+      unmount();
+    }
   });
 
   test("an `every` that is no length of time is none", () => {

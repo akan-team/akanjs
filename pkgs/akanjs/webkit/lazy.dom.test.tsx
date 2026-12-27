@@ -1,6 +1,6 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
-import { act, type ReactNode, Suspense, useState } from "react";
+import { act, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { lazy } from "./lazy";
@@ -67,6 +67,42 @@ describe("lazy in a browser", () => {
     expect(box.textContent).toBe("body 2");
     expect(seen).not.toContain("loading");
     expect(recovered).toEqual([]);
+  });
+
+  test("what was typed into the server's HTML is kept when an effect changes the props before the code is in", async () => {
+    const Field = ({ num }: { num: number }) => (
+      <label>
+        {num} <input />
+      </label>
+    );
+    const Served = lazy(async () => ({ default: Field }), { suspense: true, ...fallback });
+    const box = container();
+    box.innerHTML = await renderOnServer(<Served num={1} />);
+    const Piece = lazy(
+      async () => {
+        await Bun.sleep(5);
+        return { default: Field };
+      },
+      { suspense: true, ...fallback },
+    );
+    const App = () => {
+      const [num, setNum] = useState(1);
+      useEffect(() => setNum(2), []);
+      return <Piece num={num} />;
+    };
+    const field = box.querySelector("input");
+    if (field) field.value = "typed";
+    const seen = await textsWhile(box, async () => {
+      await act(async () => {
+        root = hydrateRoot(box, <App />);
+      });
+      await act(async () => await Bun.sleep(20));
+    });
+
+    expect(seen).not.toContain("loading");
+    expect(box.textContent).toBe("2 ");
+    expect(box.querySelector("input")).toBe(field);
+    expect(field?.value).toBe("typed");
   });
 
   test("a piece whose code is in is drawn at once, without its fallback", async () => {

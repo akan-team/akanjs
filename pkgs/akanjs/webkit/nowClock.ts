@@ -1,4 +1,5 @@
-import { type Dayjs, dayjs } from "akanjs/base";
+import { dayjs } from "akanjs/base";
+import { startTransition } from "react";
 import type {} from "../fetch/requestStorage";
 
 declare global {
@@ -15,58 +16,70 @@ export class NowClock {
   static #timer: ReturnType<typeof setTimeout> | undefined;
   static #wakesAt = Number.POSITIVE_INFINITY;
 
-  #now: Dayjs | undefined;
-  #drawn: Dayjs | undefined;
+  #first: number | undefined;
+  #shown: number | undefined;
+  #at = 0;
+  #waitsForParts = false;
   #everyMs = Number.POSITIVE_INFINITY;
   #turnsAt = 0;
-  #onTurn: () => void = () => undefined;
+  #turn: (at: number) => void = () => undefined;
 
-  readonly now = (): Dayjs => {
-    this.#now ??= dayjs();
-    return this.#now;
+  readonly first = (): number => {
+    this.#first ??= Date.now();
+    return this.#first;
   };
 
   /** The moment of the document, on the server and in the browser that takes its HTML over. */
-  readonly drawn = (): Dayjs => {
-    this.#drawn ??= dayjs(globalThis.__AKAN_DRAWN_AT__ ?? globalThis.__AKAN_REQUEST_STORAGE__?.getStore()?.drawnAt);
-    return this.#drawn;
+  readonly drawn = (): number => {
+    this.#waitsForParts = true;
+    this.#first ??= globalThis.__AKAN_DRAWN_AT__ ?? globalThis.__AKAN_REQUEST_STORAGE__?.getStore()?.drawnAt;
+    return this.first();
   };
 
-  follow(onTurn: () => void, everyMs = Number.POSITIVE_INFINITY): () => void {
-    this.#onTurn = onTurn;
+  shown(at: number) {
+    this.#shown = at;
+  }
+
+  follow(turn: (at: number) => void, everyMs = Number.POSITIVE_INFINITY): () => void {
+    this.#turn = turn;
     this.#everyMs = everyMs > 0 ? everyMs : Number.POSITIVE_INFINITY;
-    this.#turnsAt = this.#turnAfter(this.now());
-    this.#catchUp(dayjs());
-    if (!NowClock.#followed.size) document.addEventListener("visibilitychange", NowClock.#turn);
+    this.#at ||= this.first();
+    this.#turnsAt = this.#waitsForParts && this.#at === this.#first ? 0 : this.#turnAfter(this.#at);
+    this.#catchUp(Date.now());
+    if (!NowClock.#followed.size) document.addEventListener("visibilitychange", NowClock.#turnAll);
     NowClock.#followed.add(this);
     NowClock.#wait(this.#turnsAt);
     return () => {
       NowClock.#followed.delete(this);
       if (NowClock.#followed.size) return;
       NowClock.#stop();
-      document.removeEventListener("visibilitychange", NowClock.#turn);
+      document.removeEventListener("visibilitychange", NowClock.#turnAll);
     };
   }
 
-  #turnAfter(now: Dayjs): number {
+  #turnAfter(at: number): number {
+    const now = dayjs(at);
     const day = now.startOf("day");
     const midnight = day.add(1, "day").startOf("day").valueOf();
     const turns = Math.floor(now.diff(day) / this.#everyMs) + 1;
     return Math.min(day.valueOf() + turns * this.#everyMs, midnight);
   }
 
-  #catchUp(now: Dayjs) {
-    const at = now.valueOf();
-    if (at >= this.now().valueOf() && at < this.#turnsAt) return;
-    this.#now = now;
+  #catchUp(now: number) {
+    if (now >= this.#at && now < this.#turnsAt) return;
+    if (this.#shown !== this.#at && this.#shown !== this.#first) this.#waitsForParts = false;
+    this.#at = now;
     this.#turnsAt = this.#turnAfter(now);
-    this.#onTurn();
+    //? Urgent, a step makes React drop the server's HTML of a part whose code or data is still on its way. A transition
+    //? waits for the part, but for an async action too, so one that is not shown by the next step is the last of them.
+    if (this.#waitsForParts) startTransition(() => this.#turn(now));
+    else this.#turn(now);
   }
 
-  static readonly #turn = () => {
+  static readonly #turnAll = () => {
     NowClock.#stop();
     if (document.visibilityState === "hidden") return;
-    const now = dayjs();
+    const now = Date.now();
     let next = Number.POSITIVE_INFINITY;
     for (const clock of NowClock.#followed) {
       clock.#catchUp(now);
@@ -75,12 +88,14 @@ export class NowClock {
     NowClock.#wait(next);
   };
 
+  //? Set anew for each that joins: after a sleep the timer that runs is later than the time it was set for.
   static #wait(until: number) {
-    if (until >= NowClock.#wakesAt || document.visibilityState === "hidden") return;
+    const now = Date.now();
+    const wakesAt = Math.min(until, NowClock.#wakesAt, now + NowClock.#longestMs);
     NowClock.#stop();
-    const waitMs = Math.min(Math.max(until - Date.now(), 1), NowClock.#longestMs);
-    NowClock.#wakesAt = Date.now() + waitMs;
-    NowClock.#timer = setTimeout(NowClock.#turn, waitMs);
+    if (document.visibilityState === "hidden") return;
+    NowClock.#wakesAt = wakesAt;
+    NowClock.#timer = setTimeout(NowClock.#turnAll, Math.max(wakesAt - now, 1));
   }
 
   static #stop() {

@@ -4,7 +4,7 @@ import { createRequestStore, requestStorage } from "../fetch/requestStorage";
 import { ScriptPolicy } from "../server/scriptPolicy";
 import { SsrInlineScripts } from "../server/shared/ssrInlineScripts";
 import { openBrowser } from "../test/browserView.fixture";
-import { NowDocument } from "./useNow.document.fixture";
+import { Code, NowDocument } from "./useNow.document.fixture";
 
 const built = await Bun.build({
   entrypoints: [path.join(import.meta.dir, "useNow.page.fixture.tsx")],
@@ -26,6 +26,7 @@ const token = "t0";
 const drawnAt = Date.now() - 86_400_000;
 globalThis.nowOnServer = drawnAt;
 const store = { ...createRequestStore(new Request("http://localhost/en")), drawnAt };
+await Code.preload();
 const draw = async () => await renderToReadableStream(<NowDocument />);
 const withHead = SsrInlineScripts.injectIntoHead(await (requestStorage?.run(store, draw) ?? draw()), {
   bootstrap: { token, modules: ["/client.js"], drawnAt },
@@ -50,11 +51,9 @@ const server = Bun.serve({
 const view = openBrowser({ width: 600, height: 400 });
 try {
   await view.navigate(server.url.href);
-  await Bun.sleep(2_200);
-  const seen = await view.evaluate(
-    "({ errors: nowErrors, texts: nowTexts, days: [...document.querySelectorAll('p')].map((p) => p.dataset.day) })",
-  );
-  const served = [...page.matchAll(/data-day="(\d+)"/g)].map(([, day]) => day);
+  await Bun.sleep(3_400);
+  const seen = await view.evaluate("nowSeen()");
+  const served = [...page.matchAll(/<(?:p|input) data-day="(\d+)"/g)].map(([, day]) => day);
   process.stdout.write(`${JSON.stringify({ served, ...(seen as object) })}\n`);
 } finally {
   view.close();

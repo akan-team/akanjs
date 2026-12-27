@@ -1,7 +1,9 @@
 "use client";
-import type { Dayjs } from "akanjs/base";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { type Dayjs, dayjs } from "akanjs/base";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { NowClock } from "./nowClock";
+
+const neverChanges = () => () => undefined;
 
 /**
  * The time a component draws by. On the server, and while React takes the server's HTML over, it is the moment the
@@ -15,6 +17,9 @@ export const useNow = ({
   every?: number;
 } = {}): Dayjs => {
   const [clock] = useState(() => new NowClock());
-  const follow = useCallback((onTurn: () => void) => clock.follow(onTurn, every), [clock, every]);
-  return useSyncExternalStore(follow, clock.now, clock.drawn);
+  const [at, turn] = useState(useSyncExternalStore(neverChanges, clock.first, clock.drawn));
+  useEffect(() => clock.shown(at), [clock, at]);
+  useEffect(() => clock.follow(turn, every), [clock, every]);
+  const locale = dayjs.locale();
+  return useMemo(() => dayjs(at), [at, locale]);
 };
