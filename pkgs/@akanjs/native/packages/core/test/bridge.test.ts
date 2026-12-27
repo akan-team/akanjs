@@ -60,6 +60,12 @@ describe("web platform (no init.js)", () => {
     expect(isAkanNativeError(error, "UNSUPPORTED")).toBe(true);
   });
 
+  test("a shell built without the plugin says that this may be why", async () => {
+    host = installMockHost({ platform: "linux", plugins: { other: { methods: {} } } });
+    const error = await echo.fail().catch((e) => e);
+    expect(error.message).toBe("echo.fail() is not supported on linux, or this app was built without the echo plugin");
+  });
+
   test("web event sources start once and stop after the last listener", async () => {
     const seen: number[] = [];
     const a = echo.listen("tick", (d) => seen.push(d.n));

@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { BrowserMockup, Code, Divider, Docs, DocsToc, MobileMockup, Start } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade", rscPatchHeadSafe: true })
@@ -80,9 +81,12 @@ export default page()
                   readOnly
                 />{" "}
                 {l.trans({
-                  en: "Android Studio or Xcode for native app builds",
-                  ko: "네이티브 앱 빌드를 위한 Android Studio 또는 Xcode",
-                })}
+                  en: "For native apps: Android Studio or Xcode for phones, Rust for the desktop.",
+                  ko: "네이티브 앱: 휴대폰은 Android Studio나 Xcode, 데스크톱은 Rust.",
+                })}{" "}
+                <Link href="/cheatsheet/mobile/setup" className="text-primary underline underline-offset-4">
+                  {l.trans({ en: "Set up native builds", ko: "네이티브 빌드 준비하기" })}
+                </Link>
               </div>
             </div>
           </Docs.Description>

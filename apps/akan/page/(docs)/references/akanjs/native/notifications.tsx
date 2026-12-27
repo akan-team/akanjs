@@ -518,8 +518,8 @@ if (badge.isSupported("set"))
           id="background"
           title={l.trans({ en: "Background Page", ko: "백그라운드 페이지" })}
           desc={l.trans({
-            en: "Runs the handlers of `background.ts` when a push, a transfer or a place wakes the closed app. The file is all it needs.",
-            ko: "푸시, 전송, 장소 알림이 꺼진 앱을 깨울 때 `background.ts`의 핸들러를 돌립니다. 파일만 있으면 됩니다.",
+            en: "Runs the handlers of `background.ts` when a push, a transfer or a place wakes the closed app. The file is all it needs. An app tries a handler with `background.run(kind, name)` of `akanjs/client`; this is the plugin's own call beneath it.",
+            ko: "푸시, 전송, 장소 알림이 꺼진 앱을 깨울 때 `background.ts`의 핸들러를 돌립니다. 파일만 있으면 됩니다. 앱에서는 `akanjs/client`의 `background.run(kind, name)`으로 핸들러를 시험하며, 아래는 그 밑의 플러그인 호출입니다.",
           })}
           task={{
             href: "/cheatsheet/mobile/background#background-page",

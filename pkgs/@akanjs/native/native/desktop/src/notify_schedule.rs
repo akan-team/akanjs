@@ -123,7 +123,8 @@ impl Item {
 }
 
 impl Item {
-  /// The same one with other texts.
+  /// The same one with other texts, for a toast too large with its own.
+  #[cfg(any(test, target_os = "windows"))]
   pub fn saying(&self, title: &str, body: &str) -> Self {
     Item { title: title.into(), body: body.into(), ..self.clone() }
   }

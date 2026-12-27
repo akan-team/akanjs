@@ -1228,8 +1228,8 @@ export default page()
       {
         name: "Linux",
         desc: l.trans({
-          en: "A C compiler, pkg-config, and the WebKitGTK 4.1, GTK 3 and libsoup 3 development packages.",
-          ko: "C 컴파일러, pkg-config, WebKitGTK 4.1·GTK 3·libsoup 3 개발 패키지.",
+          en: "A C compiler, pkg-config, WebKitGTK 4.1, GTK 3 and libsoup 3 to build with; `squashfs-tools` for an installer.",
+          ko: "C 컴파일러, pkg-config, WebKitGTK 4.1·GTK 3·libsoup 3 개발 패키지. 설치 프로그램에는 `squashfs-tools`.",
         }),
       },
     ];
@@ -2321,8 +2321,8 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <ul className={bulletList}>
               <li>
                 {l.trans({
-                  en: "The Android SDK with build-tools 35 or newer, and an emulator or a phone with USB debugging. Android Studio installs both.",
-                  ko: "build-tools 35 이상이 설치된 Android SDK, 그리고 에뮬레이터나 USB 디버깅을 켠 폰. Android Studio가 둘 다 설치해 줍니다.",
+                  en: "The Android SDK, and an emulator or a phone with USB debugging. Android Studio installs both; the SDK packages the build pins are below. On Linux the build needs an x86-64 computer.",
+                  ko: "Android SDK, 그리고 에뮬레이터나 USB 디버깅을 켠 폰. Android Studio가 둘 다 설치해 줍니다. 빌드가 쓰는 SDK 패키지는 아래에 있습니다. Linux에서는 x86-64 컴퓨터여야 합니다.",
                 })}
                 <ExternalLink
                   href="https://developer.android.com/studio"
@@ -2362,15 +2362,15 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <ol className={stepList}>
               <li>
                 {l.trans({
-                  en: "When the SDK is not at ~/Library/Android/sdk, point your shell at it:",
-                  ko: "SDK가 ~/Library/Android/sdk에 없다면 터미널이 그 위치를 쓰도록 설정합니다:",
+                  en: "Android Studio puts the SDK in ~/Library/Android/sdk on a Mac and in ~/Android/Sdk on Linux, where the build finds it. Install the packages the build pins with its sdkmanager; for an SDK elsewhere, set ANDROID_HOME:",
+                  ko: "Android Studio는 SDK를 Mac에서는 ~/Library/Android/sdk에, Linux에서는 ~/Android/Sdk에 두고, 빌드는 거기서 찾습니다. SDK의 sdkmanager로 빌드가 쓰는 패키지를 설치하고, 다른 곳에 둔 SDK는 ANDROID_HOME으로 알려 줍니다:",
                 })}
                 <Code.Snippet
                   className="w-full"
                   title="Terminal"
                   language="bash"
                   code={`export ANDROID_HOME="$HOME/Android/Sdk"
-export PATH="$ANDROID_HOME/platform-tools:$PATH"`}
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;37.0.0" "platforms;android-36"`}
                 />
               </li>
               <li>
@@ -2662,6 +2662,31 @@ akan start-desktop myapp --release true --env debug`}
               <ExternalLink href="https://rustup.rs" label={l.trans({ en: "Open rustup", ko: "rustup 열기" })} />
             </div>
             <Docs.IntroTable type="OS" items={desktopPrereqs} />
+            <Code.Snippet
+              className="w-full"
+              title={l.trans({ en: "Ubuntu or Debian", ko: "Ubuntu나 Debian" })}
+              language="bash"
+              code={`curl https://sh.rustup.rs -sSf | sh
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev squashfs-tools`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The first start compiles the shell, which takes a few minutes; later ones open in seconds. The
+                    command ends when you close the window. Without a screen, as in CI, start it with{" "}
+                    <code>xvfb-run -a akan start-desktop myapp</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    첫 실행은 앱 셸을 컴파일하느라 몇 분 걸리고, 그다음부터는 몇 초 만에 열립니다. 창을 닫으면 명령도
+                    끝납니다. CI처럼 화면이 없는 곳에서는 <code>xvfb-run -a akan start-desktop myapp</code>으로
+                    실행합니다.
+                  </span>
+                ),
+              })}
+            </div>
 
             <Docs.SubSubTitle>{l.trans({ en: "Carry the server", ko: "서버 싣기" })}</Docs.SubSubTitle>
             <div>

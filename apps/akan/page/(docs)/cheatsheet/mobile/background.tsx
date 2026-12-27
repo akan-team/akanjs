@@ -646,7 +646,7 @@ export default background({
                   en: (
                     <span>
                       <strong>
-                        <code>every</code> is the least time between two runs.
+                        <code>every</code> is the least time between two runs, 15 minutes or more.
                       </strong>{" "}
                       The phone picks the moment. iOS goes by how often the app is used, and an app nobody opens may
                       wait for days. For an exact time, use a local notification or a push.
@@ -655,7 +655,7 @@ export default background({
                   ko: (
                     <span>
                       <strong>
-                        <code>every</code>는 두 실행 사이의 최소 간격입니다.
+                        <code>every</code>는 두 실행 사이의 최소 간격이며, 15분 이상입니다.
                       </strong>{" "}
                       실행할 순간은 휴대폰이 고릅니다. iOS는 앱을 얼마나 자주 쓰는지를 보며, 열지 않는 앱은 며칠을
                       기다릴 수도 있습니다. 정확한 시각이 필요하면 로컬 알림이나 푸시를 씁니다.
@@ -708,16 +708,17 @@ export default background({
                   en: (
                     <span>
                       <strong>The build reads the names and times as they are written,</strong> so write them out. An
-                      update over the air may change them. <code>background.run("schedule", "readAhead")</code> tries
-                      one in a debug build, and <code>schedule.list()</code> says when each ran last.
+                      update over the air may change them. <code>background.run("schedule", "readAhead")</code> of{" "}
+                      <code>akanjs/client</code> tries one in a debug build, and <code>schedule.list()</code> of{" "}
+                      <code>akanjs/client/native/schedule</code> says when each ran last.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>빌드가 이름과 간격을 적힌 그대로 읽습니다.</strong> 변수로 넘기지 말고 직접 적습니다. OTA
-                      업데이트로 바꿀 수 있습니다. 디버그 빌드에서는{" "}
+                      업데이트로 바꿀 수 있습니다. 디버그 빌드에서는 <code>akanjs/client</code>의{" "}
                       <code>background.run("schedule", "readAhead")</code>로 시험하고, 마지막으로 실행된 때는{" "}
-                      <code>schedule.list()</code>가 알려 줍니다.
+                      <code>akanjs/client/native/schedule</code>의 <code>schedule.list()</code>가 알려 줍니다.
                     </span>
                   ),
                 })}
