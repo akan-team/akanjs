@@ -105,7 +105,7 @@ describe("statement metrics", () => {
 
   test("starts a statement's counts and its age over when it is admitted again after being dropped", () => {
     const costly = StatementProbe.fixed(`SELECT "again" FROM "readmitted"`);
-    const admittedAt = performance.now();
+    const admittedAt = Math.ceil(performance.now());
     const clock = spyOn(performance, "now").mockReturnValue(admittedAt);
     StatementProbe.sent(costly, [], 1, 0, 1);
     clock.mockReturnValue(admittedAt + 30);
