@@ -4,7 +4,8 @@ import { capitalize, deepObjectify, type DynamicRecord, lowerlize, modelNames, s
 import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
 import { type CreateOption, st } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
-import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo } from "react";
+import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { askedDateChanges, onAskedDates } from "../../store/askedDates";
 import { modelStateAt } from "../../store/modelState";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
@@ -57,6 +58,8 @@ const EditModel = <Full,>({
   const modelForm = useModelState(names, "modelForm");
   // An upload that settles without touching the form (a failure) must still re-open submit.
   const modelFormUploading = useModelState(names, "modelFormUploading", { agent: false });
+  // A date field may come and go with a tab, which touches no form either.
+  const askedDates = useSyncExternalStore(onAskedDates, askedDateChanges, () => 0);
 
   // This component mounts only while the editor is open, which is what keeps one registration on a list that
   // renders an editor per row: at most one of them is ever open.
@@ -70,7 +73,7 @@ const EditModel = <Full,>({
 
   useEffect(() => {
     if (checkSubmit) checkSubmitable();
-  }, [modelModal, modelForm, modelFormUploading]);
+  }, [modelModal, modelForm, modelFormUploading, askedDates]);
 
   const LoadingWrapper = useMemo(() => {
     return loadingWrapper === false
