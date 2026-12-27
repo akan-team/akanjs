@@ -134,6 +134,27 @@ return <p>{now.hour() < 18 ? "Open until 18:00" : "Closed"}</p>;`,
     links: [{ href: "/references/akanjs/webkit#lazy", label: { en: "lazy", ko: "lazy" } }],
   },
   {
+    id: "styles",
+    nav: { en: "Missing styles", ko: "빠지던 스타일" },
+    title: { en: "md: and hover: styles no longer go missing", ko: "md:와 hover: 스타일이 빠지지 않습니다" },
+    lead: {
+      en: "One selector in the code could take them out of the stylesheet, and the theme with them.",
+      ko: "코드에 있는 선택자 하나 때문에 테마까지 빠지던 문제를 고쳤습니다.",
+    },
+    body: [
+      {
+        en: "Akan.js reads the files your app draws from to find class names. It took a selector of two attributes, one with a colon in its value, for a class too, and the rule made of it broke the stylesheet. What stood after it was gone, in dev and in the build: every md:, hover:, dark: and print: rule, and the colors, fonts and animations of the theme. They come back with the update. You have nothing to change.",
+        ko: "Akan.js는 앱이 쓰는 파일을 읽어 클래스 이름을 찾습니다. 그런데 속성 두 개를 이어 쓰고 값에 콜론이 든 선택자도 클래스로 잘못 읽었습니다. 그렇게 만든 규칙이 스타일시트를 망가뜨려서 그 뒤에 있던 것이 모두 빠졌습니다. md:, hover:, dark:, print: 규칙은 물론 테마의 색과 글꼴, 애니메이션까지입니다. 개발할 때도, 빌드한 앱에서도 그랬습니다. 이렇게 빠진 스타일은 업데이트하면 돌아옵니다. 코드는 고칠 것이 없습니다.",
+      },
+    ],
+    snippet: {
+      title: "Room.tsx",
+      language: "typescript",
+      code: `document.querySelector('[hidden][data-id="room:1"]');`,
+    },
+    links: [{ href: "/docs/arch/css", label: { en: "How styling works", ko: "스타일을 만드는 방법" } }],
+  },
+  {
     id: "linter",
     nav: { en: "The linter", ko: "린터" },
     title: { en: "The linter finds a clock that stands still", ko: "멈춰 있는 시계를 린터가 찾아 줍니다" },
