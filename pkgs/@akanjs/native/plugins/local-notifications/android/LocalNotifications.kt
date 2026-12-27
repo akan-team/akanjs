@@ -252,10 +252,12 @@ internal object LocalNotifications {
     private fun channelFor(context: Context, manager: NotificationManager, item: Item): String {
         val isThere = { id: String -> manager.getNotificationChannel(id) != null }
         item.channelId?.takeIf(isThere)?.let { return it }
-        val sounding = item.sound?.let(AkanNativeNotices::soundChannel)
-        // Made only here: the push plugin makes them as the app starts, with the name and the importance the app chose.
-        if (sounding != null && !isThere(sounding)) AkanNativeNotices.createSoundChannels(context, DEFAULT_LABEL, NotificationManager.IMPORTANCE_DEFAULT)
-        return sounding?.takeIf(isThere) ?: DEFAULT_CHANNEL.also { ensureDefaultChannel(manager) }
+        // A reminder outlives an update of the app, and the channel of a sound the update dropped plays nothing.
+        val sound = item.sound?.takeIf { AkanNativeNotices.hasSound(context, it) } ?: return DEFAULT_CHANNEL.also { ensureDefaultChannel(manager) }
+        val sounding = AkanNativeNotices.soundChannel(sound)
+        // Only one that is missing: the push plugin makes them as the app starts, with the name and the importance the app chose.
+        if (!isThere(sounding)) AkanNativeNotices.createSoundChannels(context, DEFAULT_LABEL, NotificationManager.IMPORTANCE_DEFAULT)
+        return sounding
     }
 
     @Synchronized

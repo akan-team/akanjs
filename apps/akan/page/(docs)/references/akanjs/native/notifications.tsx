@@ -130,7 +130,7 @@ export default page()
               key: "schedule({ notifications })",
               type: "{ ids }",
               desc: l.trans({
-                en: "A `title`, a time in `at`, `every` to repeat, and a push's `buttons`, `group`, `image`, `sound`. A known `id` is replaced.",
+                en: "A `title`, a time in `at`, `every` to repeat, a push's `buttons`, `group`, `image`, `sound`. A known `id` is replaced.",
                 ko: "알림마다 `title`, 시각 `at`, 반복 `every`와 푸시에도 있는 `buttons`, `group`, `image`, `sound`가 있습니다. 같은 `id`는 바뀝니다.",
               }),
             },
