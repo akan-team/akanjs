@@ -77,7 +77,7 @@ export class SqliteSampler {
     const count = await this.#countOf(
       table,
       isSoft,
-      [...new Set(keyed.flatMap(({ key }) => (key.where ? [key.where] : [])))],
+      new Map(keyed.flatMap(({ index, key }) => (key.where ? [[key.where, index.name] as const] : []))),
       [...new Set(keyed.flatMap(({ index, key }) => SqliteSampler.#emptyOf(index, key) ?? []))],
     );
     const indexes: IndexFigures[] = [];
@@ -85,8 +85,10 @@ export class SqliteSampler {
     return { table, rows: count.rows, live: count.live, indexes, unread };
   }
 
-  async #countOf(table: string, isSoft: boolean, wheres: string[], empties: string[]): Promise<TableCount> {
+  /** `holders` names an index that holds only some rows by its `WHERE`. */
+  async #countOf(table: string, isSoft: boolean, holders: Map<string, string>, empties: string[]): Promise<TableCount> {
     const name = quoteIdent(table);
+    const wheres = [...holders.keys()];
     const tests = [...(isSoft ? [`"removedAt" IS NULL`] : []), ...wheres];
     const { isLarge, first, last } = await this.#read((db) => ({
       isLarge: !!SqliteSampler.#values(db, `SELECT 1 FROM ${name} LIMIT 1 OFFSET ${SqliteSampler.#countedRows}`).length,
@@ -95,7 +97,7 @@ export class SqliteSampler {
     }));
     const { rows, passed, places } = isLarge
       ? await this.#probe(name, [...tests, ...empties], first, last - first + 1)
-      : { ...(await this.#countWhole(name, tests)), places: [] };
+      : { ...(await this.#countWhole(name, tests, holders)), places: [] };
     const live = isSoft ? (passed[0] ?? 0) : null;
     const held = passed.slice(isSoft ? 1 : 0);
     const empty = passed.slice(tests.length);
@@ -108,14 +110,14 @@ export class SqliteSampler {
     };
   }
 
-  async #countWhole(name: string, tests: string[]) {
+  //? SQLite left to choose may take another index and read every row of the table to test it.
+  async #countWhole(name: string, tests: string[], holders: Map<string, string>) {
     const counts: number[] = [];
-    for (const test of [null, ...tests])
-      counts.push(
-        await this.#read((db) =>
-          Number(SqliteSampler.#values(db, `SELECT count(*) FROM ${name}${test ? ` WHERE ${test}` : ""}`)[0]?.[0]),
-        ),
-      );
+    for (const test of [null, ...tests]) {
+      const holder = test === null ? undefined : holders.get(test);
+      const rows = `${name}${holder ? ` INDEXED BY ${quoteIdent(holder)}` : ""}${test ? ` WHERE ${test}` : ""}`;
+      counts.push(await this.#read((db) => Number(SqliteSampler.#values(db, `SELECT count(*) FROM ${rows}`)[0]?.[0])));
+    }
     const [rows = 0, ...passed] = counts;
     return { rows, passed };
   }
