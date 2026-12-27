@@ -26,6 +26,13 @@ export class ListReader implements ListReferee {
   }
 
   async read<Row>(columns: string, { race, deep, ...plain }: ReturnType<QueryScope["listQuery"]>) {
+    const known = race && "filled" in race && !deep ? race : null;
+    const page = known?.filled();
+    if (known && page) {
+      const rows = await this.#prepare(`SELECT ${columns} ${page.tail}`).all<Row>(...page.args);
+      if (rows.length === page.rows) return rows;
+      known.forget();
+    }
     const settled = await race?.settle(this);
     if (settled?.isWalk !== false && deep && (await this.#owner.readsIndexOnly?.(deep.walk)))
       return await this.#prepare(`${deep.head} SELECT ${columns} ${deep.tail}`).all<Row>(...deep.args);

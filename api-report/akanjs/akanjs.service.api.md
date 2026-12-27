@@ -3278,6 +3278,7 @@ declare class QueryCompiler {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
+    static termsOf(sort: Record<string, -1 | 1>): SortTerms;
     termsBy(terms: SortTerms): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;

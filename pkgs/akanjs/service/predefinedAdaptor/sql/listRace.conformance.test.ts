@@ -14,7 +14,7 @@ import {
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind, type SqlDriverOptions } from "../../../test/conformance";
 import { ListRace } from "./ListRace";
 import { QueryScope } from "./QueryScope";
-import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
+import { firstSent, queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { FindManyOptions } from "./types";
 
@@ -130,7 +130,7 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       }
     };
     const pageSent = async (run: () => Promise<unknown>) => {
-      const sent = await sentQueries(driver, run);
+      const sent = await firstSent(driver, run);
       return { looks: sent.slice(0, -1), plan: await queryPlanOf(driver, sent[sent.length - 1]) };
     };
 
@@ -176,7 +176,8 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
             if (skip < 0) continue;
             const page = { sort, skip, limit };
             const expected = all.slice(skip, skip + limit);
-            expect([page, await store.findIds(query, page)]).toEqual([page, expected]);
+            for (const read of ["first", "again"])
+              expect([read, page, await store.findIds(query, page)]).toEqual([read, page, expected]);
           }
           const rows = (await store.find(query, { sort, limit: 20, select: { code: true } })) as {
             id: unknown;
@@ -273,7 +274,7 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       "%s, not known to be answered by an index, is looked for along the sort",
       async (_, query, isSoon) => {
         const page = { sort: latest, limit: 20 };
-        const sent = await sentQueries(driver, async () => await store.find(query, page));
+        const sent = await firstSent(driver, async () => await store.find(query, page));
         if (kind === "sqlite") return expect(sent).toHaveLength(1);
         expect(sent).toHaveLength(2);
         //? Led by `removedAt` the planner may walk the index of the sort, and does on a table that is not this small.

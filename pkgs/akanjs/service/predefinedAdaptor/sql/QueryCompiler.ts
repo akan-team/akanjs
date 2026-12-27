@@ -91,9 +91,13 @@ export class QueryCompiler {
   // Rows the keys tie on would come back in plan order, which varies per query: a row repeats or vanishes across
   // `loadMore` pages, and a live client has no order to reproduce. `id` last, in the last key's direction, settles it.
   orderBy(sort: Record<string, 1 | -1> = { createdAt: -1 }) {
+    return this.termsBy(QueryCompiler.termsOf(sort));
+  }
+
+  /** The keys of a sort, the id last where it names none: rows of one time stay in one order. */
+  static termsOf(sort: Record<string, 1 | -1>): SortTerms {
     const terms = Object.entries(sort);
-    if (!terms.some(([path]) => path === "id")) terms.push(["id", terms.at(-1)?.[1] ?? -1]);
-    return this.termsBy(terms);
+    return "id" in sort ? terms : [...terms, ["id", terms.at(-1)?.[1] ?? -1]];
   }
 
   /** An order by these keys alone, as that of an index is. */

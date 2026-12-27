@@ -1,6 +1,6 @@
 import { dayjs } from "akanjs/base";
 import { Err } from "akanjs/dictionary";
-import { encodeDocumentValue, sanitizeJson } from "akanjs/document";
+import { baseDocumentColumns, encodeDocumentValue, sanitizeJson } from "akanjs/document";
 import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { QueryLeafOps, SqlFrag } from "./types";
@@ -138,6 +138,9 @@ export const BASE_COLUMN_LEAF: QueryLeafOps = {
 };
 
 export const quoteIdent = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
+
+/** The columns of a stored row, by name: a `*` would take those of a search joined to it as well. */
+export const WHOLE_ROW = [...baseDocumentColumns, "_doc"].map(quoteIdent).join(", ");
 
 const joinedBy = (parts: SqlFrag[], join: (texts: string[]) => string): SqlFrag => ({
   sql: `(${join(parts.map(({ sql }) => sql))})`,

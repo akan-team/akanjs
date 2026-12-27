@@ -30,7 +30,7 @@ import type {
   WriteHookOptions,
 } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
-import { assertStorableJson, jsonStr, quoteIdent } from "./values";
+import { assertStorableJson, jsonStr, quoteIdent, WHOLE_ROW } from "./values";
 
 export interface DocumentWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -226,9 +226,9 @@ export class DocumentWriter {
 
   //? A transaction on SQLite is the only writer; one on Postgres shares a row it only read, so that read locks it.
   async #findForWrite(query?: DocumentQuery, { isLocked, ...options }: FindManyOptions & { isLocked?: boolean } = {}) {
-    const { star, tail, args } = this.#scope.listQuery(query, options);
+    const { tail, args } = this.#scope.listQuery(query, options);
     const lock = isLocked && this.#dialect.name === "postgres" ? " FOR UPDATE" : "";
-    const rows = await this.#prepare(`SELECT ${star} ${tail}${lock}`).all<SqliteDocumentRow>(...args);
+    const rows = await this.#prepare(`SELECT ${WHOLE_ROW} ${tail}${lock}`).all<SqliteDocumentRow>(...args);
     return rows.map((row) => this.#rows.withStoredRow(this.#store.hydrate(this.#codec.fromRow(row)), row));
   }
 

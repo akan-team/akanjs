@@ -22,7 +22,7 @@ import type {
   SqliteDocumentRow,
   TransferRow,
 } from "./types";
-import { decodeDateValue, quoteIdent } from "./values";
+import { decodeDateValue, quoteIdent, WHOLE_ROW } from "./values";
 
 export interface DocumentReaderOptions {
   owner: DocumentDatabaseOwner;
@@ -83,7 +83,7 @@ export class DocumentReader {
         ),
       );
     }
-    return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(list.star, list));
+    return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(WHOLE_ROW, list));
   }
 
   async #listOf(query: DocumentQuery | undefined, options: FindManyOptions, operation?: string) {
@@ -114,7 +114,7 @@ export class DocumentReader {
 
   async findIds(query: DocumentQuery | undefined, options: Omit<FindManyOptions, "select">) {
     const list = await this.#listOf(query, options, "findIds");
-    const rows = await this.#lists.read<{ id: string }>(`${quoteIdent(this.#store.table)}."id"`, list);
+    const rows = await this.#lists.read<{ id: string }>(quoteIdent("id"), list);
     return rows.map((row) => row.id);
   }
 
@@ -122,7 +122,7 @@ export class DocumentReader {
     const rows = await this.#owner
       .getConnection()
       .prepare(
-        `SELECT "id", "createdAt", "updatedAt", "removedAt", "_doc" FROM ${quoteIdent(this.#store.table)} WHERE "id" > ? ORDER BY "id" LIMIT ${Math.trunc(limit)}`,
+        `SELECT ${WHOLE_ROW} FROM ${quoteIdent(this.#store.table)} WHERE "id" > ? ORDER BY "id" LIMIT ${Math.trunc(limit)}`,
       )
       .all<SqliteDocumentRow>(after);
     const epoch = (value: unknown) => decodeDateValue(value)?.valueOf() ?? null;
