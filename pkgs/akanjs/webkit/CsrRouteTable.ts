@@ -52,8 +52,8 @@ export interface CsrRoutes {
   notFoundRoutes: NotFoundRoute[];
 }
 
-//? What of a page's state a value per breakpoint decides; `gesture` is off by default where the transition is "none".
-const widthKeys = ["topInset", "bottomInset", "transition", "gesture"] as const;
+//? What of a page's state the window decides; `gesture` is off by default where the transition is "none".
+const windowKeys = ["topInset", "bottomInset", "transition", "gesture", "topSafeArea", "bottomSafeArea"] as const;
 
 interface CsrRouteTableOptions {
   device: Pick<Device, "info" | "topSafeArea" | "bottomSafeArea">;
@@ -122,14 +122,19 @@ export class CsrRouteTable {
   #onResize = () => {
     const width = window.innerWidth;
     const breakpoint = CsrRouteTable.#breakpointOf(width);
-    if (breakpoint === this.#breakpoint) return;
+    const drawnSafeArea = this.#cssSafeArea;
+    //? Chrome on Android gives a page the space of the gesture bar only while its address bar is away.
+    if (this.#options.device.info.platform === "web") this.#cssSafeArea = readCssSafeAreaInsets();
+    const { top, bottom } = this.#cssSafeArea;
+    const hasOtherSafeArea = top !== drawnSafeArea.top || bottom !== drawnSafeArea.bottom;
+    if (breakpoint === this.#breakpoint && !hasOtherSafeArea) return;
     this.#breakpoint = breakpoint;
     const current = this.#routes.pathRoutes;
     const pathRoutes = current.map((pathRoute) => {
       const drawn = pathRoute.pageState;
-      if (!drawn.responsiveInset && !drawn.responsiveTransition) return pathRoute;
+      if (!hasOtherSafeArea && !drawn.responsiveInset && !drawn.responsiveTransition) return pathRoute;
       const pageState = this.#pageStateOf(pathRoute.path, pathRoute.pageConfigChain ?? [], width);
-      return widthKeys.every((key) => pageState[key] === drawn[key]) ? pathRoute : { ...pathRoute, pageState };
+      return windowKeys.every((key) => pageState[key] === drawn[key]) ? pathRoute : { ...pathRoute, pageState };
     });
     if (pathRoutes.every((pathRoute, idx) => pathRoute === current[idx])) return;
     const { notFoundRoutes } = this.#routes;
