@@ -728,16 +728,16 @@ export const SharedNotes = () => {
                   <span>
                     A file opened with your app, or picked with <code>keep</code>, carries a <code>document</code>.{" "}
                     <code>documents</code> saves into that same file and lists the last 100. Name{" "}
-                    <code>file-picker</code>, <code>documents</code> and <code>account</code> in{" "}
-                    <code>native.plugins</code>; <code>incoming.documents</code> brings the last two by itself.
+                    <code>file-picker</code> and <code>documents</code> in <code>native.plugins</code>;{" "}
+                    <code>incoming.documents</code> brings the second by itself.
                   </span>
                 ),
                 ko: (
                   <span>
                     앱으로 연 파일과 <code>keep</code>으로 고른 파일에는 <code>document</code>가 있습니다.{" "}
                     <code>documents</code>는 바로 그 파일에 저장하고, 최근 100개를 돌려줍니다.{" "}
-                    <code>native.plugins</code>에 <code>file-picker</code>, <code>documents</code>, <code>account</code>
-                    를 적습니다. <code>incoming.documents</code>를 쓰면 뒤의 둘은 저절로 들어옵니다.
+                    <code>native.plugins</code>에 <code>file-picker</code>와 <code>documents</code>를 적습니다.{" "}
+                    <code>incoming.documents</code>를 쓰면 <code>documents</code>는 저절로 들어옵니다.
                   </span>
                 ),
               })}

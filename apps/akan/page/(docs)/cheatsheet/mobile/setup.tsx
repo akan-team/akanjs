@@ -640,8 +640,8 @@ export default page()
           {
             name: "documents",
             desc: l.trans({
-              en: "Saves into the person's own files and opens them again. Needs `account`; `incoming.documents` brings both.",
-              ko: "사용자의 원본 파일에 저장하고 다시 엽니다. `account`가 필요하며, `incoming.documents`가 둘 다 가져옵니다.",
+              en: "Saves into the person's own files and opens them again. Brought by `incoming.documents`.",
+              ko: "사용자의 원본 파일에 저장하고 다시 엽니다. `incoming.documents`가 가져옵니다.",
             }),
             marks: byName,
           },
