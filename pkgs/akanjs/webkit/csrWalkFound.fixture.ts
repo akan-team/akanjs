@@ -590,4 +590,17 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 1, does: "push", to: "/c", and: { does: "shallow", query: "q=2", by: "effect" } },
     ],
   },
+  "an address written while a navigation guard thinks about the page pressed": {
+    opensOn: "/c",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "c", transition: "stack" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/e" },
+      { after: 10, does: "shallow", query: "q=1" },
+    ],
+    asksMs: 150,
+  },
 };

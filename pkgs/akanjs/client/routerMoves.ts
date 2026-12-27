@@ -20,6 +20,8 @@ export class RouterMoves {
   /** Moves a press asked for so far. */
   pressed = 0;
   #last: Promise<void> = Promise.resolve();
+  /** The press of the last move a guard was asked about. */
+  #pressAsked: object | null = null;
   //? A page's mount effects run before the root layout's, and the root layout is what initializes the client router.
   #beforeInit: (() => void)[] = [];
 
@@ -73,7 +75,7 @@ export class RouterMoves {
     kind: "push" | "replace" | "back",
     href: string | null,
     move: () => void | Promise<void>,
-    isBack = kind === "back",
+    { isBack = kind === "back", isWrite = false }: { isBack?: boolean; isWrite?: boolean } = {},
   ) {
     const { press } = VisitorMove;
     if (press) this.pressed += 1;
@@ -85,7 +87,11 @@ export class RouterMoves {
       from: address.routeShown(csrLocation.href),
       to: href === null ? null : joinHref(address.pathInfo(href)),
     };
-    const verdict = this.guards.decide(navigation);
+    const isLater = !!press && press !== this.#pressAsked;
+    //? Like `history.replaceState`, a page that writes its address stops no move that a guard still thinks about.
+    const isBehind = isWrite && !isLater && this.guards.isThinking;
+    if (!isBehind) this.#pressAsked = press;
+    const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
     if (verdict === true) return this.track(move());
     const moved: Promise<void> = Promise.resolve(verdict).then((isAllowed) => {
       if (isAllowed === false) throw new NavigationRefused(navigation);
@@ -93,7 +99,8 @@ export class RouterMoves {
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
       if (this.#last !== moved) return this.#last;
     });
-    this.track(moved);
+    if (isBehind) void moved.catch(() => undefined);
+    else this.track(moved);
   }
 
   //? A dev screen replaying a sibling's move was asked over there, and a move off the origin unloads the document,

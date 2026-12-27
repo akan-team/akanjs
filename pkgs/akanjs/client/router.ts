@@ -287,8 +287,12 @@ class Router {
     if (this.#moves.deferredUntilInit(() => this.#replaceWith(href, routeOptions, isBack))) return;
     this.#checkInitialized();
     if (this.#moves.refusesOffsite("replace", href, routeOptions?.external)) return;
-    const move = () => this.#move("replace", href, routeOptions);
-    this.#moves.guarded("replace", href, () => (isBack ? move() : this.#deepLinks.makeAfterStep(move)), isBack);
+    const isWrite = this.#keepsPage(href, routeOptions);
+    //? A guard may think until the page that wrote its address is gone.
+    const move = () =>
+      isWrite && !this.#keepsPage(href, routeOptions) ? undefined : this.#move("replace", href, routeOptions);
+    const make = () => (isBack ? move() : this.#deepLinks.makeAfterStep(move));
+    this.#moves.guarded("replace", href, make, { isBack, isWrite });
   }
   //? Production only: a dev server compiles each route on its first request, so a prefetch would compile pages unasked.
   /** Returns the call that withdraws the request while it still waits behind others. */
@@ -311,14 +315,18 @@ class Router {
   }
   //? A shallow move writes the address of the page on screen and leaves it drawn, so it is no guard's refusal of it.
   #keepsPage(href: string, routeOptions?: RouteOptions) {
-    return !!routeOptions?.shallow && this.#address.pathInfo(href).pathname === csrLocation.pathname;
+    return (
+      !!routeOptions?.shallow &&
+      getEnv().side === "client" &&
+      this.#address.pathInfo(href).pathname === csrLocation.pathname
+    );
   }
   /**
    * Asks `guard` before every in-app move — `push`, `replace`, `back`, a `Link`, the browser's back and forward, the
    * agent's navigate — and keeps the page when it answers `false`; returns the call that removes it. A redirect, a
    * not-found, a locale switch and a move off the origin are not asked. While one decides, a newer move takes the place
-   * of the one it decides on and is asked about next. A page holds one with `useNavigationGuard` from `akanjs/webkit`,
-   * which lets go while the page is not the current one.
+   * of the one it decides on and is asked about next; an address a page writes by itself does not. A page holds one with
+   * `useNavigationGuard` from `akanjs/webkit`, which lets go while the page is not the current one.
    */
   addNavigationGuard(guard: NavigationGuard) {
     //? The server's router is shared by every request, and nothing navigates there for a guard to keep.

@@ -40,9 +40,18 @@ export class NavigationGuards {
   #guards = new Set<NavigationGuard>();
   #asking: { navigation: NavigationAttempt; verdict: Promise<boolean> } | null = null;
   #newest: NavigationAttempt | null = null;
+  #isNewestWrite = false;
+  #deciding: Promise<boolean | null> | null = null;
+  /** The last address written while a move was decided on. */
+  #written: NavigationAttempt | null = null;
 
   get size() {
     return this.#guards.size;
+  }
+
+  /** Whether a guard still thinks about a move to another page. */
+  get isThinking() {
+    return !!this.#asking && !this.#isNewestWrite;
   }
 
   add(guard: NavigationGuard) {
@@ -53,11 +62,28 @@ export class NavigationGuards {
   }
 
   /** `null` for a move let through once a newer one has been asked for: the newer is made in its place. */
-  decide(navigation: NavigationAttempt): boolean | Promise<boolean | null> {
+  decide(navigation: NavigationAttempt, isWrite = false): boolean | Promise<boolean | null> {
     this.#newest = navigation;
+    this.#isNewestWrite = isWrite;
     const verdict = this.#asking ? this.#decideAfter(this.#asking, navigation) : this.#decide(navigation);
     if (typeof verdict === "boolean") return verdict;
-    return verdict.then((isAllowed) => (isAllowed && this.#newest !== navigation ? null : isAllowed));
+    const deciding = verdict.then((isAllowed) => (isAllowed && this.#newest !== navigation ? null : isAllowed));
+    this.#deciding = deciding;
+    return deciding;
+  }
+
+  /**
+   * For an address a page writes by itself while a guard thinks about a move, whose place it does not take: `null` once
+   * that move is let through, and asked about where it is refused.
+   */
+  async decideBehind(navigation: NavigationAttempt): Promise<boolean | null> {
+    this.#written = navigation;
+    let decided: Promise<boolean | null> | null = null;
+    while (decided !== this.#deciding) {
+      decided = this.#deciding;
+      if (await decided) return null;
+    }
+    return this.#written === navigation ? this.decide(navigation, true) : null;
   }
 
   //? One at a time, in the order added: a guard that opens a dialog must not meet a second one, or a second ask.

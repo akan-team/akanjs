@@ -1725,6 +1725,50 @@ describe("router navigation guards", () => {
       expect(asked).toEqual(["/list", "/doc/2"]);
     });
 
+    test("an address the page writes meanwhile gives way to it, and is asked about once that move is refused", async () => {
+      const { router, calls, asked, answers, holdMoves } = await decidingRouter();
+      holdMoves();
+      const writes = (query: string) => router.replace(`/doc/1?${query}`, { shallow: true });
+      router.push("/list");
+      const pressed = router.navigation();
+      writes("tab=1");
+      await settleMicrotasks();
+      answers[0]?.(true);
+      await pressed;
+      await settleMicrotasks();
+      expect([calls, asked]).toEqual([[["push", "/en/admin/list"]], ["/list"]]);
+
+      calls.length = 0;
+      router.push("/doc/1");
+      answers[1]?.(true);
+      await router.navigation();
+      router.push("/other");
+      const refused = router.navigation();
+      writes("tab=2");
+      writes("tab=3");
+      answers[2]?.(false);
+      await expect(refused).rejects.toMatchObject({ name: "NavigationRefused" });
+      await settleMicrotasks();
+      expect(asked.slice(2)).toEqual(["/other", "/doc/1?tab=3"]);
+      answers[3]?.(true);
+      await settleMicrotasks();
+      expect(calls.slice(1)).toEqual([["replace", "/en/admin/doc/1?tab=3", { shallow: true }]]);
+    });
+
+    test("an address the visitor presses meanwhile takes its place", async () => {
+      const { router, calls, asked, answers, holdMoves } = await decidingRouter();
+      const { VisitorMove } = await import("./visitorMove");
+      holdMoves();
+      VisitorMove.make(() => router.push("/list"));
+      VisitorMove.make(() => router.replace("/doc/1?tab=1", { shallow: true }));
+      answers[0]?.(true);
+      await settleMicrotasks();
+      answers[1]?.(true);
+      await router.navigation();
+      expect(asked).toEqual(["/list", "/doc/1?tab=1"]);
+      expect(calls).toEqual([["replace", "/en/admin/doc/1?tab=1", { shallow: true }]]);
+    });
+
     test("the browser's back asked for meanwhile is made in its place", async () => {
       const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
       router.push("/doc/1");
