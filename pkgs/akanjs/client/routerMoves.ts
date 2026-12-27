@@ -10,6 +10,8 @@ import { VisitorMove } from "./visitorMove";
 interface RouterMovesOwner {
   address: RouterAddress;
   isInitialized: () => boolean;
+  /** Settles once the browser stands on the entry on screen again, after a pop a guard was asked about. */
+  undoing: () => Promise<void> | null;
 }
 
 /** What stands between a move asked for and the move made: the router's init, the origin and the navigation guards. */
@@ -92,8 +94,9 @@ export class RouterMoves {
     const isBehind = isWrite && !isLater && this.guards.isThinking;
     if (!isBehind) this.#pressAsked = press;
     const verdict = isBehind ? this.guards.decideBehind(navigation) : this.guards.decide(navigation, isWrite);
-    if (verdict === true) return this.track(move());
-    const moved: Promise<void> = Promise.resolve(verdict).then((isAllowed) => {
+    const undoing = this.owner.undoing();
+    if (verdict === true && !undoing) return this.track(move());
+    const moved: Promise<void> = Promise.all([verdict, undoing]).then(([isAllowed]) => {
       if (isAllowed === false) throw new NavigationRefused(navigation);
       if (isAllowed) return VisitorMove.as(press, move);
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.

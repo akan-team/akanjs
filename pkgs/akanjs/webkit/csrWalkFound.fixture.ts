@@ -662,4 +662,18 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 0,
   },
+  "a page pressed while the browser undoes a back a navigation guard thinks about": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/e" },
+      { after: 380, does: "browserBack" },
+      { after: 1, does: "push", to: "/b" },
+    ],
+    asksMs: 0,
+  },
 };

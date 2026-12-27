@@ -12,6 +12,9 @@ interface RouterHistoryOwner {
   landedBack: () => void;
 }
 
+//? A browser that swallows the undo of a pop must not hold every later move.
+const undoWaitMs = 1000;
+
 /** Where the tab stands in its history: the index stamped on each entry, and the pops the router is waiting for. */
 export class RouterHistory {
   #idx = 0;
@@ -23,6 +26,9 @@ export class RouterHistory {
   #backsAwaitingPopstate = 0;
   //? The popstates this router's own `history.go` and an allowed `back` cause, by the entry index each lands on.
   #expectedPops: { idx: number; isAllowed: boolean; onLand?: () => void }[] = [];
+
+  /** The way back to the entry a pop has left, while a guard thinks about that pop or has refused it. */
+  undoing: Promise<void> | null = null;
 
   constructor(private readonly owner: RouterHistoryOwner) {}
 
@@ -109,6 +115,11 @@ export class RouterHistory {
     }
     event.stopImmediatePropagation();
     const reverted = this.#traverse(landed, leftIdx, false);
+    const undone = Promise.race([reverted, new Promise<void>((resolve) => setTimeout(resolve, undoWaitMs))]);
+    this.undoing = undone;
+    void undone.then(() => {
+      if (this.undoing === undone) this.undoing = null;
+    });
     if (verdict === false) return;
     //? A traversal started before the last one lands may cancel it, so the replay waits for the undo.
     void Promise.all([verdict, reverted]).then(([isAllowed]) => {

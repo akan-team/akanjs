@@ -100,14 +100,18 @@ declare global {
 class Router {
   isInitialized: boolean = false;
   #address = new RouterAddress();
-  #moves = new RouterMoves({ address: this.#address, isInitialized: () => this.isInitialized });
+  #moves: RouterMoves = new RouterMoves({
+    address: this.#address,
+    isInitialized: () => this.isInitialized,
+    undoing: () => this.#history.undoing,
+  });
   #deepLinks = new DeepLinks({
     address: this.#address,
     moves: this.#moves,
     move: (kind, href, routeOptions) => this.#move(kind, href, routeOptions),
     laysUnder: () => !!this.#instance.laysUnder,
   });
-  #history = new RouterHistory({
+  #history: RouterHistory = new RouterHistory({
     guards: this.#moves.guards,
     asks: () => this.#moves.asks(null),
     routeShown: (href) => this.#address.routeShown(href),
