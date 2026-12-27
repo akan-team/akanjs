@@ -9,12 +9,12 @@ import { type CsrFrame, loadCsrFrame } from "./csrFrame.fixture";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { WalkModel } from "./csrWalkModel.fixture";
 import { WalkPages } from "./csrWalkPages.fixture";
-import { indexPath, pathOf, type Walk, type WalkAct } from "./csrWalkPlan.fixture";
+import { indexPath, isPagesOwn, pathOf, type Walk, type WalkAct, type WalkAsk } from "./csrWalkPlan.fixture";
 import { traversalMs, WalkHistory } from "./walkHistory.fixture";
 
 const awayOrigin = "https://away.example";
 /** Longer than any page of a walk waits, so nothing is still to come once so much time has changed nothing. */
-const restMs = 500;
+const pagesRestMs = 500;
 const restLimitMs = 10_000;
 /** A page drawn out of sight takes the place of the one on screen well before the end of the wait for it. */
 const lateMs = 1500;
@@ -114,12 +114,16 @@ export class CsrWalker {
     //? What the walk before was led through counts towards a circle of redirects until somebody acts.
     window.dispatchEvent(new Event("pointerdown"));
     this.#pages.begin();
+    const { asksMs } = walk;
+    const asks = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(true), asksMs));
+    const stopsAsking = asksMs === undefined ? null : this.#frame.client.router.addNavigationGuard(asks);
     let fault: string | null = null;
     try {
       fault = await this.#walkThrough(walk, this.#mount(walk));
     } catch (error) {
       fault = `crashed: ${String(error).split("\n")[0]}`;
     }
+    stopsAsking?.();
     await this.#frame.close().catch(() => undefined);
     if (this.#isAway) this.#switchServer();
     //? What a fault left on its way ends before the next walk begins.
@@ -146,8 +150,10 @@ export class CsrWalker {
 
   async #walkThrough(walk: Walk, mounted: Mounted): Promise<string | null> {
     const model = new WalkModel(walk, indexPath);
+    //? A move that takes the place of another is asked about once that one is.
+    const restMs = pagesRestMs + 2 * (walk.asksMs ?? 0);
     const rests = async (when: string) => {
-      const fault = (await this.#comesToRest(mounted)) ?? this.#faultAtRest(mounted, walk);
+      const fault = (await this.#comesToRest(mounted, restMs)) ?? this.#faultAtRest(mounted, walk);
       const wrong = fault ?? model.rest(stateOf(mounted).stack);
       return wrong && `${when}: ${wrong}`;
     };
@@ -157,40 +163,67 @@ export class CsrWalker {
         if (fault) return fault;
       } else await this.#elapse(move.after);
       const shown = stateOf(mounted).stack.at(-1) ?? "";
-      model.press(move, shown);
-      await act(async () => this.#perform(move, shown));
+      model.ask(move, shown);
+      const hasGoneOn = await this.#perform(move, shown);
+      if (move.and && hasGoneOn) model.goOn(move.and, shown);
       //? Nobody presses again before the browser has landed, or the server has changed.
       if (/^browser|^switch/.test(move.does)) await this.#frame.elapse(traversalMs + 1);
     }
     const fault = await rests("at the end");
     if (fault) return fault;
     for (let left = stateOf(mounted).idx; left > 0; left--) {
-      model.press({ does: "back" }, "");
-      await act(async () => this.#perform({ does: "back" }, ""));
+      model.ask({ does: "back" }, "");
+      await this.#perform({ does: "back" }, "");
       const wrong = await rests(`back to ${left}`);
       if (wrong) return wrong;
     }
     return null;
   }
 
-  #perform(asked: WalkAct, shown: string) {
+  /** Whether the press went on to its second move: a page no longer on screen runs no effect. */
+  async #perform(move: WalkAsk, shown: string): Promise<boolean> {
+    const { and } = move;
+    let hasGoneOn = false;
+    const goOn = () => {
+      if (!and) return;
+      hasGoneOn = true;
+      this.#make(and, shown);
+    };
+    if (isPagesOwn(move) || move.does === "hide" || move.does === "show") {
+      await act(async () => this.#make(move, shown));
+      return false;
+    }
+    //? The event a browser calls the handlers of a press with, and the effects of what they draw.
+    if (/^push|^replace|^back|^shallow/.test(move.does))
+      Object.defineProperty(window, "event", { value: { type: "click", isTrusted: true }, configurable: true });
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event("pointerdown"));
+        if (move.by === "button") this.#make(move, shown);
+        else VisitorMove.make(() => this.#make(move, shown));
+        if (and?.by === "handler") goOn();
+        else if (and) this.#pages.runInEffect(goOn);
+      });
+    } finally {
+      Reflect.deleteProperty(window, "event");
+      this.#pages.dropEffect();
+    }
+    return hasGoneOn;
+  }
+
+  #make(asked: WalkAct, shown: string) {
     const { router } = this.#frame.client;
     if (asked.does === "hide" || asked.does === "show") return show(asked.does === "show" ? "visible" : "hidden");
-    window.dispatchEvent(new Event("pointerdown"));
     if (asked.does === "switch") return this.#switchServer(asked.to);
     if (asked.does === "browserBack") return window.history.back();
     if (asked.does === "browserForward") return window.history.forward();
-    if (asked.does === "shallow") {
-      const href = asked.query ? `${pathOf(shown)}?${asked.query}` : pathOf(shown);
-      return void router.replace(href, { shallow: true, scrollToTop: false });
-    }
-    VisitorMove.make(() => {
-      if (asked.does === "push" || asked.does === "replace") return router[asked.does](asked.to);
-      if (asked.does === "link") return router.enterDeepLink(asked.to);
-      if (asked.does === "launch") return router.enterDeepLink(asked.to, { resetStack: true });
-      if (asked.does === "refresh") return router.refresh();
-      return router.back();
-    });
+    if (asked.does === "push" || asked.does === "replace") return router[asked.does](asked.to);
+    if (asked.does === "link") return router.enterDeepLink(asked.to);
+    if (asked.does === "launch") return router.enterDeepLink(asked.to, { resetStack: true });
+    if (asked.does === "refresh") return router.refresh();
+    if (asked.does !== "shallow") return router.back();
+    const href = asked.query ? `${pathOf(shown)}?${asked.query}` : pathOf(shown);
+    return router.replace(href, { shallow: true, scrollToTop: false });
   }
 
   #switchServer(href?: string) {
@@ -205,7 +238,7 @@ export class CsrWalker {
     for (let waited = 0; waited < ms; waited += 10) await this.#frame.elapse(Math.min(10, ms - waited));
   }
 
-  async #comesToRest(mounted: Mounted): Promise<string | null> {
+  async #comesToRest(mounted: Mounted, restMs: number): Promise<string | null> {
     let last = "";
     let still = 0;
     let awaited: { id?: string; ms: number } = { ms: 0 };

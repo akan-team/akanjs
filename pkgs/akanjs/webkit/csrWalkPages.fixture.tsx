@@ -21,6 +21,8 @@ export class WalkPages {
    * have been taken for the other's: such a walk proves nothing.
    */
   isUndecided = false;
+  #ask: ((run: () => void) => void) | null = null;
+  #asked: (() => void) | null = null;
 
   constructor(client: CsrFrame["client"]) {
     this.#client = client;
@@ -29,6 +31,20 @@ export class WalkPages {
   begin() {
     this.#ends = [];
     this.isUndecided = false;
+    this.#ask = null;
+  }
+
+  /** Has an effect of the page in front run something, as what the visitor pressed is drawn. */
+  runInEffect(run: () => void) {
+    this.#asked = run;
+    this.#ask?.(() => {
+      this.#asked?.();
+      this.#asked = null;
+    });
+  }
+
+  dropEffect() {
+    this.#asked = null;
   }
 
   async #waitAs(page: string, ms: number, isSending = false) {
@@ -64,6 +80,11 @@ export class WalkPages {
       const { history } = useCsr();
       const [mountId] = useState(() => ++this.mounts);
       const isFront = activity === "current";
+      const [asked, ask] = useState<{ run: () => void } | null>(null);
+      useEffect(() => {
+        if (isFront) this.#ask = (run) => ask({ run });
+      }, [isFront]);
+      useEffect(() => asked?.run(), [asked]);
       const cleans = () => {
         const { locations, idx } = history.current;
         if (locations[idx].entryId === location.entryId)

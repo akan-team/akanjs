@@ -29,19 +29,33 @@ export interface WalkSend {
 
 export type WalkAct =
   | { does: "push" | "replace" | "link" | "launch"; to: string }
-  /** The page on screen writes a query on its address by itself, and stays drawn. */
+  /** Writes a query on the address of the page on screen, which stays drawn: by itself, but for a tab in it. */
   | { does: "shallow"; query: string }
   /** Calls the other of the app's two servers from then on, and opens a page there in place of the one on screen. */
   | { does: "switch"; to?: string }
   | { does: "back" | "browserBack" | "browserForward" | "refresh" | "hide" | "show" };
 
+type WalkNext = { does: "push" | "replace"; to: string } | { does: "shallow"; query: string };
+
+export type WalkAsk = WalkAct & {
+  /** A press on a button of the app's own, or no press: a timer of the page on screen. Any other is on a `Link`. */
+  by?: "button" | "timer";
+  /** What the same press asks for next: its handler, or an effect of the page on screen. */
+  and?: WalkNext & { by: "handler" | "effect" };
+};
+
 /** An act so many milliseconds after the one before it, or once everything has come to rest. */
-export type WalkMove = WalkAct & { after: number | "rest" };
+export type WalkMove = WalkAsk & { after: number | "rest" };
+
+export const isPagesOwn = ({ does, by }: Pick<WalkAct, "does"> & Pick<WalkAsk, "by">) =>
+  by === "timer" || (does === "shallow" && by !== "button");
 
 export interface Walk {
   opensOn: string;
   pages: WalkPage[];
   moves: WalkMove[];
+  /** How long a navigation guard of the app thinks about each move before it lets it be made. */
+  asksMs?: number;
 }
 
 export const indexPath = "/a";
@@ -134,7 +148,9 @@ const simplerOf = (walk: Walk): Walk[] => {
       //? A launch lays the index page under a page that names none.
       indexPath,
       walk.opensOn,
-      ...moves.map((move) => ("to" in move ? (move.to ?? "") : "")),
+      ...moves
+        .flatMap((move) => [move, ...(move.and ? [move.and] : [])])
+        .map((move) => ("to" in move ? (move.to ?? "") : "")),
       ...pages.flatMap(({ sends, stackOn }) => [sends?.to ?? "", stackOn ?? ""]),
     ].map((address) => pathOf(address).slice(1)),
   );
@@ -147,6 +163,7 @@ const simplerOf = (walk: Walk): Walk[] => {
     moves: moves.map((each, idx) => (idx === at ? move : each)),
   });
   return [
+    ...(walk.asksMs === undefined ? [] : [omit(walk, "asksMs")]),
     ...moves.map((_, at) => ({ ...walk, moves: moves.toSpliced(at, 1) })),
     ...pages.flatMap(({ name }, at) => (named.has(name) ? [] : [{ ...walk, pages: pages.toSpliced(at, 1) }])),
     ...pages.flatMap((page, at) =>
@@ -166,6 +183,8 @@ const simplerOf = (walk: Walk): Walk[] => {
         .filter((key) => page[key] !== undefined)
         .map((key) => withPage(at, omit(page, key))),
     ),
+    ...moves.flatMap((move, at) => (move.and ? [withMove(at, omit(move, "and"))] : [])),
+    ...moves.flatMap((move, at) => (move.by && move.does !== "shallow" ? [withMove(at, omit(move, "by"))] : [])),
     ...moves.flatMap((move, at) => (move.after === "rest" ? [] : [withMove(at, { ...move, after: "rest" })])),
     ...moves.flatMap((move, at) =>
       "to" in move && move.to?.includes("?") ? [withMove(at, { ...move, to: pathOf(move.to) } as WalkMove)] : [],
