@@ -152,6 +152,18 @@ describe("the browser gone forward again while its back slides the page away", (
     await drawnWithin(1000);
     expect([where(), offset()]).toEqual([at("list", "item", "photo"), 0]);
   });
+
+  test("the page comes back to its place where it has written its address meanwhile", async () => {
+    const { where, offset } = await opened();
+    await press(browserBack);
+    await drawnWithin(100);
+    await press(() => window.history.forward());
+    await drawnWithin(50);
+    await act(async () => void client.router.replace("/photo?size=l"));
+    await drawnWithin(1500);
+    expect([where(), offset()]).toEqual([at("list", "item", "photo"), 0]);
+    expect(window.location.search).toBe("?size=l");
+  });
 });
 
 describe("a keyboard that is slow to hide", () => {

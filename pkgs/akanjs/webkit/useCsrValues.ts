@@ -121,8 +121,12 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     if (routeType === "back") CsrLaidPages.reveal(history.current, getPrevLocation());
     //? What moved the stack while the page played its leave has the last word on the entry; the browser on the place.
     const isOvertaken = (location: Location) => {
-      if (getCurrentLocation() === location) return false;
+      const current = getCurrentLocation();
+      if (current === location) return false;
       const at = BrowserEntry.idxIn(history.current);
+      //? The browser has come back to the page, which wrote its address there: slid away, it takes its place anew.
+      const isStillHere = at === history.current.idx && current.entryId === location.entryId;
+      if (routeType === "back" && isStillHere) return false;
       if (at >= 0 && at !== history.current.idx) {
         setHistoryJump(at, scrollTop);
         settle(getPrevLocation());
@@ -138,7 +142,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
         routeType === "back" && !isUaAnimated && (() => onBack.current[CsrSlide.motionOf(location)]?.()),
       ]);
       if (isOvertaken(location)) return;
-      if (routeType === "back") setHistoryBack({ type: "popBack", location, scrollTop });
+      if (routeType === "back") setHistoryBack({ type: "popBack", location: getCurrentLocation(), scrollTop });
       else setHistoryForward({ type: "popForward", location, scrollTop });
       settle(routeType === "back" ? getPrevLocation() : location);
       leave.isAhead = false;
