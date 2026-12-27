@@ -41,6 +41,7 @@ export interface AkanRequestStore {
     renderSearch?: string;
     scriptHashes?: Set<string>;
     dateLocale?: string;
+    drawnAt?: number;
 }
 
 export type AkanTheme = "css" | "system" | (string & {});

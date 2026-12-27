@@ -320,6 +320,8 @@ export class SsrFromRscRenderer {
   async render(input: SsrFromRscInput): Promise<ReadableStream<Uint8Array>> {
     const [rscForSsr, rscForClient] = input.withoutClient ? [input.rscStream, null] : input.rscStream.tee();
     const requestStore = input.requestStore ?? (input.request ? createRequestStore(input.request) : undefined);
+    const drawnAt = Date.now();
+    if (requestStore) requestStore.drawnAt = drawnAt;
     const inRequestScope = <T,>(fn: () => T): T =>
       requestStore && requestStorage
         ? requestStorage.run(requestStore, () => RenderScope.run(fn))
@@ -368,6 +370,7 @@ export class SsrFromRscRenderer {
         modules: input.bootstrapModules ?? [],
         ...input.bootstrapData,
         prefix: SsrFromRscRenderer.#prefix(),
+        drawnAt,
       },
       devInline: input.devBootstrapInline,
       nonce: input.nonce,

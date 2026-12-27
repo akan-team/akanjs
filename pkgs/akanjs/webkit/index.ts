@@ -17,6 +17,7 @@ export { type UseIncoming, useIncoming } from "./useIncoming";
 export { useInterval } from "./useInterval";
 export { mergeRefs, useMergedRef } from "./useMergedRef";
 export { useNavigationGuard } from "./useNavigationGuard";
+export { useNow } from "./useNow";
 export { usePageActivity } from "./usePageActivity";
 export { usePageFocusEffect } from "./usePageFocusEffect";
 export { usePageLocation } from "./usePageLocation";

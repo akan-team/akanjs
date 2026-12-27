@@ -199,6 +199,10 @@ export declare const useMergedRef: <T>(...refs: (Ref<T> | undefined)[]) => RefCa
 
 export declare const useNavigationGuard: (guard: NavigationGuard) => void;
 
+export declare const useNow: ({ every, }?: {
+    every?: number;
+}) => Dayjs;
+
 export declare const usePageActivity: () => import("akanjs/client").PageActivity;
 
 export declare const usePageFocusEffect: (effect: EffectCallback, deps: DependencyList) => void;

@@ -4,12 +4,12 @@ import { renderToReadableStream } from "react-dom/server.browser";
 import { createRequestStore } from "../fetch/requestStorage";
 
 /** The HTML a server sends for `node`, drawn with no `window` around and, given a `url`, for a request of its own. */
-export const renderOnServer = async (node: ReactNode, { url }: { url?: string } = {}) => {
+export const renderOnServer = async (node: ReactNode, { url, drawnAt }: { url?: string; drawnAt?: number } = {}) => {
   const saved = (["window", "document", "__AKAN_REQUEST_STORAGE__"] as const).map(
     (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
   );
   for (const [name] of saved) Reflect.deleteProperty(globalThis, name);
-  const store = url ? createRequestStore(new Request(url)) : undefined;
+  const store = url ? { ...createRequestStore(new Request(url)), drawnAt } : undefined;
   globalThis.__AKAN_REQUEST_STORAGE__ = { run: (_, draw) => draw(), getStore: () => store };
   try {
     return await new Response(await renderToReadableStream(node)).text();
