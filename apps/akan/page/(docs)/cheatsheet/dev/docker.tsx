@@ -261,14 +261,20 @@ export default page()
       l.trans({
         en: (
           <span>
-            <strong>The two variables name the deployment.</strong> A build for any environment but <code>local</code>{" "}
-            asks for them. A new workspace has both in its <code>.env</code>; put your own domain there.
+            <strong>
+              The deployment's name comes from the workspace's <code>.env</code>.
+            </strong>{" "}
+            Put your own domain in <code>AKAN_PUBLIC_SERVE_DOMAIN</code> there before the first build, beside the{" "}
+            <code>AKAN_PUBLIC_REPO_NAME</code> it holds already.
           </span>
         ),
         ko: (
           <span>
-            <strong>두 변수가 배포의 이름이 됩니다.</strong> <code>local</code>이 아닌 환경의 빌드는 둘을 요구합니다. 새
-            workspace에는 <code>.env</code>에 둘 다 있으니, 도메인을 자기 것으로 바꾸세요.
+            <strong>
+              배포의 이름은 workspace의 <code>.env</code>에서 옵니다.
+            </strong>{" "}
+            첫 빌드 전에 그 파일의 <code>AKAN_PUBLIC_SERVE_DOMAIN</code>을 자기 도메인으로 바꾸세요.{" "}
+            <code>AKAN_PUBLIC_REPO_NAME</code>은 이미 들어 있습니다.
           </span>
         ),
       }),
@@ -665,9 +671,7 @@ export default page()
             title="Terminal"
             language="bash"
             showLineNumbers={false}
-            code={`export AKAN_PUBLIC_REPO_NAME=myorg
-export AKAN_PUBLIC_SERVE_DOMAIN=example.com
-akan build myapp --env main
+            code={`akan build myapp --env main
 
 docker build -t registry.mydomain.com/myorg/myapp:latest dist/apps/myapp
 docker push registry.mydomain.com/myorg/myapp:latest`}

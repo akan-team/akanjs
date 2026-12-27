@@ -147,15 +147,16 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    Android opens <code>page</code> from its permission screens. For an iPhone, tick{" "}
-                    <strong>HealthKit</strong> on your App ID and make a new provisioning profile. A type you add later
-                    needs a store release.
+                    Android opens <code>page</code> from its permission screens, so let it open without a sign-in. For
+                    an iPhone, tick <strong>HealthKit</strong> on your App ID and make a new provisioning profile. A
+                    type you add later needs a store release.
                   </span>
                 ),
                 ko: (
                   <span>
-                    Android는 권한 화면에서 <code>page</code>를 엽니다. iPhone은 App ID에서 <strong>HealthKit</strong>을
-                    켜고 프로비저닝 프로파일을 새로 만드세요. 나중에 종류를 더하면 스토어에 다시 올려야 합니다.
+                    Android는 권한 화면에서 <code>page</code>를 엽니다. 로그인하지 않아도 열리는 페이지로 정하세요.
+                    iPhone은 App ID에서 <strong>HealthKit</strong>을 켜고 프로비저닝 프로파일을 새로 만드세요. 나중에
+                    종류를 더하면 스토어에 다시 올려야 합니다.
                   </span>
                 ),
               })}
@@ -163,6 +164,24 @@ export default page()
                 href="https://developer.apple.com/help/account/identifiers/enable-app-capabilities/"
                 label={l.trans({ en: "Enable app capabilities", ko: "App ID에서 기능 켜기" })}
               />
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>Write your own text for the iPhone's question</strong> in <code>ios.infoPlist</code>, under{" "}
+                    <code>NSHealthShareUsageDescription</code> for reading and{" "}
+                    <code>NSHealthUpdateUsageDescription</code> for writing. Each needs 12 letters or more.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>iPhone이 물을 때 보일 문구를 직접 쓰려면</strong> <code>ios.infoPlist</code>에 적습니다.
+                    읽기는 <code>NSHealthShareUsageDescription</code>, 쓰기는{" "}
+                    <code>NSHealthUpdateUsageDescription</code>이고, 띄어쓰기를 빼고 12자 이상이어야 합니다.
+                  </span>
+                ),
+              })}
             </div>
             <Code.Snippet
               className="w-full"

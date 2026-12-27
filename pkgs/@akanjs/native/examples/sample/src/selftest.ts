@@ -65,14 +65,9 @@ import {
 import { windowState } from "@akanjs/native/plugins/window-state";
 import { checkBarcode } from "./selftest-barcode.ts";
 import { checkExternalView } from "./selftest-external.ts";
+import { createChecks, type Result } from "./selftest-limits.ts";
 import { checkSaveToGallery } from "./selftest-pictures.ts";
 import { checkPrint } from "./selftest-print.ts";
-
-interface Result {
-  name: string;
-  ok: boolean;
-  detail?: string;
-}
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -118,21 +113,7 @@ async function settledTables(): Promise<Record<string, number>> {
 const RECREATE_MARK = "akan-native.selftest.recreate";
 
 export async function runSelftest(): Promise<{ pass: boolean; platform: string; results: Result[] }> {
-  const results: Result[] = [];
-  const check = async (name: string, fn: () => unknown) => {
-    // When a platform times out, `akan-native test` shows the log tail: this names the check that hung.
-    console.info(`selftest: ${name}`);
-    const { promise: tooLong, reject } = Promise.withResolvers<never>();
-    const limit = setTimeout(() => reject(new Error("did not end within a minute")), 60_000);
-    try {
-      const detail = await Promise.race([fn(), tooLong]);
-      results.push({ name, ok: true, detail: detail === undefined ? undefined : String(detail) });
-    } catch (error) {
-      results.push({ name, ok: false, detail: String((error as Error)?.message ?? error) });
-    } finally {
-      clearTimeout(limit);
-    }
-  };
+  const { results, check, isDone, finish } = await createChecks(hostCall, pageRuntime().transport);
 
   await check("boot", () => {
     assert(window.__AKAN_NATIVE__?.platform === platform, "init.js did not run before the bundle");
@@ -160,8 +141,9 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   const K13 = "akan-native.selftest.k13";
   const RELOADS = 10;
   const recreated = localStorage.getItem(RECREATE_MARK) !== null; // this page belongs to a window made again
+  const K13_CHECK = `host tables keep their size over ${RELOADS} page loads (K13)`;
   let k13: { baseline: Record<string, number>; left: number; at: number; result?: string[] } | null = null;
-  if (platform !== "web") {
+  if (platform !== "web" && !isDone(K13_CHECK)) {
     try {
       k13 = JSON.parse(localStorage.getItem(K13) ?? "null");
     } catch {}
@@ -192,7 +174,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       localStorage.setItem(K13, JSON.stringify(k13));
     }
     const done = k13;
-    await check(`host tables keep their size over ${RELOADS} page loads (K13)`, () => {
+    await check(K13_CHECK, () => {
       assert(done.result!.length === 0, done.result!.join(", "));
       assert((done.baseline.ended ?? 0) <= 16 && (stats.ended ?? 0) <= 16, `ended documents kept: ${stats.ended}`);
       return Object.entries(done.baseline)
@@ -236,7 +218,8 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       return `window ${now.windows}, bundle chosen once`;
     });
   }
-  if (platform === "macos" || platform === "linux") {
+  const N2_CHECK = "a page whose process ended loads again (N2)";
+  if ((platform === "macos" || platform === "linux") && !isDone(N2_CHECK)) {
     // N2: when the page's web content process ends, the shell ends its document and loads the page
     // again. The first page ends its own process; the page loaded after it checks.
     const MARK = "akan-native.selftest.crash";
@@ -256,7 +239,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       }
       localStorage.removeItem(MARK);
     }
-    await check("a page whose process ended loads again (N2)", async () => {
+    await check(N2_CHECK, async () => {
       if (refused?.includes("App Sandbox")) return `not checked: ${refused}`;
       assert(mark, "the page's process did not end");
       const { count } = await hostCall("gone");
@@ -603,13 +586,16 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     return `${impl}, permission ${permission}`;
   });
   if (env.PUBLIC_SELFTEST_CAMERA === "1")
-    await check("a video of the page shows the camera (getUserMedia)", async () => {
+    await check("a video of the page shows the camera (getUserMedia)", async (step) => {
+      step("getUserMedia's answer");
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       const video = document.createElement("video");
       try {
         video.muted = true;
+        step("the video's first picture (play)");
         video.srcObject = stream;
         await video.play();
+        step("the picture on a canvas");
         const canvas = document.createElement("canvas");
         [canvas.width, canvas.height] = [32, 24];
         const context = canvas.getContext("2d");
@@ -624,8 +610,10 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
         }
         throw new Error("the video stays blank");
       } finally {
-        video.srcObject = null;
+        step("the end of the video");
+        //? WebKitGTK's page stands still for good if a video lets a stream go while the camera still sends pictures.
         for (const track of stream.getTracks()) track.stop();
+        video.srcObject = null;
       }
     });
   await check("public asset", async () => {
@@ -2052,6 +2040,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   }
 
   localStorage.removeItem(K13);
+  await finish();
   return { pass: results.every((r) => r.ok), platform, results };
 }
 

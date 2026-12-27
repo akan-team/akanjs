@@ -553,14 +553,15 @@ export type HealthReadType = "steps" | "heartRate" | "sleep" | HealthWriteType;
 export interface HealthConfig {
   /**
    * What the health plugin may ask to read. iOS shows `usageDescriptions.NSHealthShareUsageDescription` with its question,
-   * a sentence that names the kinds unless the app gives its own. "workouts" brings their distance along.
+   * a sentence that names the kinds unless the app gives its own, of 12 letters or more. "workouts" brings their
+   * distance along.
    */
   read?: HealthReadType[];
   /** What it may ask to write; the text of iOS is `usageDescriptions.NSHealthUpdateUsageDescription`. */
   write?: HealthWriteType[];
   /**
-   * The app's page that says what it does with health data, such as "/privacy". Android opens it from its permission
-   * screens, and allows no health data to an app without one.
+   * The app's page that says what it does with health data, such as "/privacy", which opens without a sign-in. Android
+   * opens it from its permission screens, and allows no health data to an app without one.
    */
   page: string;
 }

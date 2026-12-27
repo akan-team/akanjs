@@ -38,7 +38,7 @@ paths:
 - A component: `<Component>.ui.test.tsx` beside it, `mount(<X />, { answers: { <endpoint>: … } })` from
   `akanjs/test/ui`, then `press`, `type`, `messages()`, `calls()`. A page: `akan preview`.
 - Never sleep: `until(read, timeoutMs?)` from `akanjs/test` resolves with `read`'s first value other than `undefined`,
-  `null` or `false`; `joined((policy) => fetch.subscribeX(room, onData, policy))` once a publish is heard.
+  `null` or `false` (0 is one: `list.length > 0`); `joined((policy) => fetch.subscribeX(room, onData, policy))` once a publish is heard.
   `configureSignalTest({ holdJobs: true })` holds the jobs on a clock.
 - Signal tests are sandboxed (stand-in secrets, outside hosts refused): stub a provider's `fetch` with
   `stubOutbound(host, reply)`, read `outboundCalls()`; `--live` only by hand.
