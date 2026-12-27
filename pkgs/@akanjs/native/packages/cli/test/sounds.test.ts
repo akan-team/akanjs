@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyIosSounds, soundProblems, writeAndroidSounds } from "../src/lib/sounds.ts";
+import { copyDesktopSounds, copyIosSounds, soundProblems, writeAndroidSounds } from "../src/lib/sounds.ts";
 
 const RATE = 8_000;
 
@@ -75,6 +75,20 @@ describe("sounds", () => {
     expect(readdirSync(join(res, "raw")).sort()).toEqual(["akan_sound_ding.wav", "akan_sound_new_order2.wav"]);
     expect(meta).toEqual(['<meta-data android:name="com.akanjs.sounds" android:value="ding,new_order2" />']);
     expect(writeAndroidSounds({}, app, join(app, "none"))).toEqual([]);
+  });
+
+  test("a Mac app has them at the top of its Resources, one for Linux beside its app folder, and one for Windows nowhere", () => {
+    const config = { sounds: ["sounds/ding.wav", "sounds/new_order2.wav"] };
+    const placed = (os: "macos" | "linux" | "windows", sounds: { sounds?: string[] } = config) => {
+      const resources = mkdtempSync(join(app, `${os}-`));
+      copyDesktopSounds(sounds, app, resources, os);
+      return readdirSync(resources, { recursive: true })
+        .map((file) => String(file).replaceAll("\\", "/"))
+        .sort();
+    };
+    expect(placed("macos")).toEqual(["ding.wav", "new_order2.wav"]);
+    expect(placed("linux")).toEqual(["sounds", "sounds/ding.wav", "sounds/new_order2.wav"]);
+    expect([placed("windows"), placed("linux", {})]).toEqual([[], []]);
   });
 
   test("the shell reads the names and the resources as the build writes them, and the server names the same channel", () => {

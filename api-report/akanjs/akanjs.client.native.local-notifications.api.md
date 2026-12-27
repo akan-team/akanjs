@@ -20,6 +20,10 @@ export interface DeliveredNotification {
 
 export type Importance = "default" | "high" | "low" | "min";
 
+export interface LocalNotifications extends Omit<Plugin<LocalNotificationsApi, LocalNotificationsEvents>, "isSupported"> {
+    isSupported(name: (keyof LocalNotificationsApi & string) | NotificationExtra): boolean;
+}
+
 export interface LocalNotificationsApi {
     schedule(args: {
         notifications: NotificationRequest[];
@@ -106,6 +110,12 @@ export interface NotificationEvent {
     data?: NotificationData;
 }
 
+export type NotificationExtra = "buttons" | "group" | "image" | "sound";
+
+export type NotificationPicture = Blob | {
+    url: string;
+};
+
 /** @internal */
 export interface NotificationPress extends NotificationEvent {
     actionId: string;
@@ -121,6 +131,9 @@ export interface NotificationRequest {
     channelId?: string;
     buttons?: NotificationButtons;
     group?: string;
+    image?: NotificationPicture;
+    imageUrl?: string;
+    sound?: string;
     data?: NotificationData;
 }
 
@@ -147,17 +160,20 @@ export interface ScheduledNotification {
     channelId?: string;
     buttons?: NotificationButtons;
     group?: string;
+    imageUrl?: string;
+    sound?: string;
     data?: NotificationData;
 }
 
 export declare function addInterval(at: number, every: Repeat, count?: number): number;
 
-export declare const localNotifications: Plugin<LocalNotificationsApi, LocalNotificationsEvents>;
+export declare const localNotifications: LocalNotifications;
 
 export declare function nextOccurrence(at: number, every: Repeat, after: number): number;
 
 export declare function normalizeSchedule(args: unknown, now: number, language?: string): {
     notifications: ScheduledNotification[];
+    pictures: Map<number, NotificationPicture>;
 };
 
 export declare function useNotificationAction(handler: (event: NotificationAction) => void): void;

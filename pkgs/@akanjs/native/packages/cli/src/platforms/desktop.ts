@@ -33,6 +33,7 @@ import { writeAppPayload } from "../lib/payload.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { builtShortcuts, desktopShortcuts } from "../lib/shortcuts.ts";
+import { copyDesktopSounds } from "../lib/sounds.ts";
 import { SHELL_SYMBOL_ARGS } from "../lib/symbols.ts";
 import { akanNativeHome, rustToolchainFileVersion } from "../lib/toolchains.ts";
 import { type DesktopArch, hostArch } from "../lib/updates.ts";
@@ -272,6 +273,7 @@ export function writeDesktopResources(
     writeFileSync(join(resources, "server.json"), JSON.stringify({ entry, env, restart, watchdog }));
     writeFileSync(join(resources, "server.bunfig.toml"), "");
   }
+  copyDesktopSounds(config, ctx.project.appDir, resources, os);
   if (config.desktop.bin)
     cpSync(config.desktop.bin, join(resources, "bin"), { recursive: true, verbatimSymlinks: true });
   writeFileSync(

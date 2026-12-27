@@ -67,6 +67,7 @@ export default defineConfig({
     build: "bun build.ts",
   },
   plugins: PLUGINS,
+  sounds: ["sounds/ding.wav"],
   // PL-11: every plugin the sample uses gets its default permissions, with two deliberate limits
   // that the self-test checks (the denied call and the scope must fail with NOT_ALLOWED).
   capabilities: [

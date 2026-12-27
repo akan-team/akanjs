@@ -300,8 +300,8 @@ export interface AkanNativeConfig {
   };
   /**
    * The app's own sounds for notifications: .wav files relative to the app folder, each shorter than 30 seconds, named in
-   * small letters, digits and "_". A push names one without its ending ("ding" for "sounds/ding.wav"). Android gets a
-   * channel for each, which people can silence by itself.
+   * small letters, digits and "_". A push and a local notification name one without its ending ("ding" for
+   * "sounds/ding.wav"). Android gets a channel for each, which people can silence by itself. Windows plays its own.
    */
   sounds?: string[];
   /** Remote notifications (the push plugin). */
