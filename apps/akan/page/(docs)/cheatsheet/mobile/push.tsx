@@ -573,8 +573,8 @@ export default page()
           <>
             <strong>사진.</strong> iPhone은 빌드가 넣는 확장으로 푸시의 사진을 보여 줍니다. 이 확장에는{" "}
             <code>&lt;appId&gt;.notifications</code>용 App ID와 프로파일이 필요합니다. 5.0 전까지는 없어도 경고만
-            나오고, 그 앱의 푸시에는 사진이 없습니다. <code>native.ios.push.pictures: true</code>면 그런 빌드를
-            멈추고, <code>false</code>면 확장을 뺍니다.
+            나오고, 그 앱의 푸시에는 사진이 없습니다. <code>native.ios.push.pictures: true</code>면 그런 빌드를 멈추고,{" "}
+            <code>false</code>면 확장을 뺍니다.
           </>
         ),
       }),
