@@ -5,9 +5,12 @@ import type { BackgroundHandlers, BackgroundRun } from "../client/background";
 import { signInClientRuntime } from "../client/clientRuntime";
 import { getStoredAuthToken } from "../client/cookie";
 
-type ToldDevice = Parameters<typeof keptDeviceEvent>[0];
+type ToldData = BackgroundTask["data"];
 
 const abortAheadMs = 5000;
+
+const isToldDevice = (kind: string, data: ToldData): data is ToldData & Parameters<typeof keptDeviceEvent>[0] =>
+  kind === "device" && Array.isArray(data.values);
 
 const handlerOf = (
   { schedule, ...handlers }: BackgroundHandlers,
@@ -16,7 +19,7 @@ const handlerOf = (
   if (kind === "schedule") return schedule?.[name]?.run;
   const handler = (handlers as Record<string, ((event: unknown, run: BackgroundRun) => unknown) | undefined>)[kind];
   //? Bytes cross the bridge as text, and a handler gets what a page gets.
-  const event = kind === "device" ? keptDeviceEvent(data as unknown as ToldDevice) : data;
+  const event = isToldDevice(kind, data) ? keptDeviceEvent(data) : data;
   return handler && ((run) => handler(event, run));
 };
 

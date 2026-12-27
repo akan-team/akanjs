@@ -133,8 +133,8 @@ export default page()
       {
         lead: l.trans({ en: "Nothing comes twice.", ko: "같은 값이 두 번 오지 않습니다." }),
         text: l.trans({
-          en: "A page on the screen that listens gets each value at once, and what waited first. Otherwise the `device` handler gets them, at most about once a minute and 500 at a time. What it fails to send comes again.",
-          ko: "화면에서 듣는 페이지가 있으면 기다리던 값부터 바로 받습니다. 없으면 `device` 핸들러가 많아야 1분에 한 번쯤, 한 번에 500개까지 받습니다. 보내지 못한 값은 다시 옵니다.",
+          en: "A page on the screen that listens gets each value at once, and what waited first. Otherwise the `device` handler gets them, at most about once a minute and 500 at a time. What it fails to send comes again. The last of a stream may wait until the device sends again or the app opens.",
+          ko: "화면에서 듣는 페이지가 있으면 기다리던 값부터 바로 받습니다. 없으면 `device` 핸들러가 많아야 1분에 한 번쯤, 한 번에 500개까지 받습니다. 보내지 못한 값은 다시 옵니다. 이어지던 값의 마지막은 장치가 다시 보내거나 앱을 열 때까지 기다릴 수 있습니다.",
         }),
       },
       {
@@ -142,6 +142,13 @@ export default page()
         text: l.trans({
           en: "Beyond that the oldest go, and `lost` says how many. `at` is when a value reached the phone.",
           ko: "넘으면 오래된 값부터 지우고, 몇 개인지 `lost`로 알립니다. `at`은 값이 폰에 닿은 시각입니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "`keptDevices()` lists them,", ko: "`keptDevices()`가 지켜 둔 장치를 알려 줍니다." }),
+        text: l.trans({
+          en: 'with `connected` for each. A browser and the desktops keep none: ask `bluetoothBackground.isSupported("keep")` before you show the button.',
+          ko: '장치마다 `connected`가 있습니다. 브라우저와 데스크톱은 장치를 지켜 두지 못하니, 버튼을 보이기 전에 `bluetoothBackground.isSupported("keep")`로 확인하세요.',
         }),
       },
       {
