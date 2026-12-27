@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -12,9 +12,12 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
+import { Scheduler } from "../schedule.adaptor";
 import { firstSent, queryPlanOf } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
+import { SqliteStatistics } from "./SqliteStatistics";
 
 const q = createDocumentQueryHelper();
 
@@ -332,7 +335,7 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     await beside.close();
   });
 
-  test("before anything was counted, on an empty table and after an earlier release, a filter is read as it was", async () => {
+  test("before anything was counted, and on an empty table, a filter is read as it was", async () => {
     driver = await ConformanceEnv.openSqlDriver("sqlite");
     const store = await bootOn(driver, byBoth());
     const plain = async () => (await firstSent(driver, () => store.count(inRoom))).at(-1)?.sql ?? "";
@@ -343,16 +346,31 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
 
     await count(driver);
     expect(await plain()).toContain("+json_extract");
+  });
+
+  test("a file 4.0.3 counted opens with what that told, and is counted once more after the start", async () => {
+    await openWith(byBoth());
     const gathered = await statisticsOf();
     await driver.database
       .getConnection()
       .execute(
         `UPDATE "sqlite_stat1" SET "stat" = replace("stat", substr("stat", instr("stat", ' each=')), ' share=98') WHERE "stat" LIKE '% each=%'`,
       );
-    expect(await statisticsOf()).not.toEqual(gathered);
+    const earlier = await statisticsOf();
+    expect(earlier).not.toEqual(gathered);
+
+    const registered = spyOn(Scheduler.prototype, "registerInterval");
     driver = await driver.restart();
-    const later = await bootOn(driver, byBoth());
-    expect(await readBy(driver, () => later.find(inRoom, page))).toEqual(["room"]);
+    const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
+    registered.mockRestore();
+    const store = await bootOn(driver, byBoth());
+    //? Before 3.46 every boot counts (`SqliteStatistics`).
+    if (sqliteSince("3.46.0")) {
+      expect(await statisticsOf()).toEqual(earlier);
+      expect((await firstSent(driver, () => store.count(inRoom))).at(-1)?.sql).not.toContain("+json_extract");
+    }
+    await everyMinute?.();
     expect(await statisticsOf()).toEqual(gathered);
+    expect(await readBy(driver, () => store.find(inRoom, page))).toEqual(["room"]);
   });
 });

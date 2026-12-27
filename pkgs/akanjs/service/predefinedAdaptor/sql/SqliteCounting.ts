@@ -81,12 +81,16 @@ export class SqliteCounting {
     });
   }
 
-  /** Counts the tables that are of another size by now than when they were counted, by whichever process. */
+  /** Counts the tables that are of another size by now than when they were counted, or lack a figure. */
   async keepUp() {
     const { read } = this.#options;
     await this.catchUp();
-    const grown = await read((db) => [...this.#statistics.filledOf(db), ...this.#statistics.grownOf(db)]);
-    if (grown.length) await this.rowsWritten(new Map(grown.map((table) => [table, Number.POSITIVE_INFINITY])));
+    const due = await read((db) => [
+      ...this.#statistics.filledOf(db),
+      ...this.#statistics.grownOf(db),
+      ...this.#statistics.halfCountedOf(db),
+    ]);
+    if (due.length) await this.rowsWritten(new Map(due.map((table) => [table, Number.POSITIVE_INFINITY])));
   }
 
   async #assume(untold: SqliteIndex[]) {

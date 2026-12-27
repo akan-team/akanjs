@@ -118,7 +118,9 @@ export class SqliteStatistics {
       for (const figures of tables) SqliteStatistics.#tell(db, figures);
       //? With this limit it reads the pages of one narrow index and a few of its entries.
       db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
-      for (const name of counted) db.run(`ANALYZE ${quoteIdent(name)}`);
+      for (const name of counted)
+        if (SqliteStatistics.#all(db, `SELECT 1 FROM "sqlite_master" WHERE "name" = ?`, name).length)
+          db.run(`ANALYZE ${quoteIdent(name)}`);
       db.run("ANALYZE sqlite_schema");
       //? Every other connection goes on with what it read at its start until the schema changes.
       db.run(`CREATE TABLE ${SqliteStatistics.#sign} ("x")`);
@@ -168,14 +170,27 @@ export class SqliteStatistics {
   }
 
   static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures) {
-    db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
+    const held = SqliteStatistics.#all<Pick<SqliteIndex, "name" | "definition">>(
+      db,
+      `SELECT "name", "sql" AS "definition" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ?`,
+      table,
+    );
+    const known = new Map([...indexes, ...unread].map(({ name, definition }) => [name, definition]));
+    const counted = new Set(held.flatMap(({ name, definition }) => (known.get(name) === definition ? [name] : [])));
+    //? Another server may have filled the table or built an index since the count began, and told of it.
+    if (!rows && held.length && SqliteStatistics.#all(db, `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1`).length) return;
+    const kept = rows ? held.flatMap(({ name }) => (counted.has(name) ? [] : [name])) : [];
+    db.run(
+      `DELETE FROM "sqlite_stat1" WHERE "tbl" = ? AND ("idx" IS NULL OR "idx" NOT IN (SELECT "value" FROM json_each(?)))`,
+      [table, JSON.stringify(kept)],
+    );
     if (!rows) return;
     const page = SqliteStatistics.#pageCost(live ?? rows);
     //? Of the columns it is told nothing of, SQLite expects what it does without statistics.
     const removals = unread.flatMap((index) =>
       SqliteStatistics.#leadsWithRemoval(index) ? [{ ...index, entries: rows, matches: [], empty: 0 }] : [],
     );
-    for (const index of [...indexes, ...removals]) {
+    for (const index of [...indexes, ...removals].filter(({ name }) => counted.has(name))) {
       const { name, entries, matches, empty } = index;
       const lead = index.definition && empty !== null ? ` each=${matches[0] ?? 0} empty=${empty}` : "";
       const stat = SqliteStatistics.#leadsWithRemoval(index)
@@ -206,6 +221,14 @@ export class SqliteStatistics {
       const reached = `SELECT 1 FROM ${quoteIdent(table)} LIMIT 1 OFFSET ${SqliteStatistics.#filledRows - 1}`;
       return SqliteStatistics.#all(db, reached).length > 0;
     });
+  }
+
+  /** The tables 4.0.3 counted, which never looked at the rows that leave a field empty. */
+  halfCountedOf(db: Database): string[] {
+    const half = SqliteStatistics.#read(db).filter(
+      ({ stat }) => SqliteStatistics.#mark.test(stat) && !SqliteStatistics.#counted.test(stat),
+    );
+    return [...new Set(half.map(({ table }) => table))];
   }
 
   /**
@@ -274,8 +297,7 @@ export class SqliteStatistics {
   }
 
   static #isMarked({ stat }: IndexStatistics) {
-    const isCounted = SqliteStatistics.#mark.test(stat) && SqliteStatistics.#counted.test(stat);
-    return isCounted || SqliteStatistics.#assumed.test(stat);
+    return SqliteStatistics.#mark.test(stat) || SqliteStatistics.#assumed.test(stat);
   }
 
   static #keyedOf(db: Database): string[] {
