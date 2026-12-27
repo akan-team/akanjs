@@ -168,6 +168,7 @@ export class AkanApp {
     //? Security: a profile's env file holds no secret, which its build refuses, so it reads none of the declared names.
     if (!EnvProfile.active()) SecretEnv.check(this.logger);
     AppTimeZone.tell(this.logger);
+    this.#config.refuseImpossiblePorts();
     if (this.#config.solo) return await this.#startSolo();
     if (SelfExec.carried)
       throw new AkanError(

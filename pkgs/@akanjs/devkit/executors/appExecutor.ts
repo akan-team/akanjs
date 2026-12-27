@@ -11,6 +11,7 @@ import {
   validateSubRoutePageKey,
 } from "akanjs/common";
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
+import { ListenPort } from "akanjs/server/lifecycle/listenPort";
 import { AkanAppConfig, AkanWorkers } from "../akanConfig";
 import { AppTimeZone } from "../akanConfig/appTimeZone";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
@@ -124,15 +125,23 @@ export class AppExecutor extends SysExecutor {
   }
   /** `AKAN_DEV_PORT` pins it, else `PORT`; the derived port moves whenever an app directory appears or disappears. */
   async getDevPort() {
-    for (const declared of [process.env.AKAN_DEV_PORT, process.env.PORT]) {
-      const pinned = Number(declared);
-      if (Number.isInteger(pinned) && pinned > 0 && pinned <= 65_535) return pinned;
+    for (const name of ["AKAN_DEV_PORT", "PORT"]) {
+      const pinned = ListenPort.of(process.env[name], 0);
+      if (ListenPort.isOne(pinned)) return pinned;
+      if (pinned !== 0)
+        throw new CliError(
+          "refused",
+          `${name}=${process.env[name]} is no port ${this.name} can run on. Set it to a whole number from 1 to ${ListenPort.highest}, or leave it out.`,
+        );
     }
-    const basePort = 8282;
     const appNames = (await this.workspace.getApps()).sort((a, b) => a.localeCompare(b));
     const appIndex = Math.max(appNames.indexOf(this.name), 0);
-    const portOffset = DevEnv.read().portOffset;
-    return basePort + appIndex + portOffset;
+    const derived = ListenPort.standard + appIndex + DevEnv.read().portOffset;
+    if (ListenPort.isOne(derived)) return derived;
+    throw new CliError(
+      "refused",
+      `PORT_OFFSET=${process.env.PORT_OFFSET} leaves ${this.name} no port from 1 to ${ListenPort.highest}: it is added to ${ListenPort.standard + appIndex}. Set a smaller one, or the port itself with AKAN_DEV_PORT.`,
+    );
   }
   #commandEnv(): Record<string, string> {
     const { portOffset, repoName, serveDomain } = DevEnv.read();
