@@ -18,6 +18,7 @@ import {
 } from "akanjs/client";
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { LaidUnder } from "../client/laidUnder";
 import { mergedStyle } from "../client/mergedStyle";
 import { VisitorMove } from "../client/visitorMove";
@@ -142,7 +143,10 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
       settle(routeType === "back" ? getPrevLocation() : location);
       leave.isAhead = false;
       await new Promise((resolve) => window.setTimeout(resolve, 16));
-      if (!BrowserEntry.isOnTop(history.current)) void land(new PopStateEvent("popstate"), true);
+      if (BrowserEntry.isOnTop(history.current)) return;
+      //? Drawn first: where the browser has come back to the page just slid away, that page takes its place only anew.
+      flushSync(() => settle(getPrevLocation()));
+      void land(new PopStateEvent("popstate"), true);
     } finally {
       leave.end();
     }

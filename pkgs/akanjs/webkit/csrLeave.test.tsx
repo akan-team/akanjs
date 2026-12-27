@@ -5,10 +5,10 @@ import { act } from "react";
 import { VisitorMove } from "../client/visitorMove";
 import { type CsrFrame, csrFrameOf } from "./csrFrame.fixture";
 
-let { client, drawnWithin, mountFrame } = {} as CsrFrame;
+let { client, drawnWithin, elapse, mountFrame } = {} as CsrFrame;
 beforeAll(
   csrFrameOf((frame) => {
-    ({ client, drawnWithin, mountFrame } = frame);
+    ({ client, drawnWithin, elapse, mountFrame } = frame);
   }),
 );
 beforeEach(() => void window.dispatchEvent(new Event("pointerdown")));
@@ -138,6 +138,19 @@ describe("a slide the browser never tells the end of", () => {
     await press(() => client.router.push("/map"));
     await drawnWithin(2500);
     expect([where().text, offset()]).toEqual(["map", 0]);
+  });
+});
+
+describe("the browser gone forward again while its back slides the page away", () => {
+  //? `act` holds every render until it returns, as a phone does that is busy: the way back and forth is drawn at once.
+  test("the page comes back to its place", async () => {
+    const { where, offset } = await opened();
+    await press(browserBack);
+    await drawnWithin(200);
+    await press(() => window.history.forward());
+    await elapse(1000);
+    await drawnWithin(1000);
+    expect([where(), offset()]).toEqual([at("list", "item", "photo"), 0]);
   });
 });
 
