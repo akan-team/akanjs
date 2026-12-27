@@ -184,6 +184,11 @@ export interface DatabaseAdaptor {
   // `null` without text search; declared so a service can `suspend`/`resume` around a bulk import without casting.
   getSearchIndex(): SearchIndex | null;
   openInsight?(): Promise<InsightSession>;
+  /**
+   * Called once an import or a migration is stored, with how many rows of each table it wrote: a planner that still
+   * takes the table for the one it was before reads far too much of it. What stops it is logged, never thrown.
+   */
+  rowsWritten?(written: ReadonlyMap<string, number>): Promise<void>;
 }
 
 /** A model row as it is stored, `_doc` parsed — the unit a transfer between databases copies. */

@@ -951,6 +951,7 @@ export interface DatabaseAdaptor {
     holdWrite?(write: () => Promise<void>): () => Promise<void>;
     getSearchIndex(): SearchIndex | null;
     openInsight?(): Promise<InsightSession>;
+    rowsWritten?(written: ReadonlyMap<string, number>): Promise<void>;
 }
 
 export declare const DatabaseAdaptorRole: AdaptorCls<DatabaseAdaptor>;
@@ -1615,6 +1616,7 @@ export declare class PostgresDatabase extends PostgresDatabase_base implements D
     schemaName(): string;
     hasTable(table: string): Promise<boolean>;
     indexesBuilt(table: string): Promise<void>;
+    rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     hasValidIndex(name: string): Promise<boolean>;
     indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     holdsTriggers(table: string, triggers: [
@@ -1890,6 +1892,8 @@ export declare class SearchIndex {
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
+    holds(refs: string[]): boolean;
+    analyze(): Promise<void>;
     join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SearchFound | null;
 }
 
@@ -2213,6 +2217,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
     indexesBuilt(table: string): Promise<void>;
+    rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
     getConnection(): BunSqliteClient;
     getSearchIndex(): SearchIndex;
