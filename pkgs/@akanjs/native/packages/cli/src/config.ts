@@ -298,6 +298,12 @@ export interface AkanNativeConfig {
      */
     googleServices?: string;
   };
+  /**
+   * The app's own sounds for notifications: .wav files relative to the app folder, each shorter than 30 seconds, named in
+   * small letters, digits and "_". A push names one without its ending ("ding" for "sounds/ding.wav"). Android gets a
+   * channel for each, which people can silence by itself.
+   */
+  sounds?: string[];
   /** Remote notifications (the push plugin). */
   push?: {
     android?: {
@@ -335,6 +341,13 @@ export interface AkanNativeConfig {
        * shows as it does without this. Default false.
        */
       senderPhoto?: boolean;
+      /**
+       * Whether the build carries the notification service extension ("<bundle id>.notifications") that puts the picture
+       * of a push on it: `imageUrl` beside aps, an https address, with "mutable-content": 1. The extension needs an App ID
+       * and a provisioning profile of its own. Left out, a device build without that profile warns and goes on without
+       * the extension; `true` makes it stop, and `false` leaves the extension out. From 5.0 on, left out is `true`.
+       */
+      pictures?: boolean;
     };
   };
   /**
@@ -540,14 +553,15 @@ export type HealthReadType = "steps" | "heartRate" | "sleep" | HealthWriteType;
 export interface HealthConfig {
   /**
    * What the health plugin may ask to read. iOS shows `usageDescriptions.NSHealthShareUsageDescription` with its question,
-   * a sentence that names the kinds unless the app gives its own. "workouts" brings their distance along.
+   * a sentence that names the kinds unless the app gives its own, of 12 letters or more. "workouts" brings their
+   * distance along.
    */
   read?: HealthReadType[];
   /** What it may ask to write; the text of iOS is `usageDescriptions.NSHealthUpdateUsageDescription`. */
   write?: HealthWriteType[];
   /**
-   * The app's page that says what it does with health data, such as "/privacy". Android opens it from its permission
-   * screens, and allows no health data to an app without one.
+   * The app's page that says what it does with health data, such as "/privacy", which opens without a sign-in. Android
+   * opens it from its permission screens, and allows no health data to an app without one.
    */
   page: string;
 }

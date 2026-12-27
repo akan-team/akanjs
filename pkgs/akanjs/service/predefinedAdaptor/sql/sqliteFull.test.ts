@@ -123,15 +123,21 @@ describe("a stop on a disk so full that the log does not fit into the file", () 
     filePath = path.join(await mkdtemp(path.join(tmpdir(), "akan-full-")), "app.db");
     warned = [];
     opened = new Set();
-    const run = Database.prototype.run;
-    const refusing = function (this: Database, ...args: Parameters<typeof run>) {
-      opened.add(this);
-      if (String(args[0]).startsWith("PRAGMA wal_checkpoint"))
+    const { run, query } = Database.prototype;
+    const refuse = (db: Database, sql: string) => {
+      opened.add(db);
+      if (sql.startsWith("PRAGMA wal_checkpoint"))
         throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
-      return run.apply(this, args);
-    } as typeof run;
+    };
     spies = [
-      spyOn(Database.prototype, "run").mockImplementation(refusing),
+      spyOn(Database.prototype, "run").mockImplementation(function (this: Database, ...args: Parameters<typeof run>) {
+        refuse(this, args[0]);
+        return run.apply(this, args);
+      } as typeof run),
+      spyOn(Database.prototype, "query").mockImplementation(function (this: Database, sql: string) {
+        refuse(this, sql);
+        return query.call(this, sql);
+      } as typeof query),
       spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text)),
     ];
   });

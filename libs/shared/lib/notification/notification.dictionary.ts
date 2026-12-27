@@ -54,12 +54,24 @@ export const dictionary = modelDictionary(["en", "ko"])
         button: t(["Button", "버튼"]).desc(["The id of the pressed button", "누른 버튼의 id"]),
         text: t(["Text", "글"]).desc(["What was typed", "입력한 글"]),
       })),
+    pushPicture: fn(["Picture of a push", "푸시의 사진"])
+      .desc([
+        "The picture a push brought, for the devices it went to",
+        "푸시가 가져온 사진을 그 푸시를 받은 기기에 보여 준다",
+      ])
+      .arg((t) => ({
+        ticket: t(["Ticket", "티켓"]).desc([
+          "What the push's own address of the picture holds",
+          "푸시에 실린 사진 주소가 담고 있는 값",
+        ]),
+      })),
   }))
   .error({
     recipientRequired: [
       "A notification for one user needs that user",
       "한 사람에게 보내는 알림에는 받는 사람이 있어야 합니다.",
     ],
+    pictureOver: ["This picture is no longer shown here", "이 사진은 더 이상 여기에서 볼 수 없습니다."],
     answerOver: ["This notification takes no answer any more", "이 알림에는 더 이상 답할 수 없습니다."],
     answerMalformed: [
       "An answer is a button and a text of 4,000 letters at most",

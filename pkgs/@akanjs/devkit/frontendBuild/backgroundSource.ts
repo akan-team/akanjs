@@ -3,10 +3,14 @@ import type { BackgroundKind } from "akanjs/client";
 import type { App } from "../command";
 import { parseSource, ts } from "../util/typescript";
 
-const kinds = { push: true, transfer: true, positions: true, place: true, schedule: true } satisfies Record<
-  BackgroundKind,
-  true
->;
+const kinds = {
+  push: true,
+  transfer: true,
+  positions: true,
+  place: true,
+  device: true,
+  schedule: true,
+} satisfies Record<BackgroundKind, true>;
 
 const isKind = (name: string): name is BackgroundKind => Object.hasOwn(kinds, name);
 

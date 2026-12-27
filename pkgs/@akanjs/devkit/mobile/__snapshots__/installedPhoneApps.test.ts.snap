@@ -22,6 +22,7 @@ exports[`what a phone app is made of keeps the fingerprint its installed copies 
   "plugin barcode: ios 105ceff0087499f8, android a3e949a572d8d1e2",
   "plugin biometric: ios 038d59c94d3be9d7, android ec408e856945a9e8",
   "plugin bluetooth: ios 16920af0da0b7f45, android 582f1a781602a4cb",
+  "plugin bluetooth-background: ios bf80378152f8f776, android 0b19cc6130234868",
   "plugin calendar: ios 3d85bbc469ebdb0c, android f1effb581d14bb79",
   "plugin camera: ios 7b5283efc4d61323, android 6a66040fe135d803",
   "plugin clipboard: ios e5be20a7ab08c8de, android dca4604b2d7955d9",

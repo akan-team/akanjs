@@ -361,8 +361,8 @@ export default page()
         macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
         windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
         linux: l.trans({
-          en: "Open to the app's own pages. Set a time limit on `play()`: with WebKitGTK 2.52 on Ubuntu 26.04 some cameras never show a picture",
-          ko: "앱의 페이지에 바로 열립니다. Ubuntu 26.04의 WebKitGTK 2.52에서는 화면이 나오지 않는 카메라가 있으니 `play()`에 시간 제한을 두세요",
+          en: "Open to the app's own pages. Set a time limit on `play()`: with WebKitGTK 2.52 on Ubuntu 26.04 some cameras never show a picture. Call `stop()` on the tracks before you clear the video's `srcObject`: the other way round can freeze the page",
+          ko: "앱의 페이지에 바로 열립니다. Ubuntu 26.04의 WebKitGTK 2.52에서는 화면이 나오지 않는 카메라가 있으니 `play()`에 시간 제한을 두세요. 트랙을 먼저 `stop()`하고 `srcObject`를 비우세요. 순서가 바뀌면 페이지가 멈출 수 있습니다",
         }),
       },
       {
@@ -2297,8 +2297,8 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and `push.ios.senderPhoto` already brings one.",
-                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이며, `push.ios.senderPhoto`를 켜면 이미 하나가 들어 있습니다.",
+                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and with pushes Akan brings it: set `native.ios.push.pictures: false` to bring your own.",
+                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이고, 푸시를 쓰면 Akan이 넣습니다. 직접 만든 것을 쓰려면 `native.ios.push.pictures: false`로 둡니다.",
                 })}
               </Docs.CodeText>
             </div>

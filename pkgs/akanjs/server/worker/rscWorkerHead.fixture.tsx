@@ -12,6 +12,7 @@ const headOf = (name: string) => () => {
   log(name);
   return <title>{name}</title>;
 };
+const Titled = () => <title>from a component</title>;
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
@@ -178,6 +179,12 @@ export const pages: PagesContext = {
         );
       })
       .render(() => <p>plain body</p>),
+  }),
+  "./open/composed.tsx": async () => ({
+    default: page()
+      .config({ rscPatchHeadSafe: true })
+      .head(() => <Titled />)
+      .render(() => <p>composed body</p>),
   }),
   "./open/headless.tsx": async () => ({
     default: page().render(() => <p>headless body</p>),

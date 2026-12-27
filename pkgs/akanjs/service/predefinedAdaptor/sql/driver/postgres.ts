@@ -10,6 +10,7 @@ import { StatementFingerprint, type StatementShape } from "../statementFingerpri
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
 import type { AkanSqlClient, AkanSqlStatement, TransactionContext } from "../types";
 import { toPostgresSql } from "../values";
+import { WriteConflicts } from "../WriteConflicts";
 import { PostgresFailure } from "./postgresFailure";
 import type { PostgresBackend, PostgresLine } from "./postgresLine";
 import type { PostgresPool } from "./postgresPool";
@@ -36,7 +37,7 @@ export interface PostgresSessionLink {
 export type PostgresLink = { pool: PostgresPool } | PostgresSessionLink;
 
 //? postgres.js sets a query's `state` when a connection takes it, so the time before that is the pool wait.
-const timed = async <T extends readonly MaybeRow[]>(
+const sentOnce = async <T extends readonly MaybeRow[]>(
   link: PostgresLink,
   statement: SentStatement,
   params: readonly unknown[],
@@ -84,6 +85,14 @@ const timed = async <T extends readonly MaybeRow[]>(
     const from = takenAt || sentAt;
     StatementProbe.sent(statement, params, performance.now() - from, from - sentAt, rows);
   }
+};
+
+const timed: typeof sentOnce = async (link, statement, params, send) => {
+  const run = async () => await sentOnce(link, statement, params, send);
+  const { verb, table } = statement.shape;
+  //? `CREATE INDEX CONCURRENTLY` and a procedure commit on their way, so Postgres does not undo them whole.
+  if (!("pool" in link) || verb === "other") return await run();
+  return await WriteConflicts.retried(() => `${verb} of ${table}`, run);
 };
 
 interface SentQuery {

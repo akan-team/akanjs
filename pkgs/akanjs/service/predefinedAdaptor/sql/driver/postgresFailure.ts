@@ -47,6 +47,8 @@ export class PostgresFailure {
   static readonly #lockTimeout = "55P03";
   //* deadlock_detected.
   static readonly #deadlock = "40P01";
+  //* With it serialization_failure: a transaction that reads one snapshot, and a row it would write changed since.
+  static readonly #conflicts = new Set([PostgresFailure.#deadlock, "40001"]);
   //* query_canceled.
   static readonly #canceled = "57014";
 
@@ -73,7 +75,8 @@ export class PostgresFailure {
 
   /** Two waited for each other and Postgres ended this one, so that the other goes on. */
   static isDeadlock(error: unknown) {
-    return PostgresFailure.#codeOf(error) === PostgresFailure.#deadlock;
+    const told = DatabaseUnavailableError.is(error, "databaseConflict") ? error.cause : error;
+    return PostgresFailure.#codeOf(told) === PostgresFailure.#deadlock;
   }
 
   /** The pool threw the connection away. */
@@ -127,6 +130,12 @@ export class PostgresFailure {
     const text = error instanceof Error ? error.message : String(error);
     if (code === PostgresFailure.#lockTimeout)
       return new DatabaseUnavailableError("databaseLocked", `The database is locked: ${text}`, { cause: error });
+    if (PostgresFailure.#conflicts.has(code))
+      return new DatabaseUnavailableError(
+        "databaseConflict",
+        `Another write crossed this one, and Postgres undid it with the whole transaction it ran in: ${text}. Nothing of that is stored: run the transaction again if its function did nothing but ask the database`,
+        { cause: error },
+      );
     if (PostgresFailure.#unstorableText.has(code))
       return new DocumentStoreError("unstorableValue", `Postgres takes no such text: ${text}`, { cause: error });
     if (PostgresFailure.#unwritable.has(code))

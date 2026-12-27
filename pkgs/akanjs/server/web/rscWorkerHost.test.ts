@@ -1013,9 +1013,9 @@ describe("RscWorker route head", () => {
         expect(patched.trace).toMatchObject({ partial: "patch" });
         expect(headKeyOf(patched.trace)).toBe(sectionHead("a"));
 
-        const plain = await render("http://localhost/en/open/plain");
-        expect(plain.body).toContain("plain body");
-        expect(headKeyOf(plain.trace)).toBeUndefined();
+        const composed = await render("http://localhost/en/open/composed");
+        expect(composed.body).toContain("composed body");
+        expect(headKeyOf(composed.trace)).toBeUndefined();
 
         await render("http://localhost/en/cached");
         const replay = await render("http://localhost/en/cached");
@@ -1043,9 +1043,9 @@ describe("RscWorker route head", () => {
       expect(safe.body).toContain("safe body");
       expect(safe.body).toContain('"AkanRouteHead"');
       expect(headKeyOf(safe.trace)).toBe(noLayoutsHead);
-      const plain = await render("http://localhost/en/open/plain");
-      expect(plain.body).toContain("application/ld+json");
-      expect(plain.body).not.toContain('"AkanRouteHead"');
+      const composed = await render("http://localhost/en/open/composed");
+      expect(composed.body).toContain("from a component");
+      expect(composed.body).not.toContain('"AkanRouteHead"');
     });
   }, 20_000);
 
