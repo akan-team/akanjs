@@ -84,7 +84,7 @@ export const SelectControl = <T,>({
 
   return (
     // The clear button is drawn over the box but stands beside it: a combobox reads out all it holds as its value.
-    <div className="flex items-center">
+    <div className="relative flex items-center">
       <div
         {...(searchable ? null : { ...naming, ...combobox, "aria-disabled": disabled })}
         ref={fieldRef}
