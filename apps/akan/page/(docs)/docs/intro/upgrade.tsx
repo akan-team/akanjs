@@ -1198,10 +1198,24 @@ export default page()
         }),
       },
       {
+        name: '{ "span.from": { $gte: day } }',
+        desc: l.trans({
+          en: "A filter with a MongoDB operator found no row on such a path. Now it fails and names the right one: `q.gte(day)`.",
+          ko: "이런 경로에 MongoDB 연산자를 쓴 필터는 아무 행도 찾지 못했습니다. 이제 실패하면서 `q.gte(day)`처럼 쓸 연산자를 알려 줍니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A required date left out of a value object", ko: "값 객체에서 빠진 필수 날짜" }),
         desc: l.trans({
           en: "Stored as `-1` as before; the log now names the field, and a later version refuses it. Find old ones by `dayjs(-1)`.",
           ko: "전처럼 `-1`로 저장하고 이제 로그가 필드를 알려 줍니다. 이후 버전에서는 거부합니다. 이미 저장된 행은 `dayjs(-1)`로 찾습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A required date in a new form", ko: "새 폼의 필수 날짜" }),
+        desc: l.trans({
+          en: "Starts empty, and the form waits for it. With no field on screen it is saved as before, and the console names it.",
+          ko: "빈 칸으로 시작하고, 고를 때까지 폼을 저장할 수 없습니다. 화면에 필드가 없으면 전처럼 저장되고 콘솔이 알려 줍니다.",
         }),
       },
     ];
@@ -1247,6 +1261,20 @@ export default page()
         desc: l.trans({
           en: "Fails with a 400 that names the place, like `spans.2.from`. Give a date, its milliseconds or a text that names it.",
           ko: "`spans.2.from`처럼 위치를 알려 주는 400으로 실패합니다. 날짜, 밀리초, 날짜를 나타내는 문자열 중 하나를 넘깁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Code that repairs router.getFullPath()", ko: "router.getFullPath() 값을 고쳐 쓰는 코드" }),
+        desc: l.trans({
+          en: "Take the repair out. The value has one slash at its start and between its parts now, like `/en/docs/7`.",
+          ko: "고치는 부분을 지웁니다. 이제 값이 `/en/docs/7`처럼 슬래시 하나로 시작하고 사이에도 하나씩만 들어갑니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A phone app with the print or http plugin", ko: "print나 http 플러그인을 넣은 폰 앱" }),
+        desc: l.trans({
+          en: "Send a new build to the stores. Until people install it, their app takes no web update made with 4.0.3.",
+          ko: "스토어에 새 빌드를 올립니다. 그 빌드를 설치하기 전에는 4.0.3으로 만든 웹 업데이트를 받지 않습니다.",
         }),
       },
     ];

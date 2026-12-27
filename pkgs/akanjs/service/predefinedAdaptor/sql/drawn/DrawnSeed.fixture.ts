@@ -20,15 +20,19 @@ export class DrawnSeed {
     this.#case = new CaseDrawer(seed).case();
   }
 
-  /** The seeds to run, those of one database together: `AKAN_TEST_SEEDS` names one (`17`) or a range (`1-5000`). */
-  static groups(kind: SqlDriverKind): number[][] {
-    const asked = process.env.AKAN_TEST_SEEDS?.trim() || DrawnSeed.#own[kind];
+  /** The seeds to run, `together` at a time: `AKAN_TEST_SEEDS` names one (`17`) or a range (`1-5000`), else its `own`. */
+  static groups(own: string, together: number): number[][] {
+    const asked = process.env.AKAN_TEST_SEEDS?.trim() || own;
     const [, first, last = first] = /^(\d+)(?:-(\d+))?$/.exec(asked) ?? [];
     const seeds = Array.from({ length: Number(last) - Number(first) + 1 || 0 }, (_, idx) => Number(first) + idx);
     if (!seeds.length) throw new Error(`AKAN_TEST_SEEDS is a seed (17) or a range of seeds (1-5000), not "${asked}"`);
-    return Array.from({ length: Math.ceil(seeds.length / DrawnSeed.#together) }, (_, idx) =>
-      seeds.slice(idx * DrawnSeed.#together, (idx + 1) * DrawnSeed.#together),
+    return Array.from({ length: Math.ceil(seeds.length / together) }, (_, idx) =>
+      seeds.slice(idx * together, (idx + 1) * together),
     );
+  }
+
+  static groupsOn(kind: SqlDriverKind) {
+    return DrawnSeed.groups(DrawnSeed.#own[kind], DrawnSeed.#together);
   }
 
   static async run(driver: SqlDriver, seeds: number[]) {

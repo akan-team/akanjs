@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { shownCode } from "../common/shownCode";
+import { agentPrompt } from "../ui/Start/start.util";
 import { NativeLines } from "./nativeLines";
 import { NativePages } from "./nativePages";
 
@@ -933,6 +934,8 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
       const to = getJsxAttributeString(node, "to", sourceFile);
       if (to) pushText(`Every call and event, and where each works: /references/akanjs/native/${to}`);
     }
+
+    if (tagName === "Start.Prompt") pushCode([{ title: "Prompt", language: "text", code: agentPrompt.en }]);
 
     if (tagName === "Code.Snippet") {
       const code = getJsxAttributeString(node, "code", sourceFile);

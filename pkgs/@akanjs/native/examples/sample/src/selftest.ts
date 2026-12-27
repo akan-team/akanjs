@@ -99,6 +99,21 @@ async function hostCall(method: string, args?: unknown): Promise<any> {
   return response.result;
 }
 
+/**
+ * The host's table sizes once the page has subscribed, its calls are answered and two readings agree. A plugin's setup
+ * holds a $listen back until it ends, seconds in a cold process, and the page before may still be ending.
+ */
+async function settledTables(): Promise<Record<string, number>> {
+  let last = "";
+  for (const end = Date.now() + 15_000; ;) {
+    const { stats } = await hostCall("info");
+    const settled = pageRuntime().listeners.size > 0 && stats.running <= 1 && JSON.stringify(stats) === last;
+    if (settled || Date.now() > end) return stats;
+    last = JSON.stringify(stats);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 /** Set before $host.recreate: the check finishes in the page of the new window (App scope, plugins.md C11). */
 const RECREATE_MARK = "akan-native.selftest.recreate";
 
@@ -151,8 +166,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       k13 = JSON.parse(localStorage.getItem(K13) ?? "null");
     } catch {}
     if (k13 && Date.now() - k13.at > 180_000) k13 = null;
-    await new Promise((r) => setTimeout(r, 500)); // the page's own subscriptions settle
-    const stats = (await hostCall("info")).stats as Record<string, number>;
+    const stats = await settledTables();
     // A leak only grows a table. "running" counts the calls in flight when the stats are taken (this
     // one included), which a slow machine can catch one more of: it may shrink, the others stay equal.
     const changed = (now: Record<string, number>) =>

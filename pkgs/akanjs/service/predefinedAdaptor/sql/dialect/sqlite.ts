@@ -265,11 +265,17 @@ export class SqliteDialect implements SqlDialect {
     );
     return `json_replace(${parents.some(isSpelled) ? spelledJson(doc) : doc}, ${opened.join(", ")})`;
   }
-  mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
+  mergeDocument(
+    set: [field: string, json: string][],
+    removed: string[],
+    missing: [field: string, json: string][] = [],
+  ): SqlFrag {
+    const pairs = (fields: [string, string][]) => fields.map(([field]) => `${jsonPathSql(field)}, json(?)`).join(", ");
     let sql = this.docColumn();
-    if (set.length) sql = `json_set(${sql}, ${set.map(([field]) => `${jsonPathSql(field)}, json(?)`).join(", ")})`;
+    if (missing.length) sql = `json_insert(${sql}, ${pairs(missing)})`;
+    if (set.length) sql = `json_set(${sql}, ${pairs(set)})`;
     if (removed.length) sql = `json_remove(${sql}, ${removed.map(jsonPathSql).join(", ")})`;
-    return { sql, params: set.map(([, json]) => json) };
+    return { sql, params: [...missing, ...set].map(([, json]) => json) };
   }
   //? RETURNING reads the table after the write, so whether the id was taken is counted first, in a CTE the insert's own
   //? SELECT materializes; `WHERE true` keeps SQLite from reading ON CONFLICT as a join constraint.
