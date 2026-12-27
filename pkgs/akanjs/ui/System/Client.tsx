@@ -479,28 +479,22 @@ export const ClientSsrBridge = ({ lang, prefix = "", initialPageState }: ClientS
       if (pathname !== shown.pathname || !sameSearch) syncHref(`${pathname}${search}`);
     });
     const moves = new MoveAfterBack();
+    const open = (href: string, routeOptions: Parameters<typeof navigateRsc>[1], replace: boolean) => {
+      const loadDocument = () => (replace ? window.location.replace(href) : window.location.assign(href));
+      if (Href.leavesOrigin(href, window.location.href)) return loadDocument();
+      return moves.make(href, routeOptions, () => {
+        syncHref(href);
+        return navigateRscWithFallback(href, replace ? { ...routeOptions, replace } : routeOptions, loadDocument);
+      });
+    };
     router.init({
       type: "ssr",
       side: "client",
       lang,
       prefix,
       router: {
-        push: (href, routeOptions) => {
-          if (Href.leavesOrigin(href, window.location.href)) return window.location.assign(href);
-          return moves.make(href, routeOptions, () => {
-            syncHref(href);
-            return navigateRscWithFallback(href, routeOptions, () => window.location.assign(href));
-          });
-        },
-        replace: (href, routeOptions) => {
-          if (Href.leavesOrigin(href, window.location.href)) return window.location.replace(href);
-          return moves.make(href, routeOptions, () => {
-            syncHref(href);
-            return navigateRscWithFallback(href, { ...routeOptions, replace: true }, () =>
-              window.location.replace(href),
-            );
-          });
-        },
+        push: (href, routeOptions) => open(href, routeOptions, false),
+        replace: (href, routeOptions) => open(href, routeOptions, true),
         back: () => {
           const drop = PendingNavigation.entry()?.drop;
           return drop ? drop() : moves.back();

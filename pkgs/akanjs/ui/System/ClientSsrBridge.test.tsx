@@ -94,6 +94,15 @@ describe("ClientSsrBridge", () => {
       router.replace("/from?tab=2", { shallow: true });
     });
     expect(asked).toEqual([["/en/from", "/en/from?tab=2"]]);
+    await waitFor(() => window.location.pathname === "/en/list");
+
+    csrLocation.push({}, "/en/from");
+    asked.splice(0);
+    act(() => {
+      router.back();
+      router.redirect("/gate");
+    });
+    expect(asked).toEqual([["/en/from", "/en/gate"]]);
     entries.restore();
     unmount();
   });
