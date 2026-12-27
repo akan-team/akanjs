@@ -1374,6 +1374,7 @@ export interface LiveRoomTarget {
 export declare class LiveSyncHub {
     get roomCount(): number;
     roomCountOf(refName: string): number;
+    openingOf(roomId: string): number | undefined;
     viewersIn(roomIds: Iterable<string>): number;
     models(): string[];
     onModelsChange(listener: (models: string[]) => void): void;
@@ -1676,7 +1677,13 @@ export declare class PostgresDialect implements SqlDialect {
     ][], removed: string[], missing?: [
         field: string,
         json: string
-    ][]): SqlFrag;
+    ][], filled?: {
+        read: string;
+        fields: [
+            field: string,
+            json: string
+        ][];
+    }): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
     lockInTransaction(key: string): SqlFrag;
@@ -2122,7 +2129,13 @@ export interface SqlDialect {
     ][], removed: string[], missing?: [
         field: string,
         json: string
-    ][]): SqlFrag;
+    ][], filled?: {
+        read: string;
+        fields: [
+            field: string,
+            json: string
+        ][];
+    }): SqlFrag;
     affectedRows(result: unknown): number;
     lockInTransaction?(key: string): SqlFrag;
 }
@@ -2293,7 +2306,13 @@ export declare class SqliteDialect implements SqlDialect {
     ][], removed: string[], missing?: [
         field: string,
         json: string
-    ][]): SqlFrag;
+    ][], filled?: {
+        read: string;
+        fields: [
+            field: string,
+            json: string
+        ][];
+    }): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
 }
