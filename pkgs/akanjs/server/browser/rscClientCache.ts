@@ -129,6 +129,10 @@ export class RscClientCache<T extends object> {
     );
   }
 
+  keeps(node: RscNavigationCacheNode<T>): boolean {
+    return this.pages.get(node.href) === node && !this.#failed.has(node.thenable);
+  }
+
   /** The kept whole page, unless a patch of it can be laid in its place: one kept beside it was asked for since. */
   replayedPageOf(target: string, { traversal }: { traversal?: boolean } = {}): RscNavigationCacheNode<T> | undefined {
     const node = this.pageOf(target);

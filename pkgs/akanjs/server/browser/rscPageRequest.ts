@@ -71,6 +71,7 @@ export const fetchRscPage = async (
   });
   if (answer.type === "not-found" && isCurrent()) {
     forgetMove();
+    navigation.parked.ended(asked.navId);
     navigation.resumeRedirect();
   }
   if (answer.type === "redirected" || answer.type === "not-found") return answer;
@@ -114,8 +115,9 @@ export const fetchRscPage = async (
     if (!applies && !screen.isOf(node)) return;
     const location = redirect.location ? normalizeHref(redirect.location) : href;
     const replace = redirect.method !== "push" && asked.replaceOnRedirect();
-    if (!applies && node && requests.isPending) navigation.parked.park({ node, location, replace });
-    else navigation.followRedirect(location, replace);
+    if (!node || !screen.isOf(node)) return void navigation.followRedirect(location, replace);
+    navigation.parked.park({ node, location, replace });
+    if (applies || !requests.isPending) navigation.resumeRedirect();
   };
   let endStream = () => {};
   const streamed = new Promise<void>((resolve) => {
