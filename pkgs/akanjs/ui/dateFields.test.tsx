@@ -262,6 +262,12 @@ describe("the date a required field starts with", () => {
     expect(words).toEqual(["base.selectDateError", "base.noSelection", null, null]);
   });
 
+  test("leaves those words the room of the empty date, by the name a Mac has for it and by an iPhone's", async () => {
+    const styles = await Bun.file(new URL("./styles.css", import.meta.url)).text();
+    const hidden = styles.matchAll(/input\[data-date-placeholder\]:not\(:focus\)::([\w-]+) \{\s*display: none;/g);
+    expect([...hidden].map(([, part]) => part)).toEqual(["-webkit-datetime-edit", "-webkit-date-and-time-value"]);
+  });
+
   test("gives way to the date `defaultValue` names, and to now at the other end of a range", () => {
     const writes: (string | null | undefined)[][] = [];
     const written = (...days: (Dayjs | null)[]) => void writes.push(days.map((day) => day?.format("YYYY-MM-DD")));
