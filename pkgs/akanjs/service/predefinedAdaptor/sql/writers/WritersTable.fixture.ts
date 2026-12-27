@@ -21,6 +21,8 @@ export interface TableEars {
 
 /** One database with two servers on it, and two tables: one whose fields have indexes and one that has the unique one. */
 export class WritersTable {
+  //? A page is read along its sort only where the index of its filter leads to many times the rows it shows.
+  static readonly #crowd = 600;
   readonly kind: SqlDriverKind;
   readonly #drivers: SqlDriver[];
   readonly #servers: { bare: WriterServer[]; indexed: WriterServer[] } = { bare: [], indexed: [] };
@@ -42,7 +44,7 @@ export class WritersTable {
       const model = new DrawnModel({
         fields: writerFields,
         indexes: writerIndexes[name],
-        sorts: [],
+        sorts: name === "indexed" ? [[["count", -1]], [["createdAt", -1]]] : [],
         insight: [],
         steps: [],
       });
@@ -52,6 +54,9 @@ export class WritersTable {
         table.#servers[name].push({ database: on.database, store });
       }
     }
+    const [{ store }] = table.#servers.indexed;
+    for (let row = 0; row < WritersTable.#crowd; row++)
+      await store.create({ id: WritersTable.newId(), board: "crowd", word: ["one", "two"][row % 2], count: row % 9 });
     return table;
   }
 
