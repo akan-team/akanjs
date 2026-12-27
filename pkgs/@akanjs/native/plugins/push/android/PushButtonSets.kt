@@ -3,17 +3,27 @@ package com.akanjs.plugins.push
 import android.content.Context
 import java.util.UUID
 import org.json.JSONArray
+import org.json.JSONObject
 
-/** The buttons of register({ buttons }), kept for a push that comes while no page is there to ask. */
+/** The buttons of register({ buttons, answers }), kept for a push that comes while no page is there to ask. */
 internal object PushButtonSets {
     private const val BUTTONS = "buttons"
+    private const val ANSWERS = "answers"
     private const val MARK = "mark"
 
-    fun hold(context: Context, sets: List<PushDrawnSet>) =
-        store(context).edit().putString(BUTTONS, JSONArray(sets.map { it.toAkanNative() }).toString()).apply()
+    fun hold(context: Context, sets: List<PushDrawnSet>, answers: PushAnswers?) = store(context).edit()
+        .putString(BUTTONS, JSONArray(sets.map { it.toAkanNative() }).toString())
+        .putString(ANSWERS, answers?.toAkanNative()?.toString())
+        .apply()
 
-    /** What the token says this app draws. */
-    fun draws(context: Context): List<String> = held(context).map { "buttons:${it.name}" }.sorted()
+    /** What the token says this app draws, and whether it answers itself. */
+    fun draws(context: Context): List<String> =
+        (if (answers(context) == null) emptyList() else listOf("answers")) + held(context).map { "buttons:${it.name}" }.sorted()
+
+    /** Where to tell a pressed button without a page. */
+    fun answers(context: Context): PushAnswers? = runCatching {
+        store(context).getString(ANSWERS, null)?.let { PushAnswers.fromAkanNative(JSONObject(it), "answers") }
+    }.getOrNull()
 
     fun named(context: Context, name: String): List<PushDrawnButton> = held(context).find { it.name == name }?.buttons.orEmpty()
 

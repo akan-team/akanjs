@@ -62,11 +62,9 @@ export const useRelationOptions = <Light extends { id: string }>({
 
   useEffect(() => {
     if (!missingKey) return;
-    const wanted = new Set(missingKey.split(","));
-    const off = LightRefCache.subscribe((readRefName, id) => {
-      if (readRefName === refName && wanted.has(id)) setResolvedCount((count) => count + 1);
-    });
-    LightRefCache.load(slice, [...wanted]);
+    const wanted = missingKey.split(",");
+    const off = LightRefCache.watch(refName, wanted, () => setResolvedCount((count) => count + 1));
+    LightRefCache.load(slice, wanted);
     return off;
   }, [refName, missingKey]);
 

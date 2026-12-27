@@ -253,6 +253,7 @@ export interface AkanNativeConfig {
                 failures: number;
             };
         };
+        serverOrigins?: string[];
         bin?: string;
         provisioningProfile?: string;
         dmg?: DmgConfig;
@@ -263,6 +264,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;
@@ -301,6 +303,7 @@ export interface AppFeatures {
     widgets: boolean;
     liveActivities: boolean;
     localNetwork: boolean;
+    health?: boolean;
     incoming?: boolean;
     documents?: boolean;
     shortcuts?: boolean;
@@ -336,6 +339,9 @@ export declare const BASE_PLUGINS: readonly [
     "splash-screen"
 ];
 
+/** @internal */
+export declare const CARRIED_SERVER = "http://127.0.0.1:$server";
+
 export interface Capability {
     identifier: string;
     description?: string;
@@ -370,6 +376,19 @@ export interface DmgConfig {
         y: number;
     };
 }
+
+/** @internal */
+export declare const HEALTH_DUTIES: Record<"android" | "ios", string>;
+
+export interface HealthConfig {
+    read?: HealthReadType[];
+    write?: HealthWriteType[];
+    page: string;
+}
+
+export type HealthReadType = "heartRate" | "sleep" | "steps" | HealthWriteType;
+
+export type HealthWriteType = "weight" | "workouts";
 
 export interface IncomingConfig {
     share?: IncomingShareConfig;
@@ -483,6 +502,12 @@ export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig
 
 /** @internal */
 export declare function folderFileName(folder: string): string;
+
+/** @internal */
+export declare function openSchemes(patterns: readonly string[]): {
+    external: string[];
+    never: string[];
+};
 
 /** @internal */
 export declare function serverPolicyOfSetting(raw: {

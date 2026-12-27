@@ -2,11 +2,12 @@ import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { ComputerRadio } from "./computerRadio.ts";
 import { DeviceSession, refusal, type SessionPage } from "./deviceSession.ts";
 import { BluetoothHub } from "./hub.ts";
-import type { BluetoothDevice, BluetoothEvents } from "./index.ts";
+import type { BluetoothEvents } from "./index.ts";
 import type { DeviceOffer } from "./sharedDevice.ts";
+import type { ScanUser } from "./sharedScan.ts";
 import { fullUuids } from "./uuid.ts";
 
-type Emit = <Event extends "devices" | "connection" | "values">(event: Event, data: BluetoothEvents[Event]) => void;
+type Emit = <Event extends Exclude<keyof BluetoothEvents, "state">>(event: Event, data: BluetoothEvents[Event]) => void;
 
 /** What one page of the app scans for and is connected to. Another window's page has its own, over the same radio. */
 export class BluetoothPage implements SessionPage {
@@ -18,10 +19,16 @@ export class BluetoothPage implements SessionPage {
   constructor(radio: ComputerRadio, emit: Emit) {
     this.#radio = radio;
     this.emit = emit;
-    const tell = (devices: BluetoothDevice[]) => emit("devices", { devices });
+    const looker: ScanUser = {
+      told: (devices) => emit("devices", { devices }),
+      failed: ({ code, message }) => {
+        this.hub.still();
+        emit("scanError", { code, message });
+      },
+    };
     const scanner = {
-      startScan: (services: string[]) => radio.scan.start(tell, services),
-      stopScan: () => radio.scan.stop(tell),
+      startScan: (services: string[]) => radio.scan.start(looker, services),
+      stopScan: () => radio.scan.stop(looker),
     };
     this.hub = new BluetoothHub(scanner, radio.on);
   }
@@ -47,18 +54,21 @@ export class BluetoothPage implements SessionPage {
     this.hub.still();
   }
 
-  async connect(id: string, reconnect: boolean, signal?: AbortSignal): Promise<DeviceOffer> {
+  async connect(
+    { id, ...wants }: { id: string; reconnect: boolean; bond: boolean },
+    signal?: AbortSignal,
+  ): Promise<DeviceOffer> {
     await this.#radio.allowed();
     const known = await this.#radio.knows(id);
     signal?.throwIfAborted();
     const existing = this.hub.session(id);
     if (existing) {
-      if (reconnect) existing.link.keep();
+      if (wants.reconnect) existing.link.keep();
       return await existing.connect();
     }
     if (!this.hub.on) throw refusal({ code: "NOT_FOUND", message: "Bluetooth is off" });
     if (!known) throw new AkanNativeError("NOT_FOUND", "no device with this id was found on this computer");
-    const session = new DeviceSession(id, reconnect, this);
+    const session = new DeviceSession(id, wants, this);
     const connected = session.connect();
     this.hub.open(id, session);
     return await connected;

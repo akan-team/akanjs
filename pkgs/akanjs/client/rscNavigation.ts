@@ -1,3 +1,5 @@
+import { VisitorMove } from "./visitorMove";
+
 /** `"low"` waits behind every `"high"` request, as a link that merely came into view does behind one pointed at. */
 export type PrefetchPriority = "high" | "low";
 
@@ -15,7 +17,7 @@ declare global {
   var __AKAN_RSC_IS_FROM_CACHE__: (() => boolean) | undefined;
   /** `replayed` reads again a page shown from memory: the other kept pages stay, and so does this one if it fails. */
   var __AKAN_RSC_REFRESH__: ((options?: { buildId?: number; replayed?: boolean }) => Promise<void>) | undefined;
-  /** Tells the person that the page they asked for did not come; the one on screen stayed. */
+  /** Tells the person that what they asked for did not come, a page or a script; the page on screen stays. */
   var __AKAN_RSC_MOVE_UNANSWERED__: (() => void) | undefined;
   /** The dev client's reload, which waits for a restarting server; absent in production. */
   var __AKAN_DEV_RELOAD__: (() => unknown) | undefined;
@@ -32,6 +34,8 @@ declare global {
           traversal?: boolean;
           /** The page an entry whose query was changed in place was written over. */
           rendered?: string;
+          /** What the visitor pressed to ask for it: the RSC client is a bundle of its own and cannot see that. */
+          press?: object | null;
         },
       ) => Promise<void>)
     | undefined;
@@ -53,7 +57,7 @@ export const navigateRsc = (
   href: string,
   options?: { replace?: boolean; scrollToTop?: boolean; shallow?: boolean },
 ) => {
-  return globalThis.__AKAN_RSC_NAVIGATE__?.(href, options);
+  return globalThis.__AKAN_RSC_NAVIGATE__?.(href, { ...options, press: VisitorMove.press });
 };
 
 /** @internal */

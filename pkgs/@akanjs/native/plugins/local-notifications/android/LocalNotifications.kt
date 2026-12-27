@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import com.akanjs.runtime.AkanNativeNotices
 import org.json.JSONObject
 
 /**
@@ -55,6 +56,7 @@ internal object LocalNotifications {
     const val EXTRA_MARKER = "akan-native.ln"
     const val EXTRA_DATA = "akan-native.ln.data"
     private const val STORE = "akan-native.localNotifications"
+    private const val ICON = android.R.drawable.ic_popup_reminder
 
     data class Item(
         val id: Int,
@@ -67,6 +69,8 @@ internal object LocalNotifications {
         val data: String?,
         /** A day or week repeat's local time (ReminderSeries). An item stored before it was kept gets the one of its next delivery. */
         val clock: Long? = ReminderSeries.clockFor(at, every),
+        val group: String? = null,
+        val buttons: List<LocalNotificationButtons.Button> = emptyList(),
     ) {
         private fun series(every: String) = ReminderSeries(at, every, clock)
 
@@ -80,6 +84,8 @@ internal object LocalNotifications {
             if (every != null) put("every", every)
             if (clock != null) put("clock", clock)
             if (channelId != null) put("channelId", channelId)
+            if (group != null) put("group", group)
+            if (buttons.isNotEmpty()) put("buttons", LocalNotificationButtons.json(buttons))
             if (data != null) put("data", JSONObject(data))
         }
 
@@ -98,6 +104,8 @@ internal object LocalNotifications {
                     every = json.optString("every").ifEmpty { null },
                     channelId = json.optString("channelId").ifEmpty { null },
                     data = json.optJSONObject("data")?.toString(),
+                    group = json.optString("group").ifEmpty { null },
+                    buttons = json.optJSONArray("buttons")?.let(LocalNotificationButtons::from).orEmpty(),
                 )
                 return if (json.has("clock")) item.copy(clock = json.getLong("clock")) else item
             }
@@ -255,16 +263,14 @@ internal object LocalNotifications {
         // with the event in the extras. Immutable: nothing needs to fill it in (Capacitor uses
         // FLAG_MUTABLE only for RemoteInput actions).
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val tap = launch?.let {
-            it.putExtra(EXTRA_TAP, item.event().toString()).putExtra(EXTRA_TOKEN, issueToken(context))
-            PendingIntent.getActivity(context, item.id, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+            ?.putExtra(EXTRA_TAP, item.event().toString())?.putExtra(EXTRA_TOKEN, issueToken(context))
+        val tap = launch?.let { PendingIntent.getActivity(context, item.id, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
         val extras = Bundle().apply {
             putBoolean(EXTRA_MARKER, true)
             if (item.data != null) putString(EXTRA_DATA, item.data)
         }
-        val notification = Notification.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+        val builder = Notification.Builder(context, channel)
+            .setSmallIcon(ICON)
             .setContentTitle(item.title)
             .setContentText(item.body)
             .setStyle(Notification.BigTextStyle().bigText(item.body))
@@ -274,8 +280,13 @@ internal object LocalNotifications {
             .setShowWhen(true)
             .addExtras(extras)
             .apply { if (tap != null) setContentIntent(tap) }
-            .build()
-        manager.notify(item.id, notification)
+        if (launch != null) LocalNotificationButtons.add(context, builder, item, launch)
+        val group = item.group?.let(AkanNativeNotices::groupKey)
+        if (group != null) builder.setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+        // The one it takes the place of may be the last of another group, whose line would stay.
+        AkanNativeNotices.cancel(context) { it.tag == null && it.id == item.id && it.notification.group != group }
+        manager.notify(item.id, builder.build())
+        if (item.group != null) AkanNativeNotices.summarize(context, item.group, channel, ICON, null)
         LocalNotificationsPlugin.delivered(context, item)
     }
 

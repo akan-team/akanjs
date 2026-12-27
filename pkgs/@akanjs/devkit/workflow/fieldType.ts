@@ -1,6 +1,7 @@
 import type { Sys } from "../command";
 import { statementsIn } from "../util/moduleRecord";
 import { ts } from "../util/typescript";
+import { ModuleLayout } from "../workspace/moduleLayout";
 import { getSysRoot, moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import { sourceFileFor } from "./sourceAst";
 import { ensureBaseImport, ensureNamedImport } from "./sourceImports";
@@ -37,6 +38,14 @@ const valueNamesOf = (content: string) => {
   return names;
 };
 
+const libraryHolding = async (sys: Sys, typeName: string) => {
+  const libs = (await sys.workspace.getLibs()).filter((lib) => sys.type !== "lib" || lib !== sys.name);
+  const modules = await Promise.all(libs.map((lib) => ModuleLayout.modulesOf(sys.workspace.getPath(`libs/${lib}`))));
+  return libs.find((_, idx) =>
+    modules[idx].some(({ kind, name }) => kind !== "service" && moduleComponentName(name) === typeName),
+  );
+};
+
 export const fieldTypeSource = async (
   sys: Sys,
   module: string,
@@ -62,6 +71,17 @@ export const fieldTypeSource = async (
   if (model) return { import: { name, from: `../${model}/${model}.constant` } };
   const root = getSysRoot(sys);
   const constantPath = `${root}/${moduleSourcePaths(module).constant}`;
+  const typeInLib = member ? member.slice(1) : name;
+  const lib = await libraryHolding(sys, typeInLib);
+  if (lib)
+    return {
+      diagnostic: {
+        severity: "error",
+        code: "primitive-field-type-unknown",
+        input: "type",
+        message: `Field type "${typeName}" is not imported by ${constantPath}, and libs/${lib} has a ${typeInLib}. Add \`import { cnst as ${lib} } from "@libs/${lib}";\` there, then plan this again with the type ${lib}.${typeInLib}.`,
+      },
+    };
   const named = (kind: string, names: string[]) =>
     names.length ? `Its ${kind} are ${names.map(moduleComponentName).join(", ")}.` : `It has no ${kind}.`;
   return {

@@ -57,6 +57,11 @@ export class BluetoothLink {
     return this.#phase === "connected";
   }
 
+  /** Whether other services than before would be news. */
+  get hasServices() {
+    return this.#phase === "restoring" || this.#phase === "connected";
+  }
+
   start() {
     this.#open();
   }
@@ -101,7 +106,7 @@ export class BluetoothLink {
 
   /** The device has other services than before, on the same connection. */
   changed() {
-    if (this.#phase !== "connected") return;
+    if (!this.hasServices) return;
     this.#phase = "preparing";
     this.#driver.prepare();
   }

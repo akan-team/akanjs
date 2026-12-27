@@ -58,7 +58,11 @@ describe("the bluetooth permission", () => {
     expect(rights.hardened).not.toHaveProperty("com.apple.security.device.bluetooth");
     expect(on("macos")).toMatchObject({ coalesce: ["devices"] });
     expect(on("macos")).not.toMatchObject({ methods: expect.arrayContaining(["pickDevice"]) });
-    expect([on("windows"), on("linux")]).toEqual([undefined, undefined]);
+  });
+
+  test("Windows and Linux: the methods of macOS", () => {
+    const { on } = declared("bluetooth");
+    expect([on("windows"), on("linux")]).toEqual([on("macos"), on("macos")]);
   });
 
   test("Android: no location from 12 on, and phones without Bluetooth still find the app", () => {

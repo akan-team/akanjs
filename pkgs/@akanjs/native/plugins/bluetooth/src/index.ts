@@ -93,7 +93,7 @@ const connections = new DeviceConnections(bluetooth);
 export interface ScanOptions {
   /** Only devices that announce one of these, as in "180d". Left out: every device in reach. */
   services?: string[];
-  /** PERMISSION_DENIED: the person refused. UNSUPPORTED: a browser, Windows, Linux. The scan is over then. */
+  /** PERMISSION_DENIED: the person refused. UNSUPPORTED: a browser, or no Bluetooth LE here. The scan is over then. */
   onError?: (error: AkanNativeError) => void;
 }
 

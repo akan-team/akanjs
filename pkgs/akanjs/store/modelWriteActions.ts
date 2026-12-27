@@ -10,7 +10,7 @@ type Input = BaseObject;
 type Full = BaseObject;
 
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
-  const { modelRef, names, isUploadingIn, defaultModelOf, purified, staleAtOfSlices, servedFetch } = ctx;
+  const { modelRef, names, isUploadingIn, defaultModelOf, purified, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, openModelPatchOf } = ctx;
   const { clearDraft, savingDraft, namingChanges, createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
   return {
@@ -21,7 +21,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const currentState = this.get();
       const modelForm = modelStateAt(currentState, names, "modelForm");
       const defaultModel = defaultModelOf(currentState, sliceName);
-      const modelInput = purified(modelForm);
+      const modelInput = inputToSend(modelForm);
 
       if (!modelInput || isUploadingIn(currentState)) return;
       const openSeq = openSeqOf(this);
@@ -56,7 +56,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       const model = modelStateAt(currentState, names, "model");
       const modelForm = modelStateAt(currentState, names, "modelForm");
       const defaultModel = defaultModelOf(currentState, sliceName);
-      const modelInput = purified(modelForm);
+      const modelInput = inputToSend(modelForm);
       if (!modelInput || isUploadingIn(currentState)) return;
       const openSeq = openSeqOf(this);
       const draft = modelStateAt(currentState, names, "modelDraft");
@@ -114,7 +114,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
 };
 
 export const modelWriteActionsOf = (ctx: ModelActionContext) => {
-  const { cnst, slices, names, purified, staleAtOfSlices, servedFetch } = ctx;
+  const { cnst, slices, names, inputToSend, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, withFlag, openModelPatchOf } = ctx;
   const { createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
   return {
@@ -123,7 +123,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
       data: GetStateObject<Input>,
       { path, modal, sliceName = names.model, onError, onSuccess }: CreateOption<Full> = {},
     ) {
-      const modelInput = purified(data);
+      const modelInput = inputToSend(data);
       if (!modelInput) return;
       const openSeq = openSeqOf(this);
       const model = await withFlag(this, {
@@ -152,7 +152,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
       { path, modal, onError, onSuccess }: CreateOption<Full> = {},
     ) {
       const model = modelStateAt(this.get(), names, "model");
-      const modelInput = purified(data);
+      const modelInput = inputToSend(data);
       if (!modelInput) return;
       const openSeq = openSeqOf(this);
       const updatedModel = await withFlag(this, {

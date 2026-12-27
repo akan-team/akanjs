@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, ExternalLink, NativeMore, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -253,6 +253,20 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>A click starts a closed app</strong> on macOS and Windows, and the page gets it as if it had been
+            open. On Linux a click counts only while the app runs.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>꺼진 앱도 알림을 누르면 켜집니다.</strong> macOS와 Windows에서 그렇고, 페이지는 켜져 있을 때처럼
+            클릭을 받습니다. Linux에서는 앱이 켜져 있을 때만 받습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>One running copy.</strong> Two copies of an app would each show a push; <code>single-instance</code>{" "}
             prevents the second.
           </>
@@ -261,6 +275,20 @@ export default page()
           <>
             <strong>앱은 하나만 실행합니다.</strong> 앱이 두 개 떠 있으면 푸시도 두 번 뜹니다.{" "}
             <code>single-instance</code>가 두 번째 실행을 막습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Push connects to the app&apos;s own servers:</strong> the one the build calls and those in{" "}
+            <code>allowedServerOrigins</code>. For any other, <code>connect</code> answers <code>NOT_ALLOWED</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>푸시는 앱의 서버에만 연결합니다.</strong> 빌드가 호출하는 서버와 <code>allowedServerOrigins</code>에
+            적은 서버입니다. 다른 주소면 <code>connect</code>가 <code>NOT_ALLOWED</code>로 거절합니다.
           </>
         ),
       }),
@@ -1175,6 +1203,53 @@ export default page()
       }),
     ];
 
+    const localNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>Every button opens the app.</strong> The <code>locked</code> and <code>opens</code> of a set are for
+            pushes. iOS, Android, macOS and Windows let the person type. Linux shows the buttons without a field, where
+            its desktop has buttons at all, and a browser shows none.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>모든 버튼이 앱을 엽니다.</strong> 묶음의 <code>locked</code>와 <code>opens</code>는 푸시에만
+            쓰입니다. iOS, Android, macOS, Windows에서는 글을 입력할 수 있습니다. Linux는 데스크톱이 버튼을 지원하면
+            입력란 없이 보여 주고, 브라우저는 버튼을 보여 주지 않습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>One place for a group.</strong> Phones and macOS keep the notifications of one <code>group</code>{" "}
+            together. Elsewhere it changes nothing.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>같은 묶음은 한자리에 모입니다.</strong> 폰과 macOS는 <code>group</code>이 같은 알림을 모아 보여
+            줍니다. 다른 곳에서는 달라지는 것이 없습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Small data on Windows.</strong> A notification there holds about 2 KB of <code>data</code>, or 500
+            bytes with buttons, and <code>schedule</code> refuses more. Send an id and load the rest.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>Windows에서는 data를 작게 두세요.</strong> 알림 하나는 <code>data</code>를 2KB쯤, 버튼이 있으면
+            500바이트쯤 담고, 넘으면 <code>schedule</code>이 거절합니다. id를 보내고 나머지는 불러오세요.
+          </>
+        ),
+      }),
+    ];
+
     const buttonRows = [
       {
         key: "id",
@@ -1199,6 +1274,97 @@ export default page()
           ko: "알림 안에서 답을 입력하게 합니다. 브라우저에서는 대신 페이지가 열립니다.",
         }),
       },
+      {
+        key: "locked",
+        type: "boolean",
+        desc: l.trans({
+          en: "With `useAnswers`: works on a locked phone. Without it, the person unlocks the phone first.",
+          ko: "`useAnswers`와 함께 씁니다. 잠긴 폰에서도 눌립니다. 없으면 폰을 먼저 풀어야 합니다.",
+        }),
+      },
+      {
+        key: "opens",
+        type: "boolean",
+        desc: l.trans({
+          en: "With `useAnswers`: this one opens the app all the same.",
+          ko: "`useAnswers`와 함께 씁니다. 이 버튼만은 앱을 엽니다.",
+        }),
+      },
+    ];
+
+    const answerNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>The handler acts as that person.</strong> Check what <code>userId</code> may do, as an endpoint
+            does, and pass over a <code>button</code> you do not know. A text has at most 4,000 letters.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>핸들러는 그 사람으로서 일합니다.</strong> 엔드포인트처럼 <code>userId</code>에게 권한이 있는지
+            확인하고, 모르는 <code>button</code>은 넘기세요. 글은 4,000자까지 옵니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Not for a payment.</strong> The right to answer travels in the push, through Google and Apple.
+            Whoever reads it can give that one answer. Ask for anything weighty in the app, with{" "}
+            <code>opens: true</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>결제에는 쓰지 마세요.</strong> 답할 권한이 푸시에 실려 Google과 Apple을 지납니다. 그것을 읽은 쪽은
+            그 답을 한 번 대신할 수 있습니다. 무거운 일은 <code>opens: true</code>로 앱을 열어 확인하세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>One push, one answer.</strong> The device tries a few times, and the handler still runs once. Be
+            done within a few seconds, and leave longer work to a queue.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>푸시 하나에 답 하나입니다.</strong> 기기가 여러 번 시도해도 핸들러는 한 번만 실행됩니다. 몇 초 안에
+            끝내고, 긴 일은 큐에 맡기세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Not sent.</strong> When the handler throws or the server is out of reach, the notification comes
+            back with what was typed. The buttons work until <code>expireAt</code>, for three days at most, and end when
+            the person signs out.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>보내지 못함.</strong> 핸들러가 오류를 던지거나 서버에 닿지 못하면, 입력한 글과 함께 알림이 다시
+            뜹니다. 버튼은 <code>expireAt</code>까지, 길어도 사흘 동안 쓸 수 있고, 로그아웃하면 끝납니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Keep the page&apos;s listener.</strong> The app still opens for a browser&apos;s text button, for a
+            locked phone with Android 10 or 11, and for a push whose <code>data</code> is long.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>페이지의 리스너도 남겨 두세요.</strong> 브라우저의 글 입력 버튼, 잠긴 Android 10·11 폰,{" "}
+            <code>data</code>가 긴 푸시에서는 여전히 앱이 열립니다.
+          </>
+        ),
+      }),
     ];
 
     return (
@@ -1312,6 +1478,7 @@ export default page()
                 ),
               })}
             </div>
+            <NativeMore to="notifications#push" />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -2238,8 +2405,8 @@ export class OrderService extends serve(db.order, ({ service }) => ({
                     An iOS or desktop icon keeps the number the last push named, so the server has to bring it down too.
                     Hand <code>notificationService.useBadgeCounter</code> a function that counts what each person has
                     not read, in your service&apos;s <code>onInit</code>, and call <code>syncBadgeOfUser(userId)</code>{" "}
-                    after someone has read: it sends the number alone, without a notification. Android and browsers
-                    count for themselves.
+                    after someone has read: it sends the number alone. Android and browsers count for themselves;
+                    Firefox draws none.
                   </span>
                 ),
                 ko: (
@@ -2247,7 +2414,8 @@ export class OrderService extends serve(db.order, ({ service }) => ({
                     iOS와 데스크톱 앱의 아이콘은 마지막 푸시가 적은 숫자를 그대로 둡니다. 그래서 숫자를 줄이는 일도
                     서버가 합니다. 서비스의 <code>onInit</code>에서 <code>notificationService.useBadgeCounter</code>에
                     사람마다 안 읽은 수를 세는 함수를 넘기고, 누가 읽고 나면 <code>syncBadgeOfUser(userId)</code>를
-                    부르세요. 알림 없이 숫자만 보냅니다. Android와 브라우저는 스스로 셉니다.
+                    부르세요. 알림 없이 숫자만 보냅니다. Android와 브라우저는 스스로 세고, Firefox는 아이콘에 숫자를
+                    그리지 않습니다.
                   </span>
                 ),
               })}
@@ -2391,11 +2559,137 @@ useEffect(
 );`}
           />
           <Docs.Description>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Answered while the app is closed", ko: "앱이 닫힌 채로 답하기" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Give a set a handler with <code>notificationService.useAnswers</code>, and its buttons no longer
+                    open the app: the device tells the server.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>notificationService.useAnswers</code>로 묶음에 핸들러를 주면, 버튼을 눌러도 앱이 열리지 않고
+                    기기가 서버에 바로 알립니다.
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/chat/chat.service.ts"
+            code={`override onInit() {
+  this.notificationService.useAnswers({
+    chat: async ({ userId, button, text, data }) => {
+      const chat = await this.chatModel.getChatOfMember(data.chatId, userId);
+      if (button === "reply" && text) await this.sendMessage(chat, userId, text);
+      if (button === "mute") await this.mute(chat, userId);
+    },
+  });
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {answerNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Where buttons show", ko: "버튼이 보이는 곳" })}</Docs.SubSubTitle>
             <ul className={bulletList}>
               {buttonNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="local-notifications" title={l.trans({ en: "Local Notifications", ko: "로컬 알림" })}>
+          <Docs.Title>{l.trans({ en: "Local Notifications", ko: "로컬 알림" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A reminder needs no server. <code>localNotifications</code> shows one now or <code>at</code> a time,
+                    and on phones, macOS and Windows also while the app is closed. It takes a set of the same buttons:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    알림을 예약하는 데는 서버가 필요 없습니다. <code>localNotifications</code>는 알림을 바로, 또는{" "}
+                    <code>at</code>에 정한 때에 보여 주고, 폰과 macOS, Windows에서는 앱이 닫혀 있어도 보여 줍니다.
+                    버튼은 푸시와 같은 묶음을 씁니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/chat/Chat.Util.tsx"
+            code={`import { localNotifications } from "akanjs/client/native/local-notifications";
+
+const { display } = await localNotifications.requestPermission();
+if (display === "granted")
+  await localNotifications.schedule({
+    notifications: [
+      {
+        id: 7,
+        title: "Mina is still waiting",
+        at: Date.now() + 3_600_000,
+        group: \`chat-\${chat.id}\`,
+        buttons: pushButtons.chat,
+        data: { chatId: chat.id },
+      },
+    ],
+  });`}
+          />
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Its <code>action</code> has the shape of a push&apos;s, so one handler takes both. A press that
+                    started the app waits for the page to listen, and arrives once:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>action</code>의 모양이 푸시와 같아 핸들러 하나로 둘 다 받습니다. 앱을 켠 버튼은 페이지가 들을
+                    때까지 기다렸다가 한 번만 전해집니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/chat/Chat.Util.tsx"
+            code={`import { localNotifications, type NotificationAction } from "akanjs/client/native/local-notifications";
+import { push, type PushAction } from "akanjs/client/native/push";
+
+useEffect(() => {
+  const onPress = ({ actionId, text, message }: NotificationAction | PushAction) => {
+    if (actionId === "reply" && text) void st.do.sendMessage(String(message.data.chatId), text);
+  };
+  const stops = [push.listen("action", onPress), localNotifications.listen("action", onPress)];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}, []);`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {localNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+            <NativeMore to="notifications#local-notifications" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

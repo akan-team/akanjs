@@ -215,6 +215,18 @@ describe("a page come back to", () => {
     expect(focused()).toBe("one");
   });
 
+  test("remembers no more places than a browser goes back to", async () => {
+    press("#one");
+    for (let entry = 0; entry <= 100; entry++) PageArrival.leave(`entry-${entry}`);
+    PageArrival.arrive("/one");
+    await goTo("/list", "List", list, "entry-0");
+    expect(focused()).toBe("list");
+    press("#one");
+    await goTo("/one", "One", "<h1>One</h1>", "entry-one", "entry-list");
+    await goTo("/list", "List", list, "entry-100", "entry-one");
+    expect(focused()).toBe("one");
+  });
+
   test("has it on its heading where that was a field, which would raise a phone's keyboard", async () => {
     pageOf('<h1 id="list">List</h1><input id="search">');
     const kept = [...find("#page").children];

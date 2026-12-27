@@ -1,7 +1,9 @@
 // The files an installed web app is opened with (Chromium's launchQueue, from the manifest's file_handlers). The page
-// may read a file only for a while, so each is copied, and a copy is too large for localStorage.
+// may read a file only for a while, so each is copied, and a copy is too large for localStorage. akanjs's worker for a
+// share with files writes its items here too (`akanjs/server/web/sharedFilesWorker.ts`).
 import { fileRefSandboxed } from "../../../packages/core/src/kernel.ts";
 import type { IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
+import { sharedWords } from "./sharedText.ts";
 
 interface StoredFiles {
   id: string;
@@ -9,6 +11,11 @@ interface StoredFiles {
   account?: string;
   files: { name: string; blob: Blob }[];
   skipped: SkippedPart[];
+  /** Missing: opened. */
+  kind?: "share";
+  title?: string;
+  text?: string;
+  url?: string;
 }
 
 interface LaunchParams {
@@ -20,6 +27,7 @@ interface LaunchQueue {
 }
 
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+const DATABASE = "akan-incoming";
 const STORE = "opened";
 
 const answered = <T>(request: IDBRequest<T>) =>
@@ -65,7 +73,7 @@ export class OpenedFiles {
   /** False: the item is none of these. */
   async done(id: string): Promise<boolean> {
     if (!(await this.#all()).some((item) => item.id === id)) return false;
-    await answered((await this.#store("readwrite")).delete(id));
+    await this.#write((store) => store.delete(id));
     for (const url of this.#urls.get(id) ?? []) URL.revokeObjectURL(url);
     this.#urls.delete(id);
     return true;
@@ -74,7 +82,7 @@ export class OpenedFiles {
   /** Gives what arrived while nobody was signed in to `account`; true when there was some. */
   async claim(account: string): Promise<boolean> {
     const unclaimed = (await this.#all()).filter((item) => item.account === undefined);
-    for (const item of unclaimed) await answered((await this.#store("readwrite")).put({ ...item, account }));
+    for (const item of unclaimed) await this.#write((store) => store.put({ ...item, account }));
     return unclaimed.length > 0;
   }
 
@@ -91,25 +99,26 @@ export class OpenedFiles {
       }
     }
     try {
-      await answered((await this.#store("readwrite")).put(item));
+      await this.#write((store) => store.put(item));
     } catch {
       const left = item.files.map(({ name }): SkippedPart => ({ name, reason: "size" }));
       const without = { ...item, files: [], skipped: [...item.skipped, ...left] };
-      await this.#store("readwrite")
-        .then((store) => answered(store.put(without)))
-        .catch((error: unknown) => console.warn("[akan-native] incoming: a file could not be stored", error));
+      await this.#write((store) => store.put(without)).catch((error: unknown) =>
+        console.warn("[akan-native] incoming: a file could not be stored", error),
+      );
     }
     this.receiving -= 1;
     this.#changed();
   }
 
-  #itemOf({ id, at, files, skipped }: StoredFiles): IncomingItem {
+  #itemOf({ id, at, files, skipped, ...share }: StoredFiles): IncomingItem {
     const urls = this.#urls.get(id) ?? files.map(({ blob }) => URL.createObjectURL(served(blob)));
     this.#urls.set(id, urls);
     return {
       id,
-      kind: "open",
+      kind: share.kind ?? "open",
       at,
+      ...sharedWords(share),
       files: files.map(({ name, blob }, i): IncomingFile => ({
         url: urls[i] ?? "",
         mime: blob.type || "application/octet-stream",
@@ -121,7 +130,7 @@ export class OpenedFiles {
   }
 
   async #all(): Promise<StoredFiles[]> {
-    if (!this.#queue) return [];
+    if (!(await this.#isUsed())) return [];
     const stored = await this.#store("readonly")
       .then((store) => answered(store.getAll() as IDBRequest<StoredFiles[]>))
       .catch((error: unknown) => {
@@ -129,8 +138,15 @@ export class OpenedFiles {
         return [];
       });
     const old = stored.filter(({ at }) => at <= Date.now() - KEPT_MS);
-    for (const { id } of old) await answered((await this.#store("readwrite")).delete(id));
+    for (const { id } of old) await this.#write((store) => store.delete(id));
     return stored.filter((item) => !old.includes(item));
+  }
+
+  //? Asked by name: opening a database makes one, in every browser that will never hold a file for the app.
+  async #isUsed(): Promise<boolean> {
+    if (this.#queue || this.#database) return true;
+    const databases = await globalThis.indexedDB?.databases?.().catch(() => []);
+    return databases?.some(({ name }) => name === DATABASE) ?? false;
   }
 
   async #store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
@@ -141,8 +157,19 @@ export class OpenedFiles {
     return (await this.#database).transaction(STORE, mode).objectStore(STORE);
   }
 
+  //* A browser writes a file as the transaction ends, long after `put` answered.
+  async #write(change: (store: IDBObjectStore) => IDBRequest) {
+    const store = await this.#store("readwrite");
+    const { transaction } = store;
+    change(store);
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB took a change back"));
+    });
+  }
+
   async #open(): Promise<IDBDatabase> {
-    const request = indexedDB.open("akan-incoming", 1);
+    const request = indexedDB.open(DATABASE, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "id" });
     return await answered(request);
   }

@@ -36,7 +36,7 @@ plugins/<id>/
 ```
 - 플랫폼 값이 `null`이거나 없으면 그 플랫폼에서 `UNSUPPORTED`다. `"web"`이면 WebView 안에서 web 구현을 쓴다.
 - 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. OS마다 구현이 다르면 `desktop`에 OS별 항목을 적고, 적지 않은 OS는 미지원이다(`plugins/geolocation`: Windows·Linux는 web, macOS는 없음). 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
-- 이미 스토어에 나간 플러그인에 메서드를 더하면 `"optional": ["changePlan"]`에도 적는다. 지문에서 빠지므로 전 바이너리가 새 웹 번들을 계속 받고, 그 메서드가 없는 바이너리에서는 `isSupported()`가 false이고 호출은 `UNSUPPORTED`다. 페이지는 부르기 전에 `isSupported()`로 묻는다. 모든 메서드가 `optional`이고 이벤트가 없으면 플러그인 전체가 지문에서 빠져, 플러그인을 새로 넣어도 설치된 앱이 웹 업데이트를 계속 받는다(`plugins/barcode`). 플러그인 없이도 페이지가 제 일을 할 때만 그렇게 적는다. 인자만 더하면 전 바이너리가 조용히 무시하므로, 무시되면 안 되는 인자는 새 메서드로 보낸다(iap의 `replaces`).
+- 이미 스토어에 나간 플러그인에 메서드를 더하면 `"optional": ["changePlan"]`에도 적는다. 지문에서 빠지므로 전 바이너리가 새 웹 번들을 계속 받고, 그 메서드가 없는 바이너리에서는 `isSupported()`가 false이고 호출은 `UNSUPPORTED`다. 페이지는 부르기 전에 `isSupported()`로 묻는다. 휴대폰에 없는 데스크톱 전용 이벤트를 더할 때는 `"listen:revoked"`처럼 적는다. 휴대폰의 권한 목록에도 이름이 오르기 때문이다(`plugins/push`). 모든 메서드가 `optional`이고 이벤트가 없으면 플러그인 전체가 지문에서 빠져, 플러그인을 새로 넣어도 설치된 앱이 웹 업데이트를 계속 받는다(`plugins/barcode`). 플러그인 없이도 페이지가 제 일을 할 때만 그렇게 적는다. 인자만 더하면 전 바이너리가 조용히 무시하므로, 무시되면 안 되는 인자는 새 메서드로 보낸다(iap의 `replaces`).
 - 일부만 네이티브이고 나머지는 web 구현으로 충분하면 `"web": true`를 더한다. 예: macOS camera는 `"desktop": { "module": "./src/desktop.ts", "methods": ["checkPermission", "requestPermission"], "events": [], "web": true }` — 권한 상태는 셸(AVFoundation), 촬영은 getUserMedia. manifest에 `web` 항목이 있어야 한다.
 - macOS에서 셸이 실행 직후 `UNUserNotificationCenter`의 delegate가 되어야 하는 플러그인(알림 클릭으로 앱이 켜져도 받으려면)은 `"macos": { "infoPlist": { "AkanNativeUserNotifications": true } }`를 둔다(`plugins/local-notifications`).
 - 빌드가 거절하는 것(아키텍처 검토 6단계, 2026-09-27)
@@ -108,6 +108,7 @@ export default defineDesktopPlugin<ClipboardApi>({ id: "clipboard", methods: { a
 - Bun API와 macOS 명령(`Bun.spawn(["open", url])` 등)을 쓸 수 있다. Finder에서 띄운 앱은 PATH와 LANG이 최소라서 OS의 명령은 절대 경로로 부르고 로캘을 지정한다(clipboard, device 참고).
 - 사용자가 설치한 도구(`git`, `node`, CLI)는 `ctx.spawn([name, …], { cwd?, env?, stdin?, onLine?, document? })`로 띄운다. 이름은 앱의 bin 폴더, 그다음 사용자의 로그인 셸 PATH(`ctx.userPath()`, 첫 호출은 셸 프로파일만큼 걸리고 10초까지, 답이 없으면 앱의 PATH와 흔한 도구 폴더)에서 찾고(`ctx.resolveCommand(name)`, 없으면 null · `spawn`은 `NOT_FOUND`), 자식은 앱이 어떻게 끝나든(크래시·kill 포함) 자식이 띄운 것까지 같이 끝난다(편집기처럼 앱 뒤에도 남을 프로그램은 `Bun.spawn(cmd, { detached: true })`로 띄운다). `document: ctx.document`를 주면 부른 페이지가 닫힐 때도 끝난다. Windows는 PATHEXT를 따르고 `.cmd`·`.bat`는 `cmd.exe`로 돌린다.
 - `ctx.appDataDir`, `ctx.emit(event, data)`, `ctx.registerFile(path, mime, { temporary? })`(MIME은 `@akanjs/native/core`의 `mimeFor(name)`. `temporary`는 플러그인이 만든 사본이라는 뜻으로, 페이지의 `releaseFile`이 지운다), `ctx.quit(code)`.
+- `ctx.appGroupDir`: macOS 앱이 공유 확장(`incoming.share`)과 나눠 쓰는 폴더(`~/Library/Group Containers/<팀 id>.<앱 id>`). 확장이 없는 빌드와 다른 OS에서는 null.
 - `ctx.binDir`: 앱이 싣는 실행 파일 폴더(설정 `desktop.bin`, akanjs `bin`), 없으면 null. 호스트가 이 폴더를 `process.env.PATH` 맨 앞에 붙이지만, Bun의 `spawn`·`which`는 `env` 없이 부르면 앱이 시작할 때의 환경을 읽는다(Bun 1.4.2). 이름으로 실행하려면 `Bun.spawn(["svcl", …], { env: process.env })`처럼 환경을 넘기거나 `join(ctx.binDir, "svcl.exe")`로 부른다. `node:child_process`는 바뀐 `process.env`를 쓴다.
 - `ctx.server`: 앱이 싣는 서버(`desktop.server`), 없으면 null. `ready`는 세션에 한 번 정해진다. 서버가 처음 ready를 보내면 true, 띄우지 못했거나 그 전에 포기했으면 false다. 그 뒤의 일은 `state`와 `onState(listener)`로 안다.
   - `"starting"`: ready 전(ready 전에 죽어 다시 띄우는 중도 포함)
@@ -236,6 +237,25 @@ final class ClipboardPlugin: AkanNativePlugin {
 - `ios.infoPlist`와 `ios.entitlements`는 다른 플러그인과 앱의 것과 합쳐진다: 배열은 합집합, dict는 깊은 병합, 다른 플러그인과 값이 다르면 빌드 오류, 앱 설정이 마지막(architecture.md "선언형 네이티브 설정").
 - Required Reason API(UserDefaults, 파일 타임스탬프 `stat`·`modificationDate`, 디스크 용량, 부팅 시각, 활성 키보드)를 부르면 manifest의 `ios.privacyApis`에 범주와 이유 코드를 적는다. 예: `"privacyApis": { "UserDefaults": ["CA92.1"] }`. 빌드가 앱의 PrivacyInfo.xcprivacy에 합친다.
 - 다른 회사의 프레임워크: `"swiftPackages": [{ "url": "https://…", "version": "3.2.0", "products": ["Maps"] }]`나 `"xcframeworks": [{ "url": "https://….zip", "sha256": "…" }]`를 `ios`에 적고, Swift 파일에서 `import Maps`로 쓴다. 정확한 버전 하나만 받으며, 앱 전체에 한 버전이다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 적는 일까지 한다. 내장 플러그인은 쓰지 않는다. 자세히는 architecture.md "고정 iOS 라이브러리".
+- 앱 확장(Quick Look 미리보기, 키보드, 알림 서비스 등)은 `ios.extensions`에 적는다. 페이지도 브리지도 없는 별도 프로세스이고, 하는 일·메모리·심사는 앱의 책임이다. 내장 플러그인은 쓰지 않는다.
+  ```jsonc
+  "ios": {
+    "extensions": [{
+      "name": "Preview",                              // PlugIns/Preview.appex, Swift 모듈은 PreviewExtension
+      "suffix": "preview",                            // 번들 id = <앱 id>.preview, 점 없이(ITMS-90347)
+      "point": "com.apple.quicklook.preview",
+      "principalClass": "PreviewController",          // 소스의 Swift 클래스 이름. 모듈 이름이나 @objc(이름)은 빌드가 붙인다
+      "sources": ["ios/preview/*.swift"],
+      "frameworks": ["QuickLook"],                    // 여기부터 선택
+      "appGroup": true,                               // 앱과 확장에 App Group, 양쪽 Info.plist에 AkanNativeAppGroup
+      "infoPlist": {}, "entitlements": {}, "privacyApis": {},
+      "resources": { "ko.lproj": "ios/preview/ko.lproj" }   // 번들 안 위치 → 플러그인의 파일이나 폴더
+    }]
+  }
+  ```
+  - `sources`와 `class` 없이 확장만 적어도 된다. 그런 플러그인은 브리지에 등록되지 않고 `nativeApi`도 바꾸지 않아, 설치된 앱이 웹 업데이트를 계속 받는다.
+  - 버전·빌드 번호·표시 이름·최소 iOS는 앱의 것이 들어간다. 빌드가 쓰는 Info.plist 키와 entitlement는 적으면 거절한다. 문구의 `${이름}`은 `native.values`, `$(AppIdentifierPrefix)` 같은 Xcode 이름은 서명할 때 채운다.
+  - 빌드가 거절하는 것: 스토리보드, ExtensionKit 종류, 위젯(`widgets` 설정으로), 이름이나 suffix가 겹치는 확장, debug 앱의 id(`ios.debugAppIdSuffix`)와 같아지는 확장, 알림 서비스 둘(`push.ios.senderPhoto`가 하나를 넣는다). 확장 안에서 외부 Swift 라이브러리와 App Intents는 아직 쓰지 못한다.
 - 검사: `akan-native plugin compile ios`(셸과 함께 iOS 16 대상으로 타입 검사), 직접이라면 `xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 6 -parse-as-library -target arm64-apple-ios16.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" native/ios/Sources/*.swift plugins/*/ios/*.swift <registry stub>`
 
 ## 7. Android (Kotlin, 프레임워크 API만)
@@ -300,7 +320,7 @@ apps/<app>/native/<id>/        (lib이면 libs/<lib>/native/<id>/)
 └─ ios/<Name>Plugin.swift
 ```
 - 설정에 적지 않는다. akanjs가 `native/` 아래 폴더를 찾아 앱의 모든 모바일·데스크톱 타깃에 폴더 경로로 넘긴다(`pkgs/@akanjs/devkit/mobile/nativePluginFolders.ts`). 플랫폼마다 무엇이 도는지는 manifest가 정한다(null이면 그 플랫폼에서 `UNSUPPORTED`).
-- lib의 `native/` 플러그인은 그 lib에 의존하는 앱에만 들어간다. 앱이 같은 id의 플러그인을 가지면 앱 것이 쓰이고, 두 lib이 같은 id를 가지면 빌드가 멈춘다. 같은 id의 빌트인이 함께 들어가면 이 런타임이 "provided by both"로 거절한다.
+- lib의 `native/` 플러그인은 그 lib에 의존하는 앱에만 들어간다. 외부 라이브러리나 iOS 확장을 가져오는 것은, 가져오는 플랫폼에서는 `native.plugins`에 적은 앱에만 들어간다. 앱이 같은 id의 플러그인을 가지면 앱 것이 쓰이고, 두 lib이 같은 id를 가지면 빌드가 멈춘다. 같은 id의 빌트인이 함께 들어가면 이 런타임이 "provided by both"로 거절한다.
 - 앱 쪽 코드는 `@akanjs/native`를 직접 import하지 않는다. 배포된 akanjs 안에 복사본(vendor)으로만 있어서, 앱의 작업 공간에서는 그 이름이 풀리지 않는다. 페이지 쪽은 `akanjs/client/native`(`definePlugin`, `defineWebPlugin`, `AkanNativeError`, `createLiveValue`, `useLiveValue`, `usePluginEvent`), 데스크톱 쪽은 `akanjs/native/desktop`(`defineDesktopPlugin`, `DesktopContext`, `AkanNativeError`, `createPageVeto`)에서 가져온다.
 - 페이지 API는 앱의 `webkit/` 훅이 `../native/<id>/src`에서 가져오고, 페이지와 컴포넌트는 그 훅을 부른다.
 - 린트: `native/` 폴더는 `no-throw-raw-error`(에러는 `AkanNativeError`로 던진다)와 `no-web-only-api-outside-webkit`의 범위 밖이다.

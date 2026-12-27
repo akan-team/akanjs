@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { until as untilTime } from "../../../../../akanjs/test/until.ts";
 import { grantFile } from "../src/grants.ts";
 import { runtimeEnv } from "../src/main.ts";
 import {
@@ -72,7 +73,7 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
     spawn,
     freePort: async () => 52345,
     onGiveUp: (message) => void gaveUp.push(message),
-    readyTimeout: 200,
+    readyTimeout: READY_TIMEOUT,
     restartDelay: () => 5,
     stopGrace: 50,
     ...options,
@@ -80,12 +81,7 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
   return { root, resources, server, children, gaveUp };
 }
 
-const until = async (check: () => boolean) => {
-  for (let turn = 0; !check(); turn++) {
-    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${check}`);
-    await Bun.sleep(5);
-  }
-};
+const until = (check: () => boolean) => untilTime(check, 4_000, 5);
 
 describe("the server a desktop app carries", () => {
   test("runs the entry on this executable as Bun, with Bun's working-folder files and installs off", () => {
@@ -287,7 +283,7 @@ describe("the server a desktop app carries", () => {
     const at = performance.now();
     const started = server.start();
     for (let n = 1; n <= MAX_FAILURES; n++) {
-      for (let i = 0; i < 200 && children.length < n; i++) await Bun.sleep(10);
+      await until(() => children.length >= n);
       children[n - 1]?.exit(1);
     }
     expect(await started).toEqual({ url: "http://127.0.0.1:52345", ready: false });
@@ -675,10 +671,7 @@ process.send({ type: "ready" });
       cleanup: () => rmSync(root, { recursive: true, force: true }),
     };
   };
-  const gone = async (pid: number) => {
-    for (let i = 0; i < 100 && alive(pid); i++) await Bun.sleep(20);
-    return !alive(pid);
-  };
+  const gone = (pid: number) => until(() => !alive(pid));
 
   test("stop ends what the server started, after a clean shutdown too", async () => {
     const { server, pids, cleanup } = realServer("clean");
@@ -724,9 +717,7 @@ process.send({ type: "ready" });
 });
 
 describe("what the carried server started", () => {
-  const waitFor = async (check: () => boolean) => {
-    for (let i = 0; i < 500 && !check(); i++) await Bun.sleep(20);
-  };
+  const waitFor = (check: () => boolean) => untilTime(check, 10_000, 20);
 
   /** On Windows the tool starts through cmd.exe, which makes no job of its own, as a `.cmd` launcher does. */
   const serverWithTool = (mode: "crash" | "run") => {
@@ -889,7 +880,6 @@ describe("where the carried server is", () => {
     let picks = 0;
     const picking = setup({
       freePort: () => (++picks === 1 ? Promise.resolve(52345) : new Promise<number>((resolve) => (release = resolve))),
-      readyTimeout: 60,
     });
     const opened = picking.server.start();
     await until(() => picking.children.length === 1);
@@ -898,6 +888,7 @@ describe("where the carried server is", () => {
     await picking.server.stop();
     release(52346);
     await opened;
+    await new Promise((resolve) => setImmediate(resolve));
     expect(picking.children).toHaveLength(1);
     expect(picking.server.state).toBe("stopped");
   });

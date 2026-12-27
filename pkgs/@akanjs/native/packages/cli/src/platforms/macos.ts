@@ -27,6 +27,7 @@ import {
 } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { binaryInfo } from "../lib/addons.ts";
+import { withGroup } from "../lib/app-group.ts";
 import { buildDmg } from "../lib/dmg.ts";
 import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
@@ -71,6 +72,7 @@ import {
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
+import { embedMacosExtension, macosShare } from "./macos-extensions.ts";
 import { buildPkg } from "./macos-pkg.ts";
 import { launchThroughLaunchServices } from "./macosLaunch.ts";
 
@@ -121,7 +123,11 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       if (ctx.macos?.notarize && ctx.dev) throw new SigningError("a debug build is never notarized: build a release");
       //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
       const team = identity.kind === "development" || identity.kind === "distribution";
-      writeDesktopResources(ctx, resources, "macos", { signing: shellSigning(identity) });
+      const share = await macosShare(ctx, identity);
+      writeDesktopResources(ctx, resources, "macos", {
+        signing: shellSigning(identity),
+        ...(share ? { appGroup: share.appGroup } : {}),
+      });
       if (!profile || !team) markWithoutProfile(join(resources, "boot.json"));
 
       if (sandbox) {
@@ -134,7 +140,8 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       writeFileSync(join(contents, "Info.plist"), toPlist(macosAppInfo(project, !!art)));
 
       const asked = (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>;
-      const own = claimedEntitlements(asked, profile, { bundleId: config.app.id, identity });
+      const claimed = claimedEntitlements(asked, profile, { bundleId: config.app.id, identity });
+      const own = share ? withGroup(claimed, share.appGroup) : claimed;
       log.step(`sign: ${identity.name}`);
       if (profile && team) embedProfile(contents, profile);
       else if (profileFile)
@@ -145,6 +152,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       const gen = join(outDir, "gen");
       await signCarriedCode(identity, resources, { hardened: team, ...(sandbox ? { inherited: gen } : {}) });
       await codesign(identity, join(contents, "Frameworks", NATIVE_LIB.macos), { hardened: team });
+      if (share) await embedMacosExtension(ctx, share.extension, { contents, minimumOs: MACOS_MIN, identity });
       const rights = team ? appEntitlements(entries, own) : own;
       const entitlements = sandbox
         ? writeEntitlements(gen, sandboxEntitlements(entries, rights))

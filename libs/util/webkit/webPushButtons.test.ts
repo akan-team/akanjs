@@ -30,17 +30,24 @@ describe("WebPushButtons", () => {
 
   test("leaves the buttons with the worker, in the page's language, and hears what it draws", async () => {
     const { worker, asked } = workerThat((port) => port.postMessage(["buttons:chat"]));
-    expect(await WebPushButtons.hold(worker, buttons)).toEqual(["buttons:chat"]);
+    expect(await WebPushButtons.hold(worker, { buttons })).toEqual(["buttons:chat"]);
     expect(asked).toEqual([{ type: pushButtonsPlace.message, sets: drawn }]);
+  });
+
+  test("leaves with them where to tell a pressed one", async () => {
+    const answers = { url: "https://app.example/api/notification/answerPush", notSent: "보내지 못함" };
+    const { worker, asked } = workerThat((port) => port.postMessage(["answers", "buttons:chat"]));
+    expect(await WebPushButtons.hold(worker, { buttons, answers })).toEqual(["answers", "buttons:chat"]);
+    expect(asked).toEqual([{ type: pushButtonsPlace.message, sets: drawn, answers }]);
   });
 
   test("a worker of the app's own, or one from before the buttons, answers nothing and so draws none", async () => {
     const { worker } = workerThat(() => undefined);
     const waits = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void) => run()) as never);
-    expect(await WebPushButtons.hold(worker, buttons)).toEqual([]);
+    expect(await WebPushButtons.hold(worker, { buttons })).toEqual([]);
     waits.mockRestore();
-    expect(await WebPushButtons.hold(null, buttons)).toEqual([]);
-    expect(await WebPushButtons.hold(worker, undefined)).toEqual([]);
+    expect(await WebPushButtons.hold(null, { buttons })).toEqual([]);
+    expect(await WebPushButtons.hold(worker, {})).toEqual([]);
   });
 
   test("a page in front draws the same buttons, and a push without a name none", async () => {

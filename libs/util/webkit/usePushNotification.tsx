@@ -3,13 +3,14 @@
 import type { Messaging } from "@firebase/messaging";
 import { desktopPlatform, isNativeApp, isNativeShell, router } from "akanjs/client";
 import type { NativePushToken } from "akanjs/client/native";
-import type { PushButtons, PushRegisterOptions } from "akanjs/client/native/push";
+import type { PushRegisterOptions } from "akanjs/client/native/push";
 import { Logger } from "akanjs/common";
 import { useEffect } from "react";
 import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import { type PushEnvironment, type PushFailure, PushSupport } from "../common/pushSupport";
 import { getPushDeviceId } from "./pushDeviceId";
+import { untilWorkerStarts } from "./untilWorkerStarts";
 import { WebPushButtons } from "./webPushButtons";
 
 export type PushNotificationPlatform = "web" | "ios" | "android" | "macos" | "windows" | "linux";
@@ -136,7 +137,7 @@ const withDeviceId = async ({ token, provider, platform, draws }: NativePushToke
 });
 
 //? Kept for the page: a switch that registers the device knows nothing of the buttons its layout named.
-let pageButtons: PushButtons | undefined;
+let pageOptions: PushRegisterOptions = {};
 
 type TokenListener = (pushToken: PushToken) => void;
 
@@ -229,10 +230,11 @@ const getWebToken = async (): Promise<PushToken | undefined> => {
   if (!messaging) return undefined;
   const [, { getToken }] = await loadFirebase();
   const serviceWorkerRegistration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  await untilWorkerStarts(serviceWorkerRegistration);
   const token = await getToken(messaging, { vapidKey: firebaseConfig.vapidKey, serviceWorkerRegistration });
   await initForegroundDisplay(messaging, serviceWorkerRegistration);
   if (!token) return undefined;
-  const draws = await WebPushButtons.hold(serviceWorkerRegistration.active, pageButtons);
+  const draws = await WebPushButtons.hold(serviceWorkerRegistration.active, pageOptions);
   return { token, platform: "web", provider: "fcm", deviceId: await getPushDeviceId(), draws };
 };
 
@@ -296,14 +298,14 @@ export const initPushNotificationClickBridge = async () => {
   }
 };
 
-/** `buttons`: what a push may name, for every registration of this page from here on. */
-export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
+/** `buttons`: what a push may name, for every registration of this page from here on, and `answers` where to tell them. */
+export const usePushNotification = ({ buttons, answers }: PushRegisterOptions = {}) => {
   useEffect(() => {
     void initPushNotificationClickBridge();
   }, []);
   useEffect(() => {
-    if (buttons) pageButtons = buttons;
-  }, [buttons]);
+    if (buttons) pageOptions = { buttons, answers };
+  }, [buttons, answers?.url, answers?.notSent]);
 
   const getWebBlock = () => (isWebPush() ? PushSupport.blockOf(pushEnvironment()) : "unsupported");
 
@@ -343,7 +345,7 @@ export const usePushNotification = ({ buttons }: PushRegisterOptions = {}) => {
     try {
       if (isNativeShell()) {
         const push = await loadPush();
-        return push ? await withDeviceId(await push.register({ buttons: pageButtons })) : undefined;
+        return push ? await withDeviceId(await push.register(pageOptions)) : undefined;
       }
       return await getWebToken();
     } catch (error) {

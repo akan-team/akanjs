@@ -200,4 +200,45 @@ describe("RscEarlyInput", () => {
     await pastRetry();
     expect(log()).toEqual(["other"]);
   });
+
+  describe("on a page the browser fills in again by itself", () => {
+    const { getEntriesByType } = performance;
+    const arriveBy = (type: string) => {
+      performance.getEntriesByType = () => [{ type } as unknown as PerformanceEntry];
+    };
+    afterEach(() => {
+      performance.getEntriesByType = getEntriesByType;
+    });
+    test("tells React of what Firefox put back as it read the page", async () => {
+      arriveBy("reload");
+      serve();
+      at<HTMLInputElement>("agreed").checked = true;
+      await goLive();
+      expect(at("state").textContent).toBe(" true small");
+      expect(at<HTMLInputElement>("agreed").checked).toBe(true);
+    });
+
+    test("tells it of what Chrome put back as it showed the page", async () => {
+      arriveBy("back_forward");
+      serve();
+      await goLive();
+      at<HTMLInputElement>("agreed").checked = true;
+      await act(async () => window.dispatchEvent(new Event("pageshow")));
+      expect(at("state").textContent).toBe(" true small");
+    });
+
+    test("leaves a control as the page drew it that Firefox would have switched on", async () => {
+      arriveBy("reload");
+      const { userAgent } = navigator;
+      Object.defineProperty(navigator, "userAgent", { value: "Firefox/162.0", configurable: true });
+      serve();
+      at<HTMLButtonElement>("next").disabled = false;
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(at<HTMLButtonElement>("next").disabled).toBe(true);
+      Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });
+      await goLive();
+      await act(async () => at("pick").click());
+      expect(at<HTMLButtonElement>("next").disabled).toBe(false);
+    });
+  });
 });

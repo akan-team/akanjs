@@ -309,6 +309,34 @@ describe("a connection of a Mac", () => {
     expect(mac.told(2, "connection").map(({ state }) => state)).toEqual(["reconnecting", "connected"]);
   });
 
+  test("bond: paired before its services are read, and the person has more time than a device to answer", async () => {
+    const device = strap();
+    start(device);
+    jest.useFakeTimers();
+    mac.holds.add("pair");
+    const asked = failure(mac.call("connect", { ...connect("strap", true), bond: true }));
+    await settled();
+    jest.advanceTimersByTime(59_000);
+    device.drop();
+    device.back();
+    await settled();
+    jest.advanceTimersByTime(500);
+    expect(await asked).toBeNull();
+    expect(device.log).toEqual(["open", "open", "pair", "prepare"]);
+    device.drop();
+    device.back();
+    await settled();
+    expect(device.log.slice(4)).toEqual(["open", "pair", "prepare"]);
+  });
+
+  test("bond: a person who refuses is not asked again", async () => {
+    const device = strap();
+    start(device).pairs = false;
+    const asked = failure(mac.call("connect", { ...connect("strap", true), bond: true }));
+    expect(await asked).toBe("PERMISSION_DENIED the device was not paired");
+    expect(device.log).toEqual(["open", "pair", "shut"]);
+  });
+
   test("a subscription that fails after a loss: a new connection, unless another page uses this one", async () => {
     for (const shared of [false, true]) {
       const device = strap();
@@ -371,6 +399,26 @@ describe("a connection of a Mac", () => {
     device.send(RATE, MEASUREMENT, [1]);
     expect(values).toEqual([1]);
     expect(device.log).toEqual(["open", "prepare", "notify 180d 2a37", "prepare", "notify 180d 2a37"]);
+    await connection.disconnect();
+  });
+
+  test("a device that comes back with new services is heard while its subscriptions are set again", async () => {
+    const device = strap();
+    start(device);
+    const connection = await connectDevice("strap", { reconnect: true });
+    const heard: (string | number)[] = [];
+    connection.onState((state) => heard.push(state));
+    await connection.subscribe(RATE, MEASUREMENT, (value) => heard.push(value.getUint8(0)));
+    device.drop();
+    mac.holds.add("notify");
+    device.back();
+    await settled();
+    device.services.splice(1, 1);
+    mac.renew("strap");
+    await settled();
+    device.send(RATE, MEASUREMENT, [1]);
+    expect(heard).toEqual(["connected", "reconnecting", "connected", 1]);
+    expect(connection.services.map(({ uuid }) => uuid)).toEqual([RATE, UART]);
     await connection.disconnect();
   });
 });
@@ -456,6 +504,31 @@ describe("the pages of two windows", () => {
     });
     await Promise.all([mac.call("write", write(1)), mac.call("write", write(2), second)]);
     expect(device.writes.map(({ bytes }) => bytes[0])).toEqual([1, 1, 1, 2, 2, 2]);
+  });
+
+  test("a scan that the system refuses is over for both, and says why", async () => {
+    const second = two();
+    await mac.call("startScan", { services: [] }, second);
+    mac.fails.add("scan");
+    await mac.call("startScan", { services: [] });
+    await settled();
+    for (const window of [1, 2])
+      expect(mac.told(window, "scanError")).toEqual([{ code: "INTERNAL", message: "scan failed" }]);
+    expect(mac.scanning).toBeNull();
+    await mac.call("startScan", { services: [] });
+    expect(mac.scanning).toEqual([]);
+  });
+
+  test("a scan that the system ends is over for both, and starts again when a page asks", async () => {
+    const second = two();
+    await mac.call("startScan", { services: [] });
+    await mac.call("startScan", { services: [long(RATE)] }, second);
+    mac.endsScan("the radio was taken");
+    for (const window of [1, 2])
+      expect(mac.told(window, "scanError")).toEqual([{ code: "INTERNAL", message: "the radio was taken" }]);
+    expect(mac.scanning).toBeNull();
+    await mac.call("startScan", { services: [long(RATE)] }, second);
+    expect(mac.scanning).toEqual([long(RATE)]);
   });
 
   test("the scan is for both, each hears its own part, and it ends with the last", async () => {

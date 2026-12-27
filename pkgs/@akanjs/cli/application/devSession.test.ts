@@ -331,10 +331,31 @@ describe("devLogWindow", () => {
   });
 });
 
+describe("the ports of a session", () => {
+  const portsOf = async (ports: number[]) => {
+    const apps = ports.map((port, idx) => ({ name: `app${idx}`, getDevPort: async () => port }));
+    return [...(await DevSupervisor.portsOf(apps)).values()];
+  };
+
+  test("count up from the one AKAN_DEV_PORT gives every app", async () => {
+    expect(await portsOf([9_000, 9_000, 9_000])).toEqual([9_000, 9_001, 9_002]);
+    expect(await portsOf([8_282, 8_283])).toEqual([8_282, 8_283]);
+  });
+
+  test("go on below it once they have reached the last port there is", async () => {
+    expect(await portsOf([65_534, 65_534, 65_534, 65_534])).toEqual([65_534, 65_535, 65_533, 65_532]);
+  });
+});
+
 describe("DevPortReclaimer", () => {
   test("covers the websocket port a gateway also binds", () => {
     expect(DevPortReclaimer.portsFor([8282, 8283])).toEqual([8282, 8283, 18282, 18283]);
     expect(DevPortReclaimer.portsFor([8282, 8282])).toEqual([8282, 18282]);
+    expect(DevPortReclaimer.portsFor([55_535])).toEqual([55_535, 65_535]);
+  });
+
+  test("covers the port alone where a gateway takes any free one for its websockets", () => {
+    expect(DevPortReclaimer.portsFor([55_536, 65_535])).toEqual([55_536, 65_535]);
   });
 
   test("recognises an akan dev tree", () => {

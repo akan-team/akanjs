@@ -1,6 +1,7 @@
 import { getEnv } from "akanjs/base";
 import { adapt } from "akanjs/service";
 
+import { pushButtonsPlace } from "../common/pushButtonsPlace";
 import type { ModulesOptions } from "../lib/option";
 import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
 import { FcmClient } from "./fcmClient";
@@ -235,9 +236,15 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
   }
 
-  #fittedForApple(message: PushNotificationMessage) {
+  //? One text for every device, so it leaves room for the longest of their tickets.
+  static #longestOf(tickets: Map<string, string>) {
+    return [...tickets.values()].reduce((a, b) => (a.length < b.length ? b : a), "");
+  }
+
+  #fittedForApple(message: PushNotificationMessage, tickets: Map<string, string>) {
     const resolved = PushNotificationServer.resolveMessage(message, this.#webOrigin());
-    return PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf(each));
+    const ticket = PushNotificationServer.#longestOf(tickets);
+    return PushNotificationServer.#fitted(resolved, (each) => ApnsClient.payloadOf({ ...each, ticket }));
   }
 
   static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
@@ -249,7 +256,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   //? drawn a push of `title` and `body` there. An older app shows nothing for one, so `sendEach` sends it none.
   static buildDrawnFcmPayload(
     message: PushNotificationMessage & { buttons: string },
-    { isBrowser, ...options }: FcmPayloadOption & { isBrowser: boolean },
+    { isBrowser, tickets, ...options }: FcmPayloadOption & { isBrowser: boolean; tickets?: Map<string, string> },
   ): FcmPayload {
     const payloadOf = (each: PushNotificationMessage): FcmPayload => {
       const whole = PushNotificationServer.#wholeFcmPayloadOf(each, options);
@@ -273,7 +280,14 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       const own = Object.entries(data ?? {}).filter(([key]) => !PushNotificationServer.#drawnKeys.has(key));
       return { data: { ...Object.fromEntries(own), ...drawn }, webpush: { headers } };
     };
-    return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
+    if (!tickets?.size) return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
+    const room = PushNotificationServer.#longestOf(tickets);
+    const fitted = PushNotificationServer.#fitted(message, (each) => [payloadOf(each), pushButtonsPlace.ticket, room]);
+    const dataOf = (token: string): Record<string, string> => {
+      const ticket = tickets.get(token);
+      return ticket ? { [pushButtonsPlace.ticket]: ticket } : {};
+    };
+    return { ...payloadOf(fitted), dataOf };
   }
 
   #webOrigin() {
@@ -305,12 +319,14 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     const { buttons, ...plain } = PushNotificationServer.clipped(fullMessage);
     if (!buttons) return await this.#sendMessage(targets, plain);
     const drawing = targets.filter(({ draws }) => draws?.includes(`buttons:${buttons}`));
+    const tickets = new Map(drawing.flatMap(({ token, ticket }) => (ticket ? [[token, ticket] as const] : [])));
     const drawnOn = async (isBrowser: boolean) => {
       const some = drawing.filter(({ platform }) => (platform === "web") === isBrowser);
       const drawn = { ...plain, buttons };
-      return await this.#sendMessage(some, drawn, (look) =>
-        PushNotificationServer.buildDrawnFcmPayload(drawn, { ...look, isBrowser }),
-      );
+      return await this.#sendMessage(some, drawn, {
+        tickets,
+        fcmPayloadOf: (look) => PushNotificationServer.buildDrawnFcmPayload(drawn, { ...look, isBrowser, tickets }),
+      });
     };
     const others = targets.filter((target) => !drawing.includes(target));
     const results = await Promise.all([this.#sendMessage(others, plain), drawnOn(true), drawnOn(false)]);
@@ -324,13 +340,19 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   async #sendMessage(
     targets: PushTarget[],
     message: PushNotificationMessage,
-    fcmPayloadOf = (look: FcmPayloadOption): FcmPayload => PushNotificationServer.buildFcmPayload(message, look),
+    {
+      tickets = new Map<string, string>(),
+      fcmPayloadOf = (look: FcmPayloadOption): FcmPayload => PushNotificationServer.buildFcmPayload(message, look),
+    } = {},
   ) {
     const { webIcon, webBadge } = this;
     let forApple: PushNotificationMessage | undefined;
     return await this.#sendAll(targets, {
       fcm: () => fcmPayloadOf({ origin: this.#webOrigin(), webIcon, webBadge }),
-      apns: (client, token) => client.send(token, (forApple ??= this.#fittedForApple(message))),
+      apns: (client, token) => {
+        forApple ??= this.#fittedForApple(message, tickets);
+        return client.send(token, { ...forApple, ticket: tickets.get(token) });
+      },
       tag: message.tag,
     });
   }

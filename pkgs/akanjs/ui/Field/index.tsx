@@ -31,7 +31,12 @@ const FieldSection = ({
   children,
   "aria-label": ariaLabel,
 }: FieldProps) => {
-  const { labelId, naming, description, groupProps } = useFieldLabel({ label, desc, "aria-label": ariaLabel });
+  const { labelId, naming, description, groupProps } = useFieldLabel({
+    label,
+    desc,
+    required: nullable ? false : undefined,
+    "aria-label": ariaLabel,
+  });
   return (
     <div {...groupProps} className={cn("w-full", className)}>
       {label ? <Label id={labelId} className={labelClassName} nullable={nullable} label={label} desc={desc} /> : null}

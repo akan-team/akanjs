@@ -60,10 +60,12 @@ export class MemberTables {
     for (const { name, metaKey, ...spec } of this.#indexes) {
       const reached = (await engine.isWhole(client, name, table)) ? await owner.getMeta(metaKey) : undefined;
       if (reached === MemberTables.#done) this.#ready.add(name);
-      if (reached !== undefined) continue;
-      for (const statement of [...engine.drop(name, table), ...engine.definition(name, spec)])
-        await client.execute(statement);
-      await owner.setMeta(metaKey, MemberTables.#from);
+      if (reached === undefined) {
+        for (const statement of [...engine.drop(name, table), ...engine.definition(name, spec)])
+          await client.execute(statement);
+        await owner.setMeta(metaKey, MemberTables.#from);
+      }
+      await engine.renew?.(client, name);
     }
   }
 

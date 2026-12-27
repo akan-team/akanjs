@@ -11,10 +11,15 @@ export class LaidUnder {
   }
 
   static of(move: object | null | undefined): string[] {
-    return (move && LaidUnder.#pages.get(move)) ?? [];
+    return LaidUnder.ofLink(move) ?? [];
+  }
+
+  /** `undefined` for a move no deep link made; a link may lay nothing. */
+  static ofLink(move: object | null | undefined): string[] | undefined {
+    return move ? LaidUnder.#pages.get(move) : undefined;
   }
 
   static keep(move: object, under: string[]) {
-    if (under.length) LaidUnder.#pages.set(move, under);
+    LaidUnder.#pages.set(move, under);
   }
 }

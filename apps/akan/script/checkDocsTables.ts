@@ -3,8 +3,15 @@ import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { enOf, textOf } from "./docsText";
 
 const appRoot = path.resolve(import.meta.dir, "..");
-const tableTags = new Set(["Docs.IntroTable", "Docs.OptionTable", "Docs.Table", "Docs.LinkGrid"]);
-const listProps = new Set(["items", "rows"]);
+const tableTags = new Set([
+  "Docs.IntroTable",
+  "Docs.OptionTable",
+  "Docs.Table",
+  "Docs.LinkGrid",
+  "NativeFeature",
+  "NativeTable",
+]);
+const listProps = new Set(["items", "rows", "calls"]);
 const referenceLists = new Set(["props", "args", "options", "notes"]);
 
 const readOptions = () => {

@@ -23,6 +23,16 @@ export interface SkippedPart {
   reason: SkipReason;
 }
 
+/** Where in the app a share can go, such as a chat: the share sheet shows it beside the apps. */
+export interface IncomingTarget {
+  /** Your own name for it, which comes back as an item's `target`. */
+  id: string;
+  /** What the person reads, such as a chat's name. */
+  title: string;
+  /** Its picture: an https: address, a data: URL or a file of the device. The app's icon without one. */
+  icon?: string;
+}
+
 /** One thing another app sent. Its content comes from outside the app, so a person confirms it before it is saved. */
 export interface IncomingItem {
   /** Stays the same until `done`, also after a restart: a key that keeps a repeated save from saving twice. */
@@ -33,6 +43,8 @@ export interface IncomingItem {
   title?: string;
   text?: string;
   url?: string;
+  /** The `id` of the `setTargets` entry it was sent to. Check that the person may still write there. */
+  target?: string;
   files: IncomingFile[];
   skipped: SkippedPart[];
 }
@@ -56,6 +68,11 @@ export interface IncomingApi {
   done(args: { id: string }): Promise<void>;
   /** akanjs calls it: how many items arrived for who is signed in since it last asked, so each opens the page once. */
   takeArrived(): Promise<{ count: number }>;
+  /**
+   * Android's share sheet offers these and no others of the app, in this order, until the person signs out. An empty
+   * list takes them away. The system shows as many as it has room for.
+   */
+  setTargets(args: { targets: IncomingTarget[] }): Promise<void>;
 }
 
 export interface IncomingEvents {
@@ -64,7 +81,7 @@ export interface IncomingEvents {
 }
 
 export const incoming = definePlugin<IncomingApi, IncomingEvents>("incoming", {
-  methods: ["list", "done", "takeArrived"],
+  methods: ["list", "done", "takeArrived", "setTargets"],
   events: ["changed"],
   web,
 });

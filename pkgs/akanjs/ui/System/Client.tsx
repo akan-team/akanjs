@@ -54,6 +54,7 @@ import {
   useState,
 } from "react";
 import { followTabAccount } from "../../client/cookie";
+import { mergedStyle } from "../../client/mergedStyle";
 import { NativeThemeColor } from "../../client/nativeThemeColor";
 import type { PageNotices } from "../../client/pageNotices";
 import { PendingNavigation } from "../../client/pendingNavigation";
@@ -284,7 +285,7 @@ export const ClientPathWrapper = ({
             {...props}
             className={cn("group/path", className)}
             ref={wrapperRef}
-            style={{ ...frameCssVars, ...(bindProps.style ?? {}), ...(style ?? {}) } as TransitionStyle}
+            style={mergedStyle(frameCssVars, bindProps.style, style)}
             data-lang={lang}
             data-basepath={prefix}
             data-firstpath={firstPath}

@@ -95,6 +95,7 @@ export { API_VERSION } from "./lib/api-version.ts";
 export type { BundleInfo, NativeApi } from "./lib/compat.ts";
 export type { LockReport } from "./lib/lock-libraries.ts";
 export { mavenProblems } from "./lib/maven-manifest.ts";
+export type { IosNeeds } from "./lib/extension-needs.ts";
 export { type SwiftNeeds, swiftProblems } from "./lib/swift-needs.ts";
 export type { ManifestRelease, UpdateEnvelope, UpdateFile, UpdateManifest } from "./lib/updates.ts";
 /**

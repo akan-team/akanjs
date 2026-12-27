@@ -223,6 +223,25 @@
       ]
     },
     {
+      "name": "the device changes its services while the subscriptions are set again",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["subscribed level"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify rate"],
+        ["changed", "prepare"],
+        ["notified"],
+        ["prepared", "notify rate"],
+        ["notified", "notify level"],
+        ["notified", "tell connected"]
+      ]
+    },
+    {
       "name": "a second connect asks for the device to come back",
       "reconnect": false,
       "steps": [

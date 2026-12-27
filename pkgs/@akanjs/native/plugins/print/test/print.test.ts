@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { resolveAcl } from "../../../packages/cli/src/lib/acl.ts";
 import { type NativePlatform, pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { bytesToBase64 } from "../../../packages/core/src/args.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
+import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
+import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
 import { createDesktopPrint } from "../src/desktop.ts";
@@ -37,7 +40,7 @@ describe("print plugin: the desktop", () => {
     await host.call("send", { printer: "Counter", paper: { width: 80, height: 200 }, title: "Receipt" });
     await host.call("send", {});
     expect(host.shell).toEqual([
-      { op: "print.open", args: { title: undefined, window: 1 } },
+      { op: "print.open", args: { title: undefined, tag: expect.any(String), window: 1 } },
       {
         op: "print.send",
         args: {
@@ -53,6 +56,31 @@ describe("print plugin: the desktop", () => {
         args: { title: undefined, printer: undefined, paper: undefined, copies: 1, window: 1 },
       },
     ]);
+  });
+
+  test("a dialog whose call is taken back is closed by its tag, where the shell has one", async () => {
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      const calls: { op: string; args: Record<string, unknown> }[] = [];
+      const closed = Promise.withResolvers<null>();
+      const controller = new AbortController();
+      const ctx = {
+        app: { id: "com.example.print-test", name: "Test" },
+        signal: controller.signal,
+        shell: (op: string, args: Record<string, unknown>) => {
+          calls.push({ op, args });
+          return op === "print.dismiss" ? Promise.resolve(null) : closed.promise;
+        },
+      } as unknown as DesktopContext;
+      const { open, openFile } = createDesktopPrint({ platform }).methods;
+      const shown = [open?.({}, ctx), openFile?.({ data: bytesToBase64(PDF) }, ctx)];
+      controller.abort();
+      const opened = calls.filter(({ op }) => op !== "print.dismiss").map(({ args }) => args.tag);
+      const dismissed = calls.filter(({ op }) => op === "print.dismiss").map(({ args }) => args.tag);
+      expect(new Set(opened).size).toBe(2);
+      expect(dismissed).toEqual(platform === "win32" ? [] : opened);
+      closed.resolve(null);
+      await Promise.all(shown);
+    }
   });
 
   test("what cannot be printed never reaches the shell", async () => {
@@ -187,6 +215,48 @@ describe("print plugin: a PDF and raw bytes", () => {
     expect(await refused(unknown, { printer: "Kitchen" })).toBe("NOT_FOUND");
     expect(unknown.jobs).toEqual([]);
     expect(await refused(printHost("linux", { code: 1 }), {})).toBe("INTERNAL");
+  });
+
+  test("a file or raw bytes go to a printer only in an app whose config opens the call", async () => {
+    const sent: string[] = [];
+    const plugin = createDesktopPrint({
+      run: async (argv) => {
+        sent.push(argv.at(-1) ?? "");
+        return { code: 0, stderr: "" };
+      },
+      lp: () => "/usr/bin/lp",
+      platform: "linux",
+    });
+    const print = { spec: "print", dir: `${import.meta.dir}/..`, manifest: manifest as never };
+    const app = (...permissions: string[]) => {
+      const dispatcher = createDispatcher(
+        [plugin],
+        {
+          app: { id: "dev.test", name: "Test", version: "1.0.0" },
+          appDataDir: "/nonexistent",
+          emit: () => {},
+          registerFile: () => ({ url: "", mime: "", size: 0 }),
+          shell: async (op) => (op === "print.send" ? sent.push(op) : { printers: PRINTERS }),
+        },
+        { acl: resolveAcl([{ identifier: "app", permissions: ["print:default", ...permissions] }], [print], "linux") },
+      );
+      return async (method: string, args: Record<string, unknown> = {}) => {
+        const answer = await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "print", method, args }));
+        return answer.ok ? "sent" : `${answer.error.code}: ${answer.error.message}`;
+      };
+    };
+    const data = bytesToBase64(PDF);
+    const plain = app();
+    for (const method of ["sendFile", "sendRaw"])
+      expect(await plain(method, { data })).toBe(
+        `NOT_ALLOWED: print.${method}() is not allowed by the app's capabilities: native.desktop.print.${method}: true in akan.config.ts allows it`,
+      );
+    expect(sent).toEqual([]);
+    expect(await plain("send")).toBe("sent");
+    expect(sent).toEqual(["print.send"]);
+    expect(await app("print:allow-sendFile")("sendFile", { data })).toBe("sent");
+    expect(await app("print:allow-sendRaw")("sendRaw", { data })).toBe("sent");
+    expect(sent).toHaveLength(3);
   });
 
   test("a job without bytes or with margins for a PDF never leaves", async () => {

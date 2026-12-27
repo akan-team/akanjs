@@ -1,6 +1,7 @@
 import type { AkanTheme } from "akanjs/fetch";
 import { ScriptPolicy } from "../scriptPolicy";
 import { earlyInputSource } from "./earlyInput";
+import { goneScriptsSource } from "./goneScripts";
 import { HeadSplice } from "./headSplice";
 import type { SsrLateRedirect } from "./ssrTypes";
 import { streamedPartsSource } from "./streamedParts";
@@ -107,6 +108,7 @@ export class SsrInlineScripts {
   if (d.importMapKey) self.__AKAN_IMPORT_MAP_KEY__ = d.importMapKey;
   if (d.prefix) self.__AKAN_PREFIX__ = d.prefix;
   if (d.modules.length) {${earlyInputSource}}
+  ${goneScriptsSource}
   ${streamedPartsSource}
   var isDue = false;
   var begun = 0;
@@ -116,7 +118,7 @@ export class SsrInlineScripts {
       s.type = "module";
       s.async = false;
       s.src = d.modules[begun];
-      s.onerror = self.__AKAN_EARLY_INPUT__.stop;
+      s.onerror = whenGone;
       document.head.appendChild(s);
     }
   };

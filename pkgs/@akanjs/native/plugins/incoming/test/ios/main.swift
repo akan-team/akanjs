@@ -1,5 +1,5 @@
 // The Swift of the incoming plugin and of the share extension without a phone (scripts/native-vectors.ts swift):
-// main <vectors/shared-text.json> <the activation rule for everything> <… for links> <… for images>
+// main <vectors/shared-text.json> <the activation rule for everything> <… for links> <… for images>, then a Mac's three
 import Foundation
 
 var passed = 0
@@ -65,7 +65,8 @@ final class Shared: NSObject {
     @objc let extensionItems: [Item]
     init(_ parts: [[String]]) { extensionItems = [Item(parts)] }
 }
-let rules = arguments[2...].map { NSPredicate(format: $0) }
+let rules = arguments[2...4].map { NSPredicate(format: $0) }
+let macRules = arguments[5...7].map { NSPredicate(format: $0) }
 for (what, parts, offered) in [
     ("words", [["public.utf8-plain-text"]], [true, true, false]),
     ("an address", [["public.url"]], [true, true, false]),
@@ -76,6 +77,16 @@ for (what, parts, offered) in [
     ("nothing", [], [false, false, false]),
 ] as [(String, [[String]], [Bool])] {
     check("\(what) is offered", rules.map { $0.evaluate(with: Shared(parts)) }, offered)
+}
+for (what, parts, offered) in [
+    ("words", [["public.plain-text"]], [true, true, false]),
+    ("a selection", [["public.rtf"]], [true, true, false]),
+    ("an address", [["public.url"]], [true, true, false]),
+    ("a photo", [["public.image", "public.file-url", "public.png"]], [true, false, true]),
+    ("a text file", [["public.file-url", "public.plain-text"]], [false, false, false]),
+    ("a folder", [["public.file-url", "public.folder"]], [false, false, false]),
+] as [(String, [[String]], [Bool])] {
+    check("\(what) is offered on a Mac", macRules.map { $0.evaluate(with: Shared(parts)) }, offered)
 }
 
 let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -124,11 +135,11 @@ try FileManager.default.createDirectory(at: desk, withIntermediateDirectories: t
     provider.suggestedName = name
     return provider
 }
-@MainActor func share(_ parts: [NSItemProvider], content: String? = nil, _ rules: AkanShareRules = all) async throws -> [String] {
+@MainActor func share(_ parts: [NSItemProvider], content: String? = nil, _ rules: AkanShareRules = all, byAddress: Bool = false) async throws -> [String] {
     let item = NSExtensionItem()
     item.attachments = parts
     item.attributedContentText = content.map(NSAttributedString.init(string:))
-    guard case let .saved(left) = try await AkanShareIntake(inbox: inbox, rules: rules).save([item]) else { return ["nothing"] }
+    guard case let .saved(left) = try await AkanShareIntake(inbox: inbox, rules: rules, byAddress: byAddress).save([item]) else { return ["nothing"] }
     return left
 }
 @MainActor func newest() throws -> [String] {
@@ -158,6 +169,36 @@ broken.registerFileRepresentation(forTypeIdentifier: "public.png", visibility: .
 }
 check("a file that is not handed over leaves nothing", try await share([broken]), ["nothing"])
 check("a document for an app of images leaves nothing", try await share([try file("e.pdf", "F")]), ["nothing"])
+
+/// A file as the Finder shares it: its address, and its content under a name the system makes up.
+@MainActor func lying(_ name: String, _ type: String, _ content: String) throws -> NSItemProvider {
+    let url = desk.appendingPathComponent(name)
+    try Data(content.utf8).write(to: url)
+    let provider = NSItemProvider(object: url as NSURL)
+    provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { done in
+        done(Data("copy".utf8), nil)
+        return nil
+    }
+    return provider
+}
+let photo = try lying("벽지 1.png", "public.png", "W")
+check("a Mac's file is saved", try await share([photo], byAddress: true), [])
+check("from where it lies, with its name", try newest().last, "벽지 1.png image/png 0.png W")
+check("the person's stays", FileManager.default.fileExists(atPath: desk.appendingPathComponent("벽지 1.png").path), true)
+check("one the app takes none of has its name", try await share([photo, try lying("plan.pdf", "com.adobe.pdf", "P")], byAddress: true), ["plan.pdf"])
+_ = try newest()
+let gone = try lying("gone.png", "public.png", "G")
+try FileManager.default.removeItem(at: desk.appendingPathComponent("gone.png"))
+check("one that cannot be read there is saved from its content", try await share([gone], byAddress: true), [])
+check("as the system names it", try newest().last?.hasSuffix(" image/png 0.png copy"), true)
+let rich = NSItemProvider()
+rich.registerDataRepresentation(forTypeIdentifier: "public.rtf", visibility: .all) { done in
+    done(Data(#"{\rtf1\ansi Look {\b here}: https://example.com/c}"#.utf8), nil)
+    return nil
+}
+check("a selection is saved", try await share([rich], byAddress: true), [])
+check("as its words", try newest(), ["-", "Look here:", "https://example.com/c"])
+
 let slow = NSItemProvider()
 slow.registerFileRepresentation(forTypeIdentifier: "public.png", visibility: .all) { done in
     let work = Progress(totalUnitCount: 1)
@@ -172,6 +213,20 @@ while try FileManager.default.contentsOfDirectory(atPath: home.path).allSatisfy(
 intake.cancel()
 check("a closed sheet", { if case .failure(is CancellationError) = $0 { true } else { false } }(await copying.result), true)
 check("leaves nothing", [ids().joined(), "\(try FileManager.default.contentsOfDirectory(atPath: home.path).filter { $0.hasPrefix(IncomingInbox.tmp) }.count)"], ["", "0"])
+let linking = NSItemProvider()
+linking.registerDataRepresentation(forTypeIdentifier: "public.url", visibility: .all) { done in
+    let work = Progress(totalUnitCount: 1)
+    work.cancellationHandler = { done(nil, CocoaError(.userCancelled)) }
+    return work
+}
+item.attachments = [linking]
+item.attributedContentText = NSAttributedString(string: "Example")
+let second = AkanShareIntake(inbox: inbox, rules: all)
+let reading = Task { try await second.save([item]) }
+while try FileManager.default.contentsOfDirectory(atPath: home.path).allSatisfy({ !$0.hasPrefix(IncomingInbox.tmp) }) { await Task.yield() }
+second.cancel()
+check("nor does one closed while its link is read", { if case .failure(is CancellationError) = $0 { true } else { false } }(await reading.result), true)
+check("which had a title already", ids(), [])
 
 let board = desk.appendingPathComponent("Plan.board")
 try Data("plan".utf8).write(to: board)

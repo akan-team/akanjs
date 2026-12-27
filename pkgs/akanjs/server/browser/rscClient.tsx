@@ -1,7 +1,8 @@
 import { createElement, type ReactNode, type Usable, use, useLayoutEffect, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
-import { onReloadedPath } from "../../client/goneChunk";
+import { FrozenWork } from "../../client/frozenWork";
+import { isUnsureReload, tellUnansweredScript } from "../../client/goneChunk";
 import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
@@ -74,7 +75,7 @@ function loadDocumentForLazyChunkFailure(error: unknown, goneKey?: string): void
   if (!goneKey)
     ifLazyChunkGone(error, (key) => navId === requests.navId && loadDocumentForLazyChunkFailure(error, key));
   const key = goneKey ?? (screen.isOf(initialPage) ? null : lazyLinkFailureKeyOf(error));
-  if (key && navigator.onLine) RscDocumentLoad.start(null, true, error, key, !!goneKey && onReloadedPath());
+  if (key && navigator.onLine) RscDocumentLoad.start(null, true, error, key, !!goneKey && isUnsureReload(goneKey));
 }
 
 // Read by akanjs/client's isRscNavigationFromCache: data that must be current refetches instead of trusting a replay.
@@ -114,9 +115,14 @@ function Root(): ReactNode {
   return use(thenable as Usable<ReactNode>);
 }
 
+FrozenWork.watch();
 entries.listen({ keepPage: () => navigation.keepPage(), unanswered: () => navigation.retry.failed() });
 
-window.addEventListener("unhandledrejection", (event) => loadDocumentForLazyChunkFailure(event.reason));
+window.addEventListener("unhandledrejection", (event) => {
+  loadDocumentForLazyChunkFailure(event.reason);
+  if (isBuildBundle() && !RscDocumentLoad.isUnderWay)
+    void tellUnansweredScript(event, () => globalThis.__AKAN_RSC_MOVE_UNANSWERED__?.());
+});
 const reportPageError = pageErrorReporter(() => screen.routeId);
 const rootOptions = isBuildBundle()
   ? reportingRootErrors(loadDocumentForLazyChunkFailure, reportPageError, RscEmptiedPage.onEmptied)

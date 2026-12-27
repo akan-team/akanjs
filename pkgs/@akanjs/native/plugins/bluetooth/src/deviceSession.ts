@@ -28,18 +28,21 @@ export class DeviceSession implements LinkDriver, DeviceUser {
   readonly #id: string;
   readonly #page: SessionPage;
   readonly #calls = new Set<PageCall>();
+  readonly #bond: boolean;
   #offer: DeviceOffer = { name: null, services: [] };
   #waiting: PromiseWithResolvers<DeviceOffer>[] = [];
   /** Counts what the link asked for: an answer that comes after the next request belongs to nobody. */
   #turn = 0;
+  #pairing = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #deadline: ReturnType<typeof setTimeout>;
 
-  constructor(id: string, reconnect: boolean, page: SessionPage) {
+  constructor(id: string, { reconnect, bond }: { reconnect: boolean; bond: boolean }, page: SessionPage) {
     this.#id = id;
+    this.#bond = bond;
     this.#page = page;
     this.link = new BluetoothLink(this, reconnect);
-    this.#deadline = setTimeout(() => this.link.late(), FIRST_CONNECTION_MS);
+    this.#deadline = setTimeout(() => this.#late(), FIRST_CONNECTION_MS);
   }
 
   get #device() {
@@ -86,10 +89,16 @@ export class DeviceSession implements LinkDriver, DeviceUser {
   }
 
   prepare() {
-    this.#ask(this.#device.offer(), (offer) => {
-      this.#offer = offer;
-      this.link.prepared();
-    });
+    if (!this.#bond) return this.#search();
+    this.#pairing = true;
+    this.#ask(
+      this.#device.pair(),
+      () => {
+        this.#pairing = false;
+        this.#search();
+      },
+      (failure) => (failure.code === "PERMISSION_DENIED" ? this.link.refused(failure) : this.lost(failure)),
+    );
   }
 
   notify(key: string) {
@@ -128,13 +137,26 @@ export class DeviceSession implements LinkDriver, DeviceUser {
   }
 
   changed() {
-    if (!this.link.connected) return;
+    if (!this.link.hasServices) return;
     this.#drop();
     this.link.changed();
   }
 
   value(of: CharacteristicOf, value: string) {
     this.#page.emit("values", { values: [{ id: this.#id, ...of, value }] });
+  }
+
+  /** The person may still be typing the number the device shows. */
+  #late() {
+    if (this.#pairing) this.#deadline = setTimeout(() => this.#late(), FIRST_CONNECTION_MS);
+    else this.link.late();
+  }
+
+  #search() {
+    this.#ask(this.#device.offer(), (offer) => {
+      this.#offer = offer;
+      this.link.prepared();
+    });
   }
 
   #find({ service, characteristic }: CharacteristicOf): CharacteristicProperty[] | undefined {
@@ -152,14 +174,18 @@ export class DeviceSession implements LinkDriver, DeviceUser {
   }
 
   /** Goes on with the link's step once `asked` is answered. */
-  #ask<Answer>(asked: Promise<Answer>, next: (answer: Answer) => void) {
+  #ask<Answer>(
+    asked: Promise<Answer>,
+    next: (answer: Answer) => void,
+    failed = (failure: LinkFailure) => this.lost(failure),
+  ) {
     const turn = ++this.#turn;
     asked.then(
       (answer) => {
         if (turn === this.#turn) next(answer);
       },
       (error: unknown) => {
-        if (turn === this.#turn) this.lost(AkanNativeError.from(error));
+        if (turn === this.#turn) failed(AkanNativeError.from(error));
       },
     );
   }
@@ -185,6 +211,7 @@ export class DeviceSession implements LinkDriver, DeviceUser {
   /** What the device was asked and does not answer any more. */
   #drop() {
     this.#turn++;
+    this.#pairing = false;
     for (const call of this.#calls) {
       call.over = true;
       call.reject(refusal(LOST));

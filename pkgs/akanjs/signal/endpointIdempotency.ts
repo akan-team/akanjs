@@ -1,4 +1,4 @@
-import { bearerTokenOf, CookieJar, readSessionToken } from "akanjs/common";
+import { Backoff, bearerTokenOf, CookieJar, readSessionToken } from "akanjs/common";
 import { Err, type ErrPayload } from "akanjs/dictionary";
 import { type CacheAdaptor, CacheAdaptorRole, EndpointCacheKeys } from "akanjs/service";
 import dayjs from "dayjs";
@@ -27,6 +27,8 @@ type KeptAnswer = { answer: unknown } | { failure: ErrPayload } | { done: true }
 export class EndpointIdempotency {
   static readonly header = "idempotency-key";
   static readonly keepMs = 24 * 60 * 60_000;
+  static readonly keepAgain = { min: 1_000, max: 5_000, jitter: 0 };
+  static readonly #keepAgainForMs = 10 * 60_000;
   static readonly #maxKeyLength = 256;
   static readonly #leaseMs = 30_000;
   static readonly #topic = "idempotency";
@@ -147,14 +149,32 @@ export class EndpointIdempotency {
   }
 
   static async #keep(context: SignalContext, cache: CacheAdaptor, key: string, owner: string, kept: KeptAnswer) {
+    const text = JSON.stringify(kept);
+    const expireAt = dayjs().add(EndpointIdempotency.keepMs, "millisecond");
+    const store = async () => await cache.set(EndpointIdempotency.#topic, key, text, { expireAt });
     try {
-      await cache.set(EndpointIdempotency.#topic, key, JSON.stringify(kept), {
-        expireAt: dayjs().add(EndpointIdempotency.keepMs, "millisecond"),
-      });
+      await store();
     } catch (error) {
-      context.adaptor.logger.warn(`Idempotency write failed for ${context.key}: ${String(error)}`);
-      await EndpointIdempotency.#release(cache, key, owner);
+      context.adaptor.logger.warn(`Idempotency write failed for ${context.key}, tried again: ${String(error)}`);
+      void EndpointIdempotency.#keepLater(cache, key, owner, store);
     }
+  }
+
+  //? The handler ran, so its key is not let go while the cache is away: a repeat would run it a second time.
+  static async #keepLater(cache: CacheAdaptor, key: string, owner: string, store: () => Promise<unknown>) {
+    const endsAt = performance.now() + EndpointIdempotency.#keepAgainForMs;
+    const lease = [EndpointIdempotency.#topic, key, owner, EndpointIdempotency.#leaseMs] as const;
+    for (let attempt = 1; performance.now() < endsAt; attempt++) {
+      const waitMs = Backoff.delay(attempt, EndpointIdempotency.keepAgain);
+      await new Promise((resolve) => setTimeout(resolve, waitMs).unref());
+      try {
+        if ((await cache.renewLease(...lease)) || (await cache.acquireLease(...lease))) await store();
+        return;
+      } catch {
+        //? Still away, which `#keep` has logged.
+      }
+    }
+    await EndpointIdempotency.#release(cache, key, owner);
   }
 
   //? As the caller read it: a domain error with its key and data, anything else generalized as SignalFailure does.

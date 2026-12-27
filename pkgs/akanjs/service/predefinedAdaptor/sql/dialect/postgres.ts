@@ -253,14 +253,18 @@ export class PostgresDialect implements SqlDialect {
         };
       case "pull":
         return {
-          sql: set(
-            `COALESCE((SELECT jsonb_agg(elem) FROM jsonb_array_elements(${arr}) elem WHERE elem <> ?::text::jsonb), '[]'::jsonb)`,
-          ),
+          sql: `jsonb_set(${acc}, ${this.#openPath(path)}, COALESCE((SELECT jsonb_agg(elem) FROM jsonb_array_elements(${arr}) elem WHERE elem <> ?::text::jsonb), '[]'::jsonb))`,
           params: [jsonStr(value)],
         };
       case "setOnInsert":
         return { sql: acc, params: [] };
     }
+  }
+  // For what takes something away: the set function would make the object above it where there is none.
+  #openPath(path: ModelPathRef) {
+    const above = ModelPath.stepsOf(path).slice(0, -1);
+    if (!above.length) return `${this.#path(path)}::text[]`;
+    return `CASE jsonb_typeof(${this.#jsonb(above)}) WHEN 'object' THEN ${this.#path(path)}::text[] ELSE '{}'::text[] END`;
   }
   // The set function makes a parent that is missing and does nothing under one that is `null`. With an empty path
   // `jsonb_set` hands the document back.
@@ -271,12 +275,22 @@ export class PostgresDialect implements SqlDialect {
     }, this.docColumn());
   }
   // `||` replaces a top-level key whole, the way a full rewrite did, where a nested `set` would merge into it.
-  mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
+  mergeDocument(
+    set: [field: string, json: string][],
+    removed: string[],
+    missing: [field: string, json: string][] = [],
+  ): SqlFrag {
+    const objectOf = (fields: [string, string][]) =>
+      `{${fields.map(([field, json]) => `${JSON.stringify(field)}:${json}`).join(",")}}`;
     let sql = this.docColumn();
     const params: unknown[] = [];
+    if (missing.length) {
+      sql = `(?::text::jsonb || ${sql})`;
+      params.push(objectOf(missing));
+    }
     if (set.length) {
       sql = `(${sql} || ?::text::jsonb)`;
-      params.push(`{${set.map(([field, json]) => `${JSON.stringify(field)}:${json}`).join(",")}}`);
+      params.push(objectOf(set));
     }
     for (const field of removed) {
       sql = `(${sql} - ?::text)`;

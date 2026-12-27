@@ -35,6 +35,7 @@ export function pluginDecls(plugins: ResolvedPlugin[], platform: NativePlatform)
       if (manifest.web) decls[manifest.id] = "web";
       continue;
     }
+    if (platform === "ios" && (entry as IosManifest).class === undefined) continue;
     const subset: NativeSubset = typeof entry === "string" ? {} : entry;
     const events = subset.events ?? manifest.events;
     const coalesce = (manifest.coalesce ?? []).filter((e) => events.includes(e));
@@ -156,7 +157,7 @@ export function pluginFile(plugin: ResolvedPlugin, relativePath: string, what: s
   return path;
 }
 
-function expandSources(plugin: ResolvedPlugin, patterns: string[]): string[] {
+export function expandSources(plugin: ResolvedPlugin, patterns: string[]): string[] {
   const files = new Set<string>();
   for (const pattern of patterns) {
     if (!/[*?[{]|[!@+]\(/.test(pattern)) {
@@ -184,7 +185,7 @@ export function iosPlugins(plugins: ResolvedPlugin[], values?: Record<string, st
     const { infoPlist, entitlements } = entry;
     const texts = { ...(infoPlist ? { infoPlist } : {}), ...(entitlements ? { entitlements } : {}) };
     const native = values ? { ...entry, ...fillValues(texts, values, `plugin ${plugin.manifest.id}`) } : entry;
-    return [{ plugin, native, sources: expandSources(plugin, native.sources) }];
+    return [{ plugin, native, sources: native.sources ? expandSources(plugin, native.sources) : [] }];
   });
 }
 
@@ -214,7 +215,7 @@ export function writePluginBindings(
 ): string[] {
   rmSync(dir, { recursive: true, force: true });
   return plugins
-    .filter(({ plugin }) => plugin.manifest.codegen)
+    .filter(({ plugin, sources }) => plugin.manifest.codegen && sources.length)
     .map(({ plugin }) => {
       const { file, text } = pluginBindings(plugin, platform, appDir);
       const path = join(dir, file);
@@ -228,7 +229,8 @@ const SWIFT_IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const JVM_CLASS = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*$/;
 
 export function swiftRegistry(plugins: NativePlugin<IosManifest>[]): string {
-  const lines = plugins.map(({ plugin, native }) => {
+  const lines = plugins.flatMap(({ plugin, native }) => {
+    if (native.class === undefined) return [];
     if (!SWIFT_IDENT.test(native.class))
       throw new CliError(`plugin ${plugin.manifest.id}: invalid Swift class ${native.class}`);
     return `        ("${plugin.manifest.id}", ${native.class}.self),`;
@@ -353,15 +355,12 @@ export function iosInfoPlist(
 }
 
 /**
- * The app's entitlements: akan-native's, each plugin's, associated-domains for deepLinks.domains, then
- * native.ios.entitlements. Xcode's variables in string values are filled in: $(AppIdentifierPrefix)
- * and $(TeamIdentifierPrefix) with "<team id>." ("" on the simulator), $(PRODUCT_BUNDLE_IDENTIFIER).
+ * Entitlements with Xcode's variables in string values filled in: $(AppIdentifierPrefix) and $(TeamIdentifierPrefix)
+ * with "<team id>." ("" on the simulator), $(PRODUCT_BUNDLE_IDENTIFIER).
  */
-export function iosEntitlements(
+export function withXcodeNames(
+  entitlements: Record<string, PlistValue>,
   bundleId: string,
-  plugins: NativePlugin<IosManifest>[],
-  domains: { host: string }[],
-  app: Record<string, PlistValue> = {},
   teamId?: string,
 ): Record<string, PlistValue> {
   const prefix = teamId ? `${teamId}.` : "";
@@ -376,7 +375,21 @@ export function iosEntitlements(
         : v && typeof v === "object" && !(v instanceof Date)
           ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === undefined ? x : fill(x)]))
           : v;
-  const applicationIdentifier = prefix + bundleId;
+  return fill(entitlements) as Record<string, PlistValue>;
+}
+
+/**
+ * The app's entitlements: akan-native's, each plugin's, associated-domains for deepLinks.domains, then
+ * native.ios.entitlements.
+ */
+export function iosEntitlements(
+  bundleId: string,
+  plugins: NativePlugin<IosManifest>[],
+  domains: { host: string }[],
+  app: Record<string, PlistValue> = {},
+  teamId?: string,
+): Record<string, PlistValue> {
+  const applicationIdentifier = `${teamId ? `${teamId}.` : ""}${bundleId}`;
   const merged = mergePlist(
     [
       { who: "akan-native", values: { "application-identifier": applicationIdentifier } },
@@ -394,7 +407,7 @@ export function iosEntitlements(
     { who: "the app (native.ios.entitlements)", values: app },
     ["application-identifier"],
   );
-  return fill(merged) as Record<string, PlistValue>;
+  return withXcodeNames(merged, bundleId, teamId);
 }
 
 export function androidPermissions(plugins: NativePlugin<AndroidManifest>[], appPermissions: string[] = []): string[] {

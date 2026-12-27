@@ -1,17 +1,18 @@
 // An extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { appGroupOf } from "../lib/app-group.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
-import { extensionBundleId, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
+import { extensionBundleId, extensionFlags, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
 import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
-import type { NativePlugin } from "../lib/native-plugins.ts";
+import { type NativePlugin, withXcodeNames } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
 import { drawsSender, notificationExtension } from "../lib/notification-extension.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
+import { pluginExtensions, withoutClashes } from "../lib/plugin-extensions.ts";
 import { type BuildContext, iosAppId, nativeAppName } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
@@ -21,7 +22,7 @@ import { stripSwift } from "../lib/symbols.ts";
 import { widgetExtension } from "../lib/widget-extension.ts";
 import { constValueFlags, intentsMetadata } from "./ios-intents.ts";
 
-/** The extensions this app's settings ask for. */
+/** The extensions this app's settings and plugins ask for. */
 export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManifest>[]): IosExtension[] {
   const { config, appDir } = ctx.project;
   const pluginIds = new Set(plugins.map((p) => p.plugin.manifest.id));
@@ -29,11 +30,17 @@ export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManife
   const share = config.incoming?.share;
   if (share && !pluginIds.has("incoming"))
     throw new CliError('incoming.share needs the incoming plugin: add "incoming" to plugins');
-  return [
+  const extensions = [
     ...(config.widgets ? [widgetExtension(config.widgets, { appGroup, appDir, pluginIds })] : []),
     ...(share ? [shareExtension(share, appGroup)] : []),
     ...(drawsSender(config) ? [notificationExtension(pluginIds)] : []),
+    ...pluginExtensions(
+      plugins.map(({ plugin }) => plugin),
+      appGroup,
+      config.native?.values ?? {},
+    ),
   ];
+  return withoutClashes(extensions, { id: config.app.id, debugSuffix: config.ios?.debugAppIdSuffix });
 }
 
 export interface ExtensionBuild {
@@ -70,32 +77,16 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
     return join(gen, name);
   });
   const entitlements = join(gen, "Entitlements.plist");
+  const bundleId = extensionBundleId(iosAppId(ctx), extension);
   writeFileSync(
     entitlements,
-    toPlist({ "application-identifier": extensionBundleId(iosAppId(ctx), extension), ...extension.entitlements }),
+    toPlist({ "application-identifier": bundleId, ...withXcodeNames(extension.entitlements, bundleId) }),
   );
   const sources = [...extension.sources, ...generated];
   const constValues = join(obj, `${extension.module}.swiftconstvalues`);
   const flags = [
-    "-target",
-    build.target,
-    "-sdk",
-    build.sdk,
-    "-swift-version",
-    "6",
-    "-parse-as-library",
-    "-application-extension",
-    "-module-name",
-    extension.module,
-    "-g",
-    ctx.dev ? "-Onone" : "-Osize",
-    "-whole-module-optimization",
+    ...extensionFlags(extension, { target: build.target, sdk: build.sdk, dev: ctx.dev }),
     ...(extension.appIntents ? constValueFlags(gen, constValues) : []),
-    //? Xcode's LD_ENTRY_POINT for app extensions: from Swift's own main the process exits as soon as it starts.
-    "-Xlinker",
-    "-e",
-    "-Xlinker",
-    "_NSExtensionMain",
     ...(device
       ? []
       : ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__entitlements", "-Xlinker", entitlements]),
@@ -138,7 +129,10 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
     join(path, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: `the ${label}`, apis: extension.privacyApis }])),
   );
-  for (const [name, source] of Object.entries(extension.resources)) copyFileSync(source, join(path, name));
+  for (const [name, source] of Object.entries(extension.resources)) {
+    mkdirSync(dirname(join(path, name)), { recursive: true });
+    cpSync(source, join(path, name), { recursive: true });
+  }
   if (!device)
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", path], { echo: false });
   return { extension, path };
@@ -167,7 +161,7 @@ export async function signExtension(
     "com.apple.developer.team-identifier": profile.teamId,
     "get-task-allow": profile.kind === "development",
     ...(profile.entitlements["beta-reports-active"] === true ? { "beta-reports-active": true } : {}),
-    ...extension.entitlements,
+    ...withXcodeNames(extension.entitlements, bundleId, profile.teamId),
   });
   const own = extension.profileSetting;
   const { profile } = chooseSigning([identity], await signing.profilesOf(extension), {

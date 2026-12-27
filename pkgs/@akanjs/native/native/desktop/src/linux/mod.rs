@@ -7,6 +7,7 @@
 //!   async_op   ops answered later through crate::reply (dialogs, D-Bus calls, threads)
 
 pub mod appearance;
+pub mod bluetooth;
 pub mod camera;
 pub mod clipboard;
 pub mod device;
@@ -21,6 +22,7 @@ pub mod notify;
 pub mod open;
 pub mod power;
 mod print;
+mod print_dialog;
 mod print_file;
 mod screen;
 mod tray;
@@ -116,6 +118,8 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
     // notify.*: local-notifications; keychain.*: secure-storage (the Secret Service)
     || notify::async_op(id, json, &windows.shell.app_dir)
     || keychain::async_op(id, json)
+    // bluetooth.*: BlueZ
+    || bluetooth::async_op(id, json)
     // shell.open: opener, browser, auth-session; clipboard.readText; power.*: keep-awake
     || open::async_op(id, json)
     || clipboard::async_op(id, json)

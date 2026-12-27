@@ -246,6 +246,15 @@ export default page()
           ko: "업로드가 쌓이는 `/workspace/local`이 모든 인스턴스가 함께 마운트한 볼륨 하나라고 알립니다.",
         }),
       },
+      {
+        key: "AKAN_CLIENT_FILES_SHARED",
+        type: "true | false",
+        default: "true",
+        desc: l.trans({
+          en: "`false` keeps this version's scripts out of the cache, and other versions' out of its answers.",
+          ko: "`false`면 이 버전의 스크립트를 캐시에 두지 않고, 다른 버전의 것도 내주지 않습니다.",
+        }),
+      },
     ];
 
     const imageNotes = [
@@ -1332,13 +1341,15 @@ volumes:
                   en: (
                     <span>
                       <strong>A reverse proxy in front balances the replicas.</strong> They publish no port of their
-                      own.
+                      own. It may hand each request to any of them, also during a deploy: replicas of two versions give
+                      out each other&apos;s scripts and styles. That takes the same <code>JWT_SECRET</code> in both.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>앞단의 리버스 프록시가 replica들에 요청을 나눕니다.</strong> replica는 따로 포트를
-                      게시하지 않습니다.
+                      게시하지 않습니다. 배포하는 동안에도 요청을 아무 replica에나 보내도 됩니다. 두 버전의 replica는
+                      서로의 스크립트와 스타일도 내주며, 양쪽의 <code>JWT_SECRET</code>이 같아야 합니다.
                     </span>
                   ),
                 })}

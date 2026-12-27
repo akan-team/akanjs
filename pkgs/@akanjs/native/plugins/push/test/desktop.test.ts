@@ -10,6 +10,7 @@ import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
 import type { NativeRequest } from "../../../packages/desktop/src/notifications.ts";
 import type { SecretStore } from "../../../packages/desktop/src/secretStore.ts";
+import { createServerStatus } from "../../../packages/desktop/src/server.ts";
 import { fakeHost } from "../../menu/test/fake-host.ts";
 import manifest from "../native-plugin.json";
 import { dialServer, PushConnection, TIMING, type Timing } from "../src/connection.ts";
@@ -81,18 +82,35 @@ interface RunOptions {
   isDev?: boolean;
   timing?: Timing;
   now?: () => number;
-  packagedAs?: "msix";
+  platform?: NodeJS.Platform;
+  /** What the build says of the app's servers. */
+  serverOrigins?: string[];
+  /** The address of the server the app carries, for one that does. */
+  carried?: string;
 }
+
+const carriedServer = (url: string) => {
+  const { status, setUrl } = createServerStatus();
+  setUrl(url);
+  return status;
+};
 
 /** One run of the app on a computer. */
 const run = (
   computer: Computer,
   server: PushServer,
-  { isDev = false, timing = FAST, now = Date.now, packagedAs }: RunOptions = {},
+  {
+    isDev = false,
+    timing = FAST,
+    now = Date.now,
+    platform = "darwin",
+    serverOrigins = ["https://push.test"],
+    carried,
+  }: RunOptions = {},
 ) => {
   const plugin = createDesktopPush({
     secrets: computer.secrets,
-    platform: "darwin",
+    platform,
     connection: {
       timing,
       now,
@@ -105,7 +123,13 @@ const run = (
     cancelSessionEnd: () => undefined,
     hideWindow: async () => undefined,
   });
-  const host = fakeHost(plugin, computer.answer, packagedAs, { appDataDir: computer.dir, dev: isDev, lifecycle });
+  const host = fakeHost(plugin, computer.answer, undefined, {
+    appDataDir: computer.dir,
+    dev: isDev,
+    lifecycle,
+    serverOrigins,
+    server: carried ? carriedServer(carried) : null,
+  });
   const quit = async () => await lifecycle.quit(0);
   quits.push(quit);
   const ask = async (method: string, args?: unknown, window = 1) => {
@@ -205,7 +229,7 @@ describe("push on a desktop", () => {
     });
 
     test("is never shown to a second server: the app gets another one, and the page its token", async () => {
-      const app = run(computer, server);
+      const app = run(computer, server, { serverOrigins: ["https://push.test", "https://team.test"] });
       await app.listen("token");
       const token = await app.signIn();
       const key = computer.secrets.values.get("key");
@@ -219,6 +243,24 @@ describe("push on a desktop", () => {
       expect(new Set(server.bearers)).toEqual(new Set([key ?? "", computer.secrets.values.get("key") ?? ""]));
     });
 
+    test("a token that changed while no page listened goes to the first that does, once", async () => {
+      const app = run(computer, server, {
+        serverOrigins: ["https://push.test", "https://team.test", "https://other.test"],
+      });
+      await app.signIn();
+      const connect = async (host: string) =>
+        await app.ask("connect", { url: `wss://${host}/api/ws`, userId: "user-9" });
+      expect(await connect("team.test")).toBe("NOT_ALLOWED");
+      expect(await connect("team.test")).toBe("done");
+      expect(await connect("other.test")).toBe("NOT_ALLOWED");
+      const latest = createHash("sha256")
+        .update(computer.secrets.values.get("key") ?? "")
+        .digest("hex");
+      await app.listen("token");
+      await app.listen("token", 2);
+      expect(app.heard("token")).toMatchObject([{ token: latest }]);
+    });
+
     test("goes to a server on https alone, but for one on this computer or a debug build", async () => {
       const app = run(computer, server);
       await app.ask("register");
@@ -226,10 +268,46 @@ describe("push on a desktop", () => {
         expect(await app.ask("connect", { url, userId: "user-1" })).toBe("INVALID_ARGS");
       expect(await app.ask("connect", { ...ADDRESS, userId: "" })).toBe("INVALID_ARGS");
       expect(server.bearers).toEqual([]);
-      expect(await app.ask("connect", { url: "ws://localhost:1/ws", userId: "user-1" })).toBe("done");
-      const debug = run(new Computer(), server, { isDev: true });
+      const carrying = run(new Computer(), server, { carried: "http://localhost:1" });
+      await carrying.ask("register");
+      expect(await carrying.ask("connect", { url: "ws://localhost:1/ws", userId: "user-1" })).toBe("done");
+      const debug = run(new Computer(), server, { isDev: true, serverOrigins: ["http://10.0.0.8"] });
       await debug.ask("register");
       expect(await debug.ask("connect", { url: "ws://10.0.0.8/api/ws", userId: "user-1" })).toBe("done");
+    });
+
+    test("goes to the servers of the app's config, and a refusal names the setting", async () => {
+      const app = run(computer, server, { serverOrigins: ["https://push.test", "https://*.team.test"] });
+      const token = (await app.ask("register")) as { token: string };
+      server.devices.set("user-1", token.token);
+      const connect = async (url: string) => (await app.call("connect", { url, userId: "user-1" })) as unknown;
+      for (const host of ["other.test", "push.test:8443", "push.test.other.test", "team.test", "a.b.team.test"])
+        expect(await connect(`wss://${host}/api/ws`)).toMatchObject({
+          ok: false,
+          error: {
+            code: "NOT_ALLOWED",
+            message: `${host} is not a server of this app: native.allowedServerOrigins in akan.config.ts lists those beside the one a build calls`,
+          },
+        });
+      expect(await connect("ws://localhost:8282/api/ws")).toMatchObject({ error: { code: "NOT_ALLOWED" } });
+      expect(server.bearers).toEqual([]);
+      expect(await app.ask("register")).toEqual(token);
+      expect(await connect("wss://seoul.team.test/api/ws")).toMatchObject({ ok: true });
+      await until(() => server.joined.length);
+    });
+
+    test("goes to the server the app carries at its own port, and in a debug build to one of this computer", async () => {
+      const connect = async (options: RunOptions, url: string) => {
+        const app = run(new Computer(), server, { serverOrigins: [], ...options });
+        await app.ask("register");
+        return await app.ask("connect", { url, userId: "user-1" });
+      };
+      const carried = "http://127.0.0.1:50123";
+      expect(await connect({ carried }, "ws://127.0.0.1:50123/api/ws")).toBe("done");
+      expect(await connect({ carried }, "ws://127.0.0.1:50124/api/ws")).toBe("NOT_ALLOWED");
+      expect(await connect({}, "ws://127.0.0.1:50123/api/ws")).toBe("NOT_ALLOWED");
+      expect(await connect({ isDev: true }, "ws://localhost:8282/api/ws")).toBe("done");
+      expect(await connect({ isDev: true }, "wss://other.test/api/ws")).toBe("NOT_ALLOWED");
     });
 
     test("a page that connects before it registered is told so", async () => {
@@ -548,11 +626,11 @@ describe("push on a desktop", () => {
       await next.quit();
 
       const other = new Computer();
-      const local = run(other, server);
+      const local = run(other, server, { carried: `http://localhost:${server.port}` });
       await local.signIn({ url: `ws://localhost:${server.port}/ws`, userId: "user-1" });
       await local.quit();
       const tries = server.bearers.length;
-      const restarted = run(other, server);
+      const restarted = run(other, server, { carried: "http://localhost:9" });
       restarted.boot();
       await Bun.sleep(50);
       expect(server.bearers.slice(tries)).toEqual([]);
@@ -560,8 +638,38 @@ describe("push on a desktop", () => {
       await until(() => server.joined.length === 1);
     });
 
-    test("from an .msix registers for a click that starts it, before it shows anything", async () => {
-      const app = run(computer, server, { packagedAs: "msix" });
+    test("a kept server that is none of the app's is dropped at the next start, and the next page starts over", async () => {
+      const kept = { url: "wss://old.test/api/ws", userId: "user-1" };
+      const earlier = run(computer, server, { serverOrigins: ["https://push.test", "https://old.test"] });
+      const token = await earlier.signIn(kept);
+      await earlier.quit();
+      const earlierKeys = [...server.bearers];
+
+      const app = run(computer, server);
+      app.boot();
+      await until(() => !computer.secrets.values.size);
+      expect(readdirSync(computer.dir)).toEqual([]);
+      expect(await app.signIn()).not.toBe(token);
+      expect(server.bearers).toEqual([...earlierKeys, computer.secrets.values.get("key") ?? ""]);
+    });
+
+    test("a kept server of this computer stays for an app that carries one, and goes for another", async () => {
+      const keepsToken = async (next: RunOptions) => {
+        const other = new Computer();
+        const earlier = run(other, server, { carried: "http://127.0.0.1:50123" });
+        const token = await earlier.ask("register");
+        await earlier.ask("connect", { url: "ws://127.0.0.1:50123/api/ws", userId: "user-1" });
+        await earlier.quit();
+        const app = run(other, server, next);
+        app.boot();
+        return Bun.deepEquals(await app.ask("register"), token);
+      };
+      expect(await keepsToken({ carried: "http://127.0.0.1:50999" })).toBe(true);
+      expect(await keepsToken({})).toBe(false);
+    });
+
+    test("on Windows registers for a click that starts it, before it shows anything", async () => {
+      const app = run(computer, server, { platform: "win32" });
       app.boot();
       await until(() => app.shell.length);
       expect(app.shell).toMatchObject([{ op: "notify.status", args: { app: { id: "dev.test" } } }]);
