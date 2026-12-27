@@ -12,8 +12,8 @@
 //   the sample's own, with an address       its picture, drawn by the page, and the channel of its sound
 //   a picture whose time comes after the    the picture, and no file of it is left
 //   app's process ended
-//   a sound the app does not have, a        the usual channel, and no file of the one that was cancelled
-//   picture that was cancelled
+//   a sound an update dropped, though its    the usual channel, and no file of the one that was cancelled
+//   channel is there; a picture cancelled
 //   another app's intent                    nothing
 // An emulator that already runs is used, and left on. ANDROID_SERIAL names one of several.
 
@@ -278,11 +278,13 @@ try {
   expectLooks({ channel: "akan.sound.ding", hasPicture: true, hasSmallOne: true });
   expectPictureFiles(["8"]);
 
-  step("a sound the app does not have, and a picture that was cancelled");
+  step("a sound the app has no more, and a picture that was cancelled");
   await start();
   await ask("cancel", { ids: [8] });
   await ask("removeAllDelivered");
   expectPictureFiles([]);
+  // As an update leaves it: Android keeps the channel of a sound the app dropped, and would play nothing from it.
+  await ask("createChannel", { id: "akan.sound.gone", name: "Notifications (gone)" });
   await ask("schedule", { notifications: [{ id: 9, title: "Plain", body: "", at: Date.now(), sound: "gone" }] });
   await expectShown(["|9"]);
   expectLooks({ channel: "default", hasPicture: false, hasSmallOne: false });
