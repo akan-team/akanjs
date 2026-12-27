@@ -362,6 +362,10 @@ const changes: Change[] = [
         ko: "푸시에는 버튼을 세 개까지 달고, 그중 하나로 답장을 받습니다. notificationService.useAnswers로 핸들러를 주면 푸시 하나에 한 번만 실행되고, 전하지 못한 답은 ‘보내지 못함’ 알림으로 돌아옵니다. Chrome과 Edge에서는 답장을 쓰려면 페이지가 열리고, Safari와 데스크톱 앱의 푸시에는 버튼이 없습니다. 결제는 이렇게 받지 마세요.",
       },
       {
+        en: "A push can show a picture, on an iPhone too, and play a sound that comes with your app. For pictures an iPhone app needs one more App ID and one more profile.",
+        ko: "푸시에 그림을 넣을 수 있고, 이제 iPhone에서도 보입니다. 앱에 담은 소리로 알릴 수도 있습니다. iPhone 앱에 그림을 쓰려면 App ID와 프로파일이 하나씩 더 필요합니다.",
+      },
+      {
         en: "A reminder that the app sets itself takes the same buttons, and each of them opens the app. On Windows such a reminder now shows while the app is closed, and a click on a notification starts the app, as on a Mac.",
         ko: "앱이 스스로 예약한 알림에도 같은 버튼을 달 수 있고, 누르면 앱이 열립니다. Windows에서도 이제 앱이 닫혀 있을 때 예약한 알림이 나오고, 알림을 클릭하면 Mac처럼 앱이 켜집니다.",
       },
@@ -600,6 +604,13 @@ const untried: Untried[] = [
     desc: {
       en: "No push with buttons has come through Apple's or Google's own service, and nobody has pressed a button on a real phone or a Mac. A push to a desktop app has reached a Mac app in a test, but it has not run on Windows and Linux.",
       ko: "버튼이 달린 푸시를 Apple이나 Google의 실제 서비스로 보내 보지 못했고, 실제 폰이나 Mac에서 버튼을 눌러 본 사람도 없습니다. 데스크톱 앱의 푸시는 Mac 앱에서 테스트로만 확인했고, Windows와 Linux에서는 실행해 보지 못했습니다.",
+    },
+  },
+  {
+    title: { en: "Pictures and sounds in a push.", ko: "푸시의 그림과 소리." },
+    desc: {
+      en: "No picture has come through Apple's own service to a real iPhone.",
+      ko: "Apple의 실제 서비스로 보낸 그림을 실제 iPhone에서 확인하지 못했습니다.",
     },
   },
   {
