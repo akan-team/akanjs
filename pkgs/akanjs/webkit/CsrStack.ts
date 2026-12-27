@@ -199,8 +199,7 @@ export class CsrStack {
     const leaving = kept ?? { key, generation: account.generation };
     history.account = { token, server, generation: account.generation + 1, leaving };
     if (!isMoved) return true;
-    //? Whatever server its last run asked, what is on screen as the server changes is of the last one.
-    CsrServer.noteAs(current.entryId, account.server ?? null);
+    CsrServer.leave(current.entryId);
     leaving.entryId = current.entryId;
     return true;
   }
