@@ -55,6 +55,14 @@ export default page()
         }),
       },
       {
+        name: "useNow",
+        href: "#useNow",
+        desc: l.trans({
+          en: "The time to draw by: the same on the server and in the browser, then the browser's clock.",
+          ko: "화면을 그릴 때 쓰는 현재 시각입니다. 서버와 브라우저가 같은 값으로 시작하고, 그 뒤로는 브라우저의 시계를 따릅니다.",
+        }),
+      },
+      {
         name: "useThrottle",
         href: "#useThrottle",
         desc: l.trans({
@@ -319,6 +327,17 @@ export default page()
         desc: l.trans({
           en: "Milliseconds between ticks. Changing it restarts the timer.",
           ko: "틱 사이의 간격(ms)입니다. 값이 바뀌면 타이머를 다시 시작합니다.",
+        }),
+      },
+    ];
+
+    const nowOptionRows = [
+      {
+        key: "every",
+        type: "number",
+        desc: l.trans({
+          en: "Milliseconds between two readings, counted from midnight. Left out, it changes only when a new day begins.",
+          ko: "시계를 다시 읽는 간격(ms)이며, 자정부터 셉니다. 생략하면 날짜가 바뀔 때만 바뀝니다.",
         }),
       },
     ];
@@ -1167,6 +1186,122 @@ export const Board = ({ className, init }: BoardProps) => {
                         바뀌는 즉시 받아야 하면 <code>.live()</code> slice를 선언합니다.
                       </strong>{" "}
                       폴링은 타이머에 맞춰 다시 불러올 뿐이고, live slice는 변경을 구독자에게 바로 보냅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="useNow" title="useNow">
+          <Docs.Title>useNow</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`useNow` returns the time to draw by, as a `Dayjs`: for a calendar that marks today, opening hours, a countdown. The browser takes a page over later than the server drew it, perhaps after midnight or out of a cache. Both draw it by the server's moment, so they agree; right after that the browser's clock takes over.",
+                ko: "`useNow`는 화면을 그릴 때 쓰는 현재 시각을 `Dayjs`로 돌려줍니다. 오늘을 표시하는 달력, 영업시간, 카운트다운에 씁니다. 브라우저는 서버가 그린 페이지를 나중에 이어받으며, 그 사이에 자정이 지나거나 캐시를 거치기도 합니다. 둘 다 서버가 그린 시각으로 그려서 결과가 같고, 그 직후에 브라우저의 시계로 바뀝니다.",
+              })}
+            </div>
+            <code className={chip}>{"useNow({ every })"}</code>
+            <Docs.OptionTable items={nowOptionRows} />
+            <div>
+              {l.trans({
+                en: "A week that marks today, also after midnight on a page left open:",
+                ko: "오늘을 표시하는 한 주입니다. 열어 둔 채 자정이 지나도 표시가 따라갑니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/Week.tsx"
+            language="tsx"
+            code={`"use client";
+import { cn } from "akanjs/client";
+import { useNow } from "akanjs/webkit";
+
+export const Week = () => {
+  const now = useNow();
+  const days = [0, 1, 2, 3, 4, 5, 6].map((idx) => now.startOf("week").add(idx, "day"));
+  return (
+    <ol className="flex gap-2">
+      {days.map((day, idx) => {
+        const isToday = day.isSame(now, "day");
+        return (
+          <li
+            key={idx}
+            aria-current={isToday ? "date" : undefined}
+            className={cn("rounded-full px-2", isToday && "bg-primary text-primary-foreground")}
+          >
+            {day.format("D")}
+          </li>
+        );
+      })}
+    </ol>
+  );
+};`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It settles the moment, not the time zone.</strong> Where the server's zone is not the
+                      visitor's, a mark can stay on the server's day. Set <code>i18n.timeZone</code> if one zone is
+                      right for everybody. If not, write text with <code>{"<Time>"}</code>, and load what marks a day or
+                      an hour with <code>lazy</code> and <code>ssr: false</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>맞춰 주는 것은 시각이지 시간대가 아닙니다.</strong> 서버와 방문자의 시간대가 다르면 표시가
+                      서버의 날짜에 남을 수 있습니다. 모두에게 한 시간대가 맞으면 <code>i18n.timeZone</code>을 정합니다.
+                      아니면 글자는 <code>{"<Time>"}</code>으로 쓰고, 날짜나 시간을 표시하는 부분은 <code>lazy</code>에{" "}
+                      <code>ssr: false</code>를 주어 불러옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Within a day, name <code>every</code>.
+                      </strong>{" "}
+                      <code>60_000</code> for "open until 18:00", <code>1_000</code> for a countdown. Call it where the
+                      time is shown: each turn draws that component again. One timer serves them all; it rests while the
+                      page is hidden, and the time catches up when it is shown.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        하루 안에서 바뀌는 화면에는 <code>every</code>를 줍니다.
+                      </strong>{" "}
+                      "18:00까지 영업"이면 <code>60_000</code>, 카운트다운이면 <code>1_000</code>입니다. 시각이 바뀔
+                      때마다 그 컴포넌트를 다시 그리므로, 시각을 보여 주는 작은 컴포넌트에서 부릅니다. 타이머 하나를
+                      모두 함께 쓰며, 페이지가 가려진 동안에는 멈췄다가 다시 보이면 바로 따라잡습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Do not start a state from it.</strong> <code>{"useState(now)"}</code> keeps the moment the
+                      page was drawn at. Keep how far the person has moved, such as <code>monthsAhead</code>, and count
+                      from <code>now</code> on each render.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>state의 초깃값으로 쓰지 않습니다.</strong> <code>{"useState(now)"}</code>는 페이지를 그린
+                      시각에 머뭅니다. <code>monthsAhead</code>처럼 사용자가 얼마나 옮겼는지만 state에 두고, 렌더링마다{" "}
+                      <code>now</code>에서 계산합니다.
                     </span>
                   ),
                 })}
