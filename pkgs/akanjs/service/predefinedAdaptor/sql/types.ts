@@ -359,10 +359,13 @@ export interface NewestHits {
   page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
 }
 
+/** Reads `columns` of the rows an index narrows a filter to, every match of the filter among them. */
+export type IndexedRows = (columns: string) => SqlFrag;
+
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
 export interface SearchFound extends SqlFrag {
-  /** The same subquery, binding the same, for a statement that reads all of its rows and not those of rows it has. */
-  every?: string;
+  /** The same subquery, which leaves out the matches beside the rows of each index where those are few. */
+  within?(indexed: IndexedRows[]): SqlFrag;
   /** Absent where the database chooses the order it reads in by itself. */
   hits?: SearchHits;
 }

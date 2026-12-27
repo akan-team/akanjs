@@ -3024,6 +3024,8 @@ interface IndexRoom {
     spare: number;
 }
 
+type IndexedRows = (columns: string) => SqlFrag;
+
 interface IndexedSum {
     sql: string;
     isOne: string;
@@ -3389,7 +3391,7 @@ interface SearchEngine {
 }
 
 interface SearchFound extends SqlFrag {
-    every?: string;
+    within?(indexed: IndexedRows[]): SqlFrag;
     hits?: SearchHits;
 }
 

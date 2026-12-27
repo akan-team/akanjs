@@ -384,12 +384,19 @@ export class QueryScope {
         `${operation} on "${this.#table}" can never match (${conflict}); ${operation.startsWith("remove") ? "a remove reaches live rows only" : "pass { withRemoved: true }"}`,
       );
     const compiled = this.#compiler.compile(documentQueryHelper.all(this.#live(query, isWhole), query ?? {}));
-    if (!found || compiled.joins.length) return compiled;
+    if (compiled.joins.length)
+      return { ...compiled, joins: compiled.joins.map((join) => this.#withinIndexes(query ?? {}, join)) };
+    if (!found) return compiled;
     const { sql: where, params } = this.within({
       ...found,
       tested: query === found.query ? found.tested : (query ?? {}),
     });
     return { ...compiled, where, params };
+  }
+
+  #withinIndexes(query: DocumentQuery, join: SearchJoin): SearchJoin {
+    const indexed = (join.within && this.#listRoutes?.rowsBy(query, quoteIdent(this.#table))) ?? [];
+    return indexed.length ? { ...join, ...join.within?.(indexed) } : join;
   }
 
   //? SQLite is given no statistics, so it expects 10 rows from `"removedAt" IS NULL` on an index leading with it and
