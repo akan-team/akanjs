@@ -1,5 +1,5 @@
 // An app from an .msix: the names its manifest (packages/cli/src/platforms/windows-msix.ts) and its running code share,
-// and how it starts itself again.
+// and how it starts itself again. The class of a notification's click is that of every Windows app.
 import { spawn } from "node:child_process";
 
 /** The StartupTask of the autostart plugin. */

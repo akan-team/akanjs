@@ -1671,7 +1671,10 @@ export declare class PostgresDialect implements SqlDialect {
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
     lockInTransaction(key: string): SqlFrag;
@@ -2107,11 +2110,15 @@ export interface SqlDialect {
     indexDefinition?(props: CreateIndexProps): string;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
     openParents?(parents: ModelPathRef[]): string;
+    applyUpdates?(start: string, changes: DocumentChange[]): SqlFrag | null;
     upsertRow(table: string, conflict: string): string;
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     affectedRows(result: unknown): number;
     lockInTransaction?(key: string): SqlFrag;
 }
@@ -2272,12 +2279,16 @@ export declare class SqliteDialect implements SqlDialect {
     createIndex({ name, table, unique, columns, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
+    applyUpdates(start: string, changes: DocumentChange[]): SqlFrag | null;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
     openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
         json: string
-    ][], removed: string[]): SqlFrag;
+    ][], removed: string[], missing?: [
+        field: string,
+        json: string
+    ][]): SqlFrag;
     upsertRow(table: string, conflict: string): string;
     affectedRows(result: unknown): number;
 }
@@ -2894,6 +2905,12 @@ interface CreateIndexProps {
 
 type DatabaseQueryMethods<Query, Sort, Obj, Doc, Insight, FindQueryOption, ListQueryOption, DocQuery> = QueryMethodPart<Query, Sort, Obj, Doc, Insight, FindQueryOption, ListQueryOption, DocQuery>;
 
+interface DocumentChange {
+    op: DocumentUpdateOperator;
+    at: ModelPathRef;
+    value: unknown;
+}
+
 interface DocumentDatabaseOwner {
     getConnection(): AkanSqlClient;
     getSearchIndex(): SearchIndex | null;
@@ -3011,6 +3028,8 @@ interface IndexRoom {
     free: number;
     spare: number;
 }
+
+type IndexedRows = (columns: string) => SqlFrag;
 
 interface IndexedSum {
     sql: string;
@@ -3234,6 +3253,8 @@ declare class PostgresPool {
     });
     run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
+    get isDoubted(): boolean;
+    answers(): Promise<boolean>;
     lone(): PostgresPool;
     patiently<T>(work: () => Promise<T>): Promise<T>;
     end({ atOnce }?: {
@@ -3374,6 +3395,7 @@ interface SearchEngine {
 }
 
 interface SearchFound extends SqlFrag {
+    within?(indexed: IndexedRows[]): SqlFrag;
     hits?: SearchHits;
 }
 

@@ -1,6 +1,11 @@
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Copies a share into the inbox, file to file: a share extension has far less memory than an app, and a photo or a
 /// video read into it would end it.
@@ -14,13 +19,16 @@ final class AkanShareIntake {
 
     private let inbox: IncomingInbox
     private let rules: AkanShareRules
+    /// A Mac says where a file lies and gives the copy it makes of one a name of its own; a phone hands over a copy.
+    private let byAddress: Bool
     private let id = UUID().uuidString.lowercased()
     private var loading: Progress?
     private var cancelled = false
 
-    init(inbox: IncomingInbox, rules: AkanShareRules) {
+    init(inbox: IncomingInbox, rules: AkanShareRules, byAddress: Bool = false) {
         self.inbox = inbox
         self.rules = rules
+        self.byAddress = byAddress
     }
 
     func cancel() {
@@ -51,15 +59,15 @@ final class AkanShareIntake {
         for provider in items.flatMap({ $0.attachments ?? [] }) {
             switch Self.part(provider, rules) {
             case .link:
-                guard let url = await load(URL.self, from: provider) else { continue }
+                guard let url = await load(URL.self, from: provider) else { break }
                 if url.scheme?.lowercased().hasPrefix("http") == true { links.append(url.absoluteString) } else { texts.append(url.absoluteString) }
             case .text:
-                if let text = await load(String.self, from: provider) { texts.append(text) }
+                if let text = await words(of: provider) { texts.append(text) }
             case .notTaken:
-                skipped.append(["name": Self.name(provider.suggestedName), "reason": "type"])
+                skipped.append(["name": await named(provider), "reason": "type"])
             case let .file(type, mime):
                 if files.count >= rules.maxFiles {
-                    skipped.append(["name": Self.name(provider.suggestedName), "reason": "count"])
+                    skipped.append(["name": await named(provider), "reason": "count"])
                     continue
                 }
                 switch await copy(provider, type, mime, to: folder, number: files.count) {
@@ -92,7 +100,7 @@ final class AkanShareIntake {
             types: provider.registeredTypeIdentifiers,
             isFile: provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
                 || !provider.registeredTypeIdentifiers(fileOptions: .openInPlace).isEmpty,
-            hasText: provider.canLoadObject(ofClass: NSString.self),
+            hasText: provider.canLoadObject(ofClass: NSString.self) || isRichText(provider),
             accepts: rules.files
         )
     }
@@ -104,6 +112,31 @@ final class AkanShareIntake {
         }
     }
 
+    //? A Mac's text view hands over a selection as RTF alone, which no string is loaded from.
+    private static func isRichText(_ provider: NSItemProvider) -> Bool {
+        provider.hasItemConformingToTypeIdentifier(UTType.rtf.identifier)
+    }
+
+    private func words(of provider: NSItemProvider) async -> String? {
+        if provider.canLoadObject(ofClass: NSString.self), let text = await load(String.self, from: provider) { return text }
+        guard Self.isRichText(provider) else { return nil }
+        let data: Data? = await withCheckedContinuation { next in
+            loading = provider.loadDataRepresentation(forTypeIdentifier: UTType.rtf.identifier) { data, _ in next.resume(returning: data) }
+        }
+        let options: [NSAttributedString.DocumentReadingOptionKey: Any] = [.documentType: NSAttributedString.DocumentType.rtf]
+        return data.flatMap { try? NSAttributedString(data: $0, options: options, documentAttributes: nil) }?.string
+    }
+
+    private func address(of provider: NSItemProvider) async -> URL? {
+        guard byAddress, provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return nil }
+        return await load(URL.self, from: provider).flatMap { $0.isFileURL ? $0 : nil }
+    }
+
+    private func named(_ provider: NSItemProvider) async -> String {
+        if let name = provider.suggestedName { return Self.name(name) }
+        return Self.name(await address(of: provider)?.lastPathComponent)
+    }
+
     private struct Refusal: Error {
         let name: String
         let reason: String
@@ -112,7 +145,9 @@ final class AkanShareIntake {
     private func copy(_ provider: NSItemProvider, _ type: String, _ mime: String?, to folder: URL, number: Int) async -> Result<[String: String], Refusal> {
         let accepts = rules.files
         let room = inbox.room()
-        let fallback = Self.name(provider.suggestedName)
+        if let address = await address(of: provider),
+           let taken = await Self.take(at: address, mime, accepts, room, folder, number) { return taken }
+        let fallback = await named(provider)
         return await withCheckedContinuation { next in
             //? The file lives only until this handler returns, so it is copied in it.
             loading = provider.loadFileRepresentation(forTypeIdentifier: type) { source, _ in
@@ -120,6 +155,16 @@ final class AkanShareIntake {
                 next.resume(returning: Self.take(source, mime, accepts, room, folder, number))
             }
         }
+    }
+
+    /// nil where the file cannot be read by its address.
+    nonisolated private static func take(at address: URL, _ mime: String?, _ accepts: [String], _ room: Int64, _ folder: URL, _ number: Int) async -> Result<[String: String], Refusal>? {
+        let scoped = address.startAccessingSecurityScopedResource()
+        defer { if scoped { address.stopAccessingSecurityScopedResource() } }
+        var taken: Result<[String: String], Refusal>?
+        NSFileCoordinator().coordinate(readingItemAt: address, error: nil) { taken = take($0, mime, accepts, room, folder, number) }
+        if case let .failure(refusal) = taken, refusal.reason == "unreadable" { return nil }
+        return taken
     }
 
     nonisolated private static func take(_ source: URL, _ known: String?, _ accepts: [String], _ room: Int64, _ folder: URL, _ number: Int) -> Result<[String: String], Refusal> {

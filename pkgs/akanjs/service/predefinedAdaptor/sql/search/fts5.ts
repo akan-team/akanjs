@@ -1,6 +1,6 @@
 import type { ConstantModel } from "akanjs/constant";
 import { type DatabaseModel, type SearchColumn, searchColumns } from "akanjs/document";
-import type { SearchFound, SqlFrag } from "../types";
+import type { IndexedRows, SearchFound, SqlFrag } from "../types";
 import { jsonPath, quoteIdent } from "../values";
 import { BackfillPace } from "./backfillPace";
 import { FtsReplacement } from "./ftsReplacement";
@@ -26,6 +26,8 @@ const MAX_SCOPE_TOKENS = 64;
 const MAX_SCOPE_TESTS = 8;
 //? Scoring 180,000 matches takes 440 ms and these 43, and among so many the best scores are shared by thousands.
 const MOST_SCORED = 20_000;
+//? Passing over a match beside them takes a tenth of the time that finding its row does, and each of them about half.
+const FEW_ROWS = 1000;
 //* Sorts a row that has no score behind every one that has: those of bm25 stay far below it.
 const PAST_SCORES = Number.MAX_SAFE_INTEGER;
 
@@ -243,18 +245,24 @@ export class Fts5SearchEngine implements SearchEngine {
     );
     const match = this.#indexesScope ? [...scoped, words].join(" AND ") : words;
     const matching = `FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`;
-    const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?`;
+    //? With a `+` before both columns SQLite goes through the matches. By either one it may come from the rows of the
+    //? model and ask the index again for each, and bm25 looks at every match each time.
+    const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND +d."ref" = ?`;
     const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
     const params = [match, ref, ...tested.flat().map((token) => ` ${token} `)];
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
     const score = `bm25(${FTS_TABLE}, ${weights.join(", ")}, 0)`;
-    const found = (order: string) =>
-      `SELECT d."refId" AS rid, ${order} AS score ` +
-      `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
-      `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")}`;
+    const found = (order: string) => `SELECT +d."refId" AS rid, ${order} AS score ${ofModel}${tests.join("")}`;
     return {
       sql: `(${found(score)})`,
       params,
+      within: (indexed) => {
+        const narrowed = indexed.map((rows) => Fts5SearchEngine.#amongFew(ref, rows));
+        return {
+          sql: `(${[found(score), ...narrowed.map(({ sql }) => sql)].join(" AND ")})`,
+          params: [...params, ...narrowed.flatMap((test) => test.params)],
+        };
+      },
       hits: {
         count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },
         holds: { sql: `${fid} IN (SELECT rowid ${matching})`, params: [ref, match] },
@@ -277,6 +285,16 @@ export class Fts5SearchEngine implements SearchEngine {
             },
           }),
       },
+    };
+  }
+
+  /** Whether a match is of one of `rows`; true for any match where there are more than a few of them. */
+  static #amongFew(ref: string, rows: IndexedRows): SqlFrag {
+    const [counted, ids] = [rows("1"), rows('"id"')];
+    const fids = `SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" IN (${ids.sql})`;
+    return {
+      sql: `((SELECT count(*) FROM (${counted.sql} LIMIT ${FEW_ROWS + 1})) > ${FEW_ROWS} OR +${FTS_TABLE}."rowid" IN (${fids}))`,
+      params: [...counted.params, ref, ...ids.params],
     };
   }
 

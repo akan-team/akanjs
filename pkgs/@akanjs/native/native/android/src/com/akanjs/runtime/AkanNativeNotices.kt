@@ -9,12 +9,17 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.service.notification.StatusBarNotification
 
-/** What every plugin that shows notifications does the same way: the app's own sounds, and groups. */
+/** What every plugin that shows notifications does the same way: the app's own sounds, groups, and the end of one whose button was pressed. */
 object AkanNativeNotices {
     private const val SOUNDS = "com.akanjs.sounds"
     private const val SOUND_CHANNEL = "akan.sound."
     private const val GROUP = "akan.group."
+    /** The tray keeps one for half a second after the answer whatever is posted. */
+    private const val TRAY_MS = 1_000L
 
     /**
      * A channel for each of the app's `sounds`, since Android plays a channel's sound and no other, named [label] with the
@@ -56,14 +61,31 @@ object AkanNativeNotices {
         context.getSystemService(NotificationManager::class.java).notify(key, 0, summary.build())
     }
 
-    /** Takes one out of the tray, and its group's line with the last of them, which only a person's own swipe does by itself. */
-    fun cancel(context: Context, tag: String?, id: Int) {
+    fun cancel(context: Context, tag: String?, id: Int) = cancel(context) { it.tag == tag && it.id == id }
+
+    /**
+     * Takes these out of the tray, and a group's line with the last of its own, which only a person's own swipe does by
+     * itself. All at once: Android goes on naming one for a moment after it was cancelled.
+     */
+    fun cancel(context: Context, goes: (StatusBarNotification) -> Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        val shown = manager.activeNotifications
-        val key = shown.find { it.tag == tag && it.id == id }?.notification?.group
-        manager.cancel(tag, id)
-        if (key == null || !key.startsWith(GROUP)) return
-        if (shown.none { it.notification.group == key && it.tag != key && !(it.tag == tag && it.id == id) }) manager.cancel(key, 0)
+        val (gone, left) = manager.activeNotifications.partition(goes)
+        for (one in gone) manager.cancel(one.tag, one.id)
+        val lines = gone.mapNotNull { it.notification.group }.filter { it.startsWith(GROUP) }.toSet()
+        for (line in lines) if (left.none { it.notification.group == line && it.tag != line }) manager.cancel(line, 0)
+    }
+
+    /** Android's tray goes on showing a notification that was answered with a text, though it is cancelled, until it is posted again. */
+    fun end(context: Context, tag: String?, id: Int, isTyped: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun shown() = manager.activeNotifications.find { it.tag == tag && it.id == id }?.notification
+        val answered = if (isTyped) shown() else null
+        if (answered == null) return cancel(context, tag, id)
+        manager.notify(tag, id, Notification.Builder.recoverBuilder(context, answered).setOnlyAlertOnce(true).build())
+        Handler(Looper.getMainLooper()).postDelayed({
+            // A newer one that took its place has another time.
+            if (shown()?.`when` == answered.`when`) cancel(context, tag, id)
+        }, TRAY_MS)
     }
 
     @Suppress("DEPRECATION") // getApplicationInfo(String, ApplicationInfoFlags) is API 33+

@@ -131,6 +131,10 @@ export interface AkanNativeDesktopConfig {
         evaluate?: boolean;
         sendKey?: boolean;
     };
+    print?: {
+        sendFile?: boolean;
+        sendRaw?: boolean;
+    };
 }
 
 export interface AkanNativeDesktopServerConfig {
@@ -207,12 +211,14 @@ export interface AkanNativeSettings {
     background?: NativeBackground[];
     plugins?: string[];
     localNetwork?: AkanNativeConfig["localNetwork"];
+    health?: AkanNativeConfig["health"];
     values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
     updates?: Partial<AkanNativeUpdatesConfig>;
     devtools?: boolean;
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
+    documentPaths?: string[];
     widgets?: AkanNativeConfig["widgets"];
     incoming?: {
         page: string;

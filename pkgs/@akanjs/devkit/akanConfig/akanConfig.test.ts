@@ -1268,6 +1268,10 @@ describe("AkanAppConfig", () => {
         },
       }),
     ).not.toThrow();
+    expect(make({ native: { desktop: { print: { file: true } } } })).toThrow(
+      "native.desktop.print.file in apps/portal/akan.config.ts is not a native setting. Known: sendFile, sendRaw.",
+    );
+    expect(make({ native: { desktop: { print: { sendFile: true, sendRaw: true } } } })).not.toThrow();
   });
 
   test("what other apps may send names the page that shows it", () => {
@@ -1309,8 +1313,11 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDesktopServerConfig, typeof nativeKeys.desktopServer>,
       Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
       Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
+      Unlisted<NonNullable<AkanNativeDesktopConfig["externalView"]>, typeof nativeKeys.externalView>,
+      Unlisted<NonNullable<AkanNativeDesktopConfig["print"]>, typeof nativeKeys.print>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["localNetwork"]>, typeof nativeKeys.localNetwork>,
+      Unlisted<NonNullable<AkanNativeSettings["health"]>, typeof nativeKeys.health>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["incoming"]>, typeof nativeKeys.incoming>,
       Unlisted<NonNullable<NonNullable<AkanNativeSettings["incoming"]>["share"]>, typeof nativeKeys.incomingShare>,
@@ -1326,6 +1333,9 @@ describe("AkanAppConfig", () => {
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
     ] extends [
+      never,
+      never,
+      never,
       never,
       never,
       never,

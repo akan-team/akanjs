@@ -19,6 +19,7 @@ import { SqliteDialect } from "../../service/predefinedAdaptor/sql/dialect/sqlit
 import { QueryCompiler } from "../../service/predefinedAdaptor/sql/QueryCompiler";
 import { queryPlanOf, sentQueries } from "../../service/predefinedAdaptor/sql/sentStatements.fixture";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
+import { sqliteSince } from "../../test/sqliteSince";
 import { modelSchemaOf } from "./modelSchema";
 
 const q = createDocumentQueryHelper();
@@ -162,7 +163,10 @@ const rows = Array.from({ length: rowCount }, (_, idx) => ({
   ...(idx % 5 && { pinned: idx % 10 === 1 }),
   ...(idx % 4 && { order: (idx * 7) % 50 }),
 }));
-const isSorted = /(?<!Incremental )Sort {2}\(|TEMP B-TREE FOR (?:ORDER BY|RIGHT PART|LAST \d)/;
+//? Before 3.46 SQLite calls the last term alone the right part, as it does several of them.
+const isSorted = sqliteSince("3.46.0")
+  ? /(?<!Incremental )Sort {2}\(|TEMP B-TREE FOR (?:ORDER BY|RIGHT PART|LAST \d)/
+  : /(?<!Incremental )Sort {2}\(|TEMP B-TREE FOR ORDER BY/;
 
 const describeDriver = (kind: SqlDriverKind) => {
   describe(`a list sorted in mixed directions (${kind})`, () => {

@@ -2,6 +2,7 @@
   "id": "push",
   "apiVersion": 1,
   "methods": ["checkPermission", "requestPermission", "register", "unregister", "setForegroundPresentation", "connect"],
+  "optional": ["connect", "listen:revoked"],
   "events": ["token", "received", "action", "revoked"],
   "codegen": true,
   "web": null,
@@ -16,7 +17,8 @@
     "events": ["token", "received", "action"],
     "frameworks": ["UserNotifications"],
     "infoPlist": { "UIBackgroundModes": ["remote-notification"] },
-    "entitlements": { "aps-environment": "development" }
+    "entitlements": { "aps-environment": "development" },
+    "privacyApis": { "UserDefaults": ["CA92.1"] }
   },
   "android": {
     "sources": ["android/*.kt"],

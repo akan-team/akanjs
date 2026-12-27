@@ -24,6 +24,7 @@ const KNOWN: Shape = {
   privacy: { tracking: true, trackingDomains: true, collectedDataTypes: true, accessedApis: true },
   permissions: { camera: true, microphone: true, location: true, speech: true },
   localNetwork: { access: true, services: true },
+  health: { read: true, write: true, page: true },
   updates: {
     url: true,
     publicKey: true,
@@ -63,6 +64,7 @@ const KNOWN: Shape = {
     publisher: true,
     msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
+    serverOrigins: true,
     bin: true,
     provisioningProfile: true,
     dmg: {

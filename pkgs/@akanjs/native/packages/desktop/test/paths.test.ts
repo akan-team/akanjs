@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appDataDir, appLocalDataDir, appTempDir, makePrivateDir, reservedDirs, serverDataDir } from "../src/paths.ts";
+import {
+  appDataDir,
+  appGroupDir,
+  appLocalDataDir,
+  appTempDir,
+  makePrivateDir,
+  reservedDirs,
+  serverDataDir,
+} from "../src/paths.ts";
 
 describe("app folders", () => {
   const winEnv = { APPDATA: "/C/Users/u/AppData/Roaming", LOCALAPPDATA: "/C/Users/u/AppData/Local" };
@@ -22,6 +30,12 @@ describe("app folders", () => {
     expect(serverDataDir("dev.x", true, "darwin", {}, "/Users/u")).toBe(
       join("/Users/u/Library/Application Support/dev.x/server-debug"),
     );
+  });
+
+  test("a Mac app's group is one folder, from inside the App Sandbox too", () => {
+    const group = join("/Users/u/Library/Group Containers/ABCDE12345.dev.x");
+    expect(appGroupDir("ABCDE12345.dev.x", "/Users/u")).toBe(group);
+    expect(appGroupDir("ABCDE12345.dev.x", "/Users/u/Library/Containers/dev.x/Data")).toBe(group);
   });
 
   test("no FileRef serves the machine-local folder either", () => {

@@ -24,6 +24,7 @@ const markdownGlobs = [
   "pkgs/@akanjs/devkit/codeAgent/skills/**/*.md",
 ];
 const signatureLists = new Set(["pkgs/@akanjs/devkit/guidelines/akanApi/akanApi.instruction.md"]);
+const sampleTags = new Set(["Code.Snippet", "NativeFeature"]);
 const scriptLanguages = new Set(["", "ts", "tsx", "typescript"]);
 const otherFile = /\.(css|ya?ml|json|md|sh|toml|html|swift|kt|xml|conf|env|txt)$/;
 const shellLine = /^\s*(akan |bunx? |npm |curl |git |\$ |docker |kubectl |brew )/;
@@ -68,7 +69,7 @@ export class DocsSamples {
     const lineOf = (node: ts.Node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
     const visit = (node: ts.Node) => {
       node.forEachChild(visit);
-      if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(sourceFile) === "Code.Snippet") {
+      if (ts.isJsxSelfClosingElement(node) && sampleTags.has(node.tagName.getText(sourceFile))) {
         const attr = (name: string) => {
           const found = node.attributes.properties.find(
             (prop): prop is ts.JsxAttribute => ts.isJsxAttribute(prop) && prop.name.getText(sourceFile) === name,

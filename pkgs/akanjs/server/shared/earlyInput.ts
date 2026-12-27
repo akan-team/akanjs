@@ -17,6 +17,7 @@ export const pressedControls =
 //* that changed, and a submit of a form that names no `action`: the browser would answer that one by loading the page
 //* again with every typed value in its URL. A link, a summary or a form with an `action` is left to the browser, and a
 //* custom element to its own script. A press it keeps goes no further, so a listener outside React hears it once too.
+//* Firefox also switches on a control the page drew disabled when it was on before the reload; React would leave it so.
 export const earlyInputSource = `
   var held = new Map();
   var keep = function(e) {
@@ -47,9 +48,21 @@ export const earlyInputSource = `
     ["click", "input", "submit"].forEach(function(type) { self[change](type, keep, true); });
   };
   listen("addEventListener");
+  var drawn = null;
+  if (/Firefox/.test(navigator.userAgent) && (performance.getEntriesByType("navigation")[0] || {}).type !== "navigate") {
+    drawn = new MutationObserver(function(changes) {
+      changes.forEach(function(change) {
+        if (change.target.disabled === false) change.target.disabled = true;
+      });
+    });
+    drawn.observe(document, { subtree: true, attributeFilter: ["disabled"] });
+  }
   self.__AKAN_EARLY_INPUT__ = {
     held: held,
     keep: keep,
-    stop: function() { listen("removeEventListener"); }
+    stop: function() {
+      listen("removeEventListener");
+      if (drawn) drawn.disconnect();
+    }
   };
 `;

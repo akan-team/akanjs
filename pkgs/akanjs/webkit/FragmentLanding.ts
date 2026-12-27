@@ -1,0 +1,114 @@
+import type { Location } from "akanjs/client";
+import { fragmentIdOf, personScrollEvents } from "../client/fragment";
+import { CsrPageReadiness } from "./csrPageReadiness";
+
+const holdMs = 10_000;
+
+/**
+ * Takes a page opened at `#section` there, as soon as the section is drawn, and keeps it there while late parts above it
+ * come in: until somebody scrolls, or for ten seconds once the page itself is drawn. A page of this build scrolls in a
+ * box that is drawn after the document has loaded, where a browser no longer looks for a fragment.
+ */
+export class FragmentLanding {
+  static #held: FragmentLanding | null = null;
+
+  static start(location: Location, scrollerOf: () => HTMLElement | null) {
+    FragmentLanding.end();
+    const scroller = scrollerOf();
+    if (scroller) scroller.scrollTop = 0;
+    FragmentLanding.#held = new FragmentLanding(location, scrollerOf);
+    FragmentLanding.#held.#land();
+  }
+
+  static end() {
+    const held = FragmentLanding.#held;
+    FragmentLanding.#held = null;
+    if (held) held.#end();
+  }
+
+  /** Scrolls to the section once, where it is drawn already; `false` where it is not. */
+  static scrollTo(scroller: HTMLElement, hash: string): boolean {
+    const section = FragmentLanding.#sectionIn(scroller, fragmentIdOf(hash));
+    if (!section) return false;
+    const gap = FragmentLanding.#gapOf(scroller, section);
+    if (Math.abs(gap) > 1) scroller.scrollTo({ top: scroller.scrollTop + gap, behavior: "instant" });
+    return true;
+  }
+
+  readonly #location: Location;
+  readonly #scrollerOf: () => HTMLElement | null;
+  readonly #mutations = new MutationObserver(() => this.#land());
+  readonly #sizes = new ResizeObserver(() => this.#land());
+  readonly #watched = new WeakSet<Element>();
+  #landed: { gap: number; height: number } | null = null;
+  #timer: ReturnType<typeof setTimeout>;
+
+  private constructor(location: Location, scrollerOf: () => HTMLElement | null) {
+    this.#location = location;
+    this.#scrollerOf = scrollerOf;
+    this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
+    this.#mutations.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("scroll", this.#hearScroll, true);
+    for (const type of personScrollEvents)
+      window.addEventListener(type, FragmentLanding.end, { capture: true, passive: true });
+  }
+
+  #land() {
+    const scroller = this.#scrollerOf();
+    if (!scroller) return;
+    for (const part of scroller.children) {
+      //? Observed again, an element is reported again, which would land once a frame for good.
+      if (this.#watched.has(part)) continue;
+      this.#watched.add(part);
+      this.#sizes.observe(part);
+    }
+    if (FragmentLanding.scrollTo(scroller, this.#location.hash)) this.#landed = this.#placeIn(scroller);
+  }
+
+  #placeIn(scroller: HTMLElement) {
+    const section = FragmentLanding.#sectionIn(scroller, fragmentIdOf(this.#location.hash));
+    return section ? { gap: FragmentLanding.#gapOf(scroller, section), height: scroller.scrollHeight } : null;
+  }
+
+  //? A screen reader, the browser's search and the app itself scroll with none of the events above. A part that grew
+  //? above the section moves the page too, with another height.
+  readonly #hearScroll = ({ target }: Event) => {
+    const scroller = this.#scrollerOf();
+    if (!scroller || target !== scroller) return;
+    const now = this.#landed ? this.#placeIn(scroller) : null;
+    const isOwn = this.#landed
+      ? !now || now.height !== this.#landed.height || Math.abs(now.gap - this.#landed.gap) <= 1
+      : scroller.scrollTop === 0;
+    if (!isOwn) FragmentLanding.end();
+  };
+
+  readonly #endOnceDrawn = () => {
+    if (CsrPageReadiness.isSettled(this.#location)) FragmentLanding.end();
+    else this.#timer = setTimeout(this.#endOnceDrawn, holdMs);
+  };
+
+  #end() {
+    clearTimeout(this.#timer);
+    this.#mutations.disconnect();
+    this.#sizes.disconnect();
+    window.removeEventListener("scroll", this.#hearScroll, true);
+    for (const type of personScrollEvents) window.removeEventListener(type, FragmentLanding.end, true);
+  }
+
+  //? Pages a kept layout holds for later, or slides out, have boxes of their own and may use the same id.
+  static #sectionIn(scroller: HTMLElement, id: string): HTMLElement | null {
+    if (!id) return null;
+    const named = [...scroller.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`)];
+    return (
+      named.find((section) => {
+        const page = section.closest<HTMLElement>("[data-akan-kept-page]");
+        return section.getClientRects().length > 0 && (page?.dataset.akanKeptPage ?? "current") === "current";
+      }) ?? null
+    );
+  }
+
+  static #gapOf(scroller: HTMLElement, section: HTMLElement): number {
+    const margin = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+    return section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - margin;
+  }
+}

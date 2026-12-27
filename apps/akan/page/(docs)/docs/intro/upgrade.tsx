@@ -1197,6 +1197,27 @@ export default page()
           ko: "업데이트 뒤 한 번 다시 실행됩니다. 함께 도는 4.0.2 서버도 매번 `Cache read failed`를 남기고 다시 실행합니다.",
         }),
       },
+      {
+        name: '{ "span.from": { $gte: day } }',
+        desc: l.trans({
+          en: "A filter with a MongoDB operator found no row on such a path. Now it fails and names the right one: `q.gte(day)`.",
+          ko: "이런 경로에 MongoDB 연산자를 쓴 필터는 아무 행도 찾지 못했습니다. 이제 실패하면서 `q.gte(day)`처럼 쓸 연산자를 알려 줍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A required date left out of a value object", ko: "값 객체에서 빠진 필수 날짜" }),
+        desc: l.trans({
+          en: "Stored as `-1` as before; the log now names the field, and a later version refuses it. Find old ones by `dayjs(-1)`.",
+          ko: "전처럼 `-1`로 저장하고 이제 로그가 필드를 알려 줍니다. 이후 버전에서는 거부합니다. 이미 저장된 행은 `dayjs(-1)`로 찾습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A required date in a new form", ko: "새 폼의 필수 날짜" }),
+        desc: l.trans({
+          en: "Starts empty, and the form waits for it. With no field on screen it is saved as before, and the console names it.",
+          ko: "빈 칸으로 시작하고, 고를 때까지 폼을 저장할 수 없습니다. 화면에 필드가 없으면 전처럼 저장되고 콘솔이 알려 줍니다.",
+        }),
+      },
     ];
 
     const nextRows = [
@@ -1233,6 +1254,58 @@ export default page()
         desc: l.trans({
           en: 'It arrived empty. The handler gets a real `Map` with its entries: `counts.get("tea")`, not `counts["tea"]`.',
           ko: '지금까지는 빈 채로 왔습니다. 이제 핸들러가 항목이 든 진짜 `Map`을 받습니다. `counts["tea"]`가 아니라 `counts.get("tea")`입니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "A write that gives a date field no date", ko: "날짜 필드에 날짜가 아닌 값을 쓰는 코드" }),
+        desc: l.trans({
+          en: "Fails with a 400 that names the place, like `spans.2.from`. Give a date, its milliseconds or a text that names it.",
+          ko: "`spans.2.from`처럼 위치를 알려 주는 400으로 실패합니다. 날짜, 밀리초, 날짜를 나타내는 문자열 중 하나를 넘깁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Code that repairs router.getFullPath()", ko: "router.getFullPath() 값을 고쳐 쓰는 코드" }),
+        desc: l.trans({
+          en: "Take the repair out. The value has one slash at its start and between its parts now, like `/en/docs/7`.",
+          ko: "고치는 부분을 지웁니다. 이제 값이 `/en/docs/7`처럼 슬래시 하나로 시작하고 사이에도 하나씩만 들어갑니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A phone app with the print or http plugin", ko: "print나 http 플러그인을 넣은 폰 앱" }),
+        desc: l.trans({
+          en: "Send a new build to the stores. Until people install it, their app takes no web update made with 4.0.3.",
+          ko: "스토어에 새 빌드를 올립니다. 그 빌드를 설치하기 전에는 4.0.3으로 만든 웹 업데이트를 받지 않습니다.",
+        }),
+      },
+    ];
+
+    const besideRows = [
+      {
+        name: l.trans({ en: "A load balancer of your own", ko: "직접 둔 로드 밸런서" }),
+        desc: l.trans({
+          en: "Keep a visitor on one server with a cookie this once. From 4.0.3 on, servers give out each other's scripts.",
+          ko: "이번에는 쿠키로 방문자마다 서버 하나에 붙여 둡니다. 4.0.3부터는 서버가 서로의 스크립트도 내줍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A job 4.0.2 queued with a Map", ko: "4.0.2가 Map을 담아 넣은 작업" }),
+        desc: l.trans({
+          en: "Its `Map` is empty on the new server too. Queue it again if it needs the entries.",
+          ko: "새 서버에서도 `Map`이 비어 있습니다. 항목이 필요하면 다시 넣습니다.",
+        }),
+      },
+      {
+        name: "st.do.sendFileInParts",
+        desc: l.trans({
+          en: "Call it once every server runs 4.0.3. An older one does not know the parts of a file.",
+          ko: "모든 서버가 4.0.3이 된 뒤에 부릅니다. 이전 서버는 나뉜 파일을 모릅니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A desktop app with push", ko: "푸시를 받는 데스크톱 앱" }),
+        desc: l.trans({
+          en: "Release it after the servers. 4.0.2 refuses its token and sends it nothing.",
+          ko: "서버를 먼저 올리고 출시합니다. 4.0.2는 그 토큰을 거절하고 아무것도 보내지 않습니다.",
         }),
       },
     ];
@@ -1903,6 +1976,20 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
               items={changedRows}
+            />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "While both versions run", ko: "두 버전이 함께 도는 동안" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "Servers of 4.0.2 and 4.0.3 can run over one database and one Redis, and you can go back to 4.0.2: the tables stay the same.",
+                ko: "4.0.2와 4.0.3 서버는 데이터베이스 하나와 Redis 하나를 함께 쓸 수 있습니다. 테이블이 그대로라 4.0.2로 되돌릴 수도 있습니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "Meanwhile", ko: "그동안" })}
+              items={besideRows}
             />
           </Docs.Description>
         </Scroll.Slide>

@@ -25,21 +25,22 @@ const main = (options: object) => `
 
 interface StartOption {
   solo: boolean;
+  /** Any free port without them. */
+  options?: { port?: number };
   until?: string;
   env?: Record<string, string>;
 }
-const start = async (kind: keyof typeof servers, { solo, until, env }: StartOption) => {
+const start = async (kind: keyof typeof servers, { solo, options = { port: 0 }, until, env }: StartOption) => {
   const { dir, remove } = TestFolders.make("akan-start-refusal");
   try {
     await Bun.write(path.join(dir, "server.ts"), servers[kind]);
-    await Bun.write(path.join(dir, "main.ts"), main({ solo, runtimeDir: path.join(dir, "runtime") }));
+    await Bun.write(path.join(dir, "main.ts"), main({ solo, runtimeDir: path.join(dir, "runtime"), ...options }));
     const { SHOP_TOKEN: _token, REDIS_URI: _redis, ...inherited } = process.env;
     const proc = Bun.spawn([process.execPath, "main.ts"], {
       cwd: dir,
       env: {
         ...inherited,
         NODE_ENV: "production",
-        PORT: "0",
         AKAN_PUBLIC_APP_NAME: "shop",
         AKAN_PUBLIC_ENV: "main",
         SHOP_OTHER: sentinel,
@@ -110,6 +111,58 @@ describe.each([
     },
     30_000,
   );
+});
+
+describe.each([
+  ["in one process", true],
+  ["behind its gateway", false],
+])("a server told to listen where nothing can, %s", (_, solo) => {
+  test.each([
+    ["70000", 'This server cannot listen on port "70000".'],
+    ["-1", 'This server cannot listen on port "-1".'],
+    ["80.5", 'This server cannot listen on port "80.5".'],
+    ["http", 'This server cannot listen on port "http".'],
+    ["0", "PORT=0 lets the system pick the port, and a page that calls its own server has to know it."],
+  ])(
+    "says at once what to set PORT=%s to",
+    async (port, reason) => {
+      const { code, said } = await start("has a bug", {
+        solo,
+        options: {},
+        until: "restarting in",
+        env: { PORT: port },
+      });
+
+      expect(said).toContain(
+        `${reason} Set PORT, or \`port\` in main.ts, to a whole number from 1 to 65535; with neither it is 8282.`,
+      );
+      expect(said).not.toMatch(/^\s+at /m);
+      expect(said).not.toContain("TypeError");
+      expect(code).toBe(1);
+    },
+    30_000,
+  );
+});
+
+describe("a base for the websocket ports of the replicas that is no port", () => {
+  const env = { AKAN_WS_BASE_PORT: "70000" };
+
+  test("is refused behind a gateway", async () => {
+    const { code, said } = await start("has a bug", { solo: false, until: "restarting in", env });
+
+    expect(said).toContain(
+      'The replicas cannot take websockets on port "70000". Set AKAN_WS_BASE_PORT, or `wsBasePort` in main.ts, to a whole number from 1 to 65535, or leave it out.',
+    );
+    expect(said).not.toContain("TypeError");
+    expect(code).toBe(1);
+  }, 30_000);
+
+  test("is nothing to a server in one process, which has none", async () => {
+    const { said } = await start("has a bug", { solo: true, env });
+
+    expect(said).toContain("TypeError");
+    expect(said).not.toContain("websockets on port");
+  }, 30_000);
 });
 
 describe("a server with a bug in its start", () => {

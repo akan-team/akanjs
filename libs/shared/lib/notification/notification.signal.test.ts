@@ -304,7 +304,8 @@ describe("Notification Signal", () => {
     it("signs nobody in", async () => {
       const ticket = await ticketOf();
       const stranger = await getOrSetupSignalTestFetch<typeof mina.fetch>();
-      await expect(stranger.clone({ jwt: ticket }).notiSettingOfSelf()).rejects.toThrow();
+      const asMina = stranger.clone({ jwt: ticket }) as typeof mina.fetch;
+      await expect(asMina.notiSettingOfSelf()).rejects.toThrow();
     });
 
     it("refuses an answer after its time, which is the push's own or three days", async () => {
@@ -325,7 +326,7 @@ describe("Notification Signal", () => {
     it("runs once, however often and from however many devices one push is answered", async () => {
       const { jwt } = await userService._issueUserToken(await userService.getUser(mina.user.id));
       const tablet = { ...phone, token: "mina-tablet", deviceId: "mina-tablet", draws, updatedAt: dayjs() };
-      await mina.fetch.clone({ jwt }).addNotiDeviceTokenOfSelf(tablet);
+      await (mina.fetch.clone({ jwt }) as typeof mina.fetch).addNotiDeviceTokenOfSelf(tablet);
       const tickets = [...(await targetsOf(mina.user.id)).values()].map((ticket) => ticket ?? "");
       expect(new Set(tickets).size).toBe(2);
       const answer = { button: "reply", text: "Yes" };
@@ -366,6 +367,18 @@ describe("Notification Signal", () => {
       onAnswer = () => undefined;
       expect(await post({ ...answer, text: "Yes, later" })).toBe(200);
       expect(heard).toHaveLength(3);
+    });
+
+    it("tells how the handler ended when the cache is gone right after it", async () => {
+      const lost = () => Promise.reject(new Error("the cache is away"));
+      const keepAnswer = spyOn(notificationService.notificationModel, "keepAnswer").mockImplementationOnce(lost);
+      const dropAnswer = spyOn(notificationService.notificationModel, "dropAnswer").mockImplementationOnce(lost);
+      expect(await post({ ticket: await ticketOf(), button: "reply", text: "Yes" })).toBe(200);
+      onAnswer = () => Promise.reject(new Err("notification.error.recipientRequired", undefined, { statusCode: 403 }));
+      expect(await post({ ticket: await ticketOf(), button: "reply", text: "Yes" })).toBe(403);
+      expect([keepAnswer.mock.calls.length, dropAnswer.mock.calls.length]).toEqual([1, 1]);
+      keepAnswer.mockRestore();
+      dropAnswer.mockRestore();
     });
 
     it("refuses once the session of the device has ended, and nobody else's", async () => {

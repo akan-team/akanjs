@@ -2,8 +2,9 @@ import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/ind
 import type {
   DeliveredNotification,
   LocalNotificationsApi,
-  LocalNotificationsEvents,
+  LocalNotificationsNativeEvents,
   NotificationEvent,
+  NotificationPress,
   PermissionState,
 } from "./index.ts";
 import { checkIds, checkScheduled, type ScheduledNotification } from "./schedule.ts";
@@ -19,15 +20,16 @@ import { NotificationTimers, systemTimers } from "./timers.ts";
 //   later one only logs the failure when its time comes.
 // - akan-native's macOS WKWebView has window.Notification, but requestPermission() never leaves "default"
 //   (checked), so macOS uses desktop.ts instead.
+// - Buttons: a browser takes them from a service worker's notification only, and none has a group.
 // - Checked in headless Chrome with the permission granted over CDP: schedule, timers, getPending,
 //   getDelivered, cancel, removeAllDelivered. close() did not fire "close" there.
 
 type Emit<T> = (data: T) => void;
 
 let emitReceived: Emit<NotificationEvent> | null = null;
-let emitAction: Emit<NotificationEvent> | null = null;
+let emitAction: Emit<NotificationPress> | null = null;
 /** Taps before anything listened (plugins.md C2). */
-const pendingActions: NotificationEvent[] = [];
+const pendingActions: NotificationPress[] = [];
 /** Notifications this page showed and that are still open. */
 const shown = new Map<number, { notification: Notification; info: DeliveredNotification }>();
 
@@ -72,9 +74,9 @@ function show(n: ScheduledNotification): void {
       window.focus();
     } catch {}
     dismiss(n.id);
-    const event = eventOf(n);
-    if (emitAction) emitAction(event);
-    else pendingActions.push(event);
+    const press = { ...eventOf(n), actionId: "tap" };
+    if (emitAction) emitAction(press);
+    else pendingActions.push(press);
   };
   emitReceived?.(eventOf(n));
 }
@@ -97,10 +99,11 @@ const timers = new NotificationTimers({
   },
 });
 
-export const web = defineWebPlugin<LocalNotificationsApi, LocalNotificationsEvents>({
+export const web = defineWebPlugin<LocalNotificationsApi, LocalNotificationsNativeEvents>({
   methods: {
     async schedule(args) {
-      const list = checkScheduled(args); // normalized by the page wrapper (schedule.ts)
+      // Normalized by the page wrapper (schedule.ts).
+      const list = checkScheduled(args).map(({ buttons, group, ...shown }) => shown);
       const N = api();
       if (!N) throw new AkanNativeError("UNSUPPORTED", "this browser has no Notification API");
       if (N.permission !== "granted")

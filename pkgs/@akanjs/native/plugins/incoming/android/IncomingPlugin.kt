@@ -2,6 +2,7 @@ package com.akanjs.plugins.incoming
 
 import android.content.Intent
 import android.util.Log
+import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
@@ -15,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPluginSpec {
     private val inbox = IncomingInbox.of(context.activity)
+    private val targets = ShareTargets.of(context.app)
     private val rules = ShareRules.of(context.activity)
     private val types = OpenedTypes.of(context.activity)
     private val served = ConcurrentHashMap<String, String>()
@@ -23,6 +25,7 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
 
     init {
         inbox.listen(changed)
+        AccountOwner.keeps(targets)
         context.activity.intent?.let(::take)
     }
 
@@ -38,7 +41,7 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
     private fun take(intent: Intent) {
         if (context.isReplay(intent)) return
         val share = try {
-            rules?.let { IncomingShare.of(intent, it) } ?: types?.let { IncomingShare.opened(intent, it) }
+            rules?.let { IncomingShare.of(intent, it, targets::picked) } ?: types?.let { IncomingShare.opened(intent, it) }
         } catch (e: RuntimeException) { // an extra of a class this app does not have
             Log.w("AkanNative", "incoming: a share is unreadable", e)
             null
@@ -58,6 +61,17 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
 
     override fun takeArrived(reply: AkanNativeReply<IncomingTakeArrivedResult>) = answer(reply) { IncomingTakeArrivedResult(count = inbox.takeArrived().toDouble()) }
 
+    override fun setTargets(args: IncomingSetTargetsArgs, reply: AkanNativeVoidReply) {
+        val refusal = if (rules == null) "native.incoming.share is not set, so the app is in no share sheet" else refusalOf(args.targets)
+        if (refusal != null) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, refusal)
+        targets.set(args.targets, { context.file(it)?.first }) { reply.resolve() }
+    }
+
+    private fun refusalOf(entries: List<IncomingTarget>): String? {
+        if (entries.any { it.id.isEmpty() } || entries.distinctBy { it.id }.size < entries.size) return "each target needs an id of its own"
+        return entries.find { it.title.isBlank() }?.let { "target ${it.id} needs a title" }
+    }
+
     private fun <T> answer(reply: AkanNativeReply<T>, work: () -> T) = inbox.onDisk {
         try {
             reply.resolve(work())
@@ -74,6 +88,7 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
         title = item.title,
         text = item.text,
         url = item.url,
+        target = item.target,
         files = item.files.map(::fileOf),
         skipped = item.skipped.map { part ->
             IncomingSkippedPart(part.name, IncomingSkipReason.from(part.reason) ?: IncomingSkipReason.UNREADABLE)

@@ -38,6 +38,8 @@ describe("WebProxyRunner", () => {
     const runner = new WebProxyRunner([DefaultProxy, { proxy: RewriteProxy, matcher: /^\/api\// }]);
 
     const staticResult = await runner.run(new Request("http://localhost/favicon.ico"));
+    const share = { method: "POST", body: new FormData() };
+    await runner.run(new Request("http://localhost/incoming/_akan/share", share));
     const apiResult = await runner.run(new Request("http://localhost/api/users"));
 
     expect(staticResult.request.url).toBe("http://localhost/favicon.ico");

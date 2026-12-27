@@ -1,12 +1,12 @@
 "use client";
 import { isPageKeyboardAvoidance, useVisualViewportFrame } from "akanjs/webkit";
-import { type CSSProperties, type RefObject, useEffect } from "react";
+import { type RefObject, useEffect } from "react";
 
 /**
  * The style that ends a surface portalled out of the page at the keys, where the iOS shell no longer pans to a focused
  * field; the field `surfaceRef` holds is brought back into view once they are up.
  */
-export const useKeyboardInset = (surfaceRef: RefObject<HTMLElement | null>): CSSProperties | null => {
+export const useKeyboardInset = (surfaceRef: RefObject<HTMLElement | null>) => {
   const { keyboardHeight } = useVisualViewportFrame();
   const inset = isPageKeyboardAvoidance() ? keyboardHeight : null;
   useEffect(() => {

@@ -9,7 +9,7 @@ export type ConnectionState = "connected" | "reconnecting" | "disconnected";
 export interface ConnectOptions {
   /** Look for the device again each time it is lost, until `disconnect`. Default false. */
   reconnect?: boolean;
-  /** Android: pair first. Elsewhere the system asks by itself when a protected value is read. Default false. */
+  /** Pair first. iOS and macOS leave it out: they ask by themselves when a protected value is read. Default false. */
   bond?: boolean;
   signal?: AbortSignal;
 }

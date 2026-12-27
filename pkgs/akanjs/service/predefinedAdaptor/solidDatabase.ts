@@ -58,7 +58,11 @@ export class SolidDatabase {
       return write();
     } catch (error) {
       if (!SqliteWriteLine.isLocked(error)) throw SqliteFailure.of(error);
+    }
+    try {
       return await this.#line.outwait(write, { askedAt, patienceMs });
+    } catch (error) {
+      throw SqliteFailure.of(error);
     }
   }
 

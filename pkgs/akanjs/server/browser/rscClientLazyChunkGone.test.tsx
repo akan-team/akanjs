@@ -205,6 +205,21 @@ describe("rscClient lazy chunk that is gone from a page with something typed on 
     expect([asked.length, reloadedAt]).toEqual([1, [`${origin}/untyped`]]);
   });
 
+  test("a chunk whose one reload brought the old build back is asked about, and loads nothing by itself", async () => {
+    const gone = chunkUrl("rolled-a1");
+    probeAnswers.set(gone, 404);
+    sessionStorage.setItem("akan.rsc.chunkReloads", JSON.stringify([`import() ${chromiumGone(gone).message}`]));
+    await navigate("/rolled");
+    answer = false;
+    await rejectImport(chromiumGone(gone));
+    expect([asked.map(({ isUnsure }) => isUnsure), reloadedAt]).toEqual([[true], []]);
+
+    answer = true;
+    await rejectImport(chromiumGone(gone));
+    act(() => asked[1]?.reload());
+    expect(reloadedAt).toEqual([`${origin}/rolled`]);
+  });
+
   test("a document a reload loaded asks whatever is typed, and never loads itself again", async () => {
     const [first, second] = [chunkUrl("again-a1"), chunkUrl("again-b1")];
     for (const url of [first, second]) probeAnswers.set(url, 404);
@@ -254,7 +269,7 @@ describe("rscClient lazy chunk the server no longer serves", () => {
     expect(reloadedAt).toEqual([`${origin}/widget#chat`]);
   });
 
-  test("a served chunk, a failed probe, a 5xx, offline, a foreign URL or none leaves the page", async () => {
+  test("a served chunk, a failed probe, a 5xx, offline, a foreign URL or none leaves the page, and says what no server answered for", async () => {
     const answered = {
       served: chunkUrl("served-a1"),
       unavailable: chunkUrl("busy-a1"),
@@ -264,8 +279,18 @@ describe("rscClient lazy chunk the server no longer serves", () => {
     probeAnswers.set(answered.unanswered, "unanswered");
     const gone = chunkUrl("quiet-a1");
     probeAnswers.set(gone, 404);
+    const told: string[] = [];
+    let asked = "";
+    globalThis.__AKAN_RSC_MOVE_UNANSWERED__ = () => void told.push(asked);
+    restorers.push(() => {
+      globalThis.__AKAN_RSC_MOVE_UNANSWERED__ = undefined;
+    });
     await navigate("/quiet");
-    for (const url of Object.values(answered)) await rejectImport(chromiumGone(url));
+    for (const url of Object.values(answered)) {
+      asked = url;
+      await rejectImport(chromiumGone(url));
+    }
+    asked = "offline";
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
     try {
       await rejectImport(chromiumGone(gone));
@@ -280,6 +305,7 @@ describe("rscClient lazy chunk the server no longer serves", () => {
     await rejectImport(chromiumGone(gone));
     expect(probedUrls()).toEqual(Object.values(answered));
     expect(reloadedAt).toEqual([]);
+    expect(told).toEqual([answered.unavailable, answered.unanswered, "offline"]);
 
     process.env.AKAN_BUNDLE_COMMAND = "build";
     await rejectImport(chromiumGone(gone));
@@ -352,7 +378,7 @@ describe("rscClient lazy chunk the server no longer serves", () => {
     }
   });
 
-  test("a document a reload loaded probes once a page navigation leaves its path, and not after a refresh", async () => {
+  test("a document a reload loaded loads again once a page navigation leaves its path, and not after a refresh", async () => {
     const gone = chunkUrl("after-reload-a1");
     probeAnswers.set(gone, 404);
     const entries = spyOn(performance, "getEntriesByType").mockImplementation(
@@ -366,12 +392,12 @@ describe("rscClient lazy chunk the server no longer serves", () => {
         await sleep(20);
       });
       await rejectImport(chromiumGone(gone));
-      expect(probedUrls()).toEqual([]);
+      expect(reloadedAt).toEqual([]);
 
       await navigate("/next");
       await rejectImport(chromiumGone(gone));
       await rejectImport(chromiumGone(chunkUrl("after-reload-b1")));
-      expect(probedUrls()).toEqual([gone]);
+      expect(probedUrls()).toEqual([gone, gone]);
       expect(reloadedAt).toEqual([`${origin}/next`]);
     } finally {
       entries.mockRestore();

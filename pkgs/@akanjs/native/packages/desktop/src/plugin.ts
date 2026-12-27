@@ -66,6 +66,11 @@ export interface DesktopContext {
    */
   readonly appLocalDataDir: string;
   /**
+   * The folder a Mac app shares with its share sheet entry (native.incoming.share), or null: a build that no team
+   * signed has no entry, nor has another system's.
+   */
+  readonly appGroupDir: string | null;
+  /**
    * The executables the app carries (desktop.bin, akanjs `bin`), or null. The host puts the folder first on
    * process.env.PATH, which node:child_process and `Bun.spawn(cmd, { env: process.env })` use; a Bun.spawn or
    * Bun.which without `env` reads the environment the app started with, so name a file here or pass the env.
@@ -125,6 +130,11 @@ export interface DesktopContext {
    */
   readonly externalSchemes: readonly string[];
   /**
+   * The servers the app is made for, as origins: the one its page calls and those of native.allowedServerOrigins,
+   * `https://*.example.com` for any one label. The one it carries is `server`.
+   */
+  readonly serverOrigins: readonly string[];
+  /**
    * Hands a launch's arguments to the "opened" listeners when they are a deep link (D6) or, in an app
    * that opens files, existing files. Windows and Linux start a new process for either;
    * single-instance passes that process's arguments and folder here. Other command lines are ignored
@@ -183,6 +193,10 @@ export type DesktopServerState = "starting" | "up" | "restarting" | "gaveUp" | "
 export interface DesktopServerStatus {
   readonly ready: Promise<boolean>;
   readonly state: DesktopServerState;
+  /** Its address on this computer, as the page gets it; null until it was started, which is after every setup. */
+  readonly url: string | null;
+  /** `url` as soon as it was started. The next run of the app may have another; null when the server cannot start. */
+  readonly startedAt: Promise<string | null>;
   /** Every later change of `state`. Returns an unsubscribe function. */
   onState(listener: (state: DesktopServerState) => void): () => void;
   /** What a migration of its server is recorded under: this run of the app, or the one it goes on from. */

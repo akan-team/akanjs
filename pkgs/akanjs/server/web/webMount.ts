@@ -1,5 +1,5 @@
 import type { AkanWebConfig } from "akanjs";
-import type { AkanRscWorkerStatus } from "akanjs/service";
+import type { AkanRscWorkerStatus, CacheAdaptor } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
 import type { DiLifecycle } from "../di/diLifecycle";
 import type { StartGuard } from "../lifecycle/startGuard";
@@ -12,6 +12,7 @@ import { RouteHosts } from "../routing/routeHosts";
 import type { AkanAppPrepared, ServerListener } from "../routing/serverListener";
 import type { WebSurfaceHold } from "../routing/webSurfaceHold";
 import { awaitsDevArtifact } from "../serverEnv";
+import type { SharedClientFiles } from "./sharedClientFiles";
 import { StoredFiles } from "./storedFiles";
 import type { WebRouter } from "./webRouter";
 
@@ -42,6 +43,7 @@ export class WebMount {
   readonly #builtinRoutes: BuiltinRoutes;
   #router: WebRouter | null = null;
   #held: HeldSurface | null = null;
+  #sharedFiles: SharedClientFiles | null = null;
 
   constructor({ owner, di, start, listener, logging, builtinRoutes }: WebMountProps) {
     this.#owner = owner;
@@ -76,9 +78,13 @@ export class WebMount {
     const storedFiles = StoredFiles.of(api.routes, (route) =>
       ApiRouter.applyGlobalPrefix(this.#owner.prefix, route, api.routeOptions?.[route]),
     );
-    return web.ssr
+    if (web.ssr || web.csr) await this.#openSharedFiles();
+    const shared = this.#sharedFiles?.start();
+    const prepared = web.ssr
       ? await this.#mountPages(api, web, storedFiles, timings)
       : await this.#mountCsrDocument(api, web, storedFiles, timings);
+    if (prepared) await shared;
+    return prepared;
   }
 
   async holdBack(api: ApiSurface, web: AkanWebConfig): Promise<AkanAppPrepared> {
@@ -115,8 +121,16 @@ export class WebMount {
   }
 
   dispose() {
+    this.#sharedFiles?.stop();
+    this.#sharedFiles = null;
     this.#router?.dispose();
     this.#router = null;
+  }
+
+  async #openSharedFiles() {
+    const { SharedClientFiles } = await import("./sharedClientFiles");
+    if (this.#start.stopHeld) return;
+    this.#sharedFiles = SharedClientFiles.of(this.#di.ofRole<CacheAdaptor>("cache"), this.#owner.logger);
   }
 
   async #mountPages(
@@ -143,7 +157,7 @@ export class WebMount {
     this.#owner.web = router.web;
     this.#di.getWebsocketAdaptor()?.onPageDrop?.((drop) => router.invalidateRouteCaches(drop));
     logger.verbose(`web on: ssr=${router.web.ssr} csr=${router.web.csr}`);
-    const { renderEnvRoutes, hmrHub } = await router.initializeRoute({ storedFiles });
+    const { renderEnvRoutes, hmrHub } = await router.initializeRoute({ storedFiles, sharedFiles: this.#sharedFiles });
     timings.set("web", performance.now() - start);
     return {
       ...api,
@@ -172,7 +186,7 @@ export class WebMount {
     logger.verbose("web on: ssr=false csr=true");
     return {
       ...apiOnly,
-      renderEnvRoutes: csrRouter.routes({ storedFiles }),
+      renderEnvRoutes: csrRouter.routes({ storedFiles, sharedFiles: this.#sharedFiles }),
       webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
     };
   }

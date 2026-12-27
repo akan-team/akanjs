@@ -86,6 +86,7 @@
     "./client/native/geolocation": "./client/native/geolocation.ts",
     "./client/native/global-shortcut": "./client/native/global-shortcut.ts",
     "./client/native/haptics": "./client/native/haptics.ts",
+    "./client/native/health": "./client/native/health.ts",
     "./client/native/http": "./client/native/http.ts",
     "./client/native/iap": "./client/native/iap.ts",
     "./client/native/incoming": "./client/native/incoming.ts",
@@ -180,6 +181,11 @@
       "import": "./server/ed25519Key.ts",
       "types": "./server/ed25519Key.ts",
       "default": "./server/ed25519Key.ts"
+    },
+    "./server/lifecycle/listenPort": {
+      "import": "./server/lifecycle/listenPort.ts",
+      "types": "./server/lifecycle/listenPort.ts",
+      "default": "./server/lifecycle/listenPort.ts"
     },
     "./server/lifecycle/portInUse": {
       "import": "./server/lifecycle/portInUse.ts",

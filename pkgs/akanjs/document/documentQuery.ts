@@ -1,5 +1,5 @@
 import { type Dayjs, dayjs } from "akanjs/base";
-import { isValidDate } from "akanjs/common";
+import { isValidDate, plainFieldsOf } from "akanjs/common";
 import { RequestValue } from "akanjs/constant";
 import { DocumentQueryError } from "./documentQueryError";
 
@@ -262,6 +262,25 @@ export const operandProblem = (path: string, op: DocumentQueryOperator, value: u
   return op === "eq" || op === "ne" || rangeOperators.has(op) ? refusalOf(path, op, [value]) : null;
 };
 
+const mongoOperators: Record<string, string> = {
+  $eq: "eq",
+  $ne: "ne",
+  $in: "oneOf",
+  $nin: "notOneOf",
+  $gt: "gt",
+  $gte: "gte",
+  $lt: "lt",
+  $lte: "lte",
+  $exists: "exists",
+  $regex: "contains",
+};
+//? Read as a value it is an object no row holds, so a filter ported from MongoDB would answer an empty list in silence.
+const mongoOperatorProblem = (path: string, value: unknown): string | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const key = Object.keys(value).find((name) => Object.hasOwn(mongoOperators, name));
+  return key ? `"${path}" is asked with ${key}, which is no operator here: use q.${mongoOperators[key]}()` : null;
+};
+
 /** @internal */
 export const fieldValueProblem = (path: string, value: unknown): string | null => {
   // From code, `{ gte: 1 }` is a condition; from a caller it would replace the condition the code put on the field.
@@ -276,7 +295,7 @@ export const fieldValueProblem = (path: string, value: unknown): string | null =
       return `q.${value.kind}() cannot be the value of "${path}"; put it beside the field's condition`;
     return `q.${value.kind}() cannot be the value of "${path}"; it combines whole conditions, as in q.${value.kind}({ ${path}: ... })`;
   }
-  return operandProblem(path, "eq", value);
+  return mongoOperatorProblem(path, value) ?? operandProblem(path, "eq", value);
 };
 
 /** @internal */
@@ -368,7 +387,8 @@ export const sanitizeJson = (value: unknown): unknown => {
     return Object.fromEntries([...value.entries()].map(([key, val]) => [key, sanitizeJson(val)]));
   if (Array.isArray(value)) return value.map(sanitizeJson).filter((item) => item !== undefined);
   if (typeof value !== "object") return value;
-  const entries = Object.entries(value as Record<string, unknown>).flatMap(([key, val]) => {
+  const isPlain = Object.getPrototypeOf(value) === Object.prototype;
+  const entries = Object.entries(isPlain ? value : plainFieldsOf(value)).flatMap(([key, val]: [string, unknown]) => {
     if (["__proto__", "constructor", "prototype"].includes(key)) {
       throw new DocumentQueryError("invalidQuery", `Unsafe JSON key: ${key}`);
     }

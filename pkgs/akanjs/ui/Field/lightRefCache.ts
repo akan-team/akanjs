@@ -7,20 +7,28 @@ interface LightRow {
   id: string;
 }
 
+interface Watch {
+  keys: Set<string>;
+  onRow: () => void;
+}
+
 // Rows a control holds but its option list lacks. Not the model's store: that singleton would overwrite the listing
 // on screen, which is also why `Data/RefPicker` keeps its rows local.
 export class LightRefCache {
+  static readonly #keptRows = 500;
   static #rows = new Map<string, LightRow | null>();
   static #inflight = new Map<string, Promise<void>>();
-  static #listeners = new Set<(refName: string, id: string) => void>();
+  static #watches = new Set<Watch>();
 
   static get<Light extends LightRow>(refName: string, id: string) {
     return (LightRefCache.#rows.get(LightRefCache.#keyOf(refName, id)) ?? null) as Light | null;
   }
-  static subscribe(listener: (refName: string, id: string) => void) {
-    LightRefCache.#listeners.add(listener);
+  /** Tells of each row read for `ids`, which all stay until the call it returns. */
+  static watch(refName: string, ids: string[], onRow: () => void) {
+    const watch = { keys: new Set(ids.map((id) => LightRefCache.#keyOf(refName, id))), onRow };
+    LightRefCache.#watches.add(watch);
     return () => {
-      LightRefCache.#listeners.delete(listener);
+      LightRefCache.#watches.delete(watch);
     };
   }
   static load(slice: SliceMeta, ids: string[]) {
@@ -59,7 +67,15 @@ export class LightRefCache {
     );
   }
   static #write(refName: string, id: string, row: LightRow | null) {
-    LightRefCache.#rows.set(LightRefCache.#keyOf(refName, id), row);
-    for (const listener of LightRefCache.#listeners) listener(refName, id);
+    const read = LightRefCache.#keyOf(refName, id);
+    LightRefCache.#rows.set(read, row);
+    for (const key of LightRefCache.#rows.keys()) {
+      if (LightRefCache.#rows.size <= LightRefCache.#keptRows) break;
+      if (!LightRefCache.#watchesOf(key).length) LightRefCache.#rows.delete(key);
+    }
+    for (const { onRow } of LightRefCache.#watchesOf(read)) onRow();
+  }
+  static #watchesOf(key: string) {
+    return [...LightRefCache.#watches].filter(({ keys }) => keys.has(key));
   }
 }

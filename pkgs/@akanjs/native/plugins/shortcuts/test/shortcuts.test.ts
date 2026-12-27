@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
@@ -78,6 +78,8 @@ const until = async (holds: () => boolean, ms = 10_000) => {
     if (Date.now() > deadline) throw new Error("timed out");
 };
 const folder = () => mkdtempSync(join(root, "data-"));
+/** From here on the list cannot be written: a folder has the name of the file it goes through. */
+const fillDisk = (data: string) => mkdirSync(join(data, "akan-native-shortcuts.json.next"));
 
 describe("the page's shortcuts", () => {
   test("a browser says it has none, and a phone gets the whole list", async () => {
@@ -187,6 +189,32 @@ describe("a chosen shortcut", () => {
     await next.call("account", "set", { account: "bo" });
     next.choose("page:chat%2042");
     expect(next.opened.at(-1)).toBeNull();
+  });
+
+  test("is gone with the account on a full disk too", async () => {
+    const data = folder();
+    const app = await start(data);
+    await app.call("account", "set", { account: "ann" });
+    await app.set([chat]);
+    fillDisk(data);
+    await app.call("account", "set", { account: null, signedOut: true });
+    await until(() => app.shown.at(-1)?.length === 2);
+    const next = await start(data);
+    next.pageLoad();
+    await until(() => next.shown.length > 0);
+    expect(next.shown.at(-1)?.map(({ id }) => id)).toEqual(["app:compose", "app:inbox"]);
+  });
+
+  test("still opens its page after a list that could not be kept", async () => {
+    const data = folder();
+    const app = await start(data);
+    await app.set([chat]);
+    const shown = app.shown.length;
+    fillDisk(data);
+    expect(await app.set([{ id: "chat 7", title: "Bo", url: "/chat/7" }])).toHaveProperty("error");
+    expect(app.shown).toHaveLength(shown);
+    app.choose("page:chat%2042");
+    expect(app.opened).toEqual(["/chat/42"]);
   });
 
   test("arrives as one argument of a start, beside nothing else", () => {

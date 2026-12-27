@@ -362,7 +362,10 @@ export const followTabAccount = (onMoved: () => void): (() => void) => {
     if ("persisted" in event ? !event.persisted : event.key !== tabsKey() || !event.newValue) return;
     //? Loaded when a tab first tells: most pages close without one.
     void import("./tabAccount")
-      .then(({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken))
+      .then(
+        ({ adoptTabAccount }) => adoptTabAccount(getEnv().appName, actingToken),
+        () => false,
+      )
       .then((moved) => moved && onMoved());
   };
   window.addEventListener("storage", hear);

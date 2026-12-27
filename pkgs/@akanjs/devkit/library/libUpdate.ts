@@ -257,7 +257,7 @@ export class LibUpdate {
       JSON.stringify(LibManifestMerge.withoutStamp(manifest)),
     );
     const listed = new Set(packagesOf(merged.merged));
-    const dropped = packagesOf(manifests.base).filter((dep) => !listed.has(dep));
+    const dropped = packagesOf(manifests.ours).filter((dep) => !listed.has(dep));
     return { manifest: merged.merged, dropped, isStampAlone: mine === next };
   }
 

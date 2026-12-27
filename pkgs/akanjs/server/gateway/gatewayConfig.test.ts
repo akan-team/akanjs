@@ -41,6 +41,50 @@ test("GatewayConfig hands its replicas one key for their own calls, new for ever
   }
 });
 
+describe("GatewayConfig ports", () => {
+  const names = ["PORT", "AKAN_WS_BASE_PORT"] as const;
+  const withEnv = <T>(env: { [key in (typeof names)[number]]?: string }, run: () => T): T => {
+    const previous = names.map((name) => [name, process.env[name]] as const);
+    try {
+      for (const name of names) delete process.env[name];
+      Object.assign(process.env, env);
+      return run();
+    } finally {
+      for (const [name, value] of previous)
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    }
+  };
+  const portsOf = (env: Parameters<typeof withEnv>[0], replica = "0,0,1") =>
+    withEnv(env, () => {
+      const config = configOf("/srv/app/runtime", replica);
+      const ws = Array.from(
+        { length: config.replica.total },
+        (_, idx) => config.childUpstreamOf(idx, config.roleOf(idx)).ws,
+      );
+      return [config.port, ...ws.map((upstream) => upstream?.port)];
+    });
+
+  test("a replica takes websockets at the port plus 10000 and its number", () => {
+    expect(portsOf({}, "0,0,2")).toEqual([8282, 18_282, 18_283]);
+    expect(portsOf({ PORT: "80" })).toEqual([80, 10_080]);
+    expect(portsOf({ PORT: "55535" })).toEqual([55_535, 65_535]);
+    expect(portsOf({ PORT: "9000", AKAN_WS_BASE_PORT: "9100" }, "1,1,1")).toEqual([9000, 9100, undefined, 9102]);
+  });
+
+  test("a replica whose port would lie past the last one there is takes any free one", () => {
+    expect(portsOf({ PORT: "55536" })).toEqual([55_536, 0]);
+    expect(portsOf({ PORT: "65535" }, "0,0,2")).toEqual([65_535, 0, 0]);
+    expect(portsOf({ PORT: "55534" }, "0,0,3")).toEqual([55_534, 65_534, 65_535, 0]);
+    expect(portsOf({ PORT: "9000", AKAN_WS_BASE_PORT: "65535" }, "0,0,2")).toEqual([9000, 65_535, 0]);
+    expect(portsOf({ PORT: "9000", AKAN_WS_BASE_PORT: "0" }, "0,0,2")).toEqual([9000, 0, 0]);
+  });
+
+  test("an empty variable sets no port", () => {
+    expect(portsOf({ PORT: "", AKAN_WS_BASE_PORT: " " })).toEqual([8282, 18_282]);
+  });
+});
+
 describe("GatewayConfig child sockets", () => {
   test("names a child's socket by a random run id, with one length for every run and replica", () => {
     const configs = Array.from({ length: 20 }, () => configOf("/srv/app/runtime", "0,0,100"));

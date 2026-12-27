@@ -1,4 +1,5 @@
 import { type CallOptions, definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
+import { drawnButtons } from "../../../packages/core/src/noticeButtons.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
 
 // Remote notifications (akanjs readiness O6-2): APNs directly on iOS (no Firebase), Firebase Cloud
@@ -127,6 +128,7 @@ export interface PushNativeApi {
   /**
    * Desktop: opens the connection the messages arrive on, once the server has stored the token, and keeps it from then
    * on, across restarts of the app and with no window open. Ends at unregister() and when the server lets the token go.
+   * NOT_ALLOWED for a server that is neither the one the app is made for nor in `native.allowedServerOrigins`.
    */
   connect(args: PushConnect): Promise<void>;
 }
@@ -173,16 +175,8 @@ const native = definePlugin<PushNativeApi, PushEvents>("push", {
   events: ["token", "received", "action", "revoked"],
 });
 
-const titleIn = (language: string, title: PushButtonTitle) =>
-  typeof title === "string"
-    ? title
-    : (title[language] ?? title[language.split("-", 1)[0] ?? ""] ?? Object.values(title)[0] ?? "");
-
 export const pushDrawnSets = (buttons: PushButtons, language: string): PushDrawnSet[] =>
-  Object.entries(buttons).map(([name, set]) => ({
-    name,
-    buttons: set.flatMap((button) => (button ? [{ ...button, title: titleIn(language, button.title) }] : [])),
-  }));
+  Object.entries(buttons).map(([name, set]) => ({ name, buttons: drawnButtons(set, language) }));
 
 export const push = Object.freeze({
   ...native,

@@ -64,7 +64,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
                 }
                 val gained = record.plan.kind == TransfersTransferKind.DOWNLOAD && record.bytes > before || record.sent > sent
                 idle = if (gained) 0 else idle + 1
-                if (record.state == TransfersTransferState.RUNNING) record.state = TransfersTransferState.WAITING
+                record.goes(TransfersTransferState.WAITING)
                 if (idle == TRIES) return true
                 SystemClock.sleep(1000L * idle)
             } finally {
@@ -128,7 +128,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
         record.bytes = if (goesOn) had else 0
         val length = response.contentLengthLong
         record.total = if (length < 0) null else record.bytes + length
-        record.state = TransfersTransferState.RUNNING
+        record.goes(TransfersTransferState.RUNNING)
         record.save()
         onDisk { FileOutputStream(part, goesOn) }.use { out -> response.inputStream.use { copy(it, out, true) } }
         val total = record.total
@@ -181,7 +181,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
         request.doOutput = true
         request.setFixedLengthStreamingMode(head.size + length + tail.size)
         record.bytes = from
-        record.state = TransfersTransferState.RUNNING
+        record.goes(TransfersTransferState.RUNNING)
         val status = try {
             request.outputStream.use { out ->
                 out.write(head)

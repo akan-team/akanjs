@@ -232,6 +232,12 @@ export interface AkanNativeDesktopConfig {
    * page may run script in a view (`evaluate`, `initScript`); `sendKey`, a page may type into one.
    */
   externalView?: { allowOrigins?: string[]; evaluate?: boolean; sendKey?: boolean };
+  /**
+   * The print plugin, for an app at a till or a label printer: `sendFile`, a page may print a PDF without a dialog
+   * (`send({ file })`); `sendRaw`, a page may send a printer the bytes of its own language, which cut the paper and open
+   * the cash drawer.
+   */
+  print?: { sendFile?: boolean; sendRaw?: boolean };
 }
 
 export interface AkanNativeDmgConfig {
@@ -265,8 +271,8 @@ export interface AkanNativeSettings {
   serverUrl?: { [env in Exclude<NativeEnv, "local">]?: string };
   /**
    * The other servers a build for each environment may switch to with `setServerOrigin`: https origins, exact or
-   * `https://*.<domain>` for any one label under it. Written into the page, so an update can change them; the server
-   * the build calls is always allowed.
+   * `https://*.<domain>` for any one label under it. Push on a desktop connects to these too. Written into the page,
+   * so an update can change them; the server the build calls is always allowed.
    */
   allowedServerOrigins?: { [env in Exclude<NativeEnv, "local">]?: string[] };
   /**
@@ -311,6 +317,12 @@ export interface AkanNativeSettings {
   /** `access: true` for an app that reaches devices on the network it is on: brings the `local-network` plugin. */
   localNetwork?: AkanNativeConfig["localNetwork"];
   /**
+   * The kinds of health data the app may ask to `read` and to `write` (iOS, Android 14 and newer), and the `page`, a
+   * route of this app, that says what it does with them: Android opens it from its permission screens. Brings the
+   * `health` plugin (`akanjs/client/native/health`). A kind the installed app does not name needs a store release.
+   */
+  health?: AkanNativeConfig["health"];
+  /**
    * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
    * manifest entries and in an Android library's manifest. Anyone who has the app can read them.
    */
@@ -324,8 +336,17 @@ export interface AkanNativeSettings {
   devtools?: boolean;
   /** Directives extend the default policy, a string replaces it (`"strict"` is the native preset), false ships none. */
   csp?: false | string | Record<string, string | string[]>;
-  /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
+  /**
+   * The URL patterns a link and `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` is every web, mail
+   * and phone link. Another app's scheme is named: `["https://*:*", "sms:*"]`.
+   */
   openUrls?: string[];
+  /**
+   * What `filesystem` may touch in the documents folder (`base: "documents"`), which on a phone is the app's own and on
+   * a computer the person's: globs below it, `["My App/**"]` for one folder and what is in it, `["**"]` for all of it.
+   * Neither reaches a name that starts with a dot unless it writes the dot. Default none.
+   */
+  documentPaths?: string[];
   /**
    * Widgets and Live Activities; Android draws home screen widgets and ongoing notifications. `kinds` the widget
    * gallery offers, drawn from what the page stores with `widget` (`akanjs/client/native/widget`), and
@@ -334,12 +355,12 @@ export interface AkanNativeSettings {
    */
   widgets?: AkanNativeConfig["widgets"];
   /**
-   * Puts the app into the system's share sheet for what `share` names (Android and iOS), and among the apps that open
-   * the files `documents` names (every platform). An item is kept on the device until the page is done with it:
+   * Puts the app into the system's share sheet for what `share` names (Android, iOS and macOS), and among the apps that
+   * open the files `documents` names (every platform). An item is kept on the device until the page is done with it:
    * `useIncoming()` (`akanjs/webkit`) lists them, and `page`, a route of this app, opens when one arrives. A web app
    * installed from the browser declares `shareTarget()` and `fileHandlers` in its web manifest. With `share` an iOS
    * device build signs the extension ("<appId>.share") with its own profile; both App IDs need the App Group
-   * (`appGroup`).
+   * (`appGroup`). A macOS build has the extension only when it is signed with an Apple certificate.
    */
   incoming?: { page: string } & NonNullable<AkanNativeConfig["incoming"]>;
   /**

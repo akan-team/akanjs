@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { AkanNativeError, type Platform } from "../../../packages/core/src/index.ts";
+import { desktopEntry } from "../../../packages/cli/src/lib/desktopentry.ts";
+import type { DesktopManifest, PluginManifest } from "../../../packages/cli/src/lib/project.ts";
+import type { Platform } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
 import {
@@ -11,24 +13,21 @@ import {
   pickDevice,
   scanDevices,
 } from "../src/index.ts";
-import { ScriptedBluetooth, ScriptedBrowser, ScriptedDevice } from "./scriptedBluetooth.ts";
-
-const RATE = "180d";
-const MEASUREMENT = "2a37";
-const BATTERY = "180f";
-const LEVEL = "2a19";
-const strap = (id = "strap") =>
-  new ScriptedDevice({
-    id,
-    name: "Strap",
-    services: {
-      [RATE]: { [MEASUREMENT]: { properties: ["notify"] }, "2a39": { properties: ["write"] } },
-      [BATTERY]: { [LEVEL]: { properties: ["read", "notify"], value: [87] } },
-      "6e400001-b5a3-f393-e0a9-e50e24dcca9e": {
-        "6e400002-b5a3-f393-e0a9-e50e24dcca9e": { properties: ["write", "writeWithoutResponse"] },
-      },
-    },
-  });
+import {
+  BATTERY,
+  failure,
+  INTO,
+  LEVEL,
+  MEASUREMENT,
+  RATE,
+  ScriptedBluetooth,
+  ScriptedBrowser,
+  type ScriptedDevice,
+  settled,
+  strap,
+  UART,
+} from "./scriptedBluetooth.ts";
+import { ScriptedMac } from "./scriptedMac.ts";
 
 let host: MockHost;
 let radio: ScriptedBluetooth;
@@ -38,6 +37,10 @@ const browserNavigator = navigator as Navigator & { bluetooth?: ScriptedBrowser 
 const app = (...devices: ScriptedDevice[]) => {
   radio = new ScriptedBluetooth(...devices);
   host = radio.install("ios");
+  return (id: string, options?: Parameters<typeof connectDevice>[1]) => connectDevice(id, options);
+};
+const mac = (...devices: ScriptedDevice[]) => {
+  host = new ScriptedMac(...devices).install();
   return (id: string, options?: Parameters<typeof connectDevice>[1]) => connectDevice(id, options);
 };
 const page = (...devices: ScriptedDevice[]) => {
@@ -53,17 +56,6 @@ const page = (...devices: ScriptedDevice[]) => {
 
 const until = (connection: BluetoothConnection, wanted: ConnectionState) =>
   new Promise<void>((resolve) => connection.onState((state) => state === wanted && resolve()));
-const settled = async () => {
-  for (let turn = 0; turn < 40; turn++) await Promise.resolve();
-};
-const failure = async (promise: Promise<unknown>) => {
-  const error = await promise.then(
-    () => null,
-    (thrown: unknown) => thrown,
-  );
-  return error instanceof AkanNativeError ? `${error.code} ${error.message}` : error;
-};
-
 afterEach(() => {
   host.uninstall();
   delete browserNavigator.bluetooth;
@@ -71,6 +63,7 @@ afterEach(() => {
 
 for (const [world, open] of [
   ["an app", app],
+  ["an app on a Mac", mac],
   ["a browser", page],
 ] as const)
   describe(`a connection in ${world}`, () => {
@@ -287,8 +280,6 @@ describe("reconnecting", () => {
 
 describe("writing", () => {
   const bytes = (length: number) => Uint8Array.from({ length }, (_, index) => index % 251);
-  const UART = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-  const INTO = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 
   test("an app hands native code the whole value in one call", async () => {
     const device = strap();
@@ -443,21 +434,22 @@ describe("the browser's own list", () => {
 describe("where it works", () => {
   const calls = ["getState", "startScan", "pickDevice", "connect"] as const;
   const supported = () => calls.filter((call) => bluetooth.isSupported(call));
-  const as = (platform: Platform, declared: { methods: string[] } | null) => {
-    const methods = Object.fromEntries((declared?.methods ?? []).map((method) => [method, () => null]));
-    host = installMockHost({ platform, plugins: declared ? { bluetooth: { methods } } : {} });
+  const declared = manifest as unknown as PluginManifest;
+  const as = (platform: Platform, native: { methods?: string[] } | null) => {
+    const methods = Object.fromEntries((native?.methods ?? []).map((method) => [method, () => null]));
+    host = installMockHost({ platform, plugins: native ? { bluetooth: { methods } } : {} });
   };
 
-  test("phones scan, Chrome has its list, and desktops, Safari and Firefox have neither yet", async () => {
+  test("phones and computers scan, Chrome has its list, and Safari and Firefox have neither", async () => {
     as("ios", manifest.ios);
     expect(supported()).toEqual(["getState", "startScan", "connect"]);
     host.uninstall();
     as("android", manifest.android);
     expect(supported()).toEqual(["getState", "startScan", "connect"]);
     host.uninstall();
-    for (const desktop of ["macos", "windows", "linux"] as const) {
-      as(desktop, manifest.desktop);
-      expect(supported()).toEqual([]);
+    for (const desktop of ["macos", "linux", "windows"] as const) {
+      as(desktop, desktopEntry(declared, desktop) as DesktopManifest);
+      expect(supported()).toEqual(["getState", "startScan", "connect"]);
       host.uninstall();
     }
     page(strap());

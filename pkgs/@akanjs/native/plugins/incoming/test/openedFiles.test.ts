@@ -16,24 +16,38 @@ const database = () => {
       try {
         asked.result = result();
         (asked.onupgradeneeded as (() => void) | undefined)?.();
-        (asked.onsuccess as () => void)();
+        (asked.onsuccess as (() => void) | undefined)?.();
       } catch (error) {
         asked.error = error;
-        (asked.onerror as () => void)();
+        (asked.onerror as (() => void) | undefined)?.();
       }
     });
     return asked;
   };
-  const store = {
-    getAll: () => request(() => [...rows.values()]),
-    delete: (id: string) => request(() => rows.delete(id)),
-    put: (row: { id: string; files: unknown[] }) =>
-      request(() => {
-        if (full && row.files.length) throw new Error("QuotaExceededError");
-        rows.set(row.id, row);
-      }),
+  /** As in a browser, a row is written when its transaction ends, and that is when a full disk is found out. */
+  const transaction = () => {
+    const written: { id: string; files: unknown[] }[] = [];
+    const deleted: string[] = [];
+    const own: { error: Error | null; oncomplete?: () => void; onabort?: () => void } = { error: null };
+    setTimeout(() => {
+      if (full && written.some(({ files }) => files.length)) {
+        own.error = new Error("QuotaExceededError");
+        own.onabort?.();
+        return;
+      }
+      for (const row of written) rows.set(row.id, row);
+      for (const id of deleted) rows.delete(id);
+      own.oncomplete?.();
+    });
+    const store = {
+      transaction: own,
+      getAll: () => request(() => [...rows.values()]),
+      delete: (id: string) => request(() => void deleted.push(id)),
+      put: (row: { id: string; files: unknown[] }) => request(() => void written.push(row)),
+    };
+    return { objectStore: () => store };
   };
-  const opened = { createObjectStore: () => store, transaction: () => ({ objectStore: () => store }) };
+  const opened = { createObjectStore: () => undefined, transaction };
   return { rows, indexedDB: { open: () => request(() => opened) }, fill: () => (full = true) };
 };
 
@@ -138,11 +152,30 @@ describe("files an installed web app is opened with", () => {
     expect(await files.list(null)).toMatchObject([{ files: [], skipped: [{ name: "big.pdf", reason: "size" }] }]);
   });
 
-  test("a browser that opens no files is asked for no database", async () => {
-    Object.assign(globals, { launchQueue: undefined, indexedDB: undefined });
+  test("a share the page's worker kept is listed beside them, in a browser that opens no files too", async () => {
+    const databases = async () => [{ name: "akan-incoming" }];
+    Object.assign(globals, { launchQueue: undefined, indexedDB: { ...db.indexedDB, databases } });
+    const share = { id: "s", kind: "share", at: Date.now(), text: "Look https://example.com/cat", skipped: [] };
+    db.rows.set("s", {
+      ...share,
+      files: [{ name: "cat.png", blob: new Blob(["png"], { type: "image/png" }) }],
+    } as never);
     const files = new OpenedFiles(() => undefined);
-    files.watch(() => null);
-    expect(await files.list(null)).toEqual([]);
-    expect(await files.done("x")).toBe(false);
+    expect(await files.claim("ann")).toBe(true);
+    expect(await files.list("ann")).toMatchObject([
+      { id: "s", kind: "share", text: "Look", url: "https://example.com/cat", files: [{ name: "cat.png", size: 3 }] },
+    ]);
+    expect(await files.done("s")).toBe(true);
+    expect(db.rows.size).toBe(0);
+  });
+
+  test("a browser that opens no files is asked for no database", async () => {
+    for (const indexedDB of [undefined, { databases: async () => [{ name: "other" }] }]) {
+      Object.assign(globals, { launchQueue: undefined, indexedDB });
+      const files = new OpenedFiles(() => undefined);
+      files.watch(() => null);
+      expect(await files.list(null)).toEqual([]);
+      expect(await files.done("x")).toBe(false);
+    }
   });
 });

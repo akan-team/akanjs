@@ -7,11 +7,13 @@ import { PostgresPool } from "./postgresPool";
 const failing = (code: string) => Object.assign(new Error(code), { code });
 
 class FakeConnections {
+  readonly told: string[] = [];
   readonly opened: { name: string; ended: boolean; close: () => void }[] = [];
 
   poolOf(size: number) {
     return new PostgresPool({
       size,
+      onTrouble: (text) => void this.told.push(text),
       open: ({ onclose = () => undefined } = {}) => {
         const connection = { name: `c${this.opened.length}`, ended: false, close: () => onclose(0) };
         this.opened.push(connection);
@@ -168,6 +170,19 @@ describe("PostgresPool", () => {
     answer.resolve();
     expect(new Set(await Promise.all(all)).size).toBe(4);
     expect([connections.opened.length, most]).toEqual([4, 100]);
+  });
+
+  test("tells once that Postgres is away, however many it refuses, and once that it is back", async () => {
+    const connections = new FakeConnections();
+    const pool = connections.poolOf(2);
+    const refused = async () => await pool.run(() => Promise.reject(failing("ECONNREFUSED"))).catch(() => undefined);
+    for (let time = 0; time < 3; time++) await refused();
+    expect(connections.told).toEqual([expect.stringMatching(/^Postgres cannot be reached: ECONNREFUSED\. /)]);
+    await Bun.sleep(260);
+    const found = statement(pool);
+    found.answer();
+    await found.done;
+    expect(connections.told.slice(1)).toEqual([expect.stringMatching(/^Postgres is reached again after 0\.\d s$/)]);
   });
 
   test("refuses everything once it has ended", async () => {

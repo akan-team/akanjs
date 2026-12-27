@@ -1,7 +1,7 @@
 {
   "type-perf": {
-    "instantiations": 915160,
-    "types": 306844,
+    "instantiations": 668295,
+    "types": 305524,
     "checkMs": 10440
   },
   "bundle-size": {
@@ -20,13 +20,13 @@
     "minimal page files (most)": 31,
     "minimal page JS (median)": 232100,
     "minimal page JS (most)": 258091,
-    "minimal page opens (median)": 1782,
+    "minimal page opens (median)": 2623,
     "minimal page opens (most)": 12247,
     "akan page files (median)": 26,
     "akan page files (most)": 34,
     "akan page JS (median)": 261772,
     "akan page JS (most)": 291158,
-    "akan page opens (median)": 1659,
-    "akan page opens (most)": 5391
+    "akan page opens (median)": 2493,
+    "akan page opens (most)": 6223
   }
 }

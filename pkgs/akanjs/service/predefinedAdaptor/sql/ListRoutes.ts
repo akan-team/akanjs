@@ -11,7 +11,7 @@ import { type Condition, type Conjunct, FilterParts, type Written } from "./Filt
 import { IndexOrder } from "./IndexOrder";
 import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
-import type { SqlFrag } from "./types";
+import type { IndexedRows, SqlFrag } from "./types";
 import { encodeSqlValue, holdsObject, inlineParams } from "./values";
 
 /** What a condition leaves of an index on its field: the rows of one value, of each of several, a stretch, or several. */
@@ -93,6 +93,19 @@ export class ListRoutes {
     const held = this.#heldOf(conjuncts);
     if (!held) return null;
     return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
+  }
+
+  /** What each index narrows a filter to, whatever its sort; the primary key alone for a filter that names ids. */
+  rowsBy(query: DocumentQuery, table: string): IndexedRows[] {
+    const byId = FilterParts.of(query).filter(
+      (part) => "path" in part && part.path === "id" && ["eq", "oneOf"].includes(part.node.op),
+    );
+    if (byId.length) {
+      const { where, params } = this.#compiler.compile(documentQueryHelper.all(...byId.map((part) => part.query)));
+      return [(columns) => ({ sql: `SELECT ${columns} FROM ${table} WHERE ${where}`, params })];
+    }
+    const { narrow = [] } = this.besides(query, new Set(), {}) ?? {};
+    return narrow.map((route) => (columns) => ListRoutes.rowsOf(route, table, columns));
   }
 
   //? One statement for each stretch: over a condition that joins them with OR, SQLite reads the whole index and Postgres

@@ -16,6 +16,7 @@ import {
   loadFonts,
   type ReactFont,
 } from "./types";
+import { VisitorMove } from "./visitorMove";
 
 beforeAll(() => {
   mock.module("akanjs/common", () => ({
@@ -109,7 +110,13 @@ describe("client pure exports and utilities", () => {
     clearRscNavigationCache();
     await navigateRsc("/next", { replace: true, scrollToTop: false });
 
-    expect(calls).toEqual(["clear", { href: "/next", options: { replace: true, scrollToTop: false } }]);
+    void VisitorMove.make(() => navigateRsc("/pressed"));
+
+    expect(calls).toEqual([
+      "clear",
+      { href: "/next", options: { replace: true, scrollToTop: false, press: null } },
+      { href: "/pressed", options: { press: expect.any(Object) } },
+    ]);
   });
 
   test("refreshRsc refetches through the rsc refresh, never the cache-restoring clear", async () => {

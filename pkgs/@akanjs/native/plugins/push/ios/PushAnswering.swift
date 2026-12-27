@@ -69,7 +69,8 @@ enum PushAnswering {
         back.categoryIdentifier = content.categoryIdentifier
         back.threadIdentifier = content.threadIdentifier
         back.sound = .default
-        return UNNotificationRequest(identifier: isReturned(id) ? id : returned + id, content: back, trigger: nil)
+        // Not named after the push: pushes of one tag share its id, and each answer that comes back has its own text.
+        return UNNotificationRequest(identifier: isReturned(id) ? id : returned + UUID().uuidString, content: back, trigger: nil)
     }
 }
 
