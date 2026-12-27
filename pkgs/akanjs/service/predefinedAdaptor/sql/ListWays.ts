@@ -38,24 +38,35 @@ export class ListWays {
   }
 
   of(keys: ListKeys): ListWay | null {
-    const kept = this.#kept.get(keys.list) ?? this.#kept.get(keys.shape);
+    const key = this.#kept.has(keys.list) ? keys.list : keys.shape;
+    const kept = this.#kept.get(key);
     if (!kept?.isSure) return null;
     kept.reads += 1;
-    if (kept.reads < ListWays.#readsPerRace) return kept.way;
-    this.forget(keys);
-    return null;
+    if (kept.reads >= ListWays.#readsPerRace) {
+      this.forget(keys);
+      return null;
+    }
+    this.#put(key, kept);
+    return kept.way;
   }
 
   keep({ list, shape }: ListKeys, way: ListWay, isOfShape: boolean) {
-    if (this.#kept.size >= ListWays.#lists) this.#kept.clear();
     const { way: before } = this.#kept.get(shape) ?? {};
     const isAgreed = before?.isWalk === way.isWalk && before.held === way.held && before.by === way.by;
-    if (isOfShape) this.#kept.set(shape, { way, reads: 0, isSure: isAgreed });
-    this.#kept.set(list, { way, reads: 0, isSure: true });
+    if (isOfShape) this.#put(shape, { way, reads: 0, isSure: isAgreed });
+    this.#put(list, { way, reads: 0, isSure: true });
   }
 
   forget({ list, shape }: ListKeys) {
     this.#kept.delete(list);
     this.#kept.delete(shape);
+  }
+
+  //? Of lists that each ask for a value of their own, as a sign-in does, most are never read again: they push out one
+  //? another, and none that is read time and again.
+  #put(key: number | bigint, kept: KeptWay) {
+    this.#kept.delete(key);
+    this.#kept.set(key, kept);
+    if (this.#kept.size > ListWays.#lists) this.#kept.delete(this.#kept.keys().next().value as number | bigint);
   }
 }
