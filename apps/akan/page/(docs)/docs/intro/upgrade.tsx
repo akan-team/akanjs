@@ -1415,6 +1415,44 @@ export default page()
       },
     ];
 
+    const noticedRows = [
+      {
+        name: l.trans({ en: "libs/util and libs/shared", ko: "libs/util과 libs/shared" }),
+        desc: l.trans({
+          en: "`akan update` calls them older. The commands it names change only the version noted in their `package.json`.",
+          ko: "`akan update`가 이전 버전이라고 알려 줍니다. 거기 나온 명령은 `package.json`에 적힌 버전만 바꿉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A default function of a field", ko: "필드의 default 함수" }),
+        desc: l.trans({
+          en: "`new<Model>()`, `reset<Model>()` and the blank form after a save run it anew. A default your app gave stays.",
+          ko: "`new<Model>()`, `reset<Model>()`, 저장 뒤의 빈 폼에서도 다시 실행됩니다. 앱이 직접 준 기본값은 그대로입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Model.New and Load.Edit", ko: "Model.New와 Load.Edit" }),
+        desc: l.trans({
+          en: "They ran such a function anew already, but not for a date. Now a date is of the moment the form opens too.",
+          ko: "이 둘은 전에도 다시 실행했지만 날짜만은 예외였습니다. 이제 날짜도 폼을 여는 순간의 값입니다.",
+        }),
+      },
+      {
+        name: "AKAN_QUERY_PLAN_IGNORE",
+        desc: l.trans({
+          en: "`updateOne` sends another statement: take the new fingerprint of its entry from the `QueryPlan` warning.",
+          ko: "`updateOne`이 보내는 문이 바뀌었습니다. 적어 둔 항목은 `QueryPlan` 경고에 나온 새 fingerprint로 바꿉니다.",
+        }),
+      },
+      {
+        name: "no-clock-in-store-state",
+        desc: l.trans({
+          en: "A new lint warning. The four of `summary.store.ts` in `libs/shared` are ours to mend: leave them.",
+          ko: "새 린트 경고입니다. `libs/shared`의 `summary.store.ts`에서 나오는 네 개는 저희가 고칠 것이니 그대로 두세요.",
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1453,9 +1491,30 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.",
-                ko: "4.0은 툴체인을 Bun 1.5로 옮깁니다. lint와 포맷을 Bun이 맡고 Biome은 빠집니다. 이전 릴리스에서 deprecated된 이름도 지워집니다. 이 페이지를 위에서부터 따라가면 되고, 대부분은 명령 두 개로 끝납니다.",
+                en: "4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Coming from 3.5, follow this page from top to bottom; most of the work is two commands.",
+                ko: "4.0은 툴체인을 Bun 1.5로 옮깁니다. lint와 포맷을 Bun이 맡고 Biome은 빠집니다. 이전 릴리스에서 deprecated된 이름도 지워집니다. 3.5에서 올린다면 이 페이지를 위에서부터 따라가면 되고, 대부분은 명령 두 개로 끝납니다.",
               })}
+            </div>
+            <div>
+              {l.trans({
+                en: "Already on 4.0? Go to the section of your version, run its commands once, and take in what the sections after it list:",
+                ko: "이미 4.0을 쓰고 있다면 지금 버전의 절로 가세요. 명령은 그 절의 것을 한 번만 실행하고, 뒤에 이어지는 절의 목록까지 확인합니다:",
+              })}{" "}
+              <Link href="#from-4-0-0" className="text-primary">
+                4.0.0
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-1" className="text-primary">
+                4.0.1
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-2" className="text-primary">
+                4.0.2
+              </Link>
+              {" · "}
+              <Link href="#from-4-0-3" className="text-primary">
+                4.0.3
+              </Link>
             </div>
             <Docs.IntroTable
               type={l.trans({ en: "Change", ko: "바뀐 것" })}
@@ -2095,6 +2154,45 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "Meanwhile", ko: "그동안" })}
               items={besideRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-3" title={l.trans({ en: "From 4.0.3 To 4.0.4", ko: "4.0.3에서 4.0.4로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.3 To 4.0.4", ko: "4.0.3에서 4.0.4로" })}</Docs.Title>
+          <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.4"
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Nothing in your code has to change, and `libs/util` and `libs/shared` are those of 4.0.3. Servers of both versions can run over one database and one Redis. Installed phone apps take 4.0.4 as a web update.",
+                ko: "코드는 고칠 것이 없고, `libs/util`과 `libs/shared`도 4.0.3 그대로입니다. 두 버전의 서버가 데이터베이스 하나와 Redis 하나를 함께 써도 됩니다. 이미 설치된 폰 앱은 4.0.4를 웹 업데이트로 받습니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "To go back to 4.0.3, `git revert` the commit of the update, run `bun install` and build again.",
+                ko: "4.0.3으로 되돌리려면 업데이트 커밋을 `git revert`하고, `bun install`을 실행한 뒤 다시 빌드합니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "On SQLite, lists that ask for one value and for an empty field get quick about a minute after the start, if the field of the value has an index. Without one they stay as slow as they were, and in local dev the `QueryPlan` warning names the index to add.",
+                ko: "SQLite에서 값 하나와 빈 필드를 함께 찾는 목록은 시작하고 1분쯤 뒤에 빨라집니다. 단, 값을 찾는 필드에 인덱스가 있어야 합니다. 없으면 전과 똑같이 느리고, 로컬 개발에서 `QueryPlan` 경고가 추가할 인덱스를 알려 줍니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What you may notice", ko: "달라 보일 수 있는 점" })}
+              items={noticedRows}
             />
           </Docs.Description>
         </Scroll.Slide>

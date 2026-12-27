@@ -229,7 +229,7 @@ export default page()
         label: l.trans({ en: "Current stage", ko: "현재 단계" }),
         value: l.trans({ en: "v3 · Agentic framework", ko: "v3 · 에이전틱 프레임워크" }),
       },
-      { label: l.trans({ en: "Release", ko: "릴리즈" }), value: "akanjs 4.0.3" },
+      { label: l.trans({ en: "Release", ko: "릴리즈" }), value: "akanjs 4.0.4" },
       { label: `${nextEpic.code} · ${l.trans(nextEpic.short)}`, value: progress },
       {
         label: l.trans({ en: "Stages ahead", ko: "남은 단계" }),
@@ -408,6 +408,9 @@ export default page()
             </Link>
             <Link href="/blog/v4-0-3release" className="font-bold text-primary hover:underline">
               {l.trans({ en: "Read what changed in 4.0.3", ko: "4.0.3에서 바뀐 것 읽기" })}
+            </Link>
+            <Link href="/blog/v4-0-4release" className="font-bold text-primary hover:underline">
+              {l.trans({ en: "Read what changed in 4.0.4", ko: "4.0.4에서 바뀐 것 읽기" })}
             </Link>
           </p>
         </section>
