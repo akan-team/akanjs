@@ -24,6 +24,9 @@ export const DevModeToggle = () => {
   );
 };
 
+const keptSeconds = 60 * 60 * 24 * 365;
+const keepTheme = (theme: string) => setCookie("theme", theme, { maxAge: keptSeconds });
+
 export interface ThemeToggleProps {
   themes?: string[];
 }
@@ -36,13 +39,15 @@ export const ThemeToggle = ({ themes }: ThemeToggleProps) => {
     .arg("theme", String)
     .exec((theme) => {
       document.documentElement.setAttribute("data-theme", theme);
-      setCookie("theme", theme);
+      keepTheme(theme);
       st.do.setTheme(theme);
     });
   useLayoutEffect(() => {
     if (!themes) return;
     const cookieTheme = getCookie("theme");
     const documentTheme = document.documentElement.getAttribute("data-theme");
+    //? Safari ends a cookie a script wrote seven days after the write, whatever age it names.
+    if (cookieTheme && themes.includes(cookieTheme)) keepTheme(cookieTheme);
     // Cookie outranks the live attribute: a cached RSC tree can restore a stale data-theme on <html>.
     const next =
       cookieTheme && themes.includes(cookieTheme)

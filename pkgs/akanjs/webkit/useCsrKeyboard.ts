@@ -1,6 +1,7 @@
 "use client";
 import { debugFrame, type KeyboardFrameState } from "akanjs/client";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { KeyboardPan } from "./KeyboardPan";
 import type { CsrLocationState } from "./useCsrLocationState";
 import type { CsrRefs } from "./useCsrRefs";
 import {
@@ -150,6 +151,11 @@ export const useCsrKeyboard = ({
   ]);
   useKeyboardRoot(keyboardFrame);
   useRevealCoveredField(pageContentRef, keyboardFrame);
+  const isInBrowser = platformProfile === "web" || platformProfile === "mobileWeb";
+  useEffect(
+    () => (isInBrowser ? new KeyboardPan(() => pageContentRef.current).watch() : undefined),
+    [isInBrowser, pageContentRef],
+  );
   useFrameRuntimeResync({ updateViewport });
   return { platformProfile, accessoryHeight, shouldAnchorContentBottom, keyboardFrame, keyboardLayout };
 };

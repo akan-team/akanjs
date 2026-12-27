@@ -16,7 +16,7 @@ export const JellyThemeToggle = ({ className }: JellyThemeToggleProps) => {
     .arg("theme", String)
     .exec((next) => {
       document.documentElement.setAttribute("data-theme", next);
-      setCookie("theme", next);
+      setCookie("theme", next, { maxAge: 60 * 60 * 24 * 365 });
       st.do.setTheme(next);
     });
   const isDark = theme === "dark";

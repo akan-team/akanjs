@@ -73,7 +73,8 @@ export const CsrLink = ({
   const { hash, href: path } = getPathInfo(href, lang, prefix ?? "");
   const [isExternal, isFragment] = [Href.isExternal(href), href.startsWith("#")];
   //? The document of a CSR app has a `<base>`, against which a fragment alone would name the app's first page.
-  const address = CsrRuntimeParams.carry(isFragment ? `${pathname}${href}` : path);
+  const query = typeof window === "undefined" ? "" : csrLocation.search;
+  const address = CsrRuntimeParams.carry(isFragment ? `${pathname}${query}${href}` : path);
   //? A shell and an MCP host's view have no other tab. There a web view would lift or preview a real link on a long
   //? press, and WebKit's stops at one on Tab only where a person set it to.
   const hasTabs = !isNativeShell() && !isMcpView();
@@ -98,7 +99,7 @@ export const CsrLink = ({
       {...LinkPress.of(props, (event) => {
         if (hasTabs && isForAnotherTab(event)) return;
         event.preventDefault();
-        const url = isFragment ? `${csrLocation.pathname}#${hash}` : href;
+        const url = isFragment ? `${csrLocation.pathname}${csrLocation.search}#${hash}` : href;
         if (isExternal) {
           const target = Href.toExternalUrl(href, document.baseURI);
           void openExternalUrl(target).catch((error: unknown) => {

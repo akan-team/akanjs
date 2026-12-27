@@ -154,6 +154,10 @@ body {
   input[data-date-placeholder]:not(:focus)::-webkit-datetime-edit {
     display: none;
   }
+  /* A phone's name for the same part, which fills the field and leaves the words no width. */
+  input[data-date-placeholder]:not(:focus)::-webkit-date-and-time-value {
+    display: none;
+  }
 }
 
 /* An installed web app's document does not rubber-band; in a browser tab the page keeps the browser's own feel. */

@@ -1,6 +1,6 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { msg, usePage } from "akanjs/client";
+import { cn, msg, usePage } from "akanjs/client";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useRef } from "react";
 import { isUnsetDate } from "../base/isUnsetDate";
 import { askDate } from "../store/askedDates";
@@ -132,7 +132,8 @@ export const NativeDateInput = ({
       id={id}
       name={name}
       autoComplete={autoComplete}
-      className={className}
+      //? iOS draws its own look with a box of its own (`content-box`), wider than its place by the padding.
+      className={cn("appearance-none", className)}
       type={type}
       value={typed ?? held}
       data-date-placeholder={

@@ -16,11 +16,19 @@ export interface BrowserViewOptions {
   console?: (type: string, ...args: unknown[]) => void;
 }
 
-/** The browser a suite is run in: Chrome, or Firefox where `AKAN_BROWSER` says so. */
-export const browserName: "chrome" | "firefox" = process.env.AKAN_BROWSER === "firefox" ? "firefox" : "chrome";
+type BrowserName = "chrome" | "firefox" | "webkit";
+
+/** The browser a suite is run in: Chrome, or what `AKAN_BROWSER` names. WebKit is there on a Mac only, without `cdp`. */
+export const browserName: BrowserName =
+  process.env.AKAN_BROWSER === "firefox" || process.env.AKAN_BROWSER === "webkit" ? process.env.AKAN_BROWSER : "chrome";
 
 export const openBrowser = (options: BrowserViewOptions): BrowserView => {
   if (browserName === "firefox") return new FirefoxView(options);
   const { argv, console, width, height } = options;
+  if (browserName === "webkit") {
+    //? WebKit has no pretended camera: a suite that asks for one would put a real permission dialog on the Mac's screen.
+    if (argv) throw new Error("this suite needs settings that Bun.WebView gives to Chrome only");
+    return new Bun.WebView({ backend: "webkit", width, height, console });
+  }
   return new Bun.WebView({ backend: argv ? { type: "chrome", argv } : "chrome", width, height, console });
 };

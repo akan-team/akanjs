@@ -57,6 +57,32 @@ describe("ThemeToggle agent surface", () => {
     unmount();
   });
 
+  test("keeps the choice for a year, written anew on each page it is drawn on", async () => {
+    const written: string[] = [];
+    Object.defineProperty(document, "cookie", {
+      get: () => written.at(-1)?.split(";")[0] ?? "",
+      set: (line: string) => void written.push(line),
+      configurable: true,
+    });
+    const themes = ["light", "dark"];
+    try {
+      const first = mount(<ThemeToggle themes={themes} />);
+      expect(written).toEqual([]);
+      await act(async () => {
+        await lib.AgenticSurface.shared.call("applyTheme", { theme: "dark" });
+      });
+      first.unmount();
+      mount(<ThemeToggle themes={themes} />).unmount();
+      const lines = written.map((line) => line.split("; ").slice(0, 3));
+      expect(lines).toEqual([
+        ["theme=dark", "path=/", "Max-Age=31536000"],
+        ["theme=dark", "path=/", "Max-Age=31536000"],
+      ]);
+    } finally {
+      Reflect.deleteProperty(document, "cookie");
+    }
+  });
+
   test("follows the layout theme the client applies after a stale first-paint attribute", () => {
     //? One array for every render, as a server parent's props are: a fresh literal would re-run the toggle's effect.
     const themes = ["light", "dark"];
