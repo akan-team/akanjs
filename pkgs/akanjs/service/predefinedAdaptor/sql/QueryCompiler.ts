@@ -169,10 +169,10 @@ export class QueryCompiler {
         const found = this.#searchRows(query, ctx.root);
         // Blank input matches nothing: an unscoped fallthrough would turn a search endpoint into a full listing.
         if (!found) return { sql: "0 = 1", params: [] };
-        // Only the first gives the order. SQLite would join a second by asking the index again for every row.
+        // Only the first gives the order.
         if (ctx.joins.length)
           return {
-            sql: `${quoteIdent(this.ref)}."id" IN (SELECT "rid" FROM ${found.every ?? found.sql} "__s")`,
+            sql: `${quoteIdent(this.ref)}."id" IN (SELECT "rid" FROM ${found.sql} "__s")`,
             params: found.params,
           };
         ctx.joins.push(this.#searchJoin(found));
@@ -241,7 +241,7 @@ export class QueryCompiler {
 
   // Only `rid`/`score` are exposed: `search_doc`'s own `title` would be ambiguous against a model's, and `rid` keeps
   // the outer `"id"` unambiguous so the base table stays un-aliased.
-  #searchJoin({ sql, params, hits }: SearchFound): SearchJoin {
+  #searchJoin({ sql, params, within, hits }: SearchFound): SearchJoin {
     const alias = "__s0";
     const joined = (found: string) => `JOIN ${found} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`;
     const newest = hits?.newest;
@@ -252,7 +252,18 @@ export class QueryCompiler {
         return { ...found, sql: joined(found.sql) };
       },
     };
-    return { alias, sql: joined(sql), params, hits: hits && { ...hits, newest: paged } };
+    return {
+      alias,
+      sql: joined(sql),
+      params,
+      within:
+        within &&
+        ((indexed) => {
+          const found = within(indexed);
+          return { ...found, sql: joined(found.sql) };
+        }),
+      hits: hits && { ...hits, newest: paged },
+    };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {

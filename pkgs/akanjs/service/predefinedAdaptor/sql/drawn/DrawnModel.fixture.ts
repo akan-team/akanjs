@@ -45,6 +45,7 @@ export class DrawnModel {
   static #built = 0;
   readonly refName = `drawn${process.pid}x${DrawnModel.#built++}`;
   readonly #case: DrawnCase;
+  #declared: { constant: ConstantModel; database: DatabaseModel } | null = null;
 
   /** Those the light model answers a list with: one with a relation in it is never written straight from the rows. */
   readonly light: string[];
@@ -160,7 +161,8 @@ export class DrawnModel {
   }
 
   async open(driver: SqlDriver) {
-    const { constant, database } = this.#declare();
+    this.#declared ??= this.#declare();
+    const { constant, database } = this.#declared;
     const schema = modelSchemaOf(constant, database);
     const store = new SqlDocumentStore(driver.database, constant, database, schema, driver.dialect);
     await store.ensure();

@@ -434,6 +434,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * `listen:<event>` leaves out the grant of an event only desktops have.
    * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
@@ -577,8 +578,9 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const [desktopProblem] = desktopEntryProblems(manifest);
     if (desktopProblem) throw new CliError(`plugin ${spec}: ${desktopProblem}`);
     const { methods, optional = [] } = manifest;
-    if (!Array.isArray(optional) || !optional.every((name) => methods.includes(name)))
-      throw new CliError(`plugin ${spec}: optional must list methods of the plugin`);
+    const members = [...methods, ...(manifest.events ?? []).map((event) => `listen:${event}`)];
+    if (!Array.isArray(optional) || !optional.every((name) => members.includes(name)))
+      throw new CliError(`plugin ${spec}: optional must list methods of the plugin, or listen:<event>`);
     const windowed = typeof manifest.windowless === "object" ? manifest.windowless?.except : [];
     if (!Array.isArray(windowed) || !windowed.every((name) => methods.includes(name)))
       throw new CliError(`plugin ${spec}: windowless.except must list methods of the plugin`);

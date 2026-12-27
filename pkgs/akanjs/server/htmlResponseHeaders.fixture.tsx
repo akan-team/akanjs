@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { type ReactNode, Suspense } from "react";
+import { Int } from "../base";
 import { page } from "../client/route/routeBuilders";
 import { router } from "../client/router";
 import { scriptHashes, scriptNonce } from "../client/scriptPolicy";
@@ -15,8 +16,8 @@ export const manyDeclaredHashes = Array.from(
 );
 export const boundaryCount = 34;
 
-const Late = async ({ index }: { index: number }) => {
-  await Bun.sleep(150);
+const Late = async ({ index, wait }: { index: number; wait: number }) => {
+  await Bun.sleep(wait);
   return <b>late {index}</b>;
 };
 
@@ -64,15 +65,17 @@ export const pages: PagesContext = {
       .render(() => <p>declares many</p>),
   }),
   "./boundaries/_index.tsx": async () => ({
-    default: page().render(() => (
-      <div>
-        {Array.from({ length: boundaryCount }, (_, index) => (
-          <Suspense key={index} fallback={<i>waiting</i>}>
-            <Late index={index} />
-          </Suspense>
-        ))}
-      </div>
-    )),
+    default: page()
+      .search("wait", Int)
+      .render(({ wait }) => (
+        <div>
+          {Array.from({ length: boundaryCount }, (_, index) => (
+            <Suspense key={index} fallback={<i>waiting</i>}>
+              <Late index={index} wait={wait ?? 150} />
+            </Suspense>
+          ))}
+        </div>
+      )),
   }),
   "./late/_index.tsx": async () => ({
     default: page()

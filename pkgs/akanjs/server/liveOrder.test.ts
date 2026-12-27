@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { type BackendEnv, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
-import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
+import { by, type DatabaseCls, DatabaseRegistry, type DocumentSchema, from, into } from "akanjs/document";
 import { type DatabaseService, serve, ServiceModel } from "akanjs/service";
 import { endpoint } from "../signal/endpoint";
 import { Public } from "../signal/guards";
@@ -40,7 +40,14 @@ const jobConstant = ConstantRegistry.buildModel("job", JobInput, JobObject, JobF
 });
 class JobFilter extends from(JobFull, () => ({ query: {}, sort: {} })) {}
 class JobDoc extends by(JobFull) {}
-class JobModel extends into(JobDoc, JobFilter, jobConstant, () => ({})) {}
+let hooking: (job: Job) => Promise<unknown> = async () => undefined;
+class JobModel extends into(JobDoc, JobFilter, jobConstant, () => ({})) {
+  static override _onSchema(schema: DocumentSchema) {
+    schema.post<Job>("update", async function () {
+      await hooking(this);
+    });
+  }
+}
 const jobDatabase = DatabaseRegistry.buildModel(
   "job",
   JobInput as unknown as DatabaseCls<InstanceType<typeof JobInput>>,
@@ -164,6 +171,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   resolving = async () => undefined;
+  hooking = async () => undefined;
   ran = [];
 });
 
@@ -198,6 +206,33 @@ describe("the events of a live list", () => {
     await settled(() => page.told().length === 3);
     expect(eventsOf(page.told(), job.id)).toEqual([
       ["enter", 0],
+      ["update", 1],
+      ["update", 2],
+    ]);
+    page.socket.close();
+  });
+
+  test("one row's end at what is stored, though a slow hook has an earlier write told last", async () => {
+    const page = await openSocket();
+    await page.say("jobLiveInPublic", [], true);
+    const job = await service.createJob({ title: "hooked", progress: 0 });
+    const held = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    hooking = async ({ progress }) => {
+      if (progress !== 1) return;
+      reached.resolve();
+      await held.promise;
+    };
+    const slow = service.updateJob(job.id, { title: "hooked", progress: 1 });
+    await reached.promise;
+    await service.updateJob(job.id, { title: "hooked", progress: 2 });
+    await settled(() => page.told().length === 2);
+    held.resolve();
+    await slow;
+    await settled(() => page.told().length === 4);
+    expect(eventsOf(page.told(), job.id)).toEqual([
+      ["enter", 0],
+      ["update", 2],
       ["update", 1],
       ["update", 2],
     ]);

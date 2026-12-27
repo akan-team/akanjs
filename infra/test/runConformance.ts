@@ -22,8 +22,9 @@ interface SuiteResult {
  *   bun run testConformance --given           framework suites on the backends AKAN_TEST_* already names, as CI does
  *   bun run testConformance --coverage        also write what each file's process ran under local/coverage
  *
- * `drawnDatabase.conformance.test.ts` compares the database layer with a model of it on random input, a fixed part here.
- * `AKAN_TEST_SEEDS=1-5000` in front of a `bun test` of that file runs more of it, and `AKAN_TEST_SEEDS=17` one case.
+ * `drawnDatabase.conformance.test.ts` compares the database layer with a model of it on random input, a fixed part here;
+ * `severalWriters.conformance.test.ts` lets random writers meet on two servers. `AKAN_TEST_SEEDS=1-5000` in front of a
+ * `bun test` of either file runs more of it, and `AKAN_TEST_SEEDS=17` one case.
  *
  * Exits non-zero when a framework suite fails, or when a lib suite fails a test in multiple or cluster mode that it
  * passes in single mode — the lib suites run in single mode first as the baseline, so a failure the checkout has in
