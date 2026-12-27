@@ -221,6 +221,7 @@ function hostBuiltins(host: {
   dispatcher: () => Dispatcher;
 }): NonNullable<HostServices["builtins"]> {
   const { acl, boot, shell, counters, windows, nativeListeners, served, ends } = host;
+  let crash: Timer | undefined;
   return {
     // Page console forwarding (dev builds, WV-3): print, do not dispatch.
     //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
@@ -251,13 +252,17 @@ function hostBuiltins(host: {
         return;
       }
       if (req.method === "crash" && boot.dev) {
-        // Dev builds: ends this window's web content process (N2); the shell loads the page again.
-        setTimeout(
+        // Dev builds: ends this window's web content process (N2); the shell loads the page again. `after` ms, which a
+        // later call puts off and null takes back, so that the self-test also gets past a page that stands still.
+        const { after = 100 } = (req.args as { after?: number | null } | undefined) ?? {};
+        clearTimeout(crash);
+        if (after === null) return;
+        crash = setTimeout(
           () =>
             void shell("webview.crashForTest", { window }).catch((e: unknown) => {
               counters.crashRefused = String(e);
             }),
-          100,
+          after,
         );
         return;
       }
