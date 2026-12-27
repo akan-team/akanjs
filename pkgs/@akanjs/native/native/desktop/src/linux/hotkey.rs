@@ -132,14 +132,13 @@ fn ensure_filter(display: &gdk::Display) {
   unsafe { gdk::ffi::gdk_window_add_filter(root.to_glib_none().0, Some(filter), std::ptr::null_mut()) };
 }
 
-fn combo(text: &str, xdisplay: *mut XDisplay) -> Result<(accelerator::Accelerator, (c_uint, c_uint)), String> {
-  let accel = accelerator::parse(text)?;
+fn combo(accel: &accelerator::Accelerator, text: &str, xdisplay: *mut XDisplay) -> Result<(c_uint, c_uint), String> {
   let keysym = accel.keysym().ok_or_else(|| format!("{text} has no key on Linux"))?;
   let code = unsafe { XKeysymToKeycode(xdisplay, keysym as c_ulong) };
   if code == 0 {
     return Err(format!("{text}: the keyboard layout has no such key"));
   }
-  Ok((accel.clone(), (code as c_uint, accel.x11_modifiers())))
+  Ok((code as c_uint, accel.x11_modifiers()))
 }
 
 fn grab(display: &gdk::Display, xdisplay: *mut XDisplay, (code, mods): (c_uint, c_uint), on: bool) -> c_int {
@@ -162,7 +161,8 @@ fn grab(display: &gdk::Display, xdisplay: *mut XDisplay, (code, mods): (c_uint, 
 /// Registers a shortcut; one this app already has succeeds. Returns the canonical spelling.
 fn register(text: &str) -> Result<String, String> {
   let (display, xdisplay) = x11()?;
-  let (accel, combo) = combo(text, xdisplay)?;
+  let accel = accelerator::parse_global(text)?;
+  let combo = combo(&accel, text, xdisplay)?;
   if HOTKEYS.with(|h| h.borrow().iter().any(|e| e.combo == combo)) {
     return Ok(accel.canonical());
   }
@@ -180,7 +180,7 @@ fn register(text: &str) -> Result<String, String> {
 
 fn unregister(text: &str) -> Result<bool, String> {
   let (display, xdisplay) = x11()?;
-  let (_, combo) = combo(text, xdisplay)?;
+  let combo = combo(&accelerator::parse(text)?, text, xdisplay)?;
   let removed = HOTKEYS.with(|h| {
     let mut hotkeys = h.borrow_mut();
     let index = hotkeys.iter().position(|e| e.combo == combo)?;
@@ -206,7 +206,7 @@ fn unregister_all() -> Result<(), String> {
 
 fn is_registered(text: &str) -> Result<bool, String> {
   let (_, xdisplay) = x11()?;
-  let (_, combo) = combo(text, xdisplay)?;
+  let combo = combo(&accelerator::parse(text)?, text, xdisplay)?;
   Ok(HOTKEYS.with(|h| h.borrow().iter().any(|e| e.combo == combo)))
 }
 

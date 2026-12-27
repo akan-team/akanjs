@@ -38,16 +38,15 @@ pub fn pressed(id: i32) {
   }
 }
 
-fn combo(text: &str) -> Result<(accelerator::Accelerator, (u32, u32)), String> {
-  let accel = accelerator::parse(text)?;
+fn combo(accel: &accelerator::Accelerator, text: &str) -> Result<(u32, u32), String> {
   let vk = accel.win_vk().ok_or_else(|| format!("{text} has no key on Windows"))?;
-  let mods = accel.win_hotkey_modifiers();
-  Ok((accel, (mods, vk as u32)))
+  Ok((accel.win_hotkey_modifiers(), vk as u32))
 }
 
 /// Registers a shortcut; one this app already has succeeds. Returns the canonical spelling.
 fn register(text: &str) -> Result<String, String> {
-  let (accel, combo) = combo(text)?;
+  let accel = accelerator::parse_global(text)?;
+  let combo = combo(&accel, text)?;
   if HOTKEYS.with(|h| h.borrow().iter().any(|e| e.combo == combo)) {
     return Ok(accel.canonical());
   }
@@ -70,7 +69,7 @@ fn release(entry: &Entry) {
 }
 
 fn unregister(text: &str) -> Result<bool, String> {
-  let (_, combo) = combo(text)?;
+  let combo = combo(&accelerator::parse(text)?, text)?;
   let removed = HOTKEYS.with(|h| {
     let mut hotkeys = h.borrow_mut();
     let index = hotkeys.iter().position(|e| e.combo == combo)?;
@@ -83,7 +82,7 @@ fn unregister(text: &str) -> Result<bool, String> {
 }
 
 fn is_registered(text: &str) -> Result<bool, String> {
-  let (_, combo) = combo(text)?;
+  let combo = combo(&accelerator::parse(text)?, text)?;
   Ok(HOTKEYS.with(|h| h.borrow().iter().any(|e| e.combo == combo)))
 }
 

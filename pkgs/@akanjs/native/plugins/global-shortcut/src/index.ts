@@ -7,7 +7,8 @@ import { definePlugin } from "../../../packages/core/src/index.ts";
  * - Accelerators: modifiers plus one key joined by "+", e.g. "CmdOrCtrl+Shift+K", "Alt+F12".
  *   Modifiers: Cmd, Ctrl, CmdOrCtrl (Command on macOS), Alt/Option, Shift. Keys: A–Z, 0–9,
  *   F1–F20, punctuation, Space, Tab, Enter, Escape, Backspace, Delete, arrows, Home, End,
- *   PageUp, PageDown, Num0–Num9.
+ *   PageUp, PageDown, Num0–Num9. F1–F20 work alone or with Shift; any other key needs Cmd, Ctrl
+ *   or Alt beside it, and register() rejects INVALID_ARGS without.
  * - macOS: Carbon hot keys, no permission needed. Keys are positions on the US layout. A
  *   combination another app registered fails with an error; a system shortcut (Cmd+Space,
  *   Cmd+Tab) may register and never fire.
