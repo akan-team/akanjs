@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { tempRoots } from "@akanjs/devkit/test/testHelpers";
@@ -25,7 +25,8 @@ interface WorkflowJob {
 }
 interface Workflow {
   on: {
-    push?: { branches?: string[] };
+    push?: { branches?: string[]; paths?: string[] };
+    pull_request?: { paths?: string[] } | null;
     workflow_dispatch?: { inputs?: Record<string, { type?: string; default?: unknown }> };
   };
   concurrency?: { group?: string; "cancel-in-progress"?: boolean };
@@ -65,7 +66,7 @@ const hasShellTools = process.platform !== "win32" && ["bash", "jq", "tar"].ever
 const track = tempRoots();
 const tempDir = async () => track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-release-workflow-")) }).root;
 
-describe("workflow actions", () => {
+describe("every workflow", () => {
   test("every action is pinned to a commit, in every workflow and composite action", async () => {
     const files = [
       ...(await Array.fromAsync(new Bun.Glob("*.{yml,yaml}").scan({ cwd: workflowsDir, absolute: true }))),
@@ -80,6 +81,21 @@ describe("workflow actions", () => {
         if (!used?.startsWith("./") && !/@[0-9a-f]{40}$/.test(used ?? ""))
           unpinned.push(`${path.basename(file)}: ${used}`);
     expect(unpinned).toEqual([]);
+  });
+
+  test("a workflow that waits for a change of some paths names ones that are there", async () => {
+    const watched: string[] = [];
+    const missing: string[] = [];
+    for await (const file of new Bun.Glob("*.{yml,yaml}").scan({ cwd: workflowsDir, absolute: true })) {
+      const { on } = await readYaml<Workflow>(file);
+      for (const pattern of [...(on.push?.paths ?? []), ...(on.pull_request?.paths ?? [])]) {
+        watched.push(pattern);
+        const found = await stat(path.join(repoRoot, pattern.replace(/\/\*\*$/, ""))).catch(() => null);
+        if (!found) missing.push(`${path.basename(file)}: ${pattern}`);
+      }
+    }
+    expect(watched).toContain("pkgs/akanjs/service/predefinedAdaptor/sql/**");
+    expect(missing).toEqual([]);
   });
 });
 
