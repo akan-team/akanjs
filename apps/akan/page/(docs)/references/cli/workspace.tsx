@@ -236,6 +236,14 @@ export default page()
         }),
       },
       {
+        name: "akan.query.list-equal",
+        href: "/cheatsheet/performance/query",
+        desc: l.trans({
+          en: "A warning where a filter of a changed file compares an array field with one value, with the condition to write.",
+          ko: "바꾼 파일의 필터가 배열 field를 값 하나와 비교하면 경고하고, 대신 쓸 조건을 알려 줍니다.",
+        }),
+      },
+      {
         name: "akan.endpoint.old-build",
         desc: l.trans({
           en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",
