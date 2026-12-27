@@ -1259,8 +1259,8 @@ export default page()
       {
         name: l.trans({ en: "Dates in a value built with its class", ko: "클래스로 만든 값 객체의 날짜" }),
         desc: l.trans({
-          en: "`new cnst.Span({ from })` was stored as `-1`. It is right now: find old rows by `dayjs(-1)` and enter the date again.",
-          ko: "`new cnst.Span({ from })`이 `-1`로 저장됐습니다. 이제는 맞게 저장하니, `dayjs(-1)`로 찾아 날짜를 다시 넣습니다.",
+          en: "`new cnst.Span({ from })` lost them. Look for `dayjs(-1)`, in a `Map` for a missing date, and enter them again.",
+          ko: "`new cnst.Span({ from })`의 날짜가 사라졌습니다. `dayjs(-1)`로, `Map`에서는 빠진 날짜로 찾아 다시 넣습니다.",
         }),
       },
       {

@@ -128,8 +128,8 @@ const breaking: BreakingRow[] = [
       ko: "new cnst.Span(…)으로 만든 값은 필수 날짜가 1969년 말로 저장됐고, Map 필드 안의 날짜는 숫자로 나왔습니다. 이제 둘 다 맞습니다.",
     },
     action: {
-      en: "Look for -1 in required date fields of value objects. Those dates are lost, so enter them again.",
-      ko: "값 객체의 필수 날짜 필드에서 -1을 찾아보세요. 그 날짜는 되살릴 수 없으니 다시 입력해야 합니다.",
+      en: "Look for -1 in required date fields of value objects. In a Map field the date is missing instead. Those dates are lost, so enter them again.",
+      ko: "값 객체의 필수 날짜 필드에서 -1을 찾아보세요. Map 필드에서는 날짜가 아예 빠져 있습니다. 그 날짜는 되살릴 수 없으니 다시 입력해야 합니다.",
     },
   },
   {
