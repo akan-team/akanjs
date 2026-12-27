@@ -37,10 +37,9 @@ export const focusOnceShown = (target: () => HTMLElement | null | undefined) => 
 
 //? Safari's own Tab goes past these unless the person set it otherwise, so from the last field before one it would
 //? leave the panel. A `tabindex` written on one makes it stop there.
-const passedInSafari = ["a", "button", ...["checkbox", "radio", "range", "file", "color", "button", "submit", "reset"]]
-  .map((name, idx) => `${idx < 2 ? name : `input[type='${name}']`}:not([tabindex])`)
-  .join(", ");
-const isPassedByBrowser = (stop: Element) => navigator.vendor.startsWith("Apple") && !!stop.matches(passedInSafari);
+const passedInSafari =
+  "a:not([tabindex]), button:not([tabindex]), input:is([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit'], [type='reset']):not([tabindex])";
+const isPassedByBrowser = (stop: Element) => navigator.vendor.startsWith("Apple") && stop.matches(passedInSafari);
 
 const isRadio = (el: Element | null): el is HTMLInputElement =>
   el instanceof HTMLInputElement && el.type === "radio" && !!el.name;
