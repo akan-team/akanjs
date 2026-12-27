@@ -292,7 +292,7 @@ describe("via and ConstantField", () => {
       globalThis.Date = own;
     }
   });
-  test("defers a default thunk to the first getDefault call and memoizes it", () => {
+  test("defers a default thunk to the first getDefault call and runs it again at the next", () => {
     let calls = 0;
     const LazyInput = via((f) => ({
       token: f(String, {
@@ -305,8 +305,8 @@ describe("via and ConstantField", () => {
 
     expect(calls).toBe(0);
     expect(LazyInput.getDefault().token).toBe("token-1");
-    expect(LazyInput.getDefault().token).toBe("token-1");
-    expect(calls).toBe(1);
+    expect(LazyInput.getDefault().token).toBe("token-2");
+    expect(calls).toBe(2);
   });
 
   test("crystalizes constructor input into typed runtime values", () => {

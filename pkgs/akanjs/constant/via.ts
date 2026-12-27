@@ -34,6 +34,7 @@ import { FieldObjectCache } from "./fieldObjectCache";
 import { getDefault } from "./getDefault";
 import { HydrationPlan } from "./hydrationPlan";
 import { immerable } from "./immerable";
+import { ownCopyOf } from "./ownCopy";
 import { makePurify, type PurifiedModel, type PurifyFunc } from "./purify";
 import { TextFieldPaths } from "./textFieldPaths";
 import type { BaseInsight, BaseObject, ConstantType, DefaultOf, DefaultOfSchema, NonFunctionalKeys } from "./types";
@@ -118,8 +119,6 @@ const getBaseConstantClass = (modelType: ConstantType) => {
   return BaseConstant as unknown as ConstantCls;
 };
 
-const modelDefaults = new FieldObjectCache((fieldObj) => getDefault<unknown>(fieldObj));
-
 interface ModelBuild {
   modelType: ConstantType;
   fields: () => FieldObject;
@@ -143,7 +142,7 @@ const buildModel = ({ modelType, fields, extend, libRefs = [], cls, mixins = [] 
   // Lazy: a `default: () => getEnv()...` thunk needs the runtime env, which `akan build` has not injected.
   Object.assign(model, {
     purify: makePurify(model),
-    getDefault: () => ({ ...(modelDefaults.of(model[FIELD_META]) as object) }),
+    getDefault: () => ownCopyOf(getDefault<unknown>(model[FIELD_META])),
   });
   if (cls) {
     FieldObjectCache.extend(cls[FIELD_META], declaredFields());
