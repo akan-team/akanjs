@@ -20,8 +20,16 @@ describe("VendorFileImports.vendorOf", () => {
     expect(files.vendorOf("akanjs/client", inAkanjs("ui/overlayLayer.ts"))).toBe("akanjs/client");
   });
 
-  test("a file the barrel leaves out stays the importer's", () => {
-    expect(files.vendorOf("../../client/rscRoutePatch", inAkanjs("ui/System/Client.tsx"))).toBeNull();
+  test("a file the vendor's own entry adds to the barrel comes from it too, whichever of its names the barrel has", () => {
+    for (const file of ["cookie", "goneChunk", "makePageProto", "rscRoutePatch", "visitorMove"])
+      expect([file, files.vendorOf(`../../client/${file}`, inAkanjs("ui/System/Client.tsx"))]).toEqual([
+        file,
+        "akanjs/client",
+      ]);
+  });
+
+  test("a file neither of them holds stays the importer's", () => {
+    expect(files.vendorOf("../../client/lateFiles", inAkanjs("ui/System/Client.tsx"))).toBeNull();
     expect(files.vendorOf("akanjs/client/native", inAkanjs("ui/overlayLayer.ts"))).toBeNull();
     expect(files.vendorOf("../../store/openSeq", inAkanjs("ui/Model/LoadStore.tsx"))).toBeNull();
     expect(files.vendorOf("../../webkit/useTransitionStore", inAkanjs("server/browser/rscClient.tsx"))).toBeNull();
@@ -113,6 +121,8 @@ interface BuildsReport {
 }
 const underNativeBridge =
   "behind `akanjs/client/native`, which the barrel leaves out: the vendor's device.ts and storage.ts import it lazily, the page by path, and only the CSR shell loads either";
+const withoutState =
+  "under 50 bytes of a page, of a vendor that maps no file, and what it keeps lies on `globalThis` or on the function it is given";
 const allowedInBoth: Record<string, string> = {
   "@akanjs/native/packages/core/src/acl.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/args.ts": underNativeBridge,
@@ -166,10 +176,12 @@ const allowedInBoth: Record<string, string> = {
   "@akanjs/native/plugins/secure-storage/src/index.ts": underNativeBridge,
   "@akanjs/native/plugins/updates/src/index.ts": underNativeBridge,
   "@akanjs/native/plugins/volume/src/index.ts": underNativeBridge,
+  "akanjs/fetch/client/readRound.ts": withoutState,
+  "akanjs/store/actionTag.ts": withoutState,
 };
 
 describe("a page's two browser builds", () => {
-  test("share only the native bridge the CSR shell loads, by the barrel, a linked path, a relative one or `akanjs/client/native`", async () => {
+  test("share only what `allowedInBoth` names, by the barrel, a linked path, a relative one or `akanjs/client/native`", async () => {
     const root = await realpath(await makeTempRoot());
     const appDir = path.join(root, "apps/demo");
     await mkdir(path.join(root, "pkgs"), { recursive: true });
@@ -199,6 +211,10 @@ describe("a page's two browser builds", () => {
       path.join(linked, "client/sharedContext.ts"),
       path.join(linked, "client/csrTypes.ts"),
       path.join(linked, "ui/UiOverride/UiOverride.tsx"),
+      path.join(linked, "ui/Link/Anchor.tsx"),
+      path.join(linked, "ui/Load/LoadFailed.tsx"),
+      path.join(linked, "ui/System/Messages.tsx"),
+      path.join(linked, "webkit/lazyPart.ts"),
     ];
 
     const { shared, ...builds } = (await printedInOwnProcess(
