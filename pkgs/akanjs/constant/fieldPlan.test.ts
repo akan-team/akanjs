@@ -36,6 +36,8 @@ ConstantRegistry.buildModel(
 const FieldPlanTestInput = via((f) => ({
   name: f(String),
   tags: f(Map, { of: String }),
+  spots: f(Map, { of: FieldPlanTestPoint }),
+  routes: f(Map, { of: [FieldPlanTestPoint] }),
   point: f(FieldPlanTestPoint),
   points: f([FieldPlanTestPoint]),
   target: f(FieldPlanTestTargetFull).optional(),
@@ -64,6 +66,9 @@ const FieldPlanTestHolder = via((f) => ({
   nested: f([[FieldPlanTestPoint]] as never),
 }));
 ConstantRegistry.buildScalar("fieldPlanTestHolder", FieldPlanTestHolder, { FieldPlanTestHolder });
+const FieldPlanTestLoads = via((f) => ({ target: f(FieldPlanTestTargetFull) }));
+const FieldPlanTestSpots = via((f) => ({ spots: f(Map, { of: FieldPlanTestPoint }) }));
+const FieldPlanTestLoadsInMap = via((f) => ({ byName: f(Map, { of: FieldPlanTestLoads }) }));
 
 const kindsOf = (plan: FieldPlan) => Object.fromEntries(plan.entries.map(({ key, kind }) => [key, kind]));
 
@@ -76,6 +81,8 @@ describe("FieldPlan", () => {
       id: "value",
       name: "value",
       tags: "value",
+      spots: "map",
+      routes: "map",
       point: "scalar",
       points: "scalar",
       target: "relation",
@@ -102,6 +109,8 @@ describe("FieldPlan", () => {
     expect(FieldPlan.of(FieldPlanTestTargetFull).resolvesAsync).toBe(false);
     expect(FieldPlan.of(FieldPlanTestFull).resolvesAsync).toBe(true);
     expect(FieldPlan.of(FieldPlanTestInput).resolvesAsync).toBe(true);
+    expect(FieldPlan.of(FieldPlanTestSpots).resolvesAsync).toBe(false);
+    expect(FieldPlan.of(FieldPlanTestLoadsInMap).resolvesAsync).toBe(true);
   });
 
   test("takes a scalar that reaches itself as async rather than recursing forever", () => {

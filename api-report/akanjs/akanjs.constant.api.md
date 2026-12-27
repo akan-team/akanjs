@@ -296,6 +296,13 @@ export declare class FieldPlan {
     readonly entries: readonly FieldPlanEntry[];
     constructor(fieldObj: FieldObject);
     entryOf(key: string): FieldPlanEntry | undefined;
+    /** @internal */
+    static mapValueOf({ of }: {
+        of?: unknown;
+    }): {
+        valueRef: ConstantCls;
+        valueDepth: number;
+    };
     get resolvesAsync(): boolean;
 }
 
@@ -316,7 +323,7 @@ export interface FieldPlanEntry {
     visual: boolean;
 }
 
-export type FieldPlanKind = "computed" | "masked" | "relation" | "scalar" | "value";
+export type FieldPlanKind = "computed" | "map" | "masked" | "relation" | "scalar" | "value";
 
 export type FieldPreset = (typeof fieldPresets)[number];
 

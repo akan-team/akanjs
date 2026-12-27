@@ -1,7 +1,15 @@
 import { type Cls, type FIELD_META, INTERNAL_META, PrimitiveRegistry } from "akanjs/base";
-import { type ConstantCls, type ConstantFieldTypeInput, ConstantRegistry, FieldPlan } from "akanjs/constant";
+import {
+  type ConstantCls,
+  type ConstantField,
+  type ConstantFieldTypeInput,
+  ConstantRegistry,
+  FieldPlan,
+} from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
 import type { DatabaseService, InjectRegistry, LiveRegistry } from "akanjs/service";
+import { mapEntriesOf } from "../constant/mapEntries";
+import { mapValuesOf } from "../constant/mapValues";
 import type { InternalCls } from "./internal";
 import type { InternalInfo } from "./internalInfo";
 import { ResolveFieldContext } from "./resolveFieldContext";
@@ -11,6 +19,13 @@ import { SignalContractError } from "./signalContractError";
 type RuntimeRecord = Record<string, unknown>;
 /** Request-scoped: the outermost `resolveReturn` starts one and every recursion threads it down. */
 type ResolveCache = Map<ConstantFieldTypeInput, Map<string, Promise<unknown>>>;
+interface ResolveMapOption {
+  signalContext: SignalContext | null;
+  registry: InjectRegistry;
+  live: LiveRegistry;
+  cache: ResolveCache;
+  path: string;
+}
 
 export class ReturnResolver {
   static async resolveReturn(
@@ -99,6 +114,21 @@ export class ReturnResolver {
               path: fieldPath,
             }),
           );
+      } else if (kind === "map") {
+        const { valueRef } = FieldPlan.mapValueOf(field);
+        if (!FieldPlan.of(valueRef).resolvesAsync)
+          resolvedValue[key] = ReturnResolver.#resolveMapSync(valueRecord[key], field);
+        else
+          assign(
+            key,
+            ReturnResolver.#resolveMap(valueRecord[key], field, {
+              signalContext,
+              registry,
+              live,
+              cache,
+              path: fieldPath,
+            }),
+          );
       } else
         assign(
           key,
@@ -131,8 +161,28 @@ export class ReturnResolver {
           FieldPlan.of(field.modelRef as ConstantCls),
           field.arrDepth,
         );
+      else if (kind === "map") resolvedValue[key] = ReturnResolver.#resolveMapSync(valueRecord[key], field);
     }
     return resolvedValue;
+  }
+  static #resolveMapSync(value: unknown, field: ConstantField): unknown {
+    const { valueRef, valueDepth } = FieldPlan.mapValueOf(field);
+    const plan = FieldPlan.of(valueRef);
+    return mapValuesOf(value, (item) =>
+      typeof item === "object" ? ReturnResolver.#resolveSync(item, plan, valueDepth) : item,
+    );
+  }
+  static async #resolveMap(value: unknown, field: ConstantField, option: ResolveMapOption): Promise<unknown> {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value))
+      return await Promise.all(value.map((item) => ReturnResolver.#resolveMap(item, field, option)));
+    const { valueRef: returnRef, valueDepth: arrDepth } = FieldPlan.mapValueOf(field);
+    const entries = mapEntriesOf(value).map(async ([key, item]) => {
+      if (typeof item !== "object") return [key, item] as const;
+      const path = `${option.path}.${key}`;
+      return [key, await ReturnResolver.resolveReturn(item, { ...option, returnRef, arrDepth, path })] as const;
+    });
+    return Object.fromEntries(await Promise.all(entries));
   }
   static async #resolveComputed(
     key: string,

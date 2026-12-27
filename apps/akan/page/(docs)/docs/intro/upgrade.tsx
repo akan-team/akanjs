@@ -1212,6 +1212,20 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A server on SQLite", ko: "SQLite를 쓰는 서버" }),
+        desc: l.trans({
+          en: "Its `-wal` file grows to about 50 MB, where it was 4. Leave room for it on the disk, and never delete it.",
+          ko: "`-wal` 파일이 4MB 대신 50MB쯤까지 커집니다. 디스크에 자리를 남겨 두고, 이 파일은 지우지 않습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Scrollbars in Firefox", ko: "Firefox의 스크롤바" }),
+        desc: l.trans({
+          en: "Hidden, as in Chrome. Where you show one with `::-webkit-scrollbar`, add `scrollbar-width: auto`.",
+          ko: "Chrome처럼 숨깁니다. `::-webkit-scrollbar`로 보여 주던 곳에는 `scrollbar-width: auto`를 더합니다.",
+        }),
+      },
+      {
         name: '{ "span.from": { $gte: day } }',
         desc: l.trans({
           en: "A filter with a MongoDB operator found no row on such a path. Now it fails and names the right one: `q.gte(day)`.",
@@ -1230,6 +1244,20 @@ export default page()
         desc: l.trans({
           en: "On a list, `q.eq` matches no row and `q.ne` every row, as before. The log names it; a later version refuses it.",
           ko: "배열 필드에서 `q.eq`는 아무 행도, `q.ne`는 모든 행을 찾습니다. 전과 같지만 로그가 알려 주고, 이후 버전에서는 거부합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A String field that became [String]", ko: "String에서 [String]으로 바꾼 필드" }),
+        desc: l.trans({
+          en: "Its old rows count as lists of one, with no migration. `q.eq(tag)` finds them no more: ask with `q.has(tag)`.",
+          ko: "예전 행의 값 하나를 리스트로 다뤄 마이그레이션이 필요 없습니다. `q.eq(tag)`는 더는 찾지 못하니 `q.has(tag)`를 씁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An index on a list, on SQLite", ko: "SQLite에서 리스트에 건 인덱스" }),
+        desc: l.trans({
+          en: "The first start adds the rows it left out, behind the requests: 13 s for a million rows, minutes at worst.",
+          ko: "처음 시작할 때 빠져 있던 행을 뒤에서 채웁니다. 100만 행에 13초, 길면 몇 분 걸립니다.",
         }),
       },
       {
@@ -1257,10 +1285,31 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A global shortcut of one key", ko: "키 하나로 된 전역 단축키" }),
+        desc: l.trans({
+          en: "Add `CmdOrCtrl`, `Cmd`, `Ctrl` or `Alt`: `onShortcut` and `register` refuse `K` and `Shift+K`. `F1` to `F20` stay.",
+          ko: "`CmdOrCtrl`, `Cmd`, `Ctrl`, `Alt` 중 하나를 더합니다. `onShortcut`과 `register`가 `K`와 `Shift+K`를 거절합니다. `F1`~`F20`은 그대로입니다.",
+        }),
+      },
+      {
         name: "fetch.add<Model>Files",
         desc: l.trans({
           en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
           ko: '`fetch.uploadFiles(fileList, "<model>", parentId?)`를 씁니다. 4.0.1보다 오래된 `libs/shared`도 부르니 함께 올립니다.',
+        }),
+      },
+      {
+        name: l.trans({ en: "Dates in a value built with its class", ko: "클래스로 만든 값 객체의 날짜" }),
+        desc: l.trans({
+          en: "`new cnst.Span({ from })` lost them: find `dayjs(-1)`. In a `Map` the row has no date, the app shows the end of 1969.",
+          ko: "`new cnst.Span({ from })`이 잃은 날짜는 `dayjs(-1)`로 찾습니다. `Map`에서는 행에 날짜가 없고 앱에는 1969년 말로 보입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A form over a Map of value objects", ko: "값 객체의 Map을 고치는 폼" }),
+        desc: l.trans({
+          en: "Writes a changed `Map` whole: a `field.hidden` in its objects becomes `null`. Change it in a service method.",
+          ko: "바뀐 `Map`을 통째로 씁니다. 그 안의 `field.hidden`은 `null`이 되니 서비스 메서드에서 고칩니다.",
         }),
       },
       {
@@ -1299,6 +1348,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A secret field read from latestPer", ko: "latestPer에서 읽던 secret 필드" }),
+        desc: l.trans({
+          en: "`latestPer` answers the fields that `find` answers. Read the field with `find(query, { select: { token: true } })`.",
+          ko: "`latestPer`는 `find`가 답하는 필드를 답합니다. 그 필드는 `find(query, { select: { token: true } })`로 읽습니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Code that repairs router.getFullPath()", ko: "router.getFullPath() 값을 고쳐 쓰는 코드" }),
         desc: l.trans({
           en: "Take the repair out. The value has one slash at its start and between its parts now, like `/en/docs/7`.",
@@ -1315,6 +1371,20 @@ export default page()
     ];
 
     const besideRows = [
+      {
+        name: l.trans({ en: "A live page on a 4.0.2 server", ko: "4.0.2 서버에 열려 있는 실시간 페이지" }),
+        desc: l.trans({
+          en: "May keep an old value where two writes overlap, as before. That ends with the last old server.",
+          ko: "쓰기 둘이 겹치면 전처럼 옛 값이 남을 수 있습니다. 마지막 4.0.2 서버를 내리면 사라집니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An index over a key of a Map, on Postgres", ko: "Postgres에서 Map의 키에 건 인덱스" }),
+        desc: l.trans({
+          en: "Built anew at the first start, and by each start of either version while both run.",
+          ko: "처음 시작할 때 새로 만들고, 두 버전이 함께 도는 동안에는 어느 쪽이든 시작할 때마다 다시 만듭니다.",
+        }),
+      },
       {
         name: l.trans({ en: "A load balancer of your own", ko: "직접 둔 로드 밸런서" }),
         desc: l.trans({
@@ -2017,8 +2087,8 @@ akan verify <app>`}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Servers of 4.0.2 and 4.0.3 can run over one database and one Redis, and you can go back to 4.0.2: the tables stay the same.",
-                ko: "4.0.2와 4.0.3 서버는 데이터베이스 하나와 Redis 하나를 함께 쓸 수 있습니다. 테이블이 그대로라 4.0.2로 되돌릴 수도 있습니다.",
+                en: "Servers of 4.0.2 and 4.0.3 can run over one database and one Redis, and each sees what the other wrote. You can go back to 4.0.2: the tables stay the same.",
+                ko: "4.0.2와 4.0.3 서버는 데이터베이스 하나와 Redis 하나를 함께 쓸 수 있고, 서로가 쓴 것을 읽습니다. 테이블이 그대로라 4.0.2로 되돌릴 수도 있습니다.",
               })}
             </div>
             <Docs.IntroTable

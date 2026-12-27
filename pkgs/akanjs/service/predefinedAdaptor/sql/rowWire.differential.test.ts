@@ -309,6 +309,19 @@ describe("a list answered from its rows", () => {
     }
   });
 
+  test.each([
+    ["models", WireGeo, geo],
+    ["lists of models", [WireGeo], (r: Random) => [geo(r), geo(r)]],
+  ])("leaves a Map of %s to the documents", async (_name, of, value) => {
+    const r = seedOf(11);
+    const model = await modelOf({ field: (f) => f(Map, { of }), name: (f) => f(String) });
+    model.insert({ name: "n", field: { a: value(r), b: value(r) } });
+    expect(await model.byRows()).toBeNull();
+    const text = await model.byDocuments();
+    expect(text).toContain('"field":{"a":');
+    expect(text).not.toContain(secret);
+  });
+
   test("answers an empty list, base columns alone and text another writer spaced or escaped", async () => {
     const model = await modelOf({ name: (f) => f(String), count: (f) => f(Int).optional() });
     expect(await model.byRows()).toBe("[]");

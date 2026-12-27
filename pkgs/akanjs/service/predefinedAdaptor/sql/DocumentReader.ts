@@ -8,6 +8,7 @@ import { ListReader } from "./ListReader";
 import { MemberReads } from "./members/MemberReads";
 import type { MemberRoutes } from "./members/MemberRoutes";
 import type { PreparedStatements } from "./PreparedStatements";
+import type { ProjectedColumns } from "./ProjectedColumns";
 import type { QueryScope } from "./QueryScope";
 import { RowWires } from "./RowWires";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -72,16 +73,7 @@ export class DocumentReader {
     const list = await this.#listOf(query, options);
     const columns = this.#codec.projectionOf(options.select);
     if (columns) {
-      const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(columns.sql, list);
-      return this.#lists.map(rows, (row) =>
-        this.#rows.readAs(
-          this.#rows.withStoredRow(
-            this.#store.hydrate(this.#codec.fromProjectedRow(row, columns), undefined, { track: false }),
-            { row, columns },
-          ),
-          row,
-        ),
-      );
+      return this.#projectedOf(await this.#lists.read<ProjectedSqliteDocumentRow>(columns.sql, list), columns);
     }
     return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(WHOLE_ROW, list));
   }
@@ -96,6 +88,18 @@ export class DocumentReader {
     return this.#lists.map(rows, (row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.#store.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
+        row,
+      ),
+    );
+  }
+
+  #projectedOf(rows: ProjectedSqliteDocumentRow[], columns: ProjectedColumns) {
+    return this.#lists.map(rows, (row) =>
+      this.#rows.readAs(
+        this.#rows.withStoredRow(
+          this.#store.hydrate(this.#codec.fromProjectedRow(row, columns), undefined, { track: false }),
+          { row, columns },
+        ),
         row,
       ),
     );
@@ -191,8 +195,11 @@ export class DocumentReader {
   }
 
   async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
-    const latest = this.#groups.latestPer(query, options);
+    const columns = this.#codec.projectionOf(undefined);
+    const latest = this.#groups.latestPer(query, options, columns?.sql);
     if (!latest) return [];
-    return this.#documentsOf(await this.#statements.of(latest.sql).all<SqliteDocumentRow>(...latest.params));
+    const statement = this.#statements.of(latest.sql);
+    if (columns) return this.#projectedOf(await statement.all<ProjectedSqliteDocumentRow>(...latest.params), columns);
+    return this.#documentsOf(await statement.all<SqliteDocumentRow>(...latest.params));
   }
 }

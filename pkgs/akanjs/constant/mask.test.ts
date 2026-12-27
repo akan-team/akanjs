@@ -71,6 +71,50 @@ describe("leakingFieldsOf", () => {
     // A blur placeholder is cost, not a secret: masking drops it, but a value carrying it may still be published.
     expect(leakingFieldsOf(MaskPost, { title: "A post", body: "<p>x</p>" })).toEqual([]);
   });
+
+  test("follows a relation that is loaded, and leaves its id alone", () => {
+    expect(leakingFieldsOf(MaskPost, { title: "A post", image: fileValue })).toEqual(["image.origin"]);
+    expect(leakingFieldsOf(MaskPost, { title: "A post", image: "file-id" })).toEqual([]);
+  });
+});
+
+const MaskShelf = via((f) => ({ label: f(String), files: f(Map, { of: MaskFile }) }));
+const MaskRoom = via((f) => ({
+  cover: f(MaskFile),
+  byName: f(Map, { of: MaskFile }),
+  byYear: f(Map, { of: [MaskFile] }),
+  shelves: f(Map, { of: MaskShelf }),
+}));
+const roomOf = (file: unknown) => ({
+  cover: file,
+  byName: new Map([["a", file]]),
+  byYear: new Map([["2026", [file, file]]]),
+  shelves: new Map([["top", { label: "top", files: new Map([["b", file]]) }]]),
+});
+const plainRoomOf = (file: unknown) => ({
+  cover: file,
+  byName: { a: file },
+  byYear: { "2026": [file, file] },
+  shelves: { top: { label: "top", files: { b: file } } },
+});
+
+describe("a Map of models", () => {
+  const { abstractData, origin: _origin, ...agentFile } = fileValue;
+
+  test("is read as a field of that model is, at every depth", () => {
+    expect(mask(MaskRoom, roomOf(fileValue))).toEqual(plainRoomOf(agentFile));
+    expect(mask(MaskRoom, plainRoomOf(fileValue))).toEqual(plainRoomOf(agentFile));
+  });
+
+  test("is saved in a draft as a field of that model is", () => {
+    expect(stripSecrets(MaskRoom, roomOf(fileValue))).toEqual(plainRoomOf({ ...agentFile, abstractData }));
+    expect(stripSecrets(MaskRoom, plainRoomOf(fileValue))).toEqual(plainRoomOf({ ...agentFile, abstractData }));
+  });
+
+  test("is left as it is where it holds nothing yet", () => {
+    const empty = { cover: null, byName: null, byYear: new Map(), shelves: {} };
+    expect(mask(MaskRoom, empty)).toEqual({ cover: null, byName: null, byYear: {}, shelves: {} });
+  });
 });
 
 describe("field.visual", () => {

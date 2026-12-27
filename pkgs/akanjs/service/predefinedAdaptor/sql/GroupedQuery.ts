@@ -96,7 +96,11 @@ export class GroupedQuery {
   }
 
   /** Null where no row can match. */
-  latestPer(query: DocumentQuery | undefined, { by, at = "createdAt" }: LatestPerOptions): SqlFrag | null {
+  latestPer(
+    query: DocumentQuery | undefined,
+    { by, at = "createdAt" }: LatestPerOptions,
+    columns = "*",
+  ): SqlFrag | null {
     this.#assertKey(by);
     if (!this.#isDate(at)) throw this.#refused(`"${String(at)}" is not a date the latest row can be told by`);
     const { where, params, joins, matchesNone } = this.#scope.safeQuery(query, "latestPer", {});
@@ -110,7 +114,7 @@ export class GroupedQuery {
     //? A window reads every matching row; where an index holds each value's rows by date, one row is read per value.
     if (!lead)
       return {
-        sql: `SELECT * FROM ${table} WHERE "id" IN (SELECT "id" FROM (SELECT "id", row_number() OVER (PARTITION BY ${value} ORDER BY ${newest}) AS "nth" FROM ${table} WHERE ${where} AND ${value} IS NOT NULL) AS "ranked" WHERE "nth" = 1) ORDER BY ${newest}`,
+        sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT "id" FROM (SELECT "id", row_number() OVER (PARTITION BY ${value} ORDER BY ${newest}) AS "nth" FROM ${table} WHERE ${where} AND ${value} IS NOT NULL) AS "ranked" WHERE "nth" = 1) ORDER BY ${newest}`,
         params,
       };
     const pin = pins.get(by);
@@ -119,15 +123,15 @@ export class GroupedQuery {
     //? Left beside the value looked up, the list makes Postgres expect one row and sort them all to find it.
     const rest = listed ? this.#scope.safeQuery(GroupedQuery.#without(query, pin), "latestPer", {}) : { where, params };
     const order = [...lead.map(([path, way]) => this.#dialect.orderTerm(quoteIdent(path), way)), newest].join(", ");
-    const one = (columns: string) =>
-      `(SELECT ${columns} FROM ${table} WHERE ${rest.where} AND ${value} = "each"."value" ORDER BY ${order} LIMIT 1)`;
+    const one = (held: string) =>
+      `(SELECT ${held} FROM ${table} WHERE ${rest.where} AND ${value} = "each"."value" ORDER BY ${order} LIMIT 1)`;
     return this.#dialect.name === "postgres"
       ? {
-          sql: `SELECT "newest".* FROM (${values.sql}) AS "each" CROSS JOIN LATERAL ${one("*")} AS "newest" ORDER BY ${newest}`,
+          sql: `SELECT ${columns === "*" ? `"newest".*` : columns} FROM (${values.sql}) AS "each" CROSS JOIN LATERAL ${one("*")} AS "newest" ORDER BY ${newest}`,
           params: [...values.params, ...rest.params],
         }
       : {
-          sql: `SELECT * FROM ${table} WHERE "id" IN (SELECT ${one(`"id"`)} FROM (${values.sql}) AS "each") ORDER BY ${newest}`,
+          sql: `SELECT ${columns} FROM ${table} WHERE "id" IN (SELECT ${one(`"id"`)} FROM (${values.sql}) AS "each") ORDER BY ${newest}`,
           params: [...rest.params, ...values.params],
         };
   }

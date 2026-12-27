@@ -1596,6 +1596,10 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       isAkanNativeError(await rejects(globalShortcut.register({ accelerator: "Hyper+K" })), "INVALID_ARGS"),
       "bad accelerator",
     );
+    assert(
+      isAkanNativeError(await rejects(globalShortcut.register({ accelerator: "Shift+K" })), "INVALID_ARGS"),
+      "a letter needs Cmd, Ctrl or Alt",
+    );
     assert((await globalShortcut.unregister({ accelerator })).removed, "unregister");
     assert(!(await globalShortcut.isRegistered({ accelerator })).registered, "unregistered");
     return "register, isRegistered, unregister (a key press needs a person)";

@@ -591,6 +591,10 @@ await dock.setProgress({ progress: null });`}
 const stop = await onShortcut("CmdOrCtrl+Shift+K", () => openSearch());`}
           notes={[
             l.trans({
+              en: "A combination holds `CmdOrCtrl`, `Cmd`, `Ctrl` or `Alt`. Only `F1` to `F20` work alone or with `Shift`; any other answers `INVALID_ARGS`.",
+              ko: "조합에는 `CmdOrCtrl`, `Cmd`, `Ctrl`, `Alt` 중 하나가 들어갑니다. `F1`~`F20`만 단독이나 `Shift`와 함께 쓸 수 있고, 나머지는 `INVALID_ARGS`로 끝납니다.",
+            }),
+            l.trans({
               en: "Another app may hold the combination already, and then the call fails. Let the person choose a different one. `CmdOrCtrl` is Command on a Mac and Ctrl elsewhere.",
               ko: "다른 앱이 이미 쓰는 조합이면 호출이 실패합니다. 사용자가 바꿀 수 있게 합니다. `CmdOrCtrl`은 Mac에서 Command, 다른 곳에서 Ctrl입니다.",
             }),
