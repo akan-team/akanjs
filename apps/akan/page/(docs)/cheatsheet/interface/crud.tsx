@@ -1153,12 +1153,15 @@ export class PostService extends serve(db.post, () => ({})) {
             code={`import { router } from "akanjs/client";
 import { store } from "akanjs/store";
 
+import * as cnst from "../cnst";
 import { fetch, sig } from "../useClient";
 
 export class PostStore extends store(sig.post, () => ({})) {
   async writePost() {
     const { postForm } = this.pick("postForm");
-    const post = await fetch.writePost(postForm);
+    const data = cnst.PostInput.purify(postForm);
+    if (!data) return;
+    const post = await fetch.writePost(data);
     this.resetPost();
     router.replace(\`/post/\${post.id}\`);
   }
@@ -1220,6 +1223,26 @@ export default page().render(() => (
                         <code>{"renderSubmit={false}"}</code>는 폼에 딸린 저장 버튼만 뺍니다.
                       </strong>{" "}
                       쓰던 내용을 되살리는 기능을 비롯한 나머지는 그대로입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>purify</code> turns the form into what the endpoint takes.
+                      </strong>{" "}
+                      A picked photo becomes its id, and a form the input rules refuse becomes <code>null</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>purify</code>는 폼을 엔드포인트가 받는 값으로 바꿉니다.
+                      </strong>{" "}
+                      고른 사진은 id가 되고, 입력 규칙에 맞지 않는 폼은 <code>null</code>이 됩니다.
                     </span>
                   ),
                 })}

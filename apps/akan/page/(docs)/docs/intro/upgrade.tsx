@@ -1198,6 +1198,13 @@ export default page()
         }),
       },
       {
+        name: '{ "span.from": { $gte: day } }',
+        desc: l.trans({
+          en: "A filter with a MongoDB operator found no row on such a path. Now it fails and names the right one: `q.gte(day)`.",
+          ko: "이런 경로에 MongoDB 연산자를 쓴 필터는 아무 행도 찾지 못했습니다. 이제 실패하면서 `q.gte(day)`처럼 쓸 연산자를 알려 줍니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A required date left out of a value object", ko: "값 객체에서 빠진 필수 날짜" }),
         desc: l.trans({
           en: "Stored as `-1` as before; the log now names the field, and a later version refuses it. Find old ones by `dayjs(-1)`.",
