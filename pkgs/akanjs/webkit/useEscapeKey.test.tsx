@@ -144,6 +144,19 @@ describe("useEscapeKey", () => {
       leave();
     });
 
+    test("is not watched in an app, whose shell hears it", () => {
+      const holder = globalThis as { __AKAN_NATIVE__?: { platform?: string } };
+      const boot = holder.__AKAN_NATIVE__;
+      holder.__AKAN_NATIVE__ = { ...boot, platform: "android" };
+      try {
+        const { leave } = open(["dialog"]);
+        expect(watchers).toHaveLength(0);
+        leave();
+      } finally {
+        holder.__AKAN_NATIVE__ = boot;
+      }
+    });
+
     test("is not watched on a desktop, where the watcher would hear Escape", () => {
       browse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/145.0.0.0 Safari/537.36");
       const { leave } = open(["dialog"]);
