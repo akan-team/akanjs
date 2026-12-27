@@ -32,6 +32,7 @@ import {
 import { createElement } from "react";
 import { CsrLazyRoute, type CsrRouteDeclaration } from "./CsrLazyRoute";
 import { PageNotFound } from "./PageNotFound";
+import { watchSafeArea } from "./watchSafeArea";
 import { WebkitError } from "./webkitError";
 
 type CsrRouteModuleLoader = () => Promise<RouteModuleSource>;
@@ -88,17 +89,18 @@ export class CsrRouteTable {
   #generation = 0;
   #cssSafeArea: SafeAreaInsets = { top: 0, bottom: 0 };
   #breakpoint = 0;
+  #stopWatching: () => void = () => undefined;
 
   private constructor(options: CsrRouteTableOptions) {
     this.#options = options;
   }
 
   subscribe = (listener: () => void) => {
-    if (this.#listeners.size === 0) window.addEventListener("resize", this.#onResize);
+    if (this.#listeners.size === 0) this.#stopWatching = this.#watchWindow();
     this.#listeners.add(listener);
     return () => {
       this.#listeners.delete(listener);
-      if (this.#listeners.size === 0) window.removeEventListener("resize", this.#onResize);
+      if (this.#listeners.size === 0) this.#stopWatching();
     };
   };
 
@@ -119,12 +121,25 @@ export class CsrRouteTable {
     return true;
   }
 
+  #watchWindow() {
+    window.addEventListener("resize", this.#onResize);
+    const stopWatchingSafeArea = this.#isBrowser ? watchSafeArea(this.#onResize) : () => undefined;
+    return () => {
+      window.removeEventListener("resize", this.#onResize);
+      stopWatchingSafeArea();
+    };
+  }
+
+  get #isBrowser() {
+    return this.#options.device.info.platform === "web";
+  }
+
   #onResize = () => {
     const width = window.innerWidth;
     const breakpoint = CsrRouteTable.#breakpointOf(width);
     const drawnSafeArea = this.#cssSafeArea;
     //? Chrome on Android gives a page the space of the gesture bar only while its address bar is away.
-    if (this.#options.device.info.platform === "web") this.#cssSafeArea = readCssSafeAreaInsets();
+    if (this.#isBrowser) this.#cssSafeArea = readCssSafeAreaInsets();
     const { top, bottom } = this.#cssSafeArea;
     const hasOtherSafeArea = top !== drawnSafeArea.top || bottom !== drawnSafeArea.bottom;
     if (breakpoint === this.#breakpoint && !hasOtherSafeArea) return;
