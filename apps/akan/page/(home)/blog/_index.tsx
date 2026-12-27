@@ -16,6 +16,22 @@ interface BlogPost {
 
 const posts: BlogPost[] = [
   {
+    href: "/blog/v4-0-3release",
+    eyebrow: { en: "Release Note", ko: "Release Note" },
+    title: {
+      en: "Akan.js 4.0.3: your app goes on when the screen is off",
+      ko: "Akan.js 4.0.3: 화면이 꺼져도 앱은 하던 일을 계속합니다",
+    },
+    desc: {
+      en: "Sound plays on and files go up while the phone is locked, other apps share things with yours, and people answer from the notification. Apps talk to Bluetooth devices on five systems, and jobs wait out a database that is away. Plus what to do when you update from 4.0.2.",
+      ko: "폰을 잠가도 소리가 이어지고 파일이 올라갑니다. 다른 앱에서 공유한 것을 받고, 알림에서 바로 답합니다. 블루투스 장치와는 다섯 가지 시스템에서 통신하고, 데이터베이스가 멈추면 job이 돌아올 때까지 기다립니다. 4.0.2에서 올릴 때 할 일도 함께 정리했습니다.",
+    },
+    meta: { en: "Product", ko: "제품" },
+    date: { en: "Dec 27, 2026", ko: "2026년 12월 27일" },
+    image: "/akanjsImage/diagrams/write-once-deploy-everywhere.png",
+    imageClassName: "object-cover mix-blend-multiply dark:mix-blend-screen dark:hue-rotate-180 dark:invert",
+  },
+  {
     href: "/blog/v4-0-2release",
     eyebrow: { en: "Release Note", ko: "Release Note" },
     title: {
