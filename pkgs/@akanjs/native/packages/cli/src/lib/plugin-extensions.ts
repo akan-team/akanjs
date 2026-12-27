@@ -4,9 +4,9 @@ import { type ExtensionNeed, extensionsOf } from "./extension-needs.ts";
 import type { IosExtension } from "./ios-extension.ts";
 import { CliError } from "./log.ts";
 import { expandSources, pluginFile } from "./native-plugins.ts";
-import { NOTIFICATIONS_MODULE } from "./notification-extension.ts";
 import { fillValues } from "./native-values.ts";
 import { mergePlist } from "./nativeconfig.ts";
+import { NOTIFICATIONS_MODULE } from "./notification-extension.ts";
 import type { PlistValue } from "./plist.ts";
 import type { ResolvedPlugin } from "./project.ts";
 
