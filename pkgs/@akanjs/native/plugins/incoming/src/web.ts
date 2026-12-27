@@ -2,7 +2,7 @@ import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/ind
 import { hearsAccount } from "../../account/src/web.ts";
 import type { IncomingApi, IncomingEvents, IncomingItem } from "./index.ts";
 import { OpenedFiles } from "./openedFiles.ts";
-import { isWebAddress, splitSharedText } from "./sharedText.ts";
+import { sharedWords } from "./sharedText.ts";
 
 /** @internal Where the page akanjs answers an installed web app's share with leaves it: a JSON list of `StoredShare`. */
 export const INCOMING_STORAGE_KEY = "akan:incoming";
@@ -19,8 +19,14 @@ interface StoredShare {
 
 let account: string | null = null;
 const listeners = new Set<(data: Record<string, never>) => void>();
-const changed = () => {
+/** Between the app's windows, and from the worker that keeps a share (`akanjs/server/web/sharedFilesWorker.ts`). */
+let others: BroadcastChannel | null = null;
+const tell = () => {
   for (const emit of listeners) emit({});
+};
+const changed = () => {
+  tell();
+  others?.postMessage(null);
 };
 const opened = new OpenedFiles(changed);
 
@@ -48,26 +54,14 @@ const write = (shares: StoredShare[]) => {
   }
 };
 
-const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
-
-//? Chrome on Android hands a shared address over as `text`, and leaves `url` empty.
-const itemOf = (share: StoredShare): IncomingItem => {
-  const [title, shared, address] = [text(share.title), text(share.text), text(share.url)];
-  const words =
-    address && isWebAddress(address)
-      ? { text: shared, url: address }
-      : splitSharedText([shared, address].filter((part) => part !== undefined).join("\n"));
-  return {
-    id: share.id,
-    kind: "share",
-    at: share.at,
-    ...(title ? { title } : {}),
-    ...(words.text ? { text: words.text } : {}),
-    ...(words.url ? { url: words.url } : {}),
-    files: [],
-    skipped: [],
-  };
-};
+const itemOf = (share: StoredShare): IncomingItem => ({
+  id: share.id,
+  kind: "share",
+  at: share.at,
+  ...sharedWords(share),
+  files: [],
+  skipped: [],
+});
 
 hearsAccount("incoming", async (next) => {
   const before = account;
@@ -108,10 +102,15 @@ export const web = defineWebPlugin<IncomingApi, IncomingEvents>({
         if (event.key === INCOMING_STORAGE_KEY || event.key === null) emit({});
       };
       listeners.add(emit);
+      others ??= new BroadcastChannel("akan-incoming");
+      others.onmessage = tell;
       window.addEventListener("storage", onStorage);
       return () => {
         listeners.delete(emit);
         window.removeEventListener("storage", onStorage);
+        if (listeners.size) return;
+        others?.close();
+        others = null;
       };
     },
   },

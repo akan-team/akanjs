@@ -85,6 +85,9 @@ describe("a page dropped by a write on one of two servers", () => {
       const names = (await readdir(runtimeDir).catch(() => [])).filter((name) => /^akan-child-.*\.sock$/.test(name));
       return names.length === 2 && names.sort().map((name) => path.join(runtimeDir, name));
     }, 30_000);
+    //? A socket's file is there a moment before anybody listens on it.
+    const answers = async (unix: string) => !!(await fetch("http://localhost/none", { unix }).catch(() => null));
+    await until(async () => (await Promise.all(sockets.map(answers))).every(Boolean), 30_000);
   }, 40_000);
   afterAll(async () => {
     await app.stop();

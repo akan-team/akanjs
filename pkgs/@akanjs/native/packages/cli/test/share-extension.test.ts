@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { IncomingConfig } from "../src/config.ts";
 import { appExtensionEntries, appGroupOf, appGroupProblems, appIosEntitlements } from "../src/lib/app-group.ts";
 import type { NativePlugin } from "../src/lib/native-plugins.ts";
 import type { BuildContext } from "../src/lib/prepare.ts";
 import type { IosManifest, ResolvedConfig } from "../src/lib/project.ts";
-import { shareActivationRule, shareExtension } from "../src/lib/share-extension.ts";
+import { PACKAGE_ROOT } from "../src/lib/root.ts";
+import { shareActivationRule, shareExtension, shareExtensionSources } from "../src/lib/share-extension.ts";
 import { iosExtensions } from "../src/platforms/ios-extensions.ts";
 
 const GROUPS = "com.apple.security.application-groups";
@@ -52,6 +54,19 @@ describe("the iPhone's share sheet entry", () => {
     });
     expect(extension.sources.length).toBeGreaterThan(4);
     expect(extension.sources.filter((file) => !existsSync(file))).toEqual([]);
+  });
+
+  test("on a Mac has a screen of its own and rules for its text", () => {
+    const [phone, mac] = [shareExtensionSources(), shareExtensionSources("macos")];
+    const names = (files: string[]) => files.map((file) => basename(file));
+    expect(names(mac)).toEqual(names(phone));
+    expect(mac.filter((file) => !phone.includes(file))).toEqual([
+      join(PACKAGE_ROOT, "native", "macos", "Share", "AkanShareController.swift"),
+    ]);
+    expect(mac.filter((file) => !existsSync(file))).toEqual([]);
+    const rule = shareActivationRule({ text: true }, "macos");
+    expect(rule).toContain('"public.rtf"');
+    expect(shareActivationRule({ text: true })).not.toContain('"public.rtf"');
   });
 
   //? What the system makes of the rule is checked by scripts/native-vectors.ts swift, which evaluates it.

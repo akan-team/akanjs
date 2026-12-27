@@ -58,7 +58,8 @@ export class ProjectTypecheck {
     await Bun.write(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
     const buildInfo = path.join(this.typecheckDir, `${name}.tsbuildinfo`);
     if (clean) for (const file of [buildInfo, BunChecker.buildInfoOf(buildInfo)]) await rm(file, { force: true });
-    return await this.check(tsconfigPath, report);
+    //? Bun 1.5.1 keeps what `bun check` found only where its flag asks for it, whatever `incremental` in the tsconfig says.
+    return await this.check(tsconfigPath, report, incremental ? buildInfo : undefined);
   }
 
   //? The project's own tsconfig, not one extending it from the cache folder: there the default `include` would

@@ -1,8 +1,17 @@
 import type { AkanNativeConfig } from "@akanjs/native/config";
 
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
-export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type NativePermission =
+  | "barcode"
+  | "bluetooth"
+  | "camera"
+  | "contacts"
+  | "location"
+  | "microphone"
+  | "nfc"
+  | "push"
+  | "speech";
+export type NativeBackground = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -85,7 +94,10 @@ export interface AkanNativeIosConfig {
   files?: Record<string, string>;
   /** Leaves out the bar WebKit puts above the keyboard for a focused field, which a page cannot hide. Default false. */
   hideFormAccessoryBar?: boolean;
-  /** The sender's photo on a push in place of the app icon (`senderPhoto`), which needs signing of its own. */
+  /**
+   * The picture of a push (`pictures`) and the sender's photo in place of the app icon (`senderPhoto`): both need the App ID
+   * "<appId>.notifications" and its profile.
+   */
   push?: NonNullable<AkanNativeConfig["push"]>["ios"];
 }
 
@@ -198,6 +210,11 @@ export interface AkanNativeDesktopConfig {
    */
   entitlements?: Record<string, AkanNativeValue>;
   /**
+   * macOS: the app's `.provisionprofile`, relative to the app folder, which a build signed with a Developer ID carries.
+   * It must allow each of `entitlements` outside `com.apple.security`. When it expires, installed copies stop opening.
+   */
+  provisioningProfile?: string;
+  /**
    * macOS: Info.plist entries of the app, merged over the usage texts the permissions put there — e.g. the camera's and
    * microphone's texts in the app's own language. The bundle id, executable, name and versions cannot be set.
    */
@@ -215,6 +232,12 @@ export interface AkanNativeDesktopConfig {
    * page may run script in a view (`evaluate`, `initScript`); `sendKey`, a page may type into one.
    */
   externalView?: { allowOrigins?: string[]; evaluate?: boolean; sendKey?: boolean };
+  /**
+   * The print plugin, for an app at a till or a label printer: `sendFile`, a page may print a PDF without a dialog
+   * (`send({ file })`); `sendRaw`, a page may send a printer the bytes of its own language, which cut the paper and open
+   * the cash drawer.
+   */
+  print?: { sendFile?: boolean; sendRaw?: boolean };
 }
 
 export interface AkanNativeDmgConfig {
@@ -248,8 +271,8 @@ export interface AkanNativeSettings {
   serverUrl?: { [env in Exclude<NativeEnv, "local">]?: string };
   /**
    * The other servers a build for each environment may switch to with `setServerOrigin`: https origins, exact or
-   * `https://*.<domain>` for any one label under it. Written into the page, so an update can change them; the server
-   * the build calls is always allowed.
+   * `https://*.<domain>` for any one label under it. Push on a desktop connects to these too. Written into the page,
+   * so an update can change them; the server the build calls is always allowed.
    */
   allowedServerOrigins?: { [env in Exclude<NativeEnv, "local">]?: string[] };
   /**
@@ -283,7 +306,9 @@ export interface AkanNativeSettings {
    * `"location"`: `track` (`akanjs/client/native/track`) records the way behind other apps; `permissions` names it too.
    * `"places"`: `places` (`akanjs/client/native/places`) wakes the app where it was told to. It needs `permissions:
    * ["location"]` and the app's own `ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`. `"recording"`: the
-   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`.
+   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`. `"bluetooth"`:
+   * `keepDevice` (`akanjs/client/native/bluetooth-background`) stays connected to a device behind other apps and takes
+   * its values; `permissions` names it too.
    */
   background?: NativeBackground[];
   /**
@@ -293,6 +318,13 @@ export interface AkanNativeSettings {
   plugins?: string[];
   /** `access: true` for an app that reaches devices on the network it is on: brings the `local-network` plugin. */
   localNetwork?: AkanNativeConfig["localNetwork"];
+  /**
+   * The kinds of health data the app may ask to `read` and to `write` (iOS, Android 14 and newer), and the `page`, a
+   * route of this app that opens without a sign-in, that says what it does with them: Android opens it from its
+   * permission screens. Brings the `health` plugin (`akanjs/client/native/health`). A kind the installed app does not
+   * name needs a store release.
+   */
+  health?: AkanNativeConfig["health"];
   /**
    * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
    * manifest entries and in an Android library's manifest. Anyone who has the app can read them.
@@ -307,8 +339,17 @@ export interface AkanNativeSettings {
   devtools?: boolean;
   /** Directives extend the default policy, a string replaces it (`"strict"` is the native preset), false ships none. */
   csp?: false | string | Record<string, string | string[]>;
-  /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
+  /**
+   * The URL patterns a link and `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` is every web, mail
+   * and phone link. Another app's scheme is named: `["https://*:*", "sms:*"]`.
+   */
   openUrls?: string[];
+  /**
+   * What `filesystem` may touch in the documents folder (`base: "documents"`), which on a phone is the app's own and on
+   * a computer the person's: globs below it, `["My App/**"]` for one folder and what is in it, `["**"]` for all of it.
+   * Neither reaches a name that starts with a dot unless it writes the dot. Default none.
+   */
+  documentPaths?: string[];
   /**
    * Widgets and Live Activities; Android draws home screen widgets and ongoing notifications. `kinds` the widget
    * gallery offers, drawn from what the page stores with `widget` (`akanjs/client/native/widget`), and
@@ -317,14 +358,28 @@ export interface AkanNativeSettings {
    */
   widgets?: AkanNativeConfig["widgets"];
   /**
-   * Puts the app into the system's share sheet for what `share` names (Android and iOS), and among the apps that open
-   * the files `documents` names (every platform). An item is kept on the device until the page is done with it:
+   * Puts the app into the system's share sheet for what `share` names (Android, iOS and macOS), and among the apps that
+   * open the files `documents` names (every platform). An item is kept on the device until the page is done with it:
    * `useIncoming()` (`akanjs/webkit`) lists them, and `page`, a route of this app, opens when one arrives. A web app
    * installed from the browser declares `shareTarget()` and `fileHandlers` in its web manifest. With `share` an iOS
    * device build signs the extension ("<appId>.share") with its own profile; both App IDs need the App Group
-   * (`appGroup`).
+   * (`appGroup`). A macOS build has the extension only when it is signed with an Apple certificate.
    */
   incoming?: { page: string } & NonNullable<AkanNativeConfig["incoming"]>;
+  /**
+   * What the app's icon offers by a long press or a right click, each a page of this app: Home Screen quick actions,
+   * Android's shortcuts, the macOS Dock menu, the Windows jump list and a Linux launcher's actions. It opens as a deep
+   * link does. `phrases` makes an entry an App Shortcut on iOS too, for Siri and Spotlight. The page adds entries of
+   * its own with `shortcuts.set()` (`akanjs/client/native/shortcuts`); an app that lists none here and does add some
+   * names `plugins: ["shortcuts"]`.
+   */
+  shortcuts?: AkanNativeConfig["shortcuts"];
+  /**
+   * The app's own notification sounds: `.wav` files relative to the app folder, each shorter than 30 seconds, named in
+   * small letters, digits and `_`. A push plays `sounds/ding.wav` with `sound: "ding"`. On Android each has a
+   * notification channel of its own. A new sound needs a new store build.
+   */
+  sounds?: AkanNativeConfig["sounds"];
   /** The App Group an iOS app and its extensions share their files through. Default "group.<appId>". */
   appGroup?: string;
   ios?: AkanNativeIosConfig;

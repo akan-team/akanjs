@@ -524,11 +524,15 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     expect(await linesOf(false)).toEqual([]);
   }, 60_000);
 
-  test("warns of a changed method whose save can lose a write, in a line that shows the whole call to write instead", async () => {
+  test("warns of a changed method whose save can lose a write or whose filter reaches every row, with what to write instead", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
     await linted(root);
     const service = "apps/demo/lib/order/order.service.ts";
+    await writeText(
+      path.join(root, "apps/demo/lib/order/order.constant.ts"),
+      "export class OrderInput extends via((field) => ({ tags: field([String]) })) {}\n",
+    );
     await writeText(
       path.join(root, "apps/demo/lib/order/order.document.ts"),
       `export class Order extends by(cnst.Order) {
@@ -546,6 +550,9 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
   async processOrder(orderId: string) {
     const order = await this.getOrder(orderId);
     return await order.process().save();
+  }
+  async untagged(tag: string) {
+    return await this.orderModel.Order.find({ tags: q.ne(tag) });
   }
 }
 `,
@@ -570,9 +577,28 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
     expect(
       VerifyReport.text(result)
         .split("\n")
-        .filter((line) => line.includes("akan.save")),
+        .filter((line) => /akan\.(?:save|query)/.test(line)),
     ).toEqual([
       `${service}:4 warning akan.save.lost-write order.process() checks status before it writes it, so of two at once one is lost fix: this.changeOrder(orderId, (order) => order.process())`,
+      `${service}:7 warning akan.query.list-equal tags is a list, and q.ne(tag) compares the whole of it with one value, which matches every row fix: q.not({ tags: q.has(tag) })`,
+    ]);
+  }, 60_000);
+
+  test("warns of a required date that the app's new form saves without a word", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const constant = "apps/demo/lib/visit/visit.constant.ts";
+    const fields = "  title: field(String),\n  dueAt: field(Date),\n";
+    await writeText(path.join(root, constant), `export class VisitInput extends via((field) => ({\n${fields}})) {}\n`);
+    await writeText(path.join(root, "apps/demo/ui/Add.tsx"), "<Model.New slice={fetch.slice.visit} />;\n");
+    const runner = { typecheck: async () => [], build: async () => ({ artifactDir: root }) };
+    const scope = VerifyScope.resolve([{ code: "??", file: constant }], { apps: ["demo"], libs: [], pkgs: [] });
+    const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
+
+    const lines = VerifyReport.text(await pipeline.run(scope)).split("\n");
+    expect(lines.filter((line) => line.includes("unchosen-date"))).toEqual([
+      `${constant}:3:3 warning akan.form.unchosen-date no form of apps/demo shows the required date dueAt: Add.tsx saves a new visit with 1969-12-31 fix: show it with Field.Date, give it a default, or declare it .optional()`,
     ]);
   }, 60_000);
 

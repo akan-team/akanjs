@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Divider, Docs, DocsToc, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -368,6 +368,7 @@ await apns.sendLiveActivity(pushToken, {
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#live-activity" />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -445,6 +446,7 @@ export const useOrderActions = (onConfirm: () => Promise<void>) => ({
                 })}
               </li>
             </ul>
+            <NativeMore to="notifications#widget" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

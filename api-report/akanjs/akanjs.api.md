@@ -123,12 +123,17 @@ export interface AkanNativeDesktopConfig {
         publisher: string;
     };
     entitlements?: Record<string, AkanNativeValue>;
+    provisioningProfile?: string;
     infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;
     externalView?: {
         allowOrigins?: string[];
         evaluate?: boolean;
         sendKey?: boolean;
+    };
+    print?: {
+        sendFile?: boolean;
+        sendRaw?: boolean;
     };
 }
 
@@ -206,16 +211,20 @@ export interface AkanNativeSettings {
     background?: NativeBackground[];
     plugins?: string[];
     localNetwork?: AkanNativeConfig["localNetwork"];
+    health?: AkanNativeConfig["health"];
     values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
     updates?: Partial<AkanNativeUpdatesConfig>;
     devtools?: boolean;
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
+    documentPaths?: string[];
     widgets?: AkanNativeConfig["widgets"];
     incoming?: {
         page: string;
     } & NonNullable<AkanNativeConfig["incoming"]>;
+    shortcuts?: AkanNativeConfig["shortcuts"];
+    sounds?: AkanNativeConfig["sounds"];
     appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
@@ -550,11 +559,11 @@ export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
-export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type NativeBackground = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
-export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "bluetooth" | "camera" | "contacts" | "location" | "microphone" | "nfc" | "push" | "speech";
 
 export type PipelineActionName = "build" | "deploy" | "desktop-ota" | "docker" | "ota";
 

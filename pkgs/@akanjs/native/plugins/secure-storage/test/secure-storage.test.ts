@@ -23,6 +23,7 @@ const rejection = (p: Promise<unknown>) =>
     (e: unknown) => e,
   );
 const METHODS = ["get", "set", "remove", "keys", "clear"];
+const GUARDED = ["setLocked", "getLocked"];
 
 describe("routing", () => {
   test("native hosts get the calls with their arguments", async () => {
@@ -54,16 +55,35 @@ describe("routing", () => {
 
   test("the web has no secret store: every method rejects UNSUPPORTED", async () => {
     host = installMockHost({ platform: "web" });
-    for (const method of METHODS) expect(secureStorage.isSupported(method as never)).toBe(false);
+    for (const method of [...METHODS, ...GUARDED]) expect(secureStorage.isSupported(method as never)).toBe(false);
     expect(isAkanNativeError(await rejection(secureStorage.set({ key: "a", value: "b" })), "UNSUPPORTED")).toBe(true);
     expect(isAkanNativeError(await rejection(secureStorage.get({ key: "a" })), "UNSUPPORTED")).toBe(true);
   });
 
-  test("manifest: native on macOS (desktop.ts), iOS and Android, nothing on the web", () => {
+  test.each(["ios", "android"] as const)(
+    "a store app on %s from before guarded secrets is never asked for one",
+    async (platform) => {
+      host = installMockHost({
+        platform,
+        plugins: { "secure-storage": { methods: { get: () => ({ value: "plain" }), set: () => undefined } } },
+      });
+      for (const method of GUARDED) expect(secureStorage.isSupported(method as never)).toBe(false);
+      const kept = await rejection(secureStorage.setLocked({ key: "vault", value: "s3cr3t" }));
+      const read = await rejection(secureStorage.getLocked({ key: "vault", reason: "Open the vault" }));
+      for (const refused of [kept, read]) expect(isAkanNativeError(refused, "UNSUPPORTED")).toBe(true);
+      expect(host.requests).toEqual([]);
+      expect(await secureStorage.get({ key: "vault" })).toEqual({ value: "plain" });
+    },
+  );
+
+  test("manifest: native everywhere but the web, and guarded secrets on macOS and the phones", () => {
     const plugin = { spec: "secure-storage", dir: `${import.meta.dir}/..`, manifest: manifest as never };
-    for (const platform of ["macos", "ios", "android"] as const) {
+    for (const platform of ["windows", "linux"] as const)
       expect(pluginDecls([plugin], platform)).toEqual({ "secure-storage": { methods: METHODS, events: [] } });
-    }
+    for (const platform of ["macos", "ios", "android"] as const)
+      expect(pluginDecls([plugin], platform)).toEqual({
+        "secure-storage": { methods: [...METHODS, ...GUARDED], events: [] },
+      });
     expect(manifest.web).toBeNull();
   });
 });
@@ -100,6 +120,7 @@ describe("desktop", () => {
   const ctx = {
     app: { id: "com.akanjs.test", name: "AkanNative Test", version: "0.0.0" },
     appDataDir: dir,
+    shell: async () => ({ code: -34018 }),
   } as unknown as DesktopContext;
   const make = () => createDesktopSecureStorage({ service: () => service, file: () => file });
   const deleteKeychainItem = () =>

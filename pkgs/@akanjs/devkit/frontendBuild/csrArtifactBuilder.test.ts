@@ -4,6 +4,7 @@ import path from "node:path";
 import { tempDirs, writeText as write } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
 import { CsrArtifactBuilder } from "./csrArtifactBuilder";
+import { CsrChunks } from "./csrChunks";
 
 const makeTempRoot = tempDirs("akan-csr-artifact-");
 const akanjsRoot = path.resolve(import.meta.dir, "../../../akanjs");
@@ -50,5 +51,16 @@ describe("CsrArtifactBuilder.build", () => {
 
     const html = await Bun.file(path.join(built?.outputDir ?? "", "index.html")).text();
     expect(html).toContain('<html lang="ko">');
+  });
+
+  test("writes the reload for scripts a deploy took ahead of the scripts themselves", async () => {
+    const app = await appOf({ defaultLocale: "en", locales: ["en"] });
+
+    const built = await new CsrArtifactBuilder(app as never, BuildTarget.production(app as never)).build();
+
+    const html = await Bun.file(path.join(built?.outputDir ?? "", "index.html")).text();
+    const entry = html.search(/<script\b(?![^>]*\sasync)[^>]*\ssrc="\.\/_akan\/csr\//);
+    expect(html.indexOf(CsrChunks.goneScript)).toBeGreaterThan(0);
+    expect(entry).toBeGreaterThan(html.indexOf(CsrChunks.goneScript));
   });
 });

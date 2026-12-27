@@ -60,13 +60,14 @@ const model = (plugin: ResolvedPlugin, platform?: "ios" | "android"): GenModel =
 async function check(dir: string): Promise<number> {
   let failed = 0;
   for (const plugin of (await pluginsAt(dir)).plugins) {
-    const id = plugin.manifest.id;
+    const { id, methods, events } = plugin.manifest;
+    const hasSpec = methods.length > 0 || events.length > 0 || existsSync(join(plugin.dir, "src/index.ts"));
     try {
       const problems = [
-        ...specProblems(plugin.manifest, readPluginSpec(plugin.dir)),
+        ...(hasSpec ? specProblems(plugin.manifest, readPluginSpec(plugin.dir)) : []),
         ...(await desktopModuleProblems(plugin)),
       ];
-      const untyped = untypedMembers(model(plugin));
+      const untyped = hasSpec ? untypedMembers(model(plugin)) : [];
       if (problems.length) {
         failed++;
         log.error(`${id}:\n    ${problems.join("\n    ")}`);
@@ -80,21 +81,21 @@ async function check(dir: string): Promise<number> {
   return failed ? 1 : 0;
 }
 
+const kotlinPackage = ({ manifest: { id, android } }: ResolvedPlugin) =>
+  android && typeof android === "object"
+    ? android.class.replace(/\.[^.]+$/, "")
+    : `com.akanjs.plugins.${id.replace(/-/g, "")}`;
+
 function codegen(plugin: ResolvedPlugin, out: string): number {
   const written: string[] = [];
   for (const platform of ["ios", "android"] as const) {
-    const native = plugin.manifest[platform];
     const m = model(plugin, platform);
     const file =
       platform === "ios"
         ? join(out, "ios", `${m.prefix}PluginSpec.swift`)
         : join(out, "android", `${m.prefix}PluginSpec.kt`);
-    const pkg =
-      native && typeof native === "object" && "class" in native
-        ? native.class.replace(/\.[^.]+$/, "")
-        : `com.akanjs.plugins.${plugin.manifest.id.replace(/-/g, "")}`;
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, platform === "ios" ? generateSwift(m) : generateKotlin(m, pkg));
+    writeFileSync(file, platform === "ios" ? generateSwift(m) : generateKotlin(m, kotlinPackage(plugin)));
     written.push(relative(process.cwd(), file) || file);
   }
   log.ok(`wrote ${written.join(", ")}`);
@@ -105,15 +106,8 @@ function codegen(plugin: ResolvedPlugin, out: string): number {
 function stub(plugin: ResolvedPlugin, platform: "ios" | "android"): number {
   const native = plugin.manifest[platform];
   const m = model(plugin, platform);
-  const className = native && typeof native === "object" ? native.class.split(".").at(-1)! : `${m.prefix}Plugin`;
-  if (platform === "ios") console.info(swiftStub(m, className));
-  else {
-    const pkg =
-      native && typeof native === "object"
-        ? native.class.replace(/\.[^.]+$/, "")
-        : `com.akanjs.plugins.${plugin.manifest.id.replace(/-/g, "")}`;
-    console.info(kotlinStub(m, pkg, className));
-  }
+  const className = (native && typeof native === "object" && native.class?.split(".").at(-1)) || `${m.prefix}Plugin`;
+  console.info(platform === "ios" ? swiftStub(m, className) : kotlinStub(m, kotlinPackage(plugin), className));
   return 0;
 }
 

@@ -96,6 +96,27 @@ describe("AkanRouteHead", () => {
     expect(headState()).toEqual({ title: "", titles: 0, description: [], icons: 0 });
   });
 
+  test("a script of the page's own head goes with it under a patch, and is back with the page", () => {
+    const { unmount } = mount(
+      <AkanRouteHead layouts={layouts} page={pageOf("Intro", "intro")}>
+        <script type="application/ld+json">{'{"name":"Intro"}'}</script>
+      </AkanRouteHead>,
+    );
+    const named = () => [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent);
+    expect(named()).toEqual(['{"name":"Intro"}']);
+
+    act(() => {
+      applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
+    });
+    expect(named()).toEqual([]);
+
+    act(() => {
+      resetAkanSegmentOutletPatches();
+    });
+    expect(named()).toEqual(['{"name":"Intro"}']);
+    unmount();
+  });
+
   test("a patch to a page with its own theme-color replaces the viewport's, and the viewport's returns after it", () => {
     const viewportColor = {
       tag: "meta" as const,

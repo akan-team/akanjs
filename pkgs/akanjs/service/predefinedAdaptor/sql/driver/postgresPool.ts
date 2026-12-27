@@ -65,7 +65,7 @@ export class PostgresPool {
   static readonly #savesAgainEveryMs = 1000;
   static checkMs = 3_000;
   readonly #props: PostgresPoolProps;
-  readonly #gate = new PostgresGate();
+  readonly #gate = new PostgresGate((away, lastedMs) => this.#turned(away, lastedMs));
   readonly #slots: Slot[] = [];
   readonly #waiting: Waiting[] = [];
   readonly #watch: PostgresWatch;
@@ -155,6 +155,18 @@ export class PostgresPool {
 
   get pooled() {
     return !!this.#props.pooled;
+  }
+
+  get isDoubted() {
+    return this.#gate.isDoubted || !!this.#stall;
+  }
+
+  async answers() {
+    const asked = this.run(async (sql) => await sql.unsafe("SELECT 1"), { writes: true });
+    return await asked.then(
+      () => true,
+      () => false,
+    );
   }
 
   async #served(slot: Slot) {
@@ -352,12 +364,19 @@ export class PostgresPool {
   }
 
   #hung(error: Error) {
-    this.#props.onTrouble?.(`${error.message}. What needs it is refused until it does`);
     const slots = [...this.#slots];
     for (const slot of slots) this.#discard(slot);
     this.#closed();
     this.#missed(error);
     for (const { running } of slots) for (const fail of running) fail(error);
+  }
+
+  #turned(away: unknown, lastedMs: number) {
+    const why = away instanceof Error ? away.message : String(away);
+    const text = away
+      ? `Postgres cannot be reached: ${why}. What needs it is refused until it can, and jobs wait`
+      : `Postgres is reached again after ${(lastedMs / 1000).toFixed(1)} s`;
+    this.#props.onTrouble?.(text);
   }
 
   #closed() {

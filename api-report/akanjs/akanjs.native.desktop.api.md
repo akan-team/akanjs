@@ -27,6 +27,7 @@ export interface DesktopContext {
     readonly document?: DocumentScope;
     readonly appDataDir: string;
     readonly appLocalDataDir: string;
+    readonly appGroupDir: null | string;
     readonly binDir: null | string;
     userPath(): Promise<string>;
     resolveCommand(name: string): Promise<ResolvedCommand | null>;
@@ -40,8 +41,11 @@ export interface DesktopContext {
     readonly deepLinkSchemes: readonly string[];
     readonly localServices: readonly string[];
     readonly fileTypes: readonly FileType[];
+    readonly shortcuts: readonly ListedShortcut[];
     readonly externalSchemes: readonly string[];
+    readonly serverOrigins: readonly string[];
     openLinks(args: readonly string[], cwd?: string): void;
+    openPage(path: null | string): void;
     quit(code?: number): void;
     onQuit(fn: () => Promise<void> | void): () => void;
     onDocumentEnd(fn: (doc: DocumentInfo) => void): () => void;
@@ -138,6 +142,8 @@ type DesktopServerState = "gaveUp" | "restarting" | "starting" | "stopped" | "up
 interface DesktopServerStatus {
     readonly ready: Promise<boolean>;
     readonly state: DesktopServerState;
+    readonly url: null | string;
+    readonly startedAt: Promise<null | string>;
     onState(listener: (state: DesktopServerState) => void): () => void;
     readonly session: string;
     resume(session: string | undefined): void;
@@ -202,6 +208,13 @@ interface LaunchWindow {
     fullscreen?: boolean;
     skipTaskbar?: boolean;
     frameless?: boolean;
+}
+
+interface ListedShortcut {
+    id: string;
+    title: string;
+    titles?: Record<string, string>;
+    url: string;
 }
 
 type MethodImpl<F> = F extends (args: infer A) => Promise<infer R> ? (args: A, ctx: DesktopContext) => Promise<R> | R : F extends () => Promise<infer R> ? (args: undefined, ctx: DesktopContext) => Promise<R> | R : never;

@@ -1,4 +1,5 @@
 import { appBadgeCache } from "../common/appBadgeCache";
+import { pushButtonsPlace } from "../common/pushButtonsPlace";
 import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 
@@ -93,6 +94,64 @@ const countPushOnBadge = async (event) => {
 // Its own listener, so the worker stays alive until the count is written; the SDK's handler gives no waitUntil.
 self.addEventListener("push", (event) => event.waitUntil(countPushOnBadge(event)));
 
+const pushButtons = ${JSON.stringify(pushButtonsPlace)};
+
+const heldAt = async (path) => {
+  const stored = await (await caches.open(pushButtons.cache)).match(path);
+  return stored ? await stored.json() : null;
+};
+
+// A push names its buttons only, so the page leaves them here and hears what this browser draws. Safari draws none.
+const holdButtons = async (event) => {
+  const cache = await caches.open(pushButtons.cache);
+  const { sets, answers = null } = event.data;
+  await cache.put(pushButtons.path, new Response(JSON.stringify(sets)));
+  await cache.put(pushButtons.answersPath, new Response(JSON.stringify(answers)));
+  const drawn = sets.map(({ name }) => \`buttons:\${name}\`);
+  event.ports[0]?.postMessage(!(self.Notification?.maxActions > 0) ? [] : answers ? ["answers", ...drawn] : drawn);
+};
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === pushButtons.message) event.waitUntil(holdButtons(event));
+});
+
+const buttonsOf = async (name) => {
+  const sets = await heldAt(pushButtons.path).catch(() => null);
+  return sets?.find((set) => set.name === name)?.buttons ?? [];
+};
+
+const actionsOf = async (name) => {
+  if (!name) return {};
+  return { actions: (await buttonsOf(name)).map(({ id, title }) => ({ action: id, title })) };
+};
+
+const isTaken = async (url, body) => {
+  for (const wait of [0, 2000, 4000]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    // A redirect would hand the ticket to another address, or let one answer in the server's place.
+    const init = { method: "POST", headers: { "Content-Type": "application/json" }, body, credentials: "omit" };
+    const sent = fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(6000) });
+    const status = await sent.then((response) => response.status, () => 0);
+    if (status >= 200 && status < 300) return true;
+    // Not reached, still at it, busy, or a server from before the answers beside a newer one.
+    if (![0, 404, 408, 425, 429].includes(status) && status < 500) return false;
+  }
+  return false;
+};
+
+// The server carries an answer out once however often it hears of it. False: this button opens the app.
+const answerPush = async ({ title, icon, data, actions }, id) => {
+  const pushed = data.FCM_MSG.data;
+  const ticket = pushed[pushButtons.ticket];
+  const button = (await buttonsOf(pushed.buttons)).find((each) => each.id === id);
+  const answers = await heldAt(pushButtons.answersPath).catch(() => null);
+  if (!button || !answers || button.input || button.opens) return false;
+  if (await isTaken(answers.url, JSON.stringify({ ticket, button: id }))) return true;
+  const notSent = { body: \`\${answers.notSent}: \${button.title}\`, icon, data, actions };
+  await self.registration.showNotification(title, notSent);
+  return true;
+};
+
 const notificationUrl = (payload) =>
   payload?.data?.url || payload?.fcmOptions?.link || payload?.notification?.click_action;
 
@@ -118,9 +177,14 @@ const openDeepLink = async (url) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification?.close();
   const url = event.notification?.data?.url || event.notification?.data?.FCM_MSG?.data?.url;
-  if (!url) return;
+  const answers = event.action && event.notification?.data?.FCM_MSG?.data?.[pushButtons.ticket];
+  if (!url && !answers) return;
   event.stopImmediatePropagation();
-  event.waitUntil(openDeepLink(url));
+  const open = async () => {
+    if (answers && (await answerPush(event.notification, event.action))) return;
+    await openDeepLink(url || "/");
+  };
+  event.waitUntil(open());
 });
 
 if (firebaseConfig) {
@@ -130,15 +194,17 @@ if (firebaseConfig) {
   firebase.initializeApp(firebaseConfig);
   const messaging = firebase.messaging();
 
-  messaging.onBackgroundMessage((payload) => {
+  messaging.onBackgroundMessage(async (payload) => {
     // firebase-js-sdk's sw-controller draws a payload carrying a \`notification\` block itself and only then
     // calls this handler, so drawing it again here is what turns one push into two notifications.
     if (payload?.notification) return;
     const data = payload?.data ?? {};
     if (!data.title && !data.body) return;
-    self.registration.showNotification(data.title || "", {
+    await self.registration.showNotification(data.title || "", {
+      ...(await actionsOf(data.buttons)),
       body: data.body,
       icon: data.senderAvatarUrl || data.icon,
+      badge: data.badge,
       image: data.image,
       tag: data.tag,
       // renotify without a tag throws; together they re-alert an update that replaced its predecessor.

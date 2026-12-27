@@ -1,4 +1,6 @@
-//? A press alone: a page's own effect or timer runs under none of them.
+import type { PendingNavigationEntry } from "./pendingNavigation";
+
+//? A press alone: a page's own timer, answer or transition runs under none of them.
 const PRESSES = new Set(["click", "submit", "pointerdown", "pointerup", "touchend", "keydown", "keyup"]);
 
 /**
@@ -7,7 +9,7 @@ const PRESSES = new Set(["click", "submit", "pointerdown", "pointerup", "touchen
  */
 export class VisitorMove {
   static #isMade = false;
-  static #isPressed = false;
+  static #press: object | null = null;
 
   static get isMade(): boolean {
     return VisitorMove.#isMade;
@@ -18,29 +20,41 @@ export class VisitorMove {
    * guard whose wait ends within a press's event reads as pressed too.
    */
   static get isPressed(): boolean {
-    if (VisitorMove.#isMade || VisitorMove.#isPressed) return true;
+    return VisitorMove.press !== null;
+  }
+
+  /** What tells that press from another, or `null`. An effect React runs within the event of a press has that press. */
+  static get press(): object | null {
+    if (VisitorMove.#press) return VisitorMove.#press;
     const event = globalThis.window?.event;
-    return !!event?.isTrusted && PRESSES.has(event.type);
+    return event?.isTrusted && PRESSES.has(event.type) ? event : null;
+  }
+
+  /** Of two presses the later one wins; what a page does by itself, or within the press of `move`, is none. */
+  static isLater(press: object | null | undefined, move: PendingNavigationEntry | null): boolean {
+    return !!press && press !== move?.press;
   }
 
   static make<Result>(move: () => Result): Result {
-    const outer = VisitorMove.#isMade;
+    const outer = { isMade: VisitorMove.#isMade, press: VisitorMove.#press };
+    VisitorMove.#press = VisitorMove.press ?? {};
     VisitorMove.#isMade = true;
     try {
       return move();
     } finally {
-      VisitorMove.#isMade = outer;
+      VisitorMove.#isMade = outer.isMade;
+      VisitorMove.#press = outer.press;
     }
   }
 
   /** Makes a move held back until now as what it was when it was asked for. */
-  static as<Result>(isPressed: boolean, move: () => Result): Result {
-    const outer = VisitorMove.#isPressed;
-    VisitorMove.#isPressed = isPressed;
+  static as<Result>(press: object | null, move: () => Result): Result {
+    const outer = VisitorMove.#press;
+    VisitorMove.#press = press;
     try {
       return move();
     } finally {
-      VisitorMove.#isPressed = outer;
+      VisitorMove.#press = outer;
     }
   }
 }

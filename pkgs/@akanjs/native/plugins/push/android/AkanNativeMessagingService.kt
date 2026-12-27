@@ -14,12 +14,16 @@ class AkanNativeMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) = PushPlugin.Router.token(this, token)
 
     override fun handleIntent(intent: Intent) {
+        // Firebase puts what it draws into a channel that is there, and after an update the app may not have been opened.
+        PushLook(this).createChannels()
         SenderNotification.claim(this, intent)
         super.handleIntent(intent)
     }
 
     /** Data messages always; notification messages only while the app is in front (Firebase shows them otherwise). */
     override fun onMessageReceived(message: RemoteMessage) {
-        SenderNotification.claimed(this, message)?.show(this) ?: PushPlugin.Router.message(this, message)
+        val drawn = DrawnNotification.whole(message)
+        if (drawn != null && !PushLook.inFront(this)) return DrawnNotification.show(this, drawn)
+        SenderNotification.claimed(this, message)?.show(this) ?: PushPlugin.Router.message(this, drawn ?: message)
     }
 }

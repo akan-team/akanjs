@@ -445,7 +445,19 @@ export const dictionary = modelDictionary(["en", "ko"])
         message: expect.stringContaining("Its scalars are Address. Its models are Owner, Post."),
       }),
     );
-    for (const report of unparsed) {
+    await workspace.writeFile("libs/shared/akan.config.ts", "export default {};\n");
+    await workspace.writeFile("libs/shared/lib/file/file.constant.ts", "export class File {}\n");
+    const inLibrary = [await addField("photo", "File"), await addField("photos", "[shared.File]")];
+    for (const report of inLibrary)
+      expect(report.diagnostics).toContainEqual(
+        expect.objectContaining({
+          code: "primitive-field-type-unknown",
+          message: expect.stringContaining(
+            'Add `import { cnst as shared } from "@libs/shared";` there, then plan this again with the type shared.File.',
+          ),
+        }),
+      );
+    for (const report of [...inLibrary, ...unparsed]) {
       expect(report).toMatchObject({ status: "failed", changedFiles: [] });
       expect(report.diagnostics).toContainEqual(expect.objectContaining({ code: "primitive-field-type-unknown" }));
     }

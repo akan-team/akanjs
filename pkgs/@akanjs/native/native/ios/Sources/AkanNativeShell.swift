@@ -116,8 +116,8 @@ enum AkanNativeInitScript {
     /// INIT_PREFIX + boot.json + "," + env.runtime.json + ");" (architecture §3.1). Dev builds take
     /// AKAN_NATIVE_PUBLIC_* from the process environment (`SIMCTL_CHILD_AKAN_NATIVE_PUBLIC_*` with simctl launch).
     /// `bundle`: the downloaded web bundle being served, which brings the env it was published with (UP-2).
-    static func text(bundle: URL?, dev: Bool) -> String {
-        let boot = AkanNativeResources.text("boot.json").trimmingCharacters(in: .whitespacesAndNewlines)
+    static func text(_ bridge: AkanNativeBridge, bundle: URL?, dev: Bool) -> String {
+        let boot = bridge.pageBoot(AkanNativeResources.text("boot.json").trimmingCharacters(in: .whitespacesAndNewlines))
         let envFile = bundle?.appendingPathComponent("env.runtime.json") ?? AkanNativeResources.url("env.runtime.json")
         var env = ((try? String(contentsOf: envFile, encoding: .utf8)) ?? "{}").trimmingCharacters(in: .whitespacesAndNewlines)
         if dev {

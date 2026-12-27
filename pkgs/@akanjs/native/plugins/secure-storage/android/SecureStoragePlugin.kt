@@ -10,6 +10,7 @@ import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
+import java.io.File
 import java.security.KeyStore
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -37,11 +38,15 @@ import javax.crypto.spec.GCMParameterSpec
  *   so a resolved set() is on disk.
  * StrongBox (setIsStrongBoxBacked) is not requested: it is much slower and missing on many devices.
  * Arguments arrive decoded and type-checked by the generated SecureStoragePluginSpec (PL-10).
+ * Guarded secrets (setLocked, getLocked) are in LockedSecrets.kt.
  */
 class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePluginSpec {
     private val prefs = context.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-secure-storage") }
     private var key: SecretKey? = null // worker thread only
+    private val removed = RemovedSecrets(File(context.app.dataDir, "shared_prefs/$PREFS.xml"))
+    private val locked = LockedSecrets(context, worker)
+
+    override val unsupported: Set<String> get() = locked.unsupported
 
     override fun get(args: SecureStorageGetArgs, reply: AkanNativeReply<SecureStorageGetResult>) {
         if (!valid(args.key, reply)) return
@@ -61,19 +66,31 @@ class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePlugi
         if (!valid(args.key, reply)) return
         val name = args.key
         run(reply) {
-            prefs.edit().remove(name).commit()
+            removed.forget(listOfNotNull(prefs.getString(name, null))) { prefs.edit().remove(name).commit() }
+            locked.remove(name)
         }
+    }
+
+    override fun setLocked(args: SecureStorageSetLockedArgs, reply: AkanNativeVoidReply) {
+        if (!valid(args.key, reply)) return
+        if (!locked.deviceSecure) return reply.reject(AkanNativeErrorCode.PERMISSION_DENIED, "Android keeps a guarded secret only on a device with a screen lock")
+        run(reply) { locked.keep(args.key, args.value) }
+    }
+
+    override fun getLocked(args: SecureStorageGetLockedArgs, reply: AkanNativeReply<SecureStorageGetLockedResult>) {
+        if (!valid(args.key, reply)) return
+        if (args.reason.isEmpty()) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "reason must be a non-empty string")
+        locked.open(args.key, args.reason, reply)
     }
 
     override fun keys(reply: AkanNativeReply<SecureStorageKeysResult>) = run(reply) { SecureStorageKeysResult(keys = readableKeys()) }
 
     override fun clear(reply: AkanNativeVoidReply) = run(reply) {
-        prefs.edit().clear().commit()
+        removed.forget(prefs.all.values.filterIsInstance<String>()) { prefs.edit().clear().commit() }
+        locked.remove(null)
     }
 
-    override fun destroy() {
-        worker.shutdown()
-    }
+    override fun destroy() = locked.close()
 
     private fun valid(key: String, reply: AkanNativeReply<*>): Boolean {
         if (key.isNotEmpty()) return true
@@ -173,6 +190,8 @@ class SecureStoragePlugin(context: AkanNativePluginContext) : SecureStoragePlugi
     private fun aad(name: String): ByteArray = "akan-native.secure-storage\u0000$name".toByteArray(Charsets.UTF_8)
 
     private companion object {
+        /** One for the app's page and its background page: the first key and the guarded secrets' file have one writer at a time. */
+        val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-secure-storage") }
         const val PREFS = "akan-native.secure-storage"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "akan-native.secure-storage"

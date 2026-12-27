@@ -18,7 +18,7 @@ const root = path.resolve(import.meta.dir, "../..");
 const absenceMatchers = new Set(["toBeNull", "toBeUndefined", "toBeFalse", "toBeFalsy", "toBeEmpty", "toBeNil"]);
 const valueMatchers = new Set(["toBe", "toEqual", "toStrictEqual", "toHaveLength", "toHaveBeenCalledTimes"]);
 
-const unwrapAwait = (node: AstNode | null | undefined): AstNode | null => {
+export const unwrapAwait = (node: AstNode | null | undefined): AstNode | null => {
   const wrapped = node as unknown as { type: string; argument: AstNode } | null | undefined;
   return wrapped?.type === "AwaitExpression" ? wrapped.argument : (node ?? null);
 };

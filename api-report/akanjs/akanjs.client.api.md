@@ -42,7 +42,7 @@ export interface AllDictionary {
     [key: string]: Dictionary;
 }
 
-export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
+export type AnimatedDivProps = ComponentProps<AnimatedComponent<"div">>;
 
 export type BackgroundEvent<Kind extends BackgroundKind> = NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
@@ -53,6 +53,7 @@ export interface BackgroundHandlers {
     positions?: (event: {
         points: TrackPoint[];
     }, run: BackgroundRun) => BackgroundResult;
+    device?: (event: KeptDeviceEvent, run: BackgroundRun) => BackgroundResult;
     schedule?: Record<string, BackgroundSchedule>;
 }
 
@@ -994,6 +995,7 @@ export declare class RouteHead {
     static merge(levels: ResolveHeadResult[]): ResolveHeadResult;
     static mergePage(layouts: ResolveHeadResult, page: ResolveHeadResult): ResolveHeadResult;
     static snapshotOf(head: ResolveHeadResult): AkanHeadSnapshotV1 | undefined;
+    static childrenOf(head: ResolveHeadResult): ReactNode[];
     static split(node: ReactNode): {
         tags: ReactNode[];
         rest: ReactNode;
@@ -1633,10 +1635,24 @@ export declare const setCookie: (key: string, value: string, { path, sameSite, s
 
 export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
-export declare const shareTarget: (page: string) => {
+export declare const shareTarget: (page: string, { files, maxFiles }?: Partial<ShareTargetFiles>) => {
     action: string;
     method: "GET";
     params: {
+        title: "akan-share-title";
+        text: "akan-share-text";
+        url: "akan-share-url";
+    };
+} | {
+    maxFiles?: number | undefined;
+    action: string;
+    method: "POST";
+    enctype: "multipart/form-data";
+    params: {
+        files: {
+            name: string;
+            accept: string[];
+        }[];
         title: "akan-share-title";
         text: "akan-share-text";
         url: "akan-share-url";
@@ -1850,6 +1866,11 @@ type RuntimeWs = {
 
 interface SetAuthOption {
     jwt?: null | string;
+}
+
+interface ShareTargetFiles {
+    files: string[];
+    maxFiles?: number;
 }
 
 interface SsrClientRouterOption extends RouterOptions {

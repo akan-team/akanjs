@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until as untilTime } from "../../../../../akanjs/test/until.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import {
   type DesktopBackgroundOutcome,
@@ -23,9 +24,13 @@ let seen: { path: string; method: string; headers: Record<string, string>; body:
 let cuts: number[] = [];
 /** The next answers to /part, 201 once there are none left. */
 let refusals: number[] = [];
+/** How often the other end left /flood, which never ends by itself. */
+let hungUp = 0;
 let etag = ETAG;
 let server: ReturnType<typeof Bun.serve>;
 let origin = "";
+
+const enqueueMegabyte = (controller: ReadableStreamDefaultController) => controller.enqueue(new Uint8Array(1 << 20));
 
 const answer = (from: number, until: number, status: number) =>
   new Response(
@@ -55,6 +60,10 @@ beforeAll(() => {
       if (pathname === "/slow") {
         await Bun.sleep(5000);
         return new Response(FILE);
+      }
+      if (pathname === "/flood") {
+        const [pull, cancel] = [enqueueMegabyte, () => void (hungUp += 1)];
+        return new Response(new ReadableStream({ pull, cancel }));
       }
       if (pathname === "/flaky") {
         const from = headers["if-range"] === etag ? Number(/bytes=(\d+)-/.exec(headers.range ?? "")?.[1] ?? 0) : 0;
@@ -126,7 +135,7 @@ const start = (root: string, page = { listens: true }) => {
     };
   const listen = () => plugin.events?.end?.((end) => emit("end", end), ctx);
   const ended = async (count = 1) => {
-    for (let i = 0; i < 400 && ends.length < count; i++) await Bun.sleep(10);
+    await until(() => ends.length >= count);
     return ends;
   };
   return { call, ends, ended, told, listen, page };
@@ -142,13 +151,7 @@ const signedIn = () => {
   };
 };
 
-const until = async (seen: () => boolean | Promise<boolean>) => {
-  for (let i = 0; i < 400; i++) {
-    if (await seen()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("What the test waits for did not come within 400 turns.");
-};
+const until = (seen: () => boolean | Promise<boolean>) => untilTime(seen, 4_000, 10);
 
 const codeOf = async (work: Promise<unknown>) =>
   await work.then(
@@ -275,6 +278,7 @@ describe("a download", () => {
         told.push(work);
         return outcomes.shift() ?? "failed";
       },
+      opened: async () => false,
     });
     try {
       const { id } = await app.call("download", { url: `${origin}/file`, to: { base: "data", path: "one" } });
@@ -302,6 +306,21 @@ describe("a download", () => {
     expect(app.ends).toMatchObject([{ id, result: "cancelled" }]);
     expect((await app.call("list")).transfers).toEqual([]);
     expect(await codeOf(app.call("pause", { id }))).toBe("NOT_FOUND");
+  });
+
+  test("stays paused when a piece of it was just on its way to the disk, and can be resumed", async () => {
+    const app = start(folder());
+    const { id } = await app.call("download", { url: `${origin}/flood`, to: { base: "data", path: "a" } });
+    for (let pauses = 1; pauses <= 20; pauses++) {
+      const told = app.told.length;
+      await until(() => app.told.length > told);
+      const left = hungUp;
+      await app.call("pause", { id });
+      await until(() => hungUp > left);
+      expect((await app.call("list")).transfers[0]?.state).toBe("paused");
+      await app.call("resume", { id });
+    }
+    await app.call("cancel", { id });
   });
 });
 

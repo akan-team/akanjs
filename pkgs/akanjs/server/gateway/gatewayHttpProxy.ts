@@ -91,7 +91,8 @@ export class GatewayHttpProxy {
     );
     if (!filePath) return missingAssetResponse();
     const file = Bun.file(filePath);
-    if (!(await file.exists())) return missingAssetResponse();
+    //? It may be a file of another version of the app, which a replica finds in the cache.
+    if (!(await file.exists())) return null;
     const contentType = file.type || artifact.type;
     return this.#fileResponse(req, filePath, {
       contentType,

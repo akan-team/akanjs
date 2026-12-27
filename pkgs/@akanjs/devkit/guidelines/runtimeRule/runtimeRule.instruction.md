@@ -652,7 +652,10 @@ const config: AppConfig = {
   `AKAN_NATIVE_MACOS_NOTARY_KEY` + `_KEY_ID` + `_ISSUER` (an App Store Connect API key) or `_NOTARY_PROFILE` are the
   credentials `--notarize` staples the app and the dmg with. Every Mach-O file — the server's addons and `bin` included — is
   signed inside out with the hardened runtime and a timestamp; the executable gets Bun's JIT entitlements and the
-  camera's or microphone's when a usage text asks for them, and `desktop.entitlements` adds the app's own.
+  camera's or microphone's when a usage text asks for them, and `desktop.entitlements` adds the app's own; one outside
+  `com.apple.security` needs `desktop.provisioningProfile`, a `.provisionprofile` that allows it. Only an app with one
+  has `secureStorage.setLocked` / `getLocked` on a Mac, a secret the system hands out after Touch ID or the password; a
+  phone (Android 11 on) has them beside the `biometric` plugin.
   `publish-update --sign` signs with the same identity, since the updater checks the installed app's signature. Without a
   Developer ID the build warns, because Gatekeeper blocks a downloaded copy.
 - **A Windows release is signed with Authenticode.** `AKAN_NATIVE_WINDOWS_CERTIFICATE` +
@@ -906,7 +909,24 @@ use behind the check: `if (isNativeApp()) await (await import("akanjs/client/nat
 `await using port = await SerialPort.open(path, { baudRate: 9600 })`, then `write`, `readLine({ timeout })` or
 `for await (const bytes of port.readable)`; `SerialPort.list()` names the ports. Never the `serialport` package: under
 Bun it ends the whole process as it opens a port. A barcode reader types like a keyboard and needs neither, and a
-receipt printer goes through `print` first.
+receipt printer goes through `print` first: `sendRaw`, with `native.desktop.print.sendRaw: true`.
+
+**A Bluetooth LE device is the page's**: `permissions: ["bluetooth"]`, then
+`scanDevices({ services: ["180d"] }, onDevices)` and `connectDevice(id, { reconnect: true })` from
+`akanjs/client/native/bluetooth`, whose `read` and `subscribe` give a `DataView`. A browser has only `pickDevice`, from a
+click; Safari and Firefox have none of it. With `background: ["bluetooth"]` too, `keepDevice(id, { title,
+subscribe })` from `akanjs/client/native/bluetooth-background` stays connected on phones while the app is out of sight:
+`onKeptDevice` hears it on the screen, the `device` handler of `background.ts` otherwise. A preview.
+
+**An NFC tag is the page's**: `permissions: ["nfc"]`, then `nfc.readTag({ message })` and `nfc.writeTag({ records })` from
+`akanjs/client/native/nfc`, on phones and in Chrome on Android. A record is a `url`, a `text`, a `mime` or an `other`, and
+`error.data.reason` names a refusal. The App ID needs NFC Tag Reading. A preview.
+
+**Health data is the page's**: `native.health: { read: ["steps", "sleep"], write: ["weight"], page: "/privacy" }`, `page`
+being the route that says what the app does with it. From `akanjs/client/native/health`, on iOS and Android 14+:
+`requestAccess()`, `readDaily({ type, from, to })` by ISO day, `readSamples`, and `writeSamples` with the app's own `key`.
+A refused read is an empty list, never an error; skip samples with `own: true` when adding the app's records. Never log a
+value. A preview.
 
 **A plugin the app or lib owns lives in `native/<id>/`**, the folder named after the plugin id: `native-plugin.json`
 beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`), its desktop part (`src/desktop.ts`,
@@ -914,7 +934,9 @@ beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`)
 lib's reach only the apps that depend on it, and the app's own wins an id. An outside library is added with
 `akan add-native-library <group:artifact:version> <app|lib> --plugin <id>` (iOS: `https://<repo>@<version>` with
 `--product`) and pinned in the app's `native/native.lock.json` (`akan lock-native`), a repository's login in
-`AKAN_NATIVE_LOGIN_<HOST>`; on its platform a lib's plugin with one ships only where `native.plugins` names it.
+`AKAN_NATIVE_LOGIN_<HOST>`. `ios.extensions` in the manifest brings an iOS app extension in Swift, whose App ID
+`<bundle id>.<suffix>` needs a profile. On its platform a lib's plugin with either ships only where `native.plugins`
+names it.
 A `webkit/` hook alone imports its page API (`../native/<id>/src`); pages and components call the hook. A plugin
 throws `AkanNativeError`, which its bridge carries back to the page, so `no-throw-raw-error` exempts a root `native/`
 folder.

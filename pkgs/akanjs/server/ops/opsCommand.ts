@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { errorMessageOf } from "../../common/errorMessageOf";
 import type { AkanServer } from "../akanServer";
+import { ListenPort } from "../lifecycle/listenPort";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
 import { AppInfo } from "./appInfo";
@@ -128,7 +129,7 @@ export class OpsCommand {
     if (running)
       throw new OpsCommandError(
         "appRunning",
-        `${running} is answering on port ${process.env.PORT ?? "8282"}; stop it first (or pass --force if that is another app)`,
+        `${running} is answering on port ${OpsCommand.#port()}; stop it first (or pass --force if that is another app)`,
       );
     const print = (line: string) => process.stdout.write(`${line}\n`);
     const decryptor = await OpsCommand.#decryptor(values.identity);
@@ -272,9 +273,13 @@ export class OpsCommand {
     };
   }
 
+  static #port() {
+    return ListenPort.of(process.env.PORT, ListenPort.standard);
+  }
+
   //* Named from its own `/_akan/app/info`, so an operator whose port another app holds sees which one at once.
   static async #runningApp() {
-    const base = `http://127.0.0.1:${process.env.PORT ?? "8282"}`;
+    const base = `http://127.0.0.1:${OpsCommand.#port()}`;
     try {
       const health = await fetch(`${base}/_akan/app/health`, { signal: AbortSignal.timeout(1_000) });
       if (!health.ok) return null;

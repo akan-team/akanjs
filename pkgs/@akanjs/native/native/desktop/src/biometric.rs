@@ -26,7 +26,7 @@ thread_local! {
   static CURRENT: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
-fn context() -> Result<Retained<AnyObject>, String> {
+pub fn context() -> Result<Retained<AnyObject>, String> {
   let class = frameworks::class(c"LAContext", "LocalAuthentication")?;
   Ok(unsafe { msg_send![class, new] })
 }

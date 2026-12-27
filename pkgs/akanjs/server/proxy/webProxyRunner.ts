@@ -1,3 +1,4 @@
+import { sharedFilesPath } from "../../common/sharedFilesPath";
 import { HttpPeer } from "../../signal/httpPeer";
 import { SignalContext } from "../../signal/signalContext";
 import { HMR_WS_PATH } from "../hmrProtocol";
@@ -84,6 +85,8 @@ export class WebProxyRunner {
     const { pathname } = new URL(request.url);
     if (pathname === "/__csr" || pathname === HMR_WS_PATH) return false;
     if (pathname.startsWith("/_akan/client/") || pathname.startsWith("/_akan/styles/")) return false;
+    //? A redirect to the locale would have the browser send the shared files again, for an answer that reads none.
+    if (pathname.endsWith(sharedFilesPath)) return false;
     return !hasFileExtension(pathname);
   }
 

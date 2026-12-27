@@ -1268,6 +1268,10 @@ describe("AkanAppConfig", () => {
         },
       }),
     ).not.toThrow();
+    expect(make({ native: { desktop: { print: { file: true } } } })).toThrow(
+      "native.desktop.print.file in apps/portal/akan.config.ts is not a native setting. Known: sendFile, sendRaw.",
+    );
+    expect(make({ native: { desktop: { print: { sendFile: true, sendRaw: true } } } })).not.toThrow();
   });
 
   test("what other apps may send names the page that shows it", () => {
@@ -1287,6 +1291,19 @@ describe("AkanAppConfig", () => {
     expect(make({ page: "/incoming", share: { text: true } })).not.toThrow();
   });
 
+  test("a misspelled key of a shortcut names the place and what it takes", () => {
+    const make = (shortcut: object) => () =>
+      new AkanAppConfig(app, [], packageJson, { native: { shortcuts: [shortcut] } } as never, baseDevEnv);
+    const compose = { id: "compose", title: "New note", url: "/note/new" };
+    expect(make({ ...compose, href: "/note/new" })).toThrow(
+      "native.shortcuts[0].href in apps/portal/akan.config.ts is not a native setting. Known: id, title, icon, url, phrases.",
+    );
+    expect(make({ ...compose, icon: { sfSymbol: "square.and.pencil" } })).toThrow(
+      "native.shortcuts[0].icon.sfSymbol in apps/portal/akan.config.ts is not a native setting. Known: image, symbol.",
+    );
+    expect(make({ ...compose, icon: { symbol: "square.and.pencil" } })).not.toThrow();
+  });
+
   test("the key check knows every setting the native config types declare", () => {
     const unlisted: [
       Unlisted<AkanNativeSettings, typeof nativeKeys.native>,
@@ -1296,8 +1313,11 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDesktopServerConfig, typeof nativeKeys.desktopServer>,
       Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
       Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
+      Unlisted<NonNullable<AkanNativeDesktopConfig["externalView"]>, typeof nativeKeys.externalView>,
+      Unlisted<NonNullable<AkanNativeDesktopConfig["print"]>, typeof nativeKeys.print>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
       Unlisted<NonNullable<AkanNativeSettings["localNetwork"]>, typeof nativeKeys.localNetwork>,
+      Unlisted<NonNullable<AkanNativeSettings["health"]>, typeof nativeKeys.health>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["incoming"]>, typeof nativeKeys.incoming>,
       Unlisted<NonNullable<NonNullable<AkanNativeSettings["incoming"]>["share"]>, typeof nativeKeys.incomingShare>,
@@ -1305,9 +1325,35 @@ describe("AkanAppConfig", () => {
         NonNullable<NonNullable<AkanNativeSettings["incoming"]>["documents"]>[number],
         typeof nativeKeys.incomingDocument
       >,
+      Unlisted<NonNullable<AkanNativeSettings["shortcuts"]>[number], typeof nativeKeys.shortcut>,
+      Unlisted<
+        NonNullable<NonNullable<AkanNativeSettings["shortcuts"]>[number]["icon"]>,
+        typeof nativeKeys.shortcutIcon
+      >,
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
-    ] extends [never, never, never, never, never, never, never, never, never, never, never, never, never, never, never]
+    ] extends [
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+      never,
+    ]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");

@@ -15,10 +15,11 @@ import { join } from "node:path";
 import type { WidgetsConfig } from "../src/config.ts";
 import { type IosExtension, neededAppId } from "../src/lib/ios-extension.ts";
 import { chooseSigning, iosSigningFromEnv, profileSource, type SigningQuery } from "../src/lib/iossigning.ts";
+import { withLogSink } from "../src/lib/log.ts";
 import { parsePlist } from "../src/lib/plist.ts";
 import { type BuildContext, SigningError } from "../src/lib/prepare.ts";
 import { widgetExtension } from "../src/lib/widget-extension.ts";
-import { embedExtension, type ExtensionBuild, signExtension } from "../src/platforms/ios-extensions.ts";
+import { embedExtension, type ExtensionBuild, signExtensions } from "../src/platforms/ios-extensions.ts";
 
 const appId = "com.akanjs.w";
 const team = "ABCDE12345";
@@ -211,7 +212,7 @@ describe("the extensions of an iOS app", () => {
       const embedded = await embedExtension(build(), extension);
       commands = [];
       const profiles = profileSource(folder);
-      return signExtension(embedded, {
+      const [profile] = await signExtensions([embedded], {
         ctx: context(),
         gen: join(root, "gen"),
         identity,
@@ -220,6 +221,7 @@ describe("the extensions of an iOS app", () => {
         release: true,
         profilesOf: () => profiles("share extension provisioning profile", undefined),
       });
+      return profile;
     };
     const folderOf = (...profiles: [string, string[]][]) => {
       const folder = join(root, "profiles");
@@ -236,8 +238,7 @@ describe("the extensions of an iOS app", () => {
       const profiles = await profileSource(folder)("provisioning profile", undefined);
       expect(chooseSigning([identity], profiles, query()).profile.uuid).toBe("uuid-com.akanjs.w");
 
-      const profile = await sign(plain(), folder);
-      expect(profile.uuid).toBe("uuid-com.akanjs.w.share");
+      expect((await sign(plain(), folder))?.uuid).toBe("uuid-com.akanjs.w.share");
       const appex = join(root, "W.app/PlugIns/Share.appex");
       expect(readFileSync(join(appex, "embedded.mobileprovision"), "utf8")).toBe(profileXml(`${appId}.share`, group));
       const entitlements = join(root, "gen/Entitlements.share.device.plist");
@@ -261,6 +262,43 @@ describe("the extensions of an iOS app", () => {
       ]);
     });
 
+    test("one of a plugin is signed with the entitlements it names, the team's own prefix in them", async () => {
+      mkdirSync(join(root, "ko.lproj"));
+      writeFileSync(join(root, "ko.lproj/InfoPlist.strings"), "");
+      const own: IosExtension = {
+        ...plain(),
+        id: "preview",
+        name: "Preview",
+        module: "PreviewExtension",
+        suffix: "preview",
+        entitlements: {
+          "keychain-access-groups": ["$(AppIdentifierPrefix)com.akanjs.shared", "$(PRODUCT_BUNDLE_IDENTIFIER)"],
+        },
+        frameworks: ["QuickLook"],
+        resources: { "ko.lproj": join(root, "ko.lproj") },
+      };
+      const groups = `<key>keychain-access-groups</key><array><string>${team}.*</string><string>${appId}.preview</string></array>`;
+      const folder = folderOf([appId, []]);
+      const profile = profileXml(`${appId}.preview`).replace("</dict></dict>", `${groups}</dict></dict>`);
+      writeFileSync(join(folder, "preview.mobileprovision"), profile);
+      expect((await sign(own, folder))?.uuid).toBe("uuid-com.akanjs.w.preview");
+      expect(plist(join(root, "gen/Entitlements.preview.device.plist"))).toEqual({
+        "application-identifier": `${team}.com.akanjs.w.preview`,
+        "com.apple.developer.team-identifier": team,
+        "get-task-allow": false,
+        "keychain-access-groups": [`${team}.com.akanjs.shared`, "com.akanjs.w.preview"],
+      });
+      expect(plist(join(root, "gen/preview-extension/Entitlements.plist"))).toMatchObject({
+        "keychain-access-groups": ["com.akanjs.shared", "com.akanjs.w.preview"],
+      });
+      expect(existsSync(join(root, "W.app/PlugIns/Preview.appex/ko.lproj/InfoPlist.strings"))).toBe(true);
+
+      commands = [];
+      await embedExtension(build({ obj: join(root, "obj2") }), own);
+      const [compile = []] = named("swiftc").filter((command) => command.includes("-o"));
+      expect(compile[compile.indexOf("-framework") + 1]).toBe("QuickLook");
+    });
+
     test("a missing one is refused with every App ID the app needs, and where a profile goes", async () => {
       const needs = [
         neededAppId(appId, {
@@ -282,6 +320,26 @@ describe("the extensions of an iOS app", () => {
         "needs the App ID com.akanjs.w with Push Notifications, com.example.own",
         "needs the App ID com.akanjs.w.share with App Groups (group.com.akanjs.w)",
       ]);
+    });
+
+    test("one the app did not ask for is left out of the build with a warning, not refused", async () => {
+      const said: string[] = [];
+      const appex = join(root, "W.app/PlugIns/Share.appex");
+      const optional = () => ({ ...plain(), without: "nothing is shared" });
+      await withLogSink(
+        ({ level, message }) => void (level === "warn" && said.push(message)),
+        async () => {
+          await sign(optional(), folderOf([appId, []]));
+          expect(existsSync(appex)).toBe(false);
+          expect(named("codesign")).toEqual([]);
+          expect(said).toHaveLength(1);
+          expect(said[0]).toStartWith("nothing is shared: no app-store provisioning profile fits com.akanjs.w.share");
+          expect(said[0]).toContain("The build goes on without com.akanjs.w.share");
+          await sign(optional(), folderOf([`${appId}.share`, [`group.${appId}`]]));
+        },
+      );
+      expect(existsSync(join(appex, "embedded.mobileprovision"))).toBe(true);
+      expect(said).toHaveLength(1);
     });
 
     test("the widgets' own variable still names one file, and the folder has a variable of its own", async () => {

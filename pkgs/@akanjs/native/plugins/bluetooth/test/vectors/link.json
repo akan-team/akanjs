@@ -1,0 +1,370 @@
+{
+  "//": "The life of a connection, run over src/link.ts, ios/BluetoothLink.swift and android/BluetoothLink.kt. A step is what happens, then what the link asks for.",
+  "links": [
+    {
+      "name": "a first connection answers once the services are known",
+      "reconnect": false,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["opened"],
+        ["prepared"],
+        ["late"]
+      ]
+    },
+    {
+      "name": "a lost link without reconnect is over",
+      "reconnect": false,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["lost gone", "shut", "tell disconnected"],
+        ["lost gone"],
+        ["opened"],
+        ["close"]
+      ]
+    },
+    {
+      "name": "the subscriptions are set again, in their order, before connected",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["subscribed battery"],
+        ["subscribed rate"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify rate"],
+        ["notified", "notify battery"],
+        ["notified", "tell connected"]
+      ]
+    },
+    {
+      "name": "one that was ended is not set again",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["subscribed battery"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["unsubscribed rate"],
+        ["opened", "prepare"],
+        ["prepared", "notify battery"],
+        ["notified", "tell connected"]
+      ]
+    },
+    {
+      "name": "each failed try waits longer, up to 30 seconds, and the app hears of the loss once",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["lost gone", "wait 500"],
+        ["lost gone"],
+        ["waited", "open again"],
+        ["opened", "prepare"],
+        ["lost gone", "wait 1000"],
+        ["waited", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify rate"],
+        ["lost gone", "wait 2000"],
+        ["waited", "open again"],
+        ["lost gone", "wait 4000"],
+        ["waited", "open again"],
+        ["lost gone", "wait 8000"],
+        ["waited", "open again"],
+        ["lost gone", "wait 16000"],
+        ["waited", "open again"],
+        ["lost gone", "wait 30000"],
+        ["waited", "open again"],
+        ["lost gone", "wait 30000"],
+        ["waited", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify rate"],
+        ["notified", "tell connected"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["lost gone", "wait 500"]
+      ]
+    },
+    {
+      "name": "a first connection is tried again until its time is over",
+      "reconnect": false,
+      "steps": [
+        ["start", "open first"],
+        ["lost refused", "wait 500"],
+        ["waited", "open first"],
+        ["lost refused", "wait 1000"],
+        ["late", "shut", "answer NOT_FOUND refused"],
+        ["waited"]
+      ]
+    },
+    {
+      "name": "a device that never answers",
+      "reconnect": true,
+      "steps": [["start", "open first"], ["late", "shut", "answer NOT_FOUND the device did not answer"], ["opened"]]
+    },
+    {
+      "name": "a refused pairing is not tried again",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["refused not paired", "shut", "answer PERMISSION_DENIED not paired"],
+        ["lost gone"]
+      ]
+    },
+    {
+      "name": "a pairing refused over a reconnect ends the connection",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["opened", "prepare"],
+        ["refused not paired", "shut", "tell disconnected"]
+      ]
+    },
+    {
+      "name": "closed before the device answered",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["close", "shut", "answer CANCELLED disconnected before the device answered"],
+        ["opened"],
+        ["late"]
+      ]
+    },
+    {
+      "name": "closed while connected, and while it looks for the device",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["lost gone", "wait 500"],
+        ["close", "shut"],
+        ["waited"],
+        ["lost gone"]
+      ]
+    },
+    {
+      "name": "Bluetooth is turned off and on",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["off", "tell reconnecting", "shut"],
+        ["off"],
+        ["lost gone"],
+        ["on", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify rate"],
+        ["notified", "tell connected"]
+      ]
+    },
+    {
+      "name": "Bluetooth is turned off while the link waits to try again",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["lost gone", "wait 500"],
+        ["off", "shut"],
+        ["waited"],
+        ["on", "open again"]
+      ]
+    },
+    {
+      "name": "Bluetooth is turned off without reconnect",
+      "reconnect": false,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["off", "shut", "tell disconnected"],
+        ["on"]
+      ]
+    },
+    {
+      "name": "Bluetooth is turned off during the first connection",
+      "reconnect": true,
+      "steps": [["start", "open first"], ["off", "shut", "answer NOT_FOUND Bluetooth is off"], ["on"]]
+    },
+    {
+      "name": "the device changes its services",
+      "reconnect": false,
+      "steps": [
+        ["start", "open first"],
+        ["changed"],
+        ["opened", "prepare"],
+        ["changed"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["changed", "prepare"],
+        ["prepared", "notify rate"],
+        ["notified", "tell connected"],
+        ["changed", "prepare"],
+        ["lost gone", "shut", "tell disconnected"]
+      ]
+    },
+    {
+      "name": "the device changes its services while the subscriptions are set again",
+      "reconnect": true,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["subscribed rate"],
+        ["subscribed level"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify rate"],
+        ["changed", "prepare"],
+        ["notified"],
+        ["prepared", "notify rate"],
+        ["notified", "notify level"],
+        ["notified", "tell connected"]
+      ]
+    },
+    {
+      "name": "a second connect asks for the device to come back",
+      "reconnect": false,
+      "steps": [
+        ["start", "open first"],
+        ["opened", "prepare"],
+        ["prepared", "answer ok"],
+        ["keep"],
+        ["lost gone", "tell reconnecting", "open again"]
+      ]
+    },
+    {
+      "name": "a kept device is waited for as long as it takes, and told once its values are on their way",
+      "reconnect": true,
+      "steps": [
+        ["subscribed a"],
+        ["resume on", "open again"],
+        ["late"],
+        ["lost not here", "wait 500"],
+        ["late"],
+        ["waited", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "notify a"],
+        ["notified", "tell connected"],
+        ["lost gone", "tell reconnecting", "open again"],
+        ["close", "shut"]
+      ]
+    },
+    {
+      "name": "a kept device waits for Bluetooth as well",
+      "reconnect": true,
+      "steps": [
+        ["resume off"],
+        ["on", "open again"],
+        ["off", "shut"],
+        ["on", "open again"],
+        ["opened", "prepare"],
+        ["prepared", "tell connected"],
+        ["off", "tell reconnecting", "shut"],
+        ["on", "open again"]
+      ]
+    }
+  ],
+  "pieces": [
+    [0, 20, "0-0"],
+    [1, 20, "0-1"],
+    [20, 20, "0-20"],
+    [21, 20, "0-20 20-21"],
+    [512, 512, "0-512"],
+    [1030, 512, "0-512 512-1024 1024-1030"]
+  ],
+  "found": [
+    {
+      "name": "the first found stays first, and what one advertisement leaves out is kept",
+      "steps": [
+        ["0 heard strap Strap -60 180d", "strap Strap -60 180d"],
+        ["100 heard lamp - -80 -", "strap Strap -60 180d", "lamp - -80 -"],
+        ["200 heard strap - -50 180f", "strap Strap -50 180d,180f", "lamp - -80 -"],
+        ["300 heard strap - - 180d", "strap Strap -50 180d,180f", "lamp - -80 -"]
+      ]
+    },
+    {
+      "name": "one not heard for 30 seconds leaves the list, and comes back at its end",
+      "steps": [
+        ["0 heard strap Strap -60 180d", "strap Strap -60 180d"],
+        ["20000 heard lamp Lamp -80 -", "strap Strap -60 180d", "lamp Lamp -80 -"],
+        ["30000", "strap Strap -60 180d", "lamp Lamp -80 -"],
+        ["30001", "lamp Lamp -80 -"],
+        ["30002 heard strap Strap -60 180d", "lamp Lamp -80 -", "strap Strap -60 180d"]
+      ]
+    }
+  ],
+  "hub": [
+    {
+      "name": "the page leaves: no scan and no connection is left",
+      "steps": [
+        ["scan 180d", "radio scan 180d"],
+        ["connect strap", "strap open first"],
+        ["connect lamp", "lamp open first"],
+        ["strap opened", "strap prepare"],
+        ["strap prepared", "strap answer ok"],
+        [
+          "leave",
+          "radio still",
+          "strap shut",
+          "lamp shut",
+          "lamp answer CANCELLED disconnected before the device answered"
+        ],
+        ["leave"],
+        ["off"],
+        ["on"]
+      ]
+    },
+    {
+      "name": "a scan goes on once Bluetooth is on",
+      "steps": [
+        ["off"],
+        ["scan -"],
+        ["on", "radio scan -"],
+        ["off"],
+        ["on", "radio scan -"],
+        ["scan 180d", "radio scan 180d"],
+        ["scan 180d"],
+        ["still", "radio still"],
+        ["still"],
+        ["scan 180d", "radio scan 180d"],
+        ["off"],
+        ["still", "radio still"],
+        ["on"]
+      ]
+    },
+    {
+      "name": "two devices have a life each",
+      "steps": [
+        ["connect strap", "strap open first"],
+        ["connect lamp", "lamp open first"],
+        ["lamp opened", "lamp prepare"],
+        ["lamp prepared", "lamp answer ok"],
+        ["strap lost gone", "strap wait 500"],
+        ["disconnect strap", "strap shut", "strap answer CANCELLED disconnected before the device answered"],
+        ["disconnect strap"],
+        ["lamp lost gone", "lamp shut", "lamp tell disconnected"],
+        ["connect lamp", "lamp open first"]
+      ]
+    }
+  ]
+}

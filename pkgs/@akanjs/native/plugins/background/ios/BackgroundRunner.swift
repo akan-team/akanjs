@@ -73,7 +73,11 @@ final class BackgroundRunner: AkanNativeBackgroundPage, AccountKeeper {
     // MARK: the page
 
     func next() -> BackgroundTask? {
-        guard running == nil, !waiting.isEmpty else {
+        if running != nil {
+            broken("its page started over")
+            return nil
+        }
+        guard !waiting.isEmpty else {
             leave()
             return nil
         }

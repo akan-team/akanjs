@@ -2,6 +2,7 @@
 
 import type { Platform } from "../../core/src/boot.ts";
 
+export { CARRIED_SERVER } from "../../core/src/acl.ts";
 export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
 export { API_VERSION } from "./lib/api-version.ts";
 export {
@@ -12,8 +13,9 @@ export {
   appBackgroundSettings,
 } from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
-export { APP_CSP, appCsp, connectUrls } from "./lib/csp.ts";
+export { APP_CSP, appCsp, connectUrls, openSchemes } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
+export { HEALTH_DUTIES } from "./lib/health.ts";
 export {
   APP_PERMISSIONS,
   type AppPermissionName,
@@ -224,6 +226,7 @@ export interface AkanNativeConfig {
       /**
        * Entitlements of the main executable, over the hardened runtime's (allow-jit, allow-unsigned-executable-memory)
        * and those the usage texts ask for (the camera's, the microphone's). Read when the app is signed with a team.
+       * One outside com.apple.security needs desktop.provisioningProfile, which must allow it.
        */
       entitlements?: Record<string, NativeValue>;
       /** Info.plist entries, such as usage texts in the app's language. Keys akan-native owns cannot be set. */
@@ -295,6 +298,12 @@ export interface AkanNativeConfig {
      */
     googleServices?: string;
   };
+  /**
+   * The app's own sounds for notifications: .wav files relative to the app folder, each shorter than 30 seconds, named in
+   * small letters, digits and "_". A push names one without its ending ("ding" for "sounds/ding.wav"). Android gets a
+   * channel for each, which people can silence by itself.
+   */
+  sounds?: string[];
   /** Remote notifications (the push plugin). */
   push?: {
     android?: {
@@ -332,6 +341,13 @@ export interface AkanNativeConfig {
        * shows as it does without this. Default false.
        */
       senderPhoto?: boolean;
+      /**
+       * Whether the build carries the notification service extension ("<bundle id>.notifications") that puts the picture
+       * of a push on it: `imageUrl` beside aps, an https address, with "mutable-content": 1. The extension needs an App ID
+       * and a provisioning profile of its own. Left out, a device build without that profile warns and goes on without
+       * the extension; `true` makes it stop, and `false` leaves the extension out. From 5.0 on, left out is `true`.
+       */
+      pictures?: boolean;
     };
   };
   /**
@@ -414,11 +430,23 @@ export interface AkanNativeConfig {
       watchdog?: { intervalMs: number; failures: number };
     };
     /**
+     * The servers the app is made for, as origins: the one its page calls and those it may switch to (akanjs
+     * `native.allowedServerOrigins`), `https://*.example.com` for any one label. Push connects to these, to the server
+     * the app carries and, in a dev build, to one of this computer.
+     */
+    serverOrigins?: string[];
+    /**
      * A folder of executables the app carries (akanjs `bin`): copied to the app's resources (`bin/`) and put
      * first on the app's PATH at launch, so its plugins and its server find them by name before the computer's.
      * macOS builds sign every Mach-O file in it.
      */
     bin?: string;
+    /**
+     * macOS: the app's provisioning profile (.provisionprofile), relative to the app folder. A build signed with a
+     * Developer ID or an Apple Development certificate carries it, and says who the app is with the app id and team it
+     * allows; an entitlement of the app outside com.apple.security needs one. Any other build leaves it out.
+     */
+    provisioningProfile?: string;
     /**
      * macOS: the Finder window the disk image (`--installer`, API `macos.dmg`) opens in: no toolbar, sidebar or status
      * bar, the app's and the Applications link's icons on a background, and the app's icon on the mounted disk. Without
@@ -444,12 +472,20 @@ export interface AkanNativeConfig {
   widgets?: WidgetsConfig;
   /** For an app that reaches devices on the network it is on. Google Play asks for a reason from 25 August 2027. */
   localNetwork?: LocalNetworkConfig;
+  /** The kinds of health data the app reads and writes, and its page that says why. Counts on iOS and Android. */
+  health?: HealthConfig;
   /**
    * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
-   * `share` counts on Android and iOS: an iOS device build needs the App Group on the App IDs of the app and of
-   * "<bundle id>.share", and a profile for each. `documents` count on every platform.
+   * `share` counts on Android, iOS and macOS: an iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each; a macOS build a team's signature. `documents` count on every platform.
    */
   incoming?: IncomingConfig;
+  /**
+   * What the app's icon offers by a long press (iOS, Android) or a right click (Windows, Linux, and macOS while the app
+   * runs). Each opens a page of the app, as a deep link does; a phone shows the first four. The page adds its own with
+   * the shortcuts plugin.
+   */
+  shortcuts?: ShortcutConfig[];
   /**
    * The App Group an iOS app shares files through with its extensions, for widgets and `incoming.share`. Default
    * "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own data.
@@ -510,6 +546,26 @@ export interface WidgetsConfig {
   images?: Record<string, string>;
 }
 
+/** Weight and workouts: what the health plugin writes. */
+export type HealthWriteType = "weight" | "workouts";
+export type HealthReadType = "steps" | "heartRate" | "sleep" | HealthWriteType;
+
+export interface HealthConfig {
+  /**
+   * What the health plugin may ask to read. iOS shows `usageDescriptions.NSHealthShareUsageDescription` with its question,
+   * a sentence that names the kinds unless the app gives its own, of 12 letters or more. "workouts" brings their
+   * distance along.
+   */
+  read?: HealthReadType[];
+  /** What it may ask to write; the text of iOS is `usageDescriptions.NSHealthUpdateUsageDescription`. */
+  write?: HealthWriteType[];
+  /**
+   * The app's page that says what it does with health data, such as "/privacy", which opens without a sign-in. Android
+   * opens it from its permission screens, and allows no health data to an app without one.
+   */
+  page: string;
+}
+
 export interface LocalNetworkConfig {
   /**
    * The app connects to devices on the network it is on: the usage text iOS and macOS show with their question
@@ -556,6 +612,28 @@ export interface IncomingShareConfig {
   files?: string[];
   /** The most files one share brings, 10 unless set and at most 100. */
   maxFiles?: number;
+}
+
+/** One text, or one for each of the app's languages, the first of them always there. */
+export type LocalText = string | Record<string, string>;
+
+export interface ShortcutConfig {
+  /** Your own name for it: letters, digits and dashes. Automations of a person on iOS go by it, so keep it. */
+  id: string;
+  title: LocalText;
+  icon?: {
+    /** A square PNG from the app's folder, for Android. iOS draws its shape in one color when there is no `symbol`. */
+    image?: string;
+    /** An SF Symbol, for iOS. */
+    symbol?: string;
+  };
+  /** A page of the app: `/note/new`. */
+  url: string;
+  /**
+   * Makes it an App Shortcut on iOS: Siri and Spotlight take these phrases, each naming the app once as `{app}`. A list
+   * for each of the app's languages, the first of them always there.
+   */
+  phrases?: Record<string, string[]>;
 }
 
 export interface DmgConfig {

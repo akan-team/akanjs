@@ -1,5 +1,5 @@
 import { AbortSignals, hasErrKey, isRecord, Logger } from "akanjs/common";
-import { markAnswered } from "../common/answeredFailure";
+import { markAnswered, markTold } from "../common/answeredFailure";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import type { ActionOwner } from "./actionTag";
 
@@ -43,7 +43,8 @@ export class StoreDispatch {
       return true;
     }
     //? Nobody waits for what a page reads by itself, so nobody is told that it failed.
-    if (!args.some((arg) => isRecord(arg) && arg.untilAnswered === true)) this.#showErrorMessage(actionKey, error);
+    if (args.some((arg) => isRecord(arg) && arg.untilAnswered === true)) markTold(error);
+    else this.#showErrorMessage(actionKey, error);
     Logger.error(`${actionKey} action error return: ${message}`);
     return hasErrKey(error, []);
   }
@@ -51,6 +52,7 @@ export class StoreDispatch {
   #showErrorMessage(actionKey: string, error: unknown) {
     const { showMessage } = this.#ctx;
     if (typeof showMessage !== "function") return;
+    markTold(error);
     showActionErrorMessage(error, (content) => {
       try {
         showMessage({ type: "error", key: actionKey, content });

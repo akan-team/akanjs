@@ -1,4 +1,4 @@
-import { FIELD_META, Float, ID, Int } from "akanjs/base";
+import { FIELD_META, Float, ID, Int, PrimitiveRegistry } from "akanjs/base";
 import type { FieldObject, FieldProps } from "akanjs/constant";
 import {
   baseDocumentColumns,
@@ -17,6 +17,7 @@ import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
 import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
+import { ListEquals } from "./ListEquals";
 import { nestedListOf } from "./nestedList";
 import type {
   CompileContext,
@@ -37,6 +38,7 @@ let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => Compil
 
 export class QueryCompiler {
   readonly #lists: BoundList;
+  readonly listEquals: ListEquals;
 
   //? SQLite: a `+` hides a column from its index and takes its affinity as well, so that no "createdAt" equals '5'. A
   //? CAST turns the ISO text of an old row into its year. The subquery changes neither the value nor the affinity.
@@ -55,6 +57,7 @@ export class QueryCompiler {
     private readonly searchIndex: () => SearchIndex | null,
   ) {
     this.#lists = new BoundList(dialect);
+    this.listEquals = new ListEquals(ref, fields);
   }
 
   #leaf(path: string): QueryLeafOps {
@@ -106,16 +109,15 @@ export class QueryCompiler {
     return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(at, this.pathKind(path));
   }
 
-  /** Walks declared scalar models down the path; a path through anything else is one the model does not type. */
+  /** A text or an id is compared as one wherever a declared field holds it: a key of a `Map` and a place in a list too. */
   pathKind(path: string): PathKind {
-    const props = this.propsOf(path);
-    if (!props || props.isArray || props.isMap) return "json";
-    const modelRef: unknown = props.modelRef;
-    if (modelRef === String || modelRef === ID) return "text";
-    return props.isClass && !props.isScalar ? "text" : "json";
+    const type = ModelPath.typeOf(this.fields, path);
+    if (!type) return "json";
+    const isText = (type as unknown) === String || (type as unknown) === ID;
+    return isText || (!PrimitiveRegistry.has(type) && type.modelType !== "scalar") ? "text" : "json";
   }
 
-  /** The declared field a path ends at, or `undefined` for one the model does not type. */
+  /** Walks declared scalar models down the path to the field it ends at, or `undefined` for one the model does not type. */
   propsOf(path: string) {
     const [root, ...rest] = path.split(".");
     let props: FieldProps | undefined = this.fields[root]?.getProps();
@@ -170,7 +172,7 @@ export class QueryCompiler {
         const found = this.#searchRows(query, ctx.root);
         // Blank input matches nothing: an unscoped fallthrough would turn a search endpoint into a full listing.
         if (!found) return { sql: "0 = 1", params: [] };
-        // Only the first gives the order. SQLite would join a second by asking the index again for every row.
+        // Only the first gives the order.
         if (ctx.joins.length)
           return {
             sql: `${quoteIdent(this.ref)}."id" IN (SELECT "rid" FROM ${found.sql} "__s")`,
@@ -242,7 +244,7 @@ export class QueryCompiler {
 
   // Only `rid`/`score` are exposed: `search_doc`'s own `title` would be ambiguous against a model's, and `rid` keeps
   // the outer `"id"` unambiguous so the base table stays un-aliased.
-  #searchJoin({ sql, params, hits }: SearchFound): SearchJoin {
+  #searchJoin({ sql, params, within, hits }: SearchFound): SearchJoin {
     const alias = "__s0";
     const joined = (found: string) => `JOIN ${found} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`;
     const newest = hits?.newest;
@@ -253,7 +255,18 @@ export class QueryCompiler {
         return { ...found, sql: joined(found.sql) };
       },
     };
-    return { alias, sql: joined(sql), params, hits: hits && { ...hits, newest: paged } };
+    return {
+      alias,
+      sql: joined(sql),
+      params,
+      within:
+        within &&
+        ((indexed) => {
+          const found = within(indexed);
+          return { ...found, sql: joined(found.sql) };
+        }),
+      hits: hits && { ...hits, newest: paged },
+    };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {
@@ -266,6 +279,7 @@ export class QueryCompiler {
     if (isDocumentQueryNode(value) && value.kind === "op") {
       this.#assertNoWholeObject(path, value.value, ctx);
       if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
+      if (!ctx.writtenLists) this.listEquals.tell(path, value);
       switch (value.op) {
         case "eq":
           return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(at, value.value, kind);

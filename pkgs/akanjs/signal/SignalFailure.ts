@@ -11,7 +11,7 @@ export class SignalFailure {
   static #detailed: boolean | null = null;
   static readonly #partlyDone = new WeakSet<object>();
   //? By code, not by class: a server bundle and main.js each carry a copy of `DatabaseUnavailableError`.
-  static readonly #storageAway: Record<DatabaseUnavailableErrorCode, true> = {
+  static readonly #storageAway: Record<Exclude<DatabaseUnavailableErrorCode, "databaseConflict">, true> = {
     databaseLocked: true,
     databaseUnreachable: true,
     databaseUnanswered: true,
@@ -48,13 +48,18 @@ export class SignalFailure {
     return statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
   }
 
+  //? Every call that needs a database fails while it is away, and where in the code says nothing about why.
   static logAttrs(error: unknown): LogAttrs {
     if (!(error instanceof Error)) return { type: typeof error };
     return {
       type: error.name !== "Error" ? error.name : error.constructor.name,
       ...(AkanError.is(error) ? { code: error.code } : {}),
-      ...(error.stack ? { stack: error.stack } : {}),
+      ...(error.stack && !SignalFailure.#isStorageAway(error) ? { stack: error.stack } : {}),
     };
+  }
+
+  static #isStorageAway(error: unknown): boolean {
+    return AkanError.is(error) && Object.hasOwn(SignalFailure.#storageAway, error.code);
   }
 
   static generalized(error: unknown): { error: string; statusCode: number; code?: string } {
@@ -138,8 +143,7 @@ export class SignalFailure {
   //? generalized body leaves `data` out, so the header is the only place a caller reads it.
   static headersOf(error: unknown, statusCode: number): Record<string, string> {
     //? Only a storage that went away cuts a handler short: one that throws its own 429 or 503 chose to refuse the call.
-    const isAway = AkanError.is(error) && Object.hasOwn(SignalFailure.#storageAway, error.code);
-    const isCutShort = isAway && SignalFailure.#partlyDone.has(error);
+    const isCutShort = SignalFailure.#isStorageAway(error) && SignalFailure.#partlyDone.has(error as object);
     const seconds = isCutShort ? null : (error as { data?: { seconds?: unknown } } | null)?.data?.seconds;
     if ((statusCode !== 429 && statusCode !== 503) || typeof seconds !== "number" || !Number.isFinite(seconds))
       return { "Content-Type": "application/json" };

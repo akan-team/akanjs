@@ -1,41 +1,28 @@
 // An extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { appGroupOf } from "../lib/app-group.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
-import { extensionBundleId, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
+import { extensionBundleId, extensionFlags, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
 import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
-import type { NativePlugin } from "../lib/native-plugins.ts";
+import { type NativePlugin, withXcodeNames } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
-import { drawsSender, notificationExtension } from "../lib/notification-extension.ts";
+import { hasNotificationExtension, notificationExtension } from "../lib/notification-extension.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
-import { type BuildContext, iosAppId, nativeAppName } from "../lib/prepare.ts";
+import { pluginExtensions, withoutClashes } from "../lib/plugin-extensions.ts";
+import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest } from "../lib/project.ts";
 import { shareExtension } from "../lib/share-extension.ts";
 import type { SigningIdentity } from "../lib/signing.ts";
 import { stripSwift } from "../lib/symbols.ts";
 import { widgetExtension } from "../lib/widget-extension.ts";
+import { constValueFlags, intentsMetadata } from "./ios-intents.ts";
 
-//? What Xcode passes as -const-gather-protocols-file: the conformances whose constant values App Intents reads.
-const INTENT_PROTOCOLS = [
-  "AppIntent",
-  "SetValueIntent",
-  "AppEntity",
-  "TransientEntity",
-  "AppEnum",
-  "EntityQuery",
-  "DynamicOptionsProvider",
-  "AppShortcutsProvider",
-  "AppIntentsPackage",
-  "ControlConfigurationIntent",
-  "WidgetConfigurationIntent",
-];
-
-/** The extensions this app's settings ask for. */
+/** The extensions this app's settings and plugins ask for. */
 export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManifest>[]): IosExtension[] {
   const { config, appDir } = ctx.project;
   const pluginIds = new Set(plugins.map((p) => p.plugin.manifest.id));
@@ -43,11 +30,17 @@ export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManife
   const share = config.incoming?.share;
   if (share && !pluginIds.has("incoming"))
     throw new CliError('incoming.share needs the incoming plugin: add "incoming" to plugins');
-  return [
+  const extensions = [
     ...(config.widgets ? [widgetExtension(config.widgets, { appGroup, appDir, pluginIds })] : []),
     ...(share ? [shareExtension(share, appGroup)] : []),
-    ...(drawsSender(config) ? [notificationExtension(pluginIds)] : []),
+    ...(hasNotificationExtension(config, pluginIds) ? [notificationExtension(config, pluginIds)] : []),
+    ...pluginExtensions(
+      plugins.map(({ plugin }) => plugin),
+      appGroup,
+      config.native?.values ?? {},
+    ),
   ];
+  return withoutClashes(extensions, { id: config.app.id, debugSuffix: config.ios?.debugAppIdSuffix });
 }
 
 export interface ExtensionBuild {
@@ -84,32 +77,16 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
     return join(gen, name);
   });
   const entitlements = join(gen, "Entitlements.plist");
+  const bundleId = extensionBundleId(iosAppId(ctx), extension);
   writeFileSync(
     entitlements,
-    toPlist({ "application-identifier": extensionBundleId(iosAppId(ctx), extension), ...extension.entitlements }),
+    toPlist({ "application-identifier": bundleId, ...withXcodeNames(extension.entitlements, bundleId) }),
   );
   const sources = [...extension.sources, ...generated];
   const constValues = join(obj, `${extension.module}.swiftconstvalues`);
   const flags = [
-    "-target",
-    build.target,
-    "-sdk",
-    build.sdk,
-    "-swift-version",
-    "6",
-    "-parse-as-library",
-    "-application-extension",
-    "-module-name",
-    extension.module,
-    "-g",
-    ctx.dev ? "-Onone" : "-Osize",
-    "-whole-module-optimization",
+    ...extensionFlags(extension, { target: build.target, sdk: build.sdk, dev: ctx.dev }),
     ...(extension.appIntents ? constValueFlags(gen, constValues) : []),
-    //? Xcode's LD_ENTRY_POINT for app extensions: from Swift's own main the process exits as soon as it starts.
-    "-Xlinker",
-    "-e",
-    "-Xlinker",
-    "_NSExtensionMain",
     ...(device
       ? []
       : ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__entitlements", "-Xlinker", entitlements]),
@@ -146,78 +123,19 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
     buildEnvironment,
   };
   writeFileSync(join(path, "Info.plist"), toPlist(extensionInfoPlist(info, extension)));
-  if (extension.appIntents) await intentsMetadata({ ...build, extension, appex: path, gen, sources, constValues });
+  if (extension.appIntents)
+    await intentsMetadata({ ...build, module: extension.module, bundle: path, gen, sources, constValues });
   writeFileSync(
     join(path, "PrivacyInfo.xcprivacy"),
     toPlist(privacyManifest([{ who: `the ${label}`, apis: extension.privacyApis }])),
   );
-  for (const [name, source] of Object.entries(extension.resources)) copyFileSync(source, join(path, name));
+  for (const [name, source] of Object.entries(extension.resources)) {
+    mkdirSync(dirname(join(path, name)), { recursive: true });
+    cpSync(source, join(path, name), { recursive: true });
+  }
   if (!device)
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", path], { echo: false });
   return { extension, path };
-}
-
-function constValueFlags(gen: string, constValues: string): string[] {
-  const protocols = join(gen, "const_extract_protocols.json");
-  writeFileSync(protocols, JSON.stringify(INTENT_PROTOCOLS));
-  return [
-    "-emit-const-values-path",
-    constValues,
-    "-Xfrontend",
-    "-const-gather-protocols-file",
-    "-Xfrontend",
-    protocols,
-  ];
-}
-
-//? Without Metadata.appintents in the extension the system cannot run a button's or a control's intent: Xcode
-//? writes it with this tool from the compiler's constant values, and so does this build.
-async function intentsMetadata(
-  input: ExtensionBuild & { extension: IosExtension; appex: string; sources: string[]; constValues: string },
-) {
-  const sourceList = join(input.gen, "sources.txt");
-  const constList = join(input.gen, "constvalues.txt");
-  writeFileSync(sourceList, `${input.sources.join("\n")}\n`);
-  writeFileSync(constList, `${input.constValues}\n`);
-  const swiftc = (await execOrThrow(["xcrun", "--find", "swiftc"], { echo: false })).stdout.trim();
-  const toolchain = swiftc.replace(/\/usr\/bin\/swiftc$/, "");
-  const xcodeBuild =
-    typeof input.appInfo.DTXcodeBuild === "string"
-      ? input.appInfo.DTXcodeBuild
-      : (/Build version (\S+)/.exec((await execOrThrow(["xcodebuild", "-version"], { echo: false })).stdout)?.[1] ??
-        "");
-  await execOrThrow(
-    [
-      "xcrun",
-      "appintentsmetadataprocessor",
-      "--output",
-      input.appex,
-      "--toolchain-dir",
-      toolchain,
-      "--module-name",
-      input.extension.module,
-      "--sdk-root",
-      input.sdk,
-      "--xcode-version",
-      xcodeBuild,
-      "--platform-family",
-      "iOS",
-      "--deployment-target",
-      String(input.appInfo.MinimumOSVersion),
-      "--target-triple",
-      input.target,
-      "--binary-file",
-      join(input.appex, input.extension.module),
-      "--source-file-list",
-      sourceList,
-      "--swift-const-vals-list",
-      constList,
-      "--compile-time-extraction",
-      "--deployment-aware-processing",
-      "--no-app-shortcuts-localization",
-    ],
-    { echo: false },
-  );
 }
 
 export interface ExtensionSigning {
@@ -232,7 +150,29 @@ export interface ExtensionSigning {
   profilesOf(extension: IosExtension): Promise<ProvisioningProfile[]>;
 }
 
-export async function signExtension(
+/** Before the app: its signature seals what is in it by then, so an extension without a profile is out of it already. */
+export async function signExtensions(
+  extensions: EmbeddedExtension[],
+  signing: ExtensionSigning,
+): Promise<ProvisioningProfile[]> {
+  const profiles: ProvisioningProfile[] = [];
+  for (const embedded of extensions) {
+    const { without } = embedded.extension;
+    try {
+      profiles.push(await signExtension(embedded, signing));
+    } catch (error) {
+      if (!without || !(error instanceof SigningError)) throw error;
+      rmSync(embedded.path, { recursive: true, force: true });
+      const bundleId = extensionBundleId(iosAppId(signing.ctx), embedded.extension);
+      log.warn(
+        `${without}: ${error.message}\nThe build goes on without ${bundleId}; from 5.0 on it stops here. push.ios.pictures: false says the app wants no pictures.`,
+      );
+    }
+  }
+  return profiles;
+}
+
+async function signExtension(
   { extension, path }: EmbeddedExtension,
   signing: ExtensionSigning,
 ): Promise<ProvisioningProfile> {
@@ -243,7 +183,7 @@ export async function signExtension(
     "com.apple.developer.team-identifier": profile.teamId,
     "get-task-allow": profile.kind === "development",
     ...(profile.entitlements["beta-reports-active"] === true ? { "beta-reports-active": true } : {}),
-    ...extension.entitlements,
+    ...withXcodeNames(extension.entitlements, bundleId, profile.teamId),
   });
   const own = extension.profileSetting;
   const { profile } = chooseSigning([identity], await signing.profilesOf(extension), {

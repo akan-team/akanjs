@@ -75,7 +75,8 @@ export class RouterMoves {
     move: () => void | Promise<void>,
     isBack = kind === "back",
   ) {
-    if (VisitorMove.isPressed) this.pressed += 1;
+    const { press } = VisitorMove;
+    if (press) this.pressed += 1;
     if (!this.asks(href)) return this.track(move());
     const { address } = this.owner;
     const navigation: NavigationAttempt = {
@@ -88,7 +89,7 @@ export class RouterMoves {
     if (verdict === true) return this.track(move());
     const moved: Promise<void> = Promise.resolve(verdict).then((isAllowed) => {
       if (isAllowed === false) throw new NavigationRefused(navigation);
-      if (isAllowed) return move();
+      if (isAllowed) return VisitorMove.as(press, move);
       //? What took its place is the last move, or a back or forward of the browser's, which `navigation()` never holds.
       if (this.#last !== moved) return this.#last;
     });

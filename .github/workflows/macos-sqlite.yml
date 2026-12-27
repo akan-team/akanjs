@@ -1,0 +1,39 @@
+name: SQLite of macOS
+
+# On a Mac, Bun loads the SQLite of the system, and that of macOS 15 is years older than the one Bun has with it for
+# Linux and Windows. Only a Mac can try a statement on it: `Database.setCustomSQLite` is ignored on Linux. The nightly
+# run has the whole package there, up to a day after the merge.
+#
+# Not a job of ci.yml, on whose run a release waits: hosted macOS runners are few enough that a job can wait past
+# GitHub's limit and be cancelled unstarted.
+on:
+  pull_request:
+    paths:
+      - pkgs/akanjs/service/predefinedAdaptor/sql/**
+      # The Bun the repository pins.
+      - .github/actions/setup/action.yml
+      - .github/workflows/macos-sqlite.yml
+  workflow_dispatch:
+
+concurrency:
+  group: macos-sqlite-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  statements:
+    name: SQL on the SQLite of macOS 15
+    # Not macos-15: GitHub is short of arm64 Macs and cancelled the nightly's jobs unstarted after 30 minutes.
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Name the SQLite Bun loads
+        run: bun --print 'new (require("bun:sqlite").Database)().query("SELECT sqlite_version() AS version").get()'
+      # The hosted Intel Mac needs over 5 s, the default limit, for a compute-heavy test now and then.
+      - run: bun test --isolate --parallel=2 --timeout 20000 ./service/predefinedAdaptor/sql
+        working-directory: pkgs/akanjs
+        timeout-minutes: 12

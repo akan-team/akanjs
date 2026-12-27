@@ -8,7 +8,8 @@ import { buildCsp, cspHash, parseCsp } from "../../native/packages/cli/src/lib/c
 import { rewriteDevHtml } from "../../native/packages/cli/src/lib/hmr";
 import { aclCheck } from "../../native/packages/core/src/acl";
 import externalViewManifest from "../../native/plugins/external-view/native-plugin.json";
-import type { AkanNativeTarget } from "../akanConfig";
+import printManifest from "../../native/plugins/print/native-plugin.json";
+import type { AkanNativeTarget, NativeEnv } from "../akanConfig";
 import { tempDirs } from "../test/testHelpers";
 import { NativeApi } from "./nativeApi";
 import { NativeConfig } from "./nativeConfig";
@@ -86,6 +87,23 @@ describe("NativeConfig.build", () => {
     expect(build(undefined)).toBeUndefined();
   });
 
+  test("hands a Mac app's provisioning profile over by its place in the app folder", () => {
+    const build = (desktop: AkanNativeTarget["desktop"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, desktop },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "macos",
+      }).config.desktop;
+
+    expect(build({ provisioningProfile: "native/minimal.provisionprofile" })?.provisioningProfile).toBe(
+      path.resolve("/repo/apps/minimal", "native/minimal.provisionprofile"),
+    );
+    expect(build(undefined)?.provisioningProfile).toBeUndefined();
+  });
+
   test("paints the window before its page with backgroundColor, and names the Windows publisher", () => {
     const build = (target: Partial<AkanNativeTarget>) =>
       NativeConfig.build({
@@ -112,6 +130,29 @@ describe("NativeConfig.build", () => {
       publisher: "Leading Flight",
       msix,
     });
+  });
+
+  test("names the servers of the app: the one its page calls and those the environment allows beside it", () => {
+    const desktopServer = { dir: "/srv", entry: "main.js", env: {} };
+    const originsOf = (env: NativeEnv | undefined, carries = false) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: {
+          ...minimalTarget,
+          allowedServerOrigins: { main: ["https://*.Acme.example"], debug: ["https://acme-debug.example"] },
+        },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "macos",
+        publicEnv: { ...cloudEnv, AKAN_PUBLIC_SERVER_URL: "https://minimal.example.com" },
+        ...(env ? { env } : {}),
+        ...(carries ? { desktopServer } : {}),
+      }).config.desktop?.serverOrigins;
+    expect(originsOf(undefined)).toEqual(["https://minimal.example.com", "https://*.acme.example"]);
+    expect(originsOf("debug")).toEqual(["https://minimal.example.com", "https://acme-debug.example"]);
+    expect(originsOf("local")).toEqual(["https://minimal.example.com"]);
+    expect(originsOf("main", true)).toEqual(["https://*.acme.example"]);
   });
 
   test("turns the minimal app's push target into the runtime's config, single-instance carrying its link scheme", () => {
@@ -180,7 +221,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, location, places, recording, schedule, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, bluetooth, location, places, recording, schedule, transfers.`,
     );
   });
 
@@ -274,6 +315,29 @@ describe("NativeConfig.build", () => {
       });
     expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
     expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "bluetooth" stands on the permission as well, and brings its handler\'s page with it', () => {
+    const build = (permissions: AkanNativeTarget["permissions"], background?: AkanNativeTarget["background"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+        backgroundHandlers: ["device"],
+      });
+    const { config, warnings } = build(["bluetooth"], ["bluetooth"]);
+    const shipped = ["bluetooth", "account", "bluetooth-background", "background"];
+    expect(config.plugins).toEqual([...BASE_PLUGINS, ...shipped]);
+    expect(warnings).toEqual([]);
+    expect(() => build([], ["bluetooth"])).toThrow(
+      'native.background "bluetooth" needs native.permissions: ["bluetooth"]',
+    );
+    expect(build(["bluetooth"]).warnings).toEqual([
+      'background.ts has a `device` handler, which nothing calls without `native.background: ["bluetooth"]`',
+    ]);
   });
 
   test('background "recording" brings the audio mode, and the microphone is asked for by name', () => {
@@ -531,6 +595,28 @@ describe("NativeConfig.build", () => {
     expect(build({ access: false }).plugins).not.toContain("local-network");
   });
 
+  test("health reaches the runtime with its plugin, and a release says what the stores ask of it", () => {
+    const build = (health?: AkanNativeTarget["health"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...minimalTarget, ...(health ? { health } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      }).config;
+    const health: AkanNativeTarget["health"] = { read: ["steps"], write: ["weight"], page: "/privacy" };
+    expect(build(health).health).toEqual(health);
+    expect(build(health).plugins).toEqual([...(build().plugins ?? []), "health"]);
+    expect(build(health).capabilities?.[0]?.permissions).toContain("health:default");
+    expect(JSON.stringify(build())).not.toMatch(/health/i);
+    const duties = (platform: "ios" | "android" | "windows") =>
+      NativeConfig.storeDuties({ ...minimalTarget, health }, platform);
+    expect(duties("ios")).toEqual([expect.stringMatching(/^health: App Review.*privacy policy.*advertising/)]);
+    expect(duties("android")).toEqual([expect.stringMatching(/^health: Play Console.*declaration.*advertising/)]);
+    expect(duties("windows")).toEqual([]);
+  });
+
   test("widgets reach the runtime with the widget plugin, which ships only then", () => {
     const build = (widgets?: AkanNativeTarget["widgets"]) =>
       NativeConfig.build({
@@ -582,6 +668,36 @@ describe("NativeConfig.build", () => {
     expect(build().plugins).not.toContain("account");
   });
 
+  test("a listed shortcut brings its plugin, and an app without one names nothing of it", () => {
+    const build = (more: Partial<AkanNativeTarget> = {}) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...more },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "windows",
+      }).config;
+    const compose = { id: "compose", title: "New note", url: "/note/new" };
+    const listed = build({ shortcuts: [compose, { ...compose, id: "photo", icon: { image: "icons/photo.png" } }] });
+    expect(listed.shortcuts).toEqual([
+      compose,
+      { ...compose, id: "photo", icon: { image: path.resolve("/repo/apps/portal", "icons/photo.png") } },
+    ]);
+    expect(listed.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "shortcuts"]));
+
+    const pageOnly = build({ plugins: ["shortcuts"] });
+    expect(pageOnly.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "shortcuts"]));
+    expect(pageOnly.shortcuts).toBeUndefined();
+
+    for (const none of [build(), build({ shortcuts: [] })]) {
+      expect(none).not.toHaveProperty("shortcuts");
+      expect(none.plugins).not.toContain("shortcuts");
+      expect(none.plugins).not.toContain("account");
+      expect(none.plugins).not.toContain("single-instance");
+    }
+  });
+
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {
     const splashOf = (splash: Parameters<typeof NativeConfig.build>[0]["target"]["splash"]) =>
       NativeConfig.build({
@@ -597,7 +713,7 @@ describe("NativeConfig.build", () => {
     expect(BASE_PLUGINS).toContain("splash-screen");
   });
 
-  test("push, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
+  test("push, sounds, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
     const { config } = NativeConfig.build({
       appPath: "/repo/apps/portal",
       target: {
@@ -605,8 +721,9 @@ describe("NativeConfig.build", () => {
         icon: { image: "assets/icon.png", backgroundColor: "#ffffff" },
         splash: { backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false },
         android: { push: { smallIcon: "assets/noti.png", color: "#ff5a5f", channel: { id: "chat", name: "Chat" } } },
+        sounds: ["sounds/ding.wav"],
         ios: {
-          push: { senderPhoto: true },
+          push: { senderPhoto: true, pictures: false },
           privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } },
         },
       },
@@ -619,10 +736,11 @@ describe("NativeConfig.build", () => {
     expect(config.icon).toEqual({ image: abs("assets/icon.png"), backgroundColor: "#ffffff" });
     expect(config.splash).toEqual({ backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false });
     expect(config.push).toEqual({
-      ios: { senderPhoto: true },
+      ios: { senderPhoto: true, pictures: false },
       android: { smallIcon: abs("assets/noti.png"), color: "#ff5a5f", channel: { id: "chat", name: "Chat" } },
     });
     expect(config.privacy).toEqual({ tracking: false, accessedApis: { DiskSpace: ["E174.1"] } });
+    expect(config.sounds).toEqual([abs("sounds/ding.wav")]);
   });
 
   test("an app id per platform gives each build its own", () => {
@@ -1115,6 +1233,30 @@ describe("NativeConfig.build", () => {
       expect(() => externalView({ allowOrigins: [origin] })).toThrow(
         `native.desktop.externalView.allowOrigins holds "${origin}", which is not an exact http(s) origin`,
       );
+  });
+
+  test("an app prints files and raw bytes without a dialog only when native.desktop.print says so", () => {
+    const allowed = (print?: NonNullable<AkanNativeTarget["desktop"]>["print"]) => {
+      const { config } = NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, plugins: ["print"], ...(print ? { desktop: { print } } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "windows",
+        publicEnv: cloudEnv,
+      });
+      const permissions = config.capabilities?.[0]?.permissions.filter((p) => String(p).startsWith("print:"));
+      const plugin = { spec: "print", dir: "/plugins/print", manifest: printManifest as never };
+      const acl = resolveAcl([{ identifier: "app", permissions: permissions ?? [] }], [plugin], "windows");
+      return printManifest.methods.filter((method) => aclCheck(acl, "print", method).allowed);
+    };
+    const always = ["open", "openFile", "printers", "send", "toPdf"];
+    expect(allowed()).toEqual(always);
+    expect(allowed({ sendFile: false })).toEqual(always);
+    expect(allowed({ sendFile: true })).toEqual(["open", "openFile", "printers", "send", "sendFile", "toPdf"]);
+    expect(allowed({ sendRaw: true })).toEqual(["open", "openFile", "printers", "send", "sendRaw", "toPdf"]);
+    expect(allowed({ sendFile: true, sendRaw: true })).toEqual(printManifest.methods);
   });
 });
 

@@ -20,6 +20,10 @@ export interface PushNotificationMessage {
   webUrl?: string;
   // Collapse key. Web notifications with the same tag replace each other; APNs/FCM collapse on the same value.
   tag?: string;
+  // Notifications of one group stand together; without it an iPhone groups by `tag`. A browser groups none.
+  group?: string;
+  // A file of the app's `native.sounds` without `.wav`. An app that has none of that name plays the usual sound.
+  sound?: string;
   badge?: number;
   // Past this a phone that was off or out of reach is told nothing; unset, Apple and Google keep it for weeks.
   expireAt?: Date;
@@ -27,6 +31,8 @@ export interface PushNotificationMessage {
   conversationTitle?: string;
   // Who a message is from: the name stands in for an unset `subtitle`, the picture for the app's icon on the web.
   sender?: PushNotificationSender;
+  // The name the app registered them by. A device that does not draw them gets the same push without.
+  buttons?: string;
   data?: Record<string, string>;
 }
 
@@ -36,6 +42,10 @@ export interface PushTarget {
   provider: "apns" | "fcm" | "akan";
   // A stored device's own, which leaves browsers out of a silent push.
   platform?: string;
+  // What it said it draws itself as it registered, `buttons:<name>`, `group` and `sounds`.
+  draws?: string[];
+  // Lets this one device answer the push's buttons while its app is closed; without it they open the app.
+  ticket?: string;
 }
 
 // What a phone app is told without its user: the `push` handler of its background.ts, or the page that is open.

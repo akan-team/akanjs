@@ -77,9 +77,9 @@ describe("iOS: one Swift module", () => {
       module: "UIKit",
       shellSources: [shell],
       plugins: [
-        { id: "a", className: "APlugin", sources: [a], frameworks: [] },
-        { id: "b", className: "BPlugin", sources: [b, file("AkanNativeBridge.swift", "", "b")], frameworks: [] },
-        { id: "A", className: "X", sources: [], frameworks: [] },
+        { id: "a", sources: [a], frameworks: [] },
+        { id: "b", sources: [b, file("AkanNativeBridge.swift", "", "b")], frameworks: [] },
+        { id: "A", sources: [], frameworks: [] },
       ],
       generated: [bindings],
     });
@@ -155,13 +155,33 @@ describe("plugin manifests", () => {
     expect(() => resolvePlugins(dir, [plugin("one-system", oneSystem)])).toThrow(refused);
   });
 
-  test("optional lists methods of the plugin", () => {
-    expect(resolvePlugins(dir, [plugin("later", { optional: ["go"] })])[0]?.manifest.optional).toEqual(["go"]);
+  test("optional lists methods of the plugin, and events as the grant of one is named", () => {
+    const members = ["go", "listen:gone"];
+    const later = plugin("later", { optional: members, events: ["gone"] });
+    expect(resolvePlugins(dir, [later])[0]?.manifest.optional).toEqual(members);
     for (const [id, optional] of [
       ["later-name", ["went"]],
+      ["later-event", ["listen:went"]],
       ["later-list", "go"],
     ] as const)
       expect(() => resolvePlugins(dir, [plugin(id, { optional })])).toThrow(/optional must list methods of the plugin/);
+  });
+
+  test("windowless names the methods that need a window after all", () => {
+    const windowless = (value: unknown) => ({ windowless: value });
+    for (const [id, value] of [
+      ["quiet", true],
+      ["quiet-but", { except: ["go"] }],
+    ] as const)
+      expect(resolvePlugins(dir, [plugin(id, windowless(value))])[0]?.manifest.windowless).toEqual(value as never);
+    for (const [id, value] of [
+      ["quiet-name", { except: ["went"] }],
+      ["quiet-list", { except: "go" }],
+      ["quiet-empty", {}],
+    ] as const)
+      expect(() => resolvePlugins(dir, [plugin(id, windowless(value))])).toThrow(
+        /windowless.except must list methods of the plugin/,
+      );
   });
 
   test("a phone's unsupported lists methods of its entry", () => {

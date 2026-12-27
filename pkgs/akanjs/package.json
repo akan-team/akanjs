@@ -70,6 +70,8 @@
     "./client/native/badge": "./client/native/badge.ts",
     "./client/native/barcode": "./client/native/barcode.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
+    "./client/native/bluetooth": "./client/native/bluetooth.ts",
+    "./client/native/bluetooth-background": "./client/native/bluetooth-background.ts",
     "./client/native/browser": "./client/native/browser.ts",
     "./client/native/calendar": "./client/native/calendar.ts",
     "./client/native/camera": "./client/native/camera.ts",
@@ -85,6 +87,7 @@
     "./client/native/geolocation": "./client/native/geolocation.ts",
     "./client/native/global-shortcut": "./client/native/global-shortcut.ts",
     "./client/native/haptics": "./client/native/haptics.ts",
+    "./client/native/health": "./client/native/health.ts",
     "./client/native/http": "./client/native/http.ts",
     "./client/native/iap": "./client/native/iap.ts",
     "./client/native/incoming": "./client/native/incoming.ts",
@@ -96,6 +99,7 @@
     "./client/native/media-session": "./client/native/media-session.ts",
     "./client/native/menu": "./client/native/menu.ts",
     "./client/native/network": "./client/native/network.ts",
+    "./client/native/nfc": "./client/native/nfc.ts",
     "./client/native/opener": "./client/native/opener.ts",
     "./client/native/places": "./client/native/places.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
@@ -107,6 +111,7 @@
     "./client/native/screen-orientation": "./client/native/screen-orientation.ts",
     "./client/native/secure-storage": "./client/native/secure-storage.ts",
     "./client/native/share": "./client/native/share.ts",
+    "./client/native/shortcuts": "./client/native/shortcuts.ts",
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
@@ -177,6 +182,11 @@
       "import": "./server/ed25519Key.ts",
       "types": "./server/ed25519Key.ts",
       "default": "./server/ed25519Key.ts"
+    },
+    "./server/lifecycle/listenPort": {
+      "import": "./server/lifecycle/listenPort.ts",
+      "types": "./server/lifecycle/listenPort.ts",
+      "default": "./server/lifecycle/listenPort.ts"
     },
     "./server/lifecycle/portInUse": {
       "import": "./server/lifecycle/portInUse.ts",

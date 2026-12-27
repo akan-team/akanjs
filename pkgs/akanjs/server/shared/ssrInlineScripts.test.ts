@@ -122,6 +122,7 @@ const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", 
     location: {
       assign: (to: string) => moved.push(`assign ${to}`),
       replace: (to: string) => moved.push(`replace ${to}`),
+      reload: () => moved.push("reload"),
     },
   };
   new Function("self", "document", "window", SsrInlineScripts.bootstrap)(self, page, view);
@@ -194,6 +195,54 @@ describe("the document's bootstrap script", () => {
     page.document.querySelector("script[src]")?.dispatchEvent(new page.window.Event("error"));
     page.document.body.click();
     expect(heldBy(page)).toBe(1);
+  });
+
+  describe("on a page whose first script does not load", () => {
+    const entry = "http://localhost/_akan/client/rsc.js";
+    const chunk = "http://localhost/_akan/client/chunk.js";
+    const failOn = async (answerOf: (url: string) => number | null, storage: Storage, meanwhile?: string) => {
+      const asked = spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
+        const status = answerOf(url);
+        if (status === null) throw new TypeError("no line");
+        return new Response(null, { status });
+      }) as never);
+      const stored = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+      Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: storage });
+      try {
+        const page = boot({ modules: [entry] }, "", `<link rel="modulepreload" href="${chunk}">`);
+        page.flush(SsrInlineScripts.startTags(token));
+        page.document.querySelector("script[src]")?.dispatchEvent(new page.window.Event("error"));
+        if (meanwhile) page.document.dispatchEvent(new page.window.Event(meanwhile));
+        await Bun.sleep(0);
+        const whileAway = [...page.moved];
+        page.document.dispatchEvent(Object.assign(new page.window.Event("pageshow"), { persisted: !!meanwhile }));
+        await Bun.sleep(0);
+        return meanwhile ? { whileAway, onceBack: page.moved } : page.moved;
+      } finally {
+        asked.mockRestore();
+        if (stored) Object.defineProperty(globalThis, "sessionStorage", stored);
+        else Reflect.deleteProperty(globalThis, "sessionStorage");
+      }
+    };
+    const storageOf = () => new Window().sessionStorage as unknown as Storage;
+
+    test("loads the page again when this server has no such file, one time for each build", async () => {
+      const storage = storageOf();
+      expect(await failOn(() => 404, storage)).toEqual(["reload"]);
+      expect(await failOn(() => 404, storage)).toEqual([]);
+      expect(await failOn((url) => (url === chunk ? 404 : 200), storageOf())).toEqual(["reload"]);
+    });
+
+    test.each(["beforeunload", "pagehide"])("lets a person go who presses a link meanwhile (%s)", async (leaving) => {
+      const seen = await failOn(() => 404, storageOf(), leaving);
+      expect(seen).toEqual({ whileAway: [], onceBack: ["reload"] });
+    });
+
+    test("stays as it is where the server has every file or cannot say", async () => {
+      expect(await failOn(() => 200, storageOf())).toEqual([]);
+      expect(await failOn(() => 503, storageOf())).toEqual([]);
+      expect(await failOn(() => null, storageOf())).toEqual([]);
+    });
   });
 
   test("reads each flush's blocks in order as they arrive, and starts the bootstrap modules before the last of them", () => {

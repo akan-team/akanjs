@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -51,6 +51,30 @@ describe("what waits on a computer for the person signed in", () => {
     await second.set({ account: null });
     await start(first.dir).set({ account: "ben" });
     expect(push.kept.forgotten).toBe(1);
+  });
+
+  test("goes at the next sign-in when one of them could not be deleted, or the new owner not be written", async () => {
+    using push = keep("push", 2);
+    const { dir, set } = start();
+    await set({ account: "ann" });
+    const full = keepsForAccount({
+      left: () => ({}),
+      forget: () => {
+        throw new Error("the disk is full");
+      },
+    });
+    using track = keep("positions", 3);
+    await expect(set({ account: "ben" })).rejects.toThrow("the disk is full");
+    expect([push.kept.count, track.kept.count]).toEqual([0, 0]);
+    full();
+    await start(dir).set({ account: "ben" });
+    expect([push.kept.forgotten, track.kept.forgotten]).toEqual([2, 2]);
+
+    renameSync(dir, `${dir}-gone`);
+    await expect(set({ account: "ben" })).rejects.toThrow("ENOENT");
+    renameSync(`${dir}-gone`, dir);
+    await set({ account: "ben" });
+    expect(JSON.parse(readFileSync(join(dir, "account.json"), "utf8"))).toEqual({ owner: "ben" });
   });
 
   test("goes to whoever signs in next when it came while nobody was", async () => {

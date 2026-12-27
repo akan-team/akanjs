@@ -14,6 +14,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { until } from "../../../../../akanjs/test/until.ts";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import manifest from "../native-plugin.json";
@@ -316,7 +317,7 @@ describe("single-instance socket", () => {
       "-e",
       `require("node:net").createServer().listen(${JSON.stringify(path)}); setInterval(() => {}, 1000)`,
     ]);
-    for (let i = 0; i < 100 && !existsSync(path); i++) await Bun.sleep(20);
+    await until(() => existsSync(path), 4_000, 20);
     child.kill("SIGKILL");
     await child.exited;
     expect(existsSync(path)).toBe(true);

@@ -24,6 +24,7 @@ const PLUGINS = [
   "secure-storage",
   "biometric",
   "geolocation",
+  "bluetooth",
   "contact-picker",
   "contacts",
   "calendar",
@@ -93,6 +94,9 @@ export default defineConfig({
           deny: [{ url: "*://blocked.example/*" }],
         },
         { identifier: "external-view:default", allow: [{ origin: "http://localhost:9" }] },
+        // print:default leaves both out: an app says that it prints files and raw bytes.
+        "print:allow-sendFile",
+        "print:allow-sendRaw",
         "preferences:deny-clear",
       ],
     },

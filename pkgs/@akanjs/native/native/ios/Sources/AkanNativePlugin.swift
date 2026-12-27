@@ -28,6 +28,8 @@ protocol AkanNativePlugin: AnyObject {
     /// launch (a finished background URLSession) is taken here. Before didFinishLaunching returns.
     static func launched()
     func handle(_ call: AkanNativeCall)
+    /// Declared methods this app or this iPhone cannot do: `isSupported()` is false for them, and a call is UNSUPPORTED.
+    var unsupported: Set<String> { get }
     /// First page listener for `event` subscribed ($listen).
     func startListening(_ event: String)
     /// Last page listener for `event` left ($unlisten), or the page reloaded.
@@ -43,6 +45,7 @@ protocol AkanNativePlugin: AnyObject {
 
 extension AkanNativePlugin {
     static func launched() {}
+    var unsupported: Set<String> { [] }
     func startListening(_ event: String) {}
     func stopListening(_ event: String) {}
     func documentEnded(_ document: String) {}

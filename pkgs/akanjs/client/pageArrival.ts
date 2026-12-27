@@ -1,4 +1,6 @@
+import { keepRecent } from "../common/keepRecent";
 import type { PageGuide } from "./pageGuide";
+import { whenIdle } from "./whenIdle";
 
 export const FIELDS = "input, textarea, select, [contenteditable]";
 const CONTROLS = `a, button, [tabindex], ${FIELDS}`;
@@ -25,6 +27,8 @@ export const hrefOf = (element: Element | null) =>
 
 /** Takes the keyboard and a screen reader along to a page that comes without a document load. */
 export class PageArrival {
+  //? No browser goes back further: Chrome and Firefox keep 50 entries of a tab, WebKit 100.
+  static readonly #keptPlaces = 100;
   static readonly #places = new Map<string, Place>();
   static #isWatching = false;
   static #path: string | undefined;
@@ -47,6 +51,9 @@ export class PageArrival {
       void PageArrival.#guided();
     };
     for (const type of ["focusin", "click"]) window.addEventListener(type, note, true);
+    const prepare = () => whenIdle(() => void PageArrival.#guided());
+    if (document.readyState === "complete") prepare();
+    else window.addEventListener("load", prepare, { once: true });
   }
 
   /** Told before another page is drawn, with the history entry a Back may show this one on again. */
@@ -55,7 +62,8 @@ export class PageArrival {
     const left = PageArrival.#last;
     const href = hrefOf(left);
     //? A field focused on the way back would raise a phone's keyboard.
-    if (entry && left && !left.matches(FIELDS)) PageArrival.#places.set(entry, { element: new WeakRef(left), href });
+    if (entry && left && !left.matches(FIELDS))
+      keepRecent(PageArrival.#places, entry, { element: new WeakRef(left), href }, PageArrival.#keptPlaces);
     const [text, bar] = [left?.textContent, left?.closest(BARS) ?? null];
     PageArrival.#from = { title: document.title, left, href, text, bar };
     PageArrival.#arrived = null;
@@ -95,7 +103,8 @@ export class PageArrival {
     }, SETTLE_MS);
   }
 
-  //? From the first press or focus on, not with the page: a keyboard is on a link a while before it opens it.
+  //? Not with the page, which does not need it to be drawn, and not at the first press alone: a tab nobody touched before
+  //? a release would ask for a file the new servers no longer have.
   static #guided() {
     PageArrival.#guiding ??= import("./pageGuide").then(
       async ({ PageGuide }) => {

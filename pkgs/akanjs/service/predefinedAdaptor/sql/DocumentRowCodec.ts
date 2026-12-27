@@ -15,19 +15,30 @@ import type {
   SqliteDocumentRow,
 } from "./types";
 import { assertStorableJson, encodeSqlValue, invalidField, isLostInJson, quoteIdent } from "./values";
+import type { WrittenDates } from "./WrittenDates";
+
+export interface DocumentRowCodecOptions {
+  database: DatabaseModel;
+  table: string;
+  dialect: SqlDialect;
+  compiler: QueryCompiler;
+  dates: WrittenDates;
+}
 
 export class DocumentRowCodec {
   readonly #database: DatabaseModel;
   readonly #table: string;
   readonly #dialect: SqlDialect;
   readonly #compiler: QueryCompiler;
+  readonly #dates: WrittenDates;
   #undeclared: Set<string> | null = null;
 
-  constructor(database: DatabaseModel, table: string, dialect: SqlDialect, compiler: QueryCompiler) {
+  constructor({ database, table, dialect, compiler, dates }: DocumentRowCodecOptions) {
     this.#database = database;
     this.#table = table;
     this.#dialect = dialect;
     this.#compiler = compiler;
+    this.#dates = dates;
   }
 
   /** `stored` is the document as its row was read: what that row holds nothing for does not refuse the write. */
@@ -74,8 +85,9 @@ export class DocumentRowCodec {
     return ((JSON.parse(read._doc) as DocumentRecord)[key] ?? null) === null;
   }
 
-  /** Refuses a number or date that would be stored as `null`, unless `stored`, the row as it was read, held none either. */
-  assertStorable(doc: DocumentRecord, stored?: DocumentRecord) {
+  /** Refuses a number or date that would be stored as none, unless `stored`, the row as it was read, held none either. */
+  assertStorable(doc: MutableDocumentRecord, stored?: DocumentRecord) {
+    this.#dates.settle(doc, stored);
     for (const [key, value] of Object.entries(doc))
       if (isLostInJson(value) && !isLostInJson(stored?.[key])) throw invalidField(key, this.#table);
   }

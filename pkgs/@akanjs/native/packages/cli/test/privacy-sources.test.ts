@@ -62,7 +62,7 @@ const under = (folder: string) =>
 test("each iOS source calls only what its part of the app gives Apple a reason for", async () => {
   const extensions = [
     shareExtension({ text: true }, "group.x"),
-    notificationExtension(new Set(["push"])),
+    notificationExtension({}, new Set(["push"])),
     widgetExtension(
       {
         kinds: [{ id: "kind", name: "Kind", description: "Kind" }],

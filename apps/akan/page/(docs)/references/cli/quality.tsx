@@ -527,6 +527,14 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.query.list-equal",
+        href: "/cheatsheet/performance/query",
+        desc: l.trans({
+          en: "A filter compares a whole array field with one value. `q.eq()` then finds no row, and `q.ne()` finds every one.",
+          ko: "필터가 배열 field 전체를 값 하나와 비교합니다. 그러면 `q.eq()`는 아무 행도, `q.ne()`는 모든 행을 찾습니다.",
+        }),
+      },
+      {
         name: "akan.style.no-css",
         desc: l.trans({
           en: "`akan verify`: a class in a `className` reads as Tailwind's, and the app's stylesheet makes no CSS of it.",

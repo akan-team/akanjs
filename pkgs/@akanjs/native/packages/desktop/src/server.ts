@@ -201,12 +201,18 @@ export interface DesktopServer {
 export function createServerStatus({ migrates }: { migrates?: string } = {}) {
   let settle = (_ready: boolean) => {};
   const ready = new Promise<boolean>((resolve) => (settle = resolve));
+  const started = Promise.withResolvers<string | null>();
   let state: DesktopServerState = "starting";
+  let url: string | null = null;
   const listeners = new Set<(state: DesktopServerState) => void>();
   let running: Pick<DesktopServer, "stop"> | undefined;
   let session = randomUUID() as string;
   const status: DesktopServerStatus = {
     ready,
+    get url() {
+      return url;
+    },
+    startedAt: started.promise,
     get session() {
       return session;
     },
@@ -244,7 +250,11 @@ export function createServerStatus({ migrates }: { migrates?: string } = {}) {
     running = server;
     void server.ready.then(settle);
   };
-  return { status, settle: (value: boolean) => settle(value), setState, follow };
+  const setUrl = (answersAt: string | null) => {
+    url = answersAt;
+    started.resolve(answersAt);
+  };
+  return { status, settle: (value: boolean) => settle(value), setState, setUrl, follow };
 }
 
 export function readServerManifest(resources: string): ServerManifest | null {
