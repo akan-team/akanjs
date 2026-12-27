@@ -41,6 +41,7 @@ const base: LintConfig = {
       rules: {
         "bun:test/no-focused-tests": "error",
         "bun:test/valid-expect": "error",
+        "repo/no-count-in-until": "error",
         "repo/no-fixed-wait-before-expect": "error",
       },
     },
