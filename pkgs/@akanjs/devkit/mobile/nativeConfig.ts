@@ -224,7 +224,6 @@ export class NativeConfig {
       ...(target.shortcuts?.length
         ? { shortcuts: target.shortcuts.map((shortcut) => NativeConfig.#shortcut(shortcut, abs)) }
         : {}),
-      ...(target.sounds?.length ? { sounds: target.sounds.map(abs) } : {}),
       ...(target.appGroup ? { appGroup: target.appGroup } : {}),
       ...(updates ? { updates } : {}),
       ...(push ? { push } : {}),
@@ -303,7 +302,8 @@ export class NativeConfig {
         ...(autoplay ? { autoplay: true } : {}),
         ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
-    } satisfies Pick<AkanNativeConfig, "ios" | "android">;
+      ...(target.sounds?.length ? { sounds: target.sounds.map(abs) } : {}),
+    } satisfies Pick<AkanNativeConfig, "ios" | "android" | "sounds">;
   }
 
   static #csp({ name, csp: setting }: AkanNativeTarget, plainOrigins: string[]) {
