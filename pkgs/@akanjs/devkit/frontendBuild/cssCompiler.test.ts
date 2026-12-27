@@ -112,6 +112,25 @@ describe("CssCompiler on a stylesheet that uses no Tailwind", () => {
     expect(compiled).toMatch(/\.\\!w-0 \{\s*width: 0px !important;/);
   });
 
+  test("keeps the variants in a built sheet beside a selector of two attributes", async () => {
+    const root = await makeTempRoot();
+    await write(path.join(root, "styles.css"), '@import "tailwindcss";\n');
+    await write(
+      path.join(root, "Page.tsx"),
+      `const kept = document.querySelector('[hidden][data-id="room:1"]');
+       export const Page = () => <main className="md:w-1/2 hover:underline print:block" />;\n`,
+    );
+
+    const compiled = await cssCompilerFor(root, root).compileCss(
+      [path.join(root, "styles.css")],
+      [path.join(root, "Page.tsx")],
+    );
+    const built = StyleAssets.prepare(compiled, { basePath: "", minify: true });
+
+    for (const rule of [String.raw`.md\:w-1\/2`, String.raw`.hover\:underline`, String.raw`.print\:block`])
+      expect(built).toContain(rule);
+  });
+
   test("switches to Tailwind on the next rebuild once a stylesheet gains a directive, and back", async () => {
     const root = await makeTempRoot();
     const stylesPath = path.join(root, "page/styles.css");

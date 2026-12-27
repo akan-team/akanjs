@@ -70,6 +70,20 @@ describe("CssCandidateCache token extraction", () => {
     );
     expect(candidates.filter((candidate) => candidate.startsWith("["))).toEqual([]);
   });
+
+  test("takes no selector for an arbitrary property, and keeps the properties", async () => {
+    const candidates = await scan(
+      `el.closest('[hidden][id^="S:"]'); q("[data-id='room:1']"); q('[href="https://a.b/c"]'); const d = [b?"c":"d"];
+       const c = "[mask-type:luminance] hover:[mask-type:alpha] ![--gap:1rem] [&_td]:[color:red] [-webkit-hyphens:auto]";`,
+    );
+    expect(candidates.filter((candidate) => candidate.includes("["))).toEqual([
+      "[mask-type:luminance]",
+      "hover:[mask-type:alpha]",
+      "![--gap:1rem]",
+      "[&_td]:[color:red]",
+      "[-webkit-hyphens:auto]",
+    ]);
+  });
 });
 
 describe("CssCandidateCache persistence", () => {

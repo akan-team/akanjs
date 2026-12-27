@@ -26,6 +26,23 @@ const CANDIDATE_RE = new RegExp(
   "g",
 );
 
+const PROPERTY_RE = /^!?\[-{0,2}[a-z_][\w-]*:/i;
+
+// Tailwind takes any name for an arbitrary property, so a selector in code, `[hidden][data-id="a:b"]`, compiles to a
+// rule with a bracket it never opened, and the build's optimizer then drops every variant rule after it.
+const isSelector = (candidate: string) => {
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < candidate.length; at++) {
+    const char = candidate[at];
+    if (char === "[" || char === "(") depth++;
+    else if (char === "]" || char === ")") depth--;
+    else if (char === ":" && depth === 0) from = at + 1;
+  }
+  const utility = candidate.slice(from);
+  return /^!?\[/.test(utility) && !PROPERTY_RE.test(utility);
+};
+
 interface CachedFile {
   mtimeMs: number;
   size: number;
@@ -40,7 +57,7 @@ interface CacheFile extends BuildCacheStamp {
 /** Tailwind candidates per source file, on disk: the batch worker that compiles CSS exits before the next save. */
 export class CssCandidateCache {
   // Bump when the token regex or the entry shape changes, so stale extractions are not reused.
-  static readonly #version = 8;
+  static readonly #version = 9;
   readonly #path: string;
   readonly #stamp: BuildCacheStamp;
   readonly #entries = new Map<string, CachedFile>();
@@ -82,7 +99,8 @@ export class CssCandidateCache {
       return cached.candidates;
     }
     const content = readModuleSource(file);
-    const candidates = [...new Set(Array.from(content.matchAll(CANDIDATE_RE), (m) => m[0]))];
+    const found = new Set(Array.from(content.matchAll(CANDIDATE_RE), (m) => m[0]));
+    const candidates = [...found].filter((candidate) => !isSelector(candidate));
     this.#rescanned += 1;
     if (stats) {
       this.#entries.set(file, { mtimeMs: stats.mtimeMs, size: stats.size, candidates });
