@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { KEPT_DOCUMENTS } from "./common.ts";
 
 export interface StoredDocument {
@@ -61,10 +61,10 @@ export class DesktopDocumentStore {
 
   /** What came while nobody was signed in stays for who signs in next. */
   forget() {
-    const left = this.#documents.filter((one) => !one.account);
-    if (left.length === this.#documents.length) return;
-    this.#documents = left;
-    this.#save();
+    this.#documents = this.#documents.filter((one) => !one.account);
+    //? A full disk still deletes: a shorter list written there would leave the last person's.
+    if (this.#file) rmSync(this.#file, { force: true });
+    if (this.#documents.length) this.#save();
   }
 
   #isMine({ account }: StoredDocument) {

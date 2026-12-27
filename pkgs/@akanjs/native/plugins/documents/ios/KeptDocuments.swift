@@ -163,7 +163,9 @@ final class KeptDocuments: AkanNativeFileKeeper, @unchecked Sendable {
     func forget() {
         locked {
             documents = documents.filter { $0.account == nil }
-            write()
+            //? A full disk still deletes: a shorter list written there would leave the last person's.
+            try? FileManager.default.removeItem(at: list)
+            if !documents.isEmpty { write() }
         }
     }
 

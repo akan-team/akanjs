@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   linkSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -330,6 +331,19 @@ describe("the documents a computer keeps", () => {
     expect(await recent()).toEqual([]);
     expect(textOf(join(data, "akan-native-documents.json"))).not.toContain(basename(path));
     expect(textOf(path)).toBe("a plan");
+  });
+
+  test("go with the person on a full disk too", async () => {
+    const { keep, signIn, signOut, data } = await start();
+    signIn("ann");
+    await keep(file("a plan"));
+    const fullDisk = join(data, "akan-native-documents.json.next"); // a folder where the next list is written
+    mkdirSync(fullDisk);
+    expect(signOut).toThrow();
+    rmSync(fullDisk, { recursive: true });
+    const next = await start(data);
+    next.signIn("ann");
+    expect(await next.recent()).toEqual([]);
   });
 
   test("opened while nobody was signed in are for who signs in next", async () => {

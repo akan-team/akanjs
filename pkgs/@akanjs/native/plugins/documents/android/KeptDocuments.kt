@@ -10,6 +10,7 @@ import com.akanjs.runtime.AkanNativeKeptFile
 import com.akanjs.runtime.AkanNativeFileKeeper
 import com.akanjs.runtime.AkanNativeKeptFiles
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -137,7 +138,20 @@ internal class KeptDocuments private constructor(private val context: Context) :
     override fun left(answer: (Map<String, Int>) -> Unit) = answer(emptyMap())
 
     /** What came while nobody was signed in stays for who signs in next. */
-    override fun forget() = replace { all -> all.filter { it.account == null } }
+    override fun forget() {
+        val theirs = synchronized(this) { documents.filter { it.account != null } }
+        try {
+            synchronized(this) {
+                documents = documents - theirs.toSet()
+                //? A full disk still deletes: a shorter list written there would leave the last person's.
+                if (!list.delete() && list.exists()) throw IOException("cannot delete $list")
+                if (documents.isNotEmpty()) write()
+            }
+        } finally {
+            val kept = synchronized(this) { documents.map { it.uri }.toSet() }
+            (theirs.map { it.uri }.toSet() - kept).forEach(::release)
+        }
+    }
 
     private fun setAccount(next: String?) {
         synchronized(this) {
