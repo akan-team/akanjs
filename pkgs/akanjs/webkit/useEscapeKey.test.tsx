@@ -135,6 +135,15 @@ describe("useEscapeKey", () => {
       leave();
     });
 
+    test("is given up as the page is left, and taken again when the page comes back", () => {
+      const { closed, leave } = open(["dialog"]);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(watchers).toHaveLength(0);
+      window.dispatchEvent(new Event("pageshow"));
+      expect([back(), closed]).toEqual(["surface", ["dialog"]]);
+      leave();
+    });
+
     test("is not watched on a desktop, where the watcher would hear Escape", () => {
       browse("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/145.0.0.0 Safari/537.36");
       const { leave } = open(["dialog"]);

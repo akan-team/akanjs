@@ -30,12 +30,12 @@ export class OpenSurfaces {
   static open(close: () => void, { takesBack = true }: { takesBack?: boolean } = {}) {
     const surface: OpenSurface = { close, takesBack };
     OpenSurfaces.#stack.push(surface);
-    if (OpenSurfaces.#stack.length === 1) window.addEventListener("keydown", OpenSurfaces.#onKeyDown);
+    if (OpenSurfaces.#stack.length === 1) OpenSurfaces.#hear();
     OpenSurfaces.#notify();
     return () => {
       const index = OpenSurfaces.#stack.lastIndexOf(surface);
       if (index !== -1) OpenSurfaces.#stack.splice(index, 1);
-      if (OpenSurfaces.#stack.length === 0) window.removeEventListener("keydown", OpenSurfaces.#onKeyDown);
+      if (OpenSurfaces.#stack.length === 0) OpenSurfaces.#stopHearing();
       OpenSurfaces.#notify();
     };
   }
@@ -57,10 +57,27 @@ export class OpenSurfaces {
     };
   }
 
-  static #watchBack() {
+  static #hear() {
+    window.addEventListener("keydown", OpenSurfaces.#onKeyDown);
+    //? Chrome gives no later page of the tab its Back once a page was left with a watcher in place.
+    window.addEventListener("pagehide", OpenSurfaces.#dropBackWatcher);
+    window.addEventListener("pageshow", OpenSurfaces.#watchBack);
+  }
+
+  static #stopHearing() {
+    window.removeEventListener("keydown", OpenSurfaces.#onKeyDown);
+    window.removeEventListener("pagehide", OpenSurfaces.#dropBackWatcher);
+    window.removeEventListener("pageshow", OpenSurfaces.#watchBack);
+  }
+
+  static #dropBackWatcher = () => {
+    OpenSurfaces.#backWatcher?.destroy();
+    OpenSurfaces.#backWatcher = null;
+  };
+
+  static #watchBack = () => {
     if (!OpenSurfaces.takesBack()) {
-      OpenSurfaces.#backWatcher?.destroy();
-      OpenSurfaces.#backWatcher = null;
+      OpenSurfaces.#dropBackWatcher();
       return;
     }
     if (OpenSurfaces.#backWatcher) return;
@@ -73,7 +90,7 @@ export class OpenSurfaces {
       OpenSurfaces.#backWatcher = null;
       OpenSurfaces.closeForBack();
     };
-  }
+  };
 
   static #notify() {
     OpenSurfaces.#watchBack();
