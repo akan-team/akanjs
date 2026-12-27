@@ -191,6 +191,10 @@ export class SqliteDatabase
     await this.#counting.indexesBuilt(table);
   }
 
+  async indexAdded(table: string, name: string) {
+    await this.#counting.indexAdded(table, name);
+  }
+
   async rowsWritten(written: ReadonlyMap<string, number>) {
     await this.#counting.rowsWritten(written);
   }

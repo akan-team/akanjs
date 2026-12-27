@@ -292,6 +292,8 @@ export interface DocumentDatabaseOwner {
   lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
   /** Called once the indexes `table` declares are built. */
   indexesBuilt?(table: string): Promise<void>;
+  /** Called in the transaction that built the index `name` on a filled `table`; `indexesBuilt` follows the last one. */
+  indexAdded?(table: string, name: string): Promise<void>;
   /** The part of `table`'s rows that is live, between 0 and 1, or undefined while it is not known. */
   liveShareOf?(table: string): number | undefined;
   /** What was counted of the indexes of `table`, for a planner that is told means alone; none before it was. */

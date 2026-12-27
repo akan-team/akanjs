@@ -34,6 +34,8 @@ export interface GatheredStatistics {
    * holds a list field's elements, and an index someone wrote by hand.
    */
   counted: string[];
+  /** Of one new index alone: told as assumed, so that its table is counted whole after the last new one. */
+  isOfOne: boolean;
 }
 
 //? `sqlite_stat1` holds averages: one NULL shared by every live row and a removal time of its own on each removed one
@@ -99,23 +101,24 @@ export class SqliteStatistics {
   }
 
   /** Counts `tables` in short reads, between which `read` lets others go first; `write` takes what comes of it. */
-  async gather(tables: string[], read: ReadInTurn): Promise<GatheredStatistics> {
+  async gather(tables: string[], read: ReadInTurn, index?: string): Promise<GatheredStatistics> {
     const keyed = await read((db) => new Set(SqliteStatistics.#keyedOf(db)));
     const sampler = new SqliteSampler(read);
     const figures: TableFigures[] = [];
-    for (const table of tables) if (!keyed.has(table)) figures.push(await sampler.figuresOf(table));
+    for (const table of tables) if (!keyed.has(table)) figures.push(await sampler.figuresOf(table, index));
     const unread = figures.flatMap((table) =>
       table.rows
         ? table.unread.flatMap((index) => (SqliteStatistics.#leadsWithRemoval(index) ? [] : [index.name]))
         : [],
     );
-    return { tables: figures, counted: [...tables.filter((table) => keyed.has(table)), ...unread] };
+    const counted = [...tables.filter((table) => keyed.has(table)), ...unread];
+    return { tables: figures, counted, isOfOne: index !== undefined };
   }
 
-  write(db: Database, { tables, counted }: GatheredStatistics) {
+  write(db: Database, { tables, counted, isOfOne }: GatheredStatistics) {
     db.transaction(() => {
       if (!SqliteStatistics.#exists(db)) db.run("ANALYZE sqlite_schema");
-      for (const figures of tables) SqliteStatistics.#tell(db, figures);
+      for (const figures of tables) SqliteStatistics.#tell(db, figures, isOfOne);
       //? With this limit it reads the pages of one narrow index and a few of its entries.
       db.run(`PRAGMA analysis_limit = ${SqliteStatistics.#countedEntries}`);
       for (const name of counted) db.run(`ANALYZE ${quoteIdent(name)}`);
@@ -167,8 +170,8 @@ export class SqliteStatistics {
     };
   }
 
-  static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures) {
-    db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
+  static #tell(db: Database, { table, rows, live, indexes, unread }: TableFigures, isOfOne: boolean) {
+    if (!isOfOne) db.run(`DELETE FROM "sqlite_stat1" WHERE "tbl" = ?`, [table]);
     if (!rows) return;
     const page = SqliteStatistics.#pageCost(live ?? rows);
     //? Of the columns it is told nothing of, SQLite expects what it does without statistics.
@@ -177,10 +180,11 @@ export class SqliteStatistics {
     );
     for (const index of [...indexes, ...removals]) {
       const { name, entries, matches, empty } = index;
+      const isLed = SqliteStatistics.#leadsWithRemoval(index);
+      const told = isLed ? [page, ...matches.map((shared) => Math.min(page, shared))] : matches;
       const lead = index.definition && empty !== null ? ` each=${matches[0] ?? 0} empty=${empty}` : "";
-      const stat = SqliteStatistics.#leadsWithRemoval(index)
-        ? `${entries} ${[page, ...matches.map((shared) => Math.min(page, shared))].join(" ")}${lead} share=${Math.round((100 * (live ?? 0)) / rows)}`
-        : `${entries} ${matches.join(" ")}${lead}`;
+      const share = isLed ? ` share=${Math.round((100 * (live ?? 0)) / rows)}` : "";
+      const stat = `${entries} ${told.join(" ")}${isOfOne ? " assumed" : `${lead}${share}`}`;
       db.run(`INSERT INTO "sqlite_stat1" ("tbl", "idx", "stat") VALUES (?, ?, ?)`, [table, name, stat]);
     }
   }

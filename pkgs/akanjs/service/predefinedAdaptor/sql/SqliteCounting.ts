@@ -62,6 +62,10 @@ export class SqliteCounting {
     });
   }
 
+  async indexAdded(table: string, name: string) {
+    await this.#warning(async () => await this.#gather([table], name));
+  }
+
   async rowsWritten(written: ReadonlyMap<string, number>) {
     const { owner } = this.#options;
     await this.#warning(async () => {
@@ -89,10 +93,10 @@ export class SqliteCounting {
     await owner.afterCommit(onAssumed);
   }
 
-  async #gather(tables: string[]) {
+  async #gather(tables: string[], index?: string) {
     const { owner, read, write, reload } = this.#options;
     if (!tables.length) return;
-    const gathered = await this.#statistics.gather(tables, read);
+    const gathered = await this.#statistics.gather(tables, read, index);
     await owner.transaction(async () => {
       await write((db) => {
         this.#statistics.write(db, gathered);

@@ -2234,6 +2234,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     onDestroy(): Promise<void>;
     analyze(): Promise<void>;
     indexesBuilt(table: string): Promise<void>;
+    indexAdded(table: string, name: string): Promise<void>;
     rowsWritten(written: ReadonlyMap<string, number>): Promise<void>;
     liveShareOf(table: string): number | undefined;
     /** @internal */
@@ -2987,6 +2988,7 @@ interface DocumentDatabaseOwner {
     readSteady?<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     indexesBuilt?(table: string): Promise<void>;
+    indexAdded?(table: string, name: string): Promise<void>;
     liveShareOf?(table: string): number | undefined;
     countedIndexesOf?(table: string): readonly CountedIndex[];
     preparing?<T>(run: () => Promise<T>): Promise<T>;

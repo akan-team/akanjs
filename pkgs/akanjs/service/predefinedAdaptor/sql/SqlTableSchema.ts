@@ -39,6 +39,8 @@ export interface SqlTableSchemaOptions {
 export class SqlTableSchema {
   /** The side tables that find the rows whose list holds an element. */
   readonly members: { engine: MemberEngine; tables: MemberTables };
+  //? Fewer rows are indexed in about a millisecond. SQLite holds every write to the file for as long as one build takes.
+  static readonly #filledRows = 1000;
   readonly #owner: DocumentDatabaseOwner;
   readonly #table: string;
   readonly #schema: DocumentSchema;
@@ -48,6 +50,8 @@ export class SqlTableSchema {
   readonly #declared: DeclaredIndexes;
   readonly #compiler: QueryCompiler;
   readonly #logger: Logger;
+  readonly #tried = new Set<string>();
+  readonly #warned = new Set<string>();
   #ensured: Promise<void> | null = null;
 
   constructor({ owner, table, schema, constant, database, dialect, compiler, logger }: SqlTableSchemaOptions) {
@@ -107,35 +111,26 @@ export class SqlTableSchema {
         `table:${this.#table}`,
         await descriptorHash({ table: this.#table, columns: ["id", "createdAt", "updatedAt", "removedAt", "_doc"] }),
       );
-      const { indexes, adopted, outdated, stale, aside } = await this.#reconcileIndexes(declared);
+      const { indexes, adopted, replaced, missing, stale, aside } = await this.#reconcileIndexes(declared);
+      if (!isPostgres && (await this.#buildAlone(missing, replaced))) return null;
       const concurrent: (DeclaredIndex & { replace: boolean })[] = [];
-      let isAnyBuilt = false;
       for (const index of indexes) {
         if (adopted.has(index.name)) continue;
-        const stored = await this.#owner.getMeta(index.metaKey);
-        const replace = outdated.has(index.name) || (!!stored && !index.hashes.has(stored));
-        if (replace)
-          this.#logger.warn(
-            `Index ${index.name} on ${this.#table} changed its descriptor and is rebuilt; on a large table that is a full index build`,
-          );
+        const replace = replaced.has(index.name);
         if (existed && !replace && (await this.#owner.hasValidIndex?.(index.name))) {
           await this.#owner.setMeta(index.metaKey, index.hash);
           continue;
         }
         if (existed) {
+          if (replace) this.#warnReplaced(index);
           concurrent.push({ ...index, replace });
           continue;
         }
-        await this.#built(index, async () => {
-          if (replace) await this.#replaceIndex(index);
-          else await db.execute(index.create(index.name, false));
-        });
-        await this.#owner.setMeta(index.metaKey, index.hash);
-        isAnyBuilt = true;
+        await this.#build(index, replace);
       }
       //? A server beside this one reads the statistics of an index with the index and not again: told later, it takes a
       //? new one for the narrowest there is and sorts the whole table for each page until it is restarted.
-      if (isAnyBuilt && !isPostgres) await this.#owner.indexesBuilt?.(this.#table);
+      if (missing.length && !isPostgres) await this.#owner.indexesBuilt?.(this.#table);
       // Not dropped at boot, a spare one aside: an instance of the earlier release may still query it, and would rebuild
       // it on restart.
       const [kept, spare]: [StaleIndex[], StaleIndex[]] = [[], []];
@@ -147,9 +142,11 @@ export class SqlTableSchema {
       const undeclared = [...kept, ...(await this.members.tables.undeclared())];
       return { concurrent, names: indexes.map(({ name }) => name), spare, undeclared, aside };
     };
-    const { concurrent, names, spare, undeclared, aside } = this.#owner.lockSchema
-      ? await this.#owner.lockSchema(createSchema)
-      : await createSchema();
+    const lockSchema = async () =>
+      this.#owner.lockSchema ? await this.#owner.lockSchema(createSchema) : await createSchema();
+    let made = await lockSchema();
+    while (!made) made = await lockSchema();
+    const { concurrent, names, spare, undeclared, aside } = made;
     for (const { replace, ...index } of concurrent)
       await this.#built(index, async () => {
         await this.#buildConcurrently(index, names, replace);
@@ -166,6 +163,32 @@ export class SqlTableSchema {
     await this.members.tables.fill();
     for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
+  }
+
+  /** Builds one index a filled table lacks, a unique one first as its rows may refuse it, or returns false. */
+  async #buildAlone(missing: DeclaredIndex[], replaced: Set<string>) {
+    const left = missing.filter(({ name }) => !this.#tried.has(name));
+    const next = left.find(({ props }) => props.unique) ?? left[0];
+    if (!next || !(await this.#isFilled())) return false;
+    //? A name that differs in case alone or belongs to another table builds nothing, and is missing ever after.
+    this.#tried.add(next.name);
+    await this.#build(next, replaced.has(next.name));
+    await this.#owner.indexAdded?.(this.#table, next.name);
+    return true;
+  }
+
+  async #isFilled() {
+    const sql = `SELECT 1 FROM ${quoteIdent(this.#table)} LIMIT 1 OFFSET ${SqlTableSchema.#filledRows - 1}`;
+    return (await this.#owner.getConnection().prepare(sql).all()).length > 0;
+  }
+
+  async #build(index: DeclaredIndex, isReplaced: boolean) {
+    if (isReplaced) this.#warnReplaced(index);
+    await this.#built(index, async () => {
+      if (isReplaced) await this.#replaceIndex(index);
+      else await this.#owner.getConnection().execute(index.create(index.name, false));
+    });
+    await this.#owner.setMeta(index.metaKey, index.hash);
   }
 
   async #buildConcurrently(index: DeclaredIndex, declared: string[], replace: boolean) {
@@ -228,10 +251,10 @@ export class SqlTableSchema {
     const recorded = (await this.#owner.listMeta(prefix))
       .map(({ key, value }) => ({ name: key.slice(prefix.length), metaKey: key, hash: value }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const recordedNames = new Set(recorded.map(({ name }) => name));
+    const recordedHashes = new Map(recorded.map(({ name, hash }) => [name, hash]));
     const copiesOf = (index: DeclaredIndex, among = recorded) =>
       among.filter(({ name, hash }) => index.hashes.has(hash) && physical.get(name)?.valid);
-    const unrecorded = declared.filter(({ name }) => !recordedNames.has(name));
+    const unrecorded = declared.filter(({ name }) => !recordedHashes.has(name));
     const holds = await this.#definitionMatcher(
       unrecorded
         .filter((index) => physical.has(index.name) || copiesOf(index).length)
@@ -240,19 +263,23 @@ export class SqlTableSchema {
     );
     // Unrecorded under a declared name, an index is taken only as that very index, or as an earlier release wrote it: a
     // boot records it once it is built, and may stop before that.
-    const outdated = new Set<string>();
+    const replaced = new Set<string>();
     const indexes = declared.map((index) => {
-      if (recordedNames.has(index.name) || !physical.has(index.name) || holds(index.name, index)) return index;
+      if (recordedHashes.has(index.name) || !physical.has(index.name) || holds(index.name, index)) return index;
       if (index.earlier && holds(index.name, index.earlier)) {
-        outdated.add(index.name);
+        replaced.add(index.name);
         return index;
       }
       const aside = { ...index, ...this.#declared.naming(index.aside) };
-      this.#logger.warn(
+      this.#warnOnce(
         `Index ${index.name} on ${this.#table} was not built by akan and differs from the declared one, so it is left alone and the declared index is built as ${aside.name}`,
       );
       return aside;
     });
+    for (const { name, hashes } of indexes) {
+      const stored = recordedHashes.get(name);
+      if (stored && !hashes.has(stored)) replaced.add(name);
+    }
     const names = new Set(indexes.map(({ name }) => name));
     const spares = new Set(
       declared
@@ -265,7 +292,7 @@ export class SqlTableSchema {
     const kept = new Set<string>();
     const adopted = new Set<string>();
     for (const index of indexes) {
-      if (recordedNames.has(index.name) || physical.has(index.name)) continue;
+      if (recordedHashes.has(index.name) || physical.has(index.name)) continue;
       const copy = copiesOf(index, undeclared).find(({ name }) => !kept.has(name) && holds(name, index));
       if (!copy) continue;
       kept.add(copy.name);
@@ -282,8 +309,9 @@ export class SqlTableSchema {
       }));
     const aside = indexes
       .map(({ next }) => next)
-      .filter((next) => physical.has(next) && !names.has(next) && !recordedNames.has(next));
-    return { indexes, adopted, outdated, stale, aside };
+      .filter((next) => physical.has(next) && !names.has(next) && !recordedHashes.has(next));
+    const missing = indexes.filter(({ name }) => replaced.has(name) || !(adopted.has(name) || physical.has(name)));
+    return { indexes, adopted, replaced, missing, stale, aside };
   }
 
   async #physicalIndexes() {
@@ -357,6 +385,18 @@ export class SqlTableSchema {
         `MongoDB's text index, which as a B-tree would copy each whole value and fail long writes on Postgres. Search ` +
         `${paths.join(", ")} through the full-text role, field(String, { text: "desc" }), or declare ` +
         `{ ${paths[0]}: 1 } to look it up by equality.`,
+    );
+  }
+
+  #warnOnce(message: string) {
+    if (this.#warned.has(message)) return;
+    this.#warned.add(message);
+    this.#logger.warn(message);
+  }
+
+  #warnReplaced({ name }: DeclaredIndex) {
+    this.#logger.warn(
+      `Index ${name} on ${this.#table} changed its descriptor and is rebuilt; on a large table that is a full index build`,
     );
   }
 

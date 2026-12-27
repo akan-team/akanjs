@@ -70,8 +70,9 @@ export class SqliteSampler {
     this.#read = read;
   }
 
-  async figuresOf(table: string): Promise<TableFigures> {
-    const { keyed, unread, isSoft } = await this.#read((db) => SqliteSampler.#shapeOf(db, table));
+  /** With the figures of all indexes of `table`, or of one alone. */
+  async figuresOf(table: string, only?: string): Promise<TableFigures> {
+    const { keyed, unread, isSoft } = await this.#read((db) => SqliteSampler.#shapeOf(db, table, only));
     const count = await this.#countOf(
       table,
       isSoft,
@@ -234,7 +235,7 @@ export class SqliteSampler {
     return rows.flatMap(([value]) => (value === null || value === undefined ? [] : [value]));
   }
 
-  static #shapeOf(db: Database, table: string) {
+  static #shapeOf(db: Database, table: string, only?: string) {
     const indexes = SqliteSampler.#values(
       db,
       `SELECT "name", "sql" FROM "sqlite_master" WHERE "type" = 'index' AND "tbl_name" = ?`,
@@ -244,9 +245,10 @@ export class SqliteSampler {
       name: String(name),
       definition: definition === null ? null : String(definition),
     }));
+    const asked = only === undefined ? indexes : indexes.filter(({ name }) => name === only);
     const keyed: KeyedIndex[] = [];
     const unread: SqliteIndex[] = [];
-    for (const index of indexes) {
+    for (const index of asked) {
       const key = SqliteSampler.#keyOf(db, index);
       if (key) keyed.push({ index, key });
       else unread.push(index);
