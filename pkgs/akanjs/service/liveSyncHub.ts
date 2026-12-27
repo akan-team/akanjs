@@ -91,6 +91,16 @@ export class LiveSyncHub {
     return this.#models.get(refName)?.rooms.size ?? 0;
   }
 
+  /** How many rooms were opened so far. */
+  get openings() {
+    return this.#joins;
+  }
+
+  /** Tells a room that was closed and opened again from the one it was. */
+  openingOf(roomId: string) {
+    return this.#rooms.get(roomId)?.joinedAt;
+  }
+
   /** How many subscriptions the rooms hold on this server; a socket in two of them counts twice. */
   viewersIn(roomIds: Iterable<string>) {
     let viewers = 0;
@@ -208,10 +218,19 @@ export class LiveSyncHub {
 
   /** `previous` is absent on a create — no room held the document before. */
   route(refName: string, next: Record<string, unknown>, previous?: Record<string, unknown>): LiveRoomTarget[] {
+    if (!this.#models.has(refName)) return [];
+    const previousRow = previous ? DocumentQueryEvaluator.rowViewOf(previous) : null;
+    return this.#route(refName, DocumentQueryEvaluator.rowViewOf(next), previousRow);
+  }
+
+  /** The rooms a document is in by a row it had; one that only invalidates is in none. */
+  roomsWith(refName: string, row: DocumentRowView): LiveRoomTarget[] {
+    return this.#route(refName, row, null).filter(({ invalidate }) => !invalidate);
+  }
+
+  #route(refName: string, nextRow: DocumentRowView, previousRow: DocumentRowView | null): LiveRoomTarget[] {
     const model = this.#models.get(refName);
     if (!model) return [];
-    const nextRow = DocumentQueryEvaluator.rowViewOf(next);
-    const previousRow = previous ? DocumentQueryEvaluator.rowViewOf(previous) : null;
     const matched: { room: LiveRoom; op: LiveOp }[] = [];
     const visit = (room: LiveRoom) => {
       const inNext = room.evaluator.evaluate(room.routed, nextRow);

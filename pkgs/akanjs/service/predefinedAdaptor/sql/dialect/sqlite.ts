@@ -56,6 +56,9 @@ export class SqliteDialect implements SqlDialect {
   projectExpr(path: ModelPathRef) {
     return `${isSpelled(path) ? spelledJson(this.docColumn()) : this.docColumn()} -> ${jsonPathSql(path)}`;
   }
+  docWithout(fields: readonly string[]) {
+    return `json_remove(${this.docColumn()}, ${fields.map(jsonPathSql).join(", ")})`;
+  }
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
   }
@@ -269,13 +272,23 @@ export class SqliteDialect implements SqlDialect {
     set: [field: string, json: string][],
     removed: string[],
     missing: [field: string, json: string][] = [],
+    filled: { read: string; fields: [field: string, json: string][] } = { read: "{}", fields: [] },
   ): SqlFrag {
     const pairs = (fields: [string, string][]) => fields.map(([field]) => `${jsonPathSql(field)}, json(?)`).join(", ");
     let sql = this.docColumn();
     if (missing.length) sql = `json_insert(${sql}, ${pairs(missing)})`;
     if (set.length) sql = `json_set(${sql}, ${pairs(set)})`;
+    if (filled.fields.length) {
+      const asRead = filled.fields.map(([field]) => {
+        const path = jsonPathSql(field);
+        const isAsRead = `json_extract(${this.docColumn()}, ${path}) IS json_extract(?, ${path})`;
+        return `CASE WHEN ${isAsRead} THEN ${path} ELSE '$[0]' END, json(?)`;
+      });
+      sql = `json_set(${sql}, ${asRead.join(", ")})`;
+    }
     if (removed.length) sql = `json_remove(${sql}, ${removed.map(jsonPathSql).join(", ")})`;
-    return { sql, params: [...missing, ...set].map(([, json]) => json) };
+    const given = [...missing, ...set].map(([, json]) => json);
+    return { sql, params: [...given, ...filled.fields.flatMap(([, json]) => [filled.read, json])] };
   }
   //? RETURNING reads the table after the write, so whether the id was taken is counted first, in a CTE the insert's own
   //? SELECT materializes; `WHERE true` keeps SQLite from reading ON CONFLICT as a join constraint.

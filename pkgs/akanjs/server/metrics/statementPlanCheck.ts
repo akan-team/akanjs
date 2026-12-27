@@ -26,15 +26,15 @@ interface CheckedStatement {
 
 const SCAN = /^(?:SCAN (?:TABLE )?"?([^"\s]+)"?$|\s*(?:->\s+)?(?:Parallel )?Seq Scan on "?([^"\s]+)"?)/;
 const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
-//? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, `MemberReads`
-//? those the index of a list found.
+//? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, or the few
+//? such a walk was full within before, `MemberReads` those the index of a list found.
 const FOUND_ROWS =
-  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \(\(SELECT 1 FROM /;
+  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \(\(SELECT 1 FROM | AS "walk" WHERE /;
 const sortsFoundRows = (sql: string) => {
   const at = sql.search(FOUND_ROWS);
   return at >= 0 && sql.includes(" ORDER BY ", at);
 };
-//? What `ListRace` asks before the page itself, which an index would end for both.
+//? What `ListRace` asks before the page itself, or reads as the page: an index would end both.
 const LOOK_AHEAD = /\) AS "walk" WHERE /;
 const SEARCH_TABLES = /"search_(?:fts|doc)"|\bsearch_(?:fts|doc)\b/;
 const AGGREGATE_OPS = new Set(["count", "insight"]);

@@ -1252,8 +1252,8 @@ export default page()
       {
         name: "setCookie(key, value, options?)",
         desc: l.trans({
-          en: "Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. `maxAge` keeps it that many seconds; without it the browser drops it when it closes. Does nothing on the server.",
-          ko: "브라우저에 cookie를 씁니다(`path=/`, `SameSite=Lax`, `Secure`; `options`는 적은 항목만 바꿉니다). cookie에 담을 수 없는 문자는 이스케이프해 `getCookie`가 같은 값을 읽고, 직접 인코딩한 `%XX`는 그대로 둡니다. `maxAge`는 cookie를 두는 시간(초)이고, 없으면 브라우저를 닫을 때 사라집니다. 서버에서는 아무 일도 하지 않습니다.",
+          en: "Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure` unless the page is on `http:`; `options` overrides the keys it names). `getCookie` reads the same value back; a `%XX` you encoded stays as is. `maxAge` keeps it that many seconds, in Safari seven days at most; without it, until the browser closes. Does nothing on the server.",
+          ko: "브라우저에 cookie를 씁니다(`path=/`, `SameSite=Lax`, `http:` 페이지가 아니면 `Secure`; `options`는 적은 항목만 바꿉니다). cookie에 담을 수 없는 문자는 이스케이프해 `getCookie`가 같은 값을 읽고, 직접 인코딩한 `%XX`는 그대로 둡니다. `maxAge`는 cookie를 두는 시간(초)이고(Safari에서는 최대 7일), 없으면 브라우저를 닫을 때 사라집니다. 서버에서는 아무 일도 하지 않습니다.",
         }),
       },
       {

@@ -27,6 +27,18 @@ export class ReferenceQuery {
     return "where" in query && !query.where.length;
   }
 
+  /** Whether a removal refuses it: `q.ne()` of one value holds for each list, those with that value too. */
+  sparesNone(query: DrawnQuery, isNegated = false): boolean {
+    if ("all" in query) return query.all.some((each) => this.sparesNone(each, isNegated));
+    if ("any" in query) return query.any.some((each) => this.sparesNone(each, isNegated));
+    if ("not" in query) return this.sparesNone(query.not, !isNegated);
+    if (!("where" in query)) return false;
+    return query.where.some(({ path, op, value = null }) => {
+      const isOne = value !== null && !Array.isArray(value) && DrawnPaths.fieldOf(path, this.#fields)?.many === "list";
+      return !!isOne && op === (isNegated ? "eq" : "ne");
+    });
+  }
+
   inOrder(rows: ReferenceRow[], sort: DrawnSort | undefined) {
     const keys: DrawnSort = sort?.length ? [...sort] : [["createdAt", -1]];
     if (!keys.some(([path]) => path === "id")) keys.push(["id", keys.at(-1)?.[1] ?? 1]);

@@ -53,6 +53,7 @@ export interface BackgroundHandlers {
     positions?: (event: {
         points: TrackPoint[];
     }, run: BackgroundRun) => BackgroundResult;
+    device?: (event: KeptDeviceEvent, run: BackgroundRun) => BackgroundResult;
     schedule?: Record<string, BackgroundSchedule>;
 }
 
@@ -114,6 +115,8 @@ export declare class CsrLocation {
         href: string;
         from: string | undefined;
     };
+    get shownHref(): string;
+    onceBack(run: () => void): void;
     push(state: unknown, href: string): void;
     replace(state: unknown, href?: string): void;
     static idxOf(state: unknown): number | undefined;

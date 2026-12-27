@@ -92,5 +92,6 @@ export const writerIndexes: { [table in "bare" | "indexed"]: DrawnIndex[] } = {
     { fields: { marks: 1 } },
     { fields: { board: 1, word: 1, count: -1 } },
     { fields: { board: 1, slot: 1 } },
+    { fields: { removedAt: 1, word: 1 } },
   ],
 };

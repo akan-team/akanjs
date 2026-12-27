@@ -332,6 +332,14 @@ export const useTicketScan = () => {
                 desc: l.trans({ en: "The windows to open and save a file.", ko: "파일 열기·저장 창입니다." }),
               },
               {
+                id: "documents",
+                name: l.trans({ en: "Documents", ko: "원본 파일" }),
+                desc: l.trans({
+                  en: "Saves into the person's own file.",
+                  ko: "사용자의 원본 파일에 저장합니다.",
+                }),
+              },
+              {
                 id: "transfers",
                 name: l.trans({ en: "Transfers", ko: "파일 전송" }),
                 desc: l.trans({
@@ -481,6 +489,11 @@ export const useTicketScan = () => {
                 id: "bluetooth",
                 name: l.trans({ en: "Bluetooth", ko: "블루투스" }),
                 desc: l.trans({ en: "Talks to devices nearby.", ko: "가까운 기기와 통신합니다." }),
+              },
+              {
+                id: "bluetooth-background",
+                name: l.trans({ en: "Bluetooth Out of Sight", ko: "화면 밖 블루투스" }),
+                desc: l.trans({ en: "Keeps a device in a pocket.", ko: "주머니에서도 기기와 연결합니다." }),
               },
               {
                 id: "local-network",

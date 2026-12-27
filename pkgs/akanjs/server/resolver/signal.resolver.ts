@@ -1,4 +1,4 @@
-import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, SLICE_META } from "akanjs/base";
+import { AkanError, Any, type BackendEnv, Binary, FIELD_META, INTERNAL_META, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { serialize } from "akanjs/constant";
 import type {
@@ -54,6 +54,7 @@ export class SignalResolver {
   static #localPublish: LocalPublish = () => {
     SignalResolver.logger.verbose(`Local publish is not initialized yet`);
   };
+  static #replay: RoomReplay | null = null;
   static readonly #coalescingRooms = new Set<string>();
   static readonly #liveRoutes = new Map<string, { store: DocumentStore; route: LiveRoute }>();
 
@@ -69,6 +70,7 @@ export class SignalResolver {
     resync?: (roomId: string) => void,
   ) {
     SignalResolver.#localPublish = localPublish;
+    SignalResolver.#replay = roomReplay;
     LiveRooms.setReplay(roomReplay);
     websocket.setEventHandler((roomId, data) => localPublish(roomId, data as object | object[] | Uint8Array | null));
     // A room that missed events cannot tell which ones: a live room is invalidated and refetches, any other is told to.
@@ -125,7 +127,10 @@ export class SignalResolver {
         [key]: async function (this: ServerSignal, ...args: any) {
           const roomArgs = args.slice(0, -1);
           const roomId = RoomKey.idOfPublished(key, endpointInfo.args, roomArgs);
-          const resolving = ReturnResolver.resolveReturn(args.at(-1), {
+          const published: unknown = args.at(-1);
+          //? A null goes on, to be refused where the return does not allow it.
+          if (published != null && SignalResolver.#replay?.reaches(roomId) === false) return;
+          const resolving = ReturnResolver.resolveReturn(published, {
             returnRef: endpointInfo.returns.returnRef,
             arrDepth: endpointInfo.returns.arrDepth,
             registry,
@@ -200,7 +205,9 @@ export class SignalResolver {
     LiveReads.track(live, refName, service, store);
     const websocket = websocketOf(registry);
     const order = new SendOrder();
-    const read = async (id: string) => await store.findOne({ id }, { withRemoved: true });
+    //? By name, or a list whose query asks for a secret field would lose the row: a read leaves those out.
+    const select = Object.fromEntries(Object.keys(sliceCls.srv.db?.doc[FIELD_META] ?? {}).map((key) => [key, true]));
+    const read = async (id: string) => await store.findOne({ id }, { withRemoved: true, select });
     const writes = new LiveOrder({ hub: live.syncHub, refName, read });
     const send = async (
       row: Record<string, unknown>,

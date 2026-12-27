@@ -165,6 +165,8 @@ export class CaseRun {
     const seen = "answer" in actual ? (actual.answer as Partial<WriteCounts> | undefined) : undefined;
     const isTaken = "refused" in actual && actual.refused === "duplicateKey";
     const removal = [{ path: "removedAt", op: "is" as const, value: now }];
+    const isRemoval = step.do === "removeOne" || step.do === "removeMany";
+    if (isRemoval && reference.query.sparesNone(step.query)) throw new Refusal("invalidQuery");
     switch (step.do) {
       case "create":
         return reference.create(step.records, now);

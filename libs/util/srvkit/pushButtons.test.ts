@@ -30,12 +30,12 @@ const real = { hosts: { ...ApnsClient.hosts }, fcm: FcmSender.origin, oauth: Goo
 interface Sent {
   data?: Record<string, string>;
   notification?: { title: string; body: string };
-  android?: { priority?: string; ttl?: string };
+  android?: { priority?: string; ttl?: string; notification?: { channel_id?: string; tag?: string } };
   webpush?: { notification?: object; headers: Record<string, string> };
-  aps?: { category?: string; alert: { body: string } };
+  aps?: { category?: string; sound?: string; "thread-id"?: string; alert: { body: string } };
 }
 
-describe("a push with buttons, at stand-ins for Apple and Google", () => {
+describe("a push with buttons, a group or a sound, at stand-ins for Apple and Google", () => {
   const sent = new Map<string, Sent>();
   let phones: Http2Server;
   let oauth: Bun.Server<undefined>;
@@ -226,6 +226,94 @@ describe("a push with buttons, at stand-ins for Apple and Google", () => {
       expect(Buffer.byteLength(JSON.stringify(told))).toBeLessThanOrEqual(4_096);
       expect(JSON.stringify(told)).toContain("…");
     }
+  });
+
+  test("a group reaches the Android apps that draw one, and every iPhone; any other device gets the push it always got", async () => {
+    const targets: PushTarget[] = [
+      { token: "android", provider: "fcm", platform: "android", draws: ["group"] },
+      { token: "android-both", provider: "fcm", platform: "android", draws: ["group", ...draws] },
+      { token: "android-buttons", provider: "fcm", platform: "android", draws },
+      { token: "browser", provider: "fcm", platform: "web", draws },
+      ...old,
+    ];
+    await server.sendEach(old, push);
+    const before = new Map(sent);
+    sent.clear();
+    const result = await server.sendEach(targets, { ...push, group: "chats" });
+    expect(result).toEqual({ successCount: 8, failureCount: 0, invalidTokens: [] });
+    for (const token of ["old-android", "old-browser", "other-buttons"])
+      expect(sent.get(token)).toEqual(before.get(token) ?? {});
+    expect(sent.get("browser")).toEqual(before.get("old-browser") ?? {});
+    expect(sent.get("android-buttons")?.notification).toMatchObject({ title: "Mina" });
+    expect(sent.get("old-iphone")?.aps?.["thread-id"]).toBe("chats");
+    expect(before.get("old-iphone")?.aps?.["thread-id"]).toBe("chat-1");
+    for (const token of ["android", "android-both"]) {
+      const { data, notification, android } = sent.get(token) ?? {};
+      expect(notification).toBeUndefined();
+      expect(android).toEqual({ priority: "high" });
+      expect(JSON.parse(data?.["akan.push"] ?? "")).toEqual({
+        title: "Mina",
+        body: 'She said "look"',
+        image: "https://example.com/a.png",
+        tag: "chat-1",
+        group: "chats",
+      });
+    }
+    await server.sendEach(targets, { ...push, group: "chats", buttons: "chat" });
+    expect(JSON.parse(sent.get("android-both")?.data?.["akan.push"] ?? "")).toMatchObject({
+      group: "chats",
+      buttons: "chat",
+    });
+    const grouped = JSON.parse(sent.get("android")?.data?.["akan.push"] ?? "") as object;
+    expect(grouped).toMatchObject({ group: "chats" });
+    expect(grouped).not.toHaveProperty("buttons");
+  });
+
+  test("a picture whose address leaves no room for the push stays behind, and the text arrives whole", async () => {
+    const targets: PushTarget[] = [
+      { token: "android", provider: "fcm", platform: "android", draws: ["group", ...draws] },
+      ...old,
+    ];
+    const signed = (chars: number) => `https://bucket.example/a.png?signature=${"s".repeat(chars)}`;
+    const body = "The order is on its way.";
+    for (const [chars, told] of [
+      [500, true],
+      [1_500, false],
+      [6_000, false],
+    ] as const) {
+      const message = { ...push, body, group: "chats", imageUrl: signed(chars) };
+      await server.sendEach(targets, message);
+      for (const { token } of targets) {
+        const text = JSON.stringify(sent.get(token));
+        expect(Buffer.byteLength(text)).toBeLessThanOrEqual(4_096);
+        expect(text).toContain(body);
+      }
+      expect(JSON.stringify(sent.get("old-android")).includes("bucket.example")).toBe(told);
+    }
+  });
+
+  test("a sound is named the way each system finds it, and an Android app that knows none is told of none", async () => {
+    const told = ["sounds", "group", ...draws];
+    const hearing: PushTarget = { token: "android", provider: "fcm", platform: "android", draws: told };
+    const answering: PushTarget = { token: "answers", provider: "fcm", platform: "android", draws };
+    await server.sendEach(old, push);
+    const before = new Map(sent);
+    sent.clear();
+    const result = await server.sendEach([hearing, answering, ...old], { ...push, sound: "ding" });
+    expect(result).toEqual({ successCount: 6, failureCount: 0, invalidTokens: [] });
+    expect(sent.get("old-iphone")?.aps).toEqual({ ...before.get("old-iphone")?.aps, sound: "ding.wav" } as never);
+    expect(before.get("old-iphone")?.aps?.sound).toBe("default");
+    for (const token of ["old-android", "old-browser", "other-buttons"])
+      expect(sent.get(token)).toEqual(before.get(token) ?? {});
+    expect(sent.get("answers")).toEqual(before.get("old-android") ?? {});
+    expect(sent.get("android")?.android?.notification).toEqual({
+      ...before.get("old-android")?.android?.notification,
+      channel_id: "akan.sound.ding",
+    });
+    await server.sendEach([hearing, answering], { ...push, sound: "ding", buttons: "chat" });
+    const drawnOn = (token: string) => JSON.parse(sent.get(token)?.data?.["akan.push"] ?? "") as object;
+    expect(drawnOn("android")).toMatchObject({ channel: "akan.sound.ding", buttons: "chat" });
+    expect(drawnOn("answers")).not.toHaveProperty("channel");
   });
 
   test("beside the app's own data a long text is cut for an iPhone too, which Apple would refuse whole", async () => {

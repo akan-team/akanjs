@@ -24,6 +24,7 @@ export class RscHistory {
   /** The href the page on screen was rendered for; a shallow entry changes the query without rendering anything. */
   renderedHref = normalizeHref(window.location.href);
   readonly #scroll: RscScrollRestoration;
+  #isTraversalCut = false;
 
   constructor(scroll: RscScrollRestoration) {
     this.#scroll = scroll;
@@ -38,6 +39,7 @@ export class RscHistory {
   commit(target: string, replace: boolean | undefined, rendered = target): void {
     this.#write(target, !!replace, rendered === target ? undefined : rendered);
     entryWritten();
+    this.#isTraversalCut = false;
     this.renderedHref = rendered;
     this.#showShallowQuery(target);
   }
@@ -46,6 +48,7 @@ export class RscHistory {
   writeShallow(target: string, replace: boolean | undefined): boolean {
     if (pathnameOf(target) !== pathnameOf(this.renderedHref)) return false;
     this.#write(target, !!replace, this.renderedHref);
+    this.#isTraversalCut = false;
     this.#scroll.shownAt();
     this.#showShallowQuery(target);
     return true;
@@ -73,9 +76,24 @@ export class RscHistory {
     });
   }
 
+  /** A move began over a Back or Forward still loading, whose entry the address names already. */
+  traversalCut(): void {
+    this.#isTraversalCut = true;
+  }
+
+  /** Goes on with the Back or Forward that a move given up since had cut; `false` where there is none. */
+  openAddress(unanswered: () => void): boolean {
+    const { state } = window.history;
+    if (!this.#isTraversalCut || this.#scroll.isReturning) return false;
+    if (withoutHash(RscHistory.renderedOf(state)) === withoutHash(this.renderedHref)) return false;
+    this.#traverse(state, this.#scroll.offsetOf(state), unanswered);
+    return true;
+  }
+
   // The URL already moved, so a refused route falls back to the document route's real not-found page.
   #traverse(state: unknown, scrollY: number | undefined, unanswered: () => void): void {
     const entry = (state as RouterEntryState | null)?.__akanRouter;
+    this.#isTraversalCut = false;
     void globalThis
       .__AKAN_RSC_NAVIGATE__?.(window.location.href, {
         replace: true,

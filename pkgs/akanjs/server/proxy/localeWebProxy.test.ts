@@ -72,6 +72,15 @@ describe("LocaleWebProxy", () => {
       expect(forwarded(use("http://site.test/ko/pokemon", { cookie: "akan-lang=en" }))).toMatchObject({ locale: "ko" });
     });
 
+    test("sends the kept language back for another year, and keeps none a person has not chosen", () => {
+      const sent = (cookie?: string) => {
+        const answer = use("http://site.test/", { "accept-language": "ko", ...(cookie ? { cookie } : {}) });
+        return (answer as unknown as Response).headers.getSetCookie();
+      };
+      expect(sent("akan-lang=en")).toEqual(["akan-lang=en; path=/; max-age=31536000; SameSite=Lax"]);
+      expect([sent(), sent("akan-lang=ja")]).toEqual([[], []]);
+    });
+
     test("hands a prefixed page on with its locale and the path after it, the default locale included", () => {
       expect(forwarded(use("http://site.test/ko/pokemon/deoxys"))).toEqual({
         type: "next",

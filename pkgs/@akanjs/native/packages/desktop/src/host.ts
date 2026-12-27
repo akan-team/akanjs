@@ -605,8 +605,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
   onNativeEvent("pageLoad", forward);
   onNativeEvent("opened", forward);
   onNativeEvent("notification", forward);
-  const dataDir = appDataDir(boot.app.id);
-  onNativeEvent("init", () => void forgetReminders({ app: boot.app, appDataDir: dataDir, shell }, plugins));
+  const dirs = { appDataDir: appDataDir(boot.app.id), appLocalDataDir: appLocalDataDir(boot.app.id) };
+  onNativeEvent("init", () => void forgetReminders({ app: boot.app, ...dirs, shell }, plugins));
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
@@ -631,8 +631,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       replacedBy: replacedBy(join(paths.resources, "boot.json"), boot.app),
       dev: boot.dev === true,
       devServer: devServerOf(boot.dev === true, shellConfig),
-      appDataDir: dataDir,
-      appLocalDataDir: appLocalDataDir(boot.app.id),
+      ...dirs,
       appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,
       commands: createCommands({ binDir }),

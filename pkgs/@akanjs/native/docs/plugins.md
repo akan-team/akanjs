@@ -266,7 +266,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `preferences` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
-| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
+| `file-picker` | P2 ✓ | `pickFiles({ types, multiple, keep }) → [{ url, name, mime, size, document? }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
+| `documents` | P2 ✓ | `save({ document, data, overwrite }) → { saved, document \| reason }`, `open({ id }) → { file, reason? }`, `recent() → { documents }`. 문서는 `pickFiles({ keep: true })`와 `incoming.documents`로 연 파일에서 온다. `plugins`에 적으면 `account`가 함께 들어오고, `incoming.documents`를 적으면 둘 다 저절로 들어온다 | ✓ (컴퓨터의 Chromium) | ✓ | ✓ | ✓ |
 | `secure-storage`† | P2 ✓ | `get`, `set`, `remove`, `keys`, `clear`, `setLocked`·`getLocked`(`biometric`을 함께 쓰는 iOS·Android 30+ 앱, 프로파일이 있는 macOS 앱) | – | ✓ | ✓ | ✓ |
 | `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
@@ -296,6 +297,25 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 파일 열기만 필요하면 S8(`<input type=file>`)로 충분하다. 이 플러그인의 핵심은 저장과 폴더 선택이다.
   - 데스크톱 `forServer`: 복사하지 않고 앱이 싣고 온 서버에 grant를 준다. 수 GB 영상도 복사 없이 서버가 원본을 읽고, 저장 위치(`saveFile`)에 서버가 직접 쓴다(architecture.md "데스크톱 내장 서버"). 다른 플랫폼은 대화상자 전에 `UNSUPPORTED`로 거절한다.
   - Tauri dialog는 모바일에서 폴더 선택을 지원하지 않는다. Electrobun에는 저장 대화상자가 없다.
+- **documents** (사용자의 파일을 제자리에 저장하고 다시 열기)
+  - 페이지는 id만 안다. 경로·URI·bookmark는 셸에 있고, 페이지가 경로를 말할 방법은 없다. 문서는 `account`가 알려 준 사람의 것이고 로그아웃하면 권한과 함께 지운다. 아무도 로그인하지 않았을 때 온 것은 다음에 로그인하는 사람에게 간다(incoming과 같다). 100개까지 남긴다.
+  - 저장이 되지 않는 까닭은 오류가 아니라 답이다: `changed`(페이지가 읽은 뒤 다른 앱이 고침), `gone`(없거나, 권한이 없거나, 남의 id), `refused`(있지만 쓸 수 없음), `size`. 어느 경우에도 파일은 이전 내용 그대로다. `document.version`으로 비교한다. 데스크톱·웹은 크기와 고친 시각, iOS·Android는 내용의 SHA-256이다(클라우드 제공자는 파일을 받은 뒤 시각을 바꾼다).
+  - 다시 시작한 뒤 남는 것(`lasting`)
+
+    | | 다시 찾는 방법 | 이름을 바꾸거나 옮기면 | 남지 않는 경우 |
+    |---|---|---|---|
+    | iOS | bookmark | 따라간다. 휴지통은 `gone` | 제공자가 bookmark를 주지 않을 때 |
+    | Android | `takePersistableUriPermission` | 제공자에 따라 다르고, 내부 저장소는 `gone` | 파일 앱에서 연 파일(권한이 남는 것이 아니다) |
+    | 데스크톱 | 경로 | `gone` | `--sandbox`로 빌드한 Mac 앱 |
+    | Chrome·Edge | IndexedDB의 `FileSystemFileHandle` | `gone` | 없음. 다음 방문에는 브라우저가 다시 물을 수 있어 클릭 안에서 부른다 |
+
+  - 쓰는 방법
+    - iOS: `.itemReplacementDirectory`에 쓰고 `replaceItemAt`으로 바꾼다. `NSFileCoordinator`의 `.forMerging`이라 파일을 연 다른 앱의 변경을 먼저 본다(`.forReplacing`은 다른 파일을 그 자리에 놓을 때 쓴다). 바뀐 파일은 번호(inode)가 달라서, 저장할 때마다 bookmark를 새로 만들지 않으면 이름을 바꾼 뒤 찾지 못한다. 저장 직후 몇 ms 동안은 bookmark가 "없음"으로 풀리므로 이번 실행에서 쓰던 URL을 먼저 본다(시뮬레이터에서 확인 2026-12-27).
+    - Android: 제공자에는 파일을 바꿔 놓는 방법이 없어 그 자리에 쓴다. 쓰기 전에 이전 내용과 새 내용을 `noBackupFilesDir/akan-native-documents/writing/`에 두고, 쓰다가 앱이 끝나면 다음 시작 때 끝까지 쓴다. 20 MB를 쓰다 5.6 MB에서 죽인 파일이 온전해지는 것을 에뮬레이터에서 확인했다(2026-12-27). 파일에 닿지 못하면 7일 동안 시작할 때마다 다시 한다.
+    - 데스크톱: 옆에 쓰고 이름을 바꾼다. Windows는 `ReplaceFileW`, macOS·Linux는 속성을 옮긴 뒤 `rename`이다. 폴더에 쓸 수 없거나, 이름이 둘이거나, 남의 파일이면 Android처럼 그 자리에 쓴다.
+    - 웹: `createWritable()`이 `close()`에서 바꿔 놓는다.
+  - Android 10까지는 앱 하나가 남길 수 있는 권한이 128개라 100개를 넘으면 오래된 것부터 권한을 돌려준다.
+  - 세 메서드 모두 manifest `optional`이고 이벤트가 없어 지문에 들지 않는다. 전 바이너리에서는 `isSupported("save")`가 false이고 `pickFiles({ keep: true })`는 `document` 없는 복사본을 준다.
 - **secure-storage**
   - iOS·macOS는 Keychain을 쓴다.
   - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다. 저장 공간이 가득 차면 SharedPreferences는 지운 값이 든 옛 파일을 다음 실행 때 되살리므로, 그때는 지운 암호문을 그 파일 안에서 덮어쓴다(`RemovedSecrets.kt`).
@@ -395,7 +415,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
   - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
   - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).
-  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS에서는 `LSSupportsOpeningDocumentsInPlace`를 켠다. 꺼 두면 파일 앱이 탭에 미리 보기만 띄운다. 받은 원본은 플러그인이 보관함에 복사하고(공유 확장과 같은 한도: 500 MB, 빈 공간 100 MB), iOS가 `Documents/Inbox`에 만들어 준 복사본은 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
+  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS에서는 `LSSupportsOpeningDocumentsInPlace`를 켠다. 꺼 두면 파일 앱이 탭에 미리 보기만 띄운다. 받은 원본은 플러그인이 보관함에 복사하고(공유 확장과 같은 한도: 500 MB, 빈 공간 100 MB) 원본에 저장할 권한은 `documents`에 둔다. iOS가 `Documents/Inbox`에 만들어 준 복사본은 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
   - Android: BROWSABLE이 없는 `ACTION_VIEW` 필터다. 시스템이 모르는 타입에는 주소의 끝을 보는 필터가 하나 더 붙는다. `pathPattern`은 되돌아가지 않으므로 이름 안의 점 개수마다(셋까지) 하나씩 쓴다.
   - 데스크톱: 보관함은 앱 데이터 폴더의 JSON 하나이고, 파일은 복사하지 않고 경로만 둔다. macOS는 `Event::Opened`로, Windows·Linux는 실행 인자로 받는다. 등록은 딥링크와 같이 앱이 시작할 때 한다(`packages/desktop/src/fileTypes.ts`). Windows에서는 여는 앱이 없는 자기 타입만 기본으로 삼는다. Linux의 GLib은 사용자 폴더의 항목을 먼저 고르므로, 등록 전에 열던 앱을 `gio mime`으로 적어 되돌린다(`install.sh`도 같다). `gio`가 없으면 적지 않는다. macOS는 순위와 상관없이 타입을 정확히 적은 앱을 고르므로, 그런 앱이 없던 타입은 이 앱이 기본이 될 수 있다. 심볼릭 링크는 실제 파일의 이름으로 타입을 본다. 3초 안에 답하지 않는 파일은 그 목록에서만 `unreadable`이고, 막 연 파일은 30초를 기다린다. 연 뒤에 링크로 바뀐 파일은 내주지 않는다. App Store용 샌드박스 앱은 다시 시작하면 전에 연 파일을 읽지 못한다.
   - 웹: 매니페스트의 `file_handlers`로 열리면 `launchQueue`가 준 파일을 IndexedDB에 복사한다. `blob:` 주소에는 헤더가 없으므로, 호스트가 sandbox로 내주는 타입은 `application/octet-stream`으로 내준다(`fileRefSandboxed`). SVG는 타입이 없으면 `<img>`가 그리지 못해 그대로 두고, `mime`은 언제나 원래 타입이다.
@@ -433,7 +453,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data, buttons, group }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
+| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data, buttons, group, image, imageUrl, sound }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
 | `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action`. 데스크톱만: `connect`, 이벤트 `revoked` | – | ✓ (Windows·Linux도, 앱 서버와의 연결) | ✓ (APNs) | ✓ (옵트인 FCM) |
 | `badge` | P3 ✓ | `set({ count })`, `clear()`, `checkPermission()`, `requestPermission()` | △ | ✓ (Dock, `dock.setBadge` op) | ✓ | – |
 
@@ -448,7 +468,16 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Android: 본문과 버튼이 같은 일회용 토큰을 쓰므로 하나만 전해진다. 입력을 받는 인텐트만 바뀔 수 있고(`FLAG_MUTABLE`) 자기 액티비티를 가리킨다. 답한 알림은 트레이에 남으므로 다시 올린 뒤 지운다(`AkanNativeNotices.end`).
     - Windows: 버튼의 `arguments`에 알림 전체가 들어간다(토스트가 이미 사라졌을 수 있다).
     - Linux: 서버의 `GetCapabilities`에 `actions`가 있을 때만 단다. 규격에 입력란이 없어 `text`는 오지 않는다.
-  - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다.
+  - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다. Windows의 묶음(`<header>`)은 사람이 읽을 제목이 있어야 하는데 `group`에는 없고, Linux 규격에는 묶음 힌트가 없다.
+  - 사진(#1509 8단계): `image`는 `Blob`이나 `url`이 있는 파일(`FileRef`), `imageUrl`은 주소이고 `image`가 먼저다. `schedule`을 부를 때 **페이지**가 읽어(25 MB, 20초까지) 긴 변 1,024px 이하로 다시 그린 뒤 `data:image/(png|jpeg);base64,` 주소로 보낸다(`src/picture.ts`). 그래서 어떤 셸도 주소를 불러오거나 페이지가 부른 파일을 열지 않고, 때가 되면 오프라인에서도 보인다. 읽지 못하면 사진 없이 띄우고 콘솔에 적는다. `getPending`은 사진을 돌려주지 않는다.
+    - 사진을 읽는 동안(`src/calls.ts`): 나중에 뜰 알림은 사진 없이 바로 예약하고, 다 읽으면 사진을 넣어 같은 id로 한 번 더 보낸다. 바로 띄울 알림은 두 번 뜨지 않도록 사진을 기다린다. 그 사이에 같은 id를 취소하거나 다시 예약하면 읽던 사진은 버린다. 다른 창이 취소한 것은 `getPending`으로 확인한다.
+    - 순서: iOS와 데스크톱의 `schedule`은 먼저 시스템에 권한을 물으므로, 바로 뒤의 `cancel`이 앞지를 수 있다. 그래서 페이지는 앞선 `schedule`의 답을 받은 뒤에 다음 호출을 보낸다.
+    - iOS·macOS: 임시 파일로 써서 `UNNotificationAttachment`로 단다. 시스템이 파일을 자기 저장소로 옮긴다.
+    - Android: `noBackupFilesDir` 아래 id마다 파일 하나(`LocalNotificationPictures.kt`), 띄울 때 `BigPictureStyle`과 큰 아이콘. 한 번짜리는 띄운 뒤 지운다.
+    - Windows·Linux: `<appLocalDataDir>/notification-pictures/<id>-<해시>.<png|jpg>`(`src/desktopPictures.ts`). Windows는 `<image placement="hero">`, Linux는 `image-path` 힌트다. 규격에서 `image-data`가 먼저라, 사진이 있으면 앱 아이콘(`image-data`)을 빼고 보낸다. 기다리지도 보이지도 않는 알림의 것은 이 플러그인의 다음 호출과 앱 시작 때 지우고, 플러그인을 뺀 새 버전은 폴더를 지운다(`forgetReminders`).
+    - 웹: 주소를 `Notification`의 `image`로 그대로 넘긴다. Chromium만 보여 준다.
+  - 소리: `sound`는 `native.sounds`의 파일 이름(확장자 없이)이다. 앱에 없으면 기본 소리다. iOS와 macOS는 앱 번들의 `<이름>.wav`, Android는 푸시와 같은 채널 `akan.sound.<이름>`(`channelId`가 먼저), Linux는 `sound-file` 힌트에 `resources/sounds/<이름>.wav`. Windows는 패키지 안의 파일(`ms-appx:`)만 틀 수 있어 자기 소리를 낸다.
+  - `isSupported`는 메서드 이름 말고 `"buttons"`, `"group"`, `"image"`, `"sound"`에도 답한다. 못 보여 주는 곳에서는 그것만 빼고 띄운다.
   - 매일·매주 반복은 기기의 현지 시각을 지킨다: 웹·Android·Windows·Linux는 첫 시각의 현지 시각(`clock`)을 함께 저장하고, 시간대나 시계가 바뀌면 다음 시각을 다시 잡는다(`src/schedule.ts` `Series`, `ReminderSeries.kt`, `notify_schedule.rs`; 공용 벡터 `test/vectors/series.json`). iOS·macOS는 calendar trigger가 그렇게 한다.
   - iOS
     - 반복 간격은 60초 이상이어야 한다.
@@ -514,6 +543,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 다시 연결: iOS 17은 `CBConnectPeripheralOptionEnableAutoReconnect`, Android는 `autoConnect`, 그 밖에는 0.5초에서 30초까지 늘리며 다시 시도한다. iOS의 연결 요청은 시간 초과가 없어 첫 연결만 30초로 끊는다.
   - 권한: Android 12부터 `BLUETOOTH_SCAN`(`neverForLocation`: 비콘 일부가 걸러진다)·`BLUETOOTH_CONNECT`, 10·11은 스캔에 정확한 위치와 켜진 위치 기능이 필요하다(<https://developer.android.com/develop/connectivity/bluetooth/bt-permissions>). iOS는 `CBCentralManager`를 만들 때 묻는다. `getState`는 묻지 않고 `prompt`를 준다.
   - iOS 시뮬레이터에는 블루투스가 없어 `unsupported`를 주고 `CBCentralManager`를 만들지 않는다.
+  - 화면 밖(`bluetooth-background`): 같은 `BluetoothLink`가 `resume`으로 시작한다. 30초로 끊지 않고 장치가 올 때까지 기다린다. 핸들러에 언제 넘길지는 `KeptReports`, 파일은 `KeptValues`가 정하고 Swift·Kotlin이 같다. `test/vectors/reports.json`을 `scripts/bluetooth-background-vectors.ts`가 둘에 돌린다. 페이지가 구독을 끊어도 지켜 둔 쪽이 듣는 특성은 끄지 않는다.
   - macOS: 셸(`native/desktop/src/bluetooth.rs`)은 라디오만 맡고 Core Bluetooth를 처음 부를 때 읽는다. 연결의 생애와 쓰기 나누기는 플러그인 호스트의 TS(`src/desktop.ts`)가 한다. 창마다 hub와 연결이 따로 있고 장치의 실제 연결 하나를 함께 쓴다(`SharedDevice`): 마지막 창이 떠나야 끊긴다. 스캔은 모든 창의 서비스를 합쳐 하나만 돌고 창마다 자기 몫만 준다.
     - 끊기면 바로 다시 청한다. Core Bluetooth의 연결 요청에는 시간 초과가 없어 `CBConnectPeripheralOptionEnableAutoReconnect`(macOS 14)를 쓰지 않는다.
     - 잠자기를 따로 다루지 않는다. 깨어날 때 오는 끊김이나 블루투스의 상태 변화를 폰과 같이 처리한다.
@@ -547,7 +577,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android 17: `ACTION_PICK_CONTACTS`. 컴파일 SDK가 36이라 상수는 문자열이다. target이 36 이하인 앱은 extra `USE_SYSTEM_CONTACTS_PICKER`를 함께 줘야 한다. 없으면 "No apps can perform this action"만 뜬다(에뮬레이터에서 확인 2026-12-25). 전화번호만 요청하면 사용자가 번호를 하나씩 고르고, 여러 종류를 요청하면 사람을 고른다. Android 10~16: 전화번호나 이메일 행의 `ACTION_PICK`. 연락처를 고르면 이름만 읽을 수 있고 번호는 읽을 수 없어서 행을 고른다.
   - Android 추가(`ACTION_INSERT`)는 결과가 문서에 없어, `RESULT_OK`가 아니면 `cancelled` 대신 `unknown`을 준다. Google 주소록(4.74)은 처음 뜨는 시트에서 저장하면 `RESULT_OK`를 주지 않고, "More details"의 전체 화면에서 저장하면 준다.
   - iOS에서도 권한을 묻지 않지만 usage 문구는 넣는다. Apple은 선택기에 접근 권한이 필요 없다고만 적고(<https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller>), 추가 화면과 App Store 업로드 검사에 대해서는 적지 않는다. 문구 없이 연락처에 접근하면 앱이 죽는다. iOS 26.5에서는 문구 없이도 둘 다 됐고, 18.4~26.4는 확인하지 않았다. `contacts`와 문구가 다르면 빌드가 실패하므로 두 플러그인의 문구는 같다.
-  - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). 그래서 `context.present(_, patience: 10)`으로 거절 판단을 미룬다.
+  - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). `context.present`는 그래서 10초까지 기다린 뒤에야 거절로 본다. iOS 26에서는 사진·파일 선택기(1.0~1.4초)와 공유 시트(0.05초)도 늦게 뜬다(시뮬레이터에서 잼, 2026-12-27).
   - 데스크톱: vCard를 앱 임시 폴더에 쓰고 기본 앱으로 연다(`packages/desktop/src/openText.ts`). 폴더는 다음 시작 때 비운다. macOS 선택기(`CNContactPicker`)는 만들지 않았다: 권한을 묻는지 Apple 문서에 없고, 확인하려면 실제 주소록이 필요하다.
 - **calendar**: 시스템의 입력 화면으로 일정을 추가하기만 한다. 전체 일정 읽기·쓰기와 할 일(Reminders)은 앱의 플러그인이 맡는다: iOS 17은 전체 접근, Android는 권한 두 개를 요구하고, 캘린더 앱 말고는 필요한 앱이 드물다.
   - iOS: `EKEventEditViewController`. iOS 17부터 앱 밖에서 돌아 권한도 usage 문구도 필요 없다(<https://developer.apple.com/documentation/eventkit/accessing-calendar-using-eventkit-and-eventkitui>). 최소 버전이 18.4라 예전 경로는 없다.
@@ -629,11 +659,12 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | `transfers` | P3 ✓ | `download({url,headers,to,network,title})`, `upload({url,method,headers,from,form,network,title})`→`{id}`, `list()`, `pause/resume/cancel({id})`, 이벤트 `progress`(합침), `end`. 앱이 화면에 없어도 파일이 오간다. `end`는 화면에 있는 페이지가 들을 때까지 기기에 남고 한 번만 온다. 스코프 `{url}`; 헤더 규칙과 URL 정규화는 `http`의 것이라 `http` 플러그인이 있어야 한다 | — | iOS는 백그라운드 `URLSession`(`<번들 id>.transfers`), Android는 전송마다 `JobScheduler` 작업 하나: `title`이 있으면 Android 14부터 user-initiated job과 알림, 없거나 그 전이면 한 번에 10분인 일반 작업. 데스크톱은 앱이 켜져 있는 동안 Bun이 옮긴다. 기록은 플러그인 폴더에 파일로 남아 다시 켜면 이어진다(내려받기는 `Range`·`If-Range`, 올리기는 처음부터). 네트워크가 없으면 7일까지 기다린다. 내려받을 자리가 폴더면 `INVALID_ARGS`. Android는 작업을 40개씩(Wi-Fi 전용은 따로 40개) 맡기고 나머지는 차례를 기다린다. 본문을 다 받기 전에 4xx로 끊는 서버의 답은 본문 없이 헤더만 다시 보내 읽는다 | iOS는 리다이렉트를 스스로 따라가므로 스코프 밖에서 온 파일은 마지막에 버리고, 올리기는 파일과 헤더가 이미 그 서버에 닿은 뒤다. 사용자가 앱을 밀어서 끄면 iOS가 전송을 끝내고, 다음 시작 때 이어진다 |
 | `autostart` | P3 ✓ | `enable()`, `disable()`, `isEnabled() → { enabled, status }`, `openSettings()` | `SMAppService` | Windows Run 레지스트리(.msix는 `StartupTask`), Linux `~/.config/autostart` | Tauri autostart |
 | `recording` | P3 ✓ | `begin({ title })`, `end()`. 앱은 부르지 않는다: 페이지는 `getUserMedia`만 쓰고, `src/page.ts`가 살아 있는 마이크 트랙(복제본 포함)이 하나라도 있는 동안 서비스를 잡는다 | WebKit 자체 | iOS는 WebKit 자체와 `UIBackgroundModes: ["audio"]`(앱 설정 `background: ["recording"]`이 더한다): 캡처 중인 페이지의 프로세스를 WebKit이 깨워 둔다. Android만 네이티브: `microphone` 포그라운드 서비스(`AkanNativeOngoing`)와 알림. 없으면 화면을 떠난 앱에는 무음이 들어온다 | 카메라는 두 휴대폰 모두 앱이 화면을 떠나면 멈춘다 |
-| `background` | P3 ✓ | `task() → { task }`, `done({ id, outcome })`, `run({ kind, data }) → { outcome, ms }`(디버그 빌드만). 앱은 부르지 않는다: `background.ts`를 `akanjs/webkit`의 `bootBackground`가 이 플러그인에 잇는다. 빌드가 웹 번들에 `_akan/background.html`과 핸들러 이름을 적은 `background.json`을 넣고, 셸은 핸들러가 있는 일만 창 없는 페이지를 띄워 넘긴다. 한 번에 하나, 25초. 실패한 이벤트는 다음 페이지를 기다린다(20개까지) | 숨은 보조 창 | iOS는 창에 붙이지 않은 `WKWebView`, Android는 액티비티 없는 `WebView`와 `JobScheduler` 작업, 데스크톱은 보이지 않는 보조 창. 확인된 웹 번들만 연다(방금 받아 아직 `notifyReady`하지 않은 번들은 열지 않는다) | 사용자가 앱을 밀어서 끄면 iOS는 푸시로 앱을 깨우지 않는다. 강제 종료한 Android 앱도 같다 |
+| `background` | P3 ✓ | `task() → { task }`, `done({ id, outcome })`, `run(kind, 이름이나 이벤트) → { outcome, ms }`(디버그 빌드만, `akanjs/client`의 `background.run`과 같은 호출). 앱은 부르지 않는다: `background.ts`를 `akanjs/webkit`의 `bootBackground`가 이 플러그인에 잇는다. 빌드가 웹 번들에 `_akan/background.html`과 핸들러 이름을 적은 `background.json`을 넣고, 셸은 핸들러가 있는 일만 창 없는 페이지를 띄워 넘긴다. 한 번에 하나, 25초. 실패한 이벤트는 다음 페이지를 기다린다(20개까지) | 숨은 보조 창 | iOS는 창에 붙이지 않은 `WKWebView`, Android는 액티비티 없는 `WebView`와 `JobScheduler` 작업, 데스크톱은 보이지 않는 보조 창. 확인된 웹 번들만 연다(방금 받아 아직 `notifyReady`하지 않은 번들은 열지 않는다) | 사용자가 앱을 밀어서 끄면 iOS는 푸시로 앱을 깨우지 않는다. 강제 종료한 Android 앱도 같다 |
 | `schedule` | P3 ✓ | `list() → { schedules: [{ name, every, charging, last }] }`. `background.ts`의 `schedule` 핸들러를 되풀이해서 실행한다. 이름과 간격은 웹 번들의 `_akan/background.json`에 있어서 OTA로 바뀌고, 셸이 시작할 때마다 읽는다. `background` 플러그인이 있어야 한다 | — | iOS는 `BGAppRefreshTask` 하나로 모두를, `charging`이면 `BGProcessingTask`로 돌린다(식별자 둘, 모드 `fetch`·`processing`). Android는 이름마다 재부팅 뒤에도 남는 주기 작업 하나(15분 이상, 네트워크가 있을 때). 데스크톱은 앱이 켜져 있는 동안 Bun이 1분마다 시계를 본다 | 시뮬레이터에는 BGTaskScheduler가 없어서 `background.run()`으로만 시험한다 |
 | `track` | P3 ✓ | `start({ title, distance, append })`, `stop()`, `getState() → { recording, since, count }`, `points({ after, limit }) → { points }`, 이벤트 `point`. 지점은 백업에서 빠지는 CSV 파일에 한 줄씩 남고, 1분쯤마다 `background.ts`의 `positions`로 간다(실패하면 다음에 다시). 포그라운드 서비스와 모드가 위치만 묻는 앱에 실리지 않도록 `geolocation`과 따로 둔다 | — | iOS는 화면에서 시작한 `CLLocationManager` 갱신을 `allowsBackgroundLocationUpdates`로 이어 간다(모드 `location`, 위치 표시). Android는 `location` 포그라운드 서비스(`AkanNativeOngoing`)와 알림. 둘 다 "앱을 사용하는 동안" 권한이면 된다 | 앱을 밀어서 끄면 iOS는 기록을 끝내고 Android는 이어 간다 |
 | `places` | P3 ✓ | `checkPermission()`, `requestPermission() → { location, precise, always }`(두 번 부른다: 먼저 `location`, 다음에 `always`), `set({ places })`(20곳, 반지름 100m 이상, 앞의 목록을 대신한다), `list()`, 이벤트 `place`. 화면에 듣는 페이지가 없으면 `background.ts`의 `place`로 가고, 받지 못한 것은 `late: true`로 남는다. `background` 플러그인이 있어야 한다 | — | iOS는 `CLCircularRegion` 감시로, 시스템이 앱을 켠다(배경 모드 없음, `CLMonitor`는 iOS 17부터라 쓰지 않는다). Android는 Google 라이브러리 없이 `LocationManager.addProximityAlert`이며, 재부팅과 앱 업데이트 뒤, 그리고 백업으로 옮겨 온 새 휴대폰에서(iOS도) 다시 건다. 같은 상태를 두 번 알리지 않도록 안팎을 기기에 적어 둔다 | Android는 30분마다, 또는 다른 앱이 위치를 물을 때 확인한다(`GeofenceManager`의 `location_background_throttle_proximity_alert_interval_ms`). 강제 종료한 앱은 다시 열 때까지 깨우지 않는다 |
-| `account` | P3 ✓ | `set({ account, signedOut })`, `left() → { left }`. 앱은 부르지 않는다: 페이지가 뜰 때와 로그인·로그아웃할 때 akanjs가 부르고, 앱은 `background.left()`로 묻는다. 사람을 위해 무언가 남겨 두는 플러그인(`background`, `track`, `places`, `transfers`, `shortcuts`)이 `dependencies`로 부른다: `AccountOwner.keeps(keeper)`로 등록하면 로그아웃하거나 다른 사람이 로그인할 때 `forget()`이 온다. 사람마다 따로 남기는 `incoming`은 `AccountOwner.hears(plugin, listener)`로 지금 로그인한 사람을 듣는다. 브라우저에서도 `incoming`이 이 플러그인으로 듣는다 | — | 세션이 저절로 끝나면(`account: null`, `signedOut` 없음) 주인을 그대로 둔다 | — |
+| `bluetooth-background` | P3 ✓(미리 보기) | `keep({ id, title, subscribe: [{ service, characteristic }] })`, `release({ id })`, `list() → { devices: [{ id, name, title, connected }] }`, 이벤트 `device`. 앱은 `keepDevice`·`releaseDevice`·`keptDevices`·`onKeptDevice`를 쓴다. 화면에 듣는 페이지가 없으면 `background.ts`의 `device`로 가고, 아무도 받지 못한 값은 장치마다 1 MB까지 파일에 남는다(넘으면 오래된 4분의 1을 지우고 `lost`에 센다). 서비스와 모드가 화면에서만 연결하는 앱에 실리지 않도록 `bluetooth`와 따로 둔다 | — | iOS는 모드 `bluetooth-central`과 상태 복원(`CBCentralManagerOptionRestoreIdentifierKey`): 시스템이 연결 요청을 들고 있다가 앱을 켠다. Android는 `connectedDevice` 포그라운드 서비스(`AkanNativeOngoing`)와 알림이며, 재부팅과 앱 업데이트 뒤에 다시 시작한다. `CompanionDeviceManager`를 쓰지 않는 까닭: 장치가 가까이 왔다는 알림은 Android 12부터이고, 자기 대화상자와 켜진 위치 기능이 필요하며, 페어링하지 않고 주소를 바꾸는 장치는 알아보지 못한다 | 앱을 밀어서 끄거나 블루투스를 껐다 켜면 iOS는 앱을 켜지 않는다(<https://developer.apple.com/library/archive/qa/qa1962/_index.html>). Android는 페어링하지 않은 장치의 주소 종류를 재부팅하면 잊는다 |
+| `account` | P3 ✓ | `set({ account, signedOut })`, `left() → { left }`. 앱은 부르지 않는다: 페이지가 뜰 때와 로그인·로그아웃할 때 akanjs가 부르고, 앱은 `background.left()`로 묻는다. 사람을 위해 무언가 남겨 두는 플러그인(`background`, `track`, `places`, `transfers`, `shortcuts`, `bluetooth-background`)이 `dependencies`로 부른다: `AccountOwner.keeps(keeper)`로 등록하면 로그아웃하거나 다른 사람이 로그인할 때 `forget()`이 온다. 사람마다 따로 남기는 `incoming`은 `AccountOwner.hears(plugin, listener)`로 지금 로그인한 사람을 듣는다. 브라우저에서도 `incoming`이 이 플러그인으로 듣는다 | — | 세션이 저절로 끝나면(`account: null`, `signedOut` 없음) 주인을 그대로 둔다 | — |
 | `updates` | ✓ (UP-1·UP-2) | `getState`, `check`, `download`, `apply`, `notifyReady`, `reset`, 이벤트 `progress` (iOS·Android는 웹 번들, macOS는 앱) | | Windows는 예약 작업으로 적용한다 (`electrobun/package/src/sdks/main/core/WindowsUpdateTask.ts`) | Electrobun Updater bsdiff 체인 (`electrobun/package/src/sdks/main/core/Updater.ts:1235-1258`), Tauri updater 서명 |
 
 파일 대화상자, 메시지 박스, 알림, 클립보드, 경로는 공통 플러그인(`file-picker`, `dialog`, `local-notifications`, `clipboard`, `filesystem`)의 desktop 구현으로 처리한다.

@@ -511,6 +511,28 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>A Bluetooth device has a handler too:</strong> <code>device</code> gets what{" "}
+                      <Link href="/cheatsheet/mobile/bluetooth#keep-a-device" className="text-primary">
+                        a kept device
+                      </Link>{" "}
+                      sends.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>블루투스 장치의 핸들러도 있습니다.</strong>{" "}
+                      <Link href="/cheatsheet/mobile/bluetooth#keep-a-device" className="text-primary">
+                        지켜 둔 장치
+                      </Link>
+                      가 보낸 값은 <code>device</code>가 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>One event at a time, 25 seconds each.</strong> The second argument's <code>signal</code>{" "}
                       aborts at 20. An event whose handler fails goes to the next page that listens, a push with{" "}
                       <code>late: true</code>. One may come twice, when the phone ends the app in the middle.
@@ -624,7 +646,7 @@ export default background({
                   en: (
                     <span>
                       <strong>
-                        <code>every</code> is the least time between two runs.
+                        <code>every</code> is the least time between two runs, 15 minutes or more.
                       </strong>{" "}
                       The phone picks the moment. iOS goes by how often the app is used, and an app nobody opens may
                       wait for days. For an exact time, use a local notification or a push.
@@ -633,7 +655,7 @@ export default background({
                   ko: (
                     <span>
                       <strong>
-                        <code>every</code>는 두 실행 사이의 최소 간격입니다.
+                        <code>every</code>는 두 실행 사이의 최소 간격이며, 15분 이상입니다.
                       </strong>{" "}
                       실행할 순간은 휴대폰이 고릅니다. iOS는 앱을 얼마나 자주 쓰는지를 보며, 열지 않는 앱은 며칠을
                       기다릴 수도 있습니다. 정확한 시각이 필요하면 로컬 알림이나 푸시를 씁니다.
@@ -687,7 +709,8 @@ export default background({
                     <span>
                       <strong>The build reads the names and times as they are written,</strong> so write them out. An
                       update over the air may change them. <code>background.run("schedule", "readAhead")</code> tries
-                      one in a debug build, and <code>schedule.list()</code> says when each ran last.
+                      one in a debug build, and <code>schedule.list()</code> of{" "}
+                      <code>akanjs/client/native/schedule</code> says when each ran last.
                     </span>
                   ),
                   ko: (
@@ -695,7 +718,7 @@ export default background({
                       <strong>빌드가 이름과 간격을 적힌 그대로 읽습니다.</strong> 변수로 넘기지 말고 직접 적습니다. OTA
                       업데이트로 바꿀 수 있습니다. 디버그 빌드에서는{" "}
                       <code>background.run("schedule", "readAhead")</code>로 시험하고, 마지막으로 실행된 때는{" "}
-                      <code>schedule.list()</code>가 알려 줍니다.
+                      <code>akanjs/client/native/schedule</code>의 <code>schedule.list()</code>가 알려 줍니다.
                     </span>
                   ),
                 })}
@@ -1153,6 +1176,15 @@ for (const track of stream.getTracks()) track.stop();`}
                   app: l.trans({
                     en: "Nothing. It sets them again after a sign-in.",
                     ko: "없습니다. 로그인한 뒤에 다시 정합니다.",
+                  }),
+                },
+                {
+                  what: l.trans({ en: "A kept Bluetooth device and its values", ko: "지켜 둔 블루투스 장치와 그 값" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Let go, values deleted", ko: "연결을 놓고 값을 지웁니다" }),
+                  app: l.trans({
+                    en: "Calls background.left(), which hands over the rest, and keeps it again after a sign-in.",
+                    ko: "남은 값을 넘기는 background.left()를 부르고, 로그인한 뒤에 다시 지켜 둡니다.",
                   }),
                 },
                 {

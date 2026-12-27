@@ -30,7 +30,8 @@ import type {
   WriteHookOptions,
 } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
-import { assertStorableJson, jsonStr, quoteIdent } from "./values";
+import { assertStorableJson, jsonStr, quoteIdent, WHOLE_ROW } from "./values";
+import { WriteConflicts } from "./WriteConflicts";
 
 export interface DocumentWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -106,8 +107,8 @@ export class DocumentWriter {
         await this.#runHooks("save", "create", doc, "post");
       }
     };
-    if (this.#owner.transaction) await this.#owner.transaction(write);
-    else await write();
+    //? Its hooks ran before it, or do once it is committed.
+    await WriteConflicts.together(this.#owner, `insert of ${this.#store.table}`, write);
     return written.map(({ doc, row }) => this.#rows.withStoredRow(doc, row));
   }
 
@@ -226,9 +227,9 @@ export class DocumentWriter {
 
   //? A transaction on SQLite is the only writer; one on Postgres shares a row it only read, so that read locks it.
   async #findForWrite(query?: DocumentQuery, { isLocked, ...options }: FindManyOptions & { isLocked?: boolean } = {}) {
-    const { star, tail, args } = this.#scope.listQuery(query, options);
+    const { tail, args } = this.#scope.listQuery(query, options);
     const lock = isLocked && this.#dialect.name === "postgres" ? " FOR UPDATE" : "";
-    const rows = await this.#prepare(`SELECT ${star} ${tail}${lock}`).all<SqliteDocumentRow>(...args);
+    const rows = await this.#prepare(`SELECT ${WHOLE_ROW} ${tail}${lock}`).all<SqliteDocumentRow>(...args);
     return rows.map((row) => this.#rows.withStoredRow(this.#store.hydrate(this.#codec.fromRow(row)), row));
   }
 
@@ -291,7 +292,7 @@ export class DocumentWriter {
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
    * except the stand-in of a field in `left`: the row goes on without a value there. What nobody assigned is written
-   * out only while the row still lacks the key.
+   * out only while the row still lacks the key, or still holds what was read where the read filled in a value inside it.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
   async #writeChanges(
@@ -303,7 +304,7 @@ export class DocumentWriter {
   ) {
     const held = (original as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const readAs = this.#codec.toRow(original);
-    const read = held && !("fields" in held) ? held : readAs;
+    const read = held && !("columns" in held) ? held : readAs;
     const before = StoredRows.encodedFields(read);
     const standIns = StoredRows.encodedFields(readAs);
     const after = StoredRows.encodedFields(written);
@@ -318,17 +319,21 @@ export class DocumentWriter {
     const payload = JSON.parse(written._doc) as Record<string, unknown>;
     const set: [string, string][] = [];
     const missing: [string, string][] = [];
+    const filled: [string, string][] = [];
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
       if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
       if (left.has(field) && after.get(field) !== "null") continue;
-      const isUnassigned =
-        !before.has(field) && (left.has(field) || (standIns.get(field) ?? "null") === after.get(field));
-      if (after.has(field)) (isUnassigned ? missing : set).push([field, JSON.stringify(payload[field])]);
-      else removed.push(field);
+      if (!after.has(field)) {
+        removed.push(field);
+        continue;
+      }
+      const isAsRead = (standIns.get(field) ?? "null") === after.get(field);
+      const unassigned = before.has(field) ? isAsRead && filled : (isAsRead || left.has(field)) && missing;
+      (unassigned || set).push([field, JSON.stringify(payload[field])]);
     }
-    if (set.length || missing.length || removed.length) {
-      const merged = this.#dialect.mergeDocument(set, removed, missing);
+    if (set.length || missing.length || filled.length || removed.length) {
+      const merged = this.#dialect.mergeDocument(set, removed, missing, { read: read._doc, fields: filled });
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }

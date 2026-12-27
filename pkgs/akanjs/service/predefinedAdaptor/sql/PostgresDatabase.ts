@@ -9,6 +9,7 @@ import { InsightQueryError } from "../../insightQueryError";
 import { DatabaseAway } from "../databaseAway";
 import { ScheduleAdaptorRole } from "../role.adaptor";
 import { PostgresSearchEngine, SearchIndex } from "../searchIndex";
+import { BulkWrites } from "./BulkWrites";
 import { PostgresDialect } from "./dialect/postgres";
 import { DocumentStores } from "./DocumentStores";
 import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres";
@@ -71,6 +72,10 @@ export class PostgresDatabase
   readonly #stores = new DocumentStores();
   readonly #plans = new PostgresPlans(() => this.#pool, this.#stores.byRefName);
   #transaction = new AsyncLocalStorage<TransactionContext & { client: PostgresAkanClient }>();
+  readonly #statistics = new PostgresStatistics({
+    owner: this,
+    onFailed: (table, error) => this.#warnUncounted(table, error),
+  });
   readonly #meta = new MetaTable(
     () => this.getConnection(),
     (position) => `$${position}`,
@@ -354,16 +359,27 @@ export class PostgresDatabase
 
   async indexesBuilt(table: string) {
     try {
-      await PostgresStatistics.gather(
-        () => this.getConnection(),
-        (alter) => this.lockSchema(alter),
-        table,
-      );
+      await this.#statistics.indexesBuilt(table);
     } catch (error) {
-      this.logger.warn(
-        `Statistics of ${table} were not set up, so a page of it may be sorted instead of read from its index: ${error instanceof Error ? error.message : error}`,
-      );
+      this.#warnUncounted(table, error);
     }
+  }
+
+  async rowsWritten(written: ReadonlyMap<string, number>) {
+    try {
+      const tables = await BulkWrites.tablesOf(this, written);
+      for (const table of tables) await this.#statistics.count(table);
+      if (this.#searchIndex.holds(tables))
+        await this.#statistics.patiently("search_doc", async () => await this.#searchIndex.analyze());
+    } catch (error) {
+      this.#warnUncounted([...written.keys()].join(", "), error);
+    }
+  }
+
+  #warnUncounted(table: string, error: unknown) {
+    this.logger.warn(
+      `Statistics of ${table} were not set up, so a page of it may be sorted instead of read from its index: ${error instanceof Error ? error.message : error}`,
+    );
   }
 
   async hasValidIndex(name: string) {

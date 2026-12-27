@@ -643,7 +643,12 @@ describe("by, from, into, and DatabaseRegistry", () => {
       field: "ownerId",
       defaultQuery: { archived: false },
     });
-    expect(DocumentTestModel[LOADER_META].byTags).toMatchObject({ type: "arrayField", field: "tags" });
+    const { byTags } = DocumentTestModel[LOADER_META];
+    expect(byTags).toMatchObject({ type: "arrayField", field: "tags" });
+    const tag: typeof byTags.queryArg = "one tag";
+    // @ts-expect-error asked one element at a time, never by the whole list
+    const tags: typeof byTags.queryArg = ["one tag"];
+    expect([tag, tags]).toBeTruthy();
     expect(DocumentTestModel[LOADER_META].byOwnerTitle).toMatchObject({
       type: "query",
       field: ["ownerId", "title"],

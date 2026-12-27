@@ -18,7 +18,7 @@ internal object PushButtonSets {
 
     /** What the token says this app draws, and whether it answers itself. */
     fun draws(context: Context): List<String> =
-        (if (answers(context) == null) emptyList() else listOf("answers")) + held(context).map { "buttons:${it.name}" }.sorted()
+        listOf("group", "sounds") + (if (answers(context) == null) emptyList() else listOf("answers")) + held(context).map { "buttons:${it.name}" }.sorted()
 
     /** Where to tell a pressed button without a page. */
     fun answers(context: Context): PushAnswers? = runCatching {

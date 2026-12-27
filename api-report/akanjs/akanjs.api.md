@@ -224,6 +224,7 @@ export interface AkanNativeSettings {
         page: string;
     } & NonNullable<AkanNativeConfig["incoming"]>;
     shortcuts?: AkanNativeConfig["shortcuts"];
+    sounds?: AkanNativeConfig["sounds"];
     appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
@@ -558,7 +559,7 @@ export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
-export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type NativeBackground = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 

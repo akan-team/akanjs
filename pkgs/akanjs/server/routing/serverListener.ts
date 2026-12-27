@@ -320,7 +320,11 @@ export class ServerListener {
     this.#binaryPubsub.setServers(server, wsServer);
     const subscribed = (roomId: string) =>
       (server?.subscriberCount(roomId) ?? 0) + (wsServer?.subscriberCount(roomId) ?? 0) > 0;
-    const roomReplay = new RoomReplay({ vouches: RoomReplay.vouchesFor(websocket, this.#solo), subscribed });
+    const roomReplay = new RoomReplay({
+      vouches: RoomReplay.vouchesFor(websocket, this.#solo),
+      subscribed,
+      relayed: () => !!process.send,
+    });
     const rooms = localRoomsOf({
       servers: [server, wsServer],
       replay: roomReplay,

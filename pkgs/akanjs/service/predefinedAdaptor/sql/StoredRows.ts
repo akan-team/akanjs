@@ -4,6 +4,7 @@ import { baseDocumentColumns } from "akanjs/document";
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
+import type { ProjectedColumns } from "./ProjectedColumns";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import type {
   DocumentDatabaseOwner,
@@ -16,10 +17,10 @@ import { isLostInJson, stableJson } from "./values";
 
 export type StoredRow = Omit<SqliteDocumentRow, "id">;
 
-// A field outside `fields` was never read: a save's comparison sees it only on a document that was given one.
+// A field outside `columns` was never read: a save's comparison sees it only on a document that was given one.
 interface ProjectedRead {
   row: ProjectedSqliteDocumentRow;
-  fields: string[];
+  columns: ProjectedColumns;
 }
 
 export type StoredRead = StoredRow | ProjectedRead;
@@ -109,7 +110,7 @@ export class StoredRows {
     const byRow = Map.groupBy(new Set([...changed, ...reliedOn]), (field) => storedIn?.get(field) ?? read);
     const values = new Map(
       [...byRow].flatMap(([row, names]) => {
-        const known = "fields" in row ? names.filter((field) => row.fields.includes(field)) : names;
+        const known = "columns" in row ? names.filter((field) => row.columns.fields.includes(field)) : names;
         const held = this.#encodedRow(row, String(doc.id));
         return known.map((field) => [field, held.get(field)] as const);
       }),
@@ -145,8 +146,8 @@ export class StoredRows {
 
   hydrateStored(stored: StoredRead, id: string) {
     return this.#store.hydrate(
-      "fields" in stored
-        ? this.#codec.fromProjectedRow(stored.row, stored.fields)
+      "columns" in stored
+        ? this.#codec.fromProjectedRow(stored.row, stored.columns)
         : this.#codec.fromRow({ ...stored, id }),
       undefined,
       { track: false },

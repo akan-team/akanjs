@@ -25,6 +25,7 @@ export interface IncomingEvents {
 
 export interface IncomingFile extends FileRef {
     name: string;
+    document?: ReadDocument;
 }
 
 export interface IncomingItem {

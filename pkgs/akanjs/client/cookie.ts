@@ -20,12 +20,13 @@ import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { waitingJwt } from "./clientRuntime";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
-import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
+import { documentsDatabase, signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
 
 interface CookieOptions {
   path?: string;
   sameSite?: "strict" | "lax" | "none";
+  /** On by default, except on a plain-http page. */
   secure?: boolean;
   /** Seconds the cookie is kept, zero or less to drop it; without it, until the browser closes. */
   maxAge?: number;
@@ -42,6 +43,9 @@ const storedCookiesKey = "akan:cookies";
 const storedCookieExpiriesKey = "akan:cookie-expiries";
 const pageLocation = () => (globalThis as { location?: Location }).location;
 const pageKeepsCookies = () => pageLocation()?.protocol !== "app:";
+//? Safari drops a `Secure` cookie a plain-http page writes, `localhost` included, and says nothing. These two need it.
+const needsSecure = (key: string, sameSite: string) => sameSite === "none" || /^__(Host|Secure)-/.test(key);
+const isPlainHttp = () => pageLocation()?.protocol === "http:";
 const readStoredRecord = <Value>(key: string): Record<string, Value> => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, Value>;
@@ -89,7 +93,7 @@ export const cookies = (): Map<string, CookieEntry> => cookieJar().toMap();
 export const setCookie = (
   key: string,
   value: string,
-  { path = "/", sameSite = "lax", secure = true, maxAge }: CookieOptions = {},
+  { path = "/", sameSite = "lax", secure = !isPlainHttp() || needsSecure(key, sameSite), maxAge }: CookieOptions = {},
 ) => {
   if (getEnv().side === "server") return;
   const cookieValue = encodeCookieValue(value);
@@ -330,14 +334,17 @@ export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
   void tellTabs(dropAuth());
 };
 
-/** Has the form drafts of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
+/** Has the form drafts and the kept files of whoever was signed in cleared, for a step that signs out without `resetAuth`. */
 export const noteSignOut = () => {
   if (typeof window === "undefined") return;
   isSigningOut = true;
   try {
     localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
+    //? Security: a kept handle opens a file of theirs. Deleted by name, as the page they sign out on may not have loaded
+    //? the plugin.
+    window.indexedDB?.deleteDatabase(documentsDatabase);
   } catch {
-    //? A page refused storage keeps no drafts to clear.
+    //? A page refused storage keeps nothing to clear.
   }
 };
 

@@ -27,6 +27,7 @@ export const nativeKeys = {
     "widgets",
     "incoming",
     "shortcuts",
+    "sounds",
     "appGroup",
     "ios",
     "android",

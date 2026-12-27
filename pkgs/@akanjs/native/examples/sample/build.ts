@@ -38,6 +38,7 @@ if (!result.success) {
   process.exit(1);
 }
 cpSync("public", "dist", { recursive: true });
+cpSync("icon.png", "dist/icon.png");
 console.info(
   `sample: dist/index.html (${(Bun.file("dist/index.html").size / 1024).toFixed(1)} KiB, ${mode}, ${release ? "release" : "debug"})`,
 );

@@ -15,7 +15,7 @@ import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../tes
 import { ListRoutes } from "./ListRoutes";
 import { MemberReads } from "./members/MemberReads";
 import { QueryScope } from "./QueryScope";
-import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
+import { firstSent, queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { FindManyOptions } from "./types";
 
@@ -214,7 +214,7 @@ const describeDriver = (kind: SqlDriverKind) => {
 
     if (kind !== "sqlite") return;
     const planOf = async (query: DocumentQuery, page: FindManyOptions) => {
-      const sent = await sentQueries(driver, async () => await store.find(query, page));
+      const sent = await firstSent(driver, async () => await store.find(query, page));
       return await queryPlanOf(driver, sent[sent.length - 1]);
     };
     for (const isGathered of [false, true])

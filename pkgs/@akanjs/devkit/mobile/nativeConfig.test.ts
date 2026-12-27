@@ -221,7 +221,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, location, places, recording, schedule, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, bluetooth, location, places, recording, schedule, transfers.`,
     );
   });
 
@@ -315,6 +315,29 @@ describe("NativeConfig.build", () => {
       });
     expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
     expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "bluetooth" stands on the permission as well, and brings its handler\'s page with it', () => {
+    const build = (permissions: AkanNativeTarget["permissions"], background?: AkanNativeTarget["background"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+        backgroundHandlers: ["device"],
+      });
+    const { config, warnings } = build(["bluetooth"], ["bluetooth"]);
+    const shipped = ["bluetooth", "account", "bluetooth-background", "background"];
+    expect(config.plugins).toEqual([...BASE_PLUGINS, ...shipped]);
+    expect(warnings).toEqual([]);
+    expect(() => build([], ["bluetooth"])).toThrow(
+      'native.background "bluetooth" needs native.permissions: ["bluetooth"]',
+    );
+    expect(build(["bluetooth"]).warnings).toEqual([
+      'background.ts has a `device` handler, which nothing calls without `native.background: ["bluetooth"]`',
+    ]);
   });
 
   test('background "recording" brings the audio mode, and the microphone is asked for by name', () => {
@@ -634,10 +657,11 @@ describe("NativeConfig.build", () => {
     expect(config.incoming).toEqual({ share });
     expect(config.plugins).toEqual(expect.arrayContaining(["account", "incoming"]));
     expect(config.plugins).not.toContain("single-instance");
+    expect(config.plugins).not.toContain("documents");
     const documents = [{ name: "Board", mime: "application/vnd.acme.board", extensions: ["board"] }];
     const opens = build({ page: "/incoming", documents });
     expect(opens.incoming).toEqual({ documents });
-    expect(opens.plugins).toContain("single-instance");
+    expect(opens.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "documents", "incoming"]));
     expect(config.appGroup).toBeUndefined();
     expect(build(undefined, "group.com.example").appGroup).toBe("group.com.example");
     expect(build().incoming).toBeUndefined();
@@ -690,7 +714,7 @@ describe("NativeConfig.build", () => {
     expect(BASE_PLUGINS).toContain("splash-screen");
   });
 
-  test("push, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
+  test("push, sounds, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
     const { config } = NativeConfig.build({
       appPath: "/repo/apps/portal",
       target: {
@@ -698,8 +722,9 @@ describe("NativeConfig.build", () => {
         icon: { image: "assets/icon.png", backgroundColor: "#ffffff" },
         splash: { backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false },
         android: { push: { smallIcon: "assets/noti.png", color: "#ff5a5f", channel: { id: "chat", name: "Chat" } } },
+        sounds: ["sounds/ding.wav"],
         ios: {
-          push: { senderPhoto: true },
+          push: { senderPhoto: true, pictures: false },
           privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } },
         },
       },
@@ -712,10 +737,11 @@ describe("NativeConfig.build", () => {
     expect(config.icon).toEqual({ image: abs("assets/icon.png"), backgroundColor: "#ffffff" });
     expect(config.splash).toEqual({ backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false });
     expect(config.push).toEqual({
-      ios: { senderPhoto: true },
+      ios: { senderPhoto: true, pictures: false },
       android: { smallIcon: abs("assets/noti.png"), color: "#ff5a5f", channel: { id: "chat", name: "Chat" } },
     });
     expect(config.privacy).toEqual({ tracking: false, accessedApis: { DiskSpace: ["E174.1"] } });
+    expect(config.sounds).toEqual([abs("sounds/ding.wav")]);
   });
 
   test("an app id per platform gives each build its own", () => {

@@ -112,6 +112,9 @@ export class PostgresDialect implements SqlDialect {
   projectExpr(path: ModelPathRef) {
     return this.#jsonb(path);
   }
+  docWithout(fields: readonly string[]) {
+    return `(${this.docColumn()} - ARRAY[${fields.map((field) => `'${field.replaceAll("'", "''")}'`).join(", ")}]::text[])`;
+  }
   // jsonb arrives as its text (`PostgresDatabase` parses it no further), so a stored string stays a string.
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
@@ -279,6 +282,7 @@ export class PostgresDialect implements SqlDialect {
     set: [field: string, json: string][],
     removed: string[],
     missing: [field: string, json: string][] = [],
+    filled: { read: string; fields: [field: string, json: string][] } = { read: "{}", fields: [] },
   ): SqlFrag {
     const objectOf = (fields: [string, string][]) =>
       `{${fields.map(([field, json]) => `${JSON.stringify(field)}:${json}`).join(",")}}`;
@@ -291,6 +295,11 @@ export class PostgresDialect implements SqlDialect {
     if (set.length) {
       sql = `(${sql} || ?::text::jsonb)`;
       params.push(objectOf(set));
+    }
+    for (const [field, json] of filled.fields) {
+      const isAsRead = `(${this.docColumn()} -> ?::text) = (?::text::jsonb -> ?::text)`;
+      sql = `(${sql} || CASE WHEN ${isAsRead} THEN ?::text::jsonb ELSE '{}'::jsonb END)`;
+      params.push(field, filled.read, field, objectOf([[field, json]]));
     }
     for (const field of removed) {
       sql = `(${sql} - ?::text)`;

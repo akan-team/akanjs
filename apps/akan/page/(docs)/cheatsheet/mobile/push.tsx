@@ -476,6 +476,20 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Sounds.</strong> Each file of <code>native.sounds</code> becomes a channel, which a person can mute
+            by itself. A phone keeps the first sound it got under a name, so give a changed sound a new name.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>소리.</strong> <code>native.sounds</code>의 파일마다 채널이 하나씩 생기고, 사용자는 채널별로 끌 수
+            있습니다. 폰은 한 이름으로 처음 받은 소리를 계속 쓰므로, 소리를 바꿀 때는 파일 이름도 바꿉니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Sender&apos;s photo.</strong> With <code>native.android.push.senderPhoto</code>, a push whose{" "}
             <code>sender</code> has an <code>avatarUrl</code> shows that photo where the app icon would be. The phone
             loads it itself, over https and without a session, and after 5 seconds shows the push without it. Another
@@ -543,6 +557,24 @@ export default page()
             </strong>{" "}
             시뮬레이터에 payload를 바로 넘겨 탭과 라우팅을 시험합니다. 서버처럼 <code>url</code>은 <code>aps</code> 옆,
             최상위에 둡니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Pictures.</strong> An iPhone shows a push&apos;s picture through an extension that the build adds.
+            It needs an App ID and a profile for <code>&lt;appId&gt;.notifications</code>. Until 5.0 a build without
+            them only warns, and its pushes show no picture. <code>native.ios.push.pictures: true</code> stops such a
+            build, and <code>false</code> leaves the extension out.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>사진.</strong> iPhone은 빌드가 넣는 확장으로 푸시의 사진을 보여 줍니다. 이 확장에는{" "}
+            <code>&lt;appId&gt;.notifications</code>용 App ID와 프로파일이 필요합니다. 5.0 전까지는 없어도 경고만
+            나오고, 그 앱의 푸시에는 사진이 없습니다. <code>native.ios.push.pictures: true</code>면 그런 빌드를 멈추고,{" "}
+            <code>false</code>면 확장을 뺍니다.
           </>
         ),
       }),
@@ -1096,9 +1128,36 @@ export default page()
         }),
       },
       {
+        key: "group",
+        type: "string",
+        desc: l.trans({
+          en: "Pushes of one group stand together in the tray. Without it, an iPhone groups by `tag`.",
+          ko: "같은 group의 푸시는 알림 목록에 한데 모입니다. 비우면 iPhone은 `tag`로 묶습니다.",
+        }),
+      },
+      {
+        key: "image",
+        type: "File | PrivFile | string",
+        desc: l.trans({
+          en: "A picture your server stores, or its id. A private one is shown too, as the note below says.",
+          ko: "서버에 저장한 사진이나 그 id입니다. 비공개 사진도 보여 주며, 아래 안내에서 설명합니다.",
+        }),
+      },
+      {
         key: "imageUrl",
         type: "string",
-        desc: l.trans({ en: "An image shown in the notification.", ko: "알림에 보여 줄 이미지입니다." }),
+        desc: l.trans({
+          en: "The https address of a public picture instead.",
+          ko: "`image` 대신 쓰는 공개 사진의 https 주소입니다.",
+        }),
+      },
+      {
+        key: "sound",
+        type: "string",
+        desc: l.trans({
+          en: "A file of `native.sounds` without `.wav`. An app or a browser without it plays the usual sound.",
+          ko: "`native.sounds`의 파일 이름에서 `.wav`를 뺀 것입니다. 그 소리가 없는 앱과 브라우저는 기본 소리를 냅니다.",
+        }),
       },
       {
         key: "badge",
@@ -1231,6 +1290,36 @@ export default page()
           <>
             <strong>같은 묶음은 한자리에 모입니다.</strong> 폰과 macOS는 <code>group</code>이 같은 알림을 모아 보여
             줍니다. 다른 곳에서는 달라지는 것이 없습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>The picture is a file of the page.</strong> <code>image</code> takes what a picker or the camera
+            gave you, <code>imageUrl</code> a path of the app or an address your page may <code>fetch</code>. It is read
+            as you call <code>schedule</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>사진은 페이지가 가진 파일입니다.</strong> <code>image</code>에는 파일 선택기나 카메라가 준 파일을,{" "}
+            <code>imageUrl</code>에는 앱 안의 경로나 페이지가 <code>fetch</code>할 수 있는 주소를 적습니다. 사진은{" "}
+            <code>schedule</code>을 부를 때 읽습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Its own sound.</strong> <code>sound</code> names a file of <code>native.sounds</code>, as in a push.
+            Windows and browsers play their own.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>앱의 소리를 냅니다.</strong> <code>sound</code>는 푸시처럼 <code>native.sounds</code>의 파일
+            이름입니다. Windows와 브라우저는 자기 소리를 냅니다.
           </>
         ),
       }),
@@ -2395,6 +2484,27 @@ export class OrderService extends serve(db.order, ({ service }) => ({
             </ul>
             <Docs.SubSubTitle>{l.trans({ en: "What push() takes", ko: "push()가 받는 값" })}</Docs.SubSubTitle>
             <Docs.OptionTable items={payloadRows} />
+            <Docs.Alert type="warning">
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>A private picture leaves your server.</strong> The phone loads it before the app opens, so{" "}
+                    <code>image</code> gives a <code>PrivFile</code> an address that needs no sign-in, until{" "}
+                    <code>expireAt</code> or for a day. Google and Apple carry it. Check that the sender may read a file
+                    whose id came with a request. Keep a secret picture in the app.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>비공개 사진이 서버 밖으로 나갑니다.</strong> 폰은 앱을 열기 전에 사진을 받으므로,{" "}
+                    <code>image</code>는 <code>PrivFile</code>에 로그인 없이 열리는 주소를 만들어 줍니다. 주소는{" "}
+                    <code>expireAt</code>까지, 없으면 하루 동안 열리고 Google과 Apple을 거쳐 갑니다. 요청에서 받은 파일
+                    id는 보내는 사람이 볼 수 있는 파일인지 먼저 확인하세요. 다른 사람이 절대 보면 안 되는 사진은 앱
+                    안에서만 보여 주세요.
+                  </span>
+                ),
+              })}
+            </Docs.Alert>
             <Docs.SubSubTitle>
               {l.trans({ en: "The number on the app's icon", ko: "앱 아이콘의 숫자" })}
             </Docs.SubSubTitle>
@@ -2616,14 +2726,15 @@ useEffect(
                 en: (
                   <span>
                     A reminder needs no server. <code>localNotifications</code> shows one now or <code>at</code> a time,
-                    and on phones, macOS and Windows also while the app is closed. It takes a set of the same buttons:
+                    and on phones, macOS and Windows also while the app is closed. It takes a push&apos;s names, and a
+                    set of the same buttons:
                   </span>
                 ),
                 ko: (
                   <span>
                     알림을 예약하는 데는 서버가 필요 없습니다. <code>localNotifications</code>는 알림을 바로, 또는{" "}
                     <code>at</code>에 정한 때에 보여 주고, 폰과 macOS, Windows에서는 앱이 닫혀 있어도 보여 줍니다.
-                    버튼은 푸시와 같은 묶음을 씁니다:
+                    푸시와 같은 이름에 같은 버튼 묶음을 씁니다:
                   </span>
                 ),
               })}
@@ -2643,6 +2754,8 @@ if (display === "granted")
         title: "Mina is still waiting",
         at: Date.now() + 3_600_000,
         group: \`chat-\${chat.id}\`,
+        image: photo,
+        sound: "ding",
         buttons: pushButtons.chat,
         data: { chatId: chat.id },
       },

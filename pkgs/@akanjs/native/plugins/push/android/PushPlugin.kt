@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
  *   the activity with the message in the intent extras (google.message_id), which is an "action"
  *   (capacitor-plugins-next PushNotificationsPlugin.java handleOnNewIntent). The launch tap waits for
  *   the first listener (C2).
- * - A push with buttons comes as a data message, which ButtonNotification draws; a pressed button is an "action" too,
+ * - A push with buttons or a group comes as a data message, which DrawnNotification draws; a pressed button is an "action" too,
  *   from a notification this app drew (PushPress). One of a push that brought a ticket is answered without the app
  *   (PushAnswering).
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
@@ -72,7 +72,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     init {
         Router.plugin = WeakReference(this)
         tapOf(context.activity.intent)?.let(Router.pendingActions::add)
-        look.createConfiguredChannel()
+        look.createChannels()
         context.activity.registerActivityLifecycleCallbacks(lifecycle)
     }
 
@@ -201,22 +201,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
     /** A notification for a message that arrived in front, when the page asked for one; its tap is an "action". */
     private fun showInFront(message: RemoteMessage, notification: RemoteMessage.Notification) {
         SenderNotification.of(app, message, Router.soundInFront)?.let { sender -> return run { thread { sender.show(app) } } }
-        if (ButtonNotification.isOne(message)) return ButtonNotification.show(app, message, look.channelFor(notification.channelId, Router.soundInFront))
-        val id = message.messageId ?: ""
-        val tap = look.openIntent(id, notification.title, notification.body, message.data) ?: return
-        val builder = android.app.Notification.Builder(app, look.channelFor(notification.channelId, Router.soundInFront))
-            .setContentTitle(notification.title)
-            .setContentText(notification.body)
-            .setSmallIcon(look.smallIcon)
-            .setAutoCancel(true)
-            .setContentIntent(look.pending(id, tap))
-        look.color?.let(builder::setColor)
-        val built = builder.build()
-        try {
-            manager.notify((message.messageId ?: System.currentTimeMillis().toString()).hashCode(), built)
-        } catch (e: SecurityException) { // POST_NOTIFICATIONS was taken back
-            Log.w("AkanNative", "push: cannot show a notification", e)
-        }
+        DrawnNotification.show(app, message, look.channelFor(notification.channelId, Router.soundInFront))
     }
 
     /** A tap is followed once. Android starts the activity for it in this app's name, whose PendingIntent it is. */
@@ -243,7 +228,7 @@ class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec 
         intent.removeExtra(PushLook.MESSAGE_ID) // an activity made again from the same intent brings no second tap
         val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushLook.TEXT)?.toString()
         val press = PushPress.of(PushButtonSets.mark(app), extras.getString(PushLook.MARK), extras.getString(PushLook.BUTTON), typed, extras.getString(PushLook.SLOT))
-        press?.slot?.let { ButtonNotification.end(app, it, isTyped = press.text != null) }
+        press?.slot?.let { DrawnNotification.end(app, it, isTyped = press.text != null) }
         return PushAction(actionId = press?.button ?: "tap", text = press?.text, message = message)
     }
 

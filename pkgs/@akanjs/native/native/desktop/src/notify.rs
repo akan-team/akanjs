@@ -5,7 +5,8 @@
 //! Shell ops (answered from completion handlers, so `reply` comes later, off the main thread):
 //!   notify.status                → {"status": UNAuthorizationStatus}
 //!   notify.request {provisional} → asks, then {"status": …}
-//!   notify.add {items: [{id, title, body, at, every?, data?, buttons?, group?}]} → null once every add finished
+//!   notify.add {items: [{id, title, body, at, every?, data?, buttons?, group?, image?, sound?}]} → null once every add
+//!     finished (image: a file: address, sound: one of the app's own, without the `.wav` of its file)
 //!   notify.pending / notify.delivered → [{id, title, body, data, at, every, next, date, ours}]
 //!   notify.removePending / notify.removeDelivered {ids: [string]} → null
 //! Events: {"type":"notification","event":"received"|"action","notification":{…}} from the delegate, an "action" with the
@@ -425,6 +426,35 @@ fn add(id: u64, center: &AnyObject, requests: &[Retained<AnyObject>]) {
   }
 }
 
+/// The app's own sound of this name, which the CLI puts at the top of the bundle's Resources, else the usual one.
+fn sound(name: Option<&str>) -> Result<Retained<AnyObject>, String> {
+  let kind = class(c"UNNotificationSound")?;
+  let bundle: Retained<AnyObject> = unsafe { msg_send![class(c"NSBundle")?, mainBundle] };
+  let file = name.filter(|name| {
+    let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*bundle, pathForResource: &*ns(name), ofType: &*ns("wav")] };
+    path.is_some()
+  });
+  Ok(match file {
+    Some(name) => unsafe { msg_send![kind, soundNamed: &*ns(&format!("{name}.wav"))] },
+    None => unsafe { msg_send![kind, defaultSound] },
+  })
+}
+
+/// The picture at a file: address, which the center moves into a store of its own. One of a type it does not show is left
+/// out.
+fn attachments(file: &str) -> Result<Option<Retained<AnyObject>>, String> {
+  let url: Option<Retained<AnyObject>> = unsafe { msg_send![class(c"NSURL")?, URLWithString: &*ns(file)] };
+  let Some(url) = url else { return Ok(None) };
+  let mut error: *mut AnyObject = std::ptr::null_mut();
+  let attachment: Option<Retained<AnyObject>> =
+    unsafe { msg_send![class(c"UNNotificationAttachment")?, attachmentWithIdentifier: &*ns("picture"), URL: &*url, options: std::ptr::null::<AnyObject>(), error: &mut error] };
+  let Some(attachment) = attachment else {
+    log!("a notification is shown without its picture: {}", error_text(error));
+    return Ok(None);
+  };
+  Ok(Some(unsafe { msg_send![class(c"NSArray")?, arrayWithObject: &*attachment] }))
+}
+
 /// One UNNotificationRequest. `at` is epoch ms; `every` makes it a repeating calendar trigger on
 /// the components of `at` (so day and week keep the local time across DST, like iOS).
 fn request(item: &V) -> Result<Retained<AnyObject>, String> {
@@ -444,8 +474,10 @@ fn request(item: &V) -> Result<Retained<AnyObject>, String> {
     let content: Retained<AnyObject> = msg_send![class(c"UNMutableNotificationContent")?, new];
     let _: () = msg_send![&*content, setTitle: &*ns(title)];
     let _: () = msg_send![&*content, setBody: &*ns(body)];
-    let sound: Retained<AnyObject> = msg_send![class(c"UNNotificationSound")?, defaultSound];
-    let _: () = msg_send![&*content, setSound: &*sound];
+    let _: () = msg_send![&*content, setSound: &*sound(item.get("sound").and_then(V::as_str))?];
+    if let Some(pictures) = item.get("image").and_then(V::as_str).map(attachments).transpose()?.flatten() {
+      let _: () = msg_send![&*content, setAttachments: &*pictures];
+    }
     if let Some(name) = &category {
       let _: () = msg_send![&*content, setCategoryIdentifier: &*ns(name)];
     }
@@ -512,6 +544,25 @@ mod tests {
       assert_eq!(read.get("id").and_then(V::as_str), Some(kept));
       assert_eq!((read.get("title").and_then(V::as_str), read.get("ours").and_then(V::as_bool)), (Some("T"), Some(true)));
     }
+  }
+
+  #[test]
+  fn a_request_has_its_picture_and_goes_on_without_one_macos_does_not_show() {
+    let png = std::env::temp_dir().join(format!("akan-native-notify-{}.png", std::process::id()));
+    let one_pixel = "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082";
+    let bytes: Vec<u8> = (0..one_pixel.len()).step_by(2).map(|at| u8::from_str_radix(&one_pixel[at..at + 2], 16).unwrap()).collect();
+    std::fs::write(&png, bytes).unwrap();
+    let count = |file: &str| {
+      let item = json::parse(&format!(r#"{{"id":7,"title":"T","at":1,"image":"file://{file}","sound":"gone"}}"#)).unwrap();
+      let request = request(&item).unwrap();
+      let content: Retained<AnyObject> = unsafe { msg_send![&*request, content] };
+      let pictures: Retained<AnyObject> = unsafe { msg_send![&*content, attachments] };
+      let sound: Option<Retained<AnyObject>> = unsafe { msg_send![&*content, sound] };
+      assert!(sound.is_some());
+      objects(Retained::as_ptr(&pictures).cast_mut()).len()
+    };
+    assert_eq!([count(&png.to_string_lossy()), count("/nowhere/7.txt")], [1, 0]);
+    let _ = std::fs::remove_file(png);
   }
 
   #[test]

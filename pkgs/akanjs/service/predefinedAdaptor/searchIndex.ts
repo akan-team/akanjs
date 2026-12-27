@@ -475,6 +475,14 @@ export class SearchIndex {
     return await this.#ensureWhole(constant, database);
   }
 
+  holds(refs: string[]) {
+    return refs.some((ref) => this.#models.has(ref));
+  }
+
+  async analyze() {
+    await this.#engine.analyze?.();
+  }
+
   /**
    * The subquery `q.search()` joins; null when the text holds nothing to match, which matches no row. `within` is the
    * whole query the search is part of: what it holds a scope field to is read apart from every other row.

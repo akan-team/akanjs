@@ -827,6 +827,7 @@ export interface MigrationChange {
 
 export declare class MigrationChangeLog {
     readonly runId: string;
+    readonly written: Map<string, number>;
     constructor(runId: string, connection: () => AkanSqlClient, { keepBefore, namesUndone, transactionKey }?: MigrationChangeLogOption);
     append(change: Omit<MigrationChange, "runId" | "seq">, undoes?: number): Promise<void>;
     together<T>(fn: () => Promise<T>): Promise<T>;

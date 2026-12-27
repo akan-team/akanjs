@@ -284,6 +284,12 @@ const nativeFields = [
     ko: "앱 아이콘을 길게 누르거나 오른쪽 클릭하면 나오는 항목입니다. 저마다 앱의 경로를 열고, phrases는 Siri에 알려 줄 말입니다.",
   },
   {
+    key: "sounds",
+    type: "string[]",
+    en: 'Notification sounds, .wav under 30 seconds. A push or a local notification plays sounds/ding.wav by sound: "ding".',
+    ko: '앱의 알림 소리입니다. sounds/ding.wav처럼 30초보다 짧은 .wav 파일을 적고, 푸시나 로컬 알림에서 sound: "ding"으로 고릅니다.',
+  },
+  {
     key: "appGroup",
     type: "string",
     en: "The iOS App Group the app shares with its widgets and its share sheet entry. Default group.<appId>.",
@@ -409,9 +415,9 @@ const nativeFields = [
   },
   {
     key: "ios.push",
-    type: "{ senderPhoto? }",
-    en: "Draws the sender's photo on a push in place of the app icon; needs an App ID and a profile of its own.",
-    ko: "푸시에 앱 아이콘 대신 보낸 사람의 사진을 그립니다. 전용 App ID와 프로파일이 필요합니다.",
+    type: "{ pictures?, senderPhoto? }",
+    en: "A push's picture (on unless false) and the sender's photo for the app icon. Both need an App ID and a profile.",
+    ko: "푸시의 사진(false가 아니면 켜짐)과, 앱 아이콘 자리의 보낸 사람 사진입니다. 둘 다 전용 App ID와 프로파일이 필요합니다.",
   },
   {
     key: "android.sha256CertFingerprints",

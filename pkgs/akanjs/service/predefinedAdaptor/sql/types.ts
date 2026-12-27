@@ -184,6 +184,11 @@ export interface DatabaseAdaptor {
   // `null` without text search; declared so a service can `suspend`/`resume` around a bulk import without casting.
   getSearchIndex(): SearchIndex | null;
   openInsight?(): Promise<InsightSession>;
+  /**
+   * Called once an import or a migration is stored, with how many rows of each table it wrote: a planner that still
+   * takes the table for the one it was before reads far too much of it. What stops it is logged, never thrown.
+   */
+  rowsWritten?(written: ReadonlyMap<string, number>): Promise<void>;
 }
 
 /** A model row as it is stored, `_doc` parsed — the unit a transfer between databases copies. */
@@ -382,6 +387,8 @@ export interface CompiledQuery {
   memberTests: string[];
   /** Its `q.raw()` fragments, which may read the clock: its answer can change with nothing written. */
   raws: string[];
+  /** Whether no row can meet it, whatever is stored, as with a list of no values. */
+  matchesNone: boolean;
 }
 
 export interface AggregateSql extends SqlFrag {
@@ -389,6 +396,8 @@ export interface AggregateSql extends SqlFrag {
   isSteady: boolean;
   /** The same numbers from an index that holds the added field; its row says in `exact` whether they are. */
   indexed?: IndexedAggregate;
+  /** Whether it adds up no row, whatever is stored. */
+  matchesNone?: boolean;
 }
 
 export interface IndexedAggregate extends SqlFrag {
@@ -414,6 +423,8 @@ export interface CompileContext {
   writtenLists: boolean;
   /** The paths whose conditions SQLite must not choose an index by. */
   unindexed?: ReadonlySet<string>;
+  /** Whether a condition every match has to meet is one no row does. */
+  matchesNone: boolean;
 }
 
 /**
@@ -461,6 +472,8 @@ export interface SqlDialect {
   /** The stored number at `path`, NULL for any other value; absent where rows cannot be grouped. */
   numberOf?(path: ModelPathRef): string;
   projectExpr(path: ModelPathRef): string;
+  /** The stored document as JSON, without these fields of it. */
+  docWithout(fields: readonly string[]): string;
   decodeProjected(value: unknown): unknown;
   /** The stored values at `paths` as one JSON array, a missing one `null`; absent where a list always reads documents. */
   packExpr?(paths: readonly string[]): string;
@@ -502,12 +515,13 @@ export interface SqlDialect {
   upsertRow(table: string, conflict: string): string;
   /**
    * The stored document with these top-level fields replaced (value as JSON text) and these removed. Of `missing` it
-   * takes those it holds no key for.
+   * takes those it holds no key for, and of `filled` those that still are as in `read`, the text of the document then.
    */
   mergeDocument(
     set: [field: string, json: string][],
     removed: string[],
     missing?: [field: string, json: string][],
+    filled?: { read: string; fields: [field: string, json: string][] },
   ): SqlFrag;
   affectedRows(result: unknown): number;
   /** Waits for `key` and holds it until the transaction ends; absent where a transaction keeps every other writer out. */

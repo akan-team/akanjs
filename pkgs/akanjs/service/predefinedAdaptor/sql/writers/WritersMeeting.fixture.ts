@@ -4,6 +4,7 @@ import { DrawnQueries } from "../drawn/DrawnQueries.fixture";
 import { type ReferenceRow, ReferenceValues } from "../drawn/ReferenceValues.fixture";
 import type { SqlDocumentStore } from "../SqlDocumentStore";
 import { LiveLists } from "./LiveLists.fixture";
+import { PagedLists } from "./PagedLists.fixture";
 import { WriterRun } from "./WriterRun.fixture";
 import { writerFields, type WritersCase } from "./writersCase.fixture";
 import { type Fault, WritersJudge } from "./WritersJudge.fixture";
@@ -44,14 +45,16 @@ export class WritersMeeting {
       },
       wrote: (...said) => lists?.wrote(...said),
     };
+    const pages = new PagedLists(servers, this.#board);
     try {
-      await Promise.all(
+      const writing = Promise.all(
         writers.map(async ({ server, steps }, writer) => {
           const idOf = (row: string) => this.#idOf(row);
           const run = { ...servers[server], writer, ledger: this.#ledger, board: this.#board, idOf };
           await new WriterRun(run).run(steps);
         }),
       );
+      await pages.readDuring(writing);
     } finally {
       this.#table.ears = null;
     }
@@ -64,7 +67,8 @@ export class WritersMeeting {
       after,
       idOf: (row) => this.#idOf(row),
     });
-    const fault = judge.fault() ?? (await this.#readFault(judge)) ?? (await lists?.difference()) ?? null;
+    const fault =
+      judge.fault() ?? (await pages.fault()) ?? (await this.#readFault(judge)) ?? (await lists?.difference()) ?? null;
     return fault && { ...fault, refused: this.#ledger.refused.map(({ code, mark }) => `${mark} ${code}`) };
   }
 

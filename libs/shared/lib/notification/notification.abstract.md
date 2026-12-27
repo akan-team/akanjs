@@ -35,6 +35,11 @@ Sends push notifications per user and keeps the ones an administrator wrote.
   is no sign-in, but Google and Apple carry it and could give that one answer, so no payment goes by it: it opens this
   endpoint alone, until `expireAt` or three days, and only while the session its device registered on lives. One push takes
   one answer from one person: the same again is told it went well without running, another is refused.
+- `image` takes a stored picture. A `PrivFile` goes out under an address signed for it, the storage's own or this server's
+  `pushPicture`, which opens that picture alone until `expireAt`, or for a day, seven days at most. Whoever holds the address
+  sees it, and Google and Apple carry it. What is no picture, an SVG included, is left out with a warning; the push goes on.
+- `group` reaches an Android app only as a `data` message, so only one whose `draws` says `group` gets it. `sound` names an
+  Android channel, which an older app would make with the usual sound for good, so it needs `sounds` there.
 - A shared library cannot hold texts for every app, so it points to its own module's dictionary by `contentKey`. The locale is
   the app's `defaultLocale`; there is no locale per user yet.
 - A kept notification holds who received it (`userId`), and that field is not secret, so the slice's `get` is `Admin`.

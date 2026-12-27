@@ -339,6 +339,15 @@ export const errorCodes: ErrorCodeData = {
       file: "signal/exception.ts",
     },
     {
+      codes: ["databaseConflict", "databaseLocked", "databaseUnanswered", "databaseUnreachable", "databaseUnwritable"],
+      byStatus: false,
+      statusCode: 503,
+      error: "DatabaseUnavailableError",
+      forwarded: false,
+      wire: true,
+      file: "service/databaseUnavailableError.ts",
+    },
+    {
       codes: [
         "databaseDamaged",
         "invalidConfig",
@@ -355,15 +364,6 @@ export const errorCodes: ErrorCodeData = {
       forwarded: false,
       wire: true,
       file: "server/ops/backupError.ts",
-    },
-    {
-      codes: ["databaseLocked", "databaseUnanswered", "databaseUnreachable", "databaseUnwritable"],
-      byStatus: false,
-      statusCode: 503,
-      error: "DatabaseUnavailableError",
-      forwarded: false,
-      wire: true,
-      file: "service/databaseUnavailableError.ts",
     },
     {
       codes: [

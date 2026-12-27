@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finderEnv, pidsOf, tailLines } from "../src/platforms/macosLaunch.ts";
+import { finderEnv, pidsOf, processesOf, tailLines, untilGone } from "../src/platforms/macosLaunch.ts";
 
 describe("macOS launch through LaunchServices", () => {
   test("the app sees what a Finder launch sees, its own switches, and the run's env, never the rest of the terminal's", () => {
@@ -36,6 +36,30 @@ describe("macOS launch through LaunchServices", () => {
     ].join("\n");
     expect(pidsOf(ps, exe)).toEqual([101, 102]);
   });
+
+  test("an app that starts itself again has not ended", async () => {
+    const counts = [1, 1, 0, 1];
+    await untilGone(() => counts.shift() ?? 0, 1);
+    expect(counts).toEqual([1]);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a stop reaches the app that runs now, and none that ran before",
+    async () => {
+      const exe = realpathSync(process.execPath);
+      const waiting = () => Bun.spawn([exe, "-e", "setTimeout(() => undefined, 30_000)"]);
+      const earlier = waiting();
+      const app = processesOf(exe);
+      const again = waiting();
+      try {
+        expect(app.pids()).toContain(again.pid);
+        expect(app.pids()).not.toContain(earlier.pid);
+      } finally {
+        earlier.kill();
+        again.kill();
+      }
+    },
+  );
 
   test("lines appended to a file reach the CLI as they come, and the unfinished last one when it stops", async () => {
     const file = join(mkdtempSync(join(tmpdir(), "akan-tail-")), "out.log");

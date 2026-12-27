@@ -61,6 +61,7 @@ func happen(_ link: BluetoothLink, _ step: String) {
     let parts = words(step, 2)
     switch parts[0] {
     case "start": link.start()
+    case "resume": link.resume(radio: parts[1] == "on")
     case "keep": link.keep()
     case "opened": link.opened()
     case "prepared": link.prepared()
@@ -162,6 +163,7 @@ private fun happen(link: BluetoothLink, step: String) {
     val (what, text) = words(step, 2)
     when (what) {
         "start" -> link.start()
+        "resume" -> link.resume(text == "on")
         "keep" -> link.keep()
         "opened" -> link.opened()
         "prepared" -> link.prepared()

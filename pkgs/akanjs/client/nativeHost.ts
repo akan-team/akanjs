@@ -1,5 +1,7 @@
 import { Logger } from "akanjs/common";
+import { shellBoot } from "../base/shellBoot";
 import { isNativeApp, shellPlatform } from "./nativeShell";
+import { sessionOwner } from "./sessionIdentity";
 
 export { desktopPlatform, isNativeApp, isNativeShell, nativePlatform } from "./nativeShell";
 
@@ -9,6 +11,9 @@ if (shellPlatform())
   import("./nativeBoot").catch((error: unknown) => {
     Logger.error(`@akanjs/native/core did not load, so this shell's native bridge is not connected: ${String(error)}`);
   });
+//? A browser keeps the files a person opened for them alone, and has no shell that is told who that is.
+else if (typeof window !== "undefined")
+  Object.assign(globalThis, { __AKAN_NATIVE__: Object.assign(shellBoot() ?? {}, { person: sessionOwner }) });
 
 /** http(s) in the in-app browser, anything else (mailto:, tel:) in the app the system picks. */
 export const openExternalUrl = async (url: string) => {

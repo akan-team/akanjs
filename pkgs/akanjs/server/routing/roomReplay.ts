@@ -25,6 +25,8 @@ export interface RoomReplayOptions {
   rooms?: number;
   /** Whether a socket here subscribes to the room: its log is never dropped, or it would number from 1 under it. */
   subscribed?: (roomId: string) => boolean;
+  /** Whether a parent process is told of each publish too, which may hand it to another server. */
+  relayed?: () => boolean;
   /** Frame bytes kept across every room; past it, the room that published least recently loses its oldest first. */
   bytes?: number;
 }
@@ -50,6 +52,7 @@ export class RoomReplay {
   readonly #maxRooms: number;
   readonly #maxBytes: number;
   readonly #subscribed: (roomId: string) => boolean;
+  readonly #relayed: () => boolean;
   readonly #rooms = new Map<string, RoomLog>();
   //* Each oldest first by `watchedAt`. A room enters `#held` only once a socket here is seen subscribed to it, and the
   //* room cap evicts from `#idle` alone, so a sweep stops at the first room it keeps instead of walking every held one.
@@ -65,6 +68,7 @@ export class RoomReplay {
     retainMs = 5 * 60_000,
     rooms = 10_000,
     subscribed = () => false,
+    relayed = () => false,
     bytes = 64 * 1024 * 1024,
   }: RoomReplayOptions) {
     this.vouches = vouches;
@@ -73,10 +77,23 @@ export class RoomReplay {
     this.#maxRooms = rooms;
     this.#maxBytes = bytes;
     this.#subscribed = subscribed;
+    this.#relayed = relayed;
   }
 
   get bytes() {
     return this.#bytes;
+  }
+
+  /**
+   * Whether a publish to the room can reach anyone: a socket subscribed now, or one that comes back for what it missed.
+   * Where it cannot, the publish is left out, so the room's numbering ends here. True where this process cannot tell.
+   */
+  reaches(roomId: string, now = performance.now()): boolean {
+    if (!this.vouches || this.#relayed() || this.#subscribed(roomId)) return true;
+    const room = this.#rooms.get(roomId);
+    if (room && now - room.watchedAt <= this.#retainMs) return true;
+    this.#drop(roomId);
+    return false;
   }
 
   /** A socket subscribed here: the room is numbered from now on, and for `retainMs` after its last subscriber left. */

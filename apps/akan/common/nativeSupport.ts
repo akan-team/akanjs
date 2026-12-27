@@ -143,6 +143,12 @@ export const nativeSupport: Record<string, NativeSupport> = {
       values: ["ios", "android", "macos", "windows", "linux", "web"],
     },
   },
+  "bluetooth-background": {
+    name: "bluetoothBackground",
+    setup: { by: "background", name: "bluetooth" },
+    methods: { keep: ["ios", "android"], release: ["ios", "android"], list: ["ios", "android"] },
+    events: { device: ["ios", "android"] },
+  },
   browser: {
     name: "browser",
     setup: { by: "always" },
@@ -226,6 +232,16 @@ export const nativeSupport: Record<string, NativeSupport> = {
       setProgress: ["macos", "windows", "linux"],
       setVisible: ["macos", "windows", "linux"],
       getState: ["macos", "windows", "linux"],
+    },
+    events: {},
+  },
+  documents: {
+    name: "documents",
+    setup: { by: "plugins", name: "documents" },
+    methods: {
+      open: ["ios", "android", "macos", "windows", "linux"],
+      save: ["ios", "android", "macos", "windows", "linux"],
+      recent: ["ios", "android", "macos", "windows", "linux"],
     },
     events: {},
   },

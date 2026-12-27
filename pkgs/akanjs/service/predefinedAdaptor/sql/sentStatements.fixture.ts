@@ -2,6 +2,7 @@ import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { spyOn } from "bun:test";
 import type { SqlDriver } from "../../../test/conformance";
 import { PostgresAkanClient } from "./driver/postgres";
+import { ListWays } from "./ListWays";
 import type { AkanSqlClient, AkanSqlStatement } from "./types";
 
 export interface SentQuery {
@@ -63,6 +64,16 @@ export const sentQueries = async (driver: SqlDriver, run: () => Promise<unknown>
     spy.mockRestore();
   }
   return sent;
+};
+
+/** The same for a list no read before it left a way for. */
+export const firstSent = async (driver: SqlDriver, run: () => Promise<unknown>) => {
+  const spy = spyOn(ListWays.prototype, "of").mockReturnValue(null);
+  try {
+    return await sentQueries(driver, run);
+  } finally {
+    spy.mockRestore();
+  }
 };
 
 export const sentStatements = async (driver: SqlDriver, run: () => Promise<unknown>) =>

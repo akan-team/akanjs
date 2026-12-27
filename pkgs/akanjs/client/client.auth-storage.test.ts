@@ -683,6 +683,25 @@ describe("cookies, headers, and auth", () => {
     expect(cookieWrites).toContain(`${authTokenKey()}=${jwt}; path=/; SameSite=lax; Secure`);
   });
 
+  test("a plain-http page writes a cookie without Secure, but for one that needs it or asks for it", async () => {
+    envState.side = "client";
+    installBrowserGlobals();
+    Object.defineProperty(globalThis, "location", { value: { protocol: "http:" }, configurable: true });
+    const { setCookie } = await import("./cookie");
+
+    setCookie("theme", "dark");
+    setCookie("asked", "1", { secure: true });
+    setCookie("elsewhere", "1", { sameSite: "none" });
+    setCookie("__Host-attempt", "1");
+
+    expect(cookieWrites).toEqual([
+      "theme=dark; path=/; SameSite=lax",
+      "asked=1; path=/; SameSite=lax; Secure",
+      "elsewhere=1; path=/; SameSite=none; Secure",
+      "__Host-attempt=1; path=/; SameSite=lax; Secure",
+    ]);
+  });
+
   test("maxAge is written in whole seconds, and a value a browser would ignore is left out", async () => {
     envState.side = "client";
     installBrowserGlobals();

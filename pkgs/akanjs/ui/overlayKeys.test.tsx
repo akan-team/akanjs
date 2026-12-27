@@ -163,6 +163,52 @@ describe("a dialog with a keyboard", () => {
     });
   });
 
+  test("in Safari, whose Tab goes past buttons, it stops at each of them and stays inside", async () => {
+    const vendor = Object.getOwnPropertyDescriptor(navigator, "vendor");
+    Object.defineProperty(navigator, "vendor", { value: "Apple Computer, Inc.", configurable: true });
+    try {
+      await shown(
+        <Modal open title="Edit" action={<button type="button">Save</button>}>
+          <input aria-label="Name" />
+          <input aria-label="Note" />
+          <a href="/help">Help</a>
+        </Modal>,
+        async () => {
+          const field = byRole("textbox", "Name");
+          field.focus();
+          const seen: (string | null)[] = [];
+          for (let i = 0; i < 5; i += 1) {
+            const at = document.activeElement;
+            await press(at, "Tab");
+            const now = document.activeElement;
+            seen.push(now === at ? "left to Safari" : nameOf(now as Element));
+            if (now === at) byRole("textbox", at === field ? "Note" : "Name").focus();
+          }
+          expect(seen).toEqual(["left to Safari", "Help", "Save", "base.close", "left to Safari"]);
+        },
+      );
+    } finally {
+      if (vendor) Object.defineProperty(navigator, "vendor", vendor);
+      else Reflect.deleteProperty(navigator, "vendor");
+    }
+  });
+
+  test("a group of radios is one stop, so Tab out of its picked one at the end goes round", async () => {
+    await shown(
+      <Modal open title="Size">
+        <input aria-label="Name" />
+        <input type="radio" name="size" aria-label="Small" defaultChecked />
+        <input type="radio" name="size" aria-label="Large" />
+      </Modal>,
+      async () => {
+        const small = byRole("radio", "Small");
+        small.focus();
+        await press(small, "Tab");
+        expect(document.activeElement).toBe(byRole("button", "base.close"));
+      },
+    );
+  });
+
   test("a Tab that picks an input method's candidate is left to it", async () => {
     await shown(
       <Modal open title="Edit">

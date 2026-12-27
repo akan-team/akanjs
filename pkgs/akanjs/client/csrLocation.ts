@@ -16,6 +16,7 @@ export class CsrLocation {
   #onBack: ((idx: number) => void) | null = null;
   #onPop: ((event: PopStateEvent) => void) | null = null;
   #heardWindow: object | null = null;
+  #waiting: (() => void)[] = [];
   #backAsked: object | null = null;
   #backSent: object | null = null;
 
@@ -88,8 +89,29 @@ export class CsrLocation {
 
   observe() {
     const state = window.history?.state;
-    this.#entry = { idx: CsrLocation.idxOf(state), href: this.href, from: CsrLocation.#fromOf(state) };
-    return this.#entry;
+    const entry = { idx: CsrLocation.idxOf(state), href: this.href, from: CsrLocation.#fromOf(state) };
+    this.#entry = entry;
+    for (const run of this.#waiting.splice(0)) run();
+    return entry;
+  }
+
+  /** The whole address of the page on screen, which the browser has left for a moment while the router undoes a pop. */
+  get shownHref(): string {
+    const shown = this.shown(this.entry().href);
+    return this.#isAway() ? new URL(shown, window.location.origin).href : window.location.href;
+  }
+
+  /** Runs `run` with the browser on the entry of the page on screen: at once, or as soon as it is back there. */
+  onceBack(run: () => void) {
+    if (this.#isAway()) this.#waiting.push(run);
+    else run();
+  }
+
+  #isAway(): boolean {
+    //? The entry follows a pop only through the router, and before it listens a Back is nobody's to undo.
+    if (!this.#onPop) return false;
+    const [shown, landed] = [this.entry().idx, CsrLocation.idxOf(window.history.state)];
+    return shown !== undefined && landed !== undefined && landed !== shown;
   }
 
   //? Every write is stamped, so a popstate can tell how many entries it moved and a refused one can be undone.
