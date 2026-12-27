@@ -91,6 +91,11 @@ export class LiveSyncHub {
     return this.#models.get(refName)?.rooms.size ?? 0;
   }
 
+  /** Tells a room that was closed and opened again from the one it was. */
+  openingOf(roomId: string) {
+    return this.#rooms.get(roomId)?.joinedAt;
+  }
+
   /** How many subscriptions the rooms hold on this server; a socket in two of them counts twice. */
   viewersIn(roomIds: Iterable<string>) {
     let viewers = 0;

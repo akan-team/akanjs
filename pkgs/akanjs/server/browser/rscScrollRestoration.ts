@@ -69,6 +69,11 @@ export class RscScrollRestoration {
     return this.#liveIdx();
   }
 
+  /** Whether the address is on its way back to the page on screen. */
+  get isReturning() {
+    return this.#isReturning;
+  }
+
   /** A move drew the page of the entry it wrote. */
   arrived() {
     PageArrival.arrive(window.location.pathname, this.#key);
@@ -92,6 +97,11 @@ export class RscScrollRestoration {
     return true;
   }
 
+  offsetOf(state: unknown): number | undefined {
+    const { key, scrollY } = RscScrollRestoration.#entryOf(state);
+    return key ? (this.#positions.get(key) ?? scrollY) : undefined;
+  }
+
   traverseTo(state: unknown): number | undefined {
     this.#settle();
     PageArrival.leave(this.#key);
@@ -100,7 +110,7 @@ export class RscScrollRestoration {
     if (entry.key) {
       this.#key = entry.key;
       this.#idx = entry.idx ?? 0;
-      return this.#positions.get(entry.key) ?? entry.scrollY;
+      return this.offsetOf(state);
     }
     //? A fragment link pushes an entry with no state, one step past the entry it left, and the entry a document opened
     //? on holds only the index the router stamped; keyed now, a later move back to either restores.

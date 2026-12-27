@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { createFromReadableStream } from "react-server-dom-webpack/client.browser";
+import { csrLocation } from "../../client/csrLocation";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import type { FlightLineRowHandler, FlightRowPass } from "../shared/flightRowReader";
 import { decodeAkanRouterState } from "../shared/routeState";
@@ -78,8 +79,9 @@ export class RscNavigation {
   /** For a redirect or a not-found row that came once the patch was laid. */
   askAgainOver({ tree }: RscPatched): void {
     //? Not a navigation, which the server answers with a patch again, laid before the same late row arrives.
-    if (this.screen.frame?.tree === tree && !this.requests.isPending && !RscDocumentLoad.isUnderWay)
-      void globalThis.__AKAN_RSC_REFRESH__?.();
+    if (this.screen.frame?.tree !== tree || RscDocumentLoad.isUnderWay) return;
+    if (this.requests.isPending) this.retry.asked({});
+    else void globalThis.__AKAN_RSC_REFRESH__?.();
   }
 
   //? The layouts on screen were rendered for the other account too.
@@ -95,10 +97,18 @@ export class RscNavigation {
   //? The navigation it cuts ends its pending entry only once it settles, which a slow stream holds back.
   keepPage(): void {
     this.requests.supersede();
-    this.requests.settleOwedRefresh();
     PendingNavigation.clear();
-    if (!this.requests.isPending) this.retry.cutShort();
-    this.resumeRedirect();
+    csrLocation.onceBack(() => {
+      if (this.requests.isPending || this.openAddress()) return;
+      this.requests.settleOwedRefresh();
+      if (!this.requests.isPending) this.retry.cutShort();
+      this.resumeRedirect();
+    });
+  }
+
+  openAddress(): boolean {
+    if (this.requests.isPending || RscDocumentLoad.isUnderWay) return false;
+    return this.entries.openAddress(() => this.retry.failed());
   }
 
   /** For a move whose page needs another document, which the person was asked about: the page on screen stays theirs. */
@@ -108,17 +118,19 @@ export class RscNavigation {
     if (!isBack) RscMoveLine.leaveLost();
   }
 
-  followRedirect(target: string, replace: boolean): void {
+  /** Answers with the number of the move it makes, or `null` where it leaves the document. */
+  followRedirect(target: string, replace: boolean): number | null {
     const navigate = globalThis.__AKAN_RSC_NAVIGATE__;
     if (!navigate) {
       RscDocumentLoad.start(target, replace, new RscRedirectNavigationStarted(target));
-      return;
+      return null;
     }
-    if (RscEmptiedPage.endsCircle(target, replace)) return;
+    if (RscEmptiedPage.endsCircle(target, replace)) return null;
     void navigate(target, { replace, scrollToTop: true }).catch((navError) => {
       if (RscFetchFailed.isUnanswered(navError)) this.retry.failed();
       else RscDocumentLoad.start(target, replace, navError);
     });
+    return RscDocumentLoad.isUnderWay ? null : this.requests.navId;
   }
 
   resumeRedirect(): void {
