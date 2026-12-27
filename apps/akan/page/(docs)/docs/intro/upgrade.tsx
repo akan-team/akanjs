@@ -1241,8 +1241,8 @@ export default page()
       {
         name: l.trans({ en: "A load balancer of your own", ko: "직접 둔 로드 밸런서" }),
         desc: l.trans({
-          en: "Keep a visitor on one server, as the chart's Ingress does with a cookie: each has its own version's scripts alone.",
-          ko: "차트의 Ingress가 쿠키로 하듯 방문자마다 서버 하나에 붙여 둡니다. 서버에는 자기 버전의 스크립트만 있습니다.",
+          en: "Keep a visitor on one server with a cookie this once. From 4.0.3 on, servers give out each other's scripts.",
+          ko: "이번에는 쿠키로 방문자마다 서버 하나에 붙여 둡니다. 4.0.3부터는 서버가 서로의 스크립트도 내줍니다.",
         }),
       },
       {

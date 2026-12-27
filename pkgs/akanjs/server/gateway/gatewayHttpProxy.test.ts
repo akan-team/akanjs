@@ -116,6 +116,18 @@ describe("GatewayHttpProxy", () => {
     expect(await headersOf("icons-abc.woff2")).toEqual(["font/woff2", "*"]);
   });
 
+  test("leaves a built file its folder lacks to a replica, which may know the version that has it", async () => {
+    const { proxy, artifactDir } = await proxyToReplicas([]);
+    await Bun.write(path.join(artifactDir, "client/own-abc.js"), "1");
+    const answerTo = async (name: string) => {
+      const url = new URL(`http://localhost/_akan/client/${name}`);
+      return (await proxy.serveImmutableArtifact(new Request(url), url))?.status ?? null;
+    };
+    expect(await answerTo("own-abc.js")).toBe(200);
+    expect(await answerTo("of-another-version-abc.js")).toBeNull();
+    expect(await answerTo("..%2Fbase-artifact.json")).toBe(404);
+  });
+
   describe("with a second replica", () => {
     const answers =
       (seen: string[] = []): Listen =>

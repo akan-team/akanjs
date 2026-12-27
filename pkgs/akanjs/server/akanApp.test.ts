@@ -1270,14 +1270,14 @@ describe("AkanApp", () => {
       expect(font.headers.get("access-control-allow-origin")).toBe("*");
       expect(font.headers.get("x-content-type-options")).toBe("nosniff");
       expect(font.headers.get("x-accel-buffering")).toBeNull();
-      for (const name of ["gone.js", "..%2Fbase-artifact.json"]) {
-        const missing = await fetch(`http://127.0.0.1:${port}/_akan/client/${name}`);
-        expect([
-          missing.status,
-          missing.headers.get("cache-control"),
-          missing.headers.get("x-content-type-options"),
-        ]).toEqual([404, "no-store", "nosniff"]);
-      }
+      const outside = await fetch(`http://127.0.0.1:${port}/_akan/client/..%2Fbase-artifact.json`);
+      expect([
+        outside.status,
+        outside.headers.get("cache-control"),
+        outside.headers.get("x-content-type-options"),
+      ]).toEqual([404, "no-store", "nosniff"]);
+      const ofAnotherVersion = await fetch(`http://127.0.0.1:${port}/_akan/client/gone.js`);
+      expect(await ofAnotherVersion.text()).toBe("from-child");
     });
   }, 20_000);
 
@@ -1326,9 +1326,15 @@ describe("AkanApp", () => {
 
       expect(await statusOf("styles/root-abc.css")).toBe(200);
       expect(await statusOf("fonts/brand.woff2")).toBe(200);
+      const answerTo = async (escape: string) => {
+        const answer = await fetch(`http://127.0.0.1:${port}/_akan/${escape}`);
+        return answer.status === 404 ? 404 : await answer.text();
+      };
+      //? A backslash is part of a file's name off Windows, and no file here has that one: the replica is asked.
+      const refusal = (escape: string) => (escape.includes("%5C") && process.platform !== "win32" ? "from-child" : 404);
       expect(
-        Object.fromEntries(await Promise.all(escapes.map(async (escape) => [escape, await statusOf(escape)]))),
-      ).toEqual(Object.fromEntries(escapes.map((escape) => [escape, 404])));
+        Object.fromEntries(await Promise.all(escapes.map(async (escape) => [escape, await answerTo(escape)]))),
+      ).toEqual(Object.fromEntries(escapes.map((escape) => [escape, refusal(escape)])));
     });
   }, 20_000);
 

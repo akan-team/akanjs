@@ -6,10 +6,11 @@ import { SidesWorkspace } from "./versions/SidesWorkspace";
  * Builds one app twice, with the last published release and with this tree, and runs both over one database, one queue
  * and one storage, as a rolling deploy does for some minutes: what one of them wrote has to be read by the other, a
  * page of one has to go on with the other's servers, and the release has to start again after this tree has written.
+ * A second build of this tree, with a change in the app's own code, stands for the deploys after the next release.
  *
  *   bun run release:build-packages && bun infra/test/runVersions.ts           every case, against the last release
  *   bun infra/test/runVersions.ts --release=4.0.2 rollBack                    only the files of these names
- *   bun infra/test/runVersions.ts --at=local/versions                         keeps both builds there, and uses them again
+ *   bun infra/test/runVersions.ts --at=local/versions                         keeps the builds there, and uses them again
  *
  * It needs Docker, a browser and npm, and removes the containers it started also when a case failed.
  */
@@ -31,7 +32,7 @@ class Versions {
       const at = kept ? path.resolve(kept) : path.join(temp.TMPDIR ?? "", "versions");
       if (!(await Bun.file(path.join(at, "new/dist/apps/sides/main.js")).exists())) {
         console.info(`Building the app with ${release} and with this tree`);
-        await SidesWorkspace.makeBoth(at, release);
+        await SidesWorkspace.makeAll(at, release);
       }
       try {
         for (const file of files)
