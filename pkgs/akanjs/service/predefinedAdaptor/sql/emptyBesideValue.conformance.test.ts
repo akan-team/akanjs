@@ -208,6 +208,15 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     driver = opened.driver;
     return opened.store;
   };
+  /** Beside `openWith`, the look a server takes every minute. */
+  const openWatched = async (schema: DocumentSchema) => {
+    const registered = spyOn(Scheduler.prototype, "registerInterval");
+    const store = await openWith(schema);
+    const look = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
+    registered.mockRestore();
+    if (!look) throw new Error("no look is registered");
+    return { store, look };
+  };
   const statisticsOf = async () =>
     await driver.database
       .getConnection()
@@ -426,6 +435,60 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     }
     await everyMinute?.();
     expect(await statisticsOf()).toEqual(gathered);
+    expect(await readBy(driver, () => store.find(inRoom, page))).toEqual(["room"]);
+  });
+
+  test("a field filled since it was counted leads to the few rows still empty, and to the value once many are", async () => {
+    const { store, look } = await openWatched(byBoth().index({ removedAt: 1, kind: 1, ...at }));
+    const connection = driver.database.getConnection();
+    const waiting = q.all({ kind: "k1" }, q.empty("parent"));
+    const reads = [
+      () => store.find(waiting, page),
+      () => store.count(waiting),
+      () => store.updateOneByQuery(waiting, { note: "x" }),
+    ];
+    const gathered = await statisticsOf();
+    await look();
+    expect(await statisticsOf()).toEqual(gathered);
+    for (const run of reads) expect(await readBy(driver, run)).toEqual(["kind"]);
+
+    await connection.execute(
+      `UPDATE "voidRow" SET "_doc" = json_set("_doc", '$.parent', 'at' || "createdAt") WHERE "createdAt" < ${rowCount - 40}`,
+    );
+    await look();
+    for (const run of reads) expect(await readBy(driver, run)).toEqual(["parent"]);
+    expect(await store.count(waiting)).toBeWithin(1, 10);
+    const emptied = await statisticsOf();
+    expect(emptied).not.toEqual(gathered);
+    await look();
+    expect(await statisticsOf()).toEqual(emptied);
+
+    await connection.execute(`UPDATE "voidRow" SET "_doc" = json_remove("_doc", '$.parent')`);
+    await look();
+    for (const run of reads) expect(await readBy(driver, run)).toEqual(["kind"]);
+  });
+
+  test("a table found empty keeps what was told of it, and is counted once it holds rows again", async () => {
+    const { store, look } = await openWatched(byBoth());
+    const connection = driver.database.getConnection();
+    const numbersOf = async () => (await statisticsOf()).map(({ stat }) => stat.replace(/ [a-z].*$/, ""));
+    const versionOf = async () => await connection.prepare("PRAGMA schema_version").get<{ schema_version: number }>();
+    //? As 4.0.3 told of it, which is why the next look counts.
+    await connection.execute(
+      `UPDATE "sqlite_stat1" SET "stat" = replace("stat", substr("stat", instr("stat", ' each=')), ' share=98') WHERE "stat" LIKE '% each=%'`,
+    );
+    const numbers = await numbersOf();
+    await connection.execute(`DELETE FROM "voidRow"`);
+    await look();
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(await numbersOf()).toEqual(numbers);
+    const looked = await versionOf();
+    await look();
+    expect(await versionOf()).toEqual(looked);
+
+    await fill(driver);
+    await look();
+    expect((await statisticsOf()).filter(({ stat }) => / each=\d+ empty=\d+ share=98$/.test(stat))).toHaveLength(2);
     expect(await readBy(driver, () => store.find(inRoom, page))).toEqual(["room"]);
   });
 });

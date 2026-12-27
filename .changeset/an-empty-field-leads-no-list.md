@@ -11,9 +11,14 @@ another one gives fewer rows. A condition that asks a value of the same field, a
 on using it. An index on a field that is seldom empty is used as before, and so is one that holds the value and the
 empty field together.
 
+Every minute the server looks whether those empty rows are still there, and counts the table again where most of them
+were filled or many more are empty, as in a queue whose `sentAt` is written when a row is done. Until that look, a list
+of the few rows still waiting reads all rows of its other value: 23 ms for a value that 25,000 rows share.
+
 A file that an earlier version counted opens as fast as before: the server starts with those figures, reads as 4.0.3
 did, and counts the tables once more a minute later, in short reads that let requests through, and on one server where
-several share the file. In local dev and signal tests, the `QueryPlan` warning now also names a filter that reads most
+several share the file. A table that is empty at that time keeps its figures and is counted once it holds a thousand
+rows again. In local dev and signal tests, the `QueryPlan` warning now also names a filter that reads most
 of a table by an empty field because the other field it asks for has no index.
 
 API-compatible: a database owner may tell what it counted of an index, and a planner which indexes begin with an empty

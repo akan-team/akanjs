@@ -200,6 +200,37 @@ describe("SqliteStatistics", () => {
     }
   });
 
+  test("a table whose empty rows are gone, or many by now, is told from one that holds what was counted", async () => {
+    for (const [rows, empty] of [
+      [60_000, 8],
+      [60_000, 60],
+      [5000, 60],
+    ] as const) {
+      const parentOf = (percent: number) => `iif(i % 100 < ${percent}, NULL, 'u' || (i % 3000))`;
+      fill(rows, { ownerOf: parentOf(empty), removedOf: "0" });
+      const statistics = await gather();
+      const countAgain = async () => statistics.write(db, await statistics.gather(["line"], async (read) => read(db)));
+      const hasMoved = () => statistics.counted.some(([table, index]) => statistics.hasMoved(db, table, index));
+      const counted = statistics.indexesOf("line").find(({ columns }) => columns[0] === field("owner"));
+      if (rows * empty <= 2_000_000) expect(counted?.empty).toBe((rows * empty) / 100);
+      expect(hasMoved()).toBe(false);
+      const fillAll = (left: number) =>
+        db.run(
+          `UPDATE "line" SET "_doc" = json_set("_doc", '$.owner', 'x') WHERE "id" IN (SELECT "id" FROM "line" WHERE ${field("owner")} IS NULL LIMIT -1 OFFSET ${left})`,
+        );
+      fillAll((rows * empty) / 300);
+      expect(hasMoved()).toBe(false);
+      fillAll((rows * empty) / 500);
+      expect(hasMoved()).toBe(true);
+      fillAll(30);
+      await countAgain();
+      expect(hasMoved()).toBe(false);
+      db.run(`UPDATE "line" SET "_doc" = json_remove("_doc", '$.owner') WHERE "createdAt" <= 1100`);
+      expect(hasMoved()).toBe(true);
+      db.close();
+    }
+  });
+
   test("a value shared by more rows than a page costs is told of in full beside what SQLite is told", async () => {
     fill(60_000, { ownerOf: "'u' || (i % 3)" });
     const statistics = await gather();

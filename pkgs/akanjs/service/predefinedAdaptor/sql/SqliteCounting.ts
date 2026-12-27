@@ -81,7 +81,7 @@ export class SqliteCounting {
     });
   }
 
-  /** Counts the tables that are of another size by now than when they were counted, or lack a figure. */
+  /** Counts the tables whose size or empty fields are others by now than were counted, and those that lack a figure. */
   async keepUp() {
     const { read } = this.#options;
     await this.catchUp();
@@ -90,6 +90,8 @@ export class SqliteCounting {
       ...this.#statistics.grownOf(db),
       ...this.#statistics.halfCountedOf(db),
     ]);
+    for (const [table, index] of this.#statistics.counted)
+      if (await read((db) => this.#statistics.hasMoved(db, table, index))) due.push(table);
     if (due.length) await this.rowsWritten(new Map(due.map((table) => [table, Number.POSITIVE_INFINITY])));
   }
 
