@@ -8,3 +8,6 @@ export const storedAuthTokenKeyOf = (appName: string) => `${legacyAuthTokenKey}:
 
 /** Left by a sign-out for the store, which clears that person's form drafts where it next opens a form. */
 export const signedOutKeyOf = (appName: string) => `akan.signed-out.${appName}`;
+
+/** The IndexedDB database in which `@akanjs/native/plugins/documents` keeps a browser's file handles. */
+export const documentsDatabase = "akan-documents";

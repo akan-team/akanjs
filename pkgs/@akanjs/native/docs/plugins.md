@@ -266,7 +266,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `preferences` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
-| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
+| `file-picker` | P2 ✓ | `pickFiles({ types, multiple, keep }) → [{ url, name, mime, size, document? }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
+| `documents` | P2 ✓ | `save({ document, data, overwrite }) → { saved, document \| reason }`, `open({ id }) → { file, reason? }`, `recent() → { documents }`. 문서는 `pickFiles({ keep: true })`와 `incoming.documents`로 연 파일에서 온다. `plugins`에 적으면 `account`가 함께 들어오고, `incoming.documents`를 적으면 둘 다 저절로 들어온다 | ✓ (컴퓨터의 Chromium) | ✓ | ✓ | ✓ |
 | `secure-storage`† | P2 ✓ | `get`, `set`, `remove`, `keys`, `clear`, `setLocked`·`getLocked`(`biometric`을 함께 쓰는 iOS·Android 30+ 앱, 프로파일이 있는 macOS 앱) | – | ✓ | ✓ | ✓ |
 | `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
@@ -296,6 +297,25 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 파일 열기만 필요하면 S8(`<input type=file>`)로 충분하다. 이 플러그인의 핵심은 저장과 폴더 선택이다.
   - 데스크톱 `forServer`: 복사하지 않고 앱이 싣고 온 서버에 grant를 준다. 수 GB 영상도 복사 없이 서버가 원본을 읽고, 저장 위치(`saveFile`)에 서버가 직접 쓴다(architecture.md "데스크톱 내장 서버"). 다른 플랫폼은 대화상자 전에 `UNSUPPORTED`로 거절한다.
   - Tauri dialog는 모바일에서 폴더 선택을 지원하지 않는다. Electrobun에는 저장 대화상자가 없다.
+- **documents** (사용자의 파일을 제자리에 저장하고 다시 열기)
+  - 페이지는 id만 안다. 경로·URI·bookmark는 셸에 있고, 페이지가 경로를 말할 방법은 없다. 문서는 `account`가 알려 준 사람의 것이고 로그아웃하면 권한과 함께 지운다. 아무도 로그인하지 않았을 때 온 것은 다음에 로그인하는 사람에게 간다(incoming과 같다). 100개까지 남긴다.
+  - 저장이 되지 않는 까닭은 오류가 아니라 답이다: `changed`(페이지가 읽은 뒤 다른 앱이 고침), `gone`(없거나, 권한이 없거나, 남의 id), `refused`(있지만 쓸 수 없음), `size`. 어느 경우에도 파일은 이전 내용 그대로다. `document.version`으로 비교한다. 데스크톱·웹은 크기와 고친 시각, iOS·Android는 내용의 SHA-256이다(클라우드 제공자는 파일을 받은 뒤 시각을 바꾼다).
+  - 다시 시작한 뒤 남는 것(`lasting`)
+
+    | | 다시 찾는 방법 | 이름을 바꾸거나 옮기면 | 남지 않는 경우 |
+    |---|---|---|---|
+    | iOS | bookmark | 따라간다. 휴지통은 `gone` | 제공자가 bookmark를 주지 않을 때 |
+    | Android | `takePersistableUriPermission` | 제공자에 따라 다르고, 내부 저장소는 `gone` | 파일 앱에서 연 파일(권한이 남는 것이 아니다) |
+    | 데스크톱 | 경로 | `gone` | `--sandbox`로 빌드한 Mac 앱 |
+    | Chrome·Edge | IndexedDB의 `FileSystemFileHandle` | `gone` | 없음. 다음 방문에는 브라우저가 다시 물을 수 있어 클릭 안에서 부른다 |
+
+  - 쓰는 방법
+    - iOS: `.itemReplacementDirectory`에 쓰고 `replaceItemAt`으로 바꾼다. `NSFileCoordinator`의 `.forMerging`이라 파일을 연 다른 앱의 변경을 먼저 본다(`.forReplacing`은 다른 파일을 그 자리에 놓을 때 쓴다). 바뀐 파일은 번호(inode)가 달라서, 저장할 때마다 bookmark를 새로 만들지 않으면 이름을 바꾼 뒤 찾지 못한다. 저장 직후 몇 ms 동안은 bookmark가 "없음"으로 풀리므로 이번 실행에서 쓰던 URL을 먼저 본다(시뮬레이터에서 확인 2026-12-27).
+    - Android: 제공자에는 파일을 바꿔 놓는 방법이 없어 그 자리에 쓴다. 쓰기 전에 이전 내용과 새 내용을 `noBackupFilesDir/akan-native-documents/writing/`에 두고, 쓰다가 앱이 끝나면 다음 시작 때 끝까지 쓴다. 20 MB를 쓰다 5.6 MB에서 죽인 파일이 온전해지는 것을 에뮬레이터에서 확인했다(2026-12-27). 파일에 닿지 못하면 7일 동안 시작할 때마다 다시 한다.
+    - 데스크톱: 옆에 쓰고 이름을 바꾼다. Windows는 `ReplaceFileW`, macOS·Linux는 속성을 옮긴 뒤 `rename`이다. 폴더에 쓸 수 없거나, 이름이 둘이거나, 남의 파일이면 Android처럼 그 자리에 쓴다.
+    - 웹: `createWritable()`이 `close()`에서 바꿔 놓는다.
+  - Android 10까지는 앱 하나가 남길 수 있는 권한이 128개라 100개를 넘으면 오래된 것부터 권한을 돌려준다.
+  - 세 메서드 모두 manifest `optional`이고 이벤트가 없어 지문에 들지 않는다. 전 바이너리에서는 `isSupported("save")`가 false이고 `pickFiles({ keep: true })`는 `document` 없는 복사본을 준다.
 - **secure-storage**
   - iOS·macOS는 Keychain을 쓴다.
   - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다. 저장 공간이 가득 차면 SharedPreferences는 지운 값이 든 옛 파일을 다음 실행 때 되살리므로, 그때는 지운 암호문을 그 파일 안에서 덮어쓴다(`RemovedSecrets.kt`).
@@ -395,7 +415,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
   - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
   - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).
-  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS에서는 `LSSupportsOpeningDocumentsInPlace`를 켠다. 꺼 두면 파일 앱이 탭에 미리 보기만 띄운다. 받은 원본은 플러그인이 보관함에 복사하고(공유 확장과 같은 한도: 500 MB, 빈 공간 100 MB), iOS가 `Documents/Inbox`에 만들어 준 복사본은 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
+  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS에서는 `LSSupportsOpeningDocumentsInPlace`를 켠다. 꺼 두면 파일 앱이 탭에 미리 보기만 띄운다. 받은 원본은 플러그인이 보관함에 복사하고(공유 확장과 같은 한도: 500 MB, 빈 공간 100 MB) 원본에 저장할 권한은 `documents`에 둔다. iOS가 `Documents/Inbox`에 만들어 준 복사본은 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
   - Android: BROWSABLE이 없는 `ACTION_VIEW` 필터다. 시스템이 모르는 타입에는 주소의 끝을 보는 필터가 하나 더 붙는다. `pathPattern`은 되돌아가지 않으므로 이름 안의 점 개수마다(셋까지) 하나씩 쓴다.
   - 데스크톱: 보관함은 앱 데이터 폴더의 JSON 하나이고, 파일은 복사하지 않고 경로만 둔다. macOS는 `Event::Opened`로, Windows·Linux는 실행 인자로 받는다. 등록은 딥링크와 같이 앱이 시작할 때 한다(`packages/desktop/src/fileTypes.ts`). Windows에서는 여는 앱이 없는 자기 타입만 기본으로 삼는다. Linux의 GLib은 사용자 폴더의 항목을 먼저 고르므로, 등록 전에 열던 앱을 `gio mime`으로 적어 되돌린다(`install.sh`도 같다). `gio`가 없으면 적지 않는다. macOS는 순위와 상관없이 타입을 정확히 적은 앱을 고르므로, 그런 앱이 없던 타입은 이 앱이 기본이 될 수 있다. 심볼릭 링크는 실제 파일의 이름으로 타입을 본다. 3초 안에 답하지 않는 파일은 그 목록에서만 `unreadable`이고, 막 연 파일은 30초를 기다린다. 연 뒤에 링크로 바뀐 파일은 내주지 않는다. App Store용 샌드박스 앱은 다시 시작하면 전에 연 파일을 읽지 못한다.
   - 웹: 매니페스트의 `file_handlers`로 열리면 `launchQueue`가 준 파일을 IndexedDB에 복사한다. `blob:` 주소에는 헤더가 없으므로, 호스트가 sandbox로 내주는 타입은 `application/octet-stream`으로 내준다(`fileRefSandboxed`). SVG는 타입이 없으면 `<img>`가 그리지 못해 그대로 두고, `mime`은 언제나 원래 타입이다.

@@ -60,6 +60,14 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
       ko: "Safari와 Firefox에는 `getBattery`가 없습니다",
     },
   ],
+  documents: [
+    {
+      platforms: ["web"],
+      state: "partly",
+      en: "Chrome and Edge on a computer",
+      ko: "컴퓨터의 Chrome과 Edge에서만",
+    },
+  ],
   dock: [
     {
       platforms: ["linux"],

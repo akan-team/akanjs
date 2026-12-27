@@ -235,6 +235,16 @@ export const nativeSupport: Record<string, NativeSupport> = {
     },
     events: {},
   },
+  documents: {
+    name: "documents",
+    setup: { by: "plugins", name: "documents" },
+    methods: {
+      open: ["ios", "android", "macos", "windows", "linux"],
+      save: ["ios", "android", "macos", "windows", "linux"],
+      recent: ["ios", "android", "macos", "windows", "linux"],
+    },
+    events: {},
+  },
   "external-view": {
     name: "externalView",
     setup: { by: "plugins", name: "external-view" },
