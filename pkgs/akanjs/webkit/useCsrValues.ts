@@ -165,8 +165,10 @@ const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigat
   const location = nav.getCurrentLocation();
   //? The address a page writes takes the place of no press that waits with it, and only that of one written before it.
   const isWrite = !!options?.shallow && (kind === "replace" || !!waitingNavigation.current);
-  if (isWrite && isSamePath(target, location))
+  if (isWrite && isSamePath(target, location)) {
+    navigation.yieldToPress();
     return leave.current?.write(() => currentRouter(latestRouter).replace(href, options));
+  }
   const pressed = pressedBefore(refs);
   const { current: onItsWay } = pendingNavigation;
   if (pressed && (!onItsWay || RouteRun.askerOf(options) !== onItsWay.to.entryId)) return CsrMoves.of(pressed);
@@ -174,7 +176,9 @@ const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigat
   const cancelled = navigation.cancelPendingNavigation();
   const next = pressed ?? { ...move, kind: cancelled?.kind === "push" ? "push" : move.kind };
   const to = pressed ? nav.getLocation(pressed.href) : target;
-  CsrPendingNavigation.begin(next.href, location, to, CsrPageReadiness.drawsLater(to));
+  VisitorMove.as(next.press, () =>
+    CsrPendingNavigation.begin(next.href, location, to, CsrPageReadiness.drawsLater(to)),
+  );
   const made = queueMove(refs, next, location.href);
   CsrMoves.follow(cancelled, made);
   return made;
@@ -184,8 +188,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
   const { getLocation, getCurrentLocation, getPrevLocation, getScrollTop, setHistoryBack } = nav;
   const { history, location, findPage } = nav;
-  const { cancelPendingNavigation, rewriteUnder, runForwardNavigation, broadcastSyncNavigation, settle } = navigation;
-  const { shouldPrepareFrameTransition, startFrameTransition } = navigation;
+  const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
+  const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
     const playBack = (transition: TransitionType) => onBack.current[transition]?.();
     const forward = (kind: "push" | "replace") => (href: string, options?: RouteOptions) => {
@@ -194,7 +198,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       debugFrame(`router.${kind}`, { from: location.href, to: href, scrollToTop });
       //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
       const inPlaceOf = (move: { kind: string } | null) => (move?.kind === "push" ? "push" : kind);
-      const { isPressed } = VisitorMove;
+      const { press, isPressed } = VisitorMove;
       if (Href.hasWebScheme(href)) {
         //? Left to go on, the page that redirects gets its entry while the other site loads, and Back meets it again.
         const redirected = isRedirectMove(options) ? cancelPendingNavigation() : null;
@@ -210,7 +214,7 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       const target = leaving ? getLocation(href) : null;
       if (target && leaving?.hasLeft(target, location, options)) return;
       if (target && leaving?.holds(history.current, target, options, isPressed))
-        return waitToLand({ refs, nav, navigation }, { kind, href, options, isPressed }, target);
+        return waitToLand({ refs, nav, navigation }, { kind, href, options, press }, target);
       if (rewriteUnder(href, options)) return;
       const isElsewhere = CsrServer.isElsewhere(location.entryId);
       const pending = pendingNavigation.current;
@@ -264,11 +268,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         const isSentOn = !!pendingNavigation.current && sentByRedirect.has(pendingNavigation.current);
         //? The page on screen redirected and draws nothing: a back leaves it, or lets the redirect go on with none under it.
         if (isSentOn && !getPrevLocation()) return;
-        dropWaiting(refs);
-        CsrPendingNavigation.end();
         //? Back from a page still preparing returns to the one on screen, which is where the frame already is.
-        const cancelled = cancelPendingNavigation();
-        CsrMoves.settle(cancelled);
+        const cancelled = dropMoves();
         if (cancelled && !isSentOn) return;
         const targetLocation = getPrevLocation();
         if (!targetLocation) return;
@@ -278,9 +279,9 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
           //? A second back asked for while this page leaves would take the one under it off the stack too. A browser that
           //? has gone forward again meanwhile brings it back, and only then is it left.
           if (!leaving.isAhead || !BrowserEntry.isOnTop(history.current)) return leaving.landed;
-          const { isPressed } = VisitorMove;
+          const { press } = VisitorMove;
           const href = targetLocation.href;
-          return queueMove(refs, { kind: "back", href, options: { scrollToTop }, isPressed }, location.href);
+          return queueMove(refs, { kind: "back", href, options: { scrollToTop }, press }, location.href);
         }
         debugFrame("router.back", { from: location.href, to: targetLocation.href, scrollToTop });
         CsrLaidPages.reveal(history.current, targetLocation);

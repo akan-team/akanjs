@@ -200,7 +200,7 @@ class Router {
           return made;
         }
         this.#history.askedHref = to;
-        const isPressed = VisitorMove.isPressed;
+        const { press } = VisitorMove;
         const isRewrite = this.#keepsPage(href, routeOptions);
         // for avoiding set state while rendering in redirect
         return new Promise<void>((made) => {
@@ -210,7 +210,7 @@ class Router {
             if (this.#history.askedHref === to) this.#history.askedHref = null;
             //? Its page came off the screen in between, and a shallow replace takes the place of no other.
             const isOutdated = isRewrite && !this.#keepsPage(href, routeOptions);
-            made(isOutdated ? undefined : VisitorMove.as(isPressed, () => options.router.replace(to, routeOptions)));
+            made(isOutdated ? undefined : VisitorMove.as(press, () => options.router.replace(to, routeOptions)));
           };
           asked.add(begin);
           const timer = setTimeout(() => beginAsked(begin), 0);

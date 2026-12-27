@@ -64,6 +64,9 @@ internal class BluetoothLink(private val driver: BluetoothLinkDriver, private va
 
     val connected: Boolean get() = phase == Phase.CONNECTED
 
+    /** Whether other services than before would be news. */
+    val hasServices: Boolean get() = phase == Phase.RESTORING || phase == Phase.CONNECTED
+
     fun start() = open()
 
     /** A second connect of the same device that wants it to come back. */
@@ -100,7 +103,7 @@ internal class BluetoothLink(private val driver: BluetoothLinkDriver, private va
 
     /** The device has other services than before, on the same connection. */
     fun changed() {
-        if (phase != Phase.CONNECTED) return
+        if (!hasServices) return
         phase = Phase.PREPARING
         driver.prepare()
     }

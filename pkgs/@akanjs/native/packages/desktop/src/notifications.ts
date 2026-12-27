@@ -1,6 +1,6 @@
 // The shell's notify.* ops for the plugins that show notifications (local-notifications, push). Each tells its own by the
 // request's id: local-notifications uses numbers, push a prefix.
-import { existsSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { toastActivator } from "./msix.ts";
 import type { DesktopContext } from "./plugin.ts";
@@ -61,7 +61,9 @@ export const notifyTarget = (
   ...(platform === "darwin" ? {} : { store: pendingStorePath(ctx) }),
 });
 
-export const notifyShell = (ctx: DesktopContext, op: string, args: Record<string, unknown> = {}) =>
+type Notifier = Pick<DesktopContext, "app" | "appDataDir" | "shell">;
+
+export const notifyShell = (ctx: Notifier, op: string, args: Record<string, unknown> = {}) =>
   ctx.shell(op, { ...args, ...notifyTarget(ctx) });
 
 /**
@@ -72,6 +74,29 @@ export const notifiesAtStart = (
   ctx: Pick<DesktopContext, "appDataDir">,
   platform: NodeJS.Platform = process.platform,
 ): boolean => platform === "win32" || (platform !== "darwin" && existsSync(pendingStorePath(ctx)));
+
+/**
+ * What an app that once had local-notifications left to be shown, dropped by a version without it: push alone would go on
+ * restoring it, and Windows shows the copies it holds by itself. Called ahead of the plugins' own notify.* ops.
+ */
+export async function forgetReminders(
+  ctx: Notifier,
+  plugins: readonly { id: string }[],
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  const store = pendingStorePath(ctx);
+  if (plugins.some(({ id }) => id === "local-notifications") || !existsSync(store)) return;
+  try {
+    if (platform === "win32") {
+      // Restoring none takes the copies back. The file goes last: a start that ends before is made good by the next.
+      writeFileSync(store, "[]");
+      await notifyShell(ctx, "notify.restore");
+    }
+    rmSync(store, { force: true });
+  } catch (error) {
+    console.error("[akan-native] cannot forget the reminders of an earlier version", error);
+  }
+}
 
 export const permissionStatus = async (ctx: DesktopContext) =>
   ((await notifyShell(ctx, "notify.status")) as { status: number }).status;

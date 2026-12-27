@@ -137,7 +137,7 @@ export class DeviceSession implements LinkDriver, DeviceUser {
   }
 
   changed() {
-    if (!this.link.connected) return;
+    if (!this.link.hasServices) return;
     this.#drop();
     this.link.changed();
   }

@@ -180,14 +180,16 @@ export class CsrWalker {
     if (asked.does === "switch") return this.#switchServer(asked.to);
     if (asked.does === "browserBack") return window.history.back();
     if (asked.does === "browserForward") return window.history.forward();
+    if (asked.does === "shallow") {
+      const href = asked.query ? `${pathOf(shown)}?${asked.query}` : pathOf(shown);
+      return void router.replace(href, { shallow: true, scrollToTop: false });
+    }
     VisitorMove.make(() => {
       if (asked.does === "push" || asked.does === "replace") return router[asked.does](asked.to);
       if (asked.does === "link") return router.enterDeepLink(asked.to);
       if (asked.does === "launch") return router.enterDeepLink(asked.to, { resetStack: true });
       if (asked.does === "refresh") return router.refresh();
-      if (asked.does !== "shallow") return router.back();
-      const href = asked.query ? `${pathOf(shown)}?${asked.query}` : pathOf(shown);
-      return router.replace(href, { shallow: true, scrollToTop: false });
+      return router.back();
     });
   }
 

@@ -89,8 +89,9 @@ describe("a search by relevance with more matches than it scores (sqlite)", () =
     await driver.database
       .getConnection()
       .prepare(
+        //? `CROSS`: SQLite 3.43 would ask the index once for each row, and it weighs every match again each time.
         `SELECT d."refId" AS "id", bm25(search_fts, 10, 1, 3, 0, 0) AS "score" FROM search_fts
-         JOIN search_doc d ON d."fid" = search_fts."rowid" WHERE search_fts MATCH ? AND d."ref" = ?`,
+         CROSS JOIN search_doc d ON d."fid" = search_fts."rowid" WHERE search_fts MATCH ? AND d."ref" = ?`,
       )
       .all<{ id: string; score: number }>(
         refName === scoped.refName ? `scope : "${refName}xbig" AND common` : `scope : "${refName}x" AND common`,

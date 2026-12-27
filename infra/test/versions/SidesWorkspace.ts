@@ -1,6 +1,9 @@
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, rename } from "node:fs/promises";
 import path from "node:path";
+import { nextCode } from "./nextCode";
 import type { SideName } from "./Side";
+
+export type BuildName = SideName | "next";
 
 type Versions = Record<string, string>;
 
@@ -40,15 +43,22 @@ export class SidesWorkspace {
     this.#folder = folder;
   }
 
-  /** The last release as npm has it, and this tree as `release:build-packages` left it in `dist`. */
-  static async makeBoth(at: string, release: string) {
+  /** The last release as npm has it, and this tree as `release:build-packages` left it in `dist`: once more as `next`. */
+  static async makeAll(at: string, release: string) {
     const packages = await SidesWorkspace.#pack(path.join(at, "packed"));
     const old = await SidesWorkspace.#make(at, "old", { ref: `v${release}`, packages: { akanjs: release } });
     await old.#cli("create-application", "sides");
     const made = await SidesWorkspace.#make(at, "new", { ref: "HEAD", packages });
     await cp(old.#app, made.#app, { recursive: true });
     await old.#build();
+    await made.#build(nextCode);
+    await rename(made.#built, SidesWorkspace.buildOf(at, "next"));
     await made.#build();
+  }
+
+  /** `next` stays beside `new`: a build elsewhere would not find the one React of its `node_modules`. */
+  static buildOf(at: string, name: BuildName) {
+    return name === "next" ? path.join(at, "new/dist/apps/next") : path.join(at, name, "dist/apps/sides");
   }
 
   static async #pack(folder: string) {
@@ -112,8 +122,18 @@ export class SidesWorkspace {
     return path.join(this.#folder, "apps/sides");
   }
 
-  async #build() {
+  get #built() {
+    return path.join(this.#folder, "dist/apps/sides");
+  }
+
+  async #build(changes: typeof nextCode = []) {
     await cp(path.join(import.meta.dir, "sides"), this.#app, { recursive: true });
+    for (const [file, from, to] of changes) {
+      const source = Bun.file(path.join(this.#app, file));
+      const text = await source.text();
+      if (!text.includes(from)) throw new Error(`${file} of the app no longer has ${from}`);
+      await source.write(text.replace(from, to));
+    }
     await this.#cli("build", "sides", "--fast", "--env", "debug");
   }
 

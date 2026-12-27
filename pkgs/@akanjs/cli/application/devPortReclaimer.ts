@@ -1,5 +1,6 @@
 import { errorCodeOf } from "@akanjs/devkit/util/errorCodeOf";
 import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
+import { ListenPort } from "akanjs/server/lifecycle/listenPort";
 import { HostProcessProbe } from "./hostProcessProbe";
 
 export interface PortHolder {
@@ -26,13 +27,13 @@ export class DevPortReclaimer {
   /** Depth cap on the ancestry walk, so a pathological process table cannot loop it. */
   static readonly maxAncestorDepth = 8;
   static readonly #releasePollMs = 100;
-  /** A gateway also binds `port + 10_000` for websockets, so reclaiming one without the other is useless. */
-  static readonly wsPortOffset = 10_000;
 
+  /** With the port of its websockets beside each, unless that is any free one: one without the other is useless. */
   static portsFor(ports: number[]): number[] {
-    return [...new Set(ports.flatMap((port) => [port, port + DevPortReclaimer.wsPortOffset]))].sort(
-      (left, right) => left - right,
-    );
+    const wsPortOf = (port: number) => ListenPort.wsOf(ListenPort.wsBaseOf(port), 0);
+    return [...new Set(ports.flatMap((port) => [port, wsPortOf(port)]))]
+      .filter((port) => port !== 0)
+      .sort((left, right) => left - right);
   }
 
   static isAkanCommand(command: string): boolean {

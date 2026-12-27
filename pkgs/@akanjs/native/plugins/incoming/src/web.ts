@@ -19,8 +19,14 @@ interface StoredShare {
 
 let account: string | null = null;
 const listeners = new Set<(data: Record<string, never>) => void>();
-const changed = () => {
+/** Between the app's windows, and from the worker that keeps a share (`akanjs/server/web/sharedFilesWorker.ts`). */
+let others: BroadcastChannel | null = null;
+const tell = () => {
   for (const emit of listeners) emit({});
+};
+const changed = () => {
+  tell();
+  others?.postMessage(null);
 };
 const opened = new OpenedFiles(changed);
 
@@ -96,10 +102,15 @@ export const web = defineWebPlugin<IncomingApi, IncomingEvents>({
         if (event.key === INCOMING_STORAGE_KEY || event.key === null) emit({});
       };
       listeners.add(emit);
+      others ??= new BroadcastChannel("akan-incoming");
+      others.onmessage = tell;
       window.addEventListener("storage", onStorage);
       return () => {
         listeners.delete(emit);
         window.removeEventListener("storage", onStorage);
+        if (listeners.size) return;
+        others?.close();
+        others = null;
       };
     },
   },

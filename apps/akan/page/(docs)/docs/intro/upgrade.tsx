@@ -1197,6 +1197,13 @@ export default page()
           ko: "업데이트 뒤 한 번 다시 실행됩니다. 함께 도는 4.0.2 서버도 매번 `Cache read failed`를 남기고 다시 실행합니다.",
         }),
       },
+      {
+        name: l.trans({ en: "A required date left out of a value object", ko: "값 객체에서 빠진 필수 날짜" }),
+        desc: l.trans({
+          en: "Stored as `-1` as before; the log now names the field, and a later version refuses it. Find old ones by `dayjs(-1)`.",
+          ko: "전처럼 `-1`로 저장하고 이제 로그가 필드를 알려 줍니다. 이후 버전에서는 거부합니다. 이미 저장된 행은 `dayjs(-1)`로 찾습니다.",
+        }),
+      },
     ];
 
     const nextRows = [
@@ -1235,14 +1242,21 @@ export default page()
           ko: '지금까지는 빈 채로 왔습니다. 이제 핸들러가 항목이 든 진짜 `Map`을 받습니다. `counts["tea"]`가 아니라 `counts.get("tea")`입니다.',
         }),
       },
+      {
+        name: l.trans({ en: "A write that gives a date field no date", ko: "날짜 필드에 날짜가 아닌 값을 쓰는 코드" }),
+        desc: l.trans({
+          en: "Fails with a 400 that names the place, like `spans.2.from`. Give a date, its milliseconds or a text that names it.",
+          ko: "`spans.2.from`처럼 위치를 알려 주는 400으로 실패합니다. 날짜, 밀리초, 날짜를 나타내는 문자열 중 하나를 넘깁니다.",
+        }),
+      },
     ];
 
     const besideRows = [
       {
         name: l.trans({ en: "A load balancer of your own", ko: "직접 둔 로드 밸런서" }),
         desc: l.trans({
-          en: "Keep a visitor on one server, as the chart's Ingress does with a cookie: each has its own version's scripts alone.",
-          ko: "차트의 Ingress가 쿠키로 하듯 방문자마다 서버 하나에 붙여 둡니다. 서버에는 자기 버전의 스크립트만 있습니다.",
+          en: "Keep a visitor on one server with a cookie this once. From 4.0.3 on, servers give out each other's scripts.",
+          ko: "이번에는 쿠키로 방문자마다 서버 하나에 붙여 둡니다. 4.0.3부터는 서버가 서로의 스크립트도 내줍니다.",
         }),
       },
       {

@@ -29,7 +29,7 @@ export interface WalkSend {
 
 export type WalkAct =
   | { does: "push" | "replace" | "link" | "launch"; to: string }
-  /** Writes a query on the address of the page on screen, which stays drawn. */
+  /** The page on screen writes a query on its address by itself, and stays drawn. */
   | { does: "shallow"; query: string }
   /** Calls the other of the app's two servers from then on, and opens a page there in place of the one on screen. */
   | { does: "switch"; to?: string }

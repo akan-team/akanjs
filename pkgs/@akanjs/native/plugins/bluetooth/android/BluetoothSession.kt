@@ -294,7 +294,7 @@ internal class BluetoothSession(
         }
 
         override fun onServiceChanged(of: BluetoothGatt) {
-            if (of !== gatt || !link.connected) return
+            if (of !== gatt || !link.hasServices) return
             drop()
             link.changed()
         }

@@ -1237,14 +1237,14 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>Small data on Windows.</strong> With buttons, a notification there holds about 1 KB of{" "}
-            <code>data</code>, and <code>schedule</code> refuses more. Send an id and load the rest.
+            <strong>Small data on Windows.</strong> A notification there holds about 2 KB of <code>data</code>, or 500
+            bytes with buttons, and <code>schedule</code> refuses more. Send an id and load the rest.
           </>
         ),
         ko: (
           <>
-            <strong>Windows에서는 data를 작게 두세요.</strong> 버튼이 있는 알림은 <code>data</code>를 1KB쯤 담고, 넘으면{" "}
-            <code>schedule</code>이 거절합니다. id를 보내고 나머지는 불러오세요.
+            <strong>Windows에서는 data를 작게 두세요.</strong> 알림 하나는 <code>data</code>를 2KB쯤, 버튼이 있으면
+            500바이트쯤 담고, 넘으면 <code>schedule</code>이 거절합니다. id를 보내고 나머지는 불러오세요.
           </>
         ),
       }),

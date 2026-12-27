@@ -182,6 +182,11 @@
       "types": "./server/ed25519Key.ts",
       "default": "./server/ed25519Key.ts"
     },
+    "./server/lifecycle/listenPort": {
+      "import": "./server/lifecycle/listenPort.ts",
+      "types": "./server/lifecycle/listenPort.ts",
+      "default": "./server/lifecycle/listenPort.ts"
+    },
     "./server/lifecycle/portInUse": {
       "import": "./server/lifecycle/portInUse.ts",
       "types": "./server/lifecycle/portInUse.ts",

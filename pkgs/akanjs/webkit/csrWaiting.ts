@@ -17,7 +17,7 @@ export const queueMove = ({ waitingNavigation }: CsrRefs, move: WaitingNavigatio
 //? A page that leaves by itself as it slides in is no newer wish than the press made over it: in front again, it may
 //? leave then.
 export const pressedBefore = ({ waitingNavigation }: CsrRefs) =>
-  waitingNavigation.current?.isPressed && !VisitorMove.isPressed ? waitingNavigation.current : null;
+  waitingNavigation.current?.press && !VisitorMove.isPressed ? waitingNavigation.current : null;
 
 export const dropWaiting = ({ waitingNavigation }: CsrRefs) => {
   CsrMoves.settle(waitingNavigation.current);
@@ -28,8 +28,8 @@ export const makeWaiting = ({ waitingNavigation, latestRouter }: CsrRefs) => {
   const waiting = waitingNavigation.current;
   waitingNavigation.current = null;
   if (!waiting) return;
-  const { kind, href, options, isPressed } = waiting;
+  const { kind, href, options, press } = waiting;
   const router = currentRouter(latestRouter);
   const make = () => (kind === "back" ? router.back(options) : router[kind](href, options));
-  CsrMoves.follow(waiting, VisitorMove.as(isPressed, make));
+  CsrMoves.follow(waiting, VisitorMove.as(press, make));
 };

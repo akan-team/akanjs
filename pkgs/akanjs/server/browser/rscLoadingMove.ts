@@ -1,4 +1,5 @@
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
+import { VisitorMove } from "../../client/visitorMove";
 import { withoutHash } from "./rscClientCache";
 
 interface MoveOptions {
@@ -6,6 +7,7 @@ interface MoveOptions {
   shallow?: boolean;
   traversal?: boolean;
   rendered?: string;
+  press?: object | null;
 }
 
 export const pathnameOf = (href: string) => new URL(href).pathname;
@@ -13,7 +15,7 @@ export const pathnameOf = (href: string) => new URL(href).pathname;
 let begun: PendingNavigationEntry | null = null;
 
 export const beginMove = (target: string, from: string, options: MoveOptions, drop: () => void) => {
-  begun = PendingNavigation.begin(target, { from, traversal: options.traversal });
+  begun = PendingNavigation.begin(target, { from, traversal: options.traversal, press: options.press });
   if (!options.replace) begun.drop = drop;
   return begun;
 };
@@ -28,8 +30,10 @@ export const isOverLoadingMove = (options: MoveOptions, renderedHref: string): b
 
 //? Like `history.replaceState`, a shallow replace leaves the page pressed before it on its way: that one is written only
 //? as it commits, over the address written here. A Back has moved the address already.
-export const keepsMoveOnItsWay = (options: MoveOptions, isLeavingPage: boolean): boolean =>
-  !!options.replace && isLeavingPage && !PendingNavigation.entry()?.traversal;
+export const keepsMoveOnItsWay = ({ replace, press }: MoveOptions, isLeavingPage: boolean): boolean => {
+  const moving = PendingNavigation.entry();
+  return !!replace && isLeavingPage && !moving?.traversal && !VisitorMove.isLater(press, moving);
+};
 
 export const entryWritten = () => {
   if (begun) begun.drop = undefined;
