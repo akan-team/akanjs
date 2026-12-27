@@ -18,6 +18,10 @@ const draftedOf = <Form extends object>(form: Form, { changed }: { changed?: str
     ? (Object.fromEntries(Object.entries(form).filter(([field]) => changed.includes(field))) as Partial<Form>)
     : form;
 
+/** Whether a form of this hash holds what it opened with, or what the draft restored into it once did. */
+export const isUntyped = ({ baseHash, draftedHash }: DraftState, hash: string) =>
+  hash === baseHash || hash === draftedHash;
+
 export const makeFormDrafts = (refName: string, names: { modelDraft: string; modelForm: string }) => {
   const modelRef = ConstantRegistry.getDatabase(refName).full;
   const draftSaves = new WeakMap<SetGet, Map<string, Set<DraftSave>>>();
@@ -70,8 +74,9 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     }
     const savedAt = new Date(record.savedAt);
     const pending = { savedAt, form, ...(record.changed ? { changed: record.changed } : {}) };
-    if (auto || record.baseUpdatedAt === draft.baseUpdatedAt) restoreDraft(this, { ...draft, pending });
-    else this.set({ [names.modelDraft]: { ...draft, pending } });
+    const offered = { ...draft, pending, ...(record.changed ? {} : { draftedHash: record.baseHash }) };
+    if (auto || record.baseUpdatedAt === draft.baseUpdatedAt) restoreDraft(this, offered);
+    else this.set({ [names.modelDraft]: offered });
   }
   const restoreDraft = (ctx: SetGet, draft: DraftState) => {
     if (!draft.pending) return;
@@ -98,11 +103,12 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, form));
   const restoreSavedDraft = async (draft: DraftState, form: object, opened: OpenedForm | undefined) => {
     // A record still there is the saved form's or one a form opened meanwhile wrote; an unchanged form never had one.
-    if ((await DraftStore.read(draft.key)) || DraftStore.formHash(refName, form) === draft.baseHash) return;
+    if ((await DraftStore.read(draft.key)) || isUntyped(draft, DraftStore.formHash(refName, form))) return;
     await DraftStore.write(draft.key, {
       v: 1,
       savedAt: new Date().toISOString(),
       baseUpdatedAt: draft.baseUpdatedAt,
+      baseHash: draft.draftedHash ?? draft.baseHash,
       form: DraftStore.encodeForm(refName, form),
       ...OpenedForm.draftedIn(opened, form),
     });

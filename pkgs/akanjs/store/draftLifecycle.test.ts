@@ -10,11 +10,13 @@ import { MemoryStorage, setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
 import { StoreRegistry } from "./storeRegistry";
 
+let refs = 0;
 const NoteInput = via((f) => ({
   title: f(String),
   memo: f(String).optional(),
   count: f(Int, { default: 0 }),
   token: f.secret(String).optional(),
+  ref: f(String, { default: () => `ref-${(refs += 1)}` }),
 }));
 const NoteObject = via(NoteInput, () => ({}));
 const NoteLight = via(NoteObject, ["title"] as const, () => ({}));
@@ -73,6 +75,7 @@ const makeInstance = (signal = makeSignal()) => {
     get: () => Record<string, any>;
     do: Record<string, (...args: any[]) => any>;
     flushDrafts: () => void;
+    hasChangedForm: () => boolean;
   };
 };
 
@@ -129,6 +132,89 @@ describe("form draft lifecycle", () => {
     await settle();
     expect(second.get().draftNoteForm.title).toBe("half typed");
     expect(second.get().draftNoteFormDraft.appliedAt).toBeInstanceOf(Date);
+  });
+
+  describe("of a model with a default that each new form asks anew", () => {
+    const open = (instance: ReturnType<typeof makeInstance>) =>
+      instance.do.newDraftNote({}, { draftScope: "new:scope-a" });
+    const type = async (instance: ReturnType<typeof makeInstance>, title: string) => {
+      instance.do.setTitleOnDraftNote(title);
+      instance.flushDrafts();
+      await settle();
+    };
+    const formOf = (instance: ReturnType<typeof makeInstance>) => instance.get().draftNoteForm;
+
+    test("takes no blank form for a changed one", async () => {
+      const instance = makeInstance();
+      const seen = new Set<string>();
+      const send = async () => {
+        instance.do.newDraftNote({ title: "sent" }, { draftScope: "new:scope-b" });
+        await instance.do.createDraftNoteInForm();
+        expect(formOf(instance).title).toBe("");
+      };
+      const blanks = [open, open, () => instance.do.resetDraftNote(), open, send];
+      for (const begin of blanks) {
+        await begin(instance);
+        await settle();
+        instance.flushDrafts();
+        await settle();
+        expect([instance.hasChangedForm(), draftCount(), seen.has(formOf(instance).ref)]).toEqual([false, 0, false]);
+        seen.add(formOf(instance).ref);
+      }
+    });
+
+    test("brings a draft back whole, and drops it once that is cleared again", async () => {
+      const instance = makeInstance();
+      open(instance);
+      const { ref } = formOf(instance);
+      await type(instance, "half typed");
+      for (const title of ["typed on", ""]) {
+        open(instance);
+        expect(formOf(instance).ref).not.toBe(ref);
+        await settle();
+        expect(formOf(instance)).toMatchObject({ ref, title: expect.stringMatching(/typed/) });
+        await type(instance, title);
+        expect(draftCount()).toBe(title ? 1 : 0);
+      }
+    });
+
+    test("drops it as well after a save of it failed", async () => {
+      const signal = makeSignal();
+      const instance = makeInstance(signal);
+      open(instance);
+      await type(instance, "half typed");
+      open(instance);
+      await settle();
+      signal.calls.createDraftNote.mockImplementationOnce(async () => {
+        throw new RangeError("not today");
+      });
+      await expect(instance.do.createDraftNoteInForm()).rejects.toThrow("not today");
+      await settle();
+      expect(draftCount()).toBe(1);
+      open(instance);
+      await settle();
+      expect(formOf(instance).title).toBe("half typed");
+      await type(instance, "");
+      expect(draftCount()).toBe(0);
+    });
+
+    test("measures what is typed after a discard by the form on screen", async () => {
+      const instance = makeInstance();
+      open(instance);
+      await type(instance, "half typed");
+      open(instance);
+      const { ref } = formOf(instance);
+      await settle();
+      await instance.do.discardDraftNoteFormDraft();
+      await settle();
+      expect(formOf(instance)).toMatchObject({ ref, title: "" });
+      await type(instance, "typed anew");
+      open(instance);
+      await settle();
+      expect(formOf(instance)).toMatchObject({ ref, title: "typed anew" });
+      await type(instance, "");
+      expect(draftCount()).toBe(0);
+    });
   });
 
   test("does not restore into a different scope", async () => {

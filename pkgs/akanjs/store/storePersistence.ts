@@ -1,6 +1,7 @@
 import { Logger } from "akanjs/common";
 import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
+import { isUntyped } from "./formDrafts";
 import { OpenedForm } from "./openedForm";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
@@ -175,7 +176,7 @@ export class StorePersistence {
     try {
       const hash = DraftStore.formHash(refName, form);
       // Back at the opened value: a leftover record would offer to restore what is already on screen.
-      if (hash === draft.baseHash) {
+      if (isUntyped(draft, hash)) {
         await DraftStore.remove(draft.key);
         return;
       }
@@ -183,6 +184,7 @@ export class StorePersistence {
         v: 1,
         savedAt: new Date().toISOString(),
         baseUpdatedAt: draft.baseUpdatedAt,
+        baseHash: draft.draftedHash ?? draft.baseHash,
         form: DraftStore.encodeForm(refName, form),
         ...OpenedForm.draftedIn(this.openedForms.get(formKey), form),
       });

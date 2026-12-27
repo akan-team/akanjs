@@ -506,8 +506,8 @@ export default page()
       {
         field: l.trans({ en: "Any other `default`", ko: "그 밖의 `default`" }),
         value: l.trans({
-          en: "That value itself, shared by every object built from it.",
-          ko: "그 값 자체입니다. 이 값으로 만든 객체가 모두 같은 값을 나눠 씁니다.",
+          en: "That value. `Model.getDefault()` returns its own copy of a plain object or an embedded scalar.",
+          ko: "그 값입니다. `Model.getDefault()`는 일반 객체와 넣어 둔 scalar를 매번 복사해서 돌려줍니다.",
         }),
       },
       {
@@ -1482,19 +1482,19 @@ test("a new banner starts active", () => {
                   en: (
                     <span>
                       <strong>
-                        <code>Model.getDefault()</code> is built once.
+                        <code>Model.getDefault()</code> returns a new object each time.
                       </strong>{" "}
-                      The first call builds the object and later calls return a shallow copy, so a{" "}
-                      <code>{"() => dayjs()"}</code> default keeps its first value there.
+                      It runs every <code>default</code> function again and makes its own arrays, plain objects and
+                      embedded scalars, so changing one result leaves the next alone.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>Model.getDefault()</code>는 한 번만 만듭니다.
+                        <code>Model.getDefault()</code>는 부를 때마다 새 객체를 돌려줍니다.
                       </strong>{" "}
-                      첫 호출에서 객체를 만들고 이후에는 얕은 복사본을 돌려줍니다. 그래서 여기서는{" "}
-                      <code>{"() => dayjs()"}</code> default도 첫 값 그대로입니다.
+                      <code>default</code> 함수를 모두 다시 실행하고 배열, 일반 객체, 넣어 둔 scalar도 새로 만듭니다.
+                      그래서 결과 하나를 바꿔도 다음 결과는 그대로입니다.
                     </span>
                   ),
                 })}
@@ -1503,15 +1503,15 @@ test("a new banner starts active", () => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The field map runs every function again.</strong>{" "}
-                      <code>getDefault(Model[FIELD_META])</code> calls each <code>default</code> function on every call.
+                      <strong>The field map shares a literal.</strong> <code>getDefault(Model[FIELD_META])</code> runs
+                      the functions again too, but hands out a <code>default</code> object as it was declared.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>field map으로 부르면 함수를 매번 다시 실행합니다.</strong>{" "}
-                      <code>getDefault(Model[FIELD_META])</code>는 호출할 때마다 <code>default</code> 함수를 모두
-                      실행합니다.
+                      <strong>field map으로 부르면 선언한 객체를 나눠 씁니다.</strong>{" "}
+                      <code>getDefault(Model[FIELD_META])</code>도 함수는 매번 다시 실행하지만, <code>default</code>로
+                      적은 객체는 복사하지 않고 그대로 줍니다.
                     </span>
                   ),
                 })}

@@ -611,8 +611,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "default<Model><Suffix>: DefaultOf<Full>",
         desc: l.trans({
-          en: "Starting values for a new form opened from this slice.",
-          ko: "이 slice에서 여는 새 폼의 시작 값입니다.",
+          en: "Starting values for a new form opened from this slice. A field you gave none runs its `default` function anew.",
+          ko: "이 slice에서 여는 새 폼의 시작 값입니다. 값을 따로 주지 않은 `default` 함수는 폼마다 다시 실행됩니다.",
         }),
       },
       {
@@ -753,8 +753,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
         key: "default",
         type: "Partial<DefaultOf<Input>>",
         desc: l.trans({
-          en: "Starting values `new<Model>` fills a new form with.",
-          ko: "`new<Model>`이 새 폼에 채울 시작 값입니다.",
+          en: "Starting values put in `default<Model>`, which `new<Model>()` with no `sliceName` begins a form with.",
+          ko: "`default<Model>`에 넣는 시작 값입니다. `sliceName` 없이 부른 `new<Model>()`의 폼이 이 값으로 시작합니다.",
         }),
       },
       {
