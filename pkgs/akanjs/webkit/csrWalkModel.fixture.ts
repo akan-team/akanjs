@@ -355,8 +355,19 @@ export class WalkModel {
         ]),
         ...(world.open ? this.#insteadOf(world, act) : []),
         ...(this.#isAsked(world, act) ? [world] : []),
+        ...(this.#mayBeLost(world, act) ? this.#made(world) : []),
       ]),
     );
+  }
+
+  /** Behind a guard that thinks, a `replace` to the page a back takes away is taken for that page's own, asked in vain. */
+  #mayBeLost(world: World, act: OpenAct): boolean {
+    const isLeaving = world.open?.does === "back" || world.open?.does === "browserBack";
+    if (!this.#isGuarded || !isLeaving || !("to" in act)) return false;
+    return this.chainOf(act.to)
+      .slice(1)
+      .map(pathOf)
+      .includes(pathOf(topOf(world)));
   }
 
   /**
