@@ -50,7 +50,7 @@ const show = (visibility: "visible" | "hidden") => {
 type Mounted = ReturnType<CsrFrame["mountFrame"]>;
 
 const stateOf = ({ seen, container }: Mounted) => {
-  const { history, phase, pendingLocation } = seen.latest as CsrContextType;
+  const { history, phase, pendingLocation, transUnit, transUnitRange } = seen.latest as CsrContextType;
   const { locations, idx } = history.current;
   const mains = [...document.querySelectorAll<HTMLElement>("main[data-page]")];
   const isShown = (selector: string) => [...container.querySelectorAll(selector)].some(isSeen);
@@ -62,6 +62,7 @@ const stateOf = ({ seen, container }: Mounted) => {
     pendingId: pendingLocation?.entryId,
     isOnItsWay: !!pendingLocation || !!CsrPendingNavigation.target() || !!globalThis.__AKAN_PENDING_NAVIGATION__?.entry,
     mains,
+    offset: Math.abs(transUnit.get() - transUnitRange[1]),
     shown: mains.filter(isSeen).map((main) => main.textContent ?? ""),
     isLoading: isShown("[data-loading]"),
     isError: isShown('[role="alert"]'),
@@ -256,13 +257,14 @@ export class CsrWalker {
 
   /** What no walk may leave behind, wherever it leads. */
   #faultAtRest(mounted: Mounted, { pages }: Walk): string | null {
-    const { stack, entryId, idx, phase, isOnItsWay, mains, shown, isLoading, isError } = stateOf(mounted);
+    const { stack, entryId, idx, phase, isOnItsWay, mains, offset, shown, isLoading, isError } = stateOf(mounted);
     const top = stack[idx];
     if (phase !== "idle" || isOnItsWay) return `at rest, yet a move is on its way (${phase})`;
     if (isError) return `${top} shows an error`;
     if (shown.length !== 1)
       return isLoading ? `${top} is left loading` : `${top} is blank or doubled: ${shown.join(" ")}`;
     if (shown[0] !== top) return `the page on screen is ${shown[0]}, the stack is on ${top}`;
+    if (offset) return `${top} is ${offset} out of its place`;
     const twice = [...Map.groupBy(mains, (main) => main.dataset.entry)].find(([, of]) => of.length > 1);
     if (twice) return `${twice[1][0].textContent} is mounted twice as one entry`;
     const doubled = pages.find(

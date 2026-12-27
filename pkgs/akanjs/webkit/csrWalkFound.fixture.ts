@@ -702,4 +702,17 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     moves: [{ after: "rest", does: "link", to: "/c", by: "button" }],
   },
+  "a page opened while a back slides the one before it away": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 50, does: "push", to: "/c" },
+    ],
+  },
 };
