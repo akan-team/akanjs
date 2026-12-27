@@ -125,16 +125,37 @@ const actOf = ({ pick, chance }: Dice): WalkAct => {
   return { does };
 };
 
+const askerOf = ({ chance }: Dice, { does }: WalkAct): Pick<WalkAsk, "by"> => {
+  const isMove = does === "push" || does === "replace";
+  if (isMove && chance(0.2)) return { by: "timer" };
+  return (isMove || does === "back" || does === "shallow") && chance(0.4) ? { by: "button" } : {};
+};
+
+const nextOf = ({ pick }: Dice): NonNullable<WalkAsk["and"]> => {
+  const does = pick(["push", "replace", "shallow", "shallow"] as const);
+  const act: WalkNext =
+    does === "shallow" ? { does, query: pick(["", "q=1", "q=2"]) } : { does, to: `/${pick(names)}` };
+  return { ...act, by: pick(["handler", "effect"] as const) };
+};
+
+const moveOf = (dice: Dice, after: WalkMove["after"]): WalkMove => {
+  const act = actOf(dice);
+  const asker = askerOf(dice, act);
+  const isPress = !isPagesOwn({ ...act, ...asker }) && /push|replace|shallow/.test(act.does);
+  return { after, ...act, ...asker, ...(isPress && dice.chance(0.2) ? { and: nextOf(dice) } : {}) };
+};
+
 export const walkOf = (seed: number): Walk => {
   const dice = diceOf(seed);
   const { pick, chance, below } = dice;
   const pages = names.map((name, idx) => pageOf(dice, name, names.slice(idx + 1)));
   const moves = Array.from({ length: 1 + below(7) }, (): WalkMove => {
     const after = chance(0.35) ? "rest" : pick([0, 1, 10, 16, 30, 60, 100, 200, 340, 380, 450, 700]);
-    return { after, ...actOf(dice) };
+    return moveOf(dice, after);
   });
   const launch: WalkMove[] = chance(0.1) ? [{ after: pick([0, 20, 100]), does: "launch", to: `/${pick(names)}` }] : [];
-  return { opensOn: `/${pick(names)}`, pages, moves: [...launch, ...moves] };
+  const asked = chance(0.12) ? { asksMs: pick(waits) } : {};
+  return { opensOn: `/${pick(names)}`, pages, moves: [...launch, ...moves], ...asked };
 };
 
 const omit = <Item extends object, Key extends keyof Item>(item: Item, key: Key) =>

@@ -1,6 +1,10 @@
 import { isPagesOwn, pathOf, type Walk, type WalkAct, type WalkAsk, type WalkPage } from "./csrWalkPlan.fixture";
 
-const strict = process.env.W_STRICT === "1";
+/**
+ * Whether a move a page makes by itself may take the place of a press, or be made in the moment of one, as it may today.
+ * An address it writes may not. With `false` the walks show each way it does.
+ */
+const mayOvertake: boolean = true;
 
 /** `under` names the pages of a link whose place the act has taken; `isOwn` tells a move the page on screen made. */
 type OpenAct = Exclude<WalkAct, { does: "switch" }> & { under?: string[]; isOwn?: true };
@@ -132,7 +136,7 @@ export class WalkModel {
 
   /** What a page sends the visitor to by its own `replace`, before what was pressed or in its place: a page under too. */
   #leavesInstead(world: World): string[] {
-    if (strict) return [];
+    if (!mayOvertake) return [];
     const inStack = world.entries.slice(0, world.at + 1).map(pathOf);
     const leaving = [...inStack.filter((path) => this.#held.has(path)), ...this.#left];
     return leaving.flatMap((each) => this.#pages.get(each)?.sends?.to ?? []);
@@ -240,7 +244,7 @@ export class WalkModel {
     this.#become(
       this.#worlds.flatMap((world) => {
         const { open } = world;
-        const isOver = !open || open.isOwn || inPress || !strict;
+        const isOver = !open || open.isOwn || inPress || mayOvertake;
         const over = this.#made(world).map((made) => ({ ...made, open: own }));
         if (!open) return over;
         const under = [world, ...this.#makes({ ...world, open: null }, own).map((made) => ({ ...made, open }))];
