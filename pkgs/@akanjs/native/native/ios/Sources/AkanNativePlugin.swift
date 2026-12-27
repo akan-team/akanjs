@@ -186,9 +186,15 @@ enum AkanNativePresent {
         }
         if top.isBeingDismissed, let below = top.presentingViewController { top = below }
         top.present(controller, animated: true, completion: completion)
-        DispatchQueue.main.asyncAfter(deadline: .now() + patience) {
+        watch(controller, until: .now() + patience, otherwise)
+    }
+
+    private static func watch(_ controller: UIViewController, until end: DispatchTime, _ otherwise: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: min(end, .now() + 0.05)) {
             MainActor.assumeIsolated {
-                if controller.presentingViewController == nil { otherwise() } // refused ("Attempt to present …")
+                if controller.presentingViewController != nil { return }
+                if .now() < end { return watch(controller, until: end, otherwise) }
+                otherwise() // refused ("Attempt to present …")
             }
         }
     }
@@ -228,9 +234,9 @@ final class AkanNativePluginContext {
 
     /// Presents `controller` over the app (AkanNativePresent): waits out a running transition, and runs
     /// `otherwise` instead when nothing can present or UIKit refused, so the call can be answered. UIKit presents a
-    /// controller that another process draws (CNContactPickerViewController) only once that process answers, seconds
-    /// later on a cold start: give those `patience`. `otherwise` then also runs for one the user has closed by then.
-    func present(_ controller: UIViewController, patience: TimeInterval = 0, completion: (@MainActor () -> Void)? = nil,
+    /// controller that another process draws (contacts, photos, files, the share sheet) only once that process answers:
+    /// up to 1.5 s on iOS 26, longer on a cold start. After `patience` it counts as refused.
+    func present(_ controller: UIViewController, patience: TimeInterval = 10, completion: (@MainActor () -> Void)? = nil,
                  otherwise: @escaping @MainActor () -> Void)
     {
         AkanNativePresent.present(controller, over: viewController, patience: patience, completion: completion, otherwise: otherwise)
