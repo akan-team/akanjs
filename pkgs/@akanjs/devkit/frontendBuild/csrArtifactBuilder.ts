@@ -206,7 +206,7 @@ void bootCsr(pages${bootOptions ? `, ${bootOptions}` : ""});
     <meta charset="utf-8" />
     <title>${this.#app.name}</title>
     <base href="/" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />${this.#isSplit ? `\n    ${CsrChunks.nonceMeta}` : ""}
+    <meta name="viewport" content="width=device-width, initial-scale=1" />${this.#isSplit ? `\n    ${CsrChunks.nonceMeta}\n    ${CsrChunks.goneScript}` : ""}
   </head>
   <body>
     <div id="root"></div>

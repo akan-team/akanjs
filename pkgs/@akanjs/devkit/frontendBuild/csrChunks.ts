@@ -1,5 +1,5 @@
 import path from "node:path";
-import { CSR_CHUNK_DIR, CSR_NONCE_PLACEHOLDER } from "akanjs/server/csrChunks";
+import { CSR_CHUNK_DIR, CSR_GONE_SCRIPT, CSR_NONCE_PLACEHOLDER } from "akanjs/server/csrChunks";
 import { BundledChunk } from "./bundledChunk";
 import { LateImports } from "./lateImports";
 
@@ -14,6 +14,8 @@ export class CsrChunks {
 
   //? The meta is where `client/lateFiles` of akanjs reads the nonce for the `<link rel="modulepreload">` it adds for an `import()`.
   static readonly nonceMeta = `<meta property="csp-nonce" nonce="${CSR_NONCE_PLACEHOLDER}" />`;
+
+  static readonly goneScript = `<script>${CSR_GONE_SCRIPT}</script>`;
 
   /** Marks every tag of a bundled document that loads a chunk, for the server to put a response's nonce on. */
   static stamp(html: string): string {

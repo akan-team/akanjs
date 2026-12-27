@@ -315,8 +315,9 @@ export interface AkanNativeSettings {
   localNetwork?: AkanNativeConfig["localNetwork"];
   /**
    * The kinds of health data the app may ask to `read` and to `write` (iOS, Android 14 and newer), and the `page`, a
-   * route of this app, that says what it does with them: Android opens it from its permission screens. Brings the
-   * `health` plugin (`akanjs/client/native/health`). A kind the installed app does not name needs a store release.
+   * route of this app that opens without a sign-in, that says what it does with them: Android opens it from its
+   * permission screens. Brings the `health` plugin (`akanjs/client/native/health`). A kind the installed app does not
+   * name needs a store release.
    */
   health?: AkanNativeConfig["health"];
   /**
