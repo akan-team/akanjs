@@ -1,4 +1,5 @@
 import { type History, isRedirectMove, type Location, type RouteOptions } from "akanjs/client";
+import { Logger } from "akanjs/common";
 import { LaidUnder } from "../client/laidUnder";
 import { BrowserEntry } from "./browserEntry";
 import { isSamePath } from "./csrLanding";
@@ -6,6 +7,10 @@ import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { makeWaiting } from "./csrWaiting";
 import { RouteRun } from "./RouteRun";
 import type { CsrRefs } from "./useCsrRefs";
+
+//? Well over the longest slide: a spring never comes back once its page is gone, nor does a native keyboard asked to
+//? hide as the app is suspended.
+const playWaitMs = 1000;
 
 interface LeaveOption {
   history: { readonly current: History };
@@ -55,6 +60,17 @@ export class CsrLeave {
   write(write: () => void): Promise<void> {
     this.#write = write;
     return this.landed;
+  }
+
+  /** Plays `steps` one by one; one that fails or never ends holds up neither the stack nor the next press. */
+  async play(steps: ((() => Promise<void> | undefined) | false)[]) {
+    let isOver = false;
+    const played = async () => {
+      for (const step of steps) if (step && !isOver) await step();
+    };
+    const failed = (error: unknown) => Logger.error(`[csr] the back's animation failed: ${String(error)}`);
+    await Promise.race([played().catch(failed), new Promise((resolve) => setTimeout(resolve, playWaitMs))]);
+    isOver = true;
   }
 
   /** Makes what waited for it. */

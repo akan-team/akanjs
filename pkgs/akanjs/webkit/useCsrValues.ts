@@ -15,7 +15,6 @@ import {
   type RouteOptions,
   type RouterInstance,
   type RouteState,
-  type TransitionType,
 } from "akanjs/client";
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -132,17 +131,21 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     const location = getCurrentLocation();
     const to = history.current.locations[at];
     const leave = CsrLeave.begin(refs, { history, idx, page: location, to, isAhead: true });
-    if (shouldPrepareFrameTransition(href)) await startFrameTransition();
-    if (routeType === "back" && !isUaAnimated) await onBack.current[CsrSlide.motionOf(location)]?.();
-    if (isOvertaken(location)) return leave.end();
-    if (routeType === "back") setHistoryBack({ type: "popBack", location, scrollTop });
-    else setHistoryForward({ type: "popForward", location, scrollTop });
-    settle(routeType === "back" ? getPrevLocation() : location);
-    leave.isAhead = false;
-    window.setTimeout(() => {
+    try {
+      await leave.play([
+        shouldPrepareFrameTransition(href) && startFrameTransition,
+        routeType === "back" && !isUaAnimated && (() => onBack.current[CsrSlide.motionOf(location)]?.()),
+      ]);
+      if (isOvertaken(location)) return;
+      if (routeType === "back") setHistoryBack({ type: "popBack", location, scrollTop });
+      else setHistoryForward({ type: "popForward", location, scrollTop });
+      settle(routeType === "back" ? getPrevLocation() : location);
+      leave.isAhead = false;
+      await new Promise((resolve) => window.setTimeout(resolve, 16));
       if (!BrowserEntry.isOnTop(history.current)) void land(new PopStateEvent("popstate"), true);
+    } finally {
       leave.end();
-    }, 16);
+    }
   };
   return (event: PopStateEvent) => land(event, false);
 };
@@ -192,7 +195,6 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
   const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
-    const playBack = (transition: TransitionType) => onBack.current[transition]?.();
     const forward = (kind: "push" | "replace") => (href: string, options?: RouteOptions) => {
       const scrollToTop = options?.scrollToTop;
       const location = getCurrentLocation();
@@ -292,17 +294,21 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         broadcastSyncNavigation("back", getSyncRouteHref(targetLocation));
         const { idx } = history.current;
         const leave = CsrLeave.begin(refs, { history, idx, page: location, to: targetLocation });
-        if (shouldPrepareFrameTransition()) await startFrameTransition();
-        await playBack(CsrSlide.motionOf(location));
-        //? The browser's own back meanwhile has moved the address already: its popstate moves the stack.
-        const isLeft = history.current.idx !== idx || getCurrentLocation().entryId !== location.entryId;
-        if (!isLeft && BrowserEntry.isOnTop(history.current)) {
+        try {
+          await leave.play([
+            shouldPrepareFrameTransition() && startFrameTransition,
+            () => onBack.current[CsrSlide.motionOf(location)]?.(),
+          ]);
+          //? The browser's own back meanwhile has moved the address already: its popstate moves the stack.
+          const isLeft = history.current.idx !== idx || getCurrentLocation().entryId !== location.entryId;
+          if (isLeft || !BrowserEntry.isOnTop(history.current)) return;
           const scrollTop = pageContentRef.current?.scrollTop ?? 0;
           setHistoryBack({ type: "back", location: getCurrentLocation(), scrollTop, scrollToTop });
           settle(getPrevLocation());
           await csrLocation.back();
+        } finally {
+          leave.end();
         }
-        leave.end();
       },
     };
     window.onpopstate = popstateOf({ refs, nav, navigation });
