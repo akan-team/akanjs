@@ -1,7 +1,7 @@
 {
   "type-perf": {
-    "instantiations": 915160,
-    "types": 306844,
+    "instantiations": 668295,
+    "types": 305524,
     "checkMs": 10440
   },
   "bundle-size": {

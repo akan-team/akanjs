@@ -15,6 +15,7 @@ interface StartedServer {
 
 export class PreviewServer {
   static readonly stopGraceMs = 15_000;
+  static readonly #groupGraceMs = 2_000;
 
   //? Detached so one group signal stops gateway, builder and replicas; never `--kill`, the port may be the user's.
   static async start(app: App, port: number, previewDir: string, keep: boolean): Promise<StartedServer> {
@@ -76,20 +77,23 @@ export class PreviewServer {
       await PreviewServer.#raceTimer(proc.exited, PreviewServer.stopGraceMs, null);
       return;
     }
-    const signal = (name: NodeJS.Signals) => {
-      try {
-        process.kill(-proc.pid, name);
-      } catch {
-        // The group is already gone.
-      }
-    };
-    signal("SIGINT");
-    const exited = await PreviewServer.#raceTimer(
-      proc.exited.then(() => true),
-      PreviewServer.stopGraceMs,
-      false,
-    );
-    if (!exited) signal("SIGKILL");
+    PreviewServer.#signalGroup(proc.pid, "SIGINT");
+    await PreviewServer.#raceTimer(proc.exited, PreviewServer.stopGraceMs, null);
+    //? The server's exit tells nothing of what it started: an app's own process may take longer, or ignore the signal.
+    const deadline = Date.now() + PreviewServer.#groupGraceMs;
+    while (PreviewServer.#signalGroup(proc.pid, 0)) {
+      if (Date.now() > deadline) return void PreviewServer.#signalGroup(proc.pid, "SIGKILL");
+      await Bun.sleep(20);
+    }
+  }
+
+  /** `false` once nothing is left in the group. */
+  static #signalGroup(pid: number, signal: NodeJS.Signals | 0) {
+    try {
+      return process.kill(-pid, signal);
+    } catch {
+      return false;
+    }
   }
 
   //? A cleared timer, not `Bun.sleep`: a pending sleep keeps this process alive after the work it raced has won.
