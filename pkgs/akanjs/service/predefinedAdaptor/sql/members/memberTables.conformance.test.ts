@@ -306,8 +306,25 @@ for (const kind of kinds)
           await connection.execute(earlier);
         }
         const single = { ...rows[3], id: "f".repeat(24), createdAt: 99, _doc: { ...docOf([]), members: "m3" } };
-        await store.importRows([...rows, single]);
-        expect(await store.count({ members: "m3" })).toBe(heldBy(rows, "m3").length);
+        //? That release took a text which is JSON itself for the list in it.
+        const [spelled, changed] = ["d", "e"].map((digit) => ({
+          ...single,
+          id: digit.repeat(24),
+          _doc: { ...docOf([]), members: '["m3","m4"]' },
+        }));
+        await store.importRows([...rows, spelled, changed, single]);
+        expect(await store.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 2);
+
+        const fill = spyOn(SqliteMembers.prototype, "fill").mockImplementation(() => {
+          throw new Error("not yet");
+        });
+        driver = opened[0] = await driver.restart();
+        const early = storeOn(driver);
+        await early.ensure();
+        await early.updateOneByQuery({ id: changed.id }, { members: ["x"] });
+        await early.close();
+        fill.mockRestore();
+        expect(await early.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 1);
 
         for (let start = 0; start < 2; start += 1) {
           driver = opened[0] = await driver.restart();
@@ -318,6 +335,7 @@ for (const kind of kinds)
           expect(await isServed(driver, next)).toBe(true);
           expect(await next.findIds({ members: "m3" })).toEqual([single.id, ...heldBy(rows, "m3")]);
           expect(await next.count({ members: "m3" })).toBe(heldBy(rows, "m3").length + 1);
+          expect(await next.findIds({ members: '["m3","m4"]' })).toEqual([spelled.id]);
         }
         expect(await triggersOf(driver)).toEqual(made);
       });

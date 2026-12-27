@@ -33,6 +33,8 @@ export interface MemberIndex extends MemberSpec {
   /** The side table: it carries a hash of all it is made of, so two declarations never share one. */
   name: string;
   metaKey: string;
+  /** The table is in use, and an earlier release took other elements from the rows it is filled with. */
+  isRefilled?: boolean;
 }
 
 /** What differs between the side tables of the two databases. */
@@ -41,7 +43,7 @@ export interface MemberEngine {
   definition(name: string, spec: MemberSpec): string[];
   /** What the name is a hash of, where that is no longer the definition. */
   signature?(spec: MemberSpec): string[];
-  /** Of the rows of `spec`, those the release `signature` is of left elements out of. */
+  /** Of the rows of `spec`, those the release `signature` is of took other elements from. */
   leftOut?(spec: MemberSpec): MemberSpec;
   /** Whether the table and all that keeps it are there. */
   isWhole(client: AkanSqlClient, name: string, table: string): Promise<boolean>;
@@ -53,6 +55,8 @@ export interface MemberEngine {
   renew?(client: AkanSqlClient, name: string, spec: MemberSpec): Promise<boolean>;
   /** Copies the elements of the rows after one id, up to another. */
   fill(name: string, spec: MemberSpec): string;
+  /** Takes out what the release `signature` is of copied from the same rows. */
+  takeOut?(name: string, spec: MemberSpec): string;
   /** Null where the side table cannot tell which rows hold `value`. */
   holds(value: unknown): (SqlFrag & { isExact: boolean }) | null;
   /** Null where `value` compares with the field in another way than with its key. */

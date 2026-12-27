@@ -18,14 +18,19 @@ export class SqliteMembers implements MemberEngine {
     listOf: (list) => `"_doc" -> ${jsonPathSql(list)}`,
     elements: `CASE substr("_r"."_list", 1, 1) WHEN '[' THEN "_r"."_list" ELSE json_array(json("_r"."_list")) END`,
   };
-  //? Up to 4.0.2, which left a text in the place of the list out: bare, it is no JSON.
+  //? Up to 4.0.2, which left a text in the place of the list out, or took the list in it where the text is JSON itself.
   static readonly #firstReading: ListReading = {
     listOf: (list) => `json_extract(${jsonAt('"_doc"', list)})`,
     elements: `CASE WHEN json_valid("_r"."_list") THEN "_r"."_list" ELSE '[]' END`,
   };
+  /** What that release took in where a row holds no list. */
+  static readonly #firstOfSingles: ListReading = {
+    ...SqliteMembers.#firstReading,
+    listOf: (list) => `CASE WHEN ${SqliteMembers.#isSingle(list)} THEN ${SqliteMembers.#firstReading.listOf(list)} END`,
+  };
 
   definition(name: string, spec: MemberSpec): string[] {
-    return SqliteMembers.#made(name, spec, SqliteMembers.#reading);
+    return SqliteMembers.#made(name, spec, SqliteMembers.#reading, SqliteMembers.#firstOfSingles);
   }
 
   //? A table of 4.0.2 is kept under its name: only a command drops one that no declaration names any more.
@@ -34,16 +39,24 @@ export class SqliteMembers implements MemberEngine {
   }
 
   leftOut(spec: MemberSpec): MemberSpec {
-    const isSingle = `json_type(${jsonAt('"_doc"', spec.list)}) NOT IN ('array', 'null')`;
+    const isSingle = SqliteMembers.#isSingle(spec.list);
     return { ...spec, predicate: spec.predicate ? `(${spec.predicate}) AND ${isSingle}` : isSingle };
   }
 
-  static #made(name: string, spec: MemberSpec, reading: ListReading): string[] {
+  static #isSingle(list: string) {
+    return `json_type(${jsonAt('"_doc"', list)}) NOT IN ('array', 'null')`;
+  }
+
+  /** `earlier`: a reading by which a table that is kept may have been filled, for a removal to take out as well. */
+  static #made(name: string, spec: MemberSpec, reading: ListReading, earlier?: ListReading): string[] {
     const table = quoteIdent(spec.table);
     const side = quoteIdent(name);
     const columns = SqliteMembers.#columns(spec);
     const [before, after] = [SqliteMembers.#row("OLD"), SqliteMembers.#row("NEW")];
     const elements = (source: string) => SqliteMembers.#elements(spec, source, { reading });
+    const removed = earlier
+      ? `${elements(before)} UNION ALL ${SqliteMembers.#elements(spec, before, { reading: earlier })}`
+      : elements(before);
     const keysOf = (source: string) => SqliteMembers.#covered(spec, source, { reading });
     const held = [...spec.lead, ...spec.tail].map(({ column }) => column);
     const added = (rows: string) => `INSERT INTO ${side} (${columns.join(", ")}) ${rows} ON CONFLICT DO NOTHING`;
@@ -56,8 +69,8 @@ export class SqliteMembers implements MemberEngine {
     return [
       `CREATE TABLE ${side} (${columns.map((column) => `${column} NOT NULL`).join(", ")}, PRIMARY KEY (${columns.join(", ")})) WITHOUT ROWID`,
       `CREATE TRIGGER ${quoteIdent(`${name}_ai`)} AFTER INSERT ON ${table} WHEN NEW."removedAt" IS NULL BEGIN ${added(elements(after))}; END`,
-      `CREATE TRIGGER ${quoteIdent(`${name}_au`)} AFTER UPDATE ON ${table} WHEN (${keysOf(before)}) IS NOT (${keysOf(after)}) BEGIN ${dropped(`${elements(before)} EXCEPT ${elements(after)}`)}; ${added(`${elements(after)} EXCEPT ${elements(before)}`)}; END`,
-      `CREATE TRIGGER ${quoteIdent(`${name}_ad`)} AFTER DELETE ON ${table} WHEN OLD."removedAt" IS NULL BEGIN ${dropped(elements(before))}; END`,
+      `CREATE TRIGGER ${quoteIdent(`${name}_au`)} AFTER UPDATE ON ${table} WHEN (${keysOf(before)}) IS NOT (${keysOf(after)}) BEGIN ${dropped(`${removed} EXCEPT ${elements(after)}`)}; ${added(`${elements(after)} EXCEPT ${elements(before)}`)}; END`,
+      `CREATE TRIGGER ${quoteIdent(`${name}_ad`)} AFTER DELETE ON ${table} WHEN OLD."removedAt" IS NULL BEGIN ${dropped(removed)}; END`,
     ];
   }
 
@@ -92,6 +105,13 @@ export class SqliteMembers implements MemberEngine {
   fill(name: string, spec: MemberSpec) {
     const rows = SqliteMembers.#elements(spec, quoteIdent(spec.table), { range: `"id" > ? AND "id" <= ?` });
     return `INSERT INTO ${quoteIdent(name)} (${SqliteMembers.#columns(spec).join(", ")}) ${rows} ON CONFLICT DO NOTHING`;
+  }
+
+  takeOut(name: string, spec: MemberSpec) {
+    const columns = SqliteMembers.#columns(spec).join(", ");
+    const range = `"id" > ? AND "id" <= ?`;
+    const rows = SqliteMembers.#elements(spec, quoteIdent(spec.table), { reading: SqliteMembers.#firstReading, range });
+    return `DELETE FROM ${quoteIdent(name)} WHERE (${columns}) IN (${rows})`;
   }
 
   holds(value: unknown) {
