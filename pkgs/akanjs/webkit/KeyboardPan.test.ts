@@ -1,5 +1,6 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { until } from "../test/until";
 import { KeyboardPan } from "./KeyboardPan";
 
 class FakeVisualViewport extends EventTarget {
@@ -83,11 +84,15 @@ test("a field the keys leave in view, or one in a bar of the frame, moves no pag
   }
 });
 
-test("Chrome's own view of the page is put back too, which a scroll of the document leaves alone", async () => {
+test("Chrome's own view of the page is put back once Chrome is done moving it, and never before", async () => {
   isChrome = true;
   focus("composer");
-  await keysCome(312);
-  expect([viewport.offsetTop, revealed]).toEqual([0, []]);
+  for (const top of [27, 104, 253, 312]) {
+    await keysCome(top);
+    expect(viewport.offsetTop).toBe(top);
+  }
+  await until(() => viewport.offsetTop === 0);
+  expect(revealed).toEqual([]);
 });
 
 test("what Safari leaves moved once the keys are gone is put back too, those of a dialog included", async () => {

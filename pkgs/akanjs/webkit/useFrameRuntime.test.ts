@@ -67,6 +67,23 @@ describe("useFrameRuntime", () => {
     ).toMatchObject({ offset: 0, sticky: false, animationDuration: 420 });
   });
 
+  test("a bar over the keys is at its place at once in Chrome on Android, and glides there in other browsers", async () => {
+    const { resolveKeyboardFrame } = await import("./useFrameRuntime");
+    const frame = { keyboardHeight: 0, bottomSafeArea: 0, visualViewportKeyboardHeight: 0, sticky: true } as const;
+    const own = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+    const durationIn = (userAgent: string) => {
+      Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });
+      return resolveKeyboardFrame({ ...frame, platformProfile: "mobileWeb" }).animationDuration;
+    };
+    try {
+      expect(durationIn("Mozilla/5.0 (Linux; Android 10; K) Chrome/145.0.0.0 Mobile Safari/537.36")).toBe(0);
+      expect(durationIn("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Version/26.0 Safari/604.1")).toBe(90);
+    } finally {
+      if (own) Object.defineProperty(navigator, "userAgent", own);
+      else Reflect.deleteProperty(navigator, "userAgent");
+    }
+  });
+
   test("ends the content at the keyboard on its own timing where the ios shell left the keyboard to the page", async () => {
     const { IOS_KEYBOARD_ANIMATION_EASING, resolveKeyboardFrame, resolveKeyboardLayout } =
       await import("./useFrameRuntime");

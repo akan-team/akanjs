@@ -1,6 +1,7 @@
 const pinchedScale = 1.01;
 //? A resize of the window leaves no room under the visible part, and a phone's own bars far less than this.
 const keysMinHeight = 120;
+const panEndsAfter = 150;
 
 /**
  * A phone's browser brings a field the keys would cover into view: Safari moves the whole document up, and Chrome on
@@ -19,11 +20,19 @@ export class KeyboardPan {
     const viewport = window.visualViewport;
     if (!viewport) return () => undefined;
     let frame = 0;
+    let panEnd: ReturnType<typeof setTimeout> | undefined;
+    const isLeftAlone = () => viewport.scale > pinchedScale || KeyboardPan.#isInOverlay(document.activeElement);
+    const putViewBack = () => {
+      if (viewport.offsetTop <= 0 || isLeftAlone()) return;
+      document.documentElement.scrollIntoView({ block: "start", behavior: "instant" });
+    };
     const putBack = () => {
-      if (viewport.scale > pinchedScale || KeyboardPan.#isInOverlay(document.activeElement)) return;
-      //? Chrome's `scrollTo` moves the document alone, and it is only its view of the document that Chrome has moved.
-      if (window.scrollY > 0) window.scrollTo(0, 0);
-      else if (viewport.offsetTop > 0) document.documentElement.scrollIntoView({ block: "start", behavior: "instant" });
+      if (isLeftAlone()) return;
+      if (viewport.offsetTop > 0 || window.scrollY > 0) window.scrollTo(0, 0);
+      //? Chrome's `scrollTo` leaves its view alone. Put back while Chrome still moves it, the view stays on the screen
+      //? where it was stopped, and the page is told that it is back.
+      clearTimeout(panEnd);
+      panEnd = setTimeout(putViewBack, panEndsAfter);
     };
     const onResize = () => {
       putBack();
@@ -38,6 +47,7 @@ export class KeyboardPan {
     viewport.addEventListener("scroll", putBack);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(panEnd);
       viewport.removeEventListener("resize", onResize);
       viewport.removeEventListener("scroll", putBack);
     };

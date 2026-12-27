@@ -1,4 +1,5 @@
 import { isComposingKey } from "./composingKey";
+import { isAndroidBrowser } from "./isAndroidBrowser";
 
 interface OpenSurface {
   close: () => void;
@@ -13,7 +14,7 @@ interface BackWatcher {
 const createBackWatcher = () => {
   const { CloseWatcher } = globalThis as { CloseWatcher?: new () => BackWatcher };
   //? On a desktop the watcher hears Escape and never Back, and it would hear the Escape an input method spends.
-  return CloseWatcher && /Android/.test(navigator.userAgent) ? new CloseWatcher() : null;
+  return CloseWatcher && isAndroidBrowser() ? new CloseWatcher() : null;
 };
 
 /**
