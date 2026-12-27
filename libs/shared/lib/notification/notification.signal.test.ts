@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as notificationSpec from "@libs/shared/lib/notification/notification.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { PushAnswerTicket } from "@libs/shared/srvkit";
+import { PushAnswerTicket, PushPictureTicket } from "@libs/shared/srvkit";
 import { jwtSign } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
@@ -432,6 +432,140 @@ describe("Notification Signal", () => {
    * The recipient gate, read without a push adaptor: with no APNs or firebase credentials a send is a no-op,
    * which would prove nothing about who it would have reached.
    */
+  describe("Pictures", () => {
+    const png = Uint8Array.fromBase64(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    );
+    let notificationService: NotificationService;
+    let mina: userSpec.UserAgent;
+    beforeAll(async () => {
+      notificationService = getLiveService<NotificationService>("notification");
+      mina = await userSpec.getUserAgentWithPassword();
+      const device = { provider: "fcm", platform: "android", token: "pictured", deviceId: "pictured" } as const;
+      await mina.fetch.addNotiDeviceTokenOfSelf({ ...device, updatedAt: dayjs() });
+    });
+    const store = async (filename: string, mimetype: string) =>
+      await notificationService.privFileService.addPrivFileFromStream(
+        new Blob([png]).stream(),
+        { filename, mimetype, encoding: "7bit" },
+        "chat",
+      );
+    const messageOf = async (payload: object) => {
+      const sendEach = spyOn(notificationService.pushNotificationServer, "sendEach");
+      await notificationService.push([mina.user.id], { title: "Ann", level: "notice", ...payload });
+      const [message] = sendEach.mock.calls.map(([, each]) => each);
+      sendEach.mockRestore();
+      return message;
+    };
+    const ask = async (address: string) =>
+      await globalThis.fetch(new URL(address, `http://localhost:${process.env.PORT}`));
+    const route = `${getApiPrefix()}/notification/pushPicture`;
+    const secondsLeft = (address = "") => {
+      const [, body = ""] = address.split("/").at(-1)?.split(".") ?? [];
+      const { exp } = JSON.parse(Buffer.from(body, "base64url").toString()) as { exp: number };
+      return exp - Date.now() / 1000;
+    };
+
+    it("shows a private picture at the address the push brings, to anybody who holds it", async () => {
+      const photo = await store("lunch.png", "image/png");
+      for (const image of [photo, photo.id]) {
+        const { imageUrl = "" } = (await messageOf({ image })) ?? {};
+        expect(imageUrl).toStartWith(`${route}/`);
+        const shown = await ask(imageUrl);
+        expect(shown.status).toBe(200);
+        expect(shown.headers.get("content-type")).toBe("image/png");
+        expect(shown.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(shown.headers.get("cache-control")).toBe("private, no-store");
+        expect(await shown.bytes()).toEqual(png);
+      }
+    });
+
+    it("refuses an address that is over, made up, or signed for something else", async () => {
+      const photo = await store("lunch.png", "image/png");
+      const { jwtSecret } = notificationService;
+      const hour = dayjs().add(1, "hour");
+      const good = await PushPictureTicket.sign(photo.id, jwtSecret, hour);
+      expect((await ask(`${route}/${good}`)).status).toBe(200);
+      const answer = { pushId: "p1", userId: photo.id, sessionId: "s1", buttons: "chat", data: {} };
+      const [head = "", , seal = ""] = good.split(".");
+      const other = Buffer.from(JSON.stringify({ sub: photo.id, exp: hour.unix() + 60 })).toString("base64url");
+      for (const ticket of [
+        "ticket",
+        photo.id,
+        await PushPictureTicket.sign(photo.id, jwtSecret, dayjs().subtract(1, "second")),
+        await PushPictureTicket.sign(photo.id, "another secret", hour),
+        await jwtSign({ sub: photo.id }, jwtSecret, { expiresAt: hour }),
+        (await PushAnswerTicket.sign(answer, jwtSecret)) ?? "",
+        `${head}.${other}.${seal}`,
+        await PushPictureTicket.sign("000000000000000000000000", jwtSecret, hour),
+      ])
+        expect((await ask(`${route}/${ticket}`)).status).toBe(404);
+      expect(await notificationService.isAnswerable(good)).toBe(false);
+    });
+
+    it("ends the address with the push, or after a day, and never after seven", async () => {
+      const image = await store("lunch.png", "image/png");
+      const leftOf = async (payload: object = {}) => secondsLeft((await messageOf({ image, ...payload }))?.imageUrl);
+      const [minute, day] = [60, 24 * 60 * 60];
+      for (const [left, wanted] of [
+        [await leftOf(), day],
+        [await leftOf({ expireAt: dayjs().add(10, "minute").toDate() }), 10 * minute],
+        [await leftOf({ expireAt: dayjs().add(30, "day").toDate() }), 7 * day],
+        [await leftOf({ expireAt: dayjs().subtract(1, "day").toDate() }), minute],
+      ] as const)
+        expect(Math.abs(left - wanted)).toBeLessThan(5);
+    });
+
+    it("takes the storage's own signed address where it signs one short enough for a push", async () => {
+      const photo = await store("lunch.png", "image/png");
+      const presign = spyOn(notificationService.privFileService.privStorageApi, "presignDownload");
+      presign.mockImplementation((path, seconds) => `https://bucket.example/${path}?for=${seconds}`);
+      const message = await messageOf({ image: photo, expireAt: dayjs().add(1, "hour").toDate() });
+      presign.mockImplementation((path) => `https://bucket.example/${path}?token=${"t".repeat(1_500)}`);
+      const short = (await messageOf({ image: photo }))?.imageUrl ?? "";
+      presign.mockRestore();
+      expect(short).toStartWith(`${route}/`);
+      expect((await ask(short)).status).toBe(200);
+      expect(message?.imageUrl).toMatch(
+        /^https:\/\/bucket\.example\/private\/chat\/default\/\w+\.png\?for=(3600|3599)$/,
+      );
+    });
+
+    it("sends the push without a picture that is none, or is not there", async () => {
+      for (const image of [
+        await store("page.svg", "image/svg+xml"),
+        await store("page.png", "text/html"),
+        "000000000000000000000000",
+      ]) {
+        const message = await messageOf({ image, imageUrl: "https://example.com/other.png" });
+        expect(message?.title).toBe("Ann");
+        expect(message?.imageUrl).toBeUndefined();
+      }
+      const markup = await PushPictureTicket.sign(
+        (await store("page.svg", "image/svg+xml")).id,
+        notificationService.jwtSecret,
+        dayjs().add(1, "hour"),
+      );
+      expect((await ask(`${route}/${markup}`)).status).toBe(404);
+    });
+
+    it("shows nothing any more once the file is gone", async () => {
+      const photo = await store("lunch.png", "image/png");
+      const { imageUrl = "" } = (await messageOf({ image: photo })) ?? {};
+      await notificationService.privFileService.deletePrivFile(photo.id);
+      expect((await ask(imageUrl)).status).toBe(404);
+    });
+
+    it("hands group, sound and a public picture on as they are", async () => {
+      const imageUrl = "https://example.com/a.png";
+      expect(await messageOf({ imageUrl, group: "chat-1", sound: "ding" })).toMatchObject({
+        imageUrl,
+        group: "chat-1",
+        sound: "ding",
+      });
+    });
+  });
+
   describe("Recipient Gate", () => {
     const { notiInfoOf } = notificationSpec;
 

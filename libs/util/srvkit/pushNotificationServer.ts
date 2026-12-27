@@ -22,7 +22,9 @@ export type { PushNotificationMessage, PushNotificationSender, PushSenderKind, P
 // Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
 const titleMaxChars = 100;
-const payloadMaxBytes = 4_096;
+//? Apple and Google take 4 KB, and Google's own names for the fields are a few letters longer than the ones measured here.
+const payloadMaxBytes = 4_096 - 32;
+const bodyMinBytes = 1_024;
 
 const webTtlSec = 86_400;
 const reasonMaxChars = 200;
@@ -165,7 +167,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    * conversation replace the first instead of stacking.
    */
   static #wholeFcmPayloadOf(message: PushNotificationMessage, { origin = null, webIcon, webBadge }: FcmPayloadOption) {
-    const { title, body, imageUrl, url, tag, badge, conversationTitle, sender, data, expireAt } =
+    const { title, body, imageUrl, url, tag, sound, badge, conversationTitle, sender, data, expireAt } =
       PushNotificationServer.resolveMessage(message, origin);
     const subtitle = ApnsClient.secondLineOf(message);
     const leftMs = expireAt && Math.max(1_000, expireAt.getTime() - Date.now());
@@ -201,6 +203,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
           defaultLightSettings: true,
           imageUrl: androidImageUrl,
           tag,
+          ...(sound ? { channelId: `akan.sound.${sound}` } : {}),
         },
       },
       fcmOptions: {},
@@ -225,11 +228,15 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
 
   //? A letter is at most four bytes and FCM's payload holds the body up to four times, so no step takes more of it than it
   //? must.
-  static #fitted(message: PushNotificationMessage, payloadOf: (message: PushNotificationMessage) => object) {
+  static #fitted(whole: PushNotificationMessage, payloadOf: (message: PushNotificationMessage) => object) {
+    const bytesOf = (each: PushNotificationMessage) => Buffer.byteLength(JSON.stringify(payloadOf(each)));
+    //? The address stands in FCM's payload three times, and a storage may sign one of 1,500 letters: the text goes first.
+    const isCrowded = !!whole.imageUrl && bytesOf({ ...whole, body: "" }) > payloadMaxBytes - bodyMinBytes;
+    const message = isCrowded ? { ...whole, imageUrl: undefined } : whole;
     let { body } = message;
     for (;;) {
       const fitted = { ...message, body };
-      const excess = Buffer.byteLength(JSON.stringify(payloadOf(fitted))) - payloadMaxBytes;
+      const excess = bytesOf(fitted) - payloadMaxBytes;
       const bodyChars = [...body].length;
       if (excess <= 0 || bodyChars <= 1) return fitted;
       body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 16)));
@@ -252,19 +259,20 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     return payloadOf(PushNotificationServer.#fitted(message, payloadOf));
   }
 
-  //? Google draws no buttons, so the app draws this one out of `data` alone, or the browser's worker, which has long
-  //? drawn a push of `title` and `body` there. An older app shows nothing for one, so `sendEach` sends it none.
+  //? Google draws neither buttons nor a group, so the app draws this one out of `data` alone, or the browser's worker, which
+  //? has long drawn a push of `title` and `body` there. An older app shows nothing for one, so `sendEach` sends it none.
   static buildDrawnFcmPayload(
-    message: PushNotificationMessage & { buttons: string },
+    message: PushNotificationMessage,
     { isBrowser, tickets, ...options }: FcmPayloadOption & { isBrowser: boolean; tickets?: Map<string, string> },
   ): FcmPayload {
     const payloadOf = (each: PushNotificationMessage): FcmPayload => {
       const whole = PushNotificationServer.#wholeFcmPayloadOf(each, options);
-      const { buttons } = message;
+      const { buttons, group } = message;
       const { title, body, imageUrl: image } = whole.notification;
       if (!isBrowser) {
         const { ttl, notification } = whole.android;
-        const drawn = JSON.stringify({ title, body, image, tag: notification.tag, buttons });
+        const { tag, channelId: channel } = notification;
+        const drawn = JSON.stringify({ title, body, image, tag, channel, group, buttons });
         return { data: { ...whole.data, "akan.push": drawn }, android: { priority: "high" as const, ttl } };
       }
       const { notification, headers, data = whole.data } = whole.webpush;
@@ -275,7 +283,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
         ...(notification.tag ? { tag: notification.tag } : {}),
         title,
         body,
-        buttons,
+        ...(buttons ? { buttons } : {}),
       };
       const own = Object.entries(data ?? {}).filter(([key]) => !PushNotificationServer.#drawnKeys.has(key));
       return { data: { ...Object.fromEntries(own), ...drawn }, webpush: { headers } };
@@ -310,6 +318,12 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     return { ...message, ...cut };
   }
 
+  //? Apple's phones and the browsers group by themselves, or not at all, and never name `group`.
+  static #drawnBy({ platform, draws }: PushTarget, buttons?: string, group?: string) {
+    if (buttons && draws?.includes(`buttons:${buttons}`)) return platform === "web" ? "browser" : "app";
+    return group && draws?.includes("group") ? "group" : "system";
+  }
+
   /**
    * One send per device, batched, each through its token's provider. Never throws: a notification is best
    * effort, and the caller's own work must not fail because a push did. The returned `invalidTokens` are the
@@ -317,19 +331,19 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    */
   async sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
     const { buttons, ...plain } = PushNotificationServer.clipped(fullMessage);
-    if (!buttons) return await this.#sendMessage(targets, plain);
-    const drawing = targets.filter(({ draws }) => draws?.includes(`buttons:${buttons}`));
-    const tickets = new Map(drawing.flatMap(({ token, ticket }) => (ticket ? [[token, ticket] as const] : [])));
-    const drawnOn = async (isBrowser: boolean) => {
-      const some = drawing.filter(({ platform }) => (platform === "web") === isBrowser);
-      const drawn = { ...plain, buttons };
-      return await this.#sendMessage(some, drawn, {
-        tickets,
-        fcmPayloadOf: (look) => PushNotificationServer.buildDrawnFcmPayload(drawn, { ...look, isBrowser, tickets }),
-      });
-    };
-    const others = targets.filter((target) => !drawing.includes(target));
-    const results = await Promise.all([this.#sendMessage(others, plain), drawnOn(true), drawnOn(false)]);
+    const parts = Map.groupBy(targets, (target) => PushNotificationServer.#drawnBy(target, buttons, plain.group));
+    const results = await Promise.all(
+      [...parts].map(async ([drawer, some]) => {
+        if (drawer === "system") return await this.#sendMessage(some, plain);
+        const [drawn, answering] = drawer === "group" ? [plain, []] : [{ ...plain, buttons }, some];
+        const tickets = new Map(answering.flatMap(({ token, ticket }) => (ticket ? [[token, ticket] as const] : [])));
+        const drawing = { isBrowser: drawer === "browser", tickets };
+        return await this.#sendMessage(some, drawn, {
+          tickets,
+          fcmPayloadOf: (look) => PushNotificationServer.buildDrawnFcmPayload(drawn, { ...look, ...drawing }),
+        });
+      }),
+    );
     return {
       successCount: results.reduce((sum, { successCount }) => sum + successCount, 0),
       failureCount: results.reduce((sum, { failureCount }) => sum + failureCount, 0),

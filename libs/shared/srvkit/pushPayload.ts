@@ -18,7 +18,17 @@ export interface PushPayload {
   webUrl?: string; // the whole address for a browser, where `url` alone does not say which site
   // Collapse key — a second notification about the same conversation replaces the first instead of stacking.
   tag?: string;
+  /**
+   * A picture this server stores, a `File` or `PrivFile` or its id. A private one is shown at an address signed for it,
+   * which ends with `expireAt`, or after a day: whoever holds the address sees the picture until then.
+   */
+  image?: string | { id: string };
+  // A picture anybody may see, by address; `image` comes before it.
   imageUrl?: string;
+  // Pushes of one group stand together in the tray. Where it is unset, an iPhone groups by `tag`.
+  group?: string;
+  // One of the app's `native.sounds`, by its file's name without `.wav`. An app without it plays the usual sound.
+  sound?: string;
   badge?: number;
   // A device out of reach until then hears nothing of it.
   expireAt?: Date;
