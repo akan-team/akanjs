@@ -221,7 +221,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, location, places, recording, schedule, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, bluetooth, location, places, recording, schedule, transfers.`,
     );
   });
 
@@ -315,6 +315,29 @@ describe("NativeConfig.build", () => {
       });
     expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
     expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "bluetooth" stands on the permission as well, and brings its handler\'s page with it', () => {
+    const build = (permissions: AkanNativeTarget["permissions"], background?: AkanNativeTarget["background"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+        backgroundHandlers: ["device"],
+      });
+    const { config, warnings } = build(["bluetooth"], ["bluetooth"]);
+    const shipped = ["bluetooth", "account", "bluetooth-background", "background"];
+    expect(config.plugins).toEqual([...BASE_PLUGINS, ...shipped]);
+    expect(warnings).toEqual([]);
+    expect(() => build([], ["bluetooth"])).toThrow(
+      'native.background "bluetooth" needs native.permissions: ["bluetooth"]',
+    );
+    expect(build(["bluetooth"]).warnings).toEqual([
+      'background.ts has a `device` handler, which nothing calls without `native.background: ["bluetooth"]`',
+    ]);
   });
 
   test('background "recording" brings the audio mode, and the microphone is asked for by name', () => {

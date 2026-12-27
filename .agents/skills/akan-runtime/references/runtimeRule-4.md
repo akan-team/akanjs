@@ -193,7 +193,9 @@ receipt printer goes through `print` first: `sendRaw`, with `native.desktop.prin
 **A Bluetooth LE device is the page's**: `permissions: ["bluetooth"]`, then
 `scanDevices({ services: ["180d"] }, onDevices)` and `connectDevice(id, { reconnect: true })` from
 `akanjs/client/native/bluetooth`, whose `read` and `subscribe` give a `DataView`. A browser has only `pickDevice`, from a
-click; Safari and Firefox have none of it. A preview.
+click; Safari and Firefox have none of it. With `background: ["bluetooth"]` too, `keepDevice(id, { title,
+subscribe })` from `akanjs/client/native/bluetooth-background` stays connected on phones while the app is out of sight:
+`onKeptDevice` hears it on the screen, the `device` handler of `background.ts` otherwise. A preview.
 
 **An NFC tag is the page's**: `permissions: ["nfc"]`, then `nfc.readTag({ message })` and `nfc.writeTag({ records })` from
 `akanjs/client/native/nfc`, on phones and in Chrome on Android. A record is a `url`, a `text`, a `mime` or an `other`, and

@@ -17,6 +17,7 @@ import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
 import type { SortTerms } from "./IndexOrder";
 import { listCondition } from "./listCondition";
+import { ListEquals } from "./ListEquals";
 import { nestedListOf } from "./nestedList";
 import type {
   CompileContext,
@@ -46,6 +47,7 @@ let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => Compil
 
 export class QueryCompiler {
   readonly #lists: BoundList;
+  readonly listEquals: ListEquals;
 
   //? SQLite: a `+` hides a column from its index and takes its affinity as well, so that no "createdAt" equals '5'. A
   //? CAST turns the ISO text of an old row into its year. The subquery changes neither the value nor the affinity.
@@ -64,6 +66,7 @@ export class QueryCompiler {
     private readonly searchIndex: () => SearchIndex | null,
   ) {
     this.#lists = new BoundList(dialect);
+    this.listEquals = new ListEquals(ref, fields);
   }
 
   #leaf(path: string): QueryLeafOps {
@@ -295,6 +298,7 @@ export class QueryCompiler {
     if (isDocumentQueryNode(value) && value.kind === "op") {
       this.#assertNoWholeObject(path, value.value, ctx);
       if (value.op === "eq" || value.op === "ne") this.#assertNoList(path, value.value, field);
+      if (!ctx.writtenLists) this.listEquals.tell(path, value);
       switch (value.op) {
         case "eq":
           return isUnstorable(value.value) ? { sql: NO_ROW, params: [] } : leaf.eq(at, value.value, kind);

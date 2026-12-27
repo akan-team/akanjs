@@ -1,3 +1,4 @@
+import type { KeptDeviceEvent } from "@akanjs/native/plugins/bluetooth-background";
 import type { PlaceEvent } from "@akanjs/native/plugins/places";
 import type { PushMessage } from "@akanjs/native/plugins/push";
 import type { TrackPoint } from "@akanjs/native/plugins/track";
@@ -33,6 +34,11 @@ export interface BackgroundHandlers {
   place?: (event: Omit<PlaceEvent, "late">, run: BackgroundRun) => BackgroundResult;
   /** New points of a `track`, about once a minute while it moves and once at its end. What fails comes again with the next. */
   positions?: (event: { points: TrackPoint[] }, run: BackgroundRun) => BackgroundResult;
+  /**
+   * A device of `keepDevice` came or left, or sent values: all of the last minute at most, or of a few seconds after a
+   * pause. What fails comes again.
+   */
+  device?: (event: KeptDeviceEvent, run: BackgroundRun) => BackgroundResult;
   /** By a name of your own. A phone's system starts the app for them, a desktop runs them while the app does. */
   schedule?: Record<string, BackgroundSchedule>;
 }
@@ -49,8 +55,13 @@ const sources: Record<BackgroundKind, string> = {
   transfer: "transfers",
   positions: "track",
   place: "places",
+  device: "bluetooth-background",
   schedule: "schedule",
 };
+
+/** Bytes cross the bridge as text. */
+const toldDevice = async (event: KeptDeviceEvent) =>
+  (await import("@akanjs/native/plugins/bluetooth-background")).toldDeviceEvent(event);
 
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;
@@ -75,8 +86,8 @@ export const background = /* @__PURE__ */ Object.assign(define, {
   /** Debug builds only: hands the background page an event as the system would, and says what came of it and when. Of a `schedule` handler, its name. */
   run: async <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => {
     const { background: plugin } = await import("@akanjs/native/plugins/background");
-    return await plugin.run(
-      typeof event === "string" ? { kind, name: event } : { kind, data: Object.assign({}, event) },
-    );
+    if (typeof event === "string") return await plugin.run({ kind, name: event });
+    const data = kind === "device" ? await toldDevice(event as KeptDeviceEvent) : event;
+    return await plugin.run({ kind, data: Object.assign({}, data) });
   },
 });

@@ -156,7 +156,7 @@ export class NativeReach {
     //? The build refuses a background name without the permission it goes on with.
     return {
       background: [setup.name],
-      permissions: ["location", "microphone"],
+      permissions: ["bluetooth", "location", "microphone"],
       ios: { infoPlist: { NSLocationAlwaysAndWhenInUseUsageDescription: "The app tells you when you arrive." } },
     } as AkanNativeAppConfig;
   }

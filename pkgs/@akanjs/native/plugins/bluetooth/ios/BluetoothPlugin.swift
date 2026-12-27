@@ -8,9 +8,9 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
 
     private static let usage = "NSBluetoothAlwaysUsageDescription"
     #if targetEnvironment(simulator)
-        private static let hasRadio = false
+        static let hasRadio = false
     #else
-        private static let hasRadio = true
+        static let hasRadio = true
     #endif
     private let events: BluetoothEvents
     private let hub = BluetoothHub<BluetoothSession>()
@@ -172,7 +172,7 @@ final class BluetoothPlugin: NSObject, BluetoothPluginSpec, BluetoothScanner, @p
             guard hub.on, let central else { return reply.reject(BluetoothFailure.off) }
             let known = UUID(uuidString: args.id).flatMap { central.retrievePeripherals(withIdentifiers: [$0]).first }
             guard let peripheral = seen[args.id] ?? known else { return reply.reject(.notFound, "no device with this id was found on this phone") }
-            let session = BluetoothSession(peripheral, central: central, reconnect: args.reconnect, events: events) { [hub] in hub.ended(args.id) }
+            let session = BluetoothSession(peripheral, central: central, reconnect: args.reconnect, onConnection: events.connection, onValues: events.values) { [hub] in hub.ended(args.id) }
             session.connect(reply)
             hub.open(args.id, session)
         }

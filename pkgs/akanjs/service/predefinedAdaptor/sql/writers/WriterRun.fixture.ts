@@ -96,11 +96,8 @@ export class WriterRun {
 
   static #codeOf(error: unknown): string | null {
     if (error instanceof MeantToFail) return "meantToFail";
-    const { code } = error as { code?: unknown };
-    //? Postgres ends one of two transactions that wait for each other, and the error comes through as it is.
-    if (code === "40P01") return "deadlock";
     if (error instanceof Error && error.message === "base.error.changedMeanwhile") return "changedMeanwhile";
-    return AkanError.is(error, "duplicateKey", "documentNotFound") ? error.code : null;
+    return AkanError.is(error, "duplicateKey", "documentNotFound", "databaseConflict") ? error.code : null;
   }
 
   async #do(step: WriterStep, mark: string, landed: Landed): Promise<void> {
