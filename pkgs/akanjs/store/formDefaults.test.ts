@@ -230,9 +230,17 @@ describe("a new form filled from a whole model, as the shell opens one", () => {
 
   test("keeps what `init<Model>` gave where the seed names nothing", async () => {
     const visits = makeVisits();
-    await visits.do.initDefaultVisit({ default: { token: "app", at: dayjs(7000) } });
-    await open(visits, { at: dayjs(5000) });
+    await visits.do.initDefaultVisit({ default: { token: "app", at: dayjs(7000), title: "app", tags: ["app"] } });
+    await open(visits, { at: dayjs(5000), tags: ["seed"] });
     expect(visits.shown()).toEqual([5, "app", asked.serial]);
+    expect(visits.form()).toMatchObject({ title: "app", tags: ["seed"], count: 3 });
+  });
+
+  test("keeps a default the app set from a record, without that record's id", async () => {
+    const visits = makeVisits();
+    visits.set({ defaultDefaultVisit: new VisitFull({ id: VISIT_ID, title: "copied" } as never) });
+    await open(visits, { tags: ["seed"] });
+    expect(visits.form()).toMatchObject({ id: new VisitFull().id, title: "copied", tags: ["seed"] });
   });
 
   test("with `setDefault` begins again with its seed after a save, and asks the rest anew", async () => {

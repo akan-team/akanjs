@@ -95,10 +95,12 @@ describe("a new form opened by Model.New", () => {
     expect((await press()).at.valueOf()).toBe(1000);
   });
 
-  test("keeps a worked-out default the app gave to `init<Model>`", async () => {
-    await act(async () => seedDo().initSeedTestItem({ default: { token: "app", at: day } }));
+  test("begins with what the app gave to `init<Model>`, under what its partial names", async () => {
+    await act(async () => seedDo().initSeedTestItem({ default: { title: "app", day, token: "app", at: day } }));
     const form = await press();
-    expect([form.token, form.at.valueOf()]).toEqual(["app", day.valueOf()]);
+    expect([form.title, form.token]).toEqual(["app", "app"]);
+    expect([form.day.valueOf(), form.at.valueOf()]).toEqual([day.valueOf(), day.valueOf()]);
+    expect(await press({ title: "seeded" })).toMatchObject({ title: "seeded", token: "app" });
   });
 });
 

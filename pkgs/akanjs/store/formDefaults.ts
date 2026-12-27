@@ -7,7 +7,7 @@ type Fields = Record<string, unknown>;
 type Giver = "app" | "seed";
 type Given = ReadonlyMap<string, Giver>;
 
-/** Which worked-out defaults of a `default<Model>` were given; the others are asked anew for each form. */
+/** Which fields of a `default<Model>` were given; the others are the model's own, a function asked anew for each form. */
 export class FormDefaults {
   static readonly #given = new WeakMap<object, Given>();
 
@@ -32,13 +32,16 @@ export class FormDefaults {
     const named = FormDefaults.#namedIn(partial);
     const fields: Fields = { ...held, ...named };
     const given = new Map<string, Giver>();
-    for (const key of workedOutFieldsOf(modelRef[FIELD_META])) {
+    const workedOut = new Set(workedOutFieldsOf(modelRef[FIELD_META]));
+    for (const key of Object.keys(modelRef[FIELD_META])) {
       const giver = FormDefaults.#giverOf(defaultModel, key);
       if (named[key] !== undefined && (!seeded || seeded.includes(key))) given.set(key, seeded ? "seed" : "app");
-      else if (giver === "app" || (giver && !seeded)) {
+      // A default the app set from a record holds its id, with which the form would edit that record.
+      else if (giver && (!seeded || (giver !== "seed" && key !== "id"))) {
         fields[key] = held[key];
         given.set(key, giver);
-      } else if (named[key] === undefined) fields[key] = FormDefaults.#ask(modelRef, key, held[key]);
+      } else if (named[key] === undefined && workedOut.has(key))
+        fields[key] = FormDefaults.#ask(modelRef, key, held[key]);
     }
     return { fields, given };
   }
