@@ -55,7 +55,7 @@ const opened = async () => {
 };
 
 const at = (...pages: string[]) => ({
-  text: pages.at(-1),
+  text: pages.at(-1) ?? "",
   stack: pages.map((page) => `/en/${page}`),
   address: `/en/${pages.at(-1)}`,
 });
