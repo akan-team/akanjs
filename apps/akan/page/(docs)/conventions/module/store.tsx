@@ -753,8 +753,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
         key: "default",
         type: "Partial<DefaultOf<Input>>",
         desc: l.trans({
-          en: "Starting values `new<Model>` fills a new form with.",
-          ko: "`new<Model>`이 새 폼에 채울 시작 값입니다.",
+          en: "Starting values of the slice's new forms, and of one opened with no `sliceName`. An `init` without it clears them.",
+          ko: "이 slice의 새 폼과 `sliceName` 없이 연 새 폼의 시작 값입니다. `default` 없는 `init`이 지웁니다.",
         }),
       },
       {
