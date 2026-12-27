@@ -638,6 +638,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "documents",
+            desc: l.trans({
+              en: "Saves into the person's own files and opens them again. Brought by `incoming.documents`.",
+              ko: "사용자의 원본 파일에 저장하고 다시 엽니다. `incoming.documents`가 가져옵니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "share · contacts · …",
             desc: l.trans({
               en: "The runtime's other plugins, by id, or a plugin folder by its absolute path.",

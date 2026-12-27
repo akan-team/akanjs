@@ -81,6 +81,7 @@
     "./client/native/device": "./client/native/device.ts",
     "./client/native/dialog": "./client/native/dialog.ts",
     "./client/native/dock": "./client/native/dock.ts",
+    "./client/native/documents": "./client/native/documents.ts",
     "./client/native/external-view": "./client/native/external-view.ts",
     "./client/native/file-picker": "./client/native/file-picker.ts",
     "./client/native/filesystem": "./client/native/filesystem.ts",

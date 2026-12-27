@@ -657,10 +657,11 @@ describe("NativeConfig.build", () => {
     expect(config.incoming).toEqual({ share });
     expect(config.plugins).toEqual(expect.arrayContaining(["account", "incoming"]));
     expect(config.plugins).not.toContain("single-instance");
+    expect(config.plugins).not.toContain("documents");
     const documents = [{ name: "Board", mime: "application/vnd.acme.board", extensions: ["board"] }];
     const opens = build({ page: "/incoming", documents });
     expect(opens.incoming).toEqual({ documents });
-    expect(opens.plugins).toContain("single-instance");
+    expect(opens.plugins).toEqual(expect.arrayContaining(["single-instance", "account", "documents", "incoming"]));
     expect(config.appGroup).toBeUndefined();
     expect(build(undefined, "group.com.example").appGroup).toBe("group.com.example");
     expect(build().incoming).toBeUndefined();

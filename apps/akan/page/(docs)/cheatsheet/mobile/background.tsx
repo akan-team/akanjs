@@ -708,15 +708,15 @@ export default background({
                   en: (
                     <span>
                       <strong>The build reads the names and times as they are written,</strong> so write them out. An
-                      update over the air may change them. <code>background.run("schedule", "readAhead")</code> of{" "}
-                      <code>akanjs/client</code> tries one in a debug build, and <code>schedule.list()</code> of{" "}
+                      update over the air may change them. <code>background.run("schedule", "readAhead")</code> tries
+                      one in a debug build, and <code>schedule.list()</code> of{" "}
                       <code>akanjs/client/native/schedule</code> says when each ran last.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>빌드가 이름과 간격을 적힌 그대로 읽습니다.</strong> 변수로 넘기지 말고 직접 적습니다. OTA
-                      업데이트로 바꿀 수 있습니다. 디버그 빌드에서는 <code>akanjs/client</code>의{" "}
+                      업데이트로 바꿀 수 있습니다. 디버그 빌드에서는{" "}
                       <code>background.run("schedule", "readAhead")</code>로 시험하고, 마지막으로 실행된 때는{" "}
                       <code>akanjs/client/native/schedule</code>의 <code>schedule.list()</code>가 알려 줍니다.
                     </span>

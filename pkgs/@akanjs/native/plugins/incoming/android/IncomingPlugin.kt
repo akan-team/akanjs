@@ -4,6 +4,7 @@ import android.content.Intent
 import android.util.Log
 import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.runtime.AkanNativeErrorCode
+import com.akanjs.runtime.AkanNativeKeptFiles
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import com.akanjs.runtime.AkanNativeVoidReply
@@ -99,7 +100,9 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
     private fun fileOf(stored: StoredFile): IncomingFile {
         val path = stored.file.path
         val url = served[path]?.takeIf { context.file(it) != null } ?: context.fileRef(stored.file, stored.mime).url.also { served[path] = it }
-        return IncomingFile(url = url, mime = stored.mime, size = stored.file.length().toDouble(), name = stored.name)
+        val kept = stored.document?.let { (id, version) -> AkanNativeKeptFiles.keeper?.read(id, version) }
+        val document = kept?.let { IncomingReadDocument(id = it.id, name = it.name, writable = it.writable, lasting = it.lasting, version = it.version) }
+        return IncomingFile(url = url, mime = stored.mime, size = stored.file.length().toDouble(), name = stored.name, document = document)
     }
 
     private companion object {

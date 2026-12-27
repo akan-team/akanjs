@@ -86,8 +86,7 @@ export const background = /* @__PURE__ */ Object.assign(define, {
   /** Debug builds only: hands the background page an event as the system would, and says what came of it and when. Of a `schedule` handler, its name. */
   run: async <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => {
     const { background: plugin } = await import("@akanjs/native/plugins/background");
-    if (typeof event === "string") return await plugin.run({ kind, name: event });
-    const data = kind === "device" ? await toldDevice(event as KeptDeviceEvent) : event;
-    return await plugin.run({ kind, data: Object.assign({}, data) });
+    const isDevice = kind === "device" && typeof event === "object";
+    return await plugin.run(kind, isDevice ? await toldDevice(event as KeptDeviceEvent) : (event as string | object));
   },
 });
