@@ -3,22 +3,33 @@ import { Logger, plainFieldsOf } from "akanjs/common";
 import { type ConstantModelRef, ConstantRegistry, HydrationPlan, immerify, workedOutFieldsOf } from "akanjs/constant";
 
 type Fields = Record<string, unknown>;
-/** The app's own default, or the seed of one button or page, which does not reach the form of another. */
-type Giver = "app" | "seed";
+/** `slice`: the `init` of a named slice, until one that gives none. `seed`: one button or page, not for another's. */
+type Giver = "app" | "slice" | "seed";
 type Given = ReadonlyMap<string, Giver>;
 
-/** Which fields of a `default<Model>` were given; the others are the model's own, a function asked anew for each form. */
+/** Which fields of a `default<Model>` were given; the others are the model's own, each function asked anew per form. */
 export class FormDefaults {
   static readonly #given = new WeakMap<object, Given>();
+
+  /** `default<Model>` as the root slice's `init` leaves it. */
+  static ofRoot(modelRef: ConstantModelRef, given: object = {}): object {
+    return FormDefaults.#filled(modelRef, given, FormDefaults.#givenIn(given, "app"));
+  }
+
+  /** `default<Model>` once the `init` of a named slice puts `given` in the place of what one gave before. */
+  static ofSlice(modelRef: ConstantModelRef, defaultModel: object, given: object = {}): object {
+    const held = plainFieldsOf(defaultModel);
+    const givers = [...(FormDefaults.#given.get(defaultModel) ?? FormDefaults.#givenIn(held, "app"))];
+    const kept = givers.filter(([, giver]) => giver !== "slice");
+    const added = FormDefaults.#givenIn(given, "slice");
+    if (!added.size && kept.length === givers.length) return defaultModel;
+    const fields = { ...Object.fromEntries(kept.map(([key]) => [key, held[key]])), ...FormDefaults.#definedIn(given) };
+    return FormDefaults.#filled(modelRef, fields, new Map([...kept, ...added]));
+  }
 
   static note<Model extends object>(defaultModel: Model, given: Given = new Map()): Model {
     FormDefaults.#given.set(defaultModel, given);
     return defaultModel;
-  }
-
-  static givenIn(partial: object): Given {
-    const named = Object.entries(plainFieldsOf(partial)).filter(([, value]) => value !== undefined);
-    return new Map(named.map(([key]) => [key, "app"]));
   }
 
   static copyNote<Model extends object>(from: object, to: Model): Model {
@@ -48,6 +59,19 @@ export class FormDefaults {
 
   static formOf(modelRef: ConstantModelRef, defaultModel: object) {
     return immerify(modelRef, FormDefaults.begin(modelRef, defaultModel).fields);
+  }
+
+  static #filled(modelRef: ConstantModelRef, fields: object, given: Given): object {
+    const defaultModel = new modelRef() as { set: (fields: object) => object };
+    return FormDefaults.note(defaultModel.set(FormDefaults.#definedIn(fields)), given);
+  }
+
+  static #definedIn(partial: object): Fields {
+    return Object.fromEntries(Object.entries(plainFieldsOf(partial)).filter(([, value]) => value !== undefined));
+  }
+
+  static #givenIn(partial: object, giver: Giver): Given {
+    return new Map(Object.keys(FormDefaults.#definedIn(partial)).map((key) => [key, giver]));
   }
 
   //? One without a note was set by the app itself, so all of it counts as given.

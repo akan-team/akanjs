@@ -55,14 +55,18 @@ const makeSignal = () => {
   const signal = stubSignal("defaultVisit", visitConstant, {
     prefix: "defaultVisit",
     endpoint: {},
-    slice: { "": { args: [] } },
+    slice: { "": { args: [] }, InPublic: { args: [] }, InSelf: { args: [] } },
   });
   Object.assign((signal as unknown as { fetch: object }).fetch, {
     createDefaultVisit: async (data: object) => new VisitFull({ ...data, id: VISIT_ID } as never),
     updateDefaultVisit: async (id: string, data: object) => new VisitFull({ ...data, id } as never),
     defaultVisit: async (id: string) => new VisitFull({ id, title: "stored" } as never),
-    defaultVisitList: async () => [],
-    defaultVisitInsight: async () => new VisitInsight({ count: 0 } as never),
+    ...Object.fromEntries(
+      ["", "InPublic", "InSelf"].flatMap((suffix) => [
+        [`defaultVisitList${suffix}`, async () => []],
+        [`defaultVisitInsight${suffix}`, async () => new VisitInsight({ count: 0 } as never)],
+      ]),
+    ),
   });
   return signal as ClientSignal<"defaultVisit">;
 };
@@ -260,5 +264,74 @@ describe("a new form filled from a whole model, as the shell opens one", () => {
     await open(visits, {}, { setDefault: true });
     expect(visits.form().title).toBe("");
     expect(visits.shown()).toEqual([asked.at, "app", asked.serial]);
+  });
+});
+
+describe("a default given to the `init` of a named slice", () => {
+  const inPublic = { sliceName: "defaultVisitInPublic" };
+  /** The title and the count a form begins with, opened under that slice's name or under none. */
+  const begun = async (visits: Visits, option: object = {}) => {
+    await visits.do.newDefaultVisit({}, option);
+    return [visits.form().title, visits.form().count];
+  };
+
+  test("is what a form of that slice begins with, and returns to after a save", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public", token: "app" } });
+    expect(await begun(visits, inPublic)).toEqual(["public", 3]);
+    expect(visits.form().token).toBe("app");
+    await visits.do.setTitleOnDefaultVisit("typed");
+    await visits.do.createDefaultVisitInForm(inPublic);
+    expect([visits.form().title, visits.form().token]).toEqual(["public", "app"]);
+    expect(await begun(visits, { sliceName: "defaultVisitInSelf" })).toEqual(["", 3]);
+  });
+
+  test("still reaches a form opened with no slice name, as it did when it was written there alone", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public" } });
+    expect(await begun(visits)).toEqual(["public", 3]);
+    await visits.do.resetDefaultVisit();
+    expect(visits.form().title).toBe("public");
+  });
+
+  test("covers in the root's own default the fields it names, and leaves the rest", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisit({ default: { title: "root", count: 8 } });
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public" } });
+    expect(await begun(visits)).toEqual(["public", 8]);
+    expect(await begun(visits, inPublic)).toEqual(["public", 3]);
+  });
+
+  test("is taken back by an `init` that gives none, in the slice and in the root", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public" } });
+    await visits.do.initDefaultVisitInSelf();
+    expect([await begun(visits), await begun(visits, inPublic)]).toEqual([
+      ["", 3],
+      ["public", 3],
+    ]);
+    await visits.do.initDefaultVisitInPublic();
+    expect(await begun(visits, inPublic)).toEqual(["", 3]);
+  });
+
+  test("leaves alone, also as it is taken back, what the app gave the root and what it set in the slice", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisit({ default: { title: "root" } });
+    await visits.do.newDefaultVisit({ count: 5 }, { setDefault: true, ...inPublic });
+    await visits.do.initDefaultVisitInPublic();
+    expect(await begun(visits)).toEqual(["root", 3]);
+    expect(await begun(visits, inPublic)).toEqual(["", 5]);
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public" } });
+    expect(await begun(visits, inPublic)).toEqual(["public", 5]);
+    await visits.do.initDefaultVisitInPublic();
+    expect(await begun(visits, inPublic)).toEqual(["", 5]);
+  });
+
+  test("the root's own `init` replaces whole, as before", async () => {
+    const visits = makeVisits();
+    await visits.do.initDefaultVisitInPublic({ default: { title: "public" } });
+    await visits.do.initDefaultVisit({ default: { count: 8 } });
+    expect(await begun(visits)).toEqual(["", 8]);
+    expect(await begun(visits, inPublic)).toEqual(["public", 3]);
   });
 });

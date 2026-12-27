@@ -931,7 +931,7 @@ describe("signal generated store contract", () => {
       expect(listed).toHaveBeenCalledTimes(1);
       leaving.abort(new Error("left the page"));
       expect(await loading).toBeUndefined();
-      expect(changed()).toEqual(action === "initStoreTestItemByTitle" ? ["defaultStoreTestItem"] : []);
+      expect(changed()).toEqual([]);
       expect(messages()).toEqual([]);
     },
   );
@@ -944,7 +944,7 @@ describe("signal generated store contract", () => {
       const loading = load(instance, { signal: deadline.signal }).catch((error: unknown) => error);
       deadline.abort(timedOut());
       expect(await loading).toMatchObject({ error: "base.error.gatewayTimeout", statusCode: 408 });
-      expect(changed()).toEqual(action === "initStoreTestItemByTitle" ? ["defaultStoreTestItem"] : []);
+      expect(changed()).toEqual([]);
       expect(messages()).toEqual([{ type: "error", key: action }]);
     },
   );

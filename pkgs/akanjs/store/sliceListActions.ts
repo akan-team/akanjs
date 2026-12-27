@@ -190,7 +190,16 @@ const moveSlice = async <Key extends keyof SliceWindow>(
 const freshLoad = Symbol("freshLoad");
 
 export const sliceLoadActionsOf = (list: SliceListContext) => {
-  const { cnst, names, slice, namesOfSlice, windowsOf, loadWindow } = list;
+  const { modelRef, names, slice, namesOfSlice, windowsOf, loadWindow } = list;
+  // A form opened with no slice name begins with the root's default, so what a named slice is given goes there as well.
+  const defaultPatchOf = (state: { [key: string]: unknown }, given?: object) => {
+    const [own, root] = [namesOfSlice.defaultModel, names.defaultModel];
+    if (own === root) return { [root]: FormDefaults.ofRoot(modelRef, given) };
+    const defaults = [own, root].map(
+      (key) => [key, FormDefaults.ofSlice(modelRef, state[key] as object, given)] as const,
+    );
+    return Object.fromEntries(defaults.filter(([key, defaultModel]) => defaultModel !== state[key]));
+  };
   return {
     [namesOfSlice.initModel]: async function (
       this: SetGet,
@@ -202,9 +211,8 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
         ...(args[slice.args.length] ?? {}),
       } as FetchInitForm<Input, Filter> & FetchPolicy;
       const queryArgs = args.slice(0, slice.args.length);
-      const given = initForm.default ?? {};
-      const defaultModel = FormDefaults.note(new cnst.full().set(given) as object, FormDefaults.givenIn(given));
-      if (!initForm.signal?.aborted) this.set({ [names.defaultModel]: defaultModel });
+      const defaultPatch = initForm.signal?.aborted ? {} : defaultPatchOf(this.get(), initForm.default);
+      if (Object.keys(defaultPatch).length) this.set(defaultPatch);
       await ((this as unknown as DynamicRecord)[namesOfSlice.refreshModel] as (...args: any[]) => Promise<void>)({
         ...initForm,
         queryArgs,
