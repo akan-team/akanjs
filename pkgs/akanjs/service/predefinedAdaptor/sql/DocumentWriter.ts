@@ -31,6 +31,7 @@ import type {
 } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
 import { assertStorableJson, jsonStr, quoteIdent } from "./values";
+import { WriteConflicts } from "./WriteConflicts";
 
 export interface DocumentWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -106,8 +107,8 @@ export class DocumentWriter {
         await this.#runHooks("save", "create", doc, "post");
       }
     };
-    if (this.#owner.transaction) await this.#owner.transaction(write);
-    else await write();
+    //? Its hooks ran before it, or do once it is committed.
+    await WriteConflicts.together(this.#owner, `insert of ${this.#store.table}`, write);
     return written.map(({ doc, row }) => this.#rows.withStoredRow(doc, row));
   }
 
