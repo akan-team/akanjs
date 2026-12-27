@@ -184,21 +184,19 @@ for (const kind of ConformanceEnv.sqlDrivers("a list field that holds one value"
       isSame((await store.find({}, byId)).map((doc) => ({ ...doc, updatedAt: null })));
     });
 
-    test("it stays as it is in the row until the list changes, whatever another writes meanwhile", async () => {
-      await put({ tags: "a", words: "a" });
-      const query = { id: idOf(0) };
-      const loaded = await store.findOne(query);
+    test("a save writes it out as a list, and leaves alone what another put into it meanwhile", async () => {
+      await put({ tags: "a", words: "a" }, { tags: "a", words: "a" });
+      const [loaded, overtaken] = await store.find({}, { sort: { id: 1 } });
       loaded.name = "renamed";
       await loaded.save();
-      expect((await rowsNow())[0]).toMatchObject({ name: "renamed", tags: "a", words: "a" });
-
-      const overtaken = await store.findOne(query);
-      await store.updateOneByQuery(query, { tags: u.push("b") });
-      overtaken.name = "again";
-      await overtaken.save();
+      await store.updateOneByQuery({ id: idOf(1) }, { tags: u.push("b") });
+      overtaken.name = "renamed";
       overtaken.words.push("c");
       await overtaken.save();
-      expect((await rowsNow())[0]).toMatchObject({ name: "again", tags: ["a", "b"], words: ["a", "c"] });
+      expect(await rowsNow()).toMatchObject([
+        { name: "renamed", tags: ["a"], words: ["a"] },
+        { name: "renamed", tags: ["a", "b"], words: ["a", "c"] },
+      ]);
     });
 
     test("an insight counts it, and a sort takes it", async () => {
