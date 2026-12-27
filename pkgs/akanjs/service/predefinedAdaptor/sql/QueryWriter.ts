@@ -114,11 +114,13 @@ export class QueryWriter {
         tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
         args: whereParams,
       };
-    const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;
+    //? An `IN` SQLite takes for 25 ids, and reads all of a table it was told is small. Of the innermost SELECT of an `=`
+    //? it forgets the limit, and would rather read in order than sort a few rows.
+    const subquery = `SELECT ${quoteIdent("id")} FROM (SELECT ${quoteIdent("id")} ${newest.tail}) AS "newest"`;
     //? Postgres re-checks a row another write changed meanwhile against the outer WHERE only, never the subquery's,
     //? so the condition is repeated there or two racing writes both apply it (READ COMMITTED's EvalPlanQual).
     const again = this.#testedAgain({ where, params: whereParams });
-    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} IN (${subquery}) AND ${again.sql}`;
+    const sql = `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE ${quoteIdent("id")} = (${subquery}) AND ${again.sql}`;
     const isUpdated = async () => {
       const statement = this.#owner.getConnection().prepare(sql);
       const result = await this.#unique.guard(() => statement.run(...params, ...newest.args, ...again.params));

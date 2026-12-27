@@ -89,7 +89,7 @@ const bootOn = async (driver: SqlDriver, schema: DocumentSchema) => {
   return store;
 };
 const fill = async (driver: SqlDriver, rows = rowCount) => {
-  const batch = 500;
+  const batch = Math.min(500, rows);
   const values = new Array(batch).fill("(?, ?, ?, ?, ?)").join(", ");
   await driver.database.transaction(async () => {
     const insert = driver.database
@@ -316,10 +316,16 @@ describe("the index a filter with an empty field is read by (sqlite)", () => {
     expect(await readBy(driver, () => store.count(q.all({ phase: "open" }, query)))).toEqual(["room"]);
   });
 
-  test("one row is changed by its id, whatever index found it", async () => {
-    const store = await openWith(byBoth());
-    const [changed] = await firstSent(driver, () => store.updateOneByQuery(q.empty("parent"), { note: "x" }));
-    expect((await queryPlanOf(driver, changed)).split("\n")[0]).toMatch(/sqlite_autoindex_voidRow_1 \(id=\?\)$/);
+  test("one row is changed by its id, whatever index found it and however few rows were counted", async () => {
+    for (const rows of [40, rowCount]) {
+      driver = await ConformanceEnv.openSqlDriver("sqlite");
+      const store = await bootOn(driver, byBoth());
+      await fill(driver, rows);
+      await count(driver);
+      const [changed] = await firstSent(driver, () => store.updateOneByQuery(q.empty("parent"), { note: "x" }));
+      expect((await queryPlanOf(driver, changed)).split("\n")[0]).toMatch(/sqlite_autoindex_voidRow_1 \(id=\?\)$/);
+      if (rows < rowCount) await driver.close();
+    }
   });
 
   test("what was counted of the empty rows holds across a restart, and in a server beside this one", async () => {
