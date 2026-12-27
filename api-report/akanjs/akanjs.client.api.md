@@ -42,7 +42,7 @@ export interface AllDictionary {
     [key: string]: Dictionary;
 }
 
-export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
+export type AnimatedDivProps = ComponentProps<AnimatedComponent<"div">>;
 
 export type BackgroundEvent<Kind extends BackgroundKind> = NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
@@ -53,6 +53,7 @@ export interface BackgroundHandlers {
     positions?: (event: {
         points: TrackPoint[];
     }, run: BackgroundRun) => BackgroundResult;
+    device?: (event: KeptDeviceEvent, run: BackgroundRun) => BackgroundResult;
     schedule?: Record<string, BackgroundSchedule>;
 }
 
@@ -994,6 +995,7 @@ export declare class RouteHead {
     static merge(levels: ResolveHeadResult[]): ResolveHeadResult;
     static mergePage(layouts: ResolveHeadResult, page: ResolveHeadResult): ResolveHeadResult;
     static snapshotOf(head: ResolveHeadResult): AkanHeadSnapshotV1 | undefined;
+    static childrenOf(head: ResolveHeadResult): ReactNode[];
     static split(node: ReactNode): {
         tags: ReactNode[];
         rest: ReactNode;

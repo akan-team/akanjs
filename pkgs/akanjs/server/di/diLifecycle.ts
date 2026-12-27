@@ -292,13 +292,13 @@ export class DiLifecycle {
   jobQueue(): JobQueue {
     const metas = this.#allModules().map(({ signal: { internal } }) => Object.entries(internal[INTERNAL_META]));
     const names = metas.flat().flatMap(([key, { type }]) => (type === "process" ? [key] : []));
-    return { queue: this.#ofRole<QueueAdaptor>("queue"), names };
+    return { queue: this.ofRole<QueueAdaptor>("queue"), names };
   }
 
   async settleJobs(budgetMs: number) {
     try {
-      this.#ofRole<ScheduleAdaptor>("schedule")?.halt?.();
-      await this.#ofRole<QueueAdaptor>("queue")?.drain?.(budgetMs);
+      this.ofRole<ScheduleAdaptor>("schedule")?.halt?.();
+      await this.ofRole<QueueAdaptor>("queue")?.drain?.(budgetMs);
     } catch (error) {
       this.logger.warn(`Failed to settle the jobs: ${reasonMessage(error)}`);
     }
@@ -411,7 +411,7 @@ export class DiLifecycle {
 
   //? A container that opened one role alone has no scheduler, and no job of its own to end.
   async runSchedulerDestroy() {
-    await this.#ofRole<Scheduler>("schedule")?._runDestroy();
+    await this.ofRole<Scheduler>("schedule")?._runDestroy();
   }
 
   async #destroyStages<T extends { logger: Logger }>(
@@ -451,13 +451,13 @@ export class DiLifecycle {
     );
   }
 
-  #ofRole<T>(role: keyof typeof predefinedAdaptorRole): T | undefined {
+  ofRole<T>(role: keyof typeof predefinedAdaptorRole): T | undefined {
     const adaptorCls = this.registry.adaptorRole.get(predefinedAdaptorRole[role]);
     return adaptorCls ? (this.registry.adaptor.get(adaptorCls) as T | undefined) : undefined;
   }
 
   getWebsocketAdaptor(): WebsocketAdaptor | undefined {
-    return this.#ofRole<WebsocketAdaptor>("websocket");
+    return this.ofRole<WebsocketAdaptor>("websocket");
   }
 
   getByClass(cls: ServiceCls): Service;
@@ -505,7 +505,7 @@ export class DiLifecycle {
   }
 
   #getScheduler(): Scheduler {
-    const scheduler = this.#ofRole<Scheduler>("schedule");
+    const scheduler = this.ofRole<Scheduler>("schedule");
     if (!scheduler) throw new InjectError("notRegistered", "Scheduler is not registered");
     return scheduler;
   }

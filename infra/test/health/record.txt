@@ -278,7 +278,6 @@ pkgs/@akanjs/native/packages/cli/src/api.ts
 pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/commands/test.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/acl.ts
   casts 10
 pkgs/@akanjs/native/packages/cli/src/lib/apilevel.ts
@@ -383,13 +382,11 @@ pkgs/@akanjs/native/packages/desktop/test/commands.test.ts
 pkgs/@akanjs/native/packages/desktop/test/dispatcher.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/host.test.ts
-  waits 1 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/lifecycle.test.ts
   clocks 1 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/relaunch.test.ts
   waits 2 -- held when the count came in
 pkgs/@akanjs/native/packages/desktop/test/server.test.ts
-  waits 1 -- held when the count came in
   clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/accessibility/src/announce.ts
   casts 1
@@ -436,7 +433,6 @@ pkgs/@akanjs/native/plugins/share/src/web.ts
 pkgs/@akanjs/native/plugins/single-instance/src/index.ts
   suppressions 1
 pkgs/@akanjs/native/plugins/single-instance/test/single-instance.test.ts
-  waits 1 -- held when the count came in
   clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/sqlite/src/common.ts
   casts 4
@@ -775,7 +771,7 @@ pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresReach.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresStrays.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/fieldValues.ts
-  casts 2
+  casts 1
 pkgs/akanjs/service/predefinedAdaptor/sql/indexBuild.conformance.test.ts
   clocks 1 -- The time is the claim: a hostile text is read at once, an answer or a close does not wait, a refusal waits its second
 pkgs/akanjs/service/predefinedAdaptor/sql/postgresAway.conformance.test.ts

@@ -43,6 +43,7 @@ export interface DesktopContext {
     readonly fileTypes: readonly FileType[];
     readonly shortcuts: readonly ListedShortcut[];
     readonly externalSchemes: readonly string[];
+    readonly serverOrigins: readonly string[];
     openLinks(args: readonly string[], cwd?: string): void;
     openPage(path: null | string): void;
     quit(code?: number): void;
@@ -141,6 +142,8 @@ type DesktopServerState = "gaveUp" | "restarting" | "starting" | "stopped" | "up
 interface DesktopServerStatus {
     readonly ready: Promise<boolean>;
     readonly state: DesktopServerState;
+    readonly url: null | string;
+    readonly startedAt: Promise<null | string>;
     onState(listener: (state: DesktopServerState) => void): () => void;
     readonly session: string;
     resume(session: string | undefined): void;

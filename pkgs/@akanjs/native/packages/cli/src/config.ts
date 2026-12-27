@@ -15,6 +15,7 @@ export {
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
 export { APP_CSP, appCsp, connectUrls, openSchemes } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
+export { HEALTH_DUTIES } from "./lib/health.ts";
 export {
   APP_PERMISSIONS,
   type AppPermissionName,
@@ -297,6 +298,12 @@ export interface AkanNativeConfig {
      */
     googleServices?: string;
   };
+  /**
+   * The app's own sounds for notifications: .wav files relative to the app folder, each shorter than 30 seconds, named in
+   * small letters, digits and "_". A push and a local notification name one without its ending ("ding" for
+   * "sounds/ding.wav"). Android gets a channel for each, which people can silence by itself. Windows plays its own.
+   */
+  sounds?: string[];
   /** Remote notifications (the push plugin). */
   push?: {
     android?: {
@@ -334,6 +341,13 @@ export interface AkanNativeConfig {
        * shows as it does without this. Default false.
        */
       senderPhoto?: boolean;
+      /**
+       * Whether the build carries the notification service extension ("<bundle id>.notifications") that puts the picture
+       * of a push on it: `imageUrl` beside aps, an https address, with "mutable-content": 1. The extension needs an App ID
+       * and a provisioning profile of its own. Left out, a device build without that profile warns and goes on without
+       * the extension; `true` makes it stop, and `false` leaves the extension out. From 5.0 on, left out is `true`.
+       */
+      pictures?: boolean;
     };
   };
   /**
@@ -416,6 +430,12 @@ export interface AkanNativeConfig {
       watchdog?: { intervalMs: number; failures: number };
     };
     /**
+     * The servers the app is made for, as origins: the one its page calls and those it may switch to (akanjs
+     * `native.allowedServerOrigins`), `https://*.example.com` for any one label. Push connects to these, to the server
+     * the app carries and, in a dev build, to one of this computer.
+     */
+    serverOrigins?: string[];
+    /**
      * A folder of executables the app carries (akanjs `bin`): copied to the app's resources (`bin/`) and put
      * first on the app's PATH at launch, so its plugins and its server find them by name before the computer's.
      * macOS builds sign every Mach-O file in it.
@@ -452,6 +472,8 @@ export interface AkanNativeConfig {
   widgets?: WidgetsConfig;
   /** For an app that reaches devices on the network it is on. Google Play asks for a reason from 25 August 2027. */
   localNetwork?: LocalNetworkConfig;
+  /** The kinds of health data the app reads and writes, and its page that says why. Counts on iOS and Android. */
+  health?: HealthConfig;
   /**
    * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
    * `share` counts on Android, iOS and macOS: an iOS device build needs the App Group on the App IDs of the app and of
@@ -522,6 +544,26 @@ export interface WidgetsConfig {
   appGroup?: string;
   /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
   images?: Record<string, string>;
+}
+
+/** Weight and workouts: what the health plugin writes. */
+export type HealthWriteType = "weight" | "workouts";
+export type HealthReadType = "steps" | "heartRate" | "sleep" | HealthWriteType;
+
+export interface HealthConfig {
+  /**
+   * What the health plugin may ask to read. iOS shows `usageDescriptions.NSHealthShareUsageDescription` with its question,
+   * a sentence that names the kinds unless the app gives its own, of 12 letters or more. "workouts" brings their
+   * distance along.
+   */
+  read?: HealthReadType[];
+  /** What it may ask to write; the text of iOS is `usageDescriptions.NSHealthUpdateUsageDescription`. */
+  write?: HealthWriteType[];
+  /**
+   * The app's page that says what it does with health data, such as "/privacy", which opens without a sign-in. Android
+   * opens it from its permission screens, and allows no health data to an app without one.
+   */
+  page: string;
 }
 
 export interface LocalNetworkConfig {

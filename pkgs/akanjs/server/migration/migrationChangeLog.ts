@@ -48,6 +48,7 @@ export class MigrationChangeLog {
   static readonly #columns: readonly (keyof MigrationChangeRow)[] = MigrationTables.changeTable.columns;
   static readonly #columnList = MigrationChangeLog.#columns.map((column) => `"${column}"`).join(", ");
   readonly runId: string;
+  readonly written = new Map<string, number>();
   readonly #connection: () => AkanSqlClient;
   readonly #keepBefore: boolean;
   readonly #namesUndone: boolean;
@@ -86,6 +87,7 @@ export class MigrationChangeLog {
       before: JSON.stringify(this.#keepBefore ? change.before : {}),
       after: JSON.stringify(change.after),
     };
+    this.written.set(change.table, (this.written.get(change.table) ?? 0) + 1);
     const held = this.#lines();
     if (held) {
       held.rows.push(row);

@@ -23,6 +23,7 @@ import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
+import { forgetReminders } from "./notifications.ts";
 import { appDataDir, appGroupDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
@@ -120,6 +121,7 @@ interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
   localServices?: string[];
+  serverOrigins?: string[];
   fileTypes?: FileType[];
   shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
@@ -219,6 +221,7 @@ function hostBuiltins(host: {
   dispatcher: () => Dispatcher;
 }): NonNullable<HostServices["builtins"]> {
   const { acl, boot, shell, counters, windows, nativeListeners, served, ends } = host;
+  let crash: Timer | undefined;
   return {
     // Page console forwarding (dev builds, WV-3): print, do not dispatch.
     //? One stream and one tag per line, `[page<+><#window> <level>]`: the akan CLI reads the level back from it
@@ -249,13 +252,17 @@ function hostBuiltins(host: {
         return;
       }
       if (req.method === "crash" && boot.dev) {
-        // Dev builds: ends this window's web content process (N2); the shell loads the page again.
-        setTimeout(
+        // Dev builds: ends this window's web content process (N2); the shell loads the page again. `after` ms, which a
+        // later call puts off and null takes back, so that the self-test also gets past a page that stands still.
+        const { after = 100 } = (req.args as { after?: number | null } | undefined) ?? {};
+        clearTimeout(crash);
+        if (after === null) return;
+        crash = setTimeout(
           () =>
             void shell("webview.crashForTest", { window }).catch((e: unknown) => {
               counters.crashRefused = String(e);
             }),
-          100,
+          after,
         );
         return;
       }
@@ -521,11 +528,13 @@ function serverStarter(host: {
       serverStatus.follow(server);
       lifecycle.onQuit(() => server.stop());
       const { url, ready } = await server.start();
+      serverStatus.setUrl(url);
       console.info(`[akan-native] server ${ready ? "ready" : "not ready"} on ${url}`);
       return { PUBLIC_AKAN_SERVER_URL: url };
     } catch (error) {
       console.error("[akan-native] the app's server could not start", error);
       serverStatus.settle(false);
+      serverStatus.setUrl(null);
       serverStatus.setState("gaveUp");
       serverAlert(`The app's server cannot start: ${error instanceof Error ? error.message : String(error)}`);
       return { PUBLIC_AKAN_SERVER_URL: "http://127.0.0.1:0" };
@@ -596,6 +605,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
   onNativeEvent("pageLoad", forward);
   onNativeEvent("opened", forward);
   onNativeEvent("notification", forward);
+  const dirs = { appDataDir: appDataDir(boot.app.id), appLocalDataDir: appLocalDataDir(boot.app.id) };
+  onNativeEvent("init", () => void forgetReminders({ app: boot.app, ...dirs, shell }, plugins));
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
@@ -620,8 +631,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       replacedBy: replacedBy(join(paths.resources, "boot.json"), boot.app),
       dev: boot.dev === true,
       devServer: devServerOf(boot.dev === true, shellConfig),
-      appDataDir: appDataDir(boot.app.id),
-      appLocalDataDir: appLocalDataDir(boot.app.id),
+      ...dirs,
       appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,
       commands: createCommands({ binDir }),
@@ -656,6 +666,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       fileTypes,
       shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],
+      serverOrigins: shellConfig.serverOrigins ?? [],
       openLinks,
       openPage: (path) => onEvent({ type: "opened", urls: path === null ? [] : [path] }),
       onNativeEvent,

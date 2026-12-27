@@ -44,8 +44,8 @@ export interface PdfOptions extends PrintOptions {
 
 export interface SendOptions extends PdfOptions {
   /**
-   * Prints this PDF and not the page, through `sendFile`. It keeps its own size, and is made smaller where it is larger
-   * than the paper.
+   * Prints this PDF and not the page, through `sendFile`, and so with `native.desktop.print.sendFile: true` alone. It
+   * keeps its own size, and is made smaller where it is larger than the paper.
    */
   file?: PrintFile;
   /** A name `printers()` answered. Default: the system's default printer. */
@@ -86,11 +86,15 @@ export interface PrintApi {
    * switched off keeps it waiting in its queue. Rejects NOT_FOUND when there is no such printer.
    */
   send(options?: SendOptions): Promise<void>;
-  /** What `send` calls for a `file`, as `open` calls `openFile`. */
+  /**
+   * What `send` calls for a `file`, as `open` calls `openFile`. Rejects NOT_ALLOWED unless
+   * `native.desktop.print.sendFile` is true in `akan.config.ts`.
+   */
   sendFile(options: SendOptions): Promise<void>;
   /**
    * Sends bytes in the printer's own language, without a dialog and without a driver changing them. Resolves and rejects
-   * as `send` does, and rejects UNSUPPORTED on a Linux computer without the `lp` command (`cups-client`).
+   * as `send` does, and rejects UNSUPPORTED on a Linux computer without the `lp` command (`cups-client`), and NOT_ALLOWED
+   * unless `native.desktop.print.sendRaw` is true in `akan.config.ts`.
    */
   sendRaw(options: RawOptions): Promise<void>;
   /**

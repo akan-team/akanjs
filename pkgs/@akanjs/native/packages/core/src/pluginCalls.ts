@@ -55,10 +55,13 @@ export function createPluginCalls<Api, Events>(id: string, route: PluginRoute, w
           return Promise.reject(AkanNativeError.from(error));
         }
       }
-      case "none":
+      case "none": {
+        const { platform, plugins } = runtime().boot;
+        const unbuilt = platform !== "web" && !plugins?.[id] ? `, or this app was built without the ${id} plugin` : "";
         return Promise.reject(
-          new AkanNativeError("UNSUPPORTED", `${id}.${method}() is not supported on ${runtime().boot.platform}`),
+          new AkanNativeError("UNSUPPORTED", `${id}.${method}() is not supported on ${platform}${unbuilt}`),
         );
+      }
     }
   };
 

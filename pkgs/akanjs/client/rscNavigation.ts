@@ -1,3 +1,5 @@
+import { VisitorMove } from "./visitorMove";
+
 /** `"low"` waits behind every `"high"` request, as a link that merely came into view does behind one pointed at. */
 export type PrefetchPriority = "high" | "low";
 
@@ -32,6 +34,8 @@ declare global {
           traversal?: boolean;
           /** The page an entry whose query was changed in place was written over. */
           rendered?: string;
+          /** What the visitor pressed to ask for it: the RSC client is a bundle of its own and cannot see that. */
+          press?: object | null;
         },
       ) => Promise<void>)
     | undefined;
@@ -53,7 +57,7 @@ export const navigateRsc = (
   href: string,
   options?: { replace?: boolean; scrollToTop?: boolean; shallow?: boolean },
 ) => {
-  return globalThis.__AKAN_RSC_NAVIGATE__?.(href, options);
+  return globalThis.__AKAN_RSC_NAVIGATE__?.(href, { ...options, press: VisitorMove.press });
 };
 
 /** @internal */

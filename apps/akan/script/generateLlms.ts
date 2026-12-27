@@ -2,6 +2,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { shownCode } from "../common/shownCode";
+import { agentPrompt } from "../ui/Start/start.util";
+import { LlmsLink } from "./llmsLink";
 import { NativeLines } from "./nativeLines";
 import { NativePages } from "./nativePages";
 
@@ -251,15 +253,24 @@ const jsxToText = (node: ts.Node, sourceFile?: ts.SourceFile): string => {
   if (ts.isJsxText(node)) return jsxTextOf(node);
   if (ts.isJsxExpression(node)) return node.expression ? (getLocalizedText(node.expression, sourceFile)?.en ?? "") : "";
   if (ts.isJsxFragment(node)) return node.children.map((child) => jsxToText(child, sourceFile)).join("");
-  if (ts.isJsxSelfClosingElement(node)) return node.tagName.getText(sourceFile) === "br" ? " " : "";
+  if (ts.isJsxSelfClosingElement(node))
+    return node.tagName.getText(sourceFile) === "br" ? " " : linkLabelOf(node, sourceFile);
   if (ts.isJsxElement(node)) {
     const tag = node.openingElement.tagName.getText(sourceFile);
     const inner = node.children.map((child) => jsxToText(child, sourceFile)).join("");
     if (tag === "code") return `\`${inner}\``;
     if (tag === "strong" || tag === "b") return `**${inner.trim()}**`;
-    return inner;
+    return LlmsLink.of(inner, sourceFile ? getJsxAttributeString(node.openingElement, "href", sourceFile) : null);
   }
   return "";
+};
+
+/** `<ExternalLink href label />` in the middle of a sentence. */
+const linkLabelOf = (node: ts.JsxSelfClosingElement, sourceFile?: ts.SourceFile) => {
+  if (!sourceFile) return "";
+  const label = getJsxAttributeText(node, "label", sourceFile)?.en;
+  const href = getJsxAttributeString(node, "href", sourceFile);
+  return label && href ? LlmsLink.of(label, href) : "";
 };
 
 const isJsxNode = (node: ts.Node) =>
@@ -396,6 +407,18 @@ const getJsxAttributeString = (node: ts.JsxOpeningLikeElement, name: string, sou
   return null;
 };
 
+/** Where a `label` leads that stands beside an `href`, as an attribute or in a row. */
+const hrefBeside = (node: ts.Node, sourceFile: ts.SourceFile) => {
+  const { parent } = node;
+  if (ts.isPropertyAssignment(parent) && propName(parent) === "label") {
+    const href = getProp(parent.parent, "href")?.initializer;
+    return href ? getStringValue(href, sourceFile) : null;
+  }
+  if (!ts.isJsxExpression(parent) || !ts.isJsxAttribute(parent.parent)) return null;
+  const { name, parent: attributes } = parent.parent;
+  return name.getText(sourceFile) === "label" ? getJsxAttributeString(attributes.parent, "href", sourceFile) : null;
+};
+
 const walk = (node: ts.Node, visitor: (node: ts.Node) => boolean | undefined) => {
   if (visitor(node) === false) return;
   node.forEachChild((child) => walk(child, visitor));
@@ -484,13 +507,79 @@ const cellText = (value: ts.Expression, sourceFile: ts.SourceFile) => {
   return getLocalizedText(value, sourceFile)?.en ?? null;
 };
 
+const hrefOf = (entries: RowEntries, sourceFile: ts.SourceFile) => {
+  const value = entries.get("href");
+  return value ? getStringValue(value, sourceFile) : null;
+};
+
 const nameOf = (entries: RowEntries, sourceFile: ts.SourceFile) => {
   for (const key of nameKeys) {
     const value = entries.get(key);
     const text = value ? cellText(value, sourceFile) : null;
-    if (text) return text;
+    if (text) return LlmsLink.of(text, hrefOf(entries, sourceFile));
   }
   return null;
+};
+
+interface MatrixColumns {
+  groups: ts.Node | null;
+  labels: Map<string, string>;
+  marked: string;
+  empty: string;
+}
+const matrices = new WeakMap<ts.SourceFile, MatrixColumns[]>();
+
+const matricesOf = (sourceFile: ts.SourceFile) => {
+  const cached = matrices.get(sourceFile);
+  if (cached) return cached;
+  const found: MatrixColumns[] = [];
+  matrices.set(sourceFile, found);
+  walk(sourceFile, (node) => {
+    if (!ts.isJsxSelfClosingElement(node) || node.tagName.getText(sourceFile) !== "Docs.Matrix") return true;
+    const [columns, groups] = ["columns", "groups"].map((name) => {
+      const initializer = getJsxAttribute(node, name)?.initializer;
+      return initializer && ts.isJsxExpression(initializer) ? initializer.expression : undefined;
+    });
+    const labels = new Map<string, string>();
+    for (const element of (columns && arrayElementsOf(columns, sourceFile)) ?? []) {
+      const column = resolveObject(element, sourceFile);
+      const entries = column ? rowEntries(column, sourceFile) : null;
+      const [key, label] = ["key", "label"].map((name) => {
+        const value = entries?.get(name);
+        return value ? getLocalizedText(value, sourceFile)?.en : null;
+      });
+      if (key) labels.set(key, label ?? key);
+    }
+    found.push({
+      groups: (groups && arrayElementsOf(groups, sourceFile)?.[0]?.parent) ?? null,
+      labels,
+      marked: getJsxAttributeText(node, "markLabel", sourceFile)?.en ?? "Yes",
+      empty: getJsxAttributeText(node, "emptyLabel", sourceFile)?.en ?? "No",
+    });
+    return true;
+  });
+  return found;
+};
+
+/** Which columns of its matrix a row marks: the page draws them, so nothing else says it. */
+const marksOf = (entries: RowEntries, sourceFile: ts.SourceFile) => {
+  const value = entries.get("marks");
+  const object = value ? resolveObject(value, sourceFile) : null;
+  if (!value || !object) return null;
+  const marks = new Map([...rowEntries(object, sourceFile)].map(([key, mark]) => [key, mark.getText(sourceFile)]));
+  const tables = matricesOf(sourceFile);
+  const table =
+    tables.find(({ groups }) => groups && groups.pos <= value.pos && value.end <= groups.end) ??
+    tables.find(({ labels }) => [...marks.keys()].every((key) => labels.has(key)));
+  if (!table) return null;
+  const labelsWhere = (isMarked: boolean) =>
+    [...table.labels].flatMap(([key, label]) => ((marks.get(key) === "true") === isMarked ? [label] : [])).join(", ");
+  return [
+    [table.marked, labelsWhere(true)],
+    [table.empty, labelsWhere(false)],
+  ]
+    .flatMap(([label, names]) => (names ? [`${label}: ${names}`] : []))
+    .join("; ");
 };
 
 const descOf = (entries: RowEntries, sourceFile: ts.SourceFile) => {
@@ -540,8 +629,10 @@ const rowTextOf = (entries: RowEntries, sourceFile: ts.SourceFile): RowText => {
       continue;
     }
     const text = cellText(value, sourceFile);
-    if (text) parts.push(text);
+    if (text) parts.push(key === "title" || key === "label" ? LlmsLink.of(text, hrefOf(entries, sourceFile)) : text);
   }
+  const marks = marksOf(entries, sourceFile);
+  if (marks) parts.push(marks);
   if (reference) {
     const meta = metaOf(entries, sourceFile);
     return {
@@ -587,7 +678,6 @@ const hrefFromFile = (filePath: string) => {
   return `/${relative.replace(/\/index$/, "")}`;
 };
 
-const mirrorHrefFromHref = (href: string) => `/llms/pages${href}.md`;
 const outputPathFromHref = (href: string) => path.join(pagesOutputRoot, `${href.replace(/^\//, "")}.md`);
 const sectionFromHref = (href: string) => href.split("/").find(Boolean) ?? "docs";
 
@@ -619,7 +709,7 @@ const agentNotesForPage = (page: LlmsPage) => {
     notes.push("Respect server/client subpath boundaries when importing Akan APIs.");
   }
   if (page.href.includes("/cheatsheet/")) {
-    notes.push("Use this page as a task recipe, then verify with the relevant lint, test, or build command.");
+    notes.push("Use this page as a task recipe, then run `akan verify`.");
   }
   return notes;
 };
@@ -900,8 +990,16 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
 
     if (isTransCall(node, sourceFile)) {
       const text = getLocalizedText(node, sourceFile);
-      if (text?.en) pushText(text.en);
+      if (text?.en) pushText(LlmsLink.of(text.en, hrefBeside(node, sourceFile)));
       return false;
+    }
+
+    if (ts.isJsxElement(node) && getJsxAttribute(node.openingElement, "href")) {
+      const text = getStringValue(node, sourceFile);
+      if (text) {
+        pushText(text);
+        return false;
+      }
     }
 
     if (ts.isJsxAttribute(node) && node.name.getText(sourceFile) === "code") {
@@ -931,8 +1029,10 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
 
     if (tagName === "NativeMore") {
       const to = getJsxAttributeString(node, "to", sourceFile);
-      if (to) pushText(`Every call and event, and where each works: /references/akanjs/native/${to}`);
+      if (to) pushText(LlmsLink.of("Every call and event, and where each works", `/references/akanjs/native/${to}`));
     }
+
+    if (tagName === "Start.Prompt") pushCode([{ title: "Prompt", language: "text", code: agentPrompt.en }]);
 
     if (tagName === "Code.Snippet") {
       const code = getJsxAttributeString(node, "code", sourceFile);
@@ -965,7 +1065,7 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
 
   return {
     href,
-    mirrorHref: mirrorHrefFromHref(href),
+    mirrorHref: LlmsLink.target(href),
     section: sectionFromHref(href),
     category: meta?.category ?? sectionFromHref(href),
     title,
@@ -1013,6 +1113,10 @@ const renderLlmsTxt = (pages: LlmsPage[]) => {
     .map((href) => byHref.get(href))
     .filter((page): page is LlmsPage => !!page);
   const p0Pages = pages.filter((page) => page.priority === "P0");
+  const others = Map.groupBy(
+    pages.filter((page) => page.priority !== "P0"),
+    (page) => page.category,
+  );
 
   return [
     "# Akan.js",
@@ -1034,12 +1138,20 @@ const renderLlmsTxt = (pages: LlmsPage[]) => {
     "",
     ...p0Pages.map((page) => `- [${page.title}](${page.mirrorHref})`),
     "",
+    "## Every Other Page",
+    "",
+    ...[...others].flatMap(([category, listed]) => [
+      `### ${category}`,
+      "",
+      ...listed.map((page) => `- [${page.title}](${page.mirrorHref})`),
+      "",
+    ]),
     "## Agent Notes",
     "",
     "- Prefer Markdown mirrors for context loading and source docs for visual examples.",
     "- Respect Akan generated-file boundaries before editing application code.",
     "- Start feature work from domain intent: constants, signals, services, stores, then UI.",
-    "- Verify changes with the relevant `akan lint`, `akan test`, or `akan build` command.",
+    "- After editing run `akan verify`: it syncs, lints, typechecks and builds what changed. `akan test` runs the tests.",
     "",
   ].join("\n");
 };
@@ -1085,7 +1197,7 @@ const renderLlmsFull = (pages: LlmsPage[]) => {
     "2. Keep business logic near the domain module that owns it.",
     "3. Prefer Akan CLI generation and scan workflows over hand-writing generated surfaces.",
     "4. Respect server/client import boundaries.",
-    "5. Run the smallest relevant lint, test, or build command after changes.",
+    "5. After editing run `akan verify`, which syncs, lints, typechecks and builds what changed.",
     "",
     ...includedPages.map(renderFullPageSummary),
     "## Additional P2 Mirrors",

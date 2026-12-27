@@ -5,7 +5,7 @@ import { exec, execOrThrow } from "../lib/exec.ts";
 import { type Device, type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
-import { ACTIVITY, androidAppId, type AndroidTools, androidTools } from "./android.ts";
+import { ACTIVITY, androidAppId, type AndroidTools, androidTools, assertAndroidLauncher } from "./android.ts";
 
 /** A connected serial as a Device: an emulator's AVD name or the model, and the Android version. */
 async function describeSerial(adb: string, serial: string, state: Device["state"]): Promise<Device> {
@@ -36,9 +36,27 @@ function avdApi(name: string): string {
   return target ? `API ${target}` : "";
 }
 
+const NO_DEVICE =
+  "No Android device to run on. Connect a phone with USB debugging on (`adb devices` lists it), or create an emulator in Android Studio (Device Manager).";
+
+/** Asked before a build that is to be started, which takes far longer than this answer. */
+export async function assertAndroidDevice(): Promise<void> {
+  if (!(await androidDevices()).length) throw new CliError(NO_DEVICE);
+}
+
+/** The emulators set up on this computer; none where only a phone is used and the emulator is not installed. */
+async function avdNames({ emulator }: AndroidTools): Promise<string[]> {
+  if (!existsSync(emulator)) return [];
+  return (await exec([emulator, "-list-avds"], { echo: false })).stdout
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith("INFO"));
+}
+
 /** Connected devices and emulators, then AVDs that are not running (docs/api.md devices). */
 export async function androidDevices(): Promise<Device[]> {
   const tools = androidTools();
+  assertAndroidLauncher(tools);
   const rows = (await exec([tools.adb, "devices"], { echo: false })).stdout
     .split("\n")
     .slice(1)
@@ -60,11 +78,7 @@ export async function androidDevices(): Promise<Device[]> {
     ),
   );
   const runningAvds = new Set(running.filter((d) => d.kind === "emulator").map((d) => d.name));
-  const avds = (await exec([tools.emulator, "-list-avds"], { echo: false })).stdout
-    .split("\n")
-    .map((s) => s.trim())
-    .filter((s) => s && !s.startsWith("INFO"));
-  const stopped = avds
+  const stopped = (await avdNames(tools))
     .filter((name) => !runningAvds.has(name))
     .map((name): Device => ({
       platform: "android",
@@ -127,16 +141,13 @@ async function ensureDevice(tools: AndroidTools, wanted: string | undefined, hea
     devices = running;
   }
   if (devices.length === 0) {
-    const avds = (await exec([tools.emulator, "-list-avds"], { echo: false })).stdout
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const avds = await avdNames(tools);
     if (wanted && !avds.includes(wanted))
       throw new CliError(
         `no connected Android device with serial ${wanted} and no AVD of that name (adb devices; emulator -list-avds: ${avds.join(", ") || "none"})`,
       );
     const avd = wanted ?? avds[0];
-    if (!avd) throw new CliError("no Android device or AVD found. Create one in Android Studio (Device Manager).");
+    if (!avd) throw new CliError(NO_DEVICE);
     log.step(`starting emulator ${avd}`);
     const emulatorArgs = [
       "-avd",
@@ -197,6 +208,7 @@ export async function launchAndroid(
   opts: LaunchOptions & { avd?: string; device?: string; reverse?: number[] },
 ): Promise<Launched> {
   const tools = androidTools();
+  assertAndroidLauncher(tools);
   const serial = await ensureDevice(tools, opts.device ?? opts.avd, opts.headless);
   const adb = [tools.adb, "-s", serial];
   const appId = androidAppId(ctx);

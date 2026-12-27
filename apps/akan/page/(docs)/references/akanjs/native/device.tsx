@@ -10,8 +10,8 @@ export default page()
       lang === "ko" ? "네이티브 기능: 기기와 센서 | Akan.js" : "Native Features: Device and Sensors | Akan.js";
     const description =
       lang === "ko"
-        ? "기기 정보, 네트워크, 카메라, 바코드, 위치, 연락처, 생체 인증, NFC, 블루투스 같은 네이티브 기능."
-        : "Native features of the hardware and what is around it: network, camera, barcodes, location, contacts, biometrics, NFC and Bluetooth.";
+        ? "기기 정보, 네트워크, 카메라, 바코드, 위치, 연락처, 생체 인증, 건강 데이터, NFC, 블루투스 같은 네이티브 기능."
+        : "Native features of the hardware and what is around it: network, camera, barcodes, location, contacts, biometrics, health data, NFC and Bluetooth.";
     return (
       <>
         <title>{title}</title>
@@ -587,6 +587,56 @@ openDiary();`}
           ]}
         />
         <NativeFeature
+          id="health"
+          title={l.trans({ en: "Health Data", ko: "건강 데이터" })}
+          desc={l.trans({
+            en: "Steps, heart rate, weight, sleep and workouts, from Health on an iPhone and Health Connect on Android.",
+            ko: "걸음 수, 심박수, 체중, 수면, 운동을 iPhone의 건강 앱과 Android의 Health Connect에서 가져옵니다.",
+          })}
+          task={{
+            href: "/cheatsheet/mobile/health",
+            label: l.trans({ en: "Read and write health data", ko: "건강 데이터 읽고 쓰기" }),
+          }}
+          calls={[
+            {
+              key: "requestAccess()",
+              desc: l.trans({
+                en: "Asks for the types in the app's config. It never says what the person refused.",
+                ko: "앱 설정에 적은 종류를 묻습니다. 무엇을 거절했는지는 알려 주지 않습니다.",
+              }),
+            },
+            {
+              key: "readDaily({ type, from, to })",
+              type: "{ days }",
+              desc: l.trans({
+                en: "A number for each day, for `steps`, `heartRate` or `weight`. A day without data is left out.",
+                ko: "`steps`, `heartRate`, `weight`의 하루치 값입니다. 데이터가 없는 날은 빠집니다.",
+              }),
+            },
+            {
+              key: "readSamples({ type, from, to, limit })",
+              type: "{ samples, more }",
+              desc: l.trans({
+                en: "The records one by one, the newest first, each with the app or device it came from.",
+                ko: "기록을 최신순으로 하나씩 가져옵니다. 기록마다 출처가 있습니다.",
+              }),
+            },
+            {
+              key: "writeSamples({ type, samples })",
+              desc: l.trans({
+                en: "Adds `weight` or `workouts`. The same `key` replaces what your app wrote before.",
+                ko: "`weight`나 `workouts`를 씁니다. 같은 `key`로 쓰면 앱이 전에 쓴 기록을 바꿉니다.",
+              }),
+            },
+          ]}
+          notes={[
+            l.trans({
+              en: "A preview: no real phone has tried it yet.",
+              ko: "미리 보기입니다. 아직 실제 폰으로는 확인하지 못했습니다.",
+            }),
+          ]}
+        />
+        <NativeFeature
           id="nfc"
           title="NFC"
           desc={l.trans({
@@ -674,6 +724,60 @@ openDiary();`}
             l.trans({
               en: "A preview on every system: no real phone or computer has tried it with a device yet.",
               ko: "모든 시스템에서 미리 보기입니다. 아직 실제 폰이나 컴퓨터로 기기와 통신해 보지 못했습니다.",
+            }),
+          ]}
+        />
+        <NativeFeature
+          id="bluetooth-background"
+          title={l.trans({ en: "Bluetooth Out of Sight", ko: "화면 밖 블루투스" })}
+          desc={l.trans({
+            en: 'Stays connected to a device while the phone is in a pocket, and hears it with the app closed. It needs `permissions: ["bluetooth"]` as well.',
+            ko: '휴대폰이 주머니에 있거나 앱이 꺼져 있어도 기기와 연결하고 값을 받습니다. `permissions: ["bluetooth"]`도 함께 적습니다.',
+          })}
+          task={{
+            href: "/cheatsheet/mobile/bluetooth#keep-a-device",
+            label: l.trans({ en: "Keep a device out of sight", ko: "화면 밖에서 기기 지켜 두기" }),
+          }}
+          calls={[
+            {
+              key: "keepDevice(id, { title, subscribe })",
+              desc: l.trans({
+                en: "Connects each time the device comes near. Android shows `title` in a notification.",
+                ko: "기기가 가까이 올 때마다 연결합니다. Android는 `title`을 알림으로 보여 줍니다.",
+              }),
+            },
+            {
+              key: "releaseDevice(id)",
+              desc: l.trans({
+                en: "Lets go of it. Values nobody had yet still arrive.",
+                ko: "기기를 놓습니다. 아직 아무도 받지 못한 값은 마저 옵니다.",
+              }),
+            },
+            {
+              key: "keptDevices()",
+              type: "KeptDevice[]",
+              desc: l.trans({
+                en: "What is kept, and whether each is connected now.",
+                ko: "지켜 둔 기기와 지금 연결되어 있는지를 알려 줍니다.",
+              }),
+            },
+            {
+              key: "onKeptDevice(heard)",
+              type: "() => stop",
+              desc: l.trans({
+                en: "What waited, then each value, while a page is on the screen.",
+                ko: "화면에 페이지가 있는 동안 기다리던 값부터 차례로 받습니다.",
+              }),
+            },
+          ]}
+          notes={[
+            l.trans({
+              en: "Without a page on the screen the `device` handler of `background.ts` gets the values.",
+              ko: "화면에 페이지가 없으면 `background.ts`의 `device` 핸들러가 값을 받습니다.",
+            }),
+            l.trans({
+              en: "A preview: no real phone has tried it with a device yet.",
+              ko: "미리 보기입니다. 아직 실제 폰으로 기기와 통신해 보지 못했습니다.",
             }),
           ]}
         />

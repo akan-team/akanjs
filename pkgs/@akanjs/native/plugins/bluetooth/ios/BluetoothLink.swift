@@ -64,7 +64,17 @@ final class BluetoothLink {
 
     var connected: Bool { phase == .connected }
 
+    /// Whether other services than before would be news.
+    var hasServices: Bool { phase == .restoring || phase == .connected }
+
     func start() { open() }
+
+    /// In place of `start`, for a device the app keeps: it is waited for as long as it takes. `radio`: Bluetooth is on.
+    func resume(radio: Bool) {
+        answered = true
+        self.radio = radio
+        open()
+    }
 
     /// A second connect of the same device that wants it to come back.
     func keep() { reconnects = true }
@@ -93,7 +103,7 @@ final class BluetoothLink {
 
     /// The device has other services than before, on the same connection.
     func changed() {
-        guard phase == .connected else { return }
+        guard hasServices else { return }
         phase = .preparing
         driver?.prepare()
     }

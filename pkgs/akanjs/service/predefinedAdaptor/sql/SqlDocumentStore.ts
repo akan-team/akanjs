@@ -53,7 +53,9 @@ import type {
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
 import { WholeRead } from "./WholeRead";
+import { WriteConflicts } from "./WriteConflicts";
 import { WriteListeners } from "./WriteListeners";
+import { WrittenDates } from "./WrittenDates";
 
 const logger = new Logger("SqlDocumentStore");
 
@@ -98,7 +100,8 @@ export class SqlDocumentStore {
       logger,
     });
     const listRoutes = new ListRoutes(schema, this.compiler);
-    this.#codec = new DocumentRowCodec(database, this.table, dialect, this.compiler);
+    const dates = new WrittenDates(this.table, fields);
+    this.#codec = new DocumentRowCodec({ database, table: this.table, dialect, compiler: this.compiler, dates });
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
     const wholeRead =
       dialect.name === "sqlite"
@@ -160,6 +163,7 @@ export class SqlDocumentStore {
       referee,
       members: new MemberReads({ table: this.table, dialect, scope, routes: memberRoutes, referee }),
       unique,
+      dates,
       written: () => this.#writes.tell(),
       indexes: listRoutes,
       sides: memberRoutes,
@@ -258,11 +262,13 @@ export class SqlDocumentStore {
   // No scope: an already-removed row keeps its `removedAt`, so a cascade reaching it again changes nothing.
   async removeManyByQuery(query: DocumentQuery, options: DocumentBatchOptions = {}) {
     // "remove", not "delete": the row survives; `purgeManyByQuery` is the DELETE.
+    this.compiler.listEquals.assertRemovalMeant(query, "removeManyByQuery");
     return await this.#queryWriter.removeMany(query, options);
   }
 
   async removeOneByQuery(query: DocumentQuery) {
     // The newest match, reported as counts rather than an id: for "at most one of these", not a queue.
+    this.compiler.listEquals.assertRemovalMeant(query, "removeOneByQuery");
     return await this.#writes.after(
       await this.#queryWriter.updateOne(query, { removedAt: dayjs() }, {}, "removeOneByQuery"),
     );
@@ -271,6 +277,7 @@ export class SqlDocumentStore {
   //* Live and removed rows alike, unlike every other write: retention purges by age, and most rows past it were removed
   //* long ago. The search mirror's rows go through its AFTER DELETE trigger; no hook, cascade or live room runs.
   async purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions) {
+    this.compiler.listEquals.assertRemovalMeant(query, "purgeManyByQuery");
     return await this.#queryWriter.purgeMany(query, options);
   }
 
@@ -292,6 +299,9 @@ export class SqlDocumentStore {
       }
       return { acknowledged: true, matchedCount, modifiedCount, upsertedId };
     };
+    //? An insert runs `_preCreate`, which may do more than ask the database.
+    if (!operations.some(({ updateOne }) => updateOne.upsert))
+      return await WriteConflicts.together(this.owner, `bulkWrite of ${this.table}`, write);
     return this.owner.transaction ? await this.owner.transaction(write) : await write();
   }
 

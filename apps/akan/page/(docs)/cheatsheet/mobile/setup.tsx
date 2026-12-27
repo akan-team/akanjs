@@ -190,6 +190,14 @@ export default page()
         }),
       },
       {
+        key: "health",
+        type: "{ read?: string[]; write?: string[]; page: string }",
+        desc: l.trans({
+          en: "The kinds of health data the app reads and writes, and its page that says what it does with them.",
+          ko: "앱이 읽고 쓰는 건강 데이터의 종류와, 그 데이터를 어디에 쓰는지 설명하는 페이지입니다.",
+        }),
+      },
+      {
         key: "indexPath",
         type: "string",
         default: "/",
@@ -218,8 +226,8 @@ export default page()
         key: "allowedServerOrigins",
         type: "{ debug?, develop?, main? }",
         desc: l.trans({
-          en: "Servers `setServerOrigin` may switch to at run time: `https://` origins, `https://*.<domain>` for any one label. An update can change them.",
-          ko: "`setServerOrigin`으로 실행 중에 옮겨 갈 수 있는 서버입니다. `https://` origin으로 적고, `https://*.<domain>`은 한 단계 아래 아무 이름입니다. 업데이트로 바꿀 수 있습니다.",
+          en: "Servers `setServerOrigin` may switch to at run time: `https://` origins, `https://*.<domain>` for any one label. Push on a desktop connects to these too. An update can change them.",
+          ko: "`setServerOrigin`으로 실행 중에 옮겨 갈 수 있는 서버입니다. `https://` origin으로 적고, `https://*.<domain>`은 한 단계 아래 아무 이름입니다. 데스크톱 푸시도 이 서버에 연결합니다. 업데이트로 바꿀 수 있습니다.",
         }),
       },
       {
@@ -353,8 +361,8 @@ export default page()
         macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
         windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
         linux: l.trans({
-          en: "Open to the app's own pages. Set a time limit on `play()`: with WebKitGTK 2.52 on Ubuntu 26.04 some cameras never show a picture",
-          ko: "앱의 페이지에 바로 열립니다. Ubuntu 26.04의 WebKitGTK 2.52에서는 화면이 나오지 않는 카메라가 있으니 `play()`에 시간 제한을 두세요",
+          en: "Open to the app's own pages. Set a time limit on `play()`: with WebKitGTK 2.52 on Ubuntu 26.04 some cameras never show a picture. Call `stop()` on the tracks before you clear the video's `srcObject`: the other way round can freeze the page",
+          ko: "앱의 페이지에 바로 열립니다. Ubuntu 26.04의 WebKitGTK 2.52에서는 화면이 나오지 않는 카메라가 있으니 `play()`에 시간 제한을 두세요. 트랙을 먼저 `stop()`하고 `srcObject`를 비우세요. 순서가 바뀌면 페이지가 멈출 수 있습니다",
         }),
       },
       {
@@ -570,6 +578,14 @@ export default page()
             desc: l.trans({
               en: "Asks for the local network and finds printers and servers on it. Brought by `localNetwork`.",
               ko: "로컬 네트워크 권한을 묻고 그 안의 프린터와 서버를 찾습니다. `localNetwork`가 가져옵니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "health",
+            desc: l.trans({
+              en: "Reads and writes health data on phones. A preview, brought by `health`.",
+              ko: "폰에서 건강 데이터를 읽고 씁니다. 미리 보기이며, `health`가 가져옵니다.",
             }),
             marks: byName,
           },
@@ -859,6 +875,10 @@ export default page()
     ];
 
     const printFileNotes = [
+      l.trans({
+        en: "`sendFile` is for `send({ file })`, `sendRaw` for `sendRaw`. Without its setting a call answers `NOT_ALLOWED`. `open`, and `send` for the page, need neither.",
+        ko: "`sendFile`은 `send({ file })`, `sendRaw`는 `sendRaw`의 설정입니다. 설정이 없으면 호출이 `NOT_ALLOWED`로 답합니다. `open`과 페이지를 인쇄하는 `send`에는 필요 없습니다.",
+      }),
       l.trans({
         en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`. Linux does not look: the queue takes it, and nothing is printed.",
         ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다. Linux는 확인하지 않습니다. 대기열이 받지만 아무것도 인쇄되지 않습니다.",
@@ -1208,8 +1228,8 @@ export default page()
       {
         name: "Linux",
         desc: l.trans({
-          en: "A C compiler, pkg-config, and the WebKitGTK 4.1, GTK 3 and libsoup 3 development packages.",
-          ko: "C 컴파일러, pkg-config, WebKitGTK 4.1·GTK 3·libsoup 3 개발 패키지.",
+          en: "A C compiler, pkg-config, WebKitGTK 4.1, GTK 3 and libsoup 3 to build with; `squashfs-tools` for an installer.",
+          ko: "C 컴파일러, pkg-config, WebKitGTK 4.1·GTK 3·libsoup 3 개발 패키지. 설치 프로그램에는 `squashfs-tools`.",
         }),
       },
     ];
@@ -1987,11 +2007,19 @@ export const usePrintReceipt = () => ({
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows:",
-                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다:",
+                  en: "`open` and `send` also print a PDF, and `sendRaw` sends a receipt or label printer the commands it knows. An app at a till or a label printer turns on what it prints without asking:",
+                  ko: "`open`과 `send`는 PDF도 인쇄하고, `sendRaw`는 영수증·라벨 프린터가 아는 명령을 그대로 보냅니다. 계산대나 라벨 프린터 앞의 앱은 묻지 않고 인쇄할 것을 켭니다:",
                 })}
               </Docs.CodeText>
             </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/till/akan.config.ts"
+              code={`native: {
+  plugins: ["print"],
+  desktop: { print: { sendFile: true, sendRaw: true } },
+},`}
+            />
             <Code.Snippet
               className="w-full"
               title="apps/myapp/webkit/usePrintOrder.tsx"
@@ -2261,8 +2289,8 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and `push.ios.senderPhoto` already brings one.",
-                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이며, `push.ios.senderPhoto`를 켜면 이미 하나가 들어 있습니다.",
+                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and with pushes Akan brings it: set `native.ios.push.pictures: false` to bring your own.",
+                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이고, 푸시를 쓰면 Akan이 넣습니다. 직접 만든 것을 쓰려면 `native.ios.push.pictures: false`로 둡니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -2293,8 +2321,8 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <ul className={bulletList}>
               <li>
                 {l.trans({
-                  en: "The Android SDK with build-tools 35 or newer, and an emulator or a phone with USB debugging. Android Studio installs both.",
-                  ko: "build-tools 35 이상이 설치된 Android SDK, 그리고 에뮬레이터나 USB 디버깅을 켠 폰. Android Studio가 둘 다 설치해 줍니다.",
+                  en: "The Android SDK, and an emulator or a phone with USB debugging. Android Studio installs both; the SDK packages the build pins are below. On Linux the build needs an x86-64 computer.",
+                  ko: "Android SDK, 그리고 에뮬레이터나 USB 디버깅을 켠 폰. Android Studio가 둘 다 설치해 줍니다. 빌드가 쓰는 SDK 패키지는 아래에 있습니다. Linux에서는 x86-64 컴퓨터여야 합니다.",
                 })}
                 <ExternalLink
                   href="https://developer.android.com/studio"
@@ -2334,15 +2362,15 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
             <ol className={stepList}>
               <li>
                 {l.trans({
-                  en: "When the SDK is not at ~/Library/Android/sdk, point your shell at it:",
-                  ko: "SDK가 ~/Library/Android/sdk에 없다면 터미널이 그 위치를 쓰도록 설정합니다:",
+                  en: "Android Studio puts the SDK in ~/Library/Android/sdk on a Mac and in ~/Android/Sdk on Linux, where the build finds it. Install the packages the build pins with its sdkmanager; for an SDK elsewhere, set ANDROID_HOME:",
+                  ko: "Android Studio는 SDK를 Mac에서는 ~/Library/Android/sdk에, Linux에서는 ~/Android/Sdk에 두고, 빌드는 거기서 찾습니다. SDK의 sdkmanager로 빌드가 쓰는 패키지를 설치하고, 다른 곳에 둔 SDK는 ANDROID_HOME으로 알려 줍니다:",
                 })}
                 <Code.Snippet
                   className="w-full"
                   title="Terminal"
                   language="bash"
                   code={`export ANDROID_HOME="$HOME/Android/Sdk"
-export PATH="$ANDROID_HOME/platform-tools:$PATH"`}
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;37.0.0" "platforms;android-36"`}
                 />
               </li>
               <li>
@@ -2634,6 +2662,31 @@ akan start-desktop myapp --release true --env debug`}
               <ExternalLink href="https://rustup.rs" label={l.trans({ en: "Open rustup", ko: "rustup 열기" })} />
             </div>
             <Docs.IntroTable type="OS" items={desktopPrereqs} />
+            <Code.Snippet
+              className="w-full"
+              title={l.trans({ en: "Ubuntu or Debian", ko: "Ubuntu나 Debian" })}
+              language="bash"
+              code={`curl https://sh.rustup.rs -sSf | sh
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev squashfs-tools`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The first start compiles the shell, which takes a few minutes; later ones open in seconds. The
+                    command ends when you close the window. Without a screen, as in CI, start it with{" "}
+                    <code>xvfb-run -a akan start-desktop myapp</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    첫 실행은 앱 셸을 컴파일하느라 몇 분 걸리고, 그다음부터는 몇 초 만에 열립니다. 창을 닫으면 명령도
+                    끝납니다. CI처럼 화면이 없는 곳에서는 <code>xvfb-run -a akan start-desktop myapp</code>으로
+                    실행합니다.
+                  </span>
+                ),
+              })}
+            </div>
 
             <Docs.SubSubTitle>{l.trans({ en: "Carry the server", ko: "서버 싣기" })}</Docs.SubSubTitle>
             <div>

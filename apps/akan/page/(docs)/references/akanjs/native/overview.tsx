@@ -105,7 +105,7 @@ export default page()
         desc: l.trans({ en: "Everything else, by its name.", ko: "나머지 기능의 이름입니다." }),
       },
       {
-        key: "updates, widgets, incoming, shortcuts, localNetwork",
+        key: "updates, widgets, incoming, shortcuts, localNetwork, health",
         desc: l.trans({
           en: "Features with settings of their own. Writing the setting adds the feature.",
           ko: "자기 설정이 따로 있는 기능입니다. 설정을 적으면 기능도 들어갑니다.",
@@ -468,6 +468,11 @@ export const useTicketScan = () => {
                 desc: l.trans({ en: "Asks for a face or a finger.", ko: "얼굴이나 지문을 묻습니다." }),
               },
               {
+                id: "health",
+                name: l.trans({ en: "Health Data", ko: "건강 데이터" }),
+                desc: l.trans({ en: "Reads steps, sleep and more.", ko: "걸음 수, 수면 등을 읽습니다." }),
+              },
+              {
                 id: "nfc",
                 name: "NFC",
                 desc: l.trans({ en: "Reads and writes tags.", ko: "태그를 읽고 씁니다." }),
@@ -476,6 +481,11 @@ export const useTicketScan = () => {
                 id: "bluetooth",
                 name: l.trans({ en: "Bluetooth", ko: "블루투스" }),
                 desc: l.trans({ en: "Talks to devices nearby.", ko: "가까운 기기와 통신합니다." }),
+              },
+              {
+                id: "bluetooth-background",
+                name: l.trans({ en: "Bluetooth Out of Sight", ko: "화면 밖 블루투스" }),
+                desc: l.trans({ en: "Keeps a device in a pocket.", ko: "주머니에서도 기기와 연결합니다." }),
               },
               {
                 id: "local-network",

@@ -158,8 +158,8 @@ export default page()
       {
         name: ["q.eq", "q.ne"],
         desc: l.trans({
-          en: "Equal or not equal. A bare value such as `{ status }` already means equal.",
-          ko: "같음, 다름입니다. `{ status }`처럼 값만 써도 같음입니다.",
+          en: "Equal or not equal. A bare `{ status }` already means equal. Ask an array field with `q.has`, not with these.",
+          ko: "같음, 다름입니다. `{ status }`처럼 값만 써도 같음입니다. 배열 필드는 이것이 아니라 `q.has`로 찾습니다.",
         }),
       },
       {

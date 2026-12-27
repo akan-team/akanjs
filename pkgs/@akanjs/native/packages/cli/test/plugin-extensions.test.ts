@@ -267,6 +267,17 @@ describe("what a build refuses", () => {
     expect(() => projectWith([pluginWith({ class: "Board" })])).toThrow(whole);
   });
 
+  test("one that would take the debug app's id", () => {
+    const [debug, other] = [only({ suffix: "Debug" }), only({ suffix: "debugger" })];
+    const ios = { debugAppIdSuffix: ".debug" };
+    for (const dev of [false, true])
+      expect(() => extensionsOf([debug], { ios }, dev)).toThrow(
+        `the suffix Debug makes com.example.board.Debug, the id of the debug app: change the extension's suffix, or ios.debugAppIdSuffix (Preview of plugin ${debug.id})`,
+      );
+    expect(extensionsOf([other], { ios })).toHaveLength(1);
+    expect(extensionsOf([debug])).toHaveLength(1);
+  });
+
   test("two extensions in each other's way", () => {
     const [first, second] = [only(), only({ name: "Preview2", suffix: "Preview" })];
     expect(() => extensionsOf([first, second])).toThrow(
@@ -280,6 +291,10 @@ describe("what a build refuses", () => {
     const point = "com.apple.usernotifications.service";
     const services = [only({ point }), only({ point, name: "Decrypt", suffix: "decrypt" })];
     expect(() => extensionsOf(services)).toThrow("two notification services, of which iOS runs one");
+    const pushes = { plugins: ["push", services[0]?.dir ?? ""] };
+    expect(() => extensionsOf([], pushes)).toThrow("for the plugin's own, set push.ios.pictures to false");
+    const own = extensionsOf([], { ...pushes, push: { ios: { pictures: false } } });
+    expect(own.map(({ summary }) => summary)).toEqual([`Preview of plugin ${services[0]?.id}`]);
     expect(extensionsOf([only(), only({ name: "Preview2", suffix: "preview2" })])).toHaveLength(2);
   });
 });

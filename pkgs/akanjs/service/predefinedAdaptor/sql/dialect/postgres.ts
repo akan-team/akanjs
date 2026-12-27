@@ -275,12 +275,28 @@ export class PostgresDialect implements SqlDialect {
     }, this.docColumn());
   }
   // `||` replaces a top-level key whole, the way a full rewrite did, where a nested `set` would merge into it.
-  mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
+  mergeDocument(
+    set: [field: string, json: string][],
+    removed: string[],
+    missing: [field: string, json: string][] = [],
+    filled: { read: string; fields: [field: string, json: string][] } = { read: "{}", fields: [] },
+  ): SqlFrag {
+    const objectOf = (fields: [string, string][]) =>
+      `{${fields.map(([field, json]) => `${JSON.stringify(field)}:${json}`).join(",")}}`;
     let sql = this.docColumn();
     const params: unknown[] = [];
+    if (missing.length) {
+      sql = `(?::text::jsonb || ${sql})`;
+      params.push(objectOf(missing));
+    }
     if (set.length) {
       sql = `(${sql} || ?::text::jsonb)`;
-      params.push(`{${set.map(([field, json]) => `${JSON.stringify(field)}:${json}`).join(",")}}`);
+      params.push(objectOf(set));
+    }
+    for (const [field, json] of filled.fields) {
+      const isAsRead = `(${this.docColumn()} -> ?::text) = (?::text::jsonb -> ?::text)`;
+      sql = `(${sql} || CASE WHEN ${isAsRead} THEN ?::text::jsonb ELSE '{}'::jsonb END)`;
+      params.push(field, filled.read, field, objectOf([[field, json]]));
     }
     for (const field of removed) {
       sql = `(${sql} - ?::text)`;

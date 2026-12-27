@@ -1228,7 +1228,7 @@ describe("Workspace and app executor environment contracts", () => {
         process.env.AKAN_DEV_PORT = "12345";
         expect(await app.getDevPort()).toBe(12345);
 
-        process.env.AKAN_DEV_PORT = "nope";
+        process.env.AKAN_DEV_PORT = "";
         expect(await app.getDevPort()).toBe(28284);
       } finally {
         delete process.env.PORT;
@@ -1236,14 +1236,41 @@ describe("Workspace and app executor environment contracts", () => {
       }
     });
 
-    test("ignores an unusable AKAN_DEV_PORT rather than binding a nonsense port", async () => {
+    test("an empty AKAN_DEV_PORT or a 0 sets none", async () => {
       const workspace = await makeWorkspaceWithApps(["bad-a"]);
       const app = AppExecutor.from(workspace, "bad-a");
 
-      for (const value of ["0", "-1", "nope", "", "70000", "8282.5"]) {
+      for (const value of ["", " ", "0"]) {
         process.env.AKAN_DEV_PORT = value;
         expect(await app.getDevPort()).toBe(8282);
       }
+    });
+
+    test.each(["AKAN_DEV_PORT", "PORT"])("refuses an impossible %s and says what to set", async (name) => {
+      const workspace = await makeWorkspaceWithApps(["bad-a"]);
+      const app = AppExecutor.from(workspace, "bad-a");
+      delete process.env.AKAN_DEV_PORT;
+      try {
+        for (const value of ["-1", "nope", "70000", "8282.5"]) {
+          process.env[name] = value;
+          await expect(app.getDevPort()).rejects.toThrow(
+            `${name}=${value} is no port bad-a can run on. Set it to a whole number from 1 to 65535, or leave it out.`,
+          );
+        }
+      } finally {
+        delete process.env[name];
+      }
+    });
+
+    test("refuses a PORT_OFFSET that leaves the app no port", async () => {
+      const workspace = await makeWorkspaceWithApps(["far-a", "far-b"]);
+      delete process.env.AKAN_DEV_PORT;
+      process.env.PORT_OFFSET = "57253";
+
+      expect(await AppExecutor.from(workspace, "far-a").getDevPort()).toBe(65_535);
+      await expect(AppExecutor.from(workspace, "far-b").getDevPort()).rejects.toThrow(
+        "PORT_OFFSET=57253 leaves far-b no port from 1 to 65535",
+      );
     });
   });
 

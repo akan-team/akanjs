@@ -130,8 +130,8 @@ export default page()
               key: "schedule({ notifications })",
               type: "{ ids }",
               desc: l.trans({
-                en: "Each has a `title`, a time in `at`, `every` to repeat, `buttons` and a `group`. A known `id` is replaced.",
-                ko: "알림마다 `title`, 시각 `at`, 반복 `every`, `buttons`, `group`이 있습니다. 같은 `id`는 바뀝니다.",
+                en: "A `title`, a time in `at`, `every` to repeat, a push's `buttons`, `group`, `image`, `sound`. A known `id` is replaced.",
+                ko: "알림마다 `title`, 시각 `at`, 반복 `every`와 푸시에도 있는 `buttons`, `group`, `image`, `sound`가 있습니다. 같은 `id`는 바뀝니다.",
               }),
             },
             {
@@ -219,6 +219,8 @@ if (display === "granted")
         at: "2027-01-04T09:00",
         every: "week",
         group: "plants",
+        imageUrl: "/plants/monstera.jpg",
+        sound: "ding",
         buttons: [{ id: "done", title: "Done" }],
       },
     ],
@@ -254,8 +256,40 @@ if (display === "granted")
               ),
             }),
             l.trans({
-              en: "`buttons` takes up to three, also a set you made for pushes. Each opens the app, and `input: true` lets the person type first. With buttons, Windows takes about 1 KB of `data`.",
-              ko: "`buttons`에는 세 개까지 적으며, 푸시에 쓰는 묶음을 그대로 넣어도 됩니다. 모두 앱을 열고, `input: true`면 먼저 글을 입력받습니다. 버튼이 있으면 Windows에서는 `data`를 1KB쯤만 담습니다.",
+              en: "`buttons` takes up to three, also a set you made for pushes. Each opens the app, and `input: true` lets the person type first.",
+              ko: "`buttons`에는 세 개까지 적으며, 푸시에 쓰는 묶음을 그대로 넣어도 됩니다. 모두 앱을 열고, `input: true`면 먼저 글을 입력받습니다.",
+            }),
+            l.trans({
+              en: (
+                <span>
+                  <strong>`schedule` reads the picture at once,</strong> so it shows offline too. `image` is a `Blob` or
+                  a file of `filePicker`, `camera` or `filesystem`; `imageUrl` a path of the app, or an address your
+                  page may `fetch`. One that cannot be read is left out, and the console says why.
+                </span>
+              ),
+              ko: (
+                <span>
+                  <strong>사진은 `schedule`을 부를 때 읽습니다.</strong> 그래서 오프라인에서도 보입니다. `image`는
+                  `Blob`이나 `filePicker`, `camera`, `filesystem`의 파일이고, `imageUrl`은 앱 안의 경로나 페이지가
+                  `fetch`할 수 있는 주소입니다. 읽지 못하면 사진 없이 뜨고, 이유는 콘솔에 나옵니다.
+                </span>
+              ),
+            }),
+            l.trans({
+              en: "A notification for right now comes once its picture is read, after 20 seconds at most. One for later is scheduled at once, and gets its picture when that is read. No other notification waits for it, and `cancel` works meanwhile. `schedule` answers when every picture is read.",
+              ko: "바로 띄우는 알림은 사진을 다 읽으면 뜨며, 길어도 20초입니다. 나중에 뜰 알림은 바로 예약되고, 사진은 다 읽는 대로 붙습니다. 다른 알림은 기다리지 않고, 그동안 `cancel`도 됩니다. `schedule`은 사진을 모두 읽은 뒤에 답합니다.",
+            }),
+            l.trans({
+              en: 'Where a system does not show a `group`, an `image`, a `sound` or `buttons`, the notification comes without. `localNotifications.isSupported("sound")` says so beforehand, and so for the other three.',
+              ko: '시스템이 `group`, `image`, `sound`, `buttons` 가운데 못 보여 주는 것이 있으면 그것만 빼고 알림이 뜹니다. `localNotifications.isSupported("sound")`처럼 미리 물을 수 있습니다.',
+            }),
+            l.trans({
+              en: "`sound` is one of `native.sounds` without its `.wav`. An app without that file plays the usual sound. On Android a `channelId` comes before it.",
+              ko: "`sound`는 `native.sounds`에 적은 파일 이름에서 `.wav`를 뺀 것입니다. 앱에 없는 파일이면 기본 소리가 납니다. Android에서는 `channelId`가 먼저입니다.",
+            }),
+            l.trans({
+              en: "Windows takes about 2 KB of `data`, or 500 bytes with buttons, and refuses more. A long text is cut there to fit.",
+              ko: "Windows는 `data`를 2KB쯤, 버튼이 있으면 500바이트쯤 받고 더 크면 거절합니다. 긴 글은 들어갈 만큼만 보여 줍니다.",
             }),
             l.trans({
               en: "Android may bring a repeating one late, by up to three quarters of its interval. Windows keeps the next 32 of a repeating one, so the app has to be opened now and then.",
@@ -484,8 +518,8 @@ if (badge.isSupported("set"))
           id="background"
           title={l.trans({ en: "Background Page", ko: "백그라운드 페이지" })}
           desc={l.trans({
-            en: "Runs the handlers of `background.ts` when a push, a transfer or a place wakes the closed app. The file is all it needs.",
-            ko: "푸시, 전송, 장소 알림이 꺼진 앱을 깨울 때 `background.ts`의 핸들러를 돌립니다. 파일만 있으면 됩니다.",
+            en: "Runs the handlers of `background.ts` when a push, a transfer or a place wakes the closed app. The file is all it needs. An app tries a handler with `background.run(kind, name)` of `akanjs/client`; this is the plugin's own call beneath it.",
+            ko: "푸시, 전송, 장소 알림이 꺼진 앱을 깨울 때 `background.ts`의 핸들러를 돌립니다. 파일만 있으면 됩니다. 앱에서는 `akanjs/client`의 `background.run(kind, name)`으로 핸들러를 시험하며, 아래는 그 밑의 플러그인 호출입니다.",
           })}
           task={{
             href: "/cheatsheet/mobile/background#background-page",

@@ -100,6 +100,7 @@ export interface AkanNativeConfig {
         debugAppNameSuffix?: string;
         googleServices?: string;
     };
+    sounds?: string[];
     push?: {
         android?: {
             channel?: {
@@ -114,6 +115,7 @@ export interface AkanNativeConfig {
         };
         ios?: {
             senderPhoto?: boolean;
+            pictures?: boolean;
         };
     };
     keyboard?: {
@@ -149,6 +151,7 @@ export interface AkanNativeConfig {
                 failures: number;
             };
         };
+        serverOrigins?: string[];
         bin?: string;
         provisioningProfile?: string;
         dmg?: DmgConfig;
@@ -159,6 +162,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;
@@ -724,8 +728,11 @@ export declare function checkPublishUpdate(options: PublishCheckOptions): {
 
 /** @internal */
 export declare function checkToolchain(options: {
-    platform: "android" | "ios";
+    platform: TargetPlatform;
     device?: boolean;
+    arch?: DesktopArch;
+    installer?: boolean;
+    launch?: boolean;
     log?: LogSink;
     signal?: AbortSignal;
 }): Promise<void>;

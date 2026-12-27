@@ -40,6 +40,8 @@ block2 = "0.6"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Globalization", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Power", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_System_Threading", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Bluetooth_Advertisement", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Devices_Radios", "Foundation", "Foundation_Collections", "Security_Cryptography", "UI_Notifications", "Win32_Security_Credentials", "Win32_System_Time", "Win32_UI_Controls", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_System_ApplicationInstallationAndServicing", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Security_Credentials_UI", "Win32_System_WinRT", "ApplicationModel", "Win32_UI_Notifications", "Data_Pdf", "Graphics_Imaging", "Storage_Streams", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Services_Store"] }
 # What the code of windows-rs' #[implement] names (win/toast_activator.rs).
 windows-core = "0.62"
+# Where a character of a reader's ends (notify_toast.rs), already in the tao tree.
+unicode-segmentation = "1.13"
 # WebView2's COM API, the version wry uses: ScriptDialogOpening (D7 under tests, win/dialogs.rs).
 webview2-com = "0.39"
 
@@ -54,6 +56,10 @@ gtk = "0.18"
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 # JavaScriptCore's values, the version wry pins: an external view's evaluate result as JSON (external.rs).
 javascriptcore-rs = "=1.1.2"
+
+[dev-dependencies]
+# notify_toast.rs is unit tested everywhere.
+unicode-segmentation = "1.13"
 
 [profile.release]
 opt-level = "s"

@@ -131,6 +131,10 @@ export interface AkanNativeDesktopConfig {
         evaluate?: boolean;
         sendKey?: boolean;
     };
+    print?: {
+        sendFile?: boolean;
+        sendRaw?: boolean;
+    };
 }
 
 export interface AkanNativeDesktopServerConfig {
@@ -207,6 +211,7 @@ export interface AkanNativeSettings {
     background?: NativeBackground[];
     plugins?: string[];
     localNetwork?: AkanNativeConfig["localNetwork"];
+    health?: AkanNativeConfig["health"];
     values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
     updates?: Partial<AkanNativeUpdatesConfig>;
@@ -219,6 +224,7 @@ export interface AkanNativeSettings {
         page: string;
     } & NonNullable<AkanNativeConfig["incoming"]>;
     shortcuts?: AkanNativeConfig["shortcuts"];
+    sounds?: AkanNativeConfig["sounds"];
     appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
@@ -553,7 +559,7 @@ export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
-export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type NativeBackground = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 

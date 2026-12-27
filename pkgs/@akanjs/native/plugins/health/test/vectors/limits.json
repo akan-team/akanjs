@@ -1,0 +1,31 @@
+{
+  "reads": [
+    { "from": 0, "to": 1798318941000, "limit": 1000, "fine": true },
+    { "from": 0, "to": 1, "limit": 5000, "fine": true },
+    { "from": 5, "to": 5, "limit": 1, "fine": false },
+    { "from": 6, "to": 5, "limit": 1, "fine": false },
+    { "from": -1, "to": 5, "limit": 1, "fine": false },
+    { "from": 0, "to": 1e300, "limit": 1, "fine": false },
+    { "from": 0, "to": 5, "limit": 0, "fine": false },
+    { "from": 0, "to": 5, "limit": 5001, "fine": false },
+    { "from": 0, "to": 5, "limit": 1e300, "fine": false }
+  ],
+  "writes": [
+    { "type": "weight", "start": 5, "end": 5, "kg": 61.25, "fine": true },
+    { "type": "weight", "start": 5, "end": 5, "kg": 1000, "fine": true },
+    { "type": "weight", "start": 5, "end": 5, "kg": 1000.5, "fine": false },
+    { "type": "weight", "start": 5, "end": 5, "kg": 0, "fine": false },
+    { "type": "weight", "start": 5, "end": 5, "kg": -61.25, "fine": false },
+    { "type": "weight", "start": 5, "end": 5, "fine": false },
+    { "type": "weight", "start": 5, "end": 6, "kg": 61.25, "fine": false },
+    { "type": "weight", "start": -5, "end": -5, "kg": 61.25, "fine": false },
+    { "type": "workouts", "start": 0, "end": 86400000, "fine": true },
+    { "type": "workouts", "start": 0, "end": 86400001, "fine": false },
+    { "type": "workouts", "start": 5, "end": 5, "fine": false },
+    { "type": "workouts", "start": 6, "end": 5, "fine": false },
+    { "type": "workouts", "start": 5, "end": 6, "meters": 8123.5, "fine": true },
+    { "type": "workouts", "start": 5, "end": 6, "meters": 0, "fine": false },
+    { "type": "workouts", "start": 5, "end": 6, "meters": 1000001, "fine": false },
+    { "type": "workouts", "start": 1e300, "end": 1e301, "fine": false }
+  ]
+}

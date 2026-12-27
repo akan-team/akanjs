@@ -246,20 +246,35 @@ export default page()
           ko: "업로드가 쌓이는 `/workspace/local`이 모든 인스턴스가 함께 마운트한 볼륨 하나라고 알립니다.",
         }),
       },
+      {
+        key: "AKAN_CLIENT_FILES_SHARED",
+        type: "true | false",
+        default: "true",
+        desc: l.trans({
+          en: "`false` keeps this version's scripts out of the cache, and other versions' out of its answers.",
+          ko: "`false`면 이 버전의 스크립트를 캐시에 두지 않고, 다른 버전의 것도 내주지 않습니다.",
+        }),
+      },
     ];
 
     const imageNotes = [
       l.trans({
         en: (
           <span>
-            <strong>The two variables name the deployment.</strong> A build for any environment but <code>local</code>{" "}
-            asks for them. A new workspace has both in its <code>.env</code>; put your own domain there.
+            <strong>
+              The deployment's name comes from the workspace's <code>.env</code>.
+            </strong>{" "}
+            Put your own domain in <code>AKAN_PUBLIC_SERVE_DOMAIN</code> there before the first build, beside the{" "}
+            <code>AKAN_PUBLIC_REPO_NAME</code> it holds already.
           </span>
         ),
         ko: (
           <span>
-            <strong>두 변수가 배포의 이름이 됩니다.</strong> <code>local</code>이 아닌 환경의 빌드는 둘을 요구합니다. 새
-            workspace에는 <code>.env</code>에 둘 다 있으니, 도메인을 자기 것으로 바꾸세요.
+            <strong>
+              배포의 이름은 workspace의 <code>.env</code>에서 옵니다.
+            </strong>{" "}
+            첫 빌드 전에 그 파일의 <code>AKAN_PUBLIC_SERVE_DOMAIN</code>을 자기 도메인으로 바꾸세요.{" "}
+            <code>AKAN_PUBLIC_REPO_NAME</code>은 이미 들어 있습니다.
           </span>
         ),
       }),
@@ -656,9 +671,7 @@ export default page()
             title="Terminal"
             language="bash"
             showLineNumbers={false}
-            code={`export AKAN_PUBLIC_REPO_NAME=myorg
-export AKAN_PUBLIC_SERVE_DOMAIN=example.com
-akan build myapp --env main
+            code={`akan build myapp --env main
 
 docker build -t registry.mydomain.com/myorg/myapp:latest dist/apps/myapp
 docker push registry.mydomain.com/myorg/myapp:latest`}
@@ -1332,15 +1345,15 @@ volumes:
                   en: (
                     <span>
                       <strong>A reverse proxy in front balances the replicas.</strong> They publish no port of their
-                      own. Let it keep a visitor on one replica with a cookie: during a deploy each has the scripts of
-                      its own version alone.
+                      own. It may hand each request to any of them, also during a deploy: replicas of two versions give
+                      out each other&apos;s scripts and styles. That takes the same <code>JWT_SECRET</code> in both.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>앞단의 리버스 프록시가 replica들에 요청을 나눕니다.</strong> replica는 따로 포트를
-                      게시하지 않습니다. 쿠키로 방문자마다 replica 하나에 붙여 둡니다. 배포하는 동안 replica마다 자기
-                      버전의 스크립트만 있습니다.
+                      게시하지 않습니다. 배포하는 동안에도 요청을 아무 replica에나 보내도 됩니다. 두 버전의 replica는
+                      서로의 스크립트와 스타일도 내주며, 양쪽의 <code>JWT_SECRET</code>이 같아야 합니다.
                     </span>
                   ),
                 })}

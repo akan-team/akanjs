@@ -3,7 +3,7 @@ import path from "node:path";
 import type { AkanAppConfig, AkanNativeDesktopServerConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
 import { type App, CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
-import { NativeApp, NativeLibraries, type NativeLockReport } from "@akanjs/devkit/mobile";
+import { NativeApi, NativeApp, NativeLibraries, type NativeLockReport } from "@akanjs/devkit/mobile";
 import {
   createCallRecorder,
   createFakeExecutor,
@@ -352,6 +352,7 @@ describe("NativeScript desktop", () => {
       startDesktop: script.nativeRunner.startDesktop,
       timeout: NativeScript.devServerReadyTimeoutMs,
     };
+    const toolchain = spyOn(NativeApi, "assertToolchain").mockResolvedValue(undefined);
     NativeRunner.startTarget = async () => ({
       name: "default",
       config: { desktop: { server: carries } } as never,
@@ -364,6 +365,7 @@ describe("NativeScript desktop", () => {
       recorder.record("runner.startDesktop", ...args);
     };
     const restore = () => {
+      toolchain.mockRestore();
       ApplicationRunner.answers = saved.answers;
       NativeRunner.startTarget = saved.startTarget;
       script.applicationScript.startOne = saved.startOne;
@@ -654,6 +656,36 @@ describe("NativeRunner mobile", () => {
     );
   });
 
+  describe("a dev session whose app ends", () => {
+    const session = (code: number) => {
+      const stops: string[] = [];
+      spyOn(ApplicationRunner, "answers").mockResolvedValue(true);
+      spyOn(NativeApi, "assertToolchain").mockResolvedValue(undefined);
+      spyOn(NativeApp.prototype, "dev").mockResolvedValue({
+        exited: Promise.resolve(code),
+        stop: async () => void stops.push("stop"),
+      } as never);
+      return stops;
+    };
+    const app = Object.assign(mobileApp({ default: target("default") }), { log: () => undefined });
+    const interrupt = () => new InterruptTeardown({ listen: () => undefined });
+
+    test("a closed desktop app ends the command with it, and one that crashed says so", async () => {
+      const closed = session(0);
+      await new NativeRunner().startDesktop(app, { interrupt: interrupt() });
+      expect(closed).toEqual(["stop"]);
+      const crashed = session(134);
+      await expect(new NativeRunner().startDesktop(app, { interrupt: interrupt() })).rejects.toThrow("exit code 134");
+      expect(crashed).toEqual(["stop"]);
+    });
+
+    test("a phone's app goes on finding its pages, to be opened again from the home screen", async () => {
+      const stops = session(0);
+      await new NativeRunner().startMobile(app, "android", { interrupt: interrupt() });
+      expect(stops).toEqual([]);
+    });
+  });
+
   test("a dev server is reused only when it is this app's", async () => {
     const serve = (appName?: string, pid?: number) =>
       Bun.serve({
@@ -802,6 +834,7 @@ describe("NativeRunner mobile", () => {
         native: { targets: { default: { ...target("default"), desktop: { server: true } } } },
       }),
     } as unknown as AppExecutor;
+    spyOn(NativeApi, "assertToolchain").mockResolvedValue(undefined);
     await expect(new NativeRunner().buildDesktop(app)).rejects.toThrow(
       "only database mode single runs (no Redis or Postgres); apps/demo/akan.config.ts declares cluster",
     );

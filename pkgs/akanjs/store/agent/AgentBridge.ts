@@ -4,6 +4,7 @@ import type { AgentRefusal } from "akanjs/signal";
 import { isOneOf } from "../../base/isOneOf";
 import type { StoreInstance } from "../storeInstance";
 import { StoreRegistry } from "../storeRegistry";
+import { UnchosenDates } from "../UnchosenDates";
 import { AgentSurfaceError } from "./agentSurfaceError";
 import { type SerializedStoreState, StoreCatalogue } from "./StoreCatalogue";
 
@@ -58,7 +59,10 @@ export class AgentBridge {
     const value = AgentBridge.#unwrap(this.#instance.get()[key]);
     if (entry.refName && entry.modelType) {
       const model = ConstantRegistry.getModelRef(entry.refName, entry.modelType);
-      return mask(model, value);
+      const masked = mask(model, value);
+      if (entry.modelType === "input")
+        for (const { holder, key: unchosen } of UnchosenDates.of(model, masked)) holder[unchosen] = null;
+      return masked;
     }
     if (route || AgentBridge.#isPlainValue(value)) return value;
     throw new AgentSurfaceError(

@@ -30,6 +30,8 @@ export interface IosExtension {
   appIntents: boolean;
   /** The signing setting that names its profile alone; the others' are found by their bundle id. */
   profileSetting?: { key: "widgetsProvisioningProfile"; env: string };
+  /** What a build without it lacks. An app that did not ask for it is built without, when no profile fits. */
+  without?: string;
 }
 
 export const extensionBundleId = (appId: string, extension: IosExtension) => `${appId}.${extension.suffix}`;
@@ -113,6 +115,7 @@ export const extensionFlags = (extension: IosExtension, { target, sdk, dev }: Ex
 const CAPABILITIES: Record<string, string> = {
   "aps-environment": "Push Notifications",
   "com.apple.developer.associated-domains": "Associated Domains",
+  "com.apple.developer.healthkit": "HealthKit",
   "com.apple.developer.nfc.readersession.formats": "NFC Tag Reading",
   "com.apple.developer.usernotifications.communication": "Communication Notifications",
   "com.apple.security.application-groups": "App Groups",

@@ -204,6 +204,7 @@ export interface AkanNativeConfig {
         debugAppNameSuffix?: string;
         googleServices?: string;
     };
+    sounds?: string[];
     push?: {
         android?: {
             channel?: {
@@ -218,6 +219,7 @@ export interface AkanNativeConfig {
         };
         ios?: {
             senderPhoto?: boolean;
+            pictures?: boolean;
         };
     };
     keyboard?: {
@@ -253,6 +255,7 @@ export interface AkanNativeConfig {
                 failures: number;
             };
         };
+        serverOrigins?: string[];
         bin?: string;
         provisioningProfile?: string;
         dmg?: DmgConfig;
@@ -263,6 +266,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
     shortcuts?: ShortcutConfig[];
     appGroup?: string;
@@ -285,7 +289,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+export type AppBackgroundName = "audio" | "bluetooth" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 /** @internal */
 export interface AppBackgroundSettings {
@@ -301,6 +305,7 @@ export interface AppFeatures {
     widgets: boolean;
     liveActivities: boolean;
     localNetwork: boolean;
+    health?: boolean;
     incoming?: boolean;
     documents?: boolean;
     shortcuts?: boolean;
@@ -373,6 +378,19 @@ export interface DmgConfig {
         y: number;
     };
 }
+
+/** @internal */
+export declare const HEALTH_DUTIES: Record<"android" | "ios", string>;
+
+export interface HealthConfig {
+    read?: HealthReadType[];
+    write?: HealthWriteType[];
+    page: string;
+}
+
+export type HealthReadType = "heartRate" | "sleep" | "steps" | HealthWriteType;
+
+export type HealthWriteType = "weight" | "workouts";
 
 export interface IncomingConfig {
     share?: IncomingShareConfig;

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  androidSdkRoot,
   compareVersions,
   type Download,
   ensureInstalled,
@@ -13,7 +14,9 @@ import {
   resolveBuildTools,
   resolveKotlin,
   rustToolchainFileVersion,
+  sdkHint,
   sdkLicenseAccepted,
+  studioSdkRoot,
   TOOLCHAIN,
 } from "../src/lib/toolchains.ts";
 
@@ -252,6 +255,24 @@ describe("Android SDK pins", () => {
     expect(fallback.version).toBe("36.1.0");
     expect(fallback.warning).toContain(`build-tools;${pinned}`);
     expect(resolveBuildTools(fakeSdk(["34.0.0"]))).toBeNull();
+  });
+
+  test("the SDK is looked for where Android Studio puts it on this system", () => {
+    expect(studioSdkRoot("linux")).toBe(join(homedir(), "Android", "Sdk"));
+    expect(studioSdkRoot("darwin")).toBe(join(homedir(), "Library", "Android", "sdk"));
+    const sdk = temp("akan-native-sdk-");
+    expect(androidSdkRoot({ ANDROID_HOME: sdk })).toBe(sdk);
+  });
+
+  test("the hint names the sdkmanager that is there, which is on no PATH", () => {
+    const sdk = fakeSdk([]);
+    expect(sdkHint(sdk, ["platform-tools"])).toContain('run: sdkmanager "platform-tools"');
+    const manager = join(sdk, "cmdline-tools", "latest", "bin", "sdkmanager");
+    mkdirSync(join(sdk, "cmdline-tools", "latest", "bin"), { recursive: true });
+    writeFileSync(manager, "");
+    expect(sdkHint(sdk, ["platform-tools"])).toBe(
+      `Accept the Android SDK licenses yourself first: ${manager} --licenses, then: ${manager} "platform-tools"`,
+    );
   });
 
   test("missing pinned packages and license detection", () => {

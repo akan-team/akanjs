@@ -1295,7 +1295,7 @@ volumePermissions: { enabled: false }`}
                     ingress-nginx was archived in March 2026 and gets no more security fixes. Give a new cluster a
                     maintained controller, such as Traefik, and name its class. The body limit and the sticky cookie are
                     ingress-nginx's own annotations: write that controller's in <code>ingress.annotations</code>. A
-                    deploy needs the cookie: pods of two versions run for a while, each with its own scripts.
+                    deploy goes on without the cookie: pods of two versions give out each other's scripts.
                   </span>
                 ),
                 ko: (
@@ -1303,7 +1303,7 @@ volumePermissions: { enabled: false }`}
                     ingress-nginx는 2026년 3월에 보관 처리되어 보안 수정이 더 나오지 않습니다. 새 클러스터에는
                     Traefik처럼 관리되는 컨트롤러를 두고 그 클래스를 적습니다. 본문 크기 제한과 sticky 쿠키는
                     ingress-nginx의 annotation이므로 그 컨트롤러의 것을 <code>ingress.annotations</code>에 적습니다.
-                    배포에는 쿠키가 필요합니다. 잠시 두 버전의 pod가 함께 돌고, 저마다 자기 스크립트만 있기 때문입니다.
+                    쿠키가 없어도 배포는 이어집니다. 두 버전의 pod가 서로의 스크립트도 내주기 때문입니다.
                   </span>
                 ),
               })}

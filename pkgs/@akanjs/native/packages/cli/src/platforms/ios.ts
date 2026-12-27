@@ -19,6 +19,7 @@ import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
 import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
+import { healthPlist } from "../lib/health.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import { extensionBundleId, type IosExtension, neededAppId } from "../lib/ios-extension.ts";
 import {
@@ -68,6 +69,7 @@ import { dependencyProblems, type IosManifest } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { SHARE_MODULE, shareExtensionSources } from "../lib/share-extension.ts";
 import { validIdentities } from "../lib/signing.ts";
+import { copyIosSounds } from "../lib/sounds.ts";
 import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
@@ -80,7 +82,7 @@ import {
   physicalIosDevices,
   simulatorDevice,
 } from "./ios-devices.ts";
-import { type EmbeddedExtension, embedExtension, iosExtensions, signExtension } from "./ios-extensions.ts";
+import { type EmbeddedExtension, embedExtension, iosExtensions, signExtensions } from "./ios-extensions.ts";
 import { packIpa } from "./ios-ipa.ts";
 import { bundleIosShortcuts, type IosShortcuts, prepareIosShortcuts } from "./ios-shortcuts.ts";
 
@@ -213,6 +215,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
         {
           ...permissionPlist(config.permissions, "ios", config.app.name),
           ...localNetworkPlist(config.localNetwork, config.app.name),
+          ...healthPlist(config.health, config.app.name),
         },
         { base, app: config.native?.ios?.infoPlist, owned: IOS_OWNED_KEYS },
       ),
@@ -225,6 +228,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     mkdirSync(dirname(target), { recursive: true });
     cpSync(resolve(project.appDir, r.from), target, { recursive: true });
   }
+  copyIosSounds(config, project.appDir, appPath);
   await bundleIosShortcuts(ctx, shortcuts, { bundle: appPath, module, gen, sdk, target, appInfo: base });
   // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
   const privacySources = plugins.map(({ plugin, native }) => ({
@@ -472,16 +476,15 @@ async function signForDevice(
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
   const ownProfile = ({ id, profileSetting }: IosExtension) =>
     profilesOf(`${id} extension provisioning profile`, profileSetting && fromApp(signing?.[profileSetting.key]));
-  for (const extension of extensions)
-    await signExtension(extension, {
-      ctx,
-      gen,
-      identity,
-      query,
-      teamId: profile.teamId,
-      release,
-      profilesOf: ownProfile,
-    });
+  await signExtensions(extensions, {
+    ctx,
+    gen,
+    identity,
+    query,
+    teamId: profile.teamId,
+    release,
+    profilesOf: ownProfile,
+  });
   try {
     await signFrameworks(appPath, identity.hash, release);
     await execOrThrow(

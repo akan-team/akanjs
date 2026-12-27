@@ -20,10 +20,10 @@ import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import { SqliteCounting } from "./SqliteCounting";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { closeFile, isWal, mainFileOf } from "./sqliteMain";
-import type { SqliteIndex } from "./SqliteSampler";
 import { SqliteSearchFile } from "./SqliteSearchFile";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
@@ -79,7 +79,18 @@ export class SqliteDatabase
   /** @internal */
   readonly searchFile = new SqliteSearchFile(() => ({ db: this.#db, line: this.#line, wait: this.#wait() }));
   readonly #stores = new DocumentStores();
-  readonly #statistics = new SqliteStatistics();
+  readonly #counting = new SqliteCounting({
+    owner: this,
+    read: (read) => this.#readInTurn(read),
+    write: async (write, wait = this.#wait()) => {
+      await this.#line.outwait(() => write(this.#db), wait);
+    },
+    reload: async () => await this.#reloadStatistics(),
+    onAssumed: () => {
+      this.#isReaderBehind = !this.#inMemory;
+    },
+    logger: () => this.logger,
+  });
   #insights = new SqliteInsightProcesses();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
@@ -120,9 +131,11 @@ export class SqliteDatabase
       },
       { wake: false },
     );
-    this.scheduler.registerInterval(SqliteStatistics.intervalKey, SqliteStatistics.intervalMs, async () => {
-      await this.#gather(await this.#readInTurn((db) => this.#statistics.filledOf(db)));
-    });
+    this.scheduler.registerInterval(
+      SqliteStatistics.intervalKey,
+      SqliteStatistics.intervalMs,
+      async () => await this.#counting.keepUp(),
+    );
   }
 
   async #open() {
@@ -149,8 +162,9 @@ export class SqliteDatabase
       ...MigrationTables.schema(this.dialect),
     ])
       await this.#client.execute(statement);
+    this.#line.followLog(db, this.logger);
     this.#steadyCounts = new SteadyCounts(db);
-    await this.#analyzeAtBoot();
+    await this.#counting.analyzeAtBoot(this.config.busyTimeoutMs ?? 5000);
     this.#reader = await this.#line.outwaitRead(() => this.#openReader());
     if (file && !isWal(this.#db))
       this.#insights = new SqliteInsightProcesses({ writePatienceMs: this.config.busyTimeoutMs ?? 5000 });
@@ -165,38 +179,20 @@ export class SqliteDatabase
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
     this.#plans?.close();
+    await this.#line?.close();
     if (this.#db) closeFile(this.#db, this.logger);
   }
 
   async analyze() {
-    await this.#gather(await this.#readInTurn((db) => this.#statistics.dueOf(db)));
-    await this.#assume(await this.#readInTurn((db) => this.#statistics.untoldOf(db)));
+    await this.#counting.analyze();
   }
 
   async indexesBuilt(table: string) {
-    try {
-      await this.#assume(await this.#readInTurn((db) => this.#statistics.untoldOf(db, table)));
-      if (await this.#readInTurn((db) => this.#statistics.isMissing(db, table))) await this.#gather([table]);
-    } catch (error) {
-      this.#warnUngathered(error);
-    }
+    await this.#counting.indexesBuilt(table);
   }
 
-  async #assume(untold: SqliteIndex[]) {
-    if (!untold.length) return;
-    await this.#line.outwait(() => this.#statistics.assume(this.#db, untold), this.#wait());
-    await this.afterCommit(() => {
-      this.#isReaderBehind = !this.#inMemory;
-    });
-  }
-
-  async #gather(tables: string[]) {
-    if (!tables.length) return;
-    const gathered = await this.#statistics.gather(tables, (read) => this.#readInTurn(read));
-    await this.transaction(() => {
-      this.#statistics.write(this.#db, gathered);
-    });
-    await this.afterCommit(() => this.#reloadStatistics());
+  async rowsWritten(written: ReadonlyMap<string, number>) {
+    await this.#counting.rowsWritten(written);
   }
 
   async #readInTurn<T>(read: (db: Database) => T): Promise<T> {
@@ -206,7 +202,7 @@ export class SqliteDatabase
   }
 
   liveShareOf(table: string) {
-    return this.#statistics.liveShareOf(table);
+    return this.#counting.liveShareOf(table);
   }
 
   //? A connection reloads statistics only on a schema change, so after a re-ANALYZE the reader and plan probe reopen.
@@ -221,26 +217,6 @@ export class SqliteDatabase
     this.#reader?.close();
     this.#reader = fresh;
     this.#plans?.forget();
-  }
-
-  async #analyzeAtBoot() {
-    const wait = { askedAt: performance.now(), patienceMs: this.config.busyTimeoutMs ?? 5000 };
-    try {
-      const due = await this.#readInTurn((db) => this.#statistics.dueOf(db));
-      const gathered = await this.#statistics.gather(due, (read) => this.#readInTurn(read));
-      await this.#line.outwait(() => {
-        if (due.length) this.#statistics.write(this.#db, gathered);
-        else this.#statistics.recall(this.#db);
-        this.#statistics.assume(this.#db, this.#statistics.untoldOf(this.#db));
-      }, wait);
-    } catch (error) {
-      this.#warnUngathered(error);
-    }
-  }
-
-  // Statistics only steer the planner: a write lock another process holds past `busyTimeoutMs` must not stop a boot.
-  #warnUngathered(error: unknown) {
-    this.logger.warn(`SQLite statistics were not refreshed at boot: ${error instanceof Error ? error.message : error}`);
   }
 
   // Under a rollback journal a second connection reads while the writer holds only RESERVED, which spilling its dirty
@@ -326,6 +302,7 @@ export class SqliteDatabase
             const committedFrom = performance.now();
             const committed = this.#line.run(() => this.#db.run("COMMIT"), { owner: context, askedAt: committedFrom });
             if (committed) await committed;
+            this.#line.wrote();
             StatementProbe.sent(SqliteDatabase.#commit, [], performance.now() - committedFrom, 0, 0);
             return value;
           } catch (err) {

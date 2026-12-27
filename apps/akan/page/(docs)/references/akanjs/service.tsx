@@ -531,8 +531,8 @@ export default page()
         error: "`DatabaseUnavailableError`",
         status: "503",
         when: l.trans({
-          en: "The database is locked, unreachable or cannot write just now. Try again later.",
-          ko: "데이터베이스가 잠겼거나, 닿지 않거나, 지금 쓸 수 없을 때입니다. 나중에 다시 시도합니다.",
+          en: "The database is locked, unreachable or cannot write just now, or another write crossed this one. Try again later.",
+          ko: "데이터베이스가 잠겼거나, 닿지 않거나, 지금 쓸 수 없거나, 다른 쓰기와 엇갈렸을 때입니다. 나중에 다시 시도합니다.",
         }),
       },
       {

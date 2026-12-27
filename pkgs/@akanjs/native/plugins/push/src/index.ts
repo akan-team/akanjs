@@ -23,9 +23,9 @@ export interface PushToken {
   provider: PushProvider;
   platform: "ios" | "android" | "macos" | "windows" | "linux";
   /**
-   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`, and `answers` when it tells the
-   * server of a pressed one itself. The server keeps it with the token and sends a push as it always was to a device that
-   * does not name what it asks for.
+   * What this app draws in a push, `buttons:chat` for the buttons registered as `chat`, `group` and `sounds` on Android,
+   * and `answers` when it tells the server of a pressed one itself. The server keeps it with the token and sends a push as
+   * it always was to a device that does not name what it asks for.
    */
   draws?: string[];
 }
@@ -128,6 +128,7 @@ export interface PushNativeApi {
   /**
    * Desktop: opens the connection the messages arrive on, once the server has stored the token, and keeps it from then
    * on, across restarts of the app and with no window open. Ends at unregister() and when the server lets the token go.
+   * NOT_ALLOWED for a server that is neither the one the app is made for nor in `native.allowedServerOrigins`.
    */
   connect(args: PushConnect): Promise<void>;
 }

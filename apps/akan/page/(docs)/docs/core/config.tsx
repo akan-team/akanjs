@@ -162,8 +162,8 @@ const nativeFields = [
   {
     key: "allowedServerOrigins",
     type: "{ debug?, develop?, main? }",
-    en: "https origins, exact or https://*.<domain>, that setServerOrigin may switch a build for that env to. Written into the page, so an update changes them.",
-    ko: "그 env 빌드가 setServerOrigin으로 옮겨 갈 수 있는 https origin이며, 정확한 주소나 https://*.<domain>으로 적습니다. 페이지에 기록되므로 업데이트로 바뀝니다.",
+    en: "https origins, exact or https://*.<domain>, that setServerOrigin may switch a build for that env to, and that push on a desktop connects to. An update changes them.",
+    ko: "그 env 빌드가 setServerOrigin으로 옮겨 갈 수 있는 https origin이며, 정확한 주소나 https://*.<domain>으로 적습니다. 데스크톱 푸시도 이 서버에 연결합니다. 업데이트로 바뀝니다.",
   },
   {
     key: "indexPath",
@@ -247,6 +247,12 @@ const nativeFields = [
     ko: "access: true면 앱이 로컬 네트워크를 요청해 그 안의 기기나 서버에 연결할 수 있습니다. services에는 찾을 서비스 종류를 적습니다.",
   },
   {
+    key: "health",
+    type: "{ read?: string[]; write?: string[]; page: string }",
+    en: "The kinds of health data the app reads and writes, and the route that says what it does with them.",
+    ko: "앱이 읽고 쓰는 건강 데이터의 종류와, 그 데이터를 어디에 쓰는지 설명하는 라우트를 적습니다.",
+  },
+  {
     key: "values",
     type: "Record<string, string>",
     default: "{}",
@@ -276,6 +282,12 @@ const nativeFields = [
     type: "{ id, title, url, icon?: { image?, symbol? }, phrases? }[]",
     en: "What the app's icon offers by a long press or a right click, each a route of the app; phrases teach it to Siri.",
     ko: "앱 아이콘을 길게 누르거나 오른쪽 클릭하면 나오는 항목입니다. 저마다 앱의 경로를 열고, phrases는 Siri에 알려 줄 말입니다.",
+  },
+  {
+    key: "sounds",
+    type: "string[]",
+    en: 'Notification sounds, .wav under 30 seconds. A push or a local notification plays sounds/ding.wav by sound: "ding".',
+    ko: '앱의 알림 소리입니다. sounds/ding.wav처럼 30초보다 짧은 .wav 파일을 적고, 푸시나 로컬 알림에서 sound: "ding"으로 고릅니다.',
   },
   {
     key: "appGroup",
@@ -403,9 +415,9 @@ const nativeFields = [
   },
   {
     key: "ios.push",
-    type: "{ senderPhoto? }",
-    en: "Draws the sender's photo on a push in place of the app icon; needs an App ID and a profile of its own.",
-    ko: "푸시에 앱 아이콘 대신 보낸 사람의 사진을 그립니다. 전용 App ID와 프로파일이 필요합니다.",
+    type: "{ pictures?, senderPhoto? }",
+    en: "A push's picture (on unless false) and the sender's photo for the app icon. Both need an App ID and a profile.",
+    ko: "푸시의 사진(false가 아니면 켜짐)과, 앱 아이콘 자리의 보낸 사람 사진입니다. 둘 다 전용 App ID와 프로파일이 필요합니다.",
   },
   {
     key: "android.sha256CertFingerprints",
@@ -583,6 +595,20 @@ const nativeFields = [
     default: "false",
     en: "Lets a page type into an external view with sendKey.",
     ko: "페이지가 sendKey로 external-view에 키를 입력하게 합니다.",
+  },
+  {
+    key: "desktop.print.sendFile",
+    type: "boolean",
+    default: "false",
+    en: "Lets a page print a PDF without the system's window, such as a label: print.send({ file }).",
+    ko: "페이지가 라벨 같은 PDF를 시스템 창 없이 인쇄하게 합니다(print.send({ file })).",
+  },
+  {
+    key: "desktop.print.sendRaw",
+    type: "boolean",
+    default: "false",
+    en: "Lets a page send a till's receipt printer or a label printer its own commands: print.sendRaw.",
+    ko: "페이지가 계산대의 영수증 프린터나 라벨 프린터에 그 프린터의 명령을 보내게 합니다(print.sendRaw).",
   },
   {
     key: "targets",

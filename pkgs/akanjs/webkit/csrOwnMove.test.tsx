@@ -214,6 +214,37 @@ describe("a rewrite of the page on screen while another page is on its way", () 
     expect(frame.seen.latest?.history.current.locations.map(({ href }) => href)).toEqual(["/en/home", "/en/room"]);
   });
 
+  const leaving = async () => {
+    const home = pageOf("home", () => {});
+    const frame = mountFrame("/en/home?tab=1", [home.screen, { segment: "room", drawsAfterMs: 300 }]);
+    await drawnWithin(100);
+    await press(() => client.router.push("/room"));
+    await elapse(50);
+    return { home, frame };
+  };
+
+  for (const href of ["/home?tab=1", "/home?tab=2"])
+    test(`takes its place when the visitor pressed it later: ${href}`, async () => {
+      const { home, frame } = await leaving();
+      await press(() => client.router.replace(href, { shallow: true, scrollToTop: false }));
+      await drawnWithin(800);
+      expect([address(), frame.text(), home.mounts.length]).toEqual([`/en${href}`, "home 1", 1]);
+      expect(frame.stack()).toEqual(["/en/home"]);
+    });
+
+  test("does not take its place in the press that asked for that page", async () => {
+    const home = pageOf("home", () => {});
+    const frame = mountFrame("/en/home?tab=1", [home.screen, { segment: "room", drawsAfterMs: 300 }]);
+    await drawnWithin(100);
+    await press(() => {
+      void client.router.push("/room");
+      void client.router.replace("/home", { shallow: true, scrollToTop: false });
+    });
+    await drawnWithin(800);
+    expect([address(), frame.text(), home.mounts.length]).toEqual(["/en/room", "room", 1]);
+    expect(frame.stack()).toEqual(["/en/home", "/en/room"]);
+  });
+
   test("made by the page on its way, of its own address, opens that page once and under one entry", async () => {
     let mounts = 0;
     const Room = () => {
@@ -267,6 +298,15 @@ describe("a press while a page slides in", () => {
     await press(() => client.router.push("/desk"));
     await drawnWithin(1500);
     expect([address(), frame.text()]).toEqual(["/en/desk", "desk"]);
+  });
+
+  test("gives way to a later press that stays on the page sliding in", async () => {
+    const frame = await sliding(() => {});
+    await press(() => client.router.push("/room"));
+    await press(() => client.router.replace("/list?tab=2", { shallow: true }));
+    await drawnWithin(1500);
+    expect([address(), frame.text()]).toEqual(["/en/list?tab=2", "list 1"]);
+    expect(frame.stack()).toEqual(["/en/home", "/en/list"]);
   });
 });
 

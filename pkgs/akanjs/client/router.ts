@@ -192,12 +192,12 @@ class Router {
           return made;
         }
         this.#history.askedHref = to;
-        const isPressed = VisitorMove.isPressed;
+        const { press } = VisitorMove;
         // for avoiding set state while rendering in redirect
         return new Promise<void>((made) =>
           setTimeout(() => {
             if (this.#history.askedHref === to) this.#history.askedHref = null;
-            made(VisitorMove.as(isPressed, () => options.router.replace(to, routeOptions)));
+            made(VisitorMove.as(press, () => options.router.replace(to, routeOptions)));
           }, 0),
         );
       },

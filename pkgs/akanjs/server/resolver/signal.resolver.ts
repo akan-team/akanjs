@@ -1,4 +1,4 @@
-import { AkanError, Any, type BackendEnv, Binary, INTERNAL_META, SLICE_META } from "akanjs/base";
+import { AkanError, Any, type BackendEnv, Binary, FIELD_META, INTERNAL_META, SLICE_META } from "akanjs/base";
 import { sliceNames } from "akanjs/common";
 import { serialize } from "akanjs/constant";
 import type {
@@ -10,6 +10,7 @@ import type {
   LiveRoomTarget,
   WebsocketAdaptor,
 } from "akanjs/service";
+import { LiveOrder } from "../../service/liveOrder";
 import type { Endpoint, EndpointCls } from "../../signal/endpoint";
 import { EndpointInfo } from "../../signal/endpointInfo";
 import type { Internal, InternalCls } from "../../signal/internal";
@@ -199,10 +200,16 @@ export class SignalResolver {
     LiveReads.track(live, refName, service, store);
     const websocket = websocketOf(registry);
     const order = new SendOrder();
-    const route: LiveRoute = async (next, previous, tellOthers) => {
-      const targets = live.syncHub.route(refName, next, previous);
-      if (!targets.length) return;
-      const id = String(next.id);
+    //? By name, or a list whose query asks for a secret field would lose the row: a read leaves those out.
+    const select = Object.fromEntries(Object.keys(sliceCls.srv.db?.doc[FIELD_META] ?? {}).map((key) => [key, true]));
+    const read = async (id: string) => await store.findOne({ id }, { withRemoved: true, select });
+    const writes = new LiveOrder({ hub: live.syncHub, refName, read });
+    const send = async (
+      row: Record<string, unknown>,
+      targets: LiveRoomTarget[],
+      tellOthers?: Parameters<LiveRoute>[2],
+    ) => {
+      const id = String(row.id);
       const crowd = SignalResolver.#crowdIn(
         live,
         targets.map(({ roomId }) => roomId),
@@ -210,7 +217,7 @@ export class SignalResolver {
       const needsLight = targets.some((target) => !target.invalidate && target.payload === "light");
       // `resolveReturn`, not `mask`: a page renders this, and `mask` would also drop `visual` fields.
       const resolving = needsLight
-        ? ReturnResolver.resolveReturn(next, { returnRef: cnst.light, arrDepth: 0, registry, live })
+        ? ReturnResolver.resolveReturn(row, { returnRef: cnst.light, arrDepth: 0, registry, live })
         : Promise.resolve(null);
       const tell = (payloadOf: (target: LiveRoomTarget) => LiveEventPayload) => {
         for (const target of targets) {
@@ -238,6 +245,8 @@ export class SignalResolver {
         },
       );
     };
+    const route: LiveRoute = async (next, previous, tellOthers) =>
+      await writes.hear(next, previous, async (row, targets) => await send(row, targets, tellOthers));
     SignalResolver.#liveRoutes.set(refName, { store, route });
     const publish = async (next: Record<string, unknown>, previous?: Record<string, unknown>) => {
       websocket.publishChange?.({

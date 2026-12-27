@@ -10,12 +10,14 @@ import { appGroupProblems } from "./app-group.ts";
 import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
+import { checkDesktop } from "./desktop-config.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
 import { desktopEntry, desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { iosEntryProblems, type IosNeeds } from "./extension-needs.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
+import { healthProblems, healthTextProblems } from "./health.ts";
 import { checkIconAndSplash } from "./icon-splash.ts";
 import { incomingConfigProblems } from "./incoming.ts";
 import { localNetworkProblems } from "./local-network.ts";
@@ -23,13 +25,15 @@ import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { mavenProblems } from "./maven-manifest.ts";
 import type { MavenRepository } from "./maven-metadata.ts";
-import { checkMsix, type MsixIdentity } from "./msix.ts";
+import type { MsixIdentity } from "./msix.ts";
 import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
+import { pushConfigProblems } from "./push-config.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 import { shortcutProblems } from "./shortcuts.ts";
+import { soundProblems } from "./sounds.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
 import { widgetConfigProblems } from "./widgets.ts";
@@ -57,6 +61,7 @@ export interface ResolvedConfig extends Omit<
     publisher?: string;
     msix?: MsixIdentity;
     server?: DesktopServerConfig;
+    serverOrigins?: string[];
     /** Absolute. */
     bin?: string;
     /** Absolute. */
@@ -181,68 +186,6 @@ function checkApp(app: AkanNativeConfig["app"], problems: string[]): void {
     problems.push(`app.locales must be a list of languages like ["en", "ko"] (got ${JSON.stringify(app.locales)})`);
 }
 
-function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]): void {
-  if (desktop?.quitOnLastWindowClosed !== undefined && typeof desktop.quitOnLastWindowClosed !== "boolean") {
-    problems.push("desktop.quitOnLastWindowClosed must be a boolean");
-  }
-  const recovery = desktop?.recovery;
-  if (recovery !== undefined && recovery !== "errorPage" && recovery !== "reload")
-    problems.push(`desktop.recovery must be "errorPage" or "reload" (got ${JSON.stringify(recovery)})`);
-  for (const key of ["fullscreen", "skipTaskbar", "frameless"] as const) {
-    const value = desktop?.window?.[key];
-    if (value !== undefined && typeof value !== "boolean") problems.push(`desktop.window.${key} must be a boolean`);
-  }
-  const screenCapture = desktop?.screenCapture;
-  if (screenCapture !== undefined && screenCapture !== "picker" && screenCapture !== "auto")
-    problems.push(`desktop.screenCapture must be "picker" or "auto" (got ${JSON.stringify(screenCapture)})`);
-  const webview2 = desktop?.webview2;
-  if (webview2 !== undefined && webview2 !== "bootstrapper" && webview2 !== "standalone")
-    problems.push(`desktop.webview2 must be "bootstrapper" or "standalone" (got ${JSON.stringify(webview2)})`);
-  const publisher = desktop?.publisher;
-  if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
-    problems.push("desktop.publisher must be a name on one line, without a double quote");
-  checkMsix(desktop?.msix, problems);
-  // A signed Mac build looks for the file: every other build runs without it.
-  const profile = desktop?.provisioningProfile;
-  if (profile !== undefined && (typeof profile !== "string" || !profile))
-    problems.push(`desktop.provisioningProfile must be a path in the app folder (got ${JSON.stringify(profile)})`);
-}
-
-function checkPushAndroid(
-  pushAndroid: NonNullable<AkanNativeConfig["push"]>["android"],
-  appDir: string,
-  problems: string[],
-): void {
-  if (pushAndroid?.channel !== undefined) {
-    const c = pushAndroid.channel;
-    if (!c || typeof c.id !== "string" || !/^[A-Za-z0-9_.-]{1,100}$/.test(c.id))
-      problems.push(`push.android.channel.id must be letters, digits, ".", "_" or "-" (got ${JSON.stringify(c?.id)})`);
-    if (!c || typeof c.name !== "string" || !c.name.trim())
-      problems.push("push.android.channel.name is required (the name users see in the app's notification settings)");
-    if (c?.importance !== undefined && !["min", "low", "default", "high"].includes(c.importance))
-      problems.push(
-        `push.android.channel.importance must be "min", "low", "default" or "high" (got ${JSON.stringify(c.importance)})`,
-      );
-    if (c?.description !== undefined && typeof c.description !== "string")
-      problems.push("push.android.channel.description must be text");
-  }
-  if (pushAndroid?.smallIcon !== undefined) {
-    if (typeof pushAndroid.smallIcon !== "string" || !pushAndroid.smallIcon.toLowerCase().endsWith(".png"))
-      problems.push(
-        `push.android.smallIcon must be a path to a .png file (got ${JSON.stringify(pushAndroid.smallIcon)})`,
-      );
-    else if (!existsSync(resolve(appDir, pushAndroid.smallIcon)))
-      problems.push(`push.android.smallIcon: ${resolve(appDir, pushAndroid.smallIcon)} not found`);
-  }
-  if (
-    pushAndroid?.color !== undefined &&
-    (typeof pushAndroid.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(pushAndroid.color))
-  )
-    problems.push(`push.android.color must be a color like "#1a73e8" (got ${JSON.stringify(pushAndroid.color)})`);
-  if (pushAndroid?.senderPhoto !== undefined && typeof pushAndroid.senderPhoto !== "boolean")
-    problems.push("push.android.senderPhoto must be a boolean");
-}
-
 export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options: ProjectOptions = {}): Project {
   const configPath = options.configPath ?? "the config";
   if (!raw || typeof raw !== "object") throw new ConfigError(configPath, ["the config must be an object"]);
@@ -297,9 +240,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   }
   if (raw.ios?.hideFormAccessoryBar !== undefined && typeof raw.ios.hideFormAccessoryBar !== "boolean")
     problems.push("ios.hideFormAccessoryBar must be a boolean");
-  checkPushAndroid(raw.push?.android, appDir, problems);
-  if (raw.push?.ios?.senderPhoto !== undefined && typeof raw.push.ios.senderPhoto !== "boolean")
-    problems.push("push.ios.senderPhoto must be a boolean");
+  problems.push(...pushConfigProblems(raw.push, appDir), ...soundProblems(raw.sounds, appDir));
   if (problems.length) throw new ConfigError(configPath, problems);
 
   const shell = {
@@ -341,6 +282,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
         frameless: raw.desktop?.window?.frameless === true,
       },
       ...(desktopServer ? { server: desktopServer } : {}),
+      ...(raw.desktop?.serverOrigins ? { serverOrigins: raw.desktop.serverOrigins } : {}),
       ...(binDir ? { bin: binDir } : {}),
       ...(raw.desktop?.provisioningProfile
         ? { provisioningProfile: resolve(appDir, raw.desktop.provisioningProfile) }
@@ -457,6 +399,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * `listen:<event>` leaves out the grant of an event only desktops have.
    * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
@@ -600,8 +543,9 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const [desktopProblem] = desktopEntryProblems(manifest);
     if (desktopProblem) throw new CliError(`plugin ${spec}: ${desktopProblem}`);
     const { methods, optional = [] } = manifest;
-    if (!Array.isArray(optional) || !optional.every((name) => methods.includes(name)))
-      throw new CliError(`plugin ${spec}: optional must list methods of the plugin`);
+    const members = [...methods, ...(manifest.events ?? []).map((event) => `listen:${event}`)];
+    if (!Array.isArray(optional) || !optional.every((name) => members.includes(name)))
+      throw new CliError(`plugin ${spec}: optional must list methods of the plugin, or listen:<event>`);
     const windowed = typeof manifest.windowless === "object" ? manifest.windowless?.except : [];
     if (!Array.isArray(windowed) || !windowed.every((name) => methods.includes(name)))
       throw new CliError(`plugin ${spec}: windowless.except must list methods of the plugin`);
@@ -710,7 +654,8 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]): void {
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets), ...localNetworkProblems(raw.localNetwork));
-  problems.push(...incomingConfigProblems(raw.incoming));
+  problems.push(...incomingConfigProblems(raw.incoming), ...healthProblems(raw.health, raw.plugins));
+  problems.push(...healthTextProblems({ ...raw.usageDescriptions, ...raw.native?.ios?.infoPlist }));
   const locales = raw.app?.locales;
   problems.push(...shortcutProblems(raw.shortcuts, Array.isArray(locales) ? locales : undefined));
   problems.push(...appGroupProblems(raw));

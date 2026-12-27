@@ -15,13 +15,14 @@
 // (and packages/desktop/src/ffi.ts resolvePaths, which must agree).
 
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { type AkanNativeBoot, type AppInfo, type DesktopOs, NOT_IN_A_PACKAGE } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
 import { desktopEntry } from "../lib/desktopentry.ts";
+import { assertDesktopTools, cargoPath } from "../lib/desktopTools.ts";
 import { documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
@@ -32,9 +33,11 @@ import { writeAppPayload } from "../lib/payload.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { builtShortcuts, desktopShortcuts } from "../lib/shortcuts.ts";
+import { copyDesktopSounds } from "../lib/sounds.ts";
 import { SHELL_SYMBOL_ARGS } from "../lib/symbols.ts";
-import { akanNativeHome } from "../lib/toolchains.ts";
+import { akanNativeHome, rustToolchainFileVersion } from "../lib/toolchains.ts";
 import { type DesktopArch, hostArch } from "../lib/updates.ts";
+import { processesOf } from "./macosLaunch.ts";
 
 export const NATIVE_DIR = join(PACKAGE_ROOT, "native", "desktop");
 const DESKTOP_PKG = join(PACKAGE_ROOT, "packages", "desktop", "src");
@@ -68,9 +71,7 @@ export function resourcesOf(os: DesktopOs, artifact: string): string {
   return os === "macos" ? join(artifact, "Contents", "Resources") : join(artifact, "resources");
 }
 
-function cargoEnv(): Record<string, string> {
-  return { PATH: `${join(homedir(), ".cargo", "bin")}${delimiter}${process.env.PATH ?? ""}` };
-}
+const cargoEnv = (): Record<string, string> => ({ PATH: cargoPath() });
 
 /** RUSTFLAGS per OS. Changing them rebuilds everything, so they stay fixed per OS. */
 const RUSTFLAGS: Record<DesktopOs, string> = {
@@ -117,9 +118,26 @@ export function shellSourceDigest(dir = NATIVE_DIR): string {
   return sha(treeParts(dir, "", ["target"])).slice(0, 16);
 }
 
+/** rustup fetches the pinned Rust at the first command that asks for it, and says nothing for as long as that takes. */
+async function fetchPinnedRust(): Promise<void> {
+  const pinned = rustToolchainFileVersion();
+  const env = cargoEnv();
+  if (!pinned || process.env.RUSTUP_TOOLCHAIN || !Bun.which("rustup", env)) return;
+  //? `rustup toolchain list` is no plain question: without its default toolchain it installs that first.
+  const toolchains = join(process.env.RUSTUP_HOME ?? join(homedir(), ".rustup"), "toolchains");
+  if (existsSync(toolchains) && readdirSync(toolchains).some((name) => name.startsWith(`${pinned}-`))) return;
+  log.step(`rustup: installing Rust ${pinned}, which the desktop shell is pinned to`);
+  await execOrThrow(["rustup", "toolchain", "install", pinned, "--profile", "minimal"], { env, inherit: true });
+}
+
 /** Builds (incrementally) the Rust cdylib and returns its path. */
 export async function buildNativeLibrary(os: DesktopOs, release: boolean, arch = hostArch()): Promise<string> {
-  log.step(`native: cargo build (TAO + WRY)${arch === hostArch() ? "" : ` for ${arch}`}`);
+  assertDesktopTools(os, { cross: arch !== hostArch() });
+  await fetchPinnedRust();
+  const first = existsSync(join(cargoTargetDir(), release ? "release" : "debug"))
+    ? ""
+    : ", a few minutes the first time";
+  log.step(`native: cargo build (TAO + WRY)${arch === hostArch() ? "" : ` for ${arch}`}${first}`);
   const target = await libraryTarget(os, arch);
   // --locked: the crates are the ones Cargo.lock pins (checked in); a build never resolves new versions.
   const args = ["cargo", "rustc", "--lib", "--locked", "--manifest-path", join(NATIVE_DIR, "Cargo.toml"), "--quiet"];
@@ -255,6 +273,7 @@ export function writeDesktopResources(
     writeFileSync(join(resources, "server.json"), JSON.stringify({ entry, env, restart, watchdog }));
     writeFileSync(join(resources, "server.bunfig.toml"), "");
   }
+  copyDesktopSounds(config, ctx.project.appDir, resources, os);
   if (config.desktop.bin)
     cpSync(config.desktop.bin, join(resources, "bin"), { recursive: true, verbatimSymlinks: true });
   writeFileSync(
@@ -279,6 +298,7 @@ export function writeDesktopResources(
       ...(shortcuts.length ? { shortcuts: desktopShortcuts(shortcuts, config.app.locales) } : {}),
       // L0: schemes the app adds to what links and the opener may hand to the OS.
       externalSchemes: config.security?.shell?.externalSchemes ?? [],
+      serverOrigins: config.desktop.serverOrigins,
       // akan-native dev --hmr: pages come from the dev gateway (lib/hmr.ts). Never in release builds.
       ...(ctx.dev && ctx.devServer ? { devServer: ctx.devServer } : {}),
       ...(ctx.dev && ctx.devServer && ctx.startPath ? { startPath: ctx.startPath } : {}),
@@ -331,6 +351,7 @@ function markReplacedByOthers(bootFile: string, mark: Pick<AppInfo, "packagedAs"
  */
 export function launchExecutable(exe: string, opts: LaunchOptions): Launched {
   const windows = process.platform === "win32";
+  const app = windows ? null : processesOf(exe);
   const proc = Bun.spawn([exe], {
     env: {
       ...process.env,
@@ -350,7 +371,8 @@ export function launchExecutable(exe: string, opts: LaunchOptions): Launched {
       return code;
     }),
     stop: () => {
-      if (!windows) return proc.kill("SIGTERM");
+      //? One that started itself again is no child of this process.
+      if (app) return proc.exitCode === null && proc.signalCode === null ? proc.kill("SIGTERM") : app.quit();
       try {
         const stdin = proc.stdin as import("bun").FileSink;
         stdin.write("quit\n");

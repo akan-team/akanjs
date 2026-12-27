@@ -4,6 +4,8 @@ import { CARRIED_SERVER } from "akanjs/native/config";
 import { resolveAcl } from "../../native/packages/cli/src/lib/acl";
 import { type ResolvedAcl, withCarriedServer } from "../../native/packages/core/src/acl";
 import { createDispatcher } from "../../native/packages/desktop/src/dispatcher";
+import { createLifecycle } from "../../native/packages/desktop/src/lifecycle";
+import { createServerStatus } from "../../native/packages/desktop/src/server";
 import transfersManifest from "../../native/plugins/transfers/native-plugin.json";
 import { createDesktopTransfers } from "../../native/plugins/transfers/src/desktop";
 import type { AkanNativeTarget } from "../akanConfig";
@@ -40,10 +42,10 @@ const build = (csp?: AkanNativeTarget["csp"], carried = true) => {
 const urlsOf = (acl: ResolvedAcl) =>
   acl.grants.filter(({ plugin }) => plugin === "transfers").flatMap(({ allow = [] }) => allow.map(({ url }) => url));
 
-const serve = (name: string, seen: string[]) =>
+const serve = (name: string, seen: string[], port = 0) =>
   Bun.serve({
     hostname: "127.0.0.1",
-    port: 0,
+    port,
     fetch: (request) => {
       const { pathname, searchParams } = new URL(request.url);
       seen.push(`${name}${pathname}`);
@@ -52,7 +54,15 @@ const serve = (name: string, seen: string[]) =>
     },
   });
 
-const launch = (acl: ResolvedAcl, dir: string) => {
+const launch = (acl: ResolvedAcl, dir: string, server?: URL) => {
+  const { status, setUrl } = createServerStatus();
+  if (server) setUrl(server.origin);
+  const lifecycle = createLifecycle({
+    quitOnLastWindowClosed: true,
+    exit: () => undefined,
+    cancelSessionEnd: () => undefined,
+    hideWindow: async () => undefined,
+  });
   const ends: { id: string; result: string }[] = [];
   const base = (name: string) => path.join(dir, name);
   const dispatcher = createDispatcher(
@@ -77,8 +87,10 @@ const launch = (acl: ResolvedAcl, dir: string) => {
         if (event === "end" && data) ends.push(data);
       },
       registerFile: () => ({ url: "", mime: "", size: 0 }),
+      server: server ? status : null,
+      lifecycle,
     },
-    { acl },
+    { acl: server ? withCarriedServer(acl, server.origin) : acl },
   );
   const send = async (plugin: string, method: string, args: object) => {
     const answer = await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin, method, args }));
@@ -88,6 +100,7 @@ const launch = (acl: ResolvedAcl, dir: string) => {
     ends,
     listen: () => send("transfers", "$listen", { event: "end" }),
     download: (url: string) => send("transfers", "download", { url, to: { base: "data", path: "file" } }),
+    quit: () => lifecycle.quit(0),
   };
 };
 
@@ -115,7 +128,7 @@ describe("the server a desktop app carries, among the servers of transfers", () 
     const before = launch(acl, await makeTempRoot());
     expect(await before.download(`${own.url.origin}/file`)).toBe("NOT_ALLOWED");
 
-    const running = launch(withCarriedServer(acl, own.url.origin), await makeTempRoot());
+    const running = launch(acl, await makeTempRoot(), own.url);
     await running.listen();
     expect(await running.download(`${other.url.origin}/file`)).toBe("NOT_ALLOWED");
     expect(seen).toEqual([]);
@@ -125,5 +138,35 @@ describe("the server a desktop app carries, among the servers of transfers", () 
     while (running.ends.length < 2) await Bun.sleep(5);
     expect(running.ends.map(({ result }) => result)).toEqual(["done", "failed"]);
     expect(seen).toEqual(["own/file", "own/away"]);
+  });
+
+  test("is where a transfer goes on that a quit cut short, whatever port it has by then", async () => {
+    const seen: string[] = [];
+    const { acl } = build();
+    const dir = await makeTempRoot();
+    const asked = Promise.withResolvers<void>();
+    const before = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => {
+        asked.resolve();
+        return new Promise<Response>(() => undefined);
+      },
+    });
+    const { port, url } = before;
+    const first = launch(acl, dir, url);
+    expect(await first.download(`${url.origin}/file`)).toBe("started");
+    await asked.promise;
+    await first.quit();
+    await before.stop(true);
+
+    using last = serve("last", seen, port);
+    using own = serve("own", seen);
+    const next = launch(acl, dir, own.url);
+    await next.listen();
+    while (next.ends.length < 1) await Bun.sleep(5);
+    expect(next.ends).toMatchObject([{ result: "done", url: `${own.url.origin}/file` }]);
+    expect(seen).toEqual(["own/file"]);
+    expect(last.port).toBe(port);
   });
 });

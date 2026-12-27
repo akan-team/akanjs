@@ -229,6 +229,20 @@ describe("update-library", () => {
     );
   });
 
+  test("says nothing of a package the workspace had taken out of its copy, which both releases list", async () => {
+    const { manifest, install, setAkan, update, commit, at, printed } = await setup({ installed: "1.1.0" });
+    await install();
+    await writeJson(at("package.json"), { ...(await manifest()), dependencies: { yjs: "2.0.0" } });
+    await commit();
+    await setAkan("1.2.0");
+    printed.length = 0;
+
+    await update();
+
+    expect((await manifest()).dependencies).toEqual({ yjs: "2.0.0" });
+    expect(printed.filter((line) => line.includes("bun remove"))).toEqual([]);
+  });
+
   test("tells the lines of the workspace from those the release wrote, until the update is taken back", async () => {
     const { workspace, git, update, commit, at, read } = await installed();
     const files = ["a.ts", "new.ts", "own.ts"].map((name) => `libs/util/common/${name}`);

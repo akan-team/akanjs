@@ -5,7 +5,7 @@ import { actionTagOf, tagAction, useFieldTool } from "akanjs/store";
 import { type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { FieldPart } from "../controlName";
-import { NativeDateInput } from "../NativeDateInput";
+import { chosenDate, NativeDateInput } from "../NativeDateInput";
 import { inputRecipe } from "../recipe";
 import { type FieldInputProps, type FieldNameProps, FieldShell } from "./FieldShell";
 
@@ -135,7 +135,7 @@ export const DateRange = <Nullable extends boolean>({
     const wrapped = (value: Dayjs) => {
       setter(value);
       const [nextFrom, nextTo] = pair(value);
-      if (nextFrom && nextTo) onChange(nextFrom, nextTo);
+      if (chosenDate(nextFrom) && chosenDate(nextTo)) onChange(nextFrom as Dayjs, nextTo as Dayjs);
     };
     const tag = actionTagOf(setter);
     return tag ? tagAction(wrapped, tag) : wrapped;

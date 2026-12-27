@@ -1,6 +1,7 @@
 "use client";
 import type { Location } from "akanjs/client";
 import { PendingNavigation, type PendingNavigationEntry } from "../client/pendingNavigation";
+import { VisitorMove } from "../client/visitorMove";
 
 const urlOf = (href: string) => new URL(href, document.baseURI).href;
 
@@ -12,7 +13,7 @@ export class CsrPendingNavigation {
   //? The target changes before the store tells of it: whoever listens there asks here where the visitor is going.
   static begin(href: string, from: Location, to: Location, waits: boolean) {
     CsrPendingNavigation.#to = to;
-    const entry = PendingNavigation.begin(urlOf(href), { from: urlOf(from.href) });
+    const entry = PendingNavigation.begin(urlOf(href), { from: urlOf(from.href), press: VisitorMove.press });
     CsrPendingNavigation.#entry = entry;
     if (waits) PendingNavigation.wait(entry);
   }

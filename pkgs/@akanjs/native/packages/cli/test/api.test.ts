@@ -25,6 +25,7 @@ import {
 import { ENV_TYPES_FILE } from "../src/lib/env.ts";
 import { prepare, WebInputError } from "../src/lib/prepare.ts";
 import { projectFromConfig } from "../src/lib/project.ts";
+import { pinnedSdkPackages } from "../src/lib/toolchains.ts";
 import { keyIdOf, openEnvelope } from "../src/lib/updates.ts";
 
 // docs/api.md: an in-memory config, structured results and errors, the log only in the caller's sink.
@@ -287,6 +288,16 @@ describe("programmatic API", () => {
     ]);
   });
 
+  test("desktop.serverOrigins lists origins, with one label left open at most", () => {
+    const problemsOf = (serverOrigins: unknown) =>
+      validateConfig(config({ desktop: { serverOrigins: serverOrigins as string[] } }), { appDir: app("servers") });
+    expect(problemsOf(["https://acme.test", "https://*.acme.test:8443", "http://192.168.0.10:8282"])).toEqual([]);
+    for (const refused of ["https://acme.test", ["https://acme.test/api"], ["http://*.acme.test"], ["*"], [1]])
+      expect(problemsOf(refused)).toEqual([
+        `desktop.serverOrigins must list origins such as "https://api.example.com" or "https://*.example.com" (got ${JSON.stringify(refused)})`,
+      ]);
+  });
+
   test("push.android: channel, small icon and color are checked, then become Firebase's manifest meta-data", async () => {
     const dir = app("push");
     writeFileSync(join(dir, "bell.png"), "png");
@@ -523,13 +534,12 @@ describe("programmatic API", () => {
     const empty = join(root, "no-sdk");
     mkdirSync(join(empty, "sdk"), { recursive: true });
     const bare = { HOME: empty, USERPROFILE: empty, ANDROID_HOME: "", ANDROID_SDK_ROOT: "" };
-    expect(await toolchainOf("android", bare)).toEqual({
-      code: "TOOLCHAIN_MISSING",
-      message: "Android SDK not found: install Android Studio, or set ANDROID_HOME to the SDK's folder.",
-    });
-    expect((await toolchainOf("android", { ...bare, ANDROID_HOME: join(empty, "sdk") })).message).toContain(
-      "Android build-tools",
-    );
+    const nowhere = await toolchainOf("android", bare);
+    expect(nowhere.code).toBe("TOOLCHAIN_MISSING");
+    expect(nowhere.message).toStartWith("Android SDK not found: install Android Studio, or set ANDROID_HOME");
+    const { message } = await toolchainOf("android", { ...bare, ANDROID_HOME: join(empty, "sdk") });
+    const packages = pinnedSdkPackages().map((name) => `"${name}"`);
+    expect(message).toContain(`sdkmanager ${packages.join(" ")}`);
     const ios = await toolchainOf("ios", { DEVELOPER_DIR: join(empty, "Xcode") });
     expect(ios.code).toBe("NATIVE_BUILD_FAILED");
     expect(ios.message).toContain(

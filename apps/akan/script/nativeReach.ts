@@ -90,6 +90,14 @@ const nativeOpenings: Record<string, Opening> = {
     setting: "externalView.sendKey",
     native: { desktop: { externalView: { sendKey: true } } },
   },
+  "print.sendFile": {
+    setting: "desktop.print.sendFile",
+    native: { desktop: { print: { sendFile: true } } },
+  },
+  "print.sendRaw": {
+    setting: "desktop.print.sendRaw",
+    native: { desktop: { print: { sendRaw: true } } },
+  },
 };
 
 const settingValues: Record<string, AkanNativeAppConfig> = {
@@ -98,6 +106,7 @@ const settingValues: Record<string, AkanNativeAppConfig> = {
   },
   widgets: { widgets: { kinds: [{ id: "today", name: "Today", description: "Today's list" }] } },
   "widgets.liveActivities": { widgets: { liveActivities: { kinds: ["delivery"] } } },
+  health: { health: { read: ["steps"], write: ["weight"], page: "/privacy" } },
   localNetwork: { localNetwork: { access: true } },
   incoming: { incoming: { page: "/incoming", share: { text: true } } },
   shortcuts: { shortcuts: [{ id: "new", title: "New", url: "/new" }] },
@@ -147,7 +156,7 @@ export class NativeReach {
     //? The build refuses a background name without the permission it goes on with.
     return {
       background: [setup.name],
-      permissions: ["location", "microphone"],
+      permissions: ["bluetooth", "location", "microphone"],
       ios: { infoPlist: { NSLocationAlwaysAndWhenInUseUsageDescription: "The app tells you when you arrive." } },
     } as AkanNativeAppConfig;
   }

@@ -32,7 +32,7 @@ describe("nativeHost", () => {
 
   //? A child process each: core starts once per page, and this one already loaded it for the mock host.
   test("starts @akanjs/native/core in a shell and never on the web", async () => {
-    const receiverIn = async (boot: string) => {
+    const receiverIn = async (boot: string, rounds: number) => {
       const nativeHost = JSON.stringify(path.join(import.meta.dir, "nativeHost.ts"));
       const proc = Bun.spawn(
         [
@@ -40,7 +40,7 @@ describe("nativeHost", () => {
           "-e",
           `${boot}
 await import(${nativeHost});
-for (let i = 0; i < 20 && typeof globalThis.__AKAN_NATIVE__?.receive !== "function"; i++) await Bun.sleep(25);
+for (let i = 0; i < ${rounds} && typeof globalThis.__AKAN_NATIVE__?.receive !== "function"; i++) await Bun.sleep(25);
 console.info(typeof globalThis.__AKAN_NATIVE__?.receive);`,
         ],
         { stdout: "pipe", stderr: "pipe", timeout: 10_000 },
@@ -52,12 +52,12 @@ console.info(typeof globalThis.__AKAN_NATIVE__?.receive);`,
       ]);
       return { receiver: stdout.trim(), exitCode, stderr };
     };
-    expect(await receiverIn('globalThis.__AKAN_NATIVE__ = { platform: "ios" };')).toEqual({
+    expect(await receiverIn('globalThis.__AKAN_NATIVE__ = { platform: "ios" };', 320)).toEqual({
       receiver: "function",
       exitCode: 0,
       stderr: "",
     });
-    expect(await receiverIn("")).toEqual({ receiver: "undefined", exitCode: 0, stderr: "" });
+    expect(await receiverIn("", 20)).toEqual({ receiver: "undefined", exitCode: 0, stderr: "" });
   });
 
   test("logs a shell whose @akanjs/native/core fails to load, and keeps the page running", async () => {
@@ -112,7 +112,8 @@ console.info("still running");`,
     };
     for (const [outputPath, output] of Object.entries(outputs))
       if (output.entryPoint?.endsWith("client/index.ts")) load(outputPath);
-    const isCore = (input: string) => input.includes("@akanjs/native/packages/core");
+    //? `serverOrigin.ts` imports nothing and is `akanjs/base`'s own rule for an origin, which every page holds.
+    const isCore = (input: string) => /@akanjs\/native\/packages\/core\/(?!src\/serverOrigin\.ts$)/.test(input);
     expect([...eager].flatMap((outputPath) => Object.keys(outputs[outputPath]?.inputs ?? {})).filter(isCore)).toEqual(
       [],
     );

@@ -102,6 +102,7 @@ export class DocumentTransfer {
       if (files.delete(file)) reports.push(await this.#importLedger(path.join(dir, file), table));
     }
     for (const file of files) this.#logger.warn(`${file} matches no model of this app; skipped`);
+    await this.#database.rowsWritten?.(new Map(reports.map(({ table, rows }) => [table, rows])));
     return reports;
   }
 

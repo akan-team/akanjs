@@ -67,6 +67,7 @@ export default defineConfig({
     build: "bun build.ts",
   },
   plugins: PLUGINS,
+  sounds: ["sounds/ding.wav"],
   // PL-11: every plugin the sample uses gets its default permissions, with two deliberate limits
   // that the self-test checks (the denied call and the scope must fail with NOT_ALLOWED).
   capabilities: [
@@ -94,6 +95,9 @@ export default defineConfig({
           deny: [{ url: "*://blocked.example/*" }],
         },
         { identifier: "external-view:default", allow: [{ origin: "http://localhost:9" }] },
+        // print:default leaves both out: an app says that it prints files and raw bytes.
+        "print:allow-sendFile",
+        "print:allow-sendRaw",
         "preferences:deny-clear",
       ],
     },

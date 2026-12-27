@@ -151,6 +151,8 @@ export class ApnsClient {
     imageUrl,
     url,
     tag,
+    group = tag,
+    sound,
     badge,
     conversationTitle,
     sender,
@@ -162,10 +164,10 @@ export class ApnsClient {
     return {
       aps: {
         alert: { title, ...(secondLine ? { subtitle: secondLine } : {}), body },
-        sound: "default",
+        sound: sound ? `${sound}.wav` : "default",
         "mutable-content": 1,
         ...(badge !== undefined ? { badge } : {}),
-        ...(tag ? { "thread-id": tag } : {}),
+        ...(group ? { "thread-id": group } : {}),
         ...(buttons ? { category: `${ticket ? "akan.answer" : "akan.push"}.${buttons}` } : {}),
       },
       ...(data ?? {}),

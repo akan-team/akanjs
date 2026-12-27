@@ -73,7 +73,7 @@ export class OpenedFiles {
   /** False: the item is none of these. */
   async done(id: string): Promise<boolean> {
     if (!(await this.#all()).some((item) => item.id === id)) return false;
-    await answered((await this.#store("readwrite")).delete(id));
+    await this.#write((store) => store.delete(id));
     for (const url of this.#urls.get(id) ?? []) URL.revokeObjectURL(url);
     this.#urls.delete(id);
     return true;
@@ -82,7 +82,7 @@ export class OpenedFiles {
   /** Gives what arrived while nobody was signed in to `account`; true when there was some. */
   async claim(account: string): Promise<boolean> {
     const unclaimed = (await this.#all()).filter((item) => item.account === undefined);
-    for (const item of unclaimed) await answered((await this.#store("readwrite")).put({ ...item, account }));
+    for (const item of unclaimed) await this.#write((store) => store.put({ ...item, account }));
     return unclaimed.length > 0;
   }
 
@@ -99,13 +99,13 @@ export class OpenedFiles {
       }
     }
     try {
-      await answered((await this.#store("readwrite")).put(item));
+      await this.#write((store) => store.put(item));
     } catch {
       const left = item.files.map(({ name }): SkippedPart => ({ name, reason: "size" }));
       const without = { ...item, files: [], skipped: [...item.skipped, ...left] };
-      await this.#store("readwrite")
-        .then((store) => answered(store.put(without)))
-        .catch((error: unknown) => console.warn("[akan-native] incoming: a file could not be stored", error));
+      await this.#write((store) => store.put(without)).catch((error: unknown) =>
+        console.warn("[akan-native] incoming: a file could not be stored", error),
+      );
     }
     this.receiving -= 1;
     this.#changed();
@@ -138,7 +138,7 @@ export class OpenedFiles {
         return [];
       });
     const old = stored.filter(({ at }) => at <= Date.now() - KEPT_MS);
-    for (const { id } of old) await answered((await this.#store("readwrite")).delete(id));
+    for (const { id } of old) await this.#write((store) => store.delete(id));
     return stored.filter((item) => !old.includes(item));
   }
 
@@ -155,6 +155,17 @@ export class OpenedFiles {
       throw error;
     });
     return (await this.#database).transaction(STORE, mode).objectStore(STORE);
+  }
+
+  //* A browser writes a file as the transaction ends, long after `put` answered.
+  async #write(change: (store: IDBObjectStore) => IDBRequest) {
+    const store = await this.#store("readwrite");
+    const { transaction } = store;
+    change(store);
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB took a change back"));
+    });
   }
 
   async #open(): Promise<IDBDatabase> {

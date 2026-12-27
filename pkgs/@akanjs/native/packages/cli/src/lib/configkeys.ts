@@ -24,6 +24,7 @@ const KNOWN: Shape = {
   privacy: { tracking: true, trackingDomains: true, collectedDataTypes: true, accessedApis: true },
   permissions: { camera: true, microphone: true, location: true, speech: true },
   localNetwork: { access: true, services: true },
+  health: { read: true, write: true, page: true },
   updates: {
     url: true,
     publicKey: true,
@@ -63,6 +64,7 @@ const KNOWN: Shape = {
     publisher: true,
     msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
+    serverOrigins: true,
     bin: true,
     provisioningProfile: true,
     dmg: {
@@ -83,7 +85,7 @@ const KNOWN: Shape = {
       color: true,
       senderPhoto: true,
     },
-    ios: { senderPhoto: true },
+    ios: { senderPhoto: true, pictures: true },
   },
   ios: { hideFormAccessoryBar: true, debugAppIdSuffix: true, debugAppNameSuffix: true },
   widgets: {
@@ -94,6 +96,7 @@ const KNOWN: Shape = {
     images: true,
   },
   appGroup: true,
+  sounds: true,
   incoming: {
     share: { text: true, links: true, files: true, maxFiles: true },
     documents: { "[]": { name: true, mime: true, extensions: true, role: true, uti: true } },

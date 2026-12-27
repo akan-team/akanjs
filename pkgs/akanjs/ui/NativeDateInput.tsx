@@ -1,8 +1,10 @@
 "use client";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { cn, msg } from "akanjs/client";
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useRef } from "react";
-import { type ControlNameProps, useControlName } from "./controlName";
+import { cn, msg, usePage } from "akanjs/client";
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useRef } from "react";
+import { isUnsetDate } from "../base/isUnsetDate";
+import { askDate } from "../store/askedDates";
+import { type ControlNameProps, useControlName, useFieldNaming } from "./controlName";
 import { useTypedText } from "./useTypedText";
 
 type NativeDateType = "date" | "datetime-local" | "time";
@@ -13,8 +15,12 @@ const valueFormat = { date: "YYYY-MM-DD", "datetime-local": "YYYY-MM-DDTHH:mm", 
 //? Chrome takes six digits for a year unless `max` says that four are enough.
 const lastValue = { date: "9999-12-31", "datetime-local": "9999-12-31T23:59", time: undefined } as const;
 
+/** The date somebody chose: a required one starts as a stand-in, which no field shows. */
+export const chosenDate = (value: Dayjs | null | undefined) => (value && !isUnsetDate(value) ? value : null);
+
 const toInputValue = (value: Dayjs | null | undefined, type: NativeDateType) => {
-  const day = value ? dayjs(value) : null;
+  const chosen = chosenDate(value);
+  const day = chosen && dayjs(chosen);
   return day?.isValid() ? day.format(valueFormat[type]) : "";
 };
 
@@ -65,6 +71,11 @@ export const NativeDateInput = ({
   ...own
 }: NativeDateInputProps) => {
   const naming = useControlName(own);
+  const { l } = usePage();
+  const { required } = useFieldNaming();
+  // A field marked optional asks for nothing, whatever the constant says.
+  const isAsked = isUnsetDate(value) && required !== false && !disabled;
+  useEffect(() => (value && isAsked ? askDate(value) : undefined), [value, isAsked]);
   const held = toInputValue(value, type);
   const { typed, keep, settle } = useTypedText(held, (text) => text);
   const isKeyed = useRef(false);
@@ -90,7 +101,7 @@ export const NativeDateInput = ({
   };
   const handleChange = ({ target }: ChangeEvent<HTMLInputElement>) => {
     const raw = target.value;
-    const picked = fromInputValue(raw, type, value ?? dayjs());
+    const picked = fromInputValue(raw, type, chosenDate(value) ?? dayjs());
     const isOutside = bounded && ((!!low && raw < low) || (!!high && raw > high));
     const isTaken = picked ? !isOutside && !disabledDate?.(picked) : nullable && isEmptied(target);
     if (!isTaken && !isKeyed.current) {
@@ -125,6 +136,11 @@ export const NativeDateInput = ({
       className={cn("appearance-none", className)}
       type={type}
       value={typed ?? held}
+      data-date-placeholder={
+        type === "time" || (typed ?? held)
+          ? undefined
+          : l(isAsked || required ? "base.selectDateError" : "base.noSelection")
+      }
       min={low}
       max={high}
       disabled={disabled}

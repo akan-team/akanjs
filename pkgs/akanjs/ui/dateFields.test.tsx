@@ -7,6 +7,7 @@ import { l, mount, setTestEnv } from "./testHelpers.fixture";
 let Field: typeof import("./Field").Field;
 let DatePicker: typeof import("./DatePicker").DatePicker;
 let dayjs: typeof import("akanjs/base").dayjs;
+let unsetDate: Dayjs;
 const warnings: string[] = [];
 
 beforeAll(async () => {
@@ -18,6 +19,7 @@ beforeAll(async () => {
     msg: { warning: (key: string) => void warnings.push(key) },
   } as never);
   ({ dayjs } = await import("akanjs/base"));
+  ({ unsetDate } = await import("akanjs/constant"));
   ({ DatePicker } = await import("./DatePicker"));
   ({ Field } = await import("./Field"));
 });
@@ -220,5 +222,94 @@ describe("DatePicker's defaultValue", () => {
     const filled = open(draw);
     expect([filled.held(), filled.writes]).toEqual(["2026-03-15", []]);
     filled.unmount();
+  });
+});
+
+describe("the date a required field starts with", () => {
+  const nothing = () => undefined;
+  const drawn: [string, () => ReactNode, number][] = [
+    ["Field.Date", () => <Field.Date value={unsetDate} onChange={nothing} />, 1],
+    ["Field.Date with the time", () => <Field.Date showTime value={unsetDate} onChange={nothing} />, 1],
+    [
+      "Field.DateRange",
+      () => <Field.DateRange from={unsetDate} to={unsetDate} onChangeFrom={nothing} onChangeTo={nothing} />,
+      2,
+    ],
+    ["DatePicker", () => <DatePicker value={unsetDate} onChange={nothing} />, 1],
+    ["DatePicker.RangePicker", () => <DatePicker.RangePicker value={[unsetDate, unsetDate]} onChange={nothing} />, 2],
+    ["DatePicker.TimePicker", () => <DatePicker.TimePicker value={unsetDate} onChange={nothing} />, 1],
+  ];
+  test.each(drawn)("is an empty %s, with no bound taken from it", (_name, draw, fields) => {
+    const { container, unmount } = mount(draw());
+    const inputs = [...container.querySelectorAll("input")];
+    expect(inputs.map(({ value }) => value)).toEqual(Array(fields).fill(""));
+    expect(inputs.map((input) => input.getAttribute("min"))).toEqual(Array(fields).fill(null));
+    expect(inputs.filter((input) => /^19(69|70)/.test(input.getAttribute("max") ?? ""))).toEqual([]);
+    unmount();
+  });
+
+  test("hands the page the words Safari shows in place of today, other ones for an optional field", () => {
+    const { container, unmount } = mount(
+      <>
+        <Field.Date value={unsetDate} onChange={nothing} />
+        <Field.Date nullable value={null} onChange={nothing} />
+        <Field.Date value={dayjs("2026-03-15")} onChange={nothing} />
+        <DatePicker.TimePicker value={unsetDate} onChange={nothing} />
+      </>,
+    );
+    const words = [...container.querySelectorAll("input")].map((input) => input.getAttribute("data-date-placeholder"));
+    unmount();
+    expect(words).toEqual(["base.selectDateError", "base.noSelection", null, null]);
+  });
+
+  test("gives way to the date `defaultValue` names, and to now at the other end of a range", () => {
+    const writes: (string | null | undefined)[][] = [];
+    const written = (...days: (Dayjs | null)[]) => void writes.push(days.map((day) => day?.format("YYYY-MM-DD")));
+    mount(<DatePicker value={unsetDate} defaultValue={dayjs("2026-05-01")} onChange={written} />).unmount();
+    const { type, unmount } = open(() => (
+      <DatePicker.RangePicker value={[unsetDate, unsetDate]} onChange={(range) => written(...range)} />
+    ));
+    type("2026-03-20");
+    expect(writes).toEqual([["2026-05-01"], ["2026-03-20", dayjs().format("YYYY-MM-DD")]]);
+    unmount();
+  });
+
+  test("makes no whole range of the one end that is chosen", () => {
+    const ranges: unknown[] = [];
+    const { type, unmount } = open(() => (
+      <Field.DateRange
+        from={unsetDate}
+        to={unsetDate}
+        onChangeFrom={nothing}
+        onChangeTo={nothing}
+        onChange={(...range) => void ranges.push(range)}
+      />
+    ));
+    type("2026-03-20");
+    expect(ranges).toEqual([]);
+    unmount();
+  });
+
+  test("comes back when the day chosen instead is refused, and a time is one of today", () => {
+    const writes: Dayjs[] = [];
+    const Picker = () => {
+      const [value, setValue] = useState<Dayjs>(unsetDate);
+      const onChange = (next: Dayjs) => {
+        writes.push(next);
+        setValue(next);
+      };
+      return <Field.Date value={value} max={dayjs("2026-03-20")} onChange={onChange} />;
+    };
+    const day = open(() => <Picker />);
+    day.type("2026-03-02");
+    day.type("2026-03-28");
+    day.leave();
+    expect([day.input.value, writes.at(-1)?.isSame(unsetDate)]).toEqual(["", true]);
+    day.unmount();
+
+    const time = open(() => <DatePicker.TimePicker value={unsetDate} onChange={(next) => void writes.push(next)} />);
+    time.type("14:37");
+    expect(writes.at(-1)?.format("YYYY-MM-DD HH:mm")).toBe(`${dayjs().format("YYYY-MM-DD")} 14:37`);
+    time.unmount();
   });
 });

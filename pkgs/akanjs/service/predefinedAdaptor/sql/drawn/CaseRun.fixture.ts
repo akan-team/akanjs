@@ -37,6 +37,8 @@ const outcomeOf = async (act: () => unknown): Promise<Outcome> => {
     return { answer: await act() };
   } catch (error) {
     if (!(error instanceof Error)) throw error;
+    if (error.message === "base.error.invalidField" && "data" in error)
+      return { refused: `invalidField ${(error.data as { field: string }).field}`, because: error.message };
     const code = "code" in error && typeof error.code === "string" ? error.code : "";
     return {
       refused: code && !/^\d|^SQLITE|^ERR/.test(code) ? code : `${code} ${error.message}`,
@@ -167,6 +169,8 @@ export class CaseRun {
     const seen = "answer" in actual ? (actual.answer as Partial<WriteCounts> | undefined) : undefined;
     const isTaken = "refused" in actual && actual.refused === "duplicateKey";
     const removal = [{ path: "removedAt", op: "is" as const, value: now }];
+    const isRemoval = step.do === "removeOne" || step.do === "removeMany";
+    if (isRemoval && reference.query.sparesNone(step.query)) throw new Refusal("invalidQuery");
     switch (step.do) {
       case "create":
         return reference.create(step.records, now);

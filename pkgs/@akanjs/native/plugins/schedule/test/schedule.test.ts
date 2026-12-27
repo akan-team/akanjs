@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "../../../../../akanjs/test/until.ts";
 import {
   type DesktopBackgroundWork,
   type DesktopScheduleEntry,
@@ -25,14 +26,6 @@ const folder = () => {
   const made = mkdtempSync(join(tmpdir(), "akan-schedule-"));
   folders.push(made);
   return made;
-};
-
-const until = async (is: () => boolean) => {
-  for (let turn = 0; turn < 400; turn++) {
-    if (is()) return;
-    await Bun.sleep(2);
-  }
-  throw new Error("The schedule did not look often enough within 400 turns.");
 };
 
 const start = (dir: string, clock: { now: number }, schedule: Record<string, DesktopScheduleEntry>) => {
@@ -60,7 +53,7 @@ const start = (dir: string, clock: { now: number }, schedule: Record<string, Des
   /** Once the clock was looked at a few times more. */
   const looked = async () => {
     const from = looks;
-    await until(() => looks > from + 6);
+    await until(() => looks > from + 6, 4_000, 2);
     return ran.map(({ name }) => name);
   };
   return { ran, list, looked };
