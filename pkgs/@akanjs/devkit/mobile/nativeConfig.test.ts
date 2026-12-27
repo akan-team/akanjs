@@ -644,7 +644,7 @@ describe("NativeConfig.build", () => {
     expect(BASE_PLUGINS).toContain("splash-screen");
   });
 
-  test("push, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
+  test("push, sounds, privacy and the icon and splash objects reach the runtime, paths from the app folder", () => {
     const { config } = NativeConfig.build({
       appPath: "/repo/apps/portal",
       target: {
@@ -652,8 +652,9 @@ describe("NativeConfig.build", () => {
         icon: { image: "assets/icon.png", backgroundColor: "#ffffff" },
         splash: { backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false },
         android: { push: { smallIcon: "assets/noti.png", color: "#ff5a5f", channel: { id: "chat", name: "Chat" } } },
+        sounds: ["sounds/ding.wav"],
         ios: {
-          push: { senderPhoto: true },
+          push: { senderPhoto: true, pictures: false },
           privacy: { tracking: false, accessedApis: { DiskSpace: ["E174.1"] } },
         },
       },
@@ -666,10 +667,11 @@ describe("NativeConfig.build", () => {
     expect(config.icon).toEqual({ image: abs("assets/icon.png"), backgroundColor: "#ffffff" });
     expect(config.splash).toEqual({ backgroundColor: { light: "#ffffff", dark: "#000000" }, autoHide: false });
     expect(config.push).toEqual({
-      ios: { senderPhoto: true },
+      ios: { senderPhoto: true, pictures: false },
       android: { smallIcon: abs("assets/noti.png"), color: "#ff5a5f", channel: { id: "chat", name: "Chat" } },
     });
     expect(config.privacy).toEqual({ tracking: false, accessedApis: { DiskSpace: ["E174.1"] } });
+    expect(config.sounds).toEqual([abs("sounds/ding.wav")]);
   });
 
   test("an app id per platform gives each build its own", () => {

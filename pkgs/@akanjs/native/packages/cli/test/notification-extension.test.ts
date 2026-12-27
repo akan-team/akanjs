@@ -20,8 +20,40 @@ const extensionsOf = (push: ResolvedConfig["push"], ids: string[]) => {
   return iosExtensions({ project: { config, appDir: "/app" } } as unknown as BuildContext, plugins);
 };
 
+describe("push.ios.pictures", () => {
+  test("an app with pushes carries the extension unless it says no, and one without pushes never does", () => {
+    for (const push of [undefined, {}, { ios: {} }, { ios: { pictures: true } }]) {
+      expect(extensionsOf(push, ["push"])).toHaveLength(1);
+    }
+    expect(extensionsOf({ ios: { pictures: false } }, ["push"])).toEqual([]);
+    expect(extensionsOf(undefined, ["widget"])).toEqual([]);
+    expect(() => extensionsOf({ ios: { pictures: true } }, ["widget"])).toThrow(
+      'push.ios.pictures needs the push plugin: add "push" to plugins',
+    );
+  });
+
+  test("only an extension no setting asks for may be missing from a build", () => {
+    const missingOf = (push: ResolvedConfig["push"]) => extensionsOf(push, ["push"])[0]?.without;
+    expect(missingOf(undefined)).toContain("no picture");
+    expect(missingOf({ ios: { pictures: true } })).toBeUndefined();
+    expect(missingOf(on)).toBeUndefined();
+  });
+
+  test("it reads who wrote only for an app that shows the sender's photo", () => {
+    const factOf = (push: ResolvedConfig["push"]) =>
+      extensionsOf(push, ["push"])[0]?.infoPlist["AkanNativeSenderPhoto"];
+    expect(factOf(undefined)).toBe(false);
+    expect(factOf({ ios: { senderPhoto: true, pictures: false } })).toBe(true);
+    const swift = readFileSync(
+      join(import.meta.dir, "../../../native/ios/Notifications/AkanNotificationService.swift"),
+      "utf8",
+    );
+    expect(swift).toContain('forInfoDictionaryKey: "AkanNativeSenderPhoto"');
+  });
+});
+
 describe("push.ios.senderPhoto", () => {
-  test("off, the app says nothing of messages and carries no extension", () => {
+  test("off, the app says nothing of messages", () => {
     for (const push of [
       undefined,
       {},
@@ -31,7 +63,6 @@ describe("push.ios.senderPhoto", () => {
     ]) {
       expect(senderEntitlements({ push })).toEqual({});
       expect(senderEntries({ push })).toEqual({});
-      expect(extensionsOf(push, ["push"])).toEqual([]);
     }
   });
 
@@ -83,6 +114,6 @@ describe("push.ios.senderPhoto", () => {
   });
 
   test("without the push plugin the setting is refused, and the refusal names the plugin", () => {
-    expect(() => notificationExtension(new Set(["widget"]))).toThrow('add "push" to plugins');
+    expect(() => notificationExtension({ push: on }, new Set(["widget"]))).toThrow('add "push" to plugins');
   });
 });

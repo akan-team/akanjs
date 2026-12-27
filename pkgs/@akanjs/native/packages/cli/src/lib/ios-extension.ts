@@ -28,6 +28,8 @@ export interface IosExtension {
   appIntents: boolean;
   /** The signing setting that names its profile alone; the others' are found by their bundle id. */
   profileSetting?: { key: "widgetsProvisioningProfile"; env: string };
+  /** What a build without it lacks. An app that did not ask for it is built without, when no profile fits. */
+  without?: string;
 }
 
 export const extensionBundleId = (appId: string, extension: IosExtension) => `${appId}.${extension.suffix}`;

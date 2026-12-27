@@ -27,8 +27,10 @@ import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
+import { pushConfigProblems } from "./push-config.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 import { shortcutProblems } from "./shortcuts.ts";
+import { soundProblems } from "./sounds.ts";
 import { type SwiftNeeds, swiftProblems } from "./swift-needs.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
@@ -208,41 +210,6 @@ function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]):
     problems.push(`desktop.provisioningProfile must be a path in the app folder (got ${JSON.stringify(profile)})`);
 }
 
-function checkPushAndroid(
-  pushAndroid: NonNullable<AkanNativeConfig["push"]>["android"],
-  appDir: string,
-  problems: string[],
-): void {
-  if (pushAndroid?.channel !== undefined) {
-    const c = pushAndroid.channel;
-    if (!c || typeof c.id !== "string" || !/^[A-Za-z0-9_.-]{1,100}$/.test(c.id))
-      problems.push(`push.android.channel.id must be letters, digits, ".", "_" or "-" (got ${JSON.stringify(c?.id)})`);
-    if (!c || typeof c.name !== "string" || !c.name.trim())
-      problems.push("push.android.channel.name is required (the name users see in the app's notification settings)");
-    if (c?.importance !== undefined && !["min", "low", "default", "high"].includes(c.importance))
-      problems.push(
-        `push.android.channel.importance must be "min", "low", "default" or "high" (got ${JSON.stringify(c.importance)})`,
-      );
-    if (c?.description !== undefined && typeof c.description !== "string")
-      problems.push("push.android.channel.description must be text");
-  }
-  if (pushAndroid?.smallIcon !== undefined) {
-    if (typeof pushAndroid.smallIcon !== "string" || !pushAndroid.smallIcon.toLowerCase().endsWith(".png"))
-      problems.push(
-        `push.android.smallIcon must be a path to a .png file (got ${JSON.stringify(pushAndroid.smallIcon)})`,
-      );
-    else if (!existsSync(resolve(appDir, pushAndroid.smallIcon)))
-      problems.push(`push.android.smallIcon: ${resolve(appDir, pushAndroid.smallIcon)} not found`);
-  }
-  if (
-    pushAndroid?.color !== undefined &&
-    (typeof pushAndroid.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(pushAndroid.color))
-  )
-    problems.push(`push.android.color must be a color like "#1a73e8" (got ${JSON.stringify(pushAndroid.color)})`);
-  if (pushAndroid?.senderPhoto !== undefined && typeof pushAndroid.senderPhoto !== "boolean")
-    problems.push("push.android.senderPhoto must be a boolean");
-}
-
 export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options: ProjectOptions = {}): Project {
   const configPath = options.configPath ?? "the config";
   if (!raw || typeof raw !== "object") throw new ConfigError(configPath, ["the config must be an object"]);
@@ -297,9 +264,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   }
   if (raw.ios?.hideFormAccessoryBar !== undefined && typeof raw.ios.hideFormAccessoryBar !== "boolean")
     problems.push("ios.hideFormAccessoryBar must be a boolean");
-  checkPushAndroid(raw.push?.android, appDir, problems);
-  if (raw.push?.ios?.senderPhoto !== undefined && typeof raw.push.ios.senderPhoto !== "boolean")
-    problems.push("push.ios.senderPhoto must be a boolean");
+  problems.push(...pushConfigProblems(raw.push, appDir), ...soundProblems(raw.sounds, appDir));
   if (problems.length) throw new ConfigError(configPath, problems);
 
   const shell = {

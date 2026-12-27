@@ -207,6 +207,7 @@ export class NativeConfig {
       ...(target.shortcuts?.length
         ? { shortcuts: target.shortcuts.map((shortcut) => NativeConfig.#shortcut(shortcut, abs)) }
         : {}),
+      ...(target.sounds?.length ? { sounds: target.sounds.map(abs) } : {}),
       ...(target.appGroup ? { appGroup: target.appGroup } : {}),
       ...(updates ? { updates } : {}),
       ...(push ? { push } : {}),

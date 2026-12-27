@@ -296,6 +296,12 @@ export interface AkanNativeConfig {
      */
     googleServices?: string;
   };
+  /**
+   * The app's own sounds for notifications: .wav files relative to the app folder, each shorter than 30 seconds, named in
+   * small letters, digits and "_". A push names one without its ending ("ding" for "sounds/ding.wav"). Android gets a
+   * channel for each, which people can silence by itself.
+   */
+  sounds?: string[];
   /** Remote notifications (the push plugin). */
   push?: {
     android?: {
@@ -333,6 +339,13 @@ export interface AkanNativeConfig {
        * shows as it does without this. Default false.
        */
       senderPhoto?: boolean;
+      /**
+       * Whether the build carries the notification service extension ("<bundle id>.notifications") that puts the picture
+       * of a push on it: `imageUrl` beside aps, an https address, with "mutable-content": 1. The extension needs an App ID
+       * and a provisioning profile of its own. Left out, a device build without that profile warns and goes on without
+       * the extension; `true` makes it stop, and `false` leaves the extension out. From 5.0 on, left out is `true`.
+       */
+      pictures?: boolean;
     };
   };
   /**

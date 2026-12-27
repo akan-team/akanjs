@@ -8,6 +8,7 @@ import { localServicesMeta } from "../lib/local-network.ts";
 import { log } from "../lib/log.ts";
 import { type NativePlugin, pluginFile } from "../lib/native-plugins.ts";
 import type { AndroidManifest, ResolvedConfig } from "../lib/project.ts";
+import { writeAndroidSounds } from "../lib/sounds.ts";
 
 export interface PluginResourcesInput {
   res: string;
@@ -54,6 +55,7 @@ export function writePluginResources({ res, kotlin, dev, config, plugins, shortc
         ? [`<meta-data android:name="${ACTIVITY_KINDS_META}" android:value="${activities.join(",")}" />`]
         : []),
       ...localServicesMeta(config.localNetwork),
+      ...writeAndroidSounds(config, shortcuts.appDir, res),
       ...incoming.application,
     ],
     activity: [
