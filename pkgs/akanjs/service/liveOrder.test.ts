@@ -118,6 +118,56 @@ describe("LiveOrder", () => {
     expect(wrong.slice(0, 1)).toEqual([]);
   });
 
+  test.each(
+    [true, false].flatMap((isNew) =>
+      ["0 1 2 3", "0 0 0 0", "0 0 1 2", "0 1 1 2", "0 1 2 2", "2 1 3 2"].map(
+        (times) => [isNew ? "a new row" : "a row that was there", times] as const,
+      ),
+    ),
+  )(
+    "lists opened between the writes end as the row is stored, whatever they held then: %s, written at %s",
+    async (kind, minutes) => {
+      const wrong: unknown[] = [];
+      const isNew = kind === "a new row";
+      const times = minutes.split(" ").map(Number);
+      const statuses = ["open", "done", "removed"];
+      const states = statuses.flatMap((a) => statuses.flatMap((b) => statuses.map((c) => ["open", a, b, c])));
+      const begins = [0, 1].flatMap((second) => [0, 1, 2].map((third) => [second, third] as const));
+      for (const state of states)
+        for (const [second, third] of begins.filter((from) => !isNew || from.every(Boolean))) {
+          const rows = state.map((status, idx) => task(times[idx] as number, status, `${idx} ${status}`));
+          const from = [isNew ? undefined : rows[0], rows[second], rows[third]];
+          const writes = from.map((previous, idx): Write => [rows[idx + 1] as Task, previous]);
+          for (const heard of ordersOf([0, 1, 2]))
+            for (const openedAt of [0, 1, 2])
+              for (let held = Math.max(-1, ...heard.slice(0, openedAt)) + 1; held < rows.length; held++) {
+                if (isNew && !held) continue;
+                hub = new LiveSyncHub();
+                hub.join({ refName: "task", roomId: "always", query: {}, fallback: null });
+                order = new LiveOrder({ hub, refName: "task", read: async () => stored });
+                [shown, told] = [new Map(), []];
+                for (const [turn, idx] of heard.entries()) {
+                  if (turn === openedAt) {
+                    for (const status of ["open", "done"])
+                      hub.join({ refName: "task", roomId: status, query: { status }, fallback: null });
+                    hub.join({ refName: "task", roomId: "every", query: {}, fallback: null });
+                    shown = listed(rows[held] as Task);
+                    told.push(`opened at ${held}`);
+                  }
+                  const written = heard.slice(0, turn + 1).map((at) => at + 1);
+                  stored = rows[Math.max(turn < openedAt ? 0 : held, ...written)] as Task;
+                  await hear(writes[idx] as Write);
+                }
+                shown.delete("always");
+                const expected = listed(stored);
+                if (!Bun.deepEquals(shown, expected))
+                  wrong.push({ state, second, third, heard, told, shown, expected });
+              }
+        }
+      expect(wrong.slice(0, 1)).toEqual([]);
+    },
+  );
+
   test("a row is read again only where a write does not go on from the one heard before it", async () => {
     shown = listed(start);
     stored = task(3, "done");
@@ -233,20 +283,19 @@ describe("LiveOrder", () => {
   });
 
   test("many writes of large documents are remembered up to a size, not all of them", async () => {
-    const rows: WeakRef<Task>[] = [];
-    const write = async (idx: number) => {
-      const [previous, next] = [1, 2].map((minute) => ({
-        ...task(minute, "open", `${idx} ${"x".repeat(200_000)}`),
-        id: `doc-${idx}`,
-      })) as [Task, Task];
-      rows.push(new WeakRef(previous));
-      await order.hear(next, previous, async () => undefined);
-    };
+    const rowOf = (idx: number, minute: number) => ({
+      ...task(minute, "open", `${idx} ${"x".repeat(200_000)}`),
+      id: `doc-${idx}`,
+    });
+    const write = async (idx: number) => await order.hear(rowOf(idx, 2), rowOf(idx, 1), async () => undefined);
     for (let idx = 0; idx < 400; idx++) await write(idx);
-    await Bun.sleep(0);
-    Bun.gc(true);
-    const kept = rows.filter((row) => row.deref()).length;
-    expect(kept).toBeGreaterThan(1);
-    expect(kept).toBeLessThan(120);
+    expect(reads).toBe(0);
+    //? One that is remembered is read again, as the same write does not go on from itself.
+    for (let idx = 399; idx >= 0; idx--) {
+      await write(idx);
+      if (reads !== 400 - idx) break;
+    }
+    expect(reads).toBeGreaterThan(1);
+    expect(reads).toBeLessThan(120);
   });
 });

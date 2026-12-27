@@ -1374,6 +1374,7 @@ export interface LiveRoomTarget {
 export declare class LiveSyncHub {
     get roomCount(): number;
     roomCountOf(refName: string): number;
+    get openings(): number;
     openingOf(roomId: string): number | undefined;
     viewersIn(roomIds: Iterable<string>): number;
     models(): string[];
@@ -1382,6 +1383,7 @@ export declare class LiveSyncHub {
     roomIds(): string[];
     leave(roomId: string): void;
     route(refName: string, next: Record<string, unknown>, previous?: Record<string, unknown>): LiveRoomTarget[];
+    roomsWith(refName: string, row: DocumentRowView): LiveRoomTarget[];
     touches(roomId: string, next: DocumentRowView, previous: DocumentRowView | null): boolean;
 }
 
