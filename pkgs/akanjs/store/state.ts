@@ -14,6 +14,7 @@ import type {
   SlceDbSort,
   SliceCls,
 } from "akanjs/signal";
+import { noteGiven } from "./newFormOf";
 import { sliceKeysOf } from "./sliceKeys";
 import type { StoreSliceArgs, StoreSliceMap, StoreSliceSuffixCap, Submit } from "./types";
 
@@ -22,6 +23,8 @@ export interface DraftState {
   key: string;
   /** Hash of the form as opened; a write only becomes a draft once the form moves off it. */
   baseHash: string;
+  /** The same of the form a restored draft was typed into, whose worked-out defaults this opening does not have. */
+  draftedHash?: string;
   /** The edited record's `updatedAt` at open time, or null for a new form. */
   baseUpdatedAt: string | null;
   /** Read from storage, awaiting the user's decision. Drives the restore bar. */
@@ -184,7 +187,7 @@ export const createDatabaseState = (refName: string) => {
 const sliceStateDefaults = (
   cnst: ConstantModel,
 ): SliceStateValues<object, { id: string }, object, unknown[], string> => ({
-  defaultModel: new cnst.full() as object,
+  defaultModel: noteGiven(new cnst.full() as object),
   modelList: new DataList(),
   modelListLoading: true,
   modelInitList: new DataList(),

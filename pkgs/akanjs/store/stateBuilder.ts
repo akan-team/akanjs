@@ -11,6 +11,7 @@ import {
 } from "akanjs/base";
 import { databaseStateNames } from "akanjs/common";
 import { ConstantRegistry, deserializeKept, deserializeValue } from "akanjs/constant";
+import { noteLike } from "./newFormOf";
 import { StoreDeclarationError } from "./storeDeclarationError";
 import { StoreStateError } from "./storeStateError";
 
@@ -320,7 +321,8 @@ export const makeDefaultFactory = (value: unknown): StateInitializer => {
   if (value instanceof Map) return () => new Map(value);
   if (value instanceof DataList) return () => new DataList(value);
   if (typeof value === "object") {
-    if (isConstantInstance(value)) return () => new (value.constructor as new (arg: unknown) => object)(value);
+    if (isConstantInstance(value))
+      return () => noteLike(value, new (value.constructor as new (arg: unknown) => object)(value));
     if (!isPlainObject(value)) return () => value;
     return () => {
       if (typeof structuredClone === "function") {

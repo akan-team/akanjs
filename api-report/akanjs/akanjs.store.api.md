@@ -174,6 +174,7 @@ export interface DraftRecord {
     v: number;
     savedAt: string;
     baseUpdatedAt: null | string;
+    baseHash?: string;
     form: Record<string, unknown>;
     changed?: string[];
 }
@@ -181,6 +182,7 @@ export interface DraftRecord {
 export interface DraftState {
     key: string;
     baseHash: string;
+    draftedHash?: string;
     baseUpdatedAt: null | string;
     pending: null | {
         savedAt: Date;
