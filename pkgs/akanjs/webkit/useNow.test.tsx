@@ -1,7 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from "bun:test";
 import { type Dayjs, dayjs } from "akanjs/base";
-import { act, type ReactNode, Suspense, use, useState } from "react";
+import { act, memo, type ReactNode, startTransition, Suspense, use, useEffect, useState } from "react";
 import { hydrating, renderOnServer } from "../ui/hydration.fixture";
 import { mount } from "../ui/testHelpers.fixture";
 import { useNow } from "./useNow";
@@ -97,6 +97,149 @@ describe("useNow over the server's HTML", () => {
     expect(page.html.match(/\[28\]/g)).toHaveLength(2);
     expect(page.errors).toEqual([]);
     expect(page.today).toEqual(["[29]", "[29]"]);
+  });
+
+  /** The page `node` is, drawn at `from`, taken over by the browser at `at` and left open. */
+  const opened = async (node: ReactNode, at: number, from = drawnAt) => {
+    const html = await renderOnServer(node, { url: "http://localhost/en", drawnAt: from });
+    globalThis.__AKAN_DRAWN_AT__ = from;
+    jest.useFakeTimers({ now: new Date(at) });
+    const { container, errors, root } = await hydrating(html, node);
+    return {
+      container,
+      errors,
+      textsOf: (selector: string) => [...container.querySelectorAll(selector)].map((part) => part.textContent?.trim()),
+      pass: async (ms: number) => await act(async () => void jest.advanceTimersByTime(ms)),
+      leave: async () => {
+        await act(async () => root.unmount());
+        container.remove();
+      },
+    };
+  };
+  const Time = ({ every }: { every?: number }) => <b>{useNow({ every }).format("DD HH:mm:ss")}</b>;
+
+  interface RowsProps {
+    day: string;
+    rows: Promise<string>;
+  }
+  const Rows = ({ day, rows }: RowsProps) => (
+    <label>
+      {day} <input defaultValue={typeof window === "undefined" ? "rows" : use(rows)} />
+    </label>
+  );
+  const Part = (props: RowsProps) => (
+    <Suspense fallback={<label>loading</label>}>
+      <Rows {...props} />
+    </Suspense>
+  );
+  const Shop = ({ Late, rows }: { Late: (props: RowsProps) => ReactNode; rows: Promise<string> }) => {
+    const day = useNow().format("DD");
+    return (
+      <>
+        <h1>{day}</h1>
+        <Late day={day} rows={rows} />
+      </>
+    );
+  };
+
+  test.each([
+    ["each step", Part, 1],
+    ["the new day alone", memo(Part), 11],
+  ])("a part still loading that %s changes keeps the server's HTML, and turns with the rest", async (_, Late, left) => {
+    const { promise: rows, resolve } = Promise.withResolvers<string>();
+    const from = drawnAt + 1_000 - left * 1_000;
+    const page = await opened(<Shop Late={Late} rows={rows} />, from + 500, from);
+    const field = page.container.querySelector("input") as HTMLInputElement;
+    field.value = "typed";
+    await page.pass(left * 1_000 + 3_000);
+    expect(page.textsOf("h1, label")).toEqual(["28", "28"]);
+    await act(async () => resolve("rows"));
+    expect(page.textsOf("h1, label")).toEqual(["29", "29"]);
+    expect(page.container.querySelector("input")).toBe(field);
+    expect(field.value).toBe("typed");
+    expect(page.errors).toEqual([]);
+    await page.leave();
+  });
+
+  test("a part that is still not there after five seconds holds the time back no longer", async () => {
+    const { promise: rows, resolve } = Promise.withResolvers<string>();
+    const page = await opened(
+      <>
+        <Time every={1_000} />
+        <Shop Late={Part} rows={rows} />
+      </>,
+      drawnAt + 1_000,
+    );
+    await page.pass(4_900);
+    expect(page.textsOf("b, h1, label")).toEqual(["28 23:59:59", "28", "28"]);
+    await page.pass(100);
+    expect(page.textsOf("b, h1, label")).toEqual(["29 00:00:05", "29", "loading"]);
+    await page.pass(1_000);
+    expect(page.textsOf("b")).toEqual(["29 00:00:06"]);
+    await act(async () => resolve("rows"));
+    expect(page.textsOf("h1, label")).toEqual(["29", "29"]);
+    await page.leave();
+  });
+
+  const running = (upload: Promise<unknown>) => startTransition(async () => void (await upload));
+  let moveTo: (page: Promise<string>) => void = () => undefined;
+  const Route = () => {
+    const [page, setPage] = useState<Promise<string>>();
+    moveTo = (next) => startTransition(() => setPage(next));
+    return <i>{page ? use(page) : "here"}</i>;
+  };
+  const Beginning = ({ begin }: { begin: () => void }) => {
+    useEffect(begin, [begin]);
+    return <Route />;
+  };
+  test.each([
+    ["an async action", running],
+    ["a page asked for", (page: Promise<string>) => moveTo(page)],
+  ])("%s, begun as the page starts, holds the time of yesterday for five seconds at most", async (_, wait) => {
+    const { promise, resolve } = Promise.withResolvers<string>();
+    const begin = () => wait(promise);
+    const at = Date.parse("2026-12-30T09:00:00+09:00");
+    const page = await opened(
+      <Suspense>
+        <Beginning begin={begin} />
+        <Time />
+        <Time every={1_000} />
+      </Suspense>,
+      at,
+    );
+    await page.pass(5_000);
+    expect(page.textsOf("b")).toEqual(["30 09:00:05", "30 09:00:05"]);
+    for (const second of ["06", "07"]) {
+      await page.pass(1_000);
+      expect(page.textsOf("b")).toEqual(["30 09:00:05", `30 09:00:${second}`]);
+    }
+    await act(async () => resolve("there"));
+    expect(page.textsOf("b")).toEqual(["30 09:00:05", "30 09:00:07"]);
+    await page.leave();
+  });
+
+  test("a new day comes to what the server drew as to what was opened since, while an action runs", async () => {
+    let open: () => void = () => undefined;
+    const Page = () => {
+      const [isOpen, setIsOpen] = useState(false);
+      open = () => setIsOpen(true);
+      return (
+        <>
+          <Time />
+          {isOpen && <Time />}
+        </>
+      );
+    };
+    const page = await opened(<Page />, drawnAt + 100);
+    await act(async () => open());
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await act(async () => running(promise));
+    await page.pass(900);
+    expect(page.textsOf("b")).toEqual(["28 23:59:59", "29 00:00:00"]);
+    await page.pass(5_000);
+    expect(page.textsOf("b")).toEqual(["29 00:00:05", "29 00:00:00"]);
+    await act(async () => resolve());
+    await page.leave();
   });
 });
 
@@ -197,6 +340,68 @@ describe("useNow on the screen", () => {
     pass(60_000);
     expect(seen.at(-1)?.format("D HH")).toBe("27 10");
     unmount();
+  });
+
+  test("shows the present time and counts on in what is opened after the machine slept", () => {
+    start("2026-12-28T09:00:00+09:00");
+    const day = mount(<Clock />);
+    pass(5_000);
+    //? A sleep: the machine's clock goes on, its timers do not.
+    setSystemTime(new Date("2026-12-29T10:00:00+09:00"));
+    const count = mount(<Clock every={1_000} />);
+    expect(count.container.textContent).toBe("10:00:00");
+    pass(3_000);
+    expect(count.container.textContent).toBe("10:00:03");
+    expect(day.container.textContent).toBe("10:00:00");
+    count.unmount();
+    day.unmount();
+  });
+
+  test("names the day in the language of the page, once that changes too", () => {
+    start("2026-12-28T09:00:00+09:00");
+    let speak: (language: string) => void = () => undefined;
+    const Page = () => {
+      const [language, setLanguage] = useState("en");
+      speak = setLanguage;
+      dayjs.locale(language);
+      return <Clock format="dddd" />;
+    };
+    const { container, unmount } = mount(<Page />);
+    expect(container.textContent).toBe("Monday");
+    act(() => speak("ko"));
+    expect(container.textContent).toBe("월요일");
+    unmount();
+    dayjs.locale("en");
+  });
+
+  test("counts on while an upload runs in a transition, or a page asked for is on its way", async () => {
+    let leave: (page: Promise<string>) => void = () => undefined;
+    const Page = ({ page }: { page?: Promise<string> }) => <i>{page ? use(page) : "here"}</i>;
+    const App = () => {
+      const [page, setPage] = useState<Promise<string>>();
+      leave = (next) => startTransition(() => setPage(next));
+      return (
+        <>
+          <Clock every={1_000} />
+          <Suspense fallback="wait">
+            <Page page={page} />
+          </Suspense>
+        </>
+      );
+    };
+    const upload = (sent: Promise<string>) => startTransition(async () => void (await sent));
+    for (const wait of [(next: Promise<string>) => leave(next), upload]) {
+      start("2026-12-28T09:00:00+09:00");
+      const { container, unmount } = mount(<App />);
+      const { promise, resolve } = Promise.withResolvers<string>();
+      await act(async () => wait(promise));
+      for (const second of [1, 2, 3]) {
+        await act(async () => void jest.advanceTimersByTime(1_000));
+        expect(container.textContent).toBe(`09:00:0${second}here`);
+      }
+      await act(async () => resolve("there"));
+      unmount();
+    }
   });
 
   test("an `every` that is no length of time is none", () => {

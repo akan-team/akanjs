@@ -55,12 +55,14 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
       return piece(Bare, code.preload);
     }
     //? Props reaching a boundary React has not hydrated yet make it drop the server's HTML for the fallback, so until
-    //? the code is in, the boundary keeps the element the HTML was drawn from. A server component never hydrates.
+    //? then the boundary keeps the element the HTML was drawn from: it hydrates only after the code is in, which a
+    //? deferred value waits for. A server component never hydrates.
     const Hydrating = forwardRef<unknown, LazyProps>((props, ref) => {
       const state = React.useSyncExternalStore(code.subscribe, code.state, LazyCode.served);
       const element = React.useMemo(() => boundaryOf(props, ref), [props, ref]);
       const [served] = React.useState(state === "served" ? element : null);
-      return state === "late" && served ? served : element;
+      const isHydrated = React.useDeferredValue(state === "loaded");
+      return served && !isHydrated ? served : element;
     });
     const Wrapper = hasHooks ? Hydrating : forwardRef<unknown, LazyProps>(boundaryOf);
     Wrapper.displayName = "LazyWrapper";

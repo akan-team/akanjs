@@ -1,6 +1,7 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Logger, type LogRecord } from "akanjs/common";
 import { ClientReport } from "./clientReport";
+import { HmrClientReports } from "./hmr/browser/hmrClientReports";
 import { HmrWsHub } from "./hmr/wsHub";
 
 const records: LogRecord[] = [];
@@ -59,35 +60,76 @@ describe("ClientReport", () => {
     expect(lines.slice(1).every((line) => line.startsWith("    "))).toBe(true);
   });
 
-  test("names what draws one time on both sides under a hydration error over two times, however long React's tree is", () => {
+  describe("a hydration error, as the page reports it", () => {
+    const place = Object.getOwnPropertyDescriptor(globalThis, "location");
+    beforeAll(() => {
+      Object.defineProperty(globalThis, "location", {
+        configurable: true,
+        value: { search: "", pathname: "/en/shop" },
+      });
+    });
+    afterAll(() => {
+      if (place) Object.defineProperty(globalThis, "location", place);
+      else Reflect.deleteProperty(globalThis, "location");
+    });
+
     const linesOf = (
       browser: string,
       server: string,
       message = "Hydration failed because the server rendered text",
     ) => {
+      const sent: string[] = [];
+      const reports = new HmrClientReports("ssr");
+      const socket = { readyState: WebSocket.OPEN, send: (text: string) => void sent.push(text) };
+      reports.heard(socket as unknown as WebSocket);
       const tree = "    <Layout>\n".repeat(500);
-      const report = ClientReport.parse({
-        type: "client-report",
-        kind: "error",
-        message: `${message} didn't match the client.\n\n${tree}      <p>\n+       ${browser}\n-       ${server}\n`,
-        href: "/en/shop",
-        client: "ssr",
-      });
+      const error = new Error(
+        `${message} didn't match the client.\n\n${tree}      <p>\n+       ${browser}\n-       ${server}\n`,
+      );
+      error.stack = "";
+      reports.report("error", error);
+      const report = ClientReport.parse(JSON.parse(sent[0] ?? "null"));
       return ClientReport.describe(report as NonNullable<typeof report>).split("\n");
     };
-    for (const [browser, server] of [
+
+    test.each([
       ["open until 00:00", "open until 23:59"],
+      ["12/29/2026, 4:15:30 PM", "12/28/2026, 11:15:30 PM"],
       ["2026-12-29", "2026-12-28"],
+      ["2026. 12. 29. 오전 12:00", "2026. 12. 28. 오후 3:00"],
+      ["12월 29일", "12월 28일"],
+      ["Dec 29, 2026", "Dec 28, 2026"],
+      ["December 29, 2026", "December 28, 2026"],
+      ["15시", "14시"],
+      ["15시 30분", "14시 30분"],
       ["3분 전", "1분 전"],
+      ["3주 전", "2주 전"],
+      ["3 weeks ago", "2 weeks ago"],
       ["2 hours left", "3 hours left"],
-    ] as const) {
-      const [, hint, ...rest] = linesOf(browser, server);
+    ])("names what draws one time on both sides over %p and %p, however long React's tree is", (browser, server) => {
+      const [head, hint, ...rest] = linesOf(browser, server);
+      expect(head).toStartWith("Uncaught error on /en/shop (ssr): Error: Hydration failed because");
       expect(hint).toStartWith("    The server and the browser wrote two different times: `useNow` of akanjs/webkit");
       expect(rest).toEqual([]);
-    }
-    expect(linesOf("3 items", "2 items")).toHaveLength(1);
-    expect(linesOf("at 09:00", "closed")).toHaveLength(1);
-    expect(linesOf("09:00", "08:00", "Refused: the text")).toHaveLength(1);
+    });
+
+    test.each([
+      ["3 items", "2 items"],
+      ["at 09:00", "closed"],
+      ["$1234.50", "$1234.05"],
+      ["010-1234-5678", "010-9876-5432"],
+      ["order 2041-7731", "order 2041-9918"],
+      ["4:15", "4:30"],
+      ["9:41", "9:42"],
+      ["3분 예약", "2분 예약"],
+      ["3시리즈", "5시리즈"],
+    ])("says nothing of times over %p and %p", (browser, server) => {
+      expect(linesOf(browser, server)).toHaveLength(1);
+    });
+
+    test("says nothing of times over an error that is none of hydration", () => {
+      expect(linesOf("09:00", "08:00", "Refused: the text")).toHaveLength(1);
+    });
   });
 
   test("the HMR hub logs a report even with sync navigation off", () => {

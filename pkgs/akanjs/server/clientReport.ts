@@ -13,9 +13,16 @@ export class ClientReport {
   static readonly #controlChars = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
   static readonly #lineBreaks = /[\n\u2028\u2029]/g;
 
-  //? React ends the message with the browser's text after a `+` and the server's after a `-`.
-  static readonly #textsApart = /^Hydration failed[^]*\n\+[ \t]+(.+)\n-[ \t]+(.+)/;
-  static readonly #timeText = /\d:\d\d|\d{4}[-./]\s?\d|\d\s?[년월일시분초]|\d (?:second|minute|hour|day|month|year)/;
+  //? React ends the message with the browser's text after a `+` and the server's after a `-`; the page puts the
+  //? error's name before it.
+  static readonly #textsApart = /^(?:Error: )?Hydration failed[^]*\n\+[ \t]+(\S.*)\n-[ \t]+(\S.*)/;
+  static readonly #times = [
+    /(?<![\d:])(?:[01]\d|2[0-3]):[0-5]\d(?!\d)|\d:[0-5]\d ?[ap]m\b|오[전후] ?\d|\d시(?![가-힣])/i,
+    /(?<!\d)(?:19|20)\d\d(?<between>[-/]|\. ?)(?:0?[1-9]|1[0-2])\k<between>(?:0?[1-9]|[12]\d|3[01])(?!\d)/,
+    /(?<!\d)\d\d?\/\d\d?\/(?:19|20)\d\d(?!\d)|\d월 ?\d\d?일/,
+    /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d\d?, (?:19|20)\d\d(?!\d)/,
+    /\d (?:second|minute|hour|day|week|month|year)s?\b|\d ?(?:초|분|시간|일|주|개월|년) ?(?:전|후|남)/,
+  ];
   static readonly #timeHint =
     "The server and the browser wrote two different times: `useNow` of akanjs/webkit gives both the moment the page was " +
     "drawn at, `<Time>` of akanjs/ui writes a date in the visitor's time zone, `i18n.timeZone` sets one zone for all.";
@@ -28,7 +35,7 @@ export class ClientReport {
     if (report.client !== "ssr" && report.client !== "csr") return null;
     if (typeof report.message !== "string" || typeof report.href !== "string") return null;
     const texts = ClientReport.#textsApart.exec(report.message)?.slice(1) ?? [];
-    const isTime = texts.length > 0 && texts.every((text) => ClientReport.#timeText.test(text));
+    const isTime = texts.length > 0 && texts.every((text) => ClientReport.#times.some((time) => time.test(text)));
     return {
       type: "client-report",
       kind: report.kind,
