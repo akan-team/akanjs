@@ -400,6 +400,10 @@ const changes: Change[] = [
         ko: "블루투스는 iPhone, Android, Mac, Windows, Linux 앱에서 같은 호출로 씁니다. 장치를 찾아 읽고 쓰며, 값은 빠짐없이 차례대로 옵니다. reconnect: true면 끊긴 장치에 스스로 다시 연결합니다. Chrome과 Edge에서는 사용자가 브라우저의 목록에서 장치를 고릅니다.",
       },
       {
+        en: "A phone stays connected to a device you keep with keepDevice, also in a pocket, and background.ts gets its values. After somebody swipes the app away, an iPhone waits until it is opened again. This is a preview too.",
+        ko: "keepDevice로 지정한 장치는 폰이 주머니에 있어도 연결이 이어지고, 값은 background.ts가 받습니다. iPhone에서는 앱을 밀어서 끄면 다시 열 때까지 멈춥니다. 이것도 미리 보기입니다.",
+      },
+      {
         en: "On an iPhone and on Android 14 and later, an app reads steps, heart rate, weight, sleep and workouts, but only the types you name. A type that the person refuses looks as if there were no data. NFC tags are read and written on phones and in Chrome on Android. Bluetooth, health data and NFC are previews.",
         ko: "iPhone과 Android 14 이상에서는 걸음 수, 심박수, 체중, 수면, 운동 기록을 읽습니다. 설정에 적은 종류만 읽고, 사용자가 거절한 종류는 데이터가 없는 것처럼 보입니다. NFC 태그는 폰과 Android의 Chrome에서 읽고 씁니다. 블루투스, 건강 데이터, NFC는 미리 보기입니다.",
       },
@@ -419,6 +423,7 @@ const changes: Change[] = [
     },
     links: [
       { href: "/cheatsheet/mobile/bluetooth#connect-a-device", label: { en: "Bluetooth", ko: "블루투스" } },
+      { href: "/cheatsheet/mobile/bluetooth#keep-a-device", label: { en: "Keep a device", ko: "장치와 연결 유지" } },
       { href: "/cheatsheet/mobile/health#read-health-data", label: { en: "Health data", ko: "건강 데이터" } },
       { href: "/cheatsheet/mobile/nfc#read-and-write", label: { en: "NFC tags", ko: "NFC 태그" } },
       { href: "/cheatsheet/mobile/serial#which-way", label: { en: "At the till", ko: "계산대의 장치" } },
@@ -605,6 +610,13 @@ const untried: Untried[] = [
     desc: {
       en: "No real device, watch, tag or printer has been part of a test. Of Bluetooth on Windows, only what needs no radio has run.",
       ko: "실제 장치, 시계, 태그, 프린터로는 시험하지 못했습니다. Windows의 블루투스는 무선 장치가 필요 없는 부분만 실행했습니다.",
+    },
+  },
+  {
+    title: { en: "Bluetooth off the screen.", ko: "화면 밖의 블루투스." },
+    desc: {
+      en: "No real phone has kept a device yet.",
+      ko: "실제 폰에서 장치와 연결을 유지해 보지 못했습니다.",
     },
   },
   {
