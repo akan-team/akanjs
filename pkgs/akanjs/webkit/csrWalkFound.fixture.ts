@@ -692,4 +692,14 @@ export const foundWalks: { [visit: string]: Walk } = {
     ],
     asksMs: 0,
   },
+  "a link pressed to a page that redirects at once, with a page under it": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "c", transition: "stack", stackOn: "/a", sends: { by: "render", how: "redirect", to: "/d", ms: 0 } },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [{ after: "rest", does: "link", to: "/c", by: "button" }],
+  },
 };

@@ -194,7 +194,7 @@ export class CsrWalker {
       return false;
     }
     //? The event a browser calls the handlers of a press with, and the effects of what they draw.
-    if (/^push|^replace|^back|^shallow/.test(move.does))
+    if (/^push|^link|^replace|^back|^shallow/.test(move.does))
       Object.defineProperty(window, "event", { value: { type: "click", isTrusted: true }, configurable: true });
     try {
       await act(async () => {

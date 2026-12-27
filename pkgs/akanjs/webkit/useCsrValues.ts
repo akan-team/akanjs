@@ -247,8 +247,9 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         else pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
         return;
       }
-      //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
-      const isSentOn = kind === "replace" && !isPressed && !laysUnder;
+      //? A page a link opened may send the visitor on before it shows, within the press itself where it does so at once:
+      //? the pages under it are under that one too.
+      const isSentOn = kind === "replace" && (!isPressed || isLedBack) && !laysUnder;
       const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.ofLink(cancelled) } : {}) };
       const made = runForwardNavigation(inPlaceOf(cancelled ?? waiting), href, options, replaced);
       const isLedOn = !cancelled || sentByRedirect.has(cancelled);
