@@ -20,6 +20,9 @@ Generate client state coordination for a module. Store connects generated fetch 
 - Do not store derived values that can be computed cheaply from existing state.
 - Do not perform persistence logic in React components when a store action can own it.
 - Do not call private or internal signal operations from UI state.
+- Do not read the clock or a random value in the first state (`dayjs()`, `Date.now()`, `crypto.randomUUID()`): a server
+  makes it once, so it stays at the server's start. Write `null` and read the clock in an action, an effect or the
+  component that shows it (`no-clock-in-store-state`).
 
 ## Form Saves And Drafts
 - A form save writes only the fields that changed since the form opened, so it undoes nobody else's change: do not read

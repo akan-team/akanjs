@@ -27,6 +27,10 @@ export class CoverageFloor {
     { files: /^pkgs\/akanjs\/server\/serial\/comDevice\.ts$/, by: "the Test on Windows job" },
     { files: /^pkgs\/@akanjs\/vscode\//, by: "the editor" },
     { files: /^pkgs\/(?:@akanjs\/)?[^/]+\/build\.ts$/, by: "the Packed packages job" },
+    {
+      files: /^pkgs\/@akanjs\/devkit\/lint\/plugin\/rules\//,
+      by: "akanLintRules.test.ts, in the process of `bun lint`",
+    },
   ];
 
   static judge(file: string, { fresh, moved }: AddedLines, runs: LineRuns): TouchedFile {

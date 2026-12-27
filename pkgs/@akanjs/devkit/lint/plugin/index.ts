@@ -2,6 +2,7 @@ import { noArbitraryColor } from "./rules/noArbitraryColor";
 import { noAsyncComponentInUi } from "./rules/noAsyncComponentInUi";
 import { noAttributeColor } from "./rules/noAttributeColor";
 import { noBangCommentInClient } from "./rules/noBangCommentInClient";
+import { noClockInStoreState } from "./rules/noClockInStoreState";
 import { noConditionalStHook } from "./rules/noConditionalStHook";
 import { noConstructRawError } from "./rules/noConstructRawError";
 import { noDaisyuiColorSlot } from "./rules/noDaisyuiColorSlot";
@@ -41,6 +42,7 @@ export const akanLintPlugin = {
     "no-async-component-in-ui": noAsyncComponentInUi,
     "no-attribute-color": noAttributeColor,
     "no-bang-comment-in-client": noBangCommentInClient,
+    "no-clock-in-store-state": noClockInStoreState,
     "no-conditional-st-hook": noConditionalStHook,
     "no-construct-raw-error": noConstructRawError,
     "no-daisyui-color-slot": noDaisyuiColorSlot,

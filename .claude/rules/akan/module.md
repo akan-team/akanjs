@@ -59,6 +59,9 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
 - **Never return a value from a store action** (`no-return-in-store-action`) — actions dispatch through `st.do.*` as
   `void`; write state with `this.set({ ... })`. A bare `return;`, a nested callback's `return`, a getter, and a `static`
   helper are fine.
+- **Never read the clock or a random value in a store's first state** (`no-clock-in-store-state`, a warning) — a server
+  makes that state once, so `dayjs()` there stays at the server's start for every visitor. Write `null` and read the
+  clock in an action, an effect or the component that shows it.
 - **Never redeclare a generated CRUD endpoint name** in `*.signal.ts` (`no-redeclare-predefined-endpoint`).
 - **Never ask a list for more than 500 rows** (`no-oversized-list-limit`) — the server serves at most 500 per
   request and drops the rest without an error, so `fetch.xListInY(0, 10000)` silently stops at row 500. Page with
