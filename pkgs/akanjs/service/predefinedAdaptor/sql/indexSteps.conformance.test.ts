@@ -100,7 +100,10 @@ class Beside {
 
 describe("the new indexes of a filled SQLite table", () => {
   const opened: { close: () => unknown }[] = [];
+  const besides: Beside[] = [];
   afterEach(async () => {
+    //? A driver removes its folder as it closes, which Windows refuses while anything there is open.
+    for (const beside of besides.splice(0)) beside.close();
     for (const each of opened.splice(0).reverse()) await each.close();
   });
   const storeOf = ({ database: owner, dialect }: SqlDriver, schema: DocumentSchema) =>
@@ -121,7 +124,7 @@ describe("the new indexes of a filled SQLite table", () => {
   };
   const besideOf = (driver: SqlDriver, sent?: SentQuery[]) => {
     const beside = new Beside(driver, sent);
-    opened.push(beside);
+    besides.push(beside);
     const lock = driver.database.lockSchema?.bind(driver.database) as NonNullable<SqliteDatabase["lockSchema"]>;
     const spy = spyOn(driver.database as SqliteDatabase, "lockSchema").mockImplementation(async (change) => {
       const changed = await lock(change);
