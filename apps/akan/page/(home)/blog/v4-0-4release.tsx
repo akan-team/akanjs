@@ -130,6 +130,10 @@ return <p>{now.hour() < 18 ? "Open until 18:00" : "Closed"}</p>;`,
         en: "With lazy(…, { suspense: true }) the server draws a part, and its code follows. If the page around it changed meanwhile, the loading content came up for a moment as the code arrived, and what a visitor had typed was gone. Now both stay until the code has taken over.",
         ko: "lazy(…, { suspense: true })를 쓰면 서버가 그 부분을 먼저 그리고 코드는 나중에 옵니다. 그사이 페이지의 다른 곳이 바뀌면, 코드가 도착할 때 로딩 화면이 잠깐 나오고 방문자가 입력한 글이 사라졌습니다. 이제 코드가 이어받을 때까지 둘 다 남습니다.",
       },
+      {
+        en: "A page could also change before the browser had taken all of it over, as after a reload on a busy machine: somebody pressed a button early, or the query in the address changed. React then drew a part of the page twice, and a window opened by that press, or what your app had put into a place with Portal, could vanish. This happens in fewer cases now; those that are left stand below.",
+        ko: "브라우저가 페이지를 다 이어받기 전에 페이지가 바뀌기도 합니다. 바쁜 기기에서 새로고침하자마자 버튼을 누르거나 주소의 쿼리가 바뀔 때입니다. 그러면 React가 페이지 일부를 두 번 그렸고, 방금 연 창이나 앱이 Portal로 넣은 내용이 사라지기도 했습니다. 이제 이런 일이 줄었고, 남은 경우는 아래에 적었습니다.",
+      },
     ],
     links: [{ href: "/references/akanjs/webkit#lazy", label: { en: "lazy", ko: "lazy" } }],
   },
@@ -202,6 +206,13 @@ const limits: Limit[] = [
     desc: {
       en: "It keeps the server's HTML for five seconds. If it is still not there by then, it shows its loading content, because the right time counts more.",
       ko: "서버가 그린 화면을 5초 동안 남겨 둡니다. 그때까지 오지 않으면 로딩 화면이 나옵니다. 맞는 시각을 보여 주는 쪽이 더 중요하기 때문입니다.",
+    },
+  },
+  {
+    title: { en: "A part can still be drawn twice.", ko: "아직 두 번 그려지는 부분이 있습니다." },
+    desc: {
+      en: "React's error #418 still comes when Portal fills a part whose code takes longer than about five seconds, and when your app calls createPortal into a part that comes late. For the second, use Portal, or draw once the element's ref is called. What Portal puts into a late part can appear up to a second after it.",
+      ko: "코드가 5초 넘게 걸리는 부분을 Portal로 채울 때와, 늦게 오는 부분에 앱이 createPortal로 직접 그릴 때는 React의 #418 오류가 아직 납니다. 뒤의 경우에는 Portal을 쓰거나, 그 요소의 ref가 불린 뒤에 그리세요. Portal로 늦게 오는 부분에 넣은 내용은 그 부분보다 1초까지 늦게 보일 수 있습니다.",
     },
   },
   {
