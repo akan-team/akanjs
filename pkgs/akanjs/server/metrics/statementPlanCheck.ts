@@ -29,7 +29,7 @@ const SORT = /^(?:USE TEMP B-TREE FOR ORDER BY|\s*(?:->\s+)?Sort)$/;
 //? `ListRace` reads this way only rows an index found and fewer than the walk along the sort would pass, or the few
 //? such a walk was full within before, `MemberReads` those the index of a list found.
 const FOUND_ROWS =
-  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" IN \(SELECT )| UNION ALL SELECT \* FROM | FROM \(\(SELECT 1 FROM | AS "walk" WHERE /;
+  / WHERE (?:rowid IN \(SELECT rowid FROM |"id" (?:IN|=) \(SELECT )| UNION ALL SELECT \* FROM | FROM \(\(SELECT 1 FROM | AS "walk" WHERE /;
 const sortsFoundRows = (sql: string) => {
   const at = sql.search(FOUND_ROWS);
   return at >= 0 && sql.includes(" ORDER BY ", at);
