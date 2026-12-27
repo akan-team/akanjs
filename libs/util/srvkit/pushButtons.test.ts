@@ -292,22 +292,28 @@ describe("a push with buttons, a group or a sound, at stand-ins for Apple and Go
     }
   });
 
-  test("a sound is named the way each system finds it, and the rest of the push stays as it was", async () => {
-    const drawing: PushTarget = { token: "android", provider: "fcm", platform: "android", draws: ["group", ...draws] };
+  test("a sound is named the way each system finds it, and an Android app that knows none is told of none", async () => {
+    const told = ["sounds", "group", ...draws];
+    const hearing: PushTarget = { token: "android", provider: "fcm", platform: "android", draws: told };
+    const answering: PushTarget = { token: "answers", provider: "fcm", platform: "android", draws };
     await server.sendEach(old, push);
     const before = new Map(sent);
     sent.clear();
-    await server.sendEach([drawing, ...old], { ...push, sound: "ding" });
+    const result = await server.sendEach([hearing, answering, ...old], { ...push, sound: "ding" });
+    expect(result).toEqual({ successCount: 6, failureCount: 0, invalidTokens: [] });
     expect(sent.get("old-iphone")?.aps).toEqual({ ...before.get("old-iphone")?.aps, sound: "ding.wav" } as never);
     expect(before.get("old-iphone")?.aps?.sound).toBe("default");
-    expect(before.get("old-android")?.android?.notification).not.toHaveProperty("channel_id");
-    for (const token of ["android", "old-android"])
-      expect(sent.get(token)?.android?.notification).toEqual({
-        ...before.get("old-android")?.android?.notification,
-        channel_id: "akan.sound.ding",
-      });
-    await server.sendEach([drawing], { ...push, sound: "ding", buttons: "chat" });
-    expect(JSON.parse(sent.get("android")?.data?.["akan.push"] ?? "")).toMatchObject({ channel: "akan.sound.ding" });
+    for (const token of ["old-android", "old-browser", "other-buttons"])
+      expect(sent.get(token)).toEqual(before.get(token) ?? {});
+    expect(sent.get("answers")).toEqual(before.get("old-android") ?? {});
+    expect(sent.get("android")?.android?.notification).toEqual({
+      ...before.get("old-android")?.android?.notification,
+      channel_id: "akan.sound.ding",
+    });
+    await server.sendEach([hearing, answering], { ...push, sound: "ding", buttons: "chat" });
+    const drawnOn = (token: string) => JSON.parse(sent.get(token)?.data?.["akan.push"] ?? "") as object;
+    expect(drawnOn("android")).toMatchObject({ channel: "akan.sound.ding", buttons: "chat" });
+    expect(drawnOn("answers")).not.toHaveProperty("channel");
   });
 
   test("beside the app's own data a long text is cut for an iPhone too, which Apple would refuse whole", async () => {

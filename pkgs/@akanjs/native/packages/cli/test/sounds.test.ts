@@ -85,5 +85,8 @@ describe("sounds", () => {
     const server = readFileSync(join(root, "../../../libs/util/srvkit/pushNotificationServer.ts"), "utf8");
     expect(kotlin).toContain('SOUND_CHANNEL = "akan.sound."');
     expect(server).toMatch(/`akan\.sound\.\$\{sound\}`/);
+    const draws = readFileSync(join(root, "plugins/push/android/PushButtonSets.kt"), "utf8");
+    expect(draws).toContain('listOf("group", "sounds")');
+    for (const mark of ["group", "sounds"]) expect(server).toContain(`draws?.includes("${mark}")`);
   });
 });
