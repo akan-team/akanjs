@@ -49,10 +49,14 @@ type what `this` already is. Keep it `import type` — `st.ts` imports every sto
 A store that needs none of this stays empty. `store(sig.comment, () => ({}))` with an empty body is the
 correct, complete result — an empty store is not an unfinished one.
 
-## The rule the linter enforces
+## The rules the linter enforces
 
 - **An action returns nothing.** Every method dispatches through `st.do.<action>()` and is typed `void`, so a
   returned value is unreachable. Write it into state with `this.set({ … })`.
+- **The first state reads no clock and no random value** (`no-clock-in-store-state`, a warning). A server makes it once,
+  so `to: dayjs()` stays at the server's start for every visitor. Write `to: null as Dayjs | null` and read the clock in
+  an action, an effect or the component that shows it. A `default: () => dayjs()` of `persist` / `session` runs at that
+  same moment, so it is no way out.
 
 ## From UI
 
