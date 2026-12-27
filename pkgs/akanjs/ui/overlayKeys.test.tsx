@@ -317,4 +317,31 @@ describe("a dialog with a keyboard", () => {
       },
     );
   });
+
+  test("an open drawer keeps the page behind it still, until it closes or the window grows past it", async () => {
+    await shown(
+      <Sider>
+        <button type="button">Orders</button>
+      </Sider>,
+      async () => {
+        await press(byRole("button", "base.openMenu"), "Enter");
+        expect(document.body.style.overflow).toBe("hidden");
+        await press(byRole("button", "Orders"), "Escape");
+        expect(document.body.style.overflow).toBe("");
+
+        await press(byRole("button", "base.openMenu"), "Enter");
+        const drawer = byRole("dialog", "base.menu");
+        let isDrawn = true;
+        Object.assign(drawer, { checkVisibility: () => isDrawn });
+        window.dispatchEvent(new Event("resize"));
+        await frames();
+        expect(document.body.style.overflow).toBe("hidden");
+        isDrawn = false;
+        window.dispatchEvent(new Event("resize"));
+        await frames();
+        expect(allByRole("dialog")).toHaveLength(0);
+        expect(document.body.style.overflow).toBe("");
+      },
+    );
+  });
 });
