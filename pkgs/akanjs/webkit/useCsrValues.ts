@@ -20,6 +20,7 @@ import {
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { LaidUnder } from "../client/laidUnder";
+import { mergedStyle } from "../client/mergedStyle";
 import { VisitorMove } from "../client/visitorMove";
 import { BrowserEntry } from "./browserEntry";
 import { CsrDeparture } from "./CsrDeparture";
@@ -418,7 +419,7 @@ export const useCsrValues = (rootRouteGuide: RouteGuide, pathRoutes: PathRoute[]
   const csrTransition = useCsrTransitionMap[CsrSlide.motionOf(resolvedLocation)];
   const page: PageTransition | null =
     contentResizeStyle && csrTransition.page
-      ? { ...csrTransition.page, contentStyle: { ...csrTransition.page.contentStyle, ...contentResizeStyle } }
+      ? { ...csrTransition.page, contentStyle: mergedStyle(csrTransition.page.contentStyle, contentResizeStyle) }
       : csrTransition.page;
   useCsrStackLifecycle({ refs, nav, frame, keyboard, csrTransition });
 

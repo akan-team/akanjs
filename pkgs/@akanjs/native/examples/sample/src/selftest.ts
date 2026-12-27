@@ -2023,6 +2023,8 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
 
   if (desktop) {
     await check("an idle app wakes the plugin host zero times (K-idle)", async () => {
+      // On Linux a closed chooser answers before the window has the focus back, and that is a message of its own.
+      await waitFor(() => document.hasFocus(), 2000, "the window's focus").catch(() => {});
       const before = await hostCall("stats");
       await new Promise((r) => setTimeout(r, 5000));
       const after = await hostCall("stats");

@@ -1,8 +1,8 @@
 "use client";
-import type { AnimatedComponent, AnimatedProps, Interpolation, SpringValue } from "@react-spring/web";
+import type { AnimatedComponent, Interpolation, SpringValue } from "@react-spring/web";
 import type { ReactDOMAttributes } from "@use-gesture/react/dist/declarations/src/types";
 import type { PromiseOrObject } from "akanjs/base";
-import { type ForwardRefExoticComponent, type ReactNode, type RefObject, useContext } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useContext } from "react";
 import type { TailwindBreakpoint } from "./frameConfig";
 import type { PageNotices } from "./pageNotices";
 import type { RouteDefinition } from "./route/RouteDefinition";
@@ -328,8 +328,7 @@ export interface Route {
   children: Map<string, Route>;
 }
 
-export type AnimatedDivProps =
-  AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
+export type AnimatedDivProps = ComponentProps<AnimatedComponent<"div">>;
 export type TransitionStyle = AnimatedDivProps["style"];
 
 export interface SafeAreaTransition {
