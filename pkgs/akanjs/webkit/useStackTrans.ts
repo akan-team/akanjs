@@ -81,6 +81,8 @@ const useStackSlide = (
       //? Kept at its end until the page under takes the screen, which cancels it; ended, the page would snap back.
       slideRef.current = slide;
       await slide.finished;
+      //? Cancelled, it has made room for another page, which the spring would move off the screen.
+      if (slideRef.current !== slide) return;
       await transUnit.start(transUnitRange[0], { immediate: true });
     };
   }, [transUnitRange]);

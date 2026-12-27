@@ -10,6 +10,7 @@ import {
 import { decodeJwtPayload, isQueryEqual } from "akanjs/common";
 import { sessionAccount } from "../client/sessionIdentity";
 import { pageStorage } from "../common/pageStorage";
+import { BrowserEntry } from "./browserEntry";
 import { CsrGuards } from "./CsrGuards";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrServer } from "./CsrServer";
@@ -100,8 +101,9 @@ export class CsrStack {
     const entries = kept.entries.slice(Math.max(0, kept.idx + 1 - CsrStack.#resumedEntries), kept.idx + 1);
     try {
       entries.forEach(({ href, entryId }, idx) => {
-        if (idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
-        else csrLocation.push({ akanEntryId: entryId }, href);
+        const state = BrowserEntry.stateOf({ entryId }, idx);
+        if (idx === 0) csrLocation.replace(state, href);
+        else csrLocation.push(state, href);
       });
     } catch {
       return false;
@@ -197,8 +199,7 @@ export class CsrStack {
     const leaving = kept ?? { key, generation: account.generation };
     history.account = { token, server, generation: account.generation + 1, leaving };
     if (!isMoved) return true;
-    //? Whatever server its last run asked, what is on screen as the server changes is of the last one.
-    CsrServer.noteAs(current.entryId, account.server ?? null);
+    CsrServer.leave(current.entryId);
     leaving.entryId = current.entryId;
     return true;
   }
@@ -281,13 +282,17 @@ export class CsrStack {
     const claimed = new Set<string>();
     const claim = (entryLocation: Location, pageType: CsrPageType, zIndex: number) => {
       const key = CsrStack.#mountKeyOf(state, entryLocation, pageType);
+      const { path, pageState } = entryLocation.pathRoute;
       if (entries.has(key) || (entryLocation.entryId && claimed.has(entryLocation.entryId))) return;
+      if (pageType === "cached" && pageState.cache && claimed.has(path)) return;
       entries.set(key, { key, location: entryLocation, pageType, zIndex });
+      claimed.add(path);
       if (entryLocation.entryId) claimed.add(entryLocation.entryId);
     };
     claim(location, "current", history.idx);
-    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
+    //? Before the page under: a page its route keeps may be both, and stands for the entry it is drawn ahead for.
     if (pendingLocation && phase === "preparing") claim(pendingLocation, "pending", history.idx + 1);
+    if (prevLocation && !CsrLaidPages.has(prevLocation)) claim(prevLocation, "prev", Math.max(history.idx - 1, 0));
     const dormant = (kept: Location) => !!kept.entryId && !!history.dormant?.has(kept.entryId);
     let retained = 0;
     for (let idx = history.idx - 1; idx >= 0 && retained < CsrStack.retainLimit; idx -= 1) {

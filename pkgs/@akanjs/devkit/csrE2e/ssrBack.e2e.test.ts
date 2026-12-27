@@ -135,6 +135,24 @@ describe.skipIf(!CsrE2eHarness.enabled)("the browser's Back on a server-rendered
     expect(await ssr.reloaded()).toBe(false);
   }, 60_000);
 
+  test("a page asked for after two backs in one press stays open", async () => {
+    await openOnSecondPage();
+    await push("/e2e/stack/item/2");
+    await ssr.waitForText(idOf("item"), ["2"], { timeout: 10_000 });
+    await Bun.sleep(500);
+    await ssr.evaluate(() => {
+      const { __AKAN_ROUTER__: router } = globalThis as unknown as GuardedPage;
+      router.back();
+      router.back();
+      router.push("/e2e/stack/item/1");
+    });
+    await ssr.waitForText(idOf("item"), ["1"], { timeout: 10_000 });
+    await Bun.sleep(500);
+    expect(await ssr.currentPath()).toStartWith("/en/e2e/stack/item/1");
+    expect(await ssr.text(idOf("item"))).toEqual(["1"]);
+    expect(await ssr.reloaded()).toBe(false);
+  }, 60_000);
+
   const onSlowLine = async (ms: number) =>
     await ssr.evaluate((waitMs: number) => {
       const page = globalThis as unknown as GuardedPage;

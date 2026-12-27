@@ -18,6 +18,7 @@ import { useBottomUpTrans } from "./useBottomUpTrans";
 import { useStackTrans } from "./useStackTrans";
 import { useFadeSpring, usePlayOnForward } from "./useTransitionSpring";
 
+const FADE_TRANSITION_DURATION = 150;
 const ANDROID_SCALE_TRANSITION_DURATION = 220;
 
 const useNoneTrans = (routeState: RouteState): UseCsrTransition => {
@@ -99,10 +100,10 @@ const useFadeTrans = (routeState: RouteState): UseCsrTransition => {
 
   useEffect(() => {
     onBack.current.fade = async () => {
-      await transUnit.start(transUnitRange[0]);
+      await transUnit.start(transUnitRange[0], { config: { duration: FADE_TRANSITION_DURATION } });
     };
   }, []);
-  usePlayOnForward(spring, routeState, { duration: 150 });
+  usePlayOnForward(spring, routeState, { duration: FADE_TRANSITION_DURATION });
 
   return {
     ...tweenedSafeAreas(transProgress, clientHeight, pageState, prevPageState),
