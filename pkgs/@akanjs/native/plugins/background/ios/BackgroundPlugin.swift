@@ -28,6 +28,10 @@ final class BackgroundPlugin: BackgroundPluginSpec {
         guard let page = AkanNativeBackground.pageFor(args.kind) else {
             return reply.reject(.notFound, "this web bundle has no \"\(args.kind)\" handler in its background.ts")
         }
+        let schedules = page.schedule().keys.sorted()
+        if args.kind == "schedule", !schedules.contains(args.name ?? "") {
+            return reply.reject(.notFound, "this web bundle has no schedule named \"\(args.name ?? "")\" in its background.ts, which has: \(schedules.joined(separator: ", "))")
+        }
         let started = Date()
         page.run(AkanNativeBackgroundWork(kind: args.kind, name: args.name, data: args.data ?? [:])) { outcome in
             reply.resolve(BackgroundRunResult(outcome: BackgroundOutcome(rawValue: outcome.rawValue) ?? .failed, ms: Date().timeIntervalSince(started) * 1000))

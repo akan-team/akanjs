@@ -186,4 +186,18 @@ describe("the background page of a desktop app", () => {
     await app.call(2, "done", { id: task?.id, outcome: "new" });
     expect(await ran).toMatchObject({ outcome: "new" });
   });
+
+  test("run() refuses a schedule nobody wrote, by its name and with those there are", async () => {
+    const app = start({ dev: true });
+    await expect(app.call(1, "run", { kind: "schedule", name: "nwes" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: expect.stringMatching(/no schedule named "nwes".*which has: news$/),
+    });
+    expect(app.opened()).toBe(0);
+    const ran = app.call(1, "run", { kind: "schedule", name: "news" });
+    const task = await app.task(2);
+    expect(task).toMatchObject({ kind: "schedule", name: "news" });
+    await app.call(2, "done", { id: task?.id, outcome: "none" });
+    expect(await ran).toMatchObject({ outcome: "none" });
+  });
 });
