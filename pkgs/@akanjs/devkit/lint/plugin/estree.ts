@@ -79,6 +79,13 @@ export interface LogicalExpression extends BaseNode {
   right: AstNode;
 }
 
+export interface BinaryExpression extends BaseNode {
+  type: "BinaryExpression";
+  operator: string;
+  left: AstNode;
+  right: AstNode;
+}
+
 export interface AssignmentExpression extends BaseNode {
   type: "AssignmentExpression";
   operator: string;
@@ -219,6 +226,12 @@ export interface CatchClause extends BaseNode {
   type: "CatchClause";
   param: AstNode | null;
   body: BlockStatement;
+}
+
+export interface VariableDeclaration extends BaseNode {
+  type: "VariableDeclaration";
+  kind: "const" | "let" | "var" | "using" | "await using";
+  declarations: VariableDeclarator[];
 }
 
 export interface VariableDeclarator extends BaseNode {
@@ -440,6 +453,7 @@ export type AstNode =
   | CallExpression
   | NewExpression
   | LogicalExpression
+  | BinaryExpression
   | AssignmentExpression
   | AssignmentPattern
   | ConditionalExpression
@@ -462,6 +476,7 @@ export type AstNode =
   | DoWhileStatement
   | SwitchCase
   | CatchClause
+  | VariableDeclaration
   | VariableDeclarator
   | ClassDeclaration
   | ClassExpression

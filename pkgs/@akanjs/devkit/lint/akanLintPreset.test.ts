@@ -132,6 +132,7 @@ const workspaceScopesOf: Record<string, string[] | null> = {
   "apps/demo/lib/user/user.store.ts": [
     ...everywhere,
     "no-bang-comment-in-client",
+    "no-clock-in-store-state",
     "no-deep-internal-import",
     "no-import-external-library",
     "no-import-server-in-client",

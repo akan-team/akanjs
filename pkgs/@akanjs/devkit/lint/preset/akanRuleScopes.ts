@@ -165,6 +165,6 @@ export const akanRuleScopes: AkanRuleScope[] = [
     files: ["{apps,libs}/**/*.signal.ts"],
     rules: ["no-redeclare-predefined-endpoint", "no-unguarded-endpoint"],
   },
-  { files: ["{apps,libs}/**/*.store.ts"], rules: ["no-return-in-store-action"] },
+  { files: ["{apps,libs}/**/*.store.ts"], rules: ["no-clock-in-store-state", "no-return-in-store-action"] },
   { files: ["{apps,libs}/**/*.Util.tsx", "{apps,libs}/**/*.Zone.tsx"], rules: ["no-model-type-in-util-zone"] },
 ];

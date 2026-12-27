@@ -187,6 +187,31 @@ describe("akan lint rules", () => {
     ]);
   });
 
+  test("no-clock-in-store-state names what was read and what to write instead", () => {
+    const fixture = fixtures.find(({ name }) => name === "no-clock-in-store-state");
+    const messages = fixture ? messagesOf(fixture, "bad").map(({ message }) => message) : [];
+    expect(messages.map((message) => message.match(/`(.+?)` stands still/)?.[1])).toEqual([
+      "dayjs()",
+      "dayjs()",
+      "new Date()",
+      "Date()",
+      "Date.now()",
+      "performance.now()",
+      "Math.random()",
+      "crypto.randomUUID()",
+      "crypto.getRandomValues(new Uint8Array(8))",
+      "Date.now()",
+      ...Array.from({ length: 5 }, () => "dayjs()"),
+      "today",
+      "weekAgo",
+      "dayBefore",
+      "draftKey",
+    ]);
+    expect(messages[0]).toContain(
+      "Write null as the first value (from: null as Dayjs | null) and read the clock in an action, an effect or the component that shows it.",
+    );
+  });
+
   for (const fixture of fixtures) {
     test(`${fixture.name} reports each marked line in bad once, at its marker's severity`, async () => {
       const messages = messagesOf(fixture, "bad");
