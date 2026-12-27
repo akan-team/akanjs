@@ -17,7 +17,7 @@ import { DeclaredIndexes } from "../../service/predefinedAdaptor/sql/DeclaredInd
 import { PostgresDialect } from "../../service/predefinedAdaptor/sql/dialect/postgres";
 import { SqliteDialect } from "../../service/predefinedAdaptor/sql/dialect/sqlite";
 import { QueryCompiler } from "../../service/predefinedAdaptor/sql/QueryCompiler";
-import { queryPlanOf, sentQueries } from "../../service/predefinedAdaptor/sql/sentStatements.fixture";
+import { firstSent, queryPlanOf } from "../../service/predefinedAdaptor/sql/sentStatements.fixture";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../test/conformance";
 import { sqliteSince } from "../../test/sqliteSince";
 import { modelSchemaOf } from "./modelSchema";
@@ -213,7 +213,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         .map((idx) => String(ids[idx]));
     };
     const planOf = async (run: () => Promise<unknown>) => {
-      const sent = await sentQueries(driver, run);
+      const sent = await firstSent(driver, run);
       const read = sent.at(-1);
       if (!read) throw new Error("nothing was sent");
       return await queryPlanOf(driver, read);

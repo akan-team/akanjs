@@ -219,6 +219,18 @@ describe.each(ConformanceEnv.cacheKinds("shared client files"))("client files sh
     expect((await other.get("client/entry-old.js")).status).toBe(200);
   });
 
+  test("files the cache let go of alone, for want of memory, are put there again at the next look", async () => {
+    const cache = await open();
+    await serve(oldBuild, cache).start();
+    const [[version = ""] = []] = await cache.hentries("clientFiles", "versions");
+    for (const name of Object.keys(oldFiles)) await cache.delete("clientFiles", `${version}:${name}`);
+    const other = await serve(newBuild, cache).start();
+    expect((await other.get("client/entry-old.js")).status).toBe(404);
+    setSystemTime(Date.now() + 10 * 60 * 1000);
+    await serve(oldBuild, cache).start();
+    expect((await other.get("client/entry-old.js")).status).toBe(200);
+  });
+
   test.if(kind === "solid")("the files stay for a day after the last server of their version has stopped", async () => {
     const cache = await open();
     const begun = Date.now();
@@ -302,7 +314,39 @@ describe("a cache that is slow or away", () => {
     expect(asked.filter((what) => what === "set")).toHaveLength(Object.keys(oldFiles).length);
     asked.length = 0;
     await serve(build, cache).start();
+    expect(new Set(asked)).toEqual(new Set(["hentries", "get"]));
+  });
+
+  test("large files are sent a few at a time, so that whoever else asks the cache gets its turn on a slow line", async () => {
+    const { cache, back } = silent();
+    back.resolve();
+    const build = await buildOf(
+      Object.fromEntries([...Array(12).keys()].map((idx) => [`client/large-${idx}.woff2`, "x".repeat(100 * 1024)])),
+    );
+    const sent = { now: 0, most: 0, files: 0 };
+    const slow = {
+      ...cache,
+      set: async (_topic: string, _key: string, value: Uint8Array) => {
+        sent.now += value.byteLength;
+        sent.files += 1;
+        sent.most = Math.max(sent.most, sent.now);
+        await Bun.sleep(1);
+        sent.now -= value.byteLength;
+      },
+    } as unknown as CacheAdaptor;
+    await serve(build, slow).start();
+    expect(sent.files).toBe(12);
+    expect(sent.most).toBeLessThan(260 * 1024);
+  });
+
+  test("a build too large to share is one line in the log, with its size and the limit", async () => {
+    const { cache, back, asked } = silent();
+    back.resolve();
+    const build = await buildOf({ "client/large-a.woff2": "x".repeat(3 * 1024 * 1024) });
+    const limits = { versions: 5, bytes: 2 * 1024 * 1024 };
+    const own = await serve(build, cache, { limits }).start();
     expect(asked).toEqual(["hentries"]);
+    expect(own.warnings).toEqual([expect.stringContaining("they take 3 MB, and at most 2 MB are kept")]);
   });
 
   test("a refusal is one line in the log, and a miss is a 404", async () => {

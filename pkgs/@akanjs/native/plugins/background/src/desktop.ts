@@ -31,6 +31,12 @@ export function createDesktopBackground(appDir = resolvePaths().appDir) {
         if (!ctx.dev) throw new AkanNativeError("UNSUPPORTED", "background.run() is for debug builds");
         if (!runner?.handles(kind))
           throw new AkanNativeError("NOT_FOUND", `this web bundle has no "${kind}" handler in its background.ts`);
+        const schedules = Object.keys(runner.schedule);
+        if (kind === "schedule" && !schedules.includes(name ?? ""))
+          throw new AkanNativeError(
+            "NOT_FOUND",
+            `this web bundle has no schedule named "${name}" in its background.ts, which has: ${schedules.join(", ")}`,
+          );
         const started = performance.now();
         const outcome = await runner.run({ kind, name, data });
         return { outcome, ms: performance.now() - started };

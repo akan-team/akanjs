@@ -715,4 +715,17 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 50, does: "push", to: "/c" },
     ],
   },
+  "a page whose guard sends on within the press of a link keeps the pages the link lays": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "guard", how: "replace", to: "/e", ms: 0 } },
+      { name: "b", transition: "none" },
+      { name: "c", transition: "stack", stackOn: "/b" },
+      { name: "e", transition: "none", stackOn: "/b", guardMs: 0 },
+    ],
+    moves: [
+      { after: 16, does: "replace", to: "/a?q=1" },
+      { after: 0, does: "link", to: "/c" },
+    ],
+  },
 };

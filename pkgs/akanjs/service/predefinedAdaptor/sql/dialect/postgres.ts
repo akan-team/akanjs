@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { type DocumentUpdateOperator } from "akanjs/document";
 import { ModelPath, type ModelPathRef } from "../../../../document/modelPath";
-import type { CreateIndexProps, PathKind, SqlDialect, SqlFrag } from "../types";
+import type { AskedList, CreateIndexProps, PathKind, SqlDialect, SqlFrag } from "../types";
 import { arrayLiteral, holdsObject, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class PostgresDialect implements SqlDialect {
@@ -9,6 +9,7 @@ export class PostgresDialect implements SqlDialect {
   static readonly #setFunction = "akan_jsonb_set";
   // Postgres cuts an identifier at 63 bytes, and two index names cut to one prefix make `IF NOT EXISTS` skip the second.
   static readonly #identifierBytes = 63;
+  static readonly #mostPaths = 10;
 
   /**
    * `jsonb_set` drops a nested write whose parent is missing, where SQLite's `json_set` creates it. A function, since
@@ -158,29 +159,67 @@ export class PostgresDialect implements SqlDialect {
     return this.eq(path, null, kind);
   }
   // `@>` on a missing value is NULL where SQLite's `EXISTS` says false; the `AND` fixes that and keeps the GIN index.
-  arrayHas(path: ModelPathRef, value: unknown): SqlFrag {
+  arrayHas(path: ModelPathRef, value: unknown, asked: AskedList = {}): SqlFrag {
+    const { isList = false } = asked;
     const list = this.#jsonb(path);
     const items = Array.isArray(value) ? value : [value];
+    if (isList && !items.length)
+      return { sql: `(${list} IS NOT NULL AND jsonb_typeof(${list}) <> 'null')`, params: [] };
+    //? jsonb takes a list, and a single value too, to contain one of its values, but no single value to contain a list.
+    const [only = "", ...others] = new Set(items.map(jsonStr));
+    const isAlone = isList && !others.length && !Array.isArray(items[0]);
     if (!items.some(holdsObject))
-      return { sql: `(${list} @> ?::text::jsonb AND ${list} IS NOT NULL)`, params: [jsonStr(value)] };
+      return {
+        sql: `(${list} @> ?::text::jsonb AND ${list} IS NOT NULL)`,
+        params: [isAlone ? only : jsonStr(value)],
+      };
+    const contains = isAlone
+      ? PostgresDialect.#containsAny(list, [items[0]], asked)
+      : { sql: `${list} @> ?::text::jsonb`, params: [jsonStr(items)] };
     return {
-      sql: `(${[`${list} @> ?::text::jsonb`, `${list} IS NOT NULL`, ...items.map(() => PostgresDialect.#isElementOf(list))].join(" AND ")})`,
-      params: [jsonStr(items), ...items.map(jsonStr)],
+      sql: `(${[contains.sql, `${list} IS NOT NULL`, ...items.map(() => PostgresDialect.#isElementOf(list, { isList }))].join(" AND ")})`,
+      params: [...contains.params, ...items.map(jsonStr)],
     };
+  }
+  //? A jsonpath reads one value as the list of it, in one lookup of a GIN index where `@>` takes two. To test a row by it
+  //? takes half as long again, which counts without an index and for many values. It is asked by `@@`, as the `?` of `@?`
+  //? would be taken for a parameter.
+  static #containsAny(list: string, values: unknown[], { isList, isIndexed }: AskedList): SqlFrag {
+    const isPath = isList && isIndexed && values.length <= PostgresDialect.#mostPaths;
+    const paths = isPath ? values.map((value) => PostgresDialect.#jsonPathTo(value)) : [null];
+    if (paths.every((path) => path !== null))
+      return paths.length === 1
+        ? { sql: `${list} @@ ?::text::jsonpath`, params: paths }
+        : { sql: `${list} @@ ANY(?::jsonpath[])`, params: [arrayLiteral(paths)] };
+    const asked = values.flatMap((value) => (isList ? [jsonStr([value]), jsonStr(value)] : [jsonStr([value])]));
+    return { sql: `${list} @> ANY(?::jsonb[])`, params: [arrayLiteral(asked)] };
+  }
+  /** Finds an object by the plain values in it, and maybe others as well; null where it holds none. */
+  static #jsonPathTo(object: unknown): string | null {
+    const equalsAt = (place: string, value: unknown): string[] => {
+      if (Array.isArray(value)) return [];
+      if (!value || typeof value !== "object") return [`${place} == ${JSON.stringify(value)}`];
+      return Object.entries(value).flatMap(([key, held]) => equalsAt(`${place}.${JSON.stringify(key)}`, held));
+    };
+    const equals = equalsAt("@", JSON.parse(jsonStr(object)));
+    return equals.length ? `exists($[*] ? (${equals.join(" && ")}))` : null;
   }
   //? One subquery for all objects: with one for each, 1,200 of them took Postgres 18 over ten seconds for six rows. The
   //? `@>` of each stays beside it, as only that reads a GIN index.
-  arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null {
+  arrayHasAny(path: ModelPathRef, values: unknown[], asked: AskedList = {}): SqlFrag | null {
     if (!values.every(holdsObject)) return null;
     const list = this.#jsonb(path);
+    const contains = PostgresDialect.#containsAny(list, values, asked);
+    const isElement = PostgresDialect.#isElementOf(list, { isList: asked.isList, compared: "= ANY(?::jsonb[])" });
     return {
-      sql: `((${values.map(() => `${list} @> ?::text::jsonb`).join(" OR ")}) AND ${list} IS NOT NULL AND ${PostgresDialect.#isElementOf(list, "= ANY(?::jsonb[])")})`,
-      params: [...values.map((value) => jsonStr([value])), arrayLiteral(values.map(jsonStr))],
+      sql: `(${contains.sql} AND ${list} IS NOT NULL AND ${isElement})`,
+      params: [...contains.params, arrayLiteral(values.map(jsonStr))],
     };
   }
   // `@>` alone takes `{ a: 1 }` for a part of `{ a: 1, b: 2 }`.
-  static #isElementOf(list: string, compared = "= ?::text::jsonb") {
-    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE '[]'::jsonb END) "held" WHERE "held" ${compared})`;
+  static #isElementOf(list: string, { isList = false, compared = "= ?::text::jsonb" } = {}) {
+    const single = isList ? `jsonb_build_array(${list})` : `'[]'::jsonb`;
+    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE ${single} END) "held" WHERE "held" ${compared})`;
   }
   // SQLite's LIKE folds ASCII letters only. ILIKE and lower() follow the locale and would also fold "É" into "é".
   contains(path: ModelPathRef, value: unknown): SqlFrag {
@@ -219,12 +258,15 @@ export class PostgresDialect implements SqlDialect {
       params: [quoteIdent(table)],
     };
   }
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag {
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown, isList = false): SqlFrag {
     const p = this.#path(path);
     // Reads target the param-free original `_doc`, so folding never duplicates placeholders; `acc` is only written.
     const jsonbAt = `(${this.docColumn()}) #> ${p}`;
     const textAt = `(${this.docColumn()}) #>> ${p}`;
-    const arr = `COALESCE(NULLIF(${jsonbAt}, 'null'::jsonb), '[]'::jsonb)`;
+    const held = `COALESCE(NULLIF(${jsonbAt}, 'null'::jsonb), '[]'::jsonb)`;
+    const arr = isList
+      ? `CASE jsonb_typeof(${held}) WHEN 'array' THEN ${held} ELSE jsonb_build_array(${held}) END`
+      : held;
     const set = (next: string) => `${PostgresDialect.#setFunction}(${acc}, ${p}, ${next})`;
     switch (op) {
       case "set":

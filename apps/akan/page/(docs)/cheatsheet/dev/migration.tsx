@@ -191,6 +191,12 @@ export default page()
                 ko: "언제 필요한지 외울 필요는 없습니다. 저장된 필드의 이름이나 타입을 바꾸거나 필수 필드를 더하면, 같은 변경에 마이그레이션이 들어올 때까지 `akan verify`가 그 필드를 알려 줍니다.",
               })}
             </div>
+            <div>
+              {l.trans({
+                en: "A field that becomes a list of what it was, as from `String` to `[String]`, works without one. The single value a stored row holds counts as the list of it in filters, updates and reads, and the next save writes that list out. A filter by position, as `tags.0`, finds it only from then on.",
+                ko: "`String`이 `[String]`이 되듯 필드가 같은 타입의 리스트로 바뀌면 마이그레이션 없이도 동작합니다. 저장된 행의 값 하나는 필터, 수정, 읽기에서 그 값만 담은 리스트로 다루고, 다음 저장 때 리스트로 기록합니다. `tags.0`처럼 위치로 찾는 필터는 그 뒤부터 그 행을 찾습니다.",
+              })}
+            </div>
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
                 {l.trans({

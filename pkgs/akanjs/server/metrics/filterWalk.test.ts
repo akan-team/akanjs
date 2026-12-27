@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { SqliteDialect } from "akanjs/service";
 import { FilterWalk } from "./filterWalk";
 
 const adviceOf = (sql: string) => new FilterWalk(sql, () => true).advice()?.line ?? null;
@@ -69,19 +70,25 @@ describe("filter walk advice", () => {
     expect(adviceOf(count(`"id" = ? AND ${extract("ownerId")} = ?`))).toBeNull();
   });
 
-  const sqliteHas = (path: string) => `EXISTS (SELECT 1 FROM json_each(${extract(path)}) WHERE json_each.value = ?)`;
-  test("names it for one of several elements asked in one test (SQLite)", () => {
-    const oneOf = `(EXISTS (SELECT 1 FROM json_each(${extract("tags")}) WHERE json_each.value IN (?, ?, ?)))`;
-    expect(adviceOf(list(oneOf))).toBe("schema.index({ removedAt: 1, tags: 1, createdAt: -1 });");
-    expect(adviceOf(list(`${oneOf} AND ${extract("ownerId")} = ?`))).toBe(
-      "schema.index({ removedAt: 1, tags: 1, ownerId: 1, createdAt: -1 });",
-    );
-    expect(adviceOf(list(`NOT ${oneOf}`))).toBeNull();
-  });
+  const sqlite = new SqliteDialect();
+  const sqliteHas = (path: string) => sqlite.arrayHas(path, "a", { isList: true }).sql;
+  const heldWhole = (path: string) => sqlite.arrayHas(path, "a", { isList: true, isIndexed: true }).sql;
+  test.each([false, true])(
+    "names it for one of several elements asked in one test (SQLite, held whole: %p)",
+    (isIndexed) => {
+      const oneOf = `(${sqlite.arrayHasAny("tags", ["a", "b", "c"], { isList: true, isIndexed })?.sql})`;
+      expect(adviceOf(list(oneOf))).toBe("schema.index({ removedAt: 1, tags: 1, createdAt: -1 });");
+      expect(adviceOf(list(`${oneOf} AND ${extract("ownerId")} = ?`))).toBe(
+        "schema.index({ removedAt: 1, tags: 1, ownerId: 1, createdAt: -1 });",
+      );
+      expect(adviceOf(list(`NOT ${oneOf}`))).toBeNull();
+    },
+  );
   const postgresHas = (path: string) =>
     `(("_doc" #> '{${path}}') @> ?::text::jsonb AND ("_doc" #> '{${path}}') IS NOT NULL)`;
   for (const [dialect, has] of [
     ["SQLite", sqliteHas],
+    ["SQLite, held whole", heldWhole],
     ["Postgres", postgresHas],
   ] as const)
     test(`names the index that reaches inside a list (${dialect})`, () => {

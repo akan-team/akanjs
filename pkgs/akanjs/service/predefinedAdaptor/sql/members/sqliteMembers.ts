@@ -1,5 +1,5 @@
 import type { AkanSqlClient, SqlFrag } from "../types";
-import { encodeSqlValue, jsonAt, quoteIdent } from "../values";
+import { encodeSqlValue, jsonAt, jsonPathSql, quoteIdent } from "../values";
 import { MEMBER_ID, MEMBER_VALUE, type MemberEngine, type MemberKey, type MemberSpec } from "./types";
 
 const ROW_COLUMNS = ["id", "createdAt", "updatedAt", "removedAt", "_doc"].map(quoteIdent);
@@ -7,14 +7,57 @@ const OPERATORS = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
 //? A primary key without a rowid takes no NULL. JSON has no infinity, and like NULL it sorts before every value.
 const UNSET = "-9e999";
 
+/** How the list of a row is taken out of the document, and its elements out of that. */
+interface ListReading {
+  listOf: (list: string) => string;
+  elements: string;
+}
+
 export class SqliteMembers implements MemberEngine {
+  static readonly #reading: ListReading = {
+    listOf: (list) => `"_doc" -> ${jsonPathSql(list)}`,
+    elements: `CASE substr("_r"."_list", 1, 1) WHEN '[' THEN "_r"."_list" ELSE json_array(json("_r"."_list")) END`,
+  };
+  //? Up to 4.0.2, which left a text in the place of the list out, or took the list in it where the text is JSON itself.
+  static readonly #firstReading: ListReading = {
+    listOf: (list) => `json_extract(${jsonAt('"_doc"', list)})`,
+    elements: `CASE WHEN json_valid("_r"."_list") THEN "_r"."_list" ELSE '[]' END`,
+  };
+  /** What that release took in where a row holds no list. */
+  static readonly #firstOfSingles: ListReading = {
+    ...SqliteMembers.#firstReading,
+    listOf: (list) => `CASE WHEN ${SqliteMembers.#isSingle(list)} THEN ${SqliteMembers.#firstReading.listOf(list)} END`,
+  };
+
   definition(name: string, spec: MemberSpec): string[] {
+    return SqliteMembers.#made(name, spec, SqliteMembers.#reading, SqliteMembers.#firstOfSingles);
+  }
+
+  //? A table of 4.0.2 is kept under its name: only a command drops one that no declaration names any more.
+  signature(spec: MemberSpec): string[] {
+    return SqliteMembers.#made("", spec, SqliteMembers.#firstReading);
+  }
+
+  leftOut(spec: MemberSpec): MemberSpec {
+    const isSingle = SqliteMembers.#isSingle(spec.list);
+    return { ...spec, predicate: spec.predicate ? `(${spec.predicate}) AND ${isSingle}` : isSingle };
+  }
+
+  static #isSingle(list: string) {
+    return `json_type(${jsonAt('"_doc"', list)}) NOT IN ('array', 'null')`;
+  }
+
+  /** `earlier`: a reading by which a table that is kept may have been filled, for a removal to take out as well. */
+  static #made(name: string, spec: MemberSpec, reading: ListReading, earlier?: ListReading): string[] {
     const table = quoteIdent(spec.table);
     const side = quoteIdent(name);
     const columns = SqliteMembers.#columns(spec);
     const [before, after] = [SqliteMembers.#row("OLD"), SqliteMembers.#row("NEW")];
-    const elements = (source: string) => SqliteMembers.#elements(spec, source);
-    const keysOf = (source: string) => SqliteMembers.#covered(spec, source);
+    const elements = (source: string) => SqliteMembers.#elements(spec, source, { reading });
+    const removed = earlier
+      ? `${elements(before)} UNION ALL ${SqliteMembers.#elements(spec, before, { reading: earlier })}`
+      : elements(before);
+    const keysOf = (source: string) => SqliteMembers.#covered(spec, source, { reading });
     const held = [...spec.lead, ...spec.tail].map(({ column }) => column);
     const added = (rows: string) => `INSERT INTO ${side} (${columns.join(", ")}) ${rows} ON CONFLICT DO NOTHING`;
     const dropped = (rows: string) =>
@@ -26,8 +69,8 @@ export class SqliteMembers implements MemberEngine {
     return [
       `CREATE TABLE ${side} (${columns.map((column) => `${column} NOT NULL`).join(", ")}, PRIMARY KEY (${columns.join(", ")})) WITHOUT ROWID`,
       `CREATE TRIGGER ${quoteIdent(`${name}_ai`)} AFTER INSERT ON ${table} WHEN NEW."removedAt" IS NULL BEGIN ${added(elements(after))}; END`,
-      `CREATE TRIGGER ${quoteIdent(`${name}_au`)} AFTER UPDATE ON ${table} WHEN (${keysOf(before)}) IS NOT (${keysOf(after)}) BEGIN ${dropped(`${elements(before)} EXCEPT ${elements(after)}`)}; ${added(`${elements(after)} EXCEPT ${elements(before)}`)}; END`,
-      `CREATE TRIGGER ${quoteIdent(`${name}_ad`)} AFTER DELETE ON ${table} WHEN OLD."removedAt" IS NULL BEGIN ${dropped(elements(before))}; END`,
+      `CREATE TRIGGER ${quoteIdent(`${name}_au`)} AFTER UPDATE ON ${table} WHEN (${keysOf(before)}) IS NOT (${keysOf(after)}) BEGIN ${dropped(`${removed} EXCEPT ${elements(after)}`)}; ${added(`${elements(after)} EXCEPT ${elements(before)}`)}; END`,
+      `CREATE TRIGGER ${quoteIdent(`${name}_ad`)} AFTER DELETE ON ${table} WHEN OLD."removedAt" IS NULL BEGIN ${dropped(removed)}; END`,
     ];
   }
 
@@ -40,6 +83,18 @@ export class SqliteMembers implements MemberEngine {
     return Number(row?.parts) === 4;
   }
 
+  async renew(client: AkanSqlClient, name: string, spec: MemberSpec): Promise<boolean> {
+    const names = SqliteMembers.#triggers(name);
+    const held = await client
+      .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "name" IN (?, ?, ?)`)
+      .all<{ sql: string }>(...names);
+    const [, ...triggers] = this.definition(name, spec);
+    if (triggers.every((trigger) => held.some(({ sql }) => sql === trigger))) return false;
+    for (const trigger of names) await client.execute(`DROP TRIGGER IF EXISTS ${quoteIdent(trigger)}`);
+    for (const trigger of triggers) await client.execute(trigger);
+    return true;
+  }
+
   drop(name: string) {
     return [
       ...SqliteMembers.#triggers(name).map((trigger) => `DROP TRIGGER IF EXISTS ${quoteIdent(trigger)}`),
@@ -48,8 +103,15 @@ export class SqliteMembers implements MemberEngine {
   }
 
   fill(name: string, spec: MemberSpec) {
-    const rows = SqliteMembers.#elements(spec, quoteIdent(spec.table), `"id" > ? AND "id" <= ?`);
+    const rows = SqliteMembers.#elements(spec, quoteIdent(spec.table), { range: `"id" > ? AND "id" <= ?` });
     return `INSERT INTO ${quoteIdent(name)} (${SqliteMembers.#columns(spec).join(", ")}) ${rows} ON CONFLICT DO NOTHING`;
+  }
+
+  takeOut(name: string, spec: MemberSpec) {
+    const columns = SqliteMembers.#columns(spec).join(", ");
+    const range = `"id" > ? AND "id" <= ?`;
+    const rows = SqliteMembers.#elements(spec, quoteIdent(spec.table), { reading: SqliteMembers.#firstReading, range });
+    return `DELETE FROM ${quoteIdent(name)} WHERE (${columns}) IN (${rows})`;
   }
 
   holds(value: unknown) {
@@ -90,11 +152,15 @@ export class SqliteMembers implements MemberEngine {
   }
 
   /** The keys and the list of each row of `source` the index covers. */
-  static #covered({ list, lead, tail, predicate }: MemberSpec, source: string, range?: string) {
+  static #covered(
+    { list, lead, tail, predicate }: MemberSpec,
+    source: string,
+    { reading = SqliteMembers.#reading, range }: { reading?: ListReading; range?: string } = {},
+  ) {
     const keys = [...lead, ...tail].map(({ expr, column, isColumn }) =>
       isColumn ? `${expr} AS ${column}` : `COALESCE(${expr}, ${UNSET}) AS ${column}`,
     );
-    const columns = [...keys, `"id" AS ${MEMBER_ID}`, `json_extract(${jsonAt('"_doc"', list)}) AS "_list"`];
+    const columns = [...keys, `"id" AS ${MEMBER_ID}`, `${reading.listOf(list)} AS "_list"`];
     //? With the `+` a range of ids is read by id: SQLite would rather go through every live row by an index.
     const conditions = [
       ...(range ? [range, `+"removedAt" IS NULL`] : [`"removedAt" IS NULL`]),
@@ -103,11 +169,14 @@ export class SqliteMembers implements MemberEngine {
     return `SELECT ${columns.join(", ")} FROM ${source} WHERE ${conditions.join(" AND ")}`;
   }
 
-  // The list is read as the plain filter reads it, but for text that is no JSON: that would refuse the write.
-  static #elements(spec: MemberSpec, source: string, range?: string) {
+  static #elements(
+    spec: MemberSpec,
+    source: string,
+    { reading = SqliteMembers.#reading, range }: { reading?: ListReading; range?: string } = {},
+  ) {
     const columns = SqliteMembers.#columns(spec).map((column) =>
       column === MEMBER_VALUE ? `"_e"."value" AS ${MEMBER_VALUE}` : `"_r".${column} AS ${column}`,
     );
-    return `SELECT ${columns.join(", ")} FROM (${SqliteMembers.#covered(spec, source, range)}) AS "_r", json_each(CASE WHEN json_valid("_r"."_list") THEN "_r"."_list" ELSE '[]' END) AS "_e" WHERE "_e"."value" IS NOT NULL`;
+    return `SELECT ${columns.join(", ")} FROM (${SqliteMembers.#covered(spec, source, { reading, range })}) AS "_r", json_each(${reading.elements}) AS "_e" WHERE "_e"."value" IS NOT NULL`;
   }
 }

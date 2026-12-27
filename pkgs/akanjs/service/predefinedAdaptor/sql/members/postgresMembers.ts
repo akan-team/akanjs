@@ -82,12 +82,13 @@ $akan$`,
 
   //? Planned for one row, a key that is not set turns into the constant that stands for it, whose collation is not the
   //? key's, and Postgres refuses to compare the two rows. The name is a hash of the definition, so it stays out of there.
-  async renew(client: AkanSqlClient, name: string) {
+  async renew(client: AkanSqlClient, name: string): Promise<boolean> {
     const keeper = `${this.#at(`${name}_fn`)}()`;
     const isPlannedPerRow = await client
       .prepare(`SELECT 1 AS "is" FROM pg_proc WHERE oid = to_regprocedure(?) AND proconfig IS NULL`)
       .get(keeper);
     if (isPlannedPerRow) await client.execute(`ALTER FUNCTION ${keeper} SET plan_cache_mode = force_generic_plan`);
+    return false;
   }
 
   // `FOR SHARE`: a write that commits between this statement's snapshot and its insert would leave its old elements.

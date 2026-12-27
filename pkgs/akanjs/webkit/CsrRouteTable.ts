@@ -32,6 +32,7 @@ import {
 import { createElement } from "react";
 import { CsrLazyRoute, type CsrRouteDeclaration } from "./CsrLazyRoute";
 import { PageNotFound } from "./PageNotFound";
+import { watchSafeArea } from "./watchSafeArea";
 import { WebkitError } from "./webkitError";
 
 type CsrRouteModuleLoader = () => Promise<RouteModuleSource>;
@@ -52,8 +53,8 @@ export interface CsrRoutes {
   notFoundRoutes: NotFoundRoute[];
 }
 
-//? What of a page's state a value per breakpoint decides; `gesture` is off by default where the transition is "none".
-const widthKeys = ["topInset", "bottomInset", "transition", "gesture"] as const;
+//? What of a page's state the window decides; `gesture` is off by default where the transition is "none".
+const windowKeys = ["topInset", "bottomInset", "transition", "gesture", "topSafeArea", "bottomSafeArea"] as const;
 
 interface CsrRouteTableOptions {
   device: Pick<Device, "info" | "topSafeArea" | "bottomSafeArea">;
@@ -88,17 +89,18 @@ export class CsrRouteTable {
   #generation = 0;
   #cssSafeArea: SafeAreaInsets = { top: 0, bottom: 0 };
   #breakpoint = 0;
+  #stopWatching: () => void = () => undefined;
 
   private constructor(options: CsrRouteTableOptions) {
     this.#options = options;
   }
 
   subscribe = (listener: () => void) => {
-    if (this.#listeners.size === 0) window.addEventListener("resize", this.#onResize);
+    if (this.#listeners.size === 0) this.#stopWatching = this.#watchWindow();
     this.#listeners.add(listener);
     return () => {
       this.#listeners.delete(listener);
-      if (this.#listeners.size === 0) window.removeEventListener("resize", this.#onResize);
+      if (this.#listeners.size === 0) this.#stopWatching();
     };
   };
 
@@ -119,17 +121,35 @@ export class CsrRouteTable {
     return true;
   }
 
+  #watchWindow() {
+    window.addEventListener("resize", this.#onResize);
+    const stopWatchingSafeArea = this.#isBrowser ? watchSafeArea(this.#onResize) : () => undefined;
+    return () => {
+      window.removeEventListener("resize", this.#onResize);
+      stopWatchingSafeArea();
+    };
+  }
+
+  get #isBrowser() {
+    return this.#options.device.info.platform === "web";
+  }
+
   #onResize = () => {
     const width = window.innerWidth;
     const breakpoint = CsrRouteTable.#breakpointOf(width);
-    if (breakpoint === this.#breakpoint) return;
+    const drawnSafeArea = this.#cssSafeArea;
+    //? Chrome on Android gives a page the space of the gesture bar only while its address bar is away.
+    if (this.#isBrowser) this.#cssSafeArea = readCssSafeAreaInsets();
+    const { top, bottom } = this.#cssSafeArea;
+    const hasOtherSafeArea = top !== drawnSafeArea.top || bottom !== drawnSafeArea.bottom;
+    if (breakpoint === this.#breakpoint && !hasOtherSafeArea) return;
     this.#breakpoint = breakpoint;
     const current = this.#routes.pathRoutes;
     const pathRoutes = current.map((pathRoute) => {
       const drawn = pathRoute.pageState;
-      if (!drawn.responsiveInset && !drawn.responsiveTransition) return pathRoute;
+      if (!hasOtherSafeArea && !drawn.responsiveInset && !drawn.responsiveTransition) return pathRoute;
       const pageState = this.#pageStateOf(pathRoute.path, pathRoute.pageConfigChain ?? [], width);
-      return widthKeys.every((key) => pageState[key] === drawn[key]) ? pathRoute : { ...pathRoute, pageState };
+      return windowKeys.every((key) => pageState[key] === drawn[key]) ? pathRoute : { ...pathRoute, pageState };
     });
     if (pathRoutes.every((pathRoute, idx) => pathRoute === current[idx])) return;
     const { notFoundRoutes } = this.#routes;
