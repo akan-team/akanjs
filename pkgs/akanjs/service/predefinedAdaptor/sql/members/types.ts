@@ -42,6 +42,8 @@ export interface MemberEngine {
   /** Whether the table and all that keeps it are there. */
   isWhole(client: AkanSqlClient, name: string, table: string): Promise<boolean>;
   drop(name: string, table: string): string[];
+  /** Brings what keeps a table up to date where another version made it, under the name it has. */
+  renew?(client: AkanSqlClient, name: string): Promise<void>;
   /** Copies the elements of the rows after one id, up to another. */
   fill(name: string, spec: MemberSpec): string;
   /** Null where the side table cannot tell which rows hold `value`. */

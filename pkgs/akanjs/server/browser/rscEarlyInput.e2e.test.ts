@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import { browserName } from "../../test/browserView.fixture";
 
-//? Drives headless Chrome through Bun.WebView: AKAN_BROWSER_E2E=1 turns it on.
+//? Drives a headless browser (`test/browserView.fixture.ts`): AKAN_BROWSER_E2E=1 turns it on.
 const enabled = process.env.AKAN_BROWSER_E2E === "1";
 
 describe.skipIf(!enabled)("what a person does before hydration, in a browser under the script policy", () => {
@@ -29,5 +30,14 @@ describe.skipIf(!enabled)("what a person does before hydration, in a browser und
     expect(run.typedLate).toEqual({ value: "typed early", state: "typed early" });
     expect(run.typedOn).toEqual({ value: "typed early and on", state: "typed early and on" });
     expect(run.draft).toEqual({ value: "kept new", state: "kept new" });
+    //? Firefox keeps what a field held through a reload. On the way back a browser gives the page itself where it kept
+    //? it, as Chrome does unless a connection was open. Else Chrome fills in, but not a text, whose `value` attribute
+    //? React keeps up with.
+    const kept = "kept true large";
+    const reloaded = browserName === "firefox" ? kept : " false small";
+    const cameBack = run.cameBack.isWhole ? kept : " true large";
+    expect(run.reloaded).toMatchObject({ shown: reloaded, state: reloaded, isNextOff: true });
+    expect(run.filled).toMatchObject({ shown: kept, state: kept, isNextOff: false });
+    expect(run.cameBack).toMatchObject({ shown: cameBack, state: cameBack });
   }, 60_000);
 });

@@ -6,27 +6,26 @@
 // - Windows: toast notifications of the app's AppUserModelID (win/notify.rs); Linux: the desktop's
 //   notification server over D-Bus (linux/notify.rs). Neither schedules for the app, so the shell
 //   keeps pending ones itself (notify_schedule.rs) while the app runs, and in the app data folder
-//   (`store`), from which the next launch schedules them again. Nothing is delivered while the
-//   app is not running: a notification that came due meanwhile shows at the next launch. Showing
-//   needs no permission there; a Linux session without a notification server is UNSUPPORTED.
-//   Clicks arrive while the app runs, and in an app from an .msix also after it quit: Windows starts it
-//   (win/toast_activator.rs).
-// - Every op carries `app` {id, name}: the AppUserModelID and display name on Windows (and the COM
-//   class of an .msix), the app_name on Linux; macOS ignores it.
+//   (`store`), from which the next launch schedules them again. After the app quit, Windows shows
+//   the copies it was given (win/notify_keep.rs) and starts the app for a click on any of its
+//   notifications (win/toast_activator.rs). Linux delivers nothing then: a notification that came
+//   due meanwhile shows at the next launch. Showing needs no permission on either; a Linux session
+//   without a notification server is UNSUPPORTED.
+// - Every op carries `app` (notifyTarget): the AppUserModelID, the display name and the COM class of a click on
+//   Windows, the app_name on Linux; macOS ignores it.
 // - macOS: the shell is the center's delegate from launch (Info.plist AkanNativeUserNotifications, set by this
 //   plugin's manifest), so a click that starts the app still arrives; clicks before the page listens
 //   are kept for the first listener (plugins.md C2). Banners also show while the app is frontmost.
 // - macOS: replaces the AppleScript interim (banners attributed to Script Editor, no clicks, nothing
 //   registered with the OS). Electrobun also uses UNUserNotificationCenter for bundled apps
 //   (electrobun/package/src/native/macos/nativeWrapper.mm:8438-8470).
-import { existsSync } from "node:fs";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import {
   createNotificationPermission,
   type NativeRequest,
   notificationData,
+  notifiesAtStart,
   notifyShell,
-  pendingStorePath,
   permissionState,
   permissionStatus,
 } from "../../../packages/desktop/src/notifications.ts";
@@ -34,9 +33,10 @@ import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../.
 import type {
   DeliveredNotification,
   LocalNotificationsApi,
-  LocalNotificationsEvents,
+  LocalNotificationsNativeEvents,
   NotificationData,
   NotificationEvent,
+  NotificationPress,
   PendingNotification,
   Repeat,
 } from "./index.ts";
@@ -75,10 +75,10 @@ function deliveredOf(r: NativeRequest & { id: string }): DeliveredNotification {
 /** Kept for the first `action` listener (plugins.md C2). */
 const BUFFER = 16;
 
-export function createDesktopNotifications() {
+export function createDesktopNotifications(platform: NodeJS.Platform = process.platform) {
   const received = new Set<(e: NotificationEvent) => void>();
-  const action = new Set<(e: NotificationEvent) => void>();
-  const pendingActions: NotificationEvent[] = [];
+  const action = new Set<(e: NotificationPress) => void>();
+  const pendingActions: NotificationPress[] = [];
 
   const permission = createNotificationPermission("local-notifications");
   const list = async (ctx: DesktopContext, op: "notify.pending" | "notify.delivered") =>
@@ -90,22 +90,24 @@ export function createDesktopNotifications() {
     const event = eventOf(r);
     if (e.event === "received") for (const listener of received) listener(event);
     else if (e.event === "action") {
+      const press: NotificationPress = {
+        ...event,
+        actionId: typeof e.actionId === "string" ? e.actionId : "tap",
+        ...(typeof e.text === "string" ? { text: e.text } : {}),
+      };
       if (action.size === 0) {
-        pendingActions.push(event);
+        pendingActions.push(press);
         if (pendingActions.length > BUFFER) pendingActions.shift();
-      } else for (const listener of action) listener(event);
+      } else for (const listener of action) listener(press);
     }
   };
 
-  return defineDesktopPlugin<LocalNotificationsApi, LocalNotificationsEvents>({
+  return defineDesktopPlugin<LocalNotificationsApi, LocalNotificationsNativeEvents>({
     id: "local-notifications",
     setup(ctx) {
       // From launch: a click that started the app arrives before any page listens.
       ctx.onNativeEvent("notification", onNative);
-      // Windows, Linux: what was pending when the app last quit is scheduled again once the shell
-      // runs ("init"); the macOS notification center kept it by itself. An .msix's first op also registers the
-      // class Windows waits for when a click started the app.
-      if (process.platform !== "darwin" && (ctx.app.packagedAs === "msix" || existsSync(pendingStorePath(ctx)))) {
+      if (notifiesAtStart(ctx, platform)) {
         ctx.onNativeEvent(
           "init",
           () =>
@@ -132,6 +134,8 @@ export function createDesktopNotifications() {
             body: n.body,
             at: n.at,
             ...(n.every ? { every: n.every } : {}),
+            ...(n.buttons ? { buttons: n.buttons } : {}),
+            ...(n.group ? { group: n.group } : {}),
             ...(n.data ? { data: JSON.stringify(n.data) } : {}),
           })),
         });

@@ -94,6 +94,12 @@ const addOwnerSessionHash = async (cache: RefreshSessionCache, session: RefreshS
   await cache.hset(ownerNamespace, ownerKey, session.refreshTokenHash, 1, { expireAt: dayjs(session.expiresAt) });
 };
 
+//? Every sign-in and sign-out reads each session the list names, so one that has ended would cost until its token expires.
+const endSession = async (cache: RefreshSessionCache, session: RefreshSession, revokedAt: string) => {
+  await setSession(cache, { ...session, revokedAt });
+  await cache.hdelete(ownerNamespace, getOwnerKey(session.subject, session.subjectId), session.refreshTokenHash);
+};
+
 const getOwnerSessionHashes = async (
   cache: RefreshSessionCache,
   subject: RefreshSession["subject"],
@@ -159,8 +165,9 @@ const revokeLineagesWhere = async (
   const revokedIds = new Set<string>();
   await Promise.all(
     current.map(async (session) => {
-      if (session.revokedAt || !isRevoked(session)) return;
-      await setSession(cache, { ...session, revokedAt: dayjs().toISOString() });
+      if (session.revokedAt) return await endSession(cache, session, session.revokedAt);
+      if (!isRevoked(session)) return;
+      await endSession(cache, session, dayjs().toISOString());
       revokedIds.add(session.id);
     }),
   );
@@ -323,7 +330,7 @@ export const rotateRefreshSession = async (
   await setSession(cache, nextSession);
   await addOwnerSessionHash(cache, nextSession);
   if (await isLineageRevoked(cache, session.id)) {
-    await setSession(cache, { ...nextSession, revokedAt: now.toISOString() });
+    await endSession(cache, nextSession, now.toISOString());
     throw new Err("shared.error.revokedRefreshToken");
   }
 

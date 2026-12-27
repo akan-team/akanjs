@@ -40,6 +40,8 @@ const said = (Ctor: ReturnType<typeof zonedDateOf>, years: [number, number]) => 
     lines.push(new Ctor(at).setFullYear(2024, 1, 29), new Ctor(at).setMinutes(-90), new Ctor(at).setSeconds(4000));
     for (const text of [`${year}-03-08T02:30:00`, `${year}/11/1 01:30`, `${year}-07-01`, `${year}-07-01T00:00Z`])
       lines.push(new Ctor(text).getTime());
+    for (const text of [`12-26-${year}`, `26-Dec-${year}`, `12-26-${year} 10:00-0330`])
+      lines.push(new Ctor(text).getTime());
   }
   return lines;
 };

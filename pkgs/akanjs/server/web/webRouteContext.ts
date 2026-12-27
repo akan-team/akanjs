@@ -7,12 +7,19 @@ import {
   applySecurityHeaders,
   type AssetHeaderOptions,
   assetHeaders,
+  builtFileCacheControl,
   missingAssetResponse,
   strictTransportSecurity,
 } from "../assetHeaders";
 import type { BaseBuildArtifact, DictAsset, RenderState } from "../buildArtifact";
 import { ClientErrorReport } from "../clientErrorReport";
-import { encodedFileResponse, isCompressibleContentType, matchesIfNoneMatch, varyOnEncoding } from "../contentEncoding";
+import {
+  encodedFileResponse,
+  heldBodyResponse,
+  isCompressibleContentType,
+  matchesIfNoneMatch,
+  varyOnEncoding,
+} from "../contentEncoding";
 import type { HmrWsHub } from "../hmr/wsHub";
 import type { PageCall } from "../metrics/requestMetrics";
 import { normalizeHost } from "../proxy/hostBasePathWebProxy";
@@ -20,6 +27,7 @@ import type { ScriptPolicySources } from "../scriptPolicy";
 import { getClientFacingOrigin, resolveHtmlCacheControl } from "../shared/cachePolicy";
 import { getPathnameLocale } from "../shared/systemPageDocument";
 import { type Unready, UnreadyAnswer } from "../shared/unready";
+import type { ShelvedFile } from "./clientFileShelf";
 import { PageFailure } from "./pageFailure";
 import { createSystemPageResponse, getSystemPageHomeHref } from "./systemPages";
 
@@ -274,18 +282,40 @@ export class WebRouteContext {
   }
 
   static async fileResponse(req: Request, filePath: string, options: AssetHeaderOptions): Promise<Response> {
-    const headers = assetHeaders(options);
     const file = Bun.file(filePath);
     if (!(await file.exists())) return missingAssetResponse();
-    const stat = fs.statSync(filePath);
-    const lastModifiedMs = Math.floor(stat.mtimeMs / 1000) * 1000;
-    const etag = `W/"${stat.size.toString(16)}-${lastModifiedMs.toString(16)}"`;
+    const { size, mtimeMs: modified } = fs.statSync(filePath);
+    const headers = WebRouteContext.#validated(req, { size, modified }, options);
+    if (headers instanceof Response) return headers;
+    return await encodedFileResponse(req, filePath, options.contentType, headers);
+  }
+
+  /** What `fileResponse` answers on a server whose build has the file. */
+  static async shelvedFileResponse(
+    req: Request,
+    file: ShelvedFile,
+    options: Omit<AssetHeaderOptions, "cacheControl">,
+  ): Promise<Response> {
+    const cacheControl = builtFileCacheControl(`/_akan/${file.name}`);
+    const headers = WebRouteContext.#validated(req, file, { ...options, cacheControl });
+    if (headers instanceof Response) return headers;
+    return await heldBodyResponse(req, file, headers);
+  }
+
+  static #validated(
+    req: Request,
+    { size, modified }: Pick<ShelvedFile, "size" | "modified">,
+    options: AssetHeaderOptions,
+  ): Headers | Response {
+    const headers = assetHeaders(options);
+    const lastModifiedMs = Math.floor(modified / 1000) * 1000;
+    const etag = `W/"${size.toString(16)}-${lastModifiedMs.toString(16)}"`;
     headers.set("ETag", etag);
     headers.set("Last-Modified", new Date(lastModifiedMs).toUTCString());
     if (isCompressibleContentType(options.contentType)) varyOnEncoding(headers);
-    if (WebRouteContext.#isNotModified(req, etag, lastModifiedMs)) return new Response(null, { status: 304, headers });
-
-    return await encodedFileResponse(req, filePath, options.contentType, headers);
+    return WebRouteContext.#isNotModified(req, etag, lastModifiedMs)
+      ? new Response(null, { status: 304, headers })
+      : headers;
   }
 
   static #isNotModified(req: Request, etag: string, lastModifiedMs: number): boolean {

@@ -122,6 +122,7 @@ const allowedInBoth: Record<string, string> = {
   "@akanjs/native/packages/core/src/errors.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/kernel.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/live.ts": underNativeBridge,
+  "@akanjs/native/packages/core/src/noticeButtons.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/plugin.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/pluginCalls.ts": underNativeBridge,
   "@akanjs/native/packages/core/src/pluginListen.ts": underNativeBridge,

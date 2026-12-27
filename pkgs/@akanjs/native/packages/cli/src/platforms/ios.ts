@@ -11,7 +11,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +19,7 @@ import { appExtensionEntries, appIosEntitlements } from "../lib/app-group.ts";
 import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
+import { healthPlist } from "../lib/health.ts";
 import { writeIosAssets } from "../lib/icons.ts";
 import { extensionBundleId, type IosExtension, neededAppId } from "../lib/ios-extension.ts";
 import {
@@ -31,6 +31,7 @@ import {
   signFrameworks,
 } from "../lib/ios-libraries.ts";
 import { IOS_MIN } from "../lib/ios-min.ts";
+import { appleShortcuts } from "../lib/ios-shortcuts.ts";
 import {
   chooseSigning,
   type ProfileKind,
@@ -47,6 +48,7 @@ import {
   iosInfoPlist,
   iosPlugins,
   type NativePlugin,
+  shellFeatureFlags,
   swiftRegistry,
   writePluginBindings,
 } from "../lib/native-plugins.ts";
@@ -60,6 +62,7 @@ import {
 import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
+import { pluginExtensions } from "../lib/plugin-extensions.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyApiProblems, privacyManifest, withLibraryPrivacy } from "../lib/privacy.ts";
 import { dependencyProblems, type IosManifest } from "../lib/project.ts";
@@ -79,6 +82,8 @@ import {
   simulatorDevice,
 } from "./ios-devices.ts";
 import { type EmbeddedExtension, embedExtension, iosExtensions, signExtension } from "./ios-extensions.ts";
+import { packIpa } from "./ios-ipa.ts";
+import { bundleIosShortcuts, type IosShortcuts, prepareIosShortcuts } from "./ios-shortcuts.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 const targetOf = (device: boolean) => `arm64-apple-ios${IOS_MIN}${device ? "" : "-simulator"}`;
@@ -99,19 +104,6 @@ const IOS_OWNED_KEYS = [
   "UIApplicationSceneManifest",
 ];
 
-/**
- * swiftc conditions for the shell's optional parts: AKAN_NATIVE_DEV (the self-test's $host methods and
- * shared vectors) and AKAN_NATIVE_UPDATES (web bundle updates, AkanNativeUpdates.swift). Code outside a condition
- * reaches these parts only under it (architecture review stage 6; Capacitor #8436, #8580: an
- * optional part that is still referenced breaks the builds without it).
- */
-export function shellFeatureFlags(features: { dev: boolean; updates: boolean }): string[] {
-  return [
-    ...(features.dev ? ["-D", "AKAN_NATIVE_DEV"] : []),
-    ...(features.updates ? ["-D", "AKAN_NATIVE_UPDATES"] : []),
-  ];
-}
-
 /** Module and executable name: app.fileName without punctuation, starting with a letter (a Swift identifier). */
 export function moduleName(fileName: string): string {
   const name = fileName.replace(/[^A-Za-z0-9]+/g, "");
@@ -120,7 +112,7 @@ export function moduleName(fileName: string): string {
 
 /** What the app's settings ask for beside its plugins. */
 const appEntitlements = (ctx: BuildContext): Record<string, PlistValue> => ({
-  ...appIosEntitlements(ctx.project.config, iosAppId(ctx)),
+  ...appIosEntitlements(ctx.project.config, iosAppId(ctx), ctx.project.plugins),
   ...senderEntitlements(ctx.project.config),
 });
 
@@ -179,6 +171,8 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     toPlist(iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx))),
   );
 
+  const shortcuts = prepareIosShortcuts(ctx, gen, obj);
+
   // 1. compile, skipped when no source changed
   const { exe, sdk, target } = await compileShell(ctx, {
     plugins,
@@ -190,6 +184,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     device,
     platformName,
     libraries,
+    shortcuts,
   });
 
   // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
@@ -219,6 +214,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
         {
           ...permissionPlist(config.permissions, "ios", config.app.name),
           ...localNetworkPlist(config.localNetwork, config.app.name),
+          ...healthPlist(config.health, config.app.name),
         },
         { base, app: config.native?.ios?.infoPlist, owned: IOS_OWNED_KEYS },
       ),
@@ -231,6 +227,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     mkdirSync(dirname(target), { recursive: true });
     cpSync(resolve(project.appDir, r.from), target, { recursive: true });
   }
+  await bundleIosShortcuts(ctx, shortcuts, { bundle: appPath, module, gen, sdk, target, appInfo: base });
   // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
   const privacySources = plugins.map(({ plugin, native }) => ({
     who: `plugin ${plugin.manifest.id}`,
@@ -284,9 +281,10 @@ async function compileShell(
     device: boolean;
     platformName: string;
     libraries: IosLibraries;
+    shortcuts: IosShortcuts;
   },
 ): Promise<{ exe: string; sdk: string; target: string }> {
-  const { plugins, module, gen, obj, bindings, entitlements, device, platformName, libraries } = build;
+  const { plugins, module, gen, obj, bindings, entitlements, device, platformName, libraries, shortcuts } = build;
   const release = !ctx.dev;
   const { config } = ctx.project;
   const shellSources = [...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort();
@@ -294,6 +292,7 @@ async function compileShell(
     join(gen, "AkanNativeGeneratedPlugins.swift"),
     join(gen, "AkanNativeVectorData.swift"),
     ...bindings,
+    ...shortcuts.sources,
   ];
   const sources = [...shellSources, ...plugins.flatMap((p) => p.sources), ...generated];
   // One Swift module: a clash of types or file names is an error here, not a confusing one from swiftc.
@@ -302,7 +301,6 @@ async function compileShell(
     shellSources,
     plugins: plugins.map((p) => ({
       id: p.plugin.manifest.id,
-      className: p.native.class,
       sources: p.sources,
       frameworks: [...(p.native.frameworks ?? []), ...libraries.names],
     })),
@@ -327,7 +325,9 @@ async function compileShell(
     ...shellFeatureFlags({
       dev: ctx.dev,
       updates: usesUpdates(config, plugins),
+      plugins: plugins.map(({ plugin }) => plugin.manifest.id),
     }),
+    ...shortcuts.flags,
     ...libraries.search,
     ...libraries.link,
     // The simulator reads entitlements from this section; a device from the code signature (below).
@@ -359,6 +359,7 @@ export async function iosAppInfo(
   assets: Awaited<ReturnType<typeof compileAssets>>,
 ): Promise<Record<string, PlistValue>> {
   const { config } = ctx.project;
+  const externalSchemes = config.security?.shell?.externalSchemes ?? [];
   // Required: CFBundleExecutable, CFBundleIdentifier (install fails without them) and
   // UILaunchScreen (without it the app runs letterboxed at 320×480). The rest is recommended.
   // The launch screen names assets in Assets.car; the shell covers the WebView with the same
@@ -401,9 +402,12 @@ export async function iosAppInfo(
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
-    ...appExtensionEntries(config, iosAppId(ctx)),
+    // canOpenURL answers false for a scheme the app does not list.
+    ...(externalSchemes.length ? { LSApplicationQueriesSchemes: externalSchemes } : {}),
+    ...appExtensionEntries(config, iosAppId(ctx), ctx.project.plugins),
     ...senderEntries(config),
     ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),
+    ...appleShortcuts(config.shortcuts, config.app.locales),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -415,24 +419,6 @@ export async function iosAppInfo(
         }
       : {}),
   };
-}
-
-async function packIpa(
-  ctx: BuildContext,
-  appPath: string,
-  obj: string,
-  targetDir: string,
-  module: string,
-): Promise<void> {
-  const payload = join(obj, "ipa", "Payload");
-  rmSync(join(obj, "ipa"), { recursive: true, force: true });
-  mkdirSync(payload, { recursive: true });
-  cpSync(appPath, join(payload, `${module}.app`), { recursive: true, verbatimSymlinks: true });
-  const ipa = join(targetDir, `${module}.ipa`);
-  rmSync(ipa, { force: true });
-  await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa], { echo: false });
-  log.info(dim(`ipa ${(statSync(ipa).size / 1024).toFixed(0)} KiB: ${ipa}`));
-  ctx.artifacts.push({ kind: "ipa", path: ipa });
 }
 
 /**
@@ -732,7 +718,7 @@ export async function launchIos(
 
 /**
  * `akan-native plugin compile ios`: compiles the shell, these plugins and their generated bindings with a registry of
- * just them, and the extension a plugin may bring into the app, in a fresh temporary folder (so several checks can
+ * just them, and the extensions a plugin may bring into the app, in a fresh temporary folder (so several checks can
  * run at once). As far as SIL, where the compiler finds a missing return and what `-typecheck` lets through; nothing is
  * linked.
  */
@@ -772,7 +758,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
         { echo: false },
       );
     const shell = await compile("AkanNativeCheck", [
-      ...shellFeatureFlags({ dev: true, updates: true }),
+      ...shellFeatureFlags({ dev: true, updates: true, plugins: resolved.map((plugin) => plugin.manifest.id) }),
       ...search,
       ...[...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort(),
       ...plugins.flatMap((p) => p.sources),
@@ -786,6 +772,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
       ...(has("widget", "live-activity") ? [[WIDGET_MODULE, widgetCheckSources(dir)] as const] : []),
       ...(has("incoming") ? [[SHARE_MODULE, shareExtensionSources()] as const] : []),
       ...(has("push") ? [[NOTIFICATIONS_MODULE, notificationExtensionSources()] as const] : []),
+      ...pluginExtensions(resolved, "group.check").map(({ module, sources }) => [module, sources] as const),
     ]) {
       if (result.code !== 0) break;
       const extension = await compile(module, ["-application-extension", ...sources]);

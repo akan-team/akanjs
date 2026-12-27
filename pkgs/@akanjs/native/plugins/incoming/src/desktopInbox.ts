@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { SkippedPart } from "./index.ts";
+import type { IncomingItem, SkippedPart } from "./index.ts";
 
 export interface OpenedFile {
   path: string;
@@ -15,6 +15,11 @@ export interface OpenedItem {
   at: number;
   files: OpenedFile[];
   skipped: SkippedPart[];
+}
+
+/** An item with its files where they lie on this computer. */
+export interface KeptItem extends Omit<IncomingItem, "files"> {
+  files: OpenedFile[];
 }
 
 interface StoredItem extends OpenedItem {
@@ -51,8 +56,10 @@ export class DesktopInbox {
     return this.#account;
   }
 
-  list(): OpenedItem[] {
-    return this.#items.filter((item) => this.#isMine(item)).sort((a, b) => a.at - b.at);
+  list(): KeptItem[] {
+    return this.#items
+      .filter((item) => this.#isMine(item))
+      .map(({ id, at, files, skipped }) => ({ id, kind: "open", at, files, skipped }));
   }
 
   /** `account`: who was signed in when the file came; when nobody was, it is for who is now, or signs in next. */

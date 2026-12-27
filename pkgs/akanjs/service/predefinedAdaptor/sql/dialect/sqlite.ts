@@ -1,10 +1,24 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
-import type { ModelPathRef } from "../../../../document/modelPath";
-import type { CreateIndexProps, IndexedSum, SqlDialect, SqlFrag } from "../types";
-import { encodeSqlValue, halvedSql, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
+import { ModelPath, type ModelPathRef } from "../../../../document/modelPath";
+import type { CreateIndexProps, DocumentChange, IndexedSum, SqlDialect, SqlFrag } from "../types";
+import {
+  encodeSqlValue,
+  halvedSql,
+  holdsObject,
+  isSpelled,
+  jsonAt,
+  jsonPathSql,
+  jsonStr,
+  likePattern,
+  quoteIdent,
+  respelledJson,
+  spelledJson,
+  spellEscapes,
+} from "../values";
 
 export class SqliteDialect implements SqlDialect {
   readonly name = "sqlite" as const;
+  static readonly #mostNested = 16;
   timestampType() {
     return "INTEGER";
   }
@@ -17,11 +31,11 @@ export class SqliteDialect implements SqlDialect {
   docValuePlaceholder() {
     return "?";
   }
-  #path(path: ModelPathRef) {
-    return `'${jsonPath(path).replaceAll("'", "''")}'`;
+  #at(path: ModelPathRef) {
+    return jsonAt(this.docColumn(), path);
   }
   extract(path: ModelPathRef) {
-    return `json_extract(${this.docColumn()}, ${this.#path(path)})`;
+    return `json_extract(${this.#at(path)})`;
   }
   sumOf(path: ModelPathRef) {
     return `COALESCE(SUM(${this.numberOf(path)}), 0)`;
@@ -31,17 +45,16 @@ export class SqliteDialect implements SqlDialect {
     return {
       sql: `COALESCE(SUM(CASE WHEN typeof(${value}) IN ('integer', 'real') THEN ${value} END), 0)`,
       isOne: `${value} = 1`,
-      isTrue: `json_type(${this.docColumn()}, ${this.#path(path)}) = 'true'`,
+      isTrue: `json_type(${this.#at(path)}) = 'true'`,
     };
   }
   numberOf(path: ModelPathRef) {
-    const at = `${this.docColumn()}, ${this.#path(path)}`;
-    return `CASE WHEN json_type(${at}) IN ('integer', 'real') THEN json_extract(${at}) END`;
+    return `CASE WHEN json_type(${this.#at(path)}) IN ('integer', 'real') THEN ${this.extract(path)} END`;
   }
   // `json_extract` would unwrap a string holding '{"a":1}' into an object and a boolean into 0/1; `->` keeps the JSON
   // text, which `decodeProjected` parses back exactly.
   projectExpr(path: ModelPathRef) {
-    return `${this.docColumn()} -> ${this.#path(path)}`;
+    return `${isSpelled(path) ? spelledJson(this.docColumn()) : this.docColumn()} -> ${jsonPathSql(path)}`;
   }
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
@@ -49,7 +62,7 @@ export class SqliteDialect implements SqlDialect {
   // One path alone would answer its bare value, so there are always two.
   packExpr(paths: readonly string[]) {
     const [first = "", ...rest] = paths;
-    return `json_extract(${this.docColumn()}, ${[first, ...(rest.length ? rest : [first])].map((path) => this.#path(path)).join(", ")})`;
+    return `json_extract(${this.docColumn()}, ${[first, ...(rest.length ? rest : [first])].map(jsonPathSql).join(", ")})`;
   }
   // SQLite holds an object as text, in the order its keys were written; every value in it by its path is one text for all.
   static #whole(json: string) {
@@ -58,7 +71,7 @@ export class SqliteDialect implements SqlDialect {
     return `(SELECT json_group_array(json_array("fullkey", "type", "atom")) FROM (${leaves}))`;
   }
   #same(path: ModelPathRef, value: unknown, operator: "=" | "!="): SqlFrag {
-    const stored = `${this.docColumn()} -> ${this.#path(path)}`;
+    const stored = this.projectExpr(path);
     //? NULL for a field without a value, as a plain comparison is: `NOT` over a false would bring the row back.
     return {
       sql: `CASE WHEN ${this.extract(path)} IS NOT NULL THEN ${SqliteDialect.#whole(stored)} ${operator} ${SqliteDialect.#whole("?")} END`,
@@ -117,10 +130,10 @@ export class SqliteDialect implements SqlDialect {
     };
   }
   exists(path: ModelPathRef): SqlFrag {
-    return { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS NOT NULL`, params: [] };
+    return { sql: `json_type(${this.#at(path)}) IS NOT NULL`, params: [] };
   }
   missing(path: ModelPathRef): SqlFrag {
-    return { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS NULL`, params: [] };
+    return { sql: `json_type(${this.#at(path)}) IS NULL`, params: [] };
   }
   empty(path: ModelPathRef): SqlFrag {
     return this.eq(path, null);
@@ -128,7 +141,7 @@ export class SqliteDialect implements SqlDialect {
   // A list is held when each of its values is, as Postgres's `@>` answers it.
   arrayHas(path: ModelPathRef, value: unknown): SqlFrag {
     if (Array.isArray(value)) {
-      const isList = { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS 'array'`, params: [] };
+      const isList = { sql: `json_type(${this.#at(path)}) IS 'array'`, params: [] };
       return halvedSql([isList, ...value.map((item) => this.arrayHas(path, item))], "AND");
     }
     const { sql, params } = SqliteDialect.#isElement(value);
@@ -164,10 +177,40 @@ export class SqliteDialect implements SqlDialect {
   indexDefinition(props: CreateIndexProps) {
     return this.createIndex(props).replace(" IF NOT EXISTS", "");
   }
+  //? The SQLite of a Mac reads some 25 calls inside each other and no more, so many changes go one after the other.
+  applyUpdates(start: string, changes: DocumentChange[]): SqlFrag | null {
+    if (changes.length <= SqliteDialect.#mostNested && !changes.some(({ at }) => isSpelled(at))) return null;
+    const written = changes.flatMap(({ op, at, value }) => [
+      ...(isSpelled(at) && op !== "unset" ? [{ sql: this.#withKey(op, at), params: [] }] : []),
+      this.applyUpdate('"doc"', op, at, value),
+    ]);
+    const steps = [{ sql: spelledJson(start), params: [] }, ...written].map(({ sql, params }, idx) => ({
+      sql: `"step${idx}"("doc") AS MATERIALIZED (SELECT ${sql}${idx ? ` FROM "step${idx - 1}"` : ""})`,
+      params,
+    }));
+    return {
+      sql: `(WITH ${steps.map(({ sql }) => sql).join(", ")} SELECT ${respelledJson('"doc"')} FROM "step${written.length}")`,
+      params: steps.flatMap(({ params }) => params),
+    };
+  }
+  //? SQLite 3.43 adds a key as the path spells it, escapes and all, but finds one that is there. `json_patch` adds it right.
+  #withKey(op: DocumentUpdateOperator, path: ModelPathRef) {
+    const steps = ModelPath.stepsOf(path);
+    const last = steps.findLastIndex((step) => isSpelled([step]));
+    const isLast = last === steps.length - 1;
+    if (op === "pull" && !isLast) return '"doc"';
+    const patch = steps.slice(0, last + 1).reduceRight<unknown>((held, step) => ({ [step]: held }), isLast ? 0 : {});
+    const text = spellEscapes(JSON.stringify(patch)).replaceAll("'", "''");
+    const above = steps
+      .slice(0, isLast ? last : last + 1)
+      .map((_, idx) => `COALESCE(json_type("doc", ${jsonPathSql(steps.slice(0, idx + 1))}), 'object') = 'object'`);
+    if (op === "pull") above.push(`json_type(${this.#at(steps.slice(0, last))}) = 'object'`);
+    return `json_patch("doc", CASE WHEN ${above.join(" AND ")} THEN '${text}' ELSE '{}' END)`;
+  }
   applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag {
-    const p = this.#path(path);
+    const p = jsonPathSql(path);
     // Reads target the param-free original `_doc`, so every operator of one update sees the pre-update document.
-    const cur = `json_extract(${this.docColumn()}, ${p})`;
+    const cur = this.extract(path);
     const arr = `COALESCE(${cur}, json('[]'))`;
     // `json_each.value` is 1 or 0 for a boolean.
     const element = `CASE json_each.type WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') ELSE json_each.value END`;
@@ -199,7 +242,7 @@ export class SqliteDialect implements SqlDialect {
           : { sql: "json_each.value IS ?", params: [encodeSqlValue(value)] };
         return {
           // `json()` outside the subquery: SQLite 3.54 drops the JSON subtype there, and the array is stored as text.
-          sql: `json_set(${acc}, ${p}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE NOT (${isElement.sql}))))`,
+          sql: `json_set(${acc}, ${this.#openPath(path)}, json((SELECT json_group_array(${element}) FROM json_each(${arr}) WHERE NOT (${isElement.sql}))))`,
           params: isElement.params,
         };
       }
@@ -207,20 +250,32 @@ export class SqliteDialect implements SqlDialect {
         return { sql: acc, params: [] };
     }
   }
+  // For what takes something away: `json_set` would make the object above it where there is none.
+  #openPath(path: ModelPathRef) {
+    const above = ModelPath.stepsOf(path).slice(0, -1);
+    if (!above.length) return jsonPathSql(path);
+    return `CASE json_type(${this.#at(above)}) WHEN 'object' THEN ${jsonPathSql(path)} ELSE '$[0]' END`;
+  }
   // `json_set` makes a parent that is missing and does nothing under one that is `null`. No object has a `$[0]`.
   openParents(parents: ModelPathRef[]) {
     const doc = this.docColumn();
-    const opened = parents.map((parent) => {
-      const p = this.#path(parent);
-      return `CASE json_type(${doc}, ${p}) WHEN 'null' THEN ${p} ELSE '$[0]' END, json('{}')`;
-    });
-    return `json_replace(${doc}, ${opened.join(", ")})`;
+    const opened = parents.map(
+      (parent) =>
+        `CASE json_type(${this.#at(parent)}) WHEN 'null' THEN ${jsonPathSql(parent)} ELSE '$[0]' END, json('{}')`,
+    );
+    return `json_replace(${parents.some(isSpelled) ? spelledJson(doc) : doc}, ${opened.join(", ")})`;
   }
-  mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
+  mergeDocument(
+    set: [field: string, json: string][],
+    removed: string[],
+    missing: [field: string, json: string][] = [],
+  ): SqlFrag {
+    const pairs = (fields: [string, string][]) => fields.map(([field]) => `${jsonPathSql(field)}, json(?)`).join(", ");
     let sql = this.docColumn();
-    if (set.length) sql = `json_set(${sql}, ${set.map(([field]) => `${this.#path(field)}, json(?)`).join(", ")})`;
-    if (removed.length) sql = `json_remove(${sql}, ${removed.map((field) => this.#path(field)).join(", ")})`;
-    return { sql, params: set.map(([, json]) => json) };
+    if (missing.length) sql = `json_insert(${sql}, ${pairs(missing)})`;
+    if (set.length) sql = `json_set(${sql}, ${pairs(set)})`;
+    if (removed.length) sql = `json_remove(${sql}, ${removed.map(jsonPathSql).join(", ")})`;
+    return { sql, params: [...missing, ...set].map(([, json]) => json) };
   }
   //? RETURNING reads the table after the write, so whether the id was taken is counted first, in a CTE the insert's own
   //? SELECT materializes; `WHERE true` keeps SQLite from reading ON CONFLICT as a join constraint.

@@ -12,7 +12,7 @@ export interface ShareOptions {
   url?: string;
   /**
    * Files as FileRef URLs (`/__akan_native/file/<id>`) returned by other plugins, e.g. camera.takePhoto().
-   * On the web also blob: and same-origin URLs. Not yet on Android (see canShare).
+   * On the web also blob: and same-origin URLs, where the browser shares files (see canShare).
    */
   files?: string[];
 }

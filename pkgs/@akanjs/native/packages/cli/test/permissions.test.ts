@@ -184,6 +184,12 @@ describe("app permissions (plugins.md C8)", () => {
       "incoming",
     ]);
     expect(appPlugins(none, [], ["file-picker", "documents"])).toEqual([...BASE_PLUGINS, ...kept, "file-picker"]);
+    expect(appPlugins({ ...none, shortcuts: true }, [], [])).toEqual([
+      ...BASE_PLUGINS,
+      "single-instance",
+      "account",
+      "shortcuts",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false, documents: true })).toEqual([
       "documents",

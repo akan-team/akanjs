@@ -5,6 +5,7 @@ import {
   Divider,
   Docs,
   DocsToc,
+  type ReferenceNote,
   type ReferenceRow,
 } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
@@ -176,7 +177,7 @@ export default page()
       },
     ];
 
-    const verifyNotes: ReferenceRow[] = [
+    const verifyNotes: ReferenceNote[] = [
       {
         name: l.trans({ en: "output", ko: "출력" }),
         desc: l.trans({
@@ -232,6 +233,13 @@ export default page()
         desc: l.trans({
           en: "A warning where a method you changed can lose a write to a plain `save()`, with the call to write instead.",
           ko: "바꾼 메서드가 그냥 `save()`해서 변경을 잃을 수 있으면 경고하고, 대신 쓸 호출을 알려 줍니다.",
+        }),
+      },
+      {
+        name: "akan.form.unchosen-date",
+        desc: l.trans({
+          en: "A warning where a new form saves a required date that no form shows and no code sets.",
+          ko: "새 폼이 저장하는 필수 날짜를 어느 폼도 보여 주지 않고 어느 코드도 정하지 않으면 경고합니다.",
         }),
       },
       {

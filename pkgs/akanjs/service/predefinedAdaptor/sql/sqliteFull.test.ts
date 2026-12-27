@@ -70,6 +70,31 @@ describe("a SQLite file whose disk is full", () => {
     expect(await stored()).toEqual([100_000]);
   });
 
+  test("answers a write that first waited for another process's lock in the same way", async () => {
+    const { config } = driver.database as SqliteDatabase;
+    const lockFor = async (ms: number, filePath: string) => {
+      const other = new Database(filePath);
+      other.run("BEGIN IMMEDIATE");
+      await Bun.sleep(ms);
+      other.run("COMMIT");
+      other.close();
+    };
+    const held = lockFor(50, config.filePath);
+    expect(await refusalOf(insert(100_000))).toBe("databaseUnwritable");
+    await held;
+
+    const solidPath = path.join(await mkdtemp(path.join(tmpdir(), "akan-full-")), "solid.db");
+    const solid = await SolidDatabase.open(getSolidConfig({ solid: { filePath: solidPath } }), [
+      `CREATE TABLE "probe" ("title" TEXT NOT NULL)`,
+    ]);
+    await solid.write((db) => db.query("PRAGMA max_page_count = 4").all());
+    const heldToo = lockFor(50, solidPath);
+    const keep = solid.write((db) => db.query(`INSERT INTO "probe" VALUES (?)`).run("x".repeat(100_000)));
+    expect(await refusalOf(keep)).toBe("databaseUnwritable");
+    await heldToo;
+    await solid.close();
+  });
+
   test("stores nothing of a transaction it failed in, though the work went on after the failure", async () => {
     let rest: unknown;
     const failure = await refusalOf(

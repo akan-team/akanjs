@@ -1,8 +1,10 @@
 // The files an installed web app is opened with (Chromium's launchQueue, from the manifest's file_handlers). The page
-// may read a file only for a while, so each is copied, and a copy is too large for localStorage.
+// may read a file only for a while, so each is copied, and a copy is too large for localStorage. akanjs's worker for a
+// share with files writes its items here too (`akanjs/server/web/sharedFilesWorker.ts`).
 import { servedBlob, WebStore } from "../../../packages/core/src/webFiles.ts";
 import { type FileHandle, hasFileHandles, webDocuments } from "../../documents/src/webDocuments.ts";
 import type { IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
+import { sharedWords } from "./sharedText.ts";
 
 interface StoredFiles {
   id: string;
@@ -10,6 +12,11 @@ interface StoredFiles {
   account?: string;
   files: { name: string; blob: Blob; document?: { id: string; version: string } }[];
   skipped: SkippedPart[];
+  /** Missing: opened. */
+  kind?: "share";
+  title?: string;
+  text?: string;
+  url?: string;
 }
 
 interface LaunchParams {
@@ -96,7 +103,7 @@ export class OpenedFiles {
     this.#changed();
   }
 
-  async #itemOf({ id, at, files, skipped }: StoredFiles): Promise<IncomingItem> {
+  async #itemOf({ id, at, files, skipped, ...share }: StoredFiles): Promise<IncomingItem> {
     const urls = this.#urls.get(id) ?? files.map(({ blob }) => URL.createObjectURL(servedBlob(blob)));
     this.#urls.set(id, urls);
     const documents = await Promise.all(
@@ -104,8 +111,9 @@ export class OpenedFiles {
     );
     return {
       id,
-      kind: "open",
+      kind: share.kind ?? "open",
       at,
+      ...sharedWords(share),
       files: files.map(({ name, blob }, i): IncomingFile => ({
         url: urls[i] ?? "",
         mime: blob.type || "application/octet-stream",
@@ -118,7 +126,7 @@ export class OpenedFiles {
   }
 
   async #all(): Promise<StoredFiles[]> {
-    if (!this.#queue) return [];
+    if (!this.#queue && !(await this.#store.isThere())) return [];
     const stored = await this.#store.all().catch((error: unknown) => {
       console.warn("[akan-native] incoming: the opened files cannot be read", error);
       return [];

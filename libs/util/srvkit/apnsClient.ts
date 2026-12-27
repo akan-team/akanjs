@@ -3,6 +3,7 @@ import { type ClientHttp2Session, connect, constants } from "node:http2";
 
 import { outsideCall } from "akanjs/server";
 
+import { pushButtonsPlace } from "../common/pushButtonsPlace";
 import { hashToken } from "./authToken";
 import type { PushNotificationMessage, SilentPush } from "./pushNotificationServer.type";
 
@@ -153,8 +154,10 @@ export class ApnsClient {
     badge,
     conversationTitle,
     sender,
+    buttons,
+    ticket,
     data,
-  }: PushNotificationMessage) {
+  }: PushNotificationMessage & { ticket?: string }) {
     const secondLine = ApnsClient.secondLineOf({ title, subtitle, sender });
     return {
       aps: {
@@ -163,8 +166,10 @@ export class ApnsClient {
         "mutable-content": 1,
         ...(badge !== undefined ? { badge } : {}),
         ...(tag ? { "thread-id": tag } : {}),
+        ...(buttons ? { category: `${ticket ? "akan.answer" : "akan.push"}.${buttons}` } : {}),
       },
       ...(data ?? {}),
+      ...(ticket ? { [pushButtonsPlace.ticket]: ticket } : {}),
       ...(url ? { url } : {}),
       ...(imageUrl ? { imageUrl } : {}),
       ...(conversationTitle ? { conversationTitle } : {}),
@@ -191,7 +196,7 @@ export class ApnsClient {
     };
   }
 
-  async send(deviceToken: string, message: PushNotificationMessage): Promise<ApnsResult> {
+  async send(deviceToken: string, message: PushNotificationMessage & { ticket?: string }): Promise<ApnsResult> {
     const collapseId = message.tag && ApnsClient.#collapseIdOf(message.tag);
     const expireAt = message.expireAt && Math.floor(message.expireAt.getTime() / 1000);
     const headers = {

@@ -934,6 +934,24 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Jobs wait for Postgres.</strong> One that has not begun starts once Postgres is back, its
+                      attempts not spent. One that was running fails, and runs again if it has <code>attempts</code>{" "}
+                      left. Each server logs once that Postgres cannot be reached and once that it is back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>job은 Postgres를 기다립니다.</strong> 아직 시작하지 않은 job은 시도 횟수를 쓰지 않고
+                      Postgres가 돌아온 뒤에 시작합니다. 실행 중이던 job은 실패하고, <code>attempts</code>가 남아 있으면
+                      다시 실행됩니다. 서버마다 끊긴 때와 돌아온 때를 로그에 한 번씩 남깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>A Postgres that hangs counts as away.</strong> After 15 seconds without any answer, not
                       even to a new login, waiting calls answer 503. A long statement or a lock wait is left alone while
                       logins are answered. <code>database.postgres.hangTimeoutMs</code> sets the time; <code>0</code>{" "}

@@ -79,8 +79,8 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **Events keep the order of the writes behind them**, however long each takes to resolve: those of one document in
   the order its writes finished on that server, post hooks included, and the frames of one `pubsub` room as they were
   published. One still resolving after ten seconds is passed by those behind it: a live list is then read again, and a
-  `pubsub` frame goes out late. Two servers that write one document at almost the same time may be heard in either
-  order, until its next write or read.
+  `pubsub` frame goes out late. Two writes of one document that overlap may be heard in either order: a live list has
+  the document read once more then and ends at what is stored, a `pubsub` frame does not.
 - **A subscribe the client leaves before it finishes joins nothing.** When an `unsubscribe` for the room, or the
   socket's close, arrives while the subscribe is still running, the subscribe answers `subscribe: false` and runs its
   `unsubscribe` cleanup (and its `disconnect` one when the socket closed) instead of joining the room.

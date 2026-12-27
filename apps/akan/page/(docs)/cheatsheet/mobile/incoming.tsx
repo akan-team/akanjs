@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Divider, Docs, DocsToc, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -27,6 +27,7 @@ export default page()
     const platformColumns = [
       { key: "ios", label: "iPhone" },
       { key: "android", label: "Android" },
+      { key: "macos", label: "Mac" },
       { key: "web", label: l.trans({ en: "Installed web app", ko: "설치한 웹 앱" }) },
     ];
     const shareGroups = [
@@ -36,7 +37,7 @@ export default page()
           {
             name: "text",
             desc: l.trans({ en: "Plain text.", ko: "일반 텍스트입니다." }),
-            marks: { ios: true, android: true, web: true },
+            marks: { ios: true, android: true, macos: true, web: true },
           },
           {
             name: "links",
@@ -44,7 +45,7 @@ export default page()
               en: "A web address, told apart from the words before it.",
               ko: "웹 주소이며, 앞에 붙은 글과 나눠 줍니다.",
             }),
-            marks: { ios: true, android: true, web: true },
+            marks: { ios: true, android: true, macos: true, web: true },
           },
           {
             name: "files",
@@ -52,7 +53,7 @@ export default page()
               en: "MIME types, up to `maxFiles` (10) at once.",
               ko: "MIME 타입입니다. 한 번에 `maxFiles`(10)개까지 받습니다.",
             }),
-            marks: { ios: true, android: true },
+            marks: { ios: true, android: true, macos: true, web: true },
           },
         ],
       },
@@ -126,6 +127,14 @@ export default page()
         desc: l.trans({
           en: "What the other app sent. Each may be missing.",
           ko: "다른 앱이 보낸 값입니다. 저마다 없을 수 있습니다.",
+        }),
+      },
+      {
+        key: "target",
+        type: "string?",
+        desc: l.trans({
+          en: "The `id` of the chat or person it was shared to, on Android.",
+          ko: "Android에서 공유한 대화나 사람의 `id`입니다.",
         }),
       },
       {
@@ -256,16 +265,16 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Android opens the app, an iPhone only saves.</strong> iOS lets no app open from the share
-                      sheet. It shows that the item is saved, and the page shows it the next time the app opens. With
-                      notifications allowed, one brings the person there.
+                      <strong>Android opens the app, an iPhone and a Mac only save.</strong> Their share sheet shows
+                      that the item is saved, and the page shows it the next time the app opens, at once in a Mac app
+                      that runs. On an iPhone with notifications allowed, one brings the person there.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Android는 앱을 열고, iPhone은 저장만 합니다.</strong> iOS는 공유 목록에서 앱을 열지 못하게
-                      합니다. 저장했다고 알려 준 뒤, 다음에 앱을 열 때 페이지가 보여 줍니다. 알림을 허용했다면 알림을
-                      눌러 바로 갈 수 있습니다.
+                      <strong>Android는 앱을 열고, iPhone과 Mac은 저장만 합니다.</strong> 공유 목록이 저장했다고 알려 준
+                      뒤, 다음에 앱을 열 때 페이지가 보여 줍니다. 실행 중인 Mac 앱은 바로 보여 줍니다. iPhone에서 알림을
+                      허용했다면 알림을 눌러 바로 갈 수 있습니다.
                     </span>
                   ),
                 })}
@@ -292,14 +301,32 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
-                      Android phone.
+                      <strong>A Mac build needs an Apple certificate.</strong> Sign it with <code>--sign</code>; it
+                      needs no App Group on the developer site and no profile. Another build stays out of the share
+                      sheet and says so.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만
-                      확인했습니다.
+                      <strong>Mac 빌드에는 Apple 인증서가 필요합니다.</strong> <code>--sign</code>으로 서명합니다.
+                      개발자 사이트의 App Group이나 프로파일은 필요 없습니다. 인증서 없는 빌드는 공유 목록에 나타나지
+                      않으며, 빌드가 그렇게 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
+                      Android phone. On a Mac its parts were tested, not yet the share sheet itself.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만 확인했고,
+                      Mac은 부분별로만 시험했으며 공유 목록에서는 아직 해 보지 않았습니다.
                     </span>
                   ),
                 })}
@@ -307,8 +334,20 @@ export default page()
             </ul>
             <div>
               {l.trans({
-                en: "A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:",
-                ko: "웹 앱은 같은 페이지를 매니페스트에 적습니다. 앱을 설치하면 Chrome과 Edge의 공유 목록에 나타납니다:",
+                en: (
+                  <span>
+                    A web app names the same page in its manifest. Chrome and Edge offer it once the app is installed,
+                    and shared files stay in the browser: your server never gets them. Leave <code>files</code> out for
+                    text and links alone.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    웹 앱은 같은 페이지를 매니페스트에 적습니다. 앱을 설치하면 Chrome과 Edge의 공유 목록에 나타나고,
+                    공유한 파일은 서버로 가지 않고 브라우저에 남습니다. 텍스트와 링크만 받으려면 <code>files</code>를
+                    뺍니다.
+                  </span>
+                ),
               })}
             </div>
             <Code.Snippet
@@ -317,9 +356,100 @@ export default page()
               code={`import { rootLayout, shareTarget } from "akanjs/client";
 
 export default rootLayout()
-  .manifest({ name: "My App", startUrl: "/", display: "standalone", shareTarget: shareTarget("/incoming") })
+  .manifest({
+    name: "My App",
+    startUrl: "/",
+    display: "standalone",
+    shareTarget: shareTarget("/incoming", { files: ["image/*"], maxFiles: 5 }),
+  })
   .render(({ children }) => <>{children}</>);`}
             />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide
+          id="share-targets"
+          title={l.trans({ en: "Share Straight To A Chat", ko: "대화로 바로 공유하기" })}
+        >
+          <Docs.Title>{l.trans({ en: "Share Straight To A Chat", ko: "대화로 바로 공유하기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Android's share sheet can show chats or people of your app above the apps. Name them with{" "}
+                    <code>setTargets</code>; the one tapped comes back as the item's <code>target</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    Android 공유 목록은 앱보다 위에 이 앱의 대화나 사람을 보여 줄 수 있습니다. <code>setTargets</code>로
+                    알려 주면, 누른 것이 항목의 <code>target</code>으로 돌아옵니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useShareTargets.tsx"
+              code={`import { incoming } from "akanjs/client/native/incoming";
+
+if (incoming.isSupported("setTargets"))
+  await incoming.setTargets({
+    targets: chats.map(({ id, name, photo }) => ({ id, title: name, icon: photo })),
+  });`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Call it again when the chats change.</strong> Each call replaces the list, the most
+                      important first; the system shows a few of them. <code>icon</code> is an <code>https:</code>{" "}
+                      address, a <code>data:</code> URL or a file's <code>url</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>대화가 바뀌면 다시 부릅니다.</strong> 부를 때마다 목록 전체가 바뀝니다. 중요한 것부터
+                      적으면 시스템이 그중 몇 개를 보여 줍니다. <code>icon</code>은 <code>https:</code> 주소,{" "}
+                      <code>data:</code> URL, 파일의 <code>url</code> 가운데 하나입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Check the target on the server.</strong> The person may have left that chat since.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>서버에서 target을 확인합니다.</strong> 그 사이 대화에서 나갔을 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Signing out takes the targets away,</strong> with their names and pictures. They also show
+                      in the menu of the app's icon, after your shortcuts.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>로그아웃하면 이름과 사진까지 모두 사라집니다.</strong> 앱 아이콘 메뉴에도 바로가기 뒤에
+                      나타납니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -368,15 +498,15 @@ export default rootLayout()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A desktop app gets the file itself.</strong> Phones and browsers get a copy.{" "}
+                      <strong>A desktop app gets the file itself.</strong> Phones, browsers and a share get a copy.{" "}
                       <code>done</code> removes the copy and never the person's file; a file moved since is in{" "}
                       <code>skipped</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>데스크톱 앱은 원본 파일을 받습니다.</strong> 폰과 브라우저는 복사본을 받습니다.{" "}
-                      <code>done</code>은 복사본만 지우고 원본은 지우지 않습니다. 그 사이 옮긴 파일은{" "}
+                      <strong>데스크톱 앱은 원본 파일을 받습니다.</strong> 폰과 브라우저, 공유로 받은 파일은
+                      복사본입니다. <code>done</code>은 복사본만 지우고 원본은 지우지 않습니다. 그 사이 옮긴 파일은{" "}
                       <code>skipped</code>에 들어갑니다.
                     </span>
                   ),
@@ -518,15 +648,16 @@ export const SharedNotes = () => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Never save without a press.</strong> Any app or link can send an item, so treat it as you
-                      would treat text typed by a stranger. A file comes from a stranger too: show an SVG with{" "}
+                      <strong>Never save without a press.</strong> Any app, link or web page can send an item, so treat
+                      it as you would treat text typed by a stranger. A file comes from a stranger too: show an SVG with{" "}
                       <code>{"<img>"}</code> only, never in a frame.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>누르기 전에는 저장하지 않습니다.</strong> 어떤 앱이나 링크든 항목을 보낼 수 있으니, 모르는
-                      사람이 입력한 글처럼 다룹니다. 파일도 모르는 사람이 보낸 것이니, SVG는 <code>{"<img>"}</code>
+                      <strong>누르기 전에는 저장하지 않습니다.</strong> 어떤 앱, 링크, 웹 페이지든 항목을 보낼 수
+                      있으니, 모르는 사람이 입력한 글처럼 다룹니다. 파일도 모르는 사람이 보낸 것이니, SVG는{" "}
+                      <code>{"<img>"}</code>
                       로만 보여 주고 프레임에는 넣지 않습니다.
                     </span>
                   ),
@@ -583,6 +714,7 @@ export const SharedNotes = () => {
                 })}
               </li>
             </ul>
+            <NativeMore to="files#incoming" />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

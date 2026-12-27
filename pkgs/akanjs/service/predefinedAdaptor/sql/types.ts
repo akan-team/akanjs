@@ -359,8 +359,13 @@ export interface NewestHits {
   page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
 }
 
+/** Reads `columns` of the rows an index narrows a filter to, every match of the filter among them. */
+export type IndexedRows = (columns: string) => SqlFrag;
+
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
 export interface SearchFound extends SqlFrag {
+  /** The same subquery, which leaves out the matches beside the rows of each index where those are few. */
+  within?(indexed: IndexedRows[]): SqlFrag;
   /** Absent where the database chooses the order it reads in by itself. */
   hits?: SearchHits;
 }
@@ -435,6 +440,12 @@ export interface CreateIndexProps {
   where?: string;
 }
 
+export interface DocumentChange {
+  op: DocumentUpdateOperator;
+  at: ModelPathRef;
+  value: unknown;
+}
+
 // `applyUpdate`'s accumulator folds an update into one nested JSON expression the database applies atomically.
 export interface SqlDialect {
   readonly name: "sqlite" | "postgres";
@@ -482,13 +493,22 @@ export interface SqlDialect {
    * where `applyUpdate` writes below a `null` itself.
    */
   openParents?(parents: ModelPathRef[]): string;
+  /** All of `changes` applied to `start`, which binds nothing, or null where each goes into the call of the next. */
+  applyUpdates?(start: string, changes: DocumentChange[]): SqlFrag | null;
   /**
    * One row's `INSERT … ON CONFLICT("id") <conflict>`, binding the id, `createdAt`, `updatedAt`, `removedAt` and
    * `_doc` before the conflict clause's own values. Each row it wrote returns `"inserted"`, true when no row held the id.
    */
   upsertRow(table: string, conflict: string): string;
-  /** The stored document with these top-level fields replaced (value as JSON text) and these removed. */
-  mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag;
+  /**
+   * The stored document with these top-level fields replaced (value as JSON text) and these removed. Of `missing` it
+   * takes those it holds no key for.
+   */
+  mergeDocument(
+    set: [field: string, json: string][],
+    removed: string[],
+    missing?: [field: string, json: string][],
+  ): SqlFrag;
   affectedRows(result: unknown): number;
   /** Waits for `key` and holds it until the transaction ends; absent where a transaction keeps every other writer out. */
   lockInTransaction?(key: string): SqlFrag;

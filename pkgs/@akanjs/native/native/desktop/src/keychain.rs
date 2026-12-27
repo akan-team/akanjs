@@ -24,29 +24,29 @@ use crate::json;
 #[allow(non_upper_case_globals)]
 #[link(name = "Security", kind = "framework")]
 extern "C" {
-  static kSecClass: *const NSString;
+  pub static kSecClass: *const NSString;
   static kSecClassGenericPassword: *const NSString;
-  static kSecAttrService: *const NSString;
-  static kSecAttrAccount: *const NSString;
+  pub static kSecAttrService: *const NSString;
+  pub static kSecAttrAccount: *const NSString;
   static kSecValueData: *const NSString;
   static kSecReturnData: *const NSString;
   static kSecMatchLimit: *const NSString;
   static kSecMatchLimitOne: *const NSString;
-  fn SecItemAdd(attributes: *const c_void, result: *mut *const c_void) -> i32;
-  fn SecItemCopyMatching(query: *const c_void, result: *mut *const c_void) -> i32;
+  pub fn SecItemAdd(attributes: *const c_void, result: *mut *const c_void) -> i32;
+  pub fn SecItemCopyMatching(query: *const c_void, result: *mut *const c_void) -> i32;
   fn SecItemUpdate(query: *const c_void, attributes: *const c_void) -> i32;
-  fn SecItemDelete(query: *const c_void) -> i32;
+  pub fn SecItemDelete(query: *const c_void) -> i32;
 }
 
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
 
 /// Security.framework's CFString constants as &NSString (toll-free bridged, alive for the process).
-fn key(k: *const NSString) -> &'static NSString {
+pub fn key(k: *const NSString) -> &'static NSString {
   unsafe { &*k }
 }
 
-fn dictionary(pairs: &[(&'static NSString, &AnyObject)]) -> Retained<NSDictionary<NSString, AnyObject>> {
+pub fn dictionary(pairs: &[(&'static NSString, &AnyObject)]) -> Retained<NSDictionary<NSString, AnyObject>> {
   let keys: Vec<&NSString> = pairs.iter().map(|(k, _)| *k).collect();
   let values: Vec<&AnyObject> = pairs.iter().map(|(_, v)| *v).collect();
   NSDictionary::from_slices(&keys, &values)
@@ -61,7 +61,7 @@ fn describe(status: i32) -> String {
   }
 }
 
-fn base(service: &NSString, account: &NSString) -> Vec<(&'static NSString, Retained<AnyObject>)> {
+pub fn base(service: &NSString, account: &NSString) -> Vec<(&'static NSString, Retained<AnyObject>)> {
   unsafe {
     vec![
       (key(kSecClass), Retained::cast_unchecked::<AnyObject>(key(kSecClassGenericPassword).retain())),
@@ -71,7 +71,7 @@ fn base(service: &NSString, account: &NSString) -> Vec<(&'static NSString, Retai
   }
 }
 
-fn as_pairs<'a>(owned: &'a [(&'static NSString, Retained<AnyObject>)]) -> Vec<(&'static NSString, &'a AnyObject)> {
+pub fn as_pairs<'a>(owned: &'a [(&'static NSString, Retained<AnyObject>)]) -> Vec<(&'static NSString, &'a AnyObject)> {
   owned.iter().map(|(k, v)| (*k, &**v)).collect()
 }
 

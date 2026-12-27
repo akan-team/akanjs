@@ -1,5 +1,5 @@
 import { promisify } from "node:util";
-import { brotliCompress, constants, gunzipSync, gzip } from "node:zlib";
+import { brotliCompress, brotliDecompress, constants, gunzipSync, gzip } from "node:zlib";
 import { JsonAnswer } from "../signal/jsonAnswer";
 import { isDevBuild } from "./routing/devBuild";
 import { BROTLI_QUALITY, GZIP_LEVEL, StreamCompressor } from "./streamCompressor";
@@ -62,6 +62,7 @@ const MIN_COMPRESS_BYTES = 1024;
 const MAX_COMPRESS_BYTES = 4 * 1024 * 1024;
 
 const brotliCompressAsync = promisify(brotliCompress);
+const brotliDecompressAsync = promisify(brotliDecompress);
 const gzipAsync = promisify(gzip);
 // The async forms run on the zlib thread pool: the sync ones stalled every other request for the whole call.
 const compressBody = (bytes: Uint8Array, encoding: ContentEncoding, brotliQuality = BROTLI_QUALITY) =>
@@ -336,4 +337,19 @@ export const encodedFileResponse = async (
   }
   headers.set("Content-Length", String(sidecar.size));
   return new Response(sidecar.file, { headers });
+};
+
+export const heldBodyResponse = async (
+  req: Request,
+  { content, encoding }: { content: Uint8Array<ArrayBuffer>; encoding: ContentEncoding | null },
+  headers: Headers,
+): Promise<Response> => {
+  if (encoding && acceptedEncodings(req.headers.get("accept-encoding") ?? "").includes(encoding)) {
+    headers.set("Content-Encoding", encoding);
+    headers.set("Content-Length", String(content.byteLength));
+    return new Response(content, { headers });
+  }
+  const raw = encoding ? new Uint8Array(await brotliDecompressAsync(content)) : content;
+  headers.set("Content-Length", String(raw.byteLength));
+  return await compressResponse(req, new Response(raw, { headers }));
 };

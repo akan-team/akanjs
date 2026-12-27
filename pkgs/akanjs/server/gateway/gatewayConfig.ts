@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { AkanChildRole, AkanUpstream } from "akanjs/service";
 import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/baseEnv";
@@ -9,6 +10,7 @@ import { OwnCall } from "../../signal/ownCall";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { ClientReportId } from "../clientReportId";
 import { FetchCap } from "../lifecycle/fetchCap";
+import { ListenPort } from "../lifecycle/listenPort";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { isDevHosted } from "../routing/devBuild";
@@ -70,6 +72,7 @@ export class GatewayConfig {
   readonly childSocketDir: string;
   readonly port: number;
   readonly wsBasePort: number;
+  readonly #asked: { port?: number | string; wsBasePort?: number | string };
   readonly openapi?: boolean;
   readonly prefix: string;
   readonly websocketPrefix: string;
@@ -88,8 +91,12 @@ export class GatewayConfig {
     this.artifactDir = path.resolve(path.dirname(this.serverPath), ".akan", "artifact");
     this.replica = GatewayConfig.#parseReplicaConfig(options.replica);
     this.runtimeDir = resolveRuntimeDir(options.runtimeDir);
-    this.port = Number(options.port ?? process.env.PORT ?? 8282);
-    this.wsBasePort = Number(options.wsBasePort ?? process.env.AKAN_WS_BASE_PORT ?? this.port + 10_000);
+    this.#asked = {
+      port: options.port ?? process.env.PORT,
+      wsBasePort: options.wsBasePort ?? process.env.AKAN_WS_BASE_PORT,
+    };
+    this.port = ListenPort.of(this.#asked.port, ListenPort.standard);
+    this.wsBasePort = ListenPort.of(this.#asked.wsBasePort, ListenPort.wsBaseOf(this.port));
     this.openapi = options.openapi;
     this.prefix = normalizeRoutePrefix(options.prefix) ?? getApiPrefix();
     this.websocketPrefix = normalizeRoutePrefix(options.websocketPrefix) ?? getWsPrefix();
@@ -98,6 +105,27 @@ export class GatewayConfig {
     this.disableLibs = options.disableLibs ?? [];
     this.solo = GatewayConfig.#resolveSolo(options, this.replica);
     this.childSocketDir = UnixSocketPath.dirFor(this.runtimeDir, this.childSocketName(this.replica.total - 1));
+  }
+
+  /** Asked as the app starts, which tells a refusal in one line; one thrown by the constructor comes with a stack. */
+  refuseImpossiblePorts() {
+    const { port, wsBasePort } = this.#asked;
+    const range = `a whole number from 1 to ${ListenPort.highest}`;
+    const instead = `Set PORT, or \`port\` in main.ts, to ${range}; with neither it is ${ListenPort.standard}.`;
+    //? The number 0 comes from a test, which asks the app for the port it got.
+    if (this.port === 0 && this.web.ssr && port !== 0)
+      throw new AkanError(
+        "invalidConfig",
+        `PORT=${port} lets the system pick the port, and a page that calls its own server has to know it. ${instead}`,
+      );
+    if (this.port !== 0 && !ListenPort.isOne(this.port))
+      throw new AkanError("invalidConfig", `This server cannot listen on port "${port}". ${instead}`);
+    const isWsAsked = !this.solo && this.wsBasePort !== 0 && this.wsBasePort !== ListenPort.wsBaseOf(this.port);
+    if (isWsAsked && !ListenPort.isOne(this.wsBasePort))
+      throw new AkanError(
+        "invalidConfig",
+        `The replicas cannot take websockets on port "${wsBasePort}". Set AKAN_WS_BASE_PORT, or \`wsBasePort\` in main.ts, to ${range}, or leave it out.`,
+      );
   }
 
   // Batch-only never listens (the gateway answers health); `akan start` needs the gateway as builder relay and port holder.
@@ -211,7 +239,8 @@ export class GatewayConfig {
   childUpstreamOf(idx: number, role: AkanChildRole): GatewayUpstream {
     return {
       http: { type: "unix", socketPath: path.join(this.childSocketDir, this.childSocketName(idx)) },
-      ws: role === "batch" ? undefined : { type: "tcp", host: "127.0.0.1", port: this.wsBasePort + idx },
+      ws:
+        role === "batch" ? undefined : { type: "tcp", host: "127.0.0.1", port: ListenPort.wsOf(this.wsBasePort, idx) },
     };
   }
 

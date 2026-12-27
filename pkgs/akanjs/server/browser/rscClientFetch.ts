@@ -1,6 +1,8 @@
 import { AkanError } from "../../base/akanError";
 import { RedirectCircle } from "../../client/redirectCircle";
+import { isUnansweredStatus } from "../../client/unansweredStatus";
 import {
+  AKAN_RSC_CURRENT_ROUTE_HEADER,
   AKAN_RSC_IMPORT_MAP_HEADER,
   AKAN_RSC_NOT_FOUND_HEADER,
   AKAN_RSC_PREFETCH_HEADER,
@@ -79,10 +81,11 @@ export async function fetchRscNavigationResponse(
   href: string,
   options: {
     buildId?: number;
-    currentRouterState: AkanRouterStateV1 | null;
+    currentRouterState: AkanRouterStateV1 | null | undefined;
     navigate?: (href: string, options?: { replace?: boolean; scrollToTop?: boolean }) => Promise<void> | void;
     replaceOnRedirect?: () => boolean;
-    sendRouterState?: boolean;
+    /** Reads the page on screen again: its layouts are named, so that it may come alone, and no route it is reached from. */
+    isReread?: boolean;
     shouldApplyNavigation?: () => boolean;
     /** The server sent the visitor elsewhere or found no page, whether or not the answer still applies. */
     onRefused?: () => void;
@@ -91,7 +94,8 @@ export async function fetchRscNavigationResponse(
 ): Promise<RscClientFetchResponseResult> {
   const shouldApplyNavigation = options.shouldApplyNavigation ?? (() => true);
   const headers = rscRequestHeaders();
-  if (options.sendRouterState !== false) appendAkanRouterStateRequestHeaders(headers, options.currentRouterState);
+  appendAkanRouterStateRequestHeaders(headers, options.currentRouterState);
+  if (options.isReread) headers.delete(AKAN_RSC_CURRENT_ROUTE_HEADER);
   const response =
     options.prefetched ??
     (await answeredOrLost(
@@ -104,7 +108,7 @@ export async function fetchRscNavigationResponse(
       options,
     ));
   if (response.type === "opaqueredirect") throw new RscFetchFailed(response.status, { isForeign: true });
-  if (RscFetchFailed.isUnansweredStatus(response.status)) {
+  if (isUnansweredStatus(response.status)) {
     await response.body?.cancel();
     throw new RscFetchFailed(response.status);
   }
@@ -133,14 +137,14 @@ export async function fetchRscNavigationResponse(
   }
   if (response.headers.get("X-Akan-Rsc-Partial") === "patch") {
     const patch = readAkanRscPatchMetadataResponseHeaders(response.headers);
-    if (options.sendRouterState === false)
+    if (!options.currentRouterState && !options.prefetched)
       throw new AkanError("invalidRscResponse", "[rscClient] RSC full fallback returned a patch response");
     if (!patch) {
       await response.body?.cancel();
       return fetchRscNavigationResponse(href, {
         ...options,
         prefetched: undefined,
-        sendRouterState: false,
+        currentRouterState: null,
       });
     }
     return { type: "patch", response, patch };

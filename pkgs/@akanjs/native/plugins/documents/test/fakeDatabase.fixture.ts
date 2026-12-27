@@ -1,4 +1,4 @@
-type Row = { id: string };
+type Row = { id: string; files?: unknown[] };
 
 /** What WebStore uses of IndexedDB: one store for each database. */
 export const fakeDatabase = () => {
@@ -15,27 +15,44 @@ export const fakeDatabase = () => {
       try {
         asked.result = result();
         (asked.onupgradeneeded as (() => void) | undefined)?.();
-        (asked.onsuccess as () => void)();
+        (asked.onsuccess as (() => void) | undefined)?.();
       } catch (error) {
         asked.error = error;
-        (asked.onerror as () => void)();
+        (asked.onerror as (() => void) | undefined)?.();
       }
     });
     return asked;
   };
-  const open = (name: string) => {
+  /** As in a browser, a row is written when its transaction ends, and that is when a full disk is found out. */
+  const transactionOn = (name: string) => () => {
+    const written: Row[] = [];
+    const deleted: string[] = [];
+    const own: { error: Error | null; oncomplete?: () => void; onabort?: () => void } = { error: null };
+    setTimeout(() => {
+      if (isFull && written.some(({ files }) => files?.length !== 0)) {
+        own.error = new DOMException("full", "QuotaExceededError");
+        own.onabort?.();
+        return;
+      }
+      for (const row of written) rowsOf(name).set(row.id, row);
+      for (const id of deleted) rowsOf(name).delete(id);
+      own.oncomplete?.();
+    });
     const store = {
+      transaction: own,
       getAll: () => request(() => [...rowsOf(name).values()]),
-      delete: (id: string) => request(() => rowsOf(name).delete(id)),
-      put: (row: Row & { files?: unknown[] }) =>
-        request(() => {
-          if (isFull && row.files?.length !== 0) throw new DOMException("full", "QuotaExceededError");
-          rowsOf(name).set(row.id, row);
-        }),
+      delete: (id: string) => request(() => void deleted.push(id)),
+      put: (row: Row) => request(() => void written.push(row)),
     };
-    return request(() => ({ createObjectStore: () => store, transaction: () => ({ objectStore: () => store }) }));
+    return { objectStore: () => store };
   };
-  return { rows: rowsOf, indexedDB: { open }, fill: () => void (isFull = true) };
+  const open = (name: string) =>
+    request(() => {
+      rowsOf(name);
+      return { createObjectStore: () => undefined, transaction: transactionOn(name) };
+    });
+  const indexedDB = { open, databases: async () => [...databases.keys()].map((name) => ({ name })) };
+  return { rows: rowsOf, indexedDB, fill: () => void (isFull = true) };
 };
 
 export type FakeDatabase = ReturnType<typeof fakeDatabase>;

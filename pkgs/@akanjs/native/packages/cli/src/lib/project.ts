@@ -10,11 +10,14 @@ import { appGroupProblems } from "./app-group.ts";
 import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
+import { checkDesktop } from "./desktop-config.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
 import { desktopEntry, desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
+import { iosEntryProblems, type IosNeeds } from "./extension-needs.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
+import { healthProblems } from "./health.ts";
 import { checkIconAndSplash } from "./icon-splash.ts";
 import { incomingConfigProblems } from "./incoming.ts";
 import { localNetworkProblems } from "./local-network.ts";
@@ -22,13 +25,13 @@ import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { mavenProblems } from "./maven-manifest.ts";
 import type { MavenRepository } from "./maven-metadata.ts";
-import { checkMsix, type MsixIdentity } from "./msix.ts";
+import type { MsixIdentity } from "./msix.ts";
 import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
 import { PACKAGE_ROOT } from "./root.ts";
-import { type SwiftNeeds, swiftProblems } from "./swift-needs.ts";
+import { shortcutProblems } from "./shortcuts.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
 import { widgetConfigProblems } from "./widgets.ts";
@@ -56,8 +59,11 @@ export interface ResolvedConfig extends Omit<
     publisher?: string;
     msix?: MsixIdentity;
     server?: DesktopServerConfig;
+    serverOrigins?: string[];
     /** Absolute. */
     bin?: string;
+    /** Absolute. */
+    provisioningProfile?: string;
     dmg: ResolvedDmg;
   };
   updates: UpdatesConfig | null;
@@ -176,29 +182,6 @@ function checkApp(app: AkanNativeConfig["app"], problems: string[]): void {
     !(Array.isArray(app.locales) && app.locales.length && app.locales.every((l) => typeof l === "string" && l.trim()))
   )
     problems.push(`app.locales must be a list of languages like ["en", "ko"] (got ${JSON.stringify(app.locales)})`);
-}
-
-function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]): void {
-  if (desktop?.quitOnLastWindowClosed !== undefined && typeof desktop.quitOnLastWindowClosed !== "boolean") {
-    problems.push("desktop.quitOnLastWindowClosed must be a boolean");
-  }
-  const recovery = desktop?.recovery;
-  if (recovery !== undefined && recovery !== "errorPage" && recovery !== "reload")
-    problems.push(`desktop.recovery must be "errorPage" or "reload" (got ${JSON.stringify(recovery)})`);
-  for (const key of ["fullscreen", "skipTaskbar", "frameless"] as const) {
-    const value = desktop?.window?.[key];
-    if (value !== undefined && typeof value !== "boolean") problems.push(`desktop.window.${key} must be a boolean`);
-  }
-  const screenCapture = desktop?.screenCapture;
-  if (screenCapture !== undefined && screenCapture !== "picker" && screenCapture !== "auto")
-    problems.push(`desktop.screenCapture must be "picker" or "auto" (got ${JSON.stringify(screenCapture)})`);
-  const webview2 = desktop?.webview2;
-  if (webview2 !== undefined && webview2 !== "bootstrapper" && webview2 !== "standalone")
-    problems.push(`desktop.webview2 must be "bootstrapper" or "standalone" (got ${JSON.stringify(webview2)})`);
-  const publisher = desktop?.publisher;
-  if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
-    problems.push("desktop.publisher must be a name on one line, without a double quote");
-  checkMsix(desktop?.msix, problems);
 }
 
 function checkPushAndroid(
@@ -334,7 +317,11 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
         frameless: raw.desktop?.window?.frameless === true,
       },
       ...(desktopServer ? { server: desktopServer } : {}),
+      ...(raw.desktop?.serverOrigins ? { serverOrigins: raw.desktop.serverOrigins } : {}),
       ...(binDir ? { bin: binDir } : {}),
+      ...(raw.desktop?.provisioningProfile
+        ? { provisioningProfile: resolve(appDir, raw.desktop.provisioningProfile) }
+        : {}),
       dmg,
     },
     updates,
@@ -372,11 +359,11 @@ export interface PhoneSubset extends NativeSubset {
   unsupported?: string[];
 }
 
-export interface IosManifest extends PhoneSubset, SwiftNeeds {
+export interface IosManifest extends PhoneSubset, IosNeeds {
   /** Swift files, relative to the plugin folder. Globs allowed. */
-  sources: string[];
-  /** Swift class conforming to AkanNativePlugin. */
-  class: string;
+  sources?: string[];
+  /** Swift class conforming to AkanNativePlugin. Without it, and without sources, the plugin is its extensions alone. */
+  class?: string;
   frameworks?: string[];
   /** Info.plist entries, typically usage descriptions. The app config may override the texts. */
   infoPlist?: Record<string, PlistValue>;
@@ -447,6 +434,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * `listen:<event>` leaves out the grant of an event only desktops have.
    * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
@@ -507,9 +495,10 @@ export interface PluginManifest {
   coalesce?: string[];
   /**
    * The native code shows nothing and touches no view controller or activity, so the app's background page may call it
-   * while no window is on the screen. Android: it reads `context.app`, never `context.activity`.
+   * while no window is on the screen. Android: it reads `context.app`, never `context.activity`. `except`: the methods
+   * that do show something, which the shell refuses that page as UNSUPPORTED.
    */
-  windowless?: boolean;
+  windowless?: boolean | { except: string[] };
 }
 
 export interface ResolvedPlugin {
@@ -589,8 +578,12 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const [desktopProblem] = desktopEntryProblems(manifest);
     if (desktopProblem) throw new CliError(`plugin ${spec}: ${desktopProblem}`);
     const { methods, optional = [] } = manifest;
-    if (!Array.isArray(optional) || !optional.every((name) => methods.includes(name)))
-      throw new CliError(`plugin ${spec}: optional must list methods of the plugin`);
+    const members = [...methods, ...(manifest.events ?? []).map((event) => `listen:${event}`)];
+    if (!Array.isArray(optional) || !optional.every((name) => members.includes(name)))
+      throw new CliError(`plugin ${spec}: optional must list methods of the plugin, or listen:<event>`);
+    const windowed = typeof manifest.windowless === "object" ? manifest.windowless?.except : [];
+    if (!Array.isArray(windowed) || !windowed.every((name) => methods.includes(name)))
+      throw new CliError(`plugin ${spec}: windowless.except must list methods of the plugin`);
     for (const platform of ["ios", "android"] as const) {
       const entry = manifest[platform];
       if (typeof entry !== "object" || entry?.unsupported === undefined) continue;
@@ -620,7 +613,7 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const issues = [
       ...manifestPermissionProblems(manifest),
       ...(typeof manifest.android === "object" && manifest.android ? mavenProblems(manifest.android) : []),
-      ...(typeof manifest.ios === "object" && manifest.ios ? swiftProblems(manifest.ios) : []),
+      ...(typeof manifest.ios === "object" && manifest.ios ? iosEntryProblems(manifest.ios) : []),
     ];
     if (issues.length) throw new CliError(`plugin ${spec}: ${issues.join("; ")}`);
     const other = seen.get(manifest.id);
@@ -696,7 +689,9 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]): void {
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets), ...localNetworkProblems(raw.localNetwork));
-  problems.push(...incomingConfigProblems(raw.incoming));
+  problems.push(...incomingConfigProblems(raw.incoming), ...healthProblems(raw.health, raw.plugins));
+  const locales = raw.app?.locales;
+  problems.push(...shortcutProblems(raw.shortcuts, Array.isArray(locales) ? locales : undefined));
   problems.push(...appGroupProblems(raw));
   for (const domain of raw.deepLinks?.domains ?? []) {
     const host = typeof domain === "string" ? domain : domain?.host;

@@ -54,6 +54,8 @@ export interface AkanNativeBoot {
   plugins: Record<string, PluginDecl>;
   /** With the background plugin: the plugins that need no window, all that BACKGROUND_PAGE is told of. */
   windowless?: string[];
+  /** Of those plugins, the methods that need a window after all. The host refuses BACKGROUND_PAGE's calls of them. */
+  windowed?: Record<string, string[]>;
   /** Desktop: this page's window (1 = the window the app opened, SH-6). Absent elsewhere. */
   windowId?: number;
   /** The resolved capabilities (PL-11). The host enforces them; the page applies them to web implementations. */
@@ -91,9 +93,16 @@ export function akanNativeGlobal(): AkanNativeGlobal {
 }
 
 /** A dialog or a camera has nowhere to show in the page without a window, so there `isSupported()` is false for them. */
-function pagePlugins({ plugins = {}, windowless }: AkanNativeGlobal): Record<string, PluginDecl> {
+function pagePlugins({ plugins = {}, windowless, windowed = {} }: AkanNativeGlobal): Record<string, PluginDecl> {
   if (!windowless || typeof location === "undefined" || location.pathname !== `/${BACKGROUND_PAGE}`) return plugins;
-  return Object.fromEntries(Object.entries(plugins).filter(([id]) => windowless.includes(id)));
+  return Object.fromEntries(
+    Object.entries(plugins).flatMap(([id, decl]) => {
+      if (!windowless.includes(id)) return [];
+      const refused = windowed[id];
+      if (!refused || decl === "web") return [[id, decl]];
+      return [[id, { ...decl, methods: decl.methods.filter((method) => !refused.includes(method)) }]];
+    }),
+  );
 }
 
 /**

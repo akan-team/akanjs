@@ -3,6 +3,8 @@
 //! `panel.save` and `panel.mime`, and the test answers (AKAN_NATIVE_TEST_PANELS). One contract, so the
 //! dialog and file-picker plugins keep one desktop.ts.
 
+#[cfg(any(windows, test))]
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use crate::json::{self, V};
@@ -63,6 +65,57 @@ impl Alert {
 pub fn alert_answer(button: isize, text: Option<&str>) -> String {
   let text = text.map(|t| format!(r#","text":{}"#, json::quote(t))).unwrap_or_default();
   format!(r#"{{"button":{button}{text}}}"#)
+}
+
+/// Alerts by tag where each is shown by a thread of its own (Windows), so `alert.dismiss` can come before the window
+/// exists. `W` is what takes an open one off the screen.
+#[cfg(any(windows, test))]
+pub struct Alerts<W>(HashMap<String, Showing<W>>);
+
+#[cfg(any(windows, test))]
+enum Showing<W> {
+  Coming,
+  Unwanted,
+  Open(W),
+}
+
+#[cfg(any(windows, test))]
+impl<W> Default for Alerts<W> {
+  fn default() -> Self {
+    Alerts(HashMap::new())
+  }
+}
+
+#[cfg(any(windows, test))]
+impl<W> Alerts<W> {
+  pub fn coming(&mut self, tag: &str) {
+    self.0.insert(tag.into(), Showing::Coming);
+  }
+
+  /// Its window exists. Given back when the alert was dismissed before: the window has to go again.
+  pub fn opened(&mut self, tag: &str, window: W) -> Option<W> {
+    if let Some(Showing::Unwanted) = self.0.get(tag) {
+      return Some(window);
+    }
+    self.0.insert(tag.into(), Showing::Open(window));
+    None
+  }
+
+  /// Whether there was such an alert, and the window to take off the screen when it has one.
+  pub fn dismiss(&mut self, tag: &str) -> (bool, Option<W>) {
+    match self.0.remove(tag) {
+      None => (false, None),
+      Some(Showing::Open(window)) => (true, Some(window)),
+      Some(Showing::Coming | Showing::Unwanted) => {
+        self.0.insert(tag.into(), Showing::Unwanted);
+        (true, None)
+      }
+    }
+  }
+
+  pub fn ended(&mut self, tag: &str) {
+    self.0.remove(tag);
+  }
 }
 
 // ───────────────────────── panel.* ─────────────────────────
@@ -166,6 +219,21 @@ mod tests {
     assert_eq!((b.lines(), b.cancel(), b.buttons.clone()), (("only", ""), None, vec![("OK".into(), "default".into())]));
     assert_eq!(alert_answer(1, Some("a\"b")), r#"{"button":1,"text":"a\"b"}"#);
     assert_eq!(alert_answer(-1, None), r#"{"button":-1}"#);
+  }
+
+  #[test]
+  fn an_alert_dismissed_before_its_window_is_there_goes_when_it_opens() {
+    let mut alerts = Alerts::default();
+    alerts.coming("early");
+    assert_eq!(alerts.dismiss("early"), (true, None));
+    assert_eq!(alerts.opened("early", 7), Some(7));
+    alerts.ended("early");
+    assert_eq!(alerts.dismiss("early"), (false, None));
+
+    alerts.coming("open");
+    assert_eq!(alerts.opened("open", 8), None);
+    assert_eq!(alerts.dismiss("open"), (true, Some(8)));
+    assert_eq!(alerts.dismiss("open"), (false, None));
   }
 
   #[test]

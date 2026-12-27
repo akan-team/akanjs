@@ -8,6 +8,7 @@ import { projectFromConfig } from "../src/lib/project.ts";
 import {
   markPackaged,
   markSandboxed,
+  markWithoutProfile,
   NATIVE_DIR,
   shellSourceDigest,
   writeDesktopResources,
@@ -78,6 +79,14 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("the host is told the servers of the app", async () => {
+    const serverOrigins = ["https://acme.test", "https://*.acme.test"];
+    expect((await resources("servers", "release", { desktop: { serverOrigins } })).shell).toMatchObject({
+      serverOrigins,
+    });
+    expect((await resources("no-servers", "release")).shell).not.toHaveProperty("serverOrigins");
+  });
+
   test("the shell is told of the location when the app lists it, as a permission or as the plugin", async () => {
     expect((await resources("no-location", "release")).shell).toMatchObject({ location: false });
     const listed = {
@@ -109,6 +118,22 @@ describe("desktop resources", () => {
     writeFileSync(file, JSON.stringify(boot(["getState", "check", "download", "apply", "setChannel", "reset"], {})));
     markSandboxed(file);
     expect(read()).toEqual(boot(["getState", "check", "reset"], { sandboxed: true }));
+  });
+
+  test("the page of a Mac app without a profile is told that it keeps no guarded secrets, and nothing else changes", () => {
+    const file = join(root, "unprofiled.json");
+    const boot = (methods: string[]) => ({
+      v: 1,
+      plugins: { app: { methods: ["getInfo"], events: [] }, "secure-storage": { methods, events: [] } },
+    });
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as unknown;
+    writeFileSync(file, JSON.stringify(boot(["get", "set", "remove", "keys", "clear", "setLocked", "getLocked"])));
+    markWithoutProfile(file);
+    expect(read()).toEqual(boot(["get", "set", "remove", "keys", "clear"]));
+
+    writeFileSync(file, JSON.stringify({ v: 1, plugins: {} }));
+    markWithoutProfile(file);
+    expect(read()).toEqual({ v: 1, plugins: {} });
   });
 
   test("the page knows an app nobody attends, which asks no question", async () => {

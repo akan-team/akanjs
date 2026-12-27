@@ -1,6 +1,7 @@
 // Desktop: files a person opens with the app (native.incoming.documents). macOS hands them over as addresses, Windows
 // and Linux as a launch's arguments (packages/desktop/src/fileTypes.ts); both arrive as the shell's "opened" event.
 // The inbox keeps where a file is, never a copy: it is the person's own, and may be large.
+// macOS too: what the app's share extension copied into the App Group (sharedInbox.ts).
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,8 +11,9 @@ import { ANSWERS_WITHIN_MS, createFinder, type FoundFile, lookUp } from "../../.
 import { claimLinks, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { hearsAccount } from "../../account/src/desktopAccount.ts";
 import { documentKeeper } from "../../documents/src/desktopKeeper.ts";
-import { DesktopInbox, type OpenedFile, type OpenedItem } from "./desktopInbox.ts";
+import { DesktopInbox, type KeptItem, type OpenedFile } from "./desktopInbox.ts";
 import type { IncomingApi, IncomingEvents, IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
+import { SharedInbox } from "./sharedInbox.ts";
 
 /** A disk that sleeps takes some seconds to wake, and nothing else waits for a file just opened. */
 const OPENS_WITHIN_MS = 30_000;
@@ -28,6 +30,7 @@ const pathOf = (url: string) => {
 
 export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = lookUp } = {}) {
   let inbox: DesktopInbox | null = null;
+  let shared: SharedInbox | null = null;
   let receiving = 0;
   const finder = createFinder(find);
   /** One address for a file as it is now, however often the list is read, and a new one after the page released it. */
@@ -69,7 +72,7 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
     return url;
   };
 
-  const itemOf = async (ctx: DesktopContext, { id, at, files, skipped }: OpenedItem): Promise<IncomingItem> => {
+  const itemOf = async (ctx: DesktopContext, { files, skipped, ...item }: KeptItem): Promise<IncomingItem> => {
     const parts = await Promise.all(
       files.map(async (file): Promise<IncomingFile | SkippedPart> => {
         const { name, mime, path } = file;
@@ -91,19 +94,37 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
       }),
     );
     return {
-      id,
-      kind: "open",
-      at,
+      ...item,
       files: parts.filter((part) => "url" in part),
       skipped: [...skipped, ...parts.filter((part) => "reason" in part)],
     };
   };
 
+  const openShared = (ctx: DesktopContext, appGroupDir: string) => {
+    try {
+      shared = new SharedInbox(appGroupDir);
+      const look = shared.watch(() => ctx.emit("changed", {}));
+      ctx.onNativeEvent("window", ({ event, value }) => {
+        if (event === "focused" && value === true) look();
+      });
+    } catch (error) {
+      console.error("[akan-native] incoming: what is shared with the app cannot be read", error);
+    }
+  };
+
   return defineDesktopPlugin<IncomingApi, IncomingEvents>({
     id: "incoming",
     setup(ctx) {
+      if (ctx.appGroupDir) openShared(ctx, ctx.appGroupDir);
       hearsAccount("incoming", (account) => {
-        if (open(ctx).setAccount(account)) ctx.emit("changed", {});
+        let changed = false;
+        try {
+          changed = open(ctx).setAccount(account);
+        } finally {
+          //? Also when the first could not be written: this one may not stay the last person's.
+          if (shared?.setAccount(account)) changed = true;
+        }
+        if (changed) ctx.emit("changed", {});
       });
       if (!ctx.fileTypes.length) return;
       claimLinks(isFileUrl);
@@ -118,18 +139,16 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
     methods: {
       list: async (_args, ctx) => ({
         items: await Promise.all(
-          open(ctx)
-            .list()
-            .map((item) => itemOf(ctx, item)),
+          [...open(ctx).list(), ...(shared?.list() ?? [])].sort((a, b) => a.at - b.at).map((item) => itemOf(ctx, item)),
         ),
         receiving,
       }),
       done(args, ctx) {
         if (typeof args?.id !== "string" || !args.id)
           throw new AkanNativeError("INVALID_ARGS", "id must be the id of an item");
-        if (open(ctx).done(args.id)) ctx.emit("changed", {});
+        if (open(ctx).done(args.id) || shared?.done(args.id)) ctx.emit("changed", {});
       },
-      takeArrived: (_args, ctx) => ({ count: open(ctx).takeArrived() }),
+      takeArrived: (_args, ctx) => ({ count: open(ctx).takeArrived() + (shared?.takeArrived() ?? 0) }),
     },
     events: {
       changed(emit) {

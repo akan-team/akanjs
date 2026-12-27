@@ -14,17 +14,8 @@ import { join } from "node:path";
 import type { Platform } from "../../../packages/core/src/index.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { desktopLanguage, run } from "./desktopLanguage.ts";
 import type { BatteryInfo, DeviceApi, DeviceInfo } from "./index.ts";
-
-async function run(cmd: string[]): Promise<string> {
-  try {
-    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore" });
-    const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    return code === 0 ? out : "";
-  } catch {
-    return ""; // tool missing
-  }
-}
 
 function readText(path: string): string {
   try {
@@ -60,16 +51,6 @@ export function parsePmset(out: string): BatteryInfo {
   const percent = line?.match(/(\d+)%/)?.[1];
   if (!line || percent === undefined || /present: false/.test(line)) return { level: null, charging: null };
   return { level: Math.min(100, Number(percent)) / 100, charging: /'AC Power'/.test(out) };
-}
-
-/** The first entry of `defaults read -g AppleLanguages`: ( "en-KR", en, ... ). */
-export function parseAppleLanguages(out: string): string | null {
-  const first = out
-    .replace(/^[\s(]+/, "")
-    .split(/[,\n)]/)[0]
-    ?.trim()
-    .replace(/^"|"$/g, "");
-  return first ? first.replace(/_/g, "-") : null;
 }
 
 /** One entry of /sys/class/power_supply: the attribute files it has (sysfs-class-power ABI). */
@@ -139,22 +120,6 @@ function readPowerSupplies(dir: string): PowerSupply[] {
     }
     return supply;
   });
-}
-
-/**
- * The user's language from the POSIX locale variables, in gettext's order for messages:
- * LANGUAGE (a list), LC_ALL, LC_MESSAGES, LANG. "ko_KR.UTF-8" → "ko-KR", "sr_RS@latin" →
- * "sr-Latn-RS"; C and POSIX are no language.
- */
-export function posixLanguage(env: Record<string, string | undefined>): string | null {
-  const candidates = [...(env.LANGUAGE ?? "").split(":"), env.LC_ALL, env.LC_MESSAGES, env.LANG];
-  for (const value of candidates) {
-    const m = value?.trim().match(/^([A-Za-z]{2,3})(?:_([A-Za-z]{2}|\d{3}))?(?:\.[^@]*)?(?:@(\w+))?$/);
-    if (!m || /^(c|posix)$/i.test(m[1]!)) continue;
-    const script = { latin: "Latn", cyrillic: "Cyrl" }[m[3]?.toLowerCase() ?? ""];
-    return [m[1]!.toLowerCase(), script, m[2]?.toUpperCase()].filter(Boolean).join("-");
-  }
-  return null;
 }
 
 /** Vendor and product names of hypervisors in DMI/SMBIOS (QEMU, KVM, VMware, VirtualBox, Hyper-V, Parallels, Xen, Apple's Virtualization framework). */
@@ -268,13 +233,7 @@ export function createDesktopDevice(
         return { identifier };
       },
       async getLanguage(_args, ctx) {
-        // The WebView and Bun's Intl follow the app bundle's localizations and LANG, not the user's list.
-        const tag =
-          (mac
-            ? parseAppleLanguages(await run(["/usr/bin/defaults", "read", "-g", "AppleLanguages"]))
-            : platform === "win32"
-              ? ((await ctx.shell("device.language")) as { tag: string | null }).tag
-              : posixLanguage(env)) ?? Intl.DateTimeFormat().resolvedOptions().locale;
+        const tag = await desktopLanguage(ctx, platform, env);
         return { tag, code: tag.split("-")[0]!.toLowerCase() };
       },
       async getBattery(_args, ctx) {

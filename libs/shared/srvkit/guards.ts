@@ -152,6 +152,17 @@ export class DesktopDevice implements Guard {
   }
 }
 
+// `ticket` came with a push, its time is not over, and the session of the device that got it still lives. Without it,
+// anybody answers a push as the person it went to, or somebody who signed out goes on doing so.
+export class PushTicket implements Guard {
+  static name = "PushTicket";
+  static scope: GuardScope = "resource";
+  async canPass(context: SignalContext): Promise<boolean> {
+    const ticket = context.getArg<string>("ticket");
+    return !!ticket && (await context.getService<srv.NotificationService>("notification").isAnswerable(ticket));
+  }
+}
+
 /**
  * Passes a person and refuses a model — an MCP call, or any call on an agent's token. `agents = false` is what takes
  * the endpoint out of the MCP catalogue document itself; `account` scope is what refuses the call should one still

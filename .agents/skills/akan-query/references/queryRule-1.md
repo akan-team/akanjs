@@ -74,7 +74,7 @@ this is the full contract behind them.
 - `removeOne` / `updateOne` hit the **newest** match — the subquery they compile to is ordered `createdAt` descending
   and there is no way to change that. They also report only counts, never which row they touched, so they are for
   "there is at most one of these", not for claiming the next item off a queue. Pass a query that matches one row.
-  The query is a compare-and-set in every mode: of two concurrent `updateOne({ id, balance: { $gte: n } }, …)` that
+  The query is a compare-and-set in every mode: of two concurrent `updateOne({ id, balance: q.gte(n) }, …)` that
   both read the row as matching, only one applies, so `modifiedCount` is the verdict.
 - **`{ touch: false }` leaves `updatedAt` as stored** on a query-level write: in the options of `updateOne` /
   `updateMany` / `updateById`, or `.set(update, { touch: false })` on a filter chain. Bookkeeping that is no edit — a

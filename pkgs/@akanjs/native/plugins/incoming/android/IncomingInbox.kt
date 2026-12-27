@@ -26,6 +26,7 @@ internal class StoredItem(
     val title: String?,
     val text: String?,
     val url: String?,
+    val target: String?,
     val files: List<StoredFile>,
     val skipped: List<Skipped>,
 )
@@ -88,7 +89,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
     @Synchronized
     fun list(): List<StoredItem> {
         val account = signedIn()
-        return items().filter { ownerOf(it) == account }.mapNotNull(::read).sortedBy { it.at }
+        return items().filter { ownerOf(it) == account }.mapNotNull { read(it, account) }.sortedBy { it.at }
     }
 
     val receiving: Int
@@ -136,7 +137,8 @@ internal class IncomingInbox private constructor(private val context: Context) {
 
     private fun items(): List<File> = root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(TMP) } ?: emptyList()
 
-    private fun read(folder: File): StoredItem? = try {
+    /** [account]: who reads it. A target is for whom it was set alone: an item nobody was signed in for may go to another. */
+    private fun read(folder: File, account: String? = null): StoredItem? = try {
         val item = JSONObject(File(folder, ITEM).readText())
         val text = { key: String -> item.optString(key).ifEmpty { null } }
         StoredItem(
@@ -146,6 +148,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
             title = text("title"),
             text = text("text"),
             url = text("url"),
+            target = text("target").takeIf { text("targetOf") == account },
             files = item.getJSONArray("files").objects().map { StoredFile(File(folder, it.getString("file")), it.getString("name"), it.getString("mime"), documentOf(it)) },
             skipped = item.getJSONArray("skipped").objects().map { Skipped(it.getString("name"), it.getString("reason")) },
         )
@@ -169,6 +172,7 @@ internal class IncomingInbox private constructor(private val context: Context) {
         }
         val item = JSONObject().put("v", 1).put("kind", share.kind).put("at", System.currentTimeMillis())
             .put("title", share.title).put("text", share.text).put("url", share.url).put("files", files)
+            .put("target", share.target?.id).put("targetOf", share.target?.account)
             .put("skipped", JSONArray(skipped.map { JSONObject().put("name", it.name).put("reason", it.reason) }))
         File(tmp, ITEM).writeText(item.toString())
         synchronized(this) {

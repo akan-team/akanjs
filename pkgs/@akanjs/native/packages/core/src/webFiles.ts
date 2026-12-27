@@ -24,11 +24,29 @@ export class WebStore<Row extends { id: string }> {
   }
 
   async put(row: Row) {
-    await answered((await this.#store("readwrite")).put(row));
+    await this.#write((store) => store.put(row));
   }
 
   async delete(id: string) {
-    await answered((await this.#store("readwrite")).delete(id));
+    await this.#write((store) => store.delete(id));
+  }
+
+  //? Asked by name: opening a database makes one, in every browser that will never hold a file for the app.
+  async isThere(): Promise<boolean> {
+    if (this.#database) return true;
+    const databases = await globalThis.indexedDB?.databases?.().catch(() => []);
+    return databases?.some(({ name }) => name === this.#name) ?? false;
+  }
+
+  //* A browser writes a file as the transaction ends, long after `put` answered.
+  async #write(change: (store: IDBObjectStore) => IDBRequest) {
+    const store = await this.#store("readwrite");
+    const { transaction } = store;
+    change(store);
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB took a change back"));
+    });
   }
 
   async #store(mode: IDBTransactionMode): Promise<IDBObjectStore> {

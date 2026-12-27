@@ -199,6 +199,21 @@ export default layout()
             audience: "agent",
           },
           {
+            name: l.trans({ en: "Bluetooth Devices", ko: "블루투스 장치" }),
+            href: "/cheatsheet/mobile/bluetooth",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "NFC Tags", ko: "NFC 태그" }),
+            href: "/cheatsheet/mobile/nfc",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Health Data", ko: "건강 데이터" }),
+            href: "/cheatsheet/mobile/health",
+            audience: "agent",
+          },
+          {
             name: l.trans({ en: "Serial & USB Devices", ko: "시리얼·USB 장치" }),
             href: "/cheatsheet/mobile/serial",
             audience: "agent",

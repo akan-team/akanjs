@@ -257,7 +257,7 @@ Akan Native Sample.app/Contents/
     - 교체 뒤의 실패(제거 프로그램 옮기기, 바로가기, 제거 항목 쓰기)는 새 빌드가 이미 자리에 있으므로 0으로 끝나고, 설치 로그와 대화형 창으로만 알린다.
     - 여유 공간: 설치 드라이브에는 새 앱의 크기, `%TEMP%` 드라이브에는 설치 프로그램이 싣는 전부(앱과 WebView2 부트스트래퍼)가 비어 있어야 한다. `SetCompressor /SOLID`는 풀린 데이터를 `%TEMP%`의 파일에 먼저 쓰기 때문이다. 두 드라이브가 같으면 합을 본다. 크기는 빌드가 4 KiB 클러스터로 센다. 옛 앱은 교체 뒤에 지우므로 가장 많이 쓸 때는 옛 앱 + 임시 파일 + 새 앱이다.
     - 정션: 설치와 제거는 폴더를 NSIS `RMDir /r` 대신 `cmd /d /c rmdir /s /q`로 지운다. `RMDir /r`은 정션을 따라 들어가 가리키는 폴더를 비운다. `rd /s`(Vista부터)는 정션과 디렉터리 심볼릭 링크를 링크만 지운다(VM에서 확인, 설치 프로그램이 쓰는 32비트 cmd도 같다). 그래서 설치 폴더 안의 정션(예: `media` → `D:\SignageMedia`)은 재설치·제거 때 사라지지만 가리키던 파일은 남는다. 경로는 환경 변수로 넘겨 cmd가 `%`·`^`·`&`를 읽지 않는다. `rd`는 파일이 남아도 0으로 답하므로 폴더가 남았는지로 결과를 본다.
-    - 제거 범위: 폴더, 옆에 남은 `.previous`·`.update-*`·`.failed-*`·`.setup-*`, 제거 프로그램, 바로가기, 제거 항목, 자동 시작(`Run`, `StartupApproved`), 셸의 업데이트 상태(`akan-native-updates`, debug 빌드의 `akan-native-updates-debug`, `akan-native-relaunch.json`), 업데이트가 옮기는 동안 걸어 둔 `RunOnce` 복구 명령(`akan-native-update <id>`), 알림 AUMID 키(`HKCU\Software\Classes\AppUserModelId\<id>`)와 알림 아이콘, 명령이 이 실행 파일을 가리키는 딥 링크 스킴 키. 다른 프로그램이 가져간 스킴과, 서버 데이터를 비롯한 `%LOCALAPPDATA%\<id>`의 나머지는 남긴다. 제거 프로그램은 `%TEMP%`의 사본으로 돌고 시작한 프로세스는 곧바로 끝나므로, 제거 프로그램 파일을 맨 마지막에 지운다. 그 파일이 없어지면 제거가 끝난 것이다.
+    - 제거 범위: 폴더, 옆에 남은 `.previous`·`.update-*`·`.failed-*`·`.setup-*`, 제거 프로그램, 바로가기, 제거 항목, 자동 시작(`Run`, `StartupApproved`), 셸의 업데이트 상태(`akan-native-updates`, debug 빌드의 `akan-native-updates-debug`, `akan-native-relaunch.json`), 업데이트가 옮기는 동안 걸어 둔 `RunOnce` 복구 명령(`akan-native-update <id>`), 알림 AUMID 키(`HKCU\Software\Classes\AppUserModelId\<id>`)와 알림 아이콘, 알림을 쓰는 앱이면 Windows에 맡긴 예약과 알림 센터의 알림, 이 실행 파일을 가리키는 클릭용 COM 클래스(`HKCU\Software\Classes\CLSID\{…}`, 64비트 쪽), 명령이 이 실행 파일을 가리키는 딥 링크 스킴 키. 다른 프로그램이 가져간 스킴과, 서버 데이터를 비롯한 `%LOCALAPPDATA%\<id>`의 나머지는 남긴다. 제거 프로그램은 `%TEMP%`의 사본으로 돌고 시작한 프로세스는 곧바로 끝나므로, 제거 프로그램 파일을 맨 마지막에 지운다. 그 파일이 없어지면 제거가 끝난 것이다.
     - 바로가기의 시작 위치와 `/RUN`·완료 페이지로 띄운 앱의 작업 폴더는 설치 폴더가 아니라 `%LOCALAPPDATA%`다. Windows는 어떤 프로세스의 작업 폴더인 폴더의 이름을 바꾸지 못하므로, 설치 폴더에서 시작한 앱과 그 업데이트 도우미는 폴더를 교체하지 못한다(재시도 10초 뒤 실패). 탐색기에서 exe를 직접 여는 경우는 셸이 launch 단계 뒤, 창(WebView2 프로세스)을 만들기 전에 작업 폴더를 `%LOCALAPPDATA%\<id>`로 옮기는 것으로 막는다(`main.ts` `leaveInstallFolder`; launch 단계에서는 single-instance가 두 번째 실행의 작업 폴더를 넘긴다).
     - `/RUN`은 `/S`일 때만 앱을 띄운다. 대화형 설치는 완료 페이지의 실행 체크로 띄우므로, 둘 다 띄우면 두 번 뜬다.
     - `/S`에서 끝내지 못한 설치는 0이 아닌 종료 코드(2)로 끝난다: 다른 설치·제거가 도는 중, 앞선 설치가 남긴 것을 지우지 못함, 여유 공간 부족, 파일을 쓰지 못함(`ManifestLongPathAware`는 PC가 긴 경로를 허용할 때만 효과가 있다), 풀어 둔 파일이 빠짐, WebView2 부트스트래퍼 뒤에도 런타임이 없음(대화형이면 묻는다), 남의 파일이 있는 `/D=` 폴더, 폴더를 바꾸지 못함. 빌드는 설치 뒤·업데이트 압축 해제 중 가장 긴 경로(사용자 이름 20자, bundle id는 문법의 최대 80자 가정)가 260자에 가까우면 경고한다.
@@ -1161,7 +1161,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - `@akanjs/native/core` 버전의 caret 범위. 0.x는 minor(`0.1`), 1.0부터는 major
   - 플랫폼
   - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전. manifest `optional`에 적은, 나중에 더한 메서드는 뺀다. 모든 메서드가 `optional`이고 이벤트가 없는 플러그인은 통째로 뺀다
-  - 해석된 capabilities(`optional` 메서드는 뺀다)
+  - 해석된 capabilities(`optional`에 적은 메서드와 이벤트는 뺀다)
   - 앱 권한(C8), 딥링크 스킴
 
   모두 바이너리에 구워지는 것(boot.json, Info.plist, AndroidManifest)이라, 하나라도 바뀌면 스토어에 새 바이너리를 내야 한다. 웹 코드와 env만 바뀌면 지문은 그대로다.

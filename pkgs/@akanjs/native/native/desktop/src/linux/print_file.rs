@@ -1,10 +1,10 @@
-//! `print.openFile` {path,title} on Linux: GTK's print dialog, the one WebKitGTK opens for a page, then the PDF as it is
+//! `print.openFile` {path,title,tag?} on Linux: GTK's print dialog, the one WebKitGTK opens for a page, then the PDF as it is
 //! to the printer the person picked. null when the dialog is closed, printed or not. `sendFile` needs no dialog and goes
 //! through `lp` (plugins/print/src/desktop.ts).
 //!
-//! GtkPrintUnixDialog and GtkPrintJob are not in gtk-rs (GTK's unix-print part), but in the libgtk-3 linked here.
+//! GtkPrintJob is not in gtk-rs (GTK's unix-print part), but in the libgtk-3 linked here.
 
-use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::ffi::{c_char, c_int, c_void, CString};
 
 use gtk::{
   glib::{self, translate::*},
@@ -12,21 +12,13 @@ use gtk::{
 };
 use tao::platform::unix::WindowExtUnix;
 
-use super::{dialogs::later, print::cancel_dialog};
+use super::print_dialog::{self, Picked};
 use crate::dialog_args::TestAnswers;
 use crate::json::V;
-
-/// GtkPrintCapabilities: the dialog offers the printers and the file formats that take a PDF.
-const GENERATE_PDF: c_uint = 1 << 5;
 
 type JobDone = unsafe extern "C" fn(*mut c_void, *mut c_void, *const glib::ffi::GError);
 
 extern "C" {
-  fn gtk_print_unix_dialog_new(title: *const c_char, parent: *mut gtk::ffi::GtkWindow) -> *mut gtk::ffi::GtkWidget;
-  fn gtk_print_unix_dialog_set_manual_capabilities(dialog: *mut c_void, capabilities: c_uint);
-  fn gtk_print_unix_dialog_get_selected_printer(dialog: *mut c_void) -> *mut c_void;
-  fn gtk_print_unix_dialog_get_settings(dialog: *mut c_void) -> *mut gtk::ffi::GtkPrintSettings;
-  fn gtk_print_unix_dialog_get_page_setup(dialog: *mut c_void) -> *mut gtk::ffi::GtkPageSetup;
   fn gtk_print_job_new(title: *const c_char, printer: *mut c_void, settings: *mut gtk::ffi::GtkPrintSettings, page_setup: *mut gtk::ffi::GtkPageSetup) -> *mut glib::gobject_ffi::GObject;
   fn gtk_print_job_set_source_file(job: *mut c_void, path: *const c_char, error: *mut *mut glib::ffi::GError) -> c_int;
   fn gtk_print_job_send(job: *mut c_void, done: JobDone, data: *mut c_void, destroy: Option<unsafe extern "C" fn(*mut c_void)>);
@@ -66,35 +58,18 @@ pub fn open(id: u64, cmd: &V, windows: &crate::Windows) -> Result<(), String> {
     win.window.set_visible(true);
   }
   let parent: &gtk::Window = win.window.gtk_window().upcast_ref();
-  // Safety: a new, floating widget, which GTK's list of windows keeps until it is destroyed.
-  let dialog: gtk::Dialog = unsafe {
-    let widget = gtk_print_unix_dialog_new(title.as_ptr(), parent.to_glib_none().0);
-    gtk_print_unix_dialog_set_manual_capabilities(widget as *mut c_void, GENERATE_PDF);
-    gtk::Widget::from_glib_none(widget).unsafe_cast()
-  };
-  dialog.set_modal(true);
-  dialog.connect_response(move |dialog, response| {
-    if response != gtk::ResponseType::Ok {
-      crate::reply(id, Ok("null".into()));
-    } else if let Err(e) = unsafe { print(id, dialog.as_ptr() as *mut c_void, &title, &path) } {
-      crate::reply(id, Err(e));
-    }
-    unsafe { dialog.destroy() };
+  let test = TestAnswers::get(windows.shell.devtools);
+  let window_title = title.clone();
+  let tag = cmd.get("tag").and_then(|v| v.as_str()).unwrap_or("");
+  print_dialog::ask(id, tag, Some(&window_title), parent, print_dialog::GENERATE_PDF, test, move |picked| unsafe {
+    print(id, picked, &title, &path)
   });
-  dialog.show();
-  if let Some(t) = TestAnswers::get(windows.shell.devtools) {
-    later(t, cancel_dialog);
-  }
   Ok(())
 }
 
-/// Safety: `dialog` must be a GtkPrintUnixDialog.
-unsafe fn print(id: u64, dialog: *mut c_void, title: &CString, path: &CString) -> Result<(), String> {
-  let printer = gtk_print_unix_dialog_get_selected_printer(dialog);
-  if printer.is_null() {
-    return Err("NOT_FOUND: no printer was picked".into());
-  }
-  let settings: gtk::PrintSettings = from_glib_full(gtk_print_unix_dialog_get_settings(dialog));
+/// Safety: `picked.printer` must be a GtkPrinter.
+unsafe fn print(id: u64, picked: Picked, title: &CString, path: &CString) -> Result<(), String> {
+  let Picked { printer, settings, page_setup } = picked;
   let mut parts = Vec::new();
   if settings.print_pages() == gtk::PrintPages::Ranges {
     //? GTK leaves a range to the app's own drawing, and of several it tells CUPS the first alone: each is a job.
@@ -109,10 +84,9 @@ unsafe fn print(id: u64, dialog: *mut c_void, title: &CString, path: &CString) -
   if parts.is_empty() {
     parts.push(settings);
   }
-  let page_setup = gtk_print_unix_dialog_get_page_setup(dialog);
   let mut jobs: Vec<glib::Object> = Vec::new();
   for part in &parts {
-    let job: glib::Object = from_glib_full(gtk_print_job_new(title.as_ptr(), printer, part.to_glib_none().0, page_setup));
+    let job: glib::Object = from_glib_full(gtk_print_job_new(title.as_ptr(), printer.as_ptr() as *mut c_void, part.to_glib_none().0, page_setup.to_glib_none().0));
     let mut error = std::ptr::null_mut();
     if gtk_print_job_set_source_file(job.as_ptr() as *mut c_void, path.as_ptr(), &mut error) == 0 {
       let error: glib::Error = from_glib_full(error);

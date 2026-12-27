@@ -300,8 +300,8 @@ export default page()
         default: "port + 10000",
         tags: ["AKAN_WS_BASE_PORT"],
         desc: l.trans({
-          en: "Replica `i` takes WebSocket traffic from the gateway on this port plus `i`.",
-          ko: "`i`번 replica는 이 포트에 `i`를 더한 포트로 gateway의 WebSocket 요청을 받습니다.",
+          en: "Replica `i` takes WebSocket traffic from the gateway on this port plus `i`, or on any free port past 65535.",
+          ko: "`i`번 replica는 이 포트에 `i`를 더한 포트로 gateway의 WebSocket 요청을 받습니다. 65535를 넘으면 비어 있는 포트를 씁니다.",
         }),
       },
       {

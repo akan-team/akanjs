@@ -87,6 +87,10 @@ final class IncomingPlugin: IncomingPluginSpec {
         reply.resolve(IncomingList(items: (inbox?.list() ?? []).map(item), receiving: Double(receiving)))
     }
 
+    func setTargets(_ args: IncomingSetTargetsArgs, _ reply: AkanNativeReply<Void>) {
+        reply.reject(.unsupported, "the share sheet of iOS takes no targets from an app")
+    }
+
     func done(_ args: IncomingDoneArgs, _ reply: AkanNativeReply<Void>) {
         inbox?.done(args.id)
         changed()

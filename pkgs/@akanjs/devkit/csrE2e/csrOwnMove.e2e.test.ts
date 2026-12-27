@@ -7,7 +7,12 @@ interface LinkedPage {
   __e2eAsks?: number;
   __e2eSignedOut?: boolean;
   __e2eLeavesAfter?: number;
-  __AKAN_ROUTER__: { enterDeepLink: (href: string) => boolean; push: (href: string) => void; back: () => void };
+  __AKAN_ROUTER__: {
+    enterDeepLink: (href: string) => boolean;
+    push: (href: string) => void;
+    replace: (href: string) => void;
+    back: () => void;
+  };
 }
 
 const START = "/e2e/stack/tab-a";
@@ -108,6 +113,29 @@ describe.skipIf(!CsrE2eHarness.enabled)("a move a CSR page makes by itself (mini
       await csr.evaluate(() => (globalThis as unknown as LinkedPage).__AKAN_ROUTER__.back());
       await shownAt(AWAY);
     }, 60_000);
+
+  test("the page on screen that leaves by itself as a deep link opens does so once the visitor is back on it", async () => {
+    await csr.open(START);
+    await holdGuard();
+    await csr.evaluate(
+      (to: string, away: string) => {
+        const router = (globalThis as unknown as LinkedPage).__AKAN_ROUTER__;
+        router.enterDeepLink(to);
+        router.replace(away);
+      },
+      ROOM,
+      AWAY,
+    );
+    await shownAt(ROOM);
+    await answerGuard();
+    await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["7"]);
+    expect(await pathNow()).toBe(ROOM);
+
+    await csr.back();
+    await csr.waitForText(`${CURRENT} [data-e2e="item-id"]`, ["list"]);
+    await csr.evaluate(() => (globalThis as unknown as LinkedPage).__AKAN_ROUTER__.back());
+    await shownAt(AWAY);
+  }, 60_000);
 
   test("the page under a deep link is drawn as the visitor goes back to it, and the one before it after that", async () => {
     await csr.open(START);

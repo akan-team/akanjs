@@ -12,6 +12,7 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { queryPlanOf, sentQueries, type SentQuery } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 
@@ -197,7 +198,9 @@ const describeDriver = (kind: SqlDriverKind) => {
       if (kind === "postgres") return;
       const sent = await sentQueries(driver, async () => await store.insight({ state: q.ne("lost") }));
       expect(readFrom(sent)).toBe("index");
-      expect(await queryPlanOf(driver, sent[0])).toContain("USING COVERING INDEX bySums");
+      expect(await queryPlanOf(driver, sent[0])).toContain(
+        sqliteSince("3.46.0") ? "USING COVERING INDEX bySums" : "USING INDEX bySums",
+      );
     });
 
     test("any filter adds up what its documents add up to", async () => {

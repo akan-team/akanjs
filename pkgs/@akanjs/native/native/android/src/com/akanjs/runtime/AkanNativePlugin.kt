@@ -37,6 +37,9 @@ object AkanNativeErrorCode {
 interface AkanNativePlugin {
     fun handle(call: AkanNativeCall)
 
+    /** Declared methods this app or this device cannot do: `isSupported()` is false for them, and a call is UNSUPPORTED. */
+    val unsupported: Set<String> get() = emptySet()
+
     /** First page listener for [event] subscribed (`$listen`). */
     fun startListening(event: String) {}
 

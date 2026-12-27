@@ -72,6 +72,29 @@ describe("iOS native config", () => {
   });
 });
 
+const iosBase = (project: BuildContext["project"]) =>
+  iosAppInfo({ project, dev: true } as BuildContext, "X", false, "iphonesimulator", {
+    dir: "",
+    splashImage: false,
+    infoPlist: {},
+  });
+
+test("iOS is told of the other apps' schemes the app opens: without them it says no app is there", async () => {
+  const info = (externalSchemes?: string[]) =>
+    iosBase(
+      projectFromConfig(
+        {
+          app: { id: "com.akanjs.x", name: "X", version: "1.0.0" },
+          web: { dir: "dist" },
+          security: { shell: { externalSchemes } },
+        },
+        mkdtempSync(join(tmpdir(), "akan-native-schemes-")),
+      ),
+    );
+  expect(await info(["sms", "maps"])).toMatchObject({ LSApplicationQueriesSchemes: ["sms", "maps"] });
+  expect(await info()).not.toHaveProperty("LSApplicationQueriesSchemes");
+});
+
 describe("the app's languages", () => {
   const appDir = mkdtempSync(join(tmpdir(), "akan-native-locales-"));
   const project = (app: Partial<AkanNativeConfig["app"]>, native?: AkanNativeConfig["native"]) =>
@@ -84,14 +107,8 @@ describe("the app's languages", () => {
       appDir,
     );
   const iosInfo = async (app: Partial<AkanNativeConfig["app"]>, infoPlist: Record<string, string | string[]> = {}) => {
-    const ctx = { project: project(app, { ios: { infoPlist } }), dev: true } as BuildContext;
-    const assets = { dir: "", splashImage: false, infoPlist: {} };
-    return iosInfoPlist(
-      [],
-      {},
-      {},
-      { base: await iosAppInfo(ctx, "X", false, "iphonesimulator", assets), app: infoPlist },
-    );
+    const base = await iosBase(project(app, { ios: { infoPlist } }));
+    return iosInfoPlist([], {}, {}, { base, app: infoPlist });
   };
 
   test("iOS and macOS are told which languages the app has: without them its system controls stay English", async () => {

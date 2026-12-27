@@ -8,13 +8,12 @@ import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import desktop, {
   createDesktopDevice,
   isVirtualMachine,
-  parseAppleLanguages,
   parsePmset,
   parsePowerSupplies,
   plistString,
-  posixLanguage,
   webKitOfMacos,
 } from "../src/desktop.ts";
+import { parseAppleLanguages, posixLanguage } from "../src/desktopLanguage.ts";
 import { device, type DeviceInfo } from "../src/index.ts";
 import { applyClientHints, parseUserAgent } from "../src/web.ts";
 

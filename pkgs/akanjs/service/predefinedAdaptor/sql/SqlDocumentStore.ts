@@ -54,6 +54,7 @@ import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
 import { WholeRead } from "./WholeRead";
 import { WriteListeners } from "./WriteListeners";
+import { WrittenDates } from "./WrittenDates";
 
 const logger = new Logger("SqlDocumentStore");
 
@@ -98,7 +99,8 @@ export class SqlDocumentStore {
       logger,
     });
     const listRoutes = new ListRoutes(schema, this.compiler);
-    this.#codec = new DocumentRowCodec(database, this.table, dialect, this.compiler);
+    const dates = new WrittenDates(this.table, fields);
+    this.#codec = new DocumentRowCodec({ database, table: this.table, dialect, compiler: this.compiler, dates });
     const leadingNulls = dialect.name === "postgres" ? new LeadingNulls(schema, this.compiler) : null;
     const wholeRead =
       dialect.name === "sqlite"
@@ -160,6 +162,7 @@ export class SqlDocumentStore {
       referee,
       members: new MemberReads({ table: this.table, dialect, scope, routes: memberRoutes, referee }),
       unique,
+      dates,
       written: () => this.#writes.tell(),
       indexes: listRoutes,
       sides: memberRoutes,

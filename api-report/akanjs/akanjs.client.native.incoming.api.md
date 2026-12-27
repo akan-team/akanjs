@@ -14,6 +14,9 @@ export interface IncomingApi {
     takeArrived(): Promise<{
         count: number;
     }>;
+    setTargets(args: {
+        targets: IncomingTarget[];
+    }): Promise<void>;
 }
 
 export interface IncomingEvents {
@@ -32,6 +35,7 @@ export interface IncomingItem {
     title?: string;
     text?: string;
     url?: string;
+    target?: string;
     files: IncomingFile[];
     skipped: SkippedPart[];
 }
@@ -41,6 +45,12 @@ export type IncomingKind = "open" | "share";
 export interface IncomingList {
     items: IncomingItem[];
     receiving: number;
+}
+
+export interface IncomingTarget {
+    id: string;
+    title: string;
+    icon?: string;
 }
 
 /** @internal */

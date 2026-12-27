@@ -5,14 +5,16 @@
 //! Shell ops (answered from completion handlers, so `reply` comes later, off the main thread):
 //!   notify.status                → {"status": UNAuthorizationStatus}
 //!   notify.request {provisional} → asks, then {"status": …}
-//!   notify.add {items: [{id, title, body, at, every?, data?}]} → null once every add finished
+//!   notify.add {items: [{id, title, body, at, every?, data?, buttons?, group?}]} → null once every add finished
 //!   notify.pending / notify.delivered → [{id, title, body, data, at, every, next, date, ours}]
 //!   notify.removePending / notify.removeDelivered {ids: [string]} → null
-//! Events: {"type":"notification","event":"received"|"action","notification":{…}} from the delegate.
+//! Events: {"type":"notification","event":"received"|"action","notification":{…}} from the delegate, an "action" with the
+//! pressed button (notify_buttons.rs).
 //!
 //! The request layout matches the iOS plugin (plugins/local-notifications/ios): identifier = the id,
 //! userInfo carries a marker, the target time, the repeat and the data as JSON text.
 
+use std::collections::BTreeSet;
 use std::ffi::CStr;
 use std::sync::{Arc, Mutex, Once};
 
@@ -23,6 +25,7 @@ use objc2::{define_class, msg_send, ClassType};
 use objc2_foundation::NSString;
 
 use crate::json::{self, V};
+use crate::notify_buttons as buttons;
 
 #[link(name = "UserNotifications", kind = "framework")]
 extern "C" {}
@@ -31,6 +34,8 @@ const MARKER: &str = "akan-native.ln";
 const DATA: &str = "akan-native.data";
 const EVERY: &str = "akan-native.every";
 const AT: &str = "akan-native.at";
+/// Before the buttons of a category as JSON, which so names all it holds: a request of an earlier run tells what it needs.
+const CATEGORY: &str = "akan.local.";
 /// Info.plist key a plugin sets (macos.infoPlist) so the shell becomes the delegate at launch,
 /// before AppKit finishes launching: a click that starts the app is only delivered to a delegate
 /// that exists by then (UNUserNotificationCenter.h).
@@ -41,6 +46,8 @@ const PRESENT: usize = (1 << 1) | (1 << 3) | (1 << 4);
 // UNAuthorizationOptions: badge 1, sound 2, alert 4, provisional 1<<6.
 const ASK: usize = 1 | 2 | 4;
 const PROVISIONAL: usize = 1 << 6;
+// UNNotificationActionOptionForeground: the button opens the app.
+const FOREGROUND: usize = 1 << 2;
 // NSCalendarUnit: weekday 1<<9, hour 1<<5, minute 1<<6, second 1<<7.
 const WEEKDAY: usize = 1 << 9;
 const HOUR: usize = 1 << 5;
@@ -141,19 +148,17 @@ fn request_json(request: &AnyObject, date: Option<f64>) -> String {
   )
 }
 
-fn array_json(array: *mut AnyObject, item: impl Fn(&AnyObject) -> String) -> String {
+fn objects(array: *mut AnyObject) -> Vec<Retained<AnyObject>> {
   if array.is_null() {
-    return "[]".into();
+    return Vec::new();
   }
   let array = unsafe { &*array };
   let count: usize = unsafe { msg_send![array, count] };
-  let items: Vec<String> = (0..count)
-    .map(|i| {
-      let obj: Retained<AnyObject> = unsafe { msg_send![array, objectAtIndex: i] };
-      item(&obj)
-    })
-    .collect();
-  format!("[{}]", items.join(","))
+  (0..count).map(|i| unsafe { msg_send![array, objectAtIndex: i] }).collect()
+}
+
+fn array_json(array: *mut AnyObject, item: impl Fn(&AnyObject) -> String) -> String {
+  format!("[{}]", objects(array).iter().map(|obj| item(obj)).collect::<Vec<_>>().join(","))
 }
 
 fn ns_array(strings: &[String]) -> Result<Retained<AnyObject>, String> {
@@ -197,14 +202,19 @@ define_class!(
       }
     }
 
-    /// A click on the notification (the default action). The host keeps it until the page listens (C2).
+    /// A click on the notification (the default action) or one of its buttons. The host keeps it until the page listens (C2).
     #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
     fn did_receive(&self, _center: &AnyObject, response: &AnyObject, handler: &block2::Block<dyn Fn()>) {
-      let action: Option<Retained<AnyObject>> = unsafe { msg_send![response, actionIdentifier] };
+      let id: Option<Retained<AnyObject>> = unsafe { msg_send![response, actionIdentifier] };
+      let action = match string_of(id.as_deref()) {
+        Some(id) if id == "com.apple.UNNotificationDefaultActionIdentifier" => Some(buttons::TAP.to_string()),
+        id => id.filter(|id| id != "com.apple.UNNotificationDismissActionIdentifier"),
+      };
       let notification: Retained<AnyObject> = unsafe { msg_send![response, notification] };
       let request: Retained<AnyObject> = unsafe { msg_send![&*notification, request] };
-      if is_ours(&request) && string_of(action.as_deref()).as_deref() == Some("com.apple.UNNotificationDefaultActionIdentifier") {
-        event("action", &request);
+      if let Some(action) = action.filter(|_| is_ours(&request)) {
+        let typed: Option<Retained<AnyObject>> = if is_kind(response, c"UNTextInputNotificationResponse") { unsafe { msg_send![response, userText] } } else { None };
+        crate::push_event(&buttons::clicked(&request_json(&request, None), &action, string_of(typed.as_deref()).as_deref()));
       }
       handler.call(());
     }
@@ -262,6 +272,73 @@ fn ids(cmd: &V) -> Result<Vec<String>, String> {
   }
 }
 
+// ───────────────────────── buttons ─────────────────────────
+
+/// The categories this run made: the requests of another notify.add may not be with the center yet.
+static MADE: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn category_name(item: &V) -> Result<Option<String>, String> {
+  let buttons = buttons::of(item)?;
+  Ok((!buttons.is_empty()).then(|| format!("{CATEGORY}{}", buttons::json(&buttons))))
+}
+
+fn category(name: &str) -> Result<Retained<AnyObject>, String> {
+  let json = name.strip_prefix(CATEGORY).ok_or("no category of this shell's")?;
+  let actions: Retained<AnyObject> = unsafe { msg_send![class(c"NSMutableArray")?, array] };
+  for button in buttons::of(&json::parse(&format!(r#"{{"buttons":{json}}}"#))?)? {
+    let kind = class(if button.input { c"UNTextInputNotificationAction" } else { c"UNNotificationAction" })?;
+    let action: Retained<AnyObject> = unsafe { msg_send![kind, actionWithIdentifier: &*ns(&button.id), title: &*ns(&button.title), options: FOREGROUND] };
+    let _: () = unsafe { msg_send![&*actions, addObject: &*action] };
+  }
+  let intents: Retained<AnyObject> = unsafe { msg_send![class(c"NSArray")?, array] };
+  Ok(unsafe { msg_send![class(c"UNNotificationCategory")?, categoryWithIdentifier: &*ns(name), actions: &*actions, intentIdentifiers: &*intents, options: 0usize] })
+}
+
+/// The category of a request that has one of this shell's.
+fn category_of(request: &AnyObject) -> Option<String> {
+  let content: Retained<AnyObject> = unsafe { msg_send![request, content] };
+  let name: Option<Retained<AnyObject>> = unsafe { msg_send![&*content, categoryIdentifier] };
+  string_of(name.as_deref()).filter(|name| name.starts_with(CATEGORY))
+}
+
+/// Gives the center the categories of `names` before `then`. It keeps one list for the app, so the ones of notifications that
+/// wait or are shown stay in it, and those of nobody go.
+fn with_categories(center: Retained<AnyObject>, names: Vec<String>, then: impl Fn() + 'static) {
+  if names.is_empty() {
+    return then();
+  }
+  MADE.lock().unwrap().extend(names);
+  let then = Arc::new(then);
+  let asked = center.clone();
+  let with_pending = RcBlock::new(move |pending: *mut AnyObject| {
+    let mut used: Vec<String> = objects(pending).iter().filter_map(|request| category_of(request)).collect();
+    used.extend(MADE.lock().unwrap().iter().cloned());
+    let (then, target) = (then.clone(), center.clone());
+    let with_delivered = RcBlock::new(move |delivered: *mut AnyObject| {
+      let shown = objects(delivered);
+      let shown = shown.iter().filter_map(|notification| {
+        let request: Retained<AnyObject> = unsafe { msg_send![&**notification, request] };
+        category_of(&request)
+      });
+      if let Err(e) = set_categories(&target, used.iter().cloned().chain(shown).collect()) {
+        log!("the buttons of notifications: {e}");
+      }
+      then();
+    });
+    let _: () = unsafe { msg_send![&*center, getDeliveredNotificationsWithCompletionHandler: &*with_delivered] };
+  });
+  let _: () = unsafe { msg_send![&*asked, getPendingNotificationRequestsWithCompletionHandler: &*with_pending] };
+}
+
+fn set_categories(center: &AnyObject, names: BTreeSet<String>) -> Result<(), String> {
+  let categories: Retained<AnyObject> = unsafe { msg_send![class(c"NSMutableSet")?, set] };
+  for name in &names {
+    let _: () = unsafe { msg_send![&*categories, addObject: &*category(name)?] };
+  }
+  let _: () = unsafe { msg_send![center, setNotificationCategories: &*categories] };
+  Ok(())
+}
+
 fn status_then(center: &AnyObject, done: impl Fn(isize) + 'static) {
   let block = RcBlock::new(move |settings: *mut AnyObject| {
     let status: isize = if settings.is_null() { 0 } else { unsafe { msg_send![&*settings, authorizationStatus] } };
@@ -293,22 +370,9 @@ fn run(id: u64, op: &str, cmd: &V) -> Result<(), String> {
         crate::reply(id, Ok("null".into()));
         return Ok(());
       }
-      // (still to add, first error): answer once, after the last completion handler.
-      let state = Arc::new(Mutex::new((requests.len(), None::<String>)));
-      for req in &requests {
-        let state = state.clone();
-        let block = RcBlock::new(move |error: *mut AnyObject| {
-          let mut s = state.lock().unwrap();
-          if !error.is_null() && s.1.is_none() {
-            s.1 = Some(error_text(error));
-          }
-          s.0 -= 1;
-          if s.0 == 0 {
-            crate::reply(id, s.1.take().map_or_else(|| Ok("null".into()), |e| Err(format!("scheduling failed: {e}"))));
-          }
-        });
-        let _: () = unsafe { msg_send![&*center, addNotificationRequest: &**req, withCompletionHandler: &*block] };
-      }
+      let names = items.iter().filter_map(|item| category_name(item).transpose()).collect::<Result<_, _>>()?;
+      let target = center.clone();
+      with_categories(center, names, move || add(id, &target, &requests));
     }
     "notify.pending" => {
       let block = RcBlock::new(move |array: *mut AnyObject| crate::reply(id, Ok(array_json(array, |r| request_json(r, None)))));
@@ -342,6 +406,25 @@ fn run(id: u64, op: &str, cmd: &V) -> Result<(), String> {
   Ok(())
 }
 
+fn add(id: u64, center: &AnyObject, requests: &[Retained<AnyObject>]) {
+  // (still to add, first error): answer once, after the last completion handler.
+  let state = Arc::new(Mutex::new((requests.len(), None::<String>)));
+  for req in requests {
+    let state = state.clone();
+    let block = RcBlock::new(move |error: *mut AnyObject| {
+      let mut s = state.lock().unwrap();
+      if !error.is_null() && s.1.is_none() {
+        s.1 = Some(error_text(error));
+      }
+      s.0 -= 1;
+      if s.0 == 0 {
+        crate::reply(id, s.1.take().map_or_else(|| Ok("null".into()), |e| Err(format!("scheduling failed: {e}"))));
+      }
+    });
+    let _: () = unsafe { msg_send![center, addNotificationRequest: &**req, withCompletionHandler: &*block] };
+  }
+}
+
 /// One UNNotificationRequest. `at` is epoch ms; `every` makes it a repeating calendar trigger on
 /// the components of `at` (so day and week keep the local time across DST, like iOS).
 fn request(item: &V) -> Result<Retained<AnyObject>, String> {
@@ -356,12 +439,19 @@ fn request(item: &V) -> Result<Retained<AnyObject>, String> {
     }
   }
   let data = item.get("data").and_then(|v| v.as_str());
+  let category = category_name(item)?;
   unsafe {
     let content: Retained<AnyObject> = msg_send![class(c"UNMutableNotificationContent")?, new];
     let _: () = msg_send![&*content, setTitle: &*ns(title)];
     let _: () = msg_send![&*content, setBody: &*ns(body)];
     let sound: Retained<AnyObject> = msg_send![class(c"UNNotificationSound")?, defaultSound];
     let _: () = msg_send![&*content, setSound: &*sound];
+    if let Some(name) = &category {
+      let _: () = msg_send![&*content, setCategoryIdentifier: &*ns(name)];
+    }
+    if let Some(group) = item.get("group").and_then(V::as_str) {
+      let _: () = msg_send![&*content, setThreadIdentifier: &*ns(group)];
+    }
     let info: Retained<AnyObject> = msg_send![class(c"NSMutableDictionary")?, dictionary];
     let set = |key: &str, value: &AnyObject| {
       let _: () = msg_send![&*info, setObject: value, forKey: &*ns(key)];
@@ -422,5 +512,21 @@ mod tests {
       assert_eq!(read.get("id").and_then(V::as_str), Some(kept));
       assert_eq!((read.get("title").and_then(V::as_str), read.get("ours").and_then(V::as_bool)), (Some("T"), Some(true)));
     }
+  }
+
+  #[test]
+  fn a_requests_category_holds_its_buttons() {
+    let item = json::parse(r#"{"id":7,"title":"T","at":1,"group":"chat-1","buttons":[{"id":"reply","title":"답장","input":true},{"id":"mute","title":"Mute"}]}"#).unwrap();
+    let request = request(&item).unwrap();
+    let content: Retained<AnyObject> = unsafe { msg_send![&*request, content] };
+    let thread: Option<Retained<AnyObject>> = unsafe { msg_send![&*content, threadIdentifier] };
+    assert_eq!(string_of(thread.as_deref()).as_deref(), Some("chat-1"));
+    let category = category(&category_of(&request).unwrap()).unwrap();
+    let actions: Retained<AnyObject> = unsafe { msg_send![&*category, actions] };
+    let drawn = objects(Retained::as_ptr(&actions).cast_mut()).into_iter().map(|action| {
+      let (id, title, options): (Retained<AnyObject>, Retained<AnyObject>, usize) = unsafe { (msg_send![&*action, identifier], msg_send![&*action, title], msg_send![&*action, options]) };
+      (string_of(Some(&id)).unwrap(), string_of(Some(&title)).unwrap(), options, is_kind(&action, c"UNTextInputNotificationAction"))
+    });
+    assert_eq!(drawn.collect::<Vec<_>>(), [("reply".to_string(), "답장".to_string(), FOREGROUND, true), ("mute".to_string(), "Mute".to_string(), FOREGROUND, false)]);
   }
 }

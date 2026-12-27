@@ -1,5 +1,5 @@
-import type { PushOutcome, PushPayload } from "@libs/shared/srvkit";
-import { PushNotificationServer, type PushTarget } from "@libs/util/srvkit";
+import { PushAnswerTicket, type PushOutcome, type PushPayload } from "@libs/shared/srvkit";
+import { hashToken, PushNotificationServer, type PushTarget } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
 import { parseAkanI18nEnv } from "akanjs/common";
 import { DictionaryLookup } from "akanjs/dictionary";
@@ -13,28 +13,108 @@ import type * as srv from "../srv";
 
 type BadgeCounter = (userIds: string[]) => Promise<Map<string, number>>;
 
+/** A button pressed in a notification while the app was closed. `button` and `text` are whatever the device sent. */
+export interface PushAnswer {
+  userId: string;
+  button: string;
+  /** What was typed, null at a button that takes no text. */
+  text: string | null;
+  /** The push's own, as `push()` got it. */
+  data: Record<string, string>;
+}
+
+type PushAnswerHandler = (answer: PushAnswer) => Promise<unknown>;
+
 interface PushTokenOwner {
   ownerId: string;
   provider: cnst.PushProvider["value"];
+  platform: cnst.DevicePlatform["value"];
+  draws?: string[];
+  sessionId?: string | null;
 }
 
-export class NotificationService extends serve(db.notification, ({ service, plug }) => ({
+export class NotificationService extends serve(db.notification, ({ service, plug, use }) => ({
   fileService: service<srv.FileService>(),
   userService: service<srv.UserService>(),
   pushLogService: service<srv.PushLogService>(),
   desktopPushService: service<srv.DesktopPushService>(),
   pushNotificationServer: plug(PushNotificationServer),
+  jwtSecret: use<string>(),
 })) {
   // `fewer` keeps only what the person has to act on. Every other level is silenced for that setting.
   private static readonly levelsSurvivingFewer: cnst.NotiLevel["value"][] = ["actionRequired", "essential"];
   private static readonly megaphonePageSize = 500;
+  private static readonly answerMaxChars = 4_000;
+  private static readonly buttonMaxChars = 64;
 
   private dictionaryLookup: DictionaryLookup | null = null;
   private badgeCounter: BadgeCounter | null = null;
+  private readonly answerHandlers = new Map<string, PushAnswerHandler>();
 
   /** Hands over the app's count of what each person has not read, which `push` and `syncBadgeOfUser` put on iPhones and desktops. */
   useBadgeCounter(badgeCounter: BadgeCounter | null) {
     this.badgeCounter = badgeCounter;
+  }
+
+  /**
+   * Takes the buttons of a set while the app is closed, by the name `push()` gives as `buttons`. Until a set has a
+   * handler here, its buttons open the app. A handler acts for `userId` as an endpoint does: it checks what that person
+   * may do, passes over a button it does not know, and what it throws is told on the device. It runs once for one push.
+   */
+  useAnswers(handlers: Record<string, PushAnswerHandler>) {
+    for (const [buttons, handler] of Object.entries(handlers)) this.answerHandlers.set(buttons, handler);
+  }
+
+  async isAnswerable(ticket: string) {
+    const claims = await PushAnswerTicket.open(ticket, this.jwtSecret);
+    return !!claims && (await this.userService.isSignedInOn(claims.userId, claims.sessionId));
+  }
+
+  async answerPush(ticket: string, button: string, text: string | null = null) {
+    const claims = await PushAnswerTicket.open(ticket, this.jwtSecret);
+    if (!claims) throw new Err.Forbidden("notification.error.answerOver");
+    const isWellFormed = button && button.length <= NotificationService.buttonMaxChars;
+    if (!isWellFormed || (text && text.length > NotificationService.answerMaxChars))
+      throw new Err("notification.error.answerMalformed");
+    const { pushId, userId, buttons, data, expireAt } = claims;
+    const handler = this.answerHandlers.get(buttons);
+    if (!handler) throw new Err("notification.error.answerUnheard", undefined, { statusCode: 503 });
+    const slot = `${pushId}:${userId}`;
+    const digest = hashToken(JSON.stringify([button, text]));
+    const earlier = await this.notificationModel.takeAnswer(slot, digest, expireAt);
+    if (earlier && earlier.digest !== digest) throw new Err.Conflict("notification.error.answeredOtherwise");
+    if (earlier && !earlier.isDone) throw new Err("notification.error.answerRunning", undefined, { statusCode: 425 });
+    if (earlier) return true;
+    try {
+      await handler({ userId, button, text, data });
+    } catch (error) {
+      await this.notificationModel.dropAnswer(slot).catch((lost: unknown) => this.warnUnkept(lost));
+      throw error;
+    }
+    await this.notificationModel.keepAnswer(slot, digest, expireAt).catch((lost: unknown) => this.warnUnkept(lost));
+    return true;
+  }
+
+  //? The device hears how the handler ended, also when that could not be remembered.
+  private warnUnkept(error: unknown) {
+    this.logger.warn(`How a push answer ended is not remembered: ${String(error)}`);
+  }
+
+  //? One for each device, with the session that device registered on. A device that does not answer itself, or one the
+  //? server cannot tell when to stop trusting, gets none, and its buttons open the app.
+  private async ticketsOf({ buttons, data = {}, expireAt }: PushPayload, tokenOwners: Map<string, PushTokenOwner>) {
+    const tickets = new Map<string, string>();
+    if (!buttons || !this.answerHandlers.has(buttons)) return tickets;
+    const pushId = crypto.randomUUID();
+    await Promise.all(
+      [...tokenOwners].map(async ([token, { ownerId, sessionId, draws }]) => {
+        if (!sessionId || !draws?.includes("answers") || !draws.includes(`buttons:${buttons}`)) return;
+        const claims = { pushId, userId: ownerId, sessionId, buttons, data };
+        const ticket = await PushAnswerTicket.sign(claims, this.jwtSecret, expireAt);
+        if (ticket) tickets.set(token, ticket);
+      }),
+    );
+    return tickets;
   }
 
   /**
@@ -80,7 +160,8 @@ export class NotificationService extends serve(db.notification, ({ service, plug
     for (const { id, notiInfo } of notiInfos) {
       if (!NotificationService.accepts(notiInfo, payload.level, now)) continue;
       outcome.targetUserIds.push(id);
-      for (const { token, provider } of notiInfo?.deviceTokens ?? []) tokenOwners.set(token, { ownerId: id, provider });
+      for (const { token, provider, platform, draws, sessionId } of notiInfo?.deviceTokens ?? [])
+        tokenOwners.set(token, { ownerId: id, provider, platform, draws, sessionId });
     }
     outcome.tokenNum = tokenOwners.size;
     if (!tokenOwners.size) return outcome;
@@ -96,14 +177,20 @@ export class NotificationService extends serve(db.notification, ({ service, plug
       conversationTitle: payload.conversationTitle,
       expireAt: payload.expireAt,
       sender: payload.sender,
+      buttons: payload.buttons,
+      data: payload.data,
     };
     const badgeOf = payload.badge === undefined ? await this.countBadges(tokenOwners) : new Map<string, number>();
+    const tickets = await this.ticketsOf(payload, tokenOwners);
     const targetsByBadge = new Map<number | undefined, PushTarget[]>();
     const desktops: DesktopTarget[] = [];
-    for (const [token, { ownerId, provider }] of tokenOwners) {
+    for (const [token, { ownerId, provider, platform, draws }] of tokenOwners) {
       const badge = payload.badge ?? (NotificationService.isBadged(provider) ? badgeOf.get(ownerId) : undefined);
       if (provider === "akan") desktops.push({ userId: ownerId, token, badge });
-      else targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), { token, provider }]);
+      else {
+        const target = { token, provider, platform, draws, ticket: tickets.get(token) };
+        targetsByBadge.set(badge, [...(targetsByBadge.get(badge) ?? []), target]);
+      }
     }
     const [desktopNum, results] = await Promise.all([
       desktops.length ? this.desktopPushService.send(desktops, message) : 0,

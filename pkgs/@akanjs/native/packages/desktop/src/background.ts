@@ -20,6 +20,8 @@ export interface DesktopBackground {
   readonly schedule: Readonly<Record<string, DesktopScheduleEntry>>;
   handles(kind: string): boolean;
   run(work: DesktopBackgroundWork): Promise<DesktopBackgroundOutcome>;
+  /** Whether it opened this window, on its way out too. */
+  opened(window: number): Promise<boolean>;
 }
 
 let background: DesktopBackground | null = null;
@@ -30,4 +32,8 @@ export function setDesktopBackground(next: DesktopBackground | null): void {
 
 export function desktopBackgroundFor(kind: string): DesktopBackground | null {
   return background?.handles(kind) ? background : null;
+}
+
+export async function isBackgroundPage(window: number): Promise<boolean> {
+  return (await background?.opened(window)) ?? false;
 }

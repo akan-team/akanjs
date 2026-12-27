@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as fileSpec from "@libs/shared/lib/file/file.signal.spec";
 import { photoTakenAt } from "@libs/util/srvkit/photoPlace.spec";
-import { dayjs } from "akanjs/base";
+import { dayjs, getServerOrigin } from "akanjs/base";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { McpDocument, type SerializedSignal } from "akanjs/signal";
 import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
@@ -211,6 +211,23 @@ describe("File Signal", () => {
       expect(photo.placeIn((await storedOf(key.fileId)).bytes)).toEqual([]);
     });
 
+    it("gives no hint of its parts with its address, also while they still lie there", async () => {
+      const { storageApi } = getLiveService<FileService>("file");
+      const { bytes } = photoTakenAt({ order: "II", latitude: [37, 30, 44], longitude: [127, 2, 5] });
+      const upload = new File([bytes], "a.jpg", { type: "image/jpeg" });
+      Object.defineProperty(storageApi, "deleteDataByPath", { configurable: true, value: async () => false });
+      const key = await startOf(adminAgent, upload);
+      await fileSpec.postFilePart(key, upload, 0);
+      const { file } = await storedOf(key.fileId);
+      Reflect.deleteProperty(storageApi, "deleteDataByPath");
+      const [left = ""] = await partsLeft();
+      expect(left).toStartWith("fileParts/");
+      expect(left).not.toContain(key.fileId);
+      const guess = `${storageApi.urlPrefix}/fileParts/${file.url.split("/").at(-1)}.0`;
+      expect((await fetch(new URL(guess, getServerOrigin()))).status).toBe(404);
+      await storageApi.deleteDataByPath(left);
+    });
+
     it("takes no part of another size, no index past the end and no foreign key", async () => {
       const key = await startOf(adminAgent);
       const [part, , last] = fileSpec.partsOf(film, key) as [Blob, Blob, Blob];
@@ -299,6 +316,8 @@ describe("File Signal", () => {
     afterEach(() => {
       Reflect.deleteProperty(service.storageApi, "uploadDataFromStream");
       Reflect.deleteProperty(service.storageApi, "listObjects");
+      Reflect.deleteProperty(service.storageApi, "uploadDataFromReadableStream");
+      Reflect.deleteProperty(service.fileModel, "listLapsedParts");
     });
     const onStream = (join: (upload: () => Promise<void>, request: StreamRequest) => Promise<unknown>) => {
       const upload = service.storageApi.uploadDataFromStream.bind(service.storageApi);
@@ -352,6 +371,37 @@ describe("File Signal", () => {
       gate.resolve();
       for (const { id } of [first, second])
         expect((await fileSpec.waitUploadedFile(id, adminAgent.fetch)).status).toBe("active");
+    });
+
+    it("keeps a file whose last part was answered for after the cleaning had listed it", async () => {
+      const gate = Promise.withResolvers<void>();
+      onStream(async (upload) => {
+        await gate.promise;
+        await upload();
+      });
+      const { id, send } = await start("video/mp4");
+      const lapsed = await rowOf(id);
+      expect(await send()).toBe(200);
+      Object.defineProperty(service.fileModel, "listLapsedParts", { configurable: true, value: async () => [lapsed] });
+      await service.failStaleUploads();
+      gate.resolve();
+      expect((await fileSpec.waitUploadedFile(id, adminAgent.fetch)).status).toBe("active");
+    });
+
+    it("says no to a last part whose file was given up on its way, and leaves nothing of it in storage", async () => {
+      const store = service.storageApi.uploadDataFromReadableStream.bind(service.storageApi);
+      const { id, send } = await start("video/mp4");
+      Object.defineProperty(service.storageApi, "uploadDataFromReadableStream", {
+        configurable: true,
+        value: async (request: Parameters<typeof store>[0]) => {
+          await service.fileModel.File.updateOne({ id }, { partsUntil: dayjs().subtract(1, "second") });
+          await service.failStaleUploads();
+          return await store(request);
+        },
+      });
+      expect(await send()).toBe(401);
+      expect((await rowOf(id)).status).toBe("failed");
+      expect(await service.storageApi.listObjects("fileParts/")).toEqual([]);
     });
 
     it("tries a file that storage refuses five times, each later than the last, and gives it up", async () => {

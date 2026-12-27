@@ -14,7 +14,7 @@ export interface WaitingNavigation {
   kind: "push" | "replace";
   href: string;
   options?: RouteOptions;
-  isPressed: boolean;
+  press: object | null;
 }
 
 export const useCsrRefs = () => {

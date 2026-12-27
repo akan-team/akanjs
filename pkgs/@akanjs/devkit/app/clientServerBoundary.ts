@@ -37,6 +37,7 @@ export class ClientServerBoundary {
       relativePath.endsWith(".tsx") ||
       relativePath.endsWith(".store.ts") ||
       relativePath.endsWith(".constant.ts") ||
+      relativePath === "background.ts" ||
       /(?:^|\/)(?:ui|webkit|page|common)\//.test(relativePath)
     );
   }
