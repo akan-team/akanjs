@@ -1340,6 +1340,15 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     );
     assert(
       isAkanNativeError(
+        await rejects(ln.schedule({ notifications: [{ id: 1, title: "x", sound: "ding.wav" }] })),
+        "INVALID_ARGS",
+      ),
+      "a sound with its ending",
+    );
+    assert(ln.isSupported("image"), "no pictures");
+    assert(ln.isSupported("sound") === (platform !== "windows"), "sounds");
+    assert(
+      isAkanNativeError(
         await rejects(
           ln.schedule({ notifications: [{ id: 1, title: "x", every: "day", at: Date.now() + 2 * 86_400_000 }] }),
         ),
@@ -1360,9 +1369,10 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
       { id: "mute", title: "Mute" },
     ];
+    const look = { group: "selftest", imageUrl: "/icon.png", sound: "ding" };
     const request = {
       notifications: [
-        { id, title: "akan-native selftest", at, data: { selftest: [1, null] }, buttons, group: "selftest" },
+        { id, title: "akan-native selftest", at, data: { selftest: [1, null] }, buttons, ...look },
         { id: id + 1, title: "akan-native selftest repeat", every: "week" as const, buttons },
       ],
     };
@@ -1403,7 +1413,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       };
       await ln.schedule({
         notifications: [
-          { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 }, buttons, group: "selftest" },
+          { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 }, buttons, ...look },
           { id: id + 3, title: "akan-native selftest", body: "shown after 1.5 s", at: Date.now() + 1500 },
         ],
       });
