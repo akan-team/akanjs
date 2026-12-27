@@ -260,7 +260,7 @@ final class BluetoothSession: NSObject, BluetoothLinkDriver, @preconcurrency CBP
     }
 
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
-        guard link.connected else { return }
+        guard link.hasServices else { return }
         drop()
         link.changed()
     }

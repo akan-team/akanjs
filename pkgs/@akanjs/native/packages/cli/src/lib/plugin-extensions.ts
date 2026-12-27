@@ -79,9 +79,17 @@ export const pluginExtensions = (
 const pointOf = ({ infoPlist: { NSExtension: extension } }: IosExtension) =>
   (extension as Record<string, PlistValue> | undefined)?.NSExtensionPointIdentifier;
 
-/** The same list; two that would take each other's bundle or App ID, or of which iOS runs only one, stop the build. */
-export function withoutClashes(extensions: IosExtension[]): IosExtension[] {
-  const problems = extensions.flatMap((extension, index) =>
+/**
+ * The same list; two that would take each other's bundle or App ID, or of which iOS runs only one, stop the build. So
+ * does one with the bundle id of the debug app.
+ */
+export function withoutClashes(extensions: IosExtension[], app: { id: string; debugSuffix?: string }): IosExtension[] {
+  const debugApps = extensions.flatMap(({ suffix, summary }) =>
+    `.${suffix}`.toLowerCase() === app.debugSuffix?.toLowerCase()
+      ? `the suffix ${suffix} makes ${app.id}.${suffix}, the id of the debug app: change the extension's suffix, or ios.debugAppIdSuffix (${summary})`
+      : [],
+  );
+  const pairs = extensions.flatMap((extension, index) =>
     extensions.slice(0, index).flatMap((other) => {
       const same = (["name", "suffix", "id"] as const).find(
         (key) => extension[key].toLowerCase() === other[key].toLowerCase(),
@@ -94,6 +102,7 @@ export function withoutClashes(extensions: IosExtension[]): IosExtension[] {
         : [];
     }),
   );
+  const problems = [...debugApps, ...pairs];
   if (problems.length) throw new CliError(`the app's iOS extensions clash:\n  - ${problems.join("\n  - ")}`);
   return extensions;
 }

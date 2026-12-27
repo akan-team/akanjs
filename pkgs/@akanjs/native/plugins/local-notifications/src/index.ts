@@ -57,11 +57,12 @@ export interface NotificationRequest {
   channelId?: string;
   /**
    * Up to three buttons. One opens the app and arrives as "action" with its id. Browsers show none, and Linux where the
-   * desktop's notification server has none. On Windows a notification with buttons holds about 1 KB of `data`.
+   * desktop's notification server has none.
    */
   buttons?: NotificationButtons;
   /** Kept together with the others of this group, pushes too, on phones and macOS. */
   group?: string;
+  /** Windows takes about 2 KB, or 500 bytes with buttons. More is INVALID_ARGS there. */
   data?: NotificationData;
 }
 

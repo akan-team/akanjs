@@ -259,17 +259,16 @@ fn heard(args: &IInspectable) -> windows::core::Result<()> {
   Ok(())
 }
 
-/// A notification's toast. A click brings `launch` back.
-pub fn content(item: &Item, launch: &str) -> windows::core::Result<XmlDocument> {
+pub fn content(item: &Item, date: f64) -> windows::core::Result<XmlDocument> {
   let doc = XmlDocument::new()?;
-  doc.LoadXml(&HSTRING::from(notify_toast::content(item, launch)))?;
+  doc.LoadXml(&HSTRING::from(notify_toast::content(item, date)))?;
   Ok(doc)
 }
 
 fn show(item: &Item) -> Result<(), String> {
   let app = registered()?;
   let toast = (|| -> windows::core::Result<ToastNotification> {
-    let toast = ToastNotification::CreateToastNotification(&content(item, &item.json(Some(schedule::now_ms())))?)?;
+    let toast = ToastNotification::CreateToastNotification(&content(item, schedule::now_ms())?)?;
     toast.SetTag(&HSTRING::from(item.id.as_str()))?;
     toast.SetGroup(&HSTRING::from(GROUP))?;
     // A click on the toast (or on it in Action Center) while the app runs; on a thread-pool thread. The COM class

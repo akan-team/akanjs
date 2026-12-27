@@ -11,6 +11,8 @@ export interface TransferRecord extends TransferPlan {
   id: string;
   created: number;
   scope?: CallScope;
+  /** With the server the app carries, which may answer at another port in the next run of the app. */
+  own?: boolean;
   state: TransferState;
   bytes: number;
   total: number | null;
@@ -80,6 +82,17 @@ export class DesktopRecords {
     const file = join(this.#dir, `${record.id}.json`);
     writeFileSync(`${file}.new`, JSON.stringify(record), { mode: 0o600 });
     renameSync(`${file}.new`, file);
+  }
+
+  /** The app's own server answers at `origin` now. */
+  move(record: TransferRecord, origin: string): void {
+    const before = new URL(record.url).origin;
+    record.url = origin + record.url.slice(before.length);
+    if (record.scope?.allow)
+      record.scope.allow = record.scope.allow.map((entry) =>
+        entry.url === before ? { ...entry, url: origin } : entry,
+      );
+    this.save(record);
   }
 
   /** The bytes of a download so far, or the body of an upload that is a form. */

@@ -446,7 +446,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 버튼(#1509 8단계): `buttons`는 푸시 묶음과 같은 모양의 배열(1~3개)이고, 제목은 페이지가 자기 언어로 고른 뒤 보낸다. 어느 버튼이든 앱을 연다. `action`은 푸시와 같은 자리에 `actionId`(본문은 `"tap"`), `text`, `message`를 갖고, 전부터 있던 `id`·`title`·`body`·`data`도 그대로다.
     - iOS·macOS: 카테고리 이름이 `akan.local.` + 버튼 JSON이라, 앞선 실행의 알림도 자기 버튼을 말한다. 시스템은 카테고리 목록을 통째로만 받으므로 iOS에서는 push와 함께 `AkanNativeNoticeButtons.change`로 차례대로 바꾼다. 기다리거나 보이는 알림이 쓰지 않는 것은 뺀다.
     - Android: 본문과 버튼이 같은 일회용 토큰을 쓰므로 하나만 전해진다. 입력을 받는 인텐트만 바뀔 수 있고(`FLAG_MUTABLE`) 자기 액티비티를 가리킨다. 답한 알림은 트레이에 남으므로 다시 올린 뒤 지운다(`AkanNativeNotices.end`).
-    - Windows: 버튼의 `arguments`에 알림 전체가 들어간다(토스트가 이미 사라졌을 수 있다). XML이 5,000바이트를 넘으면 `INVALID_ARGS`다(`notify_toast.rs`).
+    - Windows: 버튼의 `arguments`에 알림 전체가 들어간다(토스트가 이미 사라졌을 수 있다).
     - Linux: 서버의 `GetCapabilities`에 `actions`가 있을 때만 단다. 규격에 입력란이 없어 `text`는 오지 않는다.
   - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다.
   - 매일·매주 반복은 기기의 현지 시각을 지킨다: 웹·Android·Windows·Linux는 첫 시각의 현지 시각(`clock`)을 함께 저장하고, 시간대나 시계가 바뀌면 다음 시각을 다시 잡는다(`src/schedule.ts` `Series`, `ReminderSeries.kt`, `notify_schedule.rs`; 공용 벡터 `test/vectors/series.json`). iOS·macOS는 calendar trigger가 그렇게 한다.
@@ -458,9 +458,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 답을 기다리는 동안의 두 번째 `requestAuthorization`은 `UNErrorDomain` 1로 바로 실패한다. 그래서 플러그인은 열린 프롬프트를 `prompt`로 답하고, 요청들이 그 답 하나를 함께 기다린다.
     - `/private/tmp`(ad-hoc·Developer ID 서명 모두)와 `$TMPDIR`(ad-hoc) 아래의 앱은 상태가 0이고, 요청은 같은 오류로 실패한다(`usernoted`: "Failed to find or validate client").
   - Windows의 클릭: 앱마다 정해진 COM 클래스(`msix.ts` `toastActivator`, `win/toast_activator.rs`)로 온다. 앱이 꺼져 있으면 Windows가 `-ToastActivated -Embedding`으로 앱을 띄워 부른다. .msix는 매니페스트에, 그 밖의 설치는 앱이 켜질 때마다 `HKCU\Software\Classes`에 적는다: `CLSID\{…}\LocalServer32`(실행 파일)와 `AppUserModelId\<id>`의 `CustomActivator`. 클래스를 등록하지 못하면(관리자 권한으로 켠 앱: Windows가 사용자별 COM 클래스를 보지 않는다) 전처럼 앱이 켜져 있을 때만 토스트의 `Activated`로 온다. 둘을 함께 쓰면 페이지가 같은 클릭을 두 번 받는다. 클래스가 받는 글은 눌린 자리의 `launch`(버튼이 생기면 그 `arguments`) 그대로다.
-  - Windows의 예약(`win/notify_keep.rs`, `notify_kept.rs`): 켜져 있는 앱이 자기 알림을 직접 띄우고(이벤트와 오류가 전과 같다), Windows는 2초 뒤로 잡은 사본(`ScheduledToastNotification`)을 갖는다. 앱은 띄우기 직전에 사본을 거둔다. 거둘 사본이 없으면 Windows가 먼저 띄운 것이다. 반복은 다음 32번의 사본을 두고 앱이 켜질 때마다 채운다(Windows의 반복은 다시 알림뿐이다). 앱 하나에 4096개까지라 이른 순서로 4000개만 맡긴다. Windows가 거절한 알림(너무 긴 글 등)은 그것만 빠진다. 취소·교체·다시 켤 때마다 사본을 대기 목록에 맞춘다. 패키지 없는 앱은 토스트를 한 번 띄운 뒤에야 예약할 수 있어, 보이지 않는 토스트를 하나 띄우고 지운다.
+  - Windows는 토스트를 스스로 다시 쓴 모양(`XmlDocument.GetXml()`)의 UTF-8 바이트로 세어 5,119바이트까지만 받는다(Windows 11과 Windows Server 2025에서 측정, 오류 0x803E0115와 0x8007007A). 속성의 `"`는 `&quot;`로 여섯 바이트다. 그래서 토스트를 처음부터 그 모양으로 쓴다. 토스트에는 보이는 글과 클릭이 돌려줄 글이 함께 들어간다. 5,000바이트를 넘으면 본문을, 그래도 넘으면 제목을 글자 단위로 자르고 `…`를 붙인다(`notify_toast.rs` `content`). 그때는 `action`과 `getDelivered`의 글도 잘린 글이고, `received`는 온전하다. `data`는 자르지 않는다. 글이 들어갈 자리가 없으면 `schedule`이 `INVALID_ARGS`로 끝난다.
+  - Windows의 예약(`win/notify_keep.rs`, `notify_kept.rs`): 켜져 있는 앱이 자기 알림을 직접 띄우고(이벤트와 오류가 전과 같다), Windows는 2초 뒤로 잡은 사본(`ScheduledToastNotification`)을 갖는다. 앱은 띄우기 직전에 사본을 거둔다. 거둘 사본이 없으면 Windows가 먼저 띄운 것이다. 반복은 다음 32번의 사본을 두고 앱이 켜질 때마다 채운다(Windows의 반복은 다시 알림뿐이다). 앱 하나에 4096개까지라 이른 순서로 4000개만 맡긴다. Windows가 거절한 알림은 그것만 빠진다. 취소·교체·다시 켤 때마다 사본을 대기 목록에 맞춘다. 패키지 없는 앱은 토스트를 한 번 띄운 뒤에야 예약할 수 있어, 보이지 않는 토스트를 하나 띄우고 지운다.
   - Windows는 예약 시각에서 5분이 지나면 띄우지 않고 버리며, 버렸다고 알려 주지 않는다. 그래서 로그인한 때(`WTSINFO.LogonTime`)나 마지막 절전에서 깬 때가 그 5분 뒤이고 알림 센터에도 없으면 버려진 것으로 보고 다음 실행 때 늦게 띄운다. 그 뒤에 한 번 더 절전한 PC에서는 알 수 없어 띄우지 않는다.
-  - Windows의 제거: 설치 프로그램으로 설치한 앱은 제거 프로그램이 예약과 알림 센터를 비우고(`forget-notifications.ps1`) 위의 키를 지운다. .msix는 Windows가 지운다. 앱 폴더만 옮겨 쓰는 경우에는 제거 프로그램이 없어서, 폴더를 지워도 맡긴 사본이 남아 때가 되면 뜬다(반복은 32번까지).
+  - Windows의 제거: 설치 프로그램으로 설치한 앱은 제거 프로그램이 예약과 알림 센터를 비우고(`forget-notifications.ps1`) 위의 키를 지운다. .msix는 Windows가 지운다. 이 플러그인을 뺀 새 버전은 처음 켜질 때 남은 예약을 거둔다(`packages/desktop/src/notifications.ts` `forgetReminders`). 앱 폴더만 옮겨 쓰는 경우에는 제거 프로그램이 없어서, 폴더를 지워도 맡긴 사본이 남아 때가 되면 뜬다(반복은 32번까지).
 - **push** (akanjs 준비 O6-2, 2026-09-27)
   - iOS는 APNs를 직접 쓴다(Firebase SDK 없음).
     - `register()`는 `registerForRemoteNotifications`를 부르고, 앱 delegate가 결과를 셸의 `AkanNativeRemoteNotifications`에 넘긴다. 토큰은 소문자 hex(`%02x`)이고 `provider: "apns"`다. 나중에 토큰이 바뀌면 `token` 이벤트.

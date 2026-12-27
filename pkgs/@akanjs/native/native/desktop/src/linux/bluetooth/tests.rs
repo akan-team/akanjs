@@ -32,6 +32,7 @@ thread_local! {
   static SAID: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
   static BUS_OF_SHELL: RefCell<Option<gio::DBusConnection>> = const { RefCell::new(None) };
   static SCRIPT: RefCell<Script> = RefCell::default();
+  static HAS_RADIO: Cell<bool> = const { Cell::new(true) };
 }
 
 pub(super) mod system {
@@ -46,6 +47,10 @@ pub(super) mod system {
 
   pub fn bus_ends_the_app() -> bool {
     BUS_OF_SHELL.with_borrow(|bus| bus.as_ref().is_some_and(gio::DBusConnection::exits_on_close))
+  }
+
+  pub fn has_radio() -> bool {
+    HAS_RADIO.get()
   }
 
   pub fn push_event(json: &str) {
@@ -67,11 +72,11 @@ fn long(uuid: &str) -> String {
   format!("0000{uuid}-0000-1000-8000-00805f9b34fb")
 }
 
-fn config(denied: bool) -> String {
+fn config(denied: bool, services: &str) -> String {
   let deny = if denied { r#"<deny send_destination="org.bluez"/>"# } else { "" };
   format!(
     r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth>
+<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth><servicedir>{services}</servicedir>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/>{deny}</policy></busconfig>"#
   )
 }
@@ -83,7 +88,8 @@ fn connection(address: &str) -> gio::DBusConnection {
 
 struct Bus {
   daemon: Child,
-  file: std::path::PathBuf,
+  /// Its configuration, and the programs it may start.
+  folder: std::path::PathBuf,
   context: glib::MainContext,
   bluez: gio::DBusConnection,
   owner: Option<gio::OwnerId>,
@@ -95,19 +101,21 @@ impl Drop for Bus {
     RADIO.set(None);
     BUS_OF_SHELL.set(None);
     SCRIPT.set(Script::default());
+    HAS_RADIO.set(true);
     let _ = self.daemon.kill();
     let _ = self.daemon.wait();
-    let _ = std::fs::remove_file(&self.file);
+    let _ = std::fs::remove_dir_all(&self.folder);
   }
 }
 
 /// Runs a test with a bus, and BlueZ on it where `runs`.
 fn with_bus(denied: bool, runs: bool, test: impl FnOnce(&mut Bus)) {
   static NEXT: AtomicU32 = AtomicU32::new(0);
-  let file = std::env::temp_dir().join(format!("akan-native-bluez-{}-{}.conf", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-  std::fs::write(&file, config(denied)).unwrap();
+  let folder = std::env::temp_dir().join(format!("akan-native-bluez-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+  std::fs::create_dir(&folder).unwrap();
+  std::fs::write(folder.join("bus.conf"), config(denied, &folder.display().to_string())).unwrap();
   let mut daemon = Command::new("dbus-daemon")
-    .arg(format!("--config-file={}", file.display()))
+    .arg(format!("--config-file={}", folder.join("bus.conf").display()))
     .args(["--nofork", "--print-address=1"])
     .stdout(Stdio::piped())
     .stderr(Stdio::null())
@@ -120,7 +128,7 @@ fn with_bus(denied: bool, runs: bool, test: impl FnOnce(&mut Bus)) {
   own
     .with_thread_default(move || {
       BUS_OF_SHELL.set(Some(connection(address.trim())));
-      let mut bus = Bus { daemon, file, context, bluez: connection(address.trim()), owner: None, calls: Cell::new(0) };
+      let mut bus = Bus { daemon, folder, context, bluez: connection(address.trim()), owner: None, calls: Cell::new(0) };
       if runs {
         bus.start();
       }
@@ -334,6 +342,14 @@ impl Bus {
     self.rest();
   }
 
+  /// The oldest call that was held fails, and no other of its kind is held.
+  fn refuses_the_held(&self, name: &str, text: &str) {
+    let (method, invocation) = SCRIPT.with_borrow_mut(|script| script.held.remove(0));
+    SCRIPT.with_borrow_mut(|script| script.holds.remove(method.as_str()));
+    invocation.return_dbus_error(name, text);
+    self.rest();
+  }
+
   fn refuses(&self, method: &'static str, name: &'static str, text: &'static str) {
     SCRIPT.with_borrow_mut(|script| script.refuses.insert(method, (name, text)));
   }
@@ -366,6 +382,27 @@ fn without_bluez_the_computer_has_no_bluetooth_until_it_comes() {
     assert_eq!(bus.said(), [r#"{"event":"state","authorization":3,"state":5}"#]);
     assert_eq!(last(bus.op("state", "")), STATE_ON);
   });
+}
+
+/// The bus waits 25 seconds for a BlueZ that systemd does not start.
+#[test]
+fn a_bluez_that_is_there_and_does_not_start_is_no_bluetooth() {
+  with_bus(false, false, |bus| {
+    std::fs::write(bus.folder.join("org.bluez.service"), "[D-BUS Service]\nName=org.bluez\nExec=/bin/sleep 30\n").unwrap();
+    HAS_RADIO.set(false);
+    assert_eq!(last(bus.op("open", "")), STATE_NONE);
+    HAS_RADIO.set(true);
+    assert_eq!(bus.op("state", ""), Vec::<String>::new());
+    assert_eq!(last(bus.waits()), STATE_NONE);
+  });
+}
+
+#[test]
+fn a_bluez_that_systemd_does_not_have_or_may_not_start_is_missing() {
+  for name in ["org.freedesktop.systemd1.NoSuchUnit", "org.freedesktop.systemd1.UnitMasked", "org.freedesktop.DBus.Error.Spawn.ExecFailed"] {
+    assert!(is_missing(name));
+  }
+  assert!(!is_missing("org.freedesktop.DBus.Error.NoReply"));
 }
 
 #[test]
@@ -470,6 +507,32 @@ fn a_scan_that_bluez_refuses_says_why_and_is_not_tried_again() {
   });
 }
 
+/// BlueZ 5.72 answers only the last of two programs that start at once, and looks for both.
+#[test]
+fn a_start_without_an_answer_does_not_end_all_scans() {
+  world(|bus| {
+    bus.op("open", "");
+    bus.holds("StartDiscovery");
+    assert_eq!(bus.op("scan", &format!(r#""services":["{}"]"#, long("180d"))), Vec::<String>::new());
+    assert_eq!(bus.waits(), ["2 null"]);
+    assert_eq!(bus.op("scan", r#""services":[]"#), ["3 null"]);
+    bus.op("still", "");
+    assert_eq!(bus.asked(), ["filter [180d]", "StartDiscovery", "filter []", "StopDiscovery"]);
+  });
+}
+
+#[test]
+fn a_scan_that_another_adapter_refuses_is_told() {
+  world(|bus| {
+    bus.op("open", "");
+    bus.op("scan", r#""services":[]"#);
+    bus.know(&[("/org/bluez/hci1".into(), adapter(true))]);
+    bus.refuses("StartDiscovery", "org.bluez.Error.Failed", "No discovery started");
+    bus.set(HCI0, ADAPTER, &[("Powered", false.to_variant())]);
+    assert_eq!(bus.said(), [r#"{"event":"scanError","code":"INTERNAL","message":"BlueZ does not look for devices: No discovery started"}"#]);
+  });
+}
+
 #[test]
 fn a_connection_from_its_services_to_its_values() {
   world(|bus| {
@@ -551,6 +614,31 @@ fn a_device_that_bluez_drops_is_lost() {
     bus.connected();
     bus.drop_object(STRAP);
     assert_eq!(bus.said(), [format!(r#"{{"event":"lost","id":"{ID}","code":"NOT_FOUND","message":"the connection was lost"}}"#)]);
+  });
+}
+
+/// The person removes the device in the settings: BlueZ frees its Connect without an answer.
+#[test]
+fn a_device_that_bluez_forgets_while_it_connects_is_out_of_reach() {
+  world(|bus| {
+    bus.op("open", "");
+    bus.holds("Connect");
+    bus.strap("connect", "", "");
+    bus.drop_object(STRAP);
+    assert_eq!(bus.said(), [format!("2 {OUT_OF_REACH}")]);
+    assert_eq!(bus.asked(), ["Connect"]);
+  });
+}
+
+#[test]
+fn a_device_that_bluez_forgets_as_its_connection_ends_is_looked_for() {
+  world(|bus| {
+    bus.connected();
+    bus.holds("Disconnect");
+    bus.strap("cancel", "", "");
+    bus.strap("connect", "", "");
+    bus.drop_object(STRAP);
+    assert_eq!(bus.asked(), ["Disconnect", "filter []", "StartDiscovery"]);
   });
 }
 
@@ -653,6 +741,37 @@ fn other_services_are_told_once_and_end_what_waits() {
     bus.asked();
     assert_eq!(last(bus.strap("notify", "2a37", r#","on":true"#)), "null");
     assert_eq!(bus.asked(), ["StartNotify char0011"]);
+  });
+}
+
+#[test]
+fn a_subscription_that_other_services_cut_off_is_asked_for_again() {
+  world(|bus| {
+    bus.connected();
+    bus.holds("ReadValue");
+    bus.strap("read", "2a39", "");
+    bus.strap("notify", "2a37", r#","on":true"#);
+    bus.drop_object(POINT);
+    assert_eq!(bus.waits(), [format!(r#"{{"event":"changed","id":"{ID}"}}"#)]);
+    assert_eq!(bus.strap("discover", "", "")[..2], [format!("4 {LOST}"), format!("5 {LOST}")]);
+    bus.asked();
+    assert_eq!(bus.strap("notify", "2a37", r#","on":true"#), ["7 null"]);
+    assert_eq!(bus.asked(), ["StartNotify char000b"]);
+  });
+}
+
+#[test]
+fn a_subscription_outlives_the_failure_of_the_one_before() {
+  world(|bus| {
+    bus.connected();
+    bus.holds("StartNotify");
+    for on in ["true", "false", "true"] {
+      bus.strap("notify", "2a37", &format!(r#","on":{on}"#));
+    }
+    bus.refuses_the_held("org.bluez.Error.Failed", "Operation failed with ATT error: 0x0e");
+    assert_eq!(bus.said(), ["4 INTERNAL: Operation failed with ATT error: 0x0e", "5 null", "6 null"]);
+    bus.sends(MEASUREMENT, &[0, 72]);
+    assert_eq!(bus.said().len(), 1);
   });
 }
 
