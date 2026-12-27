@@ -295,14 +295,15 @@ describe("CsrRouteTable as the window resizes", () => {
       getComputedStyle: () => ({ top: "0px", bottom: `${gestureBar}px`, getPropertyValue: () => "" }),
     });
     const originalObserver = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class {
+    class FakeResizeObserver {
       constructor(tell: () => void) {
         tellSafeArea = tell;
       }
       observe() {}
       unobserve() {}
       disconnect() {}
-    };
+    }
+    Object.assign(globalThis, { ResizeObserver: FakeResizeObserver });
     try {
       const table = await CsrRouteTable.boot(
         {
