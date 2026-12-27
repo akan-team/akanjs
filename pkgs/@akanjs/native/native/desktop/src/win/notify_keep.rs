@@ -46,7 +46,7 @@ fn scheduled(item: &Item, due: f64) -> windows::core::Result<(ScheduledToastNoti
   let at = due + LATER;
   let mut shown = item.clone();
   shown.due = due;
-  let toast = ScheduledToastNotification::CreateScheduledToastNotification(&content(item, &shown.json(Some(at)))?, DateTime { UniversalTime: ticks(at) })?;
+  let toast = ScheduledToastNotification::CreateScheduledToastNotification(&content(&shown, at)?, DateTime { UniversalTime: ticks(at) })?;
   toast.SetTag(&HSTRING::from(item.id.as_str()))?;
   toast.SetGroup(&HSTRING::from(GROUP))?;
   Ok((toast, Copy { id: item.id.clone(), at }))

@@ -143,6 +143,7 @@ interface DesktopServerStatus {
     readonly ready: Promise<boolean>;
     readonly state: DesktopServerState;
     readonly url: null | string;
+    readonly startedAt: Promise<null | string>;
     onState(listener: (state: DesktopServerState) => void): () => void;
     readonly session: string;
     resume(session: string | undefined): void;

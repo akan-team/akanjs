@@ -164,7 +164,7 @@ const openAgain = ({ cancelPendingNavigation, runForwardNavigation }: CsrNavigat
 };
 
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
-  const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
+  const { pendingNavigation, pageContentRef, onBack, latestRouter } = refs;
   const { getCurrentLocation, getPrevLocation, getScrollTop, history, location, findPage, setHistoryBack } = nav;
   const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
   const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;

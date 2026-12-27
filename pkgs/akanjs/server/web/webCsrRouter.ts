@@ -10,6 +10,7 @@ import { SessionRefresh } from "../sessionRefresh";
 import { ArtifactRouting } from "./artifactRouting";
 import { CsrHeadWriter } from "./csrHead";
 import { FileNamePath } from "./fileNamePath";
+import type { SharedClientFiles } from "./sharedClientFiles";
 import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
@@ -64,7 +65,10 @@ export class WebCsrRouter {
     return new WebCsrRouter(context, artifactDir, csrDir, WebArtifact.publicDir(appDir));
   }
 
-  routes({ storedFiles = null }: { storedFiles?: StoredFiles | null } = {}): HttpRoutes {
+  routes({
+    storedFiles = null,
+    sharedFiles = null,
+  }: { storedFiles?: StoredFiles | null; sharedFiles?: SharedClientFiles | null } = {}): HttpRoutes {
     const context = this.#context;
     const csr = new WebCsrSurface(context, { devShell: null, builderRpc: () => null });
     const parts = new WebSurfaceParts(context, {
@@ -73,6 +77,7 @@ export class WebCsrRouter {
       csrDir: this.#csrDir,
       publicDir: this.#publicDir,
       storedFiles,
+      sharedFiles,
     });
     const { siteFiles } = parts;
     return {

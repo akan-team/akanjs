@@ -17,6 +17,9 @@ export class Balancer {
   /** Once a path is answered, the rest goes to this side: the server that answered is taken away. */
   after: { path: RegExp; to: SideName } | null = null;
 
+  /** Which server the next request for a path goes to, wherever the others go. */
+  next: { path: RegExp; to: SideName } | null = null;
+
   constructor(sides: Record<SideName, Side>) {
     this.#sides = sides;
     this.#server = Bun.serve<Bridge>({
@@ -54,14 +57,19 @@ export class Balancer {
     return `http://127.0.0.1:${this.#server.port}`;
   }
 
-  #pick() {
+  #pick(pathname: string) {
+    if (this.next?.path.test(pathname)) {
+      const { to } = this.next;
+      this.next = null;
+      return to;
+    }
     return this.to ?? (Math.random() < 0.5 ? "old" : "new");
   }
 
   async #hand(request: Request, server: Bun.Server<Bridge>) {
-    const side = this.#pick();
-    const { origin } = this.#sides[side];
     const { pathname, search } = new URL(request.url);
+    const side = this.#pick(pathname);
+    const { origin } = this.#sides[side];
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       const headers = Object.fromEntries(
         ["host", "cookie", "origin", "user-agent"].flatMap((name) => {

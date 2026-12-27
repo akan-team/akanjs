@@ -31,6 +31,7 @@ import { ArtifactRouting } from "./artifactRouting";
 import { FileNamePath } from "./fileNamePath";
 import { HtmlResultCache } from "./htmlResultCache";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
+import type { SharedClientFiles } from "./sharedClientFiles";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
 import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
@@ -167,11 +168,15 @@ export class WebRouter {
     }
   }
 
-  async initializeRoute({ storedFiles = null }: { storedFiles?: StoredFiles | null } = {}) {
+  async initializeRoute({
+    storedFiles = null,
+    sharedFiles = null,
+  }: { storedFiles?: StoredFiles | null; sharedFiles?: SharedClientFiles | null } = {}) {
     const context = this.#context;
     if (this.#prebuilt) context.routeCache.seed(this.#prebuilt);
 
-    const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc, storedFiles });
+    const site = { artifactDir: this.#artifactDir, rsc: this.#rsc, storedFiles, sharedFiles };
+    const parts = new WebSurfaceParts(context, site);
     const { csrDir: csrOutputDir, siteFiles } = parts;
     const fileNames = new FileNamePath(context);
     const drawPage = SessionRefresh.answering((req: Request) => this.#document.render(req, new URL(req.url)));

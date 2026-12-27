@@ -6,6 +6,7 @@ import { Neighbour } from "../outage/Neighbour";
 import { Opened } from "../outage/OutageCases";
 import { Balancer } from "./Balancer";
 import { Side, type SideName } from "./Side";
+import { type BuildName, SidesWorkspace } from "./SidesWorkspace";
 
 export interface SideAnswer<T> {
   status: number;
@@ -26,6 +27,12 @@ interface Said {
   value: unknown;
 }
 
+interface SidesOver {
+  env: Record<string, string>;
+  builds: Record<SideName, BuildName>;
+  postgres: Neighbour | null;
+}
+
 /** One app built with the last release and with this tree, over the same database, queue and files. */
 export class TwoSides {
   static readonly #builds = process.env.AKAN_TWO_VERSIONS ?? "";
@@ -38,34 +45,37 @@ export class TwoSides {
   readonly #opened: Opened;
   readonly #postgres: Neighbour | null;
 
-  private constructor(folder: string, opened: Opened, env: Record<string, string>, postgres: Neighbour | null) {
+  private constructor(folder: string, opened: Opened, { env, builds, postgres }: SidesOver) {
     this.folder = folder;
     this.#opened = opened;
     this.#postgres = postgres;
-    const sideOf = (name: SideName) => new Side(name, { build: TwoSides.buildOf(name), folder, env });
+    const sideOf = (name: SideName) => new Side(name, { build: TwoSides.buildOf(builds[name]), folder, env });
     this.old = sideOf("old");
     this.new = sideOf("new");
     this.balancer = new Balancer(this);
   }
 
-  static async open(mode: "single" | "cluster") {
+  static async open(
+    mode: "single" | "cluster",
+    { builds = { old: "old", new: "new" }, env: more = {} }: Partial<Pick<SidesOver, "builds" | "env">> = {},
+  ) {
     const opened = new Opened();
     const folder = await realpath(await mkdtemp(path.join(tmpdir(), "akan-two-")));
     await opened.add(Promise.resolve({ close: async () => await rm(folder, { recursive: true, force: true }) }));
     if (mode === "single") {
-      const env = { AKAN_DATABASE_MODE: mode, AKAN_SQLITE_DIR: path.join(folder, "data") };
-      return new TwoSides(folder, opened, env, null);
+      const env = { AKAN_DATABASE_MODE: mode, AKAN_SQLITE_DIR: path.join(folder, "data"), ...more };
+      return new TwoSides(folder, opened, { env, builds, postgres: null });
     }
     const [postgres, redis] = await Promise.all([
       opened.add(Neighbour.open("postgres")),
       opened.add(Neighbour.open("redis")),
     ]);
-    const env = { AKAN_DATABASE_MODE: mode, POSTGRES_URL: postgres.url, REDIS_URI: redis.url };
-    return new TwoSides(folder, opened, env, postgres);
+    const env = { AKAN_DATABASE_MODE: mode, POSTGRES_URL: postgres.url, REDIS_URI: redis.url, ...more };
+    return new TwoSides(folder, opened, { env, builds, postgres });
   }
 
-  static buildOf(name: SideName) {
-    return path.join(TwoSides.#builds, name, "dist/apps/sides");
+  static buildOf(name: BuildName) {
+    return SidesWorkspace.buildOf(TwoSides.#builds, name);
   }
 
   /** Whether the release that runs beside this tree is younger than `version`. */
