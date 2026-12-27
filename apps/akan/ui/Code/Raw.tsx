@@ -162,7 +162,8 @@ export const Raw = ({ className, language = "typescript", code, showLineNumbers 
   const codeElement = pre?.children.find(isElement);
   const lines: LineData[] = (codeElement?.children ?? []).filter(isElement).map((line) => ({
     lineNum: Number(line.properties["data-line"]),
-    html: hastToHtml(line.children),
+    //? An empty line has no height of its own once it carries no line number.
+    html: hastToHtml(line.children) || "\n",
     className: classOf(line),
   }));
   return (
