@@ -24,6 +24,22 @@ export class CsrPageReadiness {
     if (!layers.size) CsrPageReadiness.#pages.delete(entryId);
   }
 
+  static readonly #undrawnLayouts = new Set<string>();
+
+  /** Told by a layout that keeps, under the entry it stands for, until it draws or is gone. */
+  static holdUndrawn(entryId: string): () => void {
+    CsrPageReadiness.#undrawnLayouts.add(entryId);
+    return () => {
+      CsrPageReadiness.#undrawnLayouts.delete(entryId);
+    };
+  }
+
+  /** Whether nothing draws a page ahead: the layout it is to sit in stands for another page and has not drawn itself. */
+  static isShutOut({ entryId, pathRoute }: Location) {
+    if (!CsrPageReadiness.#undrawnLayouts.size || CsrPageReadiness.#pages.has(entryId ?? "")) return false;
+    return pathRoute.renderLayouts.some(({ keep }) => keep);
+  }
+
   static isAsync(render?: RouteRender) {
     return Boolean(render?.isAsync || render?.render?.constructor.name === "AsyncFunction");
   }

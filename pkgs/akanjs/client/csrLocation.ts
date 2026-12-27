@@ -7,6 +7,8 @@ declare global {
 }
 
 const popWaitMs = 1000;
+//? Of two backs asked for at once Chrome sends two pops together; WebKit makes one back of them, and sends one.
+const secondPopWaitMs = 100;
 
 /** @internal The document's location and history, as the routers read and move them. */
 export class CsrLocation {
@@ -17,7 +19,8 @@ export class CsrLocation {
   #onPop: ((event: PopStateEvent) => void) | null = null;
   #heardWindow: object | null = null;
   #waiting: (() => void)[] = [];
-  #backAsked: object | null = null;
+  #backAsked: { entry: object } | null = null;
+  #landing: Promise<void> = Promise.resolve();
   #backSent: object | null = null;
 
   //? Chrome calls a window's own listeners in the order they were added, the capturing ones too. A shell's, which draws
@@ -123,10 +126,13 @@ export class CsrLocation {
   }
 
   replace(state: unknown, href?: string) {
-    const indexed = CsrLocation.#rewritten(CsrLocation.#indexed(state, this.entry().idx ?? 0), window.history.state);
+    const rewritten = this.entry();
+    const indexed = CsrLocation.#rewritten(CsrLocation.#indexed(state, rewritten.idx ?? 0), window.history.state);
     if (href === undefined) window.history.replaceState(indexed, "");
     else window.history.replaceState(indexed, "", this.shown(href));
-    this.observe();
+    const entry = this.observe();
+    if (this.#backAsked?.entry === rewritten) this.#backAsked.entry = entry;
+    if (this.#backSent === rewritten) this.#backSent = entry;
   }
 
   static idxOf(state: unknown) {
@@ -173,10 +179,12 @@ export class CsrLocation {
 
   /** Holds the entry on screen as left until `moving`, a shell's back, settles; `back()` holds it until the pop lands. */
   leaving(moving: unknown) {
-    const entry = this.entry();
-    this.#backAsked = entry;
+    const asked = { entry: this.entry() };
+    this.#backAsked = asked;
+    //? Asked for before the browser has made the last one, it leaves the page that one lands on.
+    if (asked.entry === this.#backSent) void this.#landing.then(() => (asked.entry = this.entry()));
     const release = () => {
-      if (this.#backAsked === entry) this.#backAsked = null;
+      if (this.#backAsked === asked) this.#backAsked = null;
     };
     void Promise.resolve(moving).then(release, release);
   }
@@ -184,7 +192,7 @@ export class CsrLocation {
   /** Whether a back has left the entry on screen and not landed yet. */
   isLeaving() {
     const entry = this.entry();
-    return entry === this.#backAsked || entry === this.#backSent;
+    return entry === this.#backAsked?.entry || entry === this.#backSent;
   }
 
   /** Settles once the back's pop has moved the address, or at once when no entry of this document is under it. */
@@ -193,20 +201,26 @@ export class CsrLocation {
     if (entry.idx !== undefined) this.#onBack?.(entry.idx - 1);
     //? With no entry of this document under it a back may move nothing and send no pop, which would hold it for good.
     const pops = entry.idx !== undefined && entry.idx > 0;
+    const isSecond = pops && entry === this.#backSent;
     if (pops) this.#backSent = entry;
-    const landed = pops ? CsrLocation.#nextPop() : Promise.resolve();
+    const landed = isSecond
+      ? this.#landing.then(() => CsrLocation.#nextPop(secondPopWaitMs))
+      : pops
+        ? CsrLocation.#nextPop()
+        : Promise.resolve();
+    this.#landing = landed;
     window.history.back();
     return landed;
   }
 
   //? The address moves at the pop, a task or more after `history.back()`; a shell that swallows the back sends none.
-  static #nextPop() {
+  static #nextPop(waitMs = popWaitMs) {
     return new Promise<void>((resolve) => {
       const land = () => {
         clearTimeout(cap);
         resolve();
       };
-      const cap = setTimeout(land, popWaitMs);
+      const cap = setTimeout(land, waitMs);
       window.addEventListener("popstate", land, { once: true });
     });
   }

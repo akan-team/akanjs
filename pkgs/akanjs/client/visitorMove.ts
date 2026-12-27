@@ -9,7 +9,8 @@ const PRESSES = new Set(["click", "submit", "pointerdown", "pointerup", "touchen
  */
 export class VisitorMove {
   static #isMade = false;
-  static #press: object | null = null;
+  /** Told of a move held back until now, `null` for a page's own, whatever is pressed as it is made. */
+  static #press: object | null | undefined;
 
   static get isMade(): boolean {
     return VisitorMove.#isMade;
@@ -25,7 +26,7 @@ export class VisitorMove {
 
   /** What tells that press from another, or `null`. An effect React runs within the event of a press has that press. */
   static get press(): object | null {
-    if (VisitorMove.#press) return VisitorMove.#press;
+    if (VisitorMove.#press !== undefined) return VisitorMove.#press;
     const event = globalThis.window?.event;
     return event?.isTrusted && PRESSES.has(event.type) ? event : null;
   }

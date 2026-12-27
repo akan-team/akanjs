@@ -48,14 +48,23 @@ const entryOf = (
   return { kind, toLocation: isKept ? kept : target };
 };
 
+const pathnameOf = (href: string) => href.split(/[?#]/)[0];
+
 //? The page on screen may be the lowest one a launch link lays: it stays as it is, and the rest goes over it.
-const approachOf = (asked: "push" | "replace", under: string[], from: Location) =>
-  under[0] === from.href ? { requested: "push" as const, under: under.slice(1) } : { requested: asked, under };
+const approachOf = (asked: "push" | "replace", under: string[], from: Location) => {
+  if (asked === "push") {
+    const at = under.findIndex((page) => pathnameOf(page) === from.pathname);
+    return { requested: asked, under: under.slice(at + 1) };
+  }
+  return under[0] === from.href ? { requested: "push" as const, under: under.slice(1) } : { requested: asked, under };
+};
+
+/** Whether `target` is the page of the same path, though the app may call another server by now. */
+export const isSamePath = (target: Location, page: Location) =>
+  target.pathname === page.pathname && target.pathRoute.path === page.pathRoute.path;
 
 export const isSamePage = (target: Location, page: Location) =>
-  target.pathname === page.pathname &&
-  target.pathRoute.path === page.pathRoute.path &&
-  !CsrServer.isElsewhere(page.entryId);
+  isSamePath(target, page) && !CsrServer.isElsewhere(page.entryId);
 
 export const landingOf = (
   { pageContentRef }: Pick<CsrRefs, "pageContentRef">,
@@ -64,7 +73,9 @@ export const landingOf = (
 ) => {
   const fromLocation = getCurrentLocation();
   const target = getLocation(href);
-  const laid = replaced.under ?? LaidUnder.ofLink(options);
+  //? A link to the page on screen, or whose page sends the visitor back to it, opens nothing, so nothing goes under.
+  const isOnScreen = (!!replaced.under || asked === "push") && isSamePage(target, fromLocation);
+  const laid = isOnScreen ? undefined : (replaced.under ?? LaidUnder.ofLink(options));
   const { requested, under } = approachOf(asked, laid ?? [], fromLocation);
   const { kind, toLocation: landing } = entryOf(requested, fromLocation, target, history.current);
   const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
