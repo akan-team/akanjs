@@ -766,6 +766,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 ### 공통: 플랫폼 자가 테스트 (NF-3)
 - 샘플 앱은 런타임 env `PUBLIC_SELFTEST=1`이면 같은 검사 11개(+macOS 1개)를 돌리고 `AKAN_NATIVE_SELFTEST {"pass":…}` 한 줄을 console에 남긴다(`examples/sample/src/selftest.ts`). 검사 항목: init.js가 번들보다 먼저 실행됨, env(PUBLIC_만 전달), preferences 왕복·INVALID_ARGS, app-state, keyboard(지원 또는 UNSUPPORTED), camera 경로·권한, `public/` 에셋 MIME, 없는 에셋 404, SPA 폴백, `/__akan_native/*` 404.
 - 켜는 방법은 플랫폼마다 같다: `AKAN_NATIVE_PUBLIC_SELFTEST=1 akan-native run <platform>`. 결과 줄은 dev 빌드의 console 포워딩(WV-3)으로 CLI 출력에 나온다.
+- 검사마다 제한 시간이 있다(`selftest-limits.ts`). 60초 안에 끝나지 않으면 무엇을 기다렸는지 적어 실패로 남기고 다음 검사로 간다. 페이지의 스레드가 멈추면 타이머도 돌지 않으므로, macOS와 Linux에서는 호스트가 75초 뒤 페이지 프로세스를 끝내고(`$host.crash`의 `after`) 다시 불러온 페이지가 그 다음 검사부터 잇는다. 보고가 끝내 오지 않으면 `akan-native test`가 그때까지 끝난 검사와 끝나지 않은 검사를 로그에서 모아 보여 준다.
 - 2026-09-25 결과: **web(Chrome) · macOS · iOS 26.5 시뮬레이터 · Android 17 에뮬레이터 모두 통과.**
 
 ### M2 (macOS)
