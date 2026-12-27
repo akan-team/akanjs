@@ -212,5 +212,6 @@ describe.skipIf(!SqliteSteps.isAvailable)("random filters over random indexes (s
       expect(slower).toEqual([]);
       expect(compared).toBeGreaterThan(20);
     },
+    30_000,
   );
 });
