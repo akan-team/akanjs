@@ -129,7 +129,7 @@ describe("a picture", () => {
     await schedule(
       ...["/gone.png", "/page", "/huge.png", "https://elsewhere.test/a.png"].map((imageUrl) => ({ imageUrl })),
     );
-    expect(sent.map(({ id }) => id)).toEqual([1, 2, 3, 4]);
+    expect(sent.map(({ id }) => Number(id)).sort()).toEqual([1, 2, 3, 4]);
     expect(sent.some((notification) => "imageUrl" in notification)).toBe(false);
     expect(warn.mock.calls.map(([line]) => String(line)).sort()).toEqual(
       [1, 2, 3, 4].map((id) => `[akan-native] local-notifications: ${id} is shown without its picture`),

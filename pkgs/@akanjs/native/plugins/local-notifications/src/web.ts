@@ -7,7 +7,7 @@ import type {
   NotificationPress,
   PermissionState,
 } from "./index.ts";
-import { checkIds, checkScheduled, type ScheduledNotification } from "./schedule.ts";
+import { type AskedNotifications, checkIds, checkScheduled, type ScheduledNotification } from "./schedule.ts";
 import { NotificationTimers, systemTimers } from "./timers.ts";
 
 // Web: the Notification API (window.Notification).
@@ -42,6 +42,15 @@ const shown = new Map<number, { notification: Notification; info: DeliveredNotif
 function api(): typeof Notification | null {
   return typeof Notification === "function" ? Notification : null;
 }
+
+/** A browser loads an address by itself, so what is left to read is a Blob. */
+export const withAddresses = ({ notifications, pictures }: AskedNotifications): AskedNotifications => ({
+  notifications: notifications.map((notification) => {
+    const picture = pictures.get(notification.id);
+    return picture && !(picture instanceof Blob) ? { ...notification, imageUrl: picture.url } : notification;
+  }),
+  pictures: new Map([...pictures].filter(([, picture]) => picture instanceof Blob)),
+});
 
 export const showsPictures = () => "image" in (api()?.prototype ?? {});
 

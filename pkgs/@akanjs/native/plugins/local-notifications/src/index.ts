@@ -1,8 +1,8 @@
 import { definePlugin, type ListenOptions, platform, type Plugin } from "../../../packages/core/src/index.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
-import { withPictures } from "./picture.ts";
+import { NotificationCalls } from "./calls.ts";
 import { checkIds, normalizeSchedule } from "./schedule.ts";
-import { showsPictures, web } from "./web.ts";
+import { showsPictures, web, withAddresses } from "./web.ts";
 
 /** C1 permission states. Android reports "prompt-with-rationale" after one refusal. */
 export type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
@@ -73,7 +73,8 @@ export interface NotificationRequest {
   /** Kept together with the others of this group, pushes too, on phones and macOS. */
   group?: string;
   /**
-   * Read as `schedule` is called, and kept as a small copy: the notification shows it offline too. One that cannot be read
+   * Read as `schedule` is called, and kept as a small copy: the notification shows it offline too. One for right now waits
+   * for it, 20 seconds at most; one for later is scheduled at once and gets it when it is read. One that cannot be read
    * is left out, and the console says why. Of the browsers, Chrome and Edge show it.
    */
   image?: NotificationPicture;
@@ -200,6 +201,8 @@ const raw = definePlugin<LocalNotificationsApi, LocalNotificationsNativeEvents>(
   web,
 });
 
+const calls = new NotificationCalls(raw);
+
 //? An installed app from before the buttons, which takes this page as an update, names no action.
 const actionOf = ({ actionId = "tap", ...press }: NotificationPress): NotificationAction => ({
   ...press,
@@ -263,17 +266,28 @@ export const localNotifications: LocalNotifications = Object.freeze({
       : raw.listen("received", listener as (data: NotificationEvent) => void, options),
   schedule: checked(
     (args) => normalizeSchedule(args, Date.now(), globalThis.document?.documentElement?.lang),
-    async ({ notifications, pictures }) =>
-      raw.schedule({ notifications: await withPictures(notifications, pictures, platform === "web") }),
+    (asked) => calls.schedule(platform === "web" ? withAddresses(asked) : asked),
   ),
   cancel: checked(
     (args) => ({ ids: checkIds(args, "cancel") }),
-    (args) => raw.cancel(args),
+    (args) => {
+      calls.cancelled(args.ids);
+      return calls.after(() => raw.cancel(args));
+    },
   ),
+  getPending: () => calls.after(() => raw.getPending()),
+  getDelivered: () => calls.after(() => raw.getDelivered()),
   removeDelivered: checked(
     (args) => ({ ids: checkIds(args, "removeDelivered") }),
-    (args) => raw.removeDelivered(args),
+    (args) => {
+      calls.cleared(args.ids);
+      return calls.after(() => raw.removeDelivered(args));
+    },
   ),
+  removeAllDelivered: () => {
+    calls.cleared();
+    return calls.after(() => raw.removeAllDelivered());
+  },
 });
 
 /** Calls `handler` for every tapped notification or button while mounted, including the one that launched the app. */

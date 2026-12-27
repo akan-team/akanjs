@@ -1,9 +1,7 @@
 // A notification's picture. The page loads it and draws a small copy, which goes over the bridge as a data: address: no
 // host opens a file from outside or loads an address, and the picture is there when the notification comes, offline too.
-// A browser shows an address by itself.
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { NotificationPicture } from "./index.ts";
-import type { ScheduledNotification } from "./schedule.ts";
 
 /** As large as a push shows one. */
 const LONGEST_PX = 1_024;
@@ -49,7 +47,7 @@ function draw(picture: ImageBitmap, isPhoto: boolean): string {
 }
 
 /** The small copy of a picture, as a data: address. */
-async function smallPicture(picture: NotificationPicture): Promise<string> {
+export async function smallPicture(picture: NotificationPicture): Promise<string> {
   const file = picture instanceof Blob ? picture : await load(picture.url);
   const bitmap = await createImageBitmap(file);
   try {
@@ -58,26 +56,6 @@ async function smallPicture(picture: NotificationPicture): Promise<string> {
     bitmap.close();
   }
 }
-
-/** One whose picture cannot be read is shown without it, as a push is. */
-export const withPictures = async (
-  notifications: ScheduledNotification[],
-  pictures: ReadonlyMap<number, NotificationPicture>,
-  isBrowser: boolean,
-): Promise<ScheduledNotification[]> =>
-  await Promise.all(
-    notifications.map(async (notification) => {
-      const picture = pictures.get(notification.id);
-      if (!picture) return notification;
-      if (isBrowser && !(picture instanceof Blob)) return { ...notification, imageUrl: picture.url };
-      try {
-        return { ...notification, imageUrl: await smallPicture(picture) };
-      } catch (error) {
-        console.warn(`[akan-native] local-notifications: ${notification.id} is shown without its picture`, error);
-        return notification;
-      }
-    }),
-  );
 
 /** The file a data: address of the page's holds, or null. */
 export function drawnFile(address: string): { extension: "png" | "jpg"; base64: string } | null {

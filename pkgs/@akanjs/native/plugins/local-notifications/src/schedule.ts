@@ -34,6 +34,12 @@ export interface ScheduledNotification {
   data?: NotificationData;
 }
 
+export interface AskedNotifications {
+  notifications: ScheduledNotification[];
+  /** Still to be read, by the id of their notification. */
+  pictures: ReadonlyMap<number, NotificationPicture>;
+}
+
 export function isInt32(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= -2147483648 && (value as number) <= 2147483647;
 }
@@ -76,6 +82,12 @@ export function nextOccurrence(at: number, every: Repeat, after: number): number
   while (addInterval(at, every, k) <= after) k++;
   return addInterval(at, every, k);
 }
+
+/** When a series of this `at` that a host gets now comes first. */
+export const seriesStart = (at: number, every: Repeat, now: number): number =>
+  // iOS calendar triggers match whole seconds: a series whose time falls in the current second
+  // fires right away instead of one interval later (seen on the simulator). Start it a moment early.
+  Math.min(nextOccurrence(at, every, now), addInterval(now, every) - REPEAT_MARGIN);
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -291,19 +303,13 @@ export function normalizeSchedule(
     if (every) {
       const repeat = every as Repeat;
       const limit = addInterval(now, repeat);
-      if (at === undefined) first = limit;
-      else {
-        first = parseAt(at, i);
-        if (first > limit) {
-          throw invalidArgs(
-            `notifications[${i}]: with every "${repeat}", at must be less than one ${repeat} from now (it sets the time of the repeats)`,
-          );
-        }
-        first = nextOccurrence(first, repeat, now);
+      const start = at === undefined ? limit : parseAt(at, i);
+      if (start > limit) {
+        throw invalidArgs(
+          `notifications[${i}]: with every "${repeat}", at must be less than one ${repeat} from now (it sets the time of the repeats)`,
+        );
       }
-      // iOS calendar triggers match whole seconds: a series whose time falls in the current second
-      // fires right away instead of one interval later (seen on the simulator). Start it a moment early.
-      first = Math.min(first, limit - REPEAT_MARGIN);
+      first = seriesStart(start, repeat, now);
     } else {
       first = at === undefined ? now : Math.max(now, parseAt(at, i));
     }

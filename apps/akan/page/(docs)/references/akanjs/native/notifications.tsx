@@ -276,6 +276,10 @@ if (display === "granted")
               ),
             }),
             l.trans({
+              en: "A notification for right now comes once its picture is read, after 20 seconds at most. One for later is scheduled at once, and gets its picture when that is read. No other notification waits for it, and `cancel` works meanwhile. `schedule` answers when every picture is read.",
+              ko: "바로 띄우는 알림은 사진을 다 읽으면 뜨며, 길어도 20초입니다. 나중에 뜰 알림은 바로 예약되고, 사진은 다 읽는 대로 붙습니다. 다른 알림은 기다리지 않고, 그동안 `cancel`도 됩니다. `schedule`은 사진을 모두 읽은 뒤에 답합니다.",
+            }),
+            l.trans({
               en: 'Where a system does not show a `group`, an `image`, a `sound` or `buttons`, the notification comes without. `localNotifications.isSupported("sound")` says so beforehand, and so for the other three.',
               ko: '시스템이 `group`, `image`, `sound`, `buttons` 가운데 못 보여 주는 것이 있으면 그것만 빼고 알림이 뜹니다. `localNotifications.isSupported("sound")`처럼 미리 물을 수 있습니다.',
             }),

@@ -50,13 +50,17 @@ export class DesktopPictures {
   /** Removes the pictures of notifications that neither wait nor are shown. */
   async tidy(ctx: Folder, idsInUse: () => Promise<number[]>): Promise<void> {
     const dir = noticePicturesDir(ctx);
-    if (!filesIn(dir).length) return;
-    const ids = new Set((await idsInUse()).map(String));
+    //? Before the ids: a file of another call may be handed over while the shell looks them up, and is in none of them.
     const files = filesIn(dir).filter((name) => !this.#waiting.has(name));
+    if (!files.length) return;
+    const ids = new Set((await idsInUse()).map(String));
     const byId = Map.groupBy(files, (name) => name.slice(0, name.lastIndexOf("-")));
     for (const [id, names] of byId) {
       const newest = names
-        .map((name) => ({ path: join(dir, name), at: statSync(join(dir, name)).mtimeMs }))
+        .map((name) => ({
+          path: join(dir, name),
+          at: statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs ?? 0,
+        }))
         .sort((a, b) => b.at - a.at);
       for (const { path } of ids.has(id) ? newest.slice(DesktopPictures.#mostOfOne) : newest)
         rmSync(path, { force: true });

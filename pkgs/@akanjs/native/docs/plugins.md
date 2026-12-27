@@ -450,6 +450,8 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Linux: 서버의 `GetCapabilities`에 `actions`가 있을 때만 단다. 규격에 입력란이 없어 `text`는 오지 않는다.
   - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다. Windows의 묶음(`<header>`)은 사람이 읽을 제목이 있어야 하는데 `group`에는 없고, Linux 규격에는 묶음 힌트가 없다.
   - 사진(#1509 8단계): `image`는 `Blob`이나 `url`이 있는 파일(`FileRef`), `imageUrl`은 주소이고 `image`가 먼저다. `schedule`을 부를 때 **페이지**가 읽어(25 MB, 20초까지) 긴 변 1,024px 이하로 다시 그린 뒤 `data:image/(png|jpeg);base64,` 주소로 보낸다(`src/picture.ts`). 그래서 어떤 셸도 주소를 불러오거나 페이지가 부른 파일을 열지 않고, 때가 되면 오프라인에서도 보인다. 읽지 못하면 사진 없이 띄우고 콘솔에 적는다. `getPending`은 사진을 돌려주지 않는다.
+    - 사진을 읽는 동안(`src/calls.ts`): 나중에 뜰 알림은 사진 없이 바로 예약하고, 다 읽으면 사진을 넣어 같은 id로 한 번 더 보낸다. 바로 띄울 알림은 두 번 뜨지 않도록 사진을 기다린다. 그 사이에 같은 id를 취소하거나 다시 예약하면 읽던 사진은 버린다. 다른 창이 취소한 것은 `getPending`으로 확인한다.
+    - 순서: iOS와 데스크톱의 `schedule`은 먼저 시스템에 권한을 물으므로, 바로 뒤의 `cancel`이 앞지를 수 있다. 그래서 페이지는 앞선 `schedule`의 답을 받은 뒤에 다음 호출을 보낸다.
     - iOS·macOS: 임시 파일로 써서 `UNNotificationAttachment`로 단다. 시스템이 파일을 자기 저장소로 옮긴다.
     - Android: `noBackupFilesDir` 아래 id마다 파일 하나(`LocalNotificationPictures.kt`), 띄울 때 `BigPictureStyle`과 큰 아이콘. 한 번짜리는 띄운 뒤 지운다.
     - Windows·Linux: `<appLocalDataDir>/notification-pictures/<id>-<해시>.<png|jpg>`(`src/desktopPictures.ts`). Windows는 `<image placement="hero">`, Linux는 `image-path` 힌트다. 규격에서 `image-data`가 먼저라, 사진이 있으면 앱 아이콘(`image-data`)을 빼고 보낸다. 기다리지도 보이지도 않는 알림의 것은 이 플러그인의 다음 호출과 앱 시작 때 지우고, 플러그인을 뺀 새 버전은 폴더를 지운다(`forgetReminders`).
