@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdir, realpath, symlink } from "node:fs/promises";
 import path from "node:path";
+import type { BunPlugin } from "bun";
 import { printedInOwnProcess, tempDirs, writeText as write } from "../test/testHelpers";
+import { readModuleSource } from "../util/moduleSource";
+import { isUseClient } from "../util/moduleSyntax";
 import { VendorFileImports } from "./vendorFileImports";
 import { VENDOR_SPECIFIERS } from "./vendorSpecifiers";
 
@@ -277,5 +280,61 @@ console.log(JSON.stringify({
     expect(builds).toEqual({ builds: 2, runtimeHoldsDevice: true });
     expect(shared).toContain("@akanjs/native/packages/core/src/plugin.ts");
     expect(shared.filter((file) => !Object.hasOwn(allowedInBoth, file))).toEqual([]);
+  }, 120_000);
+
+  test("hold no file of client/ twice, whichever part of ui/ or webkit/ a page names", async () => {
+    const clientFilesOf = async (entrypoints: string[], build: Partial<Bun.BuildConfig>) => {
+      const { metafile } = await Bun.build({
+        entrypoints,
+        target: "browser",
+        splitting: true,
+        metafile: true,
+        minify: { syntax: true },
+        conditions: ["production"],
+        define: { "process.env.AKAN_PUBLIC_RENDER_ENV": '"ssr"', "process.env.NODE_ENV": '"production"' },
+        ...build,
+      });
+      const inputs = Object.values(metafile?.outputs ?? {}).flatMap((output) => Object.entries(output.inputs));
+      const files = inputs.flatMap(([input, { bytesInOutput }]) =>
+        bytesInOutput > 0 ? [path.relative(akanjsRoot, path.resolve(input)).split(path.sep).join("/")] : [],
+      );
+      return new Set(files.filter((file) => file.startsWith("client/")));
+    };
+    const underReact = ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "scheduler", "@akanjs/native*"];
+    //? What the app shell alone boots is one build, with one copy of everything.
+    const ofShell = /\/(?:bootCsr|bootBackground|CSR)(?:\.tsx)?$/;
+    const withoutShell: BunPlugin = {
+      name: "without-the-app-shell",
+      setup: (build) => {
+        build.onResolve({ filter: ofShell }, (args) => ({ path: args.path, external: true }));
+      },
+    };
+    const parts = [...new Bun.Glob("ui/**/*.{ts,tsx}").scanSync({ cwd: akanjsRoot })]
+      .map(inAkanjs)
+      .filter((file) => !/\.(?:test|fixture)\./.test(file) && !ofShell.test(file.split(path.sep).join("/")))
+      .filter((file) => isUseClient(readModuleSource(file)));
+    const vendorFiles = new VendorFileImports(akanjsRoot, VENDOR_SPECIFIERS);
+
+    const [page, runtime] = await Promise.all([
+      clientFilesOf([...parts, inAkanjs("webkit/index.ts")], {
+        external: [...underReact, ...VENDOR_SPECIFIERS],
+        plugins: [withoutShell, vendorFiles.plugin()],
+      }),
+      clientFilesOf(
+        [
+          ...[...new Bun.Glob("akanjs-*.ts").scanSync({ cwd: inAkanjs("server/vendor") })].map((file) =>
+            inAkanjs(`server/vendor/${file}`),
+          ),
+          inAkanjs("server/browser/rscClient.tsx"),
+          inAkanjs("server/browser/rscSegmentOutlet.tsx"),
+        ],
+        { external: [...underReact, "react-server-dom-webpack/client.browser"] },
+      ),
+    ]);
+
+    expect(parts.length).toBeGreaterThan(100);
+    expect(page).toContain("client/nativeThemeColor.ts");
+    expect(runtime).toContain("client/cookie.ts");
+    expect([...page].filter((file) => runtime.has(file))).toEqual([]);
   }, 120_000);
 });
