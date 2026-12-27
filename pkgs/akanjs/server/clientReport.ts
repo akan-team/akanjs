@@ -1,6 +1,10 @@
 import { Logger } from "akanjs/common";
 import type { HmrClientReport } from "./hmrProtocol";
 
+interface ParsedReport extends HmrClientReport {
+  hint?: string;
+}
+
 export class ClientReport {
   static readonly #fieldLimit = 4_000;
   static readonly #stackLines = 6;
@@ -9,13 +13,22 @@ export class ClientReport {
   static readonly #controlChars = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
   static readonly #lineBreaks = /[\n\u2028\u2029]/g;
 
-  static parse(value: unknown): HmrClientReport | null {
+  //? React ends the message with the browser's text after a `+` and the server's after a `-`.
+  static readonly #textsApart = /^Hydration failed[^]*\n\+[ \t]+(.+)\n-[ \t]+(.+)/;
+  static readonly #timeText = /\d:\d\d|\d{4}[-./]\s?\d|\d\s?[년월일시분초]|\d (?:second|minute|hour|day|month|year)/;
+  static readonly #timeHint =
+    "The server and the browser wrote two different times: `useNow` of akanjs/webkit gives both the moment the page was " +
+    "drawn at, `<Time>` of akanjs/ui writes a date in the visitor's time zone, `i18n.timeZone` sets one zone for all.";
+
+  static parse(value: unknown): ParsedReport | null {
     if (!value || typeof value !== "object") return null;
     const report = value as Partial<HmrClientReport>;
     if (report.type !== "client-report") return null;
     if (report.kind !== "error" && report.kind !== "rejection") return null;
     if (report.client !== "ssr" && report.client !== "csr") return null;
     if (typeof report.message !== "string" || typeof report.href !== "string") return null;
+    const texts = ClientReport.#textsApart.exec(report.message)?.slice(1) ?? [];
+    const isTime = texts.length > 0 && texts.every((text) => ClientReport.#timeText.test(text));
     return {
       type: "client-report",
       kind: report.kind,
@@ -25,10 +38,11 @@ export class ClientReport {
       ...(typeof report.stack === "string" && report.stack ? { stack: ClientReport.clean(report.stack) } : {}),
       ...(typeof report.platform === "string" ? { platform: ClientReport.line(report.platform) } : {}),
       ...(typeof report.target === "string" ? { target: ClientReport.line(report.target) } : {}),
+      ...(isTime ? { hint: ClientReport.#timeHint } : {}),
     };
   }
 
-  static describe(report: HmrClientReport) {
+  static describe(report: ParsedReport) {
     const where = [report.client, report.platform && report.platform !== "web" ? report.platform : null, report.target]
       .filter(Boolean)
       .join(" ");
@@ -38,10 +52,12 @@ export class ClientReport {
       .split("\n")
       .filter((line) => line.trim().length > 1 && !report.message.includes(line.trim()))
       .slice(0, ClientReport.#stackLines);
-    return [head, ...frames.map((line) => `    ${line.trim()}`)].join("\n");
+    return [head, ...(report.hint ? [report.hint] : []), ...frames]
+      .map((line, idx) => (idx ? `    ${line.trim()}` : line))
+      .join("\n");
   }
 
-  static log(report: HmrClientReport) {
+  static log(report: ParsedReport) {
     Logger.emit({
       level: "error",
       name: "ClientReport",

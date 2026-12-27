@@ -59,6 +59,37 @@ describe("ClientReport", () => {
     expect(lines.slice(1).every((line) => line.startsWith("    "))).toBe(true);
   });
 
+  test("names what draws one time on both sides under a hydration error over two times, however long React's tree is", () => {
+    const linesOf = (
+      browser: string,
+      server: string,
+      message = "Hydration failed because the server rendered text",
+    ) => {
+      const tree = "    <Layout>\n".repeat(500);
+      const report = ClientReport.parse({
+        type: "client-report",
+        kind: "error",
+        message: `${message} didn't match the client.\n\n${tree}      <p>\n+       ${browser}\n-       ${server}\n`,
+        href: "/en/shop",
+        client: "ssr",
+      });
+      return ClientReport.describe(report as NonNullable<typeof report>).split("\n");
+    };
+    for (const [browser, server] of [
+      ["open until 00:00", "open until 23:59"],
+      ["2026-12-29", "2026-12-28"],
+      ["3분 전", "1분 전"],
+      ["2 hours left", "3 hours left"],
+    ] as const) {
+      const [, hint, ...rest] = linesOf(browser, server);
+      expect(hint).toStartWith("    The server and the browser wrote two different times: `useNow` of akanjs/webkit");
+      expect(rest).toEqual([]);
+    }
+    expect(linesOf("3 items", "2 items")).toHaveLength(1);
+    expect(linesOf("at 09:00", "closed")).toHaveLength(1);
+    expect(linesOf("09:00", "08:00", "Refused: the text")).toHaveLength(1);
+  });
+
   test("the HMR hub logs a report even with sync navigation off", () => {
     const hub = new HmrWsHub();
     hub.handleMessage(
