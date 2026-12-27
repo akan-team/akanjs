@@ -1334,7 +1334,7 @@ describe("RenderLayer", () => {
       const pathRoute = { path: "/home", renderRootLayouts: [], renderLayouts: [], renderPage: routeRender };
       const { container, show } = stackOf([routeRender], pathRoute);
       await show({ entryId });
-      const locationOf = (id: string) => ({ entryId: id, href: `/en/${id}` }) as Location;
+      const locationOf = (id: string) => ({ entryId: id, href: `/en/${id}`, pathRoute: { pageState: {} } }) as Location;
       CsrLinkOpening.begin(locationOf(entryId), locationOf("linked"), true);
       answer.resolve();
       await settle();

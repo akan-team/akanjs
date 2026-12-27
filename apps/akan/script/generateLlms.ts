@@ -66,7 +66,12 @@ interface Line {
 
 const appRoot = path.resolve(import.meta.dir, "..");
 const docsRoot = path.join(appRoot, "page", "(docs)");
-const publicRoot = path.resolve(Bun.argv[2] ?? path.join(appRoot, "public"));
+const [outputFolder = path.join(appRoot, "public"), ...unknownArgs] = Bun.argv.slice(2);
+if (outputFolder.startsWith("-") || unknownArgs.length) {
+  console.error("generateLlms.ts takes no option, only the folder to write to: apps/akan/public when none is given.");
+  process.exit(1);
+}
+const publicRoot = path.resolve(outputFolder);
 const pagesOutputRoot = path.join(publicRoot, "llms", "pages");
 const llmsTxtPath = path.join(publicRoot, "llms.txt");
 const llmsFullPath = path.join(publicRoot, "llms-full.txt");

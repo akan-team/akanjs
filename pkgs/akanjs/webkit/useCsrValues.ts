@@ -15,29 +15,35 @@ import {
   type RouteOptions,
   type RouterInstance,
   type RouteState,
-  type TransitionType,
 } from "akanjs/client";
 import { isNativeApp, openExternalUrl } from "akanjs/client/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { LaidUnder } from "../client/laidUnder";
 import { mergedStyle } from "../client/mergedStyle";
 import { VisitorMove } from "../client/visitorMove";
+import { BrowserEntry } from "./browserEntry";
+import { CsrDeparture } from "./CsrDeparture";
 import { CsrLaidPages } from "./CsrLaidPages";
+import { isSamePath } from "./csrLanding";
 import { CsrLazyRoute } from "./CsrLazyRoute";
+import { CsrLeave } from "./CsrLeave";
 import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrMoves } from "./CsrMoves";
+import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { dropWaiting, pressedBefore, queueMove } from "./csrWaiting";
 import { FragmentLanding } from "./FragmentLanding";
 import { NativeNavigation } from "./nativeNavigation";
 import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
 import { type CsrLocationState, useCsrLocationState } from "./useCsrLocationState";
 import { type CsrNavigation, useCsrNavigation } from "./useCsrNavigation";
-import { type CsrRefs, currentRouter, useCsrRefs } from "./useCsrRefs";
+import { type CsrRefs, currentRouter, useCsrRefs, type WaitingNavigation } from "./useCsrRefs";
 import { useCsrRenderTrace } from "./useCsrRenderTrace";
 import { useCsrStackLifecycle } from "./useCsrStackLifecycle";
 import { useCsrTransitions } from "./useCsrTransitions";
@@ -69,39 +75,34 @@ const leaveDocument = (kind: "push" | "replace", href: string) => {
   else window.location.replace(target);
 };
 
-const isBrowserAt = ({ entryId }: Location) => {
-  const shown = (csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId;
-  return shown === undefined || shown === entryId;
-};
-
 const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
-  const { pageContentRef, waitingNavigation, onBack } = refs;
-  const { getLocation, getCurrentLocation, getPrevLocation, getNextLocation, history } = nav;
+  const { pageContentRef, onBack } = refs;
+  const { getLocation, getCurrentLocation, getPrevLocation, history } = nav;
   const { setHistoryForward, setHistoryBack, setHistoryJump } = nav;
   const { cancelPendingNavigation, broadcastSyncNavigation, settle } = navigation;
   const { shouldPrepareFrameTransition, startFrameTransition } = navigation;
-  return async (event: PopStateEvent) => {
+  const land = async (event: PopStateEvent, isFollowing: boolean) => {
     const href = csrLocation.href;
-    const entryId = (csrLocation.state as { akanEntryId?: string } | null)?.akanEntryId;
-    const isAt = (target: Location | null | undefined) =>
-      !!target && (entryId ? target.entryId === entryId : target.href === href);
-    const routeType = isAt(getNextLocation()) ? "forward" : isAt(getPrevLocation()) ? "back" : null;
+    const { idx } = history.current;
+    const at = BrowserEntry.idxIn(history.current);
+    const routeType = at === idx + 1 ? "forward" : at >= 0 && at === idx - 1 ? "back" : null;
     const scrollTop = pageContentRef.current?.scrollTop ?? 0;
     //? Safari's own swipe back has already slid the page away; playing ours as well would show the back twice.
     const isUaAnimated = (event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true;
     debugFrame("router.popstate", { href, routeType, scrollTop });
-    const target = routeType ? null : history.current.locations.findIndex((candidate) => isAt(candidate));
     //? Every `#section` the browser itself went to on the page on screen is an entry under this page's own id.
-    const isHere = target === history.current.idx;
+    const isHere = at === idx;
     if (isHere && getCurrentLocation().href === href) return;
     CsrSlide.release();
-    //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry.
-    CsrMoves.settle(waitingNavigation.current);
-    waitingNavigation.current = null;
-    CsrPendingNavigation.end();
-    CsrMoves.settle(cancelPendingNavigation());
-    if (target !== null) {
-      if (target >= 0 && !isHere) setHistoryJump(target, scrollTop);
+    //? The browser has moved already: a page the frame has not shown yet would be pushed onto the wrong entry. What was
+    //? asked for since that move waits.
+    if (!isFollowing) {
+      dropWaiting(refs);
+      CsrPendingNavigation.end();
+      CsrMoves.settle(cancelPendingNavigation());
+    }
+    if (!routeType) {
+      if (at >= 0 && !isHere) setHistoryJump(at, scrollTop);
       else {
         //? An entry this stack never saw: one from before a reload that kept no stack, or a hash the browser pushed.
         const found = getLocation(href);
@@ -110,7 +111,7 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
         const location = inPlace ? { ...found, entryId: current.entryId } : found;
         setHistoryForward({ type: "replace", location, scrollTop });
         //? Left under the id it was pushed with, the entry would tell the page's guards that the visitor is elsewhere.
-        csrLocation.replace({ ...(csrLocation.state as object | null), akanEntryId: location.entryId });
+        csrLocation.replace({ ...(csrLocation.state as object | null), ...BrowserEntry.stateOf(location, idx) });
       }
       settle(getPrevLocation());
       broadcastSyncNavigation("pop", getSyncRouteHref(getLocation(href)));
@@ -120,36 +121,41 @@ const popstateOf = ({ refs, nav, navigation }: RouterParts) => {
     if (routeType === "back") CsrLaidPages.reveal(history.current, getPrevLocation());
     //? What moved the stack while the page played its leave has the last word on the entry; the browser on the place.
     const isOvertaken = (location: Location) => {
-      if (getCurrentLocation() === location) return false;
-      const at = history.current.locations.findIndex((candidate) => isAt(candidate));
-      if (at >= 0 && at !== history.current.idx && isBrowserAt(history.current.locations[at])) {
+      const current = getCurrentLocation();
+      if (current === location) return false;
+      const at = BrowserEntry.idxIn(history.current);
+      //? The browser has come back to the page, which wrote its address there: slid away, it takes its place anew.
+      const isStillHere = at === history.current.idx && current.entryId === location.entryId;
+      if (routeType === "back" && isStillHere) return false;
+      if (at >= 0 && at !== history.current.idx) {
         setHistoryJump(at, scrollTop);
         settle(getPrevLocation());
       }
       return true;
     };
-    //? A pop that lands as this one plays finds the stack still on the page it came back to, and does nothing.
-    const settleAndFollow = (prev: Location | null) => {
-      settle(prev);
-      window.setTimeout(() => {
-        if (!isBrowserAt(getCurrentLocation())) void window.onpopstate?.(new PopStateEvent("popstate"));
-      }, 16);
-    };
-    if (routeType === "forward") {
-      const location = getCurrentLocation();
-      if (shouldPrepareFrameTransition(href)) await startFrameTransition();
+    const location = getCurrentLocation();
+    const to = history.current.locations[at];
+    const leave = CsrLeave.begin(refs, { history, idx, page: location, to, isAhead: true });
+    try {
+      await leave.play([
+        shouldPrepareFrameTransition(href) && startFrameTransition,
+        routeType === "back" && !isUaAnimated && (() => onBack.current[CsrSlide.motionOf(location)]?.()),
+      ]);
       if (isOvertaken(location)) return;
-      setHistoryForward({ type: "popForward", location, scrollTop });
-      settleAndFollow(location);
-    } else {
-      const location = getCurrentLocation();
-      if (shouldPrepareFrameTransition(href)) await startFrameTransition();
-      if (!isUaAnimated) await onBack.current[CsrSlide.motionOf(location)]?.();
-      if (isOvertaken(location)) return;
-      setHistoryBack({ type: "popBack", location, scrollTop });
-      settleAndFollow(getPrevLocation());
+      if (routeType === "back") setHistoryBack({ type: "popBack", location: getCurrentLocation(), scrollTop });
+      else setHistoryForward({ type: "popForward", location, scrollTop });
+      settle(routeType === "back" ? getPrevLocation() : location);
+      leave.isAhead = false;
+      await new Promise((resolve) => window.setTimeout(resolve, 16));
+      if (BrowserEntry.isOnTop(history.current)) return;
+      //? Drawn first: where the browser has come back to the page just slid away, that page takes its place only anew.
+      flushSync(() => settle(getPrevLocation()));
+      void land(new PopStateEvent("popstate"), true);
+    } finally {
+      leave.end();
     }
   };
+  return (event: PopStateEvent) => land(event, false);
 };
 
 /** Opens the page on its way anew: its guards, its layouts and its render are asked from the start. */
@@ -164,19 +170,46 @@ const openAgain = ({ cancelPendingNavigation, runForwardNavigation }: CsrNavigat
   return made;
 };
 
+/** Keeps `move`, which leads to `target`, until the back on its way has landed. */
+const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigation, target: Location) => {
+  const { pendingNavigation, waitingNavigation, leave, latestRouter } = refs;
+  const { kind, href, options } = move;
+  const location = nav.getCurrentLocation();
+  //? The address a page writes takes the place of no press that waits with it, and only that of one written before it.
+  const isWrite = !!options?.shallow && (kind === "replace" || !!waitingNavigation.current);
+  if (isWrite && isSamePath(target, location)) {
+    navigation.yieldToPress();
+    return leave.current?.write(() => currentRouter(latestRouter).replace(href, options));
+  }
+  const pressed = pressedBefore(refs);
+  const { current: onItsWay } = pendingNavigation;
+  if (pressed && (!onItsWay || RouteRun.askerOf(options) !== onItsWay.to.entryId)) return CsrMoves.of(pressed);
+  //? A page on its way that sends the visitor on is given up for the press: kept, it would ask again and again.
+  const cancelled = navigation.cancelPendingNavigation();
+  const next = pressed ?? { ...move, kind: cancelled?.kind === "push" ? "push" : move.kind };
+  const to = pressed ? nav.getLocation(pressed.href) : target;
+  VisitorMove.as(next.press, () =>
+    CsrPendingNavigation.begin(next.href, location, to, CsrPageReadiness.drawsLater(to)),
+  );
+  const made = queueMove(refs, next, location.href);
+  CsrMoves.follow(cancelled, made);
+  return made;
+};
+
 const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
-  const { pendingNavigation, pageContentRef, onBack, latestRouter } = refs;
-  const { getCurrentLocation, getPrevLocation, getScrollTop, history, location, findPage, setHistoryBack } = nav;
+  const { pendingNavigation, pageContentRef, waitingNavigation, onBack, latestRouter } = refs;
+  const { getLocation, getCurrentLocation, getPrevLocation, getScrollTop, setHistoryBack } = nav;
+  const { history, location, findPage } = nav;
   const { cancelPendingNavigation, dropMoves, rewriteUnder, runForwardNavigation, settle } = navigation;
   const { broadcastSyncNavigation, shouldPrepareFrameTransition, startFrameTransition } = navigation;
   const getRouter = useCallback((): RouterInstance => {
-    const playBack = (transition: TransitionType) => onBack.current[transition]?.();
     const forward = (kind: "push" | "replace") => (href: string, options?: RouteOptions) => {
       const scrollToTop = options?.scrollToTop;
       const location = getCurrentLocation();
       debugFrame(`router.${kind}`, { from: location.href, to: href, scrollToTop });
       //? A replace takes the place of the move it cancels, as a guard refusing the page on its way redirects.
-      const inPlaceOf = (move: NavigationIntent | null) => (move?.kind === "push" ? "push" : kind);
+      const inPlaceOf = (move: { kind: string } | null) => (move?.kind === "push" ? "push" : kind);
+      const { press, isPressed } = VisitorMove;
       if (Href.hasWebScheme(href)) {
         //? Left to go on, the page that redirects gets its entry while the other site loads, and Back meets it again.
         const redirected = isRedirectMove(options) ? cancelPendingNavigation() : null;
@@ -188,20 +221,35 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
       //? address there would pass for the page on screen.
       if ((history.current.account?.server ?? null) !== CsrServer.active)
         CsrStack.redrawFor(history.current, location, getAuthToken() ?? null);
+      const leaving = refs.leave.current;
+      const target = leaving ? getLocation(href) : null;
+      if (target && leaving?.hasLeft(target, location, options)) return;
+      if (target && leaving?.holds(history.current, target, options, isPressed))
+        return waitToLand({ refs, nav, navigation }, { kind, href, options, press }, target);
       if (rewriteUnder(href, options)) return;
       const isElsewhere = CsrServer.isElsewhere(location.entryId);
       const pending = pendingNavigation.current;
+      const asker = RouteRun.askerOf(options);
       //? The page on its way may itself lead back to the one that redirected to it, which is then asked again.
-      const isLedBack = !!pending && RouteRun.askerOf(options) === pending.to.entryId;
+      const isLedBack = !!pending && asker === pending.to.entryId;
       const isStale = isRedirectMove(options) && !isLedBack && !!pending && sentByRedirect.has(pending);
       const isAsked = !!pending && pending.to.href === href && !CsrServer.isElsewhere(pending.to.entryId);
+      if (isAsked) CsrPendingNavigation.askedAgain();
       if (pending && (isAsked || (location.href === href && isStale))) return CsrMoves.of(pending);
       const held = kind === "replace" ? CsrLinkOpening.hold(pending?.to ?? location, href, options) : null;
-      if (held) return held === "again" ? openAgain(navigation) : CsrMoves.of(pending);
+      if (held === "again") return openAgain(navigation);
+      if (held) {
+        //? Where it waited for a back to land, it was told of as a move on its way.
+        if (!pending && !waitingNavigation.current) CsrPendingNavigation.end();
+        return CsrMoves.of(pending);
+      }
+      const waiting = isPressed ? waitingNavigation.current : null;
       //? Typed so the API report prints `NavigationIntent` bare; it spells out any type this file does not import.
       const cancelled: NavigationIntent | null = cancelPendingNavigation();
-      if (location.href === href && !isElsewhere && !LaidUnder.of(options).length) {
+      const laysUnder = kind === "replace" && !!LaidUnder.of(options).length;
+      if (location.href === href && !isElsewhere && !laysUnder) {
         CsrMoves.settle(cancelled);
+        if (waiting) dropWaiting(refs);
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
         if (!pageContentRef.current) return;
@@ -209,11 +257,13 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         else pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
         return;
       }
-      //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
-      const isSentOn = kind === "replace" && !VisitorMove.isPressed && !LaidUnder.of(options).length;
+      //? A page a link opened may send the visitor on before it shows, within the press itself where it does so at once:
+      //? the pages under it are under that one too.
+      const isSentOn = kind === "replace" && (!isPressed || !!asker) && !laysUnder;
       const replaced = { to: cancelled?.to, ...(isSentOn ? { under: LaidUnder.ofLink(cancelled) } : {}) };
-      const made = runForwardNavigation(inPlaceOf(cancelled), href, options, replaced);
-      if (!cancelled && pendingNavigation.current && isRedirectMove(options))
+      const made = runForwardNavigation(inPlaceOf(cancelled ?? waiting), href, options, replaced);
+      const isLedOn = !cancelled || sentByRedirect.has(cancelled);
+      if (isLedOn && pendingNavigation.current && isRedirectMove(options))
         sentByRedirect.add(pendingNavigation.current);
       CsrMoves.follow(cancelled, made);
       return made;
@@ -237,19 +287,36 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         const targetLocation = getPrevLocation();
         if (!targetLocation) return;
         const location = getCurrentLocation();
+        const leaving = refs.leave.current;
+        if (leaving?.isOf(history.current)) {
+          //? A second back asked for while this page leaves would take the one under it off the stack too. A browser that
+          //? has gone forward again meanwhile brings it back, and only then is it left.
+          if (!leaving.isAhead || !BrowserEntry.isOnTop(history.current)) return leaving.landed;
+          const { press } = VisitorMove;
+          const href = targetLocation.href;
+          return queueMove(refs, { kind: "back", href, options: { scrollToTop }, press }, location.href);
+        }
         debugFrame("router.back", { from: location.href, to: targetLocation.href, scrollToTop });
         CsrLaidPages.reveal(history.current, targetLocation);
         //? Sent before the animation, so the screens following this one play their back alongside it, not after it.
         broadcastSyncNavigation("back", getSyncRouteHref(targetLocation));
-        if (shouldPrepareFrameTransition()) await startFrameTransition();
-        await playBack(CsrSlide.motionOf(location));
-        //? A second back asked for while this page left would take the one under it off the stack too, and the
-        //? browser's own has moved the address already: its popstate moves the stack.
-        if (getCurrentLocation() !== location || !isBrowserAt(location)) return;
-        const scrollTop = pageContentRef.current?.scrollTop ?? 0;
-        setHistoryBack({ type: "back", location, scrollTop, scrollToTop });
-        settle(getPrevLocation());
-        await csrLocation.back();
+        const { idx } = history.current;
+        const leave = CsrLeave.begin(refs, { history, idx, page: location, to: targetLocation });
+        try {
+          await leave.play([
+            shouldPrepareFrameTransition() && startFrameTransition,
+            () => onBack.current[CsrSlide.motionOf(location)]?.(),
+          ]);
+          //? The browser's own back meanwhile has moved the address already: its popstate moves the stack.
+          const isLeft = history.current.idx !== idx || getCurrentLocation().entryId !== location.entryId;
+          if (isLeft || !BrowserEntry.isOnTop(history.current)) return;
+          const scrollTop = pageContentRef.current?.scrollTop ?? 0;
+          setHistoryBack({ type: "back", location: getCurrentLocation(), scrollTop, scrollToTop });
+          settle(getPrevLocation());
+          await csrLocation.back();
+        } finally {
+          leave.end();
+        }
       },
     };
     window.onpopstate = popstateOf({ refs, nav, navigation });
@@ -257,14 +324,17 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
   }, [location, runForwardNavigation, cancelPendingNavigation, broadcastSyncNavigation, shouldPrepareFrameTransition]);
   const liveRouter = getRouter();
   latestRouter.current = liveRouter;
+  //? At every render: a link given up in the step it was pressed in leaves no trace in the state React holds.
   useEffect(() => {
     const owed = pendingNavigation.current ? undefined : CsrLinkOpening.returnTo(getCurrentLocation());
     if (owed) void currentRouter(latestRouter).replace(owed.href, owed.options);
-  }, [location, nav.pendingLocation]);
+  });
   //? CSR.Wrapper hands this to `router.init` once, at mount, so each call has to run the latest render's closures.
   const [router] = useState<RouterInstance>(() => ({
     push: (href, routeOptions) => currentRouter(latestRouter).push(href, routeOptions),
-    replace: (href, routeOptions) => currentRouter(latestRouter).replace(href, routeOptions),
+    //? A redirect begins a turn after it was asked for, and the visitor may have left its page in between.
+    replace: (href, routeOptions) =>
+      CsrDeparture.hasLeft(routeOptions) ? undefined : currentRouter(latestRouter).replace(href, routeOptions),
     prefetch: (href, priority) => currentRouter(latestRouter).prefetch?.(href, priority),
     back: (routeOptions) => currentRouter(latestRouter).back(routeOptions),
     refresh: (options) => currentRouter(latestRouter).refresh(options),

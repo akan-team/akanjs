@@ -70,7 +70,7 @@ export const useSubmitButton = <Full extends { id: string }>({
                 .tool(names.submitModel, {
                   guard: () => {
                     if (!isBlocked) return true;
-                    const dates = UnchosenDates.askedIn(names.model, modelStateNow(names, "modelForm"));
+                    const dates = UnchosenDates.missingIn(names.model, modelStateNow(names, "modelForm"));
                     return `The ${names.model} form is not ready to submit.${dates.length ? ` No date is chosen yet for ${dates.join(", ")}.` : ""}`;
                   },
                 })

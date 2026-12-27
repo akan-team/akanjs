@@ -31,6 +31,13 @@ class BackgroundPlugin(private val context: AkanNativePluginContext) : Backgroun
         }
         val page = AkanNativeBackground.pageFor(args.kind)
             ?: return reply.reject(AkanNativeErrorCode.NOT_FOUND, "this web bundle has no \"${args.kind}\" handler in its background.ts")
+        val schedules = page.schedule().keys().asSequence().toList()
+        if (args.kind == "schedule" && args.name !in schedules) {
+            return reply.reject(
+                AkanNativeErrorCode.NOT_FOUND,
+                "this web bundle has no schedule named \"${args.name}\" in its background.ts, which has: ${schedules.joinToString()}",
+            )
+        }
         val started = SystemClock.elapsedRealtime()
         page.run(AkanNativeBackgroundWork(args.kind, JSONObject(args.data ?: emptyMap<String, Any>()), args.name)) { outcome ->
             val ms = (SystemClock.elapsedRealtime() - started).toDouble()

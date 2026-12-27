@@ -220,4 +220,30 @@ describe("a required date nobody chose", () => {
     expect(AgentBridge.of().read("visitTestForm")).toMatchObject({ at: formNow().at });
     expect(await form.settled()).toBe("can be sent");
   });
+
+  test("is named where an agent or the app wrote an item of a list without it", async () => {
+    const draw = (held: VisitForm) => (
+      <Field.List
+        label="Spans"
+        value={held.spans}
+        onChange={visitDo().setSpansOnVisitTest}
+        onAdd={() => undefined}
+        renderItem={() => null}
+      />
+    );
+    const from = "2026-03-15T00:00:00.000Z";
+    const form = await openForm(draw);
+    await act(async () => {
+      await form.surface.call("setSpansOnVisitTest", { value: [{ from }, { until: from }] });
+    });
+    const refusal = async () => [await form.settled(), await form.surface.call("submitVisitTest", {}).catch(String)];
+    const named = "Error: The visitTest form is not ready to submit. No date is chosen yet for spans.1.from.";
+    expect(await refusal()).toEqual(["held back", named]);
+    expect(AgentBridge.of().read("visitTestForm")).toMatchObject({ spans: [{}, { until: dayjs(from) }] });
+
+    await form.write(() => visitDo().setSpansOnVisitTest([{ from: day }, { from: null as never }]));
+    expect(await refusal()).toEqual(["held back", named]);
+    await form.write(() => visitDo().setSpansOnVisitTest([{ from: day }, { from: day }]));
+    expect(await form.settled()).toBe("can be sent");
+  });
 });

@@ -1,14 +1,15 @@
 "use client";
 import { csrLocation, debugFrame, type Location, type NavigationIntent, type PageState } from "akanjs/client";
-import { VisitorMove } from "../client/visitorMove";
+import { BrowserEntry } from "./browserEntry";
 import { CsrLaidPages } from "./CsrLaidPages";
 import { CsrLazyRoute } from "./CsrLazyRoute";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { makeWaiting } from "./csrWaiting";
 import type { CsrLocationState } from "./useCsrLocationState";
-import { type CsrRefs, currentRouter } from "./useCsrRefs";
+import type { CsrRefs } from "./useCsrRefs";
 import {
   createFrameSnapshot,
   createTransitionPlan,
@@ -50,9 +51,12 @@ export interface EntryWrite {
 }
 
 export const writeEntry = (
-  { getLocation, setHistoryForward, setHistoryUnder }: CsrLocationState,
+  { getLocation, history, setHistoryForward, setHistoryUnder }: CsrLocationState,
   { kind, href, toLocation, under, scrollTop, scrollToTop }: EntryWrite,
 ) => {
+  //? The browser's own back moves its entry before the page has slid away: an address written now is another page's.
+  const browserIdx = BrowserEntry.idxIn(history.current);
+  if (browserIdx >= 0 && browserIdx !== history.current.idx) return;
   const laid = under.map((page) => getLocation(page));
   setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
   if (laid.length) setHistoryUnder(laid);
@@ -60,10 +64,11 @@ export const writeEntry = (
     CsrLaidPages.lay(location);
     CsrLazyRoute.warm(location.pathRoute, "low");
   }
-  const entries = [...laid.map(({ entryId, href }) => ({ entryId, href })), { entryId: toLocation.entryId, href }];
-  entries.forEach(({ entryId, href }, idx) => {
-    if (kind === "replace" && idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
-    else csrLocation.push({ akanEntryId: entryId }, href);
+  const lowest = history.current.idx - laid.length;
+  [...laid, { ...toLocation, href }].forEach((location, idx) => {
+    const state = BrowserEntry.stateOf(location, lowest + idx);
+    if (kind === "replace" && idx === 0) csrLocation.replace(state, location.href);
+    else csrLocation.push(state, location.href);
   });
 };
 
@@ -95,7 +100,7 @@ const settleSlide = (
   {
     slots: { clearPendingSlots },
     setTransitionPageStateSnapshot,
-    refs: { navigationLocked, waitingNavigation, latestRouter },
+    refs,
     nav: { setLocationState, getPrevLocation },
     frame: { latestPageStateByPath },
   }: CsrCommitInput,
@@ -111,17 +116,10 @@ const settleSlide = (
     navigationIntent: null,
     phase: "idle",
   }));
-  navigationLocked.current = false;
+  refs.navigationLocked.current = false;
   clearPendingSlots();
   debugFrame("transition.actionEnd", { id: planId, phase: "idle" });
-  const waiting = waitingNavigation.current;
-  waitingNavigation.current = null;
-  if (!waiting) return;
-  const { kind, href, options, press } = waiting;
-  CsrMoves.follow(
-    waiting,
-    VisitorMove.as(press, () => currentRouter(latestRouter)[kind](href, options)),
-  );
+  makeWaiting(refs);
 };
 
 const slideIn = async (input: CsrCommitInput, intent: NavigationIntent, entry: EntryWrite, timedOut: boolean) => {
@@ -170,7 +168,8 @@ export const commitWhenFrameReady = (input: CsrCommitInput, intent: NavigationIn
       pendingFrameSlots: input.frame.latestPendingFrameSlots.current,
       elapsedMs,
     });
-    if (isFrameReady) void slideIn(input, intent, entry, elapsedMs >= PENDING_FRAME_READY_TIMEOUT_MS);
+    if (isFrameReady && !input.refs.leave.current?.isSplit)
+      void slideIn(input, intent, entry, elapsedMs >= PENDING_FRAME_READY_TIMEOUT_MS);
     else window.setTimeout(waitUntilReady, 16);
   };
   window.setTimeout(waitUntilReady, 16);
@@ -178,7 +177,7 @@ export const commitWhenFrameReady = (input: CsrCommitInput, intent: NavigationIn
 
 export const commitWhenDrawn = (
   intent: NavigationIntent,
-  pendingNavigation: CsrRefs["pendingNavigation"],
+  { pendingNavigation, leave }: CsrRefs,
   commit: () => void,
 ) => {
   const { previousPageStays = PAGE_DRAWN_TIMEOUT_MS } = intent.to.pathRoute.pageState;
@@ -186,7 +185,8 @@ export const commitWhenDrawn = (
   const waitUntilDrawn = () => {
     if (pendingNavigation.current !== intent) return;
     const elapsedMs = Date.now() - intent.createdAt;
-    if (!CsrPageReadiness.isDrawn(intent.to.entryId) && elapsedMs < waitMs) {
+    const isWaiting = !CsrPageReadiness.isDrawn(intent.to.entryId) && !CsrPageReadiness.isShutOut(intent.to);
+    if (leave.current?.isSplit || (isWaiting && elapsedMs < waitMs)) {
       window.setTimeout(waitUntilDrawn, 16);
       return;
     }

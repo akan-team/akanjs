@@ -9,7 +9,7 @@ interface UnchosenDate {
   place: string;
   holder: Record<string, unknown>;
   key: string;
-  value: object;
+  value: unknown;
 }
 type Spot = Pick<UnchosenDate, "path" | "place">;
 
@@ -18,15 +18,13 @@ export class UnchosenDates {
   static readonly #told = new Set<string>();
 
   static of(model: unknown, form: unknown): UnchosenDate[] {
-    const found: UnchosenDate[] = [];
-    UnchosenDates.#collect(model, form, { path: "", place: "" }, found);
-    return found;
+    return UnchosenDates.#in(model, form).filter(({ value }) => isUnsetDate(value));
   }
 
-  /** Those a field on screen asks for. */
-  static askedIn(refName: string, form: unknown): string[] {
-    return UnchosenDates.of(ConstantRegistry.getDatabase(refName).input, form)
-      .filter(({ value }) => isAskedDate(value))
+  /** Those that hold the form back: a field on screen asks for one, or a value object came without it. */
+  static missingIn(refName: string, form: unknown): string[] {
+    return UnchosenDates.#in(ConstantRegistry.getDatabase(refName).input, form)
+      .filter(({ value }) => !isUnsetDate(value) || isAskedDate(value as object))
       .map(({ path }) => path);
   }
 
@@ -39,6 +37,12 @@ export class UnchosenDates {
         `${refName}Form.${path} is a required date nobody chose, and no field on screen asks for it: it is saved as 1969-12-31T23:59:59.999Z. A later version keeps such a form back. Give the date a default in ${refName}.constant.ts, show a field for it, or declare it .optional().`,
       );
     }
+  }
+
+  static #in(model: unknown, form: unknown): UnchosenDate[] {
+    const found: UnchosenDate[] = [];
+    UnchosenDates.#collect(model, form, { path: "", place: "" }, found);
+    return found;
   }
 
   static #collect(model: unknown, held: unknown, at: Spot, found: UnchosenDate[]) {
@@ -54,7 +58,8 @@ export class UnchosenDates {
       const spot = at.path ? { path: `${at.path}.${key}`, place: `${at.place}.${key}` } : { path: key, place: key };
       if (kind === "scalar") UnchosenDates.#collect(field.modelRef, value, spot, found);
       const isRequiredDate = (field.modelRef as unknown) === Date && !isMap && !arrDepth && !field.nullable;
-      if (isRequiredDate && isUnsetDate(value)) found.push({ ...spot, holder: held, key, value: value as object });
+      if (isRequiredDate && ((value ?? null) === null || isUnsetDate(value)))
+        found.push({ ...spot, holder: held, key, value });
     }
   }
 }

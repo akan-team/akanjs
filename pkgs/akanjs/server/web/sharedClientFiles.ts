@@ -113,10 +113,13 @@ export class SharedClientFiles {
     const announced = await this.#shelf.versions();
     const own = announced.find((one) => one.version === version);
     this.#hold(announced);
-    if (own && Date.now() - own.at < SharedClientFiles.#renewMs) return;
+    if (own && Date.now() - own.at < SharedClientFiles.#renewMs && (await this.#shelf.holds(own))) return;
     const bytes = files.reduce((sum, { heldBytes }) => sum + heldBytes, 0);
     if (bytes > this.#limits.bytes)
-      return this.#tellOnce("size", `The client files are not shared with other versions of the app: ${bytes} bytes`);
+      return this.#tellOnce(
+        "size",
+        `The client files are not shared with other versions of the app: they take ${SharedClientFiles.#megabytes(bytes)} MB, and at most ${SharedClientFiles.#megabytes(this.#limits.bytes)} MB are kept. Keep each visitor on one server while a new version is deployed`,
+      );
     const put = await this.#shelf.put(version, files, () => this.#stopped);
     if (put) await this.#dropOldest([put, ...announced.filter((one) => one !== own)]);
   }
@@ -153,6 +156,10 @@ export class SharedClientFiles {
   async #readAgain() {
     this.#readAt = performance.now();
     this.#hold(await this.#shelf.versions());
+  }
+
+  static #megabytes(bytes: number) {
+    return Math.ceil(bytes / (1024 * 1024));
   }
 
   #tellOnce(key: string, message: string) {

@@ -3,6 +3,7 @@ import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 
 const TAB_A = "/e2e/stack/tab-a";
 const TAB_B = "/e2e/stack/tab-b";
+const KEEPS_TOUCH = "/e2e/stack/keeps-touch";
 const item = (id: string) => `/e2e/stack/item/${id}`;
 
 const routeOf = (pathWithSearch: string) =>
@@ -265,6 +266,26 @@ describe.skipIf(!CsrE2eHarness.enabled)("CSR page stack (minimal, /e2e/stack)", 
     await csr.navigate("/e2e/gate/home", "replace");
     await csr.waitFor(() => document.querySelectorAll('[data-e2e="gate-tabbar"]').length === 1, { timeout: 10_000 });
     expect(await csr.probe("gate-home")).toMatchObject({ activity: "current", mounted: true });
+  }, 60_000);
+
+  test("a page opened while a back slides another away stands in its place", async () => {
+    await csr.open(TAB_A);
+    for (const id of ["41", "42"]) await csr.navigate(item(id));
+    await csr.evaluate(async (href: string) => {
+      const { __AKAN_ROUTER__: router } = globalThis as unknown as {
+        __AKAN_ROUTER__: { back: () => void; push: (to: string) => void };
+      };
+      router.back();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      router.push(href);
+    }, KEEPS_TOUCH);
+    await csr.waitFor((path: string) => location.pathname.endsWith(path), { args: [KEEPS_TOUCH], timeout: 10_000 });
+    await Bun.sleep(1000);
+    const left = await csr.evaluate(
+      (selector: string) => document.querySelector(`${selector} .akan-page-content`)?.getBoundingClientRect().left,
+      CURRENT,
+    );
+    expect(left).toBe(0);
   }, 60_000);
 
   test("back returns to the previous entry without a reload", async () => {

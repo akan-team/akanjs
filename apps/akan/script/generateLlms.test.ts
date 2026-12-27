@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +13,16 @@ describe("the docs as text", () => {
     expect(await written.exited).toBe(0);
   }, 60_000);
   afterAll(async () => await rm(root, { recursive: true, force: true }));
+
+  test("an option is refused, not taken for the folder to write to", async () => {
+    const script = path.join(import.meta.dir, "generateLlms.ts");
+    for (const args of [["--check"], ["-h"], [path.join(root, "again"), "--check"]]) {
+      const run = Bun.spawn(["bun", script, ...args], { cwd: root, stdout: "ignore", stderr: "pipe" });
+      expect(await new Response(run.stderr).text()).toContain("takes no option");
+      expect(await run.exited).toBe(1);
+    }
+    for (const folder of ["--check", "-h", "again"]) expect(existsSync(path.join(root, folder))).toBe(false);
+  }, 60_000);
 
   test("the index names every page, so a task has a way to its own", async () => {
     const index = await read("llms.txt");

@@ -297,6 +297,22 @@ describe("a CSR client that changes server", () => {
     }
   });
 
+  test("a page passed over by two changes of server asks neither while the visitor is on the way to another", async () => {
+    const files = { segment: "files", draw: async () => <main>files at {await api.whoAmI()}</main> };
+    const { text } = mount("/en/teams", [teams, { ...room, transition: "stack" }, files]);
+    await drawnWithin(500);
+    await settled(client.setServerOrigin(team, { jwt: tokenOf(team), href: "/room" }), 10);
+    client.router.back();
+    await drawnWithin(0);
+    client.router.push("/room");
+    await drawnWithin(1500);
+    expect([text(), getServerOrigin()]).toEqual([`room at ${home}`, home]);
+    answerMs = () => 200;
+    client.router.back();
+    await settled(enter(team, "/files"));
+    expect([text(), getServerOrigin(), strays]).toEqual([`files at ${team}`, team, []]);
+  });
+
   test("two servers whose pages send each other's visitors back end on an error page", async () => {
     const { isErrorShown } = mount("/en/away", [
       { segment: "away", guard: async () => await client.setServerOrigin(team, { href: "/back" }) },
