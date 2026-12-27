@@ -976,6 +976,30 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        A new <code>text</code> on a large table is indexed while the server runs.
+                      </strong>{" "}
+                      The server is ready after a few seconds. Until its log says{" "}
+                      <code>The search indexes written behind the start are whole</code>, a search finds less and may
+                      miss a document saved just now.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        큰 테이블에 <code>text</code>를 새로 붙이면 서버가 도는 동안 색인합니다.
+                      </strong>{" "}
+                      서버는 몇 초 안에 준비됩니다. 로그에{" "}
+                      <code>The search indexes written behind the start are whole</code>가 나올 때까지는 검색 결과가
+                      일부 빠지고, 방금 저장한 document도 빠질 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>On SQLite, a new index is written beside the old one.</strong> The server is ready after a
                       few seconds, and searches read the old index until the new one is whole, even if the update is
                       taken back. Until then the file needs room for a second index; without it the old one stays, with
