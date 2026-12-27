@@ -119,14 +119,14 @@ const breaking: BreakingRow[] = [
     action: { en: 'Write load("poetry"), not load(["poetry"]).', ko: 'load(["poetry"])를 load("poetry")로 바꿉니다.' },
   },
   {
-    name: { en: "A removal by q.ne on a list", ko: "배열 필드에 q.ne를 쓴 삭제" },
+    name: { en: "q.eq and q.ne on a list", ko: "배열 필드에 쓴 q.eq와 q.ne" },
     change: {
-      en: "removeMany({ tags: q.ne(tag) }) removed the rows with that tag too, because a list never equals one value. Now it is refused.",
-      ko: "배열은 값 하나와 같을 수 없어서, removeMany({ tags: q.ne(tag) })는 그 태그가 있는 행까지 지웠습니다. 이제 거부합니다.",
+      en: "A list never equals one value. removeMany({ tags: q.ne(tag) }) removed the rows with that tag too, and is refused now. q.eq(tag) finds no row, not even one that still holds a bare text.",
+      ko: "배열은 값 하나와 같을 수 없습니다. removeMany({ tags: q.ne(tag) })는 그 태그가 있는 행까지 지웠고, 이제 거부합니다. q.eq(tag)는 배열 대신 문자열이 남아 있는 행도 더는 찾지 않습니다.",
     },
     action: {
-      en: "Write q.not({ tags: q.has(tag) }). akan quality scan finds such filters.",
-      ko: "q.not({ tags: q.has(tag) })로 씁니다. 이런 필터는 akan quality scan이 찾아 줍니다.",
+      en: "Write q.has(tag) and q.not({ tags: q.has(tag) }). akan quality scan finds such filters.",
+      ko: "q.has(tag)와 q.not({ tags: q.has(tag) })로 씁니다. 이런 필터는 akan quality scan이 찾아 줍니다.",
     },
   },
   {
@@ -525,16 +525,20 @@ const changes: Change[] = [
   },
   {
     id: "pages",
-    nav: { en: "On an iPhone", ko: "iPhone에서" },
-    title: { en: "Pages hold still on an iPhone and in Safari", ko: "iPhone과 Safari에서 화면이 어긋나지 않습니다" },
+    nav: { en: "In a phone's browser", ko: "폰 브라우저에서" },
+    title: { en: "Pages hold still in a phone's browser", ko: "폰 브라우저에서 화면이 어긋나지 않습니다" },
     lead: {
-      en: "The keyboard moves no page out of place, and a picked theme is still there tomorrow.",
-      ko: "키보드가 떠도 페이지가 밀리지 않고, 고른 테마가 다음 날에도 그대로입니다.",
+      en: "In Safari and in Chrome, the keyboard moves no page out of place, and Back closes what is open.",
+      ko: "Safari와 Chrome에서 키보드가 떠도 페이지가 밀리지 않고, 뒤로가기는 열린 것부터 닫습니다.",
     },
     body: [
       {
         en: "In the browser build, a tap on a field low on the page turned the lower half of an iPhone's screen black. Now the page stays and scrolls to the field. Date fields ran past the right edge and were blank while empty. They fit, and say what to choose.",
         ko: "브라우저 빌드에서는 iPhone 화면 아래쪽의 입력란을 누르면 화면 절반이 검게 변했습니다. 이제 페이지는 그대로 있고 입력란까지 스크롤합니다. 날짜 입력란은 오른쪽으로 넘치고, 비어 있으면 아무 글자도 보이지 않았습니다. 이제 폭에 맞고, 무엇을 고를지 알려 줍니다.",
+      },
+      {
+        en: "In Chrome on Android, Back closes the open sheet, dialog, drawer or menu. It left the page before. In the browser build the composer of a chat stays above the keys, a pull down over an open sheet no longer reloads the page, and the bottom bar stays above the gesture bar.",
+        ko: "Android의 Chrome에서는 뒤로가기가 열려 있는 시트, 대화상자, 서랍, 메뉴를 닫습니다. 전에는 페이지를 떠났습니다. 브라우저 빌드에서는 채팅 입력창이 키보드 위에 그대로 있고, 열린 시트를 아래로 당겨도 페이지를 다시 불러오지 않으며, 하단 바가 제스처 바에 가리지 않습니다.",
       },
       {
         en: "A picked theme was gone once iOS ended Safari. It is kept for a year now, in Safari for seven days, and a picked language outlives those. In Safari, Tab stays inside an open dialog.",
@@ -646,6 +650,14 @@ const alsoNew: AlsoNew[] = [
     },
   },
   {
+    href: "/cheatsheet/dev/migration#overview",
+    title: { en: "A String field that becomes [String]", ko: "String에서 [String]으로 바꾼 필드는" },
+    desc: {
+      en: "works over the rows written before, with no migration.",
+      ko: "마이그레이션 없이 예전 행에서도 그대로 동작합니다.",
+    },
+  },
+  {
     href: "/cheatsheet/mobile/setup#native-plugins",
     title: { en: "A plugin of your own", ko: "직접 만든 플러그인에는" },
     desc: {
@@ -700,10 +712,10 @@ const untried: Untried[] = [
     },
   },
   {
-    title: { en: "Safari on an iPhone.", ko: "iPhone의 Safari." },
+    title: { en: "Safari and Chrome on a phone.", ko: "폰의 Safari와 Chrome." },
     desc: {
-      en: "The keyboard, the date fields and the kept theme were looked at on a simulator, not on a real phone.",
-      ko: "키보드와 날짜 입력란, 남아 있는 테마는 실제 폰이 아니라 시뮬레이터에서 확인했습니다.",
+      en: "The keyboard, Back, the date fields and the kept theme were looked at on a simulator and an emulator, not on a real phone.",
+      ko: "키보드와 뒤로가기, 날짜 입력란, 남아 있는 테마는 실제 폰이 아니라 시뮬레이터와 에뮬레이터에서 확인했습니다.",
     },
   },
   {

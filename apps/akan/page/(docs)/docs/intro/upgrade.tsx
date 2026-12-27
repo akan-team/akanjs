@@ -1247,6 +1247,20 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A String field that became [String]", ko: "String에서 [String]으로 바꾼 필드" }),
+        desc: l.trans({
+          en: "Its old rows count as lists of one, with no migration. `q.eq(tag)` finds them no more: ask with `q.has(tag)`.",
+          ko: "예전 행의 값 하나를 리스트로 다뤄 마이그레이션이 필요 없습니다. `q.eq(tag)`는 더는 찾지 못하니 `q.has(tag)`를 씁니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An index on a list, on SQLite", ko: "SQLite에서 리스트에 건 인덱스" }),
+        desc: l.trans({
+          en: "The first start adds the rows it left out, behind the requests: 13 s for a million rows, minutes at worst.",
+          ko: "처음 시작할 때 빠져 있던 행을 뒤에서 채웁니다. 100만 행에 13초, 길면 몇 분 걸립니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A required date in a new form", ko: "새 폼의 필수 날짜" }),
         desc: l.trans({
           en: "Starts empty, and the form waits for it. With no field on screen it is saved as before, and the console names it.",
@@ -1357,6 +1371,20 @@ export default page()
     ];
 
     const besideRows = [
+      {
+        name: l.trans({ en: "A live page on a 4.0.2 server", ko: "4.0.2 서버에 열려 있는 실시간 페이지" }),
+        desc: l.trans({
+          en: "May keep an old value where two writes overlap, as before. That ends with the last old server.",
+          ko: "쓰기 둘이 겹치면 전처럼 옛 값이 남을 수 있습니다. 마지막 4.0.2 서버를 내리면 사라집니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "An index over a key of a Map, on Postgres", ko: "Postgres에서 Map의 키에 건 인덱스" }),
+        desc: l.trans({
+          en: "Built anew at the first start, and by each start of either version while both run.",
+          ko: "처음 시작할 때 새로 만들고, 두 버전이 함께 도는 동안에는 어느 쪽이든 시작할 때마다 다시 만듭니다.",
+        }),
+      },
       {
         name: l.trans({ en: "A load balancer of your own", ko: "직접 둔 로드 밸런서" }),
         desc: l.trans({
@@ -2059,8 +2087,8 @@ akan verify <app>`}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Servers of 4.0.2 and 4.0.3 can run over one database and one Redis, and you can go back to 4.0.2: the tables stay the same.",
-                ko: "4.0.2와 4.0.3 서버는 데이터베이스 하나와 Redis 하나를 함께 쓸 수 있습니다. 테이블이 그대로라 4.0.2로 되돌릴 수도 있습니다.",
+                en: "Servers of 4.0.2 and 4.0.3 can run over one database and one Redis, and each sees what the other wrote. You can go back to 4.0.2: the tables stay the same.",
+                ko: "4.0.2와 4.0.3 서버는 데이터베이스 하나와 Redis 하나를 함께 쓸 수 있고, 서로가 쓴 것을 읽습니다. 테이블이 그대로라 4.0.2로 되돌릴 수도 있습니다.",
               })}
             </div>
             <Docs.IntroTable
