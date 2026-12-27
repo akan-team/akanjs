@@ -7,7 +7,6 @@ import { DirectoryNotWritableError } from "./directoryNotWritableError";
 import type { SolidConfig } from "./solidSqlite";
 import { SqliteFailure } from "./sql/driver/sqliteFailure";
 import { SqliteWriteLine } from "./sql/driver/sqliteWriteLine";
-import { SqliteCheckpoints } from "./sql/SqliteCheckpoints";
 import { closeFile } from "./sql/sqliteMain";
 
 /** Runs on the file's connection; `now` is when this try of it began. */
@@ -21,12 +20,11 @@ export class SolidDatabase {
   static readonly #logger = new Logger("SolidDatabase");
   readonly #db: Database;
   readonly #line: SqliteWriteLine;
-  readonly #checkpoints: SqliteCheckpoints | null;
 
   private constructor(db: Database, line: SqliteWriteLine) {
     this.#db = db;
     this.#line = line;
-    this.#checkpoints = SqliteCheckpoints.of(db, SolidDatabase.#logger);
+    line.followLog(db, SolidDatabase.#logger);
   }
 
   static async open(config: Required<SolidConfig>, schema: readonly string[] = []) {
@@ -54,7 +52,7 @@ export class SolidDatabase {
   async write<T>(attempt: SolidAttempt<T>, patienceMs?: number): Promise<T> {
     const write = () => {
       const written = attempt(this.#db, Date.now());
-      this.#checkpoints?.wrote();
+      this.#line.wrote();
       return written;
     };
     const loopTurn = LoopTurn.before("write");
@@ -98,7 +96,7 @@ export class SolidDatabase {
 
   async close() {
     await LoopTurn.quiet(SolidDatabase.#closeWaitMs);
-    await this.#checkpoints?.close();
+    await this.#line.close();
     closeFile(this.#db, SolidDatabase.#logger);
   }
 }

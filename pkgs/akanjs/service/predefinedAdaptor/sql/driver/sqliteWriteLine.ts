@@ -1,12 +1,14 @@
+import type { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { Logger } from "akanjs/common";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
+import { SqliteCheckpoints } from "../SqliteCheckpoints";
 
 export interface SqliteWriteLineOptions {
   /** How long a statement waits for a lock another process holds. */
   patienceMs: number;
   /** Told every ten seconds of a wait that long, which only preparing the tables may take. */
   onLongWait?: (waitedMs: number) => void;
-  onWrite?: () => void;
 }
 
 export interface SqliteWait {
@@ -37,8 +39,7 @@ export class SqliteWriteLine {
   readonly #patient = new AsyncLocalStorage<AbortSignal>();
   readonly #patienceMs: number;
   readonly #onLongWait: (waitedMs: number) => void;
-  /** To be called after each statement that may have written. */
-  readonly wrote: () => void;
+  #checkpoints: SqliteCheckpoints | null = null;
   #tail: Promise<void> = Promise.resolve();
   #length = 0;
   #holder: object | null = null;
@@ -49,10 +50,24 @@ export class SqliteWriteLine {
   #preparing = 0;
   #toldAt = Number.NEGATIVE_INFINITY;
 
-  constructor({ patienceMs, onLongWait = () => undefined, onWrite = () => undefined }: SqliteWriteLineOptions) {
+  constructor({ patienceMs, onLongWait = () => undefined }: SqliteWriteLineOptions) {
     this.#patienceMs = patienceMs;
     this.#onLongWait = onLongWait;
-    this.wrote = onWrite;
+  }
+
+  /** Has the log of the file copied by a thread from the first time it fills; `db` is what writes to it. */
+  followLog(db: Database, logger: Pick<Logger, "warn">) {
+    this.#checkpoints = SqliteCheckpoints.of(db, logger);
+  }
+
+  /** To be called after each statement that may have written. */
+  wrote() {
+    this.#checkpoints?.wrote();
+  }
+
+  /** Ends the thread, before the last connection is closed. */
+  async close() {
+    await this.#checkpoints?.close();
   }
 
   /** SQLite refused the statement whole, so it may run again. An open transaction it was sent in stays open. */

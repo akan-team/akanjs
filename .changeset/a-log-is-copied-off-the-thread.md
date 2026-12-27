@@ -11,4 +11,4 @@ as many again got through. The same holds for the file of the cache and the queu
 The `-wal` file grows to some 50 MB under steady writes, where it was 4 MB, and is kept short on a disk with less than
 1 GB free. What a stored write is worth has not changed: a server killed in the middle of the copying loses none.
 
-API-compatible: only an internal class gained a member and an option.
+API-compatible: only an internal class gained members.
