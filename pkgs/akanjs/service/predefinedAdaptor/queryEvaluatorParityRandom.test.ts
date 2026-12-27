@@ -135,6 +135,7 @@ const conditionOf = (dice: Dice): unknown => {
       () => q.oneOf(listed(dice, values)),
       () => barred(dice, values),
       () => q.ne(dice.some(values, 2)),
+      () => dice.of([q.eq, q.ne])(value()),
     ];
     return { [path]: dice.of(condition)() };
   }
@@ -172,6 +173,16 @@ const queryOf = (dice: Dice, depth = 0): DocumentQuery => {
   return q.not(queryOf(dice, depth + 1));
 };
 
+//? What a row holds that was written while the field was no list yet.
+const singled = (dice: Dice, doc: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(doc).map(([field, value]) => [
+      field,
+      Array.isArray(value) && value.length && dice.upTo(2) ? value[0] : value,
+    ]),
+  );
+const placeInList = /"(tags|nums)\.\d"/;
+
 const describeDriver = (kind: SqlDriverKind) => {
   describe(`query evaluator matches SQL over drawn queries (${kind})`, () => {
     let driver: SqlDriver;
@@ -206,6 +217,26 @@ const describeDriver = (kind: SqlDriverKind) => {
         }
         expect(wrong).toEqual([]);
       });
+
+    test("answers the same rows where some hold one value in place of a list", async () => {
+      const dice = new Dice(5);
+      const exported = await store.exportRows("", 100);
+      await store.purgeManyByQuery({ createdAt: q.gte(0) });
+      await store.importRows(exported.map((row) => ({ ...row, _doc: singled(dice, row._doc) })));
+      const views = (await store.find({})).map((doc) => ({
+        id: doc.id as string,
+        row: DocumentQueryEvaluator.rowViewOf(doc),
+      }));
+      const wrong: string[] = [];
+      for (let round = 0; round < 500; round++) {
+        const query = queryOf(dice);
+        if (placeInList.test(JSON.stringify(query))) continue;
+        const fromSql = (await store.findIds(query)).sort().join();
+        const inMemory = views.filter(({ row }) => evaluator.evaluate(query, row)).map(({ id }) => id);
+        if (inMemory.sort().join() !== fromSql) wrong.push(JSON.stringify(query));
+      }
+      expect(wrong).toEqual([]);
+    });
   });
 };
 

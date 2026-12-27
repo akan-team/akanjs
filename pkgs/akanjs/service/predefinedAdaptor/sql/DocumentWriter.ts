@@ -307,6 +307,8 @@ export class DocumentWriter {
     const read = held && !("fields" in held) ? held : readAs;
     const before = StoredRows.encodedFields(read);
     const standIns = StoredRows.encodedFields(readAs);
+    //? One value that reads as a list of it is no change: written out, it would undo what another put into the list.
+    for (const [field, json] of before) if (standIns.get(field) === `[${json}]`) before.set(field, `[${json}]`);
     const after = StoredRows.encodedFields(written);
     //? Self-assigned untouched, so a write that landed after the read keeps the updatedAt it stamped.
     const assignments = [touch ? `"updatedAt" = ?` : `"updatedAt" = "updatedAt"`];

@@ -444,6 +444,16 @@ export interface DocumentChange {
   op: DocumentUpdateOperator;
   at: ModelPathRef;
   value: unknown;
+  /** The model declares a list there. */
+  isList?: boolean;
+}
+
+/** What the model and its indexes say of a path whose elements are asked for. */
+export interface AskedList {
+  /** The model declares a list there, so one value in its place is a list of that value. */
+  isList?: boolean;
+  /** An index of SQLite holds the whole list, and answers from it a condition on what it holds. */
+  isIndexed?: boolean;
 }
 
 // `applyUpdate`'s accumulator folds an update into one nested JSON expression the database applies atomically.
@@ -473,9 +483,9 @@ export interface SqlDialect {
   exists(path: ModelPathRef): SqlFrag;
   missing(path: ModelPathRef): SqlFrag;
   empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
-  arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+  arrayHas(path: ModelPathRef, value: unknown, asked?: AskedList): SqlFrag;
   /** `arrayHas` of any of `values`, all plain or all objects, in one test; null where each is a test of its own. */
-  arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+  arrayHasAny?(path: ModelPathRef, values: unknown[], asked?: AskedList): SqlFrag | null;
   contains(path: ModelPathRef, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;
   indexName(name: string): string;
@@ -487,7 +497,7 @@ export interface SqlDialect {
   indexesOf(table: string): SqlFrag;
   /** The `definition` `indexesOf` reads back for `createIndex(props)`; absent where only the database can tell. */
   indexDefinition?(props: CreateIndexProps): string;
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown, isList?: boolean): SqlFrag;
   /**
    * The stored document with an empty object for each `null` at `parents`, outermost first; it binds nothing. Absent
    * where `applyUpdate` writes below a `null` itself.
