@@ -7,6 +7,7 @@ interface LinkedPage {
   __e2eAsks?: number;
   __e2eSignedOut?: boolean;
   __e2eLeavesAfter?: number;
+  __e2eDrawnFrom?: string | null;
   __AKAN_ROUTER__: {
     enterDeepLink: (href: string) => boolean;
     push: (href: string) => void;
@@ -67,6 +68,8 @@ describe.skipIf(!CsrE2eHarness.enabled)("a move a CSR page makes by itself (mini
     await enterLink(`${ROOM}?from=push`);
     await shownAt(ROOM);
     await csr.waitFor(() => new URLSearchParams(location.search).get("from") === null);
+    //? The browser has the cleaned address before the page is drawn for it, and drawing it puts the page's place back.
+    await csr.waitFor(() => (globalThis as unknown as LinkedPage).__e2eDrawnFrom === null);
     await csr.evaluate((selector: string) => {
       const page = document.querySelector<HTMLElement>(`${selector} .akan-page-content`);
       page?.scrollTo(0, 300);

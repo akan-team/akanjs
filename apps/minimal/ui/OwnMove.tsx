@@ -12,6 +12,9 @@ export const OwnMove = ({ kind }: OwnMoveProps) => {
   const { pathname, searchParams } = usePageLocation();
   const isOpenedByPush = !!searchParams.from;
   useEffect(() => {
+    Object.assign(globalThis, { __e2eDrawnFrom: searchParams.from ?? null });
+  }, [searchParams.from]);
+  useEffect(() => {
     if (activity !== "current") return;
     if (kind === "cleans") {
       if (isOpenedByPush) router.replace(pathname, { shallow: true, scrollToTop: false });
