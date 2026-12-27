@@ -85,6 +85,17 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link to a section of a CSR page (mini
     expect(await isAt("first", 40)).toBe(true);
   }, 60_000);
 
+  test("keeps the query of the page at a press on a link to a section", async () => {
+    await csr.open("/e2e/sections?tab=2");
+    await csr.click("[data-page-type=current] [data-e2e=to-first]");
+    await settled();
+    expect(await csr.evaluate(() => [new URLSearchParams(location.search).get("tab"), location.hash])).toEqual([
+      "2",
+      "#first",
+    ]);
+    expect(await isAt("first", 40)).toBe(true);
+  }, 60_000);
+
   test("follows the way back and forward between sections the browser itself went to", async () => {
     await openCold(second);
     await comesTo(2);

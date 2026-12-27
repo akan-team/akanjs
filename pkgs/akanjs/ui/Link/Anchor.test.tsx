@@ -280,7 +280,21 @@ describe("CsrLink", () => {
     window.location.assign("http://page.test/en?csr=true&akanMobileTarget=shop&tab=2");
     try {
       const params = "csr=true&akanMobileTarget=shop";
-      expect(addressesOf()[0]).toEqual([`/en/faq?q=1&${params}#top`, `/en/docs?${params}#usage`, external]);
+      expect(addressesOf()[0]).toEqual([`/en/faq?q=1&${params}#top`, `/en/docs?${params}&tab=2#usage`, external]);
+    } finally {
+      window.location.assign(originalHref);
+    }
+  });
+
+  test("a press on a section keeps the query the page is on", () => {
+    const originalHref = window.location.href;
+    window.location.assign("http://page.test/en/docs?tab=2#intro");
+    pushes.length = 0;
+    try {
+      const { container, unmount } = mount(<CsrLink href="#usage">usage</CsrLink>);
+      click(container.querySelector("a"));
+      expect(pushes).toEqual(["/en/docs?tab=2#usage"]);
+      unmount();
     } finally {
       window.location.assign(originalHref);
     }
