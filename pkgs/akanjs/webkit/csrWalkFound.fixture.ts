@@ -564,4 +564,18 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: 1, does: "back" },
     ],
   },
+  "two addresses written one after the other during a back": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "d", transition: "stack", sends: { by: "guard", how: "redirect", to: "/e", ms: 307 } },
+      { name: "e", transition: "none", cache: true },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/d" },
+      { after: "rest", does: "back" },
+      { after: 1, does: "shallow", query: "q=1" },
+      { after: 0, does: "shallow", query: "q=2" },
+    ],
+  },
 };

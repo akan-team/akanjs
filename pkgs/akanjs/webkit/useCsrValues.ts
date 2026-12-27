@@ -161,10 +161,11 @@ const openAgain = ({ cancelPendingNavigation, runForwardNavigation }: CsrNavigat
 /** Keeps `move`, which leads to `target`, until the back on its way has landed. */
 const waitToLand = ({ refs, nav, navigation }: RouterParts, move: WaitingNavigation, target: Location) => {
   const { pendingNavigation, waitingNavigation, leave, latestRouter } = refs;
-  const { href, options } = move;
+  const { kind, href, options } = move;
   const location = nav.getCurrentLocation();
-  //? The address a page writes takes the place of no press that waits with it.
-  if (options?.shallow && waitingNavigation.current && isSamePath(target, location))
+  //? The address a page writes takes the place of no press that waits with it, and only that of one written before it.
+  const isWrite = !!options?.shallow && (kind === "replace" || !!waitingNavigation.current);
+  if (isWrite && isSamePath(target, location))
     return leave.current?.write(() => currentRouter(latestRouter).replace(href, options));
   const pressed = pressedBefore(refs);
   const { current: onItsWay } = pendingNavigation;
