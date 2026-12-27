@@ -187,7 +187,7 @@ export class SqliteDialect implements SqlDialect {
     //? A text found in a list that holds objects or lists may be of one of those.
     const isNested = `instr(${held}, '{') OR instr(substr(${held}, 2), '[')`;
     return {
-      sql: `CASE WHEN instr(${held}, '\\') THEN ${isRead} WHEN ${held} ${isOne} THEN 1 WHEN substr(${held}, 1, 1) = '[' AND (${isSpelled}) THEN CASE WHEN ${isNested} THEN ${isRead} ELSE 1 END ELSE 0 END`,
+      sql: `COALESCE(CASE WHEN instr(${held}, '\\') THEN ${isRead} WHEN ${held} ${isOne} THEN 1 WHEN substr(${held}, 1, 1) = '[' AND (${isSpelled}) THEN CASE WHEN ${isNested} THEN ${isRead} ELSE 1 END END, 0)`,
       params: [...params, ...params, ...params.map((text) => `"${text}"`), ...params],
     };
   }

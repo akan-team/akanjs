@@ -1665,8 +1665,8 @@ export declare class PostgresDialect implements SqlDialect {
     exists(path: ModelPathRef): SqlFrag;
     missing(path: ModelPathRef): SqlFrag;
     empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
-    arrayHas(path: ModelPathRef, value: unknown, { isList }?: AskedList): SqlFrag;
-    arrayHasAny(path: ModelPathRef, values: unknown[], { isList }?: AskedList): SqlFrag | null;
+    arrayHas(path: ModelPathRef, value: unknown, asked?: AskedList): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[], asked?: AskedList): SqlFrag | null;
     contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
