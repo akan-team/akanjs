@@ -451,14 +451,16 @@ if (incoming.isSupported("setTargets"))
                     <span>
                       <strong>The person picks the default app.</strong> Yours joins the <em>Open with</em> list. On a
                       Mac it may open a type by default that no other app names exactly, until the person chooses.
-                      Windows and Linux list it once it has been started.
+                      Windows and Linux list it once it has been started, a <code>.deb</code> as soon as it is
+                      installed.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>기본 앱은 사용자가 고릅니다.</strong> 이 앱은 <em>다음으로 열기</em> 목록에 들어갑니다.
                       Mac에서는 그 타입을 정확히 적은 다른 앱이 없으면, 사용자가 고르기 전까지 이 앱이 기본으로 열 수
-                      있습니다. Windows와 Linux에서는 앱을 한 번 실행한 뒤부터 보입니다.
+                      있습니다. Windows와 Linux에서는 앱을 한 번 실행한 뒤부터, <code>.deb</code>는 설치하자마자
+                      보입니다.
                     </span>
                   ),
                 })}
