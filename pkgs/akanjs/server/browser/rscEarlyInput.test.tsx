@@ -122,6 +122,16 @@ describe("the early input recorder", () => {
 });
 
 describe("RscEarlyInput", () => {
+  for (const selector of ["body", "#other"])
+    test(`replays a press on #other where a listener of ${selector} lets no dragend through`, async () => {
+      serve();
+      const stopping = document.querySelector(selector);
+      stopping?.addEventListener("dragend", (event) => event.stopImmediatePropagation(), true);
+      at("other").click();
+      await goLive();
+      expect(log()).toEqual(["other"]);
+    });
+
   test("replays each control's last press once, in the order they were last pressed", async () => {
     serve();
     at("icon").click();

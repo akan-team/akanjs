@@ -77,9 +77,8 @@ const SSRProvider = ({
         >
           <ClientWrapper theme={theme} lang={lang} path={path} reconnect={reconnect} serverLocale>
             <Fragment key="children">{Children.toArray(children)}</Fragment>
-            <Suspense key="client-inner" fallback={null}>
-              <ClientInner notices={notices} />
-            </Suspense>
+            {/* In no boundary: React could hydrate that after the page, which may have filled #modal-root by then. */}
+            <ClientInner key="client-inner" notices={notices} />
             <Suspense key="client-bridge" fallback={null}>
               <ClientBridge
                 key="bridge"
